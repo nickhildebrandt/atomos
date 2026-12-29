@@ -2,9 +2,8 @@
 
 //! The media stack (decision 0220): the one sound stack where a person's
 //! programs make sound, run for each person as units of the system's
-//! manager in the person's session slice (D-20261223-0822), GStreamer with
-//! a desktop session, and the codecs under patent pools with the project's
-//! consent alone.
+//! manager in the person's session slice (D-20261223-0822), and GStreamer with
+//! a desktop session, the codecs under patent pools among it.
 //!
 //! What is written and asked for, run against an in-memory image with a
 //! stand-in for the sandbox. Whether sound plays and records under the
@@ -19,7 +18,7 @@ use atomos_config::media::{
 };
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_modules::media::{
-    BLUETOOTH, CONSENTED, FEATURES_DROP_IN, FRAMEWORK, NEVER_PLAYED_BY, SOUND, SOUND_PROGRAMS,
+    BLUETOOTH, FEATURES_DROP_IN, FRAMEWORK, NEVER_PLAYED_BY, SOUND, SOUND_PROGRAMS,
     WITHOUT_PERMISSION_STORE, decoder_ranks, packages, sound_units, turned_off, wireplumber,
 };
 
@@ -77,7 +76,7 @@ fn steps(blocks: &str, source: &str) -> Vec<atomos_modulekit::step::Step> {
 fn a_machine_that_makes_no_sound_carries_no_media_stack() {
     let (image, asked) = asked_and_written("", "");
     assert_eq!(steps("", "").len(), 0);
-    for name in SOUND.iter().chain(FRAMEWORK).chain(CONSENTED) {
+    for name in SOUND.iter().chain(FRAMEWORK) {
         assert!(!asked.iter().any(|word| word == name), "{name}: {asked:?}");
     }
     assert!(!image.exists(FEATURES_DROP_IN));
@@ -100,7 +99,7 @@ fn a_sound_card_brings_the_sound_stack_and_no_media_framework() {
     for name in SOUND {
         assert!(asked.iter().any(|word| word == name), "{name}: {asked:?}");
     }
-    for name in FRAMEWORK.iter().chain(CONSENTED) {
+    for name in FRAMEWORK {
         assert!(!asked.iter().any(|word| word == name), "{name}: {asked:?}");
     }
     let [step] = steps("", "hardware: [audio]\n")
@@ -205,10 +204,15 @@ fn the_step_says_the_line_that_brought_it() {
 }
 
 #[test]
-fn a_desktop_session_takes_the_codecs_under_patent_pools_with_the_consent_alone() {
-    // The project's own consent (Q-521): the test projects consent.
+fn a_desktop_session_takes_gstreamer_with_the_codecs_under_patent_pools() {
+    // D-20261229-1147-10: every image carries what its hardware support
+    // needs, GStreamer's bad, ugly and libav sets among it.
     let (_, asked) = asked_and_written("", DESKTOP);
-    for name in SOUND.iter().chain(FRAMEWORK).chain(CONSENTED) {
+    for name in SOUND.iter().chain(FRAMEWORK).chain(&[
+        "gstreamer1.0-plugins-bad",
+        "gstreamer1.0-plugins-ugly",
+        "gstreamer1.0-libav",
+    ]) {
         assert!(asked.iter().any(|word| word == name), "{name}: {asked:?}");
     }
     let [step] = steps("", DESKTOP).try_into().expect("one step");
@@ -218,16 +222,8 @@ fn a_desktop_session_takes_the_codecs_under_patent_pools_with_the_consent_alone(
     );
     assert_eq!(
         step.inputs.get("packages").cloned(),
-        Some(packages(true, true).join(" "))
+        Some(packages(true).join(" "))
     );
-
-    let (_, asked) = asked_and_written("proprietary: false\n", DESKTOP);
-    for name in SOUND.iter().chain(FRAMEWORK) {
-        assert!(asked.iter().any(|word| word == name), "{name}: {asked:?}");
-    }
-    for name in CONSENTED {
-        assert!(!asked.iter().any(|word| word == name), "{name}: {asked:?}");
-    }
 }
 
 #[test]
@@ -309,9 +305,8 @@ fn wireplumber_is_told_what_the_image_has() {
 
 #[test]
 fn the_packages_follow_what_the_machine_carries() {
-    assert_eq!(packages(false, true), SOUND);
-    assert_eq!(packages(true, false), [SOUND, FRAMEWORK].concat());
-    assert_eq!(packages(true, true), [SOUND, FRAMEWORK, CONSENTED].concat());
+    assert_eq!(packages(false), SOUND);
+    assert_eq!(packages(true), [SOUND, FRAMEWORK].concat());
 }
 
 #[test]

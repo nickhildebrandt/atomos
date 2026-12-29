@@ -87,7 +87,7 @@ pub enum Intent {
     Manual,
     /// The kernel and the boot stub.
     Kernel,
-    /// A firmware category consented to, by its name (Q-466).
+    /// A firmware category the configuration derives, by its name (Q-466).
     Firmware(String),
     /// The build phase: the package tooling, gone once the image is done.
     Build,

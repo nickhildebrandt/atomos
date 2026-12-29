@@ -3,8 +3,8 @@
 # the recipes ffmpeg, ffmpeg-pool and ffmpeg-corpus pass to configure
 # one by one after --disable-everything, and the table atomos-media-codec's
 # binding is compared with. Each build carries what every smaller one does:
-# royalty-free in every image with atomos Media, pool only where
-# proprietary: true (point 8), corpus for the test kit's corpus generator
+# royalty-free in every image with atomos Media, pool where decision 0118
+# as amended has it carried (point 8), corpus for the test kit's corpus generator
 # alone, never in an image. A component configure turns on itself, because
 # another needs it, is listed as selected: not passed, and held all the same,
 # so that the list is every part a build carries and nothing else. Every
