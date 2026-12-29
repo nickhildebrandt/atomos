@@ -464,6 +464,21 @@ lists to read again and these mitigations to drop:
 | GHSA-5rm9-cc37-35gq (sd-json: a Varlink message of any depth; low) | `io.systemd.Credentials` and `io.systemd.Hostname` root's alone (`SocketMode=0600`, `15-atomos-varlink.conf`), the advisory's workaround. Open: PID 1's `io.systemd.ManagedOOM` and `userdb/io.systemd.DynamicUser`, which every account's name lookups ask | `hardening:varlink_for_root/<socket>` |
 | GHSA-3jgj-3phh-hx5j (PID 1 stalled by one call with 500,000 names; low) | None: the workaround, no unprivileged access to PID 1's interfaces, takes `systemctl status` from every account | -- |
 
+### Stopped with the machine
+
+Two of systemd's sockets, as Debian's package enables them, start early and
+without systemd's default dependencies: `systemd-bootctl.socket` and
+`systemd-sysext.socket`. Nothing stopped them as the machine stopped, so a
+start of either still queued when a reboot came in a first start was made
+with the machine half stopped -- the test kit's judgement of a stop found
+both (docs/boot/testd.md, "Its stops"; roadmap M0.605). Each gets the pair
+an early unit of atomos's own has, `Conflicts=` and `Before=shutdown.target`,
+in a drop-in of the image's, `15-atomos-stopped.conf`: the stop's
+transaction cancels a start still to come. Nothing asks either socket once
+the machine stops. Both are claimed (`hardening:stopped_with_the_machine/<unit>`),
+in `atomos_config::expectations`'s `STOPPED_WITH_THE_MACHINE`, the table
+this module writes from.
+
 ## Prerequisites
 
 [`system-file`](system-file.md), through which both files are written.
@@ -860,6 +875,7 @@ Not taken, each with its reason:
 | `hardening:credentials_refused/<unit>`, each of systemd 257's units that imports credentials and an image carries | L2 | `systemctl show --property=ImportCredential --property=LoadState` of the unit says `ImportCredential=` with nothing after it and `LoadState=loaded`: a name systemd has no unit of answers `not-found`, and holds nothing | The unit imports none of the credentials the machine was handed. Broken by a runtime drop-in that imports one glob again |
 | `hardening:importer_not_shipped/systemd-network-generator.service`, `/systemd-networkd.service` | L2 | `systemctl show --property=LoadState` of the unit says `LoadState=not-found` | networkd and its generator, which would import `network.*`, are not in the image (`CREDENTIAL_IMPORTS_NOT_SHIPPED`; decision 0337, its note of 2026-12-26). Broken by a unit of the name that imports it, added in `/etc/systemd/system`, and taken away again |
 | `hardening:varlink_for_root/systemd-creds.socket`, `/systemd-hostnamed.socket` | L2 | The socket's file is mode `0600` | Only root opens the two Varlink sockets until systemd 261 (GHSA-5rm9-cc37-35gq). Broken by its mode flipped |
+| `hardening:stopped_with_the_machine/systemd-bootctl.socket`, `/systemd-sysext.socket` | L1 | The socket's `/etc/systemd/system/<unit>.d/15-atomos-stopped.conf` says `Conflicts=` and `Before=shutdown.target` | The machine's stop stops it: a start of it still queued as the stop begins is cancelled ([stopped with the machine](#stopped-with-the-machine)). That systemd holds to it, every acceptance test's judgement of the machine's stops shows ([its stops](../boot/testd.md#its-stops)) |
 | `hardening:not_periodic/apt-daily.timer`, `apt-daily-upgrade.timer`, `dpkg-db-backup.timer` | L3 | systemd knows no such unit (`systemctl show -P LoadState` says `not-found`) -- it went with the package tooling (Q-402) -- or `systemctl is-enabled <unit>` says `disabled`, where the image keeps its tooling. Broken by the timer enabled: the package's, or one put in `/etc/systemd/system` where there is none | Nothing periodic tries to administer a machine that is updated by being replaced |
 | `hardening:confined/<unit>` | L3 | `systemd-analyze security --threshold=<ceiling> <unit>` passes, for the time service's units on every machine -- the steerer, the synchronising process and the waiter, and the server where the machine serves time ([time](time.md#hardening)) --, NetworkManager where there are networks, Unbound where one is served, Kea where one has a pool, `wpa_supplicant` where `wifi` is among the drivers, and `atomos-keyring` where the vault opens at boot ([the keyring](../boot/atomos-keyring.md)) | systemd's own measure of what the daemon may do is under its ceiling on the running machine — the drop-in applied, and nothing lifted it |
 | `hardening:running/<unit>` | L3 | `systemctl show --property=ActiveState <unit>` says `ActiveState=active`. Broken by the unit stopped, held stopped while it is asked as every unit a breaker stops is ([how each claim is broken](../boot/testd.md#how-each-claim-is-broken)) -- `wpa_supplicant`, which the bus starts for its name, NetworkManager asks for again as soon as it finds it gone -- and started again | It runs, confined: a measure of a unit nothing started says nothing |

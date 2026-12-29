@@ -10,7 +10,8 @@ use atomos_testkit::qemu::{self, Machine, bench, booted_from, described, workspa
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
-    every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start, reported, tail,
+    every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start,
+    powered_off_and_judged, reported, tail,
 };
 use crate::acceptance::building::{
     build_from, created_on_its_member, enrolled_firmware, its_raw_disk, signing_keys, started_from,
@@ -158,11 +159,9 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
     // at this first start (Q-370), and nothing failed to start: every mount was
     // made, the pool's and both filesystems somebody else made.
     created_on_its_member(&said, "data", &file, "/dev/vda");
-    nothing_failed_to_start(&said);
+    nothing_failed_to_start(&said, &machine);
     every_claim_it_makes_about_itself(&said, &UNSET_ON_A_BENCH, 30);
-    machine
-        .power_off(Timeout::Boot.duration())
-        .unwrap_or_else(|why| panic!("{why}"));
+    powered_off_and_judged(&mut machine);
 
     // Booted once more, made to break what it claims (Q-230): the
     // filesystems somebody else made, the kiosk on its console.

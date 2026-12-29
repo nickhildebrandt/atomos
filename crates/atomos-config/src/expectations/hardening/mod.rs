@@ -523,6 +523,54 @@ pub const VARLINK_FOR_ROOT: &[VarlinkSocket] = &[
 /// The drop-in, without `.conf`, that makes a [`VarlinkSocket`] root's.
 pub const VARLINK_DROP_IN: &str = "15-atomos-varlink";
 
+/// The drop-in, without `.conf`, by which a package's unit that starts
+/// early, without systemd's default dependencies, is stopped by the
+/// machine's stop as a unit of atomos's own early start is: its start, where
+/// it is still to come as the stop begins, cancelled rather than made with
+/// the machine half stopped (docs/boot/testd.md, "Its stops"; roadmap
+/// M0.605). Laid in `/etc/systemd/system` by the module that owns the unit.
+pub const STOPPED_DROP_IN: &str = "15-atomos-stopped";
+
+/// What [`STOPPED_DROP_IN`]'s unit section says, after the lines of why:
+/// the pair `Conflicts=` and `Before=shutdown.target` that systemd's
+/// default dependencies give a unit, and atomos's own early units are
+/// given.
+pub const STOPPED_SAYS: &str = "Conflicts=shutdown.target\nBefore=shutdown.target\n";
+
+/// The units of systemd's package, as Debian enables them, that the
+/// hardening module stops with the machine ([`STOPPED_DROP_IN`]), each with
+/// why: a reboot asked while the first start still ran made both sockets'
+/// starts, queued before the stop, with the machine half stopped
+/// (shutdownjudged, 2026-12-29).
+pub const STOPPED_WITH_THE_MACHINE: [(&str, &str); 2] = [
+    (
+        "systemd-bootctl.socket",
+        "bootctl's Varlink socket, which nothing asks once the machine stops.",
+    ),
+    (
+        "systemd-sysext.socket",
+        "systemd-sysext's Varlink socket, which nothing asks once the machine stops.",
+    ),
+];
+
+/// That `unit` is stopped with the machine: its [`STOPPED_DROP_IN`] says
+/// [`STOPPED_SAYS`], as the module that owns it wrote it. That systemd holds
+/// to it is shown by every acceptance test's judgement of the machine's
+/// stops, in which no start queued before a stop may be made.
+#[must_use]
+pub fn stopped_with_the_machine(id: String, unit: &str, origin: Origin) -> Expectation {
+    Expectation {
+        breaker: Breaker::OfItsKind,
+        id,
+        level: Level::One,
+        origin,
+        check: Check::FileContains {
+            path: format!("/etc/systemd/system/{unit}.d/{STOPPED_DROP_IN}.conf"),
+            needle: STOPPED_SAYS.to_owned(),
+        },
+    }
+}
+
 /// Where the image's own units of every person's service manager are, and
 /// its drop-ins over a package's: under `/usr`, the image's own tree. What
 /// an image ships is the vendor's; `/etc` is for what a machine says of
@@ -2093,6 +2141,16 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // What the machine takes from outside its image, and the advisories of
     // systemd 257's mitigated until 261 (decision 0337).
     out.extend(from_outside());
+
+    // The early units of systemd's package stopped with the machine
+    // (roadmap M0.605).
+    out.extend(STOPPED_WITH_THE_MACHINE.iter().map(|(unit, _)| {
+        stopped_with_the_machine(
+            format!("hardening:stopped_with_the_machine/{unit}"),
+            unit,
+            Origin::defaulted("hardening"),
+        )
+    }));
 
     // No text login on any console (D-20261226-1715).
     out.extend(consoles());
