@@ -57,7 +57,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use atomos_config::expectations::{derive, wire as wired};
+use atomos_config::expectations::{derive, reading, wire as wired};
 use atomos_config::schema::journal::RETENTION;
 use atomos_journal::identity::{self, Read};
 use atomos_journal::message::time::{
@@ -356,6 +356,16 @@ fn kept_for_by_its_unit() -> String {
 /// its days changed to `days` -- everything else of its command line, and
 /// its whole sandbox, as written -- or as written, where none: its result
 /// and its run's journal lines.
+///
+/// The run's lines are its unit's after a cursor taken before the start
+/// ([`reading::run_of`]), read once journald has read the run's stream --
+/// never by the run's invocation: the program writes its last lines as it
+/// ends, and a stream journald takes up only once the run has ended
+/// carries its unit and no invocation (the red of develop bac338b08a0,
+/// twice: the run `success`, its lines by its invocation none; decision
+/// 0256 §1; with journald held through each run, none of three runs' lines
+/// by their invocation and every one by the unit,
+/// [measurement 0523](../../../../docs/measurements/0523-a-run-s-invocation-once-it-has-ended.md)).
 fn retained_by_its_unit(port: u16, root: &Path, days: Option<u64>) -> (String, String) {
     let unit = format!("{RETENTION}.service");
     let dropped = kept_for_by_its_unit();
@@ -369,23 +379,17 @@ fn retained_by_its_unit(port: u16, root: &Path, days: Option<u64>) -> (String, S
              \"$*\" > {dropped} && systemctl daemon-reload"
         )
     });
-    as_root(
+    let lines = as_root(
         port,
         root,
         &format!(
             "rm -f {dropped} && systemctl daemon-reload{changed} && systemctl cat {unit} | grep \
-             '^ExecStart=' >&2; systemctl start {unit}; journalctl --sync"
+             '^ExecStart=' >&2; cursor=$({}) || exit 1; systemctl start {unit}; {}",
+            reading::cursor(),
+            reading::read(&entries::arguments(&reading::run_of(&unit), &[])),
         ),
     );
     let result = as_root(port, root, &format!("systemctl show -P Result {unit}"));
-    let lines = as_root(
-        port,
-        root,
-        &entries::command(
-            &format!("_SYSTEMD_INVOCATION_ID=$(systemctl show -P InvocationID {unit})"),
-            &[],
-        ),
-    );
     (result.trim().to_owned(), lines)
 }
 
