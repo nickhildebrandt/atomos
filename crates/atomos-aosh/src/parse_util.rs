@@ -1924,8 +1924,8 @@ mod tests {
     use atomos_aosh_pcre2::utf32::Regex;
 
     #[test]
-    #[serial]
     fn test_error_messages() {
+        let _serial = serial();
         test_init();
         // Given a format string, returns a list of non-empty strings separated by format specifiers. The
         // format specifiers themselves are omitted.
@@ -2017,8 +2017,8 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     fn test_get_cmdsubst_extent() {
+        let _serial = serial();
         test_init();
         let a = L!("echo (echo (echo hi");
         assert_eq!(get_cmdsubst_extent(a, 0), 0..a.len());
@@ -2033,8 +2033,8 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     fn test_slice_length() {
+        let _serial = serial();
         test_init();
         assert_eq!(slice_length(L!("")), Some(0));
         assert_eq!(slice_length(L!("foo]bar")), Some(0));
@@ -2054,8 +2054,8 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     fn test_indents() {
+        let _serial = serial();
         test_init();
         // A struct which is either text or a new indent.
         struct Segment {

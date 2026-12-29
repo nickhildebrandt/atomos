@@ -10,7 +10,6 @@ use crate::wutil::{FileId, file_id_for_file, file_id_for_path_narrow, wrealpath}
 use atomos_aosh_common::{UnescapeFlags, UnescapeStringStyle, unescape_string};
 use atomos_aosh_wcstringutil::{LineIterator, join_strings};
 use atomos_aosh_widestring::{decode_byte_from_char, wcs2zstring};
-use itertools::Itertools as _;
 use std::collections::HashSet;
 use std::collections::hash_map::Entry;
 use std::ffi::CString;
@@ -320,14 +319,14 @@ impl EnvUniversal {
         contents.extend_from_slice(UVARS_VERSION_3_0);
         contents.push(b'\n');
 
-        vars.iter()
-            // Preserve legacy behavior by sorting the values first
-            .sorted_by_key(|(k, _)| *k)
-            .for_each(|(k, v)| {
-                // Append the entry. Note that append_file_entry may fail,
-                // but that only affects one variable; soldier on.
-                append_file_entry(v.flags(), k, &encode_serialized(v.as_list()), &mut contents);
-            });
+        // Preserve legacy behavior by sorting the values first
+        let mut sorted: Vec<_> = vars.iter().collect();
+        sorted.sort_by_key(|(k, _)| *k);
+        sorted.into_iter().for_each(|(k, v)| {
+            // Append the entry. Note that append_file_entry may fail,
+            // but that only affects one variable; soldier on.
+            append_file_entry(v.flags(), k, &encode_serialized(v.as_list()), &mut contents);
+        });
 
         contents
     }
@@ -893,8 +892,8 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     fn test_universal_output() {
+        let _serial = serial();
         test_init();
         let flag_export = EnvVarFlags {
             exported: true,
@@ -961,8 +960,8 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     fn test_universal_parsing() {
+        let _serial = serial();
         test_init();
         let input = concat!(
             "# This file contains fish universal variable definitions.\n",
@@ -1024,8 +1023,8 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     fn test_universal_parsing_legacy() {
+        let _serial = serial();
         test_init();
         let input = concat!(
             "# This file contains fish universal variable definitions.\n",
@@ -1130,8 +1129,8 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     fn test_universal_formats() {
+        let _serial = serial();
         test_init();
         macro_rules! validate {
             ( $version_line:literal, $expected_format:expr ) => {

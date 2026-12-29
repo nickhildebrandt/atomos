@@ -40,66 +40,65 @@ static USE_POSIX_SPAWN: AtomicBool = AtomicBool::new(false);
 const TIMEZONE_VARNAME: &wstr = L!("TZ");
 
 /// The variable dispatch table.
-static VAR_DISPATCH_TABLE: once_cell::sync::Lazy<VarDispatchTable> =
-    once_cell::sync::Lazy::new(|| {
-        let mut table = VarDispatchTable::default();
+static VAR_DISPATCH_TABLE: std::sync::LazyLock<VarDispatchTable> = std::sync::LazyLock::new(|| {
+    let mut table = VarDispatchTable::default();
 
-        macro_rules! vars {
-            ( $f:ident ) => {
-                |vars: &EnvStack, _suppress_repaint: bool| $f(vars)
-            };
-        }
+    macro_rules! vars {
+        ( $f:ident ) => {
+            |vars: &EnvStack, _suppress_repaint: bool| $f(vars)
+        };
+    }
 
-        for name in LOCALE_VARIABLES {
-            table.add(name, vars!(handle_locale_change));
-        }
+    for name in LOCALE_VARIABLES {
+        table.add(name, vars!(handle_locale_change));
+    }
 
-        table.add(L!("TERM"), handle_term_change);
+    table.add(L!("TERM"), handle_term_change);
 
-        table.add(TIMEZONE_VARNAME, handle_timezone_change);
-        table.add(L!("COLORTERM"), handle_fish_term_change);
-        table.add(L!("fish_term256"), handle_fish_term_change);
-        table.add(L!("fish_term24bit"), handle_fish_term_change);
-        table.add(L!("fish_escape_delay_ms"), vars!(update_wait_on_escape_ms));
-        table.add(
-            L!("fish_sequence_key_delay_ms"),
-            vars!(update_wait_on_sequence_key_ms),
-        );
-        table.add(L!("fish_emoji_width"), vars!(handle_emoji_width));
-        table.add(
-            L!("fish_ambiguous_width"),
-            vars!(handle_change_ambiguous_width),
-        );
-        table.add(L!("LINES"), vars!(handle_term_size_change));
-        table.add(L!("COLUMNS"), vars!(handle_term_size_change));
-        table.add(L!("fish_complete_path"), vars!(handle_complete_path_change));
-        table.add(L!("fish_function_path"), vars!(handle_function_path_change));
-        table.add(L!("fish_read_limit"), vars!(handle_read_limit_change));
-        table.add(L!("fish_history"), vars!(handle_fish_history_change));
-        table.add(
-            L!("fish_autosuggestion_enabled"),
-            vars!(handle_autosuggestion_change),
-        );
-        table.add(
-            L!("fish_transient_prompt"),
-            vars!(handle_transient_prompt_change),
-        );
-        table.add(
-            L!("fish_use_posix_spawn"),
-            vars!(handle_fish_use_posix_spawn_change),
-        );
-        table.add(L!("fish_trace"), vars!(handle_fish_trace));
-        table.add(
-            L!("fish_cursor_selection_mode"),
-            vars!(handle_fish_cursor_selection_mode_change),
-        );
-        table.add(
-            L!("fish_cursor_end_mode"),
-            vars!(handle_fish_cursor_end_mode_change),
-        );
+    table.add(TIMEZONE_VARNAME, handle_timezone_change);
+    table.add(L!("COLORTERM"), handle_fish_term_change);
+    table.add(L!("fish_term256"), handle_fish_term_change);
+    table.add(L!("fish_term24bit"), handle_fish_term_change);
+    table.add(L!("fish_escape_delay_ms"), vars!(update_wait_on_escape_ms));
+    table.add(
+        L!("fish_sequence_key_delay_ms"),
+        vars!(update_wait_on_sequence_key_ms),
+    );
+    table.add(L!("fish_emoji_width"), vars!(handle_emoji_width));
+    table.add(
+        L!("fish_ambiguous_width"),
+        vars!(handle_change_ambiguous_width),
+    );
+    table.add(L!("LINES"), vars!(handle_term_size_change));
+    table.add(L!("COLUMNS"), vars!(handle_term_size_change));
+    table.add(L!("fish_complete_path"), vars!(handle_complete_path_change));
+    table.add(L!("fish_function_path"), vars!(handle_function_path_change));
+    table.add(L!("fish_read_limit"), vars!(handle_read_limit_change));
+    table.add(L!("fish_history"), vars!(handle_fish_history_change));
+    table.add(
+        L!("fish_autosuggestion_enabled"),
+        vars!(handle_autosuggestion_change),
+    );
+    table.add(
+        L!("fish_transient_prompt"),
+        vars!(handle_transient_prompt_change),
+    );
+    table.add(
+        L!("fish_use_posix_spawn"),
+        vars!(handle_fish_use_posix_spawn_change),
+    );
+    table.add(L!("fish_trace"), vars!(handle_fish_trace));
+    table.add(
+        L!("fish_cursor_selection_mode"),
+        vars!(handle_fish_cursor_selection_mode_change),
+    );
+    table.add(
+        L!("fish_cursor_end_mode"),
+        vars!(handle_fish_cursor_end_mode_change),
+    );
 
-        table
-    });
+    table
+});
 
 type EnvCallback = fn(env: &EnvStack, suppress_repaint: bool);
 
@@ -150,13 +149,10 @@ pub struct VarChangeMilieu {
 
 /// React to modifying the given variable.
 pub fn env_dispatch_var_change(milieu: VarChangeMilieu, key: &wstr, vars: &EnvStack) {
-    use once_cell::sync::Lazy;
-
     let suppress_repaint = milieu.is_repainting || !milieu.global_or_universal;
 
     // We want to ignore variable changes until the dispatch table is explicitly initialized.
-    // TODO(MSRV>=1.94): Use std::sync::LazyLock. (LazyLock::get is stabilized in Rust 1.94)
-    if let Some(dispatch_table) = Lazy::get(&VAR_DISPATCH_TABLE) {
+    if let Some(dispatch_table) = std::sync::LazyLock::get(&VAR_DISPATCH_TABLE) {
         dispatch_table.dispatch(key, vars, suppress_repaint);
     }
 
@@ -335,12 +331,10 @@ fn handle_fish_trace(vars: &EnvStack) {
 }
 
 pub fn env_dispatch_init(vars: &EnvStack) {
-    use once_cell::sync::Lazy;
-
     run_inits(vars);
     // env_dispatch_var_change() purposely suppresses change notifications until the dispatch table
     // was initialized elsewhere (either explicitly as below or via deref of VAR_DISPATCH_TABLE).
-    Lazy::force(&VAR_DISPATCH_TABLE);
+    std::sync::LazyLock::force(&VAR_DISPATCH_TABLE);
 }
 
 /// Runs the subset of dispatch functions that need to be called at startup.
@@ -498,7 +492,6 @@ mod tests {
     use crate::env::{EnvMode, EnvSetMode, EnvStack, getenv_lock, setenv_lock, unsetenv_lock};
     use crate::prelude::*;
     use crate::tests::prelude::*;
-    use assert_matches::assert_matches;
     use atomos_aosh_common::ScopeGuard;
     use std::{
         mem::MaybeUninit,
@@ -539,8 +532,8 @@ mod tests {
 
     /// Verify TZ handling.
     #[test]
-    #[serial]
     fn test_timezone_env_vars() {
+        let _serial = serial();
         test_init();
 
         // Confirm changing the timezone affects fish's idea of the local time.
@@ -549,6 +542,6 @@ mod tests {
         let first_tstamp = return_timezone_hour(tstamp, L!("UTC-1"));
         let second_tstamp = return_timezone_hour(tstamp, L!("UTC-2"));
         let delta = second_tstamp - first_tstamp;
-        assert_matches!(delta, 1 | -23);
+        assert!(matches!(delta, 1 | -23));
     }
 }

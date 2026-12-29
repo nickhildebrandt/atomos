@@ -60,12 +60,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
 
 [[package]]
-name = "assert_matches"
-version = "1.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9b34d609dfbaf33d6889b2b7106d3ca345eacad44200913df5ba02bfd31d2ba9"
-
-[[package]]
 name = "atomic_refcell"
 version = "0.1.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -125,7 +119,6 @@ dependencies = [
 name = "atomos-aosh"
 version = "0.1.0"
 dependencies = [
- "assert_matches",
  "atomos-aosh-color",
  "atomos-aosh-common",
  "atomos-aosh-fallback",
@@ -137,16 +130,12 @@ dependencies = [
  "atomos-aosh-wcstringutil",
  "atomos-aosh-wgetopt",
  "atomos-aosh-widestring",
- "itertools",
  "libc",
  "lru",
  "macro_rules_attribute",
  "nix",
  "num-traits",
- "once_cell",
  "rand",
- "serial_test",
- "strum_macros",
  "xterm-color",
 ]
 
@@ -188,7 +177,6 @@ name = "atomos-aosh-pcre2"
 version = "0.1.0"
 dependencies = [
  "libc",
- "log",
  "pkg-config",
 ]
 
@@ -196,12 +184,15 @@ dependencies = [
 name = "atomos-aosh-printf"
 version = "0.1.0"
 dependencies = [
- "assert_matches",
  "libc",
  "unicode-segmentation",
  "unicode-width",
  "widestring",
 ]
+
+[[package]]
+name = "atomos-aosh-sys"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-aosh-tempfile"
@@ -233,7 +224,6 @@ dependencies = [
 name = "atomos-aosh-wgetopt"
 version = "0.1.0"
 dependencies = [
- "assert_matches",
  "atomos-aosh-wcstringutil",
  "atomos-aosh-widestring",
 ]
@@ -8237,28 +8227,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "serial_test"
-version = "3.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "699f4197115b8a7e7ff19c9a315a4bd6fffec26cc4626ef45ecaea389e081c6d"
-dependencies = [
- "once_cell",
- "parking_lot",
- "serial_test_derive",
-]
-
-[[package]]
-name = "serial_test_derive"
-version = "3.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "94e153fc76e1c6a068703d6d29c508a0b15c061c4b7e43da59cc097bc342673c"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
 name = "sha2"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8416,18 +8384,6 @@ name = "strsim"
 version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
-
-[[package]]
-name = "strum_macros"
-version = "0.28.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ab85eea0270ee17587ed4156089e10b9e6880ee688791d45a905f5b1ca36f664"
-dependencies = [
- "heck",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
 
 [[package]]
 name = "syn"

@@ -188,6 +188,20 @@ at the rates that measurement assumes.
 | crates/atomos-activation/ | major | [0239](../decisions/0239-every-app-is-activatable-by-its-own-unit.md) | an app reached by D-Bus activation; a fault leaves an app unstarted, visibly |
 | crates/atomos-append/ | major | CONTRIBUTING §5d rule 52 | the append form every log of a program's state is written and read in -- the browser's history, the operations journal |
 | crates/atomos-append/src/lib.rs | critical | CONTRIBUTING §5d rule 52 | frames, reads, appends and cuts every log of a program's state; a misread loses the records behind a torn tail or takes a corrupted one as whole |
+| crates/atomos-aosh/ | major | D-20261223-0301; D-20261223-0532; M24.47 | the atomos Shell, fish adopted: a person's commands run as written, their history and variables kept; a fault fails a command or a line visibly, and the Shell's own blocks (S1-S4) judge where a part is critical |
+| crates/atomos-aosh-color/ | minor | D-20261223-0301; D-20261223-0532; M24.47 | the Shell's colours, read and written; a fault shows a wrong colour |
+| crates/atomos-aosh-common/ | major | D-20261223-0301; D-20261223-0532; M24.47 | the Shell's escaping and its process-wide flags; a fault fails a command visibly |
+| crates/atomos-aosh-fallback/ | major | D-20261223-0301; D-20261223-0532; M24.47 | the Shell's widths and comparisons where the C library's are wrong for it; a fault misdraws a line or misorders a list |
+| crates/atomos-aosh-feature-flags/ | major | D-20261223-0301; D-20261223-0532; M24.47 | the Shell's feature flags, read once; a fault changes the language visibly |
+| crates/atomos-aosh-pcre2/ | major | D-20261223-0301; D-20261223-0532; M24.47 | the Shell's regular expressions over PCRE2; a fault fails a match visibly |
+| crates/atomos-aosh-printf/ | major | D-20261223-0301; D-20261223-0532; M24.47 | the Shell's printf; a fault misformats a value visibly |
+| crates/atomos-aosh-sys/ | major | D-20261223-0301; D-20261223-0532; M24.47 | the Shell's calls of the system and of PCRE2 that no safe call makes, each tested where it is moved in (D-20261223-0659); a fault fails a command visibly |
+| crates/atomos-aosh-tempfile/ | major | D-20261223-0301; D-20261223-0532; M24.47 | the Shell's temporary files; a fault fails the command that made one |
+| crates/atomos-aosh-util/ | major | D-20261223-0301; D-20261223-0532; M24.47 | the Shell's small helpers; a fault fails a command visibly |
+| crates/atomos-aosh-wcstringutil/ | major | D-20261223-0301; D-20261223-0532; M24.47 | the Shell's operations on its wide strings; a fault fails a command visibly |
+| crates/atomos-aosh-wgetopt/ | major | D-20261223-0301; D-20261223-0532; M24.47 | the Shell's reader of its builtins' options; a fault refuses or misreads an option visibly |
+| crates/atomos-aosh-widecharwidth/ | minor | D-20261223-0301; D-20261223-0532; M24.47 | the Shell's table of character widths; a fault misdraws a line |
+| crates/atomos-aosh-widestring/ | major | D-20261223-0301; D-20261223-0532; M24.47 | the Shell's text; a fault fails a command visibly |
 | crates/atomos-archive-decoder/ | major | M4.80; M4.171; REQ-SEC-12; REQ-SEC-13; REQ-SEC-14 | every decoder of a compressed stream, each held to a bound of what it yields and of the memory it takes |
 | crates/atomos-archive-decoder/src/lib.rs | critical | REQ-SEC-12; REQ-SEC-13; REQ-SEC-14 | decodes hostile streams from outside the machine for the build, the scan, the feeds and the archive reader; a bound missed or a stream handed on cut short lets a crafted file through as whole |
 | crates/atomos-archive-encoder/ | major | [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md) | each compression a stream is written in; a fault fails a write, visibly |
