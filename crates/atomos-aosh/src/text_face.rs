@@ -192,7 +192,7 @@ pub(crate) struct TextFace {
     /// The colour behind the text.
     pub(crate) bg: Color,
     /// The colour of the underline.
-    pub(crate) underline_color: Color,
+    pub(crate) underline_colour: Color,
     /// The styles.
     pub(crate) style: TextStyling,
 }
@@ -205,7 +205,7 @@ impl TextFace {
         Self {
             fg: Color::Normal,
             bg: Color::Normal,
-            underline_color: Color::Normal,
+            underline_colour: Color::Normal,
             style: TextStyling::terminal_default(),
         }
     }
@@ -217,7 +217,7 @@ impl TextFace {
         Self {
             fg: Color::None,
             bg: Color::None,
-            underline_color: Color::None,
+            underline_colour: Color::None,
             style: TextStyling::unknown(),
         }
     }
@@ -227,13 +227,13 @@ impl TextFace {
     pub(crate) const fn new(
         fg: Color,
         bg: Color,
-        underline_color: Color,
+        underline_colour: Color,
         style: TextStyling,
     ) -> Self {
         Self {
             fg,
             bg,
-            underline_color,
+            underline_colour,
             style,
         }
     }
@@ -244,7 +244,7 @@ impl TextFace {
     pub(crate) fn all_set(self) -> bool {
         !self.fg.is_none()
             && !self.bg.is_none()
-            && !self.underline_color.is_none()
+            && !self.underline_colour.is_none()
             && self.style.all_set()
     }
 }
@@ -258,7 +258,7 @@ pub(crate) struct SpecifiedTextFace {
     /// The background named, the best of several.
     pub(crate) bg: Option<Color>,
     /// The underline colour named, the best of several.
-    pub(crate) underline_color: Option<Color>,
+    pub(crate) underline_colour: Option<Color>,
     /// The styles named.
     pub(crate) style: TextStyling,
     /// Whether every attribute is reset before the face is drawn (`--reset`,
@@ -271,7 +271,7 @@ impl Default for SpecifiedTextFace {
         SpecifiedTextFace {
             fg: None,
             bg: None,
-            underline_color: None,
+            underline_colour: None,
             style: TextStyling::unknown(),
             reset: false,
         }
@@ -292,7 +292,7 @@ pub(crate) fn parse_text_face(arguments: &[WString]) -> SpecifiedTextFace {
         Ok(ParsedArgs::SetFace(specified_face)) => specified_face,
         // A variable offers neither --help nor --print-colors; what is no
         // face changes nothing.
-        Ok(ParsedArgs::PrintHelp | ParsedArgs::PrintColors(_)) | Err(_) => {
+        Ok(ParsedArgs::PrintHelp | ParsedArgs::PrintColours(_)) | Err(_) => {
             SpecifiedTextFace::default()
         }
     }
@@ -301,13 +301,13 @@ pub(crate) fn parse_text_face(arguments: &[WString]) -> SpecifiedTextFace {
 /// What `set_color --print-colors` was asked to print: the foreground
 /// colours given as arguments, and the face to print them in.
 #[derive(Debug, PartialEq)]
-pub(crate) struct PrintColorsArgs<'argarray, 'args> {
+pub(crate) struct PrintColoursArgs<'argarray, 'args> {
     /// The colours to print, as given; none prints every named colour.
     pub(crate) fg_args: &'argarray [&'args wstr],
     /// The background to print them on.
     pub(crate) bg: Option<Color>,
     /// The underline colour to print them with.
-    pub(crate) underline_color: Option<Color>,
+    pub(crate) underline_colour: Option<Color>,
     /// The styles to print them in.
     pub(crate) style: TextStyling,
 }
@@ -321,7 +321,7 @@ pub(crate) enum ParsedArgs<'argarray, 'args> {
     /// Print the builtin's help (`--help`).
     PrintHelp,
     /// Print colours (`--print-colors`).
-    PrintColors(PrintColorsArgs<'argarray, 'args>),
+    PrintColours(PrintColoursArgs<'argarray, 'args>),
 }
 
 /// Why `set_color`'s arguments name no face; each says what it could not
@@ -335,7 +335,7 @@ pub(crate) enum ParseError<'args> {
     /// A style's value is neither `on` nor `off`: the option and the value.
     InvalidOptArg(&'static wstr, &'args wstr),
     /// A colour the builtin does not know.
-    UnknownColor(&'args wstr),
+    UnknownColour(&'args wstr),
     /// An underline style other than the five and `off`.
     UnknownUnderlineStyle(&'args wstr),
     /// An option the builtin does not have; the argument's index.
@@ -343,7 +343,7 @@ pub(crate) enum ParseError<'args> {
     /// Foreground colours given both by `--foreground` and as arguments.
     InvalidFgArgCombination,
     /// `--foreground` given with `--print-colors`.
-    InvalidFgPrintColorCombination,
+    InvalidFgPrintColourCombination,
 }
 
 /// `set_color`'s short options; the last two, `c` and `h`, the builtin's
@@ -421,7 +421,7 @@ impl OptionsRead {
     fn parse_colour<'args>(&self, name: &'args wstr) -> Result<Option<Color>, ParseError<'args>> {
         match Color::from_wstr(name) {
             colour @ Some(_) => Ok(colour),
-            None if self.is_builtin => Err(ParseError::UnknownColor(name)),
+            None if self.is_builtin => Err(ParseError::UnknownColour(name)),
             None => Ok(None),
         }
     }
@@ -517,17 +517,17 @@ pub(crate) fn parse_text_face_and_options<'argarray, 'args>(
     let best_colour =
         |colours: Vec<Color>| terminal::best_colour(colours.into_iter(), colour_support());
     let bg = best_colour(std::mem::take(&mut read.bg_colours));
-    let underline_color = best_colour(std::mem::take(&mut read.underline_colours));
+    let underline_colour = best_colour(std::mem::take(&mut read.underline_colours));
     let style = read.style;
 
     if read.print_colour_mode {
         if !read.fg_colours.is_empty() {
-            return Err(ParseError::InvalidFgPrintColorCombination);
+            return Err(ParseError::InvalidFgPrintColourCombination);
         }
-        return Ok(ParsedArgs::PrintColors(PrintColorsArgs {
+        return Ok(ParsedArgs::PrintColours(PrintColoursArgs {
             fg_args,
             bg,
-            underline_color,
+            underline_colour,
             style,
         }));
     }
@@ -560,7 +560,7 @@ pub(crate) fn parse_text_face_and_options<'argarray, 'args>(
     Ok(ParsedArgs::SetFace(SpecifiedTextFace {
         fg,
         bg,
-        underline_color,
+        underline_colour,
         style,
         reset,
     }))
@@ -571,10 +571,10 @@ mod tests {
     use atomos_aosh_color::{Color, Color24};
 
     use crate::prelude::*;
-    use crate::terminal::{ColorSupport, set_color_support};
+    use crate::terminal::{ColourSupport, set_colour_support};
     use crate::tests::prelude::serial;
     use crate::text_face::{
-        ParseError, ParsedArgs, PrintColorsArgs, ResettableStyle, SpecifiedTextFace, TextFace,
+        ParseError, ParsedArgs, PrintColoursArgs, ResettableStyle, SpecifiedTextFace, TextFace,
         TextStyling, UnderlineStyle, parse_text_face, parse_text_face_and_options,
     };
 
@@ -649,7 +649,7 @@ mod tests {
             assert_eq!(
                 builtin_face(&["--underline-color", "green"]),
                 SpecifiedTextFace {
-                    underline_color: Some(named(2)),
+                    underline_colour: Some(named(2)),
                     ..SpecifiedTextFace::default()
                 }
             );
@@ -851,11 +851,11 @@ mod tests {
             let _serial = crate::tests::prelude::serial();
             assert_eq!(
                 builtin(&["nosuchcolour"]),
-                Err(ParseError::UnknownColor(L!("nosuchcolour")))
+                Err(ParseError::UnknownColour(L!("nosuchcolour")))
             );
             assert_eq!(
                 builtin(&["-b", "beige"]),
-                Err(ParseError::UnknownColor(L!("beige")))
+                Err(ParseError::UnknownColour(L!("beige")))
             );
             assert_eq!(builtin(&["-f"]), Err(ParseError::MissingOptArg));
             assert_eq!(
@@ -885,7 +885,7 @@ mod tests {
             );
             assert_eq!(
                 builtin(&["-c", "-f", "red"]),
-                Err(ParseError::InvalidFgPrintColorCombination)
+                Err(ParseError::InvalidFgPrintColourCombination)
             );
         }
 
@@ -918,21 +918,21 @@ mod tests {
     fn listing_colours_hands_the_colours_given_and_the_face_to_print_them_in() {
         let _serial = serial();
         let listed = |arguments: &[&'static str]| match builtin(arguments) {
-            Ok(ParsedArgs::PrintColors(arguments)) => Some(arguments),
+            Ok(ParsedArgs::PrintColours(arguments)) => Some(arguments),
             _ => None,
         };
         assert_eq!(face_of(&["-c"]), None, "a list of colours is no face");
         assert_eq!(listed(&["red"]), None, "a face is no list of colours");
-        let PrintColorsArgs {
+        let PrintColoursArgs {
             fg_args,
             bg,
-            underline_color,
+            underline_colour,
             style,
         } = listed(&["-c", "-b", "black", "-o", "red", "green"])
             .expect("set_color -c lists colours");
         assert_eq!(fg_args, [L!("red"), L!("green")]);
         assert_eq!(bg, Some(Color::BLACK));
-        assert_eq!(underline_color, None);
+        assert_eq!(underline_colour, None);
         assert!(style.bold);
     }
 
@@ -945,19 +945,19 @@ mod tests {
             g: 0x22,
             b: 0x33,
         }));
-        set_color_support(ColorSupport {
+        set_colour_support(ColourSupport {
             term_256color: true,
             term_24bit: true,
         });
         assert_eq!(builtin_face(&["red", "112233", "green"]).fg, rgb);
         assert_eq!(builtin_face(&["-b", "blue", "-b", "112233"]).bg, rgb);
-        set_color_support(ColorSupport {
+        set_colour_support(ColourSupport {
             term_256color: false,
             term_24bit: false,
         });
         assert_eq!(builtin_face(&["112233", "red", "green"]).fg, Some(named(1)));
         assert_eq!(builtin_face(&["112233"]).fg, rgb);
-        set_color_support(ColorSupport::default());
+        set_colour_support(ColourSupport::default());
     }
 
     /// Verifies: REQ-SHELL-105. Technique: decision-table. Oracle: specification.

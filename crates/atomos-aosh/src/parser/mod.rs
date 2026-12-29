@@ -27,7 +27,7 @@ use crate::{
     common::PROFILING_ACTIVE,
     env::{
         EnvMode, EnvSetMode, EnvStack, EnvStackSetResult, Environment,
-        FISH_TERMINAL_COLOR_THEME_VAR, Statuses,
+        FISH_TERMINAL_COLOUR_THEME_VAR, Statuses,
     },
     event::{self, Event},
     fds::{BEST_O_SEARCH, open_dir},
@@ -497,7 +497,7 @@ pub struct BlockId(usize);
 /// no blocks on the stack.
 /// The "outermost" parser is responsible for clearing the signal.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub enum CancelBehavior {
+pub enum CancelBehaviour {
     #[default]
     /// Return the signal to the caller
     Return,
@@ -517,7 +517,7 @@ pub enum CancelBehavior {
 )]
 pub struct Parser {
     /// Whether the reader has set up interactive input for this parser, which it does once.
-    pub interactive_initialized: bool,
+    pub interactive_initialised: bool,
 
     /// The current filename we are evaluating, either from builtin source or on the command line.
     pub current_filename: ScopedRefCell<Option<FilenameRef>>,
@@ -551,7 +551,7 @@ pub struct Parser {
     syncs_uvars: bool,
 
     /// The behaviour when fish itself receives a signal and there are no blocks on the stack.
-    cancel_behaviour: CancelBehavior,
+    cancel_behaviour: CancelBehaviour,
 
     /// List of profile items.
     profile_items: Vec<ProfileItem>,
@@ -571,7 +571,7 @@ impl fmt::Debug for Parser {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("Parser")
-            .field("interactive_initialized", &self.interactive_initialized)
+            .field("interactive_initialised", &self.interactive_initialised)
             .field("block_list", &self.block_list)
             .field("scoped_data", &self.scoped_data.get())
             .field("library_data", &self.library_data)
@@ -620,9 +620,9 @@ impl ParserEnvSetMode {
 
 impl Parser {
     /// Create a parser.
-    pub fn new(variables: EnvStack, cancel_behaviour: CancelBehavior) -> Parser {
+    pub fn new(variables: EnvStack, cancel_behaviour: CancelBehaviour) -> Parser {
         let mut result = Self {
-            interactive_initialized: false,
+            interactive_initialised: false,
             current_node: ScopedRefCell::new(None),
             current_filename: ScopedRefCell::new(None),
             job_list: Vec::default(),
@@ -1118,7 +1118,7 @@ impl Parser {
     /// Set the terminal's colour theme variable to `dark`, `light` or `unknown` by the
     /// perceived lightness of the terminal's background colour, if it changed, firing its
     /// event handlers.
-    pub(crate) fn set_color_theme(
+    pub(crate) fn set_colour_theme(
         &mut self,
         background_colour: Option<&crate::input::BackgroundColour>,
     ) {
@@ -1129,7 +1129,7 @@ impl Parser {
         };
         if self
             .vars()
-            .get(FISH_TERMINAL_COLOR_THEME_VAR)
+            .get(FISH_TERMINAL_COLOUR_THEME_VAR)
             .is_some_and(|var| var.as_list() == [colour_theme])
         {
             return;
@@ -1137,11 +1137,11 @@ impl Parser {
         flogf!(
             reader,
             "Setting %s to %s",
-            FISH_TERMINAL_COLOR_THEME_VAR,
+            FISH_TERMINAL_COLOUR_THEME_VAR,
             colour_theme
         );
         self.set_var_and_fire(
-            FISH_TERMINAL_COLOR_THEME_VAR,
+            FISH_TERMINAL_COLOUR_THEME_VAR,
             ParserEnvSetMode::new(EnvMode::GLOBAL),
             vec![colour_theme.to_owned()],
         );
@@ -1257,7 +1257,7 @@ mod tests {
     use atomos_aosh_widestring::str2wcstring;
     use libc::{SIGINT, c_int};
 
-    use super::{CancelBehavior, Parser};
+    use super::{CancelBehaviour, Parser};
     use crate::{
         ast::{self, Ast, JobList, Kind, Node, Traversal, is_same_node},
         builtins::{
@@ -2155,7 +2155,7 @@ mod tests {
     fn sigint_stops_endless_loops_with_no_output() {
         let _serial = serial();
         test_init();
-        let parser = &mut Parser::new(EnvStack::new(), CancelBehavior::Clear);
+        let parser = &mut Parser::new(EnvStack::new(), CancelBehaviour::Clear);
         let mut reader = fake_scoped_reader(parser);
         let parser = &mut *reader.parser;
 
@@ -2581,7 +2581,7 @@ mod tests {
         use nix::sys::memfd::{MFdFlags, memfd_create};
 
         use super::captured;
-        use crate::env::{EnvMode, Environment, FISH_TERMINAL_COLOR_THEME_VAR};
+        use crate::env::{EnvMode, Environment, FISH_TERMINAL_COLOUR_THEME_VAR};
         use crate::job_group::{JobGroup, JobId, MaybeJobId};
         use crate::parser::{Block, LibraryData, ParserEnvSetMode, ProfileItem};
         use crate::prelude::*;
@@ -2719,7 +2719,7 @@ mod tests {
         /// alone.
         #[test]
         fn colour_theme_follows_the_background_and_fires_on_change() {
-            const THEME: &wstr = FISH_TERMINAL_COLOR_THEME_VAR;
+            const THEME: &wstr = FISH_TERMINAL_COLOUR_THEME_VAR;
             let _serial = serial();
             test_init();
             let mut parser = TestParser::new().suppressing_stderr();
@@ -2738,10 +2738,10 @@ mod tests {
             // The reader's log is on while the theme is set, so that its message is written.
             let reader_log = &crate::flog::categories::reader.enabled;
             let logged = reader_log.swap(true, Ordering::Relaxed);
-            parser.set_color_theme(None);
-            parser.set_color_theme(Some(&white));
-            parser.set_color_theme(Some(&black));
-            parser.set_color_theme(Some(&black));
+            parser.set_colour_theme(None);
+            parser.set_colour_theme(Some(&white));
+            parser.set_colour_theme(Some(&black));
+            parser.set_colour_theme(Some(&black));
             reader_log.store(logged, Ordering::Relaxed);
             let events = captured(
                 &mut parser,
@@ -2815,7 +2815,7 @@ mod tests {
             let text = format!("{:?}", parser.parser);
             assert!(
                 text.starts_with(
-                    "Parser { interactive_initialized: false, block_list: [], \
+                    "Parser { interactive_initialised: false, block_list: [], \
                      scoped_data: ScopedData { eval_level: -1, "
                 ),
                 "{text}"

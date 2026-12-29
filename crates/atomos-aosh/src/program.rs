@@ -50,7 +50,7 @@ use crate::env::config_paths::ConfigPaths;
 use crate::env::{EnvMode, EnvStack, Environment as _, Statuses, env_init};
 use crate::error_format;
 use crate::event::{self, Event};
-use crate::fds::heightenize_fd;
+use crate::fds::heightenise_fd;
 use crate::flog::{self, activate_flog_categories_by_pattern, flog, flogf, set_flog_file_fd};
 use crate::history::{self, start_private_mode};
 use crate::io::{FdOutputStream, IoChain, OutputStream};
@@ -60,7 +60,7 @@ use crate::panic::panic_handler;
 use crate::parse_constants::{ParseErrorList, ParseTreeFlags};
 use crate::parse_tree::ParsedSource;
 use crate::parse_util::detect_parse_errors_in_ast;
-use crate::parser::{BlockType, CancelBehavior, Parser, ParserEnvSetMode};
+use crate::parser::{BlockType, CancelBehaviour, Parser, ParserEnvSetMode};
 use crate::path::{ValidatedPath, path_get_config};
 use crate::prelude::*;
 use crate::proc::{
@@ -404,7 +404,7 @@ fn run_script_file(
             return Err(STATUS_CMD_ERROR);
         }
     };
-    let Ok(file) = heightenize_fd(file.into(), true).map(File::from) else {
+    let Ok(file) = heightenise_fd(file.into(), true).map(File::from) else {
         return Err(STATUS_CMD_ERROR);
     };
     parser.set_var(
@@ -463,7 +463,7 @@ fn throwing_main() -> i32 {
 
     let config_paths = apply_options(&mut options);
     let environment = EnvStack::globals().create_child(true /* dispatches_var_changes */);
-    let parser = &mut Parser::new(environment, CancelBehavior::Clear);
+    let parser = &mut Parser::new(environment, CancelBehaviour::Clear);
     configure(parser, &options, config_paths.as_ref());
     let Some(result) = run(parser, &mut options, &arguments, first_operand) else {
         return libc::EXIT_FAILURE;

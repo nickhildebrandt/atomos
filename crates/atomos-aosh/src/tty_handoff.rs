@@ -13,8 +13,8 @@ use crate::proc::JobGroupRef;
 use crate::terminal::Outputter;
 use crate::terminal::TerminalCommand::{
     self, ApplicationKeypadModeDisable, ApplicationKeypadModeEnable, DecrstBracketedPaste,
-    DecrstColorThemeReporting, DecrstFocusReporting, DecsetBracketedPaste,
-    DecsetColorThemeReporting, DecsetFocusReporting, KittyKeyboardProgressiveEnhancementsDisable,
+    DecrstColourThemeReporting, DecrstFocusReporting, DecsetBracketedPaste,
+    DecsetColourThemeReporting, DecsetFocusReporting, KittyKeyboardProgressiveEnhancementsDisable,
     KittyKeyboardProgressiveEnhancementsEnable, ModifyOtherKeysDisable, ModifyOtherKeysEnable,
 };
 use crate::threads::assert_is_main_thread;
@@ -193,8 +193,8 @@ impl TtyQuirks {
         if !matches!(
             self, TtyQuirks::Tmux(version) if version < (3, 7)
         ) {
-            on_chain.push(DecsetColorThemeReporting);
-            off_chain.push(DecrstColorThemeReporting);
+            on_chain.push(DecsetColourThemeReporting);
+            off_chain.push(DecrstColourThemeReporting);
         }
 
         let on_chain = || on_chain.clone().into_iter();
@@ -241,7 +241,7 @@ fn tty_protocols() -> Option<&'static TtyProtocolsSet> {
 }
 
 // Initialize serialized commands for enabling/disabling TTY protocols.
-pub fn initialize_tty_protocols(vars: &dyn Environment) {
+pub fn initialise_tty_protocols(vars: &dyn Environment) {
     // Default missing query responses.
     KITTY_KEYBOARD_SUPPORTED.get_or_init(|| false);
     SCROLL_CONTENT_UP_SUPPORTED.get_or_init(|| false);

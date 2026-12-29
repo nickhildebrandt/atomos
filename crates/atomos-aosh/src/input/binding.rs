@@ -225,7 +225,7 @@ define_readline_cmds! {
     ("beginning-of-line", BeginningOfLine),
     ("cancel", Cancel),
     ("cancel-commandline", CancelCommandline),
-    ("capitalize-word", CapitalizeWord),
+    ("capitalize-word", CapitaliseWord),
     ("clear-commandline", ClearCommandline),
     ("clear-screen", ClearScreenAndRepaint),
     ("complete", Complete),
