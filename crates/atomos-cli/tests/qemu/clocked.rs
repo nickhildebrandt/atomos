@@ -62,7 +62,7 @@ use atomos_config::schema::journal::RETENTION;
 use atomos_journal::identity::{self, Read};
 use atomos_journal::message::time::{
     CLOCK_RAISED, CLOCK_STEP_REFUSED, CLOCK_STEPPED, JOURNAL_FILE_NOT_REMOVED,
-    JOURNAL_FILE_REMOVED, RUNNING_BOOT_CLOCK_SET,
+    RUNNING_BOOT_CLOCK_SET,
 };
 use atomos_qemu::machine::{self, Handed, Moment};
 use atomos_testkit::qemu::{
@@ -85,7 +85,7 @@ use crate::acceptance::shipped;
 use crate::acceptance::vaulted::{PASSPHRASE, admitted};
 use crate::acceptance::vm::{assembled, changed_in_its_project, root_logs_in};
 use crate::common::microseconds;
-use journal::{JournalEntry, entries_read_by_root, kept_on_the_stream};
+use journal::{JournalEntry, Removal, entries_read_by_root, kept_on_the_stream};
 use said::{
     Fed, each_held, fed, the_entry_started, the_feed_asked, the_feed_s_instances,
     the_time_service_s,
@@ -355,6 +355,22 @@ fn kept_for_by_its_unit() -> String {
 /// its days changed to `days` -- everything else of its command line, and
 /// its whole sandbox, as written -- or as written, where none: its result
 /// and its run's journal lines.
+///
+/// The run's lines are the unit's (`_SYSTEMD_UNIT=`) after a cursor taken
+/// before its start, its timer stopped so that no other run is among them,
+/// read once `systemctl start` has seen the run end and `journalctl --sync`
+/// has had journald write what it was sent before. Never by the run's
+/// invocation: journald learns `_SYSTEMD_INVOCATION_ID` from the writer's
+/// control group in its `/proc` as it reads the stream's first line, which
+/// a program that ended before journald came to it no longer has, while
+/// the stream's unit is in its header, which systemd writes and journald
+/// takes from a root peer (decision 0256 §1; measurement 0431). Seen on
+/// 2026-12-29 (develop 0812144e646, round 10, under load): the second run's
+/// two lines kept with their unit and process, read by journald 4 ms after
+/// systemd said the unit had ended, with no invocation and no control
+/// group -- and the read by its invocation found nothing. Each line is
+/// written with its process and the invocation journald gave it, where it
+/// gave one, so that a run journald read late shows as such.
 fn retained_by_its_unit(port: u16, root: &Path, days: Option<u64>) -> (String, String) {
     let unit = format!("{RETENTION}.service");
     let dropped = kept_for_by_its_unit();
@@ -368,23 +384,22 @@ fn retained_by_its_unit(port: u16, root: &Path, days: Option<u64>) -> (String, S
              \"$*\" > {dropped} && systemctl daemon-reload"
         )
     });
-    as_root(
+    let lines = as_root(
         port,
         root,
         &format!(
             "rm -f {dropped} && systemctl daemon-reload{changed} && systemctl cat {unit} | grep \
-             '^ExecStart=' >&2; systemctl start {unit}; journalctl --sync"
+             '^ExecStart=' >&2; journalctl --sync && cursor=$(journalctl --quiet --lines=0 \
+             --show-cursor | sed -n 's/^-- cursor: //p') && [ -n \"$cursor\" ] || {{ echo 'no \
+             cursor of the journal before the run' >&2; exit 1; }}; systemctl start {unit}; \
+             journalctl --sync && {}",
+            entries::command(
+                &format!("--after-cursor=\"$cursor\" _SYSTEMD_UNIT={unit}"),
+                &["_PID", "_SYSTEMD_INVOCATION_ID"]
+            )
         ),
     );
     let result = as_root(port, root, &format!("systemctl show -P Result {unit}"));
-    let lines = as_root(
-        port,
-        root,
-        &entries::command(
-            &format!("_SYSTEMD_INVOCATION_ID=$(systemctl show -P InvocationID {unit})"),
-            &[],
-        ),
-    );
     (result.trim().to_owned(), lines)
 }
 
@@ -462,28 +477,7 @@ fn kept_across_the_step(step: i128, port: u16, root: &Path) {
         .parse()
         .unwrap_or_else(|_| panic!("no moment: {now}"));
     let old = now.saturating_sub(SET_NEWEST).div_ceil(DAY);
-    // Kept for thirty days more than it is old, it stays; kept for one, it
-    // goes -- and nothing of this boot, which the clock was off by more
-    // than a day for.
-    let (result, said) = retained_by_its_unit(port, root, Some(old + 30));
-    eprintln!("kept for {} days:\n{said}", old + 30);
-    let listed = as_root(port, root, &format!("ls {SET_FILE}"));
-    assert!(
-        result == "success"
-            && kept_on_the_stream(&said, &JOURNAL_FILE_REMOVED).is_empty()
-            && kept_on_the_stream(&said, &JOURNAL_FILE_NOT_REMOVED).is_empty()
-            && listed.contains("/system@7bf4"),
-        "a keep of {} days removed something, or failed ({result}):\n{said}",
-        old + 30
-    );
-    let (result, said) = retained_by_its_unit(port, root, Some(1));
-    eprintln!("kept for a day:\n{said}");
-    assert_eq!(result, "success", "a keep of a day failed:\n{said}");
-    let removed = kept_on_the_stream(&said, &JOURNAL_FILE_REMOVED);
-    assert!(
-        removed.len() == 1 && removed[0].contains("system@7bf4b1dfda9d408dad184f6c3d759721-"),
-        "a keep of a day removed other than the file of 2026-12-01:\n{said}"
-    );
+    let said = kept_for_days_then_for_one(port, root, old);
     // The run says how it judged the boot that runs: recorded set, by the
     // step the steerer made -- read from the journal as journald keeps the
     // steerer's entry, so that nothing but a record that was read dates it.
@@ -529,6 +523,50 @@ fn kept_across_the_step(step: i128, port: u16, root: &Path) {
         "no file verified holds the step of {step} ns: {:?}",
         kept.iter().map(JournalEntry::said).collect::<Vec<_>>()
     );
+}
+
+/// The retention's unit run with the journal of 2026-12-01, `old` days
+/// old, laid beside the machine's: kept for thirty days more than it is
+/// old, it stays; kept for one, it goes -- and nothing of this boot, which
+/// the clock was off by more than a day for. Each run's verdict tells which
+/// it saw ([`Removal`]): a run that said nothing in the journal, one that
+/// said no judgement of the running boot, one that judged it and removed no
+/// file, or the files it said it removed. What the keep of a day said.
+fn kept_for_days_then_for_one(port: u16, root: &Path, old: u64) -> String {
+    let (result, said) = retained_by_its_unit(port, root, Some(old + 30));
+    eprintln!("kept for {} days:\n{said}", old + 30);
+    assert_eq!(
+        result,
+        "success",
+        "a keep of {} days failed:\n{said}",
+        old + 30
+    );
+    let removal = Removal::of(&said);
+    assert_eq!(
+        removal,
+        Removal::NoneRemoved,
+        "a keep of {} days is to say how it judged and remove nothing; the run {}:\n{said}",
+        old + 30,
+        removal.told()
+    );
+    let listed = as_root(port, root, &format!("ls {SET_FILE} 2>&1 || true"));
+    assert!(
+        kept_on_the_stream(&said, &JOURNAL_FILE_NOT_REMOVED).is_empty()
+            && listed.contains("/system@7bf4"),
+        "a keep of {} days named a file it kept, or the file of 2026-12-01 is gone ({listed}):\n\
+         {said}",
+        old + 30
+    );
+    let (result, said) = retained_by_its_unit(port, root, Some(1));
+    eprintln!("kept for a day:\n{said}");
+    assert_eq!(result, "success", "a keep of a day failed:\n{said}");
+    let removal = Removal::of(&said);
+    assert!(
+        removal.is_of_one("system@7bf4b1dfda9d408dad184f6c3d759721-"),
+        "a keep of a day is to remove the file of 2026-12-01 alone; the run {}:\n{said}",
+        removal.told()
+    );
+    said
 }
 
 /// That `step`, in nanoseconds, is what the clock was `off` by: the moment
