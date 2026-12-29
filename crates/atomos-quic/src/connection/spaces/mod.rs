@@ -22,7 +22,7 @@ use super::assembler::Assembler;
 use crate::{
     Dir, Duration, Instant, StreamId, TransportError, VarInt, cid_queue::CidQueue,
     connection::StreamsState, crypto::Keys, frame, packet::SpaceId, range_set::ArrayRangeSet,
-    shared::IssuedCid,
+    shared::IssuedCid, transport_error::reason,
 };
 
 /// One packet number space: Initial, Handshake or application data.
@@ -75,7 +75,6 @@ pub(super) struct PacketSpace {
     /// The number of tail loss probes to send.
     pub(super) loss_probes: u32,
     pub(super) ping_pending: bool,
-    pub(super) immediate_ack_pending: bool,
     /// The number of packets sent in the current key phase.
     pub(super) sent_with_keys: u64,
 }
@@ -107,7 +106,6 @@ impl PacketSpace {
             loss_time: None,
             loss_probes: 0,
             ping_pending: false,
-            immediate_ack_pending: false,
             sent_with_keys: 0,
         }
     }
@@ -126,20 +124,9 @@ impl PacketSpace {
     /// it, the data of a packet in flight is sent again, to lower the odds
     /// of its loss; failing that -- most likely a client guarding against
     /// the deadlock -- a PING.
-    pub(super) fn maybe_queue_probe(
-        &mut self,
-        request_immediate_ack: bool,
-        streams: &StreamsState,
-    ) {
+    pub(super) fn maybe_queue_probe(&mut self, streams: &StreamsState) {
         if self.loss_probes == 0 {
             return;
-        }
-
-        if request_immediate_ack {
-            // The probe is to be acknowledged without delay: in the
-            // application data space alone, and where the peer has the
-            // acknowledgement frequency extension.
-            self.immediate_ack_pending = true;
         }
 
         if !self.pending.is_empty(streams) {
@@ -160,9 +147,7 @@ impl PacketSpace {
         // Nothing new and nothing to send again: a PING. Only rarely, in
         // the handshake, where the server is blocked by the
         // anti-amplification limit.
-        if !self.immediate_ack_pending {
-            self.ping_pending = true;
-        }
+        self.ping_pending = true;
     }
 
     /// The next packet number to send in this space.
@@ -185,8 +170,7 @@ impl PacketSpace {
     /// What this space has to send: acknowledgements, and other frames.
     pub(super) fn can_send(&self, streams: &StreamsState) -> SendableFrames {
         let acks = self.pending_acks.can_send();
-        let other =
-            !self.pending.is_empty(streams) || self.ping_pending || self.immediate_ack_pending;
+        let other = !self.pending.is_empty(streams) || self.ping_pending;
 
         SendableFrames { acks, other }
     }
@@ -315,21 +299,25 @@ impl IndexMut<SpaceId> for [PacketSpace; 3] {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub(super) enum EcnInconsistent {
     /// The ECT(0) count went down.
-    #[error("peer ECT(0) count regression")]
+    #[error("the peer's count of ECT(0) marks went down")]
     Ect0Regression,
     /// The ECT(1) count went down.
-    #[error("peer ECT(1) count regression")]
+    #[error("the peer's count of ECT(1) marks went down")]
     Ect1Regression,
     /// The CE count went down.
-    #[error("peer CE count regression")]
+    #[error("the peer's count of CE marks went down")]
     CeRegression,
     /// The counts grew by fewer than the packets acknowledged: the marks
     /// were cleared on the way.
-    #[error("ECN bleaching")]
+    #[error(
+        "the peer counts fewer ECN marks than packets acknowledged: the marks were cleared on the way"
+    )]
     Bleaching,
     /// The counts name ECT(1), which this end never sends, or too few
     /// ECT(0) and CE marks.
-    #[error("ECN corruption")]
+    #[error(
+        "the peer's ECN counts name ECT(1), which this end never sends, or fewer marks than it sent"
+    )]
     Corruption,
 }
 
@@ -358,10 +346,6 @@ pub(super) struct SentPacket {
 }
 
 /// The frames waiting to be sent, or sent again.
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "each flag is one kind of frame RFC 9000 section 19 defines, waiting to be sent"
-)]
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Retransmits {
     pub(super) max_data: bool,
@@ -374,7 +358,6 @@ pub(crate) struct Retransmits {
     pub(super) crypto: VecDeque<frame::Crypto>,
     pub(super) new_cids: Vec<IssuedCid>,
     pub(super) retire_cids: Vec<u64>,
-    pub(super) ack_frequency: bool,
     pub(super) handshake_done: bool,
 }
 
@@ -391,7 +374,7 @@ impl Retransmits {
         let num = cids.end.saturating_sub(cids.start);
         if (self.retire_cids.len() as u64).saturating_add(num) > Self::MAX_PENDING_RETIRED_CIDS {
             return Err(TransportError::CONNECTION_ID_LIMIT_ERROR(
-                "queued too many retired CIDs",
+                reason::RETIREMENTS_QUEUED,
             ));
         }
 
@@ -417,7 +400,6 @@ impl Retransmits {
             && self.crypto.is_empty()
             && self.new_cids.is_empty()
             && self.retire_cids.is_empty()
-            && !self.ack_frequency
             && !self.handshake_done
     }
 
@@ -444,7 +426,6 @@ impl ::std::ops::BitOrAssign for Retransmits {
         }
         self.new_cids.extend(&rhs.new_cids);
         self.retire_cids.extend(rhs.retire_cids);
-        self.ack_frequency |= rhs.ack_frequency;
         self.handshake_done |= rhs.handshake_done;
     }
 }
@@ -645,19 +626,10 @@ pub(super) struct PendingAcks {
     /// `max_ack_delay` timer fires.
     immediate_ack_required: bool,
     /// The ack-eliciting packets received since the last ACK frame was
-    /// sent; once more than `ack_eliciting_threshold`, an acknowledgement
-    /// is due at once.
+    /// sent; once more than one, an acknowledgement is due at once (RFC
+    /// 9000 section 13.2.2).
     ack_eliciting_since_last_ack_sent: u64,
     non_ack_eliciting_since_last_ack_sent: u64,
-    ack_eliciting_threshold: u64,
-    /// How out-of-order ack-eliciting packets are answered:
-    ///
-    /// * `0`: nothing is done.
-    /// * `1`: an acknowledgement goes at once for a packet out of order
-    ///   by RFC 9000.
-    /// * more: an acknowledgement goes at once for a packet out of order
-    ///   by the acknowledgement frequency draft.
-    reordering_threshold: u64,
     /// When the earliest ack-eliciting packet since the last
     /// acknowledgement came, from which `max_ack_delay` is counted.
     earliest_ack_eliciting_since_last_ack_sent: Option<Instant>,
@@ -669,8 +641,6 @@ pub(super) struct PendingAcks {
     largest_packet: Option<(u64, Instant)>,
     /// The largest packet number of an ack-eliciting packet received.
     largest_ack_eliciting_packet: Option<u64>,
-    /// The largest packet number acknowledged in an ACK frame sent.
-    largest_acked: Option<u64>,
 }
 
 impl PendingAcks {
@@ -679,20 +649,11 @@ impl PendingAcks {
             immediate_ack_required: false,
             ack_eliciting_since_last_ack_sent: 0,
             non_ack_eliciting_since_last_ack_sent: 0,
-            ack_eliciting_threshold: 1,
-            reordering_threshold: 1,
             earliest_ack_eliciting_since_last_ack_sent: None,
             ranges: ArrayRangeSet::default(),
             largest_packet: None,
             largest_ack_eliciting_packet: None,
-            largest_acked: None,
         }
-    }
-
-    /// Takes the thresholds an `ACK_FREQUENCY` frame sets.
-    pub(super) fn set_ack_frequency_params(&mut self, frame: &frame::AckFrequency) {
-        self.ack_eliciting_threshold = frame.ack_eliciting_threshold.into_inner();
-        self.reordering_threshold = frame.reordering_threshold.into_inner();
     }
 
     /// Makes an acknowledgement due at once.
@@ -704,13 +665,6 @@ impl PendingAcks {
     /// where an ack-eliciting packet waits for one.
     pub(super) fn on_max_ack_delay_timeout(&mut self) {
         self.immediate_ack_required = self.ack_eliciting_since_last_ack_sent > 0;
-    }
-
-    /// When the `max_ack_delay` timer fires, if it runs; `None` also where
-    /// the time lies beyond what an `Instant` holds.
-    pub(super) fn max_ack_delay_timeout(&self, max_ack_delay: Duration) -> Option<Instant> {
-        self.earliest_ack_eliciting_since_last_ack_sent
-            .and_then(|earliest_unacked| earliest_unacked.checked_add(max_ack_delay))
     }
 
     /// Whether ACK frames may be sent, even in a packet of their own.
@@ -755,12 +709,11 @@ impl PendingAcks {
 
         // The ack-eliciting threshold.
         self.ack_eliciting_since_last_ack_sent += 1;
-        self.immediate_ack_required |=
-            self.ack_eliciting_since_last_ack_sent > self.ack_eliciting_threshold;
+        self.immediate_ack_required |= self.ack_eliciting_since_last_ack_sent > 1;
 
         // Packets out of order.
         self.immediate_ack_required |=
-            self.is_out_of_order(packet_number, prev_largest_ack_eliciting, dedup);
+            Self::is_out_of_order(packet_number, prev_largest_ack_eliciting, dedup);
 
         // The max_ack_delay timer, where it is to run.
         if self.earliest_ack_eliciting_since_last_ack_sent.is_none() && !self.can_send() {
@@ -771,42 +724,12 @@ impl PendingAcks {
         false
     }
 
-    fn is_out_of_order(
-        &self,
-        packet_number: u64,
-        prev_largest_ack_eliciting: u64,
-        dedup: &Dedup,
-    ) -> bool {
-        match self.reordering_threshold {
-            0 => false,
-            1 => {
-                // RFC 9000 section 13.2.1.
-                packet_number < prev_largest_ack_eliciting
-                    || dedup.missing_in_interval(prev_largest_ack_eliciting, packet_number)
-            }
-            _ => {
-                // The acknowledgement frequency draft, section 6.1: an
-                // acknowledgement goes at once where it would let the
-                // sender find a new loss.
-                let Some((largest_acked, largest_unacked)) =
-                    self.largest_acked.zip(self.largest_ack_eliciting_packet)
-                else {
-                    return false;
-                };
-                if self.reordering_threshold > largest_acked {
-                    return false;
-                }
-                // The largest packet number that could be declared lost
-                // without a new acknowledgement.
-                let largest_reported = largest_acked - self.reordering_threshold + 1;
-                let Some(smallest_missing_unreported) =
-                    dedup.smallest_missing_in_interval(largest_reported, largest_unacked)
-                else {
-                    return false;
-                };
-                largest_unacked - smallest_missing_unreported >= self.reordering_threshold
-            }
-        }
+    /// Whether the ack-eliciting packet `packet_number` came out of order
+    /// (RFC 9000 section 13.2.1): below the largest before it, or above it
+    /// with a packet missing between.
+    fn is_out_of_order(packet_number: u64, prev_largest_ack_eliciting: u64, dedup: &Dedup) -> bool {
+        packet_number < prev_largest_ack_eliciting
+            || dedup.missing_in_interval(prev_largest_ack_eliciting, packet_number)
     }
 
     /// ACK frames were sent: no further one is owed until more
@@ -823,7 +746,6 @@ impl PendingAcks {
         self.ack_eliciting_since_last_ack_sent = 0;
         self.non_ack_eliciting_since_last_ack_sent = 0;
         self.earliest_ack_eliciting_since_last_ack_sent = None;
-        self.largest_acked = self.largest_ack_eliciting_packet;
     }
 
     /// Adds a packet to acknowledge, received at `now`.
@@ -964,7 +886,7 @@ impl PacketNumberFilter {
                 .prev_skipped_packet_number
                 .is_some_and(|x| range.contains(&x))
         {
-            return Err(TransportError::PROTOCOL_VIOLATION("unsent packet acked"));
+            return Err(TransportError::PROTOCOL_VIOLATION(reason::ACK_OF_SKIPPED));
         }
         Ok(())
     }

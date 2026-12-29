@@ -8,16 +8,15 @@
 //! forbids refused at its bound and the one before it read; a value that
 //! does not fill its length, a parameter given twice, one running past
 //! the end and a server's parameter sent to a server refused; an unknown
-//! or reserved parameter skipped; and any bytes read without a panic.
-
-use std::net::{Ipv4Addr, Ipv6Addr, SocketAddrV4, SocketAddrV6};
+//! or reserved parameter and a server's preferred address skipped by a
+//! client; and any bytes read without a panic.
 
 use atomos_syscall_process::random::Seeded;
 use proptest::prelude::*;
 
 use super::{
-    Error, PreferredAddress, ReservedTransportParameter, TransportParameterId, TransportParameters,
-    shuffled_order,
+    Error, PREFERRED_ADDRESS, ReservedTransportParameter, TransportParameterId,
+    TransportParameters, shuffled_order,
 };
 use crate::{
     MAX_STREAM_COUNT, RESET_TOKEN_SIZE, Side, VarInt, coding::WriteCoded, shared::ConnectionId,
@@ -51,16 +50,6 @@ fn integer(value: u64) -> Vec<u8> {
     buffer
 }
 
-/// A preferred address of the IPv4 loopback, with the ID `id`.
-fn preferred_address(id: &[u8]) -> PreferredAddress {
-    PreferredAddress {
-        address_v4: Some(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 42)),
-        address_v6: None,
-        connection_id: ConnectionId::new(id),
-        stateless_reset_token: [0xab; RESET_TOKEN_SIZE].into(),
-    }
-}
-
 /// Verifies: REQ-QUIC-1. Technique: scenario. Oracle: relation.
 ///
 /// After quinn-proto's `coding`: a server's parameters of every kind are
@@ -74,15 +63,9 @@ fn a_server_s_parameters_are_read_back_by_a_client_as_written() {
         initial_max_streams_uni: 16u32.into(),
         ack_delay_exponent: 2u32.into(),
         max_udp_payload_size: 1200u32.into(),
-        preferred_address: Some(PreferredAddress {
-            address_v6: Some(SocketAddrV6::new(Ipv6Addr::LOCALHOST, 24, 0, 0)),
-            ..preferred_address(&[0x42])
-        }),
         grease_quic_bit: true,
-        min_ack_delay: Some(2_000u32.into()),
         max_idle_timeout: 30_000u32.into(),
         disable_active_migration: true,
-        max_datagram_frame_size: Some(1_200u32.into()),
         retry_src_cid: Some(ConnectionId::new(&[7; 16])),
         stateless_reset_token: Some([0xcd; RESET_TOKEN_SIZE].into()),
         ..TransportParameters::default()
@@ -127,12 +110,11 @@ fn an_unknown_parameter_is_skipped_whatever_its_value() {
 /// RFC 9000 section 18.2's bounds, each read at its limit and refused
 /// beyond it: `ack_delay_exponent` 20, `max_ack_delay` below 2^14,
 /// `active_connection_id_limit` 2 at least, `max_udp_payload_size` 1200 at
-/// least, the stream limits 2^60 at most (section 4.6), and
-/// `min_ack_delay` no more than `max_ack_delay` (the ACK frequency draft).
+/// least, and the stream limits 2^60 at most (section 4.6).
 #[test]
 fn each_bounded_value_is_read_at_its_bound_and_illegal_beyond_it() {
     type Change = fn(&mut TransportParameters, u64);
-    let bounds: [(&str, Change, u64, u64); 7] = [
+    let bounds: [(&str, Change, u64, u64); 6] = [
         (
             "ack_delay_exponent",
             |p, v| p.ack_delay_exponent = VarInt(v),
@@ -169,12 +151,6 @@ fn each_bounded_value_is_read_at_its_bound_and_illegal_beyond_it() {
             MAX_STREAM_COUNT,
             MAX_STREAM_COUNT + 1,
         ),
-        (
-            "min_ack_delay",
-            |p, v| p.min_ack_delay = Some(VarInt(v)),
-            25_000,
-            25_001,
-        ),
     ];
     for (name, change, bound, beyond) in bounds {
         let mut params = TransportParameters::default();
@@ -197,16 +173,14 @@ fn each_bounded_value_is_read_at_its_bound_and_illegal_beyond_it() {
 ///
 /// After quinn-proto's `read_semantic_validation`: RFC 9000 section 18.2
 /// lets a server alone send `original_destination_connection_id`,
-/// `preferred_address`, `retry_source_connection_id` and
-/// `stateless_reset_token`; a server refuses each from a client, and a
-/// client reads it. A preferred address with an empty ID is illegal
-/// either way.
+/// `retry_source_connection_id` and `stateless_reset_token`; a server
+/// refuses each from a client, and a client reads it. Adapted: without
+/// `preferred_address`, which a client skips.
 #[test]
 fn a_server_s_parameter_from_a_client_is_illegal() {
     type Change = fn(&mut TransportParameters);
-    let server_only: [Change; 4] = [
+    let server_only: [Change; 3] = [
         |p| p.original_dst_cid = Some(ConnectionId::new(&[1])),
-        |p| p.preferred_address = Some(preferred_address(&[0x42])),
         |p| p.retry_src_cid = Some(ConnectionId::new(&[1])),
         |p| p.stateless_reset_token = Some([0xab; RESET_TOKEN_SIZE].into()),
     ];
@@ -217,28 +191,52 @@ fn a_server_s_parameter_from_a_client_is_illegal() {
         assert_eq!(read(Side::Server, &buffer), Err(Error::IllegalValue));
         assert_eq!(read(Side::Client, &buffer), Ok(params));
     }
-    let params = TransportParameters {
-        preferred_address: Some(preferred_address(&[])),
-        ..TransportParameters::default()
-    };
-    assert_eq!(
-        read(Side::Client, &written(&params)),
-        Err(Error::IllegalValue)
-    );
+}
+
+/// Verifies: REQ-QUIC-1. Technique: partition. Oracle: specification.
+///
+/// RFC 9000 section 18.2: `preferred_address` is a server's alone, which a
+/// server refuses from a client; a client, which section 9.6 lets stay
+/// where it is, skips it whatever its value, as no end of atomos moves to
+/// one, and reads the parameters around it; given twice, it is refused as
+/// any parameter is (section 7.4).
+#[test]
+fn a_preferred_address_is_skipped_by_a_client_and_refused_by_a_server() {
+    let mut address = vec![127, 0, 0, 1, 0, 42];
+    address.extend([0; 18]);
+    address.extend([1, 0x42]);
+    address.extend([0xab; RESET_TOKEN_SIZE]);
+    for value in [address, Vec::new()] {
+        let mut buffer = parameter(PREFERRED_ADDRESS, &value);
+        buffer.extend(parameter(0x04, &integer(7)));
+        let params = read(Side::Client, &buffer).expect("a client skips a preferred address");
+        assert_eq!(params.initial_max_data, VarInt(7), "{value:?}");
+        assert_eq!(
+            read(Side::Server, &buffer),
+            Err(Error::IllegalValue),
+            "{value:?}"
+        );
+        let twice = [parameter(PREFERRED_ADDRESS, &value), buffer].concat();
+        assert_eq!(
+            read(Side::Client, &twice),
+            Err(Error::Malformed),
+            "{value:?} twice"
+        );
+    }
 }
 
 /// Verifies: REQ-QUIC-1. Technique: partition. Oracle: specification.
 ///
 /// RFC 9000 section 7.4: a parameter given twice is a
-/// `TRANSPORT_PARAMETER_ERROR` -- an integer, a flag, an ID and the draft's
-/// `min_ack_delay` alike.
+/// `TRANSPORT_PARAMETER_ERROR` -- an integer, a flag, an ID and RFC 9287's
+/// `grease_quic_bit` alike.
 #[test]
 fn a_parameter_given_twice_is_malformed() {
     let twice: [Vec<u8>; 4] = [
         parameter(0x04, &integer(1)),
         parameter(0x0c, &[]),
         parameter(0x0f, &[1, 2]),
-        parameter(0xff04_de1b, &integer(1)),
+        parameter(0x2ab2, &[]),
     ];
     for once in twice {
         assert!(read(Side::Server, &once).is_ok());
@@ -260,18 +258,28 @@ fn an_integer_in_more_bytes_than_it_needs_is_read() {
     }
 }
 
-/// Verifies: REQ-QUIC-1. Technique: boundary. Oracle: specification.
+/// Verifies: REQ-QUIC-1, REQ-QUIC-16. Technique: boundary. Oracle: specification.
 ///
-/// A parameter whose length runs one byte past the end is malformed, as
-/// is one cut inside its identifier or length.
+/// A parameter whose length runs one byte past the end is refused, as is
+/// one cut inside its identifier or length, each saying where the
+/// parameters end and inside what.
 #[test]
-fn a_parameter_running_past_the_end_is_malformed() {
-    let fitting = parameter(0x04, &integer(7));
+fn a_parameter_running_past_the_end_is_refused_saying_where_and_inside_what() {
+    // An identifier of two bytes, unknown and so skipped, its length and
+    // its one byte.
+    let mut fitting = Vec::new();
+    fitting.write_var(0x40);
+    fitting.write_var(1);
+    fitting.extend_from_slice(&integer(7));
     assert!(read(Side::Server, &fitting).is_ok());
-    for cut in 1..fitting.len() {
+    for (cut, what) in [
+        (1, "a parameter's identifier"),
+        (2, "a parameter's length"),
+        (3, "a parameter's value"),
+    ] {
         assert_eq!(
             read(Side::Server, &fitting[..cut]),
-            Err(Error::Malformed),
+            Err(Error::Short { at: cut, what }),
             "cut at {cut}"
         );
     }
@@ -279,18 +287,25 @@ fn a_parameter_running_past_the_end_is_malformed() {
     longer.write_var(0x21);
     longer.write_var(3);
     longer.extend_from_slice(b"ab");
-    assert_eq!(read(Side::Server, &longer), Err(Error::Malformed));
+    assert_eq!(
+        read(Side::Server, &longer),
+        Err(Error::Short {
+            at: 4,
+            what: "a parameter's value"
+        })
+    );
 }
 
 /// Verifies: REQ-QUIC-1. Technique: partition. Oracle: specification.
 ///
-/// After quinn-proto's `read_length_mismatch`: `max_datagram_frame_size`
-/// claims three bytes but its value takes one, so the rest of its length
-/// is no value.
+/// After quinn-proto's `read_length_mismatch`: `max_idle_timeout` claims
+/// three bytes but its value takes one, so the rest of its length is no
+/// value. Adapted: on `max_idle_timeout` where upstream's was
+/// `max_datagram_frame_size`, `DATAGRAM` frames being gone.
 #[test]
 fn a_value_shorter_than_its_length_is_malformed() {
     let mut buffer = Vec::new();
-    buffer.write_var(TransportParameterId::MaxDatagramFrameSize as u64);
+    buffer.write_var(TransportParameterId::MaxIdleTimeout as u64);
     buffer.write_var(3);
     buffer.write(VarInt::from_u32(0));
     buffer.write_var(TransportParameterId::DisableActiveMigration as u64);
@@ -298,71 +313,24 @@ fn a_value_shorter_than_its_length_is_malformed() {
     assert_eq!(read(Side::Server, &buffer), Err(Error::Malformed));
 }
 
-/// Verifies: REQ-QUIC-1. Technique: partition. Oracle: specification.
+/// Verifies: REQ-QUIC-1, REQ-QUIC-16. Technique: partition. Oracle: specification.
 ///
 /// After quinn-proto's `read_min_ack_delay_length_mismatch`:
-/// `min_ack_delay` claims no value at all, so its value would start on
-/// the parameter after it.
+/// `max_idle_timeout` claims no value at all, so its value would start on
+/// the parameter after it; the refusal says the value ends at byte 2.
+/// Adapted: on `max_idle_timeout` where upstream's was `min_ack_delay`,
+/// the ACK frequency draft being gone.
 #[test]
-fn a_value_longer_than_its_length_is_malformed() {
+fn a_value_longer_than_its_length_is_refused_where_its_length_ends() {
     let mut buffer = Vec::new();
-    buffer.write_var(TransportParameterId::MinAckDelayDraft07 as u64);
+    buffer.write_var(TransportParameterId::MaxIdleTimeout as u64);
     buffer.write_var(0);
     buffer.write_var(TransportParameterId::InitialMaxData as u64);
     buffer.write_var(1);
     buffer.write(VarInt::from_u32(7));
-    assert_eq!(read(Side::Server, &buffer), Err(Error::Malformed));
-}
-
-/// Verifies: REQ-QUIC-1. Technique: partition. Oracle: specification.
-///
-/// After quinn-proto's `read_preferred_address_length_mismatch`: a
-/// preferred address has a size of its own, and what its length holds
-/// beyond it is no part of it.
-#[test]
-fn a_preferred_address_with_bytes_beyond_it_is_malformed() {
-    let mut value = Vec::new();
-    preferred_address(&[0x42]).write(&mut value);
-    value.write_var(TransportParameterId::DisableActiveMigration as u64);
-    value.write_var(0);
     assert_eq!(
-        read(Side::Client, &parameter(0x0d, &value)),
-        Err(Error::Malformed)
-    );
-}
-
-/// Verifies: REQ-QUIC-1. Technique: boundary. Oracle: specification.
-///
-/// RFC 9000 section 18.2: a preferred address ends in a stateless reset
-/// token of 16 bytes; one cut a byte short of it is malformed.
-#[test]
-fn a_preferred_address_cut_short_of_its_reset_token_is_malformed() {
-    let mut value = Vec::new();
-    preferred_address(&[0x42]).write(&mut value);
-    value.pop();
-    assert_eq!(
-        read(Side::Client, &parameter(0x0d, &value)),
-        Err(Error::Malformed)
-    );
-}
-
-/// Verifies: REQ-QUIC-1. Technique: partition. Oracle: specification.
-///
-/// RFC 9000 section 18.2: a preferred address names an IPv4 address, an
-/// IPv6 address or both; one whose two are unspecified, port 0, names
-/// none, and is illegal.
-#[test]
-fn a_preferred_address_naming_no_address_is_illegal() {
-    let none = PreferredAddress {
-        address_v4: None,
-        address_v6: None,
-        ..preferred_address(&[0x42])
-    };
-    let mut value = Vec::new();
-    none.write(&mut value);
-    assert_eq!(
-        read(Side::Client, &parameter(0x0d, &value)),
-        Err(Error::IllegalValue)
+        read(Side::Server, &buffer),
+        Err(Error::ShortValue { at: 2 })
     );
 }
 
@@ -398,15 +366,29 @@ fn a_connection_id_parameter_of_twenty_one_bytes_is_malformed() {
     }
 }
 
-/// Verifies: REQ-QUIC-1. Technique: partition. Oracle: specification.
+/// Verifies: REQ-QUIC-1, REQ-QUIC-16. Technique: partition. Oracle: specification.
 ///
-/// RFC 9000 section 7.4: parameters that are malformed or illegal close
-/// the connection with `TRANSPORT_PARAMETER_ERROR`.
+/// RFC 9000 section 7.4: parameters that are malformed, cut short or
+/// illegal close the connection with `TRANSPORT_PARAMETER_ERROR`, its
+/// reason the refusal's text.
 #[test]
 fn a_refused_parameter_closes_with_transport_parameter_error() {
     for (error, reason) in [
-        (Error::Malformed, "malformed"),
-        (Error::IllegalValue, "illegal value"),
+        (
+            Error::Malformed,
+            "a transport parameter breaks RFC 9000 section 18: its value does not fill its length or is none the parameter takes, or the parameter comes twice",
+        ),
+        (
+            Error::IllegalValue,
+            "a transport parameter holds a value RFC 9000 section 18.2 forbids, or is one the peer's side may not send",
+        ),
+        (
+            Error::Short {
+                at: 3,
+                what: "a parameter's length",
+            },
+            "the transport parameters end at byte 3, inside a parameter's length",
+        ),
     ] {
         let closed = crate::TransportError::from(error);
         assert_eq!(
@@ -463,25 +445,6 @@ fn value() -> impl Strategy<Value = VarInt> {
     .prop_map(VarInt)
 }
 
-/// A preferred address of either family or both, with an ID of 1 to 20
-/// bytes.
-fn any_preferred_address() -> impl Strategy<Value = PreferredAddress> {
-    (
-        0..3_u8,
-        any::<[u8; 4]>(),
-        any::<[u8; 16]>(),
-        1..=u16::MAX,
-        proptest::collection::vec(any::<u8>(), 1..=20),
-        any::<[u8; RESET_TOKEN_SIZE]>(),
-    )
-        .prop_map(|(families, v4, v6, port, id, token)| PreferredAddress {
-            address_v4: (families != 1).then(|| SocketAddrV4::new(v4.into(), port)),
-            address_v6: (families != 0).then(|| SocketAddrV6::new(v6.into(), port, 0, 0)),
-            connection_id: ConnectionId::new(&id),
-            stateless_reset_token: token.into(),
-        })
-}
-
 /// Any parameters a server may send that RFC 9000 section 18.2 allows,
 /// written in any order, with a reserved parameter or none.
 fn any_parameters() -> impl Strategy<Value = TransportParameters> {
@@ -500,21 +463,10 @@ fn any_parameters() -> impl Strategy<Value = TransportParameters> {
             0..=20_u64,
             0..1_u64 << 14,
         ),
-        (
-            2..=VarInt::MAX.into_inner(),
-            any::<bool>(),
-            proptest::option::of(value()),
-        ),
-        (
-            proptest::option::of(id()),
-            any::<bool>(),
-            proptest::option::of(any::<u64>()),
-        ),
+        (2..=VarInt::MAX.into_inner(), any::<bool>()),
+        (proptest::option::of(id()), any::<bool>()),
         (proptest::option::of(id()), proptest::option::of(id())),
-        (
-            proptest::option::of(any::<[u8; RESET_TOKEN_SIZE]>()),
-            proptest::option::of(any_preferred_address()),
-        ),
+        proptest::option::of(any::<[u8; RESET_TOKEN_SIZE]>()),
         (
             proptest::option::of(any::<u64>()),
             proptest::option::of(any::<u64>()),
@@ -524,10 +476,10 @@ fn any_parameters() -> impl Strategy<Value = TransportParameters> {
             |(
                 (idle, payload, data, bidi_local, bidi_remote, uni),
                 (streams_bidi, streams_uni, exponent, max_ack_delay),
-                (id_limit, migration, datagram),
-                (initial_src_cid, grease_quic_bit, min_ack_delay),
+                (id_limit, migration),
+                (initial_src_cid, grease_quic_bit),
                 (original_dst_cid, retry_src_cid),
-                (reset_token, preferred_address),
+                reset_token,
                 (reserved, order),
             )| TransportParameters {
                 max_idle_timeout: idle,
@@ -542,15 +494,11 @@ fn any_parameters() -> impl Strategy<Value = TransportParameters> {
                 max_ack_delay: VarInt(max_ack_delay),
                 active_connection_id_limit: VarInt(id_limit),
                 disable_active_migration: migration,
-                max_datagram_frame_size: datagram,
                 initial_src_cid,
                 grease_quic_bit,
-                min_ack_delay: min_ack_delay
-                    .map(|delay| VarInt(delay % (max_ack_delay * 1_000 + 1))),
                 original_dst_cid,
                 retry_src_cid,
                 stateless_reset_token: reset_token.map(Into::into),
-                preferred_address,
                 grease_transport_parameter: reserved
                     .map(|seed| ReservedTransportParameter::random(&mut Seeded::new(seed))),
                 write_order: order.map(|seed| shuffled_order(&mut Seeded::new(seed))),

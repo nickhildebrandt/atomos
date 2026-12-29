@@ -12,6 +12,7 @@ use crate::{
     crypto::{KeyPair, PacketKey},
     packet::{Packet, PartialDecode, SpaceId},
     token::ResetToken,
+    transport_error::reason,
 };
 
 /// Removes header protection of a packet, or returns `None` if the packet was dropped
@@ -121,7 +122,7 @@ pub(super) fn decrypt_packet_body(
 
     if !packet.reserved_bits_valid() {
         return Err(Some(TransportError::PROTOCOL_VIOLATION(
-            "reserved bits set",
+            reason::RESERVED_BITS,
         )));
     }
 

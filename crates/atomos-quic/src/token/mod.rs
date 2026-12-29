@@ -94,11 +94,11 @@ fn encode_address(buffer: &mut Vec<u8>, address: SocketAddr) {
     match address.ip() {
         IpAddr::V4(ip) => {
             buffer.put_u8(0);
-            buffer.put_slice(&ip.octets());
+            buffer.write(ip);
         }
         IpAddr::V6(ip) => {
             buffer.put_u8(1);
-            buffer.put_slice(&ip.octets());
+            buffer.write(ip);
         }
     }
     buffer.put_u16(address.port());

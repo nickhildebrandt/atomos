@@ -39,20 +39,14 @@ impl UdpStats {
 pub struct FrameStats {
     /// `ACK` frames.
     pub acks: u64,
-    /// `ACK_FREQUENCY` frames.
-    pub ack_frequency: u64,
     /// `CRYPTO` frames.
     pub crypto: u64,
     /// `CONNECTION_CLOSE` frames.
     pub connection_close: u64,
     /// `DATA_BLOCKED` frames.
     pub data_blocked: u64,
-    /// `DATAGRAM` frames.
-    pub datagram: u64,
     /// `HANDSHAKE_DONE` frames, counted to the most a byte holds.
     pub handshake_done: u8,
-    /// `IMMEDIATE_ACK` frames.
-    pub immediate_ack: u64,
     /// `MAX_DATA` frames.
     pub max_data: u64,
     /// `MAX_STREAM_DATA` frames.
@@ -97,7 +91,6 @@ impl FrameStats {
             Frame::ResetStream(_) => self.reset_stream += 1,
             Frame::StopSending(_) => self.stop_sending += 1,
             Frame::Crypto(_) => self.crypto += 1,
-            Frame::Datagram(_) => self.datagram += 1,
             Frame::NewToken(_) => self.new_token += 1,
             Frame::MaxData(_) => self.max_data += 1,
             Frame::MaxStreamData { .. } => self.max_stream_data += 1,
@@ -123,8 +116,6 @@ impl FrameStats {
             Frame::PathChallenge(_) => self.path_challenge += 1,
             Frame::PathResponse(_) => self.path_response += 1,
             Frame::Close(_) => self.connection_close += 1,
-            Frame::AckFrequency(_) => self.ack_frequency += 1,
-            Frame::ImmediateAck => self.immediate_ack += 1,
             Frame::HandshakeDone => self.handshake_done = self.handshake_done.saturating_add(1),
         }
     }
