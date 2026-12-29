@@ -1707,6 +1707,7 @@ dependencies = [
  "atomos-kernel-modules",
  "atomos-keyring",
  "atomos-layer-memory",
+ "atomos-mime",
  "atomos-modulekit",
  "atomos-mounts",
  "atomos-namespace",
@@ -3031,6 +3032,19 @@ dependencies = [
  "atomos-testkit",
  "hex",
  "proptest",
+]
+
+[[package]]
+name = "atomos-mime"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-testkit",
+ "atomos-text-location",
+ "atomos-xml",
+ "proptest",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]

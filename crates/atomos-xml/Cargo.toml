@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The one XML reader of atomos, its tokeniser adopted from quick-xml: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, held to every well-formedness rule of XML 1.0 and Namespaces in XML 1.0, with no document type and no entity of its own, every element and every refusal at its line and column; the document as written, and its Exclusive XML Canonicalization 1.0 (decision 0321); and the escaping it is written with"
+description = "The one XML reader of atomos, its tokeniser adopted from quick-xml: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, held to every well-formedness rule of XML 1.0 and Namespaces in XML 1.0, with no entity of its own and no document type but one the caller names, whose internal subset declares element types and attribute lists alone, every element and every refusal at its line and column; the document as written, and its Exclusive XML Canonicalization 1.0 (decision 0321); and the escaping it is written with"
 
 [package.metadata.atomos]
 domain = "foundation"

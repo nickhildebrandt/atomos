@@ -26,15 +26,23 @@
 //! to make a small document large (the "billion laughs"). A format whose
 //! documents declare their type by convention -- polkit's actions name
 //! `policyconfig` and its DTD in every file -- is read by
-//! [`read_declared`], which takes a declaration of that one type with no
-//! internal subset, by its external identifier or by its name alone:
-//! entities are declared in a document's internal subset, which is refused,
-//! or in the external DTD, which is never fetched, so that no entity of its
-//! own reaches the reader either way. Every reference but XML's five
-//! predefined entities and a character's is refused, and so is an encoding
-//! other than UTF-8, a byte that is no UTF-8 wherever it stands, a
-//! character XML 1.0 cannot hold, a prefix no declaration binds, an
-//! attribute given twice under one expanded name (Namespaces in XML,
+//! [`read_declared`], which takes a declaration of that one type, by its
+//! external identifier or by its name alone, and an internal subset only
+//! where it declares element types and attribute lists, with comments
+//! between them, and nothing else -- shared-mime-info's definitions carry
+//! their DTD so: entities are declared in a document's internal subset,
+//! where one is refused with the whole document, or in the external DTD,
+//! which is never fetched, so that no entity of its own reaches the reader
+//! either way. The declarations of an internal subset are held to their
+//! productions and their defaults are not applied: a format whose
+//! documents declare them states its own defaults. An attribute's type is:
+//! the value of one declared of a type other than CDATA loses its outer
+//! spaces and its runs of them (XML 1.0, section 3.3.3), a namespace's
+//! too. Every reference but
+//! XML's five predefined entities and a character's is refused, and so is
+//! an encoding other than UTF-8, a byte that is no UTF-8 wherever it
+//! stands, a character XML 1.0 cannot hold, a prefix no declaration binds,
+//! an attribute given twice under one expanded name (Namespaces in XML,
 //! section 6.3) and text outside the root element. So is every fatal error
 //! XML 1.0 names and every constraint of Namespaces in XML 1.0 a document
 //! without a document type can break: a name its production does not allow,

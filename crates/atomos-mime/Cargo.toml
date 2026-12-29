@@ -1,0 +1,39 @@
+[package]
+name = "atomos-mime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The shared MIME database: its cache read and written"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The place of a definition's refusal, the one place type of every text
+# format atomos reads.
+atomos-text-location = { workspace = true }
+# The packages' definitions and each type's document, read by the one XML
+# reader and written with its escaping (decision 0248 item 8; ci/technologies.tsv).
+atomos-xml = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The one way a test starts a program, atomos_testkit::run::command: the
+# oracles, update-mime-database and GIO's program, gio (CONTRIBUTING.md
+# §7); and the configuration
+# every property test runs by.
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+# The directories a test writes a database into (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
