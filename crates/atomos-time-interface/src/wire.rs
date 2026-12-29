@@ -164,8 +164,8 @@ impl Synchronisation {
             quorum: number(object, "quorum")?,
             stratum: number(object, "stratum")?,
             reference: number(object, "reference")?,
-            root_delay: nanoseconds(object, "rootDelay")?,
-            root_dispersion: nanoseconds(object, "rootDispersion")?,
+            root_delay: length(object, "rootDelay")?,
+            root_dispersion: length(object, "rootDispersion")?,
             updated: nanoseconds(object, "updated")?,
             leap: LeapSecond::EVERY
                 .into_iter()
@@ -333,6 +333,22 @@ fn nanoseconds(object: &Map<String, Value>, name: &'static str) -> Result<Option
     match object.get(name) {
         None | Some(Value::Null) => Ok(None),
         Some(value) => value.as_i64().map(Some).ok_or(Malformed::Type(name)),
+    }
+}
+
+/// The length of time field `name` holds, in nanoseconds, none where it is
+/// absent or null: a root delay or dispersion, which RFC 5905 section 7.3
+/// says in an unsigned format -- a round trip and a bound, neither ever
+/// negative.
+///
+/// # Errors
+///
+/// [`Malformed::Type`] for a negative one, outside its range, as for one
+/// of another type.
+fn length(object: &Map<String, Value>, name: &'static str) -> Result<Option<i64>, Malformed> {
+    match nanoseconds(object, name)? {
+        Some(negative) if negative < 0 => Err(Malformed::Type(name)),
+        length => Ok(length),
     }
 }
 
@@ -569,6 +585,32 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-257. Technique: boundary. Oracle: specification.
+    ///
+    /// A root delay and a root dispersion are lengths, never negative (RFC
+    /// 5905 section 7.3's unsigned short format): each read at nought and
+    /// at one nanosecond, and refused a nanosecond below nought, naming
+    /// its field -- the other kept as it was.
+    #[test]
+    fn a_root_delay_or_dispersion_is_read_from_nought_and_refused_below_it() {
+        for field in ["rootDelay", "rootDispersion"] {
+            for (nanoseconds, taken) in [(-1_i64, false), (0, true), (1, true)] {
+                let read = changed(|wire| wire[field] = json!(nanoseconds));
+                if taken {
+                    let read = read.expect("read");
+                    let said = if field == "rootDelay" {
+                        read.root_delay
+                    } else {
+                        read.root_dispersion
+                    };
+                    assert_eq!(said, Some(nanoseconds), "{field} {nanoseconds}");
+                } else {
+                    assert_eq!(read, Err(Malformed::Type(field)), "{field} {nanoseconds}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn what_is_no_trusted_time_is_refused_naming_its_field() {
         for (change, refused) in [
@@ -723,9 +765,10 @@ mod tests {
             any::<u16>(),
             any::<u8>(),
             any::<u32>(),
+            // A root delay and dispersion are lengths, never negative.
             (
-                prop::option::of(any::<i64>()),
-                prop::option::of(any::<i64>()),
+                prop::option::of(0..=i64::MAX),
+                prop::option::of(0..=i64::MAX),
                 prop::option::of(any::<i64>()),
             ),
             (

@@ -86,7 +86,13 @@ watch a mark file the synchronising process made): the target of the
 clock synchronised, `atomos-time-synchronised.target`, is reached by a
 waiter with no bound whose success starts it, and no file marks the
 clock synchronised, for systemd either. Written in *The target of the
-clock synchronised*.
+clock synchronised*. **Amended 2026-12-29** (block timerefusals, M5.277,
+the coordinator's ruling and RFC 8915 sections 4.1.5 and 4.1.7): a
+server a key exchange names may be written absolute, with one final dot,
+and is taken relative; the server answers a request of no algorithm it
+has with an empty list and no keys, and refuses End of Message or Next
+Protocol Negotiation without its critical bit. Written in the paragraphs
+on the key exchange's server name and *The server*.
 
 ## Context
 
@@ -594,7 +600,9 @@ the journal and the resolver. It is checked where it is read: an IP
 address, or a host name by the one rule every crate holds a host's name
 to (`atomos_dns::name::is_host_name`, whose top label is never a number,
 so that neither `127.1` nor `0x7f.1` names a host; amended 2026-12-25,
-ntpsound), and the answer is refused otherwise.
+ntpsound), written relative or absolute, with one final dot, and taken
+relative (`relative_host_name`; amended 2026-12-29, timerefusals,
+M5.277), and the answer is refused otherwise.
 
 The owner decided this on 2026-12-22 (voice: "no Roughtime"), against the
 alternative put to him the same morning, a Roughtime bootstrap
@@ -742,8 +750,12 @@ know set.
   critical, naming NTPv4; the AEAD algorithms, the first of the client's
   the server has chosen (`AEAD_AES_SIV_CMAC_256`, which section 5.1 makes
   mandatory, or `AEAD_AES_SIV_CMAC_512`); an unrecognised critical record
-  answered with Error 0, a malformed request with Error 1; Server and Port
-  Negotiation not answered, as the time is served on the address asked;
+  answered with Error 0, a malformed request with Error 1 -- End of
+  Message or Next Protocol Negotiation without its critical bit among it;
+  a request of no algorithm the server has answered with NTPv4, an empty
+  AEAD Algorithm Negotiation record and End of Message (section 4.1.5;
+  amended 2026-12-29, timerefusals, M5.277); Server and Port Negotiation
+  not answered, as the time is served on the address asked;
 - **cookies sealed under a rotated key set** (section 6, its recommended
   form): a cookie is the key's identifier, a nonce, and the algorithm and
   both session keys sealed under the key with `AEAD_AES_SIV_CMAC_512`, the

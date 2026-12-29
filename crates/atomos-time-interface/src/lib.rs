@@ -39,7 +39,10 @@
 //! by the user the kernel names ([`server::admits`]): the people of the
 //! machine together hold half the connections at most, and one account
 //! no more than its share, so that no stranger crowds out the system's
-//! own callers -- the waiter, the updater, the server of the clock. (The
+//! own callers -- the waiter, the updater, the server of the clock. A
+//! connection over its share is answered `PermissionDenied` and ended, so
+//! that its caller says it is refused, not that the service does not
+//! answer. (The
 //! observation socket of ntpd-rs, everyone's and unbounded, was its audit
 //! finding NTP-041.)
 //!

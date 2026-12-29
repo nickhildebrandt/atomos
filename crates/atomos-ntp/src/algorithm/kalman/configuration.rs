@@ -6,8 +6,9 @@
 // replaced that algorithm by statime-algo's.
 
 //! The constants the Kalman filter, the selection and the clock's control
-//! are tuned by: upstream's, but for the step threshold, which atomos
-//! raises to a second (decision 0207).
+//! are tuned by: upstream's, but for the step threshold, which atomos has
+//! none of -- a clock not set since the boot is stepped by any offset past
+//! its uncertainty, once, and a set one never (decision 0207).
 
 use crate::time::SignedDuration;
 

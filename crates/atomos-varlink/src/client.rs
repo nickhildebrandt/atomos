@@ -82,11 +82,18 @@ impl Client {
         }
     }
 
-    /// Sends `call` with `descriptors`, `within` at most.
+    /// Sends `call` with `descriptors`, `within` at most -- or finds it
+    /// answered already: a service that will not take a caller may answer
+    /// before the call comes, and end the connection without waiting for
+    /// it (a refusal, `org.varlink.service.PermissionDenied`); the call
+    /// then finds the connection ended, and its answer is what the service
+    /// left, which [`Client::receive`] reads.
     ///
     /// # Errors
     ///
-    /// [`Error::TimedOut`] and [`Error::Socket`].
+    /// [`Error::TimedOut`], and [`Error::Socket`] -- where the service
+    /// ended the connection under the call (`EPIPE`, `ECONNRESET`), only
+    /// where it left nothing to read.
     pub fn send(
         &mut self,
         call: &Call,
@@ -95,10 +102,27 @@ impl Client {
     ) -> Result<(), Error> {
         let deadline = Instant::now() + within;
         self.connection.send(&call.json(), descriptors);
-        while !self.connection.flush()? {
-            ready(&self.connection, PollFlags::OUT, deadline, within)?;
+        loop {
+            match self.connection.flush() {
+                Ok(true) => return Ok(()),
+                Ok(false) => ready(&self.connection, PollFlags::OUT, deadline, within)?,
+                Err(error) => return self.answered_before_the_end(error),
+            }
         }
-        Ok(())
+    }
+
+    /// Whether the service that ended the connection under a call, as
+    /// `error` says, answered before it did: nothing is left to send, and
+    /// its answer waits to be read. `error` itself otherwise.
+    fn answered_before_the_end(&mut self, error: Error) -> Result<(), Error> {
+        let ended = matches!(
+            error,
+            Error::Socket(errno) if errno == Errno::PIPE || errno == Errno::CONNRESET
+        );
+        if ended && matches!(self.connection.fill(), Ok(Filled::Read)) {
+            return Ok(());
+        }
+        Err(error)
     }
 
     /// The next reply, `within` at most.

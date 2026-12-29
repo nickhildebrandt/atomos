@@ -854,27 +854,32 @@ mod tests {
         // requirement by discarding any packet that does not conform"):
         // N_REQ is 16 for AES-SIV-CMAC. Technique: boundary -- nonces of 0,
         // 12 and 15 octets without additional padding, 12 with 4 octets of
-        // it, 16 without. Oracle: the section's formula.
+        // it, 16 without. Oracle: the section's formula; and RFC 7822
+        // section 7.5.1.4 for the nonce of none, whose authenticator of 24
+        // octets is shorter than a last field's 28 and so a message
+        // authentication code by its length, refused before the cookie is
+        // looked at.
         let keys = KeySet::new(Instant::now(), ROTATED_EVERY).expect("keys");
         let (session, client, _) = session();
         let (before, _) = unsealed(&keys, &session);
         for (nonce, padding, kept) in [
-            (0, 0, false),
-            (12, 0, false),
-            (15, 0, true),
-            (12, 4, true),
-            (16, 0, true),
+            (0, 0, "a message authentication code"),
+            (12, 0, "unpadded"),
+            (15, 0, "kept"),
+            (12, 4, "kept"),
+            (16, 0, "kept"),
         ] {
             let bytes = sealed_with(&before, &client, nonce, padding);
-            let outcome = read(&bytes).expect("a request").answer(&keys, &said());
-            if kept {
-                assert!(matches!(outcome, Ok(Reply::Time(_))), "{nonce} {padding}");
-            } else {
-                assert!(
-                    matches!(outcome, Err(Error::Sealed(packet::Error::Unpadded))),
-                    "{nonce} {padding}"
-                );
-            }
+            let outcome = read(&bytes).and_then(|request| request.answer(&keys, &said()));
+            let found = match outcome {
+                Ok(Reply::Time(_)) => "kept",
+                Err(Error::Sealed(packet::Error::Unpadded)) => "unpadded",
+                Err(Error::Packet(packet::Error::MessageAuthenticationCode { length: 24 })) => {
+                    "a message authentication code"
+                }
+                _ => "another",
+            };
+            assert_eq!(found, kept, "{nonce} {padding}");
         }
     }
 
@@ -1019,6 +1024,67 @@ mod tests {
             Error::Unwritten(packet::Error::Keyless),
         ] {
             assert_ne!(error.to_string(), "");
+        }
+    }
+
+    /// `before` with `count` authenticators after it, each of a 16-octet
+    /// nonce and sealed under a key no session has -- tags that never open
+    /// -- the last padded to make the whole `length` octets where one is
+    /// given.
+    fn garbage(before: &[u8], count: usize, length: Option<usize>) -> Vec<u8> {
+        let wrong = Key::new(Algorithm::SivCmac256, secret::bytes(&[9; 32])).expect("a key");
+        let mut bytes = before.to_vec();
+        for at in 0..count {
+            let padding = match length {
+                Some(length) if at + 1 == count => length - bytes.len() - (4 + 4 + 16 + 16),
+                _ => 0,
+            };
+            bytes = sealed_with(&bytes, &wrong, 16, padding);
+        }
+        bytes
+    }
+
+    /// Verifies: REQ-TIME-151. Technique: boundary. Oracle: specification.
+    ///
+    /// What the server's reading and answering of one datagram costs, a
+    /// request of a cookie that opens and `k` authenticators whose tags do
+    /// not -- 1, 2, 8, 32 and 168 of them, and 97 after the cookie in a
+    /// datagram of 4,096 octets, the most the server reads (the
+    /// coordinator's review of block timerefusals, rounds 95 and 110): the
+    /// least mean of five rounds of 10,000 datagrams each, after 1,000 not
+    /// counted. Its record is what it prints, run in the release profile on
+    /// one processor (`taskset -c`); the cost must not grow with `k`, a
+    /// packet of a second authenticator refused before any opens.
+    #[test]
+    #[ignore = "a measurement: run it with --ignored when how a request of many authenticators is read changes"]
+    fn what_a_request_of_many_authenticators_costs_the_server() {
+        let keys = KeySet::new(Instant::now(), ROTATED_EVERY).expect("keys");
+        let (session, ..) = session();
+        let (before, _) = unsealed(&keys, &session);
+        let answer = said();
+        let rows = [1, 2, 8, 32, 168]
+            .map(|count| (count, garbage(&before, count, None)))
+            .into_iter()
+            .chain([(97, garbage(&before, 97, Some(4096)))]);
+        for (count, bytes) in rows {
+            let cost = || {
+                let outcome = read(&bytes).and_then(|request| request.answer(&keys, &answer));
+                std::hint::black_box(outcome.is_ok());
+            };
+            (0..1_000).for_each(|_| cost());
+            let least = (0..5)
+                .map(|_| {
+                    let started = Instant::now();
+                    (0..10_000).for_each(|_| cost());
+                    started.elapsed() / 10_000
+                })
+                .min()
+                .expect("five rounds");
+            println!(
+                "MEASURED authenticators={count} octets={} nanoseconds={}",
+                bytes.len(),
+                least.as_nanos()
+            );
         }
     }
 

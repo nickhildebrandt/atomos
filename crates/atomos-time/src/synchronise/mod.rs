@@ -45,7 +45,7 @@ use atomos_ntp::algorithm::ClockAction;
 use atomos_ntp::algorithm::kalman::{AlgorithmConfiguration, ControllerMessage};
 use atomos_ntp::configuration::{Operator, SourceConfiguration, SourceId, Synchronisation};
 use atomos_ntp::packet::LeapIndicator;
-use atomos_ntp::source::{NtsSession, OneWaySource, Source, SourceAction, Unselectable};
+use atomos_ntp::source::{NtsSession, OneWaySource, Source, SourceAction, Unselectable, Untaken};
 use atomos_ntp::system::{System, SystemAction};
 use atomos_ntp::time::{MonotonicInstant, SignedDuration, Timestamp};
 use atomos_publicsuffix::SuffixList;
@@ -69,7 +69,8 @@ use crate::steering::{Bounds, Leap, Refusal, Request};
 /// How long a key exchange's every step may take.
 pub const EXCHANGED_WITHIN: Duration = Duration::from_secs(10);
 
-/// How long a resolver has to answer.
+/// How long a server's whole address lookup may take: every question of it, every
+/// resolver asked and a question asked again over TCP (REQ-TIME-168).
 pub const RESOLVED_WITHIN: Duration = Duration::from_secs(5);
 
 /// The first wait after a key exchange failed; each failure doubles it.
@@ -592,7 +593,7 @@ impl Synchroniser {
                 SourceAction::SetTimer(after) => asked.timer = Some(Instant::now() + after),
                 SourceAction::UpdateSystem(update) => {
                     if update.message.is_some() {
-                        self.servers[index].failures = 0;
+                        self.taken(index);
                     }
                     self.followed(index, update.snapshot.looped, journal);
                     let actions = self.system.handle_source_update(id, update, wall_clock());
@@ -620,7 +621,36 @@ impl Synchroniser {
                     server.reason = Some("it refused this client".to_owned());
                     server.standing = Standing::Waiting(Instant::now() + REFUSED_FOR);
                 }
+                SourceAction::Untaken(untaken) => self.untaken(index, untaken, journal),
             }
+        }
+    }
+
+    /// Server `index`'s answer measured: its failures counted afresh, and
+    /// the reason an answer of its was not taken gone with that answer, so
+    /// that the next such answer is said again.
+    fn taken(&mut self, index: usize) {
+        let server = &mut self.servers[index];
+        server.failures = 0;
+        if server.reason.as_deref() == Some(Untaken::Untimed.to_string().as_str()) {
+            server.reason = None;
+        }
+    }
+
+    /// Server `index`'s answer not taken, as `untaken` says: said once as
+    /// it begins, and its reason until an answer of the server's is taken
+    /// again -- an answer of the server's own, sealed, comes once a
+    /// request, which a reason said again would repeat.
+    fn untaken(&mut self, index: usize, untaken: Untaken, journal: &mut dyn Write) {
+        let server = &mut self.servers[index];
+        let reason = untaken.to_string();
+        if server.reason.as_deref() != Some(reason.as_str()) {
+            say(
+                journal,
+                Priority::Warning,
+                format_args!("{}'s answer is not taken: {reason}", server.name),
+            );
+            server.reason = Some(reason);
         }
     }
 
@@ -992,9 +1022,15 @@ pub fn exchanged(
     port: u16,
     dates: Dates,
 ) -> Result<(Agreed, SocketAddr), Unexchanged> {
+    // Each query's identifier drawn at random (RFC 5452), or no query
+    // asked: an identifier that could be foretold is never sent.
     let mut identifiers =
-        || atomos_cryptography::random::public_array::<2>().map_or(0, u16::from_be_bytes);
-    let resolve = |name: &str, identifiers: &mut dyn FnMut() -> u16| {
+        || atomos_cryptography::random::public_array::<2>().map(u16::from_be_bytes);
+    let resolve = |name: &str,
+                   identifiers: &mut dyn FnMut() -> Result<
+        u16,
+        atomos_cryptography::random::Unavailable,
+    >| {
         lookup::addresses(name, resolvers, RESOLVED_WITHIN, identifiers).map_err(|source| {
             Unexchanged::Unresolved {
                 name: name.to_owned(),
@@ -1611,26 +1647,32 @@ mod tests {
     /// reference that machine's address, as RFC 5905 names it -- sealed
     /// with `sealing`.
     pub(super) fn answered_by_a_follower(responder: &UdpSocket, opening: &Key, sealing: &Key) {
+        answered_saying(responder, (opening, sealing), |now, from| Answer {
+            leap: LeapIndicator::NoWarning,
+            stratum: 2,
+            precision: -20,
+            root_delay: SignedDuration::ZERO,
+            root_dispersion: SignedDuration::ZERO,
+            reference_id: ReferenceId::of_address(from),
+            reference_timestamp: now,
+            receive: now,
+            transmit: now,
+        });
+    }
+
+    /// The request `responder` hears, answered sealed with what `said`
+    /// makes of the time and the client's address.
+    fn answered_saying(
+        responder: &UdpSocket,
+        (opening, sealing): (&Key, &Key),
+        said: impl FnOnce(Timestamp, IpAddr) -> Answer,
+    ) {
         let mut datagram = [0_u8; 2048];
         let (length, from) = heard(responder, &mut datagram);
         let request = packet::read(&datagram[..length], opening).expect("an authentic request");
         let now = timestamp(clock_gettime(ClockId::Realtime).expect("the time"));
         let answer = request
-            .answer(
-                &Answer {
-                    leap: LeapIndicator::NoWarning,
-                    stratum: 2,
-                    precision: -20,
-                    root_delay: SignedDuration::ZERO,
-                    root_dispersion: SignedDuration::ZERO,
-                    reference_id: ReferenceId::of_address(from.ip()),
-                    reference_timestamp: now,
-                    receive: now,
-                    transmit: now,
-                },
-                &[vec![42; 16]],
-                sealing,
-            )
+            .answer(&said(now, from.ip()), &[vec![42; 16]], sealing)
             .expect("an answer");
         responder.send_to(&answer, from).expect("answered");
     }
@@ -1822,6 +1864,69 @@ mod tests {
             synchroniser.followed(0, false, &mut journal);
             assert_eq!(synchroniser.servers[0].reason, None);
         }
+    }
+
+    /// Verifies: REQ-TIME-259, REQ-TIME-251. Technique: state-transition. Oracle: specification.
+    ///
+    /// A server that answers with a transmit timestamp of nought: its
+    /// answer not taken, and why said once while it lasts -- two such
+    /// answers, one line --, the reason its status says; an answer of its
+    /// measured ends it, and the next such answer is said again.
+    #[test]
+    fn an_answer_without_a_time_is_said_once_while_it_lasts_and_again_after_one_taken() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let (responder, address) = responder();
+        let mut journal = Vec::new();
+        let mut synchroniser = synchroniser(&["localhost"], false, directory.path());
+        let (agreed, opening, sealing) = agreed(8);
+        synchroniser.asking(0, agreed, address, &mut journal);
+        let untimed = |now: Timestamp, _: IpAddr| Answer {
+            leap: LeapIndicator::NoWarning,
+            stratum: 1,
+            precision: -20,
+            root_delay: SignedDuration::ZERO,
+            root_dispersion: SignedDuration::ZERO,
+            reference_id: ReferenceId::from_bytes(*b"PTB\0"),
+            reference_timestamp: now,
+            receive: Timestamp::default(),
+            transmit: Timestamp::default(),
+        };
+        let untimed_round = |synchroniser: &mut Synchroniser, journal: &mut Vec<u8>| {
+            timed_out(synchroniser, 0);
+            synchroniser.timers(journal);
+            answered_saying(&responder, (&opening, &sealing), untimed);
+            synchroniser.waited(Timeout::Answer.duration(), None, journal);
+        };
+        let line = "<4>atomos-time: localhost's answer is not taken: it answered with a \
+                    transmit timestamp of nought, which is no time";
+        for _ in 0..2 {
+            untimed_round(&mut synchroniser, &mut journal);
+        }
+        let status = synchroniser.known();
+        assert_eq!(
+            status.sources[0].reason.as_deref(),
+            Some("it answered with a transmit timestamp of nought, which is no time")
+        );
+        assert_eq!(
+            said(&journal).matches(line).count(),
+            1,
+            "{}",
+            said(&journal)
+        );
+        // An answer of its measured, a round of its own: the reason goes,
+        // and the next answer without a time is said again.
+        timed_out(&mut synchroniser, 0);
+        synchroniser.timers(&mut journal);
+        answered(&responder, &opening, &sealing);
+        synchroniser.waited(Timeout::Answer.duration(), None, &mut journal);
+        assert_eq!(synchroniser.servers[0].reason, None, "{}", said(&journal));
+        untimed_round(&mut synchroniser, &mut journal);
+        assert_eq!(
+            said(&journal).matches(line).count(),
+            2,
+            "{}",
+            said(&journal)
+        );
     }
 
     /// Verifies: REQ-TIME-229, REQ-TIME-36, REQ-TIME-19. Technique: scenario. Oracle: specification.

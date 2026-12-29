@@ -9,6 +9,8 @@ uncertainty and the moment of the estimates (item 6's third and fourth,
 the builder's; M5.197) ·
 amended 2026-12-25, its upstream, the server half, RFC 8915's server rules
 and the first setting (ntpsound, M5.183; *Amendment of 2026-12-25* below) ·
+amended 2026-12-29, one authenticator, absolute names and the kiss
+`RATE` in item 11 (timerefusals, M5.277) ·
 [decision 0207](0207-the-time-service.md) ·
 [decision 0125](0125-atomos-syscall.md)
 
@@ -312,9 +314,11 @@ tested against no other implementation):
     where atomos keeps its last and RFC 5905's hold-over grows its
     dispersion to `MAXDIST`.
 11. **RFC 8915's server rules, by construction.** `packet::read` gives a
-    packet only where an authenticator opened under the key and none
-    failed (`packet::Error::Unsealed` where there is none,
-    `Unauthenticated` where one did not open); NTS's negative
+    packet only where its one authenticator opened under the key
+    (`packet::Error::Unsealed` where there is none,
+    `Unauthenticated` where it did not open, `SecondAuthenticator` for a
+    second, refused before any is opened -- section 5.7's "exactly one";
+    amended 2026-12-29, block timerefusals, M5.277); NTS's negative
     acknowledgement, which carries none, is read unopened by the one source
     that takes it. A client's authenticator whose nonce and additional
     padding give fewer than 16 octets is discarded (section 5.6,
@@ -327,10 +331,21 @@ tested against no other implementation):
     it names is an IP address or a host name by the one rule of one,
     `atomos_dns::name::is_host_name`, whose top label is never a number
     (RFC 1123 section 2.1, RFC 3696 section 2): `127.1` and `0x7f.1` name no
-    host. Every crate that takes a host's whole name calls it; a name the
+    host. A name may end with one dot, absolute (RFC 1034 section 3.1),
+    and is taken relative, `atomos_dns::name::relative_host_name` (amended
+    2026-12-29, block timerefusals, M5.277). Every crate that takes a host's whole name calls it; a name the
     rule cannot hold to that -- a DHCP client's own, which its network's
     domain completes, the kernel's host name, a TSIG key's -- is held to
     its syntax alone, `atomos_dns::name::is_ldh_name`.
+    A sealed kiss `RATE` slows its source, at least doubling its shortest
+    interval, and keeps it with the cookies it carries -- no new key
+    exchange while its latest answers are such kisses -- but counts as no
+    reach: RFC 5905's reference implementation stops a packet of stratum
+    0 at its sixth test, before `reach |= 1`, and a kiss gives no time, so
+    a server that answers only `RATE` leaves the selection once its reach
+    has drained, never selected on an estimate that ages with each poll,
+    and comes back with its next timed answer (amended 2026-12-29, the
+    coordinator's ruling on block timerefusals, M5.277).
 
 ## Alternatives
 

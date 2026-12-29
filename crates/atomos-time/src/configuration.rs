@@ -248,8 +248,11 @@ pub fn operator(name: &str, suffixes: &SuffixList) -> Option<String> {
 
 /// Whether `name` is a host name a server could have, or an IPv4 address:
 /// as the configuration's `time.servers` takes them (Q-150), by the one
-/// rule of a host's name ([`atomos_dns::name::is_host_name`]), which a key
-/// exchange's answer is read by too.
+/// rule of a host's name ([`atomos_dns::name::is_host_name`]). The file is
+/// the module's, which writes each name in its relative form
+/// (`atomos_config`'s `Time::named`), so an absolute one -- which the
+/// project's configuration and a key exchange's answer take, by
+/// [`atomos_dns::name::relative_host_name`] -- is no name here.
 fn server_name(name: &str) -> bool {
     name.parse::<std::net::Ipv4Addr>().is_ok() || atomos_dns::name::is_host_name(name)
 }

@@ -10,12 +10,28 @@
 
 use std::net::IpAddr;
 
-use atomos_dns::name::is_host_name;
+use atomos_dns::name::relative_host_name;
 
 use super::Error;
 
 /// The critical bit of a record's type.
 const CRITICAL: u16 = 0x8000;
+
+/// The most bytes a record's body holds: what its two-byte length says at
+/// most (RFC 8915 section 4).
+pub(crate) const LONGEST_BODY: usize = 65_535;
+
+/// End of Message's bytes: type 0, critical, and no body (section
+/// 4.1.1).
+const END_OF_MESSAGE: [u8; 4] = [0x80, 0, 0, 0];
+
+/// The bytes of a critical record of type `record_type` whose body is the
+/// one two-byte number `value`: an Error, a Warning, a Port.
+const fn numbered(record_type: u16, value: u16) -> [u8; 6] {
+    let [type_high, type_low] = (record_type | CRITICAL).to_be_bytes();
+    let [high, low] = value.to_be_bytes();
+    [type_high, type_low, 0, 2, high, low]
+}
 
 /// One record, of those a client or a server writes or reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,7 +48,10 @@ pub(crate) enum Record {
     AeadAlgorithm(Vec<u16>),
     /// New Cookie for NTP version 4, type 5 (section 4.1.6).
     NewCookie(Vec<u8>),
-    /// NTP version 4 Server Negotiation, type 6 (section 4.1.7).
+    /// NTP version 4 Server Negotiation, type 6 (section 4.1.7): an IP
+    /// address, or a host name in its relative form -- read relative or
+    /// absolute, its one final dot dropped, and asked of DNS as it is, a
+    /// fully qualified name, never completed by a search list.
     Server(String),
     /// NTP version 4 Port Negotiation, type 7 (section 4.1.8).
     Port(u16),
@@ -60,6 +79,9 @@ impl Record {
         let critical = raw_type & CRITICAL != 0;
         let record_type = raw_type & !CRITICAL;
         let record = match record_type {
+            // End of Message and Next Protocol Negotiation are critical
+            // (sections 4.1.1 and 4.1.2: "The Critical Bit MUST be set").
+            0 | 1 if !critical => return Err(Error::Uncritical { record_type }),
             0 if body.is_empty() => Self::EndOfMessage,
             1 => Self::NextProtocol(numbers(body, record_type)?),
             2 => Self::Error(number(body, record_type)?),
@@ -68,13 +90,7 @@ impl Record {
             // A cookie of no byte is none to ask with (section 4.1.6).
             5 if body.is_empty() => return Err(Error::Body { record_type }),
             5 => Self::NewCookie(body.to_vec()),
-            6 => Self::Server(
-                std::str::from_utf8(body)
-                    .ok()
-                    .filter(|name| name.parse::<IpAddr>().is_ok() || is_host_name(name))
-                    .ok_or(Error::Server)?
-                    .to_owned(),
-            ),
+            6 => Self::Server(server(body).ok_or(Error::Server)?),
             7 => match number(body, record_type)? {
                 0 => return Err(Error::Port),
                 port => Self::Port(port),
@@ -90,30 +106,88 @@ impl Record {
 
     /// The record as `out` gets it, critical as RFC 8915 says each is that
     /// a client or a server sends: every one but a new cookie, whose bit
-    /// is never set (section 4.1.6).
-    pub(crate) fn write(&self, out: &mut Vec<u8>) {
-        let (record_type, body): (u16, Vec<u8>) = match self {
-            Self::EndOfMessage => (CRITICAL, Vec::new()),
-            Self::NextProtocol(identifiers) => (1 | CRITICAL, bytes_of(identifiers)),
-            Self::AeadAlgorithm(identifiers) => (4 | CRITICAL, bytes_of(identifiers)),
-            Self::Error(code) => (2 | CRITICAL, code.to_be_bytes().to_vec()),
-            Self::Warning(code) => (3 | CRITICAL, code.to_be_bytes().to_vec()),
-            Self::NewCookie(cookie) => (5, cookie.clone()),
-            Self::Server(name) => (6 | CRITICAL, name.as_bytes().to_vec()),
-            Self::Port(port) => (7 | CRITICAL, port.to_be_bytes().to_vec()),
+    /// is never set (section 4.1.6). A record of a fixed body cannot fail;
+    /// one whose body is longer than its length can say is refused, and
+    /// nothing of it written.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unwritable`] for a body of more than [`LONGEST_BODY`]
+    /// bytes.
+    pub(crate) fn write(&self, out: &mut Vec<u8>) -> Result<(), Error> {
+        match self {
+            Self::EndOfMessage => out.extend_from_slice(&END_OF_MESSAGE),
+            Self::Error(code) => out.extend_from_slice(&numbered(2, *code)),
+            Self::Warning(code) => out.extend_from_slice(&numbered(3, *code)),
+            Self::Port(port) => out.extend_from_slice(&numbered(7, *port)),
+            Self::NextProtocol(identifiers) => {
+                bodied(out, 1 | CRITICAL, &bytes_of(identifiers))?;
+            }
+            Self::AeadAlgorithm(identifiers) => {
+                bodied(out, 4 | CRITICAL, &bytes_of(identifiers))?;
+            }
+            Self::NewCookie(cookie) => bodied(out, 5, cookie)?,
+            Self::Server(name) => bodied(out, 6 | CRITICAL, name.as_bytes())?,
             Self::Unknown {
                 record_type,
                 critical,
-            } => (
-                record_type | if *critical { CRITICAL } else { 0 },
-                Vec::new(),
-            ),
-        };
-        out.extend_from_slice(&record_type.to_be_bytes());
-        let length = u16::try_from(body.len()).unwrap_or(u16::MAX);
-        out.extend_from_slice(&length.to_be_bytes());
-        out.extend_from_slice(&body[..usize::from(length)]);
+            } => {
+                let raw = record_type | if *critical { CRITICAL } else { 0 };
+                out.extend_from_slice(&raw.to_be_bytes());
+                out.extend_from_slice(&[0, 0]);
+            }
+        }
+        Ok(())
     }
+}
+
+/// The bytes of `records`, one after another.
+///
+/// # Errors
+///
+/// [`Error::Unwritable`] where a record's body is longer than its length
+/// can say, and nothing is written.
+pub(crate) fn written(records: &[Record]) -> Result<Vec<u8>, Error> {
+    let mut out = Vec::new();
+    for record in records {
+        record.write(&mut out)?;
+    }
+    Ok(out)
+}
+
+/// The answer that refuses with the Error record of `code` (section
+/// 4.1.3), and End of Message: of bodies fixed in length, written whatever
+/// the code.
+pub(crate) fn refusal(code: u16) -> Vec<u8> {
+    [numbered(2, code).as_slice(), END_OF_MESSAGE.as_slice()].concat()
+}
+
+/// The record of the raw type `raw_type` -- the critical bit among it --
+/// and `body`, as `out` gets it.
+///
+/// # Errors
+///
+/// [`Error::Unwritable`] for a body longer than a record's length says,
+/// [`LONGEST_BODY`]: refused, never cut to it.
+fn bodied(out: &mut Vec<u8>, raw_type: u16, body: &[u8]) -> Result<(), Error> {
+    let length = u16::try_from(body.len()).map_err(|_| Error::Unwritable { length: body.len() })?;
+    out.extend_from_slice(&raw_type.to_be_bytes());
+    out.extend_from_slice(&length.to_be_bytes());
+    out.extend_from_slice(body);
+    Ok(())
+}
+
+/// The server a Server Negotiation record's `body` names (section 4.1.7):
+/// an IP address as it is, or a host name, relative or absolute, in its
+/// relative form ([`relative_host_name`]) -- none where it is neither, so
+/// that nothing an answer says reaches the journal or the resolver
+/// unchecked.
+fn server(body: &[u8]) -> Option<String> {
+    let name = std::str::from_utf8(body).ok()?;
+    if name.parse::<IpAddr>().is_ok() {
+        return Some(name.to_owned());
+    }
+    relative_host_name(name).map(ToOwned::to_owned)
 }
 
 /// The two-byte numbers `body` holds, of a record that holds nothing else.
@@ -172,7 +246,7 @@ mod tests {
             },
         ] {
             let mut bytes = Vec::new();
-            record.write(&mut bytes);
+            record.write(&mut bytes).expect("written");
             let (back, length) = Record::read(&bytes).expect("read").expect("whole");
             assert_eq!((back, length), (record, bytes.len()));
         }
@@ -233,6 +307,8 @@ mod tests {
         Partial,
         /// A body of the wrong shape for its type.
         Malformed(u16),
+        /// A record of a type that is critical, without the bit.
+        Uncritical(u16),
     }
 
     #[test]
@@ -244,26 +320,25 @@ mod tests {
         // atomos is stricter than upstream, the section that makes it so is
         // named beside the vector. A record cut short is "more to come" here
         // (the key exchange's stream reads on), where upstream refused it.
-        use Read::{Malformed, Partial, Whole};
+        use Read::{Malformed, Partial, Uncritical, Whole};
         let unknown = |record_type, critical| Record::Unknown {
             record_type,
             critical,
         };
         let vectors: Vec<(&[u8], Read)> = vec![
-            // End of Message (4.1.1).
-            (&[0, 0, 0, 0], Whole(Record::EndOfMessage, 4)),
+            // End of Message (4.1.1). Upstream took it without its
+            // critical bit, which the section sets.
+            (&[0, 0, 0, 0], Uncritical(0)),
             (&[0x80, 0, 0, 0], Whole(Record::EndOfMessage, 4)),
             (&[0x80, 0, 0, 0, 0, 0], Whole(Record::EndOfMessage, 4)),
             // Upstream took a body; section 4.1.1 gives the record none.
-            (&[0, 0, 0, 3, 1, 2, 3], Malformed(0)),
+            (&[0, 0, 0, 3, 1, 2, 3], Uncritical(0)),
             (&[0x80, 0, 0, 3, 1, 2, 3], Malformed(0)),
             (&[0x80, 0, 0, 3], Partial),
-            // Next Protocol Negotiation (4.1.2).
-            (&[0, 1, 0, 2, 0, 0], Whole(Record::NextProtocol(vec![0]), 6)),
-            (
-                &[0, 1, 0, 2, 0, 0, 0, 0],
-                Whole(Record::NextProtocol(vec![0]), 6),
-            ),
+            // Next Protocol Negotiation (4.1.2). Upstream took it without
+            // its critical bit, which the section sets.
+            (&[0, 1, 0, 2, 0, 0], Uncritical(1)),
+            (&[0, 1, 0, 2, 0, 0, 0, 0], Uncritical(1)),
             (
                 &[0x80, 1, 0, 2, 0, 0],
                 Whole(Record::NextProtocol(vec![0]), 6),
@@ -348,6 +423,7 @@ mod tests {
                 Ok(Some((record, length))) => Whole(record, length),
                 Ok(None) => Partial,
                 Err(Error::Body { record_type }) => Malformed(record_type),
+                Err(Error::Uncritical { record_type }) => Uncritical(record_type),
                 Err(error) => panic!("{bytes:?}: {}", atomos_error::said(&error)),
             };
             assert_eq!(found, expected, "{bytes:?}");
@@ -381,8 +457,95 @@ mod tests {
             (Record::Port(123), &[0x80, 7, 0, 2, 0, 123]),
         ] {
             let mut written = Vec::new();
-            record.write(&mut written);
+            record.write(&mut written).expect("written");
             assert_eq!(written, bytes, "{record:?}");
+        }
+    }
+
+    /// Verifies: REQ-TIME-148, REQ-TIME-59. Technique: decision-table. Oracle: specification.
+    ///
+    /// Whether a record is read, by two conditions: K, its type is one
+    /// RFC 8915 makes critical -- End of Message (section 4.1.1) and Next
+    /// Protocol Negotiation (section 4.1.2), "The Critical Bit MUST be
+    /// set" --; C, its critical bit is set. Read where C or not K; refused
+    /// as not critical where K and not C. Rows: 1 End of Message, C ->
+    /// read; 2 End of Message, not C -> refused; 3 Next Protocol, C ->
+    /// read; 4 Next Protocol, not C -> refused; 5 a New Cookie (not K),
+    /// not C -> read; 6 an Error (not K), C -> read. Pairs: C decides
+    /// alone in rows 1/2 and 3/4; K in rows 2/5.
+    #[test]
+    fn end_of_message_and_next_protocol_are_read_only_critical() {
+        for (row, bytes, read) in [
+            ("1", vec![0x80_u8, 0, 0, 0], true),
+            ("2", vec![0, 0, 0, 0], false),
+            ("3", vec![0x80, 1, 0, 2, 0, 0], true),
+            ("4", vec![0, 1, 0, 2, 0, 0], false),
+            ("5", vec![0, 5, 0, 2, 7, 7], true),
+            ("6", vec![0x80, 2, 0, 2, 0, 1], true),
+        ] {
+            let found = Record::read(&bytes);
+            if read {
+                assert!(matches!(found, Ok(Some(_))), "{row}: {found:?}");
+            } else {
+                let error = found.expect_err("not critical");
+                assert!(
+                    matches!(error, Error::Uncritical { record_type } if record_type == u16::from(bytes[1])),
+                    "{row}"
+                );
+                assert!(
+                    error.to_string().contains("without its critical bit"),
+                    "{row}"
+                );
+            }
+        }
+    }
+
+    /// Verifies: REQ-TIME-258. Technique: boundary. Oracle: specification.
+    ///
+    /// A record's body by its length against what its two-byte length says
+    /// (RFC 8915 section 4): 65,535 bytes written whole and read back, one
+    /// more refused with its length and nothing written -- for each record
+    /// of a body that varies: a cookie, a server's name, and the lists of
+    /// protocols and of algorithms, whose numbers take two bytes each.
+    #[test]
+    fn a_record_is_written_to_the_longest_body_its_length_says_and_refused_past_it() {
+        // The lists' longest body is 65,534 bytes, a whole number of
+        // two-byte numbers; one more number is 65,536.
+        for (longest, body, over) in [
+            (
+                Record::NewCookie(vec![7; 65_535]),
+                65_535,
+                Record::NewCookie(vec![7; 65_536]),
+            ),
+            (
+                Record::Server("a".repeat(65_535)),
+                65_535,
+                Record::Server("a".repeat(65_536)),
+            ),
+            (
+                Record::NextProtocol(vec![0; 32_767]),
+                65_534,
+                Record::NextProtocol(vec![0; 32_768]),
+            ),
+            (
+                Record::AeadAlgorithm(vec![15; 32_767]),
+                65_534,
+                Record::AeadAlgorithm(vec![15; 32_768]),
+            ),
+        ] {
+            let mut out = vec![1, 2];
+            longest.write(&mut out).expect("written");
+            assert_eq!(out.len(), 2 + 4 + body);
+            assert_eq!(out[4..6], u16::try_from(body).expect("short").to_be_bytes());
+            let mut refused = vec![1, 2];
+            let error = over.write(&mut refused).expect_err("too long");
+            assert!(
+                matches!(error, Error::Unwritable { length } if length == 65_536),
+                "{}",
+                atomos_error::said(&error)
+            );
+            assert_eq!(refused, [1, 2]);
+            assert!(error.to_string().contains("(65535)"));
         }
     }
 
@@ -409,7 +572,8 @@ mod tests {
             "ptbtime1 ptb.de",
             "../../etc/passwd",
             "$(reboot).ptb.de",
-            "ptbtime1.ptb.de.",
+            "ptbtime1.ptb.de..",
+            ".",
             ".ptb.de",
             "-ptbtime1.ptb.de",
             "ptbtime1-.ptb.de",
@@ -430,7 +594,18 @@ mod tests {
             let error = Record::read(&server(refused)).expect_err(refused);
             assert!(matches!(error, Error::Server), "{refused:?}");
         }
-        // The breaker: what RFC 8915 lets a server be named by is taken.
+        // The breaker: what RFC 8915 lets a server be named by is taken --
+        // a host name written absolute, with its one final dot, as its
+        // relative form (section 4.1.7: "MUST treat it as a FQDN").
+        for (absolute, relative) in [
+            ("ptbtime1.ptb.de.", "ptbtime1.ptb.de"),
+            ("localhost.", "localhost"),
+        ] {
+            let (record, _) = Record::read(&server(absolute))
+                .expect(absolute)
+                .expect("whole");
+            assert_eq!(record, Record::Server(relative.to_owned()));
+        }
         for taken in [
             "ptbtime1.ptb.de",
             "sth1.nts.netnod.se",

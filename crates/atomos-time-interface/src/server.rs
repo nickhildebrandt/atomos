@@ -270,8 +270,10 @@ impl Server {
     /// The connections waiting, [`CONNECTIONS`] at most at a time -- so
     /// that callers connecting without end hold up its owner's other work
     /// no longer than that -- taken and judged by its user ([`admits`]):
-    /// one the judgement refuses is ended at once, and said once for its
-    /// user. One the kernel would not hand over is said once until one is.
+    /// one the judgement refuses -- over its account's share, or of a user
+    /// the kernel would not name -- is answered `PermissionDenied` and
+    /// ended at once, and said once for its user. One the kernel would not
+    /// hand over is said once until one is.
     fn accepted(&mut self) {
         for _ in 0..CONNECTIONS {
             let stream = match self.listener.accept() {
@@ -291,19 +293,32 @@ impl Server {
                     return;
                 }
             };
-            let connection = Connection::new(stream, LONGEST_CALL, Descriptors::Refused);
+            let mut connection = Connection::new(stream, LONGEST_CALL, Descriptors::Refused);
             let named = atomos_peer::User::of(&connection).map_err(|error| said(&error));
-            if let Some(uid) = self.admitted(named.map(atomos_peer::User::uid)) {
-                self.next += 1;
-                self.callers.insert(
-                    self.next,
-                    Caller {
-                        connection,
-                        uid,
-                        watching: false,
-                    },
-                );
-            }
+            let Some(uid) = self.admitted(named.map(atomos_peer::User::uid)) else {
+                // Told why before it is ended: the varlink protocol's
+                // `PermissionDenied`, the answer to the call it sends --
+                // which its caller says as a refusal, not as a service
+                // that does not answer -- sent as far as its socket takes
+                // it now, a reply of some sixty bytes into an empty
+                // socket. Nothing is waited for: a caller that sends its
+                // call after the end finds the connection ended, and the
+                // varlink client then reads the answer left before it
+                // (`atomos_varlink::client::Client::send`); one gone
+                // already hears nothing, which is no fault of the server's.
+                connection.send(&Failure::PermissionDenied.reply().json(), Vec::new());
+                let _ = connection.flush();
+                continue;
+            };
+            self.next += 1;
+            self.callers.insert(
+                self.next,
+                Caller {
+                    connection,
+                    uid,
+                    watching: false,
+                },
+            );
         }
     }
 
@@ -886,11 +901,15 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-261. Technique: state-transition. Oracle: specification.
+    ///
+    /// Whoever the test runs as is judged as anyone is: its share of the
+    /// connections taken, the next is answered `PermissionDenied` and
+    /// ended, said once -- the answer read even by a call sent after the
+    /// end --; one of its connections ended, it is admitted
+    /// again and answered.
     #[test]
-    fn a_stranger_holds_its_share_and_the_next_connection_is_ended_at_once() {
-        // Whoever the test runs as is judged as anyone is: its share of
-        // the connections taken, the next one is ended unanswered, said
-        // once; one of its connections ended, it is admitted again.
+    fn a_stranger_holds_its_share_and_the_next_connection_is_denied_at_once() {
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join(INTERFACE);
         let mut server = server(
@@ -913,15 +932,31 @@ mod tests {
                     .values()
                     .all(|caller| caller.watching && caller.connection.queued() == 0)
         });
-        // Refused twice while the share is held: said once.
-        for _ in 0..2 {
-            let refused = std::thread::scope(|scope| {
-                let asking =
-                    scope.spawn(|| Client::connect(&path).expect("connected").status(within));
-                served_until(&mut server, |_| asking.is_finished());
-                asking.join().expect("asked")
-            });
-            assert!(refused.is_err(), "{refused:?}");
+        // Refused twice while the share is held: said once. The first
+        // caller asks only once the server has refused it and ended its
+        // connection -- the answer left before the end is read all the
+        // same --, the second while the server serves.
+        for first in [true, false] {
+            let refused = if first {
+                let mut asking = Client::connect(&path).expect("connected");
+                served_until(&mut server, |server| !server.notes.is_empty());
+                asking.status(within)
+            } else {
+                std::thread::scope(|scope| {
+                    let asking =
+                        scope.spawn(|| Client::connect(&path).expect("connected").status(within));
+                    served_until(&mut server, |_| asking.is_finished());
+                    asking.join().expect("asked")
+                })
+            };
+            assert!(
+                matches!(
+                    &refused,
+                    Err(client::Error::Failed { error })
+                        if error == "org.varlink.service.PermissionDenied"
+                ),
+                "{refused:?}"
+            );
         }
         let notes = server.notes();
         assert_eq!(notes.len(), 1, "{notes:?}");

@@ -243,6 +243,19 @@ pub enum SourceAction {
     Reset,
     /// Stop asking this server: it refused this client, authenticated.
     Demobilise,
+    /// The server's answer to the request out, authenticated, was not
+    /// taken, and why: the caller says so.
+    Untaken(Untaken),
+}
+
+/// Why an answer of the server's, sealed under the session's key and
+/// answering the request out, was not taken.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Untaken {
+    /// A time with a transmit timestamp of nought, which RFC 5905
+    /// appendix A.5.1's receive check takes for no time at all.
+    #[error("it answered with a transmit timestamp of nought, which is no time")]
+    Untimed,
 }
 
 /// What the status record says of a source.
@@ -272,6 +285,10 @@ pub struct Source {
     current_request: Option<(RequestIdentifier, MonotonicInstant)>,
     /// Whether the last answer was a negative acknowledgement.
     negatively_acknowledged: bool,
+    /// Whether its latest answers were sealed `RATE` kisses: the source
+    /// kept, never reset for want of reach, until an answer of another
+    /// kind comes.
+    rated: bool,
     /// The server's stratum.
     stratum: u8,
     /// The server's reference.
@@ -310,6 +327,7 @@ impl Source {
                 remote_min_poll_interval: configuration.poll_interval_limits.min,
                 current_request: None,
                 negatively_acknowledged: false,
+                rated: false,
                 stratum: MAX_STRATUM,
                 reference_id: ReferenceId::NONE,
                 address,
@@ -368,7 +386,11 @@ impl Source {
         &mut self,
         now: MonotonicInstant,
     ) -> Result<Vec<SourceAction>, packet::Error> {
-        if !self.reach.is_reachable() && self.tries >= STARTUP_TRIES_THRESHOLD {
+        // Unreached, it is given up for a new key exchange -- but not
+        // while its server answers each request with a sealed `RATE`: the
+        // server is there and asks to be asked less, which a new session
+        // would not change.
+        if !self.reach.is_reachable() && self.tries >= STARTUP_TRIES_THRESHOLD && !self.rated {
             return Ok(vec![SourceAction::Reset]);
         }
         self.reach.poll();
@@ -428,21 +450,26 @@ impl Source {
         send: Timestamp,
         receive: Timestamp,
     ) -> Vec<SourceAction> {
-        // A packet whose authenticator does not open is nobody's word. One
-        // with none is the server's only where it is the negative
-        // acknowledgement, which carries none (RFC 8915 section 5.7): read
-        // unopened, it is believed only as far as such a kiss is below.
+        // Nothing is opened but what claims to answer the request out, as
+        // read in the clear: a request waited for still, its origin
+        // timestamp, and no unique identifier of another request's -- so
+        // that a packet anybody sends costs no opening. One whose authenticator then does not
+        // open is nobody's word. One with none is the server's only where
+        // it is the negative acknowledgement, which carries none (RFC 8915
+        // section 5.7): believed only as far as such a kiss is below.
+        let Some((identifier, _)) = self.current_request.filter(|(_, until)| *until >= now) else {
+            return Vec::new();
+        };
+        let Ok(unopened) = packet::read_unopened(bytes) else {
+            return Vec::new();
+        };
+        if !unopened.claims_to_answer(&identifier) {
+            return Vec::new();
+        }
         let packet = match packet::read(bytes, &self.nts.server_to_client) {
             Ok(packet) => packet,
-            Err(packet::Error::Unsealed) => match packet::read_unopened(bytes) {
-                Ok(packet) if packet.is_kiss_ntsn() => packet,
-                _ => return Vec::new(),
-            },
+            Err(packet::Error::Unsealed) if unopened.is_kiss_ntsn() => unopened,
             Err(_) => return Vec::new(),
-        };
-        let identifier = match self.current_request {
-            Some((identifier, until)) if until >= now => identifier,
-            _ => return Vec::new(),
         };
         if !packet.answers(&identifier) {
             // Not an answer to the request out: an old one, a replay, or
@@ -462,12 +489,9 @@ impl Source {
             return Vec::new();
         }
         self.negatively_acknowledged = false;
-        if packet.is_kiss_rate() {
-            self.remote_min_poll_interval = self
-                .remote_min_poll_interval
-                .doubled(self.configuration.poll_interval_limits)
-                .max(self.last_poll_interval);
-            Vec::new()
+        self.rated = packet.is_kiss_rate();
+        if self.rated {
+            self.rated(&packet)
         } else if packet.is_kiss_rstr() || packet.is_kiss_deny() {
             // Sealed under the session's key: the server's own word.
             vec![SourceAction::Demobilise]
@@ -476,11 +500,41 @@ impl Source {
             || packet.mode() != AssociationMode::Server
         {
             Vec::new()
+        } else if packet.transmit_timestamp() == Timestamp::default() {
+            // RFC 5905 appendix A.5.1's receive check: a transmit timestamp
+            // of nought is no time. The request is answered all the same,
+            // and the source not reached by it.
+            self.current_request = None;
+            vec![SourceAction::Untaken(Untaken::Untimed)]
         } else if packet.stratum() > 1 && packet.reference_id() == self.following {
             self.followed(&packet)
         } else {
             self.process_message(&packet, now, send, receive)
         }
+    }
+
+    /// The kiss `RATE`, sealed under the session's key: the server asks to
+    /// be asked less often (RFC 5905 section 7.4) -- the source's interval
+    /// raised, at least doubled, and the source kept with the cookies the
+    /// kiss carries, so that a storm of them makes no new key exchange. A
+    /// kiss gives no time, so it is no reach (RFC 5905's reference
+    /// implementation stops a packet of stratum 0 before its reach is
+    /// counted): a server that answers only `RATE` leaves the selection
+    /// once its reach has drained, and comes back with its next timed
+    /// answer. Only `DENY` and `RSTR` give a server up.
+    fn rated(&mut self, packet: &Packet) -> Vec<SourceAction> {
+        self.remote_min_poll_interval = self
+            .remote_min_poll_interval
+            .doubled(self.configuration.poll_interval_limits)
+            .max(self.last_poll_interval);
+        self.current_request = None;
+        for cookie in packet.new_cookies() {
+            self.nts.cookies.store(cookie.to_vec());
+        }
+        vec![SourceAction::UpdateSystem(SourceUpdate {
+            snapshot: self.snapshot(),
+            message: None,
+        })]
     }
 
     /// An answer of a server that follows this machine -- its reference
@@ -584,7 +638,7 @@ pub(crate) mod tests {
 
     use super::{
         Measurement, NtsSession, OneWaySourceUpdate, POLL_WINDOW, Reach, Source, SourceAction,
-        Unselectable,
+        Unselectable, Untaken,
     };
     use crate::algorithm::kalman::{AlgorithmConfiguration, ControllerMessage};
     use crate::configuration::{Operator, SourceConfiguration, SourceId, Synchronisation};
@@ -1174,7 +1228,12 @@ pub(crate) mod tests {
         let bytes = polled(&mut rated, now);
         let before = rated.current_poll_interval();
         let back = answered(&bytes, send(), 0.0, kiss(ReferenceId::KISS_RATE));
-        assert_eq!(rated.handle_incoming(&back, now, send(), receive()), []);
+        let actions = rated.handle_incoming(&back, now, send(), receive());
+        let [SourceAction::UpdateSystem(update)] = actions.as_slice() else {
+            panic!("an update: {actions:?}");
+        };
+        assert_eq!(update.message, None);
+        assert!(!update.snapshot.reach.is_reachable());
         assert!(rated.current_poll_interval() > before);
         for code in [ReferenceId::KISS_DENY, ReferenceId::KISS_RSTR] {
             let (_, mut denied) = mobilised(session(8, 100));
@@ -1201,6 +1260,230 @@ pub(crate) mod tests {
             };
             assert_eq!(passed.handle_incoming(&back, now, send(), receive()), []);
             assert!(!passed.snapshot().reach.is_reachable());
+        }
+    }
+
+    /// Verifies: REQ-TIME-146, REQ-TIME-19. Technique: state-transition. Oracle: specification.
+    ///
+    /// A source reached, then a storm of sealed `RATE` kisses, one to each
+    /// request (RFC 5905 section 7.4: a client asks such a server less
+    /// often, and gives it up on `DENY` and `RSTR` alone): every kiss keeps
+    /// the source, its cookies as the kiss hands them back, and counts as
+    /// no reach -- the reach drains over eight requests, and the source
+    /// leaves the selection; its interval rises at each until the longest,
+    /// 1024 s, and stays there; and no timer of the storm starts a new key
+    /// exchange. A timed answer after the storm is measured; an answer of
+    /// any kind but `RATE` ends the storm, and an unreached source is given
+    /// up at its next timer as before.
+    #[test]
+    fn a_storm_of_rate_kisses_slows_the_source_and_keeps_it() {
+        let now = MonotonicInstant::now();
+        let rate = Answer {
+            stratum: 0,
+            reference_id: ReferenceId::KISS_RATE,
+            ..said()
+        };
+        let (_, mut source) = mobilised(session(8, 100));
+        let bytes = polled(&mut source, now);
+        let first = source.handle_incoming(
+            &answered(&bytes, send(), 0.0, said()),
+            now,
+            send(),
+            receive(),
+        );
+        assert!(measured(&first), "{first:?}");
+        let mut intervals = Vec::new();
+        let mut reached = Vec::new();
+        for _ in 0..12 {
+            let bytes = polled(&mut source, now);
+            let actions = source.handle_incoming(
+                &answered(&bytes, send(), 0.0, rate),
+                now,
+                send(),
+                receive(),
+            );
+            assert!(
+                matches!(actions.as_slice(), [SourceAction::UpdateSystem(update)] if update.message.is_none()),
+                "{actions:?}"
+            );
+            reached.push(source.snapshot().reach.is_reachable());
+            assert_eq!(source.observe().nts_cookies, 8);
+            intervals.push(source.current_poll_interval());
+        }
+        let expected: Vec<PollInterval> = (5..=10)
+            .chain([10; 6])
+            .map(PollInterval::from_exponent)
+            .collect();
+        assert_eq!(intervals, expected);
+        // Reached by the first answer for seven more requests, then
+        // drained.
+        assert_eq!(reached, [[true; 7].as_slice(), &[false; 5]].concat());
+        let bytes = polled(&mut source, now);
+        let actions = source.handle_incoming(
+            &answered(&bytes, send(), 0.0, said()),
+            now,
+            send(),
+            receive(),
+        );
+        assert!(measured(&actions), "{actions:?}");
+        // A server never reached that answers only `RATE` is kept however
+        // many requests go; an answer of another kind ends that -- a time
+        // of nought, here, which gives no reach either --, and the next
+        // timer gives the source up as an unreached one is.
+        let (_, mut kissing) = mobilised(session(8, 100));
+        for _ in 0..4 {
+            let bytes = polled(&mut kissing, now);
+            kissing.handle_incoming(&answered(&bytes, send(), 0.0, rate), now, send(), receive());
+        }
+        let bytes = polled(&mut kissing, now);
+        let untimed = Answer {
+            receive: Timestamp::default(),
+            transmit: Timestamp::default(),
+            ..said()
+        };
+        let back = answer(&request(&bytes), untimed, &[vec![9; 100]], &key());
+        assert_eq!(
+            kissing.handle_incoming(&back, now, send(), receive()),
+            [SourceAction::Untaken(Untaken::Untimed)]
+        );
+        assert_eq!(
+            kissing.handle_timer(now).expect("a timer"),
+            [SourceAction::Reset]
+        );
+    }
+
+    /// Verifies: REQ-TIME-259. Technique: boundary. Oracle: specification.
+    ///
+    /// A sealed time answering the request out, by its transmit timestamp
+    /// (RFC 5905 appendix A.5.1): nought -- not taken, said why, the source
+    /// not reached by it and its request answered, so that the same answer
+    /// again is nothing; the least after nought, one unit of 2^-32 s --
+    /// measured.
+    #[test]
+    fn an_answer_without_a_transmit_timestamp_is_not_taken_and_reaches_nothing() {
+        let now = MonotonicInstant::now();
+        for (transmit, taken) in [
+            (Timestamp::default(), false),
+            (Timestamp::from_bits([0, 0, 0, 0, 0, 0, 0, 1]), true),
+        ] {
+            let (_, mut source) = mobilised(session(8, 100));
+            let bytes = polled(&mut source, now);
+            let told = Answer {
+                receive: transmit,
+                transmit,
+                ..said()
+            };
+            let back = answer(&request(&bytes), told, &[vec![9; 100]], &key());
+            let actions = source.handle_incoming(&back, now, send(), receive());
+            if taken {
+                assert!(measured(&actions), "{actions:?}");
+            } else {
+                assert_eq!(actions, [SourceAction::Untaken(Untaken::Untimed)]);
+                assert!(!source.snapshot().reach.is_reachable());
+                assert_eq!(source.handle_incoming(&back, now, send(), receive()), []);
+                assert!(
+                    Untaken::Untimed
+                        .to_string()
+                        .contains("transmit timestamp of nought")
+                );
+            }
+        }
+    }
+
+    /// Verifies: REQ-TIME-260, REQ-TIME-144. Technique: decision-table. Oracle: specification.
+    ///
+    /// What claims to answer the request out, as read in the clear, by
+    /// three conditions: W, a request is waited for and its window is open;
+    /// O, the origin timestamp is the request's transmit timestamp; U, no
+    /// unique identifier in the clear is another's. An answer is taken only
+    /// where W and O and U; any one false, nothing is taken. Rows: 1 W, O,
+    /// U -> taken; 2 not W (no request out) -> nothing; 3 not W (its window
+    /// past) -> nothing; 4 not O -> nothing; 5 not U -> nothing. Pairs: W
+    /// decides alone in rows 1/2 and 1/3, O in 1/4, U in 1/5. That the
+    /// answer is judged so before it is opened is the order of
+    /// `handle_incoming` (the row's inspection), and that O and U are read
+    /// with no key the packet's own test,
+    /// `an_answer_claims_a_request_by_its_origin_and_the_identifiers_in_its_clear`.
+    #[test]
+    fn only_what_claims_to_answer_the_request_out_is_taken() {
+        let now = MonotonicInstant::now();
+        for (row, taken) in [
+            ("1: W, O, U", true),
+            ("2: no request", false),
+            ("3: window past", false),
+            ("4: not O", false),
+            ("5: not U", false),
+        ] {
+            let (_, mut source) = mobilised(session(8, 100));
+            let (_, mut other) = mobilised(session(8, 100));
+            let bytes = polled(&mut source, now);
+            let foreign = request(&polled(&mut other, now));
+            let asked = request(&bytes);
+            let at = if row.starts_with('3') {
+                now + POLL_WINDOW + Duration::from_nanos(1)
+            } else {
+                now
+            };
+            let back = match row.as_bytes()[0] {
+                b'4' => {
+                    // The request's identifier, another's origin.
+                    let forged = with_fields(&foreign, asked.fields().clone());
+                    answer(&forged, said_at(), &[vec![9; 100]], &key())
+                }
+                b'5' => {
+                    // The request's origin, another's identifier.
+                    let forged = with_fields(&asked, foreign.fields().clone());
+                    answer(&forged, said_at(), &[vec![9; 100]], &key())
+                }
+                _ => answer(&asked, said_at(), &[vec![9; 100]], &key()),
+            };
+            if row.starts_with('2') {
+                let (_, mut idle) = mobilised(session(8, 100));
+                assert_eq!(
+                    idle.handle_incoming(&back, at, send(), receive()),
+                    [],
+                    "{row}"
+                );
+                continue;
+            }
+            let actions = source.handle_incoming(&back, at, send(), receive());
+            assert_eq!(measured(&actions), taken, "{row}: {actions:?}");
+        }
+        // What is no packet at all, shorter than a header, while a request
+        // is out: nothing taken, and the request still waited for.
+        let (_, mut source) = mobilised(session(8, 100));
+        let bytes = polled(&mut source, now);
+        assert_eq!(source.handle_incoming(&[0; 47], now, send(), receive()), []);
+        // One that claims the request -- its origin, and no identifier in
+        // the clear that differs -- but carries no unique identifier at
+        // all, sealed or not: opened, and not taken (RFC 8915 section 5.7).
+        let asked = request(&bytes);
+        let mut fields = asked.fields().clone();
+        fields
+            .authenticated
+            .retain(|field| !matches!(field, ExtensionField::UniqueIdentifier(_)));
+        let anonymous = answer(
+            &with_fields(&asked, fields),
+            said_at(),
+            &[vec![9; 100]],
+            &key(),
+        );
+        assert_eq!(
+            source.handle_incoming(&anonymous, now, send(), receive()),
+            []
+        );
+        let back = answer(&asked, said_at(), &[vec![9; 100]], &key());
+        let actions = source.handle_incoming(&back, now, send(), receive());
+        assert!(measured(&actions), "{actions:?}");
+    }
+
+    /// What the tests' server says of a time, its receive and transmit
+    /// timestamps set.
+    fn said_at() -> Answer {
+        Answer {
+            receive: send(),
+            transmit: send(),
+            ..said()
         }
     }
 

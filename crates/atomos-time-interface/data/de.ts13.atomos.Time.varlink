@@ -37,8 +37,9 @@ type BootMoment (
 # quorum how many known operators must agree. stratum, reference,
 # rootDelay, rootDispersion, updated and leap are what a server of this
 # clock says of it (RFC 5905 section 7.3): stratum sixteen and the rest
-# none while it is not synchronised, updated the moment rootDispersion
-# held at, in nanoseconds since 1970. trusted is this boot's last
+# none while it is not synchronised, rootDelay and rootDispersion never
+# negative, updated the moment rootDispersion held at, in nanoseconds
+# since 1970. trusted is this boot's last
 # trusted moment, the clocks as they were read when the synchronisation
 # of a clock that kept time was last taken, none before the first; jumped
 # whether, since then, the wall clock ran ahead of the time since the boot
