@@ -182,8 +182,8 @@ fn a_go_recipe_takes_its_tag_commit_and_date_from_the_release() {
             "revision: 0123456789abcdef0123456789abcdef01234567\n",
         )
         .replace(
-            "date: 2026-12-10T20:42:59Z\n",
-            "date: 2027-01-14T09:00:00Z\n",
+            "date: \"2026-12-10T20:42:59Z\"\n",
+            "date: \"2027-01-14T09:00:00Z\"\n",
         );
     let bumped = atomos_recipe::read("k3s", &bumped).expect("the bumped recipe");
     assert_eq!(
@@ -207,7 +207,7 @@ fn a_go_recipe_takes_its_tag_commit_and_date_from_the_release() {
              its recipe's source does not name",
         ),
         (
-            "  date: 2026-12-10T20:42:59Z\n",
+            "  date: \"2026-12-10T20:42:59Z\"\n",
             "set: k8s.io/client-go/pkg/version.buildDate takes the release's date, which its \
              recipe's source does not name",
         ),
