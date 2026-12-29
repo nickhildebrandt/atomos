@@ -1368,6 +1368,8 @@ impl Sandbox {
                 read_back(&pipe, &ended)
             }));
             let entered = self.enter(shape, order, commands, environment);
+            // Ordering: Release -- pairs with the reader's Acquire load in `Waiting::read`: once it
+            // sees the inside ended, a pipe nobody has opened will not be opened.
             ended.store(true, std::sync::atomic::Ordering::Release);
             (
                 entered,
@@ -1461,6 +1463,8 @@ impl std::io::Read for Waiting<'_> {
             match std::io::Read::read(&mut &*self.pipe, buffer) {
                 // Nobody has opened it for writing yet: the inside does as it
                 // starts, a few milliseconds from now.
+                // Ordering: Acquire -- pairs with the Release store as the inside ends: seen, no
+                // writer of the pipe can still come.
                 Ok(0) if !self.waits && !self.ended.load(std::sync::atomic::Ordering::Acquire) => {
                     #[expect(
                         clippy::disallowed_methods,

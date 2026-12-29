@@ -915,6 +915,9 @@ where
                     Ok(admitted) => admitted,
                     Err(refused) => return refused,
                 };
+                // Ordering: Relaxed -- a number apart from every earlier one is all
+                // the counter gives; it publishes no data, the constraint being
+                // made on this thread.
                 let generation = GENERATIONS.fetch_add(1, Ordering::Relaxed);
                 let (locked, taken) =
                     data_init.init(id, ConstraintData::of(data, &asked.surface, generation));
@@ -937,6 +940,9 @@ where
                     Ok(admitted) => admitted,
                     Err(refused) => return refused,
                 };
+                // Ordering: Relaxed -- a number apart from every earlier one is all
+                // the counter gives; it publishes no data, the constraint being
+                // made on this thread.
                 let generation = GENERATIONS.fetch_add(1, Ordering::Relaxed);
                 let (confined, taken) =
                     data_init.init(id, ConstraintData::of(data, &asked.surface, generation));

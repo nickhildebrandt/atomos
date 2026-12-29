@@ -122,6 +122,8 @@ impl Statistics {
         if let Some(source) = imp.queued.take() {
             source.remove();
         }
+        // Ordering: Relaxed -- the cancel flag publishes no data: the count polls it, and
+        // its result is judged by the generation on this thread.
         imp.cancel.borrow().store(true, Ordering::Relaxed);
         let cancel = Arc::new(AtomicBool::new(false));
         imp.cancel.replace(Arc::clone(&cancel));
@@ -185,6 +187,8 @@ pub fn counted(text: &str, cancel: &AtomicBool) -> Option<Counts> {
     let mut counter = Counter::new();
     let mut rest = text;
     while !rest.is_empty() {
+        // Ordering: Relaxed -- a cancel flag that is only polled; on seeing it the count
+        // returns and reads nothing the canceller wrote before setting it.
         if cancel.load(Ordering::Relaxed) {
             return None;
         }

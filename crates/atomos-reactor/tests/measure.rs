@@ -168,6 +168,8 @@ impl Served for Bare {
     }
 
     fn stop(self: Box<Self>) {
+        // Ordering: Relaxed -- a stop flag that publishes no data: the bare threads poll it
+        // at every turn, and the joins below order what they did before this thread goes on.
         self.stop.store(true, Ordering::Relaxed);
         for thread in self.threads {
             thread.join().expect("a bare thread");
@@ -231,6 +233,8 @@ fn bare_thread(acceptor: &Acceptor, listener: &OwnedFd, stop: &AtomicBool) {
     let mut events = Events::with_capacity(256);
     let mut room = vec![0; 16_384];
     let answer = [HEAD, BODY].concat();
+    // Ordering: Relaxed -- a stop flag only polled, which publishes no data; a turn's wait
+    // is bounded, so the store is seen within a turn or so.
     while !stop.load(Ordering::Relaxed) {
         // An interrupted wait is waited again.
         if epoll::wait(&poll, &mut events, Some(&TURN)).is_err() {
@@ -330,6 +334,8 @@ fn round(served: &dyn Served, root: &str) -> (f64, f64, f64) {
                 while started.elapsed() < MEASURED {
                     stream.write_all(request).expect("asked");
                     stream.read_exact(&mut answer).expect("answered");
+                    // Ordering: Relaxed -- a count whose own value is all that is read, once
+                    // the loaders are joined, which orders their adds before the read.
                     answered.fetch_add(1, Ordering::Relaxed);
                 }
             })
@@ -340,6 +346,7 @@ fn round(served: &dyn Served, root: &str) -> (f64, f64, f64) {
     }
     let elapsed = started.elapsed().as_secs_f64();
     let seconds = threads_seconds(served.threads()) - seconds_before;
+    // Ordering: Relaxed -- read after every loader is joined, which orders their adds.
     let requests = real(answered.load(Ordering::Relaxed));
     (
         requests / elapsed,

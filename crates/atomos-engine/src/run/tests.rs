@@ -134,9 +134,13 @@ fn a_recipe_is_built_under_the_facility_s_grant_stamped_leaving_the_step_unmarke
         sources: &[],
         declared: &BTreeMap::new(),
     };
+    // Ordering: Relaxed -- a mark that publishes no data, read on the thread that made
+    // it, before anything borrowed `watched`.
     assert!(!watched.used.load(Ordering::Relaxed));
     let built = UNDATED.build(facility, &over).expect("built");
     assert!(built.entries().is_empty());
+    // Ordering: Relaxed -- a mark that publishes no data; every store happened on this
+    // thread, or on one that borrowed `watched` and so ended before `build` returned.
     assert!(
         !watched.used.load(Ordering::Relaxed),
         "no program of the step's ran over the image"
@@ -430,6 +434,7 @@ fn a_step_s_programs_reach_the_sandbox_and_mark_the_step() {
     Installation::default()
         .installed(&running, &mut image)
         .expect("ran");
+    // Ordering: Relaxed -- the mark is set and read on this same thread.
     assert!(running.used.load(Ordering::Relaxed));
     assert_eq!(
         Mutex::lock(&answering.ran)
@@ -450,6 +455,7 @@ fn a_step_s_programs_reach_the_sandbox_and_mark_the_step() {
             .to_string()
             .contains("reach no network themselves")
     );
+    // Ordering: Relaxed -- the mark would be set and is read on this same thread.
     assert!(!fetching.used.load(Ordering::Relaxed));
     // What the watchdog ends at a step's limit is the sandbox's own runs,
     // through every wrapper (decision 0051): not the default of none,
