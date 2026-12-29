@@ -21,7 +21,7 @@ macro_rules! columns {
     () => {
         "# kind: data\n# columns:\ttechnology\towner\taccess\tlibraries\tfuzz\t[kind:]\t\
          [layer:]\t[replaced:]\t[foreign:]\t[users:]\t[tests:]\t[primitives:]\t[review:]\t\
-         [standard:]\t[versions:]\twhy\n"
+         [standard:]\t[versions:]\t[spellings:]\t[beside:]\t[through:]\t[unreached:]\twhy\n"
     };
 }
 
