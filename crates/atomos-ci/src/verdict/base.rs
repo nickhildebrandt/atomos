@@ -1333,7 +1333,7 @@ pub const INCLUDED: &str = include_str!("../../../data/included.txt");
             log: &log,
             run: &run,
             root,
-            today: crate::verdict::today(),
+            today: crate::clock::today(),
             stop: std::sync::Arc::new(atomos_syscall_process::supervision::Stop::new()),
             until: std::time::Instant::now() + atomos_testkit::timeout::Timeout::Build.duration(),
             entries: Vec::new(),

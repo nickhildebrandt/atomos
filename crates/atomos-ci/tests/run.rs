@@ -835,7 +835,7 @@ fn verdict_over(log: &str) -> atomos_ci::verdict::Verdict {
         log: &path,
         run: directory.path(),
         root: directory.path(),
-        today: atomos_ci::verdict::today(),
+        today: atomos_ci::clock::today(),
         stop: Arc::new(atomos_syscall_process::supervision::Stop::new()),
         until: Instant::now(),
         entries: Vec::new(),
