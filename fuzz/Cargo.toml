@@ -966,6 +966,10 @@ name = "read_metadata"
 path = "targets/read_metadata.rs"
 
 [[bin]]
+name = "read_pack"
+path = "targets/read_pack.rs"
+
+[[bin]]
 name = "apply_layer"
 path = "targets/apply_layer.rs"
 
