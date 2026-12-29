@@ -152,6 +152,11 @@ const ROOMY: Bounds = Bounds {
 /// well-formed cases it refuses for another reason than a document type's,
 /// and in the invalid ones it reads. The two invalid cases refused for
 /// another reason are no namespace's, and break Namespaces in XML.
+///
+/// These counts were measured before the reader read an internal subset
+/// of element types and attribute lists and applied its attribute types:
+/// they no longer say how the release ends, and are to be measured anew
+/// once the release may be downloaded (roadmap M3.331).
 const RELEASE_ENDINGS: [(&str, Ending); 4] = [
     (
         "error",
