@@ -40,7 +40,7 @@ use atomos_network_manager::program::{
 };
 use atomos_network_manager::reconciler::Reconciler;
 use atomos_network_manager::server::{Asked, Asking};
-use atomos_network_manager::snapshot::{Kept, sealed};
+use atomos_network_manager::snapshot::Kept;
 use atomos_network_manager::transaction::{Layers, Transactions};
 use atomos_network_manager::wifi::card::{self, Card as _};
 use atomos_network_manager::wifi::security::Proven;
@@ -49,8 +49,8 @@ use atomos_testkit::timeout::Timeout;
 
 use common::persons::wired_dock;
 use common::{
-    CARDS, EVERYTHING, Fake, Hosting, KERNEL, Keeping, gateway, guarded_kernel, ip, leased,
-    lineage, name, namespaced, policy_table, prefix, server, shown, table,
+    CARDS, EVERYTHING, Fake, Hosting, KERNEL, Keeping, gateway, guarded_kernel, ip, kept_memfd,
+    leased, lineage, name, namespaced, policy_table, prefix, server, shown, table,
 };
 
 /// The gateway's intended state with its lease, on a machine in a
@@ -1739,7 +1739,7 @@ fn a_restarted_service_takes_up_the_model_it_kept_and_its_lease() {
             // One that does not read: not taken up, and the service starts
             // afresh.
             let mut told = Told::watched(Duration::from_millis(20));
-            let handed = vec![("model-b".to_owned(), sealed(b"{").expect("a memfd"))];
+            let handed = vec![("model-b".to_owned(), kept_memfd(b"{"))];
             let (journal, keeping) = served_at(places, &mut told, handed, 1);
             // A new lineage begins.
             assert_eq!((keeping.took, keeping.drawn), (None, 1));
@@ -1754,7 +1754,7 @@ fn a_restarted_service_takes_up_the_model_it_kept_and_its_lease() {
             // One that reads: taken up, and its lease on the uplink at once.
             let handed = vec![(
                 "model-a".to_owned(),
-                sealed(&Kept::of(&model, &Retained::default()).json()).expect("a memfd"),
+                kept_memfd(&Kept::of(&model, &Retained::default()).json()),
             )];
             let (journal, keeping) = served_at(places, &mut told, handed, 2);
             assert!(
@@ -1775,9 +1775,9 @@ fn a_restarted_service_takes_up_the_model_it_kept_and_its_lease() {
             let handed = vec![
                 (
                     "model-a".to_owned(),
-                    sealed(&Kept::of(&model, &Retained::default()).json()).expect("a memfd"),
+                    kept_memfd(&Kept::of(&model, &Retained::default()).json()),
                 ),
-                ("model-b".to_owned(), sealed(b"{").expect("a memfd")),
+                ("model-b".to_owned(), kept_memfd(b"{")),
             ];
             let (journal, keeping) = served_at(places, &mut told, handed, 1);
             assert!(
@@ -1938,7 +1938,7 @@ fn a_restarted_service_keeps_what_a_profile_learnt_and_writes_nothing() {
             assert_eq!(files(&profiles), before, "a start writes no profile");
             // The restart, from what the first start kept.
             let kept = keeping.kept.last().expect("the first start kept its model");
-            let handed = vec![("model-a".to_owned(), sealed(kept).expect("a memfd"))];
+            let handed = vec![("model-a".to_owned(), kept_memfd(kept))];
             let (journal, _) = served_at(places, &mut told, handed, 2);
             let written: Vec<&str> = journal
                 .lines()
@@ -2020,7 +2020,7 @@ fn a_restart_rolls_back_the_checkpoint_it_finds_open_and_says_so() {
             };
             let handed = vec![(
                 "model-a".to_owned(),
-                sealed(&Kept::of(&model, &retained).json()).expect("a memfd"),
+                kept_memfd(&Kept::of(&model, &retained).json()),
             )];
             let mut told = Told::watched(Duration::from_millis(20));
             let (journal, keeping) = served_at(places, &mut told, handed, 1);
