@@ -270,11 +270,14 @@ fn presented_after(
 /// Where the guest's tracefs is, and the script that empties its trace and
 /// records every `execve` (`sched_process_exec`) from then on, as root.
 const TRACE_STARTED: &str = "cd /sys/kernel/tracing && echo 0 > tracing_on && echo > trace && \
+     echo mono > trace_clock && { echo 'p:ftopen __x64_sys_openat name=+0(+104(%di)):ustring' >> \
+     kprobe_events 2>/dev/null; echo 'p:ftconn __x64_sys_connect path=+2(+104(%di)):ustring' >> \
+     kprobe_events 2>/dev/null; echo 1 > events/kprobes/enable; true; } && \
      echo 1 > events/sched/sched_process_exec/enable && echo 1 > tracing_on";
 
 /// The script that stops the recording and says the trace, as root.
 const TRACE_READ: &str = "cd /sys/kernel/tracing && echo 0 > tracing_on && cat trace && echo 0 > \
-     events/sched/sched_process_exec/enable";
+     events/sched/sched_process_exec/enable && { echo 0 > events/kprobes/enable; true; }";
 
 /// The launcher whose `execve` is a launch's request.
 const LAUNCHER: &str = "/usr/bin/busctl";
@@ -374,6 +377,12 @@ pub(crate) fn app_started(
             tail(&trace)
         )
     });
+    println!(
+        "{MEASURED} phases: {} {}: {}",
+        app.name,
+        cache.word(),
+        scratch_phases(&trace, pid, at)
+    );
     let host = Contention::now().processors.map(|pressure| pressure.ten);
     let steal = stolen(&after)
         .zip(before)
@@ -807,3 +816,76 @@ fn workers_started(start: &str) -> String {
 /// The script that stops every worker, wherever it runs.
 const WORKERS_STOPPED: &str = "systemctl stop 'spinning-*' ; systemctl --user --machine=ada@ \
      stop 'spinning-*' 'app-spinning-*' ; true";
+
+/// Scratch: the main thread's marks of a start, in ms from its own execve.
+fn scratch_phases(trace: &str, pid: i64, presented: i64) -> String {
+    let mut exec = None;
+    let mut marks: Vec<(i64, &str, &str)> = Vec::new();
+    for line in trace.lines() {
+        let Some((head, rest)) = line.split_once(" [") else {
+            continue;
+        };
+        let Some(tid) = head.trim().rsplit_once('-').and_then(|(_, tid)| tid.parse::<i64>().ok()) else {
+            continue;
+        };
+        if tid != pid {
+            continue;
+        }
+        let mut words = rest.split_whitespace();
+        let Some(at) = words.find_map(|word| {
+            let (seconds, micros) = word.strip_suffix(':')?.split_once('.')?;
+            Some(seconds.parse::<i64>().ok()? * 1_000_000 + micros.parse::<i64>().ok()?)
+        }) else {
+            continue;
+        };
+        let Some(event) = words.next().and_then(|word| word.strip_suffix(':')) else {
+            continue;
+        };
+        let fields = rest.split_once(&format!(" {event}: ")).map_or("", |(_, fields)| fields);
+        let value = fields.rsplit_once('=').map_or("", |(_, value)| value.trim_matches('"'));
+        match event {
+            "sched_process_exec" => {
+                exec = Some(at);
+                marks.clear();
+            }
+            "ftopen" | "ftconn" => marks.push((at, event, value)),
+            _ => {}
+        }
+    }
+    let Some(exec) = exec else {
+        return "no execve in the trace".to_owned();
+    };
+    let ms = |at: i64| format!("{:.1}", (at - exec) as f64 / 1000.0);
+    let library = |name: &str| name.contains(".so") || name.contains("glibc-hwcaps");
+    let first_other = marks.iter().position(|(_, event, name)| *event == "ftopen" && !library(name));
+    let last_library = marks[..first_other.unwrap_or(marks.len())]
+        .iter()
+        .rev()
+        .find(|(_, event, _)| *event == "ftopen")
+        .map(|(at, _, _)| ms(*at));
+    let first = |test: &dyn Fn(&str, &str) -> bool| {
+        marks
+            .iter()
+            .find(|(_, event, name)| test(event, name))
+            .map(|(at, _, name)| format!("{} ({name})", ms(*at)))
+    };
+    let libraries_after = marks
+        .iter()
+        .filter(|(_, event, name)| *event == "ftopen" && library(name))
+        .last()
+        .map(|(at, _, name)| format!("{} ({name})", ms(*at)));
+    format!(
+        "last library of the first load {last_library:?}; first other open {:?}; last library \
+         open {libraries_after:?}; first connect {:?}; wayland {:?}; fontconfig {:?}; first \
+         font {:?}; first icon {:?}; dri {:?}; frame {}; {} opens",
+        first(&|event, name| event == "ftopen" && !library(name)),
+        first(&|event, _| event == "ftconn"),
+        first(&|event, name| event == "ftconn" && name.contains("wayland")),
+        first(&|_, name| name.contains("fontconfig")),
+        first(&|_, name| [".ttf", ".otf", ".ttc", ".woff2"].iter().any(|end| name.ends_with(end))),
+        first(&|_, name| name.contains("/icons/")),
+        first(&|_, name| name.starts_with("/dev/dri")),
+        ms(presented),
+        marks.iter().filter(|(_, event, _)| *event == "ftopen").count()
+    )
+}
