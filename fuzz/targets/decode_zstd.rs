@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Verifies: REQ-SEC-12, REQ-SEC-13, REQ-SEC-14. Technique: property. Oracle: invariant.
+//! Verifies: REQ-SEC-12, REQ-SEC-13, REQ-SEC-14, REQ-SEC-257. Technique: property. Oracle: invariant.
 //!
 //! A stream compressed by Zstandard -- any number of frames, skippable ones
 //! among them, as every reader of atomos decodes one: through `atomos-
@@ -15,18 +15,18 @@
 //!   refused -- never a panic, never more than the bound;
 //! - read in pieces, no more than the bound is handed on, and what was
 //!   handed on is counted; where the whole reading took all of it, the
-//!   pieces are those bytes; where it refused the stream, so do the
-//!   pieces, at the same bound where it was the bound -- never a part
-//!   handed on as all; where only the whole reading found bytes after the
-//!   stream's end, the pieces end where the stream does -- but for a
-//!   refusal for memory, which libzstd says by the room a frame is read
-//!   into.
+//!   pieces are those bytes; where it refused the stream, the pieces refuse
+//!   it for the same reason -- the bound, the memory a frame names, or its
+//!   bytes -- never a part handed on as all: one frame, one answer, its
+//!   window and its content size held where it begins and ends, whatever
+//!   the room it is read into.
 //!
 //! Checksums: the content checksum that ends a Zstandard frame that flags
 //! one, the low 32 bits of the XXH64 of what the frame decodes to, which
 //! libzstd checks.
 
 use std::io::Read as _;
+use std::mem::discriminant;
 
 use atomos_archive_decoder::{Bounds, Decoder, Error, Format, Zstd, decode};
 
@@ -72,25 +72,14 @@ fn checked<F: Format>(format: F, name: &str, bounds: Bounds, piece: usize, strea
         "{name}: handed past the bound"
     );
     assert_eq!(handed.len() as u64, decoder.expanded());
-    // libzstd decodes a frame that names its size and fits the room it is
-    // read into at once, taking no window: read in other rooms, the same
-    // frame may be refused for the window it names. A refusal for memory on
-    // either side is that; every other pair of endings is held as any
-    // format's.
-    if matches!(whole, Err(Error::Memory { .. })) || matches!(ended, Some(Error::Memory { .. })) {
-        return;
-    }
-    match whole {
-        Ok(out) => assert!(ended.is_none() && handed == out, "{name}: pieces differ"),
-        Err(Error::Expanded { limit: said, .. }) => {
-            assert_eq!(said, limit);
-            assert!(
-                matches!(ended, Some(Error::Expanded { limit: said, .. }) if said == limit),
-                "{name}: {ended:?}"
-            );
-        }
-        Err(Error::Trailing { .. }) => assert!(ended.is_none(), "{name}: {ended:?}"),
-        Err(refused) => assert!(ended.is_some(), "{name}: {refused:?}, but not in pieces"),
+    match (&whole, &ended) {
+        (Ok(out), None) => assert!(handed == *out, "{name}: pieces differ"),
+        (Err(said), Some(refused)) => assert_eq!(
+            discriminant(said),
+            discriminant(refused),
+            "{name}: {said:?} whole, {refused:?} in pieces"
+        ),
+        _ => panic!("{name}: {whole:?} whole, {ended:?} in pieces"),
     }
 }
 
