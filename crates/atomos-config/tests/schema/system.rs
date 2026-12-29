@@ -91,7 +91,7 @@ fn a_description_quoted_for_machine_info_reads_back_as_it_was_written() {
     ] {
         let line = format!(
             "PRETTY_HOSTNAME={}\n",
-            atomos_config::schema::os_release_quoted(written)
+            atomos_composition::key_value_quoted(written)
         );
         std::fs::write(&at, &line).expect("written");
         let read = atomos_testkit::run::command("sh")
