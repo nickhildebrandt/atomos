@@ -127,6 +127,15 @@ msgstr "Informacje o sprzęcie i wersjach oprogramowania"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "urządzenie;system;informacje;nazwa;komputera;hosta;hostname;pamięć;procesor;grafika;karta;graficzna;wersja;domyślne;programy;aplikacje;preferowane;cd;dvd;usb;dźwięk;audio;wideo;video;płyta;dysk;wymienny;nośnik;automatyczne;uruchamianie;szczegóły;winver;ośrodek informacji;"
 
+msgid "Appearance"
+msgstr "Wygląd"
+
+msgid "Change your background image or the UI colors"
+msgstr "Zmiana obrazu tła i kolorów interfejsu"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Tło;Tapeta;Ekran;Wyświetlacz;Pulpit;Styl;Jasny;Ciemny;Tryb;Wygląd;"
+
 msgid "Battery Level"
 msgstr "Poziom naładowania baterii"
 
@@ -451,6 +460,40 @@ msgstr "Rozłączone"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "Nieskonfigurowane"
+
+msgid "Style"
+msgstr "Styl"
+
+msgid "_Default"
+msgstr "_Domyślny"
+
+msgid "Da_rk"
+msgstr "_Ciemny"
+
+msgid "Background"
+msgstr "Tło"
+
+msgid "_Add Picture…"
+msgstr "_Dodaj obraz…"
+
+msgid "Select Picture"
+msgstr "Wybierz obraz"
+
+msgid "Remove Background"
+msgstr "Usuń tło"
+
+msgid "Background removed"
+msgstr "Usunięto tło"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "Usunięto %d tło"
+msgstr[1] "Usunięto %d tła"
+msgstr[2] "Usunięto %d teł"
+
+msgid "_Undo"
+msgstr "_Cofnij"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

@@ -125,6 +125,15 @@ msgstr "Chi tiết phần cứng và phiên bản phần mềm"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr ""
 
+msgid "Appearance"
+msgstr "Diện mạo"
+
+msgid "Change your background image or the UI colors"
+msgstr "Thay đổi ảnh nền màn hình hay màu UI của bạn"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Background;Wallpaper;Ảnh;nền;Anh;nen;Screen;Màn;hình;Man;hinh;Desktop;Style;Light;Dark;Sáng;Sang;Tối;Toi;Appearance;Kiểu;Kieu;"
+
 msgid "Battery Level"
 msgstr "Mức Pin"
 
@@ -437,6 +446,38 @@ msgstr ""
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr ""
+
+msgid "Style"
+msgstr "Kiểu"
+
+msgid "_Default"
+msgstr "Mặc định"
+
+msgid "Da_rk"
+msgstr "Tối"
+
+msgid "Background"
+msgstr "Nền"
+
+msgid "_Add Picture…"
+msgstr "Thêm ảnh…"
+
+msgid "Select Picture"
+msgstr "Chọn một ảnh"
+
+msgid "Remove Background"
+msgstr "Xóa ảnh nền"
+
+msgid "Background removed"
+msgstr "Đã xoá Hình nền"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "Đã xoá %d hình nền"
+
+msgid "_Undo"
+msgstr "Hoàn tác"
 
 msgid "This setting is not available yet."
 msgstr ""
