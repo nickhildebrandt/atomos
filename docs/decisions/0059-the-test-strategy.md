@@ -41,7 +41,9 @@ on the build VMs; noted 2026-12-24);
 [0200](0200-the-ci-in-rust.md);
 [0259](0259-the-test-strategy-requirements-traced-designed-judged.md);
 D-20261223-0803 (2026-12-23: mutation); D-20261223-0229 and
-D-20261223-0652-2 (2026-12-23: the release key)
+D-20261223-0652-2 (2026-12-23: the release key);
+[0438](0438-landing-until-1-0.md) (until 1.0, `develop` receives what
+passed the landing's part before it, the rest proven on `develop` after)
 
 ## Context
 
@@ -134,7 +136,9 @@ after *Roles*); the development machine still boots no virtual machine.
   regression test -- a fixed test, not fuzzing.
 
 No virtual machines, no fuzzing, no mutation. Commits on a feature branch
-may be unfinished; `develop` receives only what passed stage 2.
+may be unfinished; `develop` receives only what passed stage 2 (until
+1.0, what passed the part [decision 0438](0438-landing-until-1-0.md)
+proves before a landing; the rest on `develop` after it).
 
 **Amended 2026-12-22 -- the builder's deviation** (block stage2kinds,
 archreview-r6 R-2; accepted by the coordinator as the review's option (a)):

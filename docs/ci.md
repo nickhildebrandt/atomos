@@ -479,6 +479,30 @@ judged with its first run kept before it, both times said.
 **Chance reds** (`ci/quarantine.tsv`, the verdict above): the one list a
 gate honours; a red not on it, or on a row past its last day, fails.
 
+**Until 1.0** ([decision 0438](decisions/0438-landing-until-1-0.md);
+CONTRIBUTING §9): a landing on `develop` is proven in two parts -- before
+it, on the exact tree, every commit's build, stage 1, contract, clippy,
+docbuild, affected and the QEMU start set; after it, on `develop`,
+coverage, the replay, the flakes stage, the rest of the QEMU stage and
+stage 3 -- and a long red lands as a row of the same list of the kind
+`landed`: its test, signature, the commit it was first seen on and the run
+it failed in, its owner and seven days. The driver keeps the reader's
+flaky rows alone (`quarantine::read`'s `Listed::flaky`), so a landed red
+fails every run it fails, and a lane names it among its foreign reds by
+its row. The end is held by the workspace's version (`Cargo.toml`'s
+`[workspace.package]`, read by `atomos-cargo-workspace`, ordered by
+`atomos-intake`'s one reader of a version): from 1.0, `1.0.0-nightly.*`
+among it, C-QUARANTINE-1 refuses every landed row and `release request`
+holds every release while a row of either kind stands. Before 1.0 a
+landed red of security holds every release -- traced to a requirement of
+security whatever its sorter's `class:` says, sorted `class: security`, or
+not sorted; a red sorted `class: other` holds none -- and lands only as
+the base's: a landed row of security the change brings, its commit not of
+the base's history, fails C-QUARANTINE-2. A landed test enters once; under
+another signature it enters again only by a decision of its own that its
+row names. From 1.0 on every landing runs every stage, held by machine
+(roadmap M0.616).
+
 **A red of the base told from a red of the change** (`verdict::base`,
 roadmap M0.435). A test `broken` or `flaky` by its repetitions is run again
 five times, alone, on the base's own build: the commit the run compares
@@ -1927,7 +1951,10 @@ list and statement it takes yet.
         v
   signing machine: release request <commit> <build> (the lane's account)
     the statement checked against the commit and the list;
-    held until the release set is a root
+    held until the release set is a root, while a message
+    ships untranslated, while a landed red of security
+    stands, and from 1.0 while any known red stands
+    (ci/quarantine.tsv, decision 0438)
         |  /var/lib/atomos-release-sign/request
         v
   signing machine: release sign                     (its own unit)

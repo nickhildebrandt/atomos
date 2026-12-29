@@ -55,7 +55,9 @@ use atomos_tsv::declaration::{Column, Declaration, Kind, WHY, declared};
 use atomos_tsv::list::{Row, WHOLE, rows};
 
 use self::questions::{Question, is_question, questions};
-use crate::{Change, ChangeRule, Class, Compared, Day, Finding, Tree, generated, quarantine};
+use crate::{
+    Change, ChangeRule, Class, Compared, Day, Finding, LastTree, Tree, generated, quarantine,
+};
 
 /// The id of the rule over the lists' rows.
 const ROWS_ID: &str = "C-LISTS-1";
@@ -430,9 +432,10 @@ fn unscoped(path: &str, unit: &str, declaration: &Declaration, rows: &[Row]) -> 
         .collect()
 }
 
-/// Every place of the change's last tree, `tree`, that breaks [`ROWS`] on
-/// `today`.
-fn held_rows(tree: &Tree, today: Day) -> Vec<Finding> {
+/// Every place of the change's last tree that breaks [`ROWS`] on the day
+/// of the run.
+fn held_rows(last: &LastTree<'_>) -> Vec<Finding> {
+    let (tree, today) = (last.tree, last.today);
     let listed = lists(tree);
     if listed.is_empty() {
         return vec![finding(
@@ -881,15 +884,18 @@ impl<'a> Grants<'a> {
 
     /// Whether `row` cites a grant given for this change.
     ///
-    /// A grant is given once, for what it comes with -- but one: the
-    /// owner's standing grant of the quarantine, [`quarantine::GRANT`],
-    /// cited on a row of [`quarantine::LIST`] alone, is given for every row
-    /// of it, cited on the base's rows or not (the follow-ups of 2026-12-22
-    /// 23:24; archreview-r20, item 1), provided it is settled on the base
-    /// and names the list, as any grant. What it grants is held by
-    /// C-QUARANTINE-1 over the same rows in the same run: each row's proof,
-    /// owner, debt of at most seven days, and its entry in the ledger, never
-    /// a second for the same cause.
+    /// A grant is given once, for what it comes with -- but two: the
+    /// owner's standing grants of the list of known reds, cited on a row of
+    /// [`quarantine::LIST`] alone, each of its kind's rows
+    /// ([`quarantine::is_standing`]) -- [`quarantine::GRANT`] the flaky
+    /// tests' (the follow-ups of 2026-12-22 23:24; archreview-r20, item 1),
+    /// [`quarantine::LANDED_GRANT`] the reds landed until 1.0 (decision
+    /// 0438) -- are given for every row of it, cited on the base's rows or
+    /// not, provided each is settled on the base and names the list, as any
+    /// grant. What they grant is held by C-QUARANTINE-1 over the same rows
+    /// in the same run: each row's proof, owner, debt of at most seven
+    /// days, its kind's grant alone, and its entry in the ledger, never a
+    /// second for the same cause.
     fn given(&self, row: &Row) -> bool {
         self.given_as(row, true)
     }
@@ -901,7 +907,7 @@ impl<'a> Grants<'a> {
     fn given_as(&self, row: &Row, standing: bool) -> bool {
         row.granted.as_deref().is_some_and(|grant| {
             (!self.cited.contains(grant)
-                || (standing && self.name == quarantine::LIST && grant == quarantine::GRANT))
+                || (standing && self.name == quarantine::LIST && quarantine::is_standing(grant)))
                 && self
                     .questions
                     .get(grant)
@@ -1393,6 +1399,7 @@ mod tests {
                 base,
                 steps: vec![step("the change", &now)],
                 today: Day::from_unix_days(20_809),
+                based: BTreeSet::new(),
             };
             for finding in crate::check_history(crate::CHANGE_RULES, &history).findings {
                 prop_assert!(
@@ -1438,6 +1445,7 @@ mod tests {
                 base,
                 steps,
                 today: Day::written("2026-12-22").expect("a day"),
+                based: BTreeSet::new(),
             };
             crate::check_history(&[BASE], &history)
                 .findings
@@ -1516,6 +1524,7 @@ mod tests {
                 ),
             ],
             today: Day::written("2026-12-22").expect("a day"),
+            based: BTreeSet::new(),
         };
         let found: Vec<String> = crate::check_history(&[BASE], &history)
             .findings
@@ -1556,6 +1565,7 @@ mod tests {
                 .map(|(name, lists)| step(name, lists))
                 .collect(),
             today: Day::written("2026-12-22").expect("a day"),
+            based: BTreeSet::new(),
         };
         crate::check_history(&[BASE], &history)
             .findings
@@ -1989,7 +1999,14 @@ mod tests {
             let held = rules
                 .iter()
                 .filter_map(|rule| rule.held)
-                .flat_map(|held| held(&last, today));
+                .flat_map(|held| {
+                    held(&crate::LastTree {
+                        tree: &last,
+                        base: &before,
+                        based: &BTreeSet::new(),
+                        today,
+                    })
+                });
             let found: BTreeSet<usize> = grown
                 .chain(held)
                 .map(|finding| {

@@ -1,6 +1,6 @@
 # 0358 -- What stops a landing: the change's own lines, a slowness seen twice, a chance red on a list with an end
 
-**Date:** 2026-12-25 · **Status:** accepted: the three rules the owner's
+**Date:** 2026-12-25 · **Status:** amended; accepted: the three rules the owner's
 decisions of 2026-12-25 (04:39, D-20261225-0439, D-20261225-0439-2,
 D-20261225-0439-3); a fourth -- new work waits while blocks wait to land --
 declined by the same answer, new work goes on however many blocks wait;
@@ -12,7 +12,10 @@ touches said, lowered after the daily run · **Amends:**
 [0200](0200-the-ci-in-rust.md) (the judge's six spreads and a
 minute, which no longer fail a run),
 [0259](0259-the-test-strategy-requirements-traced-designed-judged.md) §9 (the quarantine's
-proof and its bound) · **Paragraphs:** §7, §7a rule 15, §10 ·
+proof and its bound) · **Amended by:**
+[0438](0438-landing-until-1-0.md) (until 1.0, coverage and the rest
+proven on `develop` after a landing; a long red lands with a landed row of
+the list) · **Paragraphs:** §7, §7a rule 15, §10 ·
 [`docs/ci.md`](../ci.md#what-stops-a-landing) · requirements REQ-CI-778
 to REQ-CI-781
 
