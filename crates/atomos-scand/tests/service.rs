@@ -383,34 +383,34 @@ fn a_second_app_is_told_the_scanner_is_busy_and_the_first_cancels_by_going() {
     );
     drop(page);
     drop(first);
-    // The scanner is told to stop, and is free again once the first app's
-    // scan has ended.
+    // The scanner is told to stop, and is free again once the service says
+    // it told the scanner: it says so only after the first app's claim was
+    // let go.
     assert!(
         tls.wait_deleted(1, Timeout::Answer.duration()),
         "no job cancelled"
     );
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    loop {
-        let answer = ask(
-            &mut second,
-            "Scan",
-            &json!({ "scanner": id(SECURE), "input": "platen", "mode": "rgb48" }),
-            true,
-        );
-        // Free, the scan goes as far as the setting the scanner lacks.
-        if failed(&answer).0 == Some("de.ts13.atomos.Scanner.Unsupported") {
-            break;
-        }
-        assert_eq!(failed(&answer).0, Some("de.ts13.atomos.Scanner.Busy"));
-        assert!(std::time::Instant::now() < deadline, "still busy");
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the scanner free once the first app's scan ended, \
-                      asked again every 10 ms; the event it should wait on instead: the service's \
-                      word that the scan ended, which it does not yet say"
-        )]
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    assert!(
+        served.says(
+            &format!("the scanner {} was told to stop its job", id(SECURE)),
+            Timeout::Answer
+        ),
+        "{}",
+        served.said()
+    );
+    let answer = ask(
+        &mut second,
+        "Scan",
+        &json!({ "scanner": id(SECURE), "input": "platen", "mode": "rgb48" }),
+        true,
+    );
+    // Free, the scan goes as far as the setting the scanner lacks.
+    assert_eq!(
+        failed(&answer).0,
+        Some("de.ts13.atomos.Scanner.Unsupported"),
+        "{}",
+        served.said()
+    );
 }
 
 /// The page `page` read as far as the stand-in scanner sends it before

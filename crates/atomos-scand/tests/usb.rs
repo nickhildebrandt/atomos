@@ -655,6 +655,12 @@ fn an_app_that_goes_cancels_over_the_other_interface_and_the_scanner_is_usable_a
         "{}",
         served.said()
     );
+    // The journal's line comes last: written by the thread that told the
+    // scanner, after the scanner heard it and was let go. Held back until
+    // the scanner answers again, it comes after all that is asserted here
+    // in every run; any other line is written as it is said.
+    let stopped = format!("the scanner {id} was told to stop its job");
+    served.journal.hold(&stopped);
     let gone = Instant::now();
     drop(begun);
     drop(first);
@@ -675,10 +681,37 @@ fn an_app_that_goes_cancels_over_the_other_interface_and_the_scanner_is_usable_a
         "SC-8: usable again after {:?}",
         gone.elapsed()
     );
-    // The cancel said as done, and nothing amiss.
+    // The cancel said as done, waited for as the journal says it, and
+    // nothing amiss.
+    served.journal.let_go();
+    assert!(served.says(&stopped, Timeout::Answer), "{}", served.said());
+    assert_eq!(served.said(), format!("<6>atomos-scand: {stopped}\n"));
+}
+
+// Requirement: the tests' own gate on the service's journal, by which the
+// SC-8 test meets its line last -- the line held holds back that line
+// alone: another line is written as it is said, and the held one once let
+// go. Technique: state transition,
+// held, another line, let go. Oracle: what the journal holds at each step.
+#[test]
+fn a_journal_held_at_a_line_holds_that_line_alone() {
+    let kept = Arc::new(Kept::default());
+    kept.hold("was told to stop");
+    let mut stopping = Journal(Arc::clone(&kept));
+    let writer = std::thread::spawn(move || {
+        stopping
+            .write_all(b"<6>atomos-scand: the scanner s was told to stop its job\n")
+            .expect("written");
+    });
+    Journal(Arc::clone(&kept))
+        .write_all(b"<6>atomos-scand: another line\n")
+        .expect("written");
+    assert_eq!(kept.said(), "<6>atomos-scand: another line\n");
+    kept.let_go();
+    writer.join().expect("the held line written");
     assert_eq!(
-        served.said(),
-        format!("<6>atomos-scand: the scanner {id} was told to stop its job\n")
+        kept.said(),
+        "<6>atomos-scand: another line\n<6>atomos-scand: the scanner s was told to stop its job\n"
     );
 }
 

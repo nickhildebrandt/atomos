@@ -25,17 +25,36 @@ pub(crate) struct Served<D> {
     pub(crate) directory: tempfile::TempDir,
 }
 
-/// What the service said, and the word that it said more.
+/// What the service said, and the word that it said more; and the text
+/// of the line a test holds back, and the word that the hold ended.
 #[derive(Default)]
 pub(crate) struct Kept {
     pub(crate) said: Mutex<Vec<u8>>,
     grew: Condvar,
+    held: Mutex<Option<String>>,
+    released: Condvar,
 }
 
 impl Kept {
     /// What was said so far.
     pub(crate) fn said(&self) -> String {
         String::from_utf8_lossy(&self.said.lock().expect("the journal")).into_owned()
+    }
+
+    /// The line the service says from now on that contains `text` held
+    /// back, its writer waiting, until [`Kept::let_go`] -- or at most the
+    /// test kit's [`Timeout::Answer`] -- so that a test meets that line
+    /// written after all it asserts before letting go. Every other line is
+    /// written as it is said; each comes in one write, as
+    /// `atomos_journal`'s writer records an entry whole.
+    pub(crate) fn hold(&self, text: &str) {
+        *self.held.lock().expect("the gate") = Some(text.to_owned());
+    }
+
+    /// The line held back written.
+    pub(crate) fn let_go(&self) {
+        *self.held.lock().expect("the gate") = None;
+        self.released.notify_all();
     }
 }
 
@@ -44,6 +63,16 @@ pub(crate) struct Journal(pub(crate) Arc<Kept>);
 
 impl std::io::Write for Journal {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let line = String::from_utf8_lossy(bytes);
+        let held = self.0.held.lock().expect("the gate");
+        drop(
+            self.0
+                .released
+                .wait_timeout_while(held, Timeout::Answer.duration(), |held| {
+                    held.as_deref().is_some_and(|text| line.contains(text))
+                })
+                .expect("the gate"),
+        );
         self.0
             .said
             .lock()
