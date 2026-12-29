@@ -88,6 +88,11 @@ crates/atomos-cli/src/testing/disturbing/mod.rs	replace served -> Result<()> wit
 crates/atomos-cli/src/testing/disturbing/mod.rs	replace told_early -> Result<()> with Ok(())	1	479:5	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/disturbing/mod.rs	replace told_where -> Result<()> with Ok(())	1	508:5	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/disturbing/mod.rs	replace || with && in aired	1	430:46	2026-12-09	9adf065d
+crates/atomos-cli/src/reading.rs	replace && with || in secrets	1	478:52	2026-12-09	d3e45266
+crates/atomos-cli/src/reading.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with true in trusting	1	608:27	2026-12-09	d3e45266
+crates/atomos-cli/src/reading.rs	replace match guard reference.entry == atomos_config::schema::vault::CA_ROOT with true in secrets	1	459:18	2026-12-09	d3e45266
+crates/atomos-cli/src/reading.rs	replace match guard reference.field == "links.name" with true in secrets	1	455:27	2026-12-09	d3e45266
+crates/atomos-cli/src/reading.rs	replace trusting -> Result<()> with Ok(())	1	597:5	2026-12-09	d3e45266
 crates/atomos-cli/src/testing/mod.rs	delete ! in Boot<'_>::booted	3	1536:26 1580:29 1581:33	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/mod.rs	delete ! in Boot<'_>::provided	1	1412:20	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/mod.rs	delete ! in Built::sampled	1	462:17	2026-12-09	d3e45266

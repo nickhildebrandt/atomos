@@ -2190,6 +2190,11 @@ fn around_it() -> Vec<Check> {
             network: String::new(),
             provider: String::new(),
         },
+        Check::NamesReloaded {
+            network: String::new(),
+            name: String::new(),
+            asking: String::new(),
+        },
         Check::FileMatchesSource {
             path: String::new(),
             source: String::new(),
