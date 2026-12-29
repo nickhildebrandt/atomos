@@ -7,7 +7,7 @@ use libc::{RLIM_INFINITY, c_uint, rlim_t};
 use nix::errno::Errno;
 use nix::sys::resource::Resource as ResourceEnum;
 
-use crate::{builtins::Error, err_fmt, err_raw, err_str, wutil::perror_nix};
+use crate::{builtins::Error, error_format, error_text, wutil::perror_nix};
 use atomos_aosh_fallback::{fish_wcswidth, wcscasecmp};
 
 use super::prelude::*;
@@ -155,14 +155,14 @@ fn set_limit(
 
     if let Err(errno) = setrlimit(resource, rlim_cur, rlim_max) {
         if errno == Errno::EPERM {
-            err_fmt!(
+            error_format!(
                 "Permission denied when changing resource of type '%s'",
                 get_desc(resource)
             )
             .cmd(cmd)
             .finish(streams);
         } else {
-            err_raw!(str2wcstring(errno.desc()))
+            Error::new(str2wcstring(errno.desc()))
                 .cmd(cmd)
                 .finish(streams);
         }
@@ -303,7 +303,7 @@ pub fn ulimit(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) 
     }
 
     if opts.what == -1 {
-        err_str!("Resource limit not available on this operating system")
+        error_text!("Resource limit not available on this operating system")
             .cmd(cmd)
             .full_trailer(parser)
             .finish(streams);
@@ -318,7 +318,7 @@ pub fn ulimit(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) 
         print(what, opts.hard, streams);
         return Ok(SUCCESS);
     } else if arg_count != 1 {
-        err_str!(Error::TOO_MANY_ARGUMENTS)
+        error_text!(Error::TOO_MANY_ARGUMENTS)
             .cmd(cmd)
             .full_trailer(parser)
             .finish(streams);
@@ -349,7 +349,7 @@ pub fn ulimit(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) 
         }
     } else if let Ok(limit) = fish_wcstol(w.argv[w.wopt_index]) {
         let Some(x) = get_multiplier(what).checked_mul(limit as rlim_t) else {
-            err_fmt!(BUILTIN_ULIMIT_INVALID, w.argv[w.wopt_index])
+            error_format!(BUILTIN_ULIMIT_INVALID, w.argv[w.wopt_index])
                 .cmd(cmd)
                 .full_trailer(parser)
                 .finish(streams);
@@ -357,7 +357,7 @@ pub fn ulimit(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) 
         };
         x
     } else {
-        err_fmt!(BUILTIN_ULIMIT_INVALID, w.argv[w.wopt_index])
+        error_format!(BUILTIN_ULIMIT_INVALID, w.argv[w.wopt_index])
             .cmd(cmd)
             .full_trailer(parser)
             .finish(streams);

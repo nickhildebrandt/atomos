@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-use crate::{builtins::Error, err_fmt};
+use crate::{builtins::Error, error_format};
 
 use super::prelude::*;
 
@@ -68,7 +68,7 @@ pub fn r#builtin(
     }
 
     if opts.query && opts.list_names {
-        err_fmt!(
+        error_format!(
             Error::INVALID_OPT_COMBO_WITH_CTX,
             L!("--query and --names are mutually exclusive")
         )

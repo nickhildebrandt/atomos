@@ -4,7 +4,7 @@ use super::prelude::*;
 use crate::{
     builtins::Error,
     env::Environment as _,
-    err_fmt, err_str, function,
+    error_format, error_text, function,
     highlight::highlight_and_colorize,
     parse_util::{apply_indents, compute_indents},
     path::{path_as_implicit_cd, path_get_path, path_get_paths},
@@ -20,7 +20,7 @@ struct Options {
     path: bool,
     force_path: bool,
     query: bool,
-    color: ColorEnabled,
+    color: Colour,
 }
 
 pub fn r#type(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) -> BuiltinResult {
@@ -40,7 +40,7 @@ pub fn r#type(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) 
         wopt(L!("force-path"), ArgType::NoArgument, 'P'),
         wopt(L!("query"), ArgType::NoArgument, 'q'),
         wopt(L!("quiet"), ArgType::NoArgument, 'q'),
-        wopt(L!("color"), ArgType::RequiredArgument, COLOR_OPTION_CHAR),
+        wopt(L!("color"), ArgType::RequiredArgument, COLOUR_OPTION_CHAR),
     ];
 
     let mut w = WGetopter::new(shortopts, longopts, argv);
@@ -82,8 +82,8 @@ pub fn r#type(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) 
                 builtin_unknown_option(parser, streams, cmd, argv[w.wopt_index - 1], print_hints);
                 return Err(STATUS_INVALID_ARGS);
             }
-            COLOR_OPTION_CHAR => {
-                opts.color = ColorEnabled::parse_from_opt(streams, cmd, w.woptarg.unwrap())?;
+            COLOUR_OPTION_CHAR => {
+                opts.color = Colour::read(streams, cmd, w.woptarg.unwrap())?;
             }
             _ => {
                 panic!("unexpected retval from wgeopter.next()");
@@ -97,7 +97,9 @@ pub fn r#type(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) 
         .count()
         > 1
     {
-        err_str!(Error::INVALID_OPT_COMBO).cmd(cmd).finish(streams);
+        error_text!(Error::INVALID_OPT_COMBO)
+            .cmd(cmd)
+            .finish(streams);
         return Err(STATUS_INVALID_ARGS);
     }
 
@@ -242,7 +244,7 @@ pub fn r#type(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) 
         }
 
         if found == 0 && !opts.query && !opts.path {
-            err_fmt!("Could not find '%s'", arg)
+            error_format!("Could not find '%s'", arg)
                 .cmd(cmd)
                 .finish(streams);
         }

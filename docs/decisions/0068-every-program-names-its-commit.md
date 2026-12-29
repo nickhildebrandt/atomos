@@ -18,7 +18,10 @@ computing the statement itself and refusing another; **amended
 `ATOMOS_TOOLCHAIN`, which every record names and `--from-record` holds the
 atomos that builds to; **amended 2026-12-28** (roadmap M14.64,
 D-20261227-1912-7): no manual pages, so no day compiled apart from the
-line · **Amends:**
+line; **amended 2026-12-29** by the coordinator's ruling for the atomos
+Shell (roadmap M24.47): the pattern's name part takes `aosh`, the Shell's
+program, which links no `atomos-version`, and a program may say its
+descent on a second line, so the check holds the first · **Amends:**
 [§5](../../CONTRIBUTING.md#5-workspace-and-dependency-direction) (two
 crates), the record of a build ([the manifest](../build/manifest.md)) and
 `--from-record` ([Q-328](../QUESTIONS.md)); Q-423 and Q-491 as amended
@@ -27,7 +30,9 @@ decision of 2026-12-20 (research `build-identity-without-gix`, roadmap
 M2.15: the revision computed by Git and stated, gitoxide gone); the block
 of 2026-12-25 (roadmap M2.7, Q-328: the compiler stated and recorded);
 the owner's decision of 2026-12-27 19:12 (D-20261227-1912-7: atomos has no
-manual pages), built by roadmap M14.64 on 2026-12-28
+manual pages), built by roadmap M14.64 on 2026-12-28; the coordinator's
+ruling of 2026-12-29 (roadmap M24.47: `aosh` named by the pattern, a
+second line of descent)
 
 > **Amended 2026-12-28** (the owner, 2026-12-27 19:12, D-20261227-1912-7;
 > built by roadmap M14.64): atomos has no manual pages, so `atomos
@@ -206,7 +211,11 @@ apart).
 **A release is held to one pattern**, `ci/release-identity.ere`: the line a
 clean build of any of the programs says -- its name, a version with or
 without a pre-release, the commit and its day -- and neither a dirty one's
-nor an unknown one's. The release step reads the file. The `docbuild`
+nor an unknown one's. The name is an atomos program's or `aosh`, the
+atomos Shell's (amended 2026-12-29): the Shell, GPL-2.0-only, states the
+same line from the same variables itself, and says its descent, "the
+atomos Shell, from fish <release>", on a second line; the line held is the
+first a program says. The release step reads the file. The `docbuild`
 stage builds every program that answers `--version` under the run's
 statement and holds each to it; holds the statement, asked again, to Git --
 the commit `git rev-parse HEAD`, the day Git's, `-dirty` exactly where

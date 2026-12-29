@@ -59,7 +59,7 @@ use crate::wutil::{
     wcstoi::{Options as WcstoiOpts, wcstoi_partial},
     wstr_offset_in,
 };
-use crate::{err_fmt, err_str};
+use crate::{error_format, error_text};
 use atomos_aosh_printf::{ToArg as _, sprintf_locale};
 use atomos_aosh_widestring::{decode_byte_from_char, encode_byte_to_char};
 
@@ -210,7 +210,7 @@ impl<'a, 'b> State<'a, 'b> {
         {
             match errcode.unwrap() {
                 wutil::Error::Overflow => {
-                    self.fatal_error(err_fmt!("%s: Number out of range", s));
+                    self.fatal_error(error_format!("%s: Number out of range", s));
                 }
                 wutil::Error::InvalidChar | wutil::Error::Empty => {
                     unreachable!("Unreachable");
@@ -218,10 +218,10 @@ impl<'a, 'b> State<'a, 'b> {
             }
         } else if !end.is_empty() {
             if s.as_ptr() == end.as_ptr() {
-                self.fatal_error(err_fmt!("%s: expected a numeric value", s));
+                self.fatal_error(error_format!("%s: expected a numeric value", s));
             } else {
                 // This isn't entirely fatal - the value should still be printed.
-                self.nonfatal_error(err_fmt!(
+                self.nonfatal_error(error_format!(
                     "%s: value not completely converted (can't convert '%s')",
                     s,
                     end
@@ -230,7 +230,7 @@ impl<'a, 'b> State<'a, 'b> {
                 // Do it if the unconverted digit is a valid hex digit,
                 // because it could also be an "0x" -> "0" typo.
                 if s.char_at(0) == '0' && iswxdigit(end.char_at(0)) {
-                    self.nonfatal_error(err_str!(
+                    self.nonfatal_error(error_text!(
                         "Hint: a leading '0' without an 'x' indicates an octal number"
                     ));
                 }
@@ -241,7 +241,7 @@ impl<'a, 'b> State<'a, 'b> {
     fn handle_sprintf_error(&mut self, err: atomos_aosh_printf::Error) {
         match err {
             atomos_aosh_printf::Error::Overflow => {
-                self.fatal_error(err_str!("Number out of range"))
+                self.fatal_error(error_text!("Number out of range"))
             }
             _ => panic!("unhandled error: {err:?}"),
         }
@@ -473,7 +473,7 @@ impl<'a, 'b> State<'a, 'b> {
                             if (c_int::MIN as i64) <= width && width <= (c_int::MAX as i64) {
                                 field_width = Some(width);
                             } else {
-                                self.fatal_error(err_fmt!("invalid field width: %s", argv[0]));
+                                self.fatal_error(error_format!("invalid field width: %s", argv[0]));
                             }
                             argv = &argv[1..];
                             argc -= 1;
@@ -501,7 +501,10 @@ impl<'a, 'b> State<'a, 'b> {
                                     // so -1 is safe here even if prec < INT_MIN.
                                     precision = Some(-1);
                                 } else if (c_int::MAX as i64) < prec {
-                                    self.fatal_error(err_fmt!("invalid precision: %s", argv[0]));
+                                    self.fatal_error(error_format!(
+                                        "invalid precision: %s",
+                                        argv[0]
+                                    ));
                                 } else {
                                     precision = Some(prec);
                                 }
@@ -527,7 +530,7 @@ impl<'a, 'b> State<'a, 'b> {
                         let directive = &directive_start[0..directive_start
                             .len()
                             .min(wstr_offset_in(f, directive_start) + 1)];
-                        self.fatal_error(err_fmt!(
+                        self.fatal_error(error_format!(
                             "%s: invalid conversion specification",
                             directive
                         ));
@@ -573,7 +576,7 @@ impl<'a, 'b> State<'a, 'b> {
             self.buff.clear();
         }
 
-        let errstr = err.to_string();
+        let errstr = err.said();
         self.streams.err.append(&errstr);
         if !errstr.ends_with('\n') {
             self.streams.err.append('\n');
@@ -609,7 +612,7 @@ impl<'a, 'b> State<'a, 'b> {
                 p = &p[1..];
             }
             if esc_length == 0 {
-                self.fatal_error(err_str!("missing hexadecimal number in escape"));
+                self.fatal_error(error_text!("missing hexadecimal number in escape"));
             }
             self.append_output(encode_byte_to_char((esc_value % 256) as u8));
         } else if is_octal_digit(p.char_at(0)) {
@@ -638,7 +641,9 @@ impl<'a, 'b> State<'a, 'b> {
                 if !iswxdigit(p.char_at(0)) {
                     // Escape sequence must be done. Complain if we didn't get anything.
                     if esc_length == 0 {
-                        self.fatal_error(err_str!("Missing hexadecimal number in Unicode escape"));
+                        self.fatal_error(error_text!(
+                            "Missing hexadecimal number in Unicode escape"
+                        ));
                     }
                     break;
                 }
@@ -661,7 +666,7 @@ impl<'a, 'b> State<'a, 'b> {
                 }
                 None => {
                     let escaped_char_string = format!("\\{esc_char}{uni_value:0exp_esc_length$x}");
-                    self.fatal_error(err_fmt!(
+                    self.fatal_error(error_format!(
                         "Not a valid Unicode character: %s",
                         escaped_char_string
                     ));
