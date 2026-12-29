@@ -35,7 +35,9 @@
 //!   whitespace outside the root element are not written.
 
 use std::cmp::Ordering;
+use std::collections::BTreeSet;
 
+use crate::Bounds;
 use crate::document::{AttributeNode, Content, Document, ElementNode, Instruction, Namespace};
 
 /// The prefix `xml`, bound to XML's own namespace by definition and never
@@ -54,21 +56,54 @@ pub struct Subset {
 
 /// The `InclusiveNamespaces` `PrefixList`: the prefixes whose declarations are
 /// rendered as Canonical XML renders them, used visibly or not; `None` in
-/// it stands for the default namespace (`#default`).
+/// it stands for the default namespace (`#default`). A set, as the
+/// Recommendation reads it (its section 3, the `InclusiveNamespaces`
+/// `PrefixList` parameter): a prefix named twice is named once.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Inclusive(pub Vec<Option<String>>);
+pub struct Inclusive(BTreeSet<Option<String>>);
+
+/// A `PrefixList` that names more prefixes than a document read within its
+/// bounds can hold declared in scope at once: the list comes with the
+/// document, before any signature over it is verified, and every element
+/// rendered looks its prefixes up in it.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "the InclusiveNamespaces PrefixList names {named} prefixes, more than the {most} namespace \
+     declarations a document may hold in scope"
+)]
+pub struct Overlong {
+    /// The distinct prefixes it names.
+    pub named: usize,
+    /// The most declarations in scope the document's bounds allow.
+    pub most: usize,
+}
 
 impl Inclusive {
     /// The list `list` writes: prefixes separated by whitespace, `#default`
-    /// for the default namespace.
-    #[must_use]
-    pub fn parsed(list: &str) -> Self {
-        Self(
-            list.split(crate::characters::is_whitespace)
-                .filter(|token| !token.is_empty())
-                .map(|token| (token != "#default").then(|| token.to_owned()))
-                .collect(),
-        )
+    /// for the default namespace, each prefix once.
+    ///
+    /// # Errors
+    ///
+    /// [`Overlong`]: more distinct prefixes than `bounds` allow namespace
+    /// declarations in scope.
+    pub fn parsed(list: &str, bounds: &Bounds) -> Result<Self, Overlong> {
+        let prefixes: BTreeSet<Option<String>> = list
+            .split(crate::characters::is_whitespace)
+            .filter(|token| !token.is_empty())
+            .map(|token| (token != "#default").then(|| token.to_owned()))
+            .collect();
+        if prefixes.len() > bounds.declarations {
+            return Err(Overlong {
+                named: prefixes.len(),
+                most: bounds.declarations,
+            });
+        }
+        Ok(Self(prefixes))
+    }
+
+    /// Whether the list names `prefix`.
+    fn names(&self, prefix: Option<&str>) -> bool {
+        self.0.contains(&prefix.map(str::to_owned))
     }
 }
 
@@ -109,13 +144,6 @@ impl Scope<'_> {
             .rev()
             .find(|(declared, _)| *declared == prefix)
             .and_then(|(_, namespace)| *namespace)
-    }
-
-    /// Whether `prefix` is declared in scope at all.
-    fn declares(&self, prefix: Option<&str>) -> bool {
-        self.declarations
-            .iter()
-            .any(|(declared, _)| *declared == prefix)
     }
 }
 
@@ -192,12 +220,7 @@ impl<'d> Writer<'d> {
                 .filter_map(|attribute| attribute.prefix.as_deref())
                 .map(Some),
         );
-        for prefix in &self.inclusive.0 {
-            let prefix = prefix.as_deref();
-            if scope.declares(prefix) {
-                wanted.push(prefix);
-            }
-        }
+        wanted.extend(listed(scope, |prefix| self.inclusive.names(prefix)));
         // `xml` is bound by Namespaces in XML itself, and never declared.
         wanted.retain(|prefix| *prefix != Some(XML));
         let mut own: Vec<(Option<&'d str>, &'d str)> = Vec::new();
@@ -312,6 +335,22 @@ impl<'d> Writer<'d> {
     }
 }
 
+/// The prefixes declared in `scope` that the `PrefixList` names, by
+/// `names`: one lookup for each declaration in scope, however long the list
+/// is, so that rendering a document takes time in proportion to its
+/// elements and their scopes, never to the list's length beside them.
+fn listed<'d>(
+    scope: &Scope<'d>,
+    mut names: impl FnMut(Option<&str>) -> bool,
+) -> Vec<Option<&'d str>> {
+    scope
+        .declarations
+        .iter()
+        .map(|(prefix, _)| *prefix)
+        .filter(|prefix| names(*prefix))
+        .collect()
+}
+
 /// The declarations in scope at the element `apex`, below `node`,
 /// gathered into `scope` from `node` down to the apex's parent; `None`
 /// where the apex is neither `node` nor below it.
@@ -334,4 +373,50 @@ fn declared(node: &ElementNode) -> impl Iterator<Item = (Option<&str>, Option<Na
     node.declarations
         .iter()
         .map(|declaration| (declaration.prefix.as_deref(), declaration.namespace))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Inclusive, Scope, listed};
+    use crate::Bounds;
+
+    /// Bounds whose declarations in scope the lists below fill.
+    const BOUNDS: Bounds = Bounds {
+        bytes: 1 << 20,
+        depth: 32,
+        elements: 1024,
+        attributes: 32,
+        declarations: 64,
+        text: 1 << 16,
+    };
+
+    /// Verifies: REQ-SIGN-157. Technique: a cost model, the lookups counted
+    /// (no clock): an element's in-scope declarations looked up in the
+    /// `PrefixList`, never the list walked against the scope. Oracle: one
+    /// lookup per declaration in scope, whether the list names one prefix
+    /// or as many as the bounds allow.
+    #[test]
+    fn an_element_looks_each_declaration_in_scope_up_once_however_long_the_list() {
+        let names: Vec<String> = (0..BOUNDS.declarations).map(|n| format!("p{n}")).collect();
+        let long =
+            Inclusive::parsed(&names.join(" "), &BOUNDS).expect("as many as the bounds allow");
+        let short = Inclusive::parsed("p0", &BOUNDS).expect("one prefix");
+        for declared in [0, 1, 3, BOUNDS.declarations] {
+            let scope = Scope {
+                declarations: names[..declared]
+                    .iter()
+                    .map(|name| (Some(name.as_str()), None))
+                    .collect(),
+            };
+            for (list, found) in [(&long, declared), (&short, declared.min(1))] {
+                let mut lookups = 0;
+                let wanted = listed(&scope, |prefix| {
+                    lookups += 1;
+                    list.names(prefix)
+                });
+                assert_eq!(lookups, declared, "{declared} declared");
+                assert_eq!(wanted.len(), found, "{declared} declared");
+            }
+        }
+    }
 }
