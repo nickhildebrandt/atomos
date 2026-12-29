@@ -217,7 +217,9 @@ impl ComposeTable {
         if text.len() as u64 > TABLE_BYTES {
             return Err(Error::Large(path.clone()));
         }
-        let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+        // The one context of the compositor's XKB, of the system's data
+        // alone (decision 0297, point 2).
+        let context = super::keyboard::context();
         // The directory's name holds letters, digits, '_', '.' and '-'
         // alone, never the NUL the binding would refuse with a panic.
         let table = compose::Table::new_from_buffer(

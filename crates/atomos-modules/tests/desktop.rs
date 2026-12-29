@@ -323,8 +323,13 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
              atomos-desktop.target --state /run/atomos-desktop/state/atomos-compositor\n"
         ),
         // PAM's runtime directory and bus, hidden here, taken out again once
-        // PAM has set them.
-        "UnsetEnvironment=XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS\n",
+        // PAM has set them, and the home systemd sets for her account: the
+        // compositor's environment names no place of ada's home (decision
+        // 0297, point 2).
+        "UnsetEnvironment=XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS HOME\n",
+        // No dump of its memory, which holds every key typed into the
+        // protected dialog (REQ-SEC-141).
+        "LimitCORE=0\n",
         // Of ada's runtime directory, the socket of her bus alone, by her
         // account's id: what the compositor's privileged interfaces are
         // served on (decision 0219).

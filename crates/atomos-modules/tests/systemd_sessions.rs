@@ -9,8 +9,8 @@ mod common;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{self, Service};
 use atomos_program_manifest::{
-    Device, Kind, MESA_ENVIRONMENT, Network, PersonBus, PersonsOwn, Pids, ProgramManifest,
-    Recovery, Restart, Root, SESSION_TYPE, Screen, Session, Slice, User,
+    COMPOSITOR_OWN, Device, Kind, MESA_ENVIRONMENT, Network, PersonBus, PersonsOwn, Pids,
+    ProgramManifest, Recovery, Restart, Root, SESSION_TYPE, Screen, Session, Slice, User,
 };
 use atomos_programs::{HomeBase, HomePlace};
 
@@ -78,11 +78,14 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
         ("UtmpMode", "user"),
         // PAM sets the session's runtime directory and bus last of all, to
         // the person's under /run/user, which the baseline hides: systemd
-        // takes them out once PAM's environment is merged (systemd.exec(5)).
+        // takes them out once PAM's environment is merged (systemd.exec(5)),
+        // and a compositor's home with them (decision 0297, point 2).
         (
             "UnsetEnvironment",
-            "XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS",
+            "XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS HOME",
         ),
+        // A compositor's memory is never dumped (REQ-SEC-141).
+        ("LimitCORE", "0"),
         ("RuntimeDirectoryMode", "0700"),
     ] {
         assert_eq!(
@@ -458,7 +461,7 @@ fn a_session_that_cannot_be_said_is_refused() {
             "is not a virtual console",
         ),
         // A value of the unit's own that its session's UnsetEnvironment=
-        // would take away again: each of the two refused by its name.
+        // would take away again: each refused by its name.
         (
             ProgramManifest {
                 environment: [(variable("XDG_RUNTIME_DIR"), "/run/atomos-kiosk")]
@@ -467,7 +470,7 @@ fn a_session_that_cannot_be_said_is_refused() {
                     .collect(),
                 ..on_the_screen()
             },
-            "XDG_RUNTIME_DIR is taken out of a session's environment after PAM sets it",
+            "XDG_RUNTIME_DIR is taken out of a session's environment once PAM has run",
         ),
         (
             ProgramManifest {
@@ -477,7 +480,19 @@ fn a_session_that_cannot_be_said_is_refused() {
                     .collect(),
                 ..on_the_screen()
             },
-            "DBUS_SESSION_BUS_ADDRESS is taken out of a session's environment after PAM sets it",
+            "DBUS_SESSION_BUS_ADDRESS is taken out of a session's environment once PAM has run",
+        ),
+        // A compositor's home, which names a place of the person's home
+        // (decision 0297, point 2).
+        (
+            ProgramManifest {
+                environment: [(variable("HOME"), "/home/ada")]
+                    .into_iter()
+                    .map(|(name, value)| (name, value.to_owned()))
+                    .collect(),
+                ..on_the_screen()
+            },
+            "HOME is taken out of a session's environment once PAM has run",
         ),
     ] {
         let said = systemd::install(
@@ -515,6 +530,70 @@ fn a_compositor_s_unit_that_says_how_mesa_draws_again_is_refused() {
             )),
             "{said}"
         );
+    }
+}
+
+/// Verifies: REQ-COMPOSITOR-22. Technique: partition -- each variable a
+/// compositor's unit may say, and one of each kind it may not: a place of
+/// the person's data and of their cursors, a library to load, a module
+/// path; on a compositor's session and on a text one. Oracle:
+/// specification, `COMPOSITOR_OWN`.
+///
+/// A compositor's environment is written whole (decision 0297, point 2):
+/// its unit says the variables of `COMPOSITOR_OWN` and no other, and a
+/// unit that says another is refused by its name; a text session's program
+/// is no compositor, and its unit says what it says.
+#[test]
+fn a_compositor_s_unit_says_no_variable_but_its_own() {
+    let with = |screen: Screen, name: &'static str| {
+        systemd::install(
+            &mut Rootfs::new(),
+            atomos_modules::systemd::ID,
+            &Service::declared(ProgramManifest {
+                environment: [(variable(name), "1".to_owned())].into(),
+                session: Some(Session {
+                    pam: "atomos-kiosk".to_owned(),
+                    console: 1,
+                    screen,
+                }),
+                ..on_the_screen()
+            }),
+        )
+    };
+    // Mesa's, said once by the confinement already, is refused for that
+    // (above).
+    for name in COMPOSITOR_OWN.into_iter().filter(|name| {
+        MESA_ENVIRONMENT
+            .iter()
+            .all(|(mesa, _)| mesa.word() != *name)
+    }) {
+        with(Screen::NodesFromLogind, name)
+            .unwrap_or_else(|error| panic!("{name} refused: {}", atomos_error::said(&error)));
+    }
+    for name in [
+        "XDG_DATA_HOME",
+        "XCURSOR_PATH",
+        "LD_LIBRARY_PATH",
+        "GBM_BACKENDS_PATH",
+    ] {
+        let said = with(Screen::NodesFromLogind, name)
+            .expect_err(name)
+            .to_string();
+        assert!(
+            said.ends_with(&format!(
+                ": {name} is no variable a compositor's unit says: its environment is written \
+                 whole, its unit's own variables those of COMPOSITOR_OWN alone, so that it names \
+                 no place of the person's home and no library or module to load (decision 0297, \
+                 point 2)"
+            )),
+            "{said}"
+        );
+        with(Screen::Text, name).unwrap_or_else(|error| {
+            panic!(
+                "{name} refused a text session: {}",
+                atomos_error::said(&error)
+            )
+        });
     }
 }
 

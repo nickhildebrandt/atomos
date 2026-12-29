@@ -241,7 +241,12 @@ The session:
   and systemd names the directory to it in `$RUNTIME_DIRECTORY`; the
   session's `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS`, which PAM
   sets last of all to what the confinement hides, systemd takes out again
-  (`UnsetEnvironment=`, applied after PAM), as in every session's unit.
+  (`UnsetEnvironment=`, applied after PAM), as in every session's unit,
+  with the `HOME` systemd sets for its account, as in every compositor's
+  (decision 0297, point 2). The rest of its environment is written whole,
+  as every compositor's is: what systemd and the PAM session tell it
+  (`atomos_program_manifest::COMPOSITOR_TOLD`) and what its unit says
+  (`COMPOSITOR_OWN`), the unit's writer refusing any other variable.
 - **The compositor reaches no network**: local and netlink sockets in the
   machine's network namespace alone -- the program talks to it over its
   socket, and udev says over netlink that a screen or a keyboard came or

@@ -70,7 +70,7 @@ use atomos_modulekit::rootfs::{Entry, Rootfs, UnitGrant};
 use atomos_program_manifest::{
     AddressFamily, BUS_DIRECTORY, Command, DevSeen, Exception, Failing, GroupAccess, Input, Kind,
     Limits, NOTIFY_SOCKET, Output, Patience, Pids, Preserved, ProgramManifest, Restart, Root,
-    SESSION_UNSET, Screen, Session, Shown, Slice, Stopped, Succeeding, User, Variable, facts,
+    Screen, Session, Shown, Slice, Stopped, Succeeding, User, facts,
 };
 use atomos_secret::credential::NOT_GIVEN;
 use atomos_unit_file::written::{Line, Part, Unit, command_line, listed, literal, quoted};
@@ -1270,13 +1270,18 @@ fn session_on_its_console(part: &mut Part, session: &Session, group_access: Grou
     // out again once PAM's environment is merged, so that the program is
     // told of nothing it cannot reach: its own runtime directory systemd
     // names in `$RUNTIME_DIRECTORY`, and a bus is given on its command line.
-    // `UnsetEnvironment=` takes the unit's own `Environment=` of those names
-    // with it (systemd.exec(5)), which is why a session's service sets
-    // neither (`sayable`).
-    part.directive(
-        "UnsetEnvironment",
-        SESSION_UNSET.map(Variable::word).join(" "),
-    );
+    // A compositor's `HOME` with them, which systemd sets for its `User=`:
+    // its environment names no place of the person's home
+    // (`atomos_program_manifest::COMPOSITOR_UNSET`). `UnsetEnvironment=`
+    // takes the unit's own `Environment=` of those names with it
+    // (systemd.exec(5)), which is why a session's service sets none of
+    // them (`sayable`).
+    part.directive("UnsetEnvironment", session.unset().join(" "));
+    // A compositor's memory, which holds every key typed into the protected
+    // dialog, is never dumped (REQ-SEC-141).
+    if session.undumped() {
+        part.directive("LimitCORE", "0");
+    }
 }
 
 /// The address families a service may open a socket in, as its walls say

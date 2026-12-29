@@ -135,6 +135,19 @@ pub(crate) fn a_desktop_machine_showing(
     a_desktop_started_showing(at, at, (display, Vec::new()), None, (key, PROCESSORS))
 }
 
+/// [`a_desktop_machine`], its test image laying `laid` over its root at
+/// boot ([`laying`]).
+pub(crate) fn a_desktop_machine_laying(at: &Path, laid: &[Laid]) -> PoweredOn<DesktopMachine> {
+    let key = a_desktop_built_laying(at, "", laid);
+    a_desktop_started_showing(
+        at,
+        at,
+        (machine::Display::Vga, Vec::new()),
+        None,
+        (key, PROCESSORS),
+    )
+}
+
 /// [`a_desktop_machine`], its start asking the attack round as well
 /// (decision 0152): the desktop's effect test of the attacks.
 pub(crate) fn a_desktop_machine_attacked(at: &Path) -> PoweredOn<DesktopMachine> {

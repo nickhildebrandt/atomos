@@ -801,7 +801,7 @@ mod tests {
             crate::input::keyboard::Keyboard::new(&crate::input::layout::Layout::default())
                 .expect("us")
                 .typing(),
-            Err(cursor::Error::Missing),
+            Err(cursor::Error::absent()),
         );
         let _no_cursor = desktop.take_said();
         let (flooding, _flooding_end) = client(&display);

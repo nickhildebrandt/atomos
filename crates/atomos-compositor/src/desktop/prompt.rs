@@ -447,7 +447,7 @@ mod tests {
             },
         );
         let keymap = KeymapFile::new("xkb_keymap {};").expect("a keymap");
-        let cursor = Err(crate::cursor::Error::Missing);
+        let cursor = Err(crate::cursor::Error::absent());
         let mut desktop = Desktop::new(
             &display.handle(),
             vec![output],

@@ -6,8 +6,8 @@
 
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_program_manifest::{
-    AddressFamily, Device, Exception, Kind, MESA_ENVIRONMENT, Mounting, Network, Pids, Restart,
-    Root, SESSION_UNSET, Screen, Shown, Slice, Succeeding, SystemCalls, User,
+    AddressFamily, COMPOSITOR_OWN, Device, Exception, Kind, MESA_ENVIRONMENT, Mounting, Network,
+    Pids, Restart, Root, Screen, Shown, Slice, Succeeding, SystemCalls, User,
 };
 use atomos_unit_file::written;
 
@@ -859,29 +859,70 @@ fn unsayable_session(service: &Service) -> Option<String> {
                 session.console
             ));
         }
-        if let Some(name) = SESSION_UNSET
-            .iter()
+        if let Some(name) = session
+            .unset()
+            .into_iter()
             .find(|name| service.program.environment.contains_key(*name))
         {
             return Some(format!(
-                "{name} is taken out of a session's environment after PAM sets it \
+                "{name} is taken out of a session's environment once PAM has run \
                  (UnsetEnvironment=), and a value of the unit's own with it: a session's \
                  program is told its runtime directory by $RUNTIME_DIRECTORY and its bus on \
-                 its command line"
+                 its command line, and a compositor's names no place of the person's home"
             ));
         }
-        if session.screen == Screen::NodesFromLogind
-            && let Some((name, _)) = MESA_ENVIRONMENT
-                .iter()
-                .find(|(name, _)| service.program.environment.contains_key(name))
-        {
-            return Some(format!(
-                "{name} is said by a compositor's confinement, once, and never by its unit's own \
-                 environment (measurement 0237)"
-            ));
+        if session.screen == Screen::NodesFromLogind {
+            return unsayable_compositor_environment(service);
         }
     }
     None
+}
+
+/// Why a compositor's unit cannot say the environment `service` gives it,
+/// if it cannot: a variable of Mesa's that its confinement says already,
+/// or one beside those of [`COMPOSITOR_OWN`] -- a compositor's environment
+/// is written whole (decision 0297, point 2).
+fn unsayable_compositor_environment(service: &Service) -> Option<String> {
+    if let Some((name, _)) = MESA_ENVIRONMENT
+        .iter()
+        .find(|(name, _)| service.program.environment.contains_key(name))
+    {
+        return Some(format!(
+            "{name} is said by a compositor's confinement, once, and never by its unit's own \
+             environment (measurement 0237)"
+        ));
+    }
+    said_by_its_unit(service)
+        .into_iter()
+        .find(|name| !COMPOSITOR_OWN.contains(&name.as_str()))
+        .map(|name| {
+            format!(
+                "{name} is no variable a compositor's unit says: its environment is written \
+                 whole, its unit's own variables those of COMPOSITOR_OWN alone, so that it names \
+                 no place of the person's home and no library or module to load (decision 0297, \
+                 point 2)"
+            )
+        })
+}
+
+/// The names of the variables `service`'s unit says itself: its own, the
+/// boot's identifier's and those of the person's own it sees.
+fn said_by_its_unit(service: &Service) -> Vec<String> {
+    service
+        .program
+        .environment
+        .keys()
+        .map(|name| name.word().to_owned())
+        .chain(service.program.boot_in.map(|name| name.word().to_owned()))
+        .chain(
+            service
+                .program
+                .persons_own
+                .iter()
+                .flat_map(|own| own.environment(""))
+                .map(|(name, _)| name),
+        )
+        .collect()
 }
 
 /// What a user of the moment would leave behind it, if anything (§12b).

@@ -340,7 +340,7 @@ impl Driven {
             vec![output],
             keymap,
             keyboard.typing(),
-            pointer.cloned().ok_or(cursor::Error::Missing),
+            pointer.cloned().ok_or_else(cursor::Error::absent),
         );
         let mut driven = Self {
             display,
