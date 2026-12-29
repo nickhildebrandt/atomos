@@ -22,7 +22,7 @@ use atomos_journal::message::desktop::{
 use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
 
-use super::desktop::{as_ada, every_app_stopped, first_screen_that};
+use super::desktop::{SCREEN, as_ada, every_app_stopped, first_screen_that};
 use super::desktop_apps::{every_app_opened, opened};
 use super::login::ssh_as;
 use super::pooled::as_root;
@@ -237,15 +237,62 @@ fn in_a_second(port: u16, key: &Path, unit: &str, signal: &str) {
     );
 }
 
-/// Stops the Calculator, its unit `unit`, and gives it a key: the
+/// What the person gives the Calculator while it is stopped, and the word
+/// the compositor's entry names it by (`ATOMOS_AWAITED`).
+#[derive(Debug, Clone, Copy)]
+enum Given {
+    /// A key: a press.
+    Key,
+    /// The wheel turned one notch over its window, maximised: a frame of
+    /// scrolling.
+    Wheel,
+    /// Super and Down, its window maximised: restored, a configure the
+    /// person caused.
+    Restored,
+}
+
+impl Given {
+    /// The word of `ATOMOS_AWAITED` it is asked for by.
+    const fn word(self) -> &'static str {
+        match self {
+            Self::Key => "press",
+            Self::Wheel => "scroll",
+            Self::Restored => "configure",
+        }
+    }
+
+    /// Gives it on `machine`.
+    fn give(self, machine: &Machine) {
+        use atomos_testkit::screen::{Button, click};
+
+        let given = match self {
+            Self::Key => machine.press(&[KEY]),
+            Self::Wheel => machine.monitor().map_err(Into::into).and_then(|mut qmp| {
+                // The middle of the screen, which the maximised window covers.
+                click(
+                    &mut qmp,
+                    (SCREEN.0 / 2, SCREEN.1 / 2),
+                    SCREEN,
+                    Button::WheelDown,
+                    1,
+                )
+            }),
+            Self::Restored => machine.press_together(&["meta_l", "down"]),
+        };
+        given.unwrap_or_else(|why| panic!("{}", atomos_error::said(&why)));
+    }
+}
+
+/// Stops the Calculator, its unit `unit`, and gives it `given`: the
 /// compositor says, as the quarter second passes, that it has not answered
-/// yet, given input, a notice. When it was stopped, on the machine's
+/// yet, given that, a notice. When it was stopped, on the machine's
 /// monotonic clock ([`since_boot`]).
-fn stopped_and_given_a_key(
+fn stopped_and_given(
     machine: &Machine,
     journal: &mut HangJournal,
     (port, key, root): (u16, &Path, &Path),
     unit: &str,
+    given: Given,
 ) -> u64 {
     let since = since_boot(port, root);
     as_ada(
@@ -254,30 +301,56 @@ fn stopped_and_given_a_key(
         &format!("systemctl --user kill --signal=SIGSTOP {unit}"),
         "the Calculator could not be stopped",
     );
-    machine
-        .press(&[KEY])
-        .unwrap_or_else(|why| panic!("{}", atomos_error::said(&why)));
+    given.give(machine);
     let open = journal.until("the Calculator's hang, said open", since, said_open);
     assert!(
         entry_field(&open, &AWAITED)
             .split(' ')
-            .any(|given| given == "input")
+            .any(|awaited| awaited == given.word())
             && open.get("PRIORITY").map(String::as_str) == Some("5"),
-        "the compositor said the Calculator's hang open otherwise: {open:#?}"
+        "the compositor said the Calculator's hang open otherwise, given {given:?}: {open:#?}"
     );
     since
+}
+
+/// Stops the Calculator, gives it `given` and continues it a second later:
+/// the compositor says it answered late, given that, a warning.
+fn stopped_given_and_continued(
+    machine: &Machine,
+    journal: &mut HangJournal,
+    (port, key, root): (u16, &Path, &Path),
+    unit: &str,
+    given: Given,
+) {
+    let since = stopped_and_given(machine, journal, (port, key, root), unit, given);
+    in_a_second(port, key, unit, "SIGCONT");
+    let late = journal.until("the Calculator's late answer", since, |entry| {
+        entry_field(entry, &APP_ID) == APP
+            && !entry.contains_key(HANDLER.word())
+            && entry_field(entry, &ANSWERED) == "yes"
+    });
+    assert!(
+        entry_field(&late, &AWAITED)
+            .split(' ')
+            .any(|awaited| awaited == given.word())
+            && unanswered(&late) >= UNANSWERED_LONG.as_millis(),
+        "the compositor said the Calculator's late answer otherwise, given {given:?}: {late:#?}"
+    );
 }
 
 /// An app that hangs, recorded: the Calculator, alone in `ada`'s session,
 /// is stopped and given a key -- the compositor says it has not answered
 /// yet as the quarter second passes, a notice --, and continued a second
 /// later -- the compositor says it answered its ping after a second or
-/// more, given input, its window shown, a warning, and nothing of ours but
+/// more, given a press, its window shown, a warning, and nothing of ours but
 /// those fields; then, held to a hundredth of the processor, maximised
 /// (Super and Up) -- the app's own watchdog says its main loop held up
 /// drawing the frame, naming the work and the system call its main thread
-/// was in; then, stopped and given a key again -- said open again --, it
-/// is killed a second later -- the compositor says it never answered.
+/// was in; then, stopped and scrolled, and stopped and restored (Super and
+/// Down), each continued a second later -- the compositor says each open,
+/// and late, given the scroll and the configure (roadmap M22.446); then,
+/// stopped and given a key again -- said open again --, it is killed a
+/// second later -- the compositor says it never answered.
 pub(crate) fn an_app_that_hangs_is_recorded(
     machine: &Machine,
     port: u16,
@@ -297,7 +370,7 @@ pub(crate) fn an_app_that_hangs_is_recorded(
     let mut journal = HangJournal::started(port, root);
 
     // Stopped, given a key, continued a second later: answered late.
-    let since = stopped_and_given_a_key(machine, &mut journal, (port, key, root), &unit);
+    let since = stopped_and_given(machine, &mut journal, (port, key, root), &unit, Given::Key);
     in_a_second(port, key, &unit, "SIGCONT");
     let late = journal.until("the Calculator's late answer", since, |entry| {
         entry_field(entry, &APP_ID) == APP
@@ -308,7 +381,7 @@ pub(crate) fn an_app_that_hangs_is_recorded(
         entry_field(&late, &ANSWERED) == "yes"
             && entry_field(&late, &AWAITED)
                 .split(' ')
-                .any(|given| given == "input")
+                .any(|given| given == "press")
             && entry_field(&late, &VISIBLE) == "yes"
             && unanswered(&late) >= UNANSWERED_LONG.as_millis()
             && late.get("PRIORITY").map(String::as_str) == Some("4"),
@@ -354,8 +427,15 @@ pub(crate) fn an_app_that_hangs_is_recorded(
         "the Calculator said its hang otherwise: {held:#?}"
     );
 
+    // Stopped, the wheel turned over its window, continued a second later;
+    // stopped, restored by Super and Down, continued: each answered late,
+    // given the scroll and the configure the person caused.
+    for given in [Given::Wheel, Given::Restored] {
+        stopped_given_and_continued(machine, &mut journal, (port, key, root), &unit, given);
+    }
+
     // Stopped, given a key, killed a second later: never answered.
-    let since = stopped_and_given_a_key(machine, &mut journal, (port, key, root), &unit);
+    let since = stopped_and_given(machine, &mut journal, (port, key, root), &unit, Given::Key);
     in_a_second(port, key, &unit, "SIGKILL");
     let never = journal.until("the Calculator's unanswered ping", since, |entry| {
         entry_field(entry, &APP_ID) == APP
@@ -366,7 +446,7 @@ pub(crate) fn an_app_that_hangs_is_recorded(
     assert!(
         entry_field(&never, &AWAITED)
             .split(' ')
-            .any(|given| given == "input")
+            .any(|given| given == "press")
             && unanswered(&never) >= UNANSWERED_LONG.as_millis(),
         "the compositor said the Calculator's end otherwise: {never:#?}"
     );
