@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The row item's subclass: its properties, each told only where it
 //! changes, so that a row bound to it is redrawn only where a value moved.
 

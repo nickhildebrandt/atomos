@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The atomos Desktop's compositor: one program for the desktop, the login
 //! screen and the kiosk, drawing on the GPU.
 //!
-//! It is the port of Mutter and gnome-shell (51) to Rust that the owner
+//! It is the port of Mutter and gnome-shell to Rust that the owner
 //! decided, on Smithay's protocol frontend, adopted as `atomos-wayland`
 //! (decision 0112), calloop's event loop, adopted as `atomos-event-loop`
 //! (decision 0149), and atomos's one graphics crate

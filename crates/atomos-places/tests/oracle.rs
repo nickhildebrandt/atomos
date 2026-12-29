@@ -2,7 +2,7 @@
 
 //! The places against the sources they are held to: the table made
 //! again from libgweather's own `Locations.xml`, as Debian 13 installs it
-//! (libgweather 4.4.4, `libgweather-4-common`), and every zone of the table
+//! (`libgweather-4-common`), and every zone of the table
 //! as jiff reads it from the system's tz database against `zdump(8)`, the
 //! tz database's own reader (decisions 0107 and 0108).
 //!
@@ -124,7 +124,7 @@ fn row(element: &Element, stack: &[Element]) -> Vec<String> {
     ]
 }
 
-/// The errors of libgweather 4.4.4's data the table corrects: a place's
+/// The errors of libgweather's data the table corrects: a place's
 /// identifier, the column, libgweather's value and the right one, and why.
 const ERRATA: &[(&str, usize, &str, &str, &str)] = &[(
     "BR/S\u{e3}o Paulo/S\u{e3}o Bernardo do Campo",

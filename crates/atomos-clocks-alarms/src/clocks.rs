@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The service's clocks (decision 0110 for the service, rules R22.4 and
 //! R22.5): the desktop's one system clock (`atomos-system-clock`, decision
 //! 0331), which the shell's top bar and the Clocks watch the machine by

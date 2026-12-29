@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/buttons-financial.vala`; ported to Rust, without the
+//! currency conversion key, the basic keys the shared keypad's.
+//!
 //! The keys of the financial mode: the basic keys, some functions, and the
 //! ten financial calculations, each a dialog of its fields (GNOME
-//! Calculator 51.1's `FinancialButtonPanel`, `src/buttons-financial.vala`).
+//! Calculator's `FinancialButtonPanel`, `src/buttons-financial.vala`).
 //! The currency conversion key is not ported: the converter has no
 //! currencies.
 

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Hot plug as udev says it: a DRM card's event on udev's group of
 //! `NETLINK_KOBJECT_UEVENT`, heard as Mutter hears it through `GUdev`.
 //!

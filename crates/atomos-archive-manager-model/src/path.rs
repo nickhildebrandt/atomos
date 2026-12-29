@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/glib-utils.c`, `src/file-utils.c`; ported to Rust as one
+//! component-wise reader of names, which makes a name safe once, where it is read, and keeps
+//! it as bytes.
+//!
 //! An entry's name, made safe once, where it is read: a path relative to
 //! the archive's root, of components that are never empty, `.` or `..`, and
 //! hold neither `/` nor a zero byte.

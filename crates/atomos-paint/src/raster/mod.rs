@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The rasteriser: a display list drawn into premultiplied RGBA pixels by
 //! `vello_cpu`, block by block of one fixed grid.
 //!

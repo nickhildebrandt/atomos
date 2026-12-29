@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-control-center`: `shell/cc-panel-loader.c`, `shell/cc-panel-list.c`,
+//! `shell/cc-shell-model.c`, `shell/cc-search-provider.c`; ported to Rust, the pages decision
+//! 0340 lists, folded by the desktop's one folding and kept in the sidebar's order.
+//!
 //! The panels and their search: GNOME Settings' sidebar
 //! (`shell/cc-panel-list.c`, `shell/cc-panel-loader.c`) and each panel's
 //! desktop entry (`panels/*/gnome-*-panel.desktop.in`), whose `Name`,

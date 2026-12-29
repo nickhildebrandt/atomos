@@ -4,7 +4,7 @@
 
 Each row is a text and what the statistics count of it, as Pango's
 attributes say when they are read one for each character; where GNOME Text
-Editor 51.0's worker counts otherwise, the row says what it counts and why
+Editor's worker counts otherwise, the row says what it counts and why
 the port does not. A text is written as a JSON string, every character
 beyond printable ASCII escaped.
 

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! What every reader of a list ZFS answers shares: why an answer was not
 //! read, and the form a property's value comes in -- here a dataset's user
 //! properties, as `zfs_get_user_props()` answers them.

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! A PNG decoded by `png`: its palette and its transparency expanded, its
 //! samples of fewer than eight bits widened to eight, sixteen-bit samples
 //! kept and turned little-endian, so that its pixels are grey, grey and

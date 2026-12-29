@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/modelines/modeline-parser.c`,
+//! `src/modelines/language-mappings`, `src/modelines/editor-modeline-settings-provider.c`;
+//! ported to Rust, every number bounded and five of upstream's defects mended.
+//!
 //! The settings a document's modelines give: src/modelines/modeline-parser.c,
 //! src/modelines/language-mappings and
-//! src/modelines/editor-modeline-settings-provider.c of GNOME Text Editor
-//! 51.0, which took the parser from gedit's modelines plugin.
+//! src/modelines/editor-modeline-settings-provider.c of GNOME Text Editor,
+//! which took the parser from gedit's modelines plugin.
 //!
 //! A modeline is a line of the document that tells an editor how to show
 //! it, written for one of three editors:

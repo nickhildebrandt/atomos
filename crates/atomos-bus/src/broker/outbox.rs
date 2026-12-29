@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `dbus-broker`: `src/bus/user.c`; its fair share of a receiver's budget read and
+//! rewritten, no line translated, the three charges and the share by principal atomos's own.
+//!
 //! What waits to be written to a connection, and who each frame is charged
 //! to (decision 0240).
 //!

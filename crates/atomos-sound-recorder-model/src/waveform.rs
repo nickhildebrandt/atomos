@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `vocalis`: `src/waveform.ts`; ported to Rust, the first visible bar computed rather
+//! than every peak walked.
+//!
 //! Where the waveform draws each bar (upstream's `WaveForm.drawFunc`,
 //! `src/waveform.ts`, which Meg Ford and Kavan Mevada based on Pitivi's).
 //!

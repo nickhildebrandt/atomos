@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `mutter`: `src/backends/native/meta-kms-utils.c`; ported to Rust, nought where a timing
+//! names no clock.
+//!
 //! A display mode's timing: its refresh rate, and how long its vertical
 //! blank lasts -- the pixel clock over the pixels of a frame and of its
 //! blanking lines, as Mutter's `meta-kms-utils.c` reckons them.

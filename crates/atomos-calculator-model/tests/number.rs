@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! GNOME Calculator 51.1's tests/test-number.vala, function by function:
+//! GNOME Calculator's tests/test-number.vala, function by function:
 //! every grid of upstream's test functions but `test_polar`, at upstream's precision of
 //! 1000 bits, compared as upstream compares (`double_matches`: the doubles
 //! written with six decimals, a negative zero written as zero). Upstream

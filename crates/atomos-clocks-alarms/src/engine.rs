@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/alarm-item.vala`, `src/timer-item.vala`; ported to Rust, the
+//! notifications and the ringing taken out of the app, the schedule, the file and the wake
+//! around them atomos's own.
+//!
 //! What the service does, apart from the bus it does it on: it holds a
 //! person's schedule, keeps it in its file, arms the clocks for the next
 //! instant anything changes, asks the broker for the wake the schedule

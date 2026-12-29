@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The pictures beside the one opened, and the steps between them: Loupe
-//! 48.1's `src/file_model.rs`, which lists the opened file's folder and
+//! Follows `loupe`: `src/file_model.rs`, `src/widgets/image_view.rs`; the pictures told by the
+//! decode helper's formats and ordered by the desktop's one order of names, without a widget.
+//!
+//! The pictures beside the one opened, and the steps between them: Loupe's
+//! `src/file_model.rs`, which lists the opened file's folder and
 //! sorts it by name, and the navigation of `src/widgets/image_view.rs`,
 //! which steps to the previous and the next picture, the first and the
 //! last. The step to a neighbour after a trash comes with the trash, a

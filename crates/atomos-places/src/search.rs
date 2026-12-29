@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/world-location-dialog.vala`; ported to Rust, ranked and folded
+//! by the desktop's one matching, a city's state read too.
+//!
 //! The search for a place: GNOME Clocks'
 //! `World.LocationDialog.query_locations`
 //! (`src/world-location-dialog.vala:107-185`), ranked and folded.

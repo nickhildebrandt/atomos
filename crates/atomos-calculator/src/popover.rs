@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! What the variables and the functions popovers share (GNOME Calculator
-//! 51.1's `MathPopover`, `src/math-popover.vala`): the name entry and its
+//! Follows `gnome-calculator`: `src/math-popover.vala`; ported to Rust, the base class become
+//! functions, the list filled anew as a popover opens.
+//!
+//! What the variables and the functions popovers share (GNOME Calculator's
+//! `MathPopover`, `src/math-popover.vala`): the name entry and its
 //! check, a row of the list, and a row that opens a kind's list.
 //!
 //! Upstream's base class becomes these functions; each popover keeps its

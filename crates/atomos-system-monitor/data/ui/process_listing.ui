@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Ported from GNOME System Monitor's data/memmaps.ui and data/openfiles.ui (main at
-     d464bed8): one dialog for both lists a process holds, its memory maps and its open
+<!-- Ported from GNOME System Monitor's data/memmaps.ui and data/openfiles.ui:
+     one dialog for both lists a process holds, its memory maps and its open
      files, their title and columns given by the code from the list it shows (upstream's
      two windows differ in nothing else). A dialog here (the rulebook, R23.8), with a
      banner that says when the process has ended or cannot be read. -->

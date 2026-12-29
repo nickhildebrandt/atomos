@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `console`: `data/org.gnome.Console.gschema.xml.in`; ported to Rust, the keys renamed
+//! into atomos's namespace, the window's size the compositor's.
+//!
 //! The Console's settings: the schema's identifier and keys
 //! (`data/de.ts13.atomos.Console.gschema.xml`, ported from GNOME Console's
 //! `data/org.gnome.Console.gschema.xml.in`), and the font they choose.

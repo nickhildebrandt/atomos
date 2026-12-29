@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editorconfig/editor-page-editorconfig.c`,
+//! `src/editorconfig/editorconfig-glib.c`; ported to Rust, the files read by a reader of this
+//! crate's own in place of `libeditorconfig`, every file bounded.
+//!
 //! The settings a document's `.editorconfig` files give: the `EditorConfig`
 //! specification 0.17.2 (<https://spec.editorconfig.org/>), read by a
 //! reader of this crate's own in place of the C library `libeditorconfig`,
 //! and src/editorconfig/editor-page-editorconfig.c and editorconfig-glib.c
-//! of GNOME Text Editor 51.0, which turn its properties into settings.
+//! of GNOME Text Editor, which turn its properties into settings.
 //!
 //! The program reads the files itself, asynchronously: [`candidates`]
 //! names them, nearest first, for a document's path; it reads each that

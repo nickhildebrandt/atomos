@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-document.c`; ported to Rust, the script
+//! classifier handed in by the program.
+//!
 //! The title of a document that has no file yet: its first words (GNOME
-//! Text Editor 51.0's `editor_document_dup_title`, `src/editor-document.c`),
+//! Text Editor's `editor_document_dup_title`, `src/editor-document.c`),
 //! and the name it is suggested to be saved as
 //! (`_editor_document_suggest_filename`).
 //!

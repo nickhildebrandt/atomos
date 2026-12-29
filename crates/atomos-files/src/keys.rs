@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-application.c`, `src/nautilus-window.c`,
+//! `src/nautilus-window-slot.c`, `src/nautilus-toolbar.c`,
+//! `src/nautilus-files-view.c`, `src/resources/ui/shortcuts-dialog.blp`; the
+//! accelerators ported to Rust as one table the shortcuts dialog is built from.
+//!
 //! Files's keys: one table of what each does, the keys it takes, and the
-//! section and title the shortcuts dialog shows it under (GNOME Files
-//! 52.alpha's accelerators, `src/nautilus-application.c`,
+//! section and title the shortcuts dialog shows it under (GNOME Files's
+//! accelerators, `src/nautilus-application.c`,
 //! `src/nautilus-window.c`, `src/nautilus-window-slot.c`,
 //! `src/nautilus-toolbar.c` and `src/nautilus-files-view.c`, and
 //! `src/resources/ui/shortcuts-dialog.blp`). The kit sets the

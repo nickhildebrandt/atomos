@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Which characters make words, by their Unicode general category: the
 //! classes Pango's word starts are decided by (`default_break` in
 //! pango/break.c, which asks GLib's `g_unichar_type`). The table is GLib's

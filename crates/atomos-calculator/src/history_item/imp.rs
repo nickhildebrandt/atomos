@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/math-history.vala`; ported to Rust, a list model's item
+//! where upstream's rows were the only list.
+//!
 //! The history item's subclass.
 
 use std::cell::RefCell;

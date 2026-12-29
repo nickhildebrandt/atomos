@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-weather`: `src/app/hourlyForecast.ts`; ported to Rust, 48 hours from the step in
+//! force with MET's percentile band.
+//!
 //! The hourly view as one graph: GNOME Weather's `HourlyForecastBox`
 //! (`src/app/hourlyForecast.ts:65-122`, its curve `:177-305`), over 48 hours.
 //!

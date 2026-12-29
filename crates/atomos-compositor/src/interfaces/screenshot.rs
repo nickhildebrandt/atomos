@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/screenshot.js`; the picture handed over in a sealed memory file,
+//! not written as a PNG to the caller's path, and every capture flashed.
+//!
 //! `de.ts13.atomos.Compositor.Screenshot` (decision 0219): a picture of the
 //! screen, or of an area of it, handed to the caller as a sealed memory
 //! file.

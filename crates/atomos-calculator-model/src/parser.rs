@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/equation-parser.vala`; ported to Rust, arguments parsed
+//! once and nesting bounded by the budget.
+//!
 //! The tree of an expression: the grammar and the tree building of
 //! lib/equation-parser.vala, GNOME Calculator's `Parser`.
 //!

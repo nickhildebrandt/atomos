@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/ui/style.css`; ported to Rust, upstream's padding a widget
+//! of a natural height and no minimum.
+//!
 //! The gap's subclass.
 
 use std::cell::Cell;

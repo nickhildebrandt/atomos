@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-encoding-row.c`; ported to Rust, bound in its
+//! template.
+//!
 //! A row of the encoding dialog: an encoding's name and character set, and
-//! a mark where it is the document's (GNOME Text Editor 51.0's
+//! a mark where it is the document's (GNOME Text Editor's
 //! `EditorEncodingRow`, `src/editor-encoding-row.c`).
 
 mod imp;

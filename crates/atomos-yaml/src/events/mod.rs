@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A text read as events: what the configuration editor lays a file out
 //! from and the template engine places a value by, with the same grammar
 //! the deserializer reads.

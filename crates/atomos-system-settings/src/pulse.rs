@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The `PulseAudio` native protocol on GLib's main loop: a connection to
 //! PipeWire's `PulseAudio` server over GIO (decision 0241), its packets
 //! written and read by `atomos_pulseaudio`. GIO's own

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-position-label.c`; ported to Rust as a gtk-rs
+//! subclass.
+//!
 //! The position label's subclass.
 
 use std::cell::{OnceCell, RefCell};

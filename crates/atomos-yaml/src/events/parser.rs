@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The grammar: atomos's subset of YAML 1.2, read by recursive descent.
 //!
 //! A block collection is read by its lines' indentation, a flow collection

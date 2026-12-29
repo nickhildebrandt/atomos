@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `console`: `src/kgx-watcher.c`, `src/kgx-train.c`; ported to Rust, the processes of
+//! the shell's own unit read when asked, never every process polled.
+//!
 //! What runs in a shell's unit: the processes of its control group, each
 //! read from what the kernel says of it, the status they give the terminal
 //! (`atomos_console_model::status`), and the commands that run beside the

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-weather`: `src/app/locationRow.ts`, `src/app/world.ts`; ported to Rust as the
+//! view model's subclass.
+//!
 //! The place item's subclass.
 
 use std::cell::{Cell, RefCell};

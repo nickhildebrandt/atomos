@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The page's actions (GNOME Text Editor 51.0's
+//! Follows `gnome-text-editor`: `src/editor-page-actions.c`, `src/editor-window-actions.c`;
+//! ported to Rust as one group of the page's own, which the window inserts for its visible
+//! page.
+//!
+//! The page's actions (GNOME Text Editor's
 //! `src/editor-page-actions.c`, and the `page.*` actions upstream's window
 //! installs for its visible page, `src/editor-window-actions.c`). Every
 //! `page.*` action is in one group of the page's own, which the page

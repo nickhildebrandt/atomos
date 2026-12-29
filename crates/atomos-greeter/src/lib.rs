@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The greeter of the atomos Desktop (roadmap M22.17): GNOME's login
-//! screen -- gnome-shell's `js/gdm/` in gdm mode, 48.7 as Debian ships it,
-//! checked against `main` -- as a GTK 4 program of its own, a unit of the
+//! screen -- gnome-shell's `js/gdm/` in gdm mode -- as a GTK 4 program of
+//! its own, a unit of the
 //! system manager (`atomos-greeter.service`) and the one client of the
 //! compositor in greeter mode.
 //!

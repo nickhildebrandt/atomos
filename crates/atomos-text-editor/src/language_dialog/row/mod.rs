@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-language-row.c`; ported to Rust, bound in its
+//! template.
+//!
 //! A row of the language dialog: a language's name, and a mark where it is
-//! the document's (GNOME Text Editor 51.0's `EditorLanguageRow`,
+//! the document's (GNOME Text Editor's `EditorLanguageRow`,
 //! `src/editor-language-row.c`).
 
 mod imp;

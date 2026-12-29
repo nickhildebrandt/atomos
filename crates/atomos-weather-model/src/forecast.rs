@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The forecast service's answer read: a reply of `de.ts13.atomos.Forecasts`
 //! (decision 0206) made a typed, bounded [`Forecast`], or the typed
 //! [`Error`] the service answered instead.

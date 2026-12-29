@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-thumbnails.c`, `src/nautilus-file.c`; ported to Rust, the
+//! thumbnail made by atomos's own confined helper.
+//!
 //! Files's thumbnails: which files get one and how large it is made, the
 //! protocol Files speaks with the thumbnailer, and the parent's side of it
 //! -- the helper started, asked, waited for with a deadline and ended
 //! (decision 0139).
 //!
-//! GNOME Files 49 decodes an image for its thumbnail through glycin, whose
+//! GNOME Files decodes an image for its thumbnail through glycin, whose
 //! loaders run in a sandbox of their own (`nautilus-thumbnails.c`). atomos
 //! decodes it in a helper of its own, `atomos-files-thumbnailer`: a program
 //! of the image, started through `atomos-confinement`'s launcher with the

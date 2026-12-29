@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Varlink on GLib's main loop: a connection to a service's socket over
 //! GIO, a call sent, and its replies read as they come, each a JSON object
 //! ended by a NUL byte (decision 0136), read and written by

@@ -1,4 +1,4 @@
-# GNOME Weather's update time, formatUpdatedTime of src/app/city.ts:283-329 (50.0), counted from the service's fetch (F8).
+# GNOME Weather's update time, formatUpdatedTime of src/app/city.ts:283-329, counted from the service's fetch (F8).
 # line	seconds since the fetch	expected
 289	-30	Updated just now.
 289	0	Updated just now.

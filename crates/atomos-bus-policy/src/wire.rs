@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A policy as the controller carries it (`atomos_bus::controller`): its rules,
 //! context by context, each as `(yubya{ys}st)` -- whose context (`0`
 //! default, `1` a group, `2` a user) and its id, whether it allows, what it

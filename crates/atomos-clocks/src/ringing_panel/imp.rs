@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/alarm-ringing-panel.vala`, `data/ui/alarm-ringing-panel.ui`;
+//! ported to Rust as gtk-rs's subclass.
+//!
 //! The ringing page's subclass.
 
 use std::cell::{OnceCell, RefCell};

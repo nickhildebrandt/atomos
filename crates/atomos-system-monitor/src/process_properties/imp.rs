@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/procproperties.cpp`; ported to Rust as a GTK 4
+//! subclass.
+//!
 //! The process properties dialog's subclass: its template's children and
 //! the process it shows.
 

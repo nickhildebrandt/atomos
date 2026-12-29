@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/application.vala`, `src/window.vala`; ported to Rust on the
+//! kit, the alarms the alarm service's and the Shell's world clocks service replaced by the
+//! desktop shell's interfaces.
+//!
 //! The application: what the Clocks are, their command line, the actions
-//! of the ringing page's Stop and Snooze, and the window (GNOME Clocks
-//! 51.0's `src/application.vala`).
+//! of the ringing page's Stop and Snooze, and the window (GNOME Clocks'
+//! `src/application.vala`).
 //!
 //! The application is unique, as upstream: a second launch shows the
 //! window of the first. Its alarms and timers are the alarm service's,
@@ -63,14 +67,14 @@ pub static PROGRAM: Program = Program {
     keyboard: Keyboard::Application,
 };
 
-/// GNOME Clocks 51.0's copyright, as its about dialog states it
+/// GNOME Clocks' copyright, as its about dialog states it
 /// (`src/window.vala`, `on_about_activate`), as text: the kit escapes it
 /// for the about dialog, which reads it as markup.
 const UPSTREAM_COPYRIGHT: &str = "\u{a9} 2011 Collabora Ltd.\n\
      \u{a9} 2012-2013 Collabora Ltd., Seif Lotfy, Emily Gonyer, Eslam Mostafa, Paolo Borelli, Volker Sobek\n\
      \u{a9} 2019-2020 Bilal Elmoussaoui & Zander Brown et al";
 
-/// GNOME Clocks 51.0's developers, as its about dialog lists them, in its
+/// GNOME Clocks' developers, as its about dialog lists them, in its
 /// order (`src/window.vala`, `on_about_activate`).
 const UPSTREAM_AUTHORS: [&str; 15] = [
     "Alex Anthony",

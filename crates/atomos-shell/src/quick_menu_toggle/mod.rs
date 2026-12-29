@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/quickSettings.js`, `js/ui/status/system.js`; ported to Rust and
+//! GTK 4, whether its menu is open the quick settings menu's alone.
+//!
 //! A quick setting that opens a submenu under its row: gnome-shell's
-//! `QuickMenuToggle` (`js/ui/quickSettings.js`, main at 119761e) -- a
+//! `QuickMenuToggle` (`js/ui/quickSettings.js`) -- a
 //! toggle and, beside it, the arrow that opens its menu -- and, given no
 //! toggle action, an item whose own press opens its menu, as the system
 //! row's power item (`status/system.js`'s `ShutdownItem`). The menu it

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The login daemon's interface as the greeter speaks it: the calls it
 //! makes ([`Request`]), and each reply read for the call it answers
 //! ([`read`]).

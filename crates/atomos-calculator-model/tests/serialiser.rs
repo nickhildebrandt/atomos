@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! GNOME Calculator 51.1's tests/test-serializer.vala, row by row (the rows
+//! GNOME Calculator's tests/test-serializer.vala, row by row (the rows
 //! in tests/fixtures/serialiser/rows.tsv, with the upstream line of each),
 //! and the serialiser's other paths: trailing zeroes, complex values and
 //! their residues, degrees-minutes-seconds, values held as bits, and the

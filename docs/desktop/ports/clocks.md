@@ -1,11 +1,12 @@
-# Porting GNOME Clocks 51.0
+# Porting GNOME Clocks
 
 The porting specification of `atomos-clocks` and `atomos-clocks-model`
 ([the playbook](../porting.md), step 0.2): the map of upstream's files to
 Rust modules, the formats, the windows, the settings, the translations,
 what is dropped, and the list of upstream's bugs and weaknesses the port
 fixes (**F**) or leaves to a product decision (**D**). It was written from
-the 51.0 release (tag `51.0`, 2026-09), its `NEWS` back to 48.0 and its
+upstream at the point the manifest follows
+(`crates/atomos-clocks/Cargo.toml`), its `NEWS` back to 48.0 and its
 open issues before the first line of the port; the crates' own
 documentation says what each module is now, and `ATTRIBUTION.md` beside
 each manifest what it ports. Where the port departs from this plan, the
@@ -14,7 +15,7 @@ planned.
 
 ## 1. Architecture map
 
-### 1.1 Upstream structure (51.0)
+### 1.1 Upstream structure
 
 - One Vala program, `src/` (5,214 lines of Vala and 368 of C), its
   interface definitions in `data/ui/` (22 GtkBuilder files, 2,224 lines),
@@ -239,7 +240,7 @@ question waits for the amendment of decision 0041 (R14.2).
 ## 5. Command line
 
 `--version` (`-v`) prints `atomos-clocks <version>` and exits 0, as
-upstream's prints `Clocks 51.0`. GApplication's own options remain; the
+upstream's prints `Clocks <version>`. GApplication's own options remain; the
 bus starts the Clocks by their own unit, which runs them as a
 `GApplication` service, `--gapplication-service` (decision 0239 as amended
 on 2026-12-25): started for the alarm service's `Activate`, they show
@@ -283,8 +284,10 @@ Upstream has none. The port's:
   translations; every language of `po/LINGUAS` translates the rest, as
   R9.5 says.
 - 39 of the 83 languages are complete and ship. The schema's description
-  of `world-clocks`, "List of world clocks to show.", is 51.0's own message,
-  and 51.0's catalogues translate it in 79 languages. The port's catalogues
+  of `world-clocks`, "List of world clocks to show.", is upstream's own
+  message, and its catalogues at the point the manifest follows
+  (`crates/atomos-clocks/Cargo.toml`) translate it in 79 languages. The
+  port's catalogues
   had left it untranslated, the one schema description written over several
   lines, and so had kept every language out of `LINGUAS` from the port
   until the fix of 2026-12-21, which took the 79 translations over.
@@ -341,7 +344,8 @@ Upstream has none. The port's:
 Legend: **F** = fixed without asking (a bug), **D** = a change a person
 sees, which needs a product decision; upstream's behaviour is kept until it
 is decided. "#N" = <https://gitlab.gnome.org/GNOME/gnome-clocks/-/issues/N>,
-"insp." = by reading 51.0.
+"insp." = by reading upstream at the point the manifest follows
+(`crates/atomos-clocks/Cargo.toml`).
 
 ### 9.1 Time and the sun
 
@@ -614,6 +618,6 @@ The Clocks against the rulebook's §23 and against upstream's main
 | States (R23.6) | every empty face the kit's empty state, its button opening the "+" button's dialog | a status page per face, the timers' setup | fixed (decision 0267) |
 | Preferences (R23.10) | none: the clock format is the desktop's | none | kept |
 | Help (R23.11) | the kit's `app.help`: the manual's page on the machine, offline | `help:gnome-clocks` in Yelp | fixed (§8) |
-| About (R23.12) | the kit's dialog: atomos and its developer, GNOME Clocks 51.0's developers as its about dialog lists them, its copyright and GPL-2.0-or-later, the port's GPL-3.0-or-later | upstream's own | fixed |
+| About (R23.12) | the kit's dialog: atomos and its developer, GNOME Clocks' developers as its about dialog lists them, its copyright and GPL-2.0-or-later, the port's GPL-3.0-or-later | upstream's own | fixed |
 | Window state (R23.13) | none of the app's: the compositor keeps every window's place and size (decision 0361); Ctrl+Q closes the window through its close request, which hides it, and then quits | `state.window`, delayed to the close | fixed (§4) |
 | Stopwatch | several stopwatches in a list; each one's page with the controls under the time, lap copy and export, kept across a restart | one stopwatch; Start and Lap as text pills at the bottom edge | departure, done: the owner, 2026-12-20; design §5.2; decision 0138, section 4 |

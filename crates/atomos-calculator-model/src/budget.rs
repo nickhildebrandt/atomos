@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/evaluation-budget.vala`; ported to Rust, taken by every
+//! evaluation, the stack and the memory bounded too.
+//!
 //! The bound on an evaluation's work: lib/evaluation-budget.vala, taken by
 //! every evaluation rather than by the search provider alone.
 //!

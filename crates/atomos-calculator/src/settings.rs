@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `data/org.gnome.calculator.gschema.xml`; ported to Rust, each
+//! setting written as it changes, the mode, units and history a workspace's.
+//!
 //! The Calculator's settings: the schema's identifier and keys, the
 //! enumeration its `<enum>` declares, mirrored as a GLib enumeration so that
 //! a key binds to a property by its nick (`data/de.ts13.atomos.Calculator.gschema.xml`,
-//! ported from GNOME Calculator 51.1's `data/org.gnome.calculator.gschema.xml`),
+//! ported from GNOME Calculator's `data/org.gnome.calculator.gschema.xml`),
 //! and the enumerations of a workspace a window's properties carry.
 //!
 //! Upstream delayed every write until the program quit (`settings.delay()`,

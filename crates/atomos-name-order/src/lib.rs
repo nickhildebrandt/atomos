@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `glib`: `glib/gunicollate.c`; `nautilus`: `src/nautilus-file.c`; ported to Rust, the
+//! text between numbers collated by code point rather than `strxfrm`, ties broken by the bytes.
+//!
 //! The order a person reads file names in, written one way: the key GLib's
 //! `g_utf8_collate_key_for_filename` makes of a name, and GNOME Files's
 //! names sorted last (`nautilus_file_compare_for_sort` of
-//! `src/nautilus-file.c` in GNOME Files 52).
+//! `src/nautilus-file.c`).
 //!
 //! A name sorts as a person reads it ([`NameKey`]): numbers by their value
 //! -- `file2` before `file10` --, a dot before any other character, so that

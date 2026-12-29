@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The places found by something other than their names: the city nearest
 //! a position -- GNOME Weather's current location, which asked libgweather's
 //! `gweather_location_find_nearest_city` -- and the city a zone of the tz

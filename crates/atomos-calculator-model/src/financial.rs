@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/financial.vala`; ported to Rust, an undefined operation an
+//! error rather than 0.
+//!
 //! The financial calculations of the financial mode's dialogs: a port of
 //! lib/financial.vala.
 //!

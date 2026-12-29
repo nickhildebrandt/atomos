@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/panel.js`; ported to Rust and GTK 4, the dots' geometry the
+//! engine's.
+//!
 //! The Activities button's workspace indicator: a dot per workspace, the
 //! active one wider and whole, the others smaller and dimmed
 //! (gnome-shell's `WorkspaceIndicators` and `WorkspaceDot`,
-//! `js/ui/panel.js`, main at 9f080c59). The engine says what a dot looks
+//! `js/ui/panel.js`). The engine says what a dot looks
 //! like at an expansion ([`atomos_shell_model::workspaces`]); this widget
 //! measures and draws them, the active position moved by the kit's move,
 //! the desktop's one (R20.6).

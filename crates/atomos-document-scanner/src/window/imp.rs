@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `simple-scan`: `src/app-window.vala`; ported to Rust as the window's GObject subclass,
+//! its template's children, properties and actions.
+//!
 //! The window's subclass: its template's children, its properties, its
 //! actions and the document it holds.
 

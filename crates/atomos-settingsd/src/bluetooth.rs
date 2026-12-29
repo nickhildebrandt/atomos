@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Bluetooth, hosted (decision 0226, roadmap M22.19): the session's one
 //! client of BlueZ and its one pairing agent, `atomos-bluetooth`'s, served
 //! to Settings and the shell over Varlink (`de.ts13.atomos.Bluetooth`) on a

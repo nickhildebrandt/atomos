@@ -14,7 +14,7 @@
 //! screen, not an app.
 //!
 //! Every catalogue is a language's translations taken over by context and
-//! identifier, a fuzzy one left behind, from gnome-shell 48.7's catalogue
+//! identifier, a fuzzy one left behind, from gnome-shell's catalogue
 //! and, for the clock's format, gnome-desktop 44.1's (Debian's
 //! `gnome-shell.mo` and `gnome-desktop-3.0.mo`, read back with `msgunfmt` as
 //! a developer's step), as the shell's are; a message no upstream catalogue

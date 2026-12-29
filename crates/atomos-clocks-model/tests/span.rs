@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The time until an alarm rings, row by row against what upstream 51.0's
+//! The time until an alarm rings, row by row against what upstream's
 //! toast says through ICU in English (`src/alarm-face.vala:149-157`,
 //! `src/utils.vala:85-90`, `src/cutils.c:115-137`; the rows in
 //! `tests/fixtures/span/rows.tsv`), and for every span: a phrase of one,

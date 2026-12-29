@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/world-location-dialog.vala`,
+//! `src/world-location-dialog-row.vala`; ported to Rust as gtk-rs's subclass, the row's texts
+//! held by the item.
+//!
 //! The search result's subclass.
 
 use std::cell::{Cell, RefCell};

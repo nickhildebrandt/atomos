@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/alarm-sound-model.vala`, `data/ui/sound-chooser.ui`; ported to
+//! Rust, a sound named by its word rather than a file's URI.
+//!
 //! The sounds an alarm rings with: `Alarm.SoundModel` of
 //! `src/alarm-sound-model.vala:22-124` and the silent choice of
 //! `data/ui/sound-chooser.ui:14-21`.

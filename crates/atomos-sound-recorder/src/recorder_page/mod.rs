@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `vocalis`: `src/recorderWidget.ts`, `data/ui/recorder.ui`; ported to Rust, the time
+//! pulsing by the kit's pulse.
+//!
 //! The recorder page: the waveform of the sound coming in, the time
 //! recorded, and the buttons that pause, resume, stop and delete
 //! (upstream's `RecorderWidget`, `src/recorderWidget.ts`, and

@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/altTab.js`, `js/ui/switcherPopup.js`; ported to Rust without the
+//! list, which the shell's switcher component draws, faded on the desktop's one motion.
+//!
 //! The window switch as the compositor keeps it: what the input's switcher
 //! chooses ([`crate::input::switcher`]), when its list shows and how it
-//! fades -- gnome-shell's `SwitcherPopup` (`switcherPopup.js`, 48) -- with
+//! fades -- gnome-shell's `SwitcherPopup` (`switcherPopup.js`) -- with
 //! the list itself the shell's switcher component's to draw. The
 //! compositor keeps the one model -- the keys, the order, the choice, a
 //! window gone, the delay and the fade -- and the component is told the

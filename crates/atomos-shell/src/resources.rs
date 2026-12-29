@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The shell's own icons, which the Adwaita icon theme has not, compiled
 //! into the program as one GResource (the rulebook, R10.3; decision 0109):
 //! the keep-awake toggle's and indicator's coffee cup (roadmap M12.41), in

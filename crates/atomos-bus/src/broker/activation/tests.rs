@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The tests of what waits for a start: the queue and its shares on
 //! their own, then the broker driven without a socket.
 
@@ -197,8 +199,8 @@ fn what_waits_for_a_start_counts_to_the_principal_that_sent_it() {
 }
 
 /// Requirement: a start that does not end in [`PATIENCE`] is refused,
-/// counted from the first look at the clock after it began (dbus-daemon
-/// 1.16's `service_start_timeout`). Technique: boundary value analysis
+/// counted from the first look at the clock after it began (dbus-daemon's
+/// `service_start_timeout`). Technique: boundary value analysis
 /// on the deadline. Oracle: [`PATIENCE`].
 #[test]
 fn a_start_past_its_patience_ends_and_one_within_it_waits() {

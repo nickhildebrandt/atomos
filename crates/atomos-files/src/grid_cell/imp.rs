@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The grid cell's subclass: its measure and its allocation, GNOME Files
-//! 52.alpha's `nautilus_grid_cell_measure` and
+//! Follows `nautilus`: `src/nautilus-grid-cell.c`; ported to Rust.
+//!
+//! The grid cell's subclass: its measure and its allocation, GNOME Files's
+//! `nautilus_grid_cell_measure` and
 //! `nautilus_grid_cell_size_allocate`.
 
 use std::cell::{Cell, RefCell};

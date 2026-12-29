@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/dlg-delete.c`, `src/ui/delete.ui`; ported to
+//! Rust as the subclass of an `AdwDialog` template rewritten for GTK 4 and
+//! libadwaita.
+//!
 //! The delete dialog's subclass.
 
 use adw::subclass::prelude::*;

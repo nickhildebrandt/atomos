@@ -3,9 +3,12 @@
 //! What the watch reads from an upstream's source, each read by one pure
 //! reader that answers or refuses and never asks the network itself: a
 //! crate's entries in crates.io's sparse index ([`index`]), a repository's
-//! tags ([`tags`]) and its commits since one followed ([`commits`]), as Git
-//! lists them in the forms the watch asks for ([`TAG_FORMAT`],
-//! [`COMMIT_FORMAT`]).
+//! tags ([`tags`]), its commits since one followed ([`commits`]) and the
+//! same with each commit's whole message ([`changes`]), as Git lists them
+//! in the forms the watch asks for ([`TAG_FORMAT`], [`COMMIT_FORMAT`],
+//! [`CHANGE_FORMAT`]); and the merge or pull requests a forge says brought
+//! a commit, with their labels ([`gitlab_requests`],
+//! [`github_requests`]).
 
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -31,6 +34,17 @@ pub const COMMIT_FORMAT: &str = "%x01%H%x09%cs%x09%s";
 
 /// What begins a commit's line in a listing of [`COMMIT_FORMAT`].
 const COMMIT_MARK: char = '\u{1}';
+
+/// How Git is asked to list commits with their messages: the line of
+/// [`COMMIT_FORMAT`], then the message's body, each of its lines led by
+/// one space (`%w(0,1,1)`), so that no line of a message reads as a
+/// commit's line or as a path; then the paths it changed, one a line
+/// (`--name-only`), which Git never begins with a space.
+pub const CHANGE_FORMAT: &str = "%x01%H%x09%cs%x09%s%n%w(0,1,1)%b";
+
+/// What leads each line of a message's body in a listing of
+/// [`CHANGE_FORMAT`].
+const BODY_MARK: char = ' ';
 
 /// Why a feed could not be read.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -72,6 +86,13 @@ pub enum Unreadable {
     Form {
         /// The line, from one.
         line: usize,
+    },
+    /// A forge's answer that is no list of requests: why, by kind and
+    /// place.
+    #[error("the answer is no list of requests: {why}")]
+    Requests {
+        /// Why, never by what it held (CONTRIBUTING §6).
+        why: crate::json::Unparsed,
     },
 }
 
@@ -237,6 +258,160 @@ pub fn commits(bytes: &[u8]) -> Result<Vec<Commit>, Unreadable> {
     Ok(commits)
 }
 
+/// A commit of a repository with its whole message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Change {
+    /// Its identity.
+    pub id: String,
+    /// The day it was made.
+    pub published: Date,
+    /// Its subject, the first line of its message.
+    pub subject: String,
+    /// The rest of its message, its lines joined by line feeds, each
+    /// without its leading mark, and no empty line at its end; empty where
+    /// it has none.
+    pub body: String,
+    /// The paths it changed, from the repository's root.
+    pub paths: Vec<String>,
+}
+
+impl Change {
+    /// Its whole message as Git keeps it: the subject, and the body after
+    /// an empty line.
+    #[must_use]
+    pub fn message(&self) -> String {
+        if self.body.is_empty() {
+            self.subject.clone()
+        } else {
+            format!("{}\n\n{}", self.subject, self.body)
+        }
+    }
+}
+
+/// The commits `bytes` lists, as Git writes them in [`CHANGE_FORMAT`] with
+/// the paths each changed, in its order: a line led by the body's mark is
+/// one of the message, any other one not blank a path.
+///
+/// # Errors
+///
+/// [`Unreadable`]: the first line out of the form -- a message's line or a
+/// path before any commit, or a message's line after a path of its
+/// commit.
+pub fn changes(bytes: &[u8]) -> Result<Vec<Change>, Unreadable> {
+    let mut changes: Vec<Change> = Vec::new();
+    // Each change's lines of its body, joined once all are read.
+    let mut bodies: Vec<Vec<&str>> = Vec::new();
+    for (number, line) in text(bytes)?.lines().enumerate() {
+        let line_number = number + 1;
+        let line = line.trim_end_matches('\r');
+        if let Some(rest) = line.strip_prefix(COMMIT_MARK) {
+            let [id, day, subject] = fields(rest, line_number)?;
+            changes.push(Change {
+                id: commit_of(id, line_number)?,
+                published: day_of(day, line_number)?,
+                subject: subject.to_owned(),
+                body: String::new(),
+                paths: Vec::new(),
+            });
+            bodies.push(Vec::new());
+            continue;
+        }
+        if line.is_empty() {
+            continue;
+        }
+        let (Some(change), Some(body)) = (changes.last_mut(), bodies.last_mut()) else {
+            return Err(Unreadable::Form { line: line_number });
+        };
+        if let Some(said) = line.strip_prefix(BODY_MARK) {
+            if !change.paths.is_empty() {
+                return Err(Unreadable::Form { line: line_number });
+            }
+            body.push(said);
+        } else {
+            change.paths.push(line.to_owned());
+        }
+    }
+    for (change, body) in changes.iter_mut().zip(bodies) {
+        body.join("\n")
+            .trim_end_matches('\n')
+            .clone_into(&mut change.body);
+    }
+    Ok(changes)
+}
+
+/// A merge or pull request that brought a commit, as its forge says it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Request {
+    /// Its number on the forge: a GitLab merge request's `iid`, a GitHub
+    /// pull request's `number`.
+    pub number: u64,
+    /// The names of its labels.
+    pub labels: Vec<String>,
+}
+
+/// A merge request as GitLab's REST interface writes it, the fields read.
+#[derive(Deserialize)]
+struct GitLabRequest {
+    iid: u64,
+    #[serde(default)]
+    labels: Vec<String>,
+}
+
+/// A pull request as GitHub's REST interface writes it, the fields read.
+#[derive(Deserialize)]
+struct GitHubRequest {
+    number: u64,
+    #[serde(default)]
+    labels: Vec<GitHubLabel>,
+}
+
+/// A label of a pull request, as GitHub writes it.
+#[derive(Deserialize)]
+struct GitHubLabel {
+    name: String,
+}
+
+/// The requests a forge's answer `bytes` lists, read as `T`.
+fn requests<T: for<'de> Deserialize<'de>>(bytes: &[u8]) -> Result<Vec<T>, Unreadable> {
+    atomos_json::from_str(text(bytes)?).map_err(|error| Unreadable::Requests {
+        why: crate::json::Unparsed::of(&error),
+    })
+}
+
+/// The merge requests GitLab's answer to
+/// `GET /projects/:id/repository/commits/:sha/merge_requests` lists in
+/// `bytes`, each with its labels -- GitLab writes a label as its name.
+///
+/// # Errors
+///
+/// [`Unreadable`]: no JSON list of merge requests, or too large or no text.
+pub fn gitlab_requests(bytes: &[u8]) -> Result<Vec<Request>, Unreadable> {
+    Ok(requests::<GitLabRequest>(bytes)?
+        .into_iter()
+        .map(|read| Request {
+            number: read.iid,
+            labels: read.labels,
+        })
+        .collect())
+}
+
+/// The pull requests GitHub's answer to
+/// `GET /repos/{owner}/{repo}/commits/{sha}/pulls` lists in `bytes`, each
+/// with its labels -- GitHub writes a label as an object, its `name` read.
+///
+/// # Errors
+///
+/// [`Unreadable`]: no JSON list of pull requests, or too large or no text.
+pub fn github_requests(bytes: &[u8]) -> Result<Vec<Request>, Unreadable> {
+    Ok(requests::<GitHubRequest>(bytes)?
+        .into_iter()
+        .map(|read| Request {
+            number: read.number,
+            labels: read.labels.into_iter().map(|label| label.name).collect(),
+        })
+        .collect())
+}
+
 /// The three tab-separated fields of `line`.
 fn fields(line: &str, number: usize) -> Result<[&str; 3], Unreadable> {
     let mut parts = line.splitn(3, '\t');
@@ -277,7 +452,10 @@ mod tests {
 
     use jiff::civil::date;
 
-    use super::{Commit, Entry, MAX_FEED, Tag, Unreadable, commits, index, is_commit, tags};
+    use super::{
+        Change, Commit, Entry, MAX_FEED, Request, Tag, Unreadable, changes, commits,
+        github_requests, gitlab_requests, index, is_commit, tags,
+    };
 
     const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 
@@ -426,6 +604,109 @@ mod tests {
             tags(format!("1.0\r\t{COMMIT}\t2026-07-22\r\r\n").as_bytes()).expect("read")[0].name,
             "1.0\r"
         );
+    }
+
+    /// Verifies: REQ-DEP-279.
+    /// Technique: partition -- a commit with a message of several lines,
+    /// an empty line among them, and paths; one with no body and no path;
+    /// a body's line after a path, a body's line or a path before any
+    /// commit, refused. Oracle: Git's `log` format as the watch asks it
+    /// (`%w(0,1,1)` leads each line of the body with a space).
+    #[test]
+    fn a_repository_s_changes_are_read_with_their_whole_messages() {
+        let listed = format!(
+            "\u{1}{COMMIT}\t2026-12-22\tpolkitAgent: Do not leak the cookie\n Fixes CVE-2026-1234.\n \n \
+             Closes: #8\n \n\njs/ui/components/polkitAgent.js\n\u{1}{COMMIT}\t2026-12-21\tci: none\n"
+        );
+        assert_eq!(
+            changes(listed.as_bytes()),
+            Ok(vec![
+                Change {
+                    id: COMMIT.to_owned(),
+                    published: date(2026, 12, 22),
+                    subject: "polkitAgent: Do not leak the cookie".to_owned(),
+                    body: "Fixes CVE-2026-1234.\n\nCloses: #8".to_owned(),
+                    paths: vec!["js/ui/components/polkitAgent.js".to_owned()],
+                },
+                Change {
+                    id: COMMIT.to_owned(),
+                    published: date(2026, 12, 21),
+                    subject: "ci: none".to_owned(),
+                    body: String::new(),
+                    paths: Vec::new(),
+                },
+            ])
+        );
+        let read = changes(listed.as_bytes()).expect("read");
+        assert_eq!(
+            read[0].message(),
+            "polkitAgent: Do not leak the cookie\n\nFixes CVE-2026-1234.\n\nCloses: #8"
+        );
+        assert_eq!(read[1].message(), "ci: none");
+        for (refused, line) in [
+            (format!("\u{1}{COMMIT}\t2026-12-22\ts\npath\n late\n"), 3),
+            (" a body\n".to_owned(), 1),
+            ("path\n".to_owned(), 1),
+        ] {
+            assert_eq!(
+                changes(refused.as_bytes()),
+                Err(Unreadable::Form { line }),
+                "{refused:?}"
+            );
+        }
+        assert_eq!(
+            changes(b"\x01abc\t2026-12-22\ts"),
+            Err(Unreadable::Commit { line: 1 })
+        );
+    }
+
+    /// Verifies: REQ-DEP-279.
+    /// Technique: partition -- GitLab's merge requests and GitHub's pull
+    /// requests as each interface writes them (labels as names, labels as
+    /// objects, none, fields the reader does not read), an empty list, and
+    /// an answer that is no list refused. Oracle: GitLab's REST interface
+    /// (`labels` an array of names) and GitHub's (`labels` objects with a
+    /// `name`).
+    #[test]
+    fn a_forge_s_requests_are_read_with_their_labels() {
+        assert_eq!(
+            gitlab_requests(
+                br#"[{"id":7,"iid":4012,"labels":["1. Security","8. Translation"],"state":"merged"},{"iid":5}]"#
+            ),
+            Ok(vec![
+                Request {
+                    number: 4012,
+                    labels: vec!["1. Security".to_owned(), "8. Translation".to_owned()],
+                },
+                Request {
+                    number: 5,
+                    labels: Vec::new(),
+                },
+            ])
+        );
+        assert_eq!(
+            github_requests(br#"[{"number":31,"labels":[{"id":1,"name":"security"}]}]"#),
+            Ok(vec![Request {
+                number: 31,
+                labels: vec!["security".to_owned()],
+            }])
+        );
+        assert_eq!(gitlab_requests(b"[]"), Ok(Vec::new()));
+        for refused in [
+            &br#"{"message":"404 Project Not Found"}"#[..],
+            br#"[{"labels":[]}]"#,
+            br#"[{"number":1,"labels":["security"]}]"#,
+        ] {
+            assert!(
+                matches!(
+                    gitlab_requests(refused).or_else(|_| github_requests(refused)),
+                    Err(Unreadable::Requests { .. })
+                ),
+                "{}",
+                String::from_utf8_lossy(refused)
+            );
+        }
+        assert_eq!(gitlab_requests(&[0xff]), Err(Unreadable::Text));
     }
 
     /// Verifies: REQ-DEP-269.

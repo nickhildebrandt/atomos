@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! A variable or a function as the popovers' list models hold it: its
 //! name, what the row shows after it, and the definition its edit key puts
 //! in the display. The popovers' rows are made from it.

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The handover frame (decision 0269): what the screen shows whenever one
 //! holder gives it to the next -- the firmware to the compositor at power-on,
 //! the greeter's compositor to a person's, a person's to the greeter's, and

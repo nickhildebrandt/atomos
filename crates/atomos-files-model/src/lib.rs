@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Files's model, without a screen: GNOME Files's decisions that need no
 //! widget, ported to Rust (the desktop's rulebook, R3.1 and R4.1).
 //!

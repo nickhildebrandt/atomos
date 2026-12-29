@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""GNOME Text Editor 51.0's src/editor-path.c, run on GLib and the C library.
+"""GNOME Text Editor's src/editor-path.c, run on GLib and the C library.
 
 Run as a program, it reads one JSON request a line on its standard input --
 an object with `op` and `items` -- and writes a JSON list of answers, one

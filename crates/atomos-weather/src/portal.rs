@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-weather`: `src/app/currentLocationController.ts`; the current location asked of
+//! the desktop portal instead of `GeoClue`.
+//!
 //! The current location, from the desktop portal's
 //! `org.freedesktop.portal.Location` (decision 0206 point 5): a session at a
 //! city's accuracy, which the location service coarsens further for an

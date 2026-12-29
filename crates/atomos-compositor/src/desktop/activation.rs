@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `mutter`: `src/wayland/meta-wayland-activation.c`; read in behaviour, written anew on
+//! `atomos-wayland`.
+//!
 //! Activation (`xdg_activation_v1`): which client may hand another window
 //! the focus, as Mutter's `meta-wayland-activation.c` decides it.
 //!

@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/buttons-programming.vala`; ported to Rust, the base and the
+//! word size a workspace's.
+//!
 //! The keys of the programming mode: digits up to F, the bitwise
 //! operations, the base and the word size, the 64 bits of the display's
-//! number, and a character's code inserted (GNOME Calculator 51.1's
+//! number, and a character's code inserted (GNOME Calculator's
 //! `ProgrammingButtonPanel`, `src/buttons-programming.vala`).
 
 mod imp;

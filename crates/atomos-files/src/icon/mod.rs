@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-grid-cell.c`, `src/nautilus-name-cell.c`;
+//! ported to Rust, the thumbnail atomos's own helper's.
+//!
 //! An item's picture in a view: its thumbnail once one is made, its type's
-//! icon until then (GNOME Files 52.alpha's `src/nautilus-grid-cell.c` and
+//! icon until then (GNOME Files's `src/nautilus-grid-cell.c` and
 //! `src/nautilus-name-cell.c`, which show `nautilus_file_get_icon_paintable`).
 
 mod imp;

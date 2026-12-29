@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Whose copies outlive them: the programs whose copies the clipboard
 //! history may keep after the program closes (D-20261224-1413-13), as the
 //! compositor itself tells the program that copied.

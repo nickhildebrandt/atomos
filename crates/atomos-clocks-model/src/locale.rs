@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/utils.vala`, `src/cutils.c`; ported to Rust as words the
+//! program reads and hands in, the engine knowing no locale.
+//!
 //! The locale's words: what upstream read from the C library and GLib
 //! itself, here read by the program and handed in.
 //!

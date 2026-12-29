@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- File Roller 44.8's properties dialog, src/ui/properties.ui and src/dlg-prop.c. -->
+<!-- File Roller's properties dialog, src/ui/properties.ui and src/dlg-prop.c. -->
 <interface domain="atomos-archive-manager">
   <requires lib="gtk" version="4.18"/>
   <template class="AtomosArchiveManagerProperties" parent="AdwDialog">

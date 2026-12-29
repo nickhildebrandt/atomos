@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-statusbar.c`; ported to Rust as a gtk-rs
+//! subclass.
+//!
 //! The status bar's subclass: its template's children and what it follows.
 
 use gtk::subclass::prelude::*;

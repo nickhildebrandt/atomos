@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-sidebar-row.c`; ported to Rust, bound to its item
+//! in the template, the document's age shown.
+//!
 //! A row of the open popover: a recent document's title and directory, how
 //! long ago it was used, a dot where it has unsaved changes, and a button
-//! that forgets it (GNOME Text Editor 51.0's `EditorSidebarRow`,
+//! that forgets it (GNOME Text Editor's `EditorSidebarRow`,
 //! `src/editor-sidebar-row.c`).
 //!
 //! What the row shows is bound to its [`Recent`] in the template; the

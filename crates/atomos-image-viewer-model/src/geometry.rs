@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The framing as one projective mapping.
 //!
 //! The file's orientation and a person's turns and mirroring, the

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-weather`: `src/app/world.ts`, `src/app/entry.ts`, `data/places-popover.ui`;
+//! ported to Rust as the template's subclass, the search over `atomos-places`' table.
+//!
 //! The places popover's subclass.
 
 #![expect(

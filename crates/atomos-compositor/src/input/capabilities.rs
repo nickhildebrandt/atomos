@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The keys an input device has, as the kernel says them: the file
 //! `capabilities/key` of each device under [`DEVICES`], the device's
 //! `EV_KEY` bitmap from `EVIOCGBIT`. The desktop reads them once, as it

@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-weather`: `src/app/application.ts`, `src/app/main.ts`, `src/app/window.ts`;
+//! ported to Rust on the desktop kit's skeleton, the search provider and the date-menu entry served
+//! by the application itself, D-Bus-activated.
+//!
 //! The application: what the Weather is, its command line, its actions
 //! `show-place` and `show-search`, its search provider and its date-menu
 //! entry, and the window
-//! (GNOME Weather 50.0's `src/app/application.ts` and `src/app/main.ts`).
+//! (GNOME Weather's `src/app/application.ts` and `src/app/main.ts`).
 //!
 //! The application is unique, as upstream: a second launch shows the
 //! window of the first. It is D-Bus-activatable (its desktop entry's
@@ -59,11 +63,11 @@ pub static PROGRAM: Program = Program {
     keyboard: Keyboard::Application,
 };
 
-/// GNOME Weather 50.0's copyright, as its about dialog states it
+/// GNOME Weather's copyright, as its about dialog states it
 /// (`src/app/window.ts`, `showAbout`).
 const UPSTREAM_COPYRIGHT: &str = "Copyright 2013-2015 The Weather Developers";
 
-/// GNOME Weather 50.0's developers and designers, as its about dialog lists
+/// GNOME Weather's developers and designers, as its about dialog lists
 /// them, in its order (`src/app/window.ts`, `showAbout`), without their
 /// addresses.
 const UPSTREAM_AUTHORS: [&str; 9] = [

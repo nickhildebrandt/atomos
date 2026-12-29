@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The extract dialog: where to, which entries, and how (File Roller 44.8's
+//! Follows `file-roller`: `src/dlg-extract.c`,
+//! `src/ui/extract-dialog-options.ui`; ported to Rust as a dialog of its own,
+//! the folder a row that opens `GtkFileDialog`.
+//!
+//! The extract dialog: where to, which entries, and how (File Roller's
 //! `src/dlg-extract.c` with `src/ui/extract-dialog-options.ui`). Upstream
 //! put its options under a `GtkFileChooserDialog`, which GTK 4.10
 //! deprecated; here the folder is a row that opens `GtkFileDialog`, and

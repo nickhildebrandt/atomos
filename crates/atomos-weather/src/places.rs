@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The table of places the forecasts are shown for: `atomos-places`' table,
 //! compiled in and read once, the first time a place is looked up -- after
 //! the window's first frame (R12.4, R16.2) -- and each place's name as a

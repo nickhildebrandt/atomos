@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/gsm-graph.c`, `src/load-graph.cpp`; ported to Rust,
+//! drawn as GSK paths, the curves never overshooting, the description the legend's.
+//!
 //! A graph of the Resources page (upstream's `GsmGraph`,
 //! `src/gsm-graph.c`, and the drawing of `src/load-graph.cpp`): lines of
 //! the last [`points`](Graph::points) values, the newest at the right,

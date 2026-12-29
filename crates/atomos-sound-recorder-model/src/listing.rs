@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `vocalis`: `src/recordingList.ts`; ported to Rust, only regular, visible files of
+//! sound listed.
+//!
 //! The list of recordings: which files of the recordings directory it
 //! lists, their order -- the newest first, by modification time
 //! (upstream's `RecordingList.sortedInsert`, `src/recordingList.ts`) --

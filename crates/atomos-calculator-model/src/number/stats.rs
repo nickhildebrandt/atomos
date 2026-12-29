@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/number.vala`; ported to Rust, combinations, permutations
+//! and modular exponentiation exact on GMP's integers.
+//!
 //! The functions of several numbers and the integer functions of
 //! lib/number.vala: sums and statistics, the greatest common divisor and
 //! least common multiple, combinations, permutations, modular

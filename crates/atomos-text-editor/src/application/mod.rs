@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/main.c`, `src/editor-application.c`,
+//! `src/editor-application-actions.c`; ported to Rust on the kit's application, a standalone
+//! process keeping out of the shared session and the about dialog without diagnostic data.
+//!
 //! The application: what the Text Editor is, its command line, its actions
-//! beyond the kit's, and the session behind its windows (GNOME Text Editor
-//! 51.0's `src/main.c`, `src/editor-application.c` and
+//! beyond the kit's, and the session behind its windows (GNOME Text
+//! Editor's `src/main.c`, `src/editor-application.c` and
 //! `src/editor-application-actions.c`). [`Windows`] makes its windows and
 //! opens the session's documents in them.
 //!
@@ -59,7 +63,7 @@ pub static PROGRAM: Program = Program {
     keyboard: Keyboard::Application,
 };
 
-/// GNOME Text Editor 51.0's developers, designers and documenters, as its
+/// GNOME Text Editor's developers, designers and documenters, as its
 /// about dialog lists them, in its order, each once
 /// (`src/editor-application-actions.c`).
 const UPSTREAM_AUTHORS: [&str; 13] = [

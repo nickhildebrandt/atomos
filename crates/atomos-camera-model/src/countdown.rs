@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `snapshot`: `src/widgets/camera_controls.rs`, `src/widgets/shutter_button.rs`,
+//! `data/resources/ui/camera.ui`; ported to Rust, off, 3 and 10 seconds as an enumeration.
+//!
 //! The countdown before the shutter's command (upstream's `countdown`
 //! setting and its menu, `data/resources/ui/camera.ui:562-586`, and the
 //! shutter's countdown, `src/widgets/shutter_button.rs`).

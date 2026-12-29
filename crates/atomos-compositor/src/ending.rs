@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The session's end (roadmap M0.200): what the compositor does between
 //! being asked to stop -- the person logged out, or the machine shuts down,
 //! a path no test measures yet -- and giving its screen back. The shell's

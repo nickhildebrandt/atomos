@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/alarm-item.vala`, `src/timer-item.vala`; ported to Rust as the
+//! desktop's one message type, shown by the alarm service rather than the app.
+//!
 //! The messages the alarm service shows in its notifications, as GNOME
-//! Clocks 51.0 wrote them, and the domain they are translated in: the
+//! Clocks wrote them, and the domain they are translated in: the
 //! Clocks' own, whose catalogue both programs share (decision 0138). The
 //! service looks them up; Clocks lists them in its translation template
 //! with its own, so that a translation of Clocks translates the service

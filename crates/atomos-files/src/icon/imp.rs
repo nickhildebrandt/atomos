@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-grid-cell.c`, `src/nautilus-name-cell.c`;
+//! ported to Rust, the thumbnail atomos's own helper's.
+//!
 //! The icon's subclass.
 
 use std::cell::{Cell, RefCell};

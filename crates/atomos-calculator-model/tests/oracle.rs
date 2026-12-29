@@ -21,7 +21,7 @@ use atomos_calculator_model::variables::Variables;
 /// scientific notation, and failures. Left out: conversions, whose spaces
 /// `--solve` strips as the C locale's thousands separator; `ncr` and `npr`,
 /// which 48.1 lacks; and a magnitude below the trailing digits, which 48.1
-/// writes as 0 and 51.1 in scientific notation.
+/// writes as 0 and the upstream followed in scientific notation.
 const ORACLE_EXPRESSIONS: &[&str] = &[
     "2+3\u{d7}4",
     "1\u{f7}3",

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `mutter`: `src/backends/meta-monitor.c`, `src/backends/meta-monitor-manager.c`;
+//! `kwin`: `src/outputconfigurationstore.cpp`; read in behaviour and not translated, a monitor
+//! known by its EDID and the connector compared only between twins.
+//!
 //! A set of monitors, recognised by who they are (decision 0341).
 //!
 //! A monitor is known by what its EDID says of it -- its maker, product and

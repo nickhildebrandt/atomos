@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! Who a connection is, beyond what its socket says: the unit of the
 //! system's service manager its process runs in, judged by `atomos-peer`
 //! -- the one reader of a process's control group (decision 0216) -- when

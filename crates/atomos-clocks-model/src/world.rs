@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/world-item.vala`; ported to Rust as one function of the
+//! instant and the zones, the sun `atomos-places`'.
+//!
 //! What a world clock shows: `World.Item`'s time, day, offset and sun of
 //! `src/world-item.vala:157-228` and `:383-411`.
 //!

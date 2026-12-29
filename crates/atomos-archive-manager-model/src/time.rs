@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/glib-utils.c`, `src/file-utils.c`; ported to Rust, a time
+//! kept as the archive says it and turned by a clock the program gives.
+//!
 //! When an entry was modified. A tar archive says it in seconds since the
 //! epoch; a ZIP archive in MS-DOS's local date and time, with no time zone,
 //! unless an extended timestamp field adds the epoch's seconds. The engine

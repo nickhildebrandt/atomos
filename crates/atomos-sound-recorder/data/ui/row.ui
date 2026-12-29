@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Ported from GNOME Sound Recorder's data/ui/row.ui (Vocalis, main at 902c7ee):
+<!-- Ported from GNOME Sound Recorder's data/ui/row.ui (Vocalis):
      AdwSqueezer, deprecated in libadwaita 1.4, is a stack the window's breakpoint
      switches; GtkSpinner is AdwSpinner; upstream's own skip icons are Adwaita's
      seek icons (the rulebook, R10.3). -->

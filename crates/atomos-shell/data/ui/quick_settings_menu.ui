@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- The quick settings menu the top bar's system area opens: gnome-shell's
-     QuickSettingsMenu (js/ui/quickSettings.js, main at 119761e), its
+     QuickSettingsMenu (js/ui/quickSettings.js), its
      system row and power menu (js/ui/status/system.js), the volume's
      sliders with their menus of devices (status/volume.js), the
      brightness slider (status/brightness.js), Do Not Disturb

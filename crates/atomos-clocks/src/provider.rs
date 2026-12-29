@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The Clocks as a provider of the shell (decision 0262), at the
 //! application's object path on the session bus, as their desktop entry
 //! declares (`Implements=`):

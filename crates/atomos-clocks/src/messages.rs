@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/alarm-face.vala`, `src/alarm-setup-dialog.vala`,
+//! `src/stopwatch-face.vala`, `data/ui/shortcuts-dialog.ui`; ported to Rust as the desktop's
+//! one message type, with the port's own messages beside upstream's.
+//!
 //! Every message the program's own code shows, untranslated, as GNOME
-//! Clocks 51.0 wrote it (`src/*.vala`, `data/ui/shortcuts-dialog.ui`) or as
+//! Clocks wrote it (`src/*.vala`, `data/ui/shortcuts-dialog.ui`) or as
 //! the port adds it, and the one way a message is translated: looked up in
 //! the program's domain, then filled.
 //!

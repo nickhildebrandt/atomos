@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! `/proc/<pid>/statm` (`proc_pid_statm(5)`): a process's memory, in pages.
 //! Upstream's Memory column is what libgtop's `procmem` gives -- the
 //! resident pages less the shared ones -- and its Virtual Memory column the

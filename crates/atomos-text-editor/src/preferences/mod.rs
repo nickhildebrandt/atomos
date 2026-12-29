@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-preferences-dialog.c`, `src/editor-utils.c`;
+//! ported to Rust on libadwaita's rows, the scheme chooser and the grid dropped and the
+//! font's CSS written as CSS spells it.
+//!
 //! The preferences: a sample of the text, the font, what the view shows,
 //! line wrap, indentation and behaviour, each written to the settings at
-//! once (GNOME Text Editor 51.0's `EditorPreferencesDialog`,
+//! once (GNOME Text Editor's `EditorPreferencesDialog`,
 //! `src/editor-preferences-dialog.c`, with its rows `EditorPreferencesFont`,
 //! `-Spin` and `-Switch`, whose places libadwaita's rows take).
 //!

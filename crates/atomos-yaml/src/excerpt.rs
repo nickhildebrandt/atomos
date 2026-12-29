@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The line a refusal is about, as the refusal shows it: the keys, the
 //! indentation and the punctuation as written, and every value in asterisks
 //! (D-20261225-0413-6; the owner's answer to r61-3, option (a)).

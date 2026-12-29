@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/fr-window.c`, `src/fr-places-sidebar.c`; ported
+//! to Rust, laid out as the desktop's apps of locations on the kit's sidebar,
+//! path bar, View Options and operations indicator.
+//!
 //! The Archive Manager's window: the archive's folders in a sidebar, its
 //! files in a list, the kit's path bar, which becomes the search, its View
 //! Options, the operations indicator, and the dialogs every operation asks
-//! through (File Roller 44.8's `FrWindow`, `src/fr-window.c`, laid out as
+//! through (File Roller's `FrWindow`, `src/fr-window.c`, laid out as
 //! the desktop's apps of locations are: the rulebook, R23.1, R23.4 and
 //! R23.5).
 //!

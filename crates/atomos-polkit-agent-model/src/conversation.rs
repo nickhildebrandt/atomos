@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/components/polkitAgent.js`; ported to Rust as a state machine,
+//! the helper started again only after an answer was written.
+//!
 //! One authentication's dialog: GNOME Shell's `AuthenticationDialog`
-//! (`js/ui/components/polkitAgent.js`, `main`) as a state machine. Each
+//! (`js/ui/components/polkitAgent.js`) as a state machine. Each
 //! [`Event`] -- a line of the helper's, the person's answer, the helper
 //! gone, the dialog dismissed, polkitd's withdrawal -- gives the
 //! [`Effect`]s the program carries out on the screen and the connection.

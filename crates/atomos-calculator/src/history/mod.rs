@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/math-history.vala`; ported to Rust, every change through
+//! the engine's history, which caps it, and a search.
+//!
 //! A window's history as its pane shows it: the engine's
 //! [`History`](model::History) of calculations, newest first, and a list of
 //! [`HistoryItem`]s that follows it, filtered by the search's query
-//! (GNOME Calculator 51.1's `HistoryView` model, `src/math-history.vala`,
+//! (GNOME Calculator's `HistoryView` model, `src/math-history.vala`,
 //! whose rows were its only list).
 //!
 //! Each window has one, so that two windows working on two problems keep

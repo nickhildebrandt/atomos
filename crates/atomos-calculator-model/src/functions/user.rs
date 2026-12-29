@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/math-function.vala`, `lib/function-manager.vala`; ported to
+//! Rust, the expression parsed once and a call bounded in depth.
+//!
 //! The functions a person defines: lib/math-function.vala's `MathFunction`
 //! and lib/function-manager.vala's reading of a definition.
 //!

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The places popover (GNOME Weather 50.0's `WorldContentView`,
+//! Follows `gnome-weather`: `src/app/world.ts`, `src/app/entry.ts`, `data/places-popover.ui`;
+//! ported to Rust, the search over `atomos-places`' table and every place kept removable.
+//!
+//! The places popover (GNOME Weather's `WorldContentView`,
 //! `src/app/world.ts`, `data/places-popover.ui`): the search for a city
 //! over `atomos-places`' table, the current location's row with its
 //! switch, and the places kept, each removable (gw#291: upstream could not

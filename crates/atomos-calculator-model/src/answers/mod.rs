@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The answers the shell's search asks of the Calculator (decision 0262;
 //! research central-search §4.2 and §5; roadmap M22.52): a calculation or
 //! a conversion of units typed into the search, answered by the engine
 //! under the search's budget ([`Limits::search`], upstream's
 //! `EvaluationBudget.for_search`) in a helper of its own, confined, that
-//! is kept running while questions come -- GNOME Calculator 51's
+//! is kept running while questions come -- GNOME Calculator's
 //! `search-provider.vala` ran `gnome-calculator --solve` for each, a
 //! process unconfined.
 //!

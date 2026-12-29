@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `dbus`: `bus/services.c`, `bus/bus.c`, `bus/dispatch.c`; the driver's answers and errors
+//! read and rewritten, no line translated, and where `dbus-daemon` and `dbus-broker` differ the
+//! choice and its reason said below.
+//!
 //! The bus's own object, `/org/freedesktop/DBus` of the connection
 //! `org.freedesktop.DBus`: its interface of the same name ("Message Bus
 //! Messages" of the D-Bus Specification 0.43), `Monitoring`, `Properties`,
@@ -11,8 +15,8 @@
 //! not there, `UnknownMethod` and `UnknownInterface` for what the bus does
 //! not have -- the very error `xdg-desktop-portal` falls back on, where any
 //! other breaks its look-up of an app -- and `AccessDenied` for what the
-//! asker may not do. The answers follow `dbus-daemon` 1.16 and
-//! `dbus-broker` 37 where they agree, and say where they do not:
+//! asker may not do. The answers follow `dbus-daemon` and
+//! `dbus-broker` where they agree, and say where they do not:
 //!
 //! - `GetConnectionCredentials` says `ProcessFD` -- a descriptor of the
 //!   process itself, which polkit 124 and later check a caller by instead

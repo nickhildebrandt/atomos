@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-control-center`: `panels/system/users/cc-user-page.c`,
+//! `panels/system/users/cc-user-page.blp`; ported to Rust, the person's own account shown
+//! read only.
+//!
 //! The Users page: GNOME Settings' `panels/system/users/cc-user-page.blp`,
 //! the person's own account, made of what accountsservice says of it
 //! (`org.freedesktop.Accounts.User`'s `RealName`, `UserName` and

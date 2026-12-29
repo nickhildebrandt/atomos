@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/math-history.vala`; ported to Rust, a row's fields a list
+//! model's item the pane's rows are bound to.
+//!
 //! A solve of the history, as the history's list model holds it: the
 //! equation, its answer as written, and the number a change of format
-//! writes anew (GNOME Calculator 51.1's `HistoryEntry` fields,
+//! writes anew (GNOME Calculator's `HistoryEntry` fields,
 //! `src/math-history.vala`). The history pane's rows are bound to it.
 
 mod imp;

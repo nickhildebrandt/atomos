@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! What the machine draws with -- its GPU, or Mesa's software rasteriser --
 //! decided by one function for the compositor and for the units that start
 //! with it (the coordinator's ruling of 2026-12-24, block 00-shellinimage).

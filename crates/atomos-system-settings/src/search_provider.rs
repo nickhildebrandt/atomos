@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-control-center`: `shell/cc-search-provider.c`; ported to Rust, the pages
+//! found by the window's own search and activated by the application's own actions.
+//!
 //! The search provider: `org.gnome.Shell.SearchProvider2`, which the
 //! shell's search asks for the Settings' pages (decision 0262; GNOME
 //! Settings' `shell/cc-search-provider.c`), declared by the desktop

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! One directory's entries, listed without waiting and followed by one
 //! file monitor: the list model the folder pane's tree filters and sorts.
 //!

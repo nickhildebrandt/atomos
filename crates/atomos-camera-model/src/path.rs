@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The way a camera's frames take to the screen, chosen by what the camera,
 //! its decoder and GTK can do, and said once the first frame is shown.
 //!

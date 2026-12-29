@@ -37,14 +37,14 @@
 //! key's.
 //!
 //! Every catalogue is a language's translations taken over from GNOME
-//! Console 51.0's by context and identifier -- a fuzzy one left behind, the
+//! Console's by context and identifier -- a fuzzy one left behind, the
 //! translators' e-mail addresses and links taken out of the header and the
 //! credits -- the shortcuts dialog's rows "Enlarge Text", "Shrink Text" and
 //! "Reset Size" (context `shortcut window`), which upstream's dialog did not
 //! have, with the translations of upstream's zoom buttons of the same words
 //! (no context); and "Open in Console", the file action the Console's entry
-//! declares (decision 0329), with the translations of GNOME Files 52.alpha's
-//! own `Open in Consol_e`, its access key's mark left out, as a desktop
+//! declares (decision 0329), with the translations of GNOME Files' own
+//! `Open in Consol_e`, its access key's mark left out, as a desktop
 //! entry's name has none; a message no upstream catalogue translates is
 //! translated from another GNOME catalogue that has its context and
 //! identifier, else by atomos, each with a translator's comment saying which

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-control-center`: `shell/cc-application.c`; ported to Rust on the kit's
+//! program, a panel it does not know said on the command line.
+//!
 //! The application: what the Settings are, their command line and their
 //! window (upstream's `CcApplication`, `shell/cc-application.c`). Its
 //! actions are the kit's: `app.quit`, `app.about`, `app.shortcuts` and

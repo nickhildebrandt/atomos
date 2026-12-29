@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- The Settings' own in-window icons, compiled by GLib in its oracle test into
-     settings.gresource (decision 0109): GNOME Settings 52.alpha's panel icons
+     settings.gresource (decision 0109): GNOME Settings' panel icons
      (panels/*/icons/), under the prefix the program gives
      IconTheme::add_resource_path, by upstream's names and in upstream's
      places: a panel's icon among the apps, the speaker test's speakers

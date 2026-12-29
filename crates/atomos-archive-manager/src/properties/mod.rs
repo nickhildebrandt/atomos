@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/dlg-prop.c`, `src/ui/properties.ui`; ported to
+//! Rust as an `AdwDialog`, the date in the locale's form.
+//!
 //! The archive's properties: where it is, when it changed, its type, its
-//! sizes, how well it compresses and how many files it holds (File Roller
-//! 44.8's `src/dlg-prop.c` and `src/ui/properties.ui`). The date is the
+//! sizes, how well it compresses and how many files it holds (File Roller's
+//! `src/dlg-prop.c` and `src/ui/properties.ui`). The date is the
 //! locale's, not upstream's translatable pattern (upstream issue 74).
 
 mod imp;

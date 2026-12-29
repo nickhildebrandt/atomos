@@ -1,0 +1,5 @@
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	2026-11-03	thumbnailer: Bound the read
+ Fixes: CVE-2026-31337
+
+src/thumbnailer.c
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	2026-11-02	ci: none
