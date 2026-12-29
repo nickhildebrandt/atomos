@@ -467,7 +467,7 @@ pub(crate) fn imports_its_own_pool_after_its_power_is_cut(at: &Path) {
     );
     every_claim_it_makes_about_itself(&said, &[], 20);
     every_pool_claim_holds(said.transcript());
-    nothing_failed_to_start(&said);
+    nothing_failed_to_start(&said, &machine);
     root_logs_in(&machine, port, &root);
     assert_eq!(
         guid_of_its_pool(port, &root),
@@ -986,7 +986,7 @@ pub(crate) fn keeps_at_the_next_start_a_pool_whose_guid_it_could_not_keep(at: &P
     );
     every_claim_it_makes_about_itself(&said, &[], 20);
     every_pool_claim_holds(said.transcript());
-    nothing_failed_to_start(&said);
+    nothing_failed_to_start(&said, &machine);
     root_logs_in(&machine, port, &root);
     assert_eq!(
         as_root(port, &root, "cat /efi/EFI/atomos/pools.id")
@@ -1167,7 +1167,7 @@ pub(crate) fn its_pool_created_during_a_stop_is_whole_or_made_anew(at: &Path) {
         erred.join("\n")
     );
     let (first, said) = (plain(first), plain(&said));
-    nothing_failed_to_start(&said);
+    nothing_failed_to_start(&said, &machine);
     // The creating line is in the journal before `zpool_create` is asked
     // (each line said as it is said), so the stop comes while the pool is
     // made: waited for, or, where Debian's systemd 257 took the creation for

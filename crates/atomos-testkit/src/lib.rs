@@ -94,7 +94,10 @@
 //! wait looked at again as each is told: [`changed`].
 //! And a QEMU test's [`evidence`]: its phases' times and its machines'
 //! consoles, kept whether it passed or failed, and every answer its
-//! machines said of a claim, as [`claims`].
+//! machines said of a claim, as [`claims`]; the journal its machines hand
+//! out, in journald's export format, read by one reader, [`export`]; and
+//! each stop of a machine judged from that journal as its start is:
+//! [`stops`].
 //! And the configuration every property test runs by, its failing cases
 //! kept beside the test that finds them again: [`properties`].
 //! And the one HTTP/1.1 server on the loopback of which every server here
@@ -160,6 +163,7 @@ pub mod dyndns2;
 pub mod elf;
 pub mod evidence;
 pub mod executable;
+pub mod export;
 pub mod floats;
 pub mod golden;
 pub mod heard;
@@ -204,6 +208,7 @@ pub mod simulation;
 pub mod sockets;
 pub mod sparse;
 pub mod stepped;
+pub mod stops;
 pub mod systemd;
 pub mod timed;
 pub mod timeout;
