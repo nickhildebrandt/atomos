@@ -33,54 +33,160 @@ pub(super) fn requirements(tree: &Tree) -> BTreeMap<String, bool> {
     requirements
 }
 
-/// Why the test `test` may not be in quarantine, read in `tree` against
-/// the specification's `requirements`: none where its trace admits it --
-/// its function found, and every one found traced to one requirement or
-/// more, read whole, none of security's ids, each a requirement the
-/// specification holds outside the security characteristic. Its registry
-/// class, wherever the test lies: a trace not found or not read whole
-/// refuses it as one of security would be (decision 0358, by
-/// construction).
-pub(super) fn refused(
+/// What a test's trace says of security, read in a tree against the
+/// specification's requirements, the least strict first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Traced {
+    /// Its function found, and every one found traced to one requirement
+    /// or more, read whole, each a requirement the specification holds
+    /// outside the security characteristic.
+    Outside,
+    /// Its function found, every one read whole, and none with a
+    /// `Verifies:` id: a test of no trace by its kind, a QEMU test's among
+    /// them -- the reason.
+    Untraced(String),
+    /// A trace that cannot be read: its function found nowhere, a
+    /// `Verifies:` line not read whole, or one naming a requirement the
+    /// specification does not hold -- the reason.
+    Unread(String),
+    /// A trace to security: an id of security's, or a requirement whose
+    /// quality characteristic is security -- the reason.
+    Security(String),
+}
+
+impl Traced {
+    /// How strict the reading is: the stricter of two readings of one test
+    /// wins.
+    const fn strictness(&self) -> u8 {
+        match self {
+            Self::Outside => 0,
+            Self::Untraced(_) => 1,
+            Self::Unread(_) => 2,
+            Self::Security(_) => 3,
+        }
+    }
+}
+
+/// A tree read for traces: its files and its specification's requirements,
+/// by their ids, each with whether it is security's.
+pub(super) struct Reading<'t> {
+    /// The tree.
+    pub(super) tree: &'t Tree,
+    /// Its specification's requirements ([`requirements`]).
+    pub(super) requirements: BTreeMap<String, bool>,
+}
+
+impl<'t> Reading<'t> {
+    /// `tree`, its requirements read.
+    pub(super) fn of(tree: &'t Tree) -> Self {
+        Self {
+            tree,
+            requirements: requirements(tree),
+        }
+    }
+
+    /// Whether the requirement `id` is security's by this tree: an id of
+    /// security's, or one its specification holds of the quality security;
+    /// none where its specification does not hold it.
+    pub(super) fn is_security(&self, id: &str) -> Option<bool> {
+        if SECURE.iter().any(|prefix| id.starts_with(prefix)) {
+            return Some(true);
+        }
+        self.requirements.get(id).copied()
+    }
+}
+
+/// What the trace of the test `test` says of security, read in the
+/// change's tree `change` and, where the base's tree `base` holds its
+/// function, in the base too, the stricter reading winning: a change that
+/// traces a test of security outside it, or makes its requirement another
+/// class's, finds it security still; a test new in the change is read in
+/// the change alone (the coordinator's ruling of 2026-12-30 on the review
+/// of landuntilone).
+pub(super) fn traced_in(change: &Reading<'_>, base: &Reading<'_>, test: &TestIdentity) -> Traced {
+    let now = traced(change.tree, test, &change.requirements);
+    if traces(base.tree, &test.crate_name, &test.target, &test.test).is_empty() {
+        return now;
+    }
+    let was = traced(base.tree, test, &base.requirements);
+    if was.strictness() > now.strictness() {
+        was
+    } else {
+        now
+    }
+}
+
+/// What the trace of the test `test` says of security, read in `tree`
+/// against the specification's `requirements`: a trace to security
+/// wherever an id of any function found is one, else one that cannot be
+/// read where any is not found, not read whole or names a requirement the
+/// specification does not hold, else none by its kind where a function
+/// found names no id, else outside security.
+pub(super) fn traced(
     tree: &Tree,
     test: &TestIdentity,
     requirements: &BTreeMap<String, bool>,
-) -> Option<String> {
+) -> Traced {
     let traces = traces(tree, &test.crate_name, &test.target, &test.test);
     if traces.is_empty() {
-        return Some(format!(
+        return Traced::Unread(format!(
             "its function is found in no file of the test program {} of {}, whose trace would \
              say what it verifies",
             test.target, test.crate_name
         ));
     }
-    traces.iter().find_map(|ids| {
+    let (mut unread, mut untraced) = (None, None);
+    for ids in &traces {
         let Some(ids) = ids else {
-            return Some(
+            unread.get_or_insert_with(|| {
                 "its `Verifies:` line does not end its list on its line, so that an id of it may \
                  go unread: write every id on that line, a full stop after the last"
-                    .to_owned(),
-            );
+                    .to_owned()
+            });
+            continue;
         };
         if ids.is_empty() {
-            return Some("its documentation says no `Verifies:` trace".to_owned());
+            untraced
+                .get_or_insert_with(|| "its documentation says no `Verifies:` trace".to_owned());
         }
-        ids.iter().find_map(|id| {
+        for id in ids {
             if SECURE.iter().any(|prefix| id.starts_with(prefix)) {
-                return Some(format!("it verifies {id}, a requirement of security"));
+                return Traced::Security(format!("it verifies {id}, a requirement of security"));
             }
             match requirements.get(id) {
-                None => Some(format!(
-                    "it verifies {id}, which no table of {} holds",
-                    super::SPECIFICATION
-                )),
-                Some(true) => Some(format!(
-                    "it verifies {id}, whose quality characteristic is security"
-                )),
-                Some(false) => None,
+                None => {
+                    unread.get_or_insert_with(|| {
+                        format!(
+                            "it verifies {id}, which no table of {} holds",
+                            super::SPECIFICATION
+                        )
+                    });
+                }
+                Some(true) => {
+                    return Traced::Security(format!(
+                        "it verifies {id}, whose quality characteristic is security"
+                    ));
+                }
+                Some(false) => {}
             }
-        })
-    })
+        }
+    }
+    match (unread, untraced) {
+        (Some(why), _) => Traced::Unread(why),
+        (None, Some(why)) => Traced::Untraced(why),
+        (None, None) => Traced::Outside,
+    }
+}
+
+/// Why a test read as `traced` may not be in quarantine: none where its
+/// trace admits it, outside security. Its registry class, wherever the
+/// test lies: a trace not found, not read whole or none at all refuses it
+/// as one of security would be (decision 0358, by construction).
+pub(super) fn refused(traced: Traced) -> Option<String> {
+    match traced {
+        Traced::Outside => None,
+        Traced::Security(why) | Traced::Unread(why) | Traced::Untraced(why) => Some(why),
+    }
 }
 
 /// A test program's sources: the file its root is, where it is one of its

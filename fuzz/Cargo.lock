@@ -576,6 +576,7 @@ dependencies = [
  "atomos-cargo",
  "atomos-cargo-workspace",
  "atomos-error",
+ "atomos-intake",
  "atomos-roadmap",
  "atomos-tree-digest",
  "atomos-tsv",
