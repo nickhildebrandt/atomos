@@ -68,6 +68,9 @@ impl ObjectImpl for Dialog {
     fn constructed(&self) {
         self.parent_constructed();
         let dialog = self.obj();
+        // Shown by its peek icon and copied, the password is copied marked
+        // as a secret, which the clipboard's history never keeps.
+        atomos_desktop_kit::clipboard::guard(&self.entry);
         self.entry.connect_changed(glib::clone!(
             #[weak]
             dialog,

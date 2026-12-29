@@ -33,6 +33,7 @@ use atomos_camera_model::mode::{Rate, Wanted};
 use atomos_camera_model::orientation::{Orientation, Rotation};
 use atomos_camera_model::thumbnail::SIDE;
 use atomos_desktop_kit::choice_row::ChoiceRow;
+use atomos_desktop_kit::clipboard;
 use atomos_desktop_kit::inhibit::Reason;
 use atomos_desktop_testkit::activation::App;
 use atomos_desktop_testkit::harness::Test;
@@ -1021,6 +1022,14 @@ fn link_code() {
         .block_on(clipboard.read_text_future())
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(copied.as_deref(), Some("https://example.org/atomos"));
+    // A link carries no secret: copied as any text, which the clipboard's
+    // history may keep.
+    let formats = clipboard.formats();
+    assert!(
+        formats.contain_mime_type("text/plain;charset=utf-8") && !clipboard::is_secret(&formats),
+        "{:?}",
+        formats.mime_types()
+    );
     // Back to pictures: no code is read, and the sheet closes.
     act(&window, "win.mode", Some(&"picture".to_variant()));
     assert!(!pipeline.is_reading_codes());
@@ -1028,8 +1037,12 @@ fn link_code() {
     closed(&window);
 }
 
-/// The camera shows a QR code of text: offered to copy, never to open; and
-/// the shutter takes nothing in the code mode.
+/// Verifies: R18.2, R22.37. Technique: scenario. Oracle: specification.
+///
+/// The camera shows a QR code of text -- a Wi-Fi network's, its password
+/// in it --: offered to copy, never to open, and copied as a secret, its
+/// text whole and the mark beside it (decision 0303, item 7); and the
+/// shutter takes nothing in the code mode.
 fn text_code() {
     let root = scratch("text-");
     let settings = fresh_settings();
@@ -1045,6 +1058,21 @@ fn text_code() {
         Some(Content::Text("WIFI:T:WPA;S:atomos;P:camera;;".to_owned()))
     );
     assert!(!part::<gtk::Button>(&window, "open_code_button").is_visible());
+    act(&window, "win.copy-code", None);
+    toasted(&window, &translated(messages::COPIED));
+    let copied = gtk::prelude::WidgetExt::clipboard(&window);
+    assert_eq!(
+        glib::MainContext::default()
+            .block_on(copied.read_text_future())
+            .unwrap_or_else(|error| panic!("{}", said(&error)))
+            .as_deref(),
+        Some("WIFI:T:WPA;S:atomos;P:camera;;")
+    );
+    assert!(
+        clipboard::is_secret(&copied.formats()),
+        "{:?}",
+        copied.formats().mime_types()
+    );
     assert!(!part::<gtk::Button>(&window, "shutter").is_visible());
     assert!(!part::<gtk::MenuButton>(&window, "countdown_button").is_visible());
     act(&window, "win.shutter", None);
