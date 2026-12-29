@@ -4,9 +4,11 @@
 //! client machine for HTTP/1.1 ([`atomos_http::client`], decision 0395)
 //! driven over a stream a caller connects ([`Connect`], [`Stream`]) or over
 //! a device's links ([`Links`]), one exchange at a time, every wait bounded
-//! by the deadline of the step it is in. It holds no TLS and no network of
-//! its own: `atomos-https` connects over TCP and TLS and hands this driver
-//! the stream, and a program with no network that relays HTTP over a
+//! by the deadline of the step it is in, and a request handed a stop
+//! ([`Request::until`]) ended within the step it waits in once the stop is
+//! set ([`Failure::Stopped`]); a link hears it before it connects. It
+//! holds no TLS and no network of its own: `atomos-https` connects over
+//! TCP and TLS and hands this driver the stream, and a program with no network that relays HTTP over a
 //! device's links -- IPP over USB -- asks through it alone and links no
 //! OpenSSL. It depends on `atomos-http`, `atomos-secret`, `atomos-uri`,
 //! `jiff` and `thiserror` alone (section 5). There is no HTTP library under it but
@@ -201,6 +203,10 @@ mod tests {
     impl Stream for Plain {
         fn until(&mut self, deadline: Instant) {
             self.0.set_deadline(Some(deadline));
+        }
+
+        fn heeding(&mut self, stop: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>) {
+            self.0.set_stop(stop);
         }
 
         fn reusable(&mut self) -> bool {

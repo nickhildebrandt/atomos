@@ -30,10 +30,12 @@
 //! in it (decision 0156, its amendment of 2026-12-27).
 //!
 //! It is the part of atomos-syscall that the CI's driver and atomos-output
-//! link, moved here with its raw module and SAFETY comments unchanged, so
-//! that the driver builds while atomos-syscall does not -- a commit may hold
-//! code that does not build (decision 0059), and the commit-msg hook must
-//! still commit it. atomos-syscall depends on this crate, and a caller of
+//! link, moved here with its raw module and SAFETY comments unchanged when
+//! the driver had to build while atomos-syscall did not. Since the driver
+//! links atomos-syscall beneath the one HTTPS client (decision 0200,
+//! amended 2026-12-29), the commit-msg hook commits a tree whose
+//! atomos-syscall does not build no longer; the split stands for each
+//! call's one place. atomos-syscall depends on this crate, and a caller of
 //! these calls depends on it too and names them here (§5d rule 11): each
 //! call is made here, and only here.
 //!
