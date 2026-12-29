@@ -25,25 +25,43 @@ use super::{Error, OrUnavailable as _};
 
 /// The confinement of a program action laid on this process (roadmap
 /// M15.93), every program it starts after inheriting it: the limits of
-/// [`PROGRAM_ACTION`], a Landlock domain in which it may write the whole
-/// tree -- the root, after the pivot -- and the deny filter, which hands
+/// [`PROGRAM_ACTION`], a Landlock domain in which it may write beneath
+/// `writable` -- the directories of the tree that hold what its programs
+/// may write (`atomos_modulekit::sandbox::writable`): the whole tree, its
+/// root after the pivot, for dpkg's scripts and a recipe's tools, a cache
+/// builder's own directories for it (decision 0326 point 12) -- and the
+/// sandbox's own devices ([`DEVICES`]), and the deny filter, which hands
 /// `answered` to the listener it answers with: the calls the sandbox
 /// answers for the machine a recipe's build sees (roadmap M24.72), none for
 /// the package path's.
 pub(super) fn confine(
     answered: &[atomos_syscall::seccomp::SystemCall],
+    writable: &[std::path::PathBuf],
 ) -> Result<Option<std::os::fd::OwnedFd>, Error> {
+    let places: Vec<&Path> = writable
+        .iter()
+        .map(std::path::PathBuf::as_path)
+        .chain([Path::new(DEVICES)])
+        .collect();
     atomos_confinement::program::confine(&atomos_confinement::program::Profile {
         limits: PROGRAM_ACTION,
-        writable: &[Path::new("/")],
+        writable: &places,
         answered,
     })
     .or_unavailable("the programs could not be confined")
 }
 
+/// The sandbox's own devices, which every program action may write --
+/// `/dev/null` its output thrown away into, `/dev/shm` a shared memory's
+/// file -- whatever else it may: a file system in memory of the sandbox's
+/// own mounted over the tree's (`nosuid`, `noexec`, a mebibyte), taken
+/// away before the tree is read back, so nothing written there reaches the
+/// image; a device the domain lets no program make.
+const DEVICES: &str = "/dev";
+
 /// The limits of every program action of the sandbox (roadmap M15.93),
-/// which may write the whole tree -- dpkg's scripts, a recipe's tools and
-/// the cache builders write where their packages and programs say: each
+/// some of which may write the whole tree -- dpkg's scripts and a recipe's
+/// tools write where their packages and builds say: each
 /// of its processes may hold at most 16 GiB of data, make a file
 /// of at most 16 GiB and be one of at most 8192 processes and threads of
 /// its user. Bounds, not budgets: far above what any program action of a
@@ -350,6 +368,132 @@ pub(super) fn said_left(written: &str) -> Vec<String> {
         .collect()
 }
 
+/// Run the programs `handed` holds, in order, each run of them that may
+/// write in the same places by a programs' process of its own
+/// ([`super::run_the_programs`]), which lays their Landlock domain as it lays the
+/// rest of their confinement ([`confine`]): a domain only ever
+/// narrows, so programs let write in different places never share one --
+/// a cache builder's is its cache's directories, and no other builder's
+/// (decision 0326 point 12, the study `confinementwhole`'s G-23). dpkg's
+/// commands, each of which may write the whole tree, are one run, as they
+/// always were. The first run that fails is the answer; the rest do not
+/// run.
+pub(super) fn run_each_apart(
+    work: &Path,
+    handed: &super::Handed<super::handoff::Commands>,
+) -> Result<(), Error> {
+    let together = alike_in_a_row(&handed.writable);
+    if together.is_empty() {
+        return super::run_the_programs(
+            work,
+            super::encoded::<&str>(handed.shape, (&[], &[]), None).expose_secret(),
+        );
+    }
+    // Each word read where it lies, in secret memory, and written again
+    // straight into the next part's secret memory ([`super::encoded`]):
+    // never copied out of it.
+    let commands: Vec<Vec<&str>> = handed
+        .commands
+        .iter()
+        .map(|command| {
+            command
+                .iter()
+                .map(atomos_secret::SecretBox::expose_secret)
+                .collect()
+        })
+        .collect();
+    // What each run left running, kept here: each run's programs' process
+    // writes its own anew ([`super::LEFT`]), and the build reads them all
+    // once the last has ended.
+    let mut left = Vec::new();
+    let mut ran = Ok(());
+    for run in together {
+        // Each run's status its own, and its first program what the build
+        // names where it stops before a program of it says how it ended.
+        let _ = std::fs::remove_file(work.join(super::STATUS));
+        let first = commands[run.start].first().copied().unwrap_or("");
+        let _ = std::fs::write(work.join(RUN), first);
+        ran = super::run_the_programs(
+            work,
+            super::encoded(
+                handed.shape,
+                (&commands[run.clone()], &handed.writable[run]),
+                None,
+            )
+            .expose_secret(),
+        );
+        if let Ok(said) = std::fs::read(work.join(super::LEFT)) {
+            left.extend(said);
+        }
+        if ran.is_err() {
+            break;
+        }
+    }
+    let _ = std::fs::write(work.join(super::LEFT), left);
+    ran
+}
+
+/// Where the sandbox's first process writes the first program of the run
+/// it starts ([`run_each_apart`]): the one a run that stops before any of
+/// its programs says how it ended is named by.
+const RUN: &str = "run";
+
+/// What a run of the sandbox in `work` leaves of how it went taken away,
+/// before the next one starts: its programs' status, what they left
+/// running, and its last run's first program.
+pub(super) fn cleared(work: &Path) {
+    for left in [super::STATUS, super::LEFT, RUN] {
+        let _ = std::fs::remove_file(work.join(left));
+    }
+}
+
+/// The program a run of the sandbox in `work` that failed is named by:
+/// the first of the last run its first process started
+/// ([`run_each_apart`]), or `first`, the first of all, where it started
+/// none.
+pub(super) fn named_by(work: &Path, first: Option<&String>) -> String {
+    std::fs::read_to_string(work.join(RUN))
+        .ok()
+        .or_else(|| first.cloned())
+        .unwrap_or_default()
+}
+
+/// The runs of `writable` in a row that are alike, each by the range of
+/// its indices: none for none.
+pub(super) fn alike_in_a_row(writable: &[Vec<String>]) -> Vec<std::ops::Range<usize>> {
+    let mut runs: Vec<std::ops::Range<usize>> = Vec::new();
+    for (index, places) in writable.iter().enumerate() {
+        match runs.last_mut() {
+            Some(run) if writable[run.start] == *places => run.end = index + 1,
+            _ => runs.push(index..index + 1),
+        }
+    }
+    runs
+}
+
+/// Where every program a programs' process runs may write: the one list of
+/// directories `writable` holds for each, as [`run_each_apart`] hands them;
+/// the root where none is handed, a recipe's, whose places are its own
+/// sandbox's ([`super::recipe`]).
+///
+/// # Errors
+///
+/// [`Error::Unavailable`] for programs handed with different places, which
+/// one Landlock domain cannot hold apart.
+pub(super) fn one_write_set(writable: &[Vec<String>]) -> Result<Vec<std::path::PathBuf>, Error> {
+    match writable.split_first() {
+        None => Ok(vec![std::path::PathBuf::from("/")]),
+        Some((first, rest)) if rest.iter().all(|places| places == first) => {
+            Ok(first.iter().map(std::path::PathBuf::from).collect())
+        }
+        Some(_) => Err(Error::Unavailable {
+            why: "the programs handed to one programs' process may write in different places, \
+                  which one Landlock domain cannot hold apart"
+                .to_owned(),
+        }),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{said_by, said_left};
@@ -385,6 +529,103 @@ mod tests {
         assert_eq!(
             said,
             [r#"/usr/bin/busybox left "sh -c a\tb\nc" running, which ended with it"#]
+        );
+    }
+
+    /// Verifies: the programs a sandbox is handed run apart wherever where
+    /// they may write differs from the program before -- one run for each row
+    /// of programs alike, in their order, and none for none (decision 0326
+    /// point 12; a Landlock domain only narrows). Technique: equivalence
+    /// classes (none, one, all alike, alternating, alike again after
+    /// another) and a property: the runs cover every program once, in order,
+    /// each alike within and unlike its neighbour. Oracle: landlock(7), a
+    /// domain a process lays holds for it and for every program it starts.
+    #[test]
+    fn programs_run_apart_where_they_may_write_in_different_places() {
+        let set = |places: &[&str]| {
+            places
+                .iter()
+                .map(|&place| place.to_owned())
+                .collect::<Vec<_>>()
+        };
+        let (tree, etc, fonts) = (set(&["/"]), set(&["/etc"]), set(&["/var/cache/fontconfig"]));
+        assert_eq!(
+            super::alike_in_a_row(&[]),
+            [] as [std::ops::Range<usize>; 0]
+        );
+        let whole = |end| [std::ops::Range { start: 0, end }];
+        assert_eq!(super::alike_in_a_row(std::slice::from_ref(&tree)), whole(1));
+        assert_eq!(
+            super::alike_in_a_row(&[tree.clone(), tree.clone(), tree.clone()]),
+            whole(3)
+        );
+        assert_eq!(
+            super::alike_in_a_row(&[etc.clone(), fonts.clone(), fonts.clone(), etc.clone(), tree]),
+            [0..1, 1..3, 3..4, 4..5]
+        );
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// The runs of programs alike cover every program once, in order, each
+        /// run's programs alike and unlike the run's before (a property test;
+        /// the oracle is the definition of a run).
+        #[test]
+        fn the_runs_cover_every_program_once_alike_within_and_unlike_beside(
+            writable in proptest::collection::vec(
+                proptest::collection::vec(
+                    proptest::sample::select(vec!["/", "/etc", "/usr"]),
+                    0..3,
+                ),
+                0..12,
+            ),
+        ) {
+            let writable: Vec<Vec<String>> = writable
+                .iter()
+                .map(|places| places.iter().map(|&place| place.to_owned()).collect())
+                .collect();
+            let runs = super::alike_in_a_row(&writable);
+            let covered: Vec<usize> = runs.iter().cloned().flatten().collect();
+            proptest::prop_assert_eq!(covered, (0..writable.len()).collect::<Vec<_>>());
+            for run in &runs {
+                let first = &writable[run.start];
+                proptest::prop_assert!(writable[run.clone()].iter().all(|places| places == first));
+            }
+            for pair in runs.windows(2) {
+                proptest::prop_assert_ne!(&writable[pair[0].start], &writable[pair[1].start]);
+            }
+        }
+    }
+
+    /// Verifies: one programs' process lays one Landlock domain for all of
+    /// its programs -- the places they share, the root where none are handed
+    /// (a recipe's, whose places are its sandbox's), and none where they
+    /// differ, said. Technique: equivalence classes. Oracle: landlock(7).
+    #[test]
+    fn a_programs_process_lets_its_programs_write_in_the_one_set_of_places() {
+        let set = |places: &[&str]| {
+            places
+                .iter()
+                .map(|&place| place.to_owned())
+                .collect::<Vec<_>>()
+        };
+        let paths = |places: &[&str]| {
+            places
+                .iter()
+                .map(std::path::PathBuf::from)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(super::one_write_set(&[]).expect("one"), paths(&["/"]));
+        let both = set(&["/etc", "/var/cache/ldconfig"]);
+        assert_eq!(
+            super::one_write_set(&[both.clone(), both.clone()]).expect("one"),
+            paths(&["/etc", "/var/cache/ldconfig"])
+        );
+        let refused = super::one_write_set(&[both, set(&["/etc"])]).expect_err("two");
+        assert_eq!(
+            atomos_error::said(&refused),
+            "the sandbox could not be set up: the programs handed to one programs' process may \
+             write in different places, which one Landlock domain cannot hold apart"
         );
     }
 }
