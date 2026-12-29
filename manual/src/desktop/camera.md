@@ -71,23 +71,21 @@ with the best encoder your computer has, and on the graphics processor
 wherever it can, which spends far less power than
 the processor:
 
-- Where your system takes formats under patent fees -- the choice of
-  whoever builds it, shown as `proprietary: true` in its project -- and
-  the graphics processor encodes H.264, videos are MP4 files of H.264
-  video and AAC sound, which every phone, computer and television plays.
-- Where your system takes them and the graphics processor encodes no
-  H.264 but encodes AV1 or VP9, videos are WebM files of that video and
-  Opus sound, encoded by the graphics processor.
+- Where the graphics processor encodes H.264, videos are MP4 files of
+  H.264 video and AAC sound, which every phone, computer and television
+  plays. Every atomos system carries these formats under patent fees, as
+  [What is not free in an image](../concepts/what-is-not-free.md)
+  explains.
+- Where the graphics processor encodes no H.264 but encodes AV1 or VP9,
+  videos are WebM files of that video and Opus sound, encoded by the
+  graphics processor.
 - Otherwise, videos are WebM files of VP9 video and Opus sound, formats
-  free of patent fees, encoded by the processor. A system without those
-  formats has no encoder on the graphics processor at all, since its
-  drivers come with them.
+  free of patent fees, encoded by the processor.
 
 Camera chooses only a format your computer can also play, where it can
-record one. A system that takes nothing under patent fees records VP9,
-and has no player for it yet: copy such a video to another device to
-watch it. The system's log names the format as each video starts, for example `a video: H.264 and AAC in MP4, encoded by
-vah264lpenc on the graphics processor`. Read it with
+record one. The system's log names the format as each video starts, for
+example `a video: H.264 and AAC in MP4, encoded by vah264lpenc on the
+graphics processor`. Read it with
 `journalctl --user -b | grep "a video:"`.
 
 The sound comes from the system's default microphone, or the one chosen in

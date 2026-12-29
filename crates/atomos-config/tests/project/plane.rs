@@ -87,7 +87,7 @@ impl Fact {
 /// it writes one.
 fn project_text(written: &[Fact], plane: Option<&str>) -> String {
     let mut text = "name: plant\nsites:\n  - name: here\n    timezone: UTC\n    people: 3\n\
-                    proprietary: true\nnetworks:\n  - name: wan\n    internet: exposed\n  - \
+                    networks:\n  - name: wan\n    internet: exposed\n  - \
                     name: lan\n    range: 192.168.10.0/24\n"
         .to_owned();
     if written.contains(&Fact::Access) {

@@ -246,7 +246,6 @@ fn written(project: &mut Project, files: &mut [(usize, String, ImageFile)], fill
         }
         Fill::Title => project.title = Some(nowhere(FILLED_TITLE.to_owned())),
         Fill::Language(language) => project.language = Some(nowhere(language)),
-        Fill::Proprietary(taken) => project.proprietary = Some(nowhere(taken)),
         Fill::Location(lookup) => chosen_location(project, lookup),
         Fill::TimeServers(servers) => {
             project.time = Some(nowhere(crate::schema::time::Time {

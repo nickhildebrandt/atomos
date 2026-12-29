@@ -2494,9 +2494,9 @@ the desktop shell's or Settings' block before it lands, in the kind named.)*
   - A recording shows the compositor's indicator with its time and a stop
     button for its whole length; it goes to `Videos/Screencasts`. It is
     encoded royalty-free (VP9 or AV1 with Opus in WebM, ME-4). DQ-2 is
-    answered by the project's one consent for everything proprietary
-    (Q-521, decision 0118; the owner, 2026-12-18 ~19:00), which replaced a
-    per-person acceptance of codecs.
+    answered by decision 0118 (Q-521; the owner, 2026-12-18 ~19:00, and as
+    amended 2026-12-29): every image carries the codecs under patent pools
+    its hardware needs, and nobody is asked to accept them.
   - Apps capture only through the Screenshot and ScreenCast portals, each
     with the person's permission; every capture shows its indicator, and
     the lock screen, prompts and other trusted surfaces are never in a
@@ -3020,7 +3020,8 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
   | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md), amended by [0330](../decisions/0330-the-camera-s-video-encoder-chosen-by-the-machine.md); M22.9; M22.28; M22.33; M22.167 | in force; not met until M22.28 | performance.resource-utilisation | major | test: scenario |
-- **R22.18** [A] (DQ-2 answered by Q-521, the one consent, 2026-12-18;
+- **R22.18** [A] (DQ-2 answered by Q-521, 2026-12-18, and decision 0118
+  as amended 2026-12-29;
   *rewritten 2026-12-26*,
   [decision 0399](../decisions/0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md),
   the owner's atomos Media in GStreamer's place, D-20261226-2240) Sound
@@ -3044,28 +3045,27 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   with only the listed containers, parsers, decoders and encoders, and no
   network protocol and no device, so what is not built cannot be reached.
   Each purpose's profile refuses by name what it does not take, and a
-  format the consent leaves out (decision 0118) is refused at open with
-  its name. The worker reads only the descriptors its app hands it, never
+  format the build leaves out is refused at open with its name. The worker reads only the descriptors its app hands it, never
   a path or the network (ME-2).
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
   | [0111](../decisions/0111-the-sound-recorder-records-through-gstreamer.md), amended by [0143](../decisions/0143-the-sound-recorder-s-capture-settings.md); [0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md), amended by [0253](../decisions/0253-realtime-scheduling-is-granted-by-a-service-of-its-own.md); M22.21; M22.28; M22.84; M22.92 | in force; not met until M22.84 | security.resistance | major | test: decision-table, fault-injection |
 - **R22.20** [A] Apps record royalty-free by default, the Camera's video
-  excepted where the project consents (below). In a project that
-  takes nothing proprietary (`proprietary: false`, Q-521, decision 0118 --
-  the one consent for codecs, firmware and microcode in place of DQ-2's
-  `codecs:` choice) no patent-pool decoder or encoder is installed, and a
-  patent-pool stream is refused at open with its name, never a generic
-  "missing plugin" (ME-3, ME-4; roadmap M3.77). *Amended 2026-12-23
+  excepted (below). A stream no decoder of the image takes is refused at
+  open with its name, never a generic "missing plugin" (ME-3, ME-4;
+  roadmap M3.77). *Amended 2026-12-23
   ([decision 0330](../decisions/0330-the-camera-s-video-encoder-chosen-by-the-machine.md);
   the owner, 2026-12-22, D-20261222-2343):* the Camera records on the
-  graphics processor where it can, H.264 in MP4 where the project
-  consents, a royalty-free format otherwise, and only in a codec the
-  machine plays where it encodes one. **Amended 2026-12-24**
+  graphics processor where it can, H.264 in MP4 where the card encodes
+  it, a royalty-free format otherwise, and only in a codec the machine
+  plays where it encodes one. **Amended 2026-12-24**
   ([decision 0296](../decisions/0296-files-is-the-one-place-for-work-on-a-person-s-files.md)):
   by default an app records and converts to the format its purpose
-  needs, within what the consent (decision 0118) allows.
+  needs. **Amended 2026-12-29** (decision 0118 as amended; the owner,
+  D-20261229-1147-10): every image carries the codecs under patent pools
+  its hardware needs, in place of a project's consent to them (Q-521),
+  which in turn replaced DQ-2's `codecs:` choice.
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |

@@ -84,7 +84,6 @@ networks:
     dhcp: 192.168.30.100-192.168.30.200
   - name: vaduz-uplink
     internet: exposed
-proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
 location:
   lookup: google
   key: vault:google-geolocation

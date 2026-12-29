@@ -199,8 +199,6 @@ networks:
   - name: vaduz-uplink
     internet: exposed
 
-proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
-
 # Whom the project's desktops ask where they are (decision 0201): the
 # position of the access points around, for an application a person granted
 # its precise position while it asks, and of the public address -- never the
