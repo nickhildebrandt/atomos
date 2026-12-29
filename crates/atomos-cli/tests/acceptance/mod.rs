@@ -99,6 +99,7 @@ pub(crate) mod starts;
 pub(crate) mod stop_ends;
 pub(crate) mod threats;
 pub(crate) mod transfer;
+pub(crate) mod typed;
 pub(crate) mod vaulted;
 pub(crate) mod versions;
 pub(crate) mod vm;

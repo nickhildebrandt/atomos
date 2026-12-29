@@ -68,6 +68,7 @@ use atomos_journal::message::compositor::{
 };
 use atomos_journal::{Priority, Said};
 use atomos_syscall::event::{EventfdFlags, PollFd, PollFlags, eventfd, poll};
+use atomos_syscall::time::Timespec;
 
 use super::keyboard::Leds;
 use super::queue::Queue;
@@ -474,6 +475,15 @@ impl<K: Keeper> Devices for Reader<K> {
 
     fn descriptor(&self) -> Result<OwnedFd, io::Error> {
         self.ready.0.as_fd().try_clone_to_owned()
+    }
+
+    fn brought(&self) -> bool {
+        let mut doorbell = [PollFd::new(self.ready.0.as_ref(), PollFlags::IN)];
+        let at_once = Timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        poll(&mut doorbell, Some(&at_once)).is_ok_and(|ready| ready > 0)
     }
 
     fn take_said(&mut self) -> Vec<Said> {

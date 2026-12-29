@@ -20,6 +20,7 @@ use super::desktop::{
     LAUNCHER_WAITS, as_ada, as_ada_until, every_app_stopped, held_to_reference, settled,
 };
 use super::desktop_apps::{owned_from_its_unit, ran_in_its_unit};
+use super::typed::Typed;
 
 /// An action an app offers on files, chosen in Files's context menu
 /// (decision 0329): with Files and the Console closed, Files is asked by
@@ -38,8 +39,14 @@ use super::desktop_apps::{owned_from_its_unit, ran_in_its_unit};
 /// folder as a terminal's unit of its own; and a command typed into the
 /// Console's window, `mkdir shell`, makes its folder there: a Console that
 /// says its shell failed to start starts no terminal's unit and makes no
-/// folder.
-pub(crate) fn a_folder_s_action_opens_it_in_the_console(machine: &Machine, port: u16, key: &Path) {
+/// folder. The keys typed reach the Console's client first, as the
+/// compositor counts them, read by root with `root`'s key (roadmap M0.622):
+/// where they do not, the red says how far they came.
+pub(crate) fn a_folder_s_action_opens_it_in_the_console(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+) {
     const CONSOLE: &str = "de.ts13.atomos.Console";
     const FILES: &str = "de.ts13.atomos.Files";
     const HOST: &str = "de.ts13.atomos.ConsoleHost";
@@ -96,7 +103,7 @@ pub(crate) fn a_folder_s_action_opens_it_in_the_console(machine: &Machine, port:
         "Files would have given up on the Console"
     );
     ran_in_its_unit(port, key, CONSOLE, &console);
-    the_console_s_shell_runs_in_the_folder(machine, port, key, (HOST, &host));
+    the_console_s_shell_runs_in_the_folder(machine, (port, key, root), (HOST, &host));
     as_ada(
         port,
         key,
@@ -114,8 +121,12 @@ pub(crate) fn a_folder_s_action_opens_it_in_the_console(machine: &Machine, port:
 /// loader's variable the step set in the service manager's environment; a
 /// terminal's unit of the host's in `app.slice` running ada's shell in the
 /// folder; and, once the screen is still, `mkdir shell` typed into the
-/// folder's window, making its folder there; and the Settings, started in
-/// the shell's environment, finding their schema and listing their pages.
+/// folder's window -- every key handed on to the client with the
+/// keyboard's focus or to the input method that holds the keyboard as the
+/// compositor counts them, read by root with `root`'s key, or
+/// the red says how far they came --, making its folder there; and the
+/// Settings, started in the shell's environment, finding their schema and
+/// listing their pages.
 ///
 /// Started by the bus as a service (`--gapplication-service`, decision
 /// 0239), the Console shows only the folder's window, from the `Open` the
@@ -123,8 +134,7 @@ pub(crate) fn a_folder_s_action_opens_it_in_the_console(machine: &Machine, port:
 /// in her home instead make `~/shell`, which the step names when it fails.
 fn the_console_s_shell_runs_in_the_folder(
     machine: &Machine,
-    port: u16,
-    key: &Path,
+    (port, key, root): (u16, &Path, &Path),
     (host, unit): (&str, &str),
 ) {
     const FOLDER: &str = "/home/ada/Acted/inside";
@@ -161,13 +171,24 @@ fn the_console_s_shell_runs_in_the_folder(
     // after it draws, and a key pressed before is lost. Letters the
     // layouts the machine may have agree on.
     let _ = settled(machine, "the Console's shell");
-    machine
-        .press(&[
+    let typed = Typed::pressed(
+        machine,
+        (port, root),
+        &[
             "m", "k", "d", "i", "r", "spc", "s", "h", "e", "l", "l", "ret",
-        ])
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        ],
+    );
+    // Every key on its way to a client, or the red says where they stayed:
+    // QEMU, the compositor, or nobody with the focus.
+    if let Err(why) = typed.handed_on(machine, (port, root), Timeout::Answer.duration()) {
+        panic!(
+            "the keys typed into the Console did not all reach the client with the keyboard's \
+             focus: {why}:\n{shells}"
+        );
+    }
     // Where the command made its folder: in the folder, or in her home,
-    // where the keys went to the home's window.
+    // where the keys went to the home's window; nowhere where the client
+    // with the focus dropped them.
     let made = as_ada_until(
         port,
         key,
@@ -176,7 +197,8 @@ fn the_console_s_shell_runs_in_the_folder(
         ),
         &format!(
             "the command typed into the Console made no folder, in the folder or in her \
-             home: no window's shell read the keys:\n{shells}"
+             home, though the compositor handed every key on to the client with the keyboard's \
+             focus or to the input method that holds the keyboard: no window's shell read the keys:\n{shells}"
         ),
         |said| !said.trim().is_empty(),
     );
