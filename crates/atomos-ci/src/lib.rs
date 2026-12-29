@@ -43,7 +43,9 @@
 //! -- the commit messages ([`commits`]), rustfmt, the repository's rules, a
 //! stage's set each, their skips judged by the list ([`rules`], [`skips`]),
 //! the secrets scan ([`secrets`]), the manual's style by Vale ([`style`]),
-//! the doc tests, the fuzz targets' corpora replayed ([`replay`]), the
+//! the doc tests and the `docbuild` stage's documentation built and every
+//! example, transcript and revision it shows held ([`docbuild`]), the
+//! fuzz targets' corpora replayed ([`replay`]), the
 //! mutants of the commits' changes of the core ([`mutation`]), the
 //! formal models of the protocols proven by `ProVerif` with their breakers
 //! ([`protocol_models`]), the
@@ -143,6 +145,7 @@ pub mod deps;
 pub mod derive;
 pub mod development_machine;
 pub mod digest;
+pub mod docbuild;
 pub mod evidence;
 pub mod features;
 pub mod first_answer;
@@ -195,7 +198,9 @@ pub mod style;
 pub mod suites;
 pub mod sweep;
 pub mod sysroot;
+pub mod takeover;
 pub mod task;
+pub mod test_steps;
 pub mod times;
 pub mod toolchain;
 pub mod tools;
