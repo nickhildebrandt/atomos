@@ -104,6 +104,7 @@ impl<S> DeviceState<S> {
             server: ServerState {
                 tls,
                 requests: Vec::new(),
+                refused: Vec::new(),
                 hosts: Vec::new(),
                 connection_fields: Vec::new(),
                 waiting: false,
@@ -118,9 +119,9 @@ impl<S> DeviceState<S> {
     }
 }
 
-/// What a device's server keeps of its own: its TLS, every request heard,
-/// the exchanges it holds open, and whether it waits, withholds or was
-/// dropped.
+/// What a device's server keeps of its own: its TLS, every request heard
+/// and every one it refused itself, the exchanges it holds open, and
+/// whether it waits, withholds or was dropped.
 #[derive(Debug)]
 #[expect(
     clippy::struct_excessive_bools,
@@ -129,6 +130,7 @@ impl<S> DeviceState<S> {
 pub struct ServerState {
     tls: Option<Arc<Server>>,
     requests: Vec<String>,
+    refused: Vec<String>,
     hosts: Vec<String>,
     connection_fields: Vec<String>,
     waiting: bool,
@@ -562,6 +564,15 @@ impl<S> DeviceServer<S> {
         self.locked().server.requests.clone()
     }
 
+    /// Every request the server refused itself so far, as HTTP has it,
+    /// before any device saw it -- one naming no host, say -- in the order
+    /// it was, each as its status and why: a test whose request never
+    /// came says so ([`Unheard`]).
+    #[must_use]
+    pub fn refused(&self) -> Vec<String> {
+        self.locked().server.refused.clone()
+    }
+
     /// The `Host` each request heard so far named, in the order of
     /// [`DeviceServer::requests`]; empty where it named none, and each
     /// joined by `, ` where it named more.
@@ -653,17 +664,63 @@ impl<S> Log<S> {
     /// [`DeviceServer::requests`] says them, waited for until there is one
     /// -- none once the device is dropped with nothing more heard: whoever
     /// logs what the device hears waits for its word, never in a loop of
-    /// its own, and never past the device.
-    #[must_use]
-    pub fn after(&self, beyond: usize) -> Option<Vec<String>> {
-        let held = self
+    /// its own, never past the device, and never past `within`.
+    ///
+    /// # Errors
+    ///
+    /// [`Unheard`] where no request beyond the first `beyond` came within
+    /// `within` and the device stands: what was waited for, and what came
+    /// -- every request heard and every one the server refused itself.
+    pub fn after(&self, beyond: usize, within: Duration) -> Result<Option<Vec<String>>, Unheard> {
+        let (held, waited) = self
             .changed
-            .wait_while(locked(&self.shared), |held| {
+            .wait_timeout_while(locked(&self.shared), within, |held| {
                 held.server.requests.len() <= beyond && !held.server.dropped
             })
             .unwrap_or_else(PoisonError::into_inner);
+        if waited.timed_out() && held.server.requests.len() <= beyond && !held.server.dropped {
+            return Err(Unheard {
+                beyond,
+                within,
+                heard: held.server.requests.clone(),
+                refused: held.server.refused.clone(),
+            });
+        }
         let new = held.server.requests.get(beyond..).unwrap_or_default();
-        (!new.is_empty()).then(|| new.to_vec())
+        Ok((!new.is_empty()).then(|| new.to_vec()))
+    }
+}
+
+/// No request beyond those already read came within a log's wait
+/// ([`Log::after`]), and the device still stands: what was waited for, and
+/// what came instead.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "no request beyond the first {beyond} came within {} ms; heard: {}; refused by the server \
+     itself: {}",
+    .within.as_millis(),
+    listed(.heard),
+    listed(.refused)
+)]
+pub struct Unheard {
+    /// The requests read before the wait.
+    pub beyond: usize,
+    /// How long it waited.
+    pub within: Duration,
+    /// Every request the device heard, as [`DeviceServer::requests`] says
+    /// them.
+    pub heard: Vec<String>,
+    /// Every request its server refused itself, as
+    /// [`DeviceServer::refused`] says them.
+    pub refused: Vec<String>,
+}
+
+/// The requests `all` names, one after another, or that there were none.
+fn listed(all: &[String]) -> String {
+    if all.is_empty() {
+        "none".to_owned()
+    } else {
+        all.join("; ")
     }
 }
 
@@ -902,7 +959,13 @@ fn exchanged<S>(
             }
             Came::Refused(refused) => {
                 // Refused by the server itself, as HTTP has it, before any
-                // device sees it; the connection closes.
+                // device sees it; the connection closes. Kept, so that a
+                // test waiting for the request says why it never came.
+                locked(shared)
+                    .server
+                    .refused
+                    .push(format!("{} {refused}", refused.status()));
+                changed.notify_all();
                 let _ = connection.stream.write_all(&refused.answer());
                 return;
             }
@@ -1187,8 +1250,8 @@ mod tests {
 
     use super::{
         Answer, Bound, Came, Connection, DeviceServer, DeviceState, LIMITS, LONGEST_BODY, LOOPBACK,
-        Manner, PATIENCE, Request, Scheme, Sent, Unstarted, accepting, authority, machine, passing,
-        usb,
+        Manner, PATIENCE, Request, Scheme, Sent, Unheard, Unstarted, accepting, authority, machine,
+        passing, usb,
     };
 
     /// A device that answers every request with its path, as text.
@@ -1701,5 +1764,67 @@ mod tests {
         assert_eq!(name, device.name);
         assert_eq!(device.certificate(), presented, "the one it presented");
         assert_eq!(device.fingerprint(), fingerprint);
+    }
+
+    #[test]
+    fn a_log_waits_no_longer_than_it_is_told_and_says_what_came_instead() {
+        // Requirement: whoever logs what a device hears waits for the
+        // device's word within a bound, and a wait that ends unanswered
+        // says what it waited for and what came -- among it each request
+        // the server refused itself, which no device ever sees -- so that a
+        // test whose request never came says its cause rather than wait
+        // without end. Technique: state transition -- a request refused,
+        // one heard, a wait past the last, the device dropped. Oracle: RFC
+        // 9112 section 3.2 (a request naming no host is refused 400) and
+        // the requests sent.
+        let device = echoing();
+        let log = device.log();
+        let sent = |request: &[u8]| {
+            let stream =
+                TcpStream::connect(device.address().expect("an address")).expect("a connection");
+            let mut stream = Uninterrupted::new(stream, PATIENCE);
+            stream.write_all(request).expect("written");
+            let mut answer = Vec::new();
+            let _ = stream.read_to_end(&mut answer);
+            answer
+        };
+        let hostless = sent(b"GET /nameless HTTP/1.1\r\nConnection: close\r\n\r\n");
+        assert!(hostless.starts_with(b"HTTP/1.1 400 "), "{hostless:?}");
+        let short = std::time::Duration::from_millis(50);
+        let unheard = log.after(0, short).expect_err("nothing heard");
+        let refusal = "400 the request names no authority the server takes".to_owned();
+        assert_eq!(
+            unheard,
+            Unheard {
+                beyond: 0,
+                within: short,
+                heard: Vec::new(),
+                refused: vec![refusal.clone()],
+            }
+        );
+        assert_eq!(
+            unheard.to_string(),
+            format!(
+                "no request beyond the first 0 came within 50 ms; heard: none; refused by the \
+                 server itself: {refusal}"
+            )
+        );
+        assert_eq!(device.refused(), std::slice::from_ref(&refusal));
+        let named = sent(b"GET /named HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+        assert!(named.ends_with(b"/named"), "{named:?}");
+        assert_eq!(
+            log.after(0, PATIENCE),
+            Ok(Some(vec!["GET /named".to_owned()]))
+        );
+        assert_eq!(
+            log.after(1, short).map_err(|unheard| unheard.to_string()),
+            Err(format!(
+                "no request beyond the first 1 came within 50 ms; heard: GET /named; refused by \
+                 the server itself: {refusal}"
+            ))
+        );
+        // Dropped, the device ends every wait at once: nothing more comes.
+        drop(device);
+        assert_eq!(log.after(1, PATIENCE), Ok(None));
     }
 }
