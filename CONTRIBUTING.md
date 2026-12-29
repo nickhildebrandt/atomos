@@ -10969,8 +10969,9 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     it entered (decision 0358). **A test
     of security -- the vault and its keys, signatures, updates, boot,
     login, permissions, the firewall, and any test whose trace names a
-    requirement of security -- is never in quarantine**, refused by its
-    registry class. A
+    requirement of security -- is never in quarantine**, never a flaky row,
+    refused by its registry class (a landed row of the same list, §9,
+    exempts nothing). A
     quarantined test runs several times in every gate, its outcomes
     counted and shown, which only classifies it: failing each time it is
     broken and fails the gate at once; failing sometimes it makes the run
@@ -11939,6 +11940,41 @@ as authors, a checkable format is the only way to keep the history legible.
   answer of 2026-12-09, the rhythm of 2026-12-12 with the build VMs, the
   lane count of 2026-12-20 and the public mirror of 2026-12-18 superseded
   each.)*
+- **Until 1.0, a landing is proven in two parts** ([decision
+  0438](docs/decisions/0438-landing-until-1-0.md), the owner's of
+  2026-12-29; Q-723). Before it, on the exact tree, side by side, in about
+  an hour: every commit builds, stage 1, contract, clippy, docbuild,
+  affected, and by QEMU the start set -- a machine installs, starts, signs
+  a person in, updates and falls back, keeps its data -- with the tests
+  the change brings or names and the tests of the security modules whose
+  own crate it edits (the start set's tests by name: the coordination's
+  `landing-until-1.0.start-set.tsv` until a list of the repository holds
+  them), and the count of `atomos validate` (`cargo xtask bench
+  --count-validate`) beside `develop`'s: a rise past the noise says why or
+  is mended, and one that crosses its bound from below does not land; the
+  secrets check of stage 1 always before. Evidence green on an earlier
+  tree counts where the change since cannot touch it; a run cut by its
+  deadline is no verdict. After it, on `develop`, within three landings or
+  six hours: coverage, the replay, the flakes stage, the rest of the QEMU
+  stage and stage 3 -- first the security modules' tests the change
+  reaches only through a shared crate; a real machine takes a `develop`
+  only once its effect stage ran whole with no red of installing, a disk,
+  starting, updating, falling back, data or security. A red that repeats alone within
+  15 minutes is run five times alone and mended if real; a long one lands,
+  with its landed row in `ci/quarantine.tsv` (§10) in the same act and a
+  worker within the hour. Never lands: what does not build or start, a
+  loss of data, a security property the change itself breaks, a red that
+  reddens the other lanes, a check weakened to pass. This stands in place
+  of "only on a stage 2 that really exited 0" for `develop` alone, never
+  for a release, and **ends at 1.0, by machine**: from a workspace version
+  of 1.0 no landed row stands (C-QUARANTINE-1), so no red lands with a
+  row, and every release is held while a row of either kind does
+  (`release request`); from then on every change is gated in full again,
+  as this section says of the time after 1.0: from 1.0 on every landing
+  runs every stage, held by machine -- the start-set job refusing to serve
+  a landing on a tree of 1.0 or later (roadmap M0.616, due before the
+  release candidate; M0.599; the release's checklist in
+  `docs/releases.md`).
 - **A batch is folded three ways** ([decision
   0252](docs/decisions/0252-folding-a-batch-three-way.md)). QA picks each
   block's commit onto the batch's stack; a conflicted index, lock or file
@@ -13293,7 +13329,9 @@ pushing. This one has nowhere else to live.
 
 ### What stops a landing
 
-A landing -- stage 2 on a finished block, before `develop` moves to it --
+A landing -- stage 2 on a finished block, before `develop` moves to it;
+until 1.0 the part §9 names, the rest on `develop` after it ([decision
+0438](docs/decisions/0438-landing-until-1-0.md)) --
 is stopped by what the block did, never by what another left
 ([decision 0358](docs/decisions/0358-what-stops-a-landing.md), the
 owner's of 2026-12-25; [`docs/ci.md`](docs/ci.md#what-stops-a-landing)
@@ -13338,7 +13376,8 @@ develop on 0 or 2 alone.
   *(Amended 2026-12-28: D-20261226-1633 and [decision
   0424](docs/decisions/0424-how-a-change-lands.md) point 4 -- what
   follows defines a slowness, which stops no landing by itself; a red by
-  time alone lands with a `time` row of `ci/quarantine.tsv` only where
+  time alone lands with a row of `ci/quarantine.tsv` -- until 1.0 a
+  landed row, decision 0438 -- only where
   develop's own record shows the test slow too, and a slowdown the change
   alone brings is a red by function, 01-redcourse; until it lands, a
   stage slow again still fails its run, and the landing's verdict with
@@ -13366,9 +13405,12 @@ develop on 0 or 2 alone.
   past its last day it holds the landings that change its test program's
   own crate, never its owner's mend nor a revert (amended 2026-12-28,
   decision 0424 point 5, 01-redcourse; until it lands, a row past its last
-  day fails every run). A
+  day fails every run; a landed row past its last day fails every gate,
+  decision 0438 point 5). A
   test of a security property is never on it, refused by its registry
-  class. No other list of known reds is honoured by a gate.
+  class. No other list of known reds is honoured by a gate. Until 1.0 a
+  long red lands too, known, as a landed row of the same list (§9,
+  decision 0438): no gate honours it.
 
 ### A test that passes now and then is found before it costs a gate
 
@@ -13934,10 +13976,11 @@ read from Git's objects as every list is: the Rust is never read a second
 way, and a row added, dated later or tied to another roadmap row stands
 only by the owner's grant that the register's row cites.
 
-### The quarantine of flaky tests (C-QUARANTINE-1, C-QUARANTINE-2)
+### The quarantine of flaky tests and the reds landed (C-QUARANTINE-1, C-QUARANTINE-2)
 
 `ci/quarantine.tsv` is a list of exceptions in this grammar (§7a rule 15;
-decision 0259 §9, Q-643): a row is a test -- named in one `test` column by
+decision 0259 §9, Q-643; decision 0438, Q-723), each row of a kind,
+`kind: flaky` or `kind: landed`. A flaky row is a test -- named in one `test` column by
 the lists' one identity, `<crate>/<lib|bin|test>/<target>/<full name>`
 (`atomos-files/test/window/browser::tests::a_window_opens`, a library's
 unit tests `atomos-files/lib/atomos_files/...`), the target as cargo names
@@ -13954,23 +13997,54 @@ name it, never guessed from the program's file, whose name a crate's
 library and its main binary share. Its bound is seven days, the list's
 own: its last day is the seventh after it entered (decision 0358). It is
 the one list of chance reds: a red a gate is to pass over is on it or is
-red. `ci/quarantine-entries.tsv` is its
-ledger, data that only grows: every row ever entered, by its test and
-cause.
+red. A landed row (§9; decision 0438) is a red landed until 1.0 with the
+change that brought it: its test and signature, `captured:` the commit it
+was first seen on and the run it failed in there, its owner, entry and
+debt as a flaky row's -- never a flaky row's `failed:`, `runs:` or
+`condition:` -- and its sorter's `class:`, `security` or `other`, with
+one line of reason, and for a test of no trace by its kind -- a QEMU
+test -- `verifies:`, the one requirement it verifies. No gate honours it.
+A landed red of security -- its test traced to a requirement of
+security, or its trace not found or not read whole, whatever its class
+says; its test of no trace by its kind and its row naming no requirement
+of the base's specification outside security; sorted `class: security`;
+or not sorted, its class read in the change and, where the base holds
+the test, in the base, the stricter winning -- holds every release while it stands (`cargo xtask release
+request`), and stands only as the base's: its row in the base's list
+already, or its commit of the base's history with the run it names there
+showing it, read by the driver (C-QUARANTINE-2) -- a security property a
+change breaks itself never lands, and a row's word alone shows nothing;
+only security holds images. From 1.0 every row of either kind
+holds every release. A landed test enters once: the ledger holding it, it
+enters again under another signature only by a decision of its own that
+its row's why names (`decision <nnnn>`, recorded on the base, naming the
+test), so that no term is extended by a new signature.
+`ci/quarantine-entries.tsv` is its
+ledger, data that only grows: every row ever entered, of either kind, by
+its test and cause.
 
 **C-QUARANTINE-1** (class P, stage 1, `atomos-conformance`): a row that
 does not read -- a test that is no such identity, or the former columns
 crate, target and test, which are refused, never read (decision 0082) --
-that is not proven -- failed at least once and less often than it ran, a
-commit and two distinct captures -- that has no owner, no debt of its
-form, an entry after today or a last day other than its seventh, a
-signature not in normal form, or no row of the ledger fails; the ledger
+that says no kind of the two, a flaky row that is not proven -- failed at
+least once and less often than it ran, a commit and two distinct
+captures -- a landed row not proven by a commit and the run it failed in,
+or holding a flaky row's count, or a `class:` that is no sort and why,
+or standing in a tree whose workspace version is 1.0 or later or not
+known, a flaky row with a `class:`, a row that has no owner, no debt of
+its form, an entry after today or a last day other than its seventh, cites
+the other kind's standing grant, a signature not in normal form, or no
+row of the ledger fails; the ledger
 holds one row a cause; and commit by commit, a ledger row taken away or
-changed, and a test entered a second time for a cause the ledger before
+changed, a flaky test entered a second time for a cause the ledger before
 holds -- a cause being
 its file and message without the site's line, so that an edit that moves
-the test makes no new one. **C-QUARANTINE-2** (class S): a test of security is
-never in quarantine -- the vault and its keys, the keyring and the Secret
+the test makes no new one, and no term is extended by a row taken out and
+entered again -- and a landed test the ledger before holds entered again,
+but as the list before held it, entered the same day, or by a decision
+of its own its row names, recorded on the base and naming the test. **C-QUARANTINE-2**
+(class S): a test of security is
+never a flaky row -- the vault and its keys, the keyring and the Secret
 Service, signatures, updates and their rollback floor, boot, login,
 permissions with polkit and confinement, the firewall: a closed set of
 crates, test programs and modules, each with its reason. A test of that
@@ -13983,17 +14057,29 @@ class -- the requirements it verifies: refused where its trace names a
 requirement of the quality `security` (the specification's Quality column,
 `security.<sub-characteristic>`) or an id of `REQ-SEC-` or `STD-SEC-`, and
 where its trace is not found or not read whole, since a class unread may
-be security's (decision 0358).
-The driver judges only rows that passed that refusal -- its type,
-`Admitted`, is built by `quarantine::admit` alone -- and of them only those
-whose proof's commit is of the base's history, a tree without the change;
-a row it passes over it says. A row may cite `granted: Q-643`, the owner's standing
-grant for this list alone, which C-LISTS-2 honours on every row of it,
-because C-QUARANTINE-1 proves its conditions on the same row -- a row
-added, never one widened; and a row `ci/obsolete.tsv` gains stands by
-the owner's decision it names, his rule granting each row (§9, Q-657),
-because `contract/obsolete` proves its conditions on the same row; every
-other grant is given once, but the standing grants §10 names.
+be security's (decision 0358). And a landed red of security (§9) the
+change brings is refused: one its base's list does not hold for the same
+test and cause, unless the lint driver finds it the base's red by its own
+evidence -- Git saying the base's history holds the commit it was first
+seen on, and the run it names there read where the check runs -- by its
+directory's name beneath `target/ci`, no file of it tracked, so that no
+change brings its own evidence -- opened and closed on that commit's
+tree, a verdict of its jobs naming the test failed; evidence it cannot
+read shows nothing, and the row is refused.
+The driver judges only flaky rows that passed that refusal -- its type,
+`Admitted`, is built by `quarantine::admit` alone, from a flaky row's
+`Entry`, and the driver keeps the reader's flaky rows alone
+(`Listed::flaky`), a landed row being of another type -- and of
+them only those whose proof's commit is of the base's history, a tree
+without the change; a row it passes over it says. A flaky row may cite
+`granted: Q-643` and a landed row `granted: Q-723`, the owner's standing
+grants for this list alone, each for its kind's rows, which C-LISTS-2
+honours on every row of it, because C-QUARANTINE-1 proves its conditions
+on the same row -- a row added, never one widened; and a row
+`ci/obsolete.tsv` gains stands by the owner's decision it names, his rule
+granting each row (§9, Q-657), because `contract/obsolete` proves its
+conditions on the same row; every other grant is given once, but the
+standing grants §10 names.
 
 **Enforcement:** the CI's driver itself (`cargo xtask ci`, [decision
 0200](docs/decisions/0200-the-ci-in-rust.md)), with `atomos-conformance`'s

@@ -15,8 +15,8 @@ const TODAY: &str = "2026-12-23";
 macro_rules! list {
     ($($row:expr),* $(,)?) => {
         concat!(
-            "# kind: exceptions\n# columns:\ttest\tsignature\t[failed:]\t[runs:]\t[condition:]\t\
-             [captured:]\t[owner:]\t[entered:]\twhy\n",
+            "# kind: exceptions\n# columns:\ttest\tsignature\t[kind:]\t[class:]\t[verifies:]\t[failed:]\t[runs:]\t\
+             [condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n",
             $($row),*
         )
     };
@@ -41,7 +41,7 @@ macro_rules! entry {
         concat!(
             "atomos-files/test/window/browser::tests::a_window_opens\t",
             $signature,
-            "\tfailed: ",
+            "\tkind: flaky\tfailed: ",
             $failed,
             "\truns: ",
             $runs,
@@ -109,9 +109,138 @@ const NO_ENTRY: (&str, &str) = ("ci/quarantine-entries.tsv", ledger!());
 /// The quarantine of the proven entry.
 const PROVEN: (&str, &str) = ("ci/quarantine.tsv", list!(proven!()));
 
+/// A landed row of the list for the test `a_window_opens`, first seen on
+/// the cases' commit in the run `effect-7.log`, entered today, its
+/// columns after its kind `$proof` and its grant `$grant`.
+macro_rules! landed {
+    ($proof:expr, $grant:expr) => {
+        concat!(
+            "atomos-files/test/window/browser::tests::a_window_opens\t",
+            cause!(),
+            "\tkind: landed\t",
+            $proof,
+            "captured: 0123456789abcdef0123456789abcdef01234567 effect-7.log\towner: \
+             00-windowmend\tentered: 2026-12-23\tuntil: 2026-12-30\trow: M0.180\tgranted: ",
+            $grant,
+            "\tthe effect stage's window test, red since its landing\n"
+        )
+    };
+}
+
+/// The workspace's manifest before 1.0.
+const BEFORE_ONE: (&str, &str) = (
+    "Cargo.toml",
+    "[workspace]\nmembers = []\n\n[workspace.package]\nversion = \"0.1.0\"\n",
+);
+
 /// The breakers of [`super::PROOF`].
 pub(super) const PROOF_BREAKERS: &[Pair] = &[
     REDATED,
+    Pair {
+        name: "a landed red in a workspace of 1.0",
+        says: "the workspace's version is of 1.0 or later (Cargo.toml): from 1.0 no red lands",
+        base: &[NO_ENTRY, BEFORE_ONE],
+        tree: &[
+            ("ci/quarantine.tsv", list!(landed!("", "Q-723"))),
+            LEDGER,
+            (
+                "Cargo.toml",
+                "[workspace]\nmembers = []\n\n[workspace.package]\nversion = \"1.0.0\"\n",
+            ),
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a landed red in a workspace whose version is not known",
+        says: "Cargo.toml names no version of [workspace.package], and a landed row stands only in \
+               a tree before 1.0",
+        base: &[NO_ENTRY],
+        tree: &[
+            ("ci/quarantine.tsv", list!(landed!("", "Q-723"))),
+            LEDGER,
+            ("Cargo.toml", "[workspace]\nmembers = []\n"),
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a row of a kind the list does not know",
+        says: "`kind: chance` is no kind of the list's",
+        base: &[NO_ENTRY],
+        tree: &[
+            (
+                "ci/quarantine.tsv",
+                list!(concat!(
+                    "atomos-files/test/window/browser::tests::a_window_opens\t",
+                    cause!(),
+                    "\tkind: chance\towner: 00-windowmend\tentered: 2026-12-23\tuntil: \
+                     2026-12-30\trow: M0.180\twhy\n"
+                )),
+            ),
+            LEDGER,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a landed red seen in two runs, not one",
+        says: "is not a commit and a run",
+        base: &[NO_ENTRY],
+        tree: &[
+            (
+                "ci/quarantine.tsv",
+                list!(concat!(
+                    "atomos-files/test/window/browser::tests::a_window_opens\t",
+                    cause!(),
+                    "\tkind: landed\tcaptured: 0123456789abcdef0123456789abcdef01234567 a.log \
+                     b.log\towner: 00-windowmend\tentered: 2026-12-23\tuntil: 2026-12-30\trow: \
+                     M0.180\twhy\n"
+                )),
+            ),
+            LEDGER,
+            BEFORE_ONE,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a landed red with no run it was seen in",
+        says: "has no `captured:` column: write `captured: <the commit it was first seen on",
+        base: &[NO_ENTRY],
+        tree: &[
+            (
+                "ci/quarantine.tsv",
+                list!(concat!(
+                    "atomos-files/test/window/browser::tests::a_window_opens\t",
+                    cause!(),
+                    "\tkind: landed\towner: 00-windowmend\tentered: 2026-12-23\tuntil: \
+                     2026-12-30\trow: M0.180\twhy\n"
+                )),
+            ),
+            LEDGER,
+            BEFORE_ONE,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a landed red proven by a flaky test's count",
+        says: "`failed:` proves a flaky test, and a landed red is proven by the run it failed in",
+        base: &[NO_ENTRY],
+        tree: &[
+            ("ci/quarantine.tsv", list!(landed!("failed: 3\t", "Q-723"))),
+            LEDGER,
+            BEFORE_ONE,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a landed red citing the flaky tests' standing grant",
+        says: "is a landed row and cites Q-643, the standing grant of another kind",
+        base: &[NO_ENTRY],
+        tree: &[
+            ("ci/quarantine.tsv", list!(landed!("", "Q-643"))),
+            LEDGER,
+            BEFORE_ONE,
+        ],
+        today: TODAY,
+    },
     Pair {
         name: "a list that declares no kind",
         says: "declares no kind",
@@ -143,7 +272,7 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
         tree: &[
             (
                 "ci/quarantine.tsv",
-                list!("atomos-files/test/window/x\t\tfailed: 1\twhy\n"),
+                list!("atomos-files/test/window/x\t\tkind: flaky\tfailed: 1\twhy\n"),
             ),
             LEDGER,
         ],
@@ -201,7 +330,7 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
                 list!(
                     "atomos-files/test/window/browser::tests::a_window_opens\t",
                     cause!(),
-                    "\tfailed: 3\truns: 41\tcaptured: 0123456789abcdef0123456789abcdef01234567 gate-1.log gate-2.log\towner: \
+                    "\tkind: flaky\tfailed: 3\truns: 41\tcaptured: 0123456789abcdef0123456789abcdef01234567 gate-1.log gate-2.log\towner: \
                      00-windowflakes\tentered: 2026-12-23\tuntil: 2026-12-30\trow: M0.180\twhy\n"
                 ),
             ),
@@ -242,7 +371,7 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
                 list!(
                     "atomos-files/window/browser::tests::a_window_opens\t",
                     cause!(),
-                    "\tfailed: 3\truns: 41\tcondition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: 00-windowflakes\t\
+                    "\tkind: flaky\tfailed: 3\truns: 41\tcondition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: 00-windowflakes\t\
                      entered: 2026-12-23\tuntil: 2026-12-30\trow: M0.180\twhy\n"
                 ),
             ),
@@ -261,7 +390,7 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
                 list!(
                     "atomos-files/test/window/browser::tests::a_window_opens\t",
                     cause!(),
-                    "\tfailed: 3\truns: 41\tcondition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: 00-windowflakes\t\
+                    "\tkind: flaky\tfailed: 3\truns: 41\tcondition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: 00-windowflakes\t\
                      entered: 2026-12-23\tgranted: Q-643\twhy\n"
                 ),
             ),
@@ -279,7 +408,7 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
                 list!(
                     "atomos-files/test/window/browser::tests::a_window_opens\t",
                     cause!(),
-                    "\tfailed: 3\truns: 41\tcondition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: 00-windowflakes\t\
+                    "\tkind: flaky\tfailed: 3\truns: 41\tcondition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: 00-windowflakes\t\
                      entered: 2026-12-23\tuntil: 2026-12-30\twhy\n"
                 ),
             ),
@@ -297,7 +426,7 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
                 list!(
                     "atomos-files/test/window/browser::tests::a_window_opens\t",
                     cause!(),
-                    "\tfailed: 3\truns: 41\tcondition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: 00-windowflakes\t\
+                    "\tkind: flaky\tfailed: 3\truns: 41\tcondition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: 00-windowflakes\t\
                      entered: 2026-12-23\tuntil: 2026-12-30\trow: soon\twhy\n"
                 ),
             ),
@@ -560,7 +689,7 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a cause entered a second time",
-        says: "entered the quarantine for the cause `src/window.rs:61: assertion failed: <n> \
+        says: "entered the list for the cause `src/window.rs:61: assertion failed: <n> \
                windows` before, as the ledger before says",
         base: &[(
             "ci/quarantine-entries.tsv",
@@ -575,6 +704,63 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
                     entered!(cause!(), "2026-12-23")
                 ),
             ),
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a landed test entered again for a new cause, by no grant that names it",
+        says: "entered the list before, as the ledger before says: a landed test enters once",
+        base: &[
+            (
+                "ci/quarantine-entries.tsv",
+                ledger!(entered!("src/window.rs:9: an old cause", "2026-12-01")),
+            ),
+            BEFORE_ONE,
+        ],
+        tree: &[
+            ("ci/quarantine.tsv", list!(landed!("", "Q-723"))),
+            (
+                "ci/quarantine-entries.tsv",
+                ledger!(
+                    entered!("src/window.rs:9: an old cause", "2026-12-01"),
+                    entered!(cause!(), "2026-12-23")
+                ),
+            ),
+            BEFORE_ONE,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a landed red sorted by a word the list does not know",
+        says: "`class: chance, it waits on a clock` is not a sort and why",
+        base: &[NO_ENTRY, BEFORE_ONE],
+        tree: &[
+            (
+                "ci/quarantine.tsv",
+                list!(landed!("class: chance, it waits on a clock\t", "Q-723")),
+            ),
+            LEDGER,
+            BEFORE_ONE,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a flaky row sorted as a landed red is",
+        says: "`class:` sorts a landed red, and a flaky row is never one of security",
+        base: &[NO_ENTRY],
+        tree: &[
+            (
+                "ci/quarantine.tsv",
+                list!(
+                    "atomos-files/test/window/browser::tests::a_window_opens\t",
+                    cause!(),
+                    "\tkind: flaky\tclass: other, it waits on a clock\tfailed: 3\truns: 41\t\
+                     condition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: \
+                     00-windowflakes\tentered: 2026-12-23\tuntil: 2026-12-30\trow: M0.180\t\
+                     granted: Q-643\twhy\n"
+                ),
+            ),
+            LEDGER,
         ],
         today: TODAY,
     },
@@ -624,6 +810,55 @@ pub(super) const PROOF_PASSERS: &[Pair] = &[
         says: "",
         base: &[],
         tree: &[],
+        today: TODAY,
+    },
+    Pair {
+        name: "a landed red before 1.0, seven days, its ledger row beside it",
+        says: "",
+        base: &[NO_ENTRY, BEFORE_ONE],
+        tree: &[
+            ("ci/quarantine.tsv", list!(landed!("", "Q-723"))),
+            LEDGER,
+            BEFORE_ONE,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a landed test entered again for a new cause by a decision of its own its row names",
+        says: "",
+        base: &[
+            (
+                "ci/quarantine-entries.tsv",
+                ledger!(entered!("src/window.rs:9: an old cause", "2026-12-01")),
+            ),
+            BEFORE_ONE,
+            (
+                "docs/decisions/0438-landing-until-1-0.md",
+                "# 0438 -- `atomos-files/test/window/browser::tests::a_window_opens` enters \
+                 ci/quarantine.tsv again\n\nIts count of windows is a new cause.\n",
+            ),
+        ],
+        tree: &[
+            (
+                "ci/quarantine.tsv",
+                list!(
+                    "atomos-files/test/window/browser::tests::a_window_opens\t",
+                    cause!(),
+                    "\tkind: landed\tclass: other, it counts windows\tcaptured: \
+                     0123456789abcdef0123456789abcdef01234567 effect-7.log\towner: 00-windowmend\t\
+                     entered: 2026-12-23\tuntil: 2026-12-30\trow: M0.180\tgranted: Q-723\t\
+                     red again by decision 0438\n"
+                ),
+            ),
+            (
+                "ci/quarantine-entries.tsv",
+                ledger!(
+                    entered!("src/window.rs:9: an old cause", "2026-12-01"),
+                    entered!(cause!(), "2026-12-23")
+                ),
+            ),
+            BEFORE_ONE,
+        ],
         today: TODAY,
     },
     Pair {
@@ -717,7 +952,7 @@ const FIREWALL: (&str, &str) = (
     "ci/quarantine.tsv",
     list!(
         "atomos-ingress/lib/atomos_ingress/rules::tests::a_port_opens\tsrc/rules.rs:9: a port\t\
-         failed: 3\truns: 41\tcondition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: 00-portflakes\t\
+         kind: flaky\tfailed: 3\truns: 41\tcondition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: 00-portflakes\t\
          entered: 2026-12-23\tuntil: 2026-12-30\trow: M0.180\tgranted: Q-643\twhy\n"
     ),
 );
@@ -736,8 +971,138 @@ macro_rules! port {
     };
 }
 
+/// A landed red of the test and signature `$red` -- the firewall's
+/// `rules::tests::a_port_opens`, of a guarded part, or the window test
+/// `a_file_opens`, of none and found nowhere -- sorted by `$class`, a
+/// column with its tab, or nothing.
+macro_rules! sorted {
+    ($red:expr, $class:expr) => {
+        (
+            "ci/quarantine.tsv",
+            list!(
+                $red,
+                "\tkind: landed\t",
+                $class,
+                "captured: 0123456789abcdef0123456789abcdef01234567 effect-7.log\towner: \
+                 00-mend\tentered: 2026-12-23\tuntil: 2026-12-30\trow: M0.180\tgranted: \
+                 Q-723\twhy\n"
+            ),
+        )
+    };
+}
+
 /// The breakers of [`super::SECURITY`].
 pub(super) const SECURITY_BREAKERS: &[Pair] = &[
+    Pair {
+        name: "a landed red of the firewall the change brings, of no trace by its kind, sorted \
+               other and naming no requirement",
+        says: "has no trace by its kind (its documentation says no `Verifies:` trace) and its \
+               row names no requirement it verifies, and a red nobody classed counts as one of \
+               security",
+        base: &[],
+        tree: &[
+            sorted!(
+                "atomos-ingress/lib/atomos_ingress/rules::tests::a_port_opens\tsrc/rules.rs:9: a port",
+                "class: other, a slow port\t"
+            ),
+            SPECIFICATION,
+            port!(""),
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a landed red the change brings, of no trace by its kind, naming a requirement the \
+               base's specification does not hold",
+        says: "is classed by `verifies: REQ-NET-1`, which the base's specification does not hold",
+        base: &[],
+        tree: &[
+            sorted!(
+                "atomos-ingress/lib/atomos_ingress/rules::tests::a_port_opens\tsrc/rules.rs:9: a port",
+                "class: other, a slow port\tverifies: REQ-NET-1\t"
+            ),
+            SPECIFICATION,
+            port!(""),
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a landed red the change brings of a test it traces out of security",
+        says: "is a test of security: it verifies REQ-NET-2, whose quality characteristic is \
+               security -- and the change brings it",
+        base: &[SPECIFICATION, port!("    /// Verifies: REQ-NET-2.\n")],
+        tree: &[
+            sorted!(
+                "atomos-ingress/lib/atomos_ingress/rules::tests::a_port_opens\tsrc/rules.rs:9: a port",
+                "class: other, a slow port\t"
+            ),
+            SPECIFICATION,
+            port!("    /// Verifies: REQ-NET-1.\n"),
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a landed red of the firewall, traced outside security and not sorted, that the \
+               change brings",
+        says: "is sorted by no `class:`, and a landed red not sorted counts as one of security \
+               -- and the change brings it",
+        base: &[],
+        tree: &[
+            sorted!(
+                "atomos-ingress/lib/atomos_ingress/rules::tests::a_port_opens\tsrc/rules.rs:9: a port",
+                ""
+            ),
+            SPECIFICATION,
+            port!("    /// Verifies: REQ-NET-1.\n"),
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a landed red the change brings, traced to security though sorted otherwise",
+        says: "is a test of security: it verifies REQ-NET-2, whose quality characteristic is \
+               security -- and the change brings it",
+        base: &[],
+        tree: &[
+            sorted!(
+                "atomos-ingress/lib/atomos_ingress/rules::tests::a_port_opens\tsrc/rules.rs:9: a port",
+                "class: other, a slow port\t"
+            ),
+            SPECIFICATION,
+            port!("    /// Verifies: REQ-NET-2.\n"),
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a landed red the change brings, traced outside security and sorted security",
+        says: "is sorted `class: security`: it opens a port it should not -- and the change \
+               brings it",
+        base: &[],
+        tree: &[
+            sorted!(
+                "atomos-files/test/window/a_file_opens\tsrc/x.rs:1: x",
+                "class: security, it opens a port it should not\t"
+            ),
+            SPECIFICATION,
+            (
+                "crates/atomos-files/tests/window.rs",
+                "/// Verifies: REQ-NET-1.\n#[test]\nfn a_file_opens() {}\n",
+            ),
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a landed red the change brings, traced outside security and not sorted",
+        says: "is sorted by no `class:`, and a landed red not sorted counts as one of security",
+        base: &[],
+        tree: &[
+            sorted!("atomos-files/test/window/a_file_opens\tsrc/x.rs:1: x", ""),
+            SPECIFICATION,
+            (
+                "crates/atomos-files/tests/window.rs",
+                "/// Verifies: REQ-NET-1.\n#[test]\nfn a_file_opens() {}\n",
+            ),
+        ],
+        today: TODAY,
+    },
     Pair {
         name: "a test of the firewall whose trace runs on after a comma",
         says: "its `Verifies:` line does not end its list on its line",
@@ -838,7 +1203,7 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
             (
                 "ci/quarantine.tsv",
                 list!(
-                    "atomos-ingress/bin/atomos-ingress/a_port_opens\tsrc/rules.rs:9: a port\tfailed: 3\t\
+                    "atomos-ingress/bin/atomos-ingress/a_port_opens\tsrc/rules.rs:9: a port\tkind: flaky\tfailed: 3\t\
                      runs: 41\tcondition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: 00-portflakes\t\
                      entered: 2026-12-23\tuntil: 2026-12-30\trow: M0.180\twhy\n"
                 ),
@@ -860,7 +1225,7 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
             (
                 "ci/quarantine.tsv",
                 list!(
-                    "atomos-ingress/bin/probe/a_port_opens\tsrc/rules.rs:9: a port\tfailed: 3\t\
+                    "atomos-ingress/bin/probe/a_port_opens\tsrc/rules.rs:9: a port\tkind: flaky\tfailed: 3\t\
                      runs: 41\tcondition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: 00-portflakes\t\
                      entered: 2026-12-23\tuntil: 2026-12-30\trow: M0.180\twhy\n"
                 ),
@@ -882,7 +1247,7 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
             (
                 "ci/quarantine.tsv",
                 list!(
-                    "atomos-ingress/lib/ingress/rules::tests::a_port_opens\tsrc/rules.rs:9: a port\tfailed: 3\t\
+                    "atomos-ingress/lib/ingress/rules::tests::a_port_opens\tsrc/rules.rs:9: a port\tkind: flaky\tfailed: 3\t\
                      runs: 41\tcondition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: 00-portflakes\t\
                      entered: 2026-12-23\tuntil: 2026-12-30\trow: M0.180\twhy\n"
                 ),
@@ -900,7 +1265,7 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
             (
                 "ci/quarantine.tsv",
                 list!(
-                    "atomos-config/test/filtering/a_rule_filters\tsrc/x.rs:1: x\tfailed: 1\truns: 2\t\
+                    "atomos-config/test/filtering/a_rule_filters\tsrc/x.rs:1: x\tkind: flaky\tfailed: 1\truns: 2\t\
                      condition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: o\tentered: 2026-12-23\t\
                      until: 2026-12-30\trow: M0.180\twhy\n"
                 ),
@@ -967,7 +1332,7 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
                 "ci/quarantine.tsv",
                 list!(
                     "atomos-config/lib/atomos_config/expectations::updates::tests::a_floor_holds\t\
-                     src/x.rs:1: x\tfailed: 1\truns: 2\tcondition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: o\t\
+                     src/x.rs:1: x\tkind: flaky\tfailed: 1\truns: 2\tcondition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: o\t\
                      entered: 2026-12-23\tuntil: 2026-12-30\trow: M0.180\twhy\n"
                 ),
             ),
@@ -989,7 +1354,7 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
                 "ci/quarantine.tsv",
                 list!(
                     "atomos-syscall/lib/atomos_syscall/net::tests::one_card_alone_is_heard\t\
-                     src/x.rs:1: x\tfailed: 1\truns: 6\tcondition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: o\t\
+                     src/x.rs:1: x\tkind: flaky\tfailed: 1\truns: 6\tcondition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: o\t\
                      entered: 2026-12-23\tuntil: 2026-12-30\trow: M0.180\twhy\n"
                 ),
             ),
@@ -1009,7 +1374,7 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
             (
                 "ci/quarantine.tsv",
                 list!(
-                    "atomos-modules/bin/pair/a_pair_forms\tsrc/x.rs:1: x\tfailed: 1\truns: 2\t\
+                    "atomos-modules/bin/pair/a_pair_forms\tsrc/x.rs:1: x\tkind: flaky\tfailed: 1\truns: 2\t\
                      condition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: o\tentered: 2026-12-23\t\
                      until: 2026-12-30\trow: M0.180\twhy\n"
                 ),
@@ -1022,6 +1387,22 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
+    Pair {
+        name: "a landed red the change brings, sorted outside security and traced nowhere",
+        says: "counts as a test of security whatever its class says, since its trace cannot be \
+               read, as a flaky test's counts: its function is found in no file of the test \
+               program test/window of atomos-files, whose trace would say what it verifies -- and \
+               the change brings it",
+        base: &[],
+        tree: &[
+            sorted!(
+                "atomos-files/test/window/a_file_opens\tsrc/x.rs:1: x",
+                "class: other, it waits on a clock\t"
+            ),
+            SPECIFICATION,
+        ],
+        today: TODAY,
+    },
 ];
 
 /// A quarantine of `a_file_opens` of atomos-files' window tests: a part no
@@ -1029,7 +1410,7 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
 const FILES: (&str, &str) = (
     "ci/quarantine.tsv",
     list!(
-        "atomos-files/test/window/a_file_opens\tsrc/x.rs:1: x\tfailed: 1\truns: 2\tcondition: c\t\
+        "atomos-files/test/window/a_file_opens\tsrc/x.rs:1: x\tkind: flaky\tfailed: 1\truns: 2\tcondition: c\t\
          captured: 0123456789abcdef0123456789abcdef01234567 a b\towner: o\tentered: 2026-12-23\t\
          until: 2026-12-30\trow: M0.180\twhy\n"
     ),
@@ -1037,6 +1418,39 @@ const FILES: (&str, &str) = (
 
 /// The passers of [`super::SECURITY`].
 pub(super) const SECURITY_PASSERS: &[Pair] = &[
+    Pair {
+        name: "a landed red the change brings, of no trace by its kind, classed by a requirement \
+               of the base's outside security and sorted other",
+        says: "",
+        base: &[SPECIFICATION],
+        tree: &[
+            sorted!(
+                "atomos-ingress/lib/atomos_ingress/rules::tests::a_port_opens\tsrc/rules.rs:9: a port",
+                "class: other, a slow port\tverifies: REQ-NET-1\t"
+            ),
+            SPECIFICATION,
+            port!(""),
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a landed red of the firewall, untraced, the base's own: no run honours it, and it \
+               holds every release",
+        says: "",
+        base: &[sorted!(
+            "atomos-ingress/lib/atomos_ingress/rules::tests::a_port_opens\tsrc/rules.rs:9: a port",
+            ""
+        )],
+        tree: &[
+            sorted!(
+                "atomos-ingress/lib/atomos_ingress/rules::tests::a_port_opens\tsrc/rules.rs:9: a port",
+                ""
+            ),
+            SPECIFICATION,
+            port!("    /// A port opens.\n"),
+        ],
+        today: TODAY,
+    },
     Pair {
         name: "a test of no guarded part, traced to a requirement outside security",
         says: "",
@@ -1084,7 +1498,7 @@ pub(super) const SECURITY_PASSERS: &[Pair] = &[
             (
                 "ci/quarantine.tsv",
                 list!(
-                    "atomos-modules/test/pair/cases::a_pair_forms\tsrc/x.rs:1: x\tfailed: 1\truns: \
+                    "atomos-modules/test/pair/cases::a_pair_forms\tsrc/x.rs:1: x\tkind: flaky\tfailed: 1\truns: \
                      2\tcondition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: o\tentered: 2026-12-23\t\
                      until: 2026-12-30\trow: M0.180\twhy\n"
                 ),
