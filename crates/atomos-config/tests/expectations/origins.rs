@@ -554,7 +554,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     ),
     (
         "packages",
-        "reference.atomos.yaml packages:installed/tcpdump",
+        "reference.atomos.yaml packages:installed/openssl",
         "packages:54:5",
     ),
     (
