@@ -36,7 +36,7 @@ pub(super) fn as_a_module_runs_it(work: &Path) {
     let said = question
         .asked(asked, &mut environment)
         .unwrap_or_else(|refusal| panic!("{}", refusal.0));
-    let heard = log.heard();
+    let heard = log.of(&atomos_journal::message::build::SANDBOX_ASKED);
     drop(log);
     // The kernel's map of the namespace's ids: lines of three numbers.
     let map = String::from_utf8(said).expect("the kernel's words");
@@ -50,11 +50,14 @@ pub(super) fn as_a_module_runs_it(work: &Path) {
         "{map:?}"
     );
     // And the build's log names the holder of the command it ran (CONTRIBUTING
-    // §15.11; oracle: the log's lines, as this test's own capture hears them).
+    // §15.11; oracle: the log's lines of a question asked in the sandbox, as
+    // this test's own capture hears them).
     let holder = "asked in the sandbox, under the build facility's grant (CONTRIBUTING ";
     assert!(
-        heard.iter().any(|(_, line)| line.starts_with(holder)
-            && line.ends_with(": /usr/bin/cat /proc/self/uid_map")),
+        heard
+            .iter()
+            .any(|line| line.starts_with(holder)
+                && line.ends_with(": /usr/bin/cat /proc/self/uid_map")),
         "the question's holder is named: {heard:?}"
     );
     // A program that cannot be started is refused, named.
@@ -138,21 +141,23 @@ pub(super) fn a_recipe_is_built_behind_the_trait(work: &Path) {
     let built = recipe
         .build(facility, &over)
         .unwrap_or_else(|refusal| panic!("{}", refusal.0));
-    let heard = log.heard();
+    let heard = log.of(&atomos_journal::message::build::RECIPE_SAID);
     drop(log);
     assert_eq!(built.read("/object.o"), Some(&b"int program;\n"[..]));
     assert_eq!(built.read("/locale"), Some(&b"C.UTF-8\n"[..]));
     // Its record: each command under the grant, and what came back.
     let under = "in the recipe's sandbox, under the build facility's grant (CONTRIBUTING ";
     assert!(
-        heard.iter().any(|(_, line)| line.starts_with(under)
+        heard.iter().any(|line| line.starts_with(under)
             && line.contains(": env -C /source clang-19 ")
             && line.ends_with(" source.c -o /destination/object.o")),
         "the command is said under its grant: {heard:?}"
     );
     assert!(
-        heard.iter().any(|(_, line)| line
-            .starts_with("the recipe's sandbox handed back its output, 2 paths, in ")),
+        heard
+            .iter()
+            .any(|line| line
+                .starts_with("the recipe's sandbox handed back its output, 2 paths, in ")),
         "what came back is said: {heard:?}"
     );
 }

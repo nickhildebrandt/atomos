@@ -56,9 +56,13 @@ fn begun_once_started<R: Send>(
 ) -> Result<R, sandbox::Error> {
     let log = atomos_testkit::heard::listen();
     std::thread::scope(|scope| {
-        let running = scope.spawn(atomos_testkit::heard::inherited(run));
+        let running = scope.spawn(atomos_journal::event::inherited(run));
         let until = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
-        let started = log.awaited(|line| line.trim() == STARTED, until);
+        let started = log.awaited(
+            &atomos_journal::message::build::PROGRAM_WROTE,
+            |line| line.trim() == STARTED,
+            until,
+        );
         progress.began(0);
         let ran = running
             .join()

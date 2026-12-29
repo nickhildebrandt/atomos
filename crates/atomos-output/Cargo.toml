@@ -41,10 +41,6 @@ atomos-terminal-text = { workspace = true }
 serde = { features = ["derive"], workspace = true }
 # The timeline's error, each condition a variant (§5d rule 22).
 thiserror = { workspace = true }
-# What every part of atomos says about itself, received and laid out here:
-# decision 0028.
-tracing = { workspace = true }
-tracing-subscriber = { features = ["registry", "std"], workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

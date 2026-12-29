@@ -472,15 +472,7 @@ fn held_to_pin(
     had: Result<Downloaded, Undownloaded<Refusal>>,
 ) -> Result<Vec<u8>, Refusal> {
     match had {
-        Ok(Downloaded { bytes, unkept }) => {
-            if let Some(error) = unkept {
-                tracing::info!(
-                    "{url}: not kept, so fetched again next time: {}",
-                    atomos_error::said(&error)
-                );
-            }
-            Ok(bytes)
-        }
+        Ok(downloaded) => Ok(downloaded.said(url)),
         Err(Undownloaded::Unfetched(refusal)) => Err(refusal),
         Err(Undownloaded::Mismatched {
             length,
@@ -545,7 +537,9 @@ pub fn built(cache: &Cache, key: &[u8; 32]) -> Option<Rootfs> {
         }
         Err(error) => {
             let key = hex::encode(key);
-            tracing::info!(
+            atomos_journal::event!(
+                Info,
+                &atomos_journal::message::build::CACHED_RESULT_UNREAD,
                 "a result kept under {key}: unread, built again: {}",
                 atomos_error::said(&error)
             );
@@ -581,11 +575,15 @@ pub fn recipe<Held, E: From<atomos_modulekit::module::Error>>(
     held: impl Fn(&Rootfs) -> Result<Held, E>,
 ) -> Result<(Rootfs, Made, Held), E> {
     let making = cache.recipe_making(key);
-    let _recipe = tracing::info_span!("recipe").entered();
+    let _recipe = atomos_journal::span!(Info, "recipe");
     let named = hex::encode(key);
     if let Some(result) = built(cache, key) {
         let said = held(&result)?;
-        tracing::info!("the recipe {what} ({named}): in the cache");
+        atomos_journal::event!(
+            Info,
+            &atomos_journal::message::build::RECIPE_FROM_THE_CACHE,
+            "the recipe {what} ({named}): in the cache"
+        );
         return Ok((result, Made::Kept, said));
     }
     if cache.recipes_served_only() {
@@ -600,7 +598,9 @@ pub fn recipe<Held, E: From<atomos_modulekit::module::Error>>(
     let said = held(&result)?;
     keep(cache, key, &result);
     drop(making);
-    tracing::info!(
+    atomos_journal::event!(
+        Info,
+        &atomos_journal::message::build::RECIPE_BUILT,
         "the recipe {what} ({named}): built in {:.1} s",
         started.elapsed().as_secs_f64()
     );
@@ -613,7 +613,9 @@ pub fn keep(cache: &Cache, key: &[u8; 32], result: &Rootfs) {
     let bytes = crate::layer::encode(result, &every, &BTreeSet::new());
     if let Err(error) = cache.keep_recipe_result(key, &bytes) {
         let key = hex::encode(key);
-        tracing::info!(
+        atomos_journal::event!(
+            Info,
+            &atomos_journal::message::build::BUILT_RESULT_NOT_KEPT,
             "a result built under {key}: not kept, built again next time: {}",
             atomos_error::said(&error)
         );
@@ -622,6 +624,11 @@ pub fn keep(cache: &Cache, key: &[u8; 32], result: &Rootfs) {
 
 #[cfg(test)]
 mod tests {
+    use atomos_journal::message::Message;
+    use atomos_journal::message::build::{
+        BUILT_RESULT_NOT_KEPT, CACHED_RESULT_UNREAD, FETCHED_NOT_KEPT, RECIPE_BUILT,
+        RECIPE_FROM_THE_CACHE,
+    };
     use atomos_modulekit::facility::Pinned;
     use atomos_modulekit::sandbox::Refusal;
     use atomos_oci::digest::Digest;
@@ -956,35 +963,39 @@ mod tests {
         result.write("/out", b"built", 0o644).expect("written");
         super::keep(&cache, &[3; 32], &result);
         assert!(super::built(&cache, &[3; 32]).is_none(), "nothing kept");
-        // Each said with why, every cause under it (§5d rule 39).
-        let heard: Vec<String> = log.heard().into_iter().map(|(_, line)| line).collect();
-        let said = |start: &str| {
-            heard
-                .iter()
+        // Each said with why, every cause under it (§5d rule 39), each by
+        // its message.
+        let heard = log.heard();
+        let said = |message: &Message, start: &str| {
+            log.of(message)
+                .into_iter()
                 .find(|line| line.starts_with(start))
                 .unwrap_or_else(|| panic!("nothing said {start}: {heard:?}"))
         };
         assert!(
-            said("https://example.org/release.tar.gz: not kept, so fetched again next time: ")
-                .contains("Permission denied"),
+            said(
+                &FETCHED_NOT_KEPT,
+                "https://example.org/release.tar.gz: not kept, so fetched again next time: "
+            )
+            .contains("Permission denied"),
             "{heard:?}"
         );
         assert!(
-            said(&format!(
-                "a result built under {}: not kept",
-                hex::encode([3; 32])
-            ))
+            said(
+                &BUILT_RESULT_NOT_KEPT,
+                &format!("a result built under {}: not kept", hex::encode([3; 32]))
+            )
             .contains("Permission denied"),
             "{heard:?}"
         );
         let unread = crate::layer::apply(&mut atomos_modulekit::rootfs::Rootfs::new(), b"no layer")
             .expect_err("no layer");
         assert_eq!(
-            said(&format!(
-                "a result kept under {}: unread",
-                hex::encode([4; 32])
-            )),
-            &format!(
+            said(
+                &CACHED_RESULT_UNREAD,
+                &format!("a result kept under {}: unread", hex::encode([4; 32]))
+            ),
+            format!(
                 "a result kept under {}: unread, built again: {}",
                 hex::encode([4; 32]),
                 atomos_error::said(&unread)
@@ -1052,7 +1063,7 @@ mod tests {
         let (_, made, ()) =
             super::recipe(&cache, (what, &[6; 32]), || Ok(result()), taken).expect("built");
         assert_eq!(made, Made::Built);
-        let heard: Vec<String> = log.heard().into_iter().map(|(_, line)| line).collect();
+        let (said_built, said_found) = (log.of(&RECIPE_BUILT), log.of(&RECIPE_FROM_THE_CACHE));
         let named = |key: u8| format!("the recipe {what} ({}): ", hex::encode([key; 32]));
         let built_in = |line: &String, key| {
             line.strip_prefix(&named(key))
@@ -1062,16 +1073,16 @@ mod tests {
         };
         for key in [5, 6] {
             assert_eq!(
-                heard.iter().filter(|line| built_in(line, key)).count(),
+                said_built.iter().filter(|line| built_in(line, key)).count(),
                 1,
-                "built once, said with its time: {heard:?}"
+                "built once, said with its time: {said_built:?}"
             );
         }
         let kept = format!("{}in the cache", named(5));
         assert_eq!(
-            heard.iter().filter(|line| **line == kept).count(),
+            said_found.iter().filter(|line| **line == kept).count(),
             1,
-            "{heard:?}"
+            "{said_found:?}"
         );
     }
 

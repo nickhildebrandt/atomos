@@ -478,10 +478,19 @@ impl Client {
             Method::Get => "GET",
             Method::Head => "HEAD",
         };
-        tracing::trace!("{verb} {url}, accepting {accept}");
+        atomos_journal::event!(
+            Debug,
+            &atomos_journal::message::build::REGISTRY_ASKED,
+            "{verb} {url}, accepting {accept}"
+        );
         let bound = atomos_http_agent::Bound::new(limit, body_budget(limit));
         let response = request.call(bound).map_err(|source| {
-            tracing::debug!("{verb} {url}: no answer after {:.1?}", started.elapsed());
+            atomos_journal::event!(
+                Debug,
+                &atomos_journal::message::build::REGISTRY_UNANSWERED,
+                "{verb} {url}: no answer after {:.1?}",
+                started.elapsed()
+            );
             failed(source)
         })?;
 
@@ -500,7 +509,11 @@ impl Client {
             Method::Head => Vec::new(),
         };
         let (length_read, took) = (body.len(), started.elapsed());
-        tracing::debug!("{verb} {url}: {status}, {length_read} bytes in {took:.1?}");
+        atomos_journal::event!(
+            Debug,
+            &atomos_journal::message::build::REGISTRY_ANSWERED,
+            "{verb} {url}: {status}, {length_read} bytes in {took:.1?}"
+        );
         Ok(Answer {
             status,
             body,
@@ -1214,6 +1227,11 @@ mod tests {
         #[test]
         fn a_body_past_what_was_declared_and_a_registry_gone_are_no_answers() {
             let registry = Registry::start(Box::new(guarded));
+            let manifest = format!(
+                "https://localhost:{}/v2/library/x/manifests/latest",
+                registry.port()
+            );
+            let log = atomos_testkit::heard::listen();
             let mut client = registry.client();
             client
                 .document(&Version::Tag("latest".to_owned()))
@@ -1232,6 +1250,25 @@ mod tests {
                 .document(&Version::Tag("latest".to_owned()))
                 .expect_err("nobody there");
             assert!(matches!(gone, Error::Request { .. }), "{gone:?}");
+            // Each request said as it ended: answered, and not, each by its
+            // message.
+            for (message, ended) in [
+                (
+                    &atomos_journal::message::build::REGISTRY_ANSWERED,
+                    ": 200, ",
+                ),
+                (
+                    &atomos_journal::message::build::REGISTRY_UNANSWERED,
+                    ": no answer after ",
+                ),
+            ] {
+                let said = log.of(message);
+                assert!(
+                    said.iter()
+                        .any(|line| line.contains(&format!("{manifest}{ended}"))),
+                    "{ended}: {said:?}"
+                );
+            }
         }
     }
 }

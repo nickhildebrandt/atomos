@@ -340,7 +340,11 @@ pub(super) fn said_left(written: &str) -> Vec<String> {
                 Foreign::from(program.as_slice()).escaped(),
                 Foreign::from(process.as_slice()).quoted()
             );
-            tracing::debug!("{said}");
+            atomos_journal::event!(
+                Debug,
+                &atomos_journal::message::build::PROGRAM_LEFT_RUNNING,
+                "{said}"
+            );
             said
         })
         .collect()

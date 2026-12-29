@@ -495,8 +495,6 @@ fn line(look: Look, state: &State, index: usize, width: usize) -> String {
 #[cfg(test)]
 mod tests {
 
-    use tracing::Level;
-
     use super::{Ended, Phase, Timing};
     use crate::board::Line;
     use crate::board::tests::screen;
@@ -566,7 +564,7 @@ mod tests {
         route.plan();
         route.begin(step);
         output.logged(
-            Level::INFO,
+            crate::log::Level::Info,
             "sandbox",
             &crate::log::Record::of("Unpacking chromium (140.0-1) ...\nmore"),
         );

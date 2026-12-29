@@ -499,7 +499,6 @@ fn ran(task: Task, output: &Output) -> Result<u8, command::Error> {
 pub fn main(arguments: &[String]) -> ExitCode {
     let asked = read(arguments);
     let output = Output::new(asked.as_ref().is_ok_and(|asked| asked.verbose));
-    output.listen();
     let ended = match asked {
         Ok(asked) => ran(asked.task, &output),
         Err(error) => {

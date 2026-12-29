@@ -38,6 +38,7 @@ crates/atomos-jinja/src/macros.rs	2	until: 2027-02-28	row: M0.166	debt: ok and s
 crates/atomos-jinja/src/value/argtypes.rs	5	repetition: the argument and value conversions for each tuple arity and primitive type
 crates/atomos-jinja/src/value/object.rs	1	repetition: the object helpers for each object type
 crates/atomos-jinja/src/vm/mod.rs	7	until: 2027-02-28	row: M0.166	debt: recurse_loop, bail, ctx_ok and assert_valid are control flow in the machine's logic, adopted from minijinja, to be functions; the three binop macros are repetition
+crates/atomos-journal/src/event.rs	2	repetition: event! says a line, an instance of a message of the catalogue, at each of the build side's four priorities -- its text as format! writes one, with fields or without -- and asks whether anybody hears it before any text is made, which a function's arguments are made before; span! begins a span at each of two
 crates/atomos-json/src/de.rs	2	repetition: serde's number methods of the deserializer, each forwarding to the one number reader, and of an object's key, each reading a number in quotes, one body for every numeric type
 crates/atomos-json/src/lexical/num/mod.rs	2	repetition: the float parser's casts between machine scalars, one method for each of the six types it computes in and one constructor from each
 crates/atomos-json/src/macros.rs	4	repetition: json! writes a Value in JSON's own syntax, which only a macro can take; json_internal is its muncher of tokens, json_unexpected and json_expect_expr_comma point its errors at the token that caused them

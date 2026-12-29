@@ -260,12 +260,12 @@ impl Repository {
     }
 }
 
-/// Crates standing in for clap, `clap_builder` and tracing, by path, so that
-/// the real cargo-deny resolves their features offline: clap's `color` on
-/// by default and handed to `clap_builder`'s, as the real crates have it,
-/// and tracing's `log`. Out of the workspace's members, as a crate of the
-/// registry is: cargo-deny turns on every feature of every member.
-const STAND_INS: [(&str, &str); 6] = [
+/// Crates standing in for clap and `clap_builder`, by path, so that the
+/// real cargo-deny resolves their features offline: clap's `color` on by
+/// default and handed to `clap_builder`'s, as the real crates have it. Out
+/// of the workspace's members, as a crate of the registry is: cargo-deny
+/// turns on every feature of every member.
+const STAND_INS: [(&str, &str); 4] = [
     (
         "stand-ins/clap_builder/Cargo.toml",
         "[package]\nname = \"clap_builder\"\nversion = \"4.6.7\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\n\n[features]\ncolor = []\n",
@@ -274,13 +274,8 @@ const STAND_INS: [(&str, &str); 6] = [
         "stand-ins/clap/Cargo.toml",
         "[package]\nname = \"clap\"\nversion = \"4.6.7\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\n\n[dependencies]\nclap_builder = { path = \"../clap_builder\" }\n\n[features]\ndefault = [\"color\"]\ncolor = [\"clap_builder/color\"]\n",
     ),
-    (
-        "stand-ins/tracing/Cargo.toml",
-        "[package]\nname = \"tracing\"\nversion = \"0.1.44\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\n\n[features]\nlog = []\n",
-    ),
     ("stand-ins/clap_builder/src/lib.rs", ""),
     ("stand-ins/clap/src/lib.rs", ""),
-    ("stand-ins/tracing/src/lib.rs", ""),
 ];
 
 /// A dependency on the clap standing in, from a member, written `more`:
@@ -426,51 +421,6 @@ fn the_real_cargo_deny_refuses_clap_s_colour_in_what_ships_and_nothing_else() {
     );
 }
 
-/// Verifies: REQ-DEP-5. Technique: equivalence partitioning -- tracing
-/// with `log` through a member, without it -- and a workspace never
-/// locked. Oracle: specification, judged by the pinned cargo-deny over the
-/// repository's own deny.toml.
-#[test]
-fn the_real_cargo_deny_refuses_tracing_s_log_feature() {
-    let cargo = Program::new(toolchain_cargo());
-    let tracing = "tracing = { workspace = true";
-    let repository = Repository::standing_in(
-        "",
-        "",
-        "",
-        &format!("{tracing}, features = [\"log\"] }}"),
-        true,
-    );
-    let deny = judged(&repository, |root, log| {
-        deps::deny(root, &cargo, log, false, false)
-    });
-    assert_eq!(
-        deny.failed,
-        [
-            "cargo deny: error[feature-banned]: feature 'log' for crate 'tracing = 0.1.44' is explicitly denied"
-        ],
-        "{}",
-        deny.log
-    );
-    let repository = Repository::standing_in("", "", "", &format!("{tracing} }}"), true);
-    let deny = judged(&repository, |root, log| {
-        deps::deny(root, &cargo, log, false, false)
-    });
-    assert_eq!(deny.outcome, Outcome::Passed, "{}", deny.log);
-    let repository = Repository::standing_in("", "", "", &format!("{tracing} }}"), false);
-    let deny = judged(&repository, |root, log| {
-        deps::deny(root, &cargo, log, false, false)
-    });
-    assert!(
-        deny.failed.len() == 1
-            && deny.failed[0].starts_with("cargo deny failed: ")
-            && deny.failed[0].contains("cannot create the lock file")
-            && deny.failed[0].contains("--frozen"),
-        "{}",
-        deny.log
-    );
-}
-
 /// Git's libraries standing in, each a crate of the name a registry gives
 /// it: gitoxide's umbrella, its object id, and a crate of its that reads a
 /// repository by that id, and the umbrella under the name gitoxide had
@@ -542,6 +492,93 @@ fn the_real_cargo_deny_refuses_every_git_library_however_it_comes() {
             assert_eq!(deny.outcome, Outcome::Passed, "{dependency}: {}", deny.log);
         }
     }
+}
+
+/// tracing and its family standing in, each a crate of the name and the
+/// version the registry gives it -- tracing on its core and its macros --,
+/// and the manual's toolchain, which brings tracing (`mdbook-core`).
+const TRACING_STAND_INS: [(&str, &str, &str); 5] = [
+    (
+        "tracing",
+        "0.1.44",
+        "tracing-core = { path = \"../tracing-core\" }\n\
+         tracing-attributes = { path = \"../tracing-attributes\" }\n",
+    ),
+    ("tracing-core", "0.1.36", ""),
+    ("tracing-attributes", "0.1.31", ""),
+    ("tracing-subscriber", "0.3.23", ""),
+    (
+        "mdbook-core",
+        "0.5.4",
+        "tracing = { path = \"../tracing\" }\n",
+    ),
+];
+
+/// Verifies: REQ-DEP-276. Technique: equivalence partitioning over how
+/// tracing's family comes into the graph -- tracing, its core, its macros
+/// and its subscriber, each named by a member, against tracing beneath the
+/// manual's toolchain, which passes with its core and its macros beneath
+/// it -- and a workspace never locked, which cargo-deny cannot judge and
+/// which is no pass. Oracle: specification (D-20261227-1953-2, decision
+/// 0023 as amended 2026-12-28: the build side says its lines through
+/// atomos-journal's events), judged by the pinned cargo-deny over the
+/// repository's own deny.toml.
+#[test]
+fn the_real_cargo_deny_refuses_tracing_but_beneath_the_manual_s_toolchain() {
+    let cargo = Program::new(toolchain_cargo());
+    for (dependency, banned) in [
+        ("tracing", Some("tracing = 0.1.44")),
+        ("tracing-core", Some("tracing-core = 0.1.36")),
+        ("tracing-attributes", Some("tracing-attributes = 0.1.31")),
+        ("tracing-subscriber", Some("tracing-subscriber = 0.3.23")),
+        ("mdbook-core", None),
+    ] {
+        let repository = Repository::standing_in(
+            "",
+            "",
+            "",
+            &format!("{dependency} = {{ path = \"../../stand-ins/{dependency}\" }}"),
+            false,
+        );
+        for (name, version, dependencies) in TRACING_STAND_INS {
+            repository.write(
+                &format!("stand-ins/{name}/Cargo.toml"),
+                &format!(
+                    "[package]\nname = \"{name}\"\nversion = \"{version}\"\nedition = \"2024\"\n\
+                     license = \"Apache-2.0\"\npublish = false\n\n[dependencies]\n{dependencies}"
+                ),
+            );
+            repository.write(&format!("stand-ins/{name}/src/lib.rs"), "");
+        }
+        repository.lock(".");
+        repository.git(&["add", "-A"]);
+        let deny = judged(&repository, |root, log| {
+            deps::deny(root, &cargo, log, false, false)
+        });
+        let refused: Vec<String> = banned
+            .into_iter()
+            .map(|banned| {
+                format!("cargo deny: error[banned]: crate '{banned}' is explicitly banned")
+            })
+            .collect();
+        assert_eq!(deny.failed, refused, "{dependency}: {}", deny.log);
+        if banned.is_none() {
+            assert_eq!(deny.outcome, Outcome::Passed, "{dependency}: {}", deny.log);
+        }
+    }
+    // No lock: cargo-deny cannot say, and nothing said is no pass.
+    let repository = Repository::standing_in("", "", "", "", false);
+    let deny = judged(&repository, |root, log| {
+        deps::deny(root, &cargo, log, false, false)
+    });
+    assert!(
+        deny.failed.len() == 1
+            && deny.failed[0].starts_with("cargo deny failed: ")
+            && deny.failed[0].contains("cannot create the lock file")
+            && deny.failed[0].contains("--frozen"),
+        "{}",
+        deny.log
+    );
 }
 
 /// A job of the stage, over the repository's root and its log.
@@ -723,7 +760,7 @@ fn a_lock_that_no_longer_fits_is_one_finding_and_never_rewritten() {
     );
 }
 
-/// Verifies: REQ-DEP-4, REQ-DEP-5, REQ-DEP-7. Technique: equivalence
+/// Verifies: REQ-DEP-4, REQ-DEP-7. Technique: equivalence
 /// partitions over what a tool says as it fails -- coded diagnostics, an
 /// error without a code, nothing. Oracle: specification -- the shipped job
 /// names the program; the deny job each diagnostic once; a tool without a

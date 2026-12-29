@@ -90,7 +90,7 @@ use atomos_oci::digest::Digest;
 use crate::lock::Locking;
 use crate::progress::{Progress, Shifted, stage};
 use crate::run::Download;
-use crate::store::{Cache, Downloaded, Retention, Undownloaded};
+use crate::store::{Cache, Retention, Undownloaded};
 use crate::watchdog::Bound;
 
 /// The programs built here, by the names a release ships them under --
@@ -797,15 +797,7 @@ pub(crate) fn held(
         why,
     })?;
     match cache.download(Retention::Collected, &digest, None, || download(url, most)) {
-        Ok(Downloaded { bytes, unkept }) => {
-            if let Some(error) = unkept {
-                tracing::info!(
-                    "{url}: not kept, so fetched again next time: {}",
-                    atomos_error::said(&error)
-                );
-            }
-            Ok(bytes)
-        }
+        Ok(downloaded) => Ok(downloaded.said(url)),
         Err(Undownloaded::Unfetched(why)) => Err(Unheld::Unfetched(why)),
         Err(Undownloaded::Mismatched { sha256: found, .. }) => Err(Unheld::Mismatched {
             url: url.to_owned(),
@@ -1426,15 +1418,16 @@ mod tests {
                 "not kept is no failure"
             );
             // Said, with why, every cause under it (§5d rule 39).
-            let heard = log.heard();
+            let heard = log.said();
             assert!(
-                heard
-                    .iter()
-                    .any(|(level, line)| *level == tracing::Level::INFO
-                        && line.starts_with(
-                            "https://c/crate: not kept, so fetched again next time: "
-                        )
-                        && line.contains("Permission denied")),
+                heard.iter().any(
+                    |line| line.is(&atomos_journal::message::build::FETCHED_NOT_KEPT)
+                        && line.priority == atomos_journal::Priority::Info
+                        && line
+                            .text
+                            .starts_with("https://c/crate: not kept, so fetched again next time: ")
+                        && line.text.contains("Permission denied")
+                ),
                 "{heard:?}"
             );
             std::fs::set_permissions(&blobs, std::fs::Permissions::from_mode(0o700))

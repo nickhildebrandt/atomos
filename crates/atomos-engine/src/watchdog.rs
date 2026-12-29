@@ -236,7 +236,9 @@ fn held_to<T>(
         changed: Condvar::new(),
     };
     let done = std::thread::scope(|scope| {
-        scope.spawn(crate::threads::inherited(|| watch.keep(sandbox, ends)));
+        scope.spawn(atomos_journal::event::inherited(|| {
+            watch.keep(sandbox, ends);
+        }));
         let done = work(&watch);
         watch.state().done = true;
         watch.changed.notify_all();
@@ -387,7 +389,11 @@ impl Watch<'_> {
             waited: credited,
             running,
         };
-        tracing::error!("{overran}");
+        atomos_journal::event!(
+            Error,
+            &atomos_journal::message::build::STAGE_OVERRAN,
+            "{overran}"
+        );
         self.state().overran = Some(overran.clone());
 
         // Its programs were ended: the stage fails, the work answers, and the

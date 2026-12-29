@@ -739,7 +739,7 @@ impl Fetcher {
                 Err(transfer::Again::Again { why, after, .. })
                     if attempt < self.inner.settings.attempts =>
                 {
-                    tracing::debug!("GET {url}: {why}; asked again");
+                    asked_again(url, &why);
                     if let Some(stop) = self.inner.paused(self.asker, attempt, after) {
                         return Err(stop);
                     }
@@ -1130,7 +1130,7 @@ impl Inner {
         let before = lane.controller.bound();
         let bound = lane.controller.probed(Instant::now());
         if bound != before {
-            tracing::debug!("{host}: {bound} connections, from {before} after a quiet");
+            connections_changed(host, (before, bound), &"after a quiet");
         }
         let wanted = bound.min(lane.queue.len() + lane.active);
         while lane.workers < wanted {
@@ -1399,7 +1399,11 @@ impl Inner {
                 // The place gives no ranges one can rely on: whatever its
                 // ranges hold is not taken, and every file is fetched
                 // whole from it from now on.
-                tracing::debug!("{host}: its ranges are not to be relied on; whole files from now");
+                atomos_journal::event!(
+                    Debug,
+                    &atomos_journal::message::build::HOST_RANGES_NOT_RELIED_ON,
+                    "{host}: its ranges are not to be relied on; whole files from now"
+                );
                 lane.ranges = false;
                 files::discard(&entry.wanted);
                 self.recut(state, &job.sha256);
@@ -1525,7 +1529,11 @@ impl Inner {
             return;
         };
         if gained {
-            tracing::debug!("GET {url}: {why}; its bytes came at the line's floor: asked again");
+            atomos_journal::event!(
+                Debug,
+                &atomos_journal::message::build::TRANSFER_TOO_SLOW,
+                "GET {url}: {why}; its bytes came at the line's floor: asked again"
+            );
             part.state = PartState::Queued;
             self.push(state, host, &job.sha256, (job.part, job.cut), None);
             return;
@@ -1535,7 +1543,7 @@ impl Inner {
             self.next_source(state, &job.sha256, Error::Unfetched { url, why });
             return;
         }
-        tracing::debug!("GET {url}: {why}; asked again");
+        asked_again(&url, &why);
         part.state = PartState::Queued;
         let pause = self.pause(part.attempts, after);
         let at = Instant::now() + pause;
@@ -1586,7 +1594,11 @@ impl Inner {
         };
         files::discard(&entry.wanted);
         if entry.resumed && !entry.refetched {
-            tracing::debug!("{url}: an earlier transfer's bytes were not its own; anew");
+            atomos_journal::event!(
+                Debug,
+                &atomos_journal::message::build::TRANSFER_BEGUN_ANEW,
+                "{url}: an earlier transfer's bytes were not its own; anew"
+            );
             entry.refetched = true;
             entry.resumed = false;
             self.recut(state, sha256);
@@ -1601,7 +1613,11 @@ impl Inner {
         // byte: nothing of the discarded transfer is kept.
         if entry.source + 1 < entry.wanted.sources.len() {
             let why = atomos_error::said(&error);
-            tracing::debug!("{why}");
+            atomos_journal::event!(
+                Debug,
+                &atomos_journal::message::build::SOURCE_SERVED_OTHER_BYTES,
+                "{why}"
+            );
             let passed = PassedOver {
                 place: url.to_owned(),
                 why,
@@ -1633,11 +1649,17 @@ impl Inner {
         let Some(entry) = state.files.get_mut(sha256) else {
             return;
         };
-        tracing::debug!("{}", atomos_error::said(&error));
-        entry.tried.push(error);
         // The last place's answer is the file's: one place's as itself,
         // several as each.
         if entry.source + 1 >= entry.wanted.sources.len() {
+            // The error names the place, as every place's does.
+            let why = atomos_error::said(&error);
+            atomos_journal::event!(
+                Debug,
+                &atomos_journal::message::build::LAST_SOURCE_FAILED,
+                "{why}"
+            );
+            entry.tried.push(error);
             let mut tried = std::mem::take(&mut entry.tried);
             let error = match tried.len() {
                 1 => tried.remove(0),
@@ -1646,6 +1668,7 @@ impl Inner {
             self.failed(state, sha256, error);
             return;
         }
+        entry.tried.push(error);
         let passed = PassedOver {
             place: entry
                 .wanted
@@ -1658,6 +1681,12 @@ impl Inner {
                 .last()
                 .map_or_else(String::new, |error| atomos_error::said(error)),
         };
+        atomos_journal::event!(
+            Debug,
+            &atomos_journal::message::build::SOURCE_FAILED,
+            "{}",
+            passed.why
+        );
         let askers = entry.askers.keys().copied().collect();
         entry.source += 1;
         state.passed_over.push((askers, passed));
@@ -1687,7 +1716,12 @@ impl Inner {
             return;
         };
         let why = atomos_error::said(&error);
-        tracing::debug!("{}: {why}", entry.wanted.sources[entry.source]);
+        atomos_journal::event!(
+            Debug,
+            &atomos_journal::message::build::FILE_NOT_HAD,
+            "{}: {why}",
+            entry.wanted.sources[entry.source]
+        );
         let ahead: Vec<u64> = entry
             .askers
             .iter()
@@ -1877,7 +1911,7 @@ impl Inner {
         let before = controller.bound();
         let after = controller.ended(started, ending, Instant::now());
         if after != before {
-            tracing::debug!("{host}: {after} connections, from {before} ({ending:?})");
+            connections_changed(host, (before, after), &format_args!("({ending:?})"));
         }
         // Judged first; then whether its count ended, and a probe with it.
         self.staff(state, host);
@@ -1960,6 +1994,28 @@ fn host_of(url: &str) -> String {
     let (scheme, rest) = url.split_once("://").unwrap_or(("http", url));
     let authority = rest.split('/').next().unwrap_or(rest);
     format!("{scheme}://{authority}")
+}
+
+/// A GET of `url` that failed as `why` says, in a way that may pass: said
+/// as asked again (`transfer-asked-again`) -- the one place the fetcher
+/// says so, of a file of one transfer or of a range.
+fn asked_again(url: &str, why: &str) {
+    atomos_journal::event!(
+        Debug,
+        &atomos_journal::message::build::TRANSFER_ASKED_AGAIN,
+        "GET {url}: {why}; asked again"
+    );
+}
+
+/// `host` asked over `after` connections, not `before`, for `why`: said
+/// (`host-connections-changed`) -- the one place the fetcher says so, of a
+/// host probed after a quiet or judged as a transfer ended.
+fn connections_changed(host: &str, (before, after): (usize, usize), why: &dyn std::fmt::Display) {
+    atomos_journal::event!(
+        Debug,
+        &atomos_journal::message::build::HOST_CONNECTIONS_CHANGED,
+        "{host}: {after} connections, from {before} {why}"
+    );
 }
 
 /// How many transfers share the line as one begins: those in flight, every

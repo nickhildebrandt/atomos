@@ -12,7 +12,7 @@
 //!
 //! Not the log. What this says is a fixed set of moments, for a person
 //! watching; what a build says for a person working out what it did goes
-//! through `tracing`.
+//! through atomos's events (`atomos_journal::event`).
 
 use atomos_modulekit::limit::Limit;
 use atomos_modulekit::module::ModuleId;

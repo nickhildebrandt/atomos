@@ -61,7 +61,6 @@ pub mod secure_boot;
 pub mod snapshot;
 pub mod store;
 pub(crate) mod supply;
-mod threads;
 pub mod tooling;
 mod tree;
 mod units;

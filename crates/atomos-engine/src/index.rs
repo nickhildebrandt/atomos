@@ -537,7 +537,7 @@ pub fn read(
         let reading: Vec<_> = distinct
             .iter()
             .map(|index| {
-                scope.spawn(crate::threads::inherited(move || {
+                scope.spawn(atomos_journal::event::inherited(move || {
                     table(index, cache, fetch)
                 }))
             })

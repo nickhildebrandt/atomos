@@ -79,7 +79,8 @@ atomos-error = { workspace = true }
 # product's are.
 atomos-http = { workspace = true }
 # A failure to accept a connection, waited out as every server of atomos's
-# waits it out: the directory the harness serves a guest over HTTP.
+# waits it out: the directory the harness serves a guest over HTTP; and the
+# build side's events, which a test hears through its one capture, `heard`.
 atomos-journal = { workspace = true }
 # The names a stand-in owns on a test's bus, each built from atomos's
 # namespace or a standard's, as every owner's is (decision 0319).
@@ -176,9 +177,6 @@ proptest = { workspace = true }
 # an image ships either.
 tempfile = { workspace = true }
 thiserror = { workspace = true }
-# The log of a test's process, listened to: what its code says, kept for its
-# tests to ask -- one listener, as every crate's tests listen.
-tracing = { workspace = true }
 
 [dev-dependencies]
 # The firmware's event log of a machine's start read, replayed against the

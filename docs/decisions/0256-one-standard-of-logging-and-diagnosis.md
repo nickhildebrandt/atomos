@@ -1,6 +1,6 @@
 # 0256 -- One standard of logging and diagnosis: structured entries, a catalogue of messages, checks that say what is wrong
 
-**Date:** 2026-12-22 · **Status:** amended; accepted 2026-12-22, amended 2026-12-25 (every entry a message; the two catalogues ruled, [below](#amended-2026-12-25-every-entry-a-message-the-two-catalogues-ruled-one-say)), amended 2026-12-26 (the unit decides how its processes reach the journal, [below](#amended-2026-12-26-the-unit-decides-how-its-processes-reach-the-journal)): the standard as
+**Date:** 2026-12-22 · **Status:** amended; accepted 2026-12-22, amended 2026-12-25 (every entry a message; the two catalogues ruled, [below](#amended-2026-12-25-every-entry-a-message-the-two-catalogues-ruled-one-say)), amended 2026-12-26 (the unit decides how its processes reach the journal, [below](#amended-2026-12-26-the-unit-decides-how-its-processes-reach-the-journal)), amended 2026-12-28 (what the build says, [below](#amended-2026-12-28-what-the-build-says-messages-of-the-one-catalogue)): the standard as
 such, its reach (every component, read centrally through atomos's own
 tools, the desktop telling its person) by the owner's voice (~09:05, the
 laptop's desktop drawn in software without a word); the facade, the
@@ -11,7 +11,10 @@ transport, the limit and the catalogue's shape the builder's, within it ·
 (built here), M0.112, M7.16, M7.18, M17.14, M17.40, M22.12 · **Amended
 by:** D-20261224-0545-5 (the owner, 2026-12-24 05:45: old technology looked
 for everywhere, speed beside security), carried by roadmap M15.102 on
-2026-12-25: "Stated openly" of point 2, the catalogue compiled in the build
+2026-12-25: "Stated openly" of point 2, the catalogue compiled in the build;
+D-20261227-1953-2 (the owner, 2026-12-27 19:53: `tracing` replaced by
+atomos's own library), carried by roadmap M0.553 on 2026-12-28: the Context
+and point 1, the build side's events messages of the one catalogue
 
 **Amended 2026-12-25 (D-20261224-0545-5; roadmap M15.102, the block
 imagecaches), in "Stated openly" of point 2:** no start compiles the catalogue any more. The build
@@ -782,3 +785,72 @@ unconditional call, and lost its fields there.
   units that end name the stream again and `System` synchronises at its
   end, measured again then. No question to the owner is left in it.
 
+## Amended 2026-12-28: what the build says, messages of the one catalogue
+
+The owner's decision of 2026-12-27 (D-20261227-1953-2: `tracing` replaced
+by atomos's own library; roadmap M0.553, the block ownevents), built to
+this decision's design as the coordinator ruled on 2026-12-29 (the train
+foldtrainsys): the design amended 2026-12-25 is the one way. It amends the
+Context and §1; what it does not name stands.
+
+**One way of logging, not two.** The build side -- `atomos-engine`, the
+modules a build runs, the registry client `atomos-oci`, and the test kit --
+no longer logs through `tracing`: what it says is the same `atomos-journal`
+entry at the same priorities, an instance of a message of the one
+catalogue as every entry is, said by
+`atomos_journal::event!(priority, &MESSAGE, "text")` to whoever listens
+rather than to a journal (`atomos_journal::event`): `atomos-output`'s
+display, laid out for a person at a terminal as before (§6b, decision
+0028) and handed the entry by the command line (`atomos_cli::events`), one
+more output behind the entry beside journald's datagram and the text on
+standard error; or a test's capture (`atomos_testkit::heard`), which a test
+asks by the message (`Heard::of`), never by its prose. The build's messages
+are the catalogue's program `atomos`, the command line
+(`atomos_journal::message::build`), and the test kit's are `every test`'s
+(`atomos_journal::message::test_kit`). The build side has no free text and
+no constructor of its own: its entries are made by `Entry::new`, and
+`Entry::unidentified` stays the debt form of the programs
+`ci/journal-unidentified.tsv` names, and of no other. A warning stays the
+configuration's catalogue's, said at the end (decision 0042); a message
+said where the build finds the state a warning names names that finding
+(`mirror-file-not-taken`, `source-failed` and `source-served-other-bytes`
+name `mirror-passed-over`; `last-source-failed`, after which no place is
+left to pass on to, names none).
+
+**Debugging on the build host.** §4's "no debug level" is a running
+machine's. On the build host a person asks for every line with `--verbose`
+(decision 0028), and the build side says what only whoever looks for a
+fault needs at `debug`, each line a message as every other.
+
+**A line a program in the build sandbox wrote is text.** An entry's text
+is UTF-8: the lines the build sandbox's programs write reach the display as
+the catalogue's `program-wrote`, a malformed byte in them U+FFFD, as the
+last of them kept for the build's error are. REQ-OUT-2's one exception
+names both, and carrying them as bytes is roadmap M3.260. That `--verbose`
+showed a malformed byte of them as `\xNN` before, and shows U+FFFD now, the
+coordinator accepted on 2026-12-29 until M3.260, whose row names the
+entry's field of bytes and the `\xNN` form as an item of its own.
+
+**What the display shows.** With `--verbose`, an entry the display lays out
+reads as its text on a stream reads -- the catalogue's name in brackets
+before the message -- at its priority's word. The terminal's own lines keep
+the form they had, which the goldens hold: without `--verbose`, an error
+under `error:` and the line a running step shows of what it does now show
+the message alone, without the name. A warning is no word of the display's
+log: the build side's events take none, and its warnings are the
+configuration's catalogue's (decision 0042). The spans the build side times
+(`atomos_journal::span!`) go to the command's timeline.
+
+**An image's catalogue holds what its programs say.** The catalogue is one,
+and the documentation's page lists every message of it, the build's and the
+test kit's beside the services', under the program that says them. The
+catalogue an image carries (`/usr/lib/systemd/catalog/atomos.catalog`)
+holds the messages of the programs that image runs: what is said on the
+build host alone -- the build's and the test kit's, each program marked so
+in the catalogue (`SaidOn::BuildHost`) -- is text no machine says, and ships
+in no image (the coordinator's ruling of 2026-12-29; a test of the catalogue
+holds it).
+
+Where the Context says the build side logs through `tracing`, and §1 that
+`tracing`'s subscribers are the build side's tool, the text stays as the
+record of 2026-12-22.

@@ -203,7 +203,11 @@ impl Drop for Begun<'_> {
             && let Err(error) = group.removed()
         {
             let said = atomos_error::said(&error);
-            tracing::info!("a step's group was left behind: {said}");
+            atomos_journal::event!(
+                Info,
+                &atomos_journal::message::build::STEP_GROUP_LEFT_BEHIND,
+                "a step's group was left behind: {said}"
+            );
         }
     }
 }

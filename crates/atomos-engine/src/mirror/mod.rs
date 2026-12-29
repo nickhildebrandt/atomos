@@ -198,7 +198,11 @@ impl Mirrors {
                 },
                 Err(error) => atomos_error::said(&error),
             };
-            tracing::debug!("{place}: {why}; asked of Debian's network");
+            atomos_journal::event!(
+                Debug,
+                &atomos_journal::message::build::MIRROR_FILE_NOT_TAKEN,
+                "{place}: {why}; asked of Debian's network"
+            );
             passed.push(PassedOver { place, why });
         }
         let bytes = fetch(&last)?;

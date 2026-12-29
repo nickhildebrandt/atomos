@@ -398,7 +398,11 @@ impl Legacy for Zfs {
             package.file(),
             started.elapsed().saturating_sub(compiled).as_secs_f64(),
         );
-        tracing::info!("{said}");
+        atomos_journal::event!(
+            Info,
+            &atomos_journal::message::build::ZFS_INSTALLED,
+            "{said}"
+        );
         Ok(())
     }
 }
@@ -604,7 +608,11 @@ fn results(output: &Rootfs) -> Result<Rootfs, Error> {
                 continue;
             }
         } else if let Some(why) = left_out(rest) {
-            tracing::debug!("/{rest}: left out of {PACKAGE}: {why}");
+            atomos_journal::event!(
+                Debug,
+                &atomos_journal::message::build::ZFS_PATH_LEFT_OUT,
+                "/{rest}: left out of {PACKAGE}: {why}"
+            );
             continue;
         }
         let taken = match &entry.content {
