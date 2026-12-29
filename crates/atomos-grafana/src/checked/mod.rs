@@ -47,6 +47,7 @@ mod json;
 use std::collections::BTreeMap;
 
 use atomos_jsonpath::NormalizedPath;
+use atomos_uri::{Authority, Host, Reference, percent};
 
 use crate::provisioning::{DataSource, Plugin};
 use crate::uid::Uid;
@@ -137,6 +138,11 @@ const REFERENCES: &[(&str, char)] = &[
     ("apos", '\''),
     ("nbsp", '\u{a0}'),
 ];
+
+/// The bytes RFC 3986 writes as themselves in a URI (sections 2.2 and 2.3):
+/// the unreserved characters and the reserved ones. A link is read with
+/// every other byte escaped, `%` among them.
+const WRITTEN: percent::Bare = percent::UNRESERVED.with(b":/?#[]@!$&'()*+,;=");
 
 /// The members whose string a browser renders as Markdown or HTML, with
 /// the dashboard's variables put in.
@@ -1184,12 +1190,22 @@ impl Checking<'_> {
         if head.contains('$') || head.contains("[[") {
             return Err(refused());
         }
-        if let Some(rest) = address.strip_prefix("//") {
-            return if self.admitted_authority(authority(rest)) {
-                Ok(())
-            } else {
-                Err(refused())
-            };
+        // An address of a host, with a scheme or after `//`: read as a URI
+        // reference by the one reader of them (RFC 3986), every byte it
+        // writes no character of escaped first, as a browser escapes most
+        // of them -- a template's `${...}` in a path or a query among them.
+        // The browser ends the authority where RFC 3986 does, at `/`, `?`
+        // or `#`, a backslash read as `/` above; a byte escaped within the
+        // authority leaves no host that is admitted.
+        if address.starts_with("//") || head.contains(':') {
+            let admitted =
+                Reference::read(&percent::write(address.as_bytes(), WRITTEN)).is_ok_and(|link| {
+                    link.scheme().is_none_or(|scheme| scheme == "https")
+                        && link
+                            .authority()
+                            .is_some_and(|authority| self.admitted_authority(authority))
+                });
+            return if admitted { Ok(()) } else { Err(refused()) };
         }
         if let Some(rest) = address.strip_prefix('/') {
             // `/${host}` becomes `//host` when the variable begins with a
@@ -1200,13 +1216,7 @@ impl Checking<'_> {
                 Ok(())
             };
         }
-        if !head.contains(':') {
-            return Ok(());
-        }
-        match address.to_ascii_lowercase().strip_prefix("https://") {
-            Some(_) if self.admitted_authority(authority(&address["https://".len()..])) => Ok(()),
-            _ => Err(refused()),
-        }
+        Ok(())
     }
 
     /// Every host a string names after `//` or as `www.`, admitted, and
@@ -1242,9 +1252,7 @@ impl Checking<'_> {
                             !(character.is_ascii_alphanumeric() || "+-.".contains(character))
                         })
                         .map_or(0, |before| before + 1);
-                    if &address[scheme_start..start] != "https:"
-                        || !self.admitted_authority(in_text(rest))
-                    {
+                    if &address[scheme_start..start] != "https:" || !self.admitted_in_text(rest) {
                         return Err(refused());
                     }
                 }
@@ -1253,7 +1261,7 @@ impl Checking<'_> {
                 // Where an address begins: without a scheme, the page's
                 // scheme to the host it names.
                 _ => {
-                    if !self.admitted_authority(in_text(rest)) {
+                    if !self.admitted_in_text(rest) {
                         return Err(refused());
                     }
                 }
@@ -1267,47 +1275,45 @@ impl Checking<'_> {
                 .chars()
                 .next_back()
                 .is_none_or(|before| !(before.is_ascii_alphanumeric() || "-.".contains(before)));
-            if bounded && !self.admitted_authority(in_text(&address[start..])) {
+            if bounded && !self.admitted_in_text(&address[start..]) {
                 return Err(refused());
             }
         }
         Ok(())
     }
 
-    /// Whether `authority` is exactly a host of the project's, with a port
-    /// at most. The project's public names are its domain and every name
-    /// under it, which are the owner's whether or not a block declares
-    /// them yet (decision 0278 section 7, as the coordinator ruled on
-    /// 2026-12-26). Exactly: no user, no escape, nothing but ASCII letters, digits, dots
-    /// and hyphens before the port -- a browser reads `%2e`, an
-    /// ideographic full stop and a backslash as parts of a host -- and
-    /// nothing a variable could become.
-    fn admitted_authority(&self, authority: &str) -> bool {
-        let (name, port) = match authority.rsplit_once(':') {
-            Some((name, port)) => (name, Some(port)),
-            None => (authority, None),
-        };
-        let port_fits = port.is_none_or(|port| {
-            !port.is_empty() && port.len() <= 5 && port.bytes().all(|byte| byte.is_ascii_digit())
-        });
-        if !port_fits || name.is_empty() || host(name) != name {
-            return false;
-        }
-        let name = name.trim_end_matches('.').to_ascii_lowercase();
-        self.admission.domain.is_some_and(|domain| {
-            let domain = domain.to_ascii_lowercase();
-            name == domain
-                || name
-                    .strip_suffix(&domain)
-                    .is_some_and(|below| below.ends_with('.'))
-        })
+    /// Whether the authority `rest` begins with, as it stands in text
+    /// ([`in_text`]), is read by the one reader of an authority (RFC 3986)
+    /// and admitted.
+    fn admitted_in_text(&self, rest: &str) -> bool {
+        Authority::read(in_text(rest)).is_ok_and(|authority| self.admitted_authority(&authority))
     }
-}
 
-/// A link's authority: what follows its `//` up to its path, query or
-/// fragment.
-fn authority(rest: &str) -> &str {
-    rest.split(['/', '?', '#']).next().unwrap_or_default()
+    /// Whether `authority`, as atomos-uri reads it, is exactly a host of the
+    /// project's, with a port at most. The project's public names are its
+    /// domain and every name under it, which are the owner's whether or
+    /// not a block declares them yet (decision 0278 section 7, as the
+    /// coordinator ruled on 2026-12-26). Exactly: no user, a name and not
+    /// an address, nothing but ASCII letters, digits, dots and hyphens in
+    /// it -- a browser reads `%2e`, an ideographic full stop and a
+    /// backslash as parts of a host, which atomos-uri refuses in one, and
+    /// `_` too -- and nothing a variable could become.
+    fn admitted_authority(&self, authority: &Authority) -> bool {
+        let Some(Host::Name(name)) = authority.host().filter(|_| authority.userinfo().is_none())
+        else {
+            return false;
+        };
+        let name = name.as_str();
+        name.bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b".-".contains(&byte))
+            && self.admission.domain.is_some_and(|domain| {
+                let domain = domain.to_ascii_lowercase();
+                name == domain
+                    || name
+                        .strip_suffix(&domain)
+                        .is_some_and(|below| below.ends_with('.'))
+            })
+    }
 }
 
 /// An authority as it stands in text: up to its path, query or fragment,

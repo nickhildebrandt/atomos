@@ -61,6 +61,9 @@ atomos-syscall = { workspace = true }
 # A fetched file moved into its name, the one way (§5d rule 52); and a lock
 # of the cache's held by a test, as another process holds it (§5d rule 42).
 atomos-syscall-process = { workspace = true }
+# The one reader of URI references (RFC 3986): a fetched address's scheme
+# and authority, the key of its host's queue, and a redirect's scheme.
+atomos-uri = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
 # (decision 0053).
 hex = { workspace = true }

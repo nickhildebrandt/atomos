@@ -244,9 +244,13 @@ pub enum Refusal {
     )]
     UndeclaredHost(String),
     /// An address atomos fetches nothing from: another scheme, no host, or
-    /// a character RFC 3986 does not allow in an address.
+    /// a host that is an IPv6 address.
     #[error("its address {0:?} is no HTTPS address atomos fetches from")]
     Unaddressable(String),
+    /// An address that does not read as a URI reference (RFC 3986), said
+    /// by why alone: it may carry a credential that was not read as one.
+    #[error("its address is no URI reference")]
+    Unread(#[source] atomos_uri::Error),
     /// No address at all.
     #[error(
         "it names no address to fetch it from (npm writes none under its setting \

@@ -265,6 +265,13 @@ fn a_endpoint_and_a_key_are_read_by_their_grammar() {
         "vpn example:51820",
         "[2001:db8::g]:51820",
         "vpn.example.org:65536",
+        "vpn.example.org:0",
+        "vpn.example.org:",
+        "vpn_1.example.org:51820",
+        "user@vpn.example.org:51820",
+        // An IPv6 literal, read as one: its port after its brackets alone.
+        "[2001:db8::1]",
+        "2001:db8::1:51820",
         &format!("{}:1", "a".repeat(258)),
     ] {
         assert!(!endpoint(bad), "{bad}");

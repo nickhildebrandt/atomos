@@ -171,6 +171,51 @@ fn a_format_asserts_on_a_string_and_on_nothing_else() {
     assert!(holds(&of, &json!(20_261_220)));
 }
 
+/// Requirement: a document of others is not refused for a host atomos
+/// would not ask; the string is taken as text and named as not judged (the
+/// coordinator, 2026-12-29). Technique: partition, a format alone and one
+/// inside a combination, a host only atomos-uri refuses and one RFC 3986
+/// refuses too. Oracle: RFC 3986 section 3.2.2.
+#[test]
+fn a_uri_whose_host_atomos_would_not_ask_is_named_and_not_refused() {
+    let of = json!({
+        "properties": {
+            "a": {"format": "uri"},
+            "b": {"anyOf": [{"format": "uri"}, {"type": "null"}]},
+            "c": {"format": "uri"}
+        }
+    });
+    let checked = schema(&of)
+        .checked(&json!({"a": "http://127.1/", "b": "http://a!b/", "c": "http://h/"}))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(checked.violations, []);
+    let unjudged: Vec<(&str, &str)> = checked
+        .unjudged
+        .iter()
+        .map(|unjudged| (unjudged.instance.as_str(), unjudged.said.as_str()))
+        .collect();
+    assert_eq!(
+        unjudged,
+        [
+            (
+                "/a",
+                "\"http://127.1/\" is taken as a uri and not judged: the host \"127.1\" ends \
+                 in a number and is no IPv4 address written as four decimal numbers without \
+                 leading zeros, at byte 7"
+            ),
+            (
+                "/b",
+                "\"http://a!b/\" is taken as a uri and not judged: the host's name holds `!`, \
+                 where only letters, digits, `-` and `_` stand, at byte 8"
+            ),
+        ]
+    );
+    assert_eq!(
+        broken(&of, &json!({"a": "http://exa mple.org/"})),
+        [("format", "/a".to_owned())]
+    );
+}
+
 #[test]
 fn the_combinations_mean_what_draft_7_says() {
     let all = json!({"allOf": [{"type": "integer"}, {"minimum": 3}]});

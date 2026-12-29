@@ -20,6 +20,9 @@ kind = "own"
 atomos-cryptography = { workspace = true }
 # package-lock.json is JSON, read by the workspace's one reader of JSON.
 atomos-json = { workspace = true }
+# An entry's address read by the one reader of URI references (RFC 3986),
+# its scheme and its authority judged on top.
+atomos-uri = { workspace = true }
 # A pin's hash in hexadecimal, as a digest and npm's cache name it, by the
 # workspace's one writer of it (decision 0053).
 hex = { workspace = true }

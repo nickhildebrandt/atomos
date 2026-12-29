@@ -71,13 +71,17 @@ pub(super) struct Served<'a> {
 }
 
 impl Served<'_> {
-    /// The host the site is published on, from its address.
-    fn host(&self) -> &str {
-        let rest = self
-            .url
-            .split_once("://")
-            .map_or(self.url, |(_, rest)| rest);
-        rest.split('/').next().unwrap_or(rest)
+    /// The host the site is published on, with its port where it names
+    /// one, as the site's address reads (`site::address`): empty for no
+    /// site's address.
+    fn host(&self) -> String {
+        super::address(self.url)
+            .and_then(|address| {
+                address
+                    .authority()
+                    .map(|authority| authority.without_userinfo().to_string())
+            })
+            .unwrap_or_default()
     }
 
     /// Where `public/`'s files go beneath the directory it is copied into,
@@ -592,7 +596,9 @@ mod tests {
     fn the_host_is_read_from_the_address() {
         let mut bare = served("/");
         assert_eq!(bare.host(), "example.org");
+        bare.url = "https://user@[2001:DB8::1]:8443/";
+        assert_eq!(bare.host(), "[2001:db8::1]:8443");
         bare.url = "example.org";
-        assert_eq!(bare.host(), "example.org");
+        assert_eq!(bare.host(), "");
     }
 }

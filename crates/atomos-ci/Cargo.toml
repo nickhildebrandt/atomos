@@ -112,6 +112,10 @@ atomos-toolchain-file = { workspace = true }
 # leaf of thiserror, so that the driver still builds while the product
 # does not.
 atomos-tsv = { workspace = true }
+# The address the bench's archive is asked for, read by the one reader of
+# URI references (RFC 3986): a pure leaf of thiserror, so that the driver
+# still builds while the product does not.
+atomos-uri = { workspace = true }
 # The moment a snapshot was refreshed, written and read in RFC 3339 and
 # judged against the clock (decision 0200, Q3), and the times and days the
 # router's results and the tables of its finds write (`continuous`).

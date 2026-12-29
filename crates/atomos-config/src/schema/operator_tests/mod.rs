@@ -1120,10 +1120,10 @@ fn named(value: &str) -> bool {
 }
 
 /// A site whose certificate a test asks for: a name, and a port after a
-/// colon where it is not 443.
+/// colon where it is not 443, read by atomos-uri's one reader of an
+/// authority.
 fn a_site(path: &str, site: &Spanned<String>) -> Result<(), Error> {
-    let (name, port) = site.value.rsplit_once(':').unwrap_or((&site.value, "443"));
-    if named(name) && port.parse::<u16>().is_ok_and(|port| port > 0) {
+    if super::address::Site::read(&site.value, 443).is_some_and(|site| site.is_named_or_ipv4()) {
         return Ok(());
     }
     Err(invalid(
@@ -1161,21 +1161,7 @@ fn a_range(path: &str, within: &Spanned<String>) -> Result<(), Error> {
 /// as more than that.
 fn a_page(path: &str, url: &Spanned<String>) -> Result<(), Error> {
     let value = &url.value;
-    let rest = value
-        .strip_prefix("http://")
-        .or_else(|| value.strip_prefix("https://"));
-    let host = rest.map(|rest| &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())]);
-    let fine = host.is_some_and(|host| {
-        let (name, port) = host.rsplit_once(':').unwrap_or((host, "80"));
-        !name.is_empty()
-            && name
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || b".-".contains(&byte))
-            && port.parse::<u16>().is_ok_and(|port| port > 0)
-    }) && !value
-        .chars()
-        .any(|character| character.is_control() || character.is_whitespace());
-    if fine {
+    if super::address::Page::read(value).is_some_and(|page| page.site.is_named_or_ipv4()) {
         return Ok(());
     }
     Err(invalid(
@@ -1528,11 +1514,10 @@ fn latent(path: &str, port: &Spanned<String>) -> Result<(), Error> {
 /// What an auditor is asked of: `ssh`, or a TLS server by its name, and a
 /// port after a colon where it is not 443, as `tls` writes it.
 fn audited(path: &str, target: &Spanned<String>) -> Result<(), Error> {
-    let (name, port) = target
-        .value
-        .rsplit_once(':')
-        .unwrap_or((&target.value, "443"));
-    if target.value == "ssh" || (named(name) && port.parse::<u16>().is_ok_and(|port| port > 0)) {
+    if target.value == "ssh"
+        || super::address::Site::read(&target.value, 443)
+            .is_some_and(|site| site.is_named_or_ipv4())
+    {
         return Ok(());
     }
     Err(invalid(

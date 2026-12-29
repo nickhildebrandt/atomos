@@ -15,6 +15,8 @@ use std::collections::{HashMap, VecDeque};
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::time::{Duration, Instant};
 
+use atomos_uri::{Host, Reference};
+
 use crate::table::{Network, Port, Table, Transport};
 
 /// The group SSDP is spoken on over IPv4, port 1900 (UDA 2.0 section 1.1.2).
@@ -224,25 +226,26 @@ impl Message {
 }
 
 /// Where `url` says a device's description is: `http://<IPv4>[:port]/...`,
-/// port 80 when it names none, or the same over `https`, port 443.
+/// port 80 when it names none, or the same over `https`, port 443 -- read
+/// by atomos-uri's one reader of URI references (RFC 3986), an empty port
+/// none (section 3.2.3), and never a user or the port 0.
 #[must_use]
 pub fn location(url: &str) -> Option<Location> {
-    let (rest, default) = if let Some(rest) = strip_prefix_ignoring_case(url, "http://") {
-        (rest, 80)
-    } else {
-        (strip_prefix_ignoring_case(url, "https://")?, 443)
+    let reference = Reference::read(url).ok()?;
+    let default = match reference.scheme()? {
+        "http" => 80,
+        "https" => 443,
+        _ => return None,
     };
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
-    if authority.contains('@') {
+    let authority = reference
+        .authority()
+        .filter(|authority| authority.userinfo().is_none())?;
+    let Some(Host::V4(address)) = authority.host() else {
         return None;
-    }
-    let (host, port) = match authority.split_once(':') {
-        Some((host, port)) => (host, port.parse::<u16>().ok().filter(|port| *port != 0)?),
-        None => (authority, default),
     };
-    let address: Ipv4Addr = host.parse().ok()?;
-    Some(Location {
-        at: SocketAddrV4::new(address, port),
+    let port = authority.port().unwrap_or(default);
+    (port != 0).then(|| Location {
+        at: SocketAddrV4::new(*address, port),
     })
 }
 

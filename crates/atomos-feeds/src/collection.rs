@@ -23,6 +23,7 @@ use std::fmt::{self, Write as _};
 use std::net::Ipv4Addr;
 
 use atomos_secret::SecretString;
+use atomos_uri::{Host, Reference};
 
 /// The credential the collection's credentials reach the fetcher as, in
 /// the directory systemd names in `$CREDENTIALS_DIRECTORY`.
@@ -133,16 +134,24 @@ impl fmt::Display for Collection {
 }
 
 /// Why a URL is no TAXII 2.1 collection's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
+    /// No URI (RFC 3986), as atomos-uri's one reader of URI references
+    /// refused it.
+    #[error("it is no URI")]
+    Uri(#[source] atomos_uri::Error),
     /// Not HTTPS.
     #[error("it is not of HTTPS, which TAXII 2.1 is spoken over alone")]
     Scheme,
+    /// A user named before its host: the collection's credentials are the
+    /// vault's ([`CREDENTIAL`]), never its URL's.
+    #[error("it names a user before its host, where only the vault holds the credentials")]
+    User,
     /// No host atomos can reach.
     #[error("its host is no name and no IPv4 address")]
     Host,
-    /// A port that is no number from 1 to 65535.
-    #[error("its port is no number from 1 to 65535")]
+    /// The port 0, which no server is reached at.
+    #[error("its port is 0, which no server is reached at")]
     Port,
     /// No path of an API root's collection.
     #[error(
@@ -156,47 +165,42 @@ pub enum Error {
 /// path and an id, with room to spare.
 const LONGEST: usize = 1024;
 
-/// `text` as a collection's URL.
+/// `text` as a collection's URL, read by atomos-uri's one reader of URI
+/// references (RFC 3986) and written back as it writes it: its host in
+/// lower case, an empty port dropped.
 ///
 /// # Errors
 ///
-/// [`Error`] where it is not HTTPS, names no host of a name or an IPv4
-/// address, a port that is no number from 1 to 65535, or ends otherwise than
-/// `collections/<UUID>/` -- or holds a query, a fragment, a user's part, or
-/// anything but the characters of a path.
+/// [`Error::Uri`] where it is no URI -- a path holding a byte other than a
+/// segment's or `/`, or a `%` not followed by two hexadecimal digits, among
+/// them -- [`Error::Scheme`] where it is not HTTPS, [`Error::User`] where
+/// it names a user, [`Error::Host`] where it names no host of a name of
+/// labels of at most 63 characters, 253 in all, or an IPv4 address,
+/// [`Error::Port`] where it names the port 0, and [`Error::Path`] where it
+/// ends otherwise than `collections/<UUID>/` or holds a query or a
+/// fragment.
 pub fn read(text: &str) -> Result<Collection, Error> {
-    let rest = text.strip_prefix("https://").ok_or(Error::Scheme)?;
+    let reference = Reference::read(text).map_err(Error::Uri)?;
+    if reference.scheme() != Some("https") {
+        return Err(Error::Scheme);
+    }
     if text.len() > LONGEST {
         return Err(Error::Path);
     }
-    let (authority, path) = rest.split_at(rest.find('/').ok_or(Error::Path)?);
-    if authority.starts_with('[') {
-        return Err(Error::Host);
+    let authority = reference.authority().ok_or(Error::Host)?;
+    if authority.userinfo().is_some() {
+        return Err(Error::User);
     }
-    let (host, port) = match authority.rsplit_once(':') {
-        Some((host, port)) => (host, Some(port)),
-        None => (authority, None),
+    let host = match authority.host() {
+        Some(Host::V4(address)) => address.to_string(),
+        Some(Host::Name(name)) if named(name.as_str()) => name.to_string(),
+        _ => return Err(Error::Host),
     };
-    if let Some(port) = port
-        && (port.is_empty()
-            || !port.bytes().all(|byte| byte.is_ascii_digit())
-            || !port.parse::<u16>().is_ok_and(|port| port > 0))
-    {
+    if authority.port() == Some(0) {
         return Err(Error::Port);
     }
-    let host = host.to_ascii_lowercase();
-    if host.parse::<Ipv4Addr>().is_err() && !named(&host) {
-        return Err(Error::Host);
-    }
-    // A path's characters (RFC 3986 section 3.3): its segments' and `/`,
-    // each `%` an escape of two hexadecimal digits, as the one decoder
-    // holds it (decision 0366).
-    if !path
-        .bytes()
-        .all(|byte| atomos_uri::percent::SEGMENT.contains(byte) || matches!(byte, b'/' | b'%'))
-        || atomos_uri::percent::read(path.as_bytes()).is_err()
-        || path.contains("//")
-    {
+    let path = reference.path();
+    if reference.query().is_some() || reference.fragment().is_some() || path.contains("//") {
         return Err(Error::Path);
     }
     let id = path
@@ -205,24 +209,18 @@ pub fn read(text: &str) -> Result<Collection, Error> {
         .map(|(_, id)| id)
         .filter(|id| uuid(id))
         .ok_or(Error::Path)?;
+    let url = format!("https://{authority}{path}");
     Ok(Collection {
-        url: text[..8].to_owned() + &rest[..authority.len()].to_ascii_lowercase() + path,
+        id_at: url.len() - id.len() - 1,
+        url,
         host,
-        id_at: text.len() - id.len() - 1,
     })
 }
 
-/// Whether `host` is a name of letters, digits, hyphens and underscores, in
-/// labels of 1 to 63, 253 at most in all.
-fn named(host: &str) -> bool {
-    !host.is_empty()
-        && host.len() <= 253
-        && host.split('.').all(|label| {
-            (1..=63).contains(&label.len())
-                && label
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
-        })
+/// Whether `name`, a host's name as atomos-uri reads one, is of labels of
+/// 1 to 63 characters, 253 at most in all, as a resolver looks one up.
+fn named(name: &str) -> bool {
+    name.len() <= 253 && name.split('.').all(|label| label.len() <= 63)
 }
 
 /// Whether `text` is an RFC 4122 UUID in lower case.
@@ -278,6 +276,8 @@ pub fn authorization(text: &str) -> Result<SecretString, NoCredentials> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_uri::{Component, Fault};
+
     use super::{Continued, Error, NoCredentials, authorization, read};
 
     const ID: &str = "91a7b528-80eb-42ed-a74d-c6fbd5a26116";
@@ -345,34 +345,41 @@ mod tests {
                 format!("http://cti.example/collections/{ID}/"),
                 Error::Scheme,
             ),
+            // An IPv6 literal, read as one whatever its port: no address an
+            // atomos machine reaches.
             (
-                format!("https://[2001:db8::1]/collections/{ID}/"),
+                format!("https://[2001:db8::1]:8443/collections/{ID}/"),
                 Error::Host,
             ),
             (
                 format!("https://user@cti.example/collections/{ID}/"),
-                Error::Host,
+                Error::User,
             ),
             (
                 format!("https://cti..example/collections/{ID}/"),
-                Error::Host,
+                uri(Fault::EmptyLabel, 12),
             ),
             (format!("https:///collections/{ID}/"), Error::Host),
+            (format!("https:/collections/{ID}/"), Error::Host),
+            (
+                format!("https://{}.example/collections/{ID}/", "a".repeat(64)),
+                Error::Host,
+            ),
+            (
+                format!("https://{}example/collections/{ID}/", "a.".repeat(127)),
+                Error::Host,
+            ),
             (
                 format!("https://cti.example:0/collections/{ID}/"),
                 Error::Port,
             ),
             (
-                format!("https://cti.example:/collections/{ID}/"),
-                Error::Port,
-            ),
-            (
                 format!("https://cti.example:99999/collections/{ID}/"),
-                Error::Port,
+                uri(Fault::Port("99999".to_owned()), 20),
             ),
             (
                 format!("https://cti.example:+1/collections/{ID}/"),
-                Error::Port,
+                uri(Fault::Port("+1".to_owned()), 20),
             ),
             ("https://cti.example".to_owned(), Error::Path),
             (format!("https://cti.example/collections/{ID}"), Error::Path),
@@ -385,8 +392,18 @@ mod tests {
                 Error::Path,
             ),
             (
-                format!("https://cti.example/a b/collections/{ID}/"),
+                format!("https://cti.example/collections/{ID}/#a"),
                 Error::Path,
+            ),
+            (
+                format!("https://cti.example/a b/collections/{ID}/"),
+                uri(
+                    Fault::Byte {
+                        component: Component::Path,
+                        byte: b' ',
+                    },
+                    21,
+                ),
             ),
             (
                 format!("https://cti.example//collections/{ID}/"),
@@ -396,15 +413,15 @@ mod tests {
             // section 2.1), never a character of its own.
             (
                 format!("https://cti.example/a%/collections/{ID}/"),
-                Error::Path,
+                uri(Fault::Escape(Component::Path), 21),
             ),
             (
                 format!("https://cti.example/a%zz/collections/{ID}/"),
-                Error::Path,
+                uri(Fault::Escape(Component::Path), 21),
             ),
             (
                 format!("https://cti.example/a%4/collections/{ID}/"),
-                Error::Path,
+                uri(Fault::Escape(Component::Path), 21),
             ),
             (
                 format!("https://cti.example/collections/{}/", ID.to_uppercase()),
@@ -416,9 +433,31 @@ mod tests {
                 Error::Path,
             ),
         ] {
-            assert_eq!(read(&text), Err(error), "{text}");
             assert_ne!(error.to_string(), "");
+            assert_eq!(read(&text), Err(error), "{text}");
         }
+    }
+
+    /// atomos-uri's refusal of a text as no URI, the cause it is said
+    /// with.
+    fn uri(fault: Fault, offset: usize) -> Error {
+        Error::Uri(atomos_uri::Error { fault, offset })
+    }
+
+    #[test]
+    fn an_empty_port_is_none_and_dropped_from_the_url() {
+        let collection =
+            read(&format!("https://cti.example.:/taxii2/collections/{ID}/")).expect("a collection");
+        assert_eq!(
+            collection.url(),
+            format!("https://cti.example/taxii2/collections/{ID}/")
+        );
+        assert_eq!(collection.id(), ID);
+        let refused = read("https://cti.example:+1/").expect_err("no port");
+        assert_eq!(
+            atomos_error::said(&refused),
+            "it is no URI: the port \"+1\" is no number from 0 to 65535, at byte 20"
+        );
     }
 
     #[test]

@@ -164,6 +164,47 @@ fn a_restrained_host_gets_its_own_number_and_each_scheme_a_lane_of_its_own() {
 }
 
 #[test]
+fn a_queue_is_kept_for_a_canonical_scheme_and_authority_an_ipv6_literal_among_them() {
+    assert_eq!(
+        host_of("HTTP://user:secret@Archive.TEST:8080/a.deb?b#c"),
+        "http://archive.test:8080"
+    );
+    assert_eq!(
+        host_of("https://[2001:DB8::1]:8443/a.deb"),
+        "https://[2001:db8::1]:8443"
+    );
+    // No URI with an authority: its own key, refused where it is asked.
+    for unread in [
+        "https://[2001:db8::1/a.deb",
+        "mailto:a@b.test",
+        "//b.test/a.deb",
+    ] {
+        assert_eq!(host_of(unread), unread);
+    }
+    // An IPv6 literal is restrained by its host in brackets, not cut at
+    // its first colon.
+    let scheduler = Scheduler::new(Settings {
+        restrained: BTreeMap::from([("[2001:db8::1]".to_owned(), 3)]),
+        ..Settings::default()
+    });
+    let mut state = scheduler.inner.lock();
+    scheduler
+        .inner
+        .lane(&mut state.lanes, "https://[2001:db8::1]:8443");
+    scheduler
+        .inner
+        .lane(&mut state.lanes, "https://[2001:db8::1/a.deb");
+    drop(state);
+    assert_eq!(
+        scheduler.connections(),
+        BTreeMap::from([
+            ("https://[2001:db8::1/a.deb".to_owned(), controller::MOST),
+            ("https://[2001:db8::1]:8443".to_owned(), 3),
+        ])
+    );
+}
+
+#[test]
 fn a_fetcher_stopped_asks_for_nothing_more_ahead() {
     let directory = scratch();
     let scheduler = Scheduler::new(Settings::default());

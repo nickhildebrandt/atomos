@@ -1827,7 +1827,7 @@ can test.
 | `atomos-etcd` | A cluster's etcd as a server of it asks its own member (decision 0148, roadmap M5.244): its members and the voters its raft streams reach, whether the other voters keep the quorum without this one, and the cluster's one turn to take a voter away, taken where only one can win -- read once, for the updater and the test daemon |
 | `atomos-http-agent` | The one HTTP client's driver: atomos-http's client machine over any stream a caller connects, or over a device's links, every wait bounded, its policies, pool and redirects -- with no TLS and no network of its own, so that a program that relays HTTP over USB links no OpenSSL (decision 0405) |
 | `atomos-http` | HTTP/1.1's messages (RFC 9112) read and written without any input or output: heads by one reader (decision 0336), contents framed by length, chunks or close, and a client's, a server's and an intermediary's state machines adopted from ureq-proto, every length bounded by the caller and every ambiguous framing refused (decision 0395) |
-| `atomos-uri` | The one reader of URI references (RFC 3986 section 4.1) -- read strictly by the grammar of its appendix A, a malformed byte refused where it stands, written back component by component -- and their resolution against a base by its section 5.2; and the one percent-encoding of atomos (section 2.1) -- a decoder that refuses a malformed escape at its byte and an encoder over the bytes a format leaves bare -- with the one `file:` URI (RFC 8089) on it, written as GLib writes one and read strictly |
+| `atomos-uri` | The one reader of URI references (RFC 3986 section 4.1) -- read strictly by the grammar of its appendix A, every fault said by what was expected and the byte it stands at, written back canonically -- with their resolution against a base (section 5.2), their normal form (section 6.2.2) and their showing without secrets; the one reader of an authority (section 3.2), a host read once for every user, and of a query; and the one percent-encoding of atomos (section 2.1) -- a decoder that refuses a malformed escape at its byte and an encoder over the bytes a format leaves bare -- with the one `file:` URI (RFC 8089) on it, written as GLib writes one and read strictly |
 | `atomos-pppoe` | PPPoE and PPP, the protocol both ends of a provider's line speak (decision 0145): the codec of every layer and RFC 1661's option negotiation automaton with its timers, pure, written once for both |
 | `atomos-network-pppoe` | The atomos Network Manager's PPPoE client (M21.9, decision 0145): discovery, LCP, the method the owner's policy admits (A-7), IPCP for IPv4 alone, the line watched, renewed and dialled again -- a pure automaton on `atomos-pppoe` |
 | `atomos-provider-simulator` | The provider a machine under test dials, simulated: a PPPoE access concentrator and the world beyond it, on `atomos-pppoe`, run on the host by `atomos test` and the acceptance tests (Q-157) -- test code, never shipped |
@@ -3230,8 +3230,11 @@ inherited from the workspace, each by the crate it is:
   (decision 0148, amended 2026-12-26). The updater, on the target, and the
   test daemon, in a test's guest, ask through it: one reader of etcd, which
   neither program's library holds (§5d rule 4).
-- `atomos-http` depends on nothing of this project; of the libraries, on
-  `thiserror` alone. It reads and writes HTTP/1.1's messages and does no
+- `atomos-http` depends on nothing of this project but `atomos-uri`, the
+  leaf whose one reader of an authority and of a URI reference a request's
+  target and `Host` field are read by, HTTP's rules on top (decision 0366,
+  amended 2026-12-29); of the libraries, on `thiserror` alone. It reads and
+  writes HTTP/1.1's messages and does no
   input or output -- but for `receive`, which takes a head off any reader a
   byte at a time -- so that the HTTPS client's proxy, the test daemon's
   checker, page and provider and the harness's servers read a head alike,
@@ -3242,9 +3245,10 @@ inherited from the workspace, each by the crate it is:
   `httparse`, the reader hyper reads by, which no crate links.
 - `atomos-uri` depends on nothing of this project; of the libraries, on
   `thiserror` alone (decision 0405, point 7): a leaf, Apache-2.0, so that every
-  program that reads a URI reference -- the one client's `Location`, the
-  build, the desktop's GPL models -- reads it by one grammar, RFC 3986's,
-  and resolves it against a base by one algorithm, its section 5.2; its
+  program that reads a URI reference -- the one client's `Location`, HTTP's
+  request target, a configuration's address, the build, the desktop's GPL
+  models -- reads it by one grammar, RFC 3986's, its host by one rule, and
+  resolves it against a base by one algorithm, its section 5.2; its
   percent-encoding and its `file:` URI are as pure, so that the programs
   that link no GLib, the build and the desktop's GPL crates reach one
   codec (decision 0366).

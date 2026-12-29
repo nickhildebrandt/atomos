@@ -21,10 +21,15 @@ fn an_address_with_a_scheme_is_opened_as_it_is() {
         Link::read("https://gnome.org/a?b=c#d", None, None, HOST),
         Ok(Link::Address("https://gnome.org/a?b=c#d".to_owned()))
     );
-    // The scheme is read in lower case, the rest as written.
+    // The scheme and the host are read in lower case, the rest as
+    // written; an IPv6 address in its brackets, as RFC 5952 writes it.
     assert_eq!(
         Link::read("HTTPS://GNOME.org/A", Some(Flavour::AsIs), None, HOST),
-        Ok(Link::Address("https://GNOME.org/A".to_owned()))
+        Ok(Link::Address("https://gnome.org/A".to_owned()))
+    );
+    assert_eq!(
+        Link::read("https://[2001:DB8::1]:8443/a", None, None, HOST),
+        Ok(Link::Address("https://[2001:db8::1]:8443/a".to_owned()))
     );
     assert_eq!(
         Link::read("sip:anna@example.org", Some(Flavour::Call), None, HOST)
@@ -116,6 +121,18 @@ fn a_file_link_opens_on_this_machine_only() {
         Err(Refusal::OtherHost("server".to_owned()))
     );
     assert_eq!(
+        Link::read("file://[::1]/etc/hosts", None, None, HOST),
+        Err(Refusal::OtherHost("[::1]".to_owned()))
+    );
+    // A query or a fragment, which no file has.
+    for link in ["file:///etc/hosts?x", "file:/etc/hosts#x"] {
+        assert_eq!(
+            Link::read(link, None, None, HOST),
+            Err(Refusal::Malformed),
+            "{link}"
+        );
+    }
+    assert_eq!(
         Refusal::OtherHost("server".to_owned()).to_string(),
         "the link names a file on server"
     );
@@ -142,6 +159,17 @@ fn a_hyperlink_without_a_scheme_is_a_file_in_the_shell_s_directory() {
         Link::read("/etc/../../../srv", None, Some(&projects), HOST),
         Ok(Link::File(PathBuf::from("/srv"))),
         "never above the root"
+    );
+    assert_eq!(
+        Link::read("etc/hosts", None, Some(&directory("file:///")), HOST),
+        Ok(Link::File(PathBuf::from("/etc/hosts"))),
+        "in the root"
+    );
+    // A reference that names a host names a file there (RFC 3986 section
+    // 4.2's network-path reference).
+    assert_eq!(
+        Link::read("//server/x", None, Some(&projects), HOST),
+        Err(Refusal::OtherHost("server".to_owned()))
     );
     // Without a directory, or found by a pattern, it is no link.
     assert_eq!(
@@ -185,6 +213,15 @@ fn what_is_no_address_is_refused() {
         ),
         Err(Refusal::Malformed)
     );
+    // What RFC 3986 does not read: a character no part of an address
+    // holds, a malformed escape.
+    for link in ["https://example.org/{a}", "https://example.org/%zz"] {
+        assert_eq!(
+            Link::read(link, None, None, HOST),
+            Err(Refusal::Malformed),
+            "{link}"
+        );
+    }
     // A colon after something that is no scheme makes no scheme.
     assert_eq!(
         Link::read("1http:x", None, None, HOST),

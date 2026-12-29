@@ -267,7 +267,7 @@ entered by the block that adds it.
 | [0376](../decisions/0376-high-availability-in-the-application-one-replication-path-per-data-class.md) | amended 2026-12-26 | in force | none: no requirement of the CLUSTER, STORAGE or BACKUP pages names it yet |
 | [0377](../decisions/0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md) | amended 2026-12-26 | in force | none: no requirement of the VM, CLUSTER or IDENTITY pages names it yet |
 | [0378](../decisions/0378-a-workload-keeps-durable-state-only-in-a-platform-service-or-an-acknowledged-volume.md) | amended 2026-12-26 | in force | none: no requirement of the CLUSTER, CONFIG or STORAGE pages names it yet |
-| [0366](../decisions/0366-one-percent-encoding-and-one-file-uri.md) | - | in force | REQ-FORMAT-244, REQ-FORMAT-245, REQ-FORMAT-246, REQ-FORMAT-247, REQ-FORMAT-248 |
+| [0366](../decisions/0366-one-percent-encoding-and-one-file-uri.md) | - | in force | REQ-FORMAT-244, REQ-FORMAT-245, REQ-FORMAT-246, REQ-FORMAT-247, REQ-FORMAT-248, REQ-FORMAT-279, REQ-FORMAT-280, REQ-FORMAT-281, REQ-FORMAT-282 |
 | [0367](../decisions/0367-the-settings-a-program-is-handed.md) | - | in force | REQ-SETTINGLINES-1, REQ-SETTINGLINES-2, REQ-SETTINGLINES-3, REQ-SETTINGLINES-4, REQ-SETTINGLINES-5, REQ-SETTINGLINES-6, REQ-SETTINGLINES-7 |
 | [0368](../decisions/0368-one-cms-atomos-cryptography-cms.md) | - | in force | REQ-SIGN-195, REQ-SIGN-196, REQ-SIGN-197, REQ-SIGN-198, REQ-SIGN-199 |
 | [0388](../decisions/0388-atomos-identity-s-directory-model.md) | - | in force | REQ-BUILD-716, REQ-IDENTITY-312, REQ-IDENTITY-313, REQ-IDENTITY-314, REQ-IDENTITY-315, REQ-IDENTITY-316, REQ-IDENTITY-317, REQ-IDENTITY-318, REQ-IDENTITY-319, REQ-IDENTITY-320, REQ-IDENTITY-321 |

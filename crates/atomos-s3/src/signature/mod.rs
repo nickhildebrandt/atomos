@@ -38,6 +38,7 @@ mod payload;
 mod presigned;
 
 use atomos_secret::SecretString;
+use atomos_uri::Query;
 use http::request::Parts;
 use jiff::Timestamp;
 
@@ -45,8 +46,8 @@ use crate::operation::Code;
 
 pub use self::authorization::{Authorization, Malformed as AuthorizationMalformed};
 pub use self::canonical::{
-    ALGORITHM, Query, Request as CanonicalRequest, SignedHeaders, Slash, Undecoded, Unlisted,
-    canonical_request, decoded, header_line, string_to_sign, uri_encoded,
+    ALGORITHM, Request as CanonicalRequest, SignedHeaders, Slash, Unlisted, canonical_request,
+    header_line, string_to_sign, uri_encoded,
 };
 pub(crate) use self::canonical::{token, token_in_lower_case};
 pub use self::credential::{
@@ -166,9 +167,14 @@ pub enum Error {
     /// The presigned URL's parameters are not `SigV4`'s.
     #[error("the presigned URL's parameters are malformed")]
     Presigned(#[source] PresignedMalformed),
-    /// The path or the query does not decode.
-    #[error("the request's path or query is not percent-encoded UTF-8")]
-    Uri(#[source] Undecoded),
+    /// The query does not read: a byte RFC 3986 does not take in one, a
+    /// `%` not followed by two hexadecimal digits, or a name or a value
+    /// that decodes to no UTF-8.
+    #[error("the request's query is not percent-encoded UTF-8")]
+    Query(#[source] atomos_uri::Error),
+    /// The path holds a `%` not followed by two hexadecimal digits.
+    #[error("the request's path is not percent-encoded")]
+    Path(#[source] atomos_uri::percent::Error),
     /// A request's target in absolute form, `https://host/path`: its
     /// authority would stand beside `Host`, which is the one signed.
     #[error("a request's target is its path, never an absolute URI")]
@@ -250,7 +256,7 @@ impl Error {
             | Self::Region(_)
             | Self::Service(_) => Code::AuthorizationHeaderMalformed,
             Self::Presigned(_) => Code::AuthorizationQueryParametersError,
-            Self::Uri(_) => Code::InvalidURI,
+            Self::Query(_) | Self::Path(_) => Code::InvalidURI,
             Self::AbsoluteTarget
             | Self::DecodedLength
             | Self::Trailers
@@ -293,7 +299,7 @@ pub fn verify(request: &Parts, keys: &impl Keys, now: Timestamp) -> Result<Verif
     if request.uri.scheme().is_some() || request.uri.authority().is_some() {
         return Err(Error::AbsoluteTarget);
     }
-    let query = Query::read(request.uri.query().unwrap_or("")).map_err(Error::Uri)?;
+    let query = Query::read(request.uri.query().unwrap_or("")).map_err(Error::Query)?;
     let mut given = headers.get_all(http::header::AUTHORIZATION).iter();
     let authorization = given.next();
     if given.next().is_some() {
@@ -588,7 +594,7 @@ fn signed(
         headers: &lines,
         payload: payload_line,
     })
-    .map_err(Error::Uri)?;
+    .map_err(Error::Path)?;
     let secret = keys
         .secret(credential.access_key())
         .ok_or(Error::UnknownAccessKey)?;

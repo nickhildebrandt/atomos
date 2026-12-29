@@ -410,7 +410,7 @@ impl Client {
             });
         };
         let address = challenge.token_url();
-        self.token = Some(self.token_at(&address, &challenge.realm)?);
+        self.token = Some(self.token_at(&address, &challenge.realm.said())?);
         self.issuer = Some(address);
         let retried = self.send(method, url, accept, doing, limit, self.bearer())?;
         finish(retried, doing)
@@ -973,7 +973,7 @@ mod tests {
                 registry.heard(),
                 [
                     "GET /v2/library/x/manifests/latest",
-                    "GET /token?scope=repository:library/x:pull&service=test",
+                    "GET /token?scope=repository%3Alibrary%2Fx%3Apull&service=test",
                     "GET /v2/library/x/manifests/latest",
                 ]
             );
@@ -1050,7 +1050,7 @@ mod tests {
                 [
                     "GET /moved",
                     "GET /v2/library/x/manifests/latest",
-                    "GET /token?scope=repository:library/x:pull&service=test",
+                    "GET /token?scope=repository%3Alibrary%2Fx%3Apull&service=test",
                     "GET /v2/library/x/manifests/latest",
                 ]
             );

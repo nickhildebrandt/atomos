@@ -13,8 +13,9 @@
 //! from, read before it is.
 
 use atomos_s3::signature::{
-    AmzDate, Authorization, ContentSha256, Credential, Presigned, Query, SignedHeaders, Trailers,
+    AmzDate, Authorization, ContentSha256, Credential, Presigned, SignedHeaders, Trailers,
 };
+use atomos_uri::Query;
 
 /// One run: the text read by the reader its first byte names.
 fn exercise(data: &[u8]) {

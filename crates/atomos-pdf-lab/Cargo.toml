@@ -41,6 +41,9 @@ atomos-picture-loader = { workspace = true }
 # A file kept in the store by the one replacement of a file's content,
 # synced before it is named (§5d rule 52).
 atomos-syscall-process = { workspace = true }
+# A file's path escaped into the URL it is fetched from by the one percent
+# encoder (RFC 3986, decision 0366).
+atomos-uri = { workspace = true }
 # A digest written as hexadecimal digits: the one place (decision 0053).
 hex = { workspace = true }
 thiserror = { workspace = true }

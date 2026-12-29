@@ -27,11 +27,11 @@
 
 use atomos_s3::Parts;
 use atomos_s3::signature::{
-    AmzDate, Authorization, CanonicalRequest, Credential, Error, Keys, Presigned, Query,
-    SignedHeaders, SigningKey, UNSIGNED, Verified, canonical_request, header_line, string_to_sign,
-    verify,
+    AmzDate, Authorization, CanonicalRequest, Credential, Error, Keys, Presigned, SignedHeaders,
+    SigningKey, UNSIGNED, Verified, canonical_request, header_line, string_to_sign, verify,
 };
 use atomos_secret::SecretString;
+use atomos_uri::Query;
 
 /// The query parameters of a presigned URL, as SigV4 names them.
 const PRESIGNING: [&str; 7] = [

@@ -91,6 +91,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use atomos_uri::Reference;
+
 use crate::client::body_budget_at;
 use controller::{Controller, Ending};
 use files::{Hashed, Identity, Lock};
@@ -1021,21 +1023,27 @@ impl Inner {
         state.askers.get(&asker).cloned().flatten()
     }
 
-    /// `host`'s lane of `lanes`, begun where it has none yet.
+    /// `host`'s lane of `lanes`, begun where it has none yet: `host` is a
+    /// scheme and an authority ([`host_of`]), read again by atomos-uri's
+    /// one reader of URI references for the host its restraint is looked
+    /// up by -- an IPv6 address in its brackets, as an authority writes
+    /// it -- and whether its scheme is `https`.
     fn lane<'s>(&self, lanes: &'s mut BTreeMap<String, Lane>, host: &str) -> &'s mut Lane {
         let settings = &self.settings;
         lanes.entry(host.to_owned()).or_insert_with(|| {
-            let name = host
-                .split_once("://")
-                .map_or(host, |(_, rest)| rest.split(':').next().unwrap_or(rest));
+            let reference = Reference::read(host).ok();
+            let name = reference
+                .as_ref()
+                .and_then(Reference::authority)
+                .and_then(atomos_uri::Authority::host)
+                .map(ToString::to_string);
             let now = Instant::now();
-            let most = settings
-                .restrained
-                .get(name)
+            let most = name
+                .and_then(|name| settings.restrained.get(&name))
                 .copied()
                 .unwrap_or(settings.most);
             let controller = Controller::new(most, now);
-            let https = host.starts_with("https://");
+            let https = reference.as_ref().and_then(Reference::scheme) == Some("https");
             // Both: each request takes its own scheme's, a redirect's too.
             let proxies = atomos_https::Proxies {
                 http: settings.http_proxy.clone(),
@@ -1956,10 +1964,19 @@ fn nameable(wanted: &Wanted) -> bool {
 }
 
 /// The host of `url` with its scheme and port: what a queue is kept for.
+/// `url` is read by atomos-uri's one reader of URI references, its scheme
+/// and host canonical -- one queue for every spelling of a host -- and its
+/// user information dropped; an address that reads as no URI with an
+/// authority is a queue's key as it is, and refused where it is asked.
 fn host_of(url: &str) -> String {
-    let (scheme, rest) = url.split_once("://").unwrap_or(("http", url));
-    let authority = rest.split('/').next().unwrap_or(rest);
-    format!("{scheme}://{authority}")
+    let key = |reference: Reference| {
+        let authority = reference.authority()?.without_userinfo();
+        Some(format!("{}://{authority}", reference.scheme()?))
+    };
+    Reference::read(url)
+        .ok()
+        .and_then(key)
+        .unwrap_or_else(|| url.to_owned())
 }
 
 /// How many transfers share the line as one begins: those in flight, every

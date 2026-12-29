@@ -68,7 +68,7 @@ mod reading;
 mod schema;
 
 pub use reading::{DEPTH, Error, read};
-pub use schema::{BUDGET, Exhausted, PER_VALUE, Schema, Violation, budget};
+pub use schema::{BUDGET, Checked, Exhausted, PER_VALUE, Schema, Unjudged, Violation, budget};
 
 /// The version of CycloneDX the schema in `data/` is.
 pub const VERSION: &str = "1.7";

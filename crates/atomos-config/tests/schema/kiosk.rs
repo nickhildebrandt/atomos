@@ -18,6 +18,9 @@ fn a_kiosk_shows_an_absolute_web_address_written_as_one() {
         "https://intranet.example.com/lobby",
         "http://10.0.2.2:8080/page.html?screen=1#top",
         "'https://example.com/a%20b'",
+        // An empty port is none: the scheme's own (RFC 3986 section 3.2.3).
+        "'https://intranet.example.com:/lobby'",
+        "'http://[fd00::2]:8080/lobby'",
     ] {
         alone(&kiosk(url)).unwrap_or_else(|error| panic!("{url}: {}", atomos_error::said(&error)));
     }
@@ -25,7 +28,6 @@ fn a_kiosk_shows_an_absolute_web_address_written_as_one() {
         ("file:///srv/page.html", "not an http or https address"),
         ("intranet.example.com", "not an http or https address"),
         ("https:///lobby", "no host"),
-        ("'https://intranet.example.com:/lobby'", "not a port"),
         ("'https://intranet.example.com:abc/'", "not a port"),
         ("'https://intranet.example.com:443:80/'", "not a port"),
         ("'https://intranet.example.com:65536/'", "not a port"),
@@ -33,6 +35,7 @@ fn a_kiosk_shows_an_absolute_web_address_written_as_one() {
         ("'https://example.com/a b'", "' ' is not a character"),
         ("'https://example.com/caf\u{e9}'", "is not a character"),
         ("'https://example.com/\"x\"'", "is not a character"),
+        ("'https://[fd00::2/lobby'", "no closing `]`"),
     ] {
         let invalid = expect_invalid(&kiosk(url));
         assert_eq!(invalid.field, "kiosk.url");

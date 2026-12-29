@@ -35,6 +35,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant, SystemTime};
 
+use atomos_uri::Reference;
 use serde::{Deserialize, Serialize};
 
 use super::{ARCHIVES, Mirrors, NETWORK, RACED};
@@ -203,38 +204,34 @@ pub fn read(text: &str) -> Result<BTreeMap<String, String>, Error> {
 /// `part` of `text` as a refusal may show it: as it is, unless `text` has
 /// an `@`, a `?` or a `#` anywhere -- what credentials, a query or a
 /// fragment are written with, none of which a mirror's address has -- in
-/// which case `part`'s scheme alone, the rest withheld as `***`. The whole
-/// text decides, and nothing is parsed out of it: a password may hold an
-/// `=`, a space or a `/`, each of which splits it elsewhere than a reading
-/// would expect.
+/// which case `part`'s scheme alone, where atomos-uri's one reader of URI
+/// references reads `part` as a URI, the rest withheld as `***`. The whole
+/// text decides what is shown, and nothing but the scheme is taken from a
+/// reading: a password may hold an `=`, a space or a `/`, each of which
+/// splits it elsewhere than a reading would expect.
 fn withheld(text: &str, part: &str) -> String {
     if !text.contains(['@', '?', '#']) {
         return part.to_owned();
     }
-    match part.split_once("://") {
-        Some((scheme, _))
-            if !scheme.is_empty() && scheme.bytes().all(|byte| byte.is_ascii_alphabetic()) =>
-        {
-            format!("{scheme}://***")
-        }
-        _ => "***".to_owned(),
-    }
+    Reference::read(part)
+        .ok()
+        .and_then(|reference| Some(format!("{}://***", reference.scheme()?)))
+        .unwrap_or_else(|| "***".to_owned())
 }
 
-/// Whether `address` is one a mirror is reached at: HTTP or HTTPS, a host,
-/// no credentials -- which a build's log would carry -- and no query or
-/// fragment, under which no archive's paths can follow.
+/// Whether `address` is one a mirror is reached at, read by atomos-uri's
+/// one reader of URI references: HTTP or HTTPS, a host, no credentials --
+/// which a build's log would carry -- and no query or fragment, under
+/// which no archive's paths can follow.
 fn is_mirror_address(address: &str) -> bool {
-    let Some(rest) = address
-        .strip_prefix("http://")
-        .or_else(|| address.strip_prefix("https://"))
-    else {
-        return false;
-    };
-    let host = rest.split('/').next().unwrap_or_default();
-    !host.is_empty()
-        && !rest.contains(['@', '?', '#'])
-        && rest.bytes().all(|byte| byte.is_ascii_graphic())
+    Reference::read(address).is_ok_and(|reference| {
+        matches!(reference.scheme(), Some("http" | "https"))
+            && reference.query().is_none()
+            && reference.fragment().is_none()
+            && reference.authority().is_some_and(|authority| {
+                authority.userinfo().is_none() && authority.host().is_some()
+            })
+    })
 }
 
 /// The zone `said` names, as `TZ` or `/etc/localtime`'s link says it:
@@ -897,11 +894,18 @@ mod tests {
                 archive: "ubuntu".to_owned()
             })
         );
+        // An IPv6 literal, read as one, is a host.
+        assert_eq!(
+            read("debian=HTTP://[2001:db8::1]:8080/debian/").expect("it reads")["debian"],
+            "HTTP://[2001:db8::1]:8080/debian"
+        );
         for address in [
             "ftp://a/debian",
             "http://",
             "http:///debian",
+            "http:a/debian",
             "mirror.test/debian",
+            "http://[2001:db8::1/debian",
         ] {
             assert_eq!(
                 read(&format!("debian={address}")),
@@ -929,6 +933,8 @@ mod tests {
         }
         assert_eq!(withheld("a@b", "secret"), "***");
         assert_eq!(withheld("a@b", "1x://secret"), "***");
+        assert_eq!(withheld("a@b", "http://[::1/secret"), "***");
+        assert_eq!(withheld("a@b", "HTTPS://u:secret@[::1]/"), "https://***");
         assert_eq!(withheld("plain", "plain"), "plain");
     }
 

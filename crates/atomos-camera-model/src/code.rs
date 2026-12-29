@@ -8,7 +8,8 @@
 //! copies it or opens it (the coordinator's 2026-12-22 "an action, never
 //! automatic"). A code is anyone's to print, so its contents are no one's
 //! word: **a link** is offered to open only where it is `http` or `https`
-//! and written in printable ASCII alone, with an authority after `//`. No
+//! and reads as a URI reference by RFC 3986's grammar -- printable ASCII
+//! alone, each part within its characters, a host after `//`. No
 //! other scheme -- `file:`, `javascript:`, a desktop file's, an app's own
 //! -- is opened from a code, and an internationalised name, whose letters
 //! may imitate another's, is shown as text to copy rather than offered to
@@ -20,6 +21,8 @@
 //! character that hides or reorders it replaced, asking GLib for each
 //! character's general category (`atomos-camera`'s `codes`). What is
 //! copied is the text as it is.
+
+use atomos_uri::Reference;
 
 /// What a code says.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -60,19 +63,16 @@ pub fn content(text: &str) -> Content {
     }
 }
 
-/// Whether `text` is a link a code may open: printable ASCII alone, a
-/// scheme of [`SCHEMES`] in either case, `://` and an authority that is
-/// not empty.
+/// Whether `text` is a link a code may open: a URI reference as RFC 3986
+/// reads it, by atomos's one reader of them -- which holds printable ASCII
+/// alone -- with a scheme of [`SCHEMES`], in either case, and an authority
+/// whose host is not empty.
 fn is_link(text: &str) -> bool {
-    if !text.bytes().all(|byte| byte.is_ascii_graphic()) {
-        return false;
-    }
-    let Some((scheme, rest)) = text.split_once("://") else {
-        return false;
-    };
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    SCHEMES
-        .iter()
-        .any(|known| scheme.eq_ignore_ascii_case(known))
-        && !authority.is_empty()
+    Reference::read(text).is_ok_and(|link| {
+        link.scheme()
+            .is_some_and(|scheme| SCHEMES.contains(&scheme))
+            && link
+                .authority()
+                .is_some_and(|authority| authority.host().is_some())
+    })
 }

@@ -1651,7 +1651,9 @@ fn drawn_resources() -> BoxedStrategy<Resource> {
             })),
         (
             names(),
-            prop::sample::select(vec!["https://a", "https://a/\"b\""])
+            // A URL written bare and one written quoted: RFC 3986 takes `(`
+            // and `)` in a path, a bare atom does not.
+            prop::sample::select(vec!["https://a", "https://a/(b)"])
         )
             .prop_map(|(name, url)| {
                 Resource::Download(Download {

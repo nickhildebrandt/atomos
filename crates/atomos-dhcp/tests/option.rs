@@ -190,18 +190,31 @@ fn the_captive_portal_is_an_https_uri_or_none() {
         option::captive_portal(b"https://portal.example/api"),
         Ok(CaptivePortal::Api("https://portal.example/api".to_owned()))
     );
+    // An IPv6 literal, read as one, is a host.
+    assert_eq!(
+        option::captive_portal(b"https://[2001:db8::1]:8443/api"),
+        Ok(CaptivePortal::Api(
+            "https://[2001:db8::1]:8443/api".to_owned()
+        ))
+    );
     for (bytes, reason) in [
         (
             &b"http://portal.example/"[..],
             "neither the URN of no portal nor an https URI",
         ),
         (
-            &b"https://"[..],
-            "an https URI without a host, or with a space",
+            &b"urn:ietf:params:capport:other"[..],
+            "neither the URN of no portal nor an https URI",
         ),
+        (&b"https://"[..], "an https URI without a host"),
+        (&b"https:/api"[..], "an https URI without a host"),
         (
             &b"https://a b"[..],
-            "an https URI without a host, or with a space",
+            "text that is no URI by RFC 3986's grammar",
+        ),
+        (
+            &b"https://[2001:db8::1/api"[..],
+            "text that is no URI by RFC 3986's grammar",
         ),
         (&b"\x01"[..], "text that is not printable ASCII"),
     ] {

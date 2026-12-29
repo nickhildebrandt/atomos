@@ -97,9 +97,7 @@ pub(super) fn audited_port(target: &str) -> Option<u16> {
     if target == "ssh" {
         return Some(22);
     }
-    target
-        .rsplit_once(':')
-        .map_or(Some(443), |(_, port)| port.parse().ok())
+    crate::schema::address::Site::read(target, 443).map(|site| site.port)
 }
 
 /// One port, asked from `network`.
@@ -110,16 +108,7 @@ fn one(network: &str, port: Port) -> (&str, Ports) {
 /// The TCP port a page's URL is asked on: the one after its host's colon,
 /// or its scheme's -- 80 for `http`, 443 for `https`.
 pub(super) fn page_port(url: &str) -> Option<u16> {
-    let (scheme, rest) = url.split_once("://")?;
-    let authority = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
-    match authority.rsplit_once(':') {
-        Some((_, port)) => port.parse().ok().filter(|port| *port > 0),
-        None => match scheme {
-            "http" => Some(80),
-            "https" => Some(443),
-            _ => None,
-        },
-    }
+    crate::schema::address::Page::read(url).map(|page| page.site.port)
 }
 
 /// Every word a check says, as the claims file writes it: its kind and its
@@ -205,6 +194,10 @@ mod tests {
         assert_eq!(page_port("ftp://sensor01.example/"), None);
         assert_eq!(page_port("sensor01.example"), None);
         assert_eq!(page_port("http://sensor01.example:0/"), None);
+        // An IPv6 literal's colons are never taken for a port's.
+        assert_eq!(page_port("http://[2001:db8::1]/latest"), Some(80));
+        assert_eq!(page_port("https://[2001:db8::1]:8443/"), Some(8443));
+        assert_eq!(page_port("http://2001:db8::1/latest"), None);
     }
 
     #[test]
@@ -218,6 +211,10 @@ mod tests {
             ("gw.example.org", Some(443)),
             ("gw.example.org:4460", Some(4460)),
             ("gw.example.org:ntske", None),
+            // An IPv6 literal, read as one: its colons are no port's.
+            ("[2001:db8::1]", Some(443)),
+            ("[2001:db8::1]:4460", Some(4460)),
+            ("2001:db8::1", None),
         ] {
             assert_eq!(audited_port(target), port, "{target}");
         }

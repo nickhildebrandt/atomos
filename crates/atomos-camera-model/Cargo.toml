@@ -29,6 +29,9 @@ atomos-encoding = { workspace = true }
 # translations with too: Apache-licensed and GTK-free, so the model stays
 # free of GTK.
 atomos-gettext = { workspace = true }
+# A code's text read as a URI reference by the one reader of them (RFC
+# 3986) before it is offered as a link to open.
+atomos-uri = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

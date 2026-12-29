@@ -40,6 +40,7 @@ use std::time::Duration;
 
 use atomos_http_agent::policy::Steps;
 use atomos_http_agent::{Bound, Failure, Step, Unread};
+use atomos_uri::Reference;
 
 use crate::Unusable;
 use crate::job::{self, Job};
@@ -80,6 +81,9 @@ pub enum Error {
     Address {
         /// The address given.
         uri: String,
+        /// Why it does not read as a URI, where it does not.
+        #[source]
+        why: Option<atomos_uri::Error>,
     },
     /// The printer's address is an `ipp` URI, which IPPS alone refuses.
     #[error("{uri:?} is reached without TLS, which printing over IPPS alone refuses")]
@@ -373,63 +377,43 @@ fn numbered(count: u32) -> u32 {
     count % 0x7FFF_FFFF + 1
 }
 
-/// The `https` address of the printer at `uri` (RFC 7472 section 4): its
-/// host -- a name, an IPv4 address or an IPv6 address in brackets -- its
-/// port, 631 where it names none, and its path, `/` where it names none.
-/// A query or a fragment, which no printer's address carries, user
-/// information and an empty or a zero port are refused, so that the
-/// address posted to is the one the URI names.
+/// The `https` address of the printer at `uri` (RFC 7472 section 4), read
+/// by atomos-uri's one reader of URI references: its host -- a name, an
+/// IPv4 address or an IPv6 address in brackets -- its port, 631 where it
+/// names none (an empty one among them, RFC 3986 section 3.2.3), and its
+/// path, `/` where it names none. A query or a fragment, which no
+/// printer's address carries, user information and a zero port are
+/// refused, so that the address posted to is the one the URI names.
 fn address(uri: &str) -> Result<String, Error> {
-    let refused = || Error::Address {
+    let refused = |why| Error::Address {
         uri: uri.to_owned(),
+        why,
     };
-    let Some((scheme, rest)) = uri.split_once("://") else {
-        return Err(refused());
-    };
-    if scheme.eq_ignore_ascii_case("ipp") {
-        return Err(Error::Unencrypted {
-            uri: uri.to_owned(),
-        });
-    }
-    let printable = rest.bytes().all(|byte| (0x21..=0x7E).contains(&byte));
-    if !scheme.eq_ignore_ascii_case("ipps") || !printable || rest.contains(['?', '#', '@']) {
-        return Err(refused());
-    }
-    let (authority, path) = rest.find('/').map_or((rest, "/"), |at| rest.split_at(at));
-    let (host, port) = if let Some(bracketed) = authority.strip_prefix('[') {
-        let (address, after) = bracketed.split_once(']').ok_or_else(refused)?;
-        if address.parse::<std::net::Ipv6Addr>().is_err() {
-            return Err(refused());
+    let reference = Reference::read(uri).map_err(|why| refused(Some(why)))?;
+    match reference.scheme() {
+        Some("ipps") => {}
+        Some("ipp") => {
+            return Err(Error::Unencrypted {
+                uri: uri.to_owned(),
+            });
         }
-        let port = if after.is_empty() {
-            None
-        } else {
-            Some(after.strip_prefix(':').ok_or_else(refused)?)
-        };
-        (&authority[..address.len() + 2], port)
-    } else {
-        match authority.split_once(':') {
-            Some((host, port)) => (host, Some(port)),
-            None => (authority, None),
-        }
-    };
-    let is_name = |host: &str| {
-        !host.is_empty()
-            && host
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || b"-._~%!$&'()*+,;=".contains(&byte))
-    };
-    if !(host.starts_with('[') || is_name(host)) {
-        return Err(refused());
+        _ => return Err(refused(None)),
     }
-    let port = match port {
+    let authority = reference.authority().ok_or_else(|| refused(None))?;
+    let (None, Some(host), None, None) = (
+        authority.userinfo(),
+        authority.host(),
+        reference.query(),
+        reference.fragment(),
+    ) else {
+        return Err(refused(None));
+    };
+    let port = match authority.port() {
         None => PORT,
-        Some(digits) => match digits.parse::<u16>() {
-            Ok(number) if number != 0 && digits.bytes().all(|byte| byte.is_ascii_digit()) => number,
-            _ => return Err(refused()),
-        },
+        Some(0) => return Err(refused(None)),
+        Some(port) => port,
     };
-    Ok(format!("https://{host}:{port}{path}"))
+    Ok(format!("https://{host}:{port}{}", reference.origin_form()))
 }
 
 /// What a failure to read an answer's body is: one longer than its bound,
@@ -475,6 +459,20 @@ mod tests {
             address("ipps://[fd00::20]:443/ipp").ok(),
             Some("https://[fd00::20]:443/ipp".to_owned())
         );
+        // An empty port is none (RFC 3986 section 3.2.3), and a host is
+        // written as atomos-uri writes it.
+        assert_eq!(
+            address("ipps://Printer.LOCAL.:/ipp").ok(),
+            Some("https://printer.local:631/ipp".to_owned())
+        );
+        let Err(refused) = address("ipps://printer:x/") else {
+            panic!("a port that is no number reads");
+        };
+        assert_eq!(
+            atomos_error::said(&refused),
+            "\"ipps://printer:x/\" is no ipps address of a printer: the port \"x\" is no number \
+             from 0 to 65535, at byte 15"
+        );
     }
 
     #[test]
@@ -491,7 +489,6 @@ mod tests {
             "ipps://printer local/",
             "ipps://printer.local/a b",
             // Each would post to another port than the one it names.
-            "ipps://printer.local:/ipp",
             "ipps://printer.local:0/ipp",
             "ipps://printer.local:+631/ipp",
             "ipps://printer.local:65536/ipp",
@@ -502,6 +499,7 @@ mod tests {
             "ipps://[fd00::20/ipp",
             "ipps://[fd00::20]x/ipp",
             "ipps://[printer]/ipp",
+            "ipps://127.1/ipp",
         ] {
             assert!(
                 matches!(address(refused), Err(Error::Address { .. })),

@@ -30,6 +30,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use atomos_uri::Reference;
+
 /// The terms table as the crate carries it.
 pub const TERMS: &str = include_str!("../data/terms.tsv");
 
@@ -419,21 +421,28 @@ fn is_name(word: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'.')
 }
 
+/// The scheme of `url`, in lower case, where it reads as a URI of a host
+/// by the one reader of URI references (RFC 3986).
+fn hosted_scheme(url: &str) -> Option<String> {
+    Reference::read(url)
+        .ok()
+        .filter(|read| {
+            read.authority()
+                .is_some_and(|authority| authority.host().is_some())
+        })
+        .and_then(|read| read.scheme().map(str::to_owned))
+}
+
 /// Whether `url` is an HTTPS URL with a host.
 fn is_https(url: &str) -> bool {
-    url.strip_prefix("https://").is_some_and(|rest| {
-        !rest.is_empty() && !rest.starts_with('/') && rest.bytes().all(|b| b.is_ascii_graphic())
-    })
+    hosted_scheme(url).as_deref() == Some("https")
 }
 
 /// Whether `url` may be a file's origin: an HTTPS URL, or a plain-HTTP one
 /// -- what pdf.js's links name -- since the file is held to its digest,
 /// not to the way it came.
 fn is_origin(url: &str) -> bool {
-    is_https(url)
-        || url
-            .strip_prefix("http://")
-            .is_some_and(|rest| is_https(&format!("https://{rest}")))
+    matches!(hosted_scheme(url).as_deref(), Some("https" | "http"))
 }
 
 /// The gates `written` lists, each once, separated by commas.

@@ -212,14 +212,15 @@ impl Cell {
         2 * self.width
     }
 
-    /// Its centre as MET's query asks for it: `lat=59.92&lon=10.76`.
+    /// Its centre as MET's query asks for it: `lat=59.92&lon=10.76`,
+    /// written by the one writer of a query (RFC 3986); a number's digits,
+    /// `-` and `.` are unreserved, so it is written as it is.
     #[must_use]
     pub fn query(&self) -> String {
-        format!(
-            "lat={}&lon={}",
-            written(self.latitude_hundredths()),
-            written(self.longitude_hundredths())
-        )
+        let mut query = atomos_uri::Query::default();
+        query.push("lat", written(self.latitude_hundredths()));
+        query.push("lon", written(self.longitude_hundredths()));
+        query.to_string()
     }
 
     /// The name of the file it is kept in, in the cache: `59.92,10.76.json`.
