@@ -775,10 +775,32 @@ pub(crate) const RULE: Rule = Rule {
     paragraph: "\u{a7}12d",
     holds: "a read of the journal finds a program that ends by the identifier it says its \
             lines under, never by a unit journald may not have read for them",
-    // A construction (decision 0279): the identifier, which comes with the
-    // datagram, is the way to the lines of a program that ends, and this
-    // holds the reads to it.
-    class: Class::Construction,
+    // A debt of class R (decision 0412 point 10): it reads texts a
+    // construction reaches; its row of ci/rule-debts.tsv names the
+    // construction and the roadmap row that converts it.
+    class: Class::Scan,
+    spellings: &[
+        crate::Spelling {
+            text: "journalctl",
+            unreached: None,
+        },
+        crate::Spelling {
+            text: ".service",
+            unreached: None,
+        },
+        crate::Spelling {
+            text: "ssh",
+            unreached: None,
+        },
+        crate::Spelling {
+            text: "systemd",
+            unreached: None,
+        },
+        crate::Spelling {
+            text: "--unit",
+            unreached: None,
+        },
+    ],
     set: Set::Lint,
     // A format's constant is found in the file that declares it: a finding
     // rests on another file.

@@ -136,6 +136,24 @@ pub(crate) const RULE: Rule = Rule {
     // Positive (decision 0279): what each key is for, against the code that
     // names it.
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "dependencies",
+            unreached: Some(crate::classes::CARGO),
+        },
+        crate::Spelling {
+            text: "dev",
+            unreached: Some(crate::classes::CARGO),
+        },
+        crate::Spelling {
+            text: "target",
+            unreached: Some(crate::classes::CARGO),
+        },
+        crate::Spelling {
+            text: "test",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+    ],
     set: Set::Deps,
     // A finding in a manifest rests on the crate's Rust files.
     reach: Reach::Tree,
