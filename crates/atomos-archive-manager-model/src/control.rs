@@ -103,7 +103,8 @@ impl Control {
 pub struct Limits {
     /// Entries listed.
     pub entries: usize,
-    /// Bytes of one entry's name: Linux's `PATH_MAX`.
+    /// Bytes of one entry's name: Linux's `PATH_MAX`, the bound atomos's
+    /// archive writers write within ([`atomos_archive::NAME_BYTES`]).
     pub name_bytes: usize,
     /// Folders an entry lies under.
     pub depth: usize,
@@ -117,9 +118,9 @@ impl Default for Limits {
     fn default() -> Self {
         Self {
             entries: 1_000_000,
-            name_bytes: 4096,
+            name_bytes: atomos_archive::NAME_BYTES,
             depth: 2048,
-            link_bytes: 4096,
+            link_bytes: atomos_archive::NAME_BYTES,
         }
     }
 }

@@ -11,6 +11,7 @@ use super::layout::{
     UTF8, ZIP64,
 };
 use super::{Civil, Encryption, Error, Kind, Method, System};
+use crate::NAME_BYTES;
 
 /// The version of APPNOTE a writer says it follows: 6.3.
 const SPOKEN: u8 = 63;
@@ -19,6 +20,9 @@ const SPOKEN: u8 = 63;
 const NEEDED: u16 = 20;
 /// The version a reader needs for ZIP64.
 const NEEDED64: u16 = 45;
+
+// Every name a reader takes, a header's sixteen bits of its length hold.
+const _: () = assert!(NAME_BYTES <= u16::MAX as usize);
 
 /// MS-DOS's first day, 1980-01-01 at midnight: the time of an entry whose
 /// time MS-DOS cannot say.
@@ -362,9 +366,11 @@ impl<W: Write + Seek> Writer<W> {
     ///
     /// # Errors
     ///
-    /// [`Error::Unwritable`] for a name ZIP cannot hold or a method the
-    /// writer does not write, [`Error::Data`] and [`Error::Size`] where
-    /// `data` fails or ends early, and [`Error::Write`] where `out` fails.
+    /// [`Error::Unwritable`] for an empty name, a name already written or a
+    /// method the writer does not write, [`Error::Long`] for a name or a
+    /// link's target past [`crate::NAME_BYTES`], [`Error::Data`] and
+    /// [`Error::Size`] where `data` fails or ends early, and
+    /// [`Error::Write`] where `out` fails.
     pub fn put(
         &mut self,
         header: &Header<'_>,
@@ -388,6 +394,15 @@ impl<W: Write + Seek> Writer<W> {
             return Err(unwritable(
                 "is to be compressed by a method this writer does not write",
             ));
+        }
+        // A link's target is its data: within the bound a reader makes a
+        // link of, as a name is.
+        if header.kind == Kind::Symlink && size > NAME_BYTES as u64 {
+            return Err(Error::Long {
+                name: header.name.to_owned(),
+                what: "link's target",
+                limit: NAME_BYTES,
+            });
         }
         self.named(&name, header.name)?;
         let kind_bits = match header.kind {
@@ -443,10 +458,11 @@ impl<W: Write + Seek> Writer<W> {
     ///
     /// # Errors
     ///
-    /// [`Error::Unwritable`] for a name ZIP cannot hold or an entry of
-    /// PKWARE's strong encryption, [`Error::Read`]
-    /// where `input` cannot be read, [`Error::Short`] where it ends before
-    /// the entry's bytes do, and [`Error::Write`] where `out` fails.
+    /// [`Error::Unwritable`] for an empty name, a name already written or an
+    /// entry of PKWARE's strong encryption, [`Error::Long`] for a name past
+    /// [`crate::NAME_BYTES`], [`Error::Read`] where `input` cannot be read,
+    /// [`Error::Short`] where it ends before the entry's bytes do, and
+    /// [`Error::Write`] where `out` fails.
     pub fn copy(
         &mut self,
         input: &mut (impl Read + Seek),
@@ -583,16 +599,24 @@ impl<W: Write + Seek> Writer<W> {
     }
 
     /// Takes `bytes` as the name of the next entry, `name` as it was given:
-    /// one ZIP can hold, and none written already -- two entries of one name
-    /// are two archives to readers that look one up by its name, the first
-    /// of them to one and the last to another.
+    /// not empty, no longer than [`NAME_BYTES`], and none written already --
+    /// two entries of one name are two archives to readers that look one up
+    /// by its name, the first of them to one and the last to another.
     fn named(&mut self, bytes: &[u8], name: &str) -> Result<(), Error> {
         let unwritable = |why| Error::Unwritable {
             name: name.to_owned(),
             why,
         };
-        if bytes.is_empty() || bytes.len() > usize::from(u16::MAX) {
+        if bytes.is_empty() {
             return Err(unwritable("has a name ZIP cannot hold"));
+        }
+        // What a reader takes, the writer writes.
+        if bytes.len() > NAME_BYTES {
+            return Err(Error::Long {
+                name: name.to_owned(),
+                what: "name",
+                limit: NAME_BYTES,
+            });
         }
         if !self.names.insert(bytes.to_vec()) {
             return Err(unwritable("has the name of an entry already written"));
