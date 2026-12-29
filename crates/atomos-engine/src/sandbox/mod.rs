@@ -1040,6 +1040,11 @@ impl Sandbox {
                 .is_err_and(|error| error == atomos_syscall_process::Errno::INTR)
         }) {}
         self.running_now().remove(&helper);
+        // Its group's processor time read a last time, and the group taken
+        // away, while the helper's id is still its own.
+        if let Some(accounting) = &self.accounting {
+            accounting.ended(helper);
+        }
         let status = self.reaped(ended).at(self.work.display())?;
         drop(told);
         let heard = listening.heard();
