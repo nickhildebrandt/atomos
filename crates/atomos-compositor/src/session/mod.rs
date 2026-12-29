@@ -53,12 +53,18 @@
 //! terminals' keys alone. It ends with the login screen's unit, which its
 //! own is bound to, and the login screen's with it: the service manager
 //! stops either with the other.
+//!
+//! A desktop's session that grants the lock role locks itself -- on
+//! logind's `Lock`, before the machine sleeps and on Super+L -- and holds
+//! sleep up until a frame of the lock was presented on every monitor
+//! (`session::locking`).
 
 mod attributed;
 mod captures;
 mod first_frames;
 mod first_presentation;
 mod heads;
+mod locking;
 mod questions;
 mod screen;
 mod serving;
@@ -129,6 +135,7 @@ use crate::logind::{self, Change, DeviceNumber, Logind, Pausing};
 use crate::paint::View;
 use crate::questions::{Cancel, Questions};
 use crate::restoration::keeper::Keeper;
+use crate::screen_lock::Cause;
 use crate::shell::grant::Served;
 use crate::shell::{self, HandedRole};
 use crate::statistics::{Statistics, is_late};
@@ -402,8 +409,10 @@ struct Driven {
     /// Its area of the logical space, at its scale.
     view: View,
     dirty: bool,
-    /// Whether a frame drawn for a lock that waits was shown on it: the
-    /// lock is told `locked` once every head's was.
+    /// Whether it shows the lock: the frame it last presented that drew
+    /// something was drawn while a lock waited for one, or one that drew
+    /// nothing new was for it. The lock is told `locked`, and the session's
+    /// own lock shown, once every head's does.
     lock_shown: bool,
     /// What was said of its frames' drawing.
     drawing: DrawingSaid,
@@ -501,6 +510,11 @@ pub struct Session<S> {
     /// The record of the windows' layouts in the person's state directory,
     /// where one was named ([`Session::keep_layouts_in`]).
     keeper: Option<Keeper>,
+    /// The session's own lock, where it locks itself (`session::locking`).
+    locking: Option<locking::Locking>,
+    /// What the session knows of its lock beyond its policy: the tests'
+    /// grant of the role, and whether it said it has none.
+    lock_standing: locking::Standing,
 }
 
 impl<S: Screen> Session<S> {
@@ -559,6 +573,8 @@ impl<S: Screen> Session<S> {
             first_shown: None,
             questions: None,
             keeper: None,
+            locking: None,
+            lock_standing: locking::Standing::default(),
         };
         session.take_seat(session.now_us()?)?;
         Ok(session)
@@ -1024,6 +1040,9 @@ impl<S: Screen> Session<S> {
     /// it names one.
     pub fn set_kiosk(&mut self, kiosk: Kiosk, now_us: i64) {
         self.desktop.set_kiosk();
+        // A kiosk never locks itself (D6 of lock-screen.md), whatever
+        // `keep_lock` before found.
+        self.stop_locking();
         self.input.set_keys(Keys::Kiosk(kiosk.administrator_key));
         self.blanking = kiosk
             .blank_after_us
@@ -1043,15 +1062,28 @@ impl<S: Screen> Session<S> {
     /// ([`Keys::Greeter`]).
     pub fn set_greeter(&mut self) {
         self.served = Served::Greeter;
+        // The login screen has no session to lock.
+        self.stop_locking();
         self.input.set_keys(Keys::Greeter);
     }
 
     /// Keeps the session's lock in `record` from here on, and starts it as
     /// the record handed back says -- locked, before any client is served
     /// or frame drawn, where the compositor before this one left the session
-    /// locked or changing its lock ([`Desktop::keep_lock`]).
+    /// locked or changing its lock ([`Desktop::keep_lock`]): a desktop's
+    /// step. Where the session grants the lock role, it locks itself from
+    /// here on (`session::locking`), and a lock it starts in is its own:
+    /// only the person's authentication ends it
+    /// ([`Session::person_authenticated`]). A session made a kiosk's or a
+    /// greeter's after this ([`Session::set_kiosk`],
+    /// [`Session::set_greeter`], as `main` does) gives its own lock up.
     pub fn keep_lock(&mut self, record: lock_record::Record) {
         self.desktop.keep_lock(record);
+        // The time the lock's frames are asked for at. The screen's clock
+        // reads wherever the session runs (as at a kiosk's client's
+        // connection); were it not to, the clients' last reading stands in.
+        let now_us = self.now_us().unwrap_or(self.desktop.dispatched_us);
+        self.start_locking(now_us);
     }
 
     /// Serves a client of the public socket: it sees the public globals
@@ -1314,6 +1346,7 @@ impl<S: Screen> Session<S> {
         self.desktop.dispatched_us = now_us;
         self.clients
             .dispatch(&mut self.display, &mut self.desktop)?;
+        self.follow_lock_clients(now_us);
         self.dropped.extend(self.clients.take_dropped());
         for held in self.clients.take_held() {
             self.said
@@ -1514,10 +1547,12 @@ impl<S: Screen> Session<S> {
         self.desktop.cancel_prompts(Cancel::Switched);
         self.follow_questions();
         self.switching = None;
-        // Another holder draws now: what is on the screen is not ours.
+        // Another holder draws now: what is on the screen is not ours, nor
+        // a lock's.
         for head in &mut self.heads {
             head.drawn_alone = false;
             head.shown_alone = false;
+            head.lock_shown = false;
         }
         self.ask_devices(now_us, |devices| {
             devices.suspend();
@@ -1526,6 +1561,9 @@ impl<S: Screen> Session<S> {
         self.desktop.set_in_front(false, milliseconds(now_us));
         self.input.lose_keys(&mut self.desktop);
         self.screen.set_active(false);
+        // Away, nothing of the session is on the screen to hide: sleep is
+        // not held up for it.
+        self.lock_follows_front(now_us);
         // Away, no monitor shows the session's frames.
         self.wait_for_first_frames(|_| false);
         self.flush();
@@ -1564,13 +1602,17 @@ impl<S: Screen> Session<S> {
         }
         self.desktop.redraw();
         self.want_frames(now_us);
+        // In front, sleep is held up until the screen is shown locked.
+        self.lock_follows_front(now_us);
         self.flush();
         Ok(())
     }
 
     /// Reads what logind said of the session, and follows it: away from
     /// the front, the devices go and nothing is drawn; back, they are taken
-    /// again and the whole screen is drawn anew.
+    /// again and the whole screen is drawn anew. A lock, and a sleep about
+    /// to begin, lock the session where it locks itself, and are said where
+    /// it does not; an unlock is said and refused (`session::locking`).
     ///
     /// # Errors
     ///
@@ -1617,22 +1659,22 @@ impl<S: Screen> Session<S> {
                         logind.borrow_mut().paused(device)?;
                     }
                     Change::Lost => return Err(logind::Error::Lost.into()),
-                    // What was typed before the machine went to sleep is
-                    // not handed on after it.
-                    Change::Sleep(true) => self.gate.mark(now_us, gate::Change::Slept),
+                    Change::Lock => self.asked_to_lock(Cause::Asked, now_us),
+                    Change::Unlock => self.unlock_refused(),
+                    Change::Sleep(sleeping) => {
+                        // What was typed before the machine went to sleep
+                        // is not handed on after it. The wake is no mark:
+                        // what was typed after it is the new state's
+                        // (input::gate).
+                        if sleeping {
+                            self.gate.mark(now_us, gate::Change::Slept);
+                        }
+                        self.slept(sleeping, now_us);
+                    }
                     // As the session is already; taken already, or gone:
                     // what follows is the session's leaving the front, or
-                    // libinput's own removal of a device. A lock and an
-                    // unlock are read and dropped until the lock screen's
-                    // session part (roadmap M22.109) acts on them. The wake
-                    // is no mark: what was typed after it is the new
-                    // state's (input::gate).
-                    Change::Active(_)
-                    | Change::Paused { .. }
-                    | Change::Resumed { .. }
-                    | Change::Lock
-                    | Change::Unlock
-                    | Change::Sleep(false) => {}
+                    // libinput's own removal of a device.
+                    Change::Active(_) | Change::Paused { .. } | Change::Resumed { .. } => {}
                 }
             }
         }
@@ -1650,6 +1692,7 @@ impl<S: Screen> Session<S> {
     /// session follows its answer ([`Session::advance`]).
     fn request(&mut self, request: Request, now_us: i64) {
         match request {
+            Request::Lock => self.asked_to_lock(Cause::Keys, now_us),
             Request::SwitchToTerminal(terminal) => {
                 let Some(seat) = &self.seat else {
                     self.said.push((
@@ -2806,19 +2849,22 @@ impl<S: Screen> Session<S> {
                 at_us,
             });
         }
-        // A lock is told `locked` once every head showed a frame drawn for
-        // it: a monitor still showing the session would betray it (SE-20).
-        // A mark outlives its lock only where that lock was abandoned before
-        // `locked` -- a lock not told `locked` cannot unlock -- which leaves
-        // the session locked: the monitor has shown nothing else since, so
-        // the mark holds for the next lock too.
-        if waiting.locking {
-            self.heads[index].lock_shown = true;
-            if self.heads.iter().all(|head| head.lock_shown) {
-                for head in &mut self.heads {
-                    head.lock_shown = false;
-                }
-                self.desktop.lock_frame_presented();
+        // A lock is told `locked`, and the session's own lock shown, once
+        // every head shows a frame drawn for it: a monitor still showing
+        // the session would betray it (SE-20). A frame drawn while no lock
+        // waited takes the mark away, so that a mark held across an unlock
+        // never counts for the next lock: the monitor shows what that frame
+        // drew. A frame that drew nothing leaves the mark as it was, the
+        // monitor showing what it showed, unless it was for the lock.
+        if waiting.locking || waiting.drew != Drew::Nothing {
+            self.heads[index].lock_shown = waiting.locking;
+        }
+        if waiting.locking && self.heads.iter().all(|head| head.lock_shown) {
+            for head in &mut self.heads {
+                head.lock_shown = false;
+            }
+            if self.desktop.lock_frame_presented() {
+                self.lock_shown(now_us);
             }
         }
         // A question takes the keyboard once a frame that shows it was
