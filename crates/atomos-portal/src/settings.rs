@@ -52,14 +52,20 @@
 //! an app outside a sandbox reads the key through GSettings itself (GTK
 //! asks the portal only inside one) and sees the schema's default. The
 //! bell, the chooser and the person's setting served again are roadmap
-//! M22.437.
+//! M22.437. The window's controls are the
+//! desktop's ([`controls`]): `button-layout` and the `button-placement`
+//! derived from it say the close button alone at the window's top right, in
+//! the session's language whichever way it is written, whatever the
+//! person, a site or a vendor's default for a desktop set, and never
+//! change.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{self, Array, Value};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_palette::Accent;
+use atomos_portal_interface::{Controls, Direction, controls};
 
 use crate::dconf::Databases;
 use crate::schemas::{self, Schema};
@@ -108,6 +114,31 @@ const WINDOWS: &str = "org.gnome.desktop.wm.preferences";
 /// what the session does not do yet.
 pub const SILENT: [(&str, &str); 1] = [("org.gnome.desktop.sound", "event-sounds")];
 
+/// The key of a title bar's buttons in [`WINDOWS`], GNOME's.
+const BUTTON_LAYOUT: &str = "button-layout";
+
+/// The window's controls `controls` as `org.freedesktop.appearance` says
+/// them, `button-placement`, `(asas)`: the leading buttons, then the
+/// trailing ones.
+fn button_placement(controls: Controls) -> Value {
+    Value::Struct(vec![
+        Value::Array(Array::of_strings(
+            controls
+                .leading
+                .iter()
+                .map(|word| (*word).to_owned())
+                .collect(),
+        )),
+        Value::Array(Array::of_strings(
+            controls
+                .trailing
+                .iter()
+                .map(|word| (*word).to_owned())
+                .collect(),
+        )),
+    ])
+}
+
 /// Every setting served, at one moment: each namespace's keys and values.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Snapshot {
@@ -116,9 +147,15 @@ pub struct Snapshot {
 
 impl Snapshot {
     /// The settings `schemas` give a person of `databases` on `desktops`,
-    /// and the appearance derived from them.
+    /// in a session whose language is written in `direction`, and the
+    /// appearance derived from them.
     #[must_use]
-    pub fn of(schemas: &[Schema], databases: &Databases, desktops: &[&str]) -> Self {
+    pub fn of(
+        schemas: &[Schema],
+        databases: &Databases,
+        desktops: &[&str],
+        direction: Direction,
+    ) -> Self {
         let mut namespaces: BTreeMap<String, BTreeMap<String, Value>> = schemas
             .iter()
             .map(|schema| {
@@ -136,7 +173,14 @@ impl Snapshot {
                 *value = Value::Boolean(false);
             }
         }
-        let appearance = appearance(schemas, &namespaces);
+        // The window's controls are the desktop's, whatever was set, and
+        // whether the image's schemas have the key or not.
+        let controls = controls(direction);
+        namespaces
+            .entry(WINDOWS.to_owned())
+            .or_default()
+            .insert(BUTTON_LAYOUT.to_owned(), Value::from(controls.layout()));
+        let appearance = appearance(schemas, &namespaces, controls);
         namespaces.insert(APPEARANCE.to_owned(), appearance);
         Self { namespaces }
     }
@@ -227,12 +271,13 @@ fn dictionary(keys: &BTreeMap<String, Value>) -> Result<Value, value::Error> {
 
 /// `org.freedesktop.appearance`, derived from the person's settings of
 /// `namespaces` as GNOME's back end derives it: each key the schemas it is
-/// derived from have, and that makes a D-Bus value -- the buttons' names
-/// always do -- and `contrast`, which is always 0 (the module's
-/// departures).
+/// derived from have, and that makes a D-Bus value; the buttons' placement
+/// is the desktop's `controls` ([`controls`]); and `contrast`, which is
+/// always 0 (the module's departures).
 fn appearance(
     schemas: &[Schema],
     namespaces: &BTreeMap<String, BTreeMap<String, Value>>,
+    controls: Controls,
 ) -> BTreeMap<String, Value> {
     let setting = |schema: &str, key: &str| {
         namespaces
@@ -270,44 +315,17 @@ fn appearance(
         "reduced-motion".to_owned(),
         Value::Uint32(u32::from(reduced)),
     );
-    if let Some(Ok(placement)) = setting(WINDOWS, "button-layout").map(placement) {
-        appearance.insert("button-placement".to_owned(), placement);
-    }
+    appearance.insert("button-placement".to_owned(), button_placement(controls));
     appearance
-}
-
-/// The buttons of a title bar, `(asas)`, from GNOME's `button-layout`:
-/// the buttons before its first `:` lead, those after its last trail, each
-/// list split at `,` and trimmed, and a button said once, where it is
-/// first.
-fn placement(layout: &str) -> Result<Value, value::Error> {
-    let parts: Vec<&str> = layout.split(':').collect();
-    let trailing = if parts.len() >= 2 {
-        parts[parts.len() - 1]
-    } else {
-        ""
-    };
-    let mut seen: BTreeSet<String> = BTreeSet::new();
-    let mut side = |text: &str| {
-        let buttons = text
-            .split(',')
-            .map(str::trim)
-            .filter(|button| !button.is_empty() && seen.insert((*button).to_owned()))
-            .map(Value::from)
-            .collect();
-        Array::new(Type::String, buttons).map(Value::Array)
-    };
-    let leading = side(parts[0])?;
-    Ok(Value::Struct(vec![leading, side(trailing)?]))
 }
 
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
 
-    use atomos_dbus::value::Value;
+    use atomos_dbus::value::{Array, Value};
 
-    use super::{APPEARANCE, Snapshot, matches, placement};
+    use super::{APPEARANCE, Direction, Snapshot, button_placement, controls, matches};
     use crate::dconf::Databases;
     use crate::gvariant::Kind;
     use crate::schemas::{Key, Schema};
@@ -339,14 +357,6 @@ mod tests {
         }
     }
 
-    /// The strings of an `as`.
-    fn strings(value: &Value) -> Vec<&str> {
-        let Value::Array(array) = value else {
-            panic!("an array: {value:?}")
-        };
-        array.items().iter().filter_map(Value::string).collect()
-    }
-
     #[test]
     fn patterns_match_whole_names_and_trailing_wildcards() {
         assert!(matches("org.gnome.desktop.interface", &[]));
@@ -363,27 +373,72 @@ mod tests {
         assert!(!matches("org.freedesktop.appearance", &["org.gnome.*"]));
     }
 
+    /// The placement `(asas)` of `leading` and `trailing` buttons.
+    fn placed(leading: &[&str], trailing: &[&str]) -> Value {
+        Value::Struct(vec![
+            Value::Array(Array::of_strings(
+                leading.iter().map(|word| (*word).to_owned()).collect(),
+            )),
+            Value::Array(Array::of_strings(
+                trailing.iter().map(|word| (*word).to_owned()).collect(),
+            )),
+        ])
+    }
+
+    /// Verifies: R21.7, R23.1 (the window's controls, the close button
+    /// alone at the top right whatever is set, in a language written either
+    /// way; D-20261223-0742). Technique: partition (a schema that sets
+    /// another layout, a desktop's default, no schema at all; each
+    /// direction). Oracle: specification.
     #[test]
-    fn a_title_bar_s_buttons_are_placed_as_gnome_places_them() {
-        let read = |layout: &str| {
-            let Value::Struct(sides) = placement(layout).expect("placed") else {
-                panic!("a struct")
-            };
-            (strings(&sides[0]).join(","), strings(&sides[1]).join(","))
-        };
-        assert_eq!(
-            read("appmenu:minimize,maximize,close"),
-            ("appmenu".into(), "minimize,maximize,close".into())
+    fn every_app_is_told_the_desktop_s_controls_whatever_is_set() {
+        // A layout of every button, the close button leading: a vendor's
+        // default, and one for the desktop named.
+        let mut windows = schema(
+            "org.gnome.desktop.wm.preferences",
+            &[("button-layout", Value::from("close,minimize:maximize"))],
         );
-        assert_eq!(
-            read(" close , ,minimize"),
-            ("close,minimize".into(), String::new())
-        );
-        assert_eq!(
-            read("close:x:close,maximize"),
-            ("close".into(), "maximize".into())
-        );
-        assert_eq!(read(""), (String::new(), String::new()));
+        windows
+            .keys
+            .get_mut("button-layout")
+            .expect("the key")
+            .desktops = vec![("atomos".to_owned(), Value::from(":close"))];
+        // GTK lays a header bar's start at the right in a language written
+        // right to left: there the close button leads.
+        for (direction, layout, placement) in [
+            (Direction::LeftToRight, ":close", placed(&[], &["close"])),
+            (Direction::RightToLeft, "close:", placed(&["close"], &[])),
+        ] {
+            assert_eq!(controls(direction).layout(), layout);
+            assert_eq!(button_placement(controls(direction)), placement);
+            for desktops in [&[][..], &["atomos"][..]] {
+                let snapshot = Snapshot::of(
+                    std::slice::from_ref(&windows),
+                    &Databases::default(),
+                    desktops,
+                    direction,
+                );
+                assert_eq!(
+                    snapshot.read_one("org.gnome.desktop.wm.preferences", "button-layout"),
+                    Some(&Value::from(layout))
+                );
+                assert_eq!(
+                    snapshot.read_one(APPEARANCE, "button-placement"),
+                    Some(&placement)
+                );
+            }
+            // An image whose schemas lack the key tells the apps all the
+            // same.
+            let bare = Snapshot::of(&[], &Databases::default(), &[], direction);
+            assert_eq!(
+                bare.read_one("org.gnome.desktop.wm.preferences", "button-layout"),
+                Some(&Value::from(layout))
+            );
+            assert_eq!(
+                bare.read_one(APPEARANCE, "button-placement"),
+                Some(&placement)
+            );
+        }
     }
 
     #[test]
@@ -403,14 +458,11 @@ mod tests {
                 ("reduced-motion", Value::from("reduce")),
             ],
         );
-        let windows = schema(
-            "org.gnome.desktop.wm.preferences",
-            &[("button-layout", Value::from(":close"))],
-        );
         let snapshot = Snapshot::of(
-            &[interface, accessibility, windows],
+            &[interface, accessibility],
             &Databases::default(),
             &[],
+            Direction::LeftToRight,
         );
         // The schema says no numbers for the scheme: no preference.
         assert_eq!(
@@ -439,7 +491,6 @@ mod tests {
             snapshot.read_one("org.gnome.desktop.interface", "gtk-theme"),
             Some(&Value::from("Adwaita"))
         );
-        assert!(snapshot.read_one(APPEARANCE, "button-placement").is_some());
         assert_eq!(snapshot.read_one(APPEARANCE, "nothing"), None);
         assert_eq!(snapshot.read_one("nothing", "color-scheme"), None);
     }
@@ -450,7 +501,12 @@ mod tests {
             "org.gnome.desktop.interface",
             &[("accent-color", Value::from("ochre"))],
         );
-        let snapshot = Snapshot::of(&[interface], &Databases::default(), &[]);
+        let snapshot = Snapshot::of(
+            &[interface],
+            &Databases::default(),
+            &[],
+            Direction::LeftToRight,
+        );
         assert_eq!(
             snapshot.read_one(APPEARANCE, "accent-color"),
             Some(&Value::Struct(vec![
@@ -459,7 +515,7 @@ mod tests {
                 Value::Double(f64::from(0xe4_u8) / 255.0),
             ]))
         );
-        let empty = Snapshot::of(&[], &Databases::default(), &[]);
+        let empty = Snapshot::of(&[], &Databases::default(), &[], Direction::LeftToRight);
         assert_eq!(
             empty.read_one(APPEARANCE, "color-scheme"),
             Some(&Value::Uint32(0))
@@ -469,7 +525,6 @@ mod tests {
             Some(&Value::Uint32(0))
         );
         assert_eq!(empty.read_one(APPEARANCE, "accent-color"), None);
-        assert_eq!(empty.read_one(APPEARANCE, "button-placement"), None);
     }
 
     #[test]
@@ -478,11 +533,17 @@ mod tests {
             "org.gnome.desktop.interface",
             &[("font-name", Value::from("Sans 11"))],
         );
-        let snapshot = Snapshot::of(&[interface], &Databases::default(), &[]);
+        let snapshot = Snapshot::of(
+            &[interface],
+            &Databases::default(),
+            &[],
+            Direction::LeftToRight,
+        );
         let Value::Array(all) = snapshot.read_all(&["org.gnome.*"]).expect("answered") else {
             panic!("an array")
         };
-        assert_eq!(all.items().len(), 1);
+        // The interface's, and the window manager's with the controls.
+        assert_eq!(all.items().len(), 2);
         let Some(Value::Array(keys)) = all.entry("org.gnome.desktop.interface") else {
             panic!("the interface's keys")
         };
@@ -493,7 +554,8 @@ mod tests {
         let Value::Array(every) = snapshot.read_all(&[]).expect("answered") else {
             panic!("an array")
         };
-        assert_eq!(every.items().len(), 2);
+        // The interface's, the appearance and the window's controls.
+        assert_eq!(every.items().len(), 3);
     }
 
     #[test]
@@ -505,6 +567,7 @@ mod tests {
             )],
             &Databases::default(),
             &[],
+            Direction::LeftToRight,
         );
         let newer = Snapshot::of(
             &[
@@ -519,6 +582,7 @@ mod tests {
             ],
             &Databases::default(),
             &[],
+            Direction::LeftToRight,
         );
         assert_eq!(
             older.changes(&newer),
@@ -550,7 +614,7 @@ mod tests {
                 ("input-feedback-sounds", Value::Boolean(true)),
             ],
         );
-        let served = Snapshot::of(&[sound], &Databases::default(), &[]);
+        let served = Snapshot::of(&[sound], &Databases::default(), &[], Direction::LeftToRight);
         let keys = served
             .namespaces
             .get("org.gnome.desktop.sound")
@@ -566,6 +630,7 @@ mod tests {
             &[schema("org.gnome.desktop.sound", &[])],
             &Databases::default(),
             &[],
+            Direction::LeftToRight,
         );
         assert_eq!(
             bare.namespaces
