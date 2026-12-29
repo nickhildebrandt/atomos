@@ -1451,6 +1451,8 @@ fn started_as_the_world(prober_at: &Path, configuration: &Path, ahead: Duration)
             disks: vec![booted_from(&started_from(prober_at))],
             cards: vec![card(THE_PROBER_S_CARD, None, wire(prober_at, 0, true))],
             handed: handed_to_its_prober(prober_at, configuration, ahead),
+            // It stands for the world, and nothing shows on its screen.
+            display: machine::Display::None,
             ..described(prober_at)
         },
     )
@@ -2051,7 +2053,6 @@ fn started_held(at: &Path, wire_at: usize, (hidden, desktop): (bool, bool)) -> (
         if desktop {
             started.memory = machine::mebibytes(3072);
             started.processors = std::num::NonZeroU32::new(2).expect("two");
-            started.display = machine::Display::for_screen(true);
             started.sound = machine::Sound::Hda;
         }
         Machine::start(

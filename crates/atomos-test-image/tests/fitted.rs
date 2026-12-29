@@ -161,22 +161,34 @@ fn as_read(entry: &Entry) -> (String, u32, Vec<u8>) {
 
 /// The command line a test image made of `shipped` with the fittings
 /// `asked` carries, worked out from the declaration alone: the shipped line
-/// -- a virtual machine's without its consoles -- and the parameter of every
-/// fitting of [`ALWAYS`] or `asked`, in their declared order.
+/// whole, and the parameter of every fitting of [`ALWAYS`] or `asked`, in
+/// their declared order -- the harness's console, then the console the
+/// machine shows named again, last, for `/dev/console`: the last the
+/// shipped line names, or the first virtual terminal where it names none,
+/// which the kernel then takes (`Documentation/admin-guide/serial-console.rst`).
 fn line_of(shipped: &[u8], asked: &[Fitting]) -> String {
     let own =
         std::str::from_utf8(carried(shipped, Section::Cmdline).expect("a line")).expect("text");
-    let mut line = own
-        .strip_suffix(" console=tty0 console=ttyS0")
-        .unwrap_or(own)
-        .to_owned();
-    for parameter in Fitting::ALL
+    let mut line = own.to_owned();
+    for fitting in Fitting::ALL
         .into_iter()
         .filter(|fitting| ALWAYS.contains(fitting) || asked.contains(fitting))
-        .filter_map(Fitting::parameter)
     {
-        line.push(' ');
-        line.push_str(parameter);
+        let words = || own.split(' ');
+        if fitting == Fitting::Console && words().any(|word| word == "console=ttyS0") {
+            continue;
+        }
+        if let Some(parameter) = fitting.parameter() {
+            line.push(' ');
+            line.push_str(parameter);
+        }
+        if fitting == Fitting::Console {
+            let shown = words()
+                .rfind(|word| word.starts_with("console="))
+                .unwrap_or("console=tty0");
+            line.push(' ');
+            line.push_str(shown);
+        }
     }
     line
 }
@@ -312,6 +324,14 @@ const THE_CONSOLE_S: (&str, u32, Fitting) = (
     Fitting::JournalOnTheConsole,
 );
 
+/// The journal on the harness's line by name, the second serial line, in
+/// the layer of an image whose console is its screen (archreview-r9 §8).
+const THE_HARNESS_LINE_S: (&str, u32, Fitting) = (
+    "atomos/test/etc/systemd/journald.conf.d/95-atomos-test.conf",
+    0o100_644,
+    Fitting::Daemon,
+);
+
 /// The daemon's part of every test image's layer (Q-184): the program,
 /// the claims, the networks, the world and the breakers it reads, the
 /// drop-in it holds a stopped unit with, and its unit and the link that
@@ -389,11 +409,23 @@ const TEST_PARTS_SAID: (&str, u32, Fitting) = (
     Fitting::Daemon,
 );
 
+/// The daemon's parts of the layer of an image a virtual machine's if
+/// `virtual_machine`, else one whose console is its screen: [`THE_DAEMON_S`],
+/// and for the latter journald told the harness's line by name, the second
+/// serial line, where `/dev/console` is the screen (archreview-r9 §8).
+fn the_daemon_s_of(virtual_machine: bool) -> Vec<(&'static str, u32, Fitting)> {
+    THE_DAEMON_S
+        .into_iter()
+        .chain((!virtual_machine).then_some(THE_HARNESS_LINE_S))
+        .collect()
+}
+
 /// The layer of the fitting every test image has, of an image whose world
-/// asks nothing over TLS: written down from the decisions.
-fn specified_alone() -> Vec<(&'static str, u32, Fitting)> {
+/// asks nothing over TLS, a virtual machine's if `virtual_machine`: written
+/// down from the decisions.
+fn specified_alone(virtual_machine: bool) -> Vec<(&'static str, u32, Fitting)> {
     std::iter::once(THE_CONSOLE_S)
-        .chain(THE_DAEMON_S)
+        .chain(the_daemon_s_of(virtual_machine))
         .chain([
             THE_WORLD_S_KEY,
             // Root's alone (roadmap M3.151).
@@ -413,11 +445,11 @@ fn specified_alone() -> Vec<(&'static str, u32, Fitting)> {
 
 /// The layer of [`every_fitting`] on an image of [`EVERY_WORLD`] and
 /// [`AIRED`]: written down from the decisions, each entry with the fitting
-/// that makes it.
-fn specified_every() -> Vec<(&'static str, u32, Fitting)> {
+/// that makes it, a virtual machine's if `virtual_machine`.
+fn specified_every(virtual_machine: bool) -> Vec<(&'static str, u32, Fitting)> {
     let drop_in = |unit: &'static str| (unit, 0o100_644, Fitting::WorldTrust);
     std::iter::once(THE_CONSOLE_S)
-        .chain(THE_DAEMON_S)
+        .chain(the_daemon_s_of(virtual_machine))
         .chain([
             // The test's own device on the tunnel with room for it, let in
             // by the tunnel's profile laid over the image's (Q-251).
@@ -603,7 +635,7 @@ fn the_run_s_certificate_is_in_the_test_layer_alone_and_never_in_the_image_that_
     }
 }
 
-/// Verifies: REQ-TESTIMAGE-1, REQ-TESTIMAGE-2, REQ-TESTIMAGE-3, REQ-TESTIMAGE-10. Technique: partition. Oracle: specification.
+/// Verifies: REQ-TESTIMAGE-1, REQ-TESTIMAGE-12, REQ-TESTIMAGE-3, REQ-TESTIMAGE-10. Technique: partition. Oracle: specification.
 ///
 /// Q-184's "what is tested is what ships", and archreview-r9 A-4/A-5: the
 /// fitting every test image has and every fitting there is, on a hardware
@@ -622,7 +654,7 @@ fn a_test_image_is_the_shipped_image_and_exactly_its_declared_fittings() {
                 TestFitting::alone(b"a daemon"),
                 "the world\n",
                 Vec::new(),
-                specified_alone(),
+                specified_alone(virtual_machine),
             ),
             (
                 every_fitting(),
@@ -638,7 +670,7 @@ fn a_test_image_is_the_shipped_image_and_exactly_its_declared_fittings() {
                     Fitting::SetupStandIn,
                     Fitting::Measured,
                 ],
-                specified_every(),
+                specified_every(virtual_machine),
             ),
         ] {
             let case = format!("a virtual machine: {virtual_machine}, asked: {asked:?}");
@@ -719,6 +751,8 @@ fn the_fitting_every_test_image_has_lays_the_files_its_decisions_name() {
                 "atomos/test/etc/udev/rules.d/90-atomos-test-journal.rules",
                 0o100_644
             ),
+            // The journal on the harness's line by name (archreview-r9 §8).
+            (THE_HARNESS_LINE_S.0, 0o100_644),
             (
                 "atomos/test/etc/unbound/atomos.d/90-atomos-test-world.conf",
                 0o100_644
@@ -811,7 +845,7 @@ fn the_root_hash_on_a_test_image_s_line_is_the_system_image_s_own() {
     assert_ne!(root, held(b"another system").verity.root_hash());
 }
 
-/// Verifies: REQ-TESTIMAGE-2. Technique: partition. Oracle: relation.
+/// Verifies: REQ-TESTIMAGE-12. Technique: partition. Oracle: relation.
 ///
 /// Decision 0102, on both kinds of machine: the test's line over the
 /// image's in the initrd, where `atomos-init` reads it, is the bytes of the
@@ -839,7 +873,7 @@ fn the_test_s_layer_carries_the_test_s_command_line_where_atomos_init_reads_it()
     }
 }
 
-/// Verifies: REQ-TESTIMAGE-1, REQ-TESTIMAGE-2. Technique: state-transition. Oracle: reference.
+/// Verifies: REQ-TESTIMAGE-1, REQ-TESTIMAGE-12. Technique: state-transition. Oracle: reference.
 ///
 /// Roadmap M8.24 with decision 0065, before and after the run's own policy
 /// is signed in: a test image's Setup has the test's line and keeps it; the
@@ -892,7 +926,7 @@ fn a_test_image_s_setup_has_the_test_s_line_and_keeps_it_under_a_policy() {
     ));
 }
 
-/// Verifies: REQ-TESTIMAGE-2. Technique: partition. Oracle: specification.
+/// Verifies: REQ-TESTIMAGE-12. Technique: partition. Oracle: specification.
 #[test]
 fn a_test_image_is_the_shipped_image_with_a_serial_line() {
     let image = bootable(CAPABLE);
@@ -910,7 +944,12 @@ fn a_test_image_is_the_shipped_image_with_a_serial_line() {
     let (shipped, tested) = (cmdline(&shipped), cmdline(&tested));
     assert!(shipped.contains("atomos.upper_size=50%"));
     assert!(!shipped.contains("console="), "not on a shipped image");
-    assert!(tested.contains(" console=ttyS0"));
+    // The harness's second serial line named, and the console the kernel
+    // takes where none is named, the screen's, named last after it, so that
+    // it stays `/dev/console`: the first serial line stays the machine's
+    // own (archreview-r9 item 3 and §8).
+    assert!(tested.contains(" console=ttyS1 console=tty0 "), "{tested}");
+    assert!(!tested.contains("console=ttyS0"), "{tested}");
 
     // Both images refuse unsigned modules, which is what replaced locking
     // module loading after boot (§12, Q-064), and carry every other word that
@@ -947,17 +986,25 @@ fn a_test_image_is_the_shipped_image_with_a_serial_line() {
     );
     assert!(!shipped.contains("printk_ratelimit"), "{shipped}");
 
-    // A virtual machine's image has its console on the screen and the serial
-    // line; its test image has the one a test reads, as every test image has.
+    // A virtual machine's image has its console on the screen and the first
+    // serial line; its test image keeps both, and the serial one is the
+    // harness's: the kernel binds one serial port, the first named, so it
+    // names no second.
     let virtual_machine = uki(&image, b"x", true).expect("an image");
-    assert!(cmdline(&virtual_machine).contains("console=tty0"));
-    assert_eq!(
-        cmdline(
-            &atomos_test_image::tested(&virtual_machine, &TestFitting::alone(b"a daemon"))
-                .expect("a test image")
-        ),
-        tested
+    let own = cmdline(&virtual_machine);
+    assert!(own.ends_with(" console=tty0 console=ttyS0"), "{own}");
+    let tested_vm = cmdline(
+        &atomos_test_image::tested(&virtual_machine, &TestFitting::alone(b"a daemon"))
+            .expect("a test image"),
     );
+    assert_eq!(
+        tested_vm.strip_prefix(own.as_str()),
+        tested
+            .strip_prefix(shipped.as_str())
+            .and_then(|fitted| fitted.strip_prefix(" console=ttyS1 console=tty0")),
+        "{tested_vm}"
+    );
+    assert!(!tested_vm.contains("console=ttyS1"), "{tested_vm}");
 }
 
 /// Verifies: REQ-TESTIMAGE-1. Technique: partition. Oracle: reference.
@@ -1987,7 +2034,7 @@ fn the_stand_in_for_setup_leaves_a_test_s_files_root_s_alone_with_their_modes() 
     }
 }
 
-/// Verifies: REQ-TESTIMAGE-2. Technique: partition. Oracle: specification.
+/// Verifies: REQ-TESTIMAGE-12. Technique: partition. Oracle: specification.
 #[test]
 fn a_test_image_that_breaks_what_it_asked_says_so_and_carries_how() {
     // Q-230: `atomos.break` before the test fitting, which a test image's
@@ -2007,7 +2054,10 @@ fn a_test_image_that_breaks_what_it_asked_says_so_and_carries_how() {
         std::str::from_utf8(carried(&breaking, Section::Cmdline).expect("a command line"))
             .expect("text")
             .to_owned();
-    assert!(cmdline.contains(" atomos.break console=ttyS0"), "{cmdline}");
+    assert!(
+        cmdline.contains(" atomos.break console=ttyS1 console=tty0"),
+        "{cmdline}"
+    );
     assert!(fitted_for_a_test(&cmdline));
     let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
     let after =
@@ -2157,7 +2207,7 @@ fn an_image_whose_sections_do_not_read_is_made_no_test_image_and_said_so() {
     );
 }
 
-/// Verifies: REQ-TESTIMAGE-2. Technique: partition. Oracle: specification.
+/// Verifies: REQ-TESTIMAGE-12. Technique: partition. Oracle: specification.
 #[test]
 fn a_test_image_is_told_apart_by_the_command_line_it_carries() {
     // What `atomos test` asks of an image it is handed, to know whether a
@@ -2333,7 +2383,7 @@ fn the_long_run_s_short_periods_are_the_keyring_s_configuration_in_the_test_imag
     assert_eq!(kept(false), Periods::Shipped);
 }
 
-/// Verifies: REQ-TESTIMAGE-2. Technique: partition. Oracle: specification.
+/// Verifies: REQ-TESTIMAGE-12. Technique: partition. Oracle: specification.
 ///
 /// Roadmap M0.101 with decision 0102: an image built to count its
 /// programs' runs names the record on its share on its line, LLVM's

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! One machine, booted, and everything it said on its serial line.
+//! One machine, booted, and everything it said on its serial lines: its
+//! console's, which the harness reads, and its own, where its firmware
+//! speaks and a person at it types -- one line where its image names that
+//! one its console, as a virtual machine's does.
 //!
 //! The acceptance tests are the only place this project finds out whether an
 //! image is a system rather than a plausible pile of bytes, so the thing that
@@ -190,6 +193,20 @@ impl Firmware {
 /// smaller can say so and get its memory back.
 pub const MEMORY: NonZeroU64 = machine::mebibytes(4096);
 
+/// The file in a machine's workspace the line the harness reads it on is
+/// kept in, its console's: what every reading of what it said reads.
+const HARNESS_LOG: &str = "serial.log";
+
+/// The file in a machine's workspace its own serial line is kept in where
+/// it has a harness's line beside it ([`described_with_a_harness_line`]):
+/// what its firmware said, and what was asked there.
+const OWN_LINE_LOG: &str = "own-line.serial.log";
+
+/// The socket in a machine's workspace a test types on its own serial line
+/// at, named after the line as the file it is kept in is, and as `atomos
+/// test` names it.
+const OWN_LINE_SOCKET: &str = "own-line.sock";
+
 /// The hardware address of a machine's one card, where a test gives it one:
 /// QEMU's first, said rather than left to its default, because a settings
 /// file binds a network to it.
@@ -197,8 +214,12 @@ pub const NETWORK_CARD: &str = "52:54:00:12:34:56";
 
 /// A machine of `workspace`, as the harness starts one unless a test says
 /// otherwise: a PC on KVM with [`MEMORY`], one processor, rebooting as a PC
-/// does, its variables, its TPM, its serial line -- a socket a test types
-/// at, and a file -- and QMP in the workspace, and nothing else. A test
+/// does, its variables, its TPM, a machine's screen
+/// ([`Display::OF_A_MACHINE`]), its serial line, `ttyS0` -- a socket a test
+/// types at as a person at the machine would, and a file, which every
+/// reading of what the machine said reads ([`Machine::said`]): the console
+/// of a virtual machine's image, and of every image a test writes the line
+/// of -- and QMP in the workspace, and nothing else. A test
 /// adds the disk it starts from and whatever else it needs, as the
 /// description's fields, and starts it with [`Machine::start`]:
 ///
@@ -236,21 +257,52 @@ pub fn described(workspace: &Path) -> machine::Machine {
         variables: workspace.join("vars.fd"),
         tpm: Some(Tpm::named(workspace, "tpm").expect("a name of the TPM's own")),
         serial: Serial::Socket {
-            socket: workspace.join("serial.sock"),
-            log: workspace.join("serial.log"),
+            socket: workspace.join(OWN_LINE_SOCKET),
+            log: workspace.join(HARNESS_LOG),
             listens: true,
         },
+        harness_line: None,
         monitor: workspace.join("qmp.sock"),
         disks: Vec::new(),
         cards: Vec::new(),
         handed: Vec::new(),
         credentials: Vec::new(),
         ports: Vec::new(),
-        display: Display::None,
+        display: Display::OF_A_MACHINE,
         monitors: None,
         vbe_writes: None,
         sound: Sound::None,
         measurement: None,
+    }
+}
+
+/// [`described`], for a machine whose image names no serial console, the
+/// one a machine whose console is its screen ships with: its own serial
+/// line, `ttyS0`, kept apart (`own-line.serial.log`), where its firmware speaks
+/// and the keyring's agent asks, and the harness's line after it, `ttyS1`,
+/// which its test image names a console, the machine's screen last, and
+/// has the journal forwarded to by name
+/// (`atomos_image_names::HARNESS_CONSOLE`), and every reading of what it
+/// said reads (`serial.log`). A virtual machine's image names `ttyS0`
+/// its console and is read there ([`described`]): Linux binds a serial
+/// console to one port, the first named
+/// (`atomos_test_image::fitting::read_on_its_serial_console`).
+///
+/// # Panics
+///
+/// Never, as [`described`].
+#[must_use]
+pub fn described_with_a_harness_line(workspace: &Path) -> machine::Machine {
+    machine::Machine {
+        serial: Serial::Socket {
+            socket: workspace.join(OWN_LINE_SOCKET),
+            log: workspace.join(OWN_LINE_LOG),
+            listens: true,
+        },
+        harness_line: Some(Serial::Logged {
+            log: workspace.join(HARNESS_LOG),
+        }),
+        ..described(workspace)
     }
 }
 
@@ -498,13 +550,17 @@ const ASKED: &str = "asked.sock";
 #[derive(Debug)]
 pub struct Machine {
     guest: Child,
+    /// The file the line it is read by is kept in: the harness's, where it
+    /// has one, its own otherwise.
     serial: PathBuf,
+    /// The file its own serial line is kept in.
+    own_line: PathBuf,
     /// What its kernel is to say of Secure Boot, and the store that says
     /// so: its firmware's.
     secure_boot: (Verdict, PathBuf),
-    /// Its serial line, connected for its life: what a test types goes down
-    /// it. None where QEMU ended before it opened it -- a port it was told
-    /// to forward taken, say -- which [`Self::pid`] then shows ended.
+    /// Its own serial line, connected for its life: what a test types goes
+    /// down it. None where QEMU ended before it opened it -- a port it was
+    /// told to forward taken, say -- which [`Self::pid`] then shows ended.
     line: Option<std::os::unix::net::UnixStream>,
     /// Its QMP socket's address, which what is on its screen is asked
     /// through, and what is done to its hardware.
@@ -604,6 +660,7 @@ impl Machine {
         let mut started = Self {
             guest,
             serial: prepared.serial,
+            own_line: prepared.own_line,
             secure_boot: (firmware.verdict, firmware.variables.clone()),
             line,
             qmp: prepared.qmp,
@@ -890,9 +947,9 @@ impl Machine {
         }
     }
 
-    /// Types `line` on the machine's serial line and ends it, as a person at
-    /// its console would. Withheld from the test's record from now on, as
-    /// what a test types into a program is (`crate::evidence`): a vault's
+    /// Types `line` on the machine's own serial line, `ttyS0`, and ends it,
+    /// as a person at it would. Withheld from the test's record from now on,
+    /// as what a test types into a program is (`crate::evidence`): a vault's
     /// passphrase is typed so.
     ///
     /// # Panics
@@ -936,6 +993,15 @@ impl Machine {
             panic!("{}", verdict::refusal(*expected, breach, variables));
         }
         said
+    }
+
+    /// Everything the machine has said on its own serial line, `ttyS0`, so
+    /// far: what its firmware and its boot loader said, what was asked
+    /// there -- and, where its image names that line a console, what its
+    /// kernel said.
+    #[must_use]
+    pub fn said_on_its_own_line(&self) -> String {
+        heard(&self.own_line)
     }
 
     /// Wait until the machine has stopped itself, and return what it said.
@@ -1017,12 +1083,7 @@ impl Machine {
             let ended = crate::listening::ended(self.pid());
             let said = self.said();
             crate::evidence::heard(&self.serial);
-            let asked = plain(&said).trim_end().ends_with(prompt.trim_end());
-            if asked
-                || or_any
-                    .iter()
-                    .any(|marker| plain(whole_lines(&said)).contains(marker))
-            {
+            if asked_in(&said, prompt, or_any) {
                 return said;
             }
             if let Some(cut) = cut_short(ended, whole_lines(&said), deadline, patience) {
@@ -1035,6 +1096,26 @@ impl Machine {
             )]
             std::thread::sleep(Duration::from_millis(200));
         }
+    }
+
+    /// [`Self::until_asked`] on the machine's own serial line
+    /// ([`Self::said_on_its_own_line`]), read while the wait of the line it
+    /// is read by goes on ([`Self::try_waiting_for`]): what its firmware or
+    /// a password agent asks there where the harness reads it on another.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::until_asked`].
+    #[must_use]
+    #[track_caller]
+    pub fn until_asked_on_its_own_line(
+        &self,
+        prompt: &str,
+        or_any: &[&str],
+        patience: Duration,
+    ) -> String {
+        let awaited = format!("the prompt {prompt:?}, or any of {or_any:?}");
+        self.own_line_until(&awaited, patience, |own| asked_in(own, prompt, or_any))
     }
 
     /// Wait until the machine has said all of these, and return what it said.
@@ -1133,11 +1214,62 @@ impl Machine {
             std::thread::sleep(Duration::from_millis(200));
         }
     }
+
+    /// Wait until the machine has said all of `markers` on its own serial
+    /// line ([`Self::said_on_its_own_line`]), as [`Self::until`] waits on
+    /// the line it is read by, and return what it said there: what its
+    /// firmware says, or the password agent that asks there.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::until`].
+    #[must_use]
+    #[track_caller]
+    pub fn until_on_its_own_line(&self, markers: &[&str], patience: Duration) -> String {
+        let said = self.own_line_until(&format!("all of {markers:?}"), patience, |own| {
+            said_all(markers, whole_lines(own))
+        });
+        whole_lines(&said).to_owned()
+    }
+
+    /// What the machine said on its own serial line once `enough` is true
+    /// of it, read each time the wait of the line it is read by reads that
+    /// one ([`Self::try_waiting_for`]), which ends it as it ends.
+    #[track_caller]
+    fn own_line_until(
+        &self,
+        awaited: &str,
+        patience: Duration,
+        enough: impl Fn(&str) -> bool,
+    ) -> String {
+        match self.try_waiting_for(patience, |_| enough(&self.said_on_its_own_line())) {
+            Ok(_) => self.said_on_its_own_line(),
+            Err(Unheard { cut, .. }) => panic!(
+                "{}",
+                Unheard {
+                    cut,
+                    said: self.said_on_its_own_line()
+                }
+                .told(awaited)
+            ),
+        }
+    }
 }
 
 /// How often a wait for a machine's end hears what it said, for the
 /// test's record: the grain its phases are dated by.
 const HEARD_EVERY: Duration = Duration::from_millis(200);
+
+/// Whether `said` stops at `prompt` -- it ends with it, on a line left open
+/// because it waits for an answer, the blanks a screen's line is padded
+/// with left out -- or holds any of `or_any` in its whole lines, by their
+/// words ([`plain`]).
+fn asked_in(said: &str, prompt: &str, or_any: &[&str]) -> bool {
+    plain(said).trim_end().ends_with(prompt.trim_end())
+        || or_any
+            .iter()
+            .any(|marker| plain(whole_lines(said)).contains(marker))
+}
 
 /// Whether the machine said every one of `markers` in `said`, by its words,
 /// escape sequences gone ([`plain`]), as what a test asserts on is: systemd
@@ -1462,8 +1594,9 @@ pub fn workspace() -> Workspace {
     workspace
 }
 
-/// What a machine is started with: QEMU's arguments, its serial line's log,
-/// and the sockets this process reaches -- the serial line typed at and the
+/// What a machine is started with: QEMU's arguments, the log of the line
+/// it is read by and its own line's, and the sockets this process reaches
+/// -- its own serial line typed at and the
 /// line to its daemon, where it has them, QMP, and the bus of its monitors,
 /// where it has some -- each with its address
 /// through the description's directory, held open; each socket an earlier
@@ -1476,6 +1609,7 @@ pub fn workspace() -> Workspace {
 struct Prepared {
     arguments: Vec<String>,
     serial: PathBuf,
+    own_line: PathBuf,
     typed: Option<(PathBuf, PathBuf)>,
     testd: Option<(PathBuf, PathBuf)>,
     qmp: PathBuf,
@@ -1531,13 +1665,20 @@ fn prepared_in(
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         (socket.to_owned(), address)
     };
-    let (serial, typed) = match &described.serial {
+    let (own_line, typed) = match &described.serial {
         Serial::Socket {
             socket,
             log,
             listens: true,
         } => (log.clone(), Some(addressed(socket))),
         Serial::Socket { log, .. } | Serial::Logged { log } => (log.clone(), None),
+    };
+    // Read by the harness's line where it has one -- which a test image of
+    // a machine whose console is its screen names a console -- and by its
+    // own otherwise.
+    let serial = match &described.harness_line {
+        Some(Serial::Socket { log, .. } | Serial::Logged { log }) => log.clone(),
+        None => own_line.clone(),
     };
     let testd = described
         .port(TESTD_PORT)
@@ -1562,6 +1703,7 @@ fn prepared_in(
     Prepared {
         arguments,
         serial,
+        own_line,
         typed,
         testd,
         qmp,

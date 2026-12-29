@@ -354,6 +354,10 @@ struct Carried {
     world: String,
     /// Whether it is a test image already, which is booted as it is.
     fitted: bool,
+    /// Whether its line names a serial console of its own, a virtual
+    /// machine's, which the harness reads it on
+    /// ([`atomos_test_image::fitting::read_on_its_serial_console`]).
+    serial_console: bool,
     /// How its vault is opened at boot, where it opens one: what the test
     /// hands it in place of its hypervisor or a person at its console.
     vault: Option<Unlock>,
@@ -396,10 +400,6 @@ struct Carried {
     /// The backup hub that pulls it (Q-454), a machine of its project booted
     /// beside it, which the test has pull it ([`booting`]).
     hub: Option<atomos_config::expectations::wire::Pulling>,
-    /// The display adapter it is started with: one where something shows
-    /// on its screen, a kiosk or a desktop, whose claims about the screen
-    /// hold only where it has one, as the acceptance tests start it.
-    display: atomos_qemu::machine::Display,
     wires: Vec<plan::Wire>,
 }
 
@@ -1242,6 +1242,9 @@ fn carried(path: &Path) -> Result<Carried, Error> {
         networks,
         world,
         fitted,
+        serial_console: atomos_test_image::fitting::read_on_its_serial_console(
+            cmdline.trim_end_matches(['\0', '\n']),
+        ),
         vault: stood_in.vault,
         providers: stood_in.providers,
         clocks: stood_in.clocks,
@@ -1268,17 +1271,9 @@ fn carried(path: &Path) -> Result<Carried, Error> {
         radios,
         feeds: stood_in.feeds,
         hub: stood_in.hub,
-        display: shown_on(&stood_in.screens),
         cluster: stood_in.members,
         wires,
     })
-}
-
-/// The display adapter a machine that shows `screens` is started with:
-/// the one the acceptance tests start a kiosk and a desktop with where
-/// anything shows on its screen ([`atomos_qemu::machine::Display::for_screen`]).
-fn shown_on(screens: &[atomos_config::expectations::wire::Shown]) -> atomos_qemu::machine::Display {
-    atomos_qemu::machine::Display::for_screen(!screens.is_empty())
 }
 
 /// Whether the prober said a claim about itself does not hold.

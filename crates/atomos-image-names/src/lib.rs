@@ -56,11 +56,58 @@ pub const ESP: &str = "/efi";
 /// daemon breaks what it asked, once it has, and asks again.
 pub const BREAK: &str = "atomos.break";
 
+/// The kernel parameter that names the serial line a test's harness reads
+/// a machine on a console, on the line of every test image made from an
+/// image that names no serial console of its own (Q-184: "a console on the
+/// serial line"): the second, `ttyS1` -- QEMU's second `-serial`, a PC's
+/// second port -- which no image that ships names (archreview-r9 item 3).
+/// Named before the console the machine shows, which stays the last and so
+/// `/dev/console`; the kernel's log is said on both. The first, `ttyS0`,
+/// stays the machine's own -- where its firmware speaks and the keyring's
+/// agent asks for the vault's passphrase -- as on the machine that ships;
+/// the harness types there what a person at it would. A virtual machine's
+/// image names `ttyS0` its console, which the harness reads it on then:
+/// Linux binds one serial port, the first named.
+pub const HARNESS_CONSOLE: &str = "console=ttyS1";
+
+/// The device of the line [`HARNESS_CONSOLE`] names, which a test image
+/// has journald forward the journal to by name (`TTYPath=`,
+/// journald.conf(5)), where `/dev/console` is the machine's screen.
+pub const HARNESS_TTY: &str = "/dev/ttyS1";
+
+/// The device of a machine's first serial line, `ttyS0`: its own, and the
+/// harness's where the machine's command line names it a console.
+pub const FIRST_TTY: &str = "/dev/ttyS0";
+
+/// The device of the serial line a test's harness reads a machine on whose
+/// kernel's command line is `line`: the first, [`FIRST_TTY`], where `line`
+/// names it a console -- a virtual machine's, Q-075 -- and the second,
+/// [`HARNESS_TTY`], elsewhere. Linux binds a serial console to one port,
+/// the first named of its kind ("one console per device type",
+/// Documentation/admin-guide/serial-console.rst), so a second serial line
+/// named after the first would be no console; and a test image of an image
+/// that names none names the second ([`HARNESS_CONSOLE`]). What the test
+/// daemon says to the harness itself it writes here.
+#[must_use]
+pub fn harness_tty(line: &str) -> &'static str {
+    if line
+        .split_ascii_whitespace()
+        .any(|word| word == "console=ttyS0" || word.starts_with("console=ttyS0,"))
+    {
+        FIRST_TTY
+    } else {
+        HARNESS_TTY
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{BREAK, COMMAND_LINE, ESP, TEST_LAYER, TEST_PARTS, WRITABLE_LAYER};
+    use super::{
+        BREAK, COMMAND_LINE, ESP, FIRST_TTY, HARNESS_CONSOLE, HARNESS_TTY, TEST_LAYER, TEST_PARTS,
+        WRITABLE_LAYER, harness_tty,
+    };
 
-    /// Verifies: REQ-TESTIMAGE-2. Technique: exhaustive. Oracle: specification.
+    /// Verifies: REQ-TESTIMAGE-12. Technique: exhaustive. Oracle: specification.
     ///
     /// Every path from the root, below the initramfs's own `/atomos`, and
     /// apart from each other; every parameter one word of atomos's own, as
@@ -74,6 +121,38 @@ mod tests {
         assert!(!TEST_LAYER.starts_with(COMMAND_LINE) && !COMMAND_LINE.starts_with(TEST_LAYER));
         assert!(BREAK.starts_with("atomos."), "{BREAK}");
         assert!(!BREAK.contains(char::is_whitespace), "{BREAK}");
+        // The harness's console one word, a serial line's, and not the
+        // machine's own first.
+        assert!(
+            HARNESS_CONSOLE.starts_with("console=ttyS"),
+            "{HARNESS_CONSOLE}"
+        );
+        assert!(!HARNESS_CONSOLE.contains(char::is_whitespace));
+        assert_ne!(HARNESS_CONSOLE, "console=ttyS0");
+        // And its device the one it names.
+        assert_eq!(
+            HARNESS_TTY.strip_prefix("/dev/"),
+            HARNESS_CONSOLE.strip_prefix("console=")
+        );
+    }
+
+    /// Verifies: REQ-TESTIMAGE-14. Technique: partition -- a virtual
+    /// machine's line, its first serial console with its speed, a line that
+    /// names none, the screen's alone, a test image's of hardware. Oracle:
+    /// Linux's one serial console per driver, the first named
+    /// (`Documentation/admin-guide/serial-console.rst`).
+    #[test]
+    fn the_harness_reads_the_first_serial_line_only_where_the_line_names_it_a_console() {
+        for (line, tty) in [
+            ("roothash=x console=tty0 console=ttyS0", FIRST_TTY),
+            ("roothash=x console=ttyS0,115200n8", FIRST_TTY),
+            ("roothash=x", HARNESS_TTY),
+            ("roothash=x console=tty0", HARNESS_TTY),
+            ("roothash=x console=ttyS1 console=tty0", HARNESS_TTY),
+            ("roothash=x console=ttyS01", HARNESS_TTY),
+        ] {
+            assert_eq!(harness_tty(line), tty, "{line}");
+        }
     }
 
     /// Verifies: STD-STRUCT-27. Technique: exhaustive. Oracle:

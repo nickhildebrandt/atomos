@@ -25,8 +25,8 @@ const ON_ITS_SCREEN: [&str; 4] = [
 fn the_lobby_s_kiosk_tested_by_atomos_test_holds_every_claim_of_its_screen() {
     // Technique: an end-to-end example (roadmap M0.190). Oracle: the
     // kiosk's claims (docs/modules/kiosk.md), each of which holds on a
-    // machine with a screen; the image's world names the screen
-    // (docs/boot/testd.md), which `atomos test` starts it with.
+    // machine with a screen, which `atomos test` starts each of a project with
+    // (manual/src/concepts/how-a-machine-is-tested.md).
     let at = workspace();
     let project = at.join("lobby");
     let kiosk = changed_in_its_project(&project, KIOSK_CONFIGURATION, |text| {

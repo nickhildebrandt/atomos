@@ -55,7 +55,7 @@ atomos-cli/qemu	acceptance::realtime::tests::a_readout_names_each_thread_with_it
 atomos-cli/qemu	an_administrator_diagnoses_a_machine_only_where_the_right_reaches_it	147.0
 atomos-cli/qemu	answered::the_names_a_router_answers_of_its_neighbour_fail_from_its_network_while_broken	919.7
 atomos-cli/qemu	applied::an_application_is_asked_as_its_people_ask_it_and_broken	1318.1
-atomos-cli/qemu	asked::the_serial_line_s_agent_answers_a_question_under_its_confinement	158.9
+atomos-cli/qemu	asked::the_serial_line_s_agent_asks_and_answers_on_a_machine_whose_console_is_its_screen	137.6
 atomos-cli/qemu	atomos_test::a_build_with_test_places_what_ships_and_then_tests_it	207.0
 atomos-cli/qemu	atomos_test::a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies	116.2
 atomos-cli/qemu	atomos_test::a_test_s_files_are_placed_on_the_pool_s_dataset_just_before_it_is_asked	157.8

@@ -405,9 +405,9 @@ const NO_AUTOMATIC_MOUNTS: &str = " systemd.gpt_auto=0";
 /// it one, and the serial line, which is where a pipeline reads it (§14a). The
 /// last one named is the one the kernel calls `/dev/console`, so what systemd
 /// says goes to the serial line. The end of a virtual machine's command
-/// line, which a test image's leaves off for the console it names itself
-/// (`atomos_test_image::fitting::Fitting::Console`).
-pub const VM_CONSOLE: &str = " console=tty0 console=ttyS0";
+/// line, which a test image's keeps, the harness reading it on that serial
+/// line (`atomos_test_image::fitting::read_on_its_serial_console`).
+const VM_CONSOLE: &str = " console=tty0 console=ttyS0";
 
 /// The programs of atomos's own handed for an image, by name: the ones its
 /// modules run ([`atomos_modulekit::registry::Registry::runs`]), each the
@@ -431,8 +431,7 @@ pub type Programs = std::collections::BTreeMap<String, Vec<u8>>;
 /// A measured image's ([`crate::measured`]) names the record its
 /// `atomos-init` counts into on the share
 /// ([`atomos_init::measurement::VARIABLE`]): before the parameters a test's
-/// line takes away ([`VM_CONSOLE`]) and adds, so that its test image carries
-/// it too.
+/// line adds, so that its test image carries it too.
 fn cmdline(booted: Booted<'_>, measured: bool) -> String {
     let mut line = UPPER_SIZE.to_owned();
     let desktop = DESKTOP_COMMAND_LINE.iter().filter(|_| booted.desktop);

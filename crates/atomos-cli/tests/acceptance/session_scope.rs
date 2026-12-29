@@ -118,7 +118,7 @@ pub(crate) fn a_kiosk_to_log_in_to(workspace: &Workspace) -> Kiosk {
     around(&disk, &image, &[], Starting::Built(&output(at, "efi")));
     let world = kiosk_world::the_world_standing(&world_at, &configuration);
     let (machine, port) = with_ssh_forwarded(|intranet| {
-        kiosk_world::the_kiosk_started((at, &world_at), &disk, Display::for_screen(true), intranet)
+        kiosk_world::the_kiosk_started((at, &world_at), &disk, Display::OF_A_MACHINE, intranet)
     });
     let told = machine.claims_told();
     it_handed_over(&plain(told.said()));

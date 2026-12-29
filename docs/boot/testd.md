@@ -477,13 +477,6 @@ for each file an operator's test places, `fixture`, the test's claim, the
 path it is placed at, its mode in four octal digits or `-` where the test
 writes none, and its owner -- never its source or what the file holds,
 which `atomos test` lays and the daemon on the machine places ([a test's files](#a-tests-files));
-for each module that holds the machine's screen, `screen` and what shows
-there, `kiosk` or `desktop`, which `atomos test` starts the machine with a
-display adapter for -- the VGA card the acceptance tests start a kiosk and a
-desktop with -- so that the claims about the screen are asked of a machine
-that has one, as it has where it stands; a kiosk that shows a text console
-gets the same card, as one VGA card serves a text console and a graphical
-session alike;
 for a member of a site's cluster, `member`, each other member's name, one of
 which `atomos test`, booting them beside it, takes away a while and asks every
 claim again ([decision 0148](../decisions/0148-k3s-the-cluster-of-a-site.md));
@@ -2330,9 +2323,12 @@ on the serial line every socket of the machine and every name owned on its
 system bus, a line each, after `SOCKET after <the round or the breaking
 run>` (roadmap M3.170): what the machine held, kept
 in every run's capture whether its claims held or not. It writes them to
-the first serial port (`/dev/ttyS0`, the console a test image's command
-line names) itself, not to its own console, so that a machine whose console
-is a screen as well -- a kiosk's -- says them where the harness reads them;
+the serial line the harness reads itself -- the first serial port
+(`/dev/ttyS0`) where the kernel's command line names it a console, a virtual
+machine's, and else the second (`/dev/ttyS1`), which a test image names for
+the harness (`atomos_image_names::harness_tty`) -- not to its own console,
+so that a machine whose console is a screen -- a kiosk's -- says them where
+the harness reads them;
 where the line cannot be written, why is said on the daemon's console and
 journal. A serial console loses what it loses a block at a time: each line
 is one record, written by a write of its own, and at most 1024 bytes -- a

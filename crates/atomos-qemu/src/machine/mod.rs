@@ -443,8 +443,14 @@ pub struct Machine {
     /// a machine started to show what one does where its TPM is gone --
     /// that it keeps no secret sealed to one, and says so.
     pub tpm: Option<Tpm>,
-    /// Its serial line.
+    /// Its first serial line, `ttyS0`: the machine's own, where its
+    /// firmware speaks and a person at it types.
     pub serial: Serial,
+    /// Its second serial line, `ttyS1`, where a test's harness reads it: the
+    /// console of a test image made from one that names no serial console
+    /// (`atomos_image_names::HARNESS_CONSOLE`). None for a machine read on
+    /// its first line alone, a virtual machine's, whose console that is.
+    pub harness_line: Option<Serial>,
     /// The socket QMP is spoken on, which its buttons and cables are worked
     /// over (`crate::monitor`).
     pub monitor: PathBuf,

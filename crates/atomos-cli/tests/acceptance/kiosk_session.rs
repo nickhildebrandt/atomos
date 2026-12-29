@@ -184,7 +184,7 @@ pub(crate) fn a_kiosk_of(workspace: &Workspace, configuration: &str) -> PoweredO
     around(&disk, &image, &[], Starting::Built(&output(&at, "efi")));
     let world = kiosk_world::the_world_standing(&world_at, &file);
     let (machine, port) = with_ssh_forwarded(|intranet| {
-        kiosk_world::the_kiosk_started((&at, &world_at), &disk, Display::Vga, intranet)
+        kiosk_world::the_kiosk_started((&at, &world_at), &disk, Display::OF_A_MACHINE, intranet)
     });
     // Its power-on taken as the machine has started, as the desktop's is,
     // so that the two images' power-on times are measured alike.

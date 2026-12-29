@@ -16,7 +16,7 @@ use super::{CAPABLE, bootable, measured_words, uki};
 /// the test's fitting -- are the ones lost.
 const COMMAND_LINE_SIZE: usize = 2048;
 
-/// Verifies: REQ-TESTIMAGE-2. Technique: exhaustive. Oracle: specification.
+/// Verifies: REQ-TESTIMAGE-12. Technique: exhaustive. Oracle: specification.
 #[test]
 fn every_line_an_image_or_its_test_image_boots_with_fits_the_kernel_s_command_line() {
     // Exhaustive over what lengthens a line (technique: every combination

@@ -1,23 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The serial line's password agent (Q-115) under the confinement the unit
-//! builder gives it: root's case `PasswordAgent`, no capability, the line its
-//! one device, local sockets alone, a `/run` of its own -- asked a question
-//! on a booted machine and answering it from the serial line; the line, the
-//! vault opened there, answering a carriage return with no login
-//! (D-20261226-1715); and systemd's manager out of its reach and the
-//! keyring's (decision 0327).
+//! The serial line's password agent (Q-115) on a machine whose console is
+//! its screen, booted by its test as it ships (archreview-r9 item 3): the
+//! installed machine of `data/machines/mirrored`, whose test image keeps
+//! its line's words -- no `console=ttyS0` -- and names the harness's line,
+//! the second, a console, its screen staying `/dev/console`, so that the
+//! first serial line is the machine's own and its path unit's condition holds
+//! as where the machine stands. The
+//! agent starts by itself, asks the vault's passphrase there, and what is
+//! typed there opens the vault; it asks there what any program asks through
+//! systemd's password agents, under the confinement the unit builder gives
+//! it -- root's case `PasswordAgent`, no capability, the line its one
+//! device, local sockets alone, a `/run` of its own, started by its path
+//! unit while a question is there -- and the line, the vault opened there,
+//! answers a carriage return with no login (D-20261226-1715); and systemd's
+//! manager out of its reach and the keyring's (decision 0327).
 
-use std::time::Duration;
+use std::path::Path;
 
 use atomos_testkit::qemu::workspace;
 
-use crate::{
-    Machine, PASSPHRASE, Timeout, booted_from, built_answering, card, described, edited,
-    enrolled_firmware, every_claim_it_makes_about_itself, kept_in_its_project, logged_in_as,
-    machine, plain, reported, root_logs_in, said_times, setup_credential, signing_keys,
-    started_from, tail, vault_secret, with_ssh_forwarded,
-};
+use crate::acceptance::kept::said_times;
+use crate::acceptance::mirrored::{MirrorLaid, mirror_laid, started, typed_once_read};
+use crate::{Machine, Timeout, logged_in_as, machine, plain, reported, tail};
 
 /// The agent's unit, as the keyring module writes it.
 const AGENT: &str = "atomos-ask-password-serial.service";
@@ -29,8 +34,11 @@ const WATCH: &str = "atomos-ask-password-serial.path";
 /// manager's questions asked while the agent waits.
 const ASKED_FOR: u32 = 600;
 
-/// What the test asks through systemd's password agents, once the agent is
-/// the one left that answers.
+/// What the keyring asks through systemd's password agents at boot.
+const ASKED_AT_BOOT: &str = "the passphrase of this machine's vault";
+
+/// What the test asks through systemd's password agents, once the vault
+/// is open.
 const QUESTION: &str = "the question of the serial line agent";
 
 /// What is typed on the serial line in answer.
@@ -40,29 +48,26 @@ const ANSWER: &str = "typed-on-the-serial-line";
 /// there: the end of what the line is read for in answer to it.
 const MARK: &str = "atomos-mark-after-the-carriage-return";
 
-/// What systemd says on the console once the boot's last job has ended:
-/// the test daemon's start, which ends once the daemon has said all it
-/// says after its summary -- every socket of the machine, on the serial
-/// line itself (docs/boot/testd.md, "What its sockets are"). Until then the
-/// line carries those, and systemd's word of each unit it starts.
-const BOOTED: &str = "systemd[1]: Startup finished in ";
-
 /// Requirement: REQ-LOGIN-169 -- no text login on any console, the serial
 /// line among them (D-20261226-1715). Technique: scenario -- after the whole
 /// boot, its vault opened by the passphrase typed on this line, a carriage
-/// return typed there, as a person at the console would to wake a login
+/// return typed there, as a person at the line would to wake a login
 /// prompt; the window it is read for ends at a mark root writes on the line
 /// over SSH, an event after any answer a program reading the line would
 /// have given (a getty answers at once with its prompt). The window begins
 /// with the whole line the carriage return was typed on, so that a line
 /// half printed then is read whole. Oracle: every line the line says in
-/// that window is a message led by its time since the start, as the
-/// kernel's console prints the kernel's and journald forwards the
-/// journal's to it (`ForwardToConsole=yes`, a drop-in of a test
-/// image's) -- no prompt, which a getty writes on the line as it is, and
-/// nothing else of a program reading the line.
-fn nothing_answers_on_the_line(machine: &Machine, port: u16, key: &std::path::Path) {
-    let said = machine.said();
+/// that window, if any, is a message led by its time since the start, as
+/// a kernel's console prints the kernel's and journald forwards the
+/// journal's where the line is the console, a virtual machine's, or
+/// systemd's status of a unit there ([`a_status_line`]) -- no
+/// prompt, which a getty writes on the line as it is, and nothing else of a
+/// program reading the line. Asked of a machine whose console is its
+/// screen, where the line is no console, and of a virtual machine, whose
+/// console it is (`vault_opened`), where a getty would start if the
+/// generator's mask were lost.
+pub(crate) fn nothing_answers_on_the_line(machine: &Machine, port: u16, key: &Path) {
+    let said = machine.said_on_its_own_line();
     let before = said
         .as_bytes()
         .iter()
@@ -76,7 +81,7 @@ fn nothing_answers_on_the_line(machine: &Machine, port: u16, key: &std::path::Pa
         &format!("printf '%s\\n' {MARK} >/dev/ttyS0"),
     );
     assert!(marked, "root could not write on the serial line:\n{why}");
-    let said = machine.until(&[MARK], Timeout::Boot.duration());
+    let said = machine.until_on_its_own_line(&[MARK], Timeout::Boot.duration());
     let window = plain(&said[before..]);
     let answered = window.split(MARK).next().unwrap_or_default();
     let words: Vec<&str> = answered
@@ -85,7 +90,9 @@ fn nothing_answers_on_the_line(machine: &Machine, port: u16, key: &std::path::Pa
         .filter(|line| !line.is_empty())
         .collect();
     assert!(
-        words.iter().all(|line| a_timed_message(line)),
+        words
+            .iter()
+            .all(|line| a_timed_message(line) || a_status_line(line)),
         "the serial line answered a carriage return: {words:?}"
     );
 }
@@ -105,170 +112,144 @@ fn a_timed_message(line: &str) -> bool {
         })
 }
 
-/// Requirement: Q-115 and §12b -- where the kernel's console is not the
-/// first serial line, the keyring's passphrase is asked on that line as
-/// well, by systemd's agent in its unit of root's: no capability, the line
-/// its one device, local sockets alone, a read-only system, and of `/run`
-/// one of its own with the questions and the keyring's answering sockets
-/// in it (decision 0327); started by its path unit while a question is
-/// there, it answers the questions there are and ends (Q-499, `--query`).
-/// Technique: scenario -- the passphrase machine booted, its passphrase
-/// typed, then a question asked through systemd's password protocol with
-/// the agent the one left that answers. A test image's console is the
-/// serial line, where the path unit's condition (`!console=ttyS0`) keeps it
-/// stopped, so its condition is lifted by a drop-in of the test's and the
-/// console's own agents stopped: what is exercised is the agent's
-/// confinement, which the unit builder writes. While the agent waits on the
-/// line, the manager is asked out of its reach and the keyring's, below;
-/// then the answer is typed. Oracle: systemd's password agent protocol
+/// Whether `line` is systemd's word of a unit on its console, its status
+/// led by a word in capitals in brackets -- `[  OK  ] `, `[FAILED] `,
+/// `[ TIME ] ` -- or the stars of a job still running (`[ *** ] `): what
+/// systemd prints on a virtual machine's console, its first serial line,
+/// for as long as its start has not ended, and no answer of a program
+/// reading the line.
+fn a_status_line(line: &str) -> bool {
+    line.strip_prefix('[')
+        .and_then(|rest| rest.split_once(']'))
+        .is_some_and(|(status, _)| {
+            !status.trim().is_empty()
+                && status
+                    .bytes()
+                    .all(|byte| byte.is_ascii_uppercase() || byte == b'*' || byte == b' ')
+        })
+}
+
+/// Verifies: REQ-TESTIMAGE-14. Technique: scenario. Oracle: as below.
+///
+/// Requirement: decision 0031 and Q-115 -- where the kernel's console is
+/// not the first serial line, the keyring's passphrase is asked on that line
+/// as well, by systemd's agent in its unit of root's: no capability, the
+/// line its one device, local sockets alone, a read-only system, and of
+/// `/run` one of its own with the questions and the keyring's answering
+/// sockets in it (decision 0327); started by its path unit while a
+/// question is there, it answers the questions there are and ends (Q-499,
+/// `--query`) -- and REQ-TESTIMAGE-12, the test's line keeping the image's
+/// own words, so that the path unit's condition (`!console=ttyS0`) holds in
+/// a test as on the machine that ships. Technique: scenario -- the installed machine booted
+/// as its test boots it, its passphrase typed on its own serial line once
+/// asked; then, the vault open, a question asked through systemd's password
+/// protocol and answered on the line, the console's agents running as they
+/// ship. Oracle: the line itself, which shows the keyring's question there;
+/// the vault opened by what was typed there alone, and the claim
+/// `vault:asked_on_the_serial_line/passphrase` held of its path unit;
+/// while the agent waits on the line, the manager is asked out of its
+/// reach and the keyring's, below; systemd's password agent protocol
 /// (systemd-ask-password(1)): the asking process is given what was typed,
 /// and the agent's unit ended with success, so neither its sandbox nor its
 /// device policy refused the line, the question's socket or the asker's
 /// process.
 #[test]
-fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
+fn the_serial_line_s_agent_asks_and_answers_on_a_machine_whose_console_is_its_screen() {
     let at = workspace();
-    let configuration = kept_in_its_project(&at, |fixture| {
-        edited(&fixture, "unlock: hypervisor", "unlock: passphrase")
-    });
-    // Its pool is OpenZFS's, whose module loads signed alone.
-    signing_keys(&at.join("keys"));
-    built_answering(
-        &at,
-        &configuration.display().to_string(),
-        (true, None),
-        &[PASSPHRASE],
-    );
-    let own = vault_secret(&at, "passphrase_kept");
-    let (machine, port) = with_ssh_forwarded(|network| {
-        Machine::start(
-            &enrolled_firmware(&at.join("keys"), &at),
-            &at,
-            &machine::Machine {
-                memory: atomos_qemu::machine::mebibytes(2048),
-                disks: vec![booted_from(&started_from(&at))],
-                cards: vec![card("52:54:00:00:04:07", Some(0x10), network)],
-                // Nothing that opens its vault, which it asks for: the
-                // image's key alone, which the stand-in for atomos Setup
-                // installs its vault with at the first start
-                // (D-20261224-0120).
-                credentials: vec![setup_credential(&at, &own)],
-                ..described(&at)
-            },
-        )
-    });
-    // Typed once the console's agent reads, as the asking machine's is.
-    let asking = "Starting password query on /dev/ttyS0";
-    let said = said_times(&machine, asking, 1, Timeout::Boot.duration());
-    assert!(said.contains(asking), "it did not ask:\n{}", tail(&said));
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the agent asks before it reads the serial line, and no line says it reads: the passphrase is typed a second after the question"
-    )]
-    std::thread::sleep(Duration::from_secs(1));
-    machine.type_line(&own);
-    // The whole boot: its round, and its end ([`BOOTED`]).
-    let said = plain(&machine.until(&["TESTD summary", BOOTED], Timeout::Boot.duration()));
+    let MirrorLaid { disk, members, own } = mirror_laid(&at);
+    let start = started((&at, &disk, &own, machine::BLOCK), &members, "whole", &[]);
+    let machine = &start.machine;
+    let line = plain(&machine.said_on_its_own_line());
     assert!(
-        reported(&said)
-            .iter()
-            .any(|line| line.starts_with("TESTD ok vault:opened_by/passphrase ")),
-        "the vault was not opened by its passphrase:\n{}",
-        tail(&said)
+        line.contains(ASKED_AT_BOOT),
+        "the vault's passphrase was not asked on the serial line:\n{}",
+        tail(&line)
     );
-    every_claim_it_makes_about_itself(&said, &[], 20);
+    for claim in [
+        "vault:opened_by/passphrase",
+        "vault:asked_on_the_serial_line/passphrase",
+    ] {
+        assert!(
+            reported(&start.said)
+                .iter()
+                .any(|said| said.starts_with(&format!("TESTD ok {claim} "))),
+            "{claim} was not answered:\n{}",
+            tail(&start.said)
+        );
+    }
 
-    let key = at.join("keys/ssh-root");
-    root_logs_in(&machine, port, &key);
-    nothing_answers_on_the_line(&machine, port, &key);
-    asked_with_the_agent_watching(&machine, port, &key);
+    nothing_answers_on_the_line(machine, start.port, &start.root);
+    let (asking, why) = logged_in_as(
+        "root",
+        start.port,
+        &start.root,
+        &format!(
+            "systemctl is-active {WATCH} && \
+             systemd-run --unit=atomos-test-question --description=atomos-test-question \
+             --property=Type=oneshot --no-block \
+             /bin/sh -c 'systemd-ask-password --no-tty --timeout={ASKED_FOR} \"{QUESTION}\" \
+             >/run/atomos-test-answer'"
+        ),
+    );
+    assert!(
+        asking,
+        "the agent's path unit was not watching, or nothing asked:\n{why}\n{}",
+        unit_said(start.port, &start.root, WATCH)
+    );
+    // The line's agent asks it on the line, as its journal says on the
+    // harness's -- a second time, the vault's passphrase the first: the
+    // console's agents are gone by now, ended by the agent of the people
+    // logged in (systemd-ask-password-wall), as they ship.
+    let query = "Starting password query on /dev/ttyS0";
+    let asked = said_times(machine, query, 2, Timeout::Boot.duration());
+    assert!(
+        plain(&asked).matches(query).count() >= 2,
+        "the line's agent did not ask:\n{}",
+        tail(&plain(&asked))
+    );
     // Asked while the agent waits on the line: it runs only then.
-    the_manager_is_out_of_reach_of_the_agent_and_the_keyring(port, &key);
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the agent asks before it reads the serial line, and no line says it reads: the answer is typed a second after the question"
-    )]
-    std::thread::sleep(Duration::from_secs(1));
-    machine.type_line(ANSWER);
-    let until = std::time::Instant::now() + Timeout::Boot.duration();
-    let answered = loop {
-        let (_, answer) = logged_in_as("root", port, &key, "cat /run/atomos-test-answer");
-        if answer.trim() == ANSWER || std::time::Instant::now() > until {
-            break answer;
-        }
-        // Not faster: the machine takes thirty logins a minute.
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the answer asked over ssh every three seconds, the logins the machine takes; the event it should wait on instead: the agent's line of the answer, watched on the serial console as said_times waits"
-        )]
-        std::thread::sleep(Duration::from_secs(3));
-    };
+    the_manager_is_out_of_reach_of_the_agent_and_the_keyring(start.port, &start.root);
+    typed_once_read(machine, ANSWER);
+    // The asker's unit ends once it was given an answer, or failed, as the
+    // journal says on the harness's line: then what it was given is read.
+    let ended = machine.until_any(
+        &[
+            "Finished atomos-test-question.service",
+            "Failed to start atomos-test-question.service",
+        ],
+        Timeout::Boot.duration(),
+    );
+    let (_, answered) = logged_in_as(
+        "root",
+        start.port,
+        &start.root,
+        "cat /run/atomos-test-answer",
+    );
     assert_eq!(
         answered.trim(),
         ANSWER,
-        "the asker was not given what was typed:\n{}\n{}",
-        tail(&plain(&machine.said())),
-        unit_said(port, &key, AGENT)
+        "the asker was not given what was typed:\n{}\n{}\n{}",
+        tail(&plain(&asked)),
+        tail(&plain(&ended)),
+        unit_said(start.port, &start.root, AGENT)
+    );
+    let own = plain(&machine.said_on_its_own_line());
+    assert!(
+        own.contains(QUESTION),
+        "the question was not asked on the serial line:\n{}",
+        tail(&own)
     );
     let (_, result) = logged_in_as(
         "root",
-        port,
-        &key,
+        start.port,
+        &start.root,
         &format!("systemctl show -p Result --value {AGENT}"),
     );
     assert_eq!(
         result.trim(),
         "success",
         "the agent did not end with success:\n{}",
-        unit_said(port, &key, AGENT)
-    );
-}
-
-/// The serial line's agent made the one left that reads the line, its path
-/// unit's condition lifted and the path unit started, and a question asked
-/// that it asks on the line.
-fn asked_with_the_agent_watching(machine: &Machine, port: u16, key: &std::path::Path) {
-    // The console's agents stopped, so that the serial line's agent is the
-    // one left that reads it; its path unit's condition lifted, and the
-    // path unit started.
-    let (watching, why) = logged_in_as(
-        "root",
-        port,
-        key,
-        &format!(
-            "systemctl stop systemd-ask-password-console.path \
-             systemd-ask-password-console.service systemd-ask-password-wall.path \
-             systemd-ask-password-wall.service 2>/dev/null; \
-             mkdir -p /run/systemd/system/{WATCH}.d && \
-             printf '[Unit]\\nConditionKernelCommandLine=\\n' \
-             >/run/systemd/system/{WATCH}.d/10-test.conf && \
-             systemctl daemon-reload && systemctl start {WATCH} && \
-             systemctl is-active {WATCH}"
-        ),
-    );
-    assert!(
-        watching,
-        "the agent's path unit was not started:\n{why}\n{}",
-        unit_said(port, key, WATCH)
-    );
-    let (asked, why) = logged_in_as(
-        "root",
-        port,
-        key,
-        &format!(
-            "systemd-run --unit=atomos-test-question --description=atomos-test-question \
-             --property=Type=oneshot --no-block \
-             /bin/sh -c 'systemd-ask-password --no-tty --timeout={ASKED_FOR} \"{QUESTION}\" \
-             >/run/atomos-test-answer'"
-        ),
-    );
-    assert!(asked, "the question was not asked:\n{why}");
-    let said = said_times(machine, QUESTION, 1, Timeout::Boot.duration());
-    assert!(
-        said.contains(QUESTION),
-        "the agent did not ask on the serial line:\n{}\n{}",
-        tail(&said),
-        unit_said(port, key, AGENT)
+        unit_said(start.port, &start.root, AGENT)
     );
 }
 

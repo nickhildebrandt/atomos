@@ -651,8 +651,9 @@ fn serial_agent() -> Service {
 /// What starts the serial line's password agent: a question in
 /// [`PASSWORD_QUESTIONS`], watched from the keyring's start on -- systemd's own wall
 /// agent is started so as well -- where the first serial line is there and
-/// the kernel's console is not it: a virtual machine's, a test's, where the
-/// console's agent already asks there, and two on one line would ask twice.
+/// the kernel's console is not it: a virtual machine's, and the test image's
+/// made from one, where the console's agent already asks there, and two on
+/// one line would ask twice.
 /// The conditions are the path unit's: a service skipped by its own would
 /// leave the question there, and the path unit starting it again at once.
 /// A question answered on the console is taken back, and the agent stops

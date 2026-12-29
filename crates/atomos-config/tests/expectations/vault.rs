@@ -121,6 +121,172 @@ fn a_vault_that_opens_at_boot_is_claimed_open_by_its_one_way() {
     }
 }
 
+/// Verifies: REQ-VAULT-87. Technique: decision-table -- the two targets,
+/// each way a person or a hypervisor opens the vault at boot. Oracle:
+/// decision 0031 and Q-115, "an image whose console is not the serial line
+/// runs systemd's own agent on `ttyS0` as well" -- a virtual machine's
+/// console is the serial line (Q-075), an installed machine's its screen
+/// -- and a script run by `sh` (its decisions below), the line its
+/// argument, the agent's path unit stopped to break it.
+#[test]
+fn a_passphrase_is_claimed_asked_on_the_serial_line_where_the_console_is_the_screen() {
+    for (target, unlock, asked) in [
+        ("installation", "passphrase", true),
+        ("vm", "passphrase", false),
+        ("vm", "hypervisor", false),
+    ] {
+        let derived = derive(&vaulted(target, unlock));
+        let claimed: Vec<_> = derived
+            .iter()
+            .filter(|expectation| expectation.id.starts_with("vault:asked_on_the_serial_line"))
+            .collect();
+        assert_eq!(claimed.len(), usize::from(asked), "{target}, {unlock}");
+        let Some(claim) = claimed.first() else {
+            continue;
+        };
+        assert_eq!(claim.id, "vault:asked_on_the_serial_line/passphrase");
+        assert_eq!(claim.level, Level::Three);
+        assert_eq!(claim.origin.field, "vault.unlock");
+        let Check::CommandSucceeds { argv } = &claim.check else {
+            panic!("{:?}", claim.check);
+        };
+        assert_eq!(argv[..2], ["sh", "-c"]);
+        assert_eq!(argv[3..], ["sh", "/dev/ttyS0"]);
+        assert!(
+            argv[2].starts_with("unit=atomos-ask-password-serial.path; "),
+            "{}",
+            argv[2]
+        );
+        let atomos_config::expectations::Breaker::Stopped(stopped) = &claim.breaker else {
+            panic!("{:?}", claim.breaker);
+        };
+        assert_eq!(
+            (stopped.units.as_slice(), stopped.breaks.as_deref()),
+            (&["atomos-ask-password-serial.path".to_owned()][..], None)
+        );
+    }
+}
+
+/// Whether the check of `vault:asked_on_the_serial_line/passphrase` holds
+/// where systemd says the agent's path unit is `state` and its condition
+/// was `condition`, evaluated at `when` (empty for never), the first serial
+/// line there if `line_there`, and what it says: its script run by `sh`,
+/// `systemctl` stood in for by one that answers those, the line a path of
+/// the test's own.
+fn asked_on_the_line_decided(
+    state: &str,
+    (condition, when): (&str, &str),
+    line_there: bool,
+) -> (bool, String) {
+    let derived = derive(&vaulted("installation", "passphrase"));
+    let claim = derived
+        .iter()
+        .find(|expectation| expectation.id == "vault:asked_on_the_serial_line/passphrase")
+        .expect("claimed");
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("{:?}", claim.check);
+    };
+    let directory = tempfile::tempdir().expect("a directory");
+    let bin = directory.path().join("bin");
+    std::fs::create_dir_all(&bin).expect("made");
+    atomos_testkit::executable::write(
+        bin.join("systemctl"),
+        format!(
+            "#!/bin/sh\ntest \"$4\" = atomos-ask-password-serial.path || exit 3\n\
+             case \"$2\" in --property=ActiveState) echo {state};; \
+             --property=ConditionResult) echo {condition};; \
+             --property=ConditionTimestamp) echo '{when}';; *) exit 4;; esac\n"
+        ),
+        0o755,
+    );
+    let line = directory.path().join("ttyS0");
+    if line_there {
+        std::fs::write(&line, "").expect("written");
+    }
+    let ran = atomos_testkit::run::command(&argv[0])
+        .args(&argv[1..4])
+        .arg(&line)
+        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+        .output()
+        .expect("sh runs");
+    (
+        ran.status.success(),
+        String::from_utf8_lossy(&ran.stdout).into_owned(),
+    )
+}
+
+/// Verifies: REQ-VAULT-87. Technique: decision-table, the agent's path
+/// unit active. Oracle: systemd.unit(5) -- an active path unit watches,
+/// whether its line is there or not (it is, for it to have started).
+#[test]
+fn the_serial_line_s_agent_active_holds_the_claim() {
+    assert_eq!(
+        asked_on_the_line_decided("active", ("yes", EVALUATED), true),
+        (true, String::new())
+    );
+}
+
+/// Verifies: REQ-VAULT-87. Technique: decision-table, the agent's path
+/// unit skipped by its condition and no first serial line. Oracle: the
+/// coordinator's ruling of 2026-12-28 -- a machine without the line asks
+/// nothing on it, and its agent's path unit is skipped by design.
+#[test]
+fn the_serial_line_s_agent_skipped_where_the_line_is_absent_holds_the_claim() {
+    assert_eq!(
+        asked_on_the_line_decided("inactive", ("no", EVALUATED), false),
+        (true, String::new())
+    );
+}
+
+/// When systemd evaluated a unit's condition, as `systemctl show` says it.
+const EVALUATED: &str = "Mon 2026-12-28 10:08:01 CET";
+
+/// Verifies: REQ-VAULT-87. Technique: decision-table, the agent's path
+/// unit skipped although the line is there, and stopped (the breaker's
+/// state) with its condition met. Oracle: the coordinator's ruling of 2026-12-28
+/// -- a unit skipped although the port is there fails -- and the breaker,
+/// which stops the unit.
+#[test]
+fn the_serial_line_s_agent_skipped_or_stopped_where_the_line_is_there_fails_the_claim() {
+    let (held, said) = asked_on_the_line_decided("inactive", ("no", EVALUATED), true);
+    assert!(!held, "{said}");
+    assert!(
+        said.starts_with(
+            "atomos-ask-password-serial.path is inactive, its condition met: no, though "
+        ) && said.ends_with(" is there: nothing asks for a passphrase on the serial line\n"),
+        "{said}"
+    );
+    let (held, said) = asked_on_the_line_decided("inactive", ("yes", EVALUATED), true);
+    assert!(!held, "{said}");
+    let (held, said) = asked_on_the_line_decided("failed", ("yes", EVALUATED), false);
+    assert_eq!(
+        (held, said.as_str()),
+        (
+            false,
+            "atomos-ask-password-serial.path is failed, its condition met: yes, evaluated: \
+             Mon 2026-12-28 10:08:01 CET\n"
+        )
+    );
+}
+
+/// Verifies: REQ-VAULT-87. Technique: decision-table, the agent's path
+/// unit never tried, no first serial line. Oracle: systemd.unit(5) --
+/// `ConditionResult=` says `no` of a unit whose condition was never
+/// evaluated, and `ConditionTimestamp=` is empty then: no skip by the
+/// condition, so nothing that would ask is there.
+#[test]
+fn the_serial_line_s_agent_never_tried_fails_the_claim() {
+    assert_eq!(
+        asked_on_the_line_decided("inactive", ("no", ""), false),
+        (
+            false,
+            "atomos-ask-password-serial.path is inactive, its condition met: no, evaluated: \
+             never\n"
+                .to_owned()
+        )
+    );
+}
+
 /// Requirement: decision 0152 §7 with decision 0078 -- a vault that does
 /// not open starts the updater's fallback on a machine an administrator
 /// signs versions for, whose updater keeps one, and is claimed to there.

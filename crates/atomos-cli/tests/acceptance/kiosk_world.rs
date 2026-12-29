@@ -29,7 +29,9 @@ use std::path::{Path, PathBuf};
 use atomos_config::expectations::traffic::{self, Sent};
 use atomos_config::schema::firewall::Protocol;
 use atomos_qemu::machine::{self, Capture, Card, Display, Network};
-use atomos_testkit::qemu::{Machine, NETWORK_CARD, asked, booted_from, card, described, enclosing};
+use atomos_testkit::qemu::{
+    Machine, NETWORK_CARD, asked, booted_from, card, described_with_a_harness_line, enclosing,
+};
 use atomos_testkit::served::THE_HOST;
 
 use super::building::enrolled_firmware;
@@ -103,7 +105,8 @@ pub(crate) fn the_kiosk_started(
         display,
         ports: vec![asked(at)],
         directory: enclosing(&[at, world_at]),
-        ..described(at)
+        // An installation's, whose console is its screen.
+        ..described_with_a_harness_line(at)
     };
     Machine::start(&enrolled_firmware(&at.join("keys"), at), at, &described)
 }

@@ -31,6 +31,7 @@ pub(super) fn wired(networks: &str, claims: &str, wires: Vec<super::plan::Wire>)
         networks: networks.to_owned(),
         world: String::new(),
         fitted: false,
+        serial_console: false,
         vault: None,
         providers: Vec::new(),
         clocks: Vec::new(),
@@ -44,7 +45,6 @@ pub(super) fn wired(networks: &str, claims: &str, wires: Vec<super::plan::Wire>)
         radios: Vec::new(),
         feeds: Vec::new(),
         hub: None,
-        display: atomos_qemu::machine::Display::None,
         cluster: Vec::new(),
         wires,
     }
@@ -685,6 +685,18 @@ fn an_image_of_sections(
     impl Fn(Sections<'_>) -> Vec<u8>,
     atomos_image::verity::Verity,
 ) {
+    an_image_of_sections_ending(directory, "\0")
+}
+
+/// [`an_image_of_sections`], its command line ending in `ending` after
+/// the root's words, as a build ends it in a NUL.
+fn an_image_of_sections_ending(
+    directory: &Path,
+    ending: &'static str,
+) -> (
+    impl Fn(Sections<'_>) -> Vec<u8>,
+    atomos_image::verity::Verity,
+) {
     use atomos_image::uki::Payload;
     let stub = atomos_testkit::uki::stub();
     let image = vec![7; 3 * atomos_image::verity::BLOCK];
@@ -704,7 +716,7 @@ fn an_image_of_sections(
                 data,
             })
             .collect();
-        let line = format!("quiet {}\0", written.verity.cmdline());
+        let line = format!("quiet {}{ending}", written.verity.cmdline());
         atomos_testkit::uki::sectioned(
             &atomos_testkit::uki::release_of("20261222t0304z"),
             &payloads,
@@ -712,6 +724,39 @@ fn an_image_of_sections(
         )
     };
     (sections_of, verity)
+}
+
+/// Verifies: REQ-TESTIMAGE-14. Technique: partition -- an image whose
+/// line names the first serial line its console (a virtual machine's),
+/// ended in a NUL as a build ends it and in a newline; one that names
+/// no console (hardware's); one that names the screen's alone. Oracle:
+/// `atomos_test_image::fitting::read_on_its_serial_console`, Linux's one
+/// serial console per driver: a virtual machine is read on its first
+/// line, every other on the harness's second.
+#[test]
+fn an_image_is_read_on_its_serial_console_where_its_line_names_one_whatever_ends_it() {
+    for (ending, read_on_it) in [
+        (" console=tty0 console=ttyS0\0", true),
+        (" console=tty0 console=ttyS0\n", true),
+        (" console=tty0 console=ttyS0", true),
+        ("\0", false),
+        (" console=tty0\0", false),
+    ] {
+        let directory = tempfile::tempdir().expect("a directory");
+        let (sections_of, _) = an_image_of_sections_ending(directory.path(), ending);
+        let path = directory.path().join("image.efi");
+        std::fs::write(
+            &path,
+            sections_of(&[
+                (Section::Claims, b""),
+                (Section::Networks, b""),
+                (Section::World, b""),
+            ]),
+        )
+        .expect("written");
+        let carried = super::carried(&path).expect("carried");
+        assert_eq!(carried.serial_console, read_on_it, "{ending:?}");
+    }
 }
 
 #[test]
@@ -1452,27 +1497,6 @@ fn an_image_carries_its_claims_networks_world_and_the_disks_of_its_pools() {
     assert!(disk.image.started.is_some(), "started by systemd-boot");
     assert_eq!(read.started, disk.image.started);
     assert_eq!(read.uki, test);
-}
-
-#[test]
-fn an_image_something_shows_on_the_screen_of_is_started_with_a_display_and_no_other() {
-    // Technique: equivalence partitioning -- a world with no screen, a
-    // kiosk's, a desktop's. Oracle: docs/boot/testd.md's world, a
-    // `screen` line a machine is given a display adapter for, as the
-    // acceptance tests start a kiosk and a desktop (VGA).
-    use atomos_qemu::machine::Display;
-    let directory = tempfile::tempdir().expect("a directory");
-    let (uki_of, _) = an_image_carrying(directory.path(), "storage:imported/data\n");
-    for (world, display) in [
-        ("", Display::None),
-        ("screen\tkiosk\n", Display::Vga),
-        ("screen\tdesktop\n", Display::Vga),
-    ] {
-        let path = directory.path().join("image.efi");
-        std::fs::write(&path, uki_of(world)).expect("written");
-        let carried = super::carried(&path).expect("carried");
-        assert_eq!(carried.display, display, "{world:?}");
-    }
 }
 
 /// Verifies: REQ-PLANE-20. Technique: partition. Oracle: specification.

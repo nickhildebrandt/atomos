@@ -26,9 +26,13 @@ on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny
 none
 -no-reboot
 -chardev
-socket,id=serial,path=beside/files.serial.sock,server=on,wait=off,logfile=<run>/beside/files.serial.log
+socket,id=serial,path=beside/files.own-line.sock,server=on,wait=off,logfile=<run>/beside/files.own-line.serial.log
 -serial
 chardev:serial
+-chardev
+file,id=harness,path=<run>/beside/files.serial.log
+-serial
+chardev:harness
 -chardev
 socket,id=monitor,path=beside/files.qmp.sock,server=on,wait=off
 -mon
@@ -59,3 +63,5 @@ virtio-serial-pci,addr=0x1e
 file,id=port0,path=<run>/beside/files.journal.export,append=on
 -device
 virtserialport,chardev=port0,name=de.ts13.atomos.journal
+-device
+VGA,addr=0x01

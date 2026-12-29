@@ -158,9 +158,15 @@ its image. `atomos build --test` reads both as `atomos test` does.
 
 What boots is not the image that ships but **the image made from it for a
 test**. Its stub, its kernel and its root file system are the image's as
-they are. Its kernel command line adds the serial console, the journal
-on that console, and every record of the kernel's audit in its log, the
-printk rate limit off. After the image's own archive comes an
+they are. Its kernel command line is the image's own, every console it
+names kept, and adds a serial console for the test, the journal on that
+console, and every record of the kernel's audit in its log, the printk
+rate limit off. A virtual machine's image already names its first serial
+line its console, and the test reads it there, because Linux takes one
+serial console, the first named. Any other image gets the second serial line
+for the test, named before the console the machine shows, which stays
+last. So what the machine shows on its screen as it ships, it shows in
+the test too, and the journal is sent to the test's line by name. After the image's own archive comes an
 archive of the test's parts, which `atomos-init` lays over the root: the
 test daemon, the claims it reads and its unit. Among them is the list of
 certificates a version is admitted by. It names the project's certificate
@@ -211,9 +217,13 @@ The machine under test gets the hardware its image expects:
   blank NVMe disk of the floor's size beside its own.
   `--memory` sets another amount.
 - **The processor of the build machine**, with KVM.
-- **A display adapter** for a machine that shows something on its screen,
-  such as a kiosk or a desktop, so that its claims about the screen are
-  asked of a machine that has one. Every other machine starts without one.
+- **The screen and the serial lines a machine of its kind has.** Every
+  machine of the project gets a display adapter, whatever shows on its
+  screen, as the machine it stands for has a screen. Its first serial line
+  is its own: its firmware speaks there, and a passphrase the machine asks
+  for is typed there, as a person at it would. A machine whose console is
+  its screen gets a second serial line, which the test reads it on. The
+  prober, which stands for the world, gets no screen.
 - **A TPM**, from swtpm, manufactured as a PC's TPM is.
 - **A disk of the test's own** for a file system the image mounts by its
   label or its UUID.

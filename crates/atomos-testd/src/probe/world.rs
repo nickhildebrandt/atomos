@@ -163,7 +163,6 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
                 | Kind::Feed
                 | Kind::Telemetry
                 | Kind::Fixture
-                | Kind::Screen
                 | Kind::Member,
                 _,
             ) => {}
@@ -1124,7 +1123,6 @@ mod tests {
                 Kind::Hub => &["keeper", "gw"],
                 Kind::Telemetry => &["https://telemetry.example.com:4318", "metrics"],
                 Kind::Fixture => &["tests:imported", "/srv/import/readings.csv", "-", "root"],
-                Kind::Screen => &["kiosk"],
                 Kind::Member => &["node2"],
             };
             let line = atomos_test_world::written(kind, fields);

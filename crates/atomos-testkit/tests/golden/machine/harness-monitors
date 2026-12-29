@@ -24,7 +24,7 @@ on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny
 dbus,addr=unix:path=display.bus
 -S
 -chardev
-socket,id=serial,path=serial.sock,server=on,wait=off,logfile=/var/tmp/atomos-qemu-0a1b2c-0123456789ab/desktop/serial.log
+socket,id=serial,path=own-line.sock,server=on,wait=off,logfile=/var/tmp/atomos-qemu-0a1b2c-0123456789ab/desktop/serial.log
 -serial
 chardev:serial
 -chardev

@@ -650,45 +650,6 @@ fn a_name_a_test_resolves_is_a_name_line_of_the_world() {
 }
 
 #[test]
-fn each_module_that_holds_the_screen_is_a_screen_line_of_the_world() {
-    // Technique: equivalence partitioning -- no module that holds the
-    // screen, a kiosk, a desktop. Oracle: docs/boot/testd.md's world,
-    // a `screen` line for each, which a test starts the machine with a
-    // display adapter for.
-    let none =
-        alone("users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n").expect("parses");
-    assert_eq!(super::world(&none), "");
-    let kiosk = alone(
-        "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  command: \
-         [/usr/bin/app]\n  display: graphical\n",
-    )
-    .expect("parses");
-    let desktop = alone(
-        "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n\
-         desktop:\n  users: [ada]\n",
-    )
-    .expect("parses");
-    for (config, shown) in [
-        (&kiosk, super::Shown::Kiosk),
-        (&desktop, super::Shown::Desktop),
-    ] {
-        let world = super::world(config);
-        assert_eq!(world, format!("screen\t{}\n", shown.word()));
-        assert_eq!(
-            super::world_read(&world).map(|read| read.screens),
-            Ok(vec![shown])
-        );
-    }
-    assert_eq!(
-        super::world_read("screen\tprojector"),
-        Err(super::Error::Screen {
-            line: 1,
-            word: "projector".to_owned(),
-        })
-    );
-}
-
-#[test]
 fn a_mount_by_its_label_or_its_uuid_is_a_mount_line_of_the_world() {
     // M3.24: a test stands a blank disk in for each, found as the mount
     // finds it, with the subvolume it mounts.
@@ -1043,7 +1004,6 @@ fn the_world_is_a_line_for_each_resolver_and_the_vault_as_the_document_shows() {
             telemetry: None,
             metered: false,
             fixtures: Vec::new(),
-            screens: Vec::new(),
             members: Vec::new(),
         })
     );

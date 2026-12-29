@@ -24,9 +24,13 @@ on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny
 none
 -no-reboot
 -chardev
-file,id=serial,path=<run>/image.serial.log
+file,id=serial,path=<run>/image.own-line.serial.log
 -serial
 chardev:serial
+-chardev
+file,id=harness,path=<run>/image.serial.log
+-serial
+chardev:harness
 -chardev
 socket,id=monitor,path=image.qmp.sock,server=on,wait=off
 -mon
@@ -73,3 +77,5 @@ virtserialport,chardev=port0,name=de.ts13.atomos.testd
 file,id=port1,path=<run>/image.journal.export,append=on
 -device
 virtserialport,chardev=port1,name=de.ts13.atomos.journal
+-device
+VGA,addr=0x01

@@ -232,6 +232,9 @@ fn a_record_that_cannot_be_kept_fails_a_passed_test_and_is_said_beside_a_failed_
     assert_eq!(failed.downcast_ref::<&str>(), Some(&"a claim did not hold"));
 }
 
+/// Verifies: REQ-TESTIMAGE-14. Technique: partition. Oracle: specification
+/// -- a machine with no harness's line read by its own, which it is typed
+/// at on; one with, read by it, its own line kept beside it.
 #[test]
 fn a_machine_is_prepared_with_each_socket_it_reaches_at_its_address_and_none_left_over() {
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
@@ -241,12 +244,13 @@ fn a_machine_is_prepared_with_each_socket_it_reaches_at_its_address_and_none_lef
         ..described(&at)
     };
     // What a machine before left at each socket.
-    for left in ["serial.sock", "asked.sock", "qmp.sock"] {
+    for left in ["own-line.sock", "asked.sock", "qmp.sock"] {
         std::fs::write(at.join(left), b"left behind").expect("written");
     }
     let prepared = prepared(&machine);
     assert_eq!(prepared.arguments, machine.arguments().expect("told"));
     assert_eq!(prepared.serial, at.join("serial.log"));
+    assert_eq!(prepared.own_line, prepared.serial);
     assert_eq!(prepared.directory.path(), at);
     let fd = |address: &std::path::Path| {
         address
@@ -255,7 +259,7 @@ fn a_machine_is_prepared_with_each_socket_it_reaches_at_its_address_and_none_lef
             .to_owned()
     };
     for (socket, name) in [
-        (prepared.typed.as_ref().expect("typed at"), "serial.sock"),
+        (prepared.typed.as_ref().expect("typed at"), "own-line.sock"),
         (prepared.testd.as_ref().expect("asked"), "asked.sock"),
     ] {
         assert_eq!(socket.0, at.join(name));
@@ -275,6 +279,12 @@ fn a_machine_is_prepared_with_each_socket_it_reaches_at_its_address_and_none_lef
     };
     let prepared = super::prepared(&connecting);
     assert!(prepared.typed.is_none() && prepared.testd.is_none() && prepared.bus.is_none());
+    // A machine with a harness's line is read by it, its own kept beside.
+    let beside = super::prepared(&super::described_with_a_harness_line(&at));
+    assert_eq!(
+        (beside.serial, beside.own_line),
+        (at.join("serial.log"), at.join("own-line.serial.log"))
+    );
     // Monitors' bus, reached as every socket is, what a machine before
     // left there taken away.
     std::fs::write(at.join("display.bus"), b"left behind").expect("written");
@@ -530,6 +540,7 @@ fn having_said(workspace: &std::path::Path, said: &str, guest: std::process::Chi
         ),
         guest,
         serial,
+        own_line: workspace.join("own-line.serial.log"),
         secure_boot: (Verdict::Enabled, workspace.join("enrolled.vars.fd")),
         line: None,
         qmp: workspace.join("qmp.sock"),
@@ -934,17 +945,35 @@ fn a_wait_that_ends_without_its_line_fails_saying_what_it_awaited_and_the_last_l
         "a prompt the line ends with is the answer"
     );
     drop(machine);
-    // A menu drawn and waiting, its line padded to the screen's width:
-    // asked by what it ends with, the padding left out.
+    // A menu drawn and waiting on the machine's own line, where its
+    // firmware's console is, its line padded to the screen's width: asked
+    // by what it ends with, the padding left out -- and never read from
+    // the harness's line, which said nothing of it.
     let menu = tempfile::tempdir().expect("a directory of the test's own");
     let drawn = "BdsDxe: starting Boot0001\n   \u{1b}[1matomos Setup: box\u{1b}[0m     Reboot Into \
                  Firmware Interface                ";
-    let machine = running_having_said(menu.path(), drawn);
+    let machine = running_having_said(menu.path(), "Booting `atomos`\n");
+    std::fs::write(menu.path().join("own-line.serial.log"), drawn).expect("what it said there");
+    assert_eq!(machine.said_on_its_own_line(), drawn);
     assert_eq!(
-        machine.until_asked("Reboot Into Firmware Interface", &[], Duration::ZERO),
+        machine.until_asked_on_its_own_line("Reboot Into Firmware Interface", &[], Duration::ZERO),
         drawn,
         "a menu is asked by its last entry"
     );
+    assert_eq!(
+        machine.until_on_its_own_line(&["BdsDxe: starting Boot0001"], Duration::ZERO),
+        "BdsDxe: starting Boot0001\n",
+        "whole lines alone, the drawn one left open"
+    );
+    let told = failed_saying(|| machine.until_on_its_own_line(&["Linux version"], Duration::ZERO));
+    assert!(
+        told.starts_with("the machine did not say all of [\"Linux version\"] within 0ns;"),
+        "{told}"
+    );
+    let told = failed_saying(|| {
+        machine.until_asked("Reboot Into Firmware Interface", &[], Duration::ZERO)
+    });
+    assert!(told.contains("the prompt \"Reboot Into"), "{told}");
     drop(machine);
     let ended = tempfile::tempdir().expect("a directory of the test's own");
     let machine = ended_before_its_line(ended.path(), "booting\n");
@@ -1504,19 +1533,51 @@ fn the_harness_s_machines_are_told_to_qemu_as_their_golden_copies_say() {
     );
 }
 
+/// Verifies: REQ-TESTIMAGE-13, REQ-TESTIMAGE-14. Technique: partition.
+/// Oracle: specification -- a machine read on its own line, and one whose
+/// console is its screen.
+#[test]
+fn a_machine_of_the_harness_has_a_screen_and_is_read_on_the_harness_s_line() {
+    let at = std::path::Path::new("/run/test");
+    let machine = described(at);
+    // Its serial line typed at and read, its console's, and no second
+    // (REQ-TESTIMAGE-14); a machine's screen (REQ-TESTIMAGE-13).
+    assert_eq!(
+        (&machine.serial, &machine.harness_line),
+        (
+            &Serial::Socket {
+                socket: at.join("own-line.sock"),
+                log: at.join("serial.log"),
+                listens: true,
+            },
+            &None
+        )
+    );
+    assert_eq!(machine.display, atomos_qemu::machine::Display::OF_A_MACHINE);
+    // One whose console is its screen: its own line typed at and kept
+    // apart, the harness's after it read.
+    let screen = super::described_with_a_harness_line(at);
+    assert_eq!(
+        (screen.serial, screen.harness_line),
+        (
+            Serial::Socket {
+                socket: at.join("own-line.sock"),
+                log: at.join("own-line.serial.log"),
+                listens: true,
+            },
+            Some(Serial::Logged {
+                log: at.join("serial.log"),
+            })
+        )
+    );
+    assert_eq!(screen.memory, machine.memory);
+}
+
 #[test]
 fn a_machine_of_the_harness_is_a_pc_of_its_workspace_and_its_disks_are_said_once() {
     let at = std::path::Path::new("/run/test");
     let machine = described(at);
     assert_eq!(machine.memory, super::MEMORY);
-    assert_eq!(
-        machine.serial,
-        Serial::Socket {
-            socket: at.join("serial.sock"),
-            log: at.join("serial.log"),
-            listens: true,
-        }
-    );
     assert_eq!(
         (machine.variables, machine.monitor),
         (at.join("vars.fd"), at.join("qmp.sock"))
@@ -2590,6 +2651,7 @@ mod quitting {
         });
         let machine = Machine {
             guest: qemu,
+            own_line: directory.path().join("own-line.serial.log"),
             serial,
             // A machine started on firmware without Secure Boot.
             secure_boot: (Verdict::Disabled, directory.path().join("variables.fd")),

@@ -44,10 +44,10 @@ use super::{
 /// own test boots it beside the image: in `firmware`, from its disk `disk`
 /// laid out in `sector`, on `cards`, its vault opened as `vault` says and
 /// the blank disks beside its own, `beside` -- those its mounts and pools
-/// look for, and the `NVMe` disk its floor asks for; with the memory and
-/// the display adapter its image carries -- something that shows on its
-/// screen shows there beside the image as well -- on the clock under test,
-/// nothing handed to it and no line to the harness.
+/// look for, and the `NVMe` disk its floor asks for; with the memory its
+/// image carries and a machine's screen
+/// ([`atomos_qemu::machine::Display::OF_A_MACHINE`]), on the clock under
+/// test, nothing handed to it and no line to the harness.
 fn beside_it<'a>(
     (name, carried): (&'a str, &Carried),
     firmware: &'a qemu::Firmware,
@@ -69,7 +69,8 @@ fn beside_it<'a>(
         credentials: Vec::new(),
         beside,
         lines: qemu::Lines::default(),
-        display: carried.display,
+        display: atomos_qemu::machine::Display::OF_A_MACHINE,
+        serial_console: carried.serial_console,
     }
 }
 
@@ -633,7 +634,7 @@ impl Boot<'_> {
         let image = (
             self.display,
             self.memory.unwrap_or(self.carried.memory),
-            self.carried.display,
+            atomos_qemu::machine::Display::OF_A_MACHINE,
         );
         let prober = self.prober.map(|_| {
             (
@@ -648,7 +649,7 @@ impl Boot<'_> {
                 (
                     neighbour.name.as_str(),
                     neighbour.carried.memory,
-                    neighbour.carried.display,
+                    atomos_qemu::machine::Display::OF_A_MACHINE,
                 )
             })
             .chain([Some(image), prober].into_iter().flatten())
@@ -977,7 +978,8 @@ fn machines<'a>(
             asked: true,
             timekeeping: None,
         },
-        display: carried.display,
+        display: atomos_qemu::machine::Display::OF_A_MACHINE,
+        serial_console: carried.serial_console,
     };
     let prober = match prober {
         Some((disk, firmware, asking, keys)) => Some(qemu::Machine {
@@ -1006,6 +1008,9 @@ fn machines<'a>(
             // Nothing shows on its screen: it asks over its wires and its
             // line.
             display: atomos_qemu::machine::Display::None,
+            // A virtual machine's image ([`super::PROBER`]), read on its
+            // serial console.
+            serial_console: true,
         }),
         None => None,
     };
@@ -1670,13 +1675,10 @@ mod tests {
     #[test]
     fn a_machine_beside_the_image_is_started_with_its_own_memory_and_display_and_nothing_handed() {
         // Technique: one machine of the project, described from what its
-        // image carries. Oracle: docs/boot/testd.md, a screen line -- the
-        // machine started with a display adapter, beside the image as under
-        // test -- and the manual's "How a machine is tested", the
-        // project's other machines started as their own tests boot them,
-        // with no line to the harness.
-        let mut carried = wired("", "", Vec::new());
-        carried.display = atomos_qemu::machine::Display::Vga;
+        // image carries. Oracle: the manual's "How a machine is tested" -- the project's other machines
+        // started as their own tests boot them, each with a machine's screen
+        // (REQ-TESTIMAGE-13), with no line to the harness.
+        let carried = wired("", "", Vec::new());
         let firmware = super::qemu::Firmware::enforcing_unread(Vec::new());
         let disk = Path::new("/run/files.disk.qcow2");
         let stood_in = vec![PathBuf::from("/run/files.data.raw")];
@@ -2343,6 +2345,22 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TESTIMAGE-14. Technique: partition. Oracle:
+    /// specification.
+    ///
+    /// The prober is a virtual machine's image, whose serial console is its
+    /// own first line: it is read there.
+    #[test]
+    fn the_prober_is_a_virtual_machine_read_on_its_serial_console() {
+        assert!(
+            super::super::PROBER
+                .lines()
+                .any(|line| line == "target: vm"),
+            "{}",
+            super::super::PROBER
+        );
+    }
+
     #[test]
     fn the_image_and_the_prober_are_told_to_qemu_as_their_golden_copies_say() {
         // As a run describes them: the image on a wire it is bound to by
@@ -2797,11 +2815,12 @@ mod tests {
             unbroken: &unbroken,
             recorder: &recorder,
         };
-        // The image alone, as it carries its memory, and its QEMU's own.
+        // The image alone, as it carries its memory, and its QEMU's own,
+        // its screen's among it: every machine of the project's has one
+        // (REQ-TESTIMAGE-13).
         let needed = atomos_qemu::reservation::needed;
-        let none = atomos_qemu::machine::Display::None;
-        assert_eq!(image.display, none);
-        assert_eq!(alone.planned(), needed(image.memory, none));
+        let screen = atomos_qemu::machine::Display::OF_A_MACHINE;
+        assert_eq!(alone.planned(), needed(image.memory, screen));
         // Beside the prober and a neighbour, the image's memory as the run
         // asks it: all three together.
         let built = tempfile::tempdir().expect("the prober's directory");
@@ -2812,8 +2831,13 @@ mod tests {
             neighbours: &neighbours,
             ..alone
         };
-        assert_eq!(neighbours[0].carried.display, none);
-        let all = 2048 + 8192 + 1536 + 3 * atomos_qemu::reservation::OWN;
+        // The neighbour's and the image's screens, and none of the
+        // prober's, which stands for the world.
+        let all = 2048
+            + 8192
+            + 1536
+            + 3 * atomos_qemu::reservation::OWN
+            + 2 * atomos_qemu::reservation::OWN_SHOWN;
         assert_eq!(beside.planned(), all);
         // Asked of the run's broker once, under its account, and held until
         // the reservation is dropped.

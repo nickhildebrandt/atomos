@@ -145,7 +145,8 @@ mod reproduced;
 // runs (M15.90).
 #[path = "qemu/warmed.rs"]
 mod warmed;
-// A machine something shows on the screen of, tested with a screen (M0.190).
+// A machine something shows on the screen of, tested on the screen every
+// machine has (M0.190, M3.334).
 #[path = "qemu/screen.rs"]
 mod screen;
 // The time a screen's console costs a boot, two arms compared (measurement
@@ -311,8 +312,8 @@ use atomos_hardware::level::BASELINE;
 use atomos_journal::message::keyring::KEYRING_PERIODS;
 use atomos_qemu::machine::{self, Card, Display, Handed, Processor};
 use atomos_testkit::qemu::{
-    self, Machine, booted_from, card, credential, described, enclosing, plain, user_network,
-    workspace,
+    self, Machine, booted_from, card, credential, described, described_with_a_harness_line,
+    enclosing, plain, user_network, workspace,
 };
 use atomos_testkit::served::Served;
 use atomos_testkit::timeout::Timeout;
@@ -333,9 +334,7 @@ use acceptance::building::{
     flagship_sealed, listed_on, on_what_it_needs, output, pinned_in_its_project, setup_credential,
     shipped, signed_as_built, signing_keys, started_from, wire,
 };
-use acceptance::kept::{
-    host_keys_at, kept_in_its_project, said_times, vault_secret, with_ssh_forwarded,
-};
+use acceptance::kept::{host_keys_at, vault_secret, with_ssh_forwarded};
 use acceptance::kiosk::{
     ELSEWHERE, IN_ITS_LANGUAGE, ON_ITS_KEYBOARD, PAGE, REFUSED_A_DEVICE, SECURE, Secure,
     it_goes_only_where_it_may, kiosk_configuration, nothing_of_it_is_an_x_server, on_the_screen,
@@ -363,7 +362,7 @@ use acceptance::shares::{every_part_held_within_its_share, its_uki};
 use acceptance::slots::on_the_esp;
 use acceptance::threats::{refused_and_let_through, step_taken};
 use acceptance::vaulted::{PASSPHRASE, RADIO_CONFIGURATION, admitted, atomos_stored, atomos_typed};
-use acceptance::vm::{changed_in_its_project, root_logs_in};
+use acceptance::vm::changed_in_its_project;
 use common::fixtures::edited;
 
 /// The parts the gateway the prober asks runs, each of which its readout
@@ -547,7 +546,8 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
                 &UNSET_WITHOUT_ITS_NETWORKS.map(|(claim, _)| claim),
             ))
             .collect(),
-        ..described(at)
+        // An installation's, whose console is its screen.
+        ..described_with_a_harness_line(at)
     };
     let machine = Machine::start(&enrolled_firmware(&at.join("keys"), at), at, &description);
     // Long enough for firmware to read a hundred and eighty megabytes off an
@@ -874,7 +874,7 @@ fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
     let machine = kiosk_world::the_kiosk_started(
         (&at, &world_at),
         &disk,
-        Display::for_screen(true),
+        Display::OF_A_MACHINE,
         user_network(),
     );
     // Its claims told before anything is asked of its page: one of them
@@ -886,14 +886,12 @@ fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
         Timeout::Boot.duration(),
     ));
 
-    // systemd greets with the system's name, atomos's (M24.56); the
-    // display's description is the machine's name for a person.
-    let welcome = format!("Welcome to atomos {}!", atomos_version::VERSION);
-    for what in [
-        "Secure boot enabled",
-        welcome.as_str(),
-        "Hostname set to <kiosk01>",
-    ] {
+    // The kernel's word of Secure Boot and systemd's of the machine's name,
+    // which reach the harness's line through the kernel's log. systemd's
+    // greeting with the system's name (M24.56) is on `/dev/console` alone,
+    // the kiosk's screen, as it ships (archreview-r9 §8), and its claims
+    // `identity:named` and `identity:hostnamectl` hold the name.
+    for what in ["Secure boot enabled", "Hostname set to <kiosk01>"] {
         assert!(said.contains(what), "{what:?} is missing:\n{}", tail(&said));
     }
     let failures: Vec<&str> = said
@@ -1782,6 +1780,8 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
                 file,
             })
             .collect(),
+            // It stands for the world, and nothing shows on its screen.
+            display: machine::Display::None,
             ..described(&prober_at)
         },
     );

@@ -22,7 +22,7 @@ use crate::schema::networks::{Internet, Role};
 
 pub use world::{
     Fed, Fixture, Floor, Keeper, METERED, Members, Page, Partition, Provider, Pulling, Radio,
-    Resolver, Shown, StandIn, Tunnel, World, world, world_read,
+    Resolver, StandIn, Tunnel, World, world, world_read,
 };
 
 mod world;
@@ -301,14 +301,6 @@ pub enum Error {
     /// A DNS threat feed there is none of.
     #[error("line {line}: {word:?} is no DNS threat feed")]
     Feed {
-        /// The line.
-        line: usize,
-        /// What it says.
-        word: String,
-    },
-    /// A screen that shows nothing a module holds it for.
-    #[error("line {line}: {word:?} is nothing a screen shows -- `kiosk` or `desktop`")]
-    Screen {
         /// The line.
         line: usize,
         /// What it says.

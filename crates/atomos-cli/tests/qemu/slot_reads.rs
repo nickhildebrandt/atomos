@@ -42,7 +42,9 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, described, plain, user_network, workspace};
+use atomos_testkit::qemu::{
+    Machine, described, described_with_a_harness_line, plain, user_network, workspace,
+};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
@@ -440,8 +442,13 @@ fn boot_once(told: &Told, at: &Path, pristine: &Path, round: u32) {
         .reference
         .pool()
         .map_or_else(Vec::new, |(pool, disks)| pool_disks(&here, pool, disks));
-    let usual = described(&here);
-    let desktop = told.reference == Reference::Desktop;
+    // The desktop a virtual machine's, read on its serial console; the
+    // gateway and the server installations, whose console is their screen.
+    let usual = if told.reference == Reference::Desktop {
+        described(&here)
+    } else {
+        described_with_a_harness_line(&here)
+    };
     let hardware = machine::Machine {
         memory: machine::mebibytes(3072),
         processors: std::num::NonZeroU32::new(2).expect("two"),
@@ -449,11 +456,6 @@ fn boot_once(told: &Told, at: &Path, pristine: &Path, round: u32) {
         credentials: std::iter::once(machine::Credential::File(left_out(at)))
             .chain(told.reference.sealed(at))
             .collect(),
-        display: if desktop {
-            machine::Display::Vga
-        } else {
-            usual.display
-        },
         cards: told
             .reference
             .cards()

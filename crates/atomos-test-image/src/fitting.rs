@@ -28,8 +28,25 @@ pub enum Fitting {
     /// The daemon breaks what it asked, once it has, and asks again
     /// (Q-230): [`atomos_image_names::BREAK`].
     Breaking,
-    /// The kernel's console on the serial line, which a harness reads with
-    /// a pipe and nothing else (Q-184: "a console on the serial line").
+    /// The kernel's console on a serial line the harness reads with a pipe
+    /// and nothing else (Q-184: "a console on the serial line"), every
+    /// console the image names kept one, so that what reads the consoles
+    /// evaluates as on the machine that ships -- the keyring's agent of the
+    /// serial line among it (decision 0031, archreview-r9 item 3). Where the
+    /// image names a serial console of its own, a virtual machine's `ttyS0`
+    /// (Q-075), that one is the harness's, and nothing is added: the kernel
+    /// binds one port of a kind, the first named ([`read_on_its_serial_console`]).
+    /// Where it names none, a second serial line is named,
+    /// [`atomos_image_names::HARNESS_CONSOLE`], and the console the machine
+    /// shows named again after it ([`shown_console`]): the last console
+    /// named is the kernel's `/dev/console`, so what the machine says there
+    /// -- systemd's word of each unit, a failure, a password agent's
+    /// question -- stays on its screen, as on the machine that ships
+    /// (archreview-r9 §8), and the first serial line stays the machine's
+    /// own. What the harness reads is written to the second line by name:
+    /// the kernel's log on every console, and the journal, the test's
+    /// units' among it, forwarded there by journald's `TTYPath=`
+    /// ([`atomos_image_names::HARNESS_TTY`], laid with [`Fitting::Daemon`]).
     Console,
     /// Every record of the kernel's audit in its log: with no audit daemon,
     /// `kauditd` prints each record under the printk rate limit -- ten lines
@@ -157,7 +174,8 @@ impl Fitting {
         match self {
             Self::Breaking => "Q-230",
             Self::ShortPeriods => "Q-266",
-            Self::Console | Self::Daemon => "Q-184",
+            Self::Console => "Q-184, decision 0031",
+            Self::Daemon => "Q-184",
             Self::JournalOnTheConsole => "Q-184, roadmap M4.222",
             Self::KernelLogUnlimited => "roadmap M4.97",
             Self::CommandLine => "decision 0102, decision 0260",
@@ -182,7 +200,7 @@ impl Fitting {
     pub const fn parameter(self) -> Option<&'static str> {
         match self {
             Self::Breaking => Some(atomos_image_names::BREAK),
-            Self::Console => Some("console=ttyS0"),
+            Self::Console => Some(atomos_image_names::HARNESS_CONSOLE),
             Self::KernelLogUnlimited => Some("sysctl.kernel.printk_ratelimit=0"),
             Self::JournalOnTheConsole
             | Self::Daemon
@@ -383,26 +401,65 @@ impl<'a> TestFitting<'a> {
     }
 
     /// The command line of the test image made from an image whose line is
-    /// `shipped`: the image's own, but for the consoles of a virtual
-    /// machine's ([`atomos_engine::deliver::VM_CONSOLE`]), which
-    /// [`Fitting::Console`] names again, and then the parameters of
-    /// [`TestFitting::on_the_command_line`].
+    /// `shipped`: the image's own, whole, and then the parameters of
+    /// [`TestFitting::on_the_command_line`] -- [`Fitting::Console`]'s only
+    /// where `shipped` names no serial console, and the console the machine
+    /// shows ([`shown_console`]) named after it, so that the consoles the
+    /// image has stay its own beside the harness's and the last of them
+    /// stays `/dev/console`.
     #[must_use]
     pub fn command_line(&self, shipped: &str) -> String {
-        let mut line = shipped
-            .strip_suffix(atomos_engine::deliver::VM_CONSOLE)
-            .unwrap_or(shipped)
-            .to_owned();
-        for parameter in self
-            .on_the_command_line()
-            .into_iter()
-            .filter_map(Fitting::parameter)
-        {
-            line.push(' ');
-            line.push_str(parameter);
+        let mut line = shipped.to_owned();
+        for fitting in self.on_the_command_line() {
+            let parameter = match fitting {
+                Fitting::Console if read_on_its_serial_console(shipped) => None,
+                Fitting::Console => {
+                    line.push(' ');
+                    line.push_str(atomos_image_names::HARNESS_CONSOLE);
+                    Some(shown_console(shipped))
+                }
+                _ => fitting.parameter(),
+            };
+            if let Some(parameter) = parameter {
+                line.push(' ');
+                line.push_str(parameter);
+            }
         }
         line
     }
+}
+
+/// Whether a test's harness reads a machine started from an image whose
+/// line is `line` -- one that ships, or a test image made from it -- on the
+/// machine's first serial line, `ttyS0`: where the line names that one a
+/// console, as a virtual machine's does (Q-075). Linux binds a serial
+/// console to one port, the first named of its kind ("one console per
+/// device type", Documentation/admin-guide/serial-console.rst), so a
+/// second serial line named after it would be no console. Elsewhere the
+/// harness reads the second serial line, which [`Fitting::Console`] names.
+#[must_use]
+pub fn read_on_its_serial_console(line: &str) -> bool {
+    atomos_image_names::harness_tty(line) == atomos_image_names::FIRST_TTY
+}
+
+/// The console Linux takes where its command line names none: the first
+/// virtual terminal, `tty0` -- the screen's, which Debian's kernel builds
+/// in (`CONFIG_VT_CONSOLE=y`, `crates/atomos-base-line/data/configurations`)
+/// -- named by a test image's line where the image's names none, so that a
+/// console named for the harness ([`Fitting::Console`]) takes it from no
+/// machine that has it.
+pub const DEFAULT_CONSOLE: &str = "console=tty0";
+
+/// The console a machine started from an image whose line is `line` shows
+/// what it says on, its `/dev/console`: the last the line names -- the
+/// kernel's preferred console is the last `console=` named, and naming one
+/// again makes it the last (`Documentation/admin-guide/serial-console.rst`)
+/// -- or [`DEFAULT_CONSOLE`] where it names none.
+#[must_use]
+pub fn shown_console(line: &str) -> &str {
+    line.split_ascii_whitespace()
+        .rfind(|word| word.starts_with("console="))
+        .unwrap_or(DEFAULT_CONSOLE)
 }
 
 /// Whether an image's command line is a test image's: what `atomos test`
@@ -412,7 +469,12 @@ impl<'a> TestFitting<'a> {
 #[must_use]
 pub fn fitted_for_a_test(cmdline: &str) -> bool {
     let mut always = String::new();
-    for parameter in ALWAYS.into_iter().filter_map(Fitting::parameter) {
+    // Every one after the console's, which is not added to every line.
+    for parameter in ALWAYS
+        .into_iter()
+        .filter(|fitting| *fitting != Fitting::Console)
+        .filter_map(Fitting::parameter)
+    {
         always.push(' ');
         always.push_str(parameter);
     }
@@ -650,15 +712,28 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-TESTIMAGE-2. Technique: decision-table. Oracle: specification.
+    /// Verifies: REQ-TESTIMAGE-12. Technique: decision-table. Oracle: specification.
     ///
-    /// Every rule of the two switches a test asks for; the parameters are
-    /// the ones Q-184, Q-230 and roadmap M4.97 name, in the order the line
-    /// has always had them. The long run's short periods (Q-266) are no
-    /// word of the line: they are the keyring's configuration, in the layer.
+    /// Every rule of the two switches a test asks for, on an image that
+    /// names no console -- hardware's --, on one that names a virtual
+    /// machine's two, on one that names the screen's alone and on one that
+    /// names the first serial line with its speed; the parameters are the
+    /// ones Q-184, Q-230 and roadmap M4.97 name, in the order the line has
+    /// always had them, and every console the image has stays one: the
+    /// harness's second line named before the console the machine shows,
+    /// which the kernel takes, named last, for `/dev/console`
+    /// (archreview-r9 §8, the coordinator's ruling of 2026-12-28), where the
+    /// image names no serial console, and none added where it names one, as
+    /// the kernel binds one serial port
+    /// (`Documentation/admin-guide/serial-console.rst`). The long run's
+    /// short periods (Q-266) are no word of the line: they are the keyring's
+    /// configuration, in the layer.
     #[test]
     fn the_command_line_adds_exactly_the_fittings_asked_for() {
-        let image = "atomos.upper_size=50% roothash=x";
+        let hardware = "atomos.upper_size=50% roothash=x";
+        let vm = format!("{hardware} console=tty0 console=ttyS0");
+        let screen = format!("{hardware} console=tty0");
+        let fast = format!("{hardware} console=ttyS0,115200n8");
         for (breaking, short_periods, said) in [
             (false, false, ""),
             (true, false, " atomos.break"),
@@ -670,19 +745,40 @@ mod tests {
                 short_periods,
                 ..TestFitting::alone(b"a daemon")
             };
-            let line = fitting.command_line(image);
-            assert_eq!(
-                line,
-                format!("{image}{said} console=ttyS0 sysctl.kernel.printk_ratelimit=0")
-            );
-            assert!(fitted_for_a_test(&line), "{line}");
-            // A virtual machine's consoles are the test's one console.
-            assert_eq!(
-                fitting.command_line(&format!("{image} console=tty0 console=ttyS0")),
-                line
-            );
+            for (image, consoles, own, shown) in [
+                (
+                    hardware,
+                    " console=ttyS1 console=tty0",
+                    false,
+                    "console=tty0",
+                ),
+                (vm.as_str(), "", true, "console=ttyS0"),
+                (
+                    screen.as_str(),
+                    " console=ttyS1 console=tty0",
+                    false,
+                    "console=tty0",
+                ),
+                (fast.as_str(), "", true, "console=ttyS0,115200n8"),
+            ] {
+                assert_eq!(super::read_on_its_serial_console(image), own, "{image}");
+                let line = fitting.command_line(image);
+                // And of the test image made from it, which a test may be
+                // handed as it is; the console it shows on the one the
+                // image shows on.
+                assert_eq!(super::read_on_its_serial_console(&line), own, "{line}");
+                assert_eq!(super::shown_console(image), shown, "{image}");
+                assert_eq!(super::shown_console(&line), shown, "{line}");
+                assert_eq!(
+                    line,
+                    format!("{image}{said}{consoles} sysctl.kernel.printk_ratelimit=0")
+                );
+                assert!(line.starts_with(image), "{line}");
+                assert!(fitted_for_a_test(&line), "{line}");
+            }
         }
-        assert!(!fitted_for_a_test(image));
+        assert!(!fitted_for_a_test(hardware));
+        assert!(!fitted_for_a_test(&vm));
     }
 
     /// The fitting `ALL` holds at `fitting`'s place, by a match the

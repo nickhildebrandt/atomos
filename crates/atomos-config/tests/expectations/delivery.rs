@@ -381,3 +381,59 @@ fn every_target_s_uki_is_claimed_at_its_target_and_no_disk_is() {
         assert_eq!(built, ["output:built/uki"], "{target}");
     }
 }
+
+/// Verifies: REQ-TESTIMAGE-12. Technique: partition -- a virtual machine's
+/// line as it ships and as its test image keeps it, the test's words after
+/// its own and no serial console of the harness's. Oracle: Q-075, the
+/// console on `tty0` and `ttyS0`; and
+/// sed(1)'s `s` without `g`, which replaces the first match of a line
+/// alone: the breaker's copy of the line names another first serial
+/// console, and the claim's needle is gone from it.
+#[test]
+fn a_virtual_machine_s_serial_console_is_claimed_of_its_own_words_and_broken_by_another() {
+    let expectations = claims("target: vm\n");
+    let claim = expectations
+        .iter()
+        .find(|expectation| expectation.id == "target:vm/serial_console")
+        .expect("the console claim");
+    let Check::FileContains { path, needle } = &claim.check else {
+        panic!("{:?}", claim.check);
+    };
+    assert_eq!(
+        (path.as_str(), needle.as_str()),
+        ("/proc/cmdline", "console=ttyS0")
+    );
+    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        panic!("{:?}", claim.breaker);
+    };
+    let expression = breaks
+        .strip_prefix("sed 's/")
+        .and_then(|rest| rest.split_once("/' /proc/cmdline > /run/atomos-broken-cmdline"))
+        .map(|(expression, _)| expression)
+        .expect("a substitution of the line's copy");
+    assert_eq!(expression, "console=ttyS[^ ]*/console=ttyS9");
+    assert_eq!(
+        mends,
+        "umount /proc/cmdline && rm /run/atomos-broken-cmdline"
+    );
+    // The first word that begins `console=ttyS` replaced whole, as the
+    // expression's `[^ ]*` takes the rest of the word.
+    let broken = |line: &str| {
+        let at = line.find("console=ttyS").expect("a serial console");
+        let end = line[at..].find(' ').map_or(line.len(), |end| at + end);
+        format!("{}console=ttyS9{}", &line[..at], &line[end..])
+    };
+    let shipped = "atomos.upper_size=50% roothash=ab12 systemd.gpt_auto=0 console=tty0 \
+                   console=ttyS0";
+    for line in [
+        shipped.to_owned(),
+        format!("{shipped} systemd.journald.forward_to_console=1 atomos.rescue"),
+    ] {
+        assert!(line.contains(needle.as_str()), "{line}");
+        assert!(
+            !broken(&line).contains(needle.as_str()),
+            "{}",
+            broken(&line)
+        );
+    }
+}

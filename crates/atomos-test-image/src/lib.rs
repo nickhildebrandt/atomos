@@ -8,9 +8,10 @@
 //!
 //! No build makes a test image (Q-184, Q-185). What a test boots is made
 //! from the UKI a build wrote, whichever machine wrote it ([`tested`]): its
-//! sections as they are, but for a command line with a console on the
-//! serial line, and an archive after the image's own with the daemon that
-//! answers its claims, which `atomos-init` lays over the root. The root a
+//! sections as they are, but for a command line with a console on a
+//! serial line of the test's own, and an archive after the image's own
+//! with the daemon that answers its claims, which `atomos-init` lays over
+//! the root. The root a
 //! test boots is the one that ships, byte for byte, in its slot. The
 //! engine lays the UKI out, the one way it lays out every image
 //! ([`atomos_engine::deliver::laid_out`]); what differs is this crate's

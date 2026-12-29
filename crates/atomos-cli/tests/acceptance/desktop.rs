@@ -447,7 +447,7 @@ pub(crate) fn its_hardware(at: &Path, network: machine::Network) -> machine::Mac
         memory: machine::mebibytes(3072),
         processors: PROCESSORS,
         cards: vec![card("52:54:00:00:04:03", Some(0x10), network)],
-        display: machine::Display::for_screen(true),
+        display: machine::Display::OF_A_MACHINE,
         sound: machine::Sound::Hda,
         ..described(at)
     }

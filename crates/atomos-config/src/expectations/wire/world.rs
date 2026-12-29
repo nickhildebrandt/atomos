@@ -86,9 +86,6 @@ pub struct World {
     /// The files its operator's tests place (roadmap M3.151), which `atomos
     /// test` reads from the project and lays in the test's layer.
     pub fixtures: Vec<Fixture>,
-    /// What shows on the machine's screen, where something does: a test
-    /// starts it with a display adapter, as the machine has one.
-    pub screens: Vec<Shown>,
     /// The other members of its cluster (decision 0148), by name: a test
     /// that boots them beside it takes one away a while.
     pub members: Vec<String>,
@@ -110,58 +107,6 @@ pub struct Fixture {
     pub mode: Option<u32>,
     /// Its owner, by name.
     pub owner: String,
-}
-
-/// What a machine shows on its screen: each a module that holds the screen,
-/// and whose claims about it hold only where the machine has one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Shown {
-    /// The kiosk's page, in its compositor.
-    Kiosk,
-    /// The desktop's sessions.
-    Desktop,
-}
-
-impl Shown {
-    /// Each, in the order the world writes them.
-    pub const ALL: [Self; 2] = [Self::Kiosk, Self::Desktop];
-
-    /// The word a `screen` line says it by.
-    #[must_use]
-    pub const fn word(self) -> &'static str {
-        match self {
-            Self::Kiosk => "kiosk",
-            Self::Desktop => "desktop",
-        }
-    }
-
-    /// What a `screen` line at `line` says, by its word.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Screen`] for a word that names nothing a screen shows.
-    pub fn read(line: usize, word: &str) -> Result<Self, Error> {
-        Self::ALL
-            .into_iter()
-            .find(|shown| shown.word() == word)
-            .ok_or_else(|| Error::Screen {
-                line,
-                word: word.to_owned(),
-            })
-    }
-
-    /// What `config` shows on its screen, each once, in [`Self::ALL`]'s
-    /// order.
-    #[must_use]
-    pub fn by(config: &Config) -> Vec<Self> {
-        Self::ALL
-            .into_iter()
-            .filter(|shown| match shown {
-                Self::Kiosk => config.kiosk.is_some(),
-                Self::Desktop => config.desktop.is_some(),
-            })
-            .collect()
-    }
 }
 
 /// The backup hub a machine is pulled by: the hub's name, the machine of
@@ -270,7 +215,7 @@ pub struct Members {
     /// How many disks it is.
     pub disks: u32,
     /// The least each member's partition is, in bytes:
-    /// [`Config::least_member`], so that the machine can keep there what it
+    /// [`crate::schema::Config::least_member`], so that the machine can keep there what it
     /// reserves (Q-287).
     pub least: u64,
 }
@@ -525,7 +470,6 @@ pub fn world_read(text: &str) -> Result<World, Error> {
                 read.fixtures
                     .push(fixture_read(index + 1, [claim, to, mode, owner])?);
             }
-            (Kind::Screen, [word]) => read.screens.push(Shown::read(index + 1, word)?),
             (Kind::Member, [name]) => read.members.push(name.clone()),
             (Kind::Vault, [way]) => read.vault = Some(vault_read(index + 1, way)?),
             // A mount found by neither a label nor a UUID.
@@ -740,9 +684,7 @@ fn page_read(
 /// ([`crate::requirements::floor`], Q-513), which a test boots it on; for
 /// each WLAN it joins, `radio`, the network, the name it is broadcast under and
 /// the vault entry its passphrase is in -- never the passphrase -- which a
-/// test stands for the access point of; for each module that holds a screen,
-/// `screen` and what it shows, `kiosk` or `desktop`, which a test starts the
-/// machine with a display adapter for; and, for a vault opened at boot, `vault` and how,
+/// test stands for the access point of; and, for a vault opened at boot, `vault` and how,
 /// `hypervisor` or `passphrase`: what its hypervisor or a person at its
 /// console hands it, which a test hands it instead (Q-170).
 #[must_use]
@@ -808,9 +750,6 @@ pub fn world(config: &Config) -> String {
     pools_on_disks(&mut out, config);
     held_to(&mut out, &crate::requirements::floor(config));
     pages_asked(&mut out, config);
-    for shown in Shown::by(config) {
-        world_line(&mut out, Kind::Screen, &[shown.word()]);
-    }
     if let Some(way) = config
         .vault_opened_at_boot()
         .map(|vault| vault.value.unlock.value)

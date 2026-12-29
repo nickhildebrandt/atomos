@@ -12,13 +12,18 @@
 //! A vault the TPM opens claims too that the ESP the machine started from
 //! keeps its seal, and that the moment its seal opens in is over (decisions
 //! 0065, 0258 as amended 2026-12-23).
+//!
+//! A vault a person opens by its passphrase on a machine whose kernel's
+//! console is its screen is asked on the first serial line as well, by
+//! systemd's agent there, which its path unit starts while a question is
+//! there (decision 0031, Q-115).
 
 use super::{Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in};
-use crate::schema::Config;
 use crate::schema::vault::{
     CARRIED, DEVICE_VAULT_DATASET, DEVICE_VAULT_MOUNT, KEYBOARD_OPTION, KEYRING_UNIT, OPENED_UNIT,
     PROGRAM, SEALED, Unlock,
 };
+use crate::schema::{Config, Target};
 
 /// The vault's gate's unit, as the build writes it (Q-499).
 const GATE: &str = "/etc/systemd/system/atomos-vault-opened.service";
@@ -328,12 +333,77 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             ));
         }
     }
+    // Asked on the serial line as well where the console is the screen:
+    // every machine but a virtual one, whose console is the serial line,
+    // which the console's agent asks on (Q-075).
+    if way == Unlock::Passphrase && config.target.value != Target::Vm {
+        claims.push(asked_on_the_serial_line(origin()));
+    }
     [
         claims,
         held(config, origin()),
         served_without(config, origin),
     ]
     .concat()
+}
+
+/// `vault:asked_on_the_serial_line/passphrase` (decision 0031, Q-115): on
+/// a machine whose kernel's console is not the first serial line -- its
+/// screen -- the path unit of the keyring module's that starts systemd's
+/// agent of that line while a question for a passphrase is there watches
+/// for one for as long as the machine runs, so that a person at the line
+/// answers it there: active, as systemd says it -- or skipped by its own
+/// condition where the machine has no such line, `/dev/ttyS0` absent, as on
+/// a board whose kernel registers no port of the 8250's (the coordinator's
+/// ruling of 2026-12-28 on the review of archreview-r9 item 3). A path unit
+/// skipped although the line is there fails. Broken by stopping it.
+fn asked_on_the_serial_line(origin: Origin) -> Expectation {
+    let unit = format!("{}.path", super::SERIAL_PASSWORD_AGENT);
+    Expectation {
+        breaker: super::stopped(unit.clone()),
+        id: format!(
+            "vault:asked_on_the_serial_line/{}",
+            Unlock::Passphrase.word()
+        ),
+        level: Level::Three,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                asked_on_the_line(&unit),
+                "sh".to_owned(),
+                SERIAL_LINE.to_owned(),
+            ],
+        },
+    }
+}
+
+/// The first serial line, whose presence is the condition of the agent's
+/// path unit besides the kernel's console (`ConditionPathExists=`, the
+/// keyring module's `serial_watch`).
+const SERIAL_LINE: &str = "/dev/ttyS0";
+
+/// The script of [`asked_on_the_serial_line`], `unit` the agent's path
+/// unit, the line its first argument: it holds where systemd says the unit
+/// is active (`ActiveState=`), or where the unit's condition was evaluated
+/// (`ConditionTimestamp=` set) and not met (`ConditionResult=no`) and the
+/// line is not there -- `ConditionResult=` says `no` of a unit never tried
+/// as well; and says why it does not otherwise.
+fn asked_on_the_line(unit: &str) -> String {
+    format!(
+        "unit={unit}; \
+         state=$(systemctl show --property=ActiveState --value \"$unit\"); \
+         test \"$state\" = active && exit 0; \
+         condition=$(systemctl show --property=ConditionResult --value \"$unit\"); \
+         if test -e \"$1\"; then \
+         echo \"$unit is $state, its condition met: $condition, though $1 is there: nothing asks \
+         for a passphrase on the serial line\"; exit 1; fi; \
+         when=$(systemctl show --property=ConditionTimestamp --value \"$unit\"); \
+         test \"$condition\" = no && test -n \"$when\" && exit 0; \
+         echo \"$unit is $state, its condition met: $condition, evaluated: ${{when:-never}}\"; \
+         exit 1"
+    )
 }
 
 /// `vault:sealed/tpm` (decision 0258 as amended 2026-12-23): the ESP the

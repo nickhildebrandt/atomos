@@ -77,6 +77,7 @@ pub(super) fn bare() -> Machine {
         serial: Serial::Logged {
             log: PathBuf::from("/run/m/serial.log"),
         },
+        harness_line: None,
         monitor: PathBuf::from("/run/m/qmp.sock"),
         disks: Vec::new(),
         cards: Vec::new(),
@@ -388,6 +389,41 @@ fn a_serial_line_on_a_socket_is_listened_on_or_connected_to_again_with_its_log()
         "-chardev socket,id=serial,path=m,,1/serial.sock,server=off,\
          reconnect-ms=1000,logfile=/run/m,,1/serial.log -serial chardev:serial"
     ));
+}
+
+/// Verifies: REQ-TESTIMAGE-14. Technique: partition. Oracle: QEMU's
+/// `-serial` (qemu(1): each one the next serial port, the first `COM1`,
+/// Linux's `ttyS0`) -- a machine read on a harness's line has it second,
+/// after its own, a socket or a file as its own may be; one read on its
+/// own line alone has one.
+#[test]
+fn a_harness_s_line_is_the_second_serial_line_after_the_machine_s_own() {
+    let harnessed = |harness| Machine {
+        harness_line: Some(harness),
+        ..bare()
+    };
+    assert!(
+        told(&harnessed(Serial::Logged {
+            log: PathBuf::from("/run/m/harness.log"),
+        }))
+        .contains(
+            " -chardev file,id=serial,path=/run/m/serial.log -serial chardev:serial \
+             -chardev file,id=harness,path=/run/m/harness.log -serial chardev:harness \
+             -chardev socket,id=monitor,"
+        )
+    );
+    assert!(
+        told(&harnessed(Serial::Socket {
+            socket: PathBuf::from("/run/m/harness.sock"),
+            log: PathBuf::from("/run/m/harness.log"),
+            listens: true,
+        }))
+        .contains(
+            " -serial chardev:serial -chardev socket,id=harness,path=harness.sock,\
+             server=on,wait=off,logfile=/run/m/harness.log -serial chardev:harness "
+        )
+    );
+    assert_eq!(told(&bare()).matches("-serial ").count(), 1);
 }
 
 #[test]
@@ -1490,6 +1526,10 @@ fn with_the_path(odd: &Path) -> Vec<Machine> {
             ..bare()
         },
         Machine {
+            harness_line: Some(Serial::Logged { log: odd.clone() }),
+            ..bare()
+        },
+        Machine {
             serial: Serial::Socket {
                 socket: odd.clone(),
                 log: PathBuf::from("/run/m/serial.log"),
@@ -1873,7 +1913,11 @@ fn chosen(
                 end: End::Socket(named.join("port.sock")),
             })
             .collect(),
-        display: Display::for_screen(screen),
+        display: if screen {
+            Display::OF_A_MACHINE
+        } else {
+            Display::None
+        },
         ..bare()
     }
 }

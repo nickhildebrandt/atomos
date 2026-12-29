@@ -25,7 +25,7 @@ crates/atomos-cli/src/testing/breaking.rs	66	open: M0.496, until 2027-01-31: the
 crates/atomos-cli/src/testing/building.rs	43	open: M0.496, until 2027-01-31: the test image and the prober built from a project, which only a finished build reaches: measured by the QEMU tests, for the machines' list (Q-708)
 crates/atomos-cli/src/testing/disturbing/mod.rs	172	open: M0.496, until 2027-01-31: each disturbance run against a QMP stand-in, its waits (LIVED, GONE, SILENT) behind M0.414's clock seam
 crates/atomos-cli/src/testing/mod.rs	101	open: M0.496, until 2027-01-31: `atomos test` of a configuration or a project end to end, which only a finished build reaches: measured by the QEMU tests, for the machines' list (Q-708)
-crates/atomos-cli/src/testing/qemu.rs	41	open: M0.496, until 2027-01-31: QEMU and its TPM started for a described machine, which only a host that runs QEMU reaches: measured by the QEMU tests, for the machines' list (Q-708)
+crates/atomos-cli/src/testing/qemu/mod.rs	41	open: M0.496, until 2027-01-31: QEMU and its TPM started for a described machine, which only a host that runs QEMU reaches: measured by the QEMU tests, for the machines' list (Q-708)
 crates/atomos-cli/src/testing/running.rs	119	open: M0.496, until 2027-01-31: a whole run of an image, its first boot and its breaking boot, behind a launcher seam on the harness's start of a machine, which lets machines standing in on their lines reach it (coverharness built it on 1dcd09e5cd; its port to the merged testing/qemu.rs is the row's)
 crates/atomos-cli/src/validate.rs	4
 crates/atomos-cli/src/vault.rs	20

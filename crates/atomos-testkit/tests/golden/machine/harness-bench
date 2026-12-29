@@ -27,7 +27,7 @@ file=/var/tmp/atomos-qemu-0a1b2c-0123456789ab/bench/bios.smbios
 -smbios
 type=1,manufacturer=atomos,product=bench,version=1
 -chardev
-socket,id=serial,path=serial.sock,server=on,wait=off,logfile=/var/tmp/atomos-qemu-0a1b2c-0123456789ab/bench/serial.log
+socket,id=serial,path=own-line.sock,server=on,wait=off,logfile=/var/tmp/atomos-qemu-0a1b2c-0123456789ab/bench/serial.log
 -serial
 chardev:serial
 -chardev
@@ -62,3 +62,5 @@ if=none,id=disk4,format=raw,file.driver=file,file.filename=/var/tmp/atomos-qemu-
 nvme,drive=disk4,addr=0x05,serial=ATOMOS-NVME-3
 -device
 i6300esb,addr=0x1e
+-device
+VGA,addr=0x01

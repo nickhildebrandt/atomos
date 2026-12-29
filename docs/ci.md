@@ -1680,8 +1680,8 @@ frames -- are roadmap M22.32's suites, measured on their own claims, and
 not measured twice here.
 
 `atomos test` is gated as a build is: the lobby's kiosk is started with a
-display, which its world's `screen` line asks for ([testd](boot/testd.md)),
-and every one of its claims holds. Measurement 0191 measured it before
+display, as every machine of a project is ([how a machine is tested](../manual/src/concepts/how-a-machine-is-tested.md#the-virtual-machine)), and
+every one of its claims holds. Measurement 0191 measured it before
 that, when four of them failed in every run for want of a screen;
 measurement 0403 found one more that failed in every run, the kiosk's
 `kiosk:devices`, which still asked for the console in the compositor's

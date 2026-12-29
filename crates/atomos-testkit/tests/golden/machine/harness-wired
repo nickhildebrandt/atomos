@@ -23,7 +23,7 @@ on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny
 -display
 none
 -chardev
-socket,id=serial,path=serial.sock,server=on,wait=off,logfile=/var/tmp/atomos-qemu-0a1b2c-0123456789ab/router/serial.log
+socket,id=serial,path=own-line.sock,server=on,wait=off,logfile=/var/tmp/atomos-qemu-0a1b2c-0123456789ab/router/serial.log
 -serial
 chardev:serial
 -chardev
@@ -58,3 +58,5 @@ virtio-serial-pci,addr=0x1e
 socket,id=port0,path=asked.sock,server=on,wait=off
 -device
 virtserialport,chardev=port0,name=de.ts13.atomos.testd
+-device
+VGA,addr=0x01
