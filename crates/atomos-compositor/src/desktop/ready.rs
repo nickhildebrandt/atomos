@@ -851,13 +851,17 @@ impl Desktop {
                     pressed: false,
                     resolution,
                 } => {
-                    if !self.key_to_input_method(*time_us, *code, false, resolution) {
-                        if self.seat.is_held(*code) {
-                            self.type_to_client(milliseconds(*time_us), *code, false, resolution);
-                        } else {
-                            self.seat.withhold_key(*code, false);
-                        }
-                    }
+                    // A release that reaches the input method or a client
+                    // is handed on, and counted ([`Desktop::keys_handed`]).
+                    let handed = if self.key_to_input_method(*time_us, *code, false, resolution) {
+                        true
+                    } else if self.seat.is_held(*code) {
+                        self.type_to_client(milliseconds(*time_us), *code, false, resolution)
+                    } else {
+                        self.seat.withhold_key(*code, false);
+                        false
+                    };
+                    self.count_handed(handed);
                 }
                 Typed::Modifiers(_) | Typed::Button { .. } => {}
             }

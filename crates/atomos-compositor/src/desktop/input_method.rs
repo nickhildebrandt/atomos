@@ -405,22 +405,23 @@ impl Desktop {
 
     /// The key `code` pressed or released at `time`, meaning `resolution`,
     /// composed by the seat's composer and told to the client with the
-    /// focus.
+    /// focus; whether one was told.
     pub(super) fn type_to_client(
         &mut self,
         time: u32,
         code: u32,
         pressed: bool,
         resolution: &Resolution,
-    ) {
+    ) -> bool {
         let composed = self.text_composer.key(code, pressed, resolution);
-        self.key_to_client(time, code, pressed, &resolved(resolution, composed));
+        self.key_to_client(time, code, pressed, &resolved(resolution, composed))
     }
 
     /// The key `code` the input method typed back, pressed or released at
     /// `time`, told to the client with the focus: resolved with the
-    /// modifiers the input method says, never composed.
-    fn typed_back_to_client(&mut self, time: u32, code: u32, pressed: bool) {
+    /// modifiers the input method says, never composed; whether one was
+    /// told.
+    fn typed_back_to_client(&mut self, time: u32, code: u32, pressed: bool) -> bool {
         let resolution = self.typed_back.resolve(code);
         let text = if pressed {
             resolution.text.clone()
@@ -432,7 +433,7 @@ impl Desktop {
             text,
             composing: None,
         };
-        self.key_to_client(time, code, pressed, &resolved(&resolution, composed));
+        self.key_to_client(time, code, pressed, &resolved(&resolution, composed))
     }
 
     /// Releases the key `code` at `time` for the client with the focus,
@@ -449,7 +450,7 @@ impl Desktop {
     /// the client with the focus, where the seat holds it.
     fn release_typed_back(&mut self, time: u32, code: u32) {
         if self.seat.is_held(code) {
-            self.typed_back_to_client(time, code, false);
+            let _told = self.typed_back_to_client(time, code, false);
         }
     }
 
@@ -604,14 +605,14 @@ impl Desktop {
                 continue;
             }
             self.seat.set_modifiers(waiting.modifiers);
-            self.type_to_client(time, waiting.code, true, &waiting.resolution);
+            let _told = self.type_to_client(time, waiting.code, true, &waiting.resolution);
             self.input_method_watch
                 .replayed
                 .push(waiting.code, waiting.time);
             if !held {
                 // Let go meanwhile, its release went to the input method:
                 // the field hears the key go up too.
-                self.type_to_client(time, waiting.code, false, &waiting.resolution);
+                let _told = self.type_to_client(time, waiting.code, false, &waiting.resolution);
             }
         }
         // The client hears the modifiers held now.
@@ -756,7 +757,7 @@ impl VirtualKeyboardHandler for Desktop {
                 self.release_to_client(time, key);
             }
         } else if self.keys_to_input_method() {
-            self.typed_back_to_client(time, key, true);
+            let _told = self.typed_back_to_client(time, key, true);
         }
     }
 
