@@ -403,7 +403,7 @@ pub(crate) fn every_app_opened(machine: &Machine, port: u16, key: &Path) -> Vec<
     let running = apps_running(port, key);
     let closed: Vec<&str> = app_identifiers()
         .into_iter()
-        .filter(|identifier| !running.contains(&atomos_peer::unit::app_unit(identifier)))
+        .filter(|identifier| !running.contains(&atomos_app_id::app_unit(identifier)))
         .collect();
     if !closed.is_empty() {
         opened(port, key, &closed);
@@ -555,7 +555,7 @@ const ENDED_APP: &str = "de.ts13.atomos.Calculator";
 /// end.
 pub(crate) fn an_ended_app_leaves_no_picture(machine: &Machine, port: u16, key: &Path) {
     let empty = every_app_stopped(machine, port, key);
-    let unit = atomos_peer::unit::app_unit(ENDED_APP);
+    let unit = atomos_app_id::app_unit(ENDED_APP);
     // Opened as a launcher opens it, by its name on the session bus: its
     // unit started alone shows no window (rulebook R22.63).
     opened(port, key, &[ENDED_APP]);
@@ -642,7 +642,7 @@ pub(crate) fn an_ended_app_leaves_no_picture(machine: &Machine, port: u16, key: 
 /// Clocks for their name by their unit, and their window -- the ringing
 /// page -- is on the screen; then the alarm is stopped and taken away.
 pub(crate) fn an_alarm_opens_the_clocks(machine: &Machine, port: u16, key: &Path) {
-    let clocks = atomos_peer::unit::app_unit(atomos_config::schema::desktop::CLOCKS.word());
+    let clocks = atomos_app_id::app_unit(atomos_config::schema::desktop::CLOCKS.word());
     let state = |what: &str| {
         as_ada(
             port,
@@ -751,8 +751,8 @@ pub(crate) fn an_alarm_opens_the_clocks(machine: &Machine, port: u16, key: &Path
 pub(crate) fn a_file_opened_in_files_opens_in_its_app(machine: &Machine, port: u16, key: &Path) {
     const EDITOR: &str = "de.ts13.atomos.TextEditor";
     const FILES: &str = "de.ts13.atomos.Files";
-    let editor = atomos_peer::unit::app_unit(EDITOR);
-    let files = atomos_peer::unit::app_unit(FILES);
+    let editor = atomos_app_id::app_unit(EDITOR);
+    let files = atomos_app_id::app_unit(FILES);
     let uri = "file:///home/ada/Opened/note.txt";
     // Every app stopped, so that the screen shows Files and the Text
     // Editor alone. A library no unit of an app may be made to load: the
@@ -908,7 +908,7 @@ fn told_by_its_unit(port: u16, key: &Path, name: &str, unit: &str) {
         .unwrap_or_else(|error| panic!("{uid}: {}", atomos_error::said(&error)));
     let placement = atomos_peer::unit::read(text, uid);
     assert!(
-        matches!(&placement, Ok(Some(placed)) if placed.app() == name.parse().map(Some)),
+        matches!(&placement, Ok(Some(placed)) if name.parse::<atomos_app_id::AppId>().is_ok_and(|id| placed.app() == Ok(Some(id)))),
         "{placement:?} of {text}"
     );
 }

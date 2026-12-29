@@ -28,6 +28,9 @@ source = "git+https://gitlab.gnome.org/GNOME/gnome-shell"
 version = "9f080c5995282071e9c42c5e1e44ff40330c0cde"
 
 [dependencies]
+# The app a notification's sender is, told by its ID's one type (decision
+# 0239).
+atomos-app-id = { workspace = true }
 # The session bus, through atomos's own client: the daemon links no GLib
 # (decision 0150).
 atomos-dbus = { workspace = true }
