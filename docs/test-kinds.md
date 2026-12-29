@@ -75,7 +75,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-clocks-alarms | yes | yes | no -- what follows a reading of the clocks is the model's schedule, held by its property tests across zones, daylight saving time and clocks set | no -- the records of its file and its calls are the model's to read, fuzzed in the model's target, and their bytes GLib's |
 | atomos-doc-model | yes | yes | yes | yes |
 | atomos-document-scanner | no -- every module held through its public interface, by the window tests on a headless display and the tests of `tests/` | yes | no -- what the scan service and a draft hand it is the model's to read, held by the model's property tests and fuzz targets | no -- no target under fuzz/targets/ names its library; they fuzz atomos-document-scanner-model |
-| atomos-document-scanner-model | no -- every module held through its public interface, by the tests of `tests/`, as the app and the fuzz targets use it | yes | yes | yes |
+| atomos-document-scanner-model | yes | yes | yes | yes |
 | atomos-files | yes | yes | no -- what a person types and what a folder holds are the model's to read, held by the model's property tests and fuzz targets | no -- no target under fuzz/targets/ names its library; they fuzz atomos-files-model and atomos-files-thumbnailer |
 | atomos-files-model | yes | yes | yes | yes |
 | atomos-name-order | no -- one function and its key held through its public interface, by the tests of `tests/`, as Files's and the Image Viewer's models use them | yes | yes | no -- it reads no input of a format: a name is any text, and its property test holds the order total over the characters the key weighs |
@@ -95,7 +95,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-pulseaudio | yes | no -- held against PipeWire's own `PulseAudio` server by the Settings' `tests/pulse.rs`, whose test daemon the Sound page's window tests share | yes | yes |
 | atomos-system-settings-model | yes | yes | yes | yes |
 | atomos-console | yes | yes | no -- what a program writes into the terminal is VTE's to frame and the model's to read, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-console-model and atomos-console-host |
-| atomos-console-model | no -- every module held through its public interface, by the tests of `tests/`, as the app, the host service and the fuzz targets use it | yes | yes | yes |
+| atomos-console-model | yes | yes | yes | yes |
 | atomos-console-host | yes | yes | yes | yes |
 | atomos-activation | no -- its whole surface is public and held by `tests/`: names, paths, platform data and each request's form, and the call on a private bus by the desktop kit's `activation` test | yes | yes | no -- it reads nothing: a desktop file ID is the caller's, checked against the D-Bus Specification's name rules, which the property tests cover |
 | atomos-matching | yes | yes | yes | yes |
