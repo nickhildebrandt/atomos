@@ -895,6 +895,7 @@ mod tests {
             work: None,
             foreign: Vec::new(),
             not_started: Vec::new(),
+            failed: Vec::new(),
         }
     }
 
@@ -1803,6 +1804,7 @@ mod tests {
                 work: None,
                 foreign: Vec::new(),
                 not_started: Vec::new(),
+                failed: Vec::new(),
             })
             .collect();
         let other = directory.path().join("other");
