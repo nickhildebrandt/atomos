@@ -43,9 +43,14 @@ adw = { workspace = true }
 # the session held off while a document is unsaved, and the about and
 # shortcuts dialogs every app of the atomos Desktop is built on.
 atomos-desktop-kit = { workspace = true }
+# The person's state directory, where the app's store of unsaved work lies.
+atomos-directories = { workspace = true }
 # The model: the pages, their rotation and crop, and the document saved,
 # without a screen.
 atomos-document-scanner-model = { workspace = true }
+# The one store of unsaved work, which keeps the document's draft: its
+# record and its pages, a version written whole as one batch.
+atomos-drafts = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The desktop's one message type, and its one way of filling a translated
@@ -60,8 +65,8 @@ atomos-namespace = { workspace = true }
 # The scan service's client (decision 0224): the scanners listed, a key
 # confirmed, and a scan's pages read from the descriptors it hands over.
 atomos-scanner-interface = { workspace = true }
-# A saved document and the draft's index replaced whole, the one way
-# (atomos_syscall_process::replacement::replace).
+# A saved document replaced whole, the one way
+# (atomos_syscall_process::replacement).
 atomos-syscall-process = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }

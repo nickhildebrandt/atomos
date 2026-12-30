@@ -85,8 +85,8 @@
 //! # What is decided here
 //!
 //! Which windows a start restores and in which order
-//! ([`State::restoration`]), which files of the drafts directory are no
-//! draft's ([`State::unused_drafts`]), what the open popover lists and in
+//! ([`State::restoration`]), which drafts of the store the session does
+//! not name ([`State::unnamed_drafts`]), what the open popover lists and in
 //! which order ([`State::items`]), whether its history may be cleared
 //! ([`State::can_clear_history`]), what is forgotten ([`State::forget`]),
 //! and which languages the language dialog offers first
@@ -111,21 +111,6 @@ pub use windows::{Page, Position, Selection, Window};
 
 /// The session's file name in the program's data directory.
 pub const FILE_NAME: &str = "session.json";
-
-/// The drafts directory's name in the program's data directory; a draft's
-/// file in it is named by [`DraftId::file_name`].
-pub const DRAFTS_DIRECTORY: &str = "drafts";
-
-/// How the name begins that the program writes a draft's new content under
-/// where it is written under one -- on a file system without unnamed
-/// files, or killed between its two names -- before it takes the draft's:
-/// this prefix and 16 lowercase hexadecimal digits, which the drafts'
-/// sweep deletes ([`State::unused_drafts`]).
-pub const DRAFT_STAGING: &str = ".atomos-draft-";
-
-/// The number of hexadecimal digits after [`DRAFT_STAGING`]: 64 random
-/// bits.
-const STAGING_DIGITS: usize = 16;
 
 /// The most windows a session holds. Upstream kept any number; a person
 /// works in far fewer than sixty-four.
@@ -487,41 +472,35 @@ impl State {
         Restoration { windows }
     }
 
-    /// The files of the drafts directory no draft of the session needs,
-    /// which the program deletes: the drafts, by their identifier's form,
-    /// that the session lists neither as a draft nor as a page's, whether
-    /// or not the start restores the page; and what a draft's write a
-    /// crash cut short left ([`DRAFT_STAGING`] and 16 lowercase hexadecimal
-    /// digits), no write running while the directory is listed. A file of
-    /// any other name is no draft's and is left alone -- upstream deleted
-    /// every name it did not know
-    /// (src/editor-session.c:1890).
+    /// The drafts among `names`, the drafts the store holds, that the
+    /// session names neither as a draft nor as a page's, whether or not the
+    /// start restores the page: those the program offers in the open
+    /// popover rather than deletes -- a draft whose ending a crash cut
+    /// short, or one written as the session file was lost --, since a
+    /// draft goes only as the program ends it (D-20261224-1434-7). A name
+    /// of no draft identifier's form is no draft of the session's, and is
+    /// left alone.
     ///
-    /// The program lists the directory before it makes a document of its
-    /// own, so that no draft it writes later is among the names. Upstream
-    /// deleted only at a start that restored the session
-    /// (src/editor-session.c:1817, 1890), so with `restore-session` off a
-    /// draft the person forgot from the open popover stayed on the disk for
-    /// good.
+    /// Upstream deleted every file of its drafts directory the session did
+    /// not name, at a start that restored the session
+    /// (src/editor-session.c:1817, 1890): a draft the person never ended
+    /// was lost so.
     #[must_use]
-    pub fn unused_drafts<'n>(&self, names: impl IntoIterator<Item = &'n str>) -> Vec<&'n str> {
-        let kept: BTreeSet<&str> = self
+    pub fn unnamed_drafts<'n>(&self, names: impl IntoIterator<Item = &'n str>) -> Vec<&'n str> {
+        let in_session: BTreeSet<&str> = self
             .drafts
             .iter()
-            .map(|draft| draft.id.file_name())
+            .map(|draft| draft.id.as_str())
             .chain(
                 self.windows
                     .iter()
                     .flat_map(|window| &window.pages)
-                    .map(|page| page.draft.file_name()),
+                    .map(|page| page.draft.as_str()),
             )
             .collect();
         names
             .into_iter()
-            .filter(|name| {
-                let draft = name.parse::<DraftId>().is_ok() && !kept.contains(name);
-                draft || staged(name)
-            })
+            .filter(|name| name.parse::<DraftId>().is_ok() && !in_session.contains(name))
             .collect()
     }
 
@@ -574,8 +553,7 @@ impl State {
 
     /// Forgets an entry of the open popover (upstream's
     /// `_editor_session_forget`): its file from the history, and its draft
-    /// from the drafts, which is returned so that the program deletes its
-    /// file now rather than at the next start.
+    /// from the drafts, which is returned.
     pub fn forget(&mut self, uri: Option<&Uri>, draft: Option<&DraftId>) -> Option<Draft> {
         if let Some(uri) = uri {
             self.history.forget(uri);
@@ -603,15 +581,4 @@ pub fn frequent_languages<'a>(languages: impl IntoIterator<Item = &'a str>) -> V
     let mut ranked: Vec<(&str, usize)> = counts.into_iter().collect();
     ranked.sort_by_key(|&(_, count)| std::cmp::Reverse(count));
     ranked.into_iter().map(|(language, _)| language).collect()
-}
-
-/// Whether `name` is one a draft's write is staged under: [`DRAFT_STAGING`]
-/// and 16 lowercase hexadecimal digits.
-fn staged(name: &str) -> bool {
-    name.strip_prefix(DRAFT_STAGING).is_some_and(|digits| {
-        digits.len() == STAGING_DIGITS
-            && digits
-                .bytes()
-                .all(|digit| digit.is_ascii_digit() || (b'a'..=b'f').contains(&digit))
-    })
 }
