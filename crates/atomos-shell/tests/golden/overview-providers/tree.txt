@@ -1,77 +1,77 @@
 Window AtomosShellOverview [named]
   Generic GtkOverlay
     Generic GtkBox
-      SearchBox GtkSearchEntry "no" [named]
-        Presentation GtkImage
-        None GtkText "no"
-        Presentation GtkImage
-      Generic GtkOverlay
-        Generic GtkBox
-        Generic GtkBox
-          Group AdwClamp
-            Generic GtkBox
-              List GtkListBox [named]
-                ListItem GtkListBoxRow
-                  Generic GtkBox
-                    Button GtkButton [named]
+    SearchBox GtkSearchEntry "no" [named]
+      Presentation GtkImage
+      None GtkText "no"
+      Presentation GtkImage
+    Generic GtkOverlay
+      Generic GtkBox
+      Generic GtkBox
+        Group AdwClamp
+          Generic GtkBox
+            List GtkListBox [named]
+              ListItem GtkListBoxRow
+                Generic GtkBox
+                  Button GtkButton [named]
+                    Generic GtkBox
+                      Img GtkImage
+                      Label GtkLabel "Files" [named]
+                  List GtkListBox
+                    ListItem GtkListBoxRow [named]
                       Generic GtkBox
                         Img GtkImage
-                        Label GtkLabel "Files" [named]
-                    List GtkListBox
-                      ListItem GtkListBoxRow [named]
                         Generic GtkBox
-                          Img GtkImage
-                          Generic GtkBox
-                            Label GtkLabel "notes.txt" [named]
-                            Label GtkLabel "~" [named]
-                      ListItem GtkListBoxRow [named]
+                          Label GtkLabel "notes.txt" [named]
+                          Label GtkLabel "~" [named]
+                    ListItem GtkListBoxRow [named]
+                      Generic GtkBox
+                        Img GtkImage
                         Generic GtkBox
-                          Img GtkImage
-                          Generic GtkBox
-                            Label GtkLabel "notebook.odt" [named]
-                            Label GtkLabel "~" [named]
-                      ListItem GtkListBoxRow [named]
+                          Label GtkLabel "notebook.odt" [named]
+                          Label GtkLabel "~" [named]
+                    ListItem GtkListBoxRow [named]
+                      Generic GtkBox
+                        Img GtkImage
                         Generic GtkBox
-                          Img GtkImage
-                          Generic GtkBox
-                            Label GtkLabel "north.png" [named]
-                            Label GtkLabel "~" [named]
-                      ListItem GtkListBoxRow [named]
+                          Label GtkLabel "north.png" [named]
+                          Label GtkLabel "~" [named]
+                    ListItem GtkListBoxRow [named]
+                      Generic GtkBox
+                        Img GtkImage
                         Generic GtkBox
-                          Img GtkImage
-                          Generic GtkBox
-                            Label GtkLabel "nothing.md" [named]
-                            Label GtkLabel "~" [named]
-                      ListItem GtkListBoxRow [named]
+                          Label GtkLabel "nothing.md" [named]
+                          Label GtkLabel "~" [named]
+                    ListItem GtkListBoxRow [named]
+                      Generic GtkBox
+                        Img GtkImage
                         Generic GtkBox
-                          Img GtkImage
-                          Generic GtkBox
-                            Label GtkLabel "nougat.txt" [named]
-                            Label GtkLabel "~" [named]
-      Generic GtkBox
-        Generic GtkScrolledWindow
-          List GtkListView [named]
-            ListItem GtkListItemWidget [named]
-              Generic GtkOverlay
-                Generic GtkBox
-                  Img GtkImage
-            ListItem GtkListItemWidget [named]
-              Generic GtkOverlay
-                Generic GtkBox
-                  Img GtkImage
-            ListItem GtkListItemWidget [named]
-              Generic GtkOverlay
-                Generic GtkBox
-                  Img GtkImage
-            ListItem GtkListItemWidget [named]
-              Generic GtkOverlay
-                Generic GtkBox
-                  Img GtkImage
-            ListItem GtkListItemWidget [named]
-              Generic GtkOverlay
-                Generic GtkBox
-                  Img GtkImage
-            ListItem GtkListItemWidget [named]
-              Generic GtkOverlay
-                Generic GtkBox
-                  Img GtkImage
+                          Label GtkLabel "nougat.txt" [named]
+                          Label GtkLabel "~" [named]
+    Generic GtkBox
+      Generic GtkScrolledWindow
+        List GtkListView [named]
+          ListItem GtkListItemWidget [named]
+            Generic GtkOverlay
+              Generic GtkBox
+                Img GtkImage
+          ListItem GtkListItemWidget [named]
+            Generic GtkOverlay
+              Generic GtkBox
+                Img GtkImage
+          ListItem GtkListItemWidget [named]
+            Generic GtkOverlay
+              Generic GtkBox
+                Img GtkImage
+          ListItem GtkListItemWidget [named]
+            Generic GtkOverlay
+              Generic GtkBox
+                Img GtkImage
+          ListItem GtkListItemWidget [named]
+            Generic GtkOverlay
+              Generic GtkBox
+                Img GtkImage
+          ListItem GtkListItemWidget [named]
+            Generic GtkOverlay
+              Generic GtkBox
+                Img GtkImage

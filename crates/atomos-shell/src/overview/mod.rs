@@ -30,6 +30,7 @@ use atomos_gettext::filled;
 use atomos_journal::Priority;
 use atomos_journal::message::shell::SHELL_APP_NOT_STARTED;
 use atomos_shell_model::desktop::Area;
+use atomos_shell_model::overview;
 use glib::subclass::prelude::*;
 use gtk::gdk;
 use gtk::prelude::*;
@@ -109,6 +110,20 @@ impl Overview {
     #[must_use]
     pub fn input_region(&self) -> Vec<Area> {
         self.imp().region.borrow().clone()
+    }
+
+    /// The parts as last laid out by the overview's rule, and where the
+    /// area below the top bar they are laid in lies in the window.
+    #[must_use]
+    pub fn laid_out(&self) -> Option<((i32, i32), overview::Layout)> {
+        self.imp().laid.get()
+    }
+
+    /// The size the dash's icons are drawn at: the stylesheet's first,
+    /// gnome-shell's 64 (`dash.js:321`), until a layout sized them.
+    #[must_use]
+    pub fn dash_icon_size(&self) -> i32 {
+        self.imp().dash_icons.get()
     }
 
     /// The areas last told the compositor: the windows' and the strip's.
@@ -312,6 +327,121 @@ impl Overview {
         ));
     }
 
+    /// Where `part` goes in the overview's window: where the overview's
+    /// rule lays it in the area below the top bar
+    /// ([`atomos_shell_model::overview::layout`]) -- the workspace's part
+    /// where the windows are, or, while the search shows its results, where
+    /// those go --, or, for any other part, where its alignment says. The
+    /// parts are laid once an allocation, as the search, the overlay's
+    /// first part, is placed; the others take that layout.
+    fn place(&self, part: &gtk::Widget) -> Option<gdk::Rectangle> {
+        let imp = self.imp();
+        let parts: [&gtk::Widget; 4] = [
+            imp.search.upcast_ref(),
+            imp.strip_bar.upcast_ref(),
+            imp.middle.upcast_ref(),
+            imp.dash.upcast_ref(),
+        ];
+        if !parts.contains(&part) {
+            return None;
+        }
+        let ((x, y), laid) = match imp.laid.get() {
+            Some(laid) if part != parts[0] => laid,
+            _ => {
+                let bounds = imp.area.compute_bounds(&*imp.controls)?;
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    reason = "a widget's place in a window, far within i32"
+                )]
+                let (x, y, width, height) = (
+                    bounds.x().round() as i32,
+                    bounds.y().round() as i32,
+                    bounds.width().round() as i32,
+                    bounds.height().round() as i32,
+                );
+                let laid = ((x, y), self.laid(width, height));
+                imp.laid.set(Some(laid));
+                laid
+            }
+        };
+        let area = if part == parts[0] {
+            laid.search
+        } else if part == imp.strip_bar.upcast_ref::<gtk::Widget>() {
+            laid.strip
+        } else if part == imp.middle.upcast_ref::<gtk::Widget>() {
+            if imp.results_box.is_visible() {
+                laid.results
+            } else {
+                laid.workspace
+            }
+        } else {
+            laid.dash
+        };
+        Some(gdk::Rectangle::new(
+            x.saturating_add(area.x),
+            y.saturating_add(area.y),
+            area.width,
+            area.height,
+        ))
+    }
+
+    /// The overview's parts laid out in an area `width` by `height` below
+    /// the top bar, the dash's icons first sized for it.
+    fn laid(&self, width: i32, height: i32) -> overview::Layout {
+        let imp = self.imp();
+        self.size_dash_icons(width, height);
+        let asked = |part: &gtk::Widget| {
+            let (least, natural, _, _) = part.measure(gtk::Orientation::Vertical, width);
+            overview::Asked { least, natural }
+        };
+        overview::layout(
+            width,
+            height,
+            overview::Wanted {
+                search: asked(imp.search.upcast_ref()).natural,
+                strip: imp
+                    .strip_bar
+                    .is_visible()
+                    .then(|| asked(imp.strip_bar.upcast_ref())),
+                dash: asked(imp.dash.upcast_ref()),
+            },
+        )
+    }
+
+    /// Sizes the dash's icons for an overview `width` by `height` below the
+    /// top bar, as gnome-shell's dash does: the largest of its sizes that
+    /// fits its share of the height and each app its share of the width
+    /// ([`overview::dash_icon_size`]), by the dock's `icons-*` class. The
+    /// room the dash takes beside its icons is measured of the dash and its
+    /// first icon as they are drawn now, so that the size it comes to does
+    /// not hang on the size drawn: once set, the next layout sets the same.
+    fn size_dash_icons(&self, width: i32, height: i32) {
+        let imp = self.imp();
+        let dock = self.dock();
+        let Some(icon) = first_image(dock.upcast_ref()) else {
+            // No app in the dock: no icon to size.
+            return;
+        };
+        let items = self.state().dock().n_items();
+        let (_, icon_height, _, _) = icon.measure(gtk::Orientation::Vertical, -1);
+        let (_, one_wide, _, _) = icon.measure(gtk::Orientation::Horizontal, -1);
+        let (_, dash_height, _, _) = imp.dash.measure(gtk::Orientation::Vertical, -1);
+        let (_, dash_width, _, _) = imp.dash.measure(gtk::Orientation::Horizontal, -1);
+        let all_wide = i32::try_from(items)
+            .unwrap_or(i32::MAX)
+            .saturating_mul(one_wide);
+        let room = overview::DashRoom {
+            height: dash_height.saturating_sub(icon_height),
+            width: dash_width.saturating_sub(all_wide),
+        };
+        let size = overview::dash_icon_size(width, overview::dash_max_height(height), items, room);
+        let drawn = imp.dash_icons.replace(size);
+        if drawn != size {
+            dock.remove_css_class(&format!("icons-{drawn}"));
+            dock.add_css_class(&format!("icons-{size}"));
+        }
+    }
+
     /// Every caption drawn and handed over anew.
     fn redraw_captions(&self) {
         self.imp().handed.borrow_mut().clear();
@@ -367,6 +497,21 @@ impl Overview {
             handed.insert(item.window(), drawn);
         }
     }
+}
+
+/// The first image under `widget`, depth first: a dock's first app's icon.
+fn first_image(widget: &gtk::Widget) -> Option<gtk::Image> {
+    let mut child = widget.first_child();
+    while let Some(current) = child {
+        if let Some(image) = current.downcast_ref::<gtk::Image>() {
+            return Some(image.clone());
+        }
+        if let Some(found) = first_image(&current) {
+            return Some(found);
+        }
+        child = current.next_sibling();
+    }
+    None
 }
 
 /// What a caption handed to the compositor was drawn of: drawn again only
