@@ -974,6 +974,57 @@ fn a_setting_is_written_as_the_kernel_reads_it() {
     assert!(said.starts_with("Model { private: \"withheld\""), "{said}");
 }
 
+/// Verifies: REQ-NETLINK-32. Technique: equivalence classes. Oracle:
+/// specification. A request that carries a key -- the device's private
+/// key, a peer's preshared key -- is wiped when it goes, and so is the
+/// command it is framed from; one that carries none, a key taken away
+/// among them, is not.
+#[test]
+fn a_request_that_carries_a_key_is_wiped() {
+    let private = key(8);
+    let preshared = key(3);
+    let framed = |setting: &Setting<'_>| {
+        let [command]: [Command; 1] = setting
+            .commands()
+            .expect("written")
+            .try_into()
+            .expect("one");
+        crate::Requests::default().framed(&command.to(0x1e), crate::flags::ACKNOWLEDGE)
+    };
+    let quiet = Setting {
+        interface: Interface::Index(3),
+        private_key: KeyChange::Kept,
+        port: Some(51_820),
+        mark: None,
+        replace_peers: false,
+        peers: &[],
+    };
+    assert!(!framed(&quiet).wipes());
+    let removed = Setting {
+        private_key: KeyChange::Removed,
+        ..quiet
+    };
+    assert!(!framed(&removed).wipes());
+    let own = Setting {
+        private_key: KeyChange::Set(&private),
+        ..quiet
+    };
+    assert!(framed(&own).wipes());
+    let peers = [PeerSetting::Set(PeerConfiguration {
+        public_key: PublicKey::new([1; 32]),
+        only_if_present: false,
+        preshared_key: KeyChange::Set(&preshared),
+        endpoint: None,
+        keepalive: None,
+        allowed: AllowedChange::Added(&[]),
+    })];
+    let peer = Setting {
+        peers: &peers,
+        ..quiet
+    };
+    assert!(framed(&peer).wipes());
+}
+
 /// Verifies: REQ-NETLINK-30. Technique: boundary. Oracle: specification.
 /// A setting past the bounds is written in no request, and a name no
 /// attribute can say is refused; a name the kernel would refuse for its
