@@ -36,6 +36,14 @@
 > engine calls stay without `unsafe` of atomos's own (Q-555), every
 > adopted crate forbidding it (decision 0421 point 5).
 
+> **Amended 2026-12-30** (88dd0eafff9 and its rows; open-reds row 88):
+> `brotli-decompressor` is built without any feature, `std` left out, as
+> its `std` brought `alloc-stdlib`, which ships no licence file, and the
+> release's package states the terms of every crate its programs are
+> built from. Its allocator is `atomos-archive-decoder`'s own counted
+> one, which already held every cell a stream asks for; every index stays
+> checked.
+
 ## Context
 
 The owner asked for atomos's own PDF engine: written in Rust, no Poppler binding, no `unsafe`; as compatible, resilient, secure and fast as any engine; made for atomos's PDF app, which also annotates and signs; the app looking and working like the image editor, both sharing one drawing and annotation kit; saving plain PDF only, with no project file and no hidden state.
