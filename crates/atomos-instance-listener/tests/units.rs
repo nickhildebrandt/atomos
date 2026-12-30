@@ -10,7 +10,7 @@
 
 use atomos_instance_channel::PORT;
 use atomos_instance_channel::issuer;
-use atomos_instance_listener::program::{CONNECTIONS, SERVICE_UNIT, SOCKET_UNIT};
+use atomos_instance_listener::program::{SERVICE_UNIT, SOCKET_UNIT};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
@@ -96,15 +96,11 @@ fn the_service_holds_no_device_no_privilege_and_no_credential_of_the_cluster() {
 }
 
 /// Verifies: REQ-IDENTITY-311. Technique: boundary. Oracle: specification.
+/// One task, its one thread: every connection is answered on its loop, so
+/// the unit lets it make no other.
 #[test]
-fn the_service_may_make_a_thread_for_each_connection_and_one_ending_beside_it() {
-    let tasks: Vec<usize> = value(SERVICE_UNIT, "TasksMax")
-        .into_iter()
-        .map(|tasks| tasks.parse().expect("a number"))
-        .collect();
-    // The thread that accepts, one for each connection answered, and one
-    // for each that gave its place back and has not ended yet.
-    assert_eq!(tasks, [2 * CONNECTIONS + 1]);
+fn the_service_runs_its_one_thread_and_no_other_task() {
+    assert_eq!(value(SERVICE_UNIT, "TasksMax"), ["1"]);
 }
 
 /// Verifies: REQ-IDENTITY-311. Technique: syntax. Oracle: reference.

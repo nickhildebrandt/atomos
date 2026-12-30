@@ -1976,7 +1976,7 @@ can test.
 | `atomos-forecasts` | The weather forecasts of the atomos Desktop's Weather app (decision 0206): MET Norway's, fetched for a cell of about 2 km by the one process with the network for them, kept as long as MET says they are current, and served over Varlink to the Weather app and its search |
 | `atomos-exchange-rates` | The exchange rates of the atomos Desktop's Calculator and its search (decision 0369): the European Central Bank's reference rates, fetched on TARGET working days by a process no caller reaches, kept as the document the ECB published, and answered over Varlink by a process without network |
 | `atomos-instance-channel` | The channel between a virtual machine instance of atomos's own cluster and its node (decision 0374): its vsock port and its wire format -- canonical frames carrying the enrolment's messages, each field bounded -- and the issuer's Varlink interface, over which the node's listener asks it |
-| `atomos-instance-listener` | The node's listener of the instance channel (decision 0374): on the vsock socket systemd hands it, unprivileged, each request a virtual machine instance of the cluster sends read as a frame of the channel, named by the context ID the host's kernel reports for the connection, and asked of the node's issuer over its Varlink interface, the answer back; it holds no TPM device and no credential of the cluster |
+| `atomos-instance-listener` | The node's listener of the instance channel (decision 0374): on the vsock socket systemd hands it, unprivileged, each request a virtual machine instance of the cluster sends read as a frame of the channel, named by the context ID the host's kernel reports for the connection, and asked of the node's issuer over its Varlink interface, the answer back -- every exchange on the one thread of atomos-serving's loop, its socket accepted by the core's `Accepting` and each instance's connections counted in its census by the context ID; it holds no TPM device and no credential of the cluster |
 | `atomos-ingress` | The XDP ingress program in front of the network stack (decision 0086): compiled by the build; loaded and pinned, and attached to each network's port, by short-lived units that alone hold CAP_BPF; told the clients that hold a lease by a service that holds no capability; and the networks Kea serves held to those it protects |
 | `atomos-ingress-definition` | The XDP ingress program's one definition (decision 0086), as the build, its units and the test daemon share it: its sources and the maps they define, where its object lies and what is pinned where, the budgets, a network's attachment and its reader, Kea's leases, each network's statement and the units' names -- data and readers, no call to the kernel |
 | `atomos-network-plan` | The network plan (decision 0121): one definition of a machine's networks, links, addresses, routes, rules, sessions, wireless networks, VRRP groups and enforcement elements, the reader that holds a plan together and its writer, and the one form of a socket's name, its hardware address or its PCI slot, which the configuration and the settings both hold |
@@ -2183,7 +2183,7 @@ can test.
 | `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its limits, its mask and its terminal, the namespaces it leaves, a network card's index and flags, what the kernel says under `/proc` of a process group's processes and their threads, `openat2(2)`, a file opened beneath a directory through no symbolic link, and the control groups its processes are measured in, the one reader of their `cpu.stat` and `memory.peak`, and `openat(2)`'s flags for a file to be judged by its descriptor before it is read, through no link at its name and without waiting; secret memory, `memfd_secret(2)`'s, in guarded regions cut into parts -- the one place a secret's memory is made -- and the page size; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there so that the CI's driver builds while atomos-syscall does not, and replaces as every program does (§3, decision 0200); and the kernel's account of the machine's memory, `/proc/meminfo`, read by its one parser, which the CI's driver, the System Monitor and the tests share (§5d rule 28) |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, clients' DMA-BUFs imported as textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
 | `atomos-event-loop` | atomos's event loop -- the compositor's, atomos-wayland's, atomos-notifications', atomos-reflect's, the reactor's and, through atomos-serving, the socket services': descriptors waited for until readable or writable, timers, signals, wakeups from other threads, and the file system's changes -- files, directories and the mount table watched -- waited for on epoll, each source's events handed to its callback in the order they came, and a run to its end that a stop ends (adopted from calloop) |
-| `atomos-serving` | The one serving core of atomos's socket services (D-20261226-2153) and the serving loop of the small ones (decision 0136 point 2, on atomos-event-loop): a listening socket's connections accepted, its failures to accept waited out by the one doubling backoff and said at each doubling, the connections held at once capped in all and per source -- a Unix socket's user as the kernel names it, a TCP peer's address prefix -- by typed caps in one census without a lock that atomos-reactor's threads share too, a service's own stop signals and its readiness told to the service manager |
+| `atomos-serving` | The one serving core of atomos's socket services (D-20261226-2153) and the serving loop of the small ones (decision 0136 point 2, on atomos-event-loop): a listening socket's connections accepted, its failures to accept waited out by the one doubling backoff and said at each doubling, the connections held at once capped in all and per source -- a Unix socket's user as the kernel names it, a TCP peer's address prefix, a vsock peer's context ID -- by typed caps in one census without a lock that atomos-reactor's threads share too, a service's own stop signals and its readiness told to the service manager |
 | `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: Smithay's protocol frontend, adopted and trimmed |
 | `atomos-wayland-scanner` | Rust code generated from the XML of Wayland protocols, read strictly and laid out as one file an interface and side: wayland-scanner adopted, run by cargo xtask, never at build time |
 | `atomos-wayland-protocols` | The Wayland protocols the atomos Desktop speaks: each interface's table, and its server and client side behind the feature of the side's name, generated from their pinned XML and checked in; the wire's string and the desktop's roles written beside them |
@@ -2692,9 +2692,10 @@ inherited from the workspace, each by the crate it is:
   read by the listener and the instance alike (decision 0374).
 - `atomos-instance-listener` depends on `atomos-instance-channel`, whose
   frames it reads and writes and whose interface it asks the issuer over,
-  on `atomos-varlink`, over which it asks, on `atomos-syscall`, whose
-  vsock socket systemd handed it it takes and whose accept names the
-  peer's context ID, and `atomos-syscall-process`, the error number they
+  on `atomos-varlink`, over which it asks, on `atomos-serving` and
+  `atomos-event-loop`, the one serving core whose loop, accepting and
+  census it serves on, on `atomos-syscall`, whose vsock socket systemd
+  handed it it takes, and `atomos-syscall-process`, the error number they
   fail with, on `atomos-error`, which says an error whole, and on
   `atomos-journal` and `atomos-version`, as every program of atomos does.
   It holds no TPM device and no credential of the cluster: those are the
@@ -4348,18 +4349,22 @@ inherited from the workspace, each by the crate it is:
   what each caller may ask. Power and the Secret Service serve on it;
   `atomos-wayland` and `atomos-reactor`'s threads accept by its
   `Accepting`, the reactor with decision 0381's bounds, and the reactor
-  holds its peers to its `Census` (D-20261226-2153); forecasts and the
-  keyring's give and keep accept by its blocking `accepting::serve`. The
-  thirteen accept loops still written by hand move onto it, twelve with
-  the block that carries it: the network manager's and login's (the block
-  servingusers2); location's, wake's, printing's, scanning's, the device
-  signer's and the keyring's early socket's (servingusers3, which takes
-  forecasts and the keyring's give and keep off the blocking path too);
+  holds its peers to its `Census` (D-20261226-2153); the instance
+  channel's listener serves on its loop, accepts by its
+  `ListeningSocket`, which admits a Unix or a vsock socket alone (TCP's
+  accepting is the brief 01-tcpaccepting's, decision 0381) and hands each
+  connection with its peer's address, and holds each instance to its
+  `Census` by its context ID; forecasts and the keyring's give and keep
+  accept by its blocking `accepting::serve`. The twelve accept loops
+  still written by hand move onto it, each with the block that carries
+  it: the network manager's and login's (the block servingusers2);
+  location's, wake's, printing's, scanning's, the device signer's and the
+  keyring's early socket's (servingusers3, which takes forecasts and the
+  keyring's give and keep off the blocking path too);
   the bus's broker's (oneserving, then servingusers5; roadmap M22.108);
   the time daemon's two, its NTS-KE server's and its steering socket's
   (servingusers5); and Bluetooth's, which leaves with Bluetooth (the
-  block bluetoothout). The instance listener's vsock accept, the
-  thirteenth, has no block that carries it yet.
+  block bluetoothout).
 - `atomos-wayland-server` depends on `atomos-syscall` and
   `atomos-syscall-process` alone of this project, and
   `atomos-wayland-protocols`' server side, `atomos-wayland` and

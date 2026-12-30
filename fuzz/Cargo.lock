@@ -1641,8 +1641,10 @@ name = "atomos-instance-listener"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-event-loop",
  "atomos-instance-channel",
  "atomos-journal",
+ "atomos-serving",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-varlink",

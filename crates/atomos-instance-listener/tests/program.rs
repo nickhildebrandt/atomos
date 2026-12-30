@@ -1,200 +1,319 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The listener's program against decision 0374: a connection is
-//! attributed by the address the kernel wrote and by nothing else, a peer
-//! that is no instance is refused before a byte is read, one connection an
-//! instance and sixteen in all are answered at once, every wait ends with
-//! the exchange's deadline, and a connection admitted is answered by the
-//! issuer -- or said unanswered where the issuer is not reached.
+//! The listener's program against decision 0374 on the one serving core: a
+//! connection is attributed by the address the kernel wrote and by nothing
+//! else, a peer that is no instance is refused before a byte is read, one
+//! connection an instance and sixteen in all are answered at once, every
+//! exchange is a source of the one loop -- a silent instance holds no
+//! other's, and each ends with its deadline on the loop's clock --, a
+//! connection admitted is answered by the issuer or said unanswered where
+//! the issuer is not reached, and a failure to accept pauses the socket
+//! and never ends the program.
 
 mod common;
+#[path = "common/instances.rs"]
+mod instances;
 
+use std::cell::Cell;
+use std::convert::Infallible;
 use std::io::{BufReader, Read, Write};
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::path::Path;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
-use atomos_instance_channel::{Answer, Reason, Refusal};
+use atomos_event_loop::{
+    EventLoop, EventSource, Poll, PostAction, Readiness, TimeoutAction, Timer, Token, TokenFactory,
+};
+use atomos_instance_channel::issuer::LONGEST;
+use atomos_instance_channel::{Answer, HEADER, Reason, Refusal};
+use atomos_instance_listener::exchange::Exchange;
 use atomos_instance_listener::program::{
-    Admission, Bounded, CONNECTIONS, Journal, Unattributed, answer, attributed, dispatched, run,
-    taken,
+    EXCHANGE, Listening, STOP_ON, Unattributed, attributed, caps, run, serve,
 };
+use atomos_instance_listener::relay::{Ended, Fault};
+use atomos_journal::message::Message;
+use atomos_journal::message::instance_listener::{
+    INSTANCE_CONNECTION_LIMITED, INSTANCE_CONNECTION_REFUSED, INSTANCE_EXCHANGE_ENDED,
+    INSTANCE_EXCHANGE_ENDED_EARLY, INSTANCE_ISSUER_NOT_REACHED, INSTANCE_LISTENER_FAILED,
+    INSTANCE_LISTENER_NOT_HANDED, INSTANCE_SOCKET_FAILED, INSTANCE_SOCKET_NOT_WATCHED,
+};
+use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
+use atomos_journal::notify::Told;
+use atomos_journal::{Priority, Recorded, Sending};
+use atomos_monotonic::Moved;
+use atomos_serving::accepting::{FIRST_PAUSE, Listener, ListeningSocket, Taken};
+use atomos_serving::{Census, ContextId};
+use atomos_syscall::event::{self, PollFd, PollFlags};
 use atomos_syscall::net::{
-    self, AddressFamily, RecvFlags, Shutdown, SocketAddrAny, SocketAddrUnix, SocketAddrVsock,
-    SocketType,
+    self, AddressFamily, SocketAddrAny, SocketAddrUnix, SocketAddrVsock, SocketType,
 };
+use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_testkit::run::Run;
+use atomos_testkit::timeout::Timeout;
+use atomos_varlink::connection::{Connection, Descriptors};
 
-use common::{Asked, asked, called, enrolment, enrolment_asked, sent};
+use common::{asked, called, enrolment, enrolment_asked, filled, sent};
+use instances::{closed_unanswered, vsock_peer};
 
-/// A journal whose lines a test reads back.
-#[derive(Clone, Default)]
-struct Said(Arc<Mutex<Vec<u8>>>);
+/// The instance `cid`, as the census counts it.
+fn context(cid: u32) -> ContextId {
+    ContextId::from(SocketAddrVsock::new(cid, 1_024))
+}
 
-impl Write for Said {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .extend_from_slice(bytes);
-        Ok(bytes.len())
+/// The program's state on a loop of the test's own, whose clock only the
+/// test moves, and what it said.
+struct Program {
+    event_loop: EventLoop<Listening>,
+    listening: Listening,
+    /// The program's census: its clones count in its one table.
+    census: Census<ContextId>,
+    clock: Rc<Moved>,
+    said: Receiver<Recorded>,
+    heard: Vec<Recorded>,
+}
+
+impl Program {
+    /// The program asking the issuer at `issuer`.
+    fn new(issuer: &Path) -> Self {
+        let clock = Rc::new(Moved::new());
+        let event_loop = EventLoop::on(Rc::clone(&clock)).expect("a loop");
+        let (sending, said) = mpsc::channel();
+        let census = Census::new(caps());
+        let listening = Listening::new(
+            event_loop.handle(),
+            event_loop.stop(),
+            census.clone(),
+            issuer.to_path_buf(),
+            Box::new(Sending(sending)),
+        );
+        Self {
+            event_loop,
+            listening,
+            census,
+            clock,
+            said,
+            heard: Vec::new(),
+        }
     }
 
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
+    /// A connection of the instance `cid` taken: the test's end of it.
+    fn taken(&mut self, cid: u32) -> UnixStream {
+        let (instance, connection) = UnixStream::pair().expect("a pair");
+        self.listening
+            .taken(OwnedFd::from(connection), vsock_peer(cid, 1_024));
+        instance
+    }
+
+    /// The first context ID from `from` on whose connection the census
+    /// admits now, asked of it with the place given back at once.
+    fn admitted_from(&self, from: u32) -> u32 {
+        (from..=u32::MAX)
+            .find(|&cid| self.census.admit(&context(cid), || false).is_ok())
+            .expect("an instance the census admits")
+    }
+
+    /// One turn of the loop, waiting `wait` at most.
+    fn turn(&mut self, wait: Duration) {
+        self.event_loop
+            .dispatch(Some(wait), &mut self.listening)
+            .expect("dispatched");
+        self.listening.turned();
+    }
+
+    /// What was said so far, by the names of its messages.
+    fn names(&mut self) -> Vec<&'static str> {
+        self.heard.extend(self.said.try_iter());
+        self.heard
+            .iter()
+            .map(|entry| entry.message.map_or("-", |message| message.name))
+            .collect()
+    }
+
+    /// The texts said as `message`.
+    fn of(&mut self, message: &Message) -> Vec<String> {
+        self.names();
+        self.heard
+            .iter()
+            .filter(|entry| entry.message.is_some_and(|said| said.id == message.id))
+            .map(|entry| entry.text.clone())
+            .collect()
+    }
+
+    /// Turns until `message` has been said `count` times, within an
+    /// answer's bound.
+    fn until(&mut self, message: &Message, count: usize) {
+        let bound = Instant::now() + Timeout::Answer.duration();
+        while self.of(message).len() < count {
+            assert!(
+                Instant::now() < bound,
+                "{}: {:?}",
+                message.name,
+                self.names()
+            );
+            self.turn(Timeout::Answer.duration() / 8);
+        }
+    }
+
+    /// Turns until `stream` has something to read, within an answer's
+    /// bound.
+    fn until_readable(&mut self, stream: &UnixStream) {
+        let bound = Instant::now() + Timeout::Answer.duration();
+        while !readable(stream) {
+            assert!(Instant::now() < bound, "nothing came: {:?}", self.names());
+            self.turn(Timeout::Answer.duration() / 8);
+        }
     }
 }
 
-impl Said {
-    /// What was said so far.
-    fn text(&self) -> String {
-        String::from_utf8_lossy(&self.0.lock().unwrap_or_else(PoisonError::into_inner)).into_owned()
-    }
+/// Whether `instance` has something to read now.
+fn readable(instance: &UnixStream) -> bool {
+    let mut polled = [PollFd::new(instance, PollFlags::IN)];
+    event::poll(&mut polled, Some(&Timespec::from(Duration::ZERO))) == Ok(1)
 }
 
-/// The address the kernel writes for a vsock peer: `struct sockaddr_vm`.
-fn vsock_peer(cid: u32, port: u32) -> SocketAddrAny {
-    let mut bytes = AddressFamily::VSOCK.raw().to_ne_bytes().to_vec();
-    bytes.extend_from_slice(&[0, 0]);
-    bytes.extend_from_slice(&port.to_ne_bytes());
-    bytes.extend_from_slice(&cid.to_ne_bytes());
-    bytes.extend_from_slice(&[0; 4]);
-    SocketAddrAny::read(&bytes).expect("an address's length")
+/// `peer` ended for the program at once: shut (shutdown(2)) before it is
+/// dropped, as a child another test forks holds a copy of its descriptor
+/// until it executes its program, and a drop alone ends nothing while a
+/// copy is open.
+fn hung_up(peer: UnixStream) {
+    peer.shutdown(std::net::Shutdown::Both).expect("shut");
+    drop(peer);
+}
+
+/// An issuer the test stands in for at `path`: each connection answered
+/// on a thread of its own, its one call refused -- what it asked sent to
+/// the receiver.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
+fn refusing_issuer(path: &Path) -> Receiver<common::Asked> {
+    let listener = UnixListener::bind(path).expect("the issuer's socket");
+    let (heard, asked_calls) = mpsc::channel();
+    std::thread::spawn(move || {
+        while let Ok((stream, _)) = listener.accept() {
+            let heard = heard.clone();
+            std::thread::spawn(move || {
+                let mut reading = BufReader::new(stream.try_clone().expect("a second"));
+                let Some(call) = called(&mut reading) else {
+                    return;
+                };
+                let _ = heard.send(asked(&call));
+                let mut writing = stream;
+                let _ = writing.write_all(&sent(
+                    r#"{"error":"de.ts13.atomos.InstanceIssuer.Refused","parameters":{"reason":"admission"}}"#,
+                ));
+            });
+        }
+    });
+    asked_calls
 }
 
 /// Verifies: REQ-IDENTITY-310. Technique: partition. Oracle: specification.
 #[test]
 fn a_connection_is_an_instance_s_only_by_the_context_id_the_kernel_wrote_above_the_host_s() {
+    let cid = |peer| attributed(peer).map(ContextId::cid);
     assert_eq!(
-        attributed(vsock_peer(2_145_716_117, 3_095_004_655)),
+        cid(vsock_peer(2_145_716_117, 3_095_004_655)),
         Ok(2_145_716_117)
     );
-    assert_eq!(attributed(vsock_peer(3, 1024)), Ok(3));
-    for cid in [0, 1, 2, u32::MAX] {
+    assert_eq!(cid(vsock_peer(3, 1024)), Ok(3));
+    for context in [0, 1, 2, u32::MAX] {
         assert_eq!(
-            attributed(vsock_peer(cid, 1024)),
-            Err(Unattributed::Context { cid })
+            cid(vsock_peer(context, 1024)),
+            Err(Unattributed::Context { cid: context })
         );
     }
     // An address of another family, and one cut short of `sockaddr_vm`.
     let unix = SocketAddrAny::read(&[1, 0, b'/', b'x', 0]).expect("short");
-    assert_eq!(attributed(unix), Err(Unattributed::Family));
+    assert_eq!(cid(unix), Err(Unattributed::Family));
     let mut cut = AddressFamily::VSOCK.raw().to_ne_bytes().to_vec();
     cut.extend_from_slice(&[0; 13]);
     assert_eq!(
-        attributed(SocketAddrAny::read(&cut).expect("short")),
+        cid(SocketAddrAny::read(&cut).expect("short")),
         Err(Unattributed::Family)
     );
 }
 
 /// Verifies: REQ-IDENTITY-310. Technique: boundary, state-transition. Oracle: specification.
+///
+/// One connection an instance, sixteen in all, counted in the one core's
+/// census by the context ID: a second connection of an instance, from
+/// another port, and a seventeenth are closed unread and said -- and the
+/// breaker of both bounds: once the first instance's exchange ended, its
+/// place is given back and the seventeenth is admitted.
+///
+/// The census counts an instance in two rows of counters its keyed hashes
+/// choose (a count-min table): an instance both of whose counters other
+/// instances hold is refused as though it held its connection, at worst
+/// (15/1024)^2 of an admission with fifteen others held. The test takes
+/// instances the census admits as it stands, asked first, so that its
+/// result is the same at every run whatever the keys drawn.
 #[test]
 fn an_instance_has_one_connection_answered_at_once_and_the_node_sixteen() {
-    let admission = Admission::default();
-    assert!(admission.admit(3));
-    assert!(!admission.admit(3), "a second connection of one instance");
-    admission.release(3);
-    assert!(admission.admit(3), "again, once the first is answered");
-    for cid in 4..3 + u32::try_from(CONNECTIONS).expect("small") {
-        assert!(admission.admit(cid), "{cid}");
-    }
-    assert!(!admission.admit(1_000), "a seventeenth");
-    admission.release(4);
-    assert!(
-        admission.admit(1_000),
-        "the sixteenth, once one is answered"
-    );
-}
-
-/// Verifies: REQ-IDENTITY-310. Technique: boundary. Oracle: observation.
-#[test]
-fn a_peer_that_sends_nothing_or_too_slowly_is_ended_with_the_exchange_s_deadline() {
-    let (ours, _theirs) = UnixStream::pair().expect("a pair");
-    let mut passed = Bounded::new(OwnedFd::from(ours), Instant::now());
-    let mut buffer = [0_u8; 4];
+    let directory = atomos_testkit::shallow::directory("instance-census").expect("a directory");
+    let issuer = directory.path().join("issuer");
+    let _queue = UnixListener::bind(&issuer).expect("the issuer's socket");
+    let mut program = Program::new(&issuer);
+    let first = program.taken(3);
+    let (second, connection) = UnixStream::pair().expect("a pair");
+    program
+        .listening
+        .taken(OwnedFd::from(connection), vsock_peer(3, 2_048));
+    assert!(closed_unanswered(second), "a second of one instance");
+    let mut next = 4;
+    let held: Vec<UnixStream> = (0..15)
+        .map(|_| {
+            let cid = program.admitted_from(next);
+            next = cid + 1;
+            program.taken(cid)
+        })
+        .collect();
+    let seventeenth = program.taken(1_000);
+    assert!(closed_unanswered(seventeenth), "a seventeenth");
     assert_eq!(
-        passed.read(&mut buffer).map_err(|error| error.kind()),
-        Err(std::io::ErrorKind::TimedOut)
+        program.of(&INSTANCE_CONNECTION_LIMITED),
+        [
+            "the instance 3 is refused a connection: the context ID is counted at the most connections allowed, 1",
+            "the instance 1000 is refused a connection: the service holds its most connections, 16",
+        ]
     );
+    // The first instance closes: its exchange ends, its place given back.
+    hung_up(first);
+    program.until(&INSTANCE_EXCHANGE_ENDED, 1);
     assert_eq!(
-        passed.write(b"late").map_err(|error| error.kind()),
-        Err(std::io::ErrorKind::TimedOut)
+        program.of(&INSTANCE_EXCHANGE_ENDED),
+        ["the instance 3's exchange ended: Closed"]
     );
-    let (ours, mut theirs) = UnixStream::pair().expect("a pair");
-    let started = Instant::now();
-    let mut bounded = Bounded::new(OwnedFd::from(ours), started + Duration::from_millis(300));
-    theirs.write_all(b"ab").expect("sent");
-    assert_eq!(bounded.read(&mut buffer).expect("what came"), 2);
-    assert_eq!(bounded.write(b"back").expect("sent"), 4);
-    bounded.flush().expect("nothing held");
-    // Nothing more comes: the wait ends at the deadline, not before.
-    let error = bounded.read(&mut buffer).expect_err("ended");
-    assert_eq!(
-        error.kind(),
-        std::io::ErrorKind::TimedOut,
-        "{}",
-        atomos_error::said(&error)
-    );
-    // A peer that takes nothing: once its buffer is full, the write waits
-    // for room until the deadline, and no longer.
-    let (ours, _taking_nothing) = UnixStream::pair().expect("a pair");
-    let filling = Instant::now();
-    let mut full = Bounded::new(OwnedFd::from(ours), filling + Duration::from_millis(300));
-    let error = full.write_all(&vec![0; 1 << 24]).expect_err("never taken");
-    assert_eq!(
-        error.kind(),
-        std::io::ErrorKind::TimedOut,
-        "{}",
-        atomos_error::said(&error)
-    );
-    assert!(
-        filling.elapsed() >= Duration::from_millis(300),
-        "{:?}",
-        filling.elapsed()
-    );
-    // The peer gone: its end read, and a write refused, never a signal.
-    drop(theirs);
-    let (ours, theirs) = UnixStream::pair().expect("a pair");
-    drop(theirs);
-    let mut ended = Bounded::new(
-        OwnedFd::from(ours),
-        Instant::now() + Duration::from_millis(300),
-    );
-    assert_eq!(ended.read(&mut buffer).expect("its end"), 0);
-    assert_eq!(
-        ended.write(b"gone").map_err(|error| error.kind()),
-        Err(std::io::ErrorKind::BrokenPipe)
-    );
-    assert!(
-        started.elapsed() >= Duration::from_millis(300),
-        "{:?}",
-        started.elapsed()
-    );
+    let cid = program.admitted_from(1_000);
+    let _admitted = program.taken(cid);
+    assert_eq!(program.of(&INSTANCE_CONNECTION_LIMITED).len(), 2);
+    drop(held);
 }
 
 /// Verifies: REQ-IDENTITY-310. Technique: scenario. Oracle: specification.
 #[test]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test's own server accepts its own client (decision 0381)"
-)]
 fn an_admitted_connection_is_answered_by_the_issuer_and_one_it_cannot_reach_is_said() {
     // The listener connects to the issuer's socket by its path (§5d rule 31).
     let directory = atomos_testkit::shallow::directory("instance-answer").expect("a directory");
     let path = directory.path().join("instance-channel");
-    let issuer = UnixListener::bind(&path).expect("the issuer's socket");
-    let issuing = std::thread::spawn(move || {
-        let (stream, _) = issuer.accept().expect("the listener");
-        refused_by_the_issuer(stream)
-    });
-    let said = Said::default();
-    let journal = Journal::new(said.clone());
-    let (mut instance, connection) = UnixStream::pair().expect("a pair");
+    let asked_calls = refusing_issuer(&path);
+    let mut program = Program::new(&path);
+    let mut instance = program.taken(7);
     instance.write_all(&enrolment().encoded()).expect("sent");
-    answer(OwnedFd::from(connection), 7, &path, &journal);
-    assert_eq!(issuing.join().expect("the issuer"), enrolment_asked(7));
+    program.until(&INSTANCE_EXCHANGE_ENDED, 1);
+    assert_eq!(
+        asked_calls
+            .recv_timeout(Timeout::Answer.duration())
+            .expect("asked"),
+        enrolment_asked(7)
+    );
     let mut heard = Vec::new();
     instance.read_to_end(&mut heard).expect("the answer");
     assert_eq!(
@@ -203,45 +322,26 @@ fn an_admitted_connection_is_answered_by_the_issuer_and_one_it_cannot_reach_is_s
             reason: Reason::Admission
         }))
     );
-    assert!(
-        said.text()
-            .contains("the instance 7's exchange ended: Answered"),
-        "{}",
-        said.text()
+    assert_eq!(
+        program.of(&INSTANCE_EXCHANGE_ENDED),
+        ["the instance 7's exchange ended: Answered"]
     );
     // A request that is no frame: the exchange ends early, and says why.
-    let issuer = UnixListener::bind(directory.path().join("second")).expect("bound");
-    let (mut instance, connection) = UnixStream::pair().expect("a pair");
+    let mut instance = program.taken(8);
     instance
         .write_all(b"SSH-2.0-OpenSSH_10.0\r\n")
         .expect("sent");
-    answer(
-        OwnedFd::from(connection),
-        8,
-        &directory.path().join("second"),
-        &journal,
-    );
-    drop(issuer);
+    program.until(&INSTANCE_EXCHANGE_ENDED_EARLY, 1);
     assert!(
-        said.text()
-            .contains("the instance 8's exchange ended early: the instance sent no request"),
-        "{}",
-        said.text()
+        program.of(&INSTANCE_EXCHANGE_ENDED_EARLY)[0]
+            .starts_with("the instance 8's exchange ended early: the instance sent no request"),
+        "{:?}",
+        program.names()
     );
     // No issuer there.
-    let (_instance, connection) = UnixStream::pair().expect("a pair");
-    answer(
-        OwnedFd::from(connection),
-        9,
-        &directory.path().join("none"),
-        &journal,
-    );
-    assert!(
-        said.text()
-            .contains("the instance 9 is not answered: the issuer at"),
-        "{}",
-        said.text()
-    );
+    let mut elsewhere = Program::new(&directory.path().join("none"));
+    let unanswered = elsewhere.taken(9);
+    assert!(closed_unanswered(unanswered));
     // An issuer whose queue of connections is full: not reached, and the
     // listener does not wait for room.
     let full = net::socket(AddressFamily::UNIX, SocketType::STREAM, None).expect("made");
@@ -249,26 +349,839 @@ fn an_admitted_connection_is_answered_by_the_issuer_and_one_it_cannot_reach_is_s
     net::bind(&full, &SocketAddrUnix::new(&at).expect("short")).expect("bound");
     net::listen(&full, 0).expect("listening");
     let _queued = UnixStream::connect(&at).expect("the one connection it queues");
-    let (_instance, connection) = UnixStream::pair().expect("a pair");
-    answer(OwnedFd::from(connection), 10, &at, &journal);
-    assert!(
-        said.text()
-            .contains("the instance 10 is not answered: the issuer at"),
-        "{}",
-        said.text()
-    );
+    let mut queued = Program::new(&at);
+    let unanswered = queued.taken(10);
+    assert!(closed_unanswered(unanswered));
+    for (program, cid) in [(&mut elsewhere, 9), (&mut queued, 10)] {
+        let said = program.of(&INSTANCE_ISSUER_NOT_REACHED);
+        assert_eq!(said.len(), 1);
+        assert!(
+            said[0].starts_with(&format!(
+                "the instance {cid} is not answered: the issuer at"
+            )),
+            "{said:?}"
+        );
+    }
 }
 
-/// Verifies: REQ-IDENTITY-310. Technique: scenario. Oracle: observation.
-/// The kernel's own attribution of a caller of this machine: context ID 1,
-/// over the loopback transport. That transport is the kernel module
-/// `vsock_loopback`, which the kernel does not load of itself: on a machine
-/// without it the connection fails, and the test says what it lacks.
+/// Verifies: REQ-IDENTITY-310, REQ-IDENTITY-330. Technique: scenario. Oracle:
+/// specification.
+///
+/// An instance that sends a part of its request's header and stops -- its
+/// connection readable, the rest never coming, where a step that waited
+/// for a whole header would hold the one thread -- holds no other from its
+/// answer: the second instance's exchange is answered while the first's
+/// waits. The breaker, the fault laid into the span: the stalled instance
+/// was held all the while -- its connection open and unanswered, and its
+/// place in the census held, so that a second connection of it is refused.
+#[test]
+fn a_silent_instance_holds_no_other_from_its_answer() {
+    let directory = atomos_testkit::shallow::directory("instance-silent").expect("a directory");
+    let path = directory.path().join("issuer");
+    let asked_calls = refusing_issuer(&path);
+    let mut program = Program::new(&path);
+    let mut silent = program.taken(3);
+    silent
+        .write_all(&enrolment().encoded()[..HEADER / 2])
+        .expect("a part of a header");
+    let cid = program.admitted_from(4);
+    let mut speaking = program.taken(cid);
+    speaking.write_all(&enrolment().encoded()).expect("sent");
+    program.until(&INSTANCE_EXCHANGE_ENDED, 1);
+    assert_eq!(
+        asked_calls
+            .recv_timeout(Timeout::Answer.duration())
+            .expect("asked"),
+        enrolment_asked(cid.into())
+    );
+    let mut answer = Vec::new();
+    speaking.read_to_end(&mut answer).expect("the answer");
+    assert!(Answer::read(&answer).is_ok());
+    assert_eq!(
+        program.of(&INSTANCE_EXCHANGE_ENDED),
+        [format!("the instance {cid}'s exchange ended: Answered")]
+    );
+    // The breaker: the silent one is held, unanswered, its place taken.
+    assert!(!readable(&silent), "the silent instance was answered");
+    let again = program.taken(3);
+    assert!(closed_unanswered(again));
+    assert_eq!(program.of(&INSTANCE_CONNECTION_LIMITED).len(), 1);
+    assert_eq!(
+        program.of(&INSTANCE_EXCHANGE_ENDED_EARLY),
+        Vec::<String>::new()
+    );
+    drop(silent);
+}
+
+/// Verifies: REQ-IDENTITY-310. Technique: boundary. Oracle: specification.
+///
+/// An exchange ends with its deadline on the loop's clock -- not a
+/// nanosecond before it, and at it -- whatever it waits for: an instance
+/// that sends nothing, and an issuer that never answers; each said with
+/// whom it waited for, and the instance's place given back.
 #[test]
 #[expect(
     clippy::disallowed_methods,
     reason = "a test's own server accepts its own client (decision 0381)"
 )]
+fn an_exchange_ends_with_its_deadline_whatever_it_waits_for() {
+    let directory = atomos_testkit::shallow::directory("instance-late").expect("a directory");
+    let path = directory.path().join("issuer");
+    let issuer = UnixListener::bind(&path).expect("the issuer's socket");
+    let mut program = Program::new(&path);
+    let silent = program.taken(5);
+    program.turn(Duration::ZERO);
+    program.clock.advance(
+        EXCHANGE
+            .checked_sub(Moved::LEAST_STEP)
+            .expect("thirty seconds"),
+    );
+    program.turn(Duration::ZERO);
+    assert_eq!(
+        program.of(&INSTANCE_EXCHANGE_ENDED_EARLY),
+        Vec::<String>::new()
+    );
+    program.clock.advance(Moved::LEAST_STEP);
+    program.until(&INSTANCE_EXCHANGE_ENDED_EARLY, 1);
+    assert!(closed_unanswered(silent));
+    // Its issuer's connection, closed with it.
+    let (gone, _) = issuer.accept().expect("the first exchange's connection");
+    assert!(closed_unanswered(gone));
+    // The issuer reads the call and never answers.
+    let mut asking = program.taken(5);
+    asking.write_all(&enrolment().encoded()).expect("sent");
+    let (stream, _) = issuer.accept().expect("the listener's connection");
+    program.until_readable(&stream);
+    let mut reading = BufReader::new(stream);
+    assert_eq!(
+        asked(&called(&mut reading).expect("the call")),
+        enrolment_asked(5)
+    );
+    program.clock.advance(EXCHANGE);
+    program.until(&INSTANCE_EXCHANGE_ENDED_EARLY, 2);
+    let said = program.of(&INSTANCE_EXCHANGE_ENDED_EARLY);
+    assert!(
+        said[0].ends_with("its deadline passed while it waited for the instance"),
+        "{said:?}"
+    );
+    assert!(
+        said[1].ends_with("its deadline passed while it waited for the issuer"),
+        "{said:?}"
+    );
+    assert!(closed_unanswered(asking));
+    // Both places given back.
+    let _again = program.taken(5);
+    assert_eq!(
+        program.of(&INSTANCE_CONNECTION_LIMITED),
+        Vec::<String>::new()
+    );
+}
+
+/// Verifies: REQ-IDENTITY-310. Technique: state-transition. Oracle:
+/// specification.
+///
+/// The side an exchange does not wait for is watched for its hang-up: an
+/// instance gone while its issuer is asked, and an issuer gone while its
+/// instance is awaited, end the exchange at once, said -- each a Unix
+/// socket here, whose peer's close the kernel reports as a hang-up; a
+/// vsock guest's close it reports as its shutdown alone, and the exchange
+/// module says what comes of that.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
+fn a_side_that_hangs_up_out_of_its_turn_ends_the_exchange() {
+    let directory = atomos_testkit::shallow::directory("instance-hung").expect("a directory");
+    let path = directory.path().join("issuer");
+    let issuer = UnixListener::bind(&path).expect("the issuer's socket");
+    let mut program = Program::new(&path);
+    let mut instance = program.taken(6);
+    instance.write_all(&enrolment().encoded()).expect("sent");
+    let (stream, _) = issuer.accept().expect("the listener's connection");
+    program.until_readable(&stream);
+    let mut reading = BufReader::new(stream);
+    assert!(called(&mut reading).is_some(), "the call");
+    hung_up(instance);
+    program.until(&INSTANCE_EXCHANGE_ENDED_EARLY, 1);
+    // The issuer goes while the instance is awaited.
+    let silent = program.taken(7);
+    let (stream, _) = issuer.accept().expect("the listener's connection");
+    hung_up(stream);
+    program.until(&INSTANCE_EXCHANGE_ENDED_EARLY, 2);
+    let said = program.of(&INSTANCE_EXCHANGE_ENDED_EARLY);
+    assert!(
+        said[0].ends_with("the instance hung up before its turn"),
+        "{said:?}"
+    );
+    assert!(
+        said[1].ends_with("the issuer hung up before its turn"),
+        "{said:?}"
+    );
+    assert!(closed_unanswered(silent));
+    drop(reading);
+}
+
+/// A listening socket whose `accept(2)` fails for want of a descriptor as
+/// often as the test says first, and then accepts as the core's own does:
+/// each connection as from the instance the test names, where it names
+/// one.
+struct Starved {
+    socket: ListeningSocket,
+    failures: Cell<usize>,
+    instance: Option<u32>,
+    /// Whether a failure makes the socket one the loop cannot watch.
+    unwatched_once_failed: bool,
+    /// Where it is set, the socket is `/dev/null` to the loop, a
+    /// descriptor epoll will not watch. Read and written with `Relaxed`:
+    /// the flag orders nothing else, and the thread that sets it is the
+    /// one whose loop reads it.
+    refused: Arc<AtomicBool>,
+    unwatchable: std::fs::File,
+}
+
+impl Starved {
+    /// A socket at `path`, which does not wait, failing `failures` times
+    /// first for want of a descriptor; and a copy of its descriptor for the
+    /// test to shut.
+    fn bound(path: &Path, failures: usize) -> (Self, OwnedFd) {
+        let listener = UnixListener::bind(path).expect("bound");
+        listener.set_nonblocking(true).expect("not waiting");
+        let copy = OwnedFd::from(listener.try_clone().expect("a copy"));
+        (
+            Self {
+                socket: ListeningSocket::try_from(OwnedFd::from(listener)).expect("admitted"),
+                failures: Cell::new(failures),
+                instance: None,
+                unwatched_once_failed: false,
+                refused: Arc::new(AtomicBool::new(false)),
+                unwatchable: std::fs::File::open("/dev/null").expect("/dev/null"),
+            },
+            copy,
+        )
+    }
+
+    /// Each connection handed as from the instance `cid`, by the address
+    /// the kernel writes for a vsock peer.
+    fn handing_as(mut self, cid: u32) -> Self {
+        self.instance = Some(cid);
+        self
+    }
+
+    /// The socket made one the loop cannot watch at its first failure, as
+    /// the failure pauses it.
+    fn unwatched_once_failed(mut self) -> Self {
+        self.unwatched_once_failed = true;
+        self
+    }
+
+    /// What, set, makes the socket one the loop cannot watch.
+    fn refusal(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.refused)
+    }
+}
+
+impl AsFd for Starved {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        if self.refused.load(Ordering::Relaxed) {
+            self.unwatchable.as_fd()
+        } else {
+            self.socket.as_fd()
+        }
+    }
+}
+
+impl Listener for Starved {
+    type Stream = Taken;
+
+    fn accept_stream(&self) -> std::io::Result<Option<Taken>> {
+        if let Some(left) = self.failures.get().checked_sub(1) {
+            self.failures.set(left);
+            if self.unwatched_once_failed {
+                self.refused.store(true, Ordering::Relaxed);
+            }
+            return Err(Errno::MFILE.into());
+        }
+        let taken = self.socket.accept_stream()?;
+        Ok(taken.map(|Taken { socket, peer }| Taken {
+            socket,
+            peer: self.instance.map_or(peer, |cid| vsock_peer(cid, 1_024)),
+        }))
+    }
+}
+
+/// The program served on `listener` on a thread of its own, asking the
+/// issuer at `issuer`, until `connected` -- run as it starts -- has done,
+/// and then until the test shuts the socket by `copy`: its status, what it
+/// said, and what it told systemd.
+fn served_until_shut(
+    listener: Starved,
+    copy: &OwnedFd,
+    issuer: &Path,
+    connected: impl FnOnce(),
+) -> (u8, Vec<Recorded>, Vec<String>) {
+    let (sending, said) = mpsc::channel::<Recorded>();
+    let issuer = issuer.to_path_buf();
+    let told = Told::default();
+    let mut supervisor = told.clone();
+    let program = std::thread::spawn(move || {
+        serve(
+            listener,
+            &issuer,
+            &[],
+            Box::new(Sending(sending)),
+            &mut supervisor,
+        )
+    });
+    connected();
+    net::shutdown(copy, net::Shutdown::Read).expect("shut");
+    let status = program.join().expect("the program");
+    (status, said.try_iter().collect(), told.states())
+}
+
+/// The names of what `entries` said.
+fn named(entries: &[Recorded]) -> Vec<&'static str> {
+    entries
+        .iter()
+        .map(|entry| entry.message.map_or("-", |message| message.name))
+        .collect()
+}
+
+/// Verifies: REQ-IDENTITY-330, REQ-SERVING-2. Technique: fault-injection,
+/// partition. Oracle: specification.
+///
+/// A listener out of descriptors goes on: three failures to accept in a
+/// row pause its socket, said at the first and the second -- at each
+/// doubling, never at each try: the third is counted and not said --, and
+/// the connection that waited is accepted after them, the run's end said,
+/// its exchange inserted into the loop as it is accepted and answered by
+/// the issuer. The breaker, the end beside it: the socket shut ends the
+/// program with status 1, said -- the old exit, which the listener before
+/// this block took at the first want of a descriptor, and takes now only
+/// once its socket accepts no more.
+#[test]
+fn a_listener_out_of_descriptors_pauses_and_goes_on() {
+    let directory = atomos_testkit::shallow::directory("instance-starved").expect("a directory");
+    let path = directory.path().join("listening");
+    let issuer = directory.path().join("issuer");
+    let asked_calls = refusing_issuer(&issuer);
+    let (starved, copy) = Starved::bound(&path, 3);
+    let (status, entries, told) = served_until_shut(starved.handing_as(7), &copy, &issuer, || {
+        let mut caller = UnixStream::connect(&path).expect("connected");
+        caller.write_all(&enrolment().encoded()).expect("sent");
+        let mut heard = Vec::new();
+        caller.read_to_end(&mut heard).expect("the answer");
+        assert_eq!(
+            Answer::read(&heard),
+            Ok(Answer::Refusal(Refusal {
+                reason: Reason::Admission
+            }))
+        );
+    });
+    assert_eq!(status, 1);
+    assert_eq!(
+        named(&entries),
+        [
+            CONNECTION_NOT_ACCEPTED.name,
+            CONNECTION_NOT_ACCEPTED.name,
+            ACCEPTING_AGAIN.name,
+            INSTANCE_EXCHANGE_ENDED.name,
+            INSTANCE_SOCKET_FAILED.name,
+        ]
+    );
+    assert!(
+        entries[0].text.contains("Too many open files"),
+        "{}",
+        entries[0].text
+    );
+    assert!(
+        entries[2].text.ends_with("after 3 failure(s) in a row"),
+        "{}",
+        entries[2].text
+    );
+    assert_eq!(entries[3].text, "the instance 7's exchange ended: Answered");
+    assert_eq!(
+        entries[4].text,
+        "the listener ends: the instance channel's socket: the socket was shut for reading, \
+         and accepts no connection any more"
+    );
+    assert_eq!(told, ["READY=1", "STOPPING=1"]);
+    assert_eq!(
+        asked_calls
+            .recv_timeout(Timeout::Answer.duration())
+            .expect("asked"),
+        enrolment_asked(7)
+    );
+}
+
+/// Verifies: REQ-IDENTITY-330, REQ-SERVING-2. Technique: state-transition.
+/// Oracle: specification.
+///
+/// A pause after a failure to accept ends as soon as an exchange's
+/// connection closed, a descriptor free again, not at its timer: on a
+/// clock the test does not move, the waiting connection is accepted once
+/// an exchange ended -- and, the breaker, not before.
+#[test]
+fn a_closed_exchange_ends_the_socket_s_pause_before_its_timer() {
+    let directory = atomos_testkit::shallow::directory("instance-freed").expect("a directory");
+    let issuer = directory.path().join("issuer");
+    let _queue = UnixListener::bind(&issuer).expect("the issuer's socket");
+    let path = directory.path().join("listening");
+    let (starved, _copy) = Starved::bound(&path, 1);
+    let mut program = Program::new(&issuer);
+    program.listening.listen(starved).expect("listening");
+    let held = program.taken(3);
+    let caller = UnixStream::connect(&path).expect("connected");
+    program.until(&CONNECTION_NOT_ACCEPTED, 1);
+    for _ in 0..4 {
+        program.turn(Duration::ZERO);
+    }
+    assert!(
+        program.of(&INSTANCE_CONNECTION_REFUSED).is_empty(),
+        "accepted within its pause"
+    );
+    hung_up(held);
+    program.until(&INSTANCE_CONNECTION_REFUSED, 1);
+    assert_eq!(program.of(&INSTANCE_EXCHANGE_ENDED).len(), 1);
+    assert!(closed_unanswered(caller));
+    assert_eq!(program.listening.status(), 0);
+}
+
+/// The listener's end of a connection to an issuer, as the program makes
+/// it -- a connection that does not wait, and a second descriptor of its
+/// socket for the loop -- and the issuer's end.
+fn issuer_ends() -> ((Connection, OwnedFd), UnixStream) {
+    let (listener_end, issuer_end) = UnixStream::pair().expect("a pair");
+    listener_end.set_nonblocking(true).expect("not waiting");
+    let watched = OwnedFd::from(listener_end.try_clone().expect("a second descriptor"));
+    (
+        (
+            Connection::new(listener_end, LONGEST, Descriptors::Refused),
+            watched,
+        ),
+        issuer_end,
+    )
+}
+
+/// Verifies: REQ-IDENTITY-330. Technique: state-transition,
+/// fault-injection. Oracle: specification.
+///
+/// An exchange registered again waits as it waited, and goes on to its
+/// answer; an exchange whose socket the kernel will not watch -- the
+/// instance's, or the issuer's -- is refused by the loop as it is
+/// inserted, and gives its instance's place back.
+#[test]
+fn an_exchange_registered_again_goes_on_and_one_the_kernel_will_not_watch_is_refused() {
+    let census = Census::<ContextId>::new(caps());
+    let place = |cid| census.admit(&context(cid), || false).expect("a place");
+    let mut event_loop = EventLoop::<Vec<Result<Ended, Fault>>>::new().expect("a loop");
+    let handle = event_loop.handle();
+    let (mut instance, instance_end) = UnixStream::pair().expect("a pair");
+    instance_end.set_nonblocking(true).expect("not waiting");
+    let (asking, issuer_end) = issuer_ends();
+    let exchange = Exchange::new(OwnedFd::from(instance_end), 3, asking, place(3), EXCHANGE);
+    let token = handle
+        .insert_source(exchange, |ended, seen: &mut Vec<Result<Ended, Fault>>| {
+            seen.push(ended);
+        })
+        .expect("inserted");
+    handle.update(token).expect("registered again");
+    instance.write_all(&enrolment().encoded()).expect("sent");
+    let mut seen = Vec::new();
+    event_loop
+        .dispatch(Some(Timeout::Answer.duration()), &mut seen)
+        .expect("dispatched");
+    let mut reading = BufReader::new(issuer_end.try_clone().expect("a second descriptor"));
+    assert_eq!(
+        asked(&called(&mut reading).expect("the call")),
+        enrolment_asked(3)
+    );
+    (&issuer_end)
+        .write_all(&sent(
+            r#"{"error":"de.ts13.atomos.InstanceIssuer.Refused","parameters":{"reason":"admission"}}"#,
+        ))
+        .expect("answered");
+    let bound = Instant::now() + Timeout::Answer.duration();
+    while seen.is_empty() {
+        assert!(Instant::now() < bound, "no end");
+        event_loop
+            .dispatch(Some(Timeout::Answer.duration() / 8), &mut seen)
+            .expect("dispatched");
+    }
+    assert!(matches!(seen.as_slice(), [Ok(Ended::Answered)]), "{seen:?}");
+    // Each socket the kernel will not watch: `/dev/null` for it.
+    let null = || OwnedFd::from(std::fs::File::open("/dev/null").expect("/dev/null"));
+    let ((asking, _), _issuer) = issuer_ends();
+    let unwatched_instance = Exchange::new(null(), 4, (asking, null()), place(4), EXCHANGE);
+    let (_instance, instance_end) = UnixStream::pair().expect("a pair");
+    let ((asking, _), _issuer) = issuer_ends();
+    let unwatched_issuer = Exchange::new(
+        OwnedFd::from(instance_end),
+        5,
+        (asking, null()),
+        place(5),
+        EXCHANGE,
+    );
+    for exchange in [unwatched_instance, unwatched_issuer] {
+        assert!(handle.insert_source(exchange, |_, _| {}).is_err());
+    }
+    // Every place given back: each instance admitted again.
+    for cid in [3, 4, 5] {
+        drop(place(cid));
+    }
+}
+
+/// Verifies: REQ-IDENTITY-310. Technique: boundary. Oracle: specification.
+///
+/// An answer the instance's connection has no room for waits in the loop,
+/// the connection watched for room, and is sent once the instance reads:
+/// whole, after what filled the connection. The breaker: while the room
+/// wants, the exchange has not ended.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
+fn an_answer_the_instance_has_no_room_for_is_sent_once_it_reads() {
+    let directory = atomos_testkit::shallow::directory("instance-room").expect("a directory");
+    let path = directory.path().join("issuer");
+    let issuer = UnixListener::bind(&path).expect("the issuer's socket");
+    let mut program = Program::new(&path);
+    let (mut instance, connection) = UnixStream::pair().expect("a pair");
+    let room = filled(&connection);
+    program
+        .listening
+        .taken(OwnedFd::from(connection), vsock_peer(7, 1_024));
+    instance.write_all(&enrolment().encoded()).expect("sent");
+    let (stream, _) = issuer.accept().expect("the listener's connection");
+    program.until_readable(&stream);
+    let mut reading = BufReader::new(stream.try_clone().expect("a second descriptor"));
+    assert_eq!(
+        asked(&called(&mut reading).expect("the call")),
+        enrolment_asked(7)
+    );
+    (&stream)
+        .write_all(&sent(
+            r#"{"error":"de.ts13.atomos.InstanceIssuer.Refused","parameters":{"reason":"admission"}}"#,
+        ))
+        .expect("answered");
+    // The reply is there to read: these turns read it and try the answer.
+    for _ in 0..4 {
+        program.turn(Duration::ZERO);
+    }
+    assert!(
+        program.of(&INSTANCE_EXCHANGE_ENDED).is_empty()
+            && program.of(&INSTANCE_EXCHANGE_ENDED_EARLY).is_empty(),
+        "ended with no room: {:?}",
+        program.names()
+    );
+    let mut what_filled = vec![0; room];
+    instance
+        .read_exact(&mut what_filled)
+        .expect("what filled it");
+    program.until(&INSTANCE_EXCHANGE_ENDED, 1);
+    let mut heard = Vec::new();
+    instance.read_to_end(&mut heard).expect("the answer");
+    assert_eq!(
+        Answer::read(&heard),
+        Ok(Answer::Refusal(Refusal {
+            reason: Reason::Admission
+        }))
+    );
+    assert_eq!(
+        program.of(&INSTANCE_EXCHANGE_ENDED),
+        ["the instance 7's exchange ended: Answered"]
+    );
+}
+
+/// An exchange in a source of the test's own beside a timer of the
+/// source's, as a source made of others holds it: each event handed to
+/// both, each part telling its own.
+struct Beside {
+    exchange: Exchange,
+    timer: Timer,
+    /// Whether the timer fired.
+    fired: Rc<Cell<bool>>,
+}
+
+impl EventSource for Beside {
+    type Event = Result<Ended, Fault>;
+    type Ret = ();
+    type Error = Infallible;
+
+    fn process_events<F>(
+        &mut self,
+        readiness: Readiness,
+        token: Token,
+        mut callback: F,
+    ) -> Result<PostAction, Infallible>
+    where
+        F: FnMut(Result<Ended, Fault>),
+    {
+        self.timer.process_events(readiness, token, |_| {
+            self.fired.set(true);
+            TimeoutAction::Drop
+        })?;
+        self.exchange
+            .process_events(readiness, token, &mut callback)
+    }
+
+    fn register(
+        &mut self,
+        poll: &mut Poll,
+        tokens: &mut TokenFactory,
+    ) -> Result<(), atomos_event_loop::Error> {
+        self.exchange.register(poll, tokens)?;
+        self.timer.register(poll, tokens)
+    }
+
+    fn reregister(
+        &mut self,
+        poll: &mut Poll,
+        tokens: &mut TokenFactory,
+    ) -> Result<(), atomos_event_loop::Error> {
+        self.register(poll, tokens)
+    }
+
+    fn unregister(&mut self, poll: &mut Poll) -> Result<(), atomos_event_loop::Error> {
+        self.exchange.unregister(poll)?;
+        self.timer.unregister(poll)
+    }
+}
+
+/// Verifies: REQ-IDENTITY-330. Technique: state-transition. Oracle:
+/// specification.
+///
+/// An event that is none of an exchange's -- another part's of a source
+/// that holds it -- leaves the exchange as it was: not ended, and going on
+/// to its call once its instance sends.
+#[test]
+fn an_event_that_is_none_of_an_exchange_s_leaves_it_as_it_was() {
+    let census = Census::<ContextId>::new(caps());
+    let place = census.admit(&context(3), || false).expect("a place");
+    let mut event_loop = EventLoop::<Vec<Result<Ended, Fault>>>::new().expect("a loop");
+    let (mut instance, instance_end) = UnixStream::pair().expect("a pair");
+    instance_end.set_nonblocking(true).expect("not waiting");
+    let (asking, issuer_end) = issuer_ends();
+    let fired = Rc::new(Cell::new(false));
+    let beside = Beside {
+        exchange: Exchange::new(OwnedFd::from(instance_end), 3, asking, place, EXCHANGE),
+        timer: Timer::from_duration(Duration::ZERO),
+        fired: Rc::clone(&fired),
+    };
+    event_loop
+        .handle()
+        .insert_source(beside, |ended, seen: &mut Vec<Result<Ended, Fault>>| {
+            seen.push(ended);
+        })
+        .expect("inserted");
+    let mut seen = Vec::new();
+    event_loop
+        .dispatch(Some(Timeout::Answer.duration()), &mut seen)
+        .expect("dispatched");
+    assert!(fired.get(), "the other part's event");
+    assert!(seen.is_empty(), "{seen:?}");
+    instance.write_all(&enrolment().encoded()).expect("sent");
+    event_loop
+        .dispatch(Some(Timeout::Answer.duration()), &mut seen)
+        .expect("dispatched");
+    let mut reading = BufReader::new(issuer_end);
+    assert_eq!(
+        asked(&called(&mut reading).expect("the call")),
+        enrolment_asked(3)
+    );
+    assert!(seen.is_empty(), "{seen:?}");
+}
+
+/// Verifies: REQ-IDENTITY-330. Technique: fault-injection. Oracle:
+/// specification.
+///
+/// A socket the kernel will not watch anew, once a closed exchange freed
+/// its pause, is said at the warning level, never passed over in silence,
+/// and its pause stands to its own end: then the socket is watched again,
+/// and the connection that waited is taken.
+#[test]
+fn a_socket_the_kernel_will_not_watch_anew_is_said_and_its_pause_runs_out() {
+    let directory = atomos_testkit::shallow::directory("instance-unwatched").expect("a directory");
+    let issuer = directory.path().join("issuer");
+    let _queue = UnixListener::bind(&issuer).expect("the issuer's socket");
+    let path = directory.path().join("listening");
+    let (starved, _copy) = Starved::bound(&path, 1);
+    let refused = starved.refusal();
+    let mut program = Program::new(&issuer);
+    program.listening.listen(starved).expect("listening");
+    let held = program.taken(3);
+    let caller = UnixStream::connect(&path).expect("connected");
+    program.until(&CONNECTION_NOT_ACCEPTED, 1);
+    refused.store(true, Ordering::Relaxed);
+    hung_up(held);
+    program.until(&INSTANCE_SOCKET_NOT_WATCHED, 1);
+    let said: Vec<(Priority, String)> = program
+        .heard
+        .iter()
+        .filter(|entry| {
+            entry
+                .message
+                .is_some_and(|message| message.id == INSTANCE_SOCKET_NOT_WATCHED.id)
+        })
+        .map(|entry| (entry.priority, entry.text.clone()))
+        .collect();
+    assert_eq!(said.len(), 1);
+    assert_eq!(said[0].0, Priority::Warning);
+    assert!(
+        said[0]
+            .1
+            .starts_with("the instance channel's socket could not be watched anew: "),
+        "{said:?}"
+    );
+    assert_eq!(
+        program.of(&INSTANCE_CONNECTION_REFUSED),
+        Vec::<String>::new(),
+        "accepted within its pause"
+    );
+    // Its own end: the socket watched again, the waiting caller taken.
+    refused.store(false, Ordering::Relaxed);
+    program.clock.advance(FIRST_PAUSE);
+    program.until(&INSTANCE_CONNECTION_REFUSED, 1);
+    assert!(closed_unanswered(caller));
+}
+
+/// A listener the loop cannot wait on: `/dev/null`, which epoll refuses.
+struct Unwatchable(std::fs::File);
+
+impl AsFd for Unwatchable {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.0.as_fd()
+    }
+}
+
+impl Listener for Unwatchable {
+    type Stream = Taken;
+
+    fn accept_stream(&self) -> std::io::Result<Option<Taken>> {
+        Ok(None)
+    }
+}
+
+/// Verifies: REQ-IDENTITY-330. Technique: partition. Oracle: specification.
+///
+/// What ends the program with status 1, each said: no socket handed, a
+/// loop that cannot be made (stop signals in a process of more than one
+/// thread), a socket the loop cannot wait on, and a loop that fails
+/// mid-run (a socket the kernel will not watch anew as a failed accept
+/// pauses it); and an exchange the loop cannot wait on ends early alone.
+#[test]
+fn the_program_ends_where_it_cannot_listen_and_says_why() {
+    let directory = atomos_testkit::shallow::directory("instance-unmade").expect("a directory");
+    let issuer = directory.path().join("never-asked");
+    let ended = |listen: &dyn Fn(Box<Sending>) -> u8| {
+        let (sending, said) = mpsc::channel::<Recorded>();
+        let status = listen(Box::new(Sending(sending)));
+        let said: Vec<(&str, String)> = said
+            .try_iter()
+            .map(|entry| {
+                (
+                    entry.message.map_or("-", |message| message.name),
+                    entry.text,
+                )
+            })
+            .collect();
+        (status, said)
+    };
+    let (status, said) = ended(&|journal| run(None, &issuer, &[], journal, &mut Told::default()));
+    assert_eq!(status, 1);
+    assert_eq!(said[0].0, INSTANCE_LISTENER_NOT_HANDED.name);
+    // Another thread runs beside the test's: no stop signal's source can
+    // be made.
+    let (beside, ending) = mpsc::channel::<()>();
+    let other = std::thread::spawn(move || ending.recv().is_err());
+    let (listener, _copy) = Starved::bound(&directory.path().join("first"), 0);
+    let listener = Cell::new(Some(listener));
+    let (status, said) = ended(&|journal| {
+        let listener = listener.take().expect("once");
+        serve(listener, &issuer, &STOP_ON, journal, &mut Told::default())
+    });
+    drop(beside);
+    assert!(other.join().expect("the other thread"));
+    assert_eq!(status, 1);
+    assert_eq!(said[0].0, INSTANCE_LISTENER_FAILED.name);
+    assert!(
+        said[0].1.starts_with("its loop could not be made"),
+        "{said:?}"
+    );
+    let unwatchable = Cell::new(Some(Unwatchable(
+        std::fs::File::open("/dev/null").expect("/dev/null"),
+    )));
+    let (status, said) = ended(&|journal| {
+        let listener = unwatchable.take().expect("once");
+        assert!(listener.accept_stream().is_ok_and(|none| none.is_none()));
+        serve(listener, &issuer, &[], journal, &mut Told::default())
+    });
+    assert_eq!(status, 1);
+    assert_eq!(said[0].0, INSTANCE_LISTENER_FAILED.name);
+    assert!(
+        said[0]
+            .1
+            .starts_with("its loop could not wait on its socket"),
+        "{said:?}"
+    );
+    // A socket the kernel will not watch anew as a failed accept pauses
+    // it: the loop fails mid-run, and the program ends with it.
+    let path = directory.path().join("second");
+    let (failing, _copy) = Starved::bound(&path, 1);
+    let failing = Cell::new(Some(failing.unwatched_once_failed()));
+    let (status, said) = ended(&|journal| {
+        let _caller = UnixStream::connect(&path).expect("connected");
+        let listener = failing.take().expect("once");
+        serve(listener, &issuer, &[], journal, &mut Told::default())
+    });
+    assert_eq!(status, 1);
+    assert_eq!(
+        said.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
+        [CONNECTION_NOT_ACCEPTED.name, INSTANCE_LISTENER_FAILED.name]
+    );
+    assert!(said[1].1.starts_with("its loop failed: "), "{said:?}");
+    // A loop that has ended takes no exchange: its connection is closed,
+    // said, and its place given back.
+    let _issuer = UnixListener::bind(&issuer).expect("the issuer's socket");
+    let mut program = Program::new(&issuer);
+    let Program {
+        event_loop,
+        listening,
+        said,
+        ..
+    } = &mut program;
+    drop(std::mem::replace(
+        event_loop,
+        EventLoop::new().expect("a loop"),
+    ));
+    let (instance, connection) = UnixStream::pair().expect("a pair");
+    listening.taken(OwnedFd::from(connection), vsock_peer(3, 1_024));
+    assert!(closed_unanswered(instance));
+    let early: Vec<String> = said.try_iter().map(|entry| entry.text).collect();
+    assert_eq!(early.len(), 1);
+    assert!(
+        early[0].contains("the instance 3's exchange ended early: the loop could not wait on it"),
+        "{early:?}"
+    );
+    let (_again, connection) = UnixStream::pair().expect("a pair");
+    listening.taken(OwnedFd::from(connection), vsock_peer(3, 1_024));
+    assert!(
+        said.try_iter().all(|entry| entry
+            .message
+            .is_none_or(|said| said.id != INSTANCE_CONNECTION_LIMITED.id)),
+        "its place given back"
+    );
+    assert!(format!("{listening:?}").starts_with("Listening"));
+}
+
+/// Verifies: REQ-IDENTITY-310. Technique: scenario. Oracle: observation.
+/// The kernel's own attribution of a caller of this machine: context ID 1,
+/// over the loopback transport, accepted by the core's listening socket.
+/// That transport is the kernel module `vsock_loopback`, which the kernel
+/// does not load of itself: on a machine without it the connection fails,
+/// and the test says what it lacks.
+#[test]
 fn a_caller_of_the_node_itself_is_refused_unread() {
     let listener = net::socket(AddressFamily::VSOCK, SocketType::STREAM, None).expect("made");
     net::bind(
@@ -280,11 +1193,9 @@ fn a_caller_of_the_node_itself_is_refused_unread() {
     let port = SocketAddrVsock::try_from(net::getsockname(&listener).expect("its address"))
         .expect("vsock")
         .port();
-    let said = Said::default();
-    let journal = Journal::new(said.clone());
     // The program is given the issuer's socket by its path (§5d rule 31).
     let directory = atomos_testkit::shallow::directory("instance-node").expect("a directory");
-    let issuer = directory.path().join("never-asked");
+    let mut program = Program::new(&directory.path().join("never-asked"));
     let caller = net::socket(AddressFamily::VSOCK, SocketType::STREAM, None).expect("made");
     if let Err(errno) = net::connect(
         &caller,
@@ -292,7 +1203,7 @@ fn a_caller_of_the_node_itself_is_refused_unread() {
     ) {
         // Without the loopback transport the call fails `ENODEV`, or goes to
         // the transport to a hypervisor where the machine is a guest.
-        let loopback = std::path::Path::new("/sys/module/vsock_loopback").exists();
+        let loopback = Path::new("/sys/module/vsock_loopback").exists();
         panic!(
             "not connected to context ID 1: {}{}",
             atomos_error::said(&errno),
@@ -306,177 +1217,28 @@ fn a_caller_of_the_node_itself_is_refused_unread() {
         );
     }
     net::send(&caller, &enrolment().encoded()).expect("sent");
-    // The program's step for what its socket's accept answered, here with
-    // the address the kernel wrote: the program goes on.
-    let admission = Arc::new(Admission::default());
-    assert_eq!(
-        taken(
-            net::accept_from(&listener, net::Waiting::Blocks),
-            &admission,
-            &issuer,
-            &journal
-        ),
-        None
+    // Taken as the core's listening socket takes it, with the address the
+    // kernel wrote.
+    let taken = ListeningSocket::try_from(listener).expect("admitted");
+    let mut waited = [PollFd::new(&taken, PollFlags::IN)];
+    let ready = event::poll(
+        &mut waited,
+        Some(&Timespec::from(Timeout::Answer.duration())),
     );
+    assert_eq!(ready, Ok(1));
+    let Ok(Some(Taken { socket, peer })) = taken.accept_stream() else {
+        panic!("the caller's connection");
+    };
+    program.listening.taken(socket, peer);
     // Closed by the listener, nothing answered; it said why before it
     // closed.
     let mut buffer = [0_u8; 8];
-    let ended = net::recv(&caller, &mut buffer, RecvFlags::empty());
+    let ended = net::recv(&caller, &mut buffer, net::RecvFlags::empty());
     assert!(matches!(ended, Ok((0, 0))) || ended.is_err(), "{ended:?}");
-    let text = said.text();
-    assert!(
-        text.contains("a connection is refused: the peer's context ID 1 is no instance's"),
-        "{text}"
-    );
-}
-
-/// Verifies: REQ-IDENTITY-310. Technique: partition. Oracle: observation.
-#[test]
-fn a_peer_of_another_family_is_refused_and_a_socket_that_fails_ends_the_program() {
-    // The test's caller connects to the program's socket by its path, and
-    // the program is given the issuer's by its path (§5d rule 31).
-    let directory = atomos_testkit::shallow::directory("instance-family").expect("a directory");
-    let path = directory.path().join("listening");
-    let listener = OwnedFd::from(UnixListener::bind(&path).expect("bound"));
-    let held = listener.try_clone().expect("a second descriptor");
-    let said = Said::default();
-    let journal = Journal::new(said.clone());
-    let issuer = directory.path().join("never-asked");
-    let program = std::thread::spawn(move || run(Some(listener), &issuer, &journal));
-    let mut caller = UnixStream::connect(&path).expect("connected");
-    let mut heard = Vec::new();
-    caller.read_to_end(&mut heard).expect("closed");
-    assert_eq!(heard, Vec::<u8>::new());
-    net::shutdown(&held, Shutdown::Read).expect("shut");
-    assert_eq!(program.join().expect("the program"), 1);
-    let text = said.text();
-    assert!(
-        text.contains("a connection is refused: the peer has no vsock address"),
-        "{text}"
-    );
-    assert!(text.contains("its socket takes no connection"), "{text}");
     assert_eq!(
-        run(
-            None,
-            std::path::Path::new("/nowhere"),
-            &Journal::new(Said::default())
-        ),
-        1
+        program.of(&INSTANCE_CONNECTION_REFUSED),
+        ["a connection is refused: the peer's context ID 1 is no instance's"]
     );
-}
-
-/// Verifies: REQ-IDENTITY-310. Technique: partition. Oracle: specification.
-/// What the socket's accept answers: a signal, or a connection its peer
-/// ended before it was taken (accept(2)'s `EINTR`, `ECONNABORTED`), is
-/// passed over and the program goes on; any other failure ends it, said.
-#[test]
-fn a_signal_or_a_connection_ended_early_is_passed_over_and_any_other_failure_ends_the_program() {
-    let said = Said::default();
-    let journal = Journal::new(said.clone());
-    let admission = Arc::new(Admission::default());
-    let issuer = std::path::Path::new("/nowhere");
-    for errno in [Errno::INTR, Errno::CONNABORTED] {
-        assert_eq!(
-            taken(Err(errno), &admission, issuer, &journal),
-            None,
-            "{errno}"
-        );
-    }
-    assert_eq!(said.text(), "");
-    assert_eq!(
-        taken(Err(Errno::BADF), &admission, issuer, &journal),
-        Some(1)
-    );
-    assert!(
-        said.text().contains("its socket takes no connection"),
-        "{}",
-        said.text()
-    );
-}
-
-/// What the issuer a test stands in for is asked on `stream`: one call,
-/// answered with a refusal of the instance's admission.
-fn refused_by_the_issuer(stream: UnixStream) -> Asked {
-    let mut reading = BufReader::new(stream.try_clone().expect("a second descriptor"));
-    let heard = asked(&called(&mut reading).expect("a call"));
-    let mut writing = stream;
-    writing
-        .write_all(&sent(
-            r#"{"error":"de.ts13.atomos.InstanceIssuer.Refused","parameters":{"reason":"admission"}}"#,
-        ))
-        .expect("answered");
-    heard
-}
-
-/// Verifies: REQ-IDENTITY-310. Technique: state-transition. Oracle: specification.
-/// Each connection the listener takes: an instance's admitted and answered
-/// on a thread of its own, which gives its place back once it has ended;
-/// meanwhile a second connection of that instance and a peer that is no
-/// instance are closed unread; and where no thread can be made the place
-/// is given back and the connection closed, and that said.
-#[test]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test's own server accepts its own client (decision 0381)"
-)]
-fn a_connection_taken_is_answered_on_a_thread_of_its_own_or_closed_unread() {
-    // The listener connects to the issuer's socket by its path (§5d rule 31).
-    let directory = atomos_testkit::shallow::directory("instance-taken").expect("a directory");
-    let path = directory.path().join("issuer");
-    let issuer = UnixListener::bind(&path).expect("the issuer's socket");
-    let said = Said::default();
-    let journal = Journal::new(said.clone());
-    assert_eq!(format!("{journal:?}"), "Journal");
-    let admission = Arc::new(Admission::default());
-    let taken = |cid: u32, thread: std::thread::Builder| {
-        let (peer, connection) = UnixStream::pair().expect("a pair");
-        let answering = dispatched(
-            OwnedFd::from(connection),
-            vsock_peer(cid, 1024),
-            &admission,
-            &path,
-            &journal,
-            thread,
-        );
-        (peer, answering)
-    };
-    let (mut instance, answering) = taken(3, std::thread::Builder::new());
-    let answering = answering.expect("a thread answers it");
-    let mut heard = Vec::new();
-    for cid in [3, u32::MAX] {
-        let (mut closed, none) = taken(cid, std::thread::Builder::new());
-        assert!(none.is_none(), "{cid}");
-        closed.read_to_end(&mut heard).expect("closed");
-        assert_eq!(heard, Vec::<u8>::new(), "{cid}");
-    }
-    // The first connection's exchange, to the issuer and back.
-    instance.write_all(&enrolment().encoded()).expect("sent");
-    let (stream, _) = issuer.accept().expect("the listener");
-    assert_eq!(refused_by_the_issuer(stream), enrolment_asked(3));
-    let refusal = Answer::Refusal(Refusal {
-        reason: Reason::Admission,
-    });
-    instance.read_to_end(&mut heard).expect("the answer");
-    assert_eq!(Answer::read(&heard), Ok(refusal));
-    answering.join().expect("the answering thread");
-    assert!(admission.admit(3), "its place given back");
-    admission.release(3);
-    // A thread whose stack no machine has room for is never made.
-    let (mut unanswered, none) = taken(4, std::thread::Builder::new().stack_size(1 << 56));
-    assert!(none.is_none());
-    heard.clear();
-    unanswered.read_to_end(&mut heard).expect("closed");
-    assert_eq!(heard, Vec::<u8>::new());
-    assert!(admission.admit(4), "its place given back");
-    let text = said.text();
-    for line in [
-        "the instance 3 is refused a connection: it has one, or 16 are answered",
-        "a connection is refused: the peer's context ID 4294967295 is no instance's",
-        "the instance 3's exchange ended: Answered",
-        "the instance 4 is not answered: no thread was made for it",
-    ] {
-        assert!(text.contains(line), "{line}: {text}");
-    }
 }
 
 /// Verifies: REQ-IDENTITY-310. Technique: partition. Oracle: specification.

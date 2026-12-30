@@ -415,13 +415,14 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`ssh-host-key-unopened`](#ssh-host-key-unopened) | `atomos-init` | The machine's SSH host key did not open, and is kept |
 | [`instance-listener-misused`](#instance-listener-misused) | `atomos-instance-listener` | The instance channel's listener was given arguments it does not take, and ended |
 | [`instance-listener-not-handed`](#instance-listener-not-handed) | `atomos-instance-listener` | The instance channel's listener was handed no one socket, and ended |
-| [`instance-socket-failed`](#instance-socket-failed) | `atomos-instance-listener` | The instance channel's socket takes no connection, and the listener ended |
+| [`instance-socket-failed`](#instance-socket-failed) | `atomos-instance-listener` | The instance channel's socket accepts no connection any more, and the listener ended |
+| [`instance-socket-not-watched`](#instance-socket-not-watched) | `atomos-instance-listener` | The instance channel's socket could not be watched again at once |
+| [`instance-listener-failed`](#instance-listener-failed) | `atomos-instance-listener` | The instance channel's listener could not make or keep its loop, and ended |
 | [`instance-connection-refused`](#instance-connection-refused) | `atomos-instance-listener` | A connection to the instance channel was refused, for it named no instance |
 | [`instance-connection-limited`](#instance-connection-limited) | `atomos-instance-listener` | An instance's connection to the instance channel was refused, over its bound |
 | [`instance-exchange-ended`](#instance-exchange-ended) | `atomos-instance-listener` | An instance's exchange over the instance channel ended |
 | [`instance-exchange-ended-early`](#instance-exchange-ended-early) | `atomos-instance-listener` | An instance's exchange over the instance channel ended before its answer |
 | [`instance-issuer-not-reached`](#instance-issuer-not-reached) | `atomos-instance-listener` | An instance was not answered, for the node's issuer was not reached |
-| [`instance-thread-not-made`](#instance-thread-not-made) | `atomos-instance-listener` | An instance was not answered, for no thread could be made for its exchange |
 | [`intrusion-detection-misplaced`](#intrusion-detection-misplaced) | `atomos-intrusion-detection` | The intrusion detection engine found its connection misplaced |
 | [`intrusion-detection-unserved`](#intrusion-detection-unserved) | `atomos-intrusion-detection` | The intrusion detection engine could not serve the reconciler's call |
 | [`intrusion-detection-unconfinable`](#intrusion-detection-unconfinable) | `atomos-intrusion-detection` | The intrusion detection engine could not confine itself |
@@ -958,7 +959,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`entries-left-out`](#entries-left-out) | every program | Entries left out for their number |
 | [`connection-not-accepted`](#connection-not-accepted) | every program | A connection could not be accepted |
 | [`accepting-again`](#accepting-again) | every program | Connections are accepted again |
-| [`socket-shut`](#socket-shut) | every program | A listening socket was shut and accepts no more |
+| [`socket-shut`](#socket-shut) | every program | A listening socket was shut, or listens no more, and accepts no more |
 | [`connection-closed-as-it-came`](#connection-closed-as-it-came) | every program | A connection was closed as it came |
 | [`holding-again`](#holding-again) | every program | Connections are held again |
 | [`connection-severed`](#connection-severed) | every program | Connections were severed for a failure |
@@ -5884,15 +5885,39 @@ Start its socket unit, not the service: systemd then starts the service with the
 
 ## instance-socket-failed
 
-**The instance channel's socket takes no connection, and the listener ended.** · Said by `atomos-instance-listener` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c3a351ba0c8a40de91d3d1525408b00e`
+**The instance channel's socket accepts no connection any more, and the listener ended.** · Said by `atomos-instance-listener` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c3a351ba0c8a40de91d3d1525408b00e`
 
 ### What it says
 
-The vsock socket systemd handed the node's listener of the instance channel failed as it waited for a connection -- the entry says what the kernel answered --, and the listener ended. Its socket unit starts it again with the next connection an instance makes.
+The vsock socket systemd handed the node's listener of the instance channel accepts no connection any more -- it was shut, or the kernel says it listens no more; the entry says which --, and the listener ended. A failure to accept one connection, for want of a descriptor or of memory, is no such thing: the listener waits it out and goes on. Its socket unit starts it again with the next connection an instance makes.
 
 ### What to do
 
-Read the kernel's entries about vsock just before this one. Where the socket fails again at once, see that the vhost-vsock module is loaded and the host's context ID is the one the kernel gave.
+Read the entries just before this one for what shut the socket or what the kernel answered. Where it ends again at once, see that the vhost-vsock module is loaded and the host's context ID is the one the kernel gave.
+
+## instance-socket-not-watched
+
+**The instance channel's socket could not be watched again at once.** · Said by `atomos-instance-listener` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=39ded3e1dfa141b7aa6bc1aac1f615a1`
+
+### What it says
+
+The node's listener of the instance channel pauses its socket after a failure to accept, ends the pause early once a connection closed, and begins one where a connection could not be served for want of a descriptor -- each by watching the socket anew. The kernel refused that -- the entry says what it answered --: the socket keeps the state it had, a pause that runs ending at its own time, a second at the most. The listener goes on.
+
+### What to do
+
+Nothing, where it is said once. Where it is said again and again, read what the kernel answered: it is the process's or the machine's want of memory.
+
+## instance-listener-failed
+
+**The instance channel's listener could not make or keep its loop, and ended.** · Said by `atomos-instance-listener` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=86c33de8645f430292758f4325ce81bf`
+
+### What it says
+
+The node's listener of the instance channel waits on its socket and every exchange in one loop. The kernel refused what the loop needs -- the entry says what, and what the kernel answered: the socket made not to wait, the loop's descriptors, the randomness its count of the instances' connections is keyed by, or a wait of the loop's -- and the listener ended. Its socket unit starts it again with the next connection an instance makes.
+
+### What to do
+
+Read what the kernel answered: where it is the process's or the machine's limit of descriptors or of memory, see what holds them. Otherwise report the entry.
 
 ## instance-connection-refused
 
@@ -5912,11 +5937,11 @@ Nothing, where no program of the host was meant to ask. Where one was, it asks t
 
 ### What it says
 
-A virtual machine instance connected to the node's listener of the instance channel while it had a connection answered already, or while the listener answered as many as it answers at once -- the entry names the instance by its context ID. The connection was closed unanswered; the instance's first connection, and every other, goes on.
+A virtual machine instance connected to the node's listener of the instance channel while it was counted at its bound of one connection answered at once -- it had one answered already, or, rarely, other instances' connections were counted with it, for the count is a keyed table of counters, not a list -- or while the listener answered as many as it answers at once; the entry names the instance by its context ID. The connection was closed unanswered; every other goes on.
 
 ### What to do
 
-Nothing, where the instance asks again once its first exchange ended. Where one instance is refused over and over, its guest program connects more than once: report it.
+Nothing, where the instance asks again once an exchange ended. Where one instance is refused over and over, its guest program connects more than once: report it.
 
 ## instance-exchange-ended
 
@@ -5936,7 +5961,7 @@ Nothing.
 
 ### What it says
 
-A virtual machine instance's exchange with the node's issuer over the instance channel ended before an answer was sent back -- the entry says why: the instance sent no request, or one that is no frame of the channel, or its connection failed. The instance was not answered; the listener goes on.
+A virtual machine instance's exchange with the node's issuer over the instance channel ended before an answer was sent back -- the entry says why: the instance sent no request, or one that is no frame of the channel, or its connection or the issuer's failed, or the exchange passed its deadline. The instance was not answered; the listener goes on.
 
 ### What to do
 
@@ -5953,18 +5978,6 @@ A virtual machine instance asked over the instance channel, and the node's liste
 ### What to do
 
 See that the node's issuer runs: read its entries, and start its unit where it stopped.
-
-## instance-thread-not-made
-
-**An instance was not answered, for no thread could be made for its exchange.** · Said by `atomos-instance-listener` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d5e82d977de8497bb60bde289419933f`
-
-### What it says
-
-The node's listener of the instance channel answers each instance's connection on a thread of its own, and the kernel refused one -- the entry says what it answered: the process's or the machine's bound on threads, or its memory. The instance was not answered; the listener goes on.
-
-### What to do
-
-See what holds the machine's threads or memory, and let the instance ask again.
 
 ## intrusion-detection-misplaced
 
@@ -12410,11 +12423,11 @@ Nothing.
 
 ## socket-shut
 
-**A listening socket was shut and accepts no more.** · Said by every program · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e0263b0dd80340d4b2561ee8060908fe`
+**A listening socket was shut, or listens no more, and accepts no more.** · Said by every program · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e0263b0dd80340d4b2561ee8060908fe`
 
 ### What it says
 
-The program serves a socket that was shut for reading -- by the program's own code or by whoever holds the socket with it -- and accepts no connection on it any more: the socket left the program's loop. The program goes on with its other sources.
+The program serves a socket that was shut for reading -- by the program's own code or by whoever holds the socket with it --, or that the kernel says is no listening socket any more -- the entry says which --, and accepts no connection on it any more: the socket left the program's loop. The program goes on with its other sources.
 
 ### What to do
 

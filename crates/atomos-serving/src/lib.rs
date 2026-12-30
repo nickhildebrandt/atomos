@@ -23,8 +23,8 @@
 //!   total for the callers its own rule admits --, and one whose caller the
 //!   service's rule of who may connect refuses closed alike;
 //! - [`Census`]: the connections held, in all and per [`Source`] -- a
-//!   user, an address [`Prefix`] --, one table without a lock that every
-//!   thread of a drive admits into;
+//!   user, an address [`Prefix`], a virtual machine's [`ContextId`] --,
+//!   one table without a lock that every thread of a drive admits into;
 //! - [`Conversation`]: a connection as a source, its descriptor waited for
 //!   until it is readable and, while the service has something [`Queued`]
 //!   to send on it, writable ([`atomos_event_loop::Interest`]) -- and
@@ -93,7 +93,7 @@ mod serving;
 
 pub use backoff::Backoff;
 pub use caps::Caps;
-pub use census::{Census, Full, Keyed, Place, Prefix, Source};
+pub use census::{Census, ContextId, Full, Keyed, Place, Prefix, Source};
 pub use conversation::{Conversation, HighWater, Queued, Turn};
 pub use service::{Ended, Error, Service};
 pub use serving::{Connection, Served, Serving};
