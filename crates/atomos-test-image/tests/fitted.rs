@@ -29,7 +29,7 @@ use atomos_modulekit::rootfs::Rootfs;
 use atomos_test_image::Error;
 use atomos_test_image::fitting::{
     ALWAYS, Aired, Fitting, Fixture, Laid, SETUP_CREDENTIAL, SETUP_PROGRAM, TestFitting,
-    fitted_for_a_test, simulated_radio,
+    simulated_radio,
 };
 use atomos_test_image::layer::Entry;
 
@@ -2056,7 +2056,7 @@ fn a_test_image_that_breaks_what_it_asked_says_so_and_carries_how() {
         cmdline.contains(" atomos.break console=ttyS1 console=tty0"),
         "{cmdline}"
     );
-    assert!(fitted_for_a_test(&cmdline));
+    assert!(atomos_image_names::fitted_for_a_test(&cmdline));
     let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
     let after =
         String::from_utf8_lossy(&carried(&breaking, Section::Initrd).expect("an initrd")[alone..])
@@ -2212,7 +2212,7 @@ fn a_test_image_is_told_apart_by_the_command_line_it_carries() {
     // daemon in it will answer: nothing but what the UKI carries.
     let image = bootable(CAPABLE);
     let fitted = |uki: &[u8]| {
-        fitted_for_a_test(
+        atomos_image_names::fitted_for_a_test(
             std::str::from_utf8(carried(uki, Section::Cmdline).expect("a command line"))
                 .expect("text"),
         )
@@ -2410,8 +2410,11 @@ fn a_test_image_of_an_image_built_to_count_keeps_the_record_its_line_names() {
         atomos_test_image::tested(&made, &TestFitting::alone(b"a daemon")).expect("a test image");
     let tested_line = line_of(&tested);
     assert!(tested_line.contains(variable.as_str()), "{tested_line}");
-    assert!(fitted_for_a_test(&tested_line), "{tested_line}");
-    assert!(!fitted_for_a_test(&line), "{line}");
+    assert!(
+        atomos_image_names::fitted_for_a_test(&tested_line),
+        "{tested_line}"
+    );
+    assert!(!atomos_image_names::fitted_for_a_test(&line), "{line}");
 }
 
 /// Verifies: REQ-CI-620. Technique: partition. Oracle: specification.
