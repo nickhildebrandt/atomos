@@ -156,6 +156,7 @@ fn part_ran(
                 deadline::of_job(job.stage, "release", &[], &deadline::Work::default())
             },
             opening: &opening,
+            repeat_via: None,
         },
     )
     .expect("the run");

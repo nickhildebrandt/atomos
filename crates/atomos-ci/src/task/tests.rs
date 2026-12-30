@@ -289,6 +289,7 @@ fn done(outcome: Outcome) -> Done {
         work: None,
         foreign: Vec::new(),
         not_started: Vec::new(),
+        failed: Vec::new(),
     }
 }
 
@@ -336,6 +337,7 @@ fn a_run_s_status_is_its_signal_s_its_failure_s_its_time_s_or_its_skips() {
         work: None,
         foreign: Vec::new(),
         not_started: Vec::new(),
+        failed: Vec::new(),
     };
     ended[3] = done(Outcome::Failed("it ended with status 1".to_owned()));
     assert_eq!(status(&whole, &ended, &quiet, 0), code(1));
@@ -539,6 +541,113 @@ fn each_program_a_job_never_started_is_said_in_its_section_of_the_summary() {
             && text.contains(&format!("{stage}: atomos-etcd model"))
             && text.contains(&format!("{stage}: atomos-replication model")),
         "{text}"
+    );
+}
+
+/// Verifies: REQ-CI-6133. Technique: scenario -- a run whose test job
+/// failed two tests of one name in two programs, and a program that failed
+/// naming none, beside a job that passed. Oracle: the repeat line
+/// (qualityconcept T3) -- each failed test is said beside its stage,
+/// followed by the one command that repeats it, or why none does, under a
+/// heading that says how long the commands hold -- and again, each on a
+/// line of its own, after its job's failure as the run's last words.
+#[test]
+fn every_failed_test_is_said_with_the_command_that_repeats_it() {
+    use crate::verdict::program::Failed;
+    use crate::verdict::rerun::Repeat;
+    let whole = planned(&Asked::default());
+    let mut ended: Vec<Done> = whole.jobs.iter().map(|_| done(Outcome::Passed)).collect();
+    let failed = |program: &str, test: Option<&str>, repeat: Repeat| Failed {
+        krate: Some("atomos-files".to_owned()),
+        program: program.to_owned(),
+        test: test.map(str::to_owned),
+        repeat,
+    };
+    ended[1] = Done {
+        failed: vec![
+            failed(
+                "window",
+                Some("closes"),
+                Repeat::Command(
+                    "cargo xtask rerun 1-2 closes --job affected/legacy --program test/window"
+                        .to_owned(),
+                ),
+            ),
+            failed(
+                "other",
+                Some("closes"),
+                Repeat::Command(
+                    "cargo xtask rerun 1-2 closes --job affected/legacy --program lib/other"
+                        .to_owned(),
+                ),
+            ),
+            failed(
+                "/w/stand-01",
+                None,
+                Repeat::Unrepeatable("its program failed naming no test".to_owned()),
+            ),
+        ],
+        ..done(Outcome::Failed("it ended with status 1".to_owned()))
+    };
+    let (summary, _, _) = summary_of(&whole, &ended, &[]);
+    let stage = whole.jobs[1].stage;
+    // The summary as a log has it: each command a block of its own, whole
+    // on its line however wide, to be copied as it stands.
+    let text = summary.to_string();
+    let lines: Vec<&str> = text
+        .lines()
+        .map(|line| line.trim_matches(|edge: char| edge == '\u{2502}' || edge == ' '))
+        .collect();
+    assert!(
+        text.contains("3 failed test(s), each with the one command that repeats it"),
+        "{text}"
+    );
+    for (program, command) in [
+        (
+            "window",
+            "cargo xtask rerun 1-2 closes --job affected/legacy --program test/window",
+        ),
+        (
+            "other",
+            "cargo xtask rerun 1-2 closes --job affected/legacy --program lib/other",
+        ),
+    ] {
+        let named = format!("{stage}: atomos-files {program} closes: repeated by");
+        assert!(lines.contains(&named.as_str()), "{named}\n{text}");
+        let at = lines
+            .iter()
+            .position(|line| *line == named)
+            .expect("said beside its stage");
+        assert_eq!(lines.get(at + 1), Some(&command), "{text}");
+    }
+    assert!(
+        text.contains(&format!(
+            "{stage}: atomos-files /w/stand-01 -: repeated by no command"
+        )),
+        "{text}"
+    );
+    // The run's last words say them again, each whole on its line.
+    let id = whole.jobs[1].id();
+    assert_eq!(
+        failures_of(&whole, &ended, std::path::Path::new("/run/ci")),
+        [
+            format!(
+                "the pipeline failed at {id}: it ended with status 1; its log is above, and in \
+                 /run/ci; rerun it alone with: cargo xtask ci {stage}"
+            ),
+            format!(
+                "{id}: atomos-files window closes: repeated by cargo xtask rerun 1-2 closes --job \
+                 affected/legacy --program test/window"
+            ),
+            format!(
+                "{id}: atomos-files other closes: repeated by cargo xtask rerun 1-2 closes --job \
+                 affected/legacy --program lib/other"
+            ),
+            format!(
+                "{id}: atomos-files /w/stand-01 -: repeated by no command: its program failed \
+                 naming no test"
+            ),
+        ]
     );
 }
 

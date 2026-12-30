@@ -59,7 +59,7 @@ use crate::kept_cases;
 use crate::model::Stage;
 use crate::plan::{FLAKES, Job, Plan, TESTS, Tests, Work};
 use crate::process::{Exit, Program, Started};
-use crate::verdict::program::Judgement;
+use crate::verdict::program::{Failed, Judgement};
 
 /// How often the run looks at its jobs.
 pub const LOOK: Duration = Duration::from_millis(25);
@@ -423,6 +423,9 @@ pub struct Done {
     /// program ([`crate::verdict::program::Failed::program_named`]), as
     /// its judging said them: none of their tests passed or failed.
     pub not_started: Vec<String>,
+    /// Its tests whose failure fails it, as its judging said each, with the
+    /// one command that repeats it ([`crate::verdict::rerun::Repeater::repeated`]).
+    pub failed: Vec<Failed>,
 }
 
 /// What a run did.
@@ -464,6 +467,11 @@ pub struct Setting<'a> {
     /// What the run is, which its events open with
     /// ([`crate::evidence::Opening`]): every run's, a part's with its part.
     pub opening: &'a crate::evidence::Opening,
+    /// What reaches the run's tree from the shell that started it, where
+    /// the caller said ([`crate::inputs::REPEAT_VIA`]): handed to the
+    /// judging of a test job's tests alone, which begins each failed test's
+    /// command with it.
+    pub repeat_via: Option<&'a str>,
 }
 
 impl std::fmt::Debug for Setting<'_> {
@@ -479,6 +487,7 @@ impl std::fmt::Debug for Setting<'_> {
             .field("interrupted", &self.interrupted)
             .field("keep_going", &self.keep_going)
             .field("opening", &self.opening)
+            .field("repeat_via", &self.repeat_via)
             .finish_non_exhaustive()
     }
 }
@@ -527,6 +536,20 @@ struct Slot {
     verdict: PathBuf,
     /// A test job's places of its own while it runs ([`places`]).
     places: Option<tempfile::TempDir>,
+}
+
+/// The directory a run of the repository at `root` keeps its runs in: its
+/// build directory's `ci/` -- `CARGO_TARGET_DIR`'s where that is set, as
+/// cargo's own -- each run's directory beneath it by its name. One place
+/// for the run that writes them and the command that reads one again
+/// (`cargo xtask rerun`, [`crate::verdict::rerun`]), from whichever of the
+/// repository's directories it is asked.
+#[must_use]
+pub fn runs(root: &Path) -> PathBuf {
+    std::env::var_os("CARGO_TARGET_DIR")
+        .filter(|directory| !directory.is_empty())
+        .map_or_else(|| root.join("target"), PathBuf::from)
+        .join("ci")
 }
 
 /// Every job of `plan` run as `setting` says: what each did, in the order
@@ -660,6 +683,7 @@ fn ran(slots: Vec<Slot>, unread: Vec<String>) -> Ran {
                     work: None,
                     foreign: Vec::new(),
                     not_started: Vec::new(),
+                    failed: Vec::new(),
                 })
             })
             .collect(),
@@ -761,10 +785,14 @@ fn judging(job: &Job, setting: &Setting<'_>) -> Option<Program> {
             .arg(job.id())
             .arg(setting.root)
             .arg(setting.directory);
-        setting.environment.iter().fold(
+        let program = setting.environment.iter().fold(
             program.current_dir(setting.root),
             |program, (name, value)| program.env(name, value),
-        )
+        );
+        match setting.repeat_via {
+            Some(via) => program.env(crate::inputs::REPEAT_VIA, via),
+            None => program,
+        }
     })
 }
 
@@ -1010,7 +1038,7 @@ fn ended(
         .into_iter()
         .chain(started.processor())
         .reduce(|one, other| one + other);
-    let (mut foreign, mut not_started) = (Vec::new(), Vec::new());
+    let (mut foreign, mut not_started, mut failed) = (Vec::new(), Vec::new(), Vec::new());
     // By the time of its end, however late this look learnt it.
     let outcome = if started.overran(within) {
         Outcome::Overran(Overrun {
@@ -1019,8 +1047,8 @@ fn ended(
             log: slot.log.clone(),
         })
     } else if let Some(unjudged) = unjudged {
-        let (outcome, said, unstarted) = judged(unjudged.outcome, exit, asked, slot);
-        (foreign, not_started) = (said, unstarted);
+        let (outcome, said, unstarted, named) = judged(unjudged.outcome, exit, asked, slot);
+        (foreign, not_started, failed) = (said, unstarted, named);
         outcome
     } else {
         // A stage of the shell script and the driver's own work say what
@@ -1070,6 +1098,7 @@ fn ended(
         work: work.is_own().then(|| worked(&slot.work)).flatten(),
         foreign,
         not_started,
+        failed,
     }))
 }
 
@@ -1087,16 +1116,17 @@ fn worked(file: &Path) -> Option<u64> {
 /// `slot`'s place makes it ([`crate::verdict::outcome`]); as its program
 /// came out where the driver `asked` the judging to end; failed where the
 /// judging failed, or wrote no judgement that reads. Beside it, the failed
-/// tests the judgement said are the base's red, and the programs it said
-/// the run never started.
+/// tests the judgement said are the base's red, the programs it said the
+/// run never started, and every test whose failure fails the job, each
+/// with its command.
 fn judged(
     unjudged: Outcome,
     exit: Exit,
     asked: bool,
     slot: &Slot,
-) -> (Outcome, Vec<String>, Vec<String>) {
+) -> (Outcome, Vec<String>, Vec<String>, Vec<Failed>) {
     if asked {
-        return (unjudged, Vec::new(), Vec::new());
+        return (unjudged, Vec::new(), Vec::new(), Vec::new());
     }
     let read = match exit {
         Exit::Code(0) => std::fs::read_to_string(&slot.verdict)
@@ -1125,12 +1155,14 @@ fn judged(
                 .iter()
                 .map(crate::verdict::program::Failed::program_named)
                 .collect(),
+            judgement.failed,
         ),
         Err(why) => (
             Outcome::Failed(match unjudged.failure() {
                 Some(how) => format!("{how}; its tests' judging failed: {why}"),
                 None => format!("its tests' judging failed: {why}"),
             }),
+            Vec::new(),
             Vec::new(),
             Vec::new(),
         ),
@@ -1494,7 +1526,7 @@ mod tests {
 
     use super::{
         Done, Name, Outcome, Overrun, SAID, Setting, Slot, Supervised, closed, divided, ended,
-        event, outcome_of, placed, places, program, pruned, relay, start,
+        event, judging, outcome_of, placed, places, program, pruned, relay, start,
     };
     use crate::allotment::{Allotment, Tokens};
     use crate::deadline::{Basis, Deadline};
@@ -1547,6 +1579,7 @@ mod tests {
             keep_going: false,
             deadline: &|_| BUILT,
             opening: &opening,
+            repeat_via: None,
         };
         let machine = Machine {
             cores: 64,
@@ -1640,6 +1673,7 @@ mod tests {
             keep_going: false,
             deadline: &|_| BUILT,
             opening: &opening,
+            repeat_via: None,
         };
         let machine = Machine {
             cores: 64,
@@ -2188,6 +2222,7 @@ mod tests {
                     basis: Basis::Floor,
                 },
                 opening: &opening,
+                repeat_via: None,
             }
         );
         assert!(
@@ -2195,7 +2230,9 @@ mod tests {
             "{said}"
         );
         assert!(
-            said.ends_with(&format!("keep_going: true, opening: {opening:?}, .. }}")),
+            said.ends_with(&format!(
+                "keep_going: true, opening: {opening:?}, repeat_via: None, .. }}"
+            )),
             "{said}"
         );
     }
@@ -2252,6 +2289,7 @@ mod tests {
             work: None,
             foreign: Vec::new(),
             not_started: Vec::new(),
+            failed: Vec::new(),
         };
         let passed = Done {
             outcome: Outcome::Passed,
@@ -2260,6 +2298,7 @@ mod tests {
             work: None,
             foreign: Vec::new(),
             not_started: Vec::new(),
+            failed: Vec::new(),
         };
         event(&mut events, &job, "ended", Some(&skipped), None).expect("written");
         event(&mut events, &job, "ended", Some(&passed), None).expect("written");
@@ -2388,6 +2427,7 @@ mod tests {
                 basis: Basis::Floor,
             },
             opening: &opening(),
+            repeat_via: None,
         };
         let job = Job {
             stage: Stage::Flakes,
@@ -2428,6 +2468,7 @@ mod tests {
                 basis: Basis::Floor,
             },
             opening: &opening(),
+            repeat_via: None,
         };
         let job = |stage, name, work| Job {
             stage,
@@ -2459,6 +2500,57 @@ mod tests {
         assert_eq!(handed(&tests), Some("".into()));
     }
 
+    /// Verifies: REQ-CI-6133. Technique: scenario -- the judging of a test
+    /// job of a run told what reaches its tree, started as the run starts
+    /// it, its driver a program of the test's own that says the variable.
+    /// Oracle: the repeat line -- the judging is handed the caller's words,
+    /// under their one name, exactly (that no job's programs are:
+    /// `inputs::withheld`, asserted beside [`crate::inputs::INPUTS`]).
+    #[test]
+    fn a_test_job_s_judging_is_handed_what_reaches_the_run_s_tree() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let driver = directory.path().join("driver");
+        atomos_testkit::executable::write(
+            &driver,
+            "#!/bin/sh\nprintf '%s' \"$ATOMOS_CI_REPEAT_VIA\"\n",
+            0o755,
+        );
+        let jobserver = jobserver::Client::new(1).expect("a jobserver");
+        let (output, _kept) = Output::kept(false);
+        let via = "/c/vm-run.sh --gate atomos-build5 /t/atomos-lane --";
+        let setting = Setting {
+            root: directory.path(),
+            driver: &driver,
+            directory: directory.path(),
+            environment: &[],
+            jobserver: &jobserver,
+            output: &output,
+            interrupted: &Arc::new(AtomicI32::new(0)),
+            keep_going: false,
+            deadline: &|_| Deadline {
+                within: Duration::ZERO,
+                basis: Basis::Floor,
+            },
+            opening: &opening(),
+            repeat_via: Some(via),
+        };
+        let job = Job {
+            stage: Stage::Affected,
+            name: "legacy",
+            work: Work::Legacy {
+                arguments: Vec::new(),
+            },
+            need: crate::plan::OWN,
+            why: String::new(),
+            handed: &[],
+        };
+        let said = judging(&job, &setting)
+            .expect("a test job is judged")
+            .output(Timeout::Start.duration())
+            .expect("the judging ran");
+        assert_eq!(String::from_utf8_lossy(&said.output), via);
+    }
+
     /// The slot of a job that ended, its log `log`.
     fn finished(log: &Path) -> Slot {
         Slot {
@@ -2474,6 +2566,7 @@ mod tests {
                 work: None,
                 foreign: Vec::new(),
                 not_started: Vec::new(),
+                failed: Vec::new(),
             }),
             relayed: 0,
             judging: None,

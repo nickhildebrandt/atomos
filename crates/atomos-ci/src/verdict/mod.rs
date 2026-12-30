@@ -322,13 +322,14 @@ pub struct Verdict {
 
 impl Verdict {
     /// The tests whose failure fails the job, by their names, in the order
-    /// they were judged: each that failed in the stage's own run but one
-    /// judged quarantined, which fails the job no more than a pass does,
-    /// and each program that failed naming no test. A failure its program
-    /// does not list is no test of the job's -- the output of a test's own
-    /// child -- and is none of them (`judge`).
+    /// they were judged, each with how it is repeated where `repeating`
+    /// says ([`rerun::Repeater::repeated`]): each that failed in the stage's own run
+    /// but one judged quarantined, which fails the job no more than a pass
+    /// does, and each program that failed naming no test. A failure its
+    /// program does not list is no test of the job's -- the output of a
+    /// test's own child -- and is none of them (`judge`).
     #[must_use]
-    pub fn failed(&self) -> Vec<program::Failed> {
+    pub fn failed(&self, repeater: &rerun::Repeater<'_>) -> Vec<program::Failed> {
         self.tests
             .iter()
             .filter(|test| test.outcome == "failed" && test.class != Some(Class::Quarantined))
@@ -336,6 +337,7 @@ impl Verdict {
                 krate: test.krate.clone(),
                 program: test.program(),
                 test: test.test.clone(),
+                repeat: repeater.repeated(test.test.as_deref(), &test.file, test.target.as_ref()),
             })
             .collect()
     }
@@ -736,6 +738,7 @@ fn not_started(read: &Read, starts: &BTreeMap<String, Recorded>) -> Vec<program:
                 program: judged.program(),
                 krate: judged.krate,
                 test: None,
+                repeat: rerun::Repeat::Unrepeatable(rerun::NEVER_STARTED.to_owned()),
             }
         })
         .collect()
@@ -798,7 +801,7 @@ mod tests {
 
     use super::{
         Asking, Class, Judged, Judging, REPEATED_AT_MOST, REPETITIONS, Recorded, Said, Verdict,
-        alone, judge, kept_whole, listed_in, outcome, starts, whole,
+        alone, judge, kept_whole, listed_in, outcome, rerun, starts, whole,
     };
     use crate::run::Outcome;
 
@@ -919,6 +922,7 @@ mod tests {
                     ("CARGO_PKG_NAME".to_owned(), "atomos-files".to_owned()),
                 ]),
                 built: BTreeMap::new(),
+                program_built: None,
                 target: Target::of("test/window"),
             },
         )])
@@ -1054,8 +1058,29 @@ mod tests {
             foreign: Vec::new(),
             not_started: Vec::new(),
         };
-        let named: Vec<(Option<String>, String, Option<String>)> = verdict
-            .failed()
+        // Of a run that is gone, each named failure is repeated by no
+        // command, said why, and the one that named no test by none either.
+        let gone = Path::new("/nonexistent/ci/1-2");
+        let failed = verdict.failed(&rerun::Repeater::new(rerun::Repeating {
+            run: gone,
+            root: Path::new("/nonexistent"),
+            job: "affected/legacy",
+            via: None,
+        }));
+        let is_gone = format!(
+            "the run {} is gone: a build directory keeps its last {} runs, and none once it is \
+             removed; its programs went with it, and its stage runs the test again",
+            gone.display(),
+            crate::run::KEPT_RUNS
+        );
+        let repeats: Vec<rerun::Repeat> =
+            failed.iter().map(|failed| failed.repeat.clone()).collect();
+        let mut wanted = vec![rerun::Repeat::Unrepeatable(is_gone); 4];
+        wanted.push(rerun::Repeat::Unrepeatable(
+            "its program failed naming no test; its job's stage runs it again".to_owned(),
+        ));
+        assert_eq!(repeats, wanted);
+        let named: Vec<(Option<String>, String, Option<String>)> = failed
             .into_iter()
             .map(|failed| (failed.krate, failed.program, failed.test))
             .collect();
@@ -1484,6 +1509,7 @@ mod tests {
             directory: "/w".to_owned(),
             environment: BTreeMap::from([("TZ".to_owned(), "UTC".to_owned())]),
             built: BTreeMap::new(),
+            program_built: None,
             target: None,
         };
         let whole = whole(&start, Path::new("/r/repeated")).said();
