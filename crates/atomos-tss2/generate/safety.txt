@@ -1,0 +1,10 @@
+#[link(name = "tss2-esys")]
+#[link(name = "tss2-mu")]
+#[link(name = "tss2-rc")]
+#[link(name = "tss2-tctildr")]
+// SAFETY: TS-1. Declaring a foreign function is unsafe because the compiler
+// cannot check it against the library; these declarations are bindgen's
+// translation of tpm2-tss 4.1's own headers, which libtss2-esys.so.0,
+// libtss2-mu.so.0, libtss2-rc.so.0 and libtss2-tctildr.so.0 are built from
+// and whose interface their sonames keep. Each call made through them is an
+// `unsafe` block of its own, with its own comment.
