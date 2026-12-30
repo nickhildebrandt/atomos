@@ -216,10 +216,12 @@ const POOLLESS: &str = "networks:\n  - network: lan\nsleep: never\n";
 
 /// Verifies: REQ-PLANE-28. Technique: decision-table. Oracle: specification.
 #[test]
-fn builds_and_tests_go_off_the_perimeter_then_from_a_desk_then_awake_then_on_hardware() {
+fn builds_and_tests_go_off_the_perimeter_then_from_a_desk_then_awake_and_tests_on_hardware() {
     // The model's order for builds and tests, each fact the decider between
     // two machines equal in the ones before it, and the first written among
-    // equals; both placed alike.
+    // equals; both placed alike but for a virtual machine's `/dev/kvm`,
+    // which a test's machines need and a build does not (decision 0056 as
+    // amended 2026-12-30).
     for placement in [Placement::Builds, Placement::Tests] {
         let best = |machines: &[(&str, &str)]| Placing::of(machines).best(placement);
         assert_eq!(
@@ -236,7 +238,11 @@ fn builds_and_tests_go_off_the_perimeter_then_from_a_desk_then_awake_then_on_har
         );
         assert_eq!(
             best(&[("vm", VIRTUAL), ("nas", POOLED)]).as_deref(),
-            Some("nas")
+            Some(if placement == Placement::Tests {
+                "nas"
+            } else {
+                "vm"
+            })
         );
         assert_eq!(
             best(&[("one", POOLED), ("two", POOLED)]).as_deref(),
@@ -274,15 +280,16 @@ fn builds_and_tests_go_off_the_perimeter_then_from_a_desk_then_awake_then_on_har
     assert_eq!(alone.best(Placement::Plane).as_deref(), Some("bare"));
 }
 
-/// Each of the facts' files, in the model's order for builds and tests,
-/// best first: the ranks of the oracle, equal ranks equal.
-const RANKED: [(&str, u8); 6] = [
-    (POOLED, 0),
-    (MIRRORED, 0),
-    (VIRTUAL, 1),
-    (SLEEPS, 2),
-    (DESK, 3),
-    (ROUTER, 4),
+/// Each of the facts' files, in the model's order for tests and for
+/// builds, best first: the ranks of the oracle, equal ranks equal -- a
+/// virtual machine's nested `/dev/kvm` weighing for tests alone.
+const RANKED: [(&str, u8, u8); 6] = [
+    (POOLED, 0, 0),
+    (MIRRORED, 0, 0),
+    (VIRTUAL, 1, 0),
+    (SLEEPS, 2, 1),
+    (DESK, 3, 2),
+    (ROUTER, 4, 3),
 ];
 
 proptest! {
@@ -292,10 +299,17 @@ proptest! {
     fn the_choice_follows_the_facts_never_the_names_and_a_better_machine_takes_it(
         facts in proptest::collection::vec(0..RANKED.len(), 1..5),
         better in 0..RANKED.len(),
+        tests in proptest::bool::ANY,
     ) {
         // Renaming every machine moves the choice with its facts; and a
         // machine added that ranks better than the choice takes it, while
-        // one that ranks no better leaves it where it was.
+        // one that ranks no better leaves it where it was -- for tests and
+        // for builds, each by its own order.
+        let (placement, rank): (Placement, fn(usize) -> u8) = if tests {
+            (Placement::Tests, |fact: usize| RANKED[fact].1)
+        } else {
+            (Placement::Builds, |fact: usize| RANKED[fact].2)
+        };
         let named = |prefix: &str| -> Vec<(String, &str)> {
             facts
                 .iter()
@@ -306,21 +320,21 @@ proptest! {
         let choose = |machines: &[(String, &str)]| -> Option<String> {
             let borrowed: Vec<(&str, &str)> =
                 machines.iter().map(|(name, file)| (name.as_str(), *file)).collect();
-            Placing::of(&borrowed).best(Placement::Builds)
+            Placing::of(&borrowed).best(placement)
         };
         let first = choose(&named("a")).expect("a machine with a pool");
         let second = choose(&named("b")).expect("a machine with a pool");
         prop_assert_eq!(&first[1..], &second[1..]);
         // The oracle's rank of the choice: the least of the ranks, first
         // written among equals.
-        let ranks: Vec<u8> = facts.iter().map(|fact| RANKED[*fact].1).collect();
+        let ranks: Vec<u8> = facts.iter().map(|fact| rank(*fact)).collect();
         let least = *ranks.iter().min().expect("one at least");
         let at = ranks.iter().position(|rank| *rank == least).expect("the least");
         prop_assert_eq!(&first, &format!("a{at}"));
         let mut added = named("a");
         added.push(("new".to_owned(), RANKED[better].0));
         let after = choose(&added).expect("a machine with a pool");
-        if RANKED[better].1 < least {
+        if rank(better) < least {
             prop_assert_eq!(after, "new");
         } else {
             prop_assert_eq!(after, first);

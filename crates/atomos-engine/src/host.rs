@@ -165,7 +165,7 @@ pub const LEAST_SPACE: u64 = 2 << 30;
 pub const BUILD_MEMORY: u64 = 1_198_000_000;
 
 /// Every requirement, in the order the doctor says them.
-pub const REQUIREMENTS: [Requirement; 13] = [
+pub const REQUIREMENTS: [Requirement; 12] = [
     Requirement {
         id: "build.not-root",
         role: Role::Build,
@@ -266,15 +266,6 @@ pub const REQUIREMENTS: [Requirement; 13] = [
         failing: Failing::Warns,
         remedy: "give the build more memory",
         check: Check::Reserved { row: "M15.55" },
-    },
-    Requirement {
-        id: "build.vm-kvm",
-        role: Role::Build,
-        holds: "/dev/kvm opens, for the build's own throwaway machine",
-        runs: Runs::BuildStart,
-        failing: Failing::Refuses,
-        remedy: "give the user KVM: the group kvm",
-        check: Check::Reserved { row: "M15.43" },
     },
     Requirement {
         id: "host.cpu",
@@ -974,8 +965,7 @@ mod tests {
     /// what failing it does and the remedy (Q-318, M15.54 B3). Technique:
     /// property over every row. Oracle: the research's row list (P3) with
     /// the later decisions' changes, and the rows other roadmap rows build
-    /// reserved by their ids (M15.55: build.not-root, build.threads;
-    /// M15.43: build.vm-kvm).
+    /// reserved by their ids (M15.55: build.not-root, build.threads).
     #[test]
     fn every_requirement_has_an_id_of_its_own_a_role_and_what_to_do() {
         let ids: Vec<&str> = REQUIREMENTS.iter().map(|row| row.id).collect();
@@ -991,7 +981,6 @@ mod tests {
                 "build.trust-store",
                 "build.network",
                 "build.threads",
-                "build.vm-kvm",
                 "host.cpu",
                 "test.kvm",
                 "test.firmware",
@@ -1024,12 +1013,111 @@ mod tests {
             .collect();
         assert_eq!(
             reserved,
-            [
-                ("build.not-root", "M15.55"),
-                ("build.threads", "M15.55"),
-                ("build.vm-kvm", "M15.43")
-            ]
+            [("build.not-root", "M15.55"), ("build.threads", "M15.55")]
         );
+    }
+
+    /// Verifies: REQ-BUILD-781. Technique: partition -- `/dev/kvm`
+    /// opening, refused to a user outside the group kvm, refused on a
+    /// virtual machine, and not asked, each with the sandbox's probe
+    /// passing, failing at a step of the sandbox and failing at a step of
+    /// the ids. Oracle: decision 0056 as amended 2026-12-30 (the owner's
+    /// D-20261230-0015 and D-20261230-0055-4): no build runs in a virtual
+    /// machine, so the build's rows are judged by the probe and the
+    /// machine's other facts alone, and `/dev/kvm` is `atomos test`'s need,
+    /// its row under testing. Breakers: a build's row judged by KVM -- the
+    /// build's rows then differ with and without `/dev/kvm`, and the one
+    /// row KVM judges is no longer testing's alone; a row reserved for the
+    /// build VM put back is the id list's, in the test of every row.
+    #[test]
+    fn a_machine_builds_by_its_probe_alone_and_dev_kvm_is_said_only_for_its_tests() {
+        let opens = Kvm {
+            refused: None,
+            virtual_machine: false,
+            in_the_group: true,
+        };
+        let outside_the_group = Kvm {
+            refused: Some("Permission denied".to_owned()),
+            virtual_machine: false,
+            in_the_group: false,
+        };
+        let not_passed_through = Kvm {
+            refused: Some("No such file or directory".to_owned()),
+            virtual_machine: true,
+            in_the_group: true,
+        };
+        let sandbox_step = Step::ALL
+            .into_iter()
+            .find(|step| !step.of_the_ids())
+            .expect("a step of the sandbox");
+        let ids_step = Step::ALL
+            .into_iter()
+            .find(|step| step.of_the_ids())
+            .expect("a step of the ids");
+        let probes = [
+            Probed {
+                failed: None,
+                granularity: Some(Duration::from_nanos(1)),
+            },
+            failed_at(sandbox_step),
+            failed_at(ids_step),
+        ];
+        let kvm = requirement("test.kvm").expect("a row");
+        let judged_by_kvm: Vec<(&str, Role)> = REQUIREMENTS
+            .iter()
+            .filter(|row| row.check == Check::Kvm)
+            .map(|row| (row.id, row.role))
+            .collect();
+        assert_eq!(judged_by_kvm, [("test.kvm", Role::Test)]);
+        for probed in probes {
+            // Every other fact a build is judged by holds, so that what
+            // the build's rows say is the probe's alone.
+            let machine = |kvm: Option<Kvm>| Found {
+                probed: Some(probed.clone()),
+                space: Some(("/cache".to_owned(), FIRST_BUILD)),
+                memory: Some(BUILD_MEMORY),
+                clock: Some(true),
+                trust_store: Some(Ok("a store".to_owned())),
+                network: Some(Vec::new()),
+                processor: Some(true),
+                kvm,
+                firmware: Some(Vec::new()),
+            };
+            let building = |found: &Found| -> Vec<(&str, Outcome)> {
+                role(Role::Build, found)
+                    .into_iter()
+                    .map(|(row, outcome)| (row.id, outcome))
+                    .collect()
+            };
+            let with_kvm = building(&machine(Some(opens.clone())));
+            let short: Vec<&str> = with_kvm
+                .iter()
+                .filter(|(_, outcome)| matches!(outcome, Outcome::Short { .. }))
+                .map(|(id, _)| *id)
+                .collect();
+            let wanted: &[&str] = match &probed.failed {
+                None => &[],
+                Some(failed) if failed.step.of_the_ids() => &["build.subordinate-ids"],
+                Some(_) => &["build.sandbox"],
+            };
+            assert_eq!(short, wanted, "{probed:?}");
+            for (without, said) in [
+                (Some(outside_the_group.clone()), true),
+                (Some(not_passed_through.clone()), true),
+                (None, false),
+            ] {
+                let found = machine(without);
+                assert_eq!(building(&found), with_kvm, "{found:?}");
+                assert_eq!(build_start(&found), Ok(Vec::new()), "{found:?}");
+                let tests = role(Role::Test, &found);
+                assert!(tests.iter().any(|(row, _)| row.id == "test.kvm"));
+                assert_eq!(
+                    matches!(judged(kvm, &found), Outcome::Short { .. }),
+                    said,
+                    "{found:?}"
+                );
+            }
+        }
     }
 
     /// Requirement: the sandbox's rows are judged by the probe: a step of
@@ -1310,7 +1398,7 @@ mod tests {
         // Every row of a role, in the table's order; a reserved row says
         // its carrier.
         let build = role(Role::Build, &Found::default());
-        assert_eq!(build.len(), 11);
+        assert_eq!(build.len(), 10);
         assert_eq!(build[0].1, Outcome::Reserved { row: "M15.55" });
         assert!(build[1..].iter().all(|(row, outcome)| {
             matches!(row.check, Check::Reserved { .. }) || *outcome == Outcome::NotAsked

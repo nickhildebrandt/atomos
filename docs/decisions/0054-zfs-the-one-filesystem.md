@@ -15,7 +15,10 @@ machine has an ESP of its own; [0061](0061-the-system-on-partitions-of-its-own.m
 (2026-12-13): the system leaves the UKI for A/B partitions of its own read
 through dm-verity, and is no longer held in memory; Q-660 (W-1, the owner,
 voice 2026-12-17; W-3, the night of 2026-12-18): the build VM rejected
-below is reversed for people's project builds, as that row bounds it ·
+below is reversed for people's project builds, as that row bounds it --
+**superseded 2026-12-30** for the VM by the owner's D-20261230-0015 and
+D-20261230-0055-4 (decision 0056 as amended 2026-12-30): no build runs
+in a virtual machine, and the rejection stands again ·
 **Paragraphs:** §3, §12a, §12c, §13, §15
 
 **Superseded 2026-12-16 (owner, voice), in what it says of PostgreSQL:** the native PostgreSQL module is removed; PostgreSQL runs only through CloudNativePG in k3s (Q-362, roadmap M5.9).
@@ -386,7 +389,7 @@ initramfs needs no ZFS and no key is unlocked early.
 | trixie-backports' ZFS or kernel, per target | A new series lags by up to 21 days in backports, and a backports kernel has no security support; rejected for every device (Q-373) |
 | The Proxmox VE kernel, with ZFS built in | Built on Ubuntu's kernel, not Debian's; redistributing its packages in images breaches its subscription agreement; a kernel of another vendor's security cycle |
 | Ubuntu as the source | Its signed ZFS module is its only advantage here; it brings snaps for browsers, systemd-boot and Unbound in universe, and Canonical's trademark rule |
-| A build VM with real root | Needs `/dev/kvm` and a second boot path on every build; rejected with the package question ([0055](0055-packages-extracted-and-installed-by-dpkg.md)). **Amended 2026-12-24** (recordsconform): the rejection is reversed for people's project builds by Q-660 (W-1, the owner, voice 2026-12-17; W-3, the night of 2026-12-18): each built once, in a throwaway VM of its own (roadmap M15.42-M15.47); the row says where atomos's own build runs |
+| A build VM with real root | Needs `/dev/kvm` and a second boot path on every build; rejected with the package question ([0055](0055-packages-extracted-and-installed-by-dpkg.md)). **Amended 2026-12-24** (recordsconform): the rejection is reversed for people's project builds by Q-660 (W-1, the owner, voice 2026-12-17; W-3, the night of 2026-12-18): each built once, in a throwaway VM of its own (roadmap M15.42-M15.47); the row says where atomos's own build runs. **Amended 2026-12-30** (the owner's D-20261230-0015 and D-20261230-0055-4; [0056](0056-the-build-sandbox-a-central-facility.md) as amended 2026-12-30): the rejection stands again, for every build |
 | An own kernel built now, ZFS in its tree | Every kernel security update becomes a kernel build; the platform keyring already solves the signing; postponed to embedded targets |
 | DKMS on the machine | A compiler in every image, and a key on the machine to sign with |
 | A prebuilt module shipped with atomos | A module must match the image's kernel and carry the operator's signature |
