@@ -652,6 +652,48 @@ fn accounted(said: &str, person: &Person) -> (u64, String) {
     (held, account)
 }
 
+/// That no process of a readout ([`EVERY`](super::desktop_memory::EVERY)'s
+/// lines) holds memory in transparent huge pages, and the kernel is set
+/// so (decision 0443): nothing on a desktop machine asks for them, and
+/// the kernel puts in them only what was asked for -- not, as its default
+/// did, 20 to 28 MiB of the session's heaps, a different set each boot
+/// (measurement 0535). Each process that holds some is said.
+fn in_no_huge_page(said: &str) {
+    let setting = said
+        .lines()
+        .find_map(|line| line.strip_prefix("transparent-hugepages "))
+        .unwrap_or_else(|| panic!("the kernel's setting of huge pages unread:\n{said}"));
+    assert!(
+        setting.starts_with(&format!(
+            "always {} never ",
+            atomos_config::expectations::HUGE_PAGES_IN_FORCE
+        )),
+        "the kernel backs memory nobody asked for with huge pages: {setting}"
+    );
+    let holding: Vec<String> = every_process(said)
+        .iter()
+        .filter(|process| process.rollup.huge > 0)
+        .map(memory::said)
+        .collect();
+    assert!(
+        holding.is_empty(),
+        "processes of a desktop machine hold memory in transparent huge pages:\n  {}",
+        holding.join("\n  ")
+    );
+}
+
+/// What the compositor of a readout draws with, as [`drawn_as_it_may`]
+/// says it of the compositor's own process and the machine's GPUs.
+fn the_compositor_s_drawing(said: &str) -> String {
+    let gpus = gpus(said);
+    let pid = compositor(said);
+    let main = processes(said)
+        .into_iter()
+        .find(|process| process.pid == pid)
+        .unwrap_or_else(|| panic!("the compositor, {pid}, is not in the readout:\n{said}"));
+    drawn_as_it_may(&main, &gpus, "the compositor").unwrap_or_else(|why| panic!("{why}"))
+}
+
 /// The memory the machine holds once the session idles with no app,
 /// `MemTotal` less `MemAvailable` less the processors' free lists, the
 /// proportional set size of the compositor's login session and that of the
@@ -661,7 +703,9 @@ fn accounted(said: &str, person: &Person) -> (u64, String) {
 /// dm-bufio's cache of dm-verity's hash blocks, what the kernel's
 /// watermarks and the processors' free lists keep free and `MemAvailable`
 /// therefore counts as in use, what is left unexplained -- and what the
-/// compositor draws with.
+/// compositor draws with. And that no process of the machine holds memory
+/// in transparent huge pages, the kernel set to give them only where asked
+/// ([`in_no_huge_page`], decision 0443).
 ///
 /// Then the breakers: ballast past every margin in the person's service
 /// manager makes the machine and her other processes past their budgets;
@@ -675,18 +719,10 @@ pub(crate) fn the_session_s_memory(
     read: &dyn Fn(&str) -> String,
 ) {
     let said = read("the session idle with no app");
-    let gpus = gpus(&said);
-    let pid = compositor(&said);
-    let main = processes(&said)
-        .into_iter()
-        .find(|process| process.pid == pid)
-        .unwrap_or_else(|| panic!("the compositor, {pid}, is not in the readout:\n{said}"));
-    println!(
-        "the compositor draws {}",
-        drawn_as_it_may(&main, &gpus, "the compositor").unwrap_or_else(|why| panic!("{why}"))
-    );
+    println!("the compositor draws {}", the_compositor_s_drawing(&said));
     let person = the_person_s(&said);
     let (held, account) = accounted(&said, &person);
+    in_no_huge_page(&said);
     let rows = [
         ("the idle session's machine", SESSION),
         ("the compositor's login session", COMPOSITOR_SESSION),
@@ -915,7 +951,7 @@ pub(crate) fn the_desktop_s_memory_at_rest(
 mod tests {
     use std::fmt::Write as _;
 
-    use super::{COMPOSITOR_SESSION, Person, budgets, own_process, the_person_s};
+    use super::{COMPOSITOR_SESSION, Person, budgets, in_no_huge_page, own_process, the_person_s};
     use crate::acceptance::desktop_memory::{Process, processes};
 
     /// A readout's lines of one process: its name, owner, control group
@@ -997,6 +1033,58 @@ mod tests {
                 shell: 25_900,
                 others: 13_100,
             }
+        );
+    }
+
+    /// [`EVERY`](crate::acceptance::desktop_memory::EVERY)'s lines of a
+    /// kernel set to `setting`, its first process holding `huge` KiB in
+    /// transparent huge pages.
+    fn every(setting: &str, huge: u64) -> String {
+        format!(
+            "transparent-hugepages {setting} defrag always defer defer+madvise [madvise] never \
+             max_ptes_none 511\nthp_fault_alloc 0\n\
+             every 812 1000 /user.slice Pss:9000 Pss_Anon:3000 Pss_File:6000 Pss_Shmem:0 \
+             AnonHugePages:{huge} pipewire\n\
+             every 1 0 /init.scope Pss:12 Pss_Anon:12 Pss_File:0 Pss_Shmem:0 AnonHugePages:0 \
+             systemd\n"
+        )
+    }
+
+    /// Verifies: REQ-MODULE-257. Technique: partition -- the kernel set
+    /// as the image sets it, every process at 0. Oracle: specification,
+    /// `transhuge.rst`'s form of `enabled` and proc(5)'s `AnonHugePages`.
+    #[test]
+    fn a_machine_whose_kernel_asks_and_whose_processes_hold_no_huge_page_passes() {
+        // Decision 0443: `madvise` bracketed, every process at 0 -- its
+        // defrag's own `[madvise]` beside it is no setting of the pages'.
+        in_no_huge_page(&every("always [madvise] never", 0));
+    }
+
+    /// Verifies: REQ-MODULE-257. Technique: partition -- a process with
+    /// memory in a huge page. Oracle: specification, as above.
+    #[test]
+    #[should_panic(expected = "812 pipewire: 8.7 MiB")]
+    fn a_process_holding_a_huge_page_is_said_by_name_and_fails() {
+        in_no_huge_page(&every("always [madvise] never", 4096));
+    }
+
+    /// Verifies: REQ-MODULE-257. Technique: partition -- the kernel's
+    /// default mode in force. Oracle: specification, as above.
+    #[test]
+    #[should_panic(
+        expected = "backs memory nobody asked for with huge pages: [always] madvise never"
+    )]
+    fn a_kernel_set_to_back_any_memory_with_huge_pages_fails_whatever_its_processes_hold() {
+        in_no_huge_page(&every("[always] madvise never", 0));
+    }
+
+    /// Verifies: REQ-MODULE-257. Technique: error guessing -- a readout
+    /// without the setting's line. Oracle: specification, as above.
+    #[test]
+    #[should_panic(expected = "the kernel's setting of huge pages unread")]
+    fn a_readout_without_the_kernel_s_setting_fails() {
+        in_no_huge_page(
+            "every 1 0 /init.scope Pss:12 Pss_Anon:12 Pss_File:0 Pss_Shmem:0 AnonHugePages:0 systemd\n",
         );
     }
 
