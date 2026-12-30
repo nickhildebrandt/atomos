@@ -74,7 +74,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use atomos_accounts::{Database, group, passwd};
+use atomos_accounts::Database;
+use atomos_accounts::tables::{Tables, Unread};
 use atomos_composition::{
     Accounts, Attributes, Builder, Component, Derivation, Field, Intent, Interface, Node, Package,
     Reason, Recipe, ResourceIdentity, ResourceKind,
@@ -111,21 +112,13 @@ pub enum Undeclared {
     )]
     Database(#[source] status::Error),
 
-    /// A line of the image's `/etc/passwd` or `/etc/group` is no entry.
+    /// A line of the image's account databases is no entry.
     #[error(
-        "the finished image's {}: its line {line} is no entry; the C library reads past such a \
-         line, so whatever it names is in the image unseen (decision 0264's rule {RULE})",
-        database.path()
+        "the finished image's account databases hold a line that is no entry; the C library \
+         reads past such a line, so whatever it names is in the image unseen (decision 0264's \
+         rule {RULE})"
     )]
-    Malformed {
-        /// The file.
-        database: Database,
-        /// The line's number, counted from one.
-        line: usize,
-        /// Why it is none.
-        #[source]
-        why: atomos_accounts::Error,
-    },
+    Malformed(#[source] Unread),
 
     /// The composition of the image's accounts is refused by one of
     /// decision 0264's rules.
@@ -189,9 +182,7 @@ impl Undeclared {
     pub fn rule(&self) -> &'static str {
         match self {
             Self::Composition { cause, .. } => cause.rule(),
-            Self::Tables(_) | Self::Database(_) | Self::Malformed { .. } | Self::Differs { .. } => {
-                RULE
-            }
+            Self::Tables(_) | Self::Database(_) | Self::Malformed(_) | Self::Differs { .. } => RULE,
         }
     }
 
@@ -202,9 +193,7 @@ impl Undeclared {
     pub fn class(&self) -> &'static str {
         match self {
             Self::Composition { cause, .. } => cause.class(),
-            Self::Tables(_) | Self::Database(_) | Self::Malformed { .. } | Self::Differs { .. } => {
-                "P"
-            }
+            Self::Tables(_) | Self::Database(_) | Self::Malformed(_) | Self::Differs { .. } => "P",
         }
     }
 }
@@ -375,8 +364,7 @@ pub fn accounts(
     )
     .map_err(Undeclared::Tables)?;
 
-    let (passwd, group) = (read(Database::Passwd.path()), read(Database::Group.path()));
-    let held = Held::read(&passwd, &group)?;
+    let held = Held::read(&rootfs.accounts().map_err(Undeclared::Malformed)?);
     let declared = Declared::of(config, modules, &held);
     let composition = composed((&installed, &tables), base, &declared)
         .build()
@@ -461,34 +449,25 @@ struct Held {
 }
 
 impl Held {
-    /// `/etc/passwd` and `/etc/group`, each line an entry, by the one
-    /// reader of them (decision 0290).
-    fn read(passwd: &str, group: &str) -> Result<Self, Undeclared> {
-        for (database, text) in [(Database::Passwd, passwd), (Database::Group, group)] {
-            database
-                .check(text)
-                .map_err(|malformed| Undeclared::Malformed {
-                    database,
-                    line: malformed.line,
-                    why: malformed.source,
-                })?;
-        }
+    /// `/etc/passwd` and `/etc/group` of `tables`, the image's databases as
+    /// their one reader read them whole (decision 0290).
+    fn read(tables: &Tables) -> Self {
         let mut twice = Vec::new();
         let accounts = once(
             "account",
-            passwd::entries(passwd).map(|entry| (entry.name, entry.uid)),
+            tables.users().map(|entry| (entry.name, entry.uid)),
             &mut twice,
         );
         let groups = once(
             "group",
-            group::entries(group).map(|entry| (entry.name, entry.gid)),
+            tables.groups().map(|entry| (entry.name, entry.gid)),
             &mut twice,
         );
         // A member of any line of a group is one: the C library gives an
         // account every group whose line names it, a second line of one
         // name among them.
         let mut members: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-        for entry in group::entries(group) {
+        for entry in tables.groups() {
             for member in entry.members() {
                 members
                     .entry(entry.name.to_owned())
@@ -496,12 +475,12 @@ impl Held {
                     .insert(member.to_owned());
             }
         }
-        Ok(Self {
+        Self {
             accounts,
             groups,
             members,
             twice,
-        })
+        }
     }
 
     /// The account names.
