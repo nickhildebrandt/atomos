@@ -84,6 +84,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-conformance | yes | yes | yes | yes |
 | atomos-secret-patterns | yes | no -- each function reads a string or a file's bytes handed to it, held by its unit tests; its readers hold it in theirs: the secrets stage, the test kit's records, the image's audit, the test daemon's `no-private-keys`, the configuration's check of an SSH key and a variable's value | yes | yes |
 | atomos-manual-build | yes | yes | yes | no -- reads only the repository's own manual and the grammar compiled into it, never what a user hands it; its readers are held by property tests |
+| atomos-manual-pictures | yes | no -- two small formats, held by their round trip and by both readers' tests: the manual's build over a workspace of its own, and the repository's rule's breakers | no -- a lock and a list, each line read whole; the round trip is the property | no -- reads only the repository's own manual/pictures.yaml and manual/pictures.lock |
 | atomos-sound-recorder | yes | yes | no -- the one file it reads itself, the waveform cache, is the model's to read, held by the model's property tests; its media are GStreamer's to read | no -- no target under fuzz/targets/ names its library; they fuzz atomos-sound-recorder-model |
 | atomos-sound-recorder-model | yes | yes | yes | yes |
 | atomos-compositor | yes | yes | yes | yes |

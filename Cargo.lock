@@ -1152,6 +1152,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-journal",
  "atomos-lexical-path",
+ "atomos-manual-pictures",
  "atomos-roadmap",
  "atomos-testkit",
  "atomos-tree-digest",
@@ -2952,6 +2953,7 @@ dependencies = [
  "atomos-jinja",
  "atomos-journal",
  "atomos-json",
+ "atomos-manual-pictures",
  "atomos-modulekit",
  "atomos-modules",
  "atomos-namespace",
@@ -2983,6 +2985,17 @@ dependencies = [
  "proptest",
  "serde",
  "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-manual-pictures"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-yaml",
+ "hex",
+ "serde",
  "thiserror",
 ]
 
