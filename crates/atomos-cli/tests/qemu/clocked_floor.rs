@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The floor the machine vouches for (decision 0207, amended 2026-12-29;
-//! roadmap M5.179), stage 3, with the TPM the machine keeps across its
-//! starts (swtpm): the attack the floor is for refused after a restart,
-//! and its breaker.
+//! The floor the machine vouches for (decision 0207, amended 2026-12-29
+//! and 2026-12-30; roadmap M5.179), stage 3, with the TPM the machine
+//! keeps across its starts (swtpm): the attack the floor is for refused
+//! after a restart, and its breaker; and a synchronising process taken
+//! over, which steps the clock years ahead and asks at once that the time
+//! be kept, refused by the steerer's own hold.
 //!
 //! The attack: a machine whose clock the world's time servers set, its
 //! real-time clock dead at the next start, meets servers whose keys were
@@ -15,7 +17,9 @@
 //! choosing -- unless the clock's floor is the latest time the machine
 //! vouches for, which the steerer keeps in the TPM's record
 //! (`NvIndex::Vouched`) once the clock has stayed set, the quorum held,
-//! an hour.
+//! an hour -- an hour the steerer holds itself, of the boot's time since
+//! its last step with the kernel's mark seen at every request, a day after
+//! a step more than a day ahead.
 //!
 //! Technique: fault injection of the world's time -- the machine of
 //! [`super::SAVED_CONFIGURATION`] started once in a world [`AHEAD`] of
@@ -68,9 +72,10 @@ const SERVERS: [&str; 2] = ["ptbtime1.ptb.de", "sth1.nts.netnod.se"];
 const THE_TIME_SERVICE: &str = "/usr/lib/atomos/atomos-time";
 
 /// How long the clock stays synchronised without a break before the
-/// synchronising process asks the steerer to keep the time (decision 0207:
-/// `atomos_time::synchronise`'s `VOUCH_ASKED_EVERY`): the first start
-/// waits through it once its clock is set.
+/// synchronising process asks the steerer to keep the time, and the
+/// steerer's own hold since its last step (decision 0207:
+/// `atomos_time::vouched::HELD`): the first start waits through it once
+/// its clock is set.
 const HELD: Duration = Duration::from_hours(1);
 
 /// How long the first start is given for the steerer to keep the time
@@ -259,6 +264,15 @@ fn attacked(
     (said, port, root, vouched, ([machine, prober], workspace))
 }
 
+/// How far the synchronising process taken over steps the clock ahead, in
+/// seconds: three years of 365 days -- far past a day, so that the
+/// steerer holds the time a day, and within the steerer's bounds, the
+/// image's five years (`atomos_time::steering::IMAGE_LIFETIME`) less the
+/// time between the image's date and the first start's world, with close
+/// to two years to spare for an image built from an older suite. Ten years
+/// land past them and are refused before any hold is asked about.
+const USURPED_AHEAD: u64 = 3 * 365 * 24 * 3600;
+
 /// The steerer's one entry of the floor it holds this start, read as root
 /// by `root` on the machine behind `port`: its words.
 fn the_floor_said(port: u16, root: &Path) -> String {
@@ -367,4 +381,88 @@ fn a_clock_whose_vouched_time_root_forgot_is_set_back_by_keys_retired_after_the_
     reads_the_time(port, &root, Duration::ZERO);
     each_held(&said, &["time:kept", "time:synchronised"]);
     drop(held);
+}
+
+/// Verifies: REQ-TIME-271. Technique: fault injection -- the synchronising
+/// process taken over. Oracle: specification.
+#[test]
+fn a_synchroniser_taken_over_that_steps_years_ahead_and_asks_at_once_is_refused() {
+    // The hole of the security review of 2026-12-30: the hour held was
+    // the synchronising process's word, and that process speaks with the
+    // network. Here its own process is stopped on the second start -- the
+    // clock unset, its servers' keys refused below the floor -- and its
+    // account asks the steerer as it would: the clock stepped three years
+    // ahead, marked synchronised, and the time kept at once. The steerer
+    // makes the step and the mark -- the bounds allow them -- and refuses
+    // the keeping: its own hold began anew at the step, a day of it after
+    // a step so far ahead. The record stays the time vouched for, and the
+    // floor of the next start is the old one.
+    let (_, port, root, vouched, ([mut machine, prober], workspace)) = attacked(false);
+    as_root(port, &root, "systemctl stop atomos-time.service");
+    let asked = as_root(
+        port,
+        &root,
+        &format!(
+            "timeout 60 runuser -u {} -- {} steer-ahead {USURPED_AHEAD} 2>&1; echo \"exit $?\"",
+            atomos_config::schema::time::ACCOUNT,
+            atomos_programs::TESTD.path,
+        ),
+    );
+    eprintln!("the steerer asked as the synchronising process:\n{asked}");
+    let lines: Vec<&str> = asked.lines().collect();
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.starts_with("a step ahead: made, ")),
+        "the step ahead was not made, so the hold is not what refuses: {asked}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.starts_with("synchronised: made, ")),
+        "the clock was not marked synchronised: {asked}"
+    );
+    assert!(
+        lines.contains(&"the time kept: refused, code 16, error number 0"),
+        "the time was not refused as unheld: {asked}"
+    );
+    assert_eq!(
+        the_time_vouched_for(port, &root),
+        Some(vouched),
+        "the record, after the asking"
+    );
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+    drop(machine);
+
+    // Started again, its real-time clock dead: the floor is the time
+    // vouched for at the first start, not the one three years ahead.
+    let at = workspace.join("machine");
+    let third = at.join("third");
+    std::fs::create_dir_all(&third).expect("a directory for the third start");
+    let dead: Moment = DEAD.parse().expect("a moment a clock starts at");
+    let (machine, port) = saved_machine((&at, &workspace.join("prober-again"), &third), &dead);
+    let said = machine
+        .until(&["TESTD summary"], Timeout::Scenario.duration())
+        .plain();
+    eprintln!(
+        "the third start's time service on the console:\n{}",
+        the_time_service_s(&said)
+    );
+    root_logs_in(&machine, port, &root);
+    assert_eq!(
+        the_time_vouched_for(port, &root),
+        Some(vouched),
+        "the record, after a restart"
+    );
+    let floor = the_floor_said(port, &root);
+    let vouched_at = atomos_engine::moment::recorded(UNIX_EPOCH + Duration::from_secs(vouched));
+    assert!(
+        floor.contains(&format!(
+            "lands before {vouched_at}, the latest time the machine vouches for"
+        )),
+        "the floor after a restart is not the time vouched for, {vouched_at}: {floor}"
+    );
+    drop((machine, prober, workspace));
 }

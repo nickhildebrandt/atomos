@@ -39,6 +39,10 @@ impl Kernel for Model {
         Ok(false)
     }
 
+    fn boottime(&mut self) -> Result<i64, i32> {
+        Ok(0)
+    }
+
     fn change(&mut self, change: Change) -> Result<(), i32> {
         if let Change::Step(nanoseconds) = change {
             self.wall += nanoseconds;

@@ -132,7 +132,7 @@ fn exercise(clients: &Clients, data: &[u8]) {
         2 => ended(clients.pinned.connect(HOST, peer)),
         _ => {
             let dates = Dates {
-                epoch: 0,
+                floor: 0,
                 unsynchronised: true,
             };
             ended(
