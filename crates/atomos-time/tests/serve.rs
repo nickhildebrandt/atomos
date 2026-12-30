@@ -25,6 +25,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::nts::{Algorithm, Key};
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_cryptography::tls::{Dates, NtsClient, NtsServer, Uninterrupted, Validity};
 use atomos_journal::message::Message;
 use atomos_journal::message::time::{
@@ -42,6 +43,7 @@ use atomos_ntp::server::cookie::{KEPT, KeySet, ROTATED_EVERY};
 use atomos_ntp::source::{NtpSourceAction, NtsSession, Unselectable};
 use atomos_ntp::system::System;
 use atomos_ntp::time::{NtpInstant, NtpTimestamp, PollInterval};
+use atomos_revocation::machine::Machine;
 use atomos_syscall::net::{self, AddressFamily, Shutdown, SocketType, shutdown, sockopt};
 use atomos_syscall::time::{ClockId, clock_gettime};
 use atomos_testkit::run::Run;
@@ -182,7 +184,7 @@ impl World {
         let (certificate, key) = NtsServer::self_certified("localhost").expect("credentials");
         std::fs::write(directory.path().join(CERTIFICATE), &certificate).expect("written");
         std::fs::write(directory.path().join(KEY), key.expose_secret()).expect("written");
-        let server = serve::credentialed(Some(directory.path()))
+        let (server, _) = serve::credentialed(Some(directory.path()))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
             .expect("given");
         let datagrams = UdpSocket::bind((loopback, 0)).expect("a port of the loopback");
@@ -215,7 +217,11 @@ impl World {
 
     /// Its client: the time service's, trusting its certificate alone.
     fn client(&self) -> NtsClient {
-        NtsClient::trusting_only(self.certificate.as_bytes()).expect("a client")
+        NtsClient::trusting_only(
+            self.certificate.as_bytes(),
+            Checked::Not(Unchecked::TestAuthority),
+        )
+        .expect("a client")
     }
 
     /// Keys agreed with it, as the time service agrees them.
@@ -792,7 +798,13 @@ fn no_socket_handed_or_none_taken_ends_the_server_at_once() {
     let record = directory.path().join("status");
     let (shared, journal) = Heard::journal();
     assert_eq!(
-        serve::run(Ok(Vec::new()), Some(directory.path()), &record, &shared),
+        serve::run(
+            Ok(Vec::new()),
+            Some(directory.path()),
+            &record,
+            &shared,
+            Machine::open
+        ),
         ExitCode::FAILURE
     );
     assert_eq!(
@@ -800,7 +812,8 @@ fn no_socket_handed_or_none_taken_ends_the_server_at_once() {
             Err(Error::Unhanded),
             Some(directory.path()),
             &record,
-            &shared
+            &shared,
+            Machine::open
         ),
         ExitCode::FAILURE
     );
@@ -833,7 +846,13 @@ fn a_server_handed_no_stream_socket_reads_no_credentials_and_answers_ntp() {
     let copy = socket.try_clone().expect("a copy");
     let (shared, journal) = Heard::journal();
     let serving = std::thread::spawn(move || {
-        serve::run(Ok(vec![OwnedFd::from(socket)]), None, &record, &shared)
+        serve::run(
+            Ok(vec![OwnedFd::from(socket)]),
+            None,
+            &record,
+            &shared,
+            Machine::open,
+        )
     });
     // Plain, as the record says the clock is (Q-263's fallback).
     let mut plain = vec![0_u8; 48];
@@ -903,6 +922,7 @@ fn a_server_whose_certificate_was_not_given_closes_the_key_exchange_and_answers_
             Some(&credentials),
             &record,
             &shared,
+            Machine::open,
         )
     });
     let mut plain = vec![0_u8; 48];
@@ -944,6 +964,7 @@ fn a_server_handed_a_stream_socket_and_no_credentials_ends_at_once() {
         None,
         Path::new("/nonexistent"),
         &shared,
+        Machine::open,
     );
     assert_eq!(code, ExitCode::FAILURE);
     let said = journal.said();

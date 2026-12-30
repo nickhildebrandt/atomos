@@ -79,6 +79,7 @@ use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_dns::name::Name;
 use atomos_journal::Priority;
 use atomos_secret::SecretString;
@@ -220,10 +221,12 @@ impl std::fmt::Debug for Context {
 
 impl Context {
     /// The context on a machine: its settings and state, the credentials
-    /// systemd names in `$CREDENTIALS_DIRECTORY`, the machine's client and
+    /// systemd names in `$CREDENTIALS_DIRECTORY`, the machine's client --
+    /// each publisher's chain judged as `checked` says: the machine's
+    /// revocation source, made once in the program's `main` -- and
     /// resolver, and now.
     #[must_use]
-    pub fn of_the_machine() -> Self {
+    pub fn of_the_machine(checked: Checked) -> Self {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |since| since.as_secs());
@@ -237,11 +240,11 @@ impl Context {
             floor: PathBuf::from(crate::floor::DIRECTORY),
             control: PathBuf::from(atomos_unbound_control::SOCKET),
             forgetting: Box::new(crate::conntrack::forget),
-            client: atomos_https::Client::new(atomos_http_agent::policy::FEEDS),
+            client: atomos_https::Client::new(atomos_http_agent::policy::FEEDS, checked.clone()),
             now,
             url: Box::new(Feed::urls),
             resolving: Box::new(resolved),
-            data: crate::data::run::Context::of_the_machine(now),
+            data: crate::data::run::Context::of_the_machine(now, checked),
         }
     }
 }
@@ -1207,13 +1210,14 @@ fn unbelieved(
 }
 
 /// Says `text` to `journal` at `priority`, from the line that calls it: the
-/// one place the program writes a line (§5d rule 27, decision 0256).
+/// one place the program writes a line (§5d rule 27, decision 0256) -- its
+/// `main`'s too, where the machine's revocation source could not be made.
 #[track_caller]
 #[expect(
     clippy::disallowed_methods,
     reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
 )]
-pub(crate) fn say(
+pub fn say(
     journal: &mut dyn atomos_journal::Journal,
     priority: Priority,
     text: impl std::fmt::Display,
@@ -1232,6 +1236,7 @@ mod tests {
 
     use atomos_archive_encoder::{Encoder, Encoding};
     use atomos_archive_methods::Gzip;
+    use atomos_cryptography::tls::revocation::{Checked, Unchecked};
     use atomos_testkit::published::{Document, Published};
 
     use super::{
@@ -1311,6 +1316,7 @@ mod tests {
                 client: atomos_https::Client::trusting_only(
                     atomos_http_agent::policy::FEEDS,
                     self.published.pem(),
+                    Checked::Not(Unchecked::TestAuthority),
                 )
                 .expect("a client"),
                 now,
@@ -1341,7 +1347,7 @@ mod tests {
                 data: crate::data::run::Context {
                     directory: self.directory.path().join("data"),
                     baseline: self.directory.path().join("baseline"),
-                    ..crate::data::run::Context::of_the_machine(now)
+                    ..crate::data::run::Context::of_the_machine(now, Checked::Not(Unchecked::TestAuthority))
                 },
             }
         }
@@ -2521,7 +2527,7 @@ mod tests {
                  by atomos-feeds.",
             ]
         );
-        let context = Context::of_the_machine();
+        let context = Context::of_the_machine(Checked::Not(Unchecked::TestAuthority));
         assert_eq!(context.directory, Path::new(DIRECTORY));
         assert_eq!(context.requests, Path::new(REQUESTS));
         assert!(format!("{context:?}").contains("/etc/atomos/feeds"));

@@ -529,6 +529,7 @@ mod tests {
 
     use atomos_cryptography::tls::Client;
     use atomos_cryptography::tls::nonblocking::{Acceptor, Session, Step, Want};
+    use atomos_cryptography::tls::revocation::{Checked, Unchecked};
     use atomos_event_loop::Generic;
 
     use super::{Came, Full, Held, Input, Output, Socket, Transport};
@@ -550,7 +551,11 @@ mod tests {
     /// and the client's session over the other end.
     fn tls_pair() -> (Transport, Session<UnixStream>) {
         let acceptor = Acceptor::self_certified("pair.test", &[]).expect("an acceptor");
-        let client = Client::trusting_only(acceptor.certificate().as_bytes()).expect("a client");
+        let client = Client::trusting_only(
+            acceptor.certificate().as_bytes(),
+            Checked::Not(Unchecked::TestAuthority),
+        )
+        .expect("a client");
         let (ours, theirs) = UnixStream::pair().expect("a pair");
         ours.set_nonblocking(true).expect("not waiting");
         theirs.set_nonblocking(true).expect("not waiting");

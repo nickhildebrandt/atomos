@@ -24,6 +24,11 @@ kind = "own"
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
 atomos-archive-methods = { workspace = true }
+# The revocation judgement its TLS client is handed (decision 0415): the
+# machine's source, made once in its `main`. And, for its tests, the TLS
+# server of the publisher that answers every fetch at once, so that the
+# service's memory is measured at its worst.
+atomos-cryptography = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # Its interface, de.ts13.atomos.Forecasts -- the description, a forecast
@@ -57,6 +62,9 @@ atomos-namespace = { workspace = true }
 # other end as it connected, which is all this service judges -- no pidfd
 # opened (decision 0216).
 atomos-peer = { workspace = true }
+# The machine's revocation source, made once in its `main` and renewed on a
+# thread of its own (decision 0415).
+atomos-revocation = { workspace = true }
 # atomos-serving's accepting path: a connection that could not be accepted waited
 # out and said (atomos_serving::accepting).
 atomos-serving = { workspace = true }
@@ -86,9 +94,6 @@ thiserror = { workspace = true }
 # An answer packed with gzip, as MET packs it, by the one encoder
 # (C-FORMATS-1).
 atomos-archive-encoder = { features = ["deflate"], workspace = true }
-# The TLS server of the publisher that answers every fetch at once, so that
-# the service's memory is measured at its worst.
-atomos-cryptography = { workspace = true }
 # What the program is linked against, how long a test waits, the publisher
 # MET is stood for by, and the loopback server a test's MET is.
 atomos-testkit = { workspace = true }

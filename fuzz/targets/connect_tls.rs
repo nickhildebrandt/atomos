@@ -40,6 +40,11 @@
 //! they came; and the recorded TLS 1.3 flight cut after its ServerHello --
 //! for the first client, and the TLS 1.3 ones for the others.
 //!
+//! Every end that verifies its peer judges by [`atomos_fuzz::revocation`]'s
+//! source (decision 0415 item 5): the check describes each chain the
+//! input presents -- its hashes, its serial, its embedded timestamps --
+//! in every handshake that reaches it.
+//!
 //! Checksums: none: the records' MACs and AEAD tags are under keys the
 //! handshake derives from the client's fresh share, which no input can
 //! hold; the plain records before them, which carry no tag, are what the
@@ -72,7 +77,7 @@ struct Clients {
 /// The clients, made once.
 fn prepare() -> Clients {
     let server = Server::self_certified(HOST).expect("a server for the run");
-    let client = Client::trusting_only(server.certificate().as_bytes())
+    let client = Client::trusting_only(server.certificate().as_bytes(), atomos_fuzz::revocation::checked())
         .and_then(|client| client.offering(&[b"http/1.1"]))
         .expect("a client trusting it");
     let device = Device::new()
@@ -94,8 +99,8 @@ fn prepare() -> Clients {
         },
     )
     .expect("a certificate an administrator's key issued");
-    let pinned = Pinned::new(&pin, &credential).expect("a receiver's client");
-    let nts = NtsClient::trusting_only(server.certificate().as_bytes())
+    let pinned = Pinned::new(&pin, &credential, atomos_fuzz::revocation::checked()).expect("a receiver's client");
+    let nts = NtsClient::trusting_only(server.certificate().as_bytes(), atomos_fuzz::revocation::checked())
         .expect("a time client trusting the run's root");
     Clients {
         client,

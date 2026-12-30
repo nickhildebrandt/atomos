@@ -54,6 +54,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_cryptography::tls::admission::{Admission, Admitted};
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_cryptography::tls::{Receiver, Stream, Uninterrupted};
 use atomos_journal::message::update;
 use atomos_journal::{Priority, say};
@@ -137,7 +138,9 @@ pub fn admitted(machine: &Machine) -> Result<Vec<Admitted>, Error> {
 
 /// The connection `stream`, from `peer`, served by the receiver of
 /// `machine`, its key the credential [`crate::program::RECEIVER_KEY`] among
-/// `credentials`: what was asked, said in the journal.
+/// `credentials`, the administrator's key judged as `checked` says -- the
+/// program's revocation source, made once in its `main`: what was asked,
+/// said in the journal.
 /// 0 however the connection ended for its client; 1 for a fault of the
 /// machine's.
 #[must_use]
@@ -145,8 +148,9 @@ pub fn served<S: Read + Write + Bounded>(
     machine: &Machine,
     credentials: &Path,
     (stream, peer): (S, &str),
+    checked: Checked,
 ) -> u8 {
-    match serving(machine, credentials, (stream, peer)) {
+    match serving(machine, credentials, (stream, peer), checked) {
         Ok(()) => 0,
         Err(error) => {
             say(
@@ -235,11 +239,22 @@ fn begun<S: Read>(mut stream: S, peer: &str) -> Option<Begun<S>> {
     None
 }
 
+/// Now, in seconds since 1970: the moment the receiver's certificate is
+/// made at.
+fn seconds_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
+        })
+}
+
 /// [`served`]'s work: a fault of the machine's, or none.
 fn serving<S: Read + Write + Bounded>(
     machine: &Machine,
     credentials: &Path,
     (stream, peer): (S, &str),
+    checked: Checked,
 ) -> Result<(), Error> {
     let Some(stream) = begun(stream, peer) else {
         return Ok(());
@@ -252,18 +267,15 @@ fn serving<S: Read + Write + Bounded>(
                 source,
             }
         })?;
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| {
-            i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
-        });
-    let certificate = atomos_pki::profile::pinned(&name, pem.expose_secret().as_bytes(), now)
-        .map_err(Error::Uncertified)?;
+    let certificate =
+        atomos_pki::profile::pinned(&name, pem.expose_secret().as_bytes(), seconds_now())
+            .map_err(Error::Uncertified)?;
     let receiver = Receiver::new(
         &certificate,
         &pem,
         admitted(machine)?,
         vec![push::update_principal(&name), push::report_principal(&name)],
+        checked,
     )
     .map_err(Error::Unmade)?;
     let (mut tls, admission) = match receiver.accept(stream) {

@@ -29,6 +29,7 @@
 
 pub mod framing;
 pub mod peer;
+pub mod revocation;
 
 use std::panic::{AssertUnwindSafe, RefUnwindSafe};
 

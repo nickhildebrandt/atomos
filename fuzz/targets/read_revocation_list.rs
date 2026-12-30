@@ -13,8 +13,9 @@
 //! Checksums: none: the list is the fetcher's, written once Mozilla's
 //! signature holds; it carries no checksum of its own.
 
+use atomos_cryptography::tls::revocation::{Certificate, Moment};
 use atomos_revocation::list::List;
-use atomos_revocation::{Anchor, Certificate, Chain, Leaf, Moment, judge};
+use atomos_revocation::{Anchor, Chain, Leaf, judge};
 
 /// One run.
 fn exercise(data: &[u8]) {

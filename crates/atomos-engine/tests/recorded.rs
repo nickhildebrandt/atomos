@@ -13,6 +13,7 @@ mod common;
 
 use std::time::Duration;
 
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_engine::manifest::{Archive, Package};
 use atomos_engine::mirror::Mirrors;
 use atomos_engine::recorded::{self, Origin, Recorded, Refusal};
@@ -356,6 +357,7 @@ fn a_prepared_build_is_the_record_s_only_with_the_same_plan() {
             &with_debian(),
             &sources,
             atomos_engine::material::Material::default(),
+            atomos_oci::fetch::Fetcher::alone(Checked::Not(Unchecked::TestAuthority)),
         )
         .expect("prepared")
     };

@@ -19,6 +19,7 @@ use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use atomos_cryptography::tls::nonblocking::{Acceptor, Session, Step};
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_cryptography::tls::{Client, Uninterrupted};
 use atomos_reactor::Cause;
 use atomos_reactor::counts::Snapshot;
@@ -395,7 +396,8 @@ fn lines_are_echoed_over_tls_by_the_policy_s_handshake() {
     let mut config = config(2);
     config.tls = Some(acceptor);
     let reactor = Reactor::start(config, Lines::default()).expect("started");
-    let client = Client::trusting_only(root.as_bytes()).expect("a client");
+    let client = Client::trusting_only(root.as_bytes(), Checked::Not(Unchecked::TestAuthority))
+        .expect("a client");
     let mut sessions: Vec<_> = (0..8)
         .map(|_| {
             client
@@ -790,7 +792,8 @@ fn a_tls_read_that_stopped_short_at_the_output_s_bound_is_read_on_from_the_sessi
     config.bounds.output = 1_024;
     config.tls = Some(acceptor);
     let reactor = Reactor::start(config, Lines::default()).expect("started");
-    let client = Client::trusting_only(root.as_bytes()).expect("a client");
+    let client = Client::trusting_only(root.as_bytes(), Checked::Not(Unchecked::TestAuthority))
+        .expect("a client");
     let mut session = client
         .session("reactor.test", connected(&reactor), &[])
         .expect("a session");
@@ -968,7 +971,8 @@ fn tls_reactor(turn: Option<usize>) -> (Reactor, Client) {
         config.bounds.turn = turn;
     }
     let reactor = Reactor::start(config, Lines::default()).expect("started");
-    let client = Client::trusting_only(root.as_bytes()).expect("a client");
+    let client = Client::trusting_only(root.as_bytes(), Checked::Not(Unchecked::TestAuthority))
+        .expect("a client");
     (reactor, client)
 }
 

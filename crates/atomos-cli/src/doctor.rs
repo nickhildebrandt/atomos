@@ -112,7 +112,9 @@ fn gathered(
         std::fs::create_dir_all(&root).with_context(|| format!("making {}", root.display()))?;
         found = atomos_engine::host::at_the_build_start(&root);
         found.probed = Some(crate::build::sandbox_for(&root)?.probe());
-        found.trust_store = Some(roots(atomos_cryptography::tls::Client::machine()));
+        found.trust_store = Some(roots(atomos_cryptography::tls::Client::machine(
+            crate::revocation::checked()?,
+        )));
         found.network = Some(crate::fetching::archive_reached()?);
         found.processor = Some(
             processor

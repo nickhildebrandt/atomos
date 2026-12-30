@@ -84,7 +84,10 @@ pub(crate) fn command(arguments: &ScanArguments, output: &Output) -> Result<Exit
     let keeper = Keeper::open(
         &root.join(atomos_cache::places::SCAN),
         &usage,
-        atomos_https::Client::new(atomos_http_agent::policy::SCAN),
+        atomos_https::Client::new(
+            atomos_http_agent::policy::SCAN,
+            crate::revocation::checked()?,
+        ),
         Addresses::default(),
     )
     .context("opening where the feeds are kept")?;

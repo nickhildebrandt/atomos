@@ -577,9 +577,8 @@ pub struct Prepared {
     /// The project's lock list, and how the build takes it.
     pub(crate) locking: Option<crate::lock::Locking>,
     /// The build's own fetcher of the invocation's fetch scheduler, which
-    /// its builds share: one of a scheduler of the build's own where none is
-    /// given.
-    pub(crate) fetcher: Option<atomos_oci::fetch::Fetcher>,
+    /// its builds share ([`prepare`]).
+    pub(crate) fetcher: atomos_oci::fetch::Fetcher,
     /// What the build machine says of where it reaches Debian's archives
     /// (decision 0357): none, for a build that races nothing and takes them
     /// from Debian's network -- a test's.
@@ -614,26 +613,10 @@ impl Prepared {
         }
     }
 
-    /// The same build, fetching by `fetcher`: its own, of the one fetch
-    /// scheduler of the invocation, which every build of it shares, so that
-    /// a file two of them want is fetched once and a host's connections are
-    /// counted once ([`atomos_oci::fetch`]). What it asked for ahead and
-    /// still wants when it ends is let go then.
-    #[must_use]
-    pub fn fetching(self, fetcher: atomos_oci::fetch::Fetcher) -> Self {
-        Self {
-            fetcher: Some(fetcher),
-            ..self
-        }
-    }
-
     /// The build's waits for its files, which no stage's clock counts
-    /// ([`crate::watchdog`]): of its fetcher, made now where none was
-    /// given.
-    fn waits(&mut self) -> atomos_oci::fetch::Waits {
-        self.fetcher
-            .get_or_insert_with(atomos_oci::fetch::Fetcher::default)
-            .waits()
+    /// ([`crate::watchdog`]): of its fetcher.
+    fn waits(&self) -> atomos_oci::fetch::Waits {
+        self.fetcher.waits()
     }
 
     /// Every stage a build of this goes through, in order: what [`build`]
@@ -657,6 +640,13 @@ impl Prepared {
 /// here reaches the network: a configuration no plan can be derived from
 /// should not cost a pull.
 ///
+/// The build fetches by `fetcher`: its own, of the one fetch scheduler of
+/// the invocation, which every build of it shares, so that a file two of
+/// them want is fetched once and a host's connections are counted once
+/// ([`atomos_oci::fetch`]) -- the scheduler made with the program's
+/// revocation source, made once in its `main`. What it asked for ahead and
+/// still wants when it ends is let go then.
+///
 /// # Errors
 ///
 /// [`Error`]: the plan could not be derived.
@@ -665,6 +655,7 @@ pub fn prepare(
     registry: &Registry,
     sources: &Sources,
     material: Material,
+    fetcher: atomos_oci::fetch::Fetcher,
 ) -> Result<Prepared, Error> {
     let started = std::time::Instant::now();
     let generated = material.generated();
@@ -687,7 +678,7 @@ pub fn prepare(
         aux,
         recorded: None,
         locking: None,
-        fetcher: None,
+        fetcher,
         reaching: None,
         programs: registry
             .runs(config)
@@ -708,7 +699,7 @@ pub fn build(
     (config, registry, sources): (&Config, &Registry, &Sources),
     sandbox: &dyn Sandbox,
     cache: &Cache,
-    mut prepared: Prepared,
+    prepared: Prepared,
     delivery: Delivery<'_>,
     outputs: &mut dyn crate::outputs::Outputs,
 ) -> Result<Built, Error> {
@@ -1678,7 +1669,10 @@ const VAULT: &str = atomos_config::schema::vault::CARRIED;
 /// that signs what it installs -- the OpenZFS module (decision 0054) --
 /// signing with `signer`, the db key.
 ///
-/// Everything [`build`] does except making something of the result.
+/// Everything [`build`] does except making something of the result,
+/// fetching by a scheduler of its own of the standard settings, every
+/// host's chain judged as `checked` says: the program's revocation source,
+/// made once in its `main`.
 ///
 /// # Errors
 ///
@@ -1689,9 +1683,11 @@ pub fn assemble(
     cache: &Cache,
     given: &material::Given,
     progress: &dyn Progress,
+    checked: atomos_cryptography::tls::revocation::Checked,
 ) -> Result<Assembled, Error> {
     let material = Material::produced(&Material::wanted(config), given)?;
-    let mut prepared = prepare(config, registry, sources, material)?;
+    let fetcher = atomos_oci::fetch::Fetcher::alone(checked);
+    let prepared = prepare(config, registry, sources, material, fetcher)?;
     let stages = prepared.stages(config);
     let accounting = crate::accounting::Accounting::of_the_clock_alone(UNRECORDED);
     let waits = prepared.waits();
@@ -2008,7 +2004,7 @@ fn assembled(
     (progress, beside): (&dyn Progress, Option<run::Beside<'_>>),
 ) -> Result<Assembled, Error> {
     let (recorded, locking) = (prepared.recorded.take(), prepared.locking.take());
-    let fetcher = prepared.fetcher.take().unwrap_or_default();
+    let fetcher = prepared.fetcher;
     let (material, asked, plan, aux) = (
         prepared.material,
         prepared.asked,

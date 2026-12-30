@@ -378,7 +378,7 @@ fn handshaken<S: Read + Write>(
     match (handshake, shown) {
         // Only a device certificate judged and held completes a handshake:
         // the judgement is the whole of the verification.
-        (Ok(stream), _) => Ok(Stream(stream)),
+        (Ok(stream), _) => Ok(Stream::unjudged(stream)),
         (Err(_), Some((presented, false))) => Err(refused(presented)),
         (Err(error), _) => Err(super::refused(name, error, super::Asked::Excepting(asked))),
     }

@@ -19,9 +19,23 @@ fn main() -> std::process::ExitCode {
     )]
     let connection: (&mut dyn std::io::BufRead, &mut dyn std::io::Write) =
         (&mut std::io::stdin().lock(), &mut std::io::stdout().lock());
+    // The machine's revocation source, made once and renewed on a thread
+    // of its own: each run is one pass, with no loop of its own to take
+    // the lists' events.
+    let checked = match atomos_revocation::machine::Machine::open() {
+        Ok(machine) => atomos_cryptography::tls::revocation::Checked::By(machine),
+        Err(unopened) => {
+            atomos_feeds::program::say(
+                &mut atomos_journal::Process,
+                atomos_journal::Priority::Error,
+                atomos_error::said(&unopened),
+            );
+            return std::process::ExitCode::from(1);
+        }
+    };
     std::process::ExitCode::from(atomos_feeds::program::run(
         std::env::args_os(),
-        &atomos_feeds::program::Context::of_the_machine(),
+        &atomos_feeds::program::Context::of_the_machine(checked),
         connection,
         &mut atomos_journal::Process,
     ))

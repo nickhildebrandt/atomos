@@ -13,6 +13,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use atomos_cryptography::tls::GROUPS;
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_json::Value;
 
 use super::{Prober, RUN, itself};
@@ -394,7 +395,10 @@ const READ_AT_MOST: u64 = 16 << 20;
 /// address, the page's port -- connected to whatever host the page names
 /// -- the page, `GET` or `HEAD`, and the seconds it is given; printed on
 /// `out` as the prober has curl print one ([`curl_asking`]): its content,
-/// and its media type and status on lines of their own after it.
+/// and its media type and status on lines of their own after it. The page
+/// is the machine under test's, certified in the world by the world's own
+/// authority, which no revocation list names: nothing is judged by one
+/// ([`Unchecked::TestAuthority`]).
 ///
 /// # Errors
 ///
@@ -424,6 +428,7 @@ pub(crate) fn ask(arguments: &[String], out: &mut impl Write) -> Result<(), Stri
     let client = atomos_https::Client::connecting_to(
         atomos_http_agent::policy::PAGES,
         SocketAddr::new(address, port),
+        Checked::Not(Unchecked::TestAuthority),
     )
     .reaching(url);
     let request = match method.as_str() {

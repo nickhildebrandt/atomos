@@ -132,6 +132,10 @@ atomos-recipe = { workspace = true }
 # An earlier list's tree taken away whole, as the command line takes a kept
 # version away (CONTRIBUTING.md §5d rule 41).
 atomos-removal = { workspace = true }
+# The machine's revocation source (decision 0415), made once in main: every
+# host the tasks fetch from -- archives, the PDF corpus's sources -- is
+# judged by it.
+atomos-revocation = { workspace = true }
 # The roadmap's rows, read by its one reader, as the repository's rules read
 # them: the website's claims are held to each row's share done and to the
 # rows the table of what was dropped or changed names (CONTRIBUTING §8b).

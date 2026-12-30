@@ -36,6 +36,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::notify::{Supervisor, Systemd};
@@ -636,13 +637,18 @@ pub fn sampler(
 
 /// `atomos-node ship-metrics`, as its unit runs it: what it exits with,
 /// which is a failure only where it could not start -- once it has, it
-/// ships for as long as the machine runs, or for `readings`, a test's.
+/// ships for as long as the machine runs, or for `readings`, a test's. The
+/// receiver's chain is judged as `checked` says: the machine's revocation
+/// source, made once in the program's `main`.
 pub fn ship_metrics(
     context: &Context,
     out: &mut dyn atomos_journal::Journal,
     readings: Option<u64>,
+    checked: Checked,
 ) -> std::process::ExitCode {
-    let Some(mut sampler) = sampler(context, Path::new("/"), out, crate::program::client) else {
+    let Some(mut sampler) = sampler(context, Path::new("/"), out, |root, certified| {
+        crate::program::client(root, certified, checked)
+    }) else {
         return std::process::ExitCode::FAILURE;
     };
     let mut systemd = Systemd::of_the_process();

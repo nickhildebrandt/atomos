@@ -7,6 +7,7 @@ mod common;
 
 use std::sync::Mutex;
 
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_engine::progress::{Ended, Progress};
 use atomos_engine::store::Cache;
 use atomos_engine::{plan, run};
@@ -173,6 +174,7 @@ fn a_build_without_a_sandbox_is_not_refused_before_the_archive_is_read() {
         &Cache::none(),
         &atomos_engine::material::Given::new(),
         &recorded,
+        Checked::Not(Unchecked::TestAuthority),
     );
     let Err(refused) = refused else {
         panic!("no archive, no build");
@@ -238,6 +240,7 @@ fn a_build_that_signs_a_module_goes_on_as_any_other() {
         &Cache::none(),
         &atomos_engine::material::Given::new(),
         &recorded,
+        Checked::Not(Unchecked::TestAuthority),
     );
     assert!(refused.is_err(), "a build without an archive");
     assert_eq!(
@@ -260,6 +263,7 @@ fn every_stage_is_known_before_the_first_begins() {
         &registry,
         &Sources::new("/nonexistent"),
         atomos_engine::material::Material::default(),
+        atomos_oci::fetch::Fetcher::alone(Checked::Not(Unchecked::TestAuthority)),
     )
     .expect("a plan");
     let stages = prepared.stages(&config);
@@ -344,6 +348,7 @@ fn a_vault_that_opens_at_boot_is_put_in_at_a_stage_of_its_own() {
             .expect("no modules is a registry"),
             &Sources::new("/nonexistent"),
             atomos_engine::material::Material::default(),
+            atomos_oci::fetch::Fetcher::alone(Checked::Not(Unchecked::TestAuthority)),
         )
         .expect("a plan");
         let names = prepared.stages(&config).names().to_vec();
@@ -410,6 +415,7 @@ fn the_programs_the_modules_run_are_put_in_at_a_stage_that_names_them() {
         .expect("one module"),
         &Sources::new("/nonexistent"),
         atomos_engine::material::Material::default(),
+        atomos_oci::fetch::Fetcher::alone(Checked::Not(Unchecked::TestAuthority)),
     )
     .expect("a plan");
     let names = prepared.stages(&config).names().to_vec();

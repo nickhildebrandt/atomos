@@ -14,7 +14,7 @@
 //! Checksums: none: the table is the register's answers', written,
 //! synced and renamed; it carries no checksum of its own.
 
-use atomos_revocation::Moment;
+use atomos_cryptography::tls::revocation::Moment;
 use atomos_revocation::standing::{Standing, Table};
 
 /// One run.

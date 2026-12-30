@@ -21,6 +21,8 @@
 //! Certificate Transparency log the filter has read, at a moment within
 //! what it read of that log.
 
+use std::io;
+
 use crate::equation::{Column, Equation, WORDS};
 
 /// A SHA-256 digest: an issuer's `SubjectPublicKeyInfo`'s, a key's, a
@@ -136,20 +138,34 @@ pub enum Status {
 /// A clubcard as its reader holds it: the coverage, the blocks and the
 /// columns, wherever they lie. The reader guarantees each block's rank at
 /// most the approximate columns it holds and each offset and width within
-/// its column; a column asked past the filter reads as zeros.
+/// its column; a column asked past the filter reads as zeros. Where the
+/// filter lies in a file, every read of it may fail, and the query says so
+/// rather than answer.
 pub trait Clubcard {
-    /// The serials a block lists as exceptions, each its octets.
-    type Exceptions<'a>: IntoIterator<Item = &'a [u8]>
-    where
-        Self: 'a;
+    /// Where a block's exceptions lie: the reader's own handle, handed back
+    /// to [`Clubcard::excepts`].
+    type Exceptions: Copy;
 
     /// The interval the filter has read of the log `log`, none for a log
     /// it has not read.
     fn interval(&self, log: &Digest) -> Option<Interval>;
 
     /// The block of the issuer whose `SubjectPublicKeyInfo` hashes to
-    /// `issuer`, with its exceptions; none for an issuer not enrolled.
-    fn block(&self, issuer: &Digest) -> Option<(Block, Self::Exceptions<'_>)>;
+    /// `issuer`, with where its exceptions lie; none for an issuer not
+    /// enrolled.
+    ///
+    /// # Errors
+    ///
+    /// What the filter's place answered, where a read of it failed.
+    fn block(&self, issuer: &Digest) -> Result<Option<(Block, Self::Exceptions)>, io::Error>;
+
+    /// Whether the block's exceptions, `exceptions`, list the serial
+    /// `serial`, its octets.
+    ///
+    /// # Errors
+    ///
+    /// What the filter's place answered, where a read of it failed.
+    fn excepts(&self, exceptions: Self::Exceptions, serial: &[u8]) -> Result<bool, io::Error>;
 
     /// The approximate filter's column `index`.
     fn approximate(&self, index: usize) -> Column<'_>;
@@ -159,12 +175,16 @@ pub trait Clubcard {
 
     /// Whether `key` is in the set `block` encodes, its coverage taken as
     /// given.
-    fn member<'a>(
-        &'a self,
+    ///
+    /// # Errors
+    ///
+    /// What the filter's place answered, where a read of it failed.
+    fn member(
+        &self,
         key: &Key<'_>,
         block: &Block,
-        exceptions: Self::Exceptions<'a>,
-    ) -> bool {
+        exceptions: Self::Exceptions,
+    ) -> Result<bool, io::Error> {
         let found = 'found: {
             // Every equation is nought on an empty filter, which holds no
             // key all the same.
@@ -173,44 +193,52 @@ pub trait Clubcard {
             }
             let approximate = key.equation(block.approximate_width, block.approximate_offset);
             for index in 0..block.approximate_rank {
-                if approximate.evaluate(&self.approximate(index)) {
+                if approximate.evaluate(&self.approximate(index))? {
                     break 'found false;
                 }
             }
             let exact = key.equation(block.exact_width, block.exact_offset);
-            if exact.evaluate(&self.exact()) {
+            if exact.evaluate(&self.exact())? {
                 break 'found false;
             }
-            !exceptions.into_iter().any(|serial| serial == key.serial)
+            !self.excepts(exceptions, key.serial)?
         };
-        found != block.inverted
+        Ok(found != block.inverted)
     }
 
     /// What the filter answers of `key`, whose certificate was logged at
     /// each of `timestamps`, a log's identifier and the moment it gave:
     /// asked at the first moment the filter covers, and not covered where
-    /// it covers none.
-    fn status(&self, key: &Key<'_>, timestamps: &[(Digest, u64)]) -> Status {
+    /// it covers none -- the filter's coverage, held in memory, chooses the
+    /// filters a certificate is asked of, and nothing is read of one that
+    /// covers none of its moments.
+    ///
+    /// # Errors
+    ///
+    /// What the filter's place answered, where a read of it failed.
+    fn status(&self, key: &Key<'_>, timestamps: &[(Digest, u64)]) -> Result<Status, io::Error> {
         let covered = timestamps.iter().any(|(log, timestamp)| {
             self.interval(log)
                 .is_some_and(|interval| interval.covers(*timestamp))
         });
         if !covered {
-            return Status::NotCovered;
+            return Ok(Status::NotCovered);
         }
-        let Some((block, exceptions)) = self.block(&key.issuer) else {
-            return Status::NotEnrolled;
+        let Some((block, exceptions)) = self.block(&key.issuer)? else {
+            return Ok(Status::NotEnrolled);
         };
-        if self.member(key, &block, exceptions) {
+        Ok(if self.member(key, &block, exceptions)? {
             Status::Revoked
         } else {
             Status::Good
-        }
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::io;
+
     use super::{Block, Clubcard, Column, Digest, Interval, Key, Status};
 
     /// A clubcard of vectors, as a test lays one out.
@@ -226,7 +254,7 @@ mod tests {
     }
 
     impl Clubcard for Card {
-        type Exceptions<'a> = std::iter::Map<std::slice::Iter<'a, Vec<u8>>, fn(&Vec<u8>) -> &[u8]>;
+        type Exceptions = usize;
 
         fn interval(&self, log: &Digest) -> Option<Interval> {
             self.intervals
@@ -235,26 +263,27 @@ mod tests {
                 .map(|(_, interval)| *interval)
         }
 
-        fn block(&self, issuer: &Digest) -> Option<(Block, Self::Exceptions<'_>)> {
-            self.blocks
+        fn block(&self, issuer: &Digest) -> Result<Option<(Block, usize)>, io::Error> {
+            Ok(self
+                .blocks
                 .iter()
-                .find(|(each, _, _)| each == issuer)
-                .map(|(_, block, exceptions)| {
-                    (
-                        *block,
-                        exceptions
-                            .iter()
-                            .map(Vec::as_slice as fn(&Vec<u8>) -> &[u8]),
-                    )
-                })
+                .position(|(each, _, _)| each == issuer)
+                .map(|index| (self.blocks[index].1, index)))
+        }
+
+        fn excepts(&self, exceptions: usize, serial: &[u8]) -> Result<bool, io::Error> {
+            Ok(self.blocks[exceptions]
+                .2
+                .iter()
+                .any(|excepted| excepted == serial))
         }
 
         fn approximate(&self, index: usize) -> Column<'_> {
-            Column::new(self.approximate.get(index).map_or(&[][..], Vec::as_slice))
+            Column::of(self.approximate.get(index).map_or(&[][..], Vec::as_slice))
         }
 
         fn exact(&self) -> Column<'_> {
-            Column::new(&self.exact)
+            Column::of(&self.exact)
         }
     }
 
@@ -399,9 +428,13 @@ mod tests {
         ];
         for (row, (block, approximate, exact, exceptions, member)) in rows.into_iter().enumerate() {
             let card = card(block, approximate, exact, exceptions);
-            let (found, listed) = card.block(&ISSUER).unwrap();
-            assert_eq!(card.member(&key, &found, listed), member, "row {row}");
-            let status = card.status(&key, &[(LOG, 150)]);
+            let (found, listed) = card.block(&ISSUER).unwrap().unwrap();
+            assert_eq!(
+                card.member(&key, &found, listed).unwrap(),
+                member,
+                "row {row}"
+            );
+            let status = card.status(&key, &[(LOG, 150)]).unwrap();
             assert_eq!(
                 status,
                 if member {
@@ -425,25 +458,40 @@ mod tests {
         let card = card(block(0, false), 0, 0, Vec::new());
         let key = Key::new(ISSUER, hash([0; 4]), b"\x01");
         let stranger = Key::new([8; 32], hash([0; 4]), b"\x01");
-        assert_eq!(card.status(&key, &[]), Status::NotCovered);
-        assert_eq!(card.status(&key, &[([1; 32], 150)]), Status::NotCovered);
-        assert_eq!(
-            card.status(&key, &[(LOG, 99), (LOG, 201)]),
-            Status::NotCovered
-        );
-        assert_eq!(card.status(&key, &[(LOG, 99), (LOG, 100)]), Status::Revoked);
-        assert_eq!(card.status(&stranger, &[(LOG, 150)]), Status::NotEnrolled);
-        assert_eq!(card.status(&stranger, &[(LOG, 250)]), Status::NotCovered);
+        let status =
+            |key: &Key<'_>, timestamps: &[(Digest, u64)]| card.status(key, timestamps).unwrap();
+        assert_eq!(status(&key, &[]), Status::NotCovered);
+        assert_eq!(status(&key, &[([1; 32], 150)]), Status::NotCovered);
+        assert_eq!(status(&key, &[(LOG, 99), (LOG, 201)]), Status::NotCovered);
+        assert_eq!(status(&key, &[(LOG, 99), (LOG, 100)]), Status::Revoked);
+        assert_eq!(status(&stranger, &[(LOG, 150)]), Status::NotEnrolled);
+        assert_eq!(status(&stranger, &[(LOG, 250)]), Status::NotCovered);
     }
 
     /// Verifies: REQ-REVOCATION-9. Technique: boundary. Oracle:
     /// specification (a column is whole 64-bit words, little-endian).
     /// A column reads its whole words, little-endian, and a remainder of
-    /// fewer than eight bytes as no word.
+    /// fewer than eight bytes as no word; a column laid in a larger place
+    /// reads its own bytes alone, by one read of the words asked.
     #[test]
     fn a_column_reads_its_whole_words_alone() {
-        let column = Column::new(&[1, 0, 0, 0, 0, 0, 0, 2, 9, 9, 9, 9, 9, 9, 9]);
-        assert_eq!(column.word(0), Some(0x0200_0000_0000_0001));
-        assert_eq!(column.word(1), None);
+        let mut words = [0_u64; 3];
+        let column = Column::of(&[1, 0, 0, 0, 0, 0, 0, 2, 9, 9, 9, 9, 9, 9, 9]);
+        assert_eq!(column.words(0, &mut words).unwrap(), 1);
+        assert_eq!(words[0], 0x0200_0000_0000_0001);
+        assert_eq!(column.words(1, &mut words).unwrap(), 0);
+        let place: Vec<u8> = (0..32).collect();
+        let laid = Column::new(&place, 8, 16);
+        assert_eq!(laid.words(0, &mut words).unwrap(), 2);
+        assert_eq!(words[..2], [0x0f0e_0d0c_0b0a_0908, 0x1716_1514_1312_1110]);
+        assert_eq!(laid.words(1, &mut words).unwrap(), 1);
+        assert_eq!(words[0], 0x1716_1514_1312_1110);
+        // A place shorter than the column it is said to hold fails its
+        // read rather than read as zeros.
+        let short = Column::new(&place, 24, 16);
+        assert_eq!(
+            short.words(0, &mut words).map_err(|error| error.kind()),
+            Err(io::ErrorKind::UnexpectedEof)
+        );
     }
 }

@@ -18,22 +18,34 @@
 
 use std::process::ExitCode;
 
+use atomos_cryptography::tls::revocation::Checked;
+use atomos_journal::Priority;
+use atomos_revocation::machine::Machine;
+
 fn main() -> ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
     if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
         return ExitCode::from(status);
     }
     match words.as_slice() {
-        [command] if command == "ship-journal" => atomos_node::program::ship_journal(
-            &atomos_node::program::Context::of_the_process(),
-            &mut atomos_journal::Process,
-            None,
-        ),
-        [command] if command == "ship-metrics" => atomos_node::sampling::ship_metrics(
-            &atomos_node::program::Context::of_the_process(),
-            &mut atomos_journal::Process,
-            None,
-        ),
+        [command] if command == "ship-journal" => match source() {
+            Ok(checked) => atomos_node::program::ship_journal(
+                &atomos_node::program::Context::of_the_process(),
+                &mut atomos_journal::Process,
+                None,
+                checked,
+            ),
+            Err(failed) => failed,
+        },
+        [command] if command == "ship-metrics" => match source() {
+            Ok(checked) => atomos_node::sampling::ship_metrics(
+                &atomos_node::program::Context::of_the_process(),
+                &mut atomos_journal::Process,
+                None,
+                checked,
+            ),
+            Err(failed) => failed,
+        },
         [command] if command == "observe-isolation" => {
             atomos_node::isolation::program::observe_isolation(
                 atomos_node::isolation::program::settings_file(),
@@ -62,7 +74,10 @@ fn main() -> ExitCode {
         }
         [command, rest @ ..] if command == "cluster-join" => {
             match atomos_node::cluster::told(rest) {
-                Some(told) => cluster_join(&told),
+                Some(told) => match source() {
+                    Ok(checked) => cluster_join(&told, &checked),
+                    Err(failed) => failed,
+                },
                 None => usage(),
             }
         }
@@ -96,14 +111,33 @@ fn cluster_authorities() -> ExitCode {
 }
 
 /// How k3s joins, as `told` says: written where k3s reads it.
-fn cluster_join(told: &atomos_node::cluster::Told) -> ExitCode {
+fn cluster_join(told: &atomos_node::cluster::Told, checked: &Checked) -> ExitCode {
     use atomos_node::cluster::{Places, answers, joined};
     exit(joined(
         told,
         &Places::of_a_member(),
-        answers,
+        |servers, address| answers(servers, address, checked),
         &mut atomos_journal::Process,
     ))
+}
+
+/// The machine's revocation source, made once -- for the one command of
+/// this start that asks over TLS -- and renewed on a thread of its own:
+/// its shippers wait on the journal's directory and a timer, and the join
+/// asks once, so no loop of theirs takes its events. Where it could not be
+/// made: said, and the command's failure.
+fn source() -> Result<Checked, ExitCode> {
+    match Machine::open() {
+        Ok(machine) => Ok(Checked::By(machine)),
+        Err(unopened) => {
+            atomos_node::program::say(
+                &mut atomos_journal::Process,
+                Priority::Error,
+                atomos_error::said(&unopened),
+            );
+            Err(ExitCode::FAILURE)
+        }
+    }
 }
 
 /// The addresses this member's pods send from, of the pods' `range`, as

@@ -247,16 +247,20 @@ pub(crate) fn feeds_kept(
     at: &Path,
     scanned: &atomos_scan::scanning::Scanned,
 ) -> (std::path::PathBuf, std::path::PathBuf) {
+    use atomos_cryptography::tls::revocation::{Checked, Unchecked};
     use atomos_scan::fetch::{Keeper, Taking};
     use atomos_scan::scanning;
     use atomos_testkit::published::{Published, YEARS};
 
     let published =
         Published::feeds(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../atomos-scan/data/feeds"));
-    let client =
-        atomos_https::Client::trusting_only(atomos_http_agent::policy::SCAN, published.pem())
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-            .reaching(&published.url("/"));
+    let client = atomos_https::Client::trusting_only(
+        atomos_http_agent::policy::SCAN,
+        published.pem(),
+        Checked::Not(Unchecked::TestAuthority),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    .reaching(&published.url("/"));
     let cache = at.join("scan-cache");
     let keeper = Keeper::open(
         &cache.join("scan"),

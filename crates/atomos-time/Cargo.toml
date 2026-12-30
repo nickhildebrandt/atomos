@@ -61,6 +61,10 @@ atomos-peer = { workspace = true }
 # The Public Suffix List's one reader: an operator is the registrable
 # domain its servers are named in (decision 0207).
 atomos-publicsuffix = { workspace = true }
+# The machine's revocation source, made once in its main: the key
+# exchange's servers judged by it in synchronise's loop, and the server's
+# own chain followed by it (decision 0415).
+atomos-revocation = { workspace = true }
 # The server's certificate and key, systemd's credentials, read by the one
 # reader of a credential into a box that wipes them (decision 0156).
 atomos-secret = { workspace = true }

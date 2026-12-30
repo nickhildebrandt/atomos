@@ -16,6 +16,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_http_agent::policy::NODE;
 use atomos_metrics::{Family, LabelSet, Number as Value, Subject, label_name, metric_name};
 use atomos_node::otlp::metrics::{self, Data, Number};
@@ -109,11 +110,13 @@ impl Issuer {
         let mut out = Vec::new();
         let sampler = sampling::sampler(&context, root, &mut out, |(authority, _), certified| {
             let authority = String::from_utf8_lossy(authority);
+            // Nothing judged by revocation: the receiver is the test's own.
+            let unchecked = Checked::Not(Unchecked::TestAuthority);
             match presenting {
-                Some(_) => {
-                    atomos_https::Client::trusting_only_presenting(NODE, &authority, certified)
-                }
-                None => atomos_https::Client::trusting_only(NODE, &authority),
+                Some(_) => atomos_https::Client::trusting_only_presenting(
+                    NODE, &authority, certified, unchecked,
+                ),
+                None => atomos_https::Client::trusting_only(NODE, &authority, unchecked),
             }
         })
         .expect("a sampler");

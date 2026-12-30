@@ -10,6 +10,7 @@
 mod common;
 
 use atomos_config::schema::Config;
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_engine::keys::Key;
 use atomos_engine::plan::{self, Auxiliary, Error};
 use atomos_modulekit::build::Build;
@@ -359,6 +360,7 @@ fn every_module_is_asked_once_for_whatever_is_planned_of_a_configuration() {
         &registry,
         &sources,
         atomos_engine::material::Material::default(),
+        atomos_oci::fetch::Fetcher::alone(Checked::Not(Unchecked::TestAuthority)),
     )
     .expect("prepared");
     assert_eq!(asked(), 2, "a build's preparation asks once");

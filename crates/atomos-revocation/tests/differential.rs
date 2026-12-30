@@ -149,7 +149,7 @@ fn a_serial_a_block_excepts_is_answered_as_clubcard_crlite_answers_it() {
                 hash: [9; 32],
                 serial,
             };
-            let status = filter.status(&item.leaf(MOMENTS[1]));
+            let status = filter.status(&item.leaf(MOMENTS[1])).unwrap();
             assert_eq!(status, expected, "{item:?}, inverted: {inverted}");
             assert_eq!(status, reference(&theirs, &item, MOMENTS[1]), "{item:?}");
         }
@@ -176,7 +176,7 @@ proptest! {
         for item in keys_of(&model, &mut draws) {
             for moments in MOMENTS {
                 prop_assert_eq!(
-                    filter.status(&item.leaf(moments)),
+                    filter.status(&item.leaf(moments)).unwrap(),
                     reference(&theirs, &item, moments),
                     "{:?} at {:?}",
                     item,
@@ -212,7 +212,7 @@ proptest! {
         let filter = Filter::read(&mine).unwrap();
         for item in set.revoked.iter().chain(&set.good) {
             prop_assert_eq!(
-                filter.status(&item.leaf(MOMENTS[1])),
+                filter.status(&item.leaf(MOMENTS[1])).unwrap(),
                 reference(&theirs, item, MOMENTS[1])
             );
         }

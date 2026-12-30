@@ -10,6 +10,7 @@
 use std::fmt::Write as _;
 use std::time::{Duration, SystemTime};
 
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_engine::facility::{self, Recipes};
 use atomos_engine::index::Catalogue;
 use atomos_engine::openpgp::Keyring;
@@ -1673,13 +1674,19 @@ fn recipes_alone(
             pin,
             images: std::collections::BTreeSet::from(["gw".to_owned()]),
         }]);
-    let prepared = atomos_engine::build::prepare(&config, &registry, &sources, material)
-        .expect("prepared")
-        .locked(Some(atomos_engine::lock::Locking {
-            lock,
-            image: "gw".to_owned(),
-            mode: atomos_engine::lock::Mode::Held,
-        }));
+    let prepared = atomos_engine::build::prepare(
+        &config,
+        &registry,
+        &sources,
+        material,
+        atomos_oci::fetch::Fetcher::alone(Checked::Not(Unchecked::TestAuthority)),
+    )
+    .expect("prepared")
+    .locked(Some(atomos_engine::lock::Locking {
+        lock,
+        image: "gw".to_owned(),
+        mode: atomos_engine::lock::Mode::Held,
+    }));
     atomos_engine::build::recipes(
         (&config, &registry, &sources),
         (&atomos_modulekit::sandbox::Refusing, signer),

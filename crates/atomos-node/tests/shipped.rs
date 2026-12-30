@@ -10,6 +10,7 @@ use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use atomos_cryptography::tls;
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_http::coding::Coding;
 use atomos_http_agent::policy::NODE;
 use atomos_node::journal::file::{Entry, File};
@@ -21,6 +22,11 @@ use atomos_testkit::journal_files::{ARCHIVED, UNSEALED, WIDE};
 use atomos_testkit::received::Received;
 use atomos_testkit::timeout::Timeout;
 use atomos_vault::authority::{Issued, Root};
+
+/// Nothing judged by revocation: the project of these tests is their own.
+fn unchecked() -> Checked {
+    Checked::Not(Unchecked::TestAuthority)
+}
 
 /// A project's internal CA, its receiver's certificate and a machine's.
 struct Project {
@@ -78,8 +84,9 @@ impl Project {
                 NODE,
                 &self.root,
                 &Self::certified(issued),
+                unchecked(),
             ),
-            None => atomos_https::Client::trusting_only(NODE, &self.root),
+            None => atomos_https::Client::trusting_only(NODE, &self.root, unchecked()),
         }
         .expect("a client")
         .reaching(&url);
@@ -269,6 +276,7 @@ fn a_receiver_s_answer_is_read_to_its_bound_and_one_longer_is_judged_by_its_stat
         NODE,
         &project.root,
         &Project::certified(&project.machine),
+        unchecked(),
     )
     .expect("a client")
     .reaching(&url);

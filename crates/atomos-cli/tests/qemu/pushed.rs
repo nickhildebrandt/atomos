@@ -29,6 +29,7 @@ use std::path::{Path, PathBuf};
 use atomos_config::requirements::{KEYRING, PUSHES, SLOT_WRITTEN, STRANGER, UPDATER};
 use atomos_config::schema::update::{FALLBACK, REBOOT, RECEIVER};
 use atomos_cryptography::tls::admission::Asked;
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_cryptography::tls::{Pin, Pinned, Uninterrupted};
 use atomos_peer::peak::Peak;
 use atomos_testkit::line::Line;
@@ -748,7 +749,7 @@ fn a_client_without_an_administrator_s_certificate_is_refused_before_any_byte_is
         },
     )
     .expect("issued");
-    let read = Pinned::new(&pin, &credential)
+    let read = Pinned::new(&pin, &credential, Checked::Not(Unchecked::TestAuthority))
         .expect("a client")
         .connect("flipped", connected(port))
         .map(|mut tls| tls.read_to_end(&mut Vec::new()));

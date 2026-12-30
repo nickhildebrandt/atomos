@@ -38,6 +38,7 @@
 use std::path::{Path, PathBuf};
 
 use atomos_config::schema::update::RECEIVE_PORT;
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_image::gpt::{self, Kind};
 use atomos_image::sector::Size;
 use atomos_journal::message::test_setup::{TEST_SETUP_FAILED, TEST_SETUP_INDICES_DEFINED};
@@ -425,7 +426,12 @@ impl Updated {
             },
         )
         .expect("a certificate for the machine's report");
-        let client = atomos_cryptography::tls::Pinned::new(&pin, &credential).expect("a client");
+        let client = atomos_cryptography::tls::Pinned::new(
+            &pin,
+            &credential,
+            Checked::Not(Unchecked::TestAuthority),
+        )
+        .expect("a client");
         let within = Timeout::Answer.duration();
         let stream = std::net::TcpStream::connect_timeout(
             &std::net::SocketAddr::from(([127, 0, 0, 1], port)),

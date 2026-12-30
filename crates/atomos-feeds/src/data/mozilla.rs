@@ -18,7 +18,7 @@
 use std::collections::BTreeMap;
 
 use atomos_json::Value;
-use atomos_revocation::Moment;
+use atomos_cryptography::tls::revocation::Moment;
 use atomos_revocation::list::{self, Contents};
 
 use crate::remote_settings::{Attachment, Collection, Record, Unmatched, Verified};

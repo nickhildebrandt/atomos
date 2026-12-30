@@ -73,6 +73,7 @@ pub mod portal;
 pub mod printd;
 pub mod realtime;
 pub mod reflect;
+pub mod revocation;
 pub mod search;
 pub mod search_feed;
 pub mod secret_service;
@@ -436,6 +437,11 @@ pub static PROGRAMS: &[Program] = &[
     Program {
         name: "every program on GStreamer",
         messages: gstreamer::MESSAGES,
+        said_on: SaidOn::Machine,
+    },
+    Program {
+        name: "every program that verifies a TLS peer",
+        messages: revocation::MESSAGES,
         said_on: SaidOn::Machine,
     },
     Program {

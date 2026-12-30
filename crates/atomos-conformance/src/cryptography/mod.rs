@@ -61,6 +61,9 @@
 //! `fuzzing-only`, which opens a keyed layer for the fuzz targets, by their
 //! workspace, and one a crate names `testing-only`, a seam for the tests,
 //! and `atomos-cryptography`'s `probe`, a test's key, by a dev-dependency.
+//! And `revocation`, C-CRYPTO-4: every program that passes a revocation
+//! judgement along makes the machine's revocation source, and no product's
+//! code names a reason a chain is not judged.
 //!
 //! Ported from `ci/cryptography.py` (decision 0200, slice CI-5c), finding
 //! for finding: what it found is said in its words, in its order -- but its
@@ -70,6 +73,7 @@
 
 pub(crate) mod fences;
 pub(crate) mod weakening;
+pub(crate) mod revocation;
 mod words;
 
 use std::collections::{BTreeMap, BTreeSet};

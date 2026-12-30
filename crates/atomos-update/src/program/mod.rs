@@ -42,6 +42,7 @@ use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_cryptography::tpm::Device;
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::{Message, update};
@@ -2406,7 +2407,9 @@ fn report(machine: &Machine, output: &mut dyn Write) -> u8 {
 
 /// `receive`: the connection systemd accepted, its standard input, served
 /// by the receiver under the key among the unit's credentials
-/// ([`crate::receive`]).
+/// ([`crate::receive`]), the administrator's key judged by the machine's
+/// revocation source, made here once for the process: a connection's
+/// alone, the one the program serves.
 fn receive(machine: &Machine, context: &Context) -> u8 {
     let Some(credentials) = &context.credentials else {
         say(
@@ -2417,8 +2420,19 @@ fn receive(machine: &Machine, context: &Context) -> u8 {
         );
         return 1;
     };
+    let source = match atomos_revocation::machine::Machine::open() {
+        Ok(source) => source,
+        Err(unopened) => {
+            say(
+                Priority::Error,
+                &update::RECEIVER_FAILED,
+                atomos_error::said(&unopened),
+            );
+            return 1;
+        }
+    };
     crate::receive::connection().map_or_else(unconnected, |(stream, peer)| {
-        crate::receive::served(machine, credentials, (stream, &peer))
+        crate::receive::served(machine, credentials, (stream, &peer), Checked::By(source))
     })
 }
 

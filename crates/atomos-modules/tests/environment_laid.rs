@@ -126,7 +126,7 @@ fn laid(at: &Path, names: &[&str]) -> (Environment, Duration, Vec<Duration>) {
             sandbox: &sandbox,
             download: &common::debian::downloaded,
             mirrors: &atomos_engine::mirror::Mirrors::network(),
-            packages: &atomos_oci::fetch::Fetcher::default(),
+            packages: &atomos_oci::fetch::Fetcher::alone(common::checked()),
             lay: &atomos_modules::apt::lay_environment,
             room: ROOM,
         },

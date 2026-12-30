@@ -366,6 +366,9 @@ atomos-power = { workspace = true }
 # What a recipe installs, by its kinds -- a file, a link, a directory --
 # as the systemd recipe's outputs are read.
 atomos-recipe = { workspace = true }
+# The machine's revocation source, made once in a test process, which the
+# tests that reach Debian's network judge its hosts by (decision 0415).
+atomos-revocation = { workspace = true }
 # Where the feed of a home's changes listens, which the desktop's units
 # name: written again in the module and held equal to the feed's interface
 # here, so that the build links nothing of the feed's (decision 0205).

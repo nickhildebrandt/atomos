@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_engine::index::Catalogue;
 use atomos_engine::lock::{self, Error, Lock, Locking, Malformed, Mode, Pinned};
 use atomos_engine::manifest::Archive;
@@ -1198,6 +1199,7 @@ fn a_prepared_build_takes_its_lock_list_and_keeps_its_plan() {
         &with_debian(),
         &sources,
         atomos_engine::material::Material::default(),
+        atomos_oci::fetch::Fetcher::alone(Checked::Not(Unchecked::TestAuthority)),
     )
     .expect("prepared");
     let steps = prepared.plan().len();

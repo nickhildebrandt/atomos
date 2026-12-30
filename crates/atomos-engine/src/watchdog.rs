@@ -1190,6 +1190,7 @@ mod tests {
     /// bounds -- never by the stage's limit, which its waits move.
     #[test]
     fn a_stage_fetching_from_a_slow_archive_ends_by_the_fetchers_word() {
+        use atomos_cryptography::tls::revocation::{Checked, Unchecked};
         use atomos_oci::fetch::{Error, Scheduler, Settings, Wanted};
         use atomos_testkit::hosted::{Fault, Hosted};
 
@@ -1224,13 +1225,16 @@ mod tests {
                 ..Fault::default()
             },
         );
-        let fetcher = Scheduler::new(Settings {
-            still: Duration::from_millis(300),
-            slowest: 1_000,
-            body_at_least: Duration::from_millis(100),
-            pause: Duration::from_millis(10),
-            ..Settings::default()
-        })
+        let fetcher = Scheduler::new(
+            Settings {
+                still: Duration::from_millis(300),
+                slowest: 1_000,
+                body_at_least: Duration::from_millis(100),
+                pause: Duration::from_millis(10),
+                ..Settings::default()
+            },
+            Checked::Not(Unchecked::TestAuthority),
+        )
         .fetcher();
         let waits = fetcher.waits();
         let bounds = [bound("step \"Install the desktop\"", 1)];

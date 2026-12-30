@@ -15,6 +15,7 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::approved::Need;
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_cryptography::tls::{self, Uninterrupted};
 use atomos_http_agent::policy::{self, Family, Policy};
 use atomos_http_agent::{
@@ -36,8 +37,9 @@ pub(crate) const OFFERED: &[&[u8]] = &[b"http/1.1"];
 pub(crate) enum Trust {
     /// The machine's store, the client made at its first connection: for
     /// what atomos itself fetches where it names that need, each server
-    /// approved for it asked as approved ([`tls::Client::machine_for`]).
-    Machine(OnceLock<tls::Client>, Option<Need>),
+    /// approved for it asked as approved ([`tls::Client::machine_for`]);
+    /// each server's chain judged as the [`Checked`] says.
+    Machine(OnceLock<tls::Client>, Option<Need>, Checked),
     /// The roots it was given, and nothing else: atomos's own servers.
     Roots(tls::Client),
     /// One device, by the key confirmed for it ([`tls::Device`]), the
@@ -46,6 +48,12 @@ pub(crate) enum Trust {
 }
 
 impl Trust {
+    /// The machine's store as `policy` needs it, each chain judged as
+    /// `checked` says.
+    pub(crate) fn machine(policy: &Policy, checked: Checked) -> Self {
+        Self::Machine(OnceLock::new(), policy.need().map(approved), checked)
+    }
+
     /// Whose servers it reaches.
     fn servers(&self) -> Servers {
         match self {
@@ -60,12 +68,15 @@ impl Trust {
     fn secured(&self, host: &str, at: &str, stream: Box<dyn Stream>) -> Result<Secured, Failure> {
         let refused = |error| refused(error, at);
         let secured = match self {
-            Self::Machine(made, need) => {
+            Self::Machine(made, need, checked) => {
                 let client = if let Some(client) = made.get() {
                     client
                 } else {
-                    let client = need
-                        .map_or_else(tls::Client::machine, tls::Client::machine_for)
+                    let client = match *need {
+                        None => tls::Client::machine(checked.clone()),
+                        Some(need) => tls::Client::machine_for(need, checked.clone()),
+                    };
+                    let client = client
                         .and_then(|client| client.offering(OFFERED))
                         .map_err(refused)?;
                     made.get_or_init(|| client)
@@ -97,7 +108,10 @@ impl Trust {
 /// it was asked of, its cause kept beneath it; any other in its words.
 fn refused(error: tls::Error, at: &str) -> Failure {
     match error {
-        tls::Error::Untrusted(_) | tls::Error::Unconfirmed { .. } | tls::Error::Changed { .. } => {
+        tls::Error::Untrusted(_)
+        | tls::Error::Revoked { .. }
+        | tls::Error::Unconfirmed { .. }
+        | tls::Error::Changed { .. } => {
             Failure::Refused {
                 at: at.to_owned(),
                 cause: std::io::Error::other(error),
@@ -229,12 +243,12 @@ pub(crate) struct Network {
 impl Network {
     /// How `policy`'s client connects where nothing else says: the
     /// machine's resolver as its policy asks it, for the family it asks,
-    /// the machine's trust store, no proxy, no watch for a network gone.
-    pub(crate) fn of(policy: &Policy) -> Self {
+    /// TLS trusting `trust`, no proxy, no watch for a network gone.
+    pub(crate) fn of(policy: &Policy, trust: Trust) -> Self {
         Self {
             lookup: Addressing::of(policy),
             family: policy.family(),
-            trust: Trust::Machine(OnceLock::new(), policy.need().map(approved)),
+            trust,
             proxies: Proxies::default(),
             liveness: None,
             still: None,
@@ -392,7 +406,7 @@ mod tests {
 
     use super::{agreed, broken, refused};
     use crate::Client;
-    use crate::tests::{bound, policy, serving};
+    use crate::tests::{bound, policy, serving, unchecked};
 
     // Requirement: the brief ownwords (clarity round 33, N33-1; round 34,
     // A34-3) -- every failure of the one client names the host and port or
@@ -404,7 +418,7 @@ mod tests {
     // section 6.4 for `.invalid`, which no resolver knows.
     #[test]
     fn every_failure_names_what_it_concerns_and_why_in_atomos_s_words() {
-        let client = Client::new(policy());
+        let client = Client::new(policy(), unchecked());
         let failed = |address: &str| {
             let failure = client.get(address).call(bound()).expect_err("failed");
             atomos_error::said(&failure)
@@ -480,7 +494,7 @@ mod tests {
     // the sentences, written out.
     #[test]
     fn a_redirect_or_an_address_no_request_is_made_to_is_said_by_why() {
-        let client = Client::new(policy());
+        let client = Client::new(policy(), unchecked());
         let failed = |address: &str| {
             let failure = client.get(address).call(bound()).expect_err("failed");
             atomos_error::said(&failure)

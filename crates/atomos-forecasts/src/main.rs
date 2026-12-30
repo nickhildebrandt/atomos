@@ -12,11 +12,13 @@
 use std::os::unix::net::UnixListener;
 use std::process::ExitCode;
 
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_forecasts::accounts::PASSWD;
 use atomos_forecasts::program::{SERVING, run};
 use atomos_forecasts::service::Journal;
 use atomos_journal::Priority;
 use atomos_journal::message::forecasts::FORECASTS_SERVICE_NOT_STARTED;
+use atomos_revocation::machine::Machine;
 
 fn main() -> ExitCode {
     // What systemd first, on the process's one thread, before any
@@ -53,10 +55,26 @@ fn main() -> ExitCode {
         }
     };
     let cache = std::env::var_os("CACHE_DIRECTORY").map(std::path::PathBuf::from);
+    // The machine's revocation source, made once and renewed on a thread
+    // of its own: the program's one poll(2) waits on its socket alone,
+    // inside the accepting loop every server of atomos shares, and each
+    // connection is answered on a thread of its own.
+    let machine = match Machine::open() {
+        Ok(machine) => machine,
+        Err(unopened) => {
+            journal.lock().say(
+                Priority::Error,
+                &FORECASTS_SERVICE_NOT_STARTED,
+                atomos_error::said(&unopened),
+            );
+            return ExitCode::from(1);
+        }
+    };
     ExitCode::from(run(
         listener,
         (cache, std::path::Path::new(PASSWD)),
         SERVING,
+        Checked::By(machine),
         &journal,
     ))
 }

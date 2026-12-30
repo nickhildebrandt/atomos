@@ -378,6 +378,7 @@ mod tests {
     use std::sync::Mutex;
 
     use atomos_cache::places::POOL_ENDING;
+    use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 
     use super::{DIRECTORY, Error, Handed, Package, Pool, clone, hand};
     use crate::manifest::digest;
@@ -574,7 +575,7 @@ mod tests {
         let origin = crate::recorded::Origin::Archive(
             crate::mirror::Mirrors::network().named("debian", &host.url("/debian")),
         );
-        let scheduler = atomos_oci::fetch::Fetcher::default();
+        let scheduler = atomos_oci::fetch::Fetcher::alone(Checked::Not(Unchecked::TestAuthority));
         let fetcher = crate::recorded::Taken::new(None, &origin, &scheduler);
         let handed = Pool::at(&pool)
             .hand_over(&packages, &fetcher, &archives)

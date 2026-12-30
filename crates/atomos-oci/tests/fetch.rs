@@ -10,6 +10,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_oci::fetch::controller::MOST;
 use atomos_oci::fetch::{Error, Fetcher, Scheduler, Settings, Totals, Wanted};
 use atomos_testkit::hosted::{Fault, Hosted};
@@ -34,6 +35,12 @@ fn directory() -> tempfile::TempDir {
         .prefix("atomos-fetch-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own")
+}
+
+/// Nothing judged by revocation: the hosts of these tests are of their
+/// own world, under a root no list names.
+fn unchecked() -> Checked {
+    Checked::Not(Unchecked::TestAuthority)
 }
 
 /// Settings a test waits little under: a short pause before asking again.
@@ -178,7 +185,7 @@ fn files_asked_for_ahead_arrive_at_once_each_kept_by_its_hash_and_once() {
             )
         })
         .collect();
-    let scheduler = Scheduler::new(quick());
+    let scheduler = Scheduler::new(quick(), unchecked());
     let fetcher = scheduler.fetcher();
     fetcher.ahead(wanted.clone());
     for (one, content) in wanted.iter().zip(&contents) {
@@ -217,7 +224,7 @@ fn files_asked_for_ahead_arrive_at_once_each_kept_by_its_hash_and_once() {
     // Asked again, ahead and now, by another fetcher: nothing is fetched,
     // each is held to its hash where it is.
     let asked = host.heard().len();
-    let again = Scheduler::new(quick()).fetcher();
+    let again = Scheduler::new(quick(), unchecked()).fetcher();
     again.ahead(wanted.clone());
     for (one, content) in wanted.iter().zip(&contents) {
         assert_eq!(&had(&again, one), content);
@@ -246,7 +253,7 @@ fn a_large_file_comes_in_four_ranges_at_once_and_whole_from_a_host_that_gives_no
         &large,
         Fault::default(),
     );
-    let fetcher = Scheduler::new(settings.clone()).fetcher();
+    let fetcher = Scheduler::new(settings.clone(), unchecked()).fetcher();
     assert_eq!(had(&fetcher, &one), large);
     // The first range first: its answer says the host gives ranges, and
     // the other three are asked then, at once.
@@ -284,7 +291,10 @@ fn a_large_file_comes_in_four_ranges_at_once_and_whole_from_a_host_that_gives_no
         &large,
         Fault::default(),
     );
-    assert_eq!(had(&Scheduler::new(settings).fetcher(), &one), large);
+    assert_eq!(
+        had(&Scheduler::new(settings, unchecked()).fetcher(), &one),
+        large
+    );
     assert_eq!(other.heard().len(), 1);
     assert_eq!(held(cache.path()).len(), 1);
 }
@@ -313,7 +323,10 @@ fn a_large_file_s_other_ranges_are_asked_as_soon_as_the_first_answers_as_one() {
         ..quick()
     };
     assert_eq!(
-        had(&Scheduler::new(settings.clone()).fetcher(), &one),
+        had(
+            &Scheduler::new(settings.clone(), unchecked()).fetcher(),
+            &one
+        ),
         large
     );
     assert_eq!(host.heard().len(), 4, "{:?}", host.heard());
@@ -333,7 +346,10 @@ fn a_large_file_s_other_ranges_are_asked_as_soon_as_the_first_answers_as_one() {
             ..Fault::default()
         },
     );
-    assert_eq!(had(&Scheduler::new(settings).fetcher(), &one), large);
+    assert_eq!(
+        had(&Scheduler::new(settings, unchecked()).fetcher(), &one),
+        large
+    );
     assert_eq!(host.heard().len(), 4, "{:?}", host.heard());
     assert_eq!(held(cache.path()).len(), 1, "joined, nothing left beside");
 }
@@ -354,7 +370,7 @@ fn a_connection_cut_short_is_asked_again_from_its_last_byte() {
             ..Fault::default()
         },
     );
-    let fetcher = Scheduler::new(quick()).fetcher();
+    let fetcher = Scheduler::new(quick(), unchecked()).fetcher();
     assert_eq!(had(&fetcher, &one), content);
     let ranges: Vec<Option<String>> = host
         .heard()
@@ -388,7 +404,7 @@ fn a_file_whose_host_cuts_every_answer_short_is_had_while_each_brings_its_bytes(
             ..Fault::default()
         },
     );
-    let fetcher = Scheduler::new(quick()).fetcher();
+    let fetcher = Scheduler::new(quick(), unchecked()).fetcher();
     assert_eq!(had(&fetcher, &wanted), content);
     let ranges: Vec<Option<String>> = host
         .heard()
@@ -424,7 +440,7 @@ fn a_place_that_resets_every_answer_after_its_first_segment_spends_its_attempts(
             ..Fault::default()
         },
     );
-    let fetcher = Scheduler::new(quick()).fetcher();
+    let fetcher = Scheduler::new(quick(), unchecked()).fetcher();
     let given_up = fetcher.have(&wanted);
     assert!(
         matches!(&given_up, Err(Error::Unfetched { url, .. }) if *url == wanted.sources[0]),
@@ -448,7 +464,7 @@ fn a_byte_changed_on_the_way_keeps_nothing_and_says_where() {
             ..Fault::default()
         },
     );
-    let fetcher = Scheduler::new(quick()).fetcher();
+    let fetcher = Scheduler::new(quick(), unchecked()).fetcher();
     let error = fetcher.have(&one).expect_err("refused");
     assert!(
         matches!(&error, Error::NotNamed { url, .. } if url.ends_with("/pool/changed.deb")),
@@ -478,10 +494,13 @@ fn a_byte_changed_on_the_way_keeps_nothing_and_says_where() {
             ..Fault::default()
         },
     );
-    let fetcher = Scheduler::new(Settings {
-        ranged: 64 << 10,
-        ..quick()
-    })
+    let fetcher = Scheduler::new(
+        Settings {
+            ranged: 64 << 10,
+            ..quick()
+        },
+        unchecked(),
+    )
     .fetcher();
     assert!(matches!(fetcher.have(&one), Err(Error::NotNamed { .. })));
     assert_eq!(held(cache.path()), Vec::new());
@@ -503,7 +522,7 @@ fn a_build_killed_halfway_leaves_its_transfer_for_the_next_to_go_on_with() {
             ..Fault::default()
         },
     );
-    let first = Scheduler::new(quick()).fetcher();
+    let first = Scheduler::new(quick(), unchecked()).fetcher();
     first.ahead([one.clone()]);
     let partial = cache.path().join(format!(".{}.0.partial", one.sha256));
     assert!(
@@ -531,7 +550,7 @@ fn a_build_killed_halfway_leaves_its_transfer_for_the_next_to_go_on_with() {
 
     // The next build goes on from where it stopped, and the file is whole.
     host.host("/pool/slow.deb", content.clone(), Fault::default());
-    let next = Scheduler::new(quick()).fetcher();
+    let next = Scheduler::new(quick(), unchecked()).fetcher();
     assert_eq!(had(&next, &one), content);
     let last = host.heard().pop().expect("asked");
     let from: u64 = last
@@ -568,7 +587,7 @@ fn a_partial_file_that_is_not_the_files_start_is_fetched_again_from_its_first_by
         b"not its start",
     )
     .expect("planted");
-    let fetcher = Scheduler::new(quick()).fetcher();
+    let fetcher = Scheduler::new(quick(), unchecked()).fetcher();
     assert_eq!(had(&fetcher, &one), content);
     let ranges: Vec<Option<String>> = host
         .heard()
@@ -601,10 +620,13 @@ fn a_place_that_serves_other_bytes_hands_the_file_to_the_next_from_its_first_byt
         cache.path(),
         &content,
     );
-    let fetcher = Scheduler::new(Settings {
-        ranged: 64 << 10,
-        ..quick()
-    })
+    let fetcher = Scheduler::new(
+        Settings {
+            ranged: 64 << 10,
+            ..quick()
+        },
+        unchecked(),
+    )
     .fetcher();
     assert_eq!(had(&fetcher, &one), content);
     assert!(!network.heard().is_empty(), "the next place was asked");
@@ -656,7 +678,7 @@ fn a_stopped_fetcher_asks_nothing_more_and_its_sibling_asks_on() {
         b"signed".to_vec(),
         Fault::default(),
     );
-    let fetcher = Scheduler::new(quick()).fetcher();
+    let fetcher = Scheduler::new(quick(), unchecked()).fetcher();
     let loser = fetcher.sibling();
     loser.stop("the race was decided");
     let error = loser
@@ -698,7 +720,7 @@ fn a_place_without_the_file_hands_it_to_the_next_and_a_refusal_is_asked_again() 
         cache.path(),
         &content,
     );
-    let fetcher = Scheduler::new(quick()).fetcher();
+    let fetcher = Scheduler::new(quick(), unchecked()).fetcher();
     assert_eq!(had(&fetcher, &one), content);
     assert_eq!(archive.heard().len(), 1);
     let statuses: Vec<u16> = snapshot
@@ -783,7 +805,7 @@ fn a_file_asked_for_ahead_that_cannot_be_had_stops_every_transfer() {
         },
     );
     let missing = wanted(&[fast.url("/pool/missing.deb")], cache.path(), b"missing");
-    let fetcher = Scheduler::new(quick()).fetcher();
+    let fetcher = Scheduler::new(quick(), unchecked()).fetcher();
     fetcher.ahead([slowly.clone(), missing.clone()]);
     let started = std::time::Instant::now();
     let error = fetcher.have(&slowly).expect_err("stopped");
@@ -845,7 +867,7 @@ fn a_slow_host_holds_up_no_other_and_a_stalled_transfer_is_asked_again() {
             )
         })
         .collect();
-    let fetcher = Scheduler::new(settings).fetcher();
+    let fetcher = Scheduler::new(settings, unchecked()).fetcher();
     fetcher.ahead(
         std::iter::once(stalled.clone()).chain(quick_ones.iter().map(|(one, _)| one.clone())),
     );
@@ -880,8 +902,8 @@ fn two_builds_at_once_fetch_a_file_they_share_once() {
         },
     );
     let (first, second) = (
-        Scheduler::new(quick()).fetcher(),
-        Scheduler::new(quick()).fetcher(),
+        Scheduler::new(quick(), unchecked()).fetcher(),
+        Scheduler::new(quick(), unchecked()).fetcher(),
     );
     std::thread::scope(|scope| {
         let a = scope.spawn(|| had(&first, &one));
@@ -910,7 +932,7 @@ fn two_builds_at_once_fetch_a_file_they_share_once() {
 fn what_cannot_name_a_file_of_the_cache_is_refused_before_anything_is_asked() {
     let host = Hosted::start();
     let cache = directory();
-    let fetcher = Scheduler::new(quick()).fetcher();
+    let fetcher = Scheduler::new(quick(), unchecked()).fetcher();
     let good = wanted(&[host.url("/p.deb")], cache.path(), b"good");
     for wrong in [
         Wanted {
@@ -956,7 +978,7 @@ fn a_small_file_of_no_known_hash_is_fetched_whole_and_bounded() {
             ..Fault::default()
         },
     );
-    let fetcher = Scheduler::new(quick()).fetcher();
+    let fetcher = Scheduler::new(quick(), unchecked()).fetcher();
     assert_eq!(
         fetcher
             .bytes(&host.url("/dists/trixie/InRelease"), 64)
@@ -1041,8 +1063,8 @@ proptest! {
             .collect();
         let settings = Settings { most, ranged, ..quick() };
         let (first, second) = (
-            Scheduler::new(settings.clone()).fetcher(),
-            Scheduler::new(settings).fetcher(),
+            Scheduler::new(settings.clone(), unchecked()).fetcher(),
+            Scheduler::new(settings, unchecked()).fetcher(),
         );
         first.ahead(wanted.clone());
         let (a, b) = std::thread::scope(|scope| {
@@ -1103,7 +1125,7 @@ fn a_small_file_whose_host_stands_still_is_asked_again_and_said_with_what_came()
     host.host("/once.csv.gz", content.clone(), still(1));
     host.host("/always.csv.gz", content.clone(), still(0));
     let settings = bounded();
-    let fetcher = Scheduler::new(settings.clone()).fetcher();
+    let fetcher = Scheduler::new(settings.clone(), unchecked()).fetcher();
     assert_eq!(
         fetcher
             .bytes(&host.url("/once.csv.gz"), 64 << 20)
@@ -1170,7 +1192,7 @@ fn a_file_whose_host_stands_still_is_asked_again_for_the_rest() {
                 ..Fault::default()
             },
         );
-        let fetcher = Scheduler::new(settings.clone()).fetcher();
+        let fetcher = Scheduler::new(settings.clone(), unchecked()).fetcher();
         let had = tried(&fetcher, &wanted);
         let rest = content.len() - 5_000;
         match kept_its_pace(
@@ -1239,7 +1261,7 @@ fn a_slow_steady_archive_shared_by_every_connection_brings_every_file() {
                 (path, wanted, content)
             })
             .collect();
-        let fetcher = Scheduler::new(settings.clone()).fetcher();
+        let fetcher = Scheduler::new(settings.clone(), unchecked()).fetcher();
         let waits = fetcher.waits();
         fetcher.ahead(files.iter().map(|(_, one, _)| one.clone()));
         let began = std::time::Instant::now();
@@ -1321,7 +1343,7 @@ fn a_file_of_a_second_host_is_held_to_its_share_of_the_whole_line() {
             .collect();
         let content = bytes(90, 8_000);
         let lone = hosted(&second, cache.path(), "/pool/lone.deb", &content, paced());
-        let fetcher = Scheduler::new(bounded()).fetcher();
+        let fetcher = Scheduler::new(bounded(), unchecked()).fetcher();
         fetcher.ahead(
             crowd
                 .iter()
@@ -1395,7 +1417,9 @@ fn a_file_slower_than_the_floor_is_given_up_with_its_address_bytes_and_rate() {
                 ..Fault::default()
             },
         );
-        let failed = Scheduler::new(settings.clone()).fetcher().have(&crawling);
+        let failed = Scheduler::new(settings.clone(), unchecked())
+            .fetcher()
+            .have(&crawling);
         let Err(Error::Unfetched { url: said, why }) = &failed else {
             panic!("a file slower than the floor was had: {failed:?}");
         };
@@ -1466,7 +1490,7 @@ fn a_steady_body_is_had_above_the_slowest_rate_and_said_below_it() {
         / u32::try_from(settings.slowest).expect("a rate"))
     .max(settings.body_at_least);
     let still = settings.still;
-    let fetcher = Scheduler::new(settings).fetcher();
+    let fetcher = Scheduler::new(settings, unchecked()).fetcher();
     // The newest answer of `path`: the longest silence a client of it can
     // have met, and the time from its request heard to its last write.
     let kept = |path: &str| {
@@ -1573,7 +1597,7 @@ fn a_refusal_is_the_files_answer_and_a_partial_file_the_host_disowns_is_begun_ag
             ..Fault::default()
         },
     );
-    let fetcher = Scheduler::new(quick()).fetcher();
+    let fetcher = Scheduler::new(quick(), unchecked()).fetcher();
     let refused = fetcher.have(&forbidden);
     assert!(
         matches!(&refused, Err(Error::Refused { status: 403, .. })),
@@ -1623,11 +1647,14 @@ fn a_place_that_stops_giving_ranges_halfway_is_taken_whole_from_then_on() {
         },
     );
     // One connection: the ranges are asked one after another.
-    let fetcher = Scheduler::new(Settings {
-        most: 1,
-        ranged: 64 << 10,
-        ..quick()
-    })
+    let fetcher = Scheduler::new(
+        Settings {
+            most: 1,
+            ranged: 64 << 10,
+            ..quick()
+        },
+        unchecked(),
+    )
     .fetcher();
     assert_eq!(had(&fetcher, &one), large);
     let asked = ranges_asked(&host);
@@ -1656,10 +1683,13 @@ fn a_large_file_its_first_place_has_not_is_asked_of_the_next_range_by_range() {
         cache.path(),
         &large,
     );
-    let fetcher = Scheduler::new(Settings {
-        ranged: 64 << 10,
-        ..quick()
-    })
+    let fetcher = Scheduler::new(
+        Settings {
+            ranged: 64 << 10,
+            ..quick()
+        },
+        unchecked(),
+    )
     .fetcher();
     assert_eq!(had(&fetcher, &one), large);
     assert_eq!(
@@ -1686,10 +1716,13 @@ fn a_range_or_a_file_whole_in_its_partial_file_already_is_not_asked_for() {
         &large[262_144..524_288],
     )
     .expect("planted");
-    let fetcher = Scheduler::new(Settings {
-        ranged: 64 << 10,
-        ..quick()
-    })
+    let fetcher = Scheduler::new(
+        Settings {
+            ranged: 64 << 10,
+            ..quick()
+        },
+        unchecked(),
+    )
     .fetcher();
     assert_eq!(had(&fetcher, &one), large);
     let mut asked: Vec<String> = ranges_asked(&host)
@@ -1739,7 +1772,10 @@ fn a_file_in_its_place_that_is_not_the_one_named_is_taken_away_and_fetched() {
         Fault::default(),
     );
     std::fs::write(&one.into, bytes(27, 30_000)).expect("planted");
-    assert_eq!(had(&Scheduler::new(quick()).fetcher(), &one), content);
+    assert_eq!(
+        had(&Scheduler::new(quick(), unchecked()).fetcher(), &one),
+        content
+    );
     assert_eq!(host.heard().len(), 1);
 
     // A place that is no directory: said with the path.
@@ -1749,7 +1785,9 @@ fn a_file_in_its_place_that_is_not_the_one_named_is_taken_away_and_fetched() {
         into: file.join("p.deb"),
         ..one
     };
-    let failed = Scheduler::new(quick()).fetcher().have(&unplaceable);
+    let failed = Scheduler::new(quick(), unchecked())
+        .fetcher()
+        .have(&unplaceable);
     assert!(
         matches!(&failed, Err(Error::Io { path, .. }) if path.starts_with(&file)),
         "{failed:?}"
@@ -1767,7 +1805,7 @@ fn a_small_file_cut_short_every_time_or_stopped_between_attempts_is_not_had() {
             ..Fault::default()
         },
     );
-    let fetcher = Scheduler::new(quick()).fetcher();
+    let fetcher = Scheduler::new(quick(), unchecked()).fetcher();
     let cut = fetcher.bytes(&host.url("/dists/trixie/InRelease"), 10_000);
     assert!(matches!(&cut, Err(Error::Unfetched { .. })), "{cut:?}");
     assert_eq!(host.heard().len(), 4, "asked the settings' times");
@@ -1781,10 +1819,13 @@ fn a_small_file_cut_short_every_time_or_stopped_between_attempts_is_not_had() {
             ..Fault::default()
         },
     );
-    let patient = Scheduler::new(Settings {
-        pause: Timeout::Answer.duration(),
-        ..quick()
-    })
+    let patient = Scheduler::new(
+        Settings {
+            pause: Timeout::Answer.duration(),
+            ..quick()
+        },
+        unchecked(),
+    )
     .fetcher();
     let cache = directory();
     let missing = wanted(&[host.url("/pool/missing.deb")], cache.path(), b"missing");
@@ -1833,11 +1874,14 @@ fn a_file_taken_off_its_place_halfway_is_had_from_the_next_with_the_ranges_it_ga
         &large,
     );
     // One connection: the ranges one after another, the third gone.
-    let fetcher = Scheduler::new(Settings {
-        most: 1,
-        ranged: 64 << 10,
-        ..quick()
-    })
+    let fetcher = Scheduler::new(
+        Settings {
+            most: 1,
+            ranged: 64 << 10,
+            ..quick()
+        },
+        unchecked(),
+    )
     .fetcher();
     assert_eq!(had(&fetcher, &one), large);
     assert_eq!(
@@ -1871,10 +1915,13 @@ fn ranges_that_cannot_be_joined_into_their_place_say_the_place() {
     );
     // A directory where the file is to be kept.
     std::fs::create_dir(&one.into).expect("in the way");
-    let fetcher = Scheduler::new(Settings {
-        ranged: 64 << 10,
-        ..quick()
-    })
+    let fetcher = Scheduler::new(
+        Settings {
+            ranged: 64 << 10,
+            ..quick()
+        },
+        unchecked(),
+    )
     .fetcher();
     let failed = fetcher.have(&one);
     assert!(
@@ -1890,7 +1937,7 @@ fn a_place_nobody_answers_at_is_asked_the_settings_times_and_said_as_unfetched()
     let cache = directory();
     let content = bytes(31, 1_000);
     let one = wanted(&[format!("http://{at}/pool/p.deb")], cache.path(), &content);
-    let failed = Scheduler::new(quick()).fetcher().have(&one);
+    let failed = Scheduler::new(quick(), unchecked()).fetcher().have(&one);
     assert!(
         matches!(&failed, Err(Error::Unfetched { url, .. }) if *url == one.sources[0]),
         "{failed:?}"
@@ -1920,8 +1967,8 @@ fn two_builds_at_once_fetch_a_large_file_they_share_once_and_both_have_it() {
             ..quick()
         };
         let (first, second) = (
-            Scheduler::new(settings.clone()).fetcher(),
-            Scheduler::new(settings).fetcher(),
+            Scheduler::new(settings.clone(), unchecked()).fetcher(),
+            Scheduler::new(settings, unchecked()).fetcher(),
         );
         std::thread::scope(|scope| {
             let a = scope.spawn(|| had(&first, &one));
@@ -1959,11 +2006,14 @@ fn a_place_that_gives_ranges_to_some_requests_and_not_others_is_taken_whole() {
             ..Fault::default()
         },
     );
-    let scheduler = Scheduler::new(Settings {
-        most: 4,
-        ranged: 64 << 10,
-        ..quick()
-    });
+    let scheduler = Scheduler::new(
+        Settings {
+            most: 4,
+            ranged: 64 << 10,
+            ..quick()
+        },
+        unchecked(),
+    );
     let fetcher = scheduler.fetcher();
     assert_eq!(had(&fetcher, &one), large);
     assert_eq!(held(cache.path()).len(), 1, "nothing left beside it");
@@ -2009,10 +2059,13 @@ fn a_range_said_to_be_another_or_to_end_past_any_byte_is_no_range_and_the_file_c
                 ..Fault::default()
             },
         );
-        let fetcher = Scheduler::new(Settings {
-            ranged: 64 << 10,
-            ..quick()
-        })
+        let fetcher = Scheduler::new(
+            Settings {
+                ranged: 64 << 10,
+                ..quick()
+            },
+            unchecked(),
+        )
         .fetcher();
         assert_eq!(had(&fetcher, &one), large, "{said}");
         assert_eq!(
@@ -2048,7 +2101,7 @@ fn a_file_that_moved_is_followed_a_few_times_and_never_more() {
         host.host(&format!("/{name}{hops}"), content.clone(), Fault::default());
         host.url(&format!("/{name}0"))
     };
-    let fetcher = Scheduler::new(quick()).fetcher();
+    let fetcher = Scheduler::new(quick(), unchecked()).fetcher();
     let five = wanted(&[chain("five", 5)], cache.path(), &content);
     assert_eq!(had(&fetcher, &five), content);
     assert_eq!(
@@ -2107,7 +2160,7 @@ fn a_file_one_build_asked_for_ahead_stops_that_build_alone() {
         Fault::default(),
     );
     let missing = wanted(&[fast.url("/pool/missing.deb")], cache.path(), b"missing");
-    let scheduler = Scheduler::new(quick());
+    let scheduler = Scheduler::new(quick(), unchecked());
     let (stopping, going) = (scheduler.fetcher(), scheduler.fetcher());
     stopping.ahead([slowly.clone(), missing.clone()]);
     let stopped = stopping.have(&slowly).expect_err("stopped");
@@ -2173,7 +2226,7 @@ fn a_host_that_asks_for_fewer_and_a_pause_gets_both() {
             ..Fault::default()
         },
     );
-    let scheduler = Scheduler::new(quick());
+    let scheduler = Scheduler::new(quick(), unchecked());
     let fetcher = scheduler.fetcher();
     let started = std::time::Instant::now();
     assert_eq!(had(&fetcher, &one), content);
@@ -2238,7 +2291,7 @@ fn a_burst_of_refusals_halves_a_host_once_and_a_lone_503_not_at_all() {
             (one, content)
         })
         .collect();
-    let scheduler = Scheduler::new(quick());
+    let scheduler = Scheduler::new(quick(), unchecked());
     let fetcher = scheduler.fetcher();
     fetcher.ahead(wanted.iter().map(|(one, _)| one.clone()));
     for (one, content) in &wanted {
@@ -2277,7 +2330,7 @@ fn a_connection_reset_is_asked_again_from_its_last_byte() {
             ..Fault::default()
         },
     );
-    let fetcher = Scheduler::new(quick()).fetcher();
+    let fetcher = Scheduler::new(quick(), unchecked()).fetcher();
     assert_eq!(had(&fetcher, &one), content);
     let asked = ranges_asked(&host);
     assert_eq!(asked.len(), 2, "{asked:?}");
@@ -2316,10 +2369,13 @@ fn a_build_killed_with_the_files_lock_leaves_it_for_the_next_to_go_on_with() {
     )
     .expect("a range half written");
     // While it is held, nothing is fetched.
-    let fetcher = Scheduler::new(Settings {
-        ranged: 64 << 10,
-        ..quick()
-    })
+    let fetcher = Scheduler::new(
+        Settings {
+            ranged: 64 << 10,
+            ..quick()
+        },
+        unchecked(),
+    )
     .fetcher();
     fetcher.ahead([one.clone()]);
     #[expect(
@@ -2359,7 +2415,7 @@ fn a_build_process_killed_mid_write_leaves_its_lock_and_bytes_for_the_next_to_go
         std::env::var(KILLED_URL).ok(),
     ) {
         let one = wanted(&[url], Path::new(&cache), &large);
-        let _ = Scheduler::new(quick()).fetcher().have(&one);
+        let _ = Scheduler::new(quick(), unchecked()).fetcher().have(&one);
         return;
     }
     let host = Hosted::start();
@@ -2398,7 +2454,7 @@ fn a_build_process_killed_mid_write_leaves_its_lock_and_bytes_for_the_next_to_go
     // The next build takes the lock its holder's death released, and goes
     // on from the bytes the killed one wrote.
     host.host("/pool/firmware.deb", large.clone(), Fault::default());
-    let next = Scheduler::new(quick()).fetcher();
+    let next = Scheduler::new(quick(), unchecked()).fetcher();
     assert_eq!(had(&next, &one), large);
     let from: u64 = host
         .heard()
@@ -2438,7 +2494,7 @@ fn a_place_that_fails_once_with_a_server_error_is_asked_again() {
         &content,
         failing.clone(),
     );
-    let fetcher = Scheduler::new(quick()).fetcher();
+    let fetcher = Scheduler::new(quick(), unchecked()).fetcher();
     assert_eq!(had(&fetcher, &one), content);
     host.host("/dists/sid/InRelease", b"Suite: sid\n".to_vec(), failing);
     assert_eq!(
@@ -2473,7 +2529,7 @@ fn a_partial_file_longer_than_its_range_is_begun_again() {
         bytes(46, 2_500),
     )
     .expect("an earlier cut's bytes");
-    let fetcher = Scheduler::new(quick()).fetcher();
+    let fetcher = Scheduler::new(quick(), unchecked()).fetcher();
     assert_eq!(had(&fetcher, &one), content);
     assert_eq!(
         ranges_asked(&host),
@@ -2507,7 +2563,7 @@ fn a_partial_file_that_cannot_be_written_is_said_with_its_path() {
         0,
     )
     .expect("a pipe");
-    let fetcher = Scheduler::new(quick()).fetcher();
+    let fetcher = Scheduler::new(quick(), unchecked()).fetcher();
     assert!(matches!(
         fetcher.have(&one),
         Err(Error::Io { path, .. }) if path == partial
@@ -2521,7 +2577,7 @@ fn a_place_that_sends_more_or_fewer_bytes_than_the_file_has_is_not_taken() {
     let cache = directory();
     let content = bytes(48, 1_000);
     host.host("/pool/a.deb", content.clone(), Fault::default());
-    let fetcher = Scheduler::new(quick()).fetcher();
+    let fetcher = Scheduler::new(quick(), unchecked()).fetcher();
     // More: a place that sends the file's 900 bytes gives it, and one that
     // sends a byte more is refused at that byte (atomos_testkit::bound) --
     // each asked by a scheduler of its own, into a cache of its own.
@@ -2532,7 +2588,9 @@ fn a_place_that_sends_more_or_fewer_bytes_than_the_file_has_is_not_taken() {
             let length = usize::try_from(length).expect("a length");
             host.host(&path, content[..length].to_vec(), Fault::default());
             let shorter = wanted(&[host.url(&path)], cache.path(), &content[..900]);
-            Scheduler::new(quick()).fetcher().have(&shorter)
+            Scheduler::new(quick(), unchecked())
+                .fetcher()
+                .have(&shorter)
         },
         |error| matches!(error, Error::NotNamed { why, .. } if why == "more than its 900 bytes"),
     );
@@ -2611,7 +2669,7 @@ fn a_collection_beside_a_build_takes_neither_its_lock_nor_what_it_writes() {
             retained: false,
         }],
     );
-    let scheduler = Scheduler::new(quick());
+    let scheduler = Scheduler::new(quick(), unchecked());
     std::thread::scope(|scope| {
         let fetching = scope.spawn(|| had(&scheduler.fetcher(), &one));
         written(&partial, 384 << 10);
@@ -2658,7 +2716,7 @@ fn a_build_whose_bytes_another_writer_changed_on_disk_is_never_handed_them() {
     );
     let partial = cache.path().join(format!(".{}.0.partial", one.sha256));
     let lock = cache.path().join(format!(".{}.lock", one.sha256));
-    let scheduler = Scheduler::new(quick());
+    let scheduler = Scheduler::new(quick(), unchecked());
     let fetcher = scheduler.fetcher();
     std::thread::scope(|scope| {
         let fetching = scope.spawn(|| fetcher.have(&one).map(|_| ()));

@@ -6732,6 +6732,30 @@ Defined-By: atomos
 
 What to do: Nothing, where a time kept ahead of the true one was forgotten on purpose. Otherwise see who ran it: the floor that keeps a retired server's key from setting the clock back is the image's date until the clock is kept again.
 
+-- eb45239876614cf1bdb8e22c889ccf4e
+Subject: The NTS server's own certificate is revoked
+Defined-By: atomos
+
+The time service's NTS server judges its own certificate as its clients judge it -- by the machine's revocation list and the project's register -- when it starts and at each new list or table, and says when it is found revoked, with who said so and as of when (decision 0415 item 5). It goes on serving it: refusing would take the time from every client at once, and its clients refuse it by themselves. The alert stands until time-server-certificate-standing says otherwise.
+
+What to do: The certificate is replaced: the project's authority issues the server a new one, or, for a certificate a public authority issued, its renewal is run. Its clients agree no keys with the server until then.
+
+-- 8926529f61114c4c983a66c7e4f3688b
+Subject: The NTS server's own certificate stands again
+Defined-By: atomos
+
+The time service's NTS server, which had said its own certificate revoked or not to be asked of the revocation list, finds it standing again at a new list or table: not revoked, or not known to be (decision 0415 item 5). It ends what time-server-certificate-revoked and time-server-certificate-unfollowed said.
+
+What to do: Nothing: this is the end of the earlier alert.
+
+-- 5212cd936b2944dbb56c7ee27d6689f6
+Subject: The NTS server cannot follow its own certificate's standing
+Defined-By: atomos
+
+The time service's NTS server could not watch the revocation list's directory or the register's table's, its wait for a change of them failed, or its own chain could not be asked of the list: it serves on, and its own certificate's standing is not known. The entry says why.
+
+What to do: See whether /var/lib/atomos/revocation and /var/lib/atomos/standing are there: the image lays them, the revocation list's fetcher writes into the first, and the register's answers into the second.
+
 -- dbd15d803ab24000963640c16fe1d9a3
 Subject: The time saved for the next boot could not be read or saved
 Defined-By: atomos
@@ -8007,6 +8031,54 @@ Defined-By: atomos
 The program starts GStreamer first in its main, before its window or any second thread, and the start failed for the reason the entry says, with every cause under it: its registry could not be read or written, or a plugin it loads failed. The program runs on; whatever it would play, record or convert fails and says so.
 
 What to do: Read the cause. A registry under the person's cache that does not read is removed and made again at the next start; a plugin missing from the image is a defect of atomos: report it with the entry.
+
+-- b2f926a56ea349d3ab2e3fdebaf8baa8
+Subject: No revocation list: certificates of the public web are taken unchecked
+Defined-By: atomos
+
+The program met a certificate of the public web and found no revocation list to ask it of -- neither the machine's, which its fetcher writes, nor the one the image carries (decision 0415 item 4). The certificate is taken, its revocation said not known: a missing list refuses nothing, so that the machine is never cut off from the server it would fetch a list from. The project's own certificates are judged by the register's table as before. Said once a program, and revocation-list-current says when it has one.
+
+What to do: See that /var/lib/atomos/revocation/list is there: the revocation list's fetcher writes it after its first fetch from the project's router or, outside a project, from Mozilla, and `atomos status` says when it last fetched. An image that carries no list of its own is said by its build.
+
+-- a4cc74a759674670930adeca02d6ac7c
+Subject: The revocation list is late: revocations since it are not known
+Defined-By: atomos
+
+The revocation list the program judges certificates of the public web by was signed by Mozilla more than 36 hours ago: three of its publications missed (decision 0415 item 7). It is still used -- what it lists stays revoked -- and nothing is refused for its age; a certificate revoked since is not known to be. Said once a program, with the list's moment, and revocation-list-current says when a newer one is taken.
+
+What to do: See whether the machine reaches the server it fetches the list from -- the project's router, or Mozilla outside a project -- and what `atomos status` says of the revocation list's fetch: a new list is taken by every program the moment it is written.
+
+-- 2bc35b709fa9498390715fca0eb05b79
+Subject: Revocation list unreadable: certificates of the public web taken unchecked
+Defined-By: atomos
+
+The program keeps the revocation list's file open from its reading on and reads it in pieces, by position, for as long as it runs (decision 0415 item 5). A read of it failed, or the file changed in place since it was read -- cut short, or written over -- so that its parts no longer are the list that was checked. The program judges as it does with no list: a certificate of the public web is taken, its revocation said not known, and nothing is refused, so that the machine is never cut off from the server it fetches a new list from. What OneCRL lists stays revoked. Said once a program, and revocation-list-current says when a list reads again.
+
+What to do: See what writes /var/lib/atomos/revocation/list in place: the list's fetcher never does -- it renames a new list over the old -- so another program or a failing disk changed it. The next list the fetcher writes is taken by every program the moment it is renamed into place; `atomos status` says when it last fetched.
+
+-- e773319e41754a01a4373f44d197511b
+Subject: A part of the revocation check did not read: the last that read answers
+Defined-By: atomos
+
+The program reads the machine's revocation list, the register's table of standing and the project's root again at each change of their directories (decision 0415 items 5 and 6). One of them did not read -- a file that is no list, a table that does not hold, a directory in a file's place, or what the system answered --: the one read before it answers on, or, where none read, the program judges as it does without that part, refusing nothing for its want. Said once for each refusal, with the file and why.
+
+What to do: See the file the message names and why it did not read: the list and the table are written by their fetcher and the register alone, each renamed into place whole, so a part that does not read was written by another hand or cut short by a failing disk. The next part its writer renames into place is taken at once.
+
+-- b0276a67252545b3bab189d4c5763502
+Subject: The revocation source stopped renewing: newer lists are not taken
+Defined-By: atomos
+
+The program's revocation source waits on the directories of the revocation list and the register's table to take each new one (decision 0415 item 5). Its wait ended -- the kernel gave no inotify instance, or the wait failed --, so that the program judges by the parts it holds until it is started again: a list or a table written since is not taken, and the lists grow late.
+
+What to do: Restart the program the message names, and see why the wait ended: an inotify instance refused is the per-user limit (fs.inotify.max_user_instances) reached by other programs.
+
+-- bce63bdee0134f43a4b06ae0db9cef17
+Subject: The revocation list is current again
+Defined-By: atomos
+
+The program, which had said its revocation list missing, late or unreadable, judges certificates of the public web by a list signed within the last 36 hours again (decision 0415 item 7). It ends what revocation-list-missing, revocation-list-late and revocation-list-unreadable said.
+
+What to do: Nothing: this is the end of the earlier warning.
 
 -- 7004bd0482504a54b1f45f07a607642b
 Subject: The microphones could not be listed

@@ -17,6 +17,7 @@
 use std::io::Cursor;
 
 use atomos_config::schema::Config;
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_engine::store::Cache;
 use atomos_engine::{build, material};
 use atomos_modulekit::build::Build;
@@ -146,6 +147,7 @@ fn a_directory_made_for_a_link_that_names_nothing_is_said_by_the_build() {
         &Cache::none(),
         &material::Given::new(),
         &atomos_engine::progress::Silent,
+        Checked::Not(Unchecked::TestAuthority),
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 
@@ -181,6 +183,7 @@ fn a_configuration_becomes_a_filesystem_of_what_its_steps_wrote() {
         // so there is nothing for an earlier build to have left behind.
         &material::Given::new(),
         &atomos_engine::progress::Silent,
+        Checked::Not(Unchecked::TestAuthority),
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 
@@ -256,6 +259,7 @@ fn what_the_sandbox_left_beside_it_is_said_with_the_build_s_warnings() {
         &Cache::none(),
         &material::Given::new(),
         &atomos_engine::progress::Silent,
+        Checked::Not(Unchecked::TestAuthority),
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(built.report.ran, ["mark the image gw"], "the build went on");
@@ -297,6 +301,7 @@ fn two_builds_of_one_configuration_pack_to_the_same_bytes() {
             &Cache::none(),
             &material::Given::new(),
             &atomos_engine::progress::Silent,
+            Checked::Not(Unchecked::TestAuthority),
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 

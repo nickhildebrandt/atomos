@@ -553,6 +553,7 @@ mod tests {
     use std::io::{Read as _, Write as _};
     use std::sync::Arc;
 
+    use atomos_cryptography::tls::revocation::{Checked, Unchecked};
     use atomos_cryptography::tls::{Server, Uninterrupted};
     use atomos_dns::message::{
         self, CLASS_IN, Data, Flag, Flags, Message, Question, RCODE_FORMERR, Record, TYPE_OPT,
@@ -960,8 +961,11 @@ mod tests {
         // that authority alone takes; the query inside, framed as over TCP.
         let (zone, server, authority) = certified_for("dns.quad9.net");
         let port = conversed(zone.clone(), Some(server));
-        let client = atomos_cryptography::tls::Client::trusting_only(authority.as_bytes())
-            .expect("a client");
+        let client = atomos_cryptography::tls::Client::trusting_only(
+            authority.as_bytes(),
+            Checked::Not(Unchecked::TestAuthority),
+        )
+        .expect("a client");
         let mut tls = client
             .connect("dns.quad9.net", connected(port))
             .expect("the world's resolver, proven");
@@ -999,8 +1003,11 @@ mod tests {
     fn a_resolver_over_tls_closes_after_a_whole_conversation_and_never_after_a_cut_one() {
         let (zone, server, authority) = certified_for("dns.quad9.net");
         let port = conversed(zone, Some(server));
-        let client = atomos_cryptography::tls::Client::trusting_only(authority.as_bytes())
-            .expect("a client");
+        let client = atomos_cryptography::tls::Client::trusting_only(
+            authority.as_bytes(),
+            Checked::Not(Unchecked::TestAuthority),
+        )
+        .expect("a client");
         let asked = query("a.root-servers.net", 1, true);
         let mut framed = Vec::new();
         atomos_dns::tcp::write(&mut framed, &asked).expect("framed");
@@ -1103,10 +1110,13 @@ mod tests {
             "over TCP"
         );
         // And over TLS on the other, proving the name.
-        let mut tls = atomos_cryptography::tls::Client::trusting_only(authority.as_bytes())
-            .expect("a client")
-            .connect("dns.quad9.net", connected(ports.tls))
-            .expect("proven");
+        let mut tls = atomos_cryptography::tls::Client::trusting_only(
+            authority.as_bytes(),
+            Checked::Not(Unchecked::TestAuthority),
+        )
+        .expect("a client")
+        .connect("dns.quad9.net", connected(ports.tls))
+        .expect("proven");
         atomos_dns::tcp::write(&mut tls, &asked).expect("asked");
         assert_eq!(
             atomos_dns::tcp::read(&mut tls).expect("read"),

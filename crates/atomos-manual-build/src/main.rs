@@ -55,6 +55,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use atomos_compliance::grundschutz;
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_modulekit::registry::Registry;
 use atomos_output::Output;
 use clap::{Parser, Subcommand};
@@ -423,6 +424,10 @@ enum Error {
     /// The pinned ET Open rule set's.
     #[error(transparent)]
     IntrusionRules(#[from] intrusion_rules::Error),
+    /// The machine's revocation source's, which every fetch judges its
+    /// host by.
+    #[error("the machine's revocation source")]
+    Revocation(#[source] atomos_revocation::machine::Unopened),
 }
 
 /// The sysroot's, boxed: it carries a whole facility's refusal.
@@ -482,7 +487,22 @@ fn main() -> ExitCode {
             );
         }
     };
-    let fetcher = atomos_oci::fetch::Fetcher::default();
+    // The inside of a build sandbox fetches nothing, and must stay one
+    // thread: unshare(2) refuses a user namespace to a process of more
+    // (EINVAL), so that it makes no source, whose thread would be a second.
+    if let WorkspaceTask::Sandbox { work, command } = task {
+        return said(
+            atomos_engine::sandbox::inside(work, command).map_err(Error::Sandboxed),
+            &output,
+        );
+    }
+    // The machine's revocation source, made once in the process: every
+    // host the tasks fetch from is judged by it (decision 0415).
+    let checked = match atomos_revocation::machine::Machine::open() {
+        Ok(source) => Checked::By(source),
+        Err(unopened) => return said(Err::<(), _>(Error::Revocation(unopened)), &output),
+    };
+    let fetcher = atomos_oci::fetch::Fetcher::alone(checked.clone());
     let download = |url: &str, most: u64| {
         fetcher
             .bytes(url, most)
@@ -499,7 +519,7 @@ fn main() -> ExitCode {
                     &registry,
                     &download,
                     &fetcher,
-                    &pdf_lab::Lab::pinned(),
+                    &pdf_lab::Lab::pinned(checked),
                     &oracles::images_own(),
                 ),
             )
@@ -923,6 +943,7 @@ fn plain(path: &Path) -> PathBuf {
 mod tests {
     use std::path::{Path, PathBuf};
 
+    use atomos_cryptography::tls::revocation::{Checked, Unchecked};
     use atomos_output::Output;
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
@@ -953,7 +974,7 @@ mod tests {
                 registry,
                 &nothing,
                 &nothing,
-                &crate::pdf_lab::Lab::pinned(),
+                &crate::pdf_lab::Lab::pinned(Checked::Not(Unchecked::TestAuthority)),
                 &[],
             ),
         )
@@ -1023,7 +1044,7 @@ mod tests {
                 &oracles::tests::registry(false),
                 &intrusion_rules::tests::serving(archive, digest),
                 &nothing,
-                &crate::pdf_lab::Lab::pinned(),
+                &crate::pdf_lab::Lab::pinned(Checked::Not(Unchecked::TestAuthority)),
                 &[],
             ),
         )
@@ -1107,7 +1128,7 @@ mod tests {
                     &registry,
                     &nothing,
                     &nothing,
-                    &crate::pdf_lab::Lab::pinned(),
+                    &crate::pdf_lab::Lab::pinned(Checked::Not(Unchecked::TestAuthority)),
                     &[],
                 ),
             )
@@ -1288,7 +1309,7 @@ mod tests {
                 &oracles::tests::registry(false),
                 &nothing,
                 &nothing,
-                &crate::pdf_lab::Lab::pinned(),
+                &crate::pdf_lab::Lab::pinned(Checked::Not(Unchecked::TestAuthority)),
                 &[],
             ),
         )
@@ -1321,7 +1342,7 @@ mod tests {
                 &installing,
                 &archive,
                 &nothing,
-                &crate::pdf_lab::Lab::pinned(),
+                &crate::pdf_lab::Lab::pinned(Checked::Not(Unchecked::TestAuthority)),
                 &[],
             ),
         )
@@ -1343,7 +1364,7 @@ mod tests {
                     &installing,
                     &nothing,
                     &nothing,
-                    &crate::pdf_lab::Lab::pinned(),
+                    &crate::pdf_lab::Lab::pinned(Checked::Not(Unchecked::TestAuthority)),
                     &[]
                 )
             ),
@@ -1362,7 +1383,7 @@ mod tests {
                 &installing,
                 &archive,
                 &nothing,
-                &crate::pdf_lab::Lab::pinned(),
+                &crate::pdf_lab::Lab::pinned(Checked::Not(Unchecked::TestAuthority)),
                 &[],
             ),
         )
@@ -1388,7 +1409,7 @@ mod tests {
                 &installing,
                 &archive,
                 &nothing,
-                &crate::pdf_lab::Lab::pinned(),
+                &crate::pdf_lab::Lab::pinned(Checked::Not(Unchecked::TestAuthority)),
                 &[],
             ),
         )
@@ -1403,7 +1424,7 @@ mod tests {
                     &installing,
                     &archive,
                     &nothing,
-                    &crate::pdf_lab::Lab::pinned(),
+                    &crate::pdf_lab::Lab::pinned(Checked::Not(Unchecked::TestAuthority)),
                     &[]
                 )
             ),
@@ -1433,7 +1454,7 @@ mod tests {
                     &registry,
                     &download,
                     &nothing,
-                    &crate::pdf_lab::Lab::pinned(),
+                    &crate::pdf_lab::Lab::pinned(Checked::Not(Unchecked::TestAuthority)),
                     &[],
                 ),
             )
@@ -1459,7 +1480,7 @@ mod tests {
                     &registry,
                     &download,
                     &nothing,
-                    &crate::pdf_lab::Lab::pinned(),
+                    &crate::pdf_lab::Lab::pinned(Checked::Not(Unchecked::TestAuthority)),
                     &[]
                 )
             ),
@@ -1501,7 +1522,7 @@ mod tests {
                     &registry,
                     &download,
                     &nothing,
-                    &crate::pdf_lab::Lab::pinned(),
+                    &crate::pdf_lab::Lab::pinned(Checked::Not(Unchecked::TestAuthority)),
                     &[]
                 ),
             ),
@@ -1528,7 +1549,7 @@ mod tests {
                     &registry,
                     &download,
                     &nothing,
-                    &crate::pdf_lab::Lab::pinned(),
+                    &crate::pdf_lab::Lab::pinned(Checked::Not(Unchecked::TestAuthority)),
                     &[]
                 )
             ),
@@ -1678,7 +1699,7 @@ mod tests {
         let target = tempfile::tempdir().expect("a directory of the test's own");
         let lab = crate::pdf_lab::Lab {
             corpus: "not a table".to_owned(),
-            ..crate::pdf_lab::Lab::pinned()
+            ..crate::pdf_lab::Lab::pinned(Checked::Not(Unchecked::TestAuthority))
         };
         let refused = run(
             &super::WorkspaceTask::PdfLab {

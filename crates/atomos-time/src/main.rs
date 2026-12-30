@@ -12,6 +12,11 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
+use atomos_cryptography::tls::NtsClient;
+use atomos_cryptography::tls::revocation::Checked;
+use atomos_journal::Priority;
+use atomos_journal::message::time::TIME_SERVICE_NOT_STARTED;
+use atomos_revocation::machine::Machine;
 use atomos_time::hypervisor::{self, Device};
 use atomos_time::kernel::Clock;
 use atomos_time::program::{self, Context, Directory, Keeper, Retained};
@@ -102,12 +107,25 @@ fn main() -> ExitCode {
         // mask set first, before any thread is started -- so that the clock's
         // time is saved as it stops; the kernel's routes heard from before
         // the first key exchange, so that none made after it is missed.
+        // The machine's revocation source made once, renewed in the loop
+        // that waits on the servers' sockets: no thread of its own.
         ["synchronise"] => {
             let stop = atomos_time::synchronise::stop_signal();
             let routes = atomos_time::synchronise::routes::announcements();
+            let (client, renewal) = match Machine::open_in_loop() {
+                Ok((machine, renewal)) => (NtsClient::machine(Checked::By(machine)), Some(renewal)),
+                Err(unopened) => {
+                    atomos_journal::say(
+                        Priority::Error,
+                        &TIME_SERVICE_NOT_STARTED,
+                        atomos_error::said(&unopened),
+                    );
+                    return ExitCode::FAILURE;
+                }
+            };
             atomos_time::synchronise::synchronise(
                 &context,
-                (atomos_cryptography::tls::NtsClient::machine(), stop, routes),
+                (client, renewal, stop, routes),
                 &mut Device::at(Path::new(hypervisor::DEVICE), Path::new(hypervisor::CLOCKS)),
                 journal,
             )
@@ -125,7 +143,13 @@ fn serve(record: &Path) -> ExitCode {
     let handed = atomos_time::serve::handed();
     let credentials = atomos_secret::credential::directory();
     let journal = Arc::new(Journal::new(Box::new(atomos_journal::Process)));
-    atomos_time::serve::run(handed, credentials.as_deref(), record, &journal)
+    atomos_time::serve::run(
+        handed,
+        credentials.as_deref(),
+        record,
+        &journal,
+        Machine::open,
+    )
 }
 
 /// The usage, said, and the exit code of a call that is not one.

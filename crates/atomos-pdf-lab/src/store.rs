@@ -707,7 +707,8 @@ fn member(url: &str, archive: &[u8], entry: &Entry) -> Result<Vec<u8>, Error> {
 mod tests {
     use std::time::Duration;
 
-    use atomos_oci::fetch::Scheduler;
+    use atomos_cryptography::tls::revocation::{Checked, Unchecked};
+    use atomos_oci::fetch::{Scheduler, Settings};
     use atomos_testkit::hosted::{Fault, Hosted};
     use atomos_testkit::timeout::Timeout;
 
@@ -794,7 +795,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let store = Store::at(directory.path());
         let slow = entry(&bytes, host.url("/slow.pdf"));
-        let scheduler = Scheduler::default();
+        let scheduler = Scheduler::new(Settings::default(), Checked::Not(Unchecked::TestAuthority));
         let mut said = Vec::new();
         // A bound that passes before the first note is due: nothing said,
         // and where it stood when it passed the error.

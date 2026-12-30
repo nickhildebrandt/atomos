@@ -35,6 +35,7 @@
 use std::io::Write as _;
 use std::path::Path;
 
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_etcd::Keys;
 use atomos_etcd::client::{Client, Files, K3S, Place};
 use atomos_etcd::turn::{
@@ -84,29 +85,40 @@ enum Unmade {
     /// Its files make no client.
     #[error(transparent)]
     Client(#[from] atomos_etcd::Error),
+    /// The machine's revocation source could not be made.
+    #[error("the machine's revocation source")]
+    Unopened(#[from] atomos_revocation::machine::Unopened),
 }
 
 /// The client of the member of etcd on this server, made of the files
-/// systemd handed the unit.
+/// systemd handed the unit, the member's chain judged by the machine's
+/// revocation source -- made here, once for the process: each of the
+/// commands that asks etcd (`admission`, `rejoin`, `renewal`) is a process
+/// of its own, and makes its one client here.
 ///
 /// # Errors
 ///
 /// Where the unit was handed no credentials, or they make no client --
-/// k3s has not made its client of etcd, or it is not this machine's.
+/// k3s has not made its client of etcd, or it is not this machine's --, or
+/// the revocation source could not be made.
 fn client(context: &Context) -> Result<Client, Unmade> {
     let credentials = context
         .credentials
         .as_deref()
         .ok_or(Unmade::Uncredentialed)?;
     let [authority, certificate, key] = ETCD_FILES.map(|name| in_credentials(credentials, name));
-    Ok(Client::at(Place {
-        files: Files {
-            authority: &authority,
-            certificate: &certificate,
-            key: &key,
+    let source = atomos_revocation::machine::Machine::open()?;
+    Ok(Client::at(
+        Place {
+            files: Files {
+                authority: &authority,
+                certificate: &certificate,
+                key: &key,
+            },
+            ..K3S
         },
-        ..K3S
-    })?)
+        Checked::By(source),
+    )?)
 }
 
 /// The client `etcd` as the steps ask it, where one was made.

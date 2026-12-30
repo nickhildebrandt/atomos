@@ -1123,6 +1123,41 @@ const EXPECTED: &[(&str, &str, &str)] = &[
         "is not in its form: line 2 is a file without its inputs line",
     ),
     (
+        "C-CRYPTO-4",
+        "a program passing a judgement in its main, without a source",
+        "the program atomos-feeds passes a revocation judgement along (crates/atomos-feeds/src/main.rs names Checked) and makes no revocation source",
+    ),
+    (
+        "C-CRYPTO-4",
+        "a program whose library passes one, without a source",
+        "the program atomos-feeds passes a revocation judgement along (crates/atomos-feeds/src/fetch.rs names Checked) and makes no revocation source",
+    ),
+    (
+        "C-CRYPTO-4",
+        "a program passing one in a group of its own, without a source",
+        "the program atomos-dyndns passes a revocation judgement along (crates/atomos-dyndns/src/run.rs names Checked) and makes no revocation source",
+    ),
+    (
+        "C-CRYPTO-4",
+        "a program naming Unchecked in its product",
+        "names Unchecked, the closed list's reason a peer's chain is not judged, in atomos-node's product",
+    ),
+    (
+        "C-CRYPTO-4",
+        "a source made only under a test's cfg",
+        "the program atomos-feeds passes a revocation judgement along (crates/atomos-feeds/src/main.rs names Checked) and makes no revocation source",
+    ),
+    (
+        "C-CRYPTO-4",
+        "a source of a crate the program does not link",
+        "the program atomos-feeds passes a revocation judgement along (crates/atomos-feeds/src/bin/feeds.rs names Checked) and makes no revocation source",
+    ),
+    (
+        "C-CRYPTO-4",
+        "a Rust file no lexer reads",
+        "is no Rust the rule can read",
+    ),
+    (
         "C-ORIGIN-1",
         "a crate that declares a kind of no name the declaration has",
         "kind \"forked\" is none of own, adopted, ported, studied and generated",

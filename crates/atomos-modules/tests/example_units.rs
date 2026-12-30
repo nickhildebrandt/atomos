@@ -158,6 +158,7 @@ fn assembled_for_real(at: &Path, worker: usize, machine: &str) -> Result<Rootfs,
         &cache,
         &atomos_engine::material::Given::new(),
         &atomos_engine::progress::Silent,
+        common::checked(),
     )
     .map(|assembled| assembled.rootfs)
     .map_err(|error| atomos_error::said(&error))

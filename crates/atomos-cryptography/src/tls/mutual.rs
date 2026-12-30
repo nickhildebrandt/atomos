@@ -40,7 +40,7 @@ use std::io::{Read, Write};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use atomos_openssl::nid::Nid;
-use atomos_openssl::pkey::{PKey, Private};
+use atomos_openssl::pkey::{Id, PKey, Private};
 use atomos_openssl::ssl::{
     Ssl, SslAcceptor, SslConnector, SslMethod, SslSessionCacheMode, SslVerifyMode,
 };
@@ -48,6 +48,7 @@ use atomos_openssl::x509::X509StoreContextRef;
 use atomos_secret::SecretString;
 
 use super::admission::{self, Admission, Admitted, Credential, Refusal};
+use super::revocation::{self, Checked, Slot, refusal};
 use super::{Error, Stream, failed, unmade, unmet};
 use crate::certificate::Certificate;
 use crate::key::PrivateKey;
@@ -147,6 +148,9 @@ pub struct Receiver {
     admitted: Arc<[Admitted]>,
     principals: Arc<[String]>,
     pin: Pin,
+    /// What the key of the administrator who issued a client's
+    /// certificate is asked of (decision 0415 item 6), or why nothing is.
+    checked: Checked,
 }
 
 impl fmt::Debug for Receiver {
@@ -163,7 +167,9 @@ impl Receiver {
     /// PEM, as [`Identity::generated`] writes it, the certificate's --
     /// admitting `admitted` for `principals`. The certificate is the one
     /// `atomos-pki`'s pinned profile makes over the key (decision 0346): a
-    /// client takes the key, not the certificate.
+    /// client takes the key, not the certificate. The key of the
+    /// administrator who issued a client's certificate is asked of the
+    /// register's standing as `checked` says.
     ///
     /// # Errors
     ///
@@ -175,6 +181,7 @@ impl Receiver {
         key: &SecretString,
         admitted: Vec<Admitted>,
         principals: Vec<String>,
+        checked: Checked,
     ) -> Result<Self, Error> {
         let key: PKey<Private> =
             PKey::private_key_from_pem(key.expose_secret().as_bytes()).map_err(unmade)?;
@@ -193,6 +200,7 @@ impl Receiver {
             admitted: admitted.into(),
             principals: principals.into(),
             pin,
+            checked,
         })
     }
 
@@ -210,34 +218,50 @@ impl Receiver {
     /// # Errors
     ///
     /// [`Error::Unadmitted`] where the client showed no certificate or one
-    /// the machine does not take, [`Error::Unaccepted`] where the
-    /// handshake failed otherwise, [`Error::Unmade`] where OpenSSL would
-    /// not configure the connection.
+    /// the machine does not take, [`Error::Revoked`] where the register
+    /// does not hold the key of the administrator who issued it,
+    /// [`Error::Unaccepted`] where the handshake failed otherwise,
+    /// [`Error::Unmade`] where OpenSSL would not configure the connection.
     pub fn accept<S: Read + Write>(&self, stream: S) -> Result<(Stream<S>, Admission), Error> {
         let found: Found<Result<Admission, Refusal>> = Arc::default();
+        let slot = Slot::default();
         let mut ssl = Ssl::new(self.acceptor.context()).map_err(unmade)?;
-        let (admitted, principals, judgement) = (
+        let (admitted, principals, judgement, source, standing) = (
             Arc::clone(&self.admitted),
             Arc::clone(&self.principals),
             Arc::clone(&found),
+            self.checked.source().cloned(),
+            Arc::clone(&slot),
         );
         ssl.set_verify_callback(
             SslVerifyMode::PEER | SslVerifyMode::FAIL_IF_NO_PEER_CERT,
             move |_, context: &mut X509StoreContextRef| {
                 let judged = judged(context, &admitted, &principals);
-                let held = judged.is_ok();
+                // The administrator's key, once it was found to have
+                // issued the certificate, asked of the register's standing.
+                let held = match &judged {
+                    Ok(admission) => source.as_ref().is_none_or(|source| {
+                        administrator(&admitted, admission).is_some_and(|key| {
+                            revocation::keyed(&**source, key, context, &standing)
+                        })
+                    }),
+                    Err(_) => false,
+                };
                 *judgement.lock().unwrap_or_else(PoisonError::into_inner) = Some(judged);
                 held
             },
         );
         let handshake = ssl.accept(stream);
+        if let Some(revoked) = refusal("a client", &slot) {
+            return Err(revoked);
+        }
         let judged = found.lock().unwrap_or_else(PoisonError::into_inner).take();
         match handshake {
             // A handshake made is one whose certificate was judged and
             // held: none at all is taken as none shown.
             Ok(stream) => judged
                 .unwrap_or(Err(Refusal::Shown))
-                .map(|admission| (Stream(stream), admission))
+                .map(|admission| (Stream::judged(stream, &slot, &self.checked), admission))
                 .map_err(Error::Unadmitted),
             Err(error) => Err(match judged {
                 Some(Err(refusal)) => Error::Unadmitted(refusal),
@@ -245,6 +269,17 @@ impl Receiver {
             }),
         }
     }
+}
+
+/// The key digest of the administrator `admission` names, as the register
+/// names the subject ([`revocation::key_of`] of its Ed25519 key's
+/// `SubjectPublicKeyInfo`).
+fn administrator(admitted: &[Admitted], admission: &Admission) -> Option<revocation::Digest> {
+    let administrator = admitted
+        .iter()
+        .find(|administrator| administrator.name == admission.administrator)?;
+    let key = PKey::public_key_from_raw_bytes(&administrator.key, Id::ED25519).ok()?;
+    Some(revocation::key_of(&key.public_key_to_der().ok()?))
 }
 
 /// What a receiver's verification of the certificate in `context` finds:
@@ -268,6 +303,9 @@ fn judged(
 pub struct Pinned {
     connector: SslConnector,
     pin: Pin,
+    /// What the machine's key is asked of (decision 0415 item 6), or why
+    /// nothing is.
+    checked: Checked,
 }
 
 impl fmt::Debug for Pinned {
@@ -280,12 +318,13 @@ impl fmt::Debug for Pinned {
 }
 
 impl Pinned {
-    /// A client taking the machine by `pin`, showing `credential`.
+    /// A client taking the machine by `pin`, showing `credential`; the
+    /// machine's key asked of the register's standing as `checked` says.
     ///
     /// # Errors
     ///
     /// [`Error::Unmade`] where OpenSSL would not make the client.
-    pub fn new(pin: &Pin, credential: &Credential) -> Result<Self, Error> {
+    pub fn new(pin: &Pin, credential: &Credential, checked: Checked) -> Result<Self, Error> {
         let made = (|| {
             let mut builder = SslConnector::builder(SslMethod::tls_client())?;
             super::spoken(&mut builder, Peer::Own.tls())?;
@@ -300,6 +339,7 @@ impl Pinned {
         Ok(Self {
             connector: made.map_err(unmade)?,
             pin: pin.clone(),
+            checked,
         })
     }
 
@@ -325,7 +365,13 @@ impl Pinned {
         let mut configured = self.connector.configure().map_err(unmade)?;
         configured.set_verify_hostname(false);
         configured.set_use_server_name_indication(false);
-        let (pin, shown) = (self.pin.clone(), Arc::clone(&found));
+        let slot = Slot::default();
+        let (pin, shown, source, standing) = (
+            self.pin.clone(),
+            Arc::clone(&found),
+            self.checked.source().cloned(),
+            Arc::clone(&slot),
+        );
         configured.set_verify_callback(
             SslVerifyMode::PEER,
             move |_, context: &mut X509StoreContextRef| {
@@ -339,20 +385,30 @@ impl Pinned {
                 let held = context.error_depth() == 0 && answered.as_ref() == Some(&pin);
                 if let Some(answered) = answered.filter(|_| !held) {
                     *shown.lock().unwrap_or_else(PoisonError::into_inner) = Some(answered);
+                    return false;
                 }
-                held
+                // The machine's key, the pin, asked of the register's
+                // standing: it has no chain to ask the list of.
+                held && source.as_ref().is_none_or(|source| {
+                    revocation::keyed(&**source, revocation::key_of(&pin.spki), context, &standing)
+                })
             },
         );
         let handshake = configured.connect(name, stream);
         let shown = found.lock().unwrap_or_else(PoisonError::into_inner).take();
-        handshake.map(Stream).map_err(|error| match shown {
-            Some(answered) => Error::Impostor {
-                host: name.to_owned(),
-                answered: answered.fingerprint(),
-                expected: self.pin.fingerprint(),
-            },
-            None => failed(name, error),
-        })
+        if let Some(revoked) = refusal(name, &slot) {
+            return Err(revoked);
+        }
+        handshake
+            .map(|ssl| Stream::judged(ssl, &slot, &self.checked))
+            .map_err(|error| match shown {
+                Some(answered) => Error::Impostor {
+                    host: name.to_owned(),
+                    answered: answered.fingerprint(),
+                    expected: self.pin.fingerprint(),
+                },
+                None => failed(name, error),
+            })
     }
 }
 
@@ -417,6 +473,7 @@ pub(super) mod tests {
                 until: now() + 86_400,
             }],
             vec!["update:gw".to_owned(), "report:gw".to_owned()],
+            crate::tls::revocation::tests::unchecked(),
         )
         .expect("a receiver");
         (receiver, key, public)
@@ -460,7 +517,8 @@ pub(super) mod tests {
     /// What a client of `pin` showing `credential` hears at `port` once it
     /// said a line: the answer, or why there is none.
     fn asked(pin: &Pin, credential: &Credential, port: u16) -> Result<String, String> {
-        let client = Pinned::new(pin, credential).map_err(|error| atomos_error::said(&error))?;
+        let client = Pinned::new(pin, credential, crate::tls::revocation::tests::unchecked())
+            .map_err(|error| atomos_error::said(&error))?;
         let mut tls = client
             .connect("gw", connected(port))
             .map_err(|error| atomos_error::said(&error))?;
@@ -750,6 +808,7 @@ pub(super) mod tests {
         let client = Pinned::new(
             &Pin::read(&public).expect("the pin"),
             &credential(1, "update:gw"),
+            crate::tls::revocation::tests::unchecked(),
         )
         .expect("a client");
         assert!(format!("{client:?}").starts_with("Pinned { pin: Pin(SHA256:"));
@@ -797,9 +856,15 @@ pub(super) mod tests {
             &PrivateKey::read_pem(private.expose_secret().as_bytes()).expect("a key"),
         )
         .expect("a certificate");
-        let refused = Receiver::new(&carrier, &private, Vec::new(), Vec::new())
-            .map(|_| ())
-            .expect_err("refused");
+        let refused = Receiver::new(
+            &carrier,
+            &private,
+            Vec::new(),
+            Vec::new(),
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .map(|_| ())
+        .expect_err("refused");
         assert!(matches!(refused, Error::Unkeyed), "{refused:?}");
         assert_eq!(refused.to_string(), "the key is not one of P-384");
         let public = String::from_utf8(ed25519.public_key_to_pem().expect("pem")).expect("text");
@@ -810,6 +875,7 @@ pub(super) mod tests {
             &SecretString::from("no key"),
             Vec::new(),
             Vec::new(),
+            crate::tls::revocation::tests::unchecked(),
         )
         .map(|_| ())
         .expect_err("refused");
@@ -820,9 +886,15 @@ pub(super) mod tests {
         assert!(!said.contains(&key.expose_secret()[30..60]));
         // A certificate of another key than the receiver's makes none.
         let (other, _) = Identity::generated().expect("a key");
-        let mismatched = Receiver::new(&pinned("gw", &other), &key, Vec::new(), Vec::new())
-            .map(|_| ())
-            .expect_err("refused");
+        let mismatched = Receiver::new(
+            &pinned("gw", &other),
+            &key,
+            Vec::new(),
+            Vec::new(),
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .map(|_| ())
+        .expect_err("refused");
         assert!(matches!(mismatched, Error::Unmade { .. }), "{mismatched:?}");
     }
 
@@ -832,5 +904,239 @@ pub(super) mod tests {
     pub(in crate::tls) fn pinned(name: &str, key: &SecretString) -> Certificate {
         let key = PrivateKey::read_pem(key.expose_secret().as_bytes()).expect("a key");
         super::super::server::certified(name, &key).expect("a certificate")
+    }
+
+    /// The digest the register names administrator `seed` by: its Ed25519
+    /// key's `SubjectPublicKeyInfo`'s.
+    fn administrator_s_key_digest(seed: u8) -> [u8; 32] {
+        let key = atomos_openssl::pkey::PKey::public_key_from_raw_bytes(
+            &administrator(seed).1,
+            atomos_openssl::pkey::Id::ED25519,
+        )
+        .expect("a key");
+        super::super::revocation::key_of(&key.public_key_to_der().expect("its key"))
+    }
+
+    /// Verifies: REQ-REVOCATION-23. Technique: decision-table. Oracle: specification.
+    ///
+    /// By decision 0415 item 6 as the coordinator amended it on 2026-12-29:
+    /// until a table is there, no table and a table without an
+    /// administrator's row are two answers. No table admits every
+    /// administrator, said not known; a table that holds one
+    /// administrator's row and not another's refuses the other alone.
+    /// Neither locks every administrator out.
+    #[test]
+    fn no_table_admits_every_administrator_and_a_missing_row_refuses_that_one_alone() {
+        use std::os::unix::net::UnixStream;
+        use std::sync::Arc;
+
+        use super::super::revocation::tests::{AS_OF, Fake};
+        use super::super::revocation::{Reason, Source, Verdict, key_of};
+
+        let (_, key, public) = receiver();
+        let pin = Pin::read(&public).expect("the pin");
+        let pushed = |source: &Arc<Fake>, (seed, name): (u8, &str)| {
+            let receiver = Receiver::new(
+                &pinned("gw", &key),
+                &key,
+                [(1, "ada"), (2, "bob")]
+                    .into_iter()
+                    .map(|(seed, name)| Admitted {
+                        name: name.to_owned(),
+                        key: self::administrator(seed).1,
+                        until: now() + 86_400,
+                    })
+                    .collect(),
+                vec!["update:gw".to_owned()],
+                source.checked(),
+            )
+            .expect("a receiver");
+            let (near, far) = UnixStream::pair().expect("a pair");
+            let accepted = std::thread::spawn(move || {
+                receiver.accept(far).map(|(mut tls, _)| {
+                    let mut line = [0_u8; 1];
+                    let _ = tls.read(&mut line);
+                    tls.revocation().map(|judged| judged.verdict)
+                })
+            });
+            let at = now();
+            let granted = issued(
+                &administrator(seed).0,
+                &Asked {
+                    administrator: name,
+                    principal: "update:gw",
+                    from: at - 300,
+                    until: at + 600,
+                },
+            )
+            .expect("issued");
+            let client = Pinned::new(&pin, &granted, source.checked()).expect("a client");
+            if let Ok(mut tls) = client.connect("gw", near) {
+                let _ = tls.write_all(b"m");
+                let mut byte = [0_u8; 1];
+                let _ = tls.read(&mut byte);
+                tls.close();
+            }
+            accepted.join().expect("the receiver")
+        };
+        let none = Fake::new(None, &[]);
+        for pusher in [(1, "ada"), (2, "bob")] {
+            assert_eq!(
+                pushed(&none, pusher).expect("admitted"),
+                Some(Verdict::Unknown {
+                    reason: Reason::NoList
+                })
+            );
+        }
+        let held = [key_of(&pin.spki), administrator_s_key_digest(1)];
+        let table = Fake::new(Some(&held), &[]);
+        assert_eq!(
+            pushed(&table, (1, "ada")).expect("admitted"),
+            Some(Verdict::NotRevoked {
+                source: Source::Register,
+                as_of: AS_OF
+            })
+        );
+        match pushed(&table, (2, "bob")) {
+            Err(Error::Revoked { authority, .. }) => assert_eq!(authority, Source::Register),
+            other => panic!("bob refused as revoked, not {other:?}"),
+        }
+    }
+
+    /// Verifies: REQ-REVOCATION-23. Technique: fault-injection. Oracle: specification.
+    ///
+    /// A pinned client whose receiver is gone before it answers fails by
+    /// its transport: no key was shown, so it names no impostor, and none
+    /// was judged, so it names no revocation.
+    #[test]
+    fn a_pinned_client_whose_receiver_is_gone_fails_by_its_transport() {
+        use std::os::unix::net::UnixStream;
+
+        let (_, _, public) = receiver();
+        let pin = Pin::read(&public).expect("the pin");
+        let client = Pinned::new(
+            &pin,
+            &credential(1, "update:gw"),
+            super::super::revocation::tests::unchecked(),
+        )
+        .expect("a client");
+        let (near, far) = UnixStream::pair().expect("a pair");
+        drop(far);
+        match client.connect("gw", near) {
+            Err(Error::Transport { host, .. }) => assert_eq!(host, "gw"),
+            other => panic!("failed by its transport, not {:?}", other.map(|_| ())),
+        }
+    }
+
+    /// Verifies: REQ-REVOCATION-23. Technique: partition. Oracle: specification.
+    ///
+    /// Its classes are: the register holds both keys, not the
+    /// administrator's, not the machine's. By decision 0415 item 6:
+    /// a key without a chain -- the administrator's who issued the client's
+    /// certificate, the machine's a client takes it by -- stands where the
+    /// register's table holds it, and is refused, named, where it does not.
+    #[test]
+    fn a_receiver_and_its_client_refuse_a_key_the_register_does_not_hold() {
+        use std::os::unix::net::UnixStream;
+
+        use super::super::revocation::tests::{AS_OF, Fake};
+        use super::super::revocation::{Source, Verdict, key_of};
+
+        let (_, key, public) = receiver();
+        let pin = Pin::read(&public).expect("the pin");
+        let machine = key_of(&pin.spki);
+        let administrator = administrator_s_key_digest(1);
+        let handshake = |held: &[[u8; 32]]| {
+            let source = Fake::new(Some(held), &[]);
+            let receiver = Receiver::new(
+                &pinned("gw", &key),
+                &key,
+                vec![Admitted {
+                    name: "ada".to_owned(),
+                    key: self::administrator(1).1,
+                    until: now() + 86_400,
+                }],
+                vec!["update:gw".to_owned()],
+                source.checked(),
+            )
+            .expect("a receiver");
+            let (near, far) = UnixStream::pair().expect("a pair");
+            let accepted = std::thread::spawn(move || {
+                receiver.accept(far).map(|(mut tls, _)| {
+                    let mut line = [0_u8; 1];
+                    let _ = tls.read(&mut line);
+                    tls.revocation().map(|judged| judged.verdict)
+                })
+            });
+            let client =
+                Pinned::new(&pin, &credential(1, "update:gw"), source.checked()).expect("a client");
+            // TLS 1.3's client is done before the receiver has judged its
+            // certificate: a read after its line hears the receiver's word.
+            let connected = client.connect("gw", near).map(|mut tls| {
+                let _ = tls.write_all(b"m");
+                let verdict = tls.revocation().map(|judged| judged.verdict);
+                let mut byte = [0_u8; 1];
+                let heard = tls
+                    .read(&mut byte)
+                    .err()
+                    .map(|error| atomos_error::said(&error));
+                tls.close();
+                (verdict, heard)
+            });
+            let accepted = accepted.join().expect("the receiver");
+            (connected, accepted)
+        };
+        let standing_as_of = Some(Verdict::NotRevoked {
+            source: Source::Register,
+            as_of: AS_OF,
+        });
+        let (client, server) = handshake(&[machine, administrator]);
+        assert_eq!(client.expect("taken").0, standing_as_of);
+        assert_eq!(server.expect("admitted"), standing_as_of);
+        // Each refusal is heard by the other side as TLS's
+        // `certificate_revoked` alert.
+        let (client, server) = handshake(&[machine]);
+        let (_, heard) = client.expect("the client's own handshake done");
+        let alert = heard.expect("the client heard the refusal");
+        assert!(alert.contains("certificate revoked"), "{alert}");
+        let server = server.expect_err("refused");
+        assert!(
+            server
+                .to_string()
+                .contains("the project's admission register"),
+            "{}",
+            atomos_error::said(&server)
+        );
+        match server {
+            Error::Revoked {
+                peer, authority, ..
+            } => {
+                assert_eq!((peer.as_str(), authority), ("a client", Source::Register));
+            }
+            other => panic!("refused as revoked, not {other:?}"),
+        }
+        let (client, server) = handshake(&[administrator]);
+        let alert = server
+            .expect_err("the receiver heard the refusal")
+            .to_string();
+        assert!(alert.contains("certificate revoked"), "{alert}");
+        match client {
+            Err(Error::Revoked {
+                peer,
+                subject,
+                authority,
+                as_of,
+            }) => {
+                assert_eq!(
+                    (peer.as_str(), authority, as_of),
+                    ("gw", Source::Register, AS_OF)
+                );
+                assert_eq!(
+                    subject,
+                    format!("the key {}", atomos_hexadecimal::encode(machine))
+                );
+            }
+            other => panic!("refused as revoked, not {other:?}"),
+        }
     }
 }

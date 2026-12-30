@@ -21,14 +21,16 @@
 
 use std::fmt;
 use std::io::{Read, Write};
+use std::sync::Arc;
 
 use atomos_openssl::pkey::{PKey, PKeyRef, Private};
 use atomos_openssl::ssl::{
-    SslAcceptor, SslAcceptorBuilder, SslMethod, SslOptions, SslSessionCacheMode, SslVerifyMode,
-    Unagreed, select_next_proto,
+    Ssl, SslAcceptor, SslAcceptorBuilder, SslMethod, SslOptions, SslSessionCacheMode,
+    SslVerifyMode, Unagreed, select_next_proto,
 };
 use atomos_openssl::x509::{X509, X509Ref};
 
+use super::revocation::{self, Checked, Slot};
 use super::{Error, Fingerprint, Stream, roots, spoken, unmade};
 use crate::Refused;
 use crate::certificate::{self, AlternativeName, Certificate, Issuer, Request, Role, Serial};
@@ -49,6 +51,12 @@ const VALID: i64 = 24 * 60 * 60;
 /// certificates cannot carry yet.
 pub struct Server {
     acceptor: SslAcceptor,
+    /// Where it asks every client for a certificate, whether that chain is
+    /// asked of a revocation source (decision 0415 item 5), as the
+    /// product's servers' are: a test judges what ships. None for a server
+    /// that asks no client: it has no chain to judge, so nothing to check
+    /// -- not a check left out.
+    asking: Option<Checked>,
     certificate: String,
     fingerprint: Fingerprint,
     /// The name its certificate is for, which a refusal names.
@@ -100,6 +108,7 @@ impl Server {
             }
             Ok(Self {
                 acceptor: acceptor.build(),
+                asking: None,
                 certificate: String::from_utf8_lossy(&certificate.to_pem()?).into_owned(),
                 fingerprint: Fingerprint::of(&certificate.public_key()?.public_key_to_der()?),
                 site: site_of(certificate),
@@ -128,7 +137,10 @@ impl Server {
     /// else, and completing no handshake with a client that shows none or
     /// one no such root issued: one for a world a test stands up itself,
     /// whose clients present a certificate its authority issued
-    /// ([`super::Client::trusting_only_presenting`]).
+    /// ([`super::Client::trusting_only_presenting`]); the client's chain,
+    /// once OpenSSL found it valid, asked as `checked` says. A server that
+    /// asks no client ([`Server::presenting`]) takes no such parameter: it
+    /// verifies no chain, so there is nothing to check.
     ///
     /// # Errors
     ///
@@ -139,14 +151,23 @@ impl Server {
         certificate: &[u8],
         key: &[u8],
         client_roots: &[u8],
+        checked: Checked,
     ) -> Result<Self, Error> {
-        Self::presented(certificate, key, Some(client_roots))
+        Self::presented(certificate, key, Some((client_roots, checked)))
     }
 
     /// [`Server::presenting`], asking every client for a certificate one
-    /// of `asking`'s roots issued where it is given them.
-    fn presented(certificate: &[u8], key: &[u8], asking: Option<&[u8]>) -> Result<Self, Error> {
-        let asking = asking.map(roots).transpose()?;
+    /// of `asking`'s roots issued, checked as it says, where it is given
+    /// them.
+    fn presented(
+        certificate: &[u8],
+        key: &[u8],
+        asking: Option<(&[u8], Checked)>,
+    ) -> Result<Self, Error> {
+        let (asking, checked) = match asking {
+            Some((client_roots, checked)) => (Some(roots(client_roots)?), Some(checked)),
+            None => (None, None),
+        };
         let made = (|| {
             // The first certificate, read alone, so that text without one
             // is refused in OpenSSL's words; and every one after it.
@@ -164,6 +185,7 @@ impl Server {
             }
             Ok(Self {
                 acceptor: acceptor.build(),
+                asking: checked,
                 certificate: String::from_utf8_lossy(&own.to_pem()?).into_owned(),
                 fingerprint: Fingerprint::of(&own.public_key()?.public_key_to_der()?),
                 site: site_of(&own),
@@ -187,6 +209,10 @@ impl Server {
 
     /// The handshake of a client over `stream`: the connection, or why
     /// there is none. How long each step may take is the stream's to say.
+    /// A server that asks for a client's certificate and checks it asks
+    /// the chain, once OpenSSL found it valid, of its revocation source:
+    /// [`Error::Revoked`] where a certificate of it is revoked, and the
+    /// verdict otherwise on the stream ([`Stream::revocation`]).
     ///
     /// # Errors
     ///
@@ -194,13 +220,37 @@ impl Server {
     /// key exchange alone, [`Error::Unaccepted`] where the handshake failed
     /// otherwise: no suite of the server's, or no TLS.
     pub fn accept<S: Read + Write>(&self, stream: S) -> Result<Stream<S>, Error> {
-        self.acceptor.accept(stream).map(Stream).map_err(|error| {
+        let failed = |error| {
             super::unaccepted(
                 self.site.as_deref(),
                 error,
                 super::Asked::Fixed(super::NO_SITE_READ),
             )
-        })
+        };
+        let Some((checked, source)) = self
+            .asking
+            .as_ref()
+            .and_then(|checked| Some((checked, checked.source()?)))
+        else {
+            return self
+                .acceptor
+                .accept(stream)
+                .map(Stream::unjudged)
+                .map_err(failed);
+        };
+        let mut ssl = Ssl::new(self.acceptor.context()).map_err(unmade)?;
+        let slot = Slot::default();
+        let (source, found) = (Arc::clone(source), Arc::clone(&slot));
+        ssl.set_verify_callback(
+            SslVerifyMode::PEER | SslVerifyMode::FAIL_IF_NO_PEER_CERT,
+            move |verified, context| revocation::verified(&*source, verified, context, &found),
+        );
+        match ssl.accept(stream) {
+            Ok(ssl) => Ok(Stream::judged(ssl, &slot, checked)),
+            Err(error) => {
+                Err(revocation::refusal("a client", &slot).unwrap_or_else(|| failed(error)))
+            }
+        }
     }
 }
 
@@ -392,9 +442,11 @@ mod tests {
             offered_again(control.port(), &at.join("control.pem")),
             (true, true)
         );
-        let client =
-            Client::trusting_only(&std::fs::read(at.join("root.crt")).expect("the control's root"))
-                .expect("a client");
+        let client = Client::trusting_only(
+            &std::fs::read(at.join("root.crt")).expect("the control's root"),
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .expect("a client");
         for _ in 0..2 {
             let mut stream = client
                 .connect("localhost", connected(control.port()))
@@ -660,7 +712,9 @@ mod tests {
             atomos_openssl::nid::Nid::ECDSA_WITH_SHA384
         );
         let (port, serving) = serving_once(server, b"answered");
-        let client = Client::trusting_only(pem.as_bytes()).expect("a client");
+        let client =
+            Client::trusting_only(pem.as_bytes(), crate::tls::revocation::tests::unchecked())
+                .expect("a client");
         let mut stream = client
             .connect("localhost", connected(port))
             .expect("a connection");
@@ -685,7 +739,11 @@ mod tests {
         ] {
             let (port, serving) =
                 serving_once(Server::self_certified("localhost").expect("a server"), b"");
-            let client = Client::trusting_only(trusted.as_bytes()).expect("a client");
+            let client = Client::trusting_only(
+                trusted.as_bytes(),
+                crate::tls::revocation::tests::unchecked(),
+            )
+            .expect("a client");
             let refused = client
                 .connect(name, connected(port))
                 .expect_err("refused")
@@ -771,7 +829,9 @@ mod tests {
         );
         let (port, serving) = serving_once(server, b"answered");
         let authority_pem = authority.to_pem().expect("PEM");
-        let client = Client::trusting_only(&authority_pem).expect("a client");
+        let client =
+            Client::trusting_only(&authority_pem, crate::tls::revocation::tests::unchecked())
+                .expect("a client");
         let mut stream = client
             .connect("dns.test.example", connected(port))
             .expect("a connection");
@@ -856,6 +916,7 @@ mod tests {
             &pem(&[&own]),
             key.private_key_to_pem_pkcs8().expect("PEM").expose_secret(),
             client_roots,
+            crate::tls::revocation::tests::unchecked(),
         )
         .expect("a server");
         (server, pem(&[&server_authority]))
@@ -915,7 +976,12 @@ mod tests {
             &[&intermediate],
         );
         let (server, server_root) = asking(&pem(&[&root]));
-        let client = Client::trusting_only_presenting(&server_root, &certified).expect("a client");
+        let client = Client::trusting_only_presenting(
+            &server_root,
+            &certified,
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .expect("a client");
         let (answer, server_said) = asked_by(server, &client);
         assert_eq!(answer.as_deref(), Ok(&b"answered"[..]), "{server_said:?}");
         assert_eq!(server_said, Ok(()));
@@ -927,6 +993,7 @@ mod tests {
             &server_root,
             &certified,
             &crate::tls::Exceptions::none(),
+            crate::tls::revocation::tests::unchecked(),
         )
         .expect("a client");
         let (answer, server_said) = asked_by(server, &client);
@@ -936,7 +1003,12 @@ mod tests {
         // server trusts issued it.
         let alone = presented("shipper.test", (&intermediate, &intermediate_key), &[]);
         let (server, server_root) = asking(&pem(&[&root]));
-        let client = Client::trusting_only_presenting(&server_root, &alone).expect("a client");
+        let client = Client::trusting_only_presenting(
+            &server_root,
+            &alone,
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .expect("a client");
         let (answer, server_said) = asked_by(server, &client);
         assert!(answer.is_err(), "{answer:?}");
         assert_eq!(
@@ -953,7 +1025,9 @@ mod tests {
     fn a_client_presenting_no_certificate_is_refused_at_the_handshake() {
         let (root, _) = authority("the client's root");
         let (server, server_root) = asking(&pem(&[&root]));
-        let client = Client::trusting_only(&server_root).expect("a client");
+        let client =
+            Client::trusting_only(&server_root, crate::tls::revocation::tests::unchecked())
+                .expect("a client");
         let (answer, server_said) = asked_by(server, &client);
         // Its alert, or the connection closed under the client's request,
         // whichever the client meets first: the refusal is the server's to
@@ -973,7 +1047,12 @@ mod tests {
         let (other, other_key) = authority("another root");
         let certified = presented("shipper.test", (&other, &other_key), &[]);
         let (server, server_root) = asking(&pem(&[&root]));
-        let client = Client::trusting_only_presenting(&server_root, &certified).expect("a client");
+        let client = Client::trusting_only_presenting(
+            &server_root,
+            &certified,
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .expect("a client");
         let (answer, server_said) = asked_by(server, &client);
         assert!(answer.is_err(), "{answer:?}");
         let why = server_said.expect_err("refused");
@@ -984,8 +1063,12 @@ mod tests {
         // A client presenting it that trusts another root than the
         // server's: it refuses the server before anything is presented.
         let (server, _) = asking(&pem(&[&root]));
-        let client =
-            Client::trusting_only_presenting(&pem(&[&other]), &certified).expect("a client");
+        let client = Client::trusting_only_presenting(
+            &pem(&[&other]),
+            &certified,
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .expect("a client");
         let (answer, _) = asked_by(server, &client);
         let why = answer.expect_err("refused");
         assert!(
@@ -1005,14 +1088,23 @@ mod tests {
                 .expose_secret()
                 .to_vec(),
         );
-        let refused = Server::presenting_and_asking(&own, &key, b"")
-            .map(|_| ())
-            .expect_err("refused");
+        let refused = Server::presenting_and_asking(
+            &own,
+            &key,
+            b"",
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .map(|_| ())
+        .expect_err("refused");
         assert!(matches!(refused, Error::Rootless), "{refused:?}");
-        let refused =
-            Server::presenting_and_asking(&own, &key, b"-----BEGIN CERTIFICATE-----\nAAAA\n")
-                .map(|_| ())
-                .expect_err("refused");
+        let refused = Server::presenting_and_asking(
+            &own,
+            &key,
+            b"-----BEGIN CERTIFICATE-----\nAAAA\n",
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .map(|_| ())
+        .expect_err("refused");
         assert!(matches!(refused, Error::Unmade { .. }), "{refused:?}");
     }
 
@@ -1020,8 +1112,11 @@ mod tests {
     fn a_server_speaking_a_protocol_agrees_it_with_a_client_that_offers_it() {
         let server = Server::self_certified_speaking("localhost", Some(super::super::NTS_PROTOCOL))
             .expect("a server");
-        let client = super::super::NtsClient::trusting_only(server.certificate().as_bytes())
-            .expect("a client");
+        let client = super::super::NtsClient::trusting_only(
+            server.certificate().as_bytes(),
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .expect("a client");
         let (port, serving) = serving_once(server, b"ok");
         let dates = super::super::Dates {
             floor: 0,
@@ -1048,7 +1143,11 @@ mod tests {
     fn a_server_speaking_a_protocol_agrees_none_with_a_client_that_offers_none() {
         let server =
             Server::self_certified_speaking("localhost", Some(b"ntske/1")).expect("a server");
-        let client = Client::trusting_only(server.certificate().as_bytes()).expect("a client");
+        let client = Client::trusting_only(
+            server.certificate().as_bytes(),
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .expect("a client");
         let (port, serving) = serving_once(server, b"ok");
         let mut tls = client
             .connect("localhost", connected(port))
@@ -1071,9 +1170,12 @@ mod tests {
     fn a_client_offering_a_protocol_the_server_speaks_has_it_agreed() {
         let server =
             Server::self_certified_speaking("localhost", Some(b"http/1.1")).expect("a server");
-        let client = Client::trusting_only(server.certificate().as_bytes())
-            .and_then(|client| client.offering(&[b"h2", b"http/1.1"]))
-            .expect("a client");
+        let client = Client::trusting_only(
+            server.certificate().as_bytes(),
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .and_then(|client| client.offering(&[b"h2", b"http/1.1"]))
+        .expect("a client");
         let (port, serving) = serving_once(server, b"ok");
         let mut tls = client
             .connect("localhost", connected(port))
@@ -1085,14 +1187,14 @@ mod tests {
         assert_eq!(answer, b"ok");
         assert_eq!(serving.join().expect("served"), Ok(()));
         for unnamed in [&b""[..], &[b'x'; 256]] {
-            let made = Client::machine()
+            let made = Client::machine(crate::tls::revocation::tests::unchecked())
                 .and_then(|client| client.offering(&[unnamed]))
                 .map(|_| ());
             assert!(matches!(made, Err(Error::Unmade { .. })), "{made:?}");
         }
         let longest = [b'x'; 255];
         assert!(
-            Client::machine()
+            Client::machine(crate::tls::revocation::tests::unchecked())
                 .and_then(|client| client.offering(&[&longest]))
                 .is_ok()
         );

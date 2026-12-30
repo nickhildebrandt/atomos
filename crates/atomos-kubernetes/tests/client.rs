@@ -15,6 +15,7 @@ use std::net::{SocketAddr, TcpListener};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, SystemTime};
 
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_cryptography::tls::{self, Server, Uninterrupted};
 use atomos_http_agent::policy;
 use atomos_kubernetes::object::{Name, Namespace};
@@ -101,6 +102,7 @@ fn serve_saying(
         server.certificate().as_bytes(),
         server.key().expose_secret().as_bytes(),
         clients.as_bytes(),
+        unchecked(),
     )
     .expect("a server");
     let (told, heard) = mpsc::channel();
@@ -157,12 +159,19 @@ fn read_request(stream: &mut impl std::io::Read) -> Heard {
     Heard { head, body }
 }
 
+/// Nothing judged by revocation: every authority of these tests is the
+/// test's own.
+fn unchecked() -> Checked {
+    Checked::Not(Unchecked::TestAuthority)
+}
+
 fn client(authorities: &Authorities, address: SocketAddr) -> Client {
     Client::new(
         policy::CLUSTER,
         &format!("https://localhost:{}/", address.port()),
         &authorities.servers,
         &authorities.client,
+        unchecked(),
     )
     .expect("a client")
 }
@@ -344,6 +353,7 @@ fn a_server_or_a_client_another_authority_vouches_for_and_an_unfit_policy_are_re
         &format!("https://localhost:{}", address.port()),
         &authorities.servers,
         &stranger.client,
+        unchecked(),
     )
     .expect("a client");
     assert!(matches!(foreign.get("/x"), Err(Error::Unanswered(_))));
@@ -352,6 +362,7 @@ fn a_server_or_a_client_another_authority_vouches_for_and_an_unfit_policy_are_re
         "https://localhost:1",
         "no certificate",
         &authorities.client,
+        unchecked(),
     )
     .expect_err("refused");
     assert_eq!(
@@ -367,6 +378,7 @@ fn a_server_or_a_client_another_authority_vouches_for_and_an_unfit_policy_are_re
             "https://localhost:1",
             &authorities.servers,
             &authorities.client,
+            unchecked(),
         )
         .expect_err("refused");
         assert_eq!(

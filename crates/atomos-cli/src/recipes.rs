@@ -110,6 +110,7 @@ fn made(
         let store = if fresh { store.fresh() } else { store };
         Ok::<_, anyhow::Error>((store, opening(&root)?))
     })?;
+    let fetcher = crate::fetching::shared()?;
     let prepared = route.step("Derive build plan", || {
         let wanted = atomos_engine::material::Material::wanted(config);
         let material = atomos_engine::material::Material::produced(
@@ -117,12 +118,10 @@ fn made(
             &atomos_engine::material::Given::new(),
         )
         .context("making the material the plan is keyed with")?;
-        atomos_engine::build::prepare(config, registry, &sources, material)
+        atomos_engine::build::prepare(config, registry, &sources, material, fetcher)
             .with_context(|| format!("{display}: working out what to build"))
     })?;
-    let prepared = prepared
-        .fetching(crate::fetching::shared()?)
-        .reaching(crate::fetching::reaching()?);
+    let prepared = prepared.reaching(crate::fetching::reaching()?);
     let signer = route.step("Make a Secure Boot db key for the run", || {
         let (key, certificate) =
             atomos_engine::secure_boot::made_for_a_project(&config.name.value.to_string())?;

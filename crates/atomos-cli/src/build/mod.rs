@@ -484,13 +484,13 @@ fn ready(
 
     let keys = signing(place, &kept_in, &display)?;
     let sources = crate::program::sources_beside(place.file());
+    // The invocation's one fetch scheduler, which every build of it shares.
+    let fetcher = crate::fetching::shared()?;
     let prepared = route.step_timed("Derive build plan", Timed::phase("plan"), || {
-        atomos_engine::build::prepare(config, &registry, &sources, made)
+        atomos_engine::build::prepare(config, &registry, &sources, made, fetcher)
             .with_context(|| format!("{display}: working out what to build"))
     })?;
-    // The invocation's one fetch scheduler, which every build of it shares.
     let prepared = as_recorded(prepared, record, (&display, &read), route)?
-        .fetching(crate::fetching::shared()?)
         .reaching(crate::fetching::reaching()?);
     Ok(Ready {
         display,

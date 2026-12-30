@@ -34,6 +34,7 @@ use atomos_config::error::Location;
 use atomos_config::schema::Config;
 use atomos_config::schema::networks::Served;
 use atomos_config::threats::{Allowed, Passed, Protection, Rule};
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_feeds::asked::{self, Answer, Code, Kind};
 use atomos_feeds::feed::{Feed, Format};
 use atomos_feeds::name::{self, Name};
@@ -52,7 +53,8 @@ use crate::reading::{self, Place, Reading};
 /// A name that is no name a feed could list, and a configuration that does
 /// not read as `atomos validate` reads it.
 pub(crate) fn why(name: &str, config: Option<&Path>, output: &Output) -> Result<(), Error> {
-    why_asking(name, config, output, &Asking::of_this_computer())
+    let asking = Asking::of_this_computer(crate::revocation::checked()?);
+    why_asking(name, config, output, &asking)
 }
 
 /// [`why`], the machine, its resolvers and Feodo Tracker asked as `asking`
@@ -95,11 +97,12 @@ pub(crate) struct Asking {
 }
 
 impl Asking {
-    /// As the command asks: the fetcher's own client and addresses, and
-    /// each resolver asked over UDP within [`asked::PATIENCE`].
-    fn of_this_computer() -> Self {
+    /// As the command asks: the fetcher's own client and addresses -- each
+    /// chain judged as `checked` says, the program's revocation source --,
+    /// and each resolver asked over UDP within [`asked::PATIENCE`].
+    fn of_this_computer(checked: Checked) -> Self {
         Self {
-            client: atomos_https::Client::new(atomos_http_agent::policy::FEEDS),
+            client: atomos_https::Client::new(atomos_http_agent::policy::FEEDS, checked),
             url: Box::new(Feed::urls),
             resolver: |server, name, kind| asked::asked(server, name, kind, asked::PATIENCE),
         }
@@ -784,6 +787,7 @@ mod tests {
 
     use atomos_config::error::Location;
     use atomos_config::threats::{Allowed, Passed, Protection};
+    use atomos_cryptography::tls::revocation::{Checked, Unchecked};
     use atomos_feeds::asked::{self, Answer, Code, Kind};
     use atomos_feeds::feed::Feed;
     use atomos_feeds::fetch;
@@ -882,6 +886,7 @@ mod tests {
             client: atomos_https::Client::trusting_only(
                 atomos_http_agent::policy::FEEDS,
                 published.pem(),
+                Checked::Not(Unchecked::TestAuthority),
             )
             .expect("a client"),
             url: Box::new(move |_, _, _| vec![url.clone()]),
@@ -1668,7 +1673,7 @@ mod tests {
 
     #[test]
     fn this_computer_asks_feodo_at_its_own_address_and_each_resolver_over_udp() {
-        let asking = Asking::of_this_computer();
+        let asking = Asking::of_this_computer(Checked::Not(Unchecked::TestAuthority));
         assert_eq!((asking.url)(Feed::Feodo, "", 0), Feed::Feodo.urls("", 0));
         // A port of the loopback held, that nobody answers on: the kernel
         // says so at once, and nothing leaves the machine.

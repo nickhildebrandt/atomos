@@ -19,6 +19,7 @@ use std::collections::BTreeSet;
 
 use atomos_cryptography::base64;
 use atomos_cryptography::tls;
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_error::said;
 use atomos_http_agent::policy::QUORUM;
 use atomos_http_agent::{Answer, Bound, Failure, Unsucceeded, succeeded};
@@ -96,12 +97,16 @@ impl std::fmt::Debug for Client {
 }
 
 impl Client {
-    /// The etcd at `place`, reached by the files it names.
+    /// The etcd at `place`, reached by the files it names, its member's
+    /// chain judged as `checked` says -- the machine's revocation source,
+    /// made once in the program's `main`: a chain under the cluster's own
+    /// authority is named by no list, and its keys are asked of the
+    /// register.
     ///
     /// # Errors
     ///
     /// Where a file cannot be read, or holds nothing a client is made of.
-    pub fn at(place: Place<'_>) -> Result<Self, Error> {
+    pub fn at(place: Place<'_>, checked: Checked) -> Result<Self, Error> {
         let files = place.files;
         let unread = |path: &str| {
             let file = path.to_owned();
@@ -125,6 +130,7 @@ impl Client {
             QUORUM,
             &String::from_utf8_lossy(&authority),
             &certified,
+            checked,
         )
         .map_err(|error| Error::Authority {
             file: files.authority.to_owned(),

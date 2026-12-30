@@ -11,6 +11,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_journal::message::build::{
     FILE_NOT_HAD, HOST_CONNECTIONS_CHANGED, LAST_SOURCE_FAILED, SOURCE_FAILED,
     TRANSFER_ASKED_AGAIN, TRANSFER_DONE, TRANSFER_TOO_SLOW,
@@ -33,9 +34,17 @@ use crate::client::body_budget_at;
 /// being staffed for it but where a test runs one itself.
 const HOST: &str = "http://archive.test";
 
-fn scheduler(settings: Settings) -> Arc<Inner> {
+/// Nothing judged by revocation: the hosts of these tests are of their
+/// own world, under a root no list names.
+pub(super) fn unchecked() -> Checked {
+    Checked::Not(Unchecked::TestAuthority)
+}
+
+/// The scheduler's own state with `settings`, nothing judged.
+pub(super) fn scheduler(settings: Settings) -> Arc<Inner> {
     Arc::new(Inner {
         settings,
+        checked: unchecked(),
         state: Mutex::default(),
         changed: Condvar::new(),
     })
@@ -139,16 +148,16 @@ fn a_scheduler_says_what_it_was_made_with_and_what_it_did() {
         most: 2,
         ..Settings::default()
     };
-    let scheduler = Scheduler::new(settings.clone());
+    let scheduler = Scheduler::new(settings.clone(), unchecked());
     assert_eq!(scheduler.settings(), &settings);
     assert_eq!(scheduler.totals(), Totals::default());
     assert!(scheduler.connections().is_empty());
-    assert_eq!(Fetcher::default().totals(), Totals::default());
+    assert_eq!(Fetcher::alone(unchecked()).totals(), Totals::default());
 }
 
 #[test]
 fn a_restrained_host_gets_its_own_number_and_each_scheme_a_lane_of_its_own() {
-    let scheduler = Scheduler::new(Settings::default());
+    let scheduler = Scheduler::new(Settings::default(), unchecked());
     let mut state = scheduler.inner.lock();
     for host in [
         "http://snapshot.debian.org",
@@ -188,10 +197,13 @@ fn a_queue_is_kept_for_a_canonical_scheme_and_authority_an_ipv6_literal_among_th
     }
     // An IPv6 literal is restrained by its host in brackets, not cut at
     // its first colon.
-    let scheduler = Scheduler::new(Settings {
-        restrained: BTreeMap::from([("[2001:db8::1]".to_owned(), 3)]),
-        ..Settings::default()
-    });
+    let scheduler = Scheduler::new(
+        Settings {
+            restrained: BTreeMap::from([("[2001:db8::1]".to_owned(), 3)]),
+            ..Settings::default()
+        },
+        unchecked(),
+    );
     let mut state = scheduler.inner.lock();
     scheduler
         .inner
@@ -212,7 +224,7 @@ fn a_queue_is_kept_for_a_canonical_scheme_and_authority_an_ipv6_literal_among_th
 #[test]
 fn a_fetcher_stopped_asks_for_nothing_more_ahead() {
     let directory = scratch();
-    let scheduler = Scheduler::new(Settings::default());
+    let scheduler = Scheduler::new(Settings::default(), unchecked());
     let fetcher = scheduler.fetcher();
     let stop = Error::Stopped {
         why: "a file it needs cannot be had".to_owned(),
@@ -230,7 +242,7 @@ fn a_fetcher_stopped_asks_for_nothing_more_ahead() {
 #[test]
 fn a_fetcher_dropped_lets_go_of_what_nobody_else_asked_for() {
     let directory = scratch();
-    let scheduler = Scheduler::new(Settings::default());
+    let scheduler = Scheduler::new(Settings::default(), unchecked());
     let (leaving, staying) = (scheduler.fetcher(), scheduler.fetcher());
     let alone = wanted_in(directory.path(), b"asked for by the build that ends");
     let shared = wanted_in(directory.path(), b"asked for by both builds");
@@ -804,7 +816,7 @@ fn a_worker_however_it_ends_gives_back_its_count_its_connection_and_its_partial_
     assert_eq!((lane.workers, lane.active), (1, 1));
     drop(state);
     // Unwound by a panic in the middle of a transfer.
-    let unwound = std::panic::catch_unwind(|| {
+    let unwound = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let _working = Working {
             inner: &inner,
             host: HOST,
@@ -812,7 +824,7 @@ fn a_worker_however_it_ends_gives_back_its_count_its_connection_and_its_partial_
             flying: Some(path.clone()),
         };
         panic!("a transfer that panics");
-    });
+    }));
     assert!(unwound.is_err());
     let state = inner.lock();
     let lane = &state.lanes[HOST];
@@ -854,7 +866,7 @@ fn a_file_kept_and_replaced_since_is_held_to_its_hash_where_it_is() {
     let directory = scratch();
     let content = b"kept, then replaced by the same bytes";
     let wanted = wanted_in(directory.path(), content);
-    let scheduler = Scheduler::new(Settings::default());
+    let scheduler = Scheduler::new(Settings::default(), unchecked());
     let fetcher = scheduler.fetcher();
     let identity = kept(directory.path(), &wanted, content);
     {
@@ -980,10 +992,13 @@ fn a_fetch_with_no_time_left_once_it_has_its_connection_asks_nothing_and_gives_i
     let hosted = Hosted::start();
     hosted.host("/InRelease", b"release".to_vec(), Fault::default());
     let url = hosted.url("/InRelease");
-    let fetcher = Scheduler::new(Settings {
-        most: 1,
-        ..Settings::default()
-    })
+    let fetcher = Scheduler::new(
+        Settings {
+            most: 1,
+            ..Settings::default()
+        },
+        unchecked(),
+    )
     .fetcher();
     let refused = fetcher.bytes_within(&url, 64, Duration::ZERO);
     assert!(

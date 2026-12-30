@@ -18,6 +18,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::nonblocking::{Acceptor, Session, Step};
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_cryptography::tls::{Client, Uninterrupted};
 use atomos_reactor::{Config, Handler, Io, Listening, Peer, Phase, Reactor, Service, Verdict};
 use atomos_statistics::Sample;
@@ -311,7 +312,10 @@ fn round(served: &dyn Served, root: &str) -> (f64, f64, f64) {
         .into_iter()
         .filter(|&processor| processor >= 4)
         .collect();
-    let client = Arc::new(Client::trusting_only(root.as_bytes()).expect("a client"));
+    let client = Arc::new(
+        Client::trusting_only(root.as_bytes(), Checked::Not(Unchecked::TestAuthority))
+            .expect("a client"),
+    );
     let answered = Arc::new(AtomicU64::new(0));
     let seconds_before = threads_seconds(served.threads());
     let started = Instant::now();
