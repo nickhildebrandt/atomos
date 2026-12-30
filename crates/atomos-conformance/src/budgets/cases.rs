@@ -31,7 +31,8 @@ const BENCH: (&str, &str) = (
     ),
 );
 
-/// A table of the three rows.
+/// A table of the four rows: a count, the bench's one scenario's two
+/// shifts, and a measurement.
 const TABLE: &str = concat!(
     "# The budgets.\n# kind: data\n",
     "# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\tinstrument\tmeasurement\trule\t",
@@ -42,6 +43,9 @@ const TABLE: &str = concat!(
     "bench-lobby-cold\tprocessor time of the lobby's cold build\tprocessor-seconds\t",
     "scenario:lobby-cold\tab-regression\t+3 %\tthe exact 99 % interval\tbench:lobby-cold\t0204\t",
     "STD-BUILD-01\tcrates/a/src/lib.rs::fails\ta build of minutes\n",
+    "bench-lobby-cold-wall\twall time of the lobby's cold build\twall-seconds\t",
+    "scenario:lobby-cold\tab-regression\t+2 %\tthe exact 95 % interval\tbench:lobby-cold\t0204\t",
+    "STD-BUILD-01\tcrates/a/src/lib.rs::fails\ta build a person waits for\n",
     "start-wait\twhat a person waits\twall-seconds\tapp:calculator\tmeasurement\t-\t",
     "a quiet machine\tcrates/a/src/lib.rs::measured\t0204\tSTD-PERF-08\t-\trecorded\n",
 );
@@ -138,6 +142,78 @@ pub(super) const ROWS_BREAKERS: &[Case] = &[
         links: &[],
     },
     Case {
+        name: "a scenario of the bench with the row of its processor time's shift alone",
+        files: &[
+            RECORD,
+            CODE,
+            BENCH,
+            (
+                LIST,
+                concat!(
+                    "# kind: data\n",
+                    "# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\tinstrument\t",
+                    "measurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n",
+                    "bench-lobby-cold\tprocessor time of the lobby's cold build\t",
+                    "processor-seconds\tscenario:lobby-cold\tab-regression\t+3 %\tthe interval\t",
+                    "bench:lobby-cold\t0204\tSTD-BUILD-01\tcrates/a/src/lib.rs::fails\tminutes\n",
+                ),
+            ),
+        ],
+        links: &[],
+    },
+    Case {
+        name: "a scenario of the bench with two rows of its wall time's shift",
+        files: &[
+            RECORD,
+            CODE,
+            BENCH,
+            (
+                LIST,
+                concat!(
+                    "# kind: data\n",
+                    "# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\tinstrument\t",
+                    "measurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n",
+                    "bench-lobby-cold\tprocessor time of the lobby's cold build\t",
+                    "processor-seconds\tscenario:lobby-cold\tab-regression\t+3 %\tthe interval\t",
+                    "bench:lobby-cold\t0204\tSTD-BUILD-01\tcrates/a/src/lib.rs::fails\tminutes\n",
+                    "bench-lobby-cold-wall\twall time of the lobby's cold build\twall-seconds\t",
+                    "scenario:lobby-cold\tab-regression\t+2 %\tthe interval\tbench:lobby-cold\t",
+                    "0204\tSTD-BUILD-01\tcrates/a/src/lib.rs::fails\tminutes\n",
+                    "bench-lobby-cold-clock\twall time of the lobby's cold build\twall-seconds\t",
+                    "scenario:lobby-cold\tab-regression\t+5 %\tthe interval\tbench:lobby-cold\t",
+                    "0204\tSTD-BUILD-01\tcrates/a/src/lib.rs::fails\tminutes\n",
+                ),
+            ),
+        ],
+        links: &[],
+    },
+    Case {
+        name: "a scenario of the bench with a gate and a measurement of its wall time",
+        files: &[
+            RECORD,
+            CODE,
+            BENCH,
+            (
+                LIST,
+                concat!(
+                    "# kind: data\n",
+                    "# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\tinstrument\t",
+                    "measurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n",
+                    "bench-lobby-cold\tprocessor time of the lobby's cold build\t",
+                    "processor-seconds\tscenario:lobby-cold\tab-regression\t+3 %\tthe interval\t",
+                    "bench:lobby-cold\t0204\tSTD-BUILD-01\tcrates/a/src/lib.rs::fails\tminutes\n",
+                    "bench-lobby-cold-wall\twall time of the lobby's cold build\twall-seconds\t",
+                    "scenario:lobby-cold\tab-regression\t+2 %\tthe interval\tbench:lobby-cold\t",
+                    "0204\tSTD-BUILD-01\tcrates/a/src/lib.rs::fails\tminutes\n",
+                    "bench-lobby-cold-clock\twall time of the lobby's cold build\twall-seconds\t",
+                    "scenario:lobby-cold\tmeasurement\t-\tthe interval\tbench:lobby-cold\t",
+                    "0204\tSTD-BUILD-01\t-\tcounted\n",
+                ),
+            ),
+        ],
+        links: &[],
+    },
+    Case {
         name: "a shift of a scenario the bench does not have",
         files: &[
             RECORD,
@@ -178,8 +254,31 @@ pub(super) const ROWS_PASSERS: &[Case] = &[
         links: &[],
     },
     Case {
-        name: "a count, a shift for the bench's one scenario and a measurement, each on the tree",
+        name: "a count, both shifts of the bench's one scenario and a measurement, each on the tree",
         files: &[RECORD, CODE, BENCH, (LIST, TABLE)],
+        links: &[],
+    },
+    Case {
+        name: "a scenario of the bench whose wall time's row is a measurement, its gate off",
+        files: &[
+            RECORD,
+            CODE,
+            BENCH,
+            (
+                LIST,
+                concat!(
+                    "# kind: data\n",
+                    "# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\tinstrument\t",
+                    "measurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n",
+                    "bench-lobby-cold\tprocessor time of the lobby's cold build\t",
+                    "processor-seconds\tscenario:lobby-cold\tab-regression\t+3 %\tthe interval\t",
+                    "bench:lobby-cold\t0204\tSTD-BUILD-01\tcrates/a/src/lib.rs::fails\tminutes\n",
+                    "bench-lobby-cold-wall\twall time of the lobby's cold build\twall-seconds\t",
+                    "scenario:lobby-cold\tmeasurement\t-\tthe interval\tbench:lobby-cold\t",
+                    "0204\tSTD-BUILD-01\t-\tcounted, not gated\n",
+                ),
+            ),
+        ],
         links: &[],
     },
     Case {
