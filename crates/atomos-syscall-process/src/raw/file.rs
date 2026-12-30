@@ -5,10 +5,11 @@
 //!
 //! The calls a file's replacement makes in a directory -- a file opened or
 //! made, a name linked, taken away or moved, a file system synced or told
-//! -- and the file opened beneath a directory through no link (`openat2`),
-//! moved here from atomos-syscall's `raw::fs` with their `SAFETY`
-//! comments, so that the one replacement and the CI's driver build where
-//! atomos-syscall does not (decision 0200, its amendment of 2026-12-24).
+//! -- the file opened beneath a directory through no link (`openat2`), and
+//! a file's times set by its name (`utimensat`), moved here from
+//! atomos-syscall's `raw::fs` with their `SAFETY` comments, so that the one
+//! replacement and the CI's driver build where atomos-syscall does not
+//! (decision 0200, its amendment of 2026-12-24).
 
 use std::ffi::CStr;
 use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd, RawFd};
@@ -62,6 +63,27 @@ pub(crate) fn openat2(directory: RawFd, path: &CStr, how: &[u64; 3]) -> Result<O
 pub(crate) fn mkdirat(directory: RawFd, path: &CStr, mode: u32) -> Result<(), Errno> {
     // SAFETY: SC-1 and SC-2 as `openat`; the mode is an integer.
     checked(unsafe { libc::mkdirat(directory, path.as_ptr(), mode) }).map(drop)
+}
+
+/// `utimensat(2)`. `directory` is an open descriptor or `AT_FDCWD`, as
+/// [`At`](crate::file::At) alone makes it.
+pub(crate) fn utimensat(
+    directory: RawFd,
+    path: &CStr,
+    times: &[libc::timespec; 2],
+    flags: u32,
+) -> Result<(), Errno> {
+    // SAFETY: SC-1 for the path, SC-2 for the directory as `openat`; SC-4 --
+    // the two `timespec`s the call reads, borrowed for it.
+    checked(unsafe {
+        libc::utimensat(
+            directory,
+            path.as_ptr(),
+            times.as_ptr(),
+            flags.cast_signed(),
+        )
+    })
+    .map(drop)
 }
 
 /// `linkat(2)`.

@@ -187,6 +187,92 @@ fn held(
     )
 }
 
+/// The run of the contract stage and, planned after it
+/// ([`plan::Job::after`]), the outstanding stage, on 2 cores -- room for
+/// both at once -- told `environment`, keeping going past a failure: what
+/// each did, and the run's events in the order written.
+fn followed(root: &Path, run: &Path, environment: &[(String, String)]) -> (Ran, Vec<String>) {
+    let mut plan = plan::plan(
+        &Asked {
+            stages: vec![Stage::Contract, Stage::Outstanding],
+            ..Asked::default()
+        },
+        &Machine {
+            cores: 2,
+            memory: 16 * GIB,
+            key: "builder".to_owned(),
+        },
+        atomos_ci::inputs::Inputs::default(),
+    );
+    plan.jobs
+        .retain(|job| matches!(job.work, plan::Work::Legacy { .. }));
+    plan.jobs[1].after = vec![plan.jobs[0].id()];
+    let jobserver = jobserver::Client::new(2).expect("a jobserver");
+    let ran = execute(
+        &plan,
+        &Setting {
+            root,
+            driver: &root.join("ci/verdict"),
+            directory: run,
+            environment,
+            jobserver: &jobserver,
+            output: &Output::kept(false).0,
+            interrupted: &Arc::new(AtomicI32::new(0)),
+            keep_going: true,
+            deadline: &|job| deadline::of_job(job.stage, "commit", &[], &deadline::Work::default()),
+            opening: &atomos_ci::evidence::Opening::of(&plan, "-", None),
+        },
+    )
+    .expect("ran");
+    let events = std::fs::read_to_string(run.join("events.jsonl")).expect("read");
+    let said = events
+        .lines()
+        .map(|line| atomos_json::from_str::<atomos_json::Value>(line).expect("a line of JSON"))
+        .filter(|event| event["job"].is_string())
+        .map(|event| {
+            format!(
+                "{} {}",
+                event["event"].as_str().unwrap_or("-"),
+                event["job"].as_str().unwrap_or("-")
+            )
+        })
+        .collect();
+    (ran, said)
+}
+
+/// Verifies: REQ-CI-6176. Technique: state transition (the job before ends
+/// and passes; it ends and fails), on a machine with room for both at
+/// once. Oracle: specification (`atomos_ci::plan::Job::after`) -- a job
+/// planned after another starts once that one has done its work, never
+/// beside it; where that one failed, it never starts and is said not run,
+/// the run kept going all the same.
+#[test]
+fn a_job_planned_after_another_starts_once_it_passed_and_never_where_it_failed() {
+    let (directory, root, run) = fixture();
+    let mark = directory.path().join("mark");
+    std::fs::write(&mark, b"").expect("the mark");
+    let marked = ("ATOMOS_FIXTURE_MARK".to_owned(), mark.display().to_string());
+    let (ran, said) = followed(&root, &run, std::slice::from_ref(&marked));
+    assert_eq!(outcomes(&ran.done), ["passed", "passed"]);
+    assert_eq!(
+        said,
+        [
+            "started contract/legacy",
+            "ended contract/legacy",
+            "started outstanding/legacy",
+            "ended outstanding/legacy"
+        ]
+    );
+    let (_directory, root, run) = fixture();
+    let kept = (
+        "ATOMOS_FIXTURE_KEEP".to_owned(),
+        "cc 0b # shrinks to x = 2".to_owned(),
+    );
+    let (ran, said) = followed(&root, &run, &[marked, kept]);
+    assert_eq!(outcomes(&ran.done), ["failed", "not run"]);
+    assert_eq!(said, ["started contract/legacy", "ended contract/legacy"]);
+}
+
 /// How each job came out.
 fn outcomes(done: &[Done]) -> Vec<&'static str> {
     done.iter().map(|done| done.outcome.word()).collect()

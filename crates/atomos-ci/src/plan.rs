@@ -12,9 +12,12 @@
 //! (`atomos-conformance`), the secrets scan and the manual's style -- since
 //! slice CI-3 of decision 0200; the docbuild stage's doc tests (a cargo the
 //! driver starts itself, [`Work::Cargo`]); and the replay stage's fuzz
-//! targets built and their corpora replayed ([`crate::replay`]). Every job
-//! of a run is independent of the others, so they run side by side as far
-//! as the machine has room, the cheapest first.
+//! targets built and their corpora replayed ([`crate::replay`]). A job runs
+//! beside the others as far as the machine has room, the cheapest first,
+//! but where it needs a step done before it starts ([`Step`]): the step is
+//! planned once, as a job of the first stage that asks for it, and every
+//! job of every stage that asks for it starts only once it has done its
+//! work ([`Job::after`]).
 //!
 //! The plan is a pure function of what it is handed -- the same command
 //! line and machine give the same plan, which `--plan` says in a form a
@@ -186,6 +189,87 @@ pub enum Work {
     /// built for its target and run, their reports judged
     /// ([`crate::sanitizers`]).
     Sanitizer(crate::sanitizers::selection::Sanitizer),
+    /// A step the jobs of more than one stage, or a stage's whole, need
+    /// done before they start, by the driver's own commands
+    /// ([`crate::steps`]).
+    Step(Step),
+}
+
+/// A step of a run that stages ask for before their jobs start, planned
+/// once ([`plan`]): what lies outside the tree that their tests read and
+/// that only one job may make, so that no test makes it, and no stage
+/// that needs it starts before it is made, whichever stage runs first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    /// The store of recipes the acceptance tests' images are built from,
+    /// warmed by every example project's build ([`crate::recipes`]):
+    /// whichever stage builds the first image -- the release tier's
+    /// coverage, booting the machines it measures, or the effect stage --
+    /// finds every recipe there, as a test's cache serves its recipes
+    /// only.
+    Recipes,
+    /// The PDF corpus the parse-level gate reads in the release tier,
+    /// every file of its gate laid in its store before the tests over the
+    /// network start, so that the gate reads and never fetches.
+    Corpus,
+}
+
+impl Step {
+    /// Its word: the name of its job within the stage that plans it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Recipes => "recipes",
+            Self::Corpus => "corpus",
+        }
+    }
+
+    /// What its job needs of the machine: the recipes' step builds the
+    /// programs a release ships into the target directory and every
+    /// example's recipes side by side, OpenZFS among them, as the effect
+    /// stage built them before its tests; the corpus's fetches, one core
+    /// and the memory an archive of the largest a source names is read in
+    /// ([`crate::steps::CORPUS_MEMORY`]), in the target directory the lab's
+    /// program is built in first.
+    #[must_use]
+    pub fn need(self, machine: &Machine) -> Need {
+        match self {
+            Self::Recipes => Need {
+                cores: machine.cores,
+                memory: machine.memory,
+                tests: Tests::None,
+                build: Some(TARGET),
+                alone: false,
+                own: &[],
+            },
+            Self::Corpus => Need {
+                memory: crate::steps::CORPUS_MEMORY,
+                build: Some(TARGET),
+                ..OWN
+            },
+        }
+    }
+
+    /// The steps `stage`'s jobs need done before any of them starts in
+    /// `tier`: in the release tier, the recipes for every stage that builds
+    /// an image from the store the acceptance tests share -- coverage,
+    /// which boots the machines it measures and runs before the effect
+    /// stage, the effect stage and the measurements, which run the
+    /// acceptance target's measurements -- and the corpus for the mechanism
+    /// stage, whose tests over the network hold the parse-level gate over
+    /// every file of it. Below that tier, and for stages named alone, the
+    /// effect stage warms the recipes itself before its first test
+    /// (`ci/legacy.sh`), and the gate fetches its sample itself.
+    #[must_use]
+    pub fn asked(stage: Stage, tier: Tier) -> &'static [Step] {
+        match stage {
+            Stage::Effect | Stage::Measurements | Stage::Coverage if tier == Tier::Release => {
+                &[Self::Recipes]
+            }
+            Stage::Mechanism if tier == Tier::Release => &[Self::Corpus],
+            _ => &[],
+        }
+    }
 }
 
 impl Work {
@@ -225,6 +309,15 @@ pub fn own(id: &str, handed: &[String]) -> Option<Work> {
         memory: GIB,
         key: String::new(),
     };
+    // A step is found by its name in a stage that asks for it, in any
+    // tier that asks.
+    let step = Tier::ALL
+        .into_iter()
+        .flat_map(|tier| Step::asked(stage, tier))
+        .find(|step| step.word() == name);
+    if let Some(step) = step {
+        return Some(Work::Step(*step));
+    }
     // A job of one tier alone -- the toolchain's currency, the release
     // tier's -- is found in the tier that plans it.
     Tier::ALL
@@ -364,6 +457,10 @@ pub struct Job {
     /// The variables the driver hands it itself, over the run's: a writer
     /// a person asked for by name ([`GAPS_WRITTEN`]); none for a judge.
     pub handed: &'static [(&'static str, &'static str)],
+    /// The jobs it starts after, by their ids ([`Job::id`]): each a step
+    /// its stage asks for ([`Step`]), which must have done its work before
+    /// it starts; where one did not, it never starts.
+    pub after: Vec<String>,
 }
 
 impl Job {
@@ -485,6 +582,13 @@ impl Job {
                  their reports judged",
                 sanitizer.target()
             ),
+            Work::Step(Step::Recipes) => "the programs a release ships built as the effect stage \
+                                          builds them, and every example project's recipes \
+                                          built into the store the acceptance tests share"
+                .to_owned(),
+            Work::Step(Step::Corpus) => {
+                "every file of the PDF corpus's parse-level gate laid in its store".to_owned()
+            }
         };
         format!(
             "{what}, the driver's own program: cargo xtask {} {}",
@@ -843,6 +947,7 @@ fn jobs_of(
         need,
         why: why.to_owned(),
         handed: &[],
+        after: Vec::new(),
     };
     let needed = need_of(stage, tier, machine);
     let legacy = |arguments| job("legacy", Work::Legacy { arguments }, needed);
@@ -993,7 +1098,25 @@ pub fn plan(asked: &Asked, machine: &Machine, inputs: Inputs) -> Plan {
         } else {
             Vec::new()
         };
-        jobs.extend(jobs_of(*stage, tier, machine, arguments, &why));
+        let mut after = Vec::new();
+        for step in Step::asked(*stage, tier) {
+            after.push(stepped(&mut jobs, *step, *stage, machine, &why));
+        }
+        // Only a stage's tests read what a step makes: a job of the
+        // driver's own beside them -- the lists of compromised passwords --
+        // does not wait for it.
+        jobs.extend(
+            jobs_of(*stage, tier, machine, arguments, &why)
+                .into_iter()
+                .map(|job| Job {
+                    after: if matches!(job.work, Work::Legacy { .. }) {
+                        after.clone()
+                    } else {
+                        Vec::new()
+                    },
+                    ..job
+                }),
+        );
     }
     Plan {
         tier,
@@ -1007,6 +1130,28 @@ pub fn plan(asked: &Asked, machine: &Machine, inputs: Inputs) -> Plan {
         keep_going: asked.keep_going,
         part: asked.part,
     }
+}
+
+/// The id of `step`'s job among `jobs`, planned as a job of `stage` -- the
+/// first that asks for it, in the run's order -- where no stage before
+/// planned it: a step is done once in a run, whichever stages ask.
+fn stepped(jobs: &mut Vec<Job>, step: Step, stage: Stage, machine: &Machine, why: &str) -> String {
+    let work = Work::Step(step);
+    if let Some(planned) = jobs.iter().find(|job| job.work == work) {
+        return planned.id();
+    }
+    let job = Job {
+        stage,
+        name: step.word(),
+        work,
+        need: step.need(machine),
+        why: format!("{why}; the tests of every stage that asks for it start after it"),
+        handed: &[],
+        after: Vec::new(),
+    };
+    let id = job.id();
+    jobs.push(job);
+    id
 }
 
 /// The plan of `cargo xtask ci coverage --write-gaps`, on `machine`: the
@@ -1043,6 +1188,18 @@ impl Plan {
             Some(part) => format!("{} {part}", stage.word()),
             None => stage.word().to_owned(),
         }
+    }
+
+    /// The steps the plan runs, in the order it runs them: the stores the
+    /// run names to its jobs are theirs ([`crate::steps::places`]).
+    #[must_use]
+    pub fn steps(&self) -> Vec<Step> {
+        (self.jobs.iter())
+            .filter_map(|job| match job.work {
+                Work::Step(step) => Some(step),
+                _ => None,
+            })
+            .collect()
     }
 
     /// The plan as `--plan` says it: the machine, each job with what it
@@ -1087,9 +1244,14 @@ impl Plan {
             .max()
             .unwrap_or(0);
         for (index, job) in self.jobs.iter().enumerate() {
+            let after = if job.after.is_empty() {
+                String::new()
+            } else {
+                format!(", once {} has done its work", job.after.join(" and "))
+            };
             let _ = writeln!(
                 said,
-                "  {:>2}  {:wide$}  {} core{}, {}{}{}{}; {}",
+                "  {:>2}  {:wide$}  {} core{}, {}{}{}{}{after}; {}",
                 index + 1,
                 job.id(),
                 job.need.cores,
@@ -1467,6 +1629,7 @@ mod tests {
             need: OWN,
             why: "named".to_owned(),
             handed: &[],
+            after: Vec::new(),
         };
         let said = [
             job(
@@ -1705,6 +1868,134 @@ mod tests {
             );
             assert_eq!(light, job.need == OWN, "{}", job.id());
         }
+    }
+
+    /// Verifies: REQ-CI-6176. Technique: equivalence partitioning by what a
+    /// run asks (the whole release tier, the effect stage alone, the effect
+    /// stage named before coverage, the whole feature tier). Oracle: stage
+    /// 3 on fb96b963 (2026-12-29) -- coverage built the machines it
+    /// measures before anything had filled the store of recipes, which a
+    /// test's cache only serves, as only the effect stage, after it,
+    /// warmed it; and the parse-level gate fetched its corpus within its
+    /// test's group's bound. So one step warms the recipes before the
+    /// first stage that builds an image, whichever that is, and each such
+    /// stage's tests start after it; one step lays the corpus before the
+    /// tests over the network, and a job of the driver's own that reads
+    /// neither does not wait.
+    #[test]
+    fn each_stage_that_needs_a_step_starts_after_the_one_job_that_does_it() {
+        let planned = |tier, stages: Vec<Stage>| {
+            plan(
+                &Asked {
+                    tier: Some(tier),
+                    stages,
+                    ..Asked::default()
+                },
+                &machine(16, 64),
+                Inputs::default(),
+            )
+        };
+        // The one job of `work` in `plan`, by its index and id, and every
+        // other job planned after it, by stage.
+        let stepped = |plan: &super::Plan, work: Work| {
+            let found: Vec<(usize, String)> = (plan.jobs.iter().enumerate())
+                .filter(|(_, job)| job.work == work)
+                .map(|(index, job)| (index, job.id()))
+                .collect();
+            assert_eq!(found.len(), 1, "one job of {work:?}: {found:?}");
+            let (index, id) = &found[0];
+            let after: Vec<(usize, Stage)> = (plan.jobs.iter().enumerate())
+                .filter(|(_, job)| job.after.contains(id))
+                .map(|(index, job)| (index, job.stage))
+                .collect();
+            assert!(after.iter().all(|(later, _)| later > index), "{after:?}");
+            let mut stages: Vec<Stage> = after.into_iter().map(|(_, stage)| stage).collect();
+            stages.dedup();
+            (id.clone(), stages)
+        };
+        let release = planned(Tier::Release, Vec::new());
+        assert_eq!(
+            stepped(&release, Work::Step(super::Step::Recipes)),
+            (
+                "coverage/recipes".to_owned(),
+                vec![Stage::Coverage, Stage::Effect, Stage::Measurements]
+            )
+        );
+        assert_eq!(
+            stepped(&release, Work::Step(super::Step::Corpus)),
+            ("mechanism/corpus".to_owned(), vec![Stage::Mechanism])
+        );
+        // The tests of a stage that asks for a step start after it; a job of
+        // the driver's own beside them, which reads none of it -- the lists
+        // of compromised passwords beside the corpus -- and every job of
+        // another stage do not wait for it.
+        for job in &release.jobs {
+            let asked = super::Step::asked(job.stage, Tier::Release).len();
+            if matches!(job.work, Work::Legacy { .. }) {
+                assert_eq!(job.after.len(), asked, "{}", job.id());
+            } else {
+                assert!(job.after.is_empty(), "{}", job.id());
+            }
+        }
+        assert_eq!(release.steps(), [super::Step::Corpus, super::Step::Recipes]);
+        let lists = (release.jobs.iter()).find(|job| job.id() == "mechanism/password-lists");
+        assert_eq!(lists.map(|job| job.after.len()), Some(0));
+        let said = release.said();
+        assert!(
+            said.contains("coverage/legacy")
+                && said.contains(", once coverage/recipes has done its work;"),
+            "{said}"
+        );
+        // The effect stage alone warms the store itself; named before
+        // coverage, it does so for both.
+        let effect = planned(Tier::Release, vec![Stage::Effect]);
+        let ids: Vec<String> = effect.jobs.iter().map(Job::id).collect();
+        assert_eq!(ids, ["effect/recipes", "effect/legacy"]);
+        assert_eq!(effect.jobs[1].after, ["effect/recipes"]);
+        assert_eq!(
+            stepped(
+                &planned(Tier::Release, vec![Stage::Effect, Stage::Coverage]),
+                Work::Step(super::Step::Recipes)
+            ),
+            (
+                "effect/recipes".to_owned(),
+                vec![Stage::Effect, Stage::Coverage]
+            )
+        );
+        // The feature tier builds no image, and lays no corpus, even where
+        // the mechanism stage is named in it: there the gate fetches its
+        // sample itself.
+        for stages in [Vec::new(), vec![Stage::Mechanism]] {
+            let feature = planned(Tier::Feature, stages);
+            assert!(
+                feature.steps().is_empty() && feature.jobs.iter().all(|job| job.after.is_empty())
+            );
+        }
+        // A step is the driver's own, found by its id; the recipes' takes the
+        // machine and builds in the target directory, as the effect stage
+        // did before its tests.
+        let step = &effect.jobs[0];
+        assert_eq!(own("effect/recipes", &[]), Some(step.work.clone()));
+        assert_eq!(
+            own("mechanism/corpus", &[]),
+            Some(Work::Step(super::Step::Corpus))
+        );
+        assert_eq!(own("lint/recipes", &[]), None);
+        assert_eq!(
+            (step.need.cores, step.need.memory, step.need.build),
+            (16, 64 * GIB, Some(TARGET))
+        );
+        assert_eq!(
+            step.does(),
+            "the programs a release ships built as the effect stage builds them, and every \
+             example project's recipes built into the store the acceptance tests share, the \
+             driver's own program: cargo xtask job effect/recipes"
+        );
+        let corpus = super::Step::Corpus.need(&machine(16, 64));
+        assert_eq!(
+            (corpus.cores, corpus.memory, corpus.build, corpus.tests),
+            (1, crate::steps::CORPUS_MEMORY, Some(TARGET), Tests::None)
+        );
     }
 
     /// Verifies: REQ-CI-22. Technique: partition over the sets of the

@@ -162,7 +162,17 @@ pub(crate) fn shared_with_every_test(cache: &Path) {
     // And what recipes built, kept under keys of their inputs alone, nothing
     // of a machine's: the first test that builds a pool compiles OpenZFS for
     // every other (docs/build/cache.md). The steps' results stay each test's.
-    let recipes = Path::new(env!("CARGO_TARGET_TMPDIR")).join("acceptance-recipes");
+    // Where the CI's driver names the store its step warmed
+    // (`atomos_ci::steps::RECIPES`), that one, whatever directory this test
+    // was built in: the coverage stage builds its tests into a directory of
+    // its own, and its machines found an empty store there (stage 3 on
+    // fb96b963, 2026-12-29).
+    let recipes = std::env::var_os("ATOMOS_CI_RECIPES")
+        .filter(|named| !named.is_empty())
+        .map_or_else(
+            || Path::new(env!("CARGO_TARGET_TMPDIR")).join("acceptance-recipes"),
+            std::path::PathBuf::from,
+        );
     for (kept, shared) in [
         ("blobs", downloads.join("blobs")),
         ("sources", downloads.join("sources")),
@@ -179,8 +189,8 @@ pub(crate) fn shared_with_every_test(cache: &Path) {
     if std::fs::symlink_metadata(&prober).is_err() {
         std::os::unix::fs::symlink(&shared, &prober).expect("the prober, linked in");
     }
-    // The shared recipes are served and never kept: only the effect stage's
-    // recipes job keeps them (atomos_ci::recipes), so that a recipe it did
+    // The shared recipes are served and never kept: only the run's recipes
+    // step keeps them (atomos_ci::recipes, atomos_ci::steps), so that a recipe it did
     // not build fails the test that asked at once, by its key, and no test
     // builds one (atomos_engine::store::RECIPES_SERVED_ONLY). A store of the
     // test's own (carried's, two machines each compiling OpenZFS) is built

@@ -772,7 +772,12 @@ fn a_reply_to_a_client_gone_ends_the_connection() {
         ..Made::default()
     });
     let mut greeter = bed.connect(Caller::Greeter);
+    // Answered: the connection is served, and counted, before it goes.
+    greeter.call("ListPeople", &json!({})).expect("people");
     greeter.send(&common::frame("Begin", &json!({"account": "alice"})));
+    // Gone, though a second descriptor of its end stays open, as a child
+    // forked in this process holds one until it executes its program.
+    let held = greeter.held();
     drop(greeter);
     // The daemon's reply finds nobody, and its place is given back: as
     // many connections as it serves are served again.
@@ -785,6 +790,7 @@ fn a_reply_to_a_client_gone_ends_the_connection() {
         )]
         std::thread::sleep(Duration::from_millis(50));
     }
+    drop(held);
 }
 
 #[test]

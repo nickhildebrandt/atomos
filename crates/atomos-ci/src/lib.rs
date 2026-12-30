@@ -178,6 +178,7 @@ pub mod shares;
 pub mod skips;
 pub mod snapshot;
 pub mod stacks;
+pub mod steps;
 pub mod style;
 pub mod suites;
 pub mod sweep;

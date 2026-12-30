@@ -512,6 +512,27 @@ pub fn remove_link(name: &str) -> RouteNetlinkMessage {
     RouteNetlinkMessage::DelLink(message)
 }
 
+/// The request that asks the kernel the route a packet to `address` takes,
+/// sent as `RouteNetlinkMessage::GetRoute` (`RTM_GETROUTE` of the one
+/// address, `RTA_DST` of its whole length), as `ip route get <address>`
+/// asks it. The kernel answers before the request returns: the route it
+/// would take, `RTM_NEWROUTE`, which [`observed`] reads with the link it
+/// leaves by; or a refusal where none leads there (`ENETUNREACH`).
+#[must_use]
+pub fn route_to(address: IpAddr) -> RouteMessage {
+    let mut message = RouteMessage::default();
+    let (family, length, destination) = match address {
+        IpAddr::V4(address) => (AddressFamily::Inet, 32, RouteAddress::Inet(address)),
+        IpAddr::V6(address) => (AddressFamily::Inet6, 128, RouteAddress::Inet6(address)),
+    };
+    message.header.address_family = family;
+    message.header.destination_prefix_length = length;
+    message
+        .attributes
+        .push(RouteAttribute::Destination(destination));
+    message
+}
+
 /// A link message of the bridge family about one VLAN of a link: to the
 /// bridge's own VLANs where `own` (`BRIDGE_FLAGS_SELF`), else the port's,
 /// which its bridge keeps (`BRIDGE_FLAGS_MASTER`, the kernel's default).
@@ -1351,7 +1372,7 @@ mod tests {
         BridgePort, Congestion, InetSetting, KernelKind, KernelLink, KernelNeighbour, KernelRoute,
         KernelRule, LONGEST_CONGESTION_NAME, ObservedRule, UNICAST, VlanMembership, WiderRule,
         add_vlan, add_vxlan, address, bridge_vlans, link, link_in, neighbour, observed, port_vlans,
-        remove_link, remove_vlan, route, route_message, rule, set_bridge_port, set_inet,
+        remove_link, remove_vlan, route, route_message, route_to, rule, set_bridge_port, set_inet,
     };
     use crate::attributes::Malformed;
     use crate::{Heard, Requests};
@@ -2837,5 +2858,37 @@ mod tests {
             gone.attributes,
             [LinkAttribute::IfName("atomos-broken".to_owned())]
         );
+    }
+
+    /// Verifies: REQ-NETLINK-6. Technique: partition by family. Oracle:
+    /// specification -- the request `ip route get` sends: the one address
+    /// as the destination at its whole length, which read back as a route
+    /// is the route to that address alone.
+    #[test]
+    fn a_route_is_asked_to_one_address_of_its_whole_length() {
+        for (address, family, length, destination) in [
+            (
+                IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1)),
+                AddressFamily::Inet,
+                32,
+                RouteAddress::Inet(Ipv4Addr::new(192, 0, 2, 1)),
+            ),
+            (
+                IpAddr::V6(Ipv6Addr::LOCALHOST),
+                AddressFamily::Inet6,
+                128,
+                RouteAddress::Inet6(Ipv6Addr::LOCALHOST),
+            ),
+        ] {
+            let asked = route_to(address);
+            assert_eq!(asked.header.address_family, family);
+            assert_eq!(asked.header.destination_prefix_length, length);
+            assert_eq!(asked.attributes, [RouteAttribute::Destination(destination)]);
+            // Read back, it is the route to the address alone.
+            assert_eq!(
+                route(&asked).map(|route| route.destination),
+                atomos_ip_address::Prefix::new(address, length).ok()
+            );
+        }
     }
 }

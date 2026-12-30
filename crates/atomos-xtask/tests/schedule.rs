@@ -1294,7 +1294,10 @@ fn a_stage_s_job_runs_the_ci_here_and_says_how_it_ended() {
 
 /// Verifies: REQ-CI-17. Technique: scenarios -- a refresh that succeeds,
 /// one that fails. Oracle: specification -- the refresh's note before any
-/// job, and no job after a refresh that failed, with why.
+/// job, and no job after a refresh that failed, with why. The stage's
+/// header, which the driver writes before its script starts (REQ-CI-6197),
+/// is the proof of a job run, and its absence of none -- though the
+/// stage's other jobs fail in this repository and end the rest.
 #[test]
 fn the_release_tier_refreshes_its_snapshots_first_and_stops_where_it_cannot() {
     let home = Home::new();
@@ -1307,7 +1310,8 @@ fn the_release_tier_refreshes_its_snapshots_first_and_stops_where_it_cannot() {
         ("ATOMOS_CI_HISTORY", history.to_str().expect("a UTF-8 path")),
         ("ATOMOS_CI_CORES", "4"),
     ];
-    let said = home.run(&["ci", "--tier", "release", "deps"], &environment, &[]);
+    let words = ["ci", "--tier", "release", "deps"];
+    let said = home.run(&words, &environment, &[]);
     assert!(
         said.all.contains("the advisory snapshot refreshed at "),
         "{}",
@@ -1315,7 +1319,7 @@ fn the_release_tier_refreshes_its_snapshots_first_and_stops_where_it_cannot() {
     );
     assert!(said.all.contains("== deps"), "{}", said.all);
     let said = home.run(
-        &["ci", "--tier", "release", "deps"],
+        &words,
         &[
             environment[0],
             environment[1],

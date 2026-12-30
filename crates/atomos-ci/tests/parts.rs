@@ -64,7 +64,7 @@ fn effect_repository() -> (tempfile::TempDir, PathBuf, String) {
 /// tests a, b and c by their times written by the stage, a garbled line
 /// after it where `garbled`: the run's events.
 fn part_ran(root: &Path, tree: &str, run: &Path, part: Part, garbled: bool) -> String {
-    let plan = plan::plan(
+    let mut plan = plan::plan(
         &Asked {
             stages: vec![Stage::Effect],
             part: Some(part),
@@ -77,6 +77,14 @@ fn part_ran(root: &Path, tree: &str, run: &Path, part: Part, garbled: bool) -> S
         },
         atomos_ci::inputs::Inputs::default(),
     );
+    // The stage's own job alone: the step of the recipes it starts after
+    // builds every example's recipes, and is tested where it is written
+    // (`atomos_ci::steps`, the plan's and the run's tests of `Job::after`).
+    plan.jobs
+        .retain(|job| matches!(job.work, plan::Work::Legacy { .. }));
+    for job in &mut plan.jobs {
+        job.after.clear();
+    }
     let times = Times::read(
         "# kind: data\n# columns:\ttarget\ttest\tseconds\nt/q\ta\t9\nt/q\tb\t7\nt/q\tc\t5\n",
     )

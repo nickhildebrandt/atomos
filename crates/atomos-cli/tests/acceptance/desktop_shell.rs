@@ -74,12 +74,6 @@ const FIRST_WAIT: f64 = 0.1;
 /// (`RestartSteps=`).
 const STEPS: f64 = 6.0;
 
-/// How much later than its wait a restart may be scheduled, in seconds:
-/// systemd's timer for it is given no accuracy, which sd-event takes as
-/// its default of 250 ms, to wake together with others; and the journal's
-/// stamps on top.
-const WAIT_SLACK: f64 = 0.3;
-
 /// How many times a component is killed in a row for its unit's waits to
 /// grow: seven, the last of which waits the longest, 5 s (100 ms growing in
 /// six steps).
@@ -1376,6 +1370,9 @@ const PANEL_SERVED: &str = "the desktop shell's panel is served, process";
 /// What they start with for the overview.
 const OVERVIEW_SERVED: &str = "the desktop shell's overview is served, process";
 
+/// What they start with for the switcher.
+const SWITCHER_SERVED: &str = "the desktop shell's switcher is served, process";
+
 /// The time of the first entry of the compositor's said at or after
 /// `since` that is an instance of any of `messages` and whose text holds
 /// `words` -- what the entry names, never which message it is -- waited
@@ -1493,6 +1490,30 @@ fn wait_before(restart: u32) -> f64 {
     FIRST_WAIT * (LONGEST_WAIT / FIRST_WAIT).powf(step / STEPS)
 }
 
+/// The wait `unit` will take before its next restart, in seconds, as
+/// systemd computes it from its unit's `RestartSteps=` and its count of
+/// restarts (`RestartUSecNext`, read as the microseconds of its D-Bus
+/// property): the wait its timer is armed with, which a loaded machine may
+/// fire late but systemd never shortens.
+fn next_wait(port: u16, root: &Path, unit: &str) -> f64 {
+    let said = as_root(
+        port,
+        root,
+        &format!(
+            "busctl get-property org.freedesktop.systemd1 \"$(busctl call \
+             org.freedesktop.systemd1 /org/freedesktop/systemd1 \
+             org.freedesktop.systemd1.Manager GetUnit s {unit} | cut -d'\"' -f2)\" \
+             org.freedesktop.systemd1.Service RestartUSecNext"
+        ),
+    );
+    let microseconds: u32 = said
+        .trim()
+        .strip_prefix("t ")
+        .and_then(|microseconds| microseconds.parse().ok())
+        .unwrap_or_else(|| panic!("RestartUSecNext of {unit}: {said}"));
+    f64::from(microseconds) / 1e6
+}
+
 /// A killed panel's way back, in seconds from its unit's word of its end:
 /// when its unit scheduled its restart, when the compositor served its
 /// first connection; and the unit's count of restarts then.
@@ -1505,12 +1526,15 @@ struct Back {
     restarts: u32,
 }
 
-/// The panel killed, and back ([`Back`]), its restart scheduled at its
-/// wait ([`wait_before`]) and its process served within
-/// [`Timeout::Answer`], a liveness bound: how long a start takes is the
-/// laptop's to measure (M22.12), not a loaded build machine's.
+/// The panel killed, and back ([`Back`]): the wait systemd armed its
+/// restart with is its wait ([`wait_before`]), the restart scheduled no
+/// earlier, and its process served within [`Timeout::Answer`], a liveness
+/// bound: how late a loaded machine's timer fires, and how long a start
+/// takes, is the laptop's to measure (M22.12), not a loaded build
+/// machine's.
 fn killed_and_back(port: u16, root: &Path) -> Back {
     let unit = unit("panel");
+    let armed = next_wait(port, root, &unit);
     let now = as_root(port, root, "date +%s.%N");
     let since: f64 = now
         .trim()
@@ -1553,21 +1577,25 @@ fn killed_and_back(port: u16, root: &Path) -> Back {
     };
     let wait = wait_before(restarts);
     println!(
-        "{READ} the panel killed: its restart {restarts} scheduled after {:.3} s (its wait \
-         {wait:.3} s), served after {:.3} s",
+        "{READ} the panel killed: its restart {restarts} armed with {armed:.3} s (its wait \
+         {wait:.3} s), scheduled after {:.3} s, served after {:.3} s",
         back.waited, back.served
     );
     assert!(
-        back.waited > wait - 0.02 && back.waited < wait + WAIT_SLACK,
-        "restart {restarts} was scheduled after {:.3} s, not at its wait of {wait:.3} s",
+        (armed - wait).abs() < 0.001,
+        "restart {restarts} was armed with {armed:.3} s, not with its wait of {wait:.3} s"
+    );
+    assert!(
+        back.waited > wait - 0.02,
+        "restart {restarts} was scheduled after {:.3} s, before its wait of {wait:.3} s",
         back.waited
     );
     back
 }
 
 /// A component killed [`LOOP`] times in a row comes back every time, each
-/// restart scheduled at its wait -- 0.1 s growing to 5 s in six steps, never
-/// given up -- and served once started: the panel's, as the one each person
+/// restart armed by systemd with its wait, and scheduled no earlier -- 0.1 s
+/// growing to 5 s in six steps, never given up -- and served once started: the panel's, as the one each person
 /// sees. That it is back within its wait and 0.9 s (M22.12) is measured on
 /// the laptop. Answers the unit's count of restarts after the loop.
 pub(crate) fn a_killed_component_comes_back(port: u16, root: &Path) -> u32 {
@@ -2235,42 +2263,67 @@ pub(crate) fn a_part_that_fails_at_every_start_comes_back_at_a_bounded_pace(
         "its waits did not grow: {shown:?}"
     );
     the_journal_holds_a_day_of_it(port, root, &unit, since, failed.len());
-    // It no longer fails: its unit starts it again within its longest wait,
-    // and it runs on.
-    let mended = as_root(
+    runs_on_once_mended(port, root, (&unit, &path));
+}
+
+/// `unit`'s part, made to fail by the drop-in directory `path`, no longer
+/// failing once it is taken away: its unit starts it again within its
+/// longest wait, the compositor serves it, and it runs on.
+fn runs_on_once_mended(port: u16, root: &Path, (unit, path): (&str, &str)) {
+    // The machine's time is taken before the mend.
+    let mending = as_root(
         port,
         root,
-        &format!("rm -r {path} && systemctl daemon-reload && date +%s.%N"),
+        &format!("date +%s.%N && rm -r {path} && systemctl daemon-reload"),
     );
-    let mended: f64 = mended
+    let mending: f64 = mending
         .trim()
         .parse()
-        .unwrap_or_else(|_| panic!("the machine's time: {mended}"));
-    // The first start begun after the mend, never one begun before it: a
-    // start the unit began as the mend's reload came runs the failing
-    // command still, and its `Started` may follow the mend's time -- begun
-    // at 341.598 s, the reload at 341.611 s, started at 341.857 s and failed
-    // again (2026-12-26). A start begun once the reload is done runs the
-    // mended unit.
+        .unwrap_or_else(|_| panic!("the machine's time: {mending}"));
+    // The start that counts is the one that ran the mended unit: the part
+    // itself, which the compositor serves, whenever the start began. One
+    // begun as the reload came may run either command: the failing one,
+    // its `Started` after the mend's time and failing again -- begun at
+    // 341.598 s, the reload at 341.611 s (2026-12-26) --, or the mended
+    // one, and then no start follows it -- begun 3.4 ms before a time read
+    // after the reload (2026-12-29). A start of the failing command is
+    // never served.
     let within = Duration::from_secs_f64(LONGEST_WAIT + START_MARGIN) * 2;
-    let begun = said_in_the_journal(port, root, mended, &format!("Starting {unit}"), within);
-    let started = said_in_the_journal(port, root, begun, &format!("Started {unit}"), within);
-    let restarts = property(port, root, &unit, "NRestarts");
+    let served = entry_in_the_journal(
+        port,
+        root,
+        mending,
+        (&[&COMPOSITOR_SHELL_PART_SERVED], SWITCHER_SERVED),
+        within,
+    );
+    let restarts = property(port, root, unit, "NRestarts");
     #[expect(
         clippy::disallowed_methods,
         reason = "the part's run, the case's subject: that it runs on and is not started again is read after a span, and no event says that nothing ends"
     )]
     std::thread::sleep(Duration::from_secs(2));
-    let state = property(port, root, &unit, "SubState");
-    let running = property(port, root, &unit, "NRestarts");
+    let state = property(port, root, unit, "SubState");
+    let running = property(port, root, unit, "NRestarts");
+    let main = property(port, root, unit, "MainPID");
     println!(
-        "{READ} {unit} started again {:.2} s after it was mended, {state} 2 s later, \
-         {restarts} -> {running} restarts counted",
-        started - mended
+        "{READ} {unit} served again {:.2} s after it was mended, {state} 2 s later as process \
+         {main}, {restarts} -> {running} restarts counted",
+        served - mending
     );
     assert!(
         state == "running" && running == restarts,
         "{unit} did not run on: {state}, {restarts} -> {running} restarts"
+    );
+    // What runs on is the process the compositor served after the mend.
+    entry_in_the_journal(
+        port,
+        root,
+        mending,
+        (
+            &[&COMPOSITOR_SHELL_PART_SERVED],
+            &format!("{SWITCHER_SERVED} {main} of its unit"),
+        ),
+        within,
     );
 }
 

@@ -240,6 +240,11 @@ enum PdfLabTask {
         /// The store's directory. Defaults to `target/pdf-corpus`.
         #[arg(long)]
         into: Option<PathBuf>,
+        /// The gate whose files alone are fetched -- `parse`, `render`,
+        /// `signature` or `seed` -- as the release tier lays the
+        /// parse-level gate's before its tests. Defaults to every file.
+        #[arg(long)]
+        gate: Option<String>,
     },
     /// Write the files the corpus table makes seeds into the corpus of the
     /// fuzz target that reads a whole file, `read_pdf_cross_reference`.
@@ -1618,7 +1623,10 @@ mod tests {
         };
         let refused = run(
             &super::WorkspaceTask::PdfLab {
-                what: super::PdfLabTask::Fill { into: None },
+                what: super::PdfLabTask::Fill {
+                    into: None,
+                    gate: None,
+                },
             },
             (&plain(Path::new(manual::SOURCE)), target.path()),
             &Output::new(false),

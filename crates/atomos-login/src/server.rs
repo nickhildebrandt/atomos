@@ -276,6 +276,7 @@ pub fn answer(stream: UnixStream, daemon: &Arc<Daemon>) {
     let (people, greeter) = accounts(&daemon.passwd);
     let caller = (daemon.identify)(&stream, &people, greeter);
     if caller == Caller::Other {
+        ended(&stream);
         return;
     }
     // The last place is the greeter's alone: lock screens that hold
@@ -295,6 +296,7 @@ pub fn answer(stream: UnixStream, daemon: &Arc<Daemon>) {
             &Entry::new(Priority::Warning, &LOGIN_CONNECTIONS_FULL, &text)
                 .with(&[(CALLER, caller.word())]),
         );
+        ended(&stream);
         return;
     }
     // Who is answered, as who is not is: once a connection, at the
@@ -315,6 +317,7 @@ pub fn answer(stream: UnixStream, daemon: &Arc<Daemon>) {
                 state: State::Idle,
             }
             .serve(&stream);
+            ended(&stream);
             serving.served.fetch_sub(1, Ordering::SeqCst);
         });
     // A thread that could not be made ends the connection, which the
@@ -322,6 +325,17 @@ pub fn answer(stream: UnixStream, daemon: &Arc<Daemon>) {
     daemon
         .served
         .fetch_sub(usize::from(spawned.is_err()), Ordering::SeqCst);
+}
+
+/// `stream` ended for its client at once, whatever else holds it: a close
+/// alone ends a connection only once no other descriptor of it is open --
+/// one that a child forked before the close holds until it executes its
+/// program, as `pam_exec` forks while other connections are served -- and
+/// the client reads on until then; a shutdown is the socket's, every
+/// descriptor's. shutdown(2) of a Unix stream socket refuses only a way
+/// that is none of its three.
+fn ended(stream: &UnixStream) {
+    let _ = stream.shutdown(std::net::Shutdown::Both);
 }
 
 /// A connection's framer: its calls read into secret memory, wiped as each

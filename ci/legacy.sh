@@ -6011,12 +6011,18 @@ stage_effect() {
     # the driver's job of its own name, which says what each recipe was and
     # writes its time down unjudged, and held to at the stage's end: a test
     # that built one itself fails the stage, named
-    # (crates/atomos-ci/src/recipes.rs).
-    if [ "$archive_reachable" -eq 0 ]; then
-        skip "L3-L4: the recipes job builds from the archive, and deb.debian.org is not reachable"
-    elif ! "$ATOMOS_CI_DRIVER" recipes warm "$REPO_ROOT/target/release/atomos" "$REPO_ROOT/examples" "$REPO_ROOT/target/tmp" "$TIMES/recipes.tsv" "$KEPT"; then
-        fail "L3-L4 tests: the recipes they build from could not be built before them (above)"
-        return
+    # (crates/atomos-ci/src/recipes.rs) -- where the run planned no step of
+    # that name: in the release tier the step has filled the store before
+    # coverage, the first stage that boots an image, and the driver names
+    # it in ATOMOS_CI_RECIPES (crates/atomos-ci/src/steps.rs), so that the
+    # recipes are built, and their time written down, once.
+    if [ -z "${ATOMOS_CI_RECIPES:-}" ]; then
+        if [ "$archive_reachable" -eq 0 ]; then
+            skip "L3-L4: the recipes job builds from the archive, and deb.debian.org is not reachable"
+        elif ! "$ATOMOS_CI_DRIVER" recipes warm "$REPO_ROOT/target/release/atomos" "$REPO_ROOT/examples" "$REPO_ROOT/target/tmp" "$TIMES/recipes.tsv" "$KEPT"; then
+            fail "L3-L4 tests: the recipes they build from could not be built before them (above)"
+            return
+        fi
     fi
 
     # Debian's programs a guest of an acceptance test asks -- iw, on the
@@ -7095,7 +7101,8 @@ run_stage() {
     FINDINGS=0
     STAGE_SKIPS=0
     SKIP_REASONS=()
-    printf '\n%s== %s%s\n' "$BOLD" "$stage" "$OFF"
+    # Its header, "== <stage>", the driver has written before it started
+    # this script (crates/atomos-ci/src/run.rs, headed).
     "stage_$stage" "$@"
     took="$(seconds_since "$began")"
     if [ "$STAGE_SKIPS" -gt 0 ]; then

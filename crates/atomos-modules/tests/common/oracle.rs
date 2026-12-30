@@ -51,18 +51,20 @@ pub(crate) fn laid_out(image: &Rootfs, prefixes: &[&str], root: &std::path::Path
 /// fixed pause only covers on an idle machine. Measured: of 200 holders
 /// started, all 200 were still in the starting shell's namespace when `$!`
 /// was read. So the function waits for the namespace itself, and says why
-/// when the holder ended or made none within 30 s -- a holder that made
+/// when the holder ended or made none within 30 s -- or the seconds
+/// `namespaced_within` says, where the script sets it -- a holder that made
 /// none it ends then, which the caller's name for it, never set, could not
 /// end: left, it would hold the script's output open as long as it holds.
 pub(crate) const NAMESPACED: &str = "namespaced() { namespaced_name=$1; shift; \
 \"$@\" & namespaced_pid=$!; namespaced_own=$(readlink /proc/$$/ns/net); \
-namespaced_until=$(( $(date +%s) + 30 )); \
+namespaced_until=$(( $(date +%s) + ${namespaced_within:-30} )); \
 while :; do namespaced_now=$(readlink /proc/$namespaced_pid/ns/net) || \
 { echo \"$namespaced_name: its namespaces' holder ended\"; return 1; }; \
 [ \"$namespaced_now\" = \"$namespaced_own\" ] || break; \
 [ $(date +%s) -lt $namespaced_until ] || \
 { kill $namespaced_pid 2>/dev/null || :; \
-echo \"$namespaced_name: no network namespace of its own within 30 s\"; return 1; }; \
+echo \"$namespaced_name: no network namespace of its own within ${namespaced_within:-30} s\"; \
+return 1; }; \
 sleep 0.01; done; eval \"$namespaced_name=$namespaced_pid\"; }";
 
 /// `script`, run by `sh` as root of a user, mount, network and process

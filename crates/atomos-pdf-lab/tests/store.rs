@@ -110,6 +110,64 @@ fn every_kind_of_origin_is_kept_by_its_digest() {
     assert_eq!(asked(&host).len(), 3);
 }
 
+/// Verifies: REQ-PDF-27. Technique: equivalence partitioning by how a
+/// lacked file ends (fetched whole, read from its archive, refused at its
+/// origin, its archive refused) and a file the store holds. Oracle: the
+/// store's definition -- a fill says each file it lacked as that file is
+/// kept or fails, each once, with what failed, and nothing of a file it
+/// holds already.
+#[test]
+fn a_fill_says_each_file_it_lacked_as_it_is_kept_or_fails() {
+    let host = Hosted::start();
+    host.host("/plain.pdf", b"%PDF-plain".to_vec(), Fault::default());
+    host.host("/a.zip", zip(&[("z.pdf", b"%PDF-z")]), Fault::default());
+    let refused = Fault {
+        status: Some(404),
+        ..Fault::default()
+    };
+    host.host("/gone.pdf", b"%PDF-gone".to_vec(), refused.clone());
+    host.host("/gone.zip", zip(&[("y.pdf", b"%PDF-y")]), refused);
+    let directory = directory();
+    let store = Store::at(directory.path());
+    let plain = entry("s/plain.pdf", b"%PDF-plain", &host.url("/plain.pdf"), None);
+    let zipped = entry("s/z.pdf", b"%PDF-z", &host.url("/a.zip"), Some("z.pdf"));
+    let gone = entry("s/gone.pdf", b"%PDF-gone", &host.url("/gone.pdf"), None);
+    let unzipped = entry("s/y.pdf", b"%PDF-y", &host.url("/gone.zip"), Some("y.pdf"));
+    assert_eq!(store.fill(&[&plain], &scheduler()).fetched, 1);
+    let told = std::sync::Mutex::new(BTreeMap::new());
+    let filled = store.fill_saying(
+        &[&plain, &zipped, &gone, &unzipped],
+        &scheduler(),
+        &|entry, failed| {
+            told.lock()
+                .expect("the told files")
+                .insert(entry.path.clone(), failed.map(ToString::to_string));
+        },
+    );
+    let told = told.into_inner().expect("the told files");
+    assert_eq!(
+        told.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["s/gone.pdf", "s/y.pdf", "s/z.pdf"]
+    );
+    assert_eq!(told["s/z.pdf"], None);
+    assert!(
+        told["s/gone.pdf"]
+            .as_deref()
+            .is_some_and(|why| why.contains("/gone.pdf could not be had")),
+        "{told:?}"
+    );
+    assert!(
+        told["s/y.pdf"]
+            .as_deref()
+            .is_some_and(|why| why.contains("/gone.zip could not be had")),
+        "{told:?}"
+    );
+    assert_eq!(
+        (filled.present, filled.fetched, filled.failed.len()),
+        (1, 1, 2)
+    );
+}
+
 /// Verifies: REQ-PDF-27. Technique: fault injection.
 /// Oracle: the manifest's pins -- what is not the pinned file is never
 /// kept, and each failure is said with its file while the rest are

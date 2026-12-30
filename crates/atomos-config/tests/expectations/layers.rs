@@ -1102,14 +1102,18 @@ fn a_claim_s_own_unit_the_claim_before_left_is_gone_before_it_starts_its_own() {
 /// What `argv` -- `timeout`, its kill after, its seconds, and bash given
 /// `script` -- did with systemd stood in for in `at` by programs that say
 /// what they were asked, a line each, and of which the one `hanging` names
-/// does not end -- `stop`, `systemctl` asked to stop; `spawn`,
-/// `systemd-run` asked to wait -- how long it took, and what systemd was
-/// asked.
+/// never ends by itself -- `stop`, `systemctl` asked to stop; `spawn`,
+/// `systemd-run` asked to wait -- and says the process group it is held in
+/// first, and, where `termed`, then sends the leader of that group the
+/// claim's `TERM`: how the claim ended, the process group its `timeout`
+/// made, and what systemd was asked. The wait for its end is bounded by the
+/// claim's own: its seconds and its kill after them, which `timeout` sends
+/// to the whole group.
 fn ended_with_systemd_hanging(
     at: &std::path::Path,
     argv: [&str; 6],
-    hanging: &str,
-) -> (std::process::ExitStatus, std::time::Duration, String) {
+    (hanging, termed): (&str, bool),
+) -> (std::process::ExitStatus, u32, String) {
     for (program, word, named) in [
         ("systemctl", "stop", "stop"),
         ("systemd-run", "--wait", "spawn"),
@@ -1118,7 +1122,10 @@ fn ended_with_systemd_hanging(
             at.join(program),
             format!(
                 "#!/bin/sh\necho \"{program} $*\" >> \"$LOG\"\n\
-                 case \" $* \" in *\" {word} \"*) [ \"$HANGING\" != {named} ] || exec sleep 60;; esac\n"
+                 case \" $* \" in *\" {word} \"*) [ \"$HANGING\" != {named} ] || {{ \
+                 read -r _ _ _ _ group _ < /proc/$$/stat; \
+                 echo \"{named} held in group $group\" >> \"$LOG\"; \
+                 [ -z \"$TERMED\" ] || kill -TERM \"$group\"; exec sleep infinity; }};; esac\n"
             ),
             0o755,
         );
@@ -1126,9 +1133,8 @@ fn ended_with_systemd_hanging(
     atomos_testkit::executable::write(at.join("systemd-cat"), "#!/bin/sh\ncat >/dev/null\n", 0o755);
     atomos_testkit::executable::write(at.join("rm"), "#!/bin/sh\n", 0o755);
     let log = at.join("log");
-    let began = std::time::Instant::now();
     let [timeout, rest @ ..] = argv;
-    let ran = atomos_testkit::run::command(timeout)
+    let mut claim = atomos_testkit::run::command(timeout)
         .args(rest)
         .env(
             "PATH",
@@ -1140,14 +1146,40 @@ fn ended_with_systemd_hanging(
         )
         .env("LOG", &log)
         .env("HANGING", hanging)
-        .output()
+        .env("TERMED", if termed { "1" } else { "" })
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
         .expect("timeout runs");
-    let took = began.elapsed();
+    // timeout(1), not in the foreground, leads a process group of its own.
+    let group = claim.id();
+    let status = claim.wait().expect("ended");
     (
-        ran.status,
-        took,
+        status,
+        group,
         std::fs::read_to_string(&log).unwrap_or_default(),
     )
+}
+
+/// That a claim [`ended_with_systemd_hanging`] ran, which `asked` systemd
+/// what it says, held the program `hanging` names in its own process group,
+/// `group`, which its `TERM` reaches, and cleaned up once and to its end:
+/// its last ask the look for what is left.
+fn held_and_cleaned_up(partition: &str, hanging: &str, group: u32, asked: &str) {
+    assert!(
+        asked.contains(&format!("{hanging} held in group {group}\n")),
+        "{partition}: held in the claim's group, {group}, which its TERM reaches: {asked}"
+    );
+    assert!(
+        asked.contains("systemctl thaw workload.slice")
+            && asked.matches("systemctl stop ").count() == 1
+            && asked
+                .lines()
+                .last()
+                .is_some_and(|last| last.starts_with("systemctl list-units ")),
+        "{partition}: cleaned up once, to its end, the look for what is left: {asked}"
+    );
 }
 
 #[test]
@@ -1165,11 +1197,13 @@ fn a_claim_ends_within_its_time_and_its_kill_whatever_holds_it() {
     // the cleanup's asks may take, and more. Partitions: a spawn that does
     // not end; a stop systemd does not finish, with and without a TERM
     // meanwhile; a process that ignores the TERM. Technique: a claim's own
-    // argument vector and prelude, with its times made short and systemd
-    // stood in for by programs that hang where they are told to. Oracle:
-    // timeout(1) -- its TERM and its KILL sent to the whole process group
-    // it made, `--foreground` keeping a command in its caller's -- and
-    // bash(1)'s traps.
+    // argument vector and prelude, with its kill made short and systemd
+    // stood in for by programs that hang where they are told to and say the
+    // process group they hang in. Oracle: timeout(1) -- its TERM and its
+    // KILL sent to the whole process group it made, a TERM it is sent
+    // passed on as its own, `--foreground` keeping a command in its
+    // caller's -- the kernel's word on a process's group (proc_pid_stat(5)),
+    // and bash(1)'s traps.
     let claims = layered(POOLED);
     let floor = claims
         .iter()
@@ -1213,64 +1247,79 @@ fn a_claim_ends_within_its_time_and_its_kill_whatever_holds_it() {
         .and_then(|seconds| seconds.parse().ok())
         .expect("killed after its timeout");
     assert!(kill > bounds.iter().sum::<u64>(), "{kill} after {bounds:?}");
-    for (partition, body, hanging, (seconds, after), within) in [
-        // Its own bound, twenty seconds, is not what ends it.
+    // What ended each claim is judged by the order of what happened, never
+    // by the clock -- a host that stood still for five seconds made the
+    // stop's claim of five seconds take 10.5 of a bound of 10 (2026-12-28).
+    // Nothing that hangs ends by itself, so what ended the claim is the one
+    // thing that could; its `TERM` comes once what it is to meet is there --
+    // sent to the claim's `timeout`, which sends it on to its group as it
+    // does at its time, and arms its kill -- and the claim's own time, a
+    // hundred seconds, is never what ends it. Its status says how it ended:
+    // bash's 124 where its `TERM` ended it, `fail`'s 1 where the claim ended
+    // itself, and the kill where the kill came.
+    for (partition, body, (hanging, termed), after, code) in [
+        // Its TERM reaches the spawn, held in the claim's group, and ends
+        // it: a spawn in a group of its own would be ended by its own bound
+        // of twenty seconds alone.
         (
             "a spawn that does not end",
             "spawns",
-            "spawn",
-            ("1", "30"),
-            10,
+            ("spawn", true),
+            "30",
+            Some(124),
         ),
-        // Each ask is given five seconds; the claim is given a hundred.
+        // Each ask is given five seconds; the claim is given a hundred: it
+        // ends itself once the stop that never ends was ended by its own
+        // bound.
         (
             "a stop systemd does not finish",
             "fail nothing held",
-            "stop",
-            ("100", "100"),
-            10,
+            ("stop", false),
+            "100",
+            Some(1),
         ),
-        // The TERM comes a second into the stop's five.
+        // The TERM comes while the stop waits: it ends the stop, held in the
+        // claim's group, and the cleanup goes on to its end, the claim's
+        // own 1, before the kill.
         (
             "a stop not finished when the TERM comes",
             "fail nothing held",
-            "stop",
-            ("1", "100"),
-            10,
+            ("stop", true),
+            "100",
+            Some(1),
         ),
-        // Its trap waits for the process; the kill does not.
+        // Its trap waits for the process, which nothing ends but the kill:
+        // the TERM comes once it is ignored.
         (
             "a process that ignores the TERM",
-            "stand_in; ( trap '' TERM; sleep 60 )",
-            "",
-            ("1", "2"),
-            6,
+            "stand_in; ( trap '' TERM; read -r _ _ _ _ group _ < /proc/$BASHPID/stat; kill -TERM \
+             \"$group\"; sleep infinity )",
+            ("", false),
+            "2",
+            None,
         ),
     ] {
         let directory = tempfile::tempdir().expect("a directory");
         let after = format!("--kill-after={after}");
         let script = format!("{prelude}{body}");
-        let (status, took, asked) = ended_with_systemd_hanging(
+        let (status, group, asked) = ended_with_systemd_hanging(
             directory.path(),
-            [timeout, &after, seconds, shell, flag, &script],
-            hanging,
+            [timeout, &after, "100", shell, flag, &script],
+            (hanging, termed),
         );
-        assert!(
-            took < std::time::Duration::from_secs(within),
-            "{partition}: ended after {took:?} ({status:?}): {asked}"
-        );
-        if hanging.is_empty() {
+        if let Some(code) = code {
+            assert_eq!(
+                status.code(),
+                Some(code),
+                "{partition}: ended by what ends it ({status:?}): {asked}"
+            );
+            held_and_cleaned_up(partition, hanging, group, &asked);
+        } else {
             // Killed with its group, `timeout` itself among it.
             assert_eq!(
                 std::os::unix::process::ExitStatusExt::signal(&status),
                 Some(9),
-                "{partition}: killed ({status:?})"
-            );
-        } else {
-            assert!(
-                asked.contains("systemctl thaw workload.slice")
-                    && asked.matches("systemctl stop ").count() == 1,
-                "{partition}: cleaned up once, to its end ({status:?}): {asked}"
+                "{partition}: killed ({status:?}): {asked}"
             );
         }
     }

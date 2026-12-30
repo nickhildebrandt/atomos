@@ -10828,6 +10828,35 @@ tool and its version, a program and its version, a device, a setting of
 the kernel -- and stops at once on any missing, naming each and `cargo
 xtask setup`.
 
+**A step before the stages that need it.** What lies outside the tree
+that the tests of more than one stage read, and that only one job may
+make, is a step of the run (`atomos_ci::plan::Step`, `atomos_ci::steps`):
+planned once, as a job of the first stage of the run that asks for it,
+and every job that runs the tests of a stage that asks for it starts
+only once it has done its work -- where it did not, they never start,
+said not run; a job of the driver's own beside them that reads none of
+it, as the lists of compromised passwords beside the corpus, does not
+wait. The
+plan says each such job's step (`--plan`: "once coverage/recipes has done
+its work"). Two steps stand: the recipes the acceptance tests' images
+are built from, built for every example project into the one store the
+driver names in `ATOMOS_CI_RECIPES` to every job of a run that plans
+it, which the release tier's coverage, effect stage and measurements ask
+for -- the archive asked first, and a step that cannot reach it fails
+saying so; where no step is planned (below that tier, or a stage named
+alone) the effect stage warms them itself, so that they are built, and
+their time written down, once -- a
+test's cache serves its recipes only, so a stage that built an image
+before the store was filled failed by its order alone (stage 3 on
+fb96b963, 2026-12-29); and the PDF corpus's parse-level gate, every file
+laid by `cargo xtask pdf-lab fill --gate parse` into the store the driver
+names in `ATOMOS_CI_PDF_CORPUS`, which the release tier's mechanism stage
+asks for: there the gate reads what is laid and fetches nothing, and fails
+naming each file it chose that is not there; below it, the gate fetches
+its sample itself. A step's commands are
+the driver's own, each held to a bound of its own, and the corpus's says
+how far it is as its files come.
+
 **A gate's verdict depends on no switch of its caller's.** A job is handed
 of the caller's variables of the project's own (`ATOMOS_*`) only the inputs
 `atomos_ci::inputs` lists, each with why a caller sets it and what it
