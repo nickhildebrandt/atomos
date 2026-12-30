@@ -1,0 +1,45 @@
+# lab -- made by `atomos init`, then given a network: what the project's
+# machines share.
+
+name: lab
+
+# The organisation the project is of, as it names itself, and the
+# project's title: what the document of every release says first, and
+# facts only you know. The language it is written in, a BCP 47 tag.
+organisation: Example Workshop
+title: My first network and service
+language: en
+
+# Where the machines are, each its clock: the zone they stand in, and
+# how many people work from it.
+sites:
+  - name: lab
+    timezone: UTC
+    people: 1
+
+# Whether the images take what is proprietary: processor microcode, the
+# firmware most wireless, graphics and audio hardware needs, and codecs
+# under patent pools (H.264, HEVC, AAC). false keeps them out, but for
+# the decoders Mesa carries: a weakening, proprietary-left-out.
+proprietary: true
+
+# How long each class of data is kept (decision 0160): the journal,
+# incidents and the audit are security evidence. Yours to set: a works
+# council may agree another period. The sources are in the manual.
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
+
+# The network the machine is on: one that somebody else runs, which hands
+# it an address, and which the internet is not behind.
+networks:
+  - name: lan
+    internet: none
+
+# Every machine: one of its own, or `instances: many` for a class of
+# devices alike. Its file is <name>.atomos.yaml beside this one.
+machines:
+  - name: lab
+    instances: one
+
+# Where the project's management services run: its one machine.
+plane: lab
