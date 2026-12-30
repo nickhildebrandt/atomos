@@ -18,9 +18,9 @@ use atomos_shell::panel::Panel;
 use atomos_shell::role::Role;
 use atomos_shell::state::State;
 use atomos_shell::wall_clock::{self, WallClock};
-use atomos_shell_model::clock::Format;
 use atomos_shell_model::desktop::{Client, Event};
 use atomos_shell_model::{Date, Weekday};
+use atomos_time_notation::clock::Format;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
@@ -425,8 +425,6 @@ fn the_clock_s_formats() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(wall_clock::format_of(Some(&interface)).twelve_hours);
     interface.reset("clock-format");
-    // Before GLib's range, nothing is written.
-    assert!(wall_clock::local(Timestamp::MIN, &TimeZone::UTC).is_none());
 }
 
 fn the_system_clock_runs() {

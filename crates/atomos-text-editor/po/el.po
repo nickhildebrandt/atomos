@@ -567,18 +567,6 @@ msgstr ""
 msgid "A_bout Text Editor"
 msgstr "Πε_ρί Επεξεργαστή Κειμένου"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Περίπου %u χρόνο πριν"
-msgstr[1] "Περίπου %u χρόνια πριν"
-
-msgid "About a year ago"
-msgstr "Περίπου ένα χρόνο πριν"
-
-msgid "An hour ago"
-msgstr "Πριν μια ώρα"
-
 msgid "Arabic"
 msgstr ""
 
@@ -682,9 +670,6 @@ msgstr ""
 
 msgid "Japanese"
 msgstr ""
-
-msgid "Just now"
-msgstr "Μόλις τώρα"
 
 msgid "Korean"
 msgstr ""
@@ -866,10 +851,6 @@ msgstr "Υπάρχουν μη αποθηκευμένα έγγραφα"
 msgid "This file is not text (%s)"
 msgstr ""
 
-# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
-msgid "Today"
-msgstr "Σήμερα"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "Αφαίρεση κενών στο τέλος των γραμμών"
@@ -900,9 +881,6 @@ msgstr ""
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Χθες"
 
 msgid "You can read this file but not change it"
 msgstr ""

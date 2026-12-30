@@ -754,6 +754,7 @@ fn every_module_the_schedule_s_code_reaches_is_of_it_or_named_shared() {
         "crates/atomos-directories/",
         "crates/atomos-elf/",
         "crates/atomos-error/",
+        "crates/atomos-gettext/",
         // The one codec of hexadecimal (decision 0053), which the
         // rule's reader of a record's digests reaches: a leaf beneath
         // the driver.
@@ -761,6 +762,7 @@ fn every_module_the_schedule_s_code_reaches_is_of_it_or_named_shared() {
         "crates/atomos-json/",
         "crates/atomos-output/",
         "crates/atomos-syscall-process/",
+        "crates/atomos-time-notation/",
         // The content digest of a tree, which the rule's half of the
         // register's file reaches -- a record's lines held to the bytes
         // they name -- and the register's reading never does: a leaf

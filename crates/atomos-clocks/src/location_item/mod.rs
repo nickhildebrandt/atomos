@@ -11,6 +11,7 @@ mod imp;
 use atomos_clocks_model::TimeZone;
 use atomos_clocks_model::difference;
 use atomos_clocks_model::world;
+use atomos_desktop_kit::calendar;
 use atomos_journal::Priority;
 use atomos_journal::message::clocks::CLOCKS_PLACE_DIFFERENCE_NOT_SHOWN;
 use atomos_places::{Place, UnknownZone};
@@ -48,8 +49,8 @@ impl LocationItem {
         let description = match zone {
             Ok(zone) => {
                 let seconds = world::offset(&clock.zone(), zone, clock.timestamp());
-                let words = clock.words();
-                let text = messages::text(&difference::time_difference(seconds, words.radix));
+                let text =
+                    messages::text(&difference::time_difference(seconds, &calendar::Notation));
                 format!("{zone_name} \u{2022} {text}")
             }
             Err(error) => {

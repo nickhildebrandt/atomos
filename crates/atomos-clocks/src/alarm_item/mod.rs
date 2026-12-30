@@ -19,6 +19,7 @@ use atomos_clocks_interface::interface::Call;
 use atomos_clocks_interface::messages as service;
 use atomos_clocks_model::alarm::{self, Alarm, State};
 use atomos_clocks_model::clock_face;
+use atomos_desktop_kit::calendar;
 use glib::prelude::*;
 use glib::subclass::prelude::*;
 
@@ -125,6 +126,7 @@ impl AlarmItem {
                 at.to_zoned_datetime(clock.zone()).time(),
                 format,
                 false,
+                &calendar::Notation,
                 &words,
             )
         });
@@ -144,7 +146,8 @@ impl AlarmItem {
         ) {
             self.notify_minutes();
         }
-        let time_label = clock_face::written(alarm.time(), format, false, &words);
+        let time_label =
+            clock_face::written(alarm.time(), format, false, &calendar::Notation, &words);
         if replaced(&imp.time_label, time_label) {
             self.notify_time_label();
         }
