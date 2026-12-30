@@ -166,7 +166,13 @@ nothing, the same on every run with the same request on the same machine.
 A stage not yet written in Rust is one job, `bash ci/legacy.sh <stage>`,
 the shell script's stage as it always ran; the stages move into Rust slice
 by slice (roadmap M0.79 to M0.89), each shown to find what the script found
-before the script's part is deleted. Beside them run the driver's own jobs.
+before the script's part is deleted, and the script goes with the last
+(slice CI-8, M0.89). Until then it only shrinks: the lint stage's rule over
+a change C-LEGACY-1 fails a commit that leaves the script more lines, shell
+functions or checks than the tree before it held, and one that writes it
+again once it is deleted; C-LEGACY-2 fails one that adds a shell file under
+`ci/`, or renames one there. Both judge the commits made since they were
+laid. Beside them run the driver's own jobs.
 Stage 1's are the driver's own since CI-3 (M0.82): `commit/messages` judges
 the commit messages and the languages a change drops
 (`atomos_conformance::commits`, read with git), `format/rustfmt` is
@@ -1904,8 +1910,8 @@ and why:
   §14, CONTRIBUTING §7a rule 17). A renamed import, a glob, a macro's
   expansion and a function pointer are all the same call to Clippy.
 - **A change, commit by commit, from its base.** The rules over a change
-  (CONTRIBUTING §10, C-LISTS-1, C-LISTS-2 and C-QUARANTINE-1, and §13,
-  C-TECHNOLOGY-2) read from
+  (CONTRIBUTING §10, C-LISTS-1, C-LISTS-2, C-QUARANTINE-1, C-LEGACY-1
+  and C-LEGACY-2, and §13, C-TECHNOLOGY-2) read from
   Git's objects the base's commit -- `ATOMOS_AFFECTED_BASE`, else where the
   branch parts from `develop` (a block's commits, or QA's stack), else, on
   `develop`, `HEAD` where a tracked file has changes and `HEAD~1` where
@@ -1920,7 +1926,10 @@ and why:
   list's named introduction, and so does one without the quarantine's
   ledger. A row of the register of technology choices a step adds or
   changes with a look older than 60 days, or after the day of the run,
-  fails (C-TECHNOLOGY-2). Beside its steps, the change's last tree is judged against the
+  fails (C-TECHNOLOGY-2), and so does a step that grows `ci/legacy.sh` by
+  a line, a shell function or a check, or writes it again once deleted
+  (C-LEGACY-1), or adds or renames a shell file under `ci/` (C-LEGACY-2).
+  Beside its steps, the change's last tree is judged against the
   base as one commit, so that no way through a weakened tree in between
   leaves more than one commit could. The verdict names the base and every
   step.

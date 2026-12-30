@@ -1046,7 +1046,9 @@ pub(crate) const BASE: ChangeRule = ChangeRule {
         subject: LIST,
         places: &[LIST, FORMER[0], FORMER[1]],
         present: holds_budgets,
-        reads: holds_the_file,
+        // The table is read from whatever it holds, a row out of its form
+        // as no budget.
+        reads: crate::change::holds_the_file,
         introduced: INTRODUCED,
         grown: held_against_base,
     }),
@@ -1071,12 +1073,6 @@ fn holds_budgets(tree: &Tree) -> bool {
     std::iter::once(LIST)
         .chain(FORMER)
         .any(|path| tree.file(path).is_some())
-}
-
-/// Whether `tree` holds the file at `path`: the table is read from
-/// whatever it holds, a row out of its form as no budget.
-fn holds_the_file(tree: &Tree, path: &str) -> bool {
-    tree.file(path).is_some()
 }
 
 /// A finding of the rule `rule` at `line` of the table.
