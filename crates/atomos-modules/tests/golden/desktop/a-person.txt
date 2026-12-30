@@ -290,6 +290,7 @@ Environment=XDG_SESSION_CLASS=user
 Environment=XDG_SESSION_DESKTOP=atomos
 Environment=XDG_SESSION_TYPE=wayland
 EnvironmentFile=/run/atomos-drawing/drawing.env
+OpenFile=/proc/stat:processors:read-only
 Environment=XDG_STATE_HOME=/run/atomos-desktop/state
 RuntimeDirectory=atomos-desktop
 BindPaths=-/home/ada/.local/state/atomos-compositor:/run/atomos-desktop/state/atomos-compositor
@@ -481,6 +482,7 @@ Environment=XDG_SESSION_CLASS=greeter
 Environment=XDG_SESSION_DESKTOP=atomos
 Environment=XDG_SESSION_TYPE=wayland
 EnvironmentFile=/run/atomos-drawing/drawing.env
+OpenFile=/proc/stat:processors:read-only
 RuntimeDirectory=atomos-greeter-session
 LimitNOFILE=84221
 

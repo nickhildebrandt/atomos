@@ -187,6 +187,10 @@ fn the_compositor_has_the_screen_in_the_kiosk_s_session_and_starts_nothing() {
         "Environment=GALLIUM_DRIVER=softpipe\n",
         "Environment=MESA_SHADER_CACHE_DISABLE=true\n",
         "MemoryDenyWriteExecute=yes\n",
+        // The processors' times, which its walls hide, opened for it by
+        // its manager, the walls kept (REQ-COMPOSITOR-24).
+        "OpenFile=/proc/stat:processors:read-only\n",
+        "ProcSubset=pid\n",
         "RuntimeDirectory=atomos-kiosk\n",
         // Its group's to enter, to connect to its socket.
         "RuntimeDirectoryMode=0750\n",

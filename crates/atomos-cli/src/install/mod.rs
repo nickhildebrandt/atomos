@@ -386,6 +386,7 @@ fn this_machine() -> Here<'static> {
     Here {
         root: Path::new("/"),
         processor: atomos_hardware::cpuid::Processor::detected(),
+        command_line: Some(Path::new(atomos_hardware::vulnerability::COMMAND_LINE)),
         efivars: Path::new(atomos_init::esp::EFIVARS),
         mounts: Path::new(atomos_mounts::MOUNTINFO),
     }

@@ -248,6 +248,7 @@ UnsetEnvironment=XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS
 Environment=GALLIUM_DRIVER=softpipe
 Environment=XDG_SESSION_CLASS=user
 Environment=XDG_SESSION_TYPE=wayland
+OpenFile=/proc/stat:processors:read-only
 RuntimeDirectory=atomos-kiosk
 RuntimeDirectoryMode=0750
 
