@@ -16,13 +16,14 @@
 
 use std::collections::BTreeSet;
 
+use atomos_budget::HeldVec;
+
 use super::{Entry, Table};
 use crate::context::Context;
 use crate::diagnostic::{Code, Diagnostic};
-use crate::held::HeldVec;
 use crate::object::keys::{INDEX, PREV, SIZE, W, XREF_STM};
 use crate::object::{Array, Dictionary, Object, ObjectIdentifier, Origin, Stream};
-use crate::reader::Reader;
+use crate::reader::SyntaxReader;
 
 /// The length of a cross-reference table's entry the specification
 /// prescribes (section 7.5.4).
@@ -147,7 +148,7 @@ fn read_section(
     offset: usize,
     context: &Context,
 ) -> Result<(Section, Option<usize>), Unread> {
-    let mut reader = Reader::new(data);
+    let mut reader = SyntaxReader::new(data);
     reader.jump(offset);
     // Some writers point at the white space before the section.
     reader.skip_white_spaces_and_comments();
@@ -173,7 +174,7 @@ fn read_stream_section(
     offset: usize,
     context: &Context,
 ) -> Result<(Section, Option<usize>), Unread> {
-    let mut reader = Reader::new_with(data, offset);
+    let mut reader = SyntaxReader::new_with(data, offset);
     ObjectIdentifier::read_header(&mut reader).ok_or(Unread::Absent)?;
     reader.skip_white_spaces_and_comments();
     let trailer_offset = reader.offset();
@@ -193,7 +194,7 @@ fn read_stream_section(
     if decoded.is_exhausted() {
         return Err(Unread::Refused);
     }
-    let mut fields = Reader::new(decoded.bytes());
+    let mut fields = SyntaxReader::new(decoded.bytes());
     let widths = Widths {
         kind: type_width,
         field: field_width,
@@ -227,7 +228,7 @@ struct Widths {
 }
 
 fn read_stream_subsection(
-    fields: &mut Reader<'_>,
+    fields: &mut SyntaxReader<'_>,
     first: u32,
     count: u32,
     widths: Widths,
@@ -286,7 +287,7 @@ fn keep(
 }
 
 /// A big-endian field of `width` bytes, at most eight.
-fn read_field(fields: &mut Reader<'_>, width: u8) -> Option<u64> {
+fn read_field(fields: &mut SyntaxReader<'_>, width: u8) -> Option<u64> {
     let bytes = fields.read_bytes(usize::from(width))?;
     if bytes.len() > size_of::<u64>() {
         return None;
@@ -304,7 +305,7 @@ fn read_table_section(
     offset: usize,
     context: &Context,
 ) -> Result<(Section, Option<usize>), Unread> {
-    let mut reader = Reader::new_with(data, offset);
+    let mut reader = SyntaxReader::new_with(data, offset);
     reader.forward_tag(b"xref").ok_or(Unread::Absent)?;
     let mut entries = HeldVec::new(context.budget());
     loop {
@@ -349,7 +350,7 @@ fn read_table_section(
         .get::<i64>(XREF_STM)
         .and_then(|at| usize::try_from(at).ok())
         .and_then(|at| {
-            let mut supplement = Reader::new_with(data, at);
+            let mut supplement = SyntaxReader::new_with(data, at);
             supplement.skip_white_spaces_and_comments();
             let at = supplement.offset();
             read_stream_section(data, at, context)
@@ -372,7 +373,7 @@ fn read_table_section(
 /// One entry of a table: `nnnnnnnnnn ggggg n` and its end of line, 20
 /// bytes as section 7.5.4 prescribes, or 19 or 21 as writers make them (a lone
 /// CR or LF, or a space before CR LF).
-fn read_table_entry(reader: &mut Reader<'_>, context: &Context) -> Option<TableEntry> {
+fn read_table_entry(reader: &mut SyntaxReader<'_>, context: &Context) -> Option<TableEntry> {
     let at = reader.offset();
     let head = reader.read_bytes(18)?;
     let offset = digits(head.get(0..10)?)?;

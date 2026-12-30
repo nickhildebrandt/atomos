@@ -38,14 +38,15 @@
 //! chooses what the file says, so a repaired file read again repairs to
 //! the same objects.
 
+use atomos_budget::HeldVec;
+
 use super::{Entry, Table};
 use crate::context::Context;
 use crate::diagnostic::{Code, Diagnostic};
-use crate::held::HeldVec;
 use crate::object::keys::{CATALOG, LENGTH, OBJ_STM, ROOT, TYPE};
 use crate::object::stream::skip_stream_start;
 use crate::object::{Dictionary, Name, Object, ObjectIdentifier, Origin};
-use crate::reader::Reader;
+use crate::reader::SyntaxReader;
 use crate::scan::first_occurrence;
 use crate::trivia::{is_regular_character, is_white_space_character};
 
@@ -80,7 +81,7 @@ impl Scan {
             trailers: HeldVec::new(budget),
             catalogues: HeldVec::new(budget),
         };
-        let mut reader = Reader::new(data);
+        let mut reader = SyntaxReader::new(data);
         let mut last = None;
         let mut more_stream_ends = true;
         // Each object's body and each dictionary is read no further than
@@ -106,7 +107,7 @@ impl Scan {
                 body.skip_white_spaces_and_comments();
                 let start = body.offset();
                 let before = data.get(..keywords.bound(start)).unwrap_or(data);
-                if Object::skip(&mut Reader::new_with(before, start)).is_some() {
+                if Object::skip(&mut SyntaxReader::new_with(before, start)).is_some() {
                     held = scan.objects.push((identifier, offset));
                     last = Some((identifier, offset));
                 }
@@ -272,7 +273,7 @@ fn dictionary_before<'a>(
     bound: usize,
     hidden_until: &mut usize,
 ) -> Option<(Dictionary<'a>, usize)> {
-    let mut bounded = Reader::new_with(data.get(..bound)?, offset);
+    let mut bounded = SyntaxReader::new_with(data.get(..bound)?, offset);
     let dictionary = Dictionary::read(&mut bounded, Origin::Detached);
     if dictionary.is_none()
         && data
@@ -324,7 +325,7 @@ pub(crate) fn merge_members(
     }
 }
 
-fn end_by_length(data: &Reader<'_>, dictionary: &Dictionary<'_>) -> Option<usize> {
+fn end_by_length(data: &SyntaxReader<'_>, dictionary: &Dictionary<'_>) -> Option<usize> {
     let mut reader = data.clone();
     reader.read_bytes(usize::try_from(dictionary.get::<u32>(LENGTH)?).ok()?)?;
     let _ = reader.read_end_of_line();
@@ -334,7 +335,7 @@ fn end_by_length(data: &Reader<'_>, dictionary: &Dictionary<'_>) -> Option<usize
 
 /// The next `endstream` or `endobj`: a stream without `endstream` does not
 /// hide the objects after it.
-pub(crate) fn end_by_search(data: &Reader<'_>) -> Option<usize> {
+pub(crate) fn end_by_search(data: &SyntaxReader<'_>) -> Option<usize> {
     let mut reader = data.clone();
     loop {
         let skip = first_occurrence(reader.tail()?, b"end")?;
