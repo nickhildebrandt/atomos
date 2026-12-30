@@ -388,16 +388,11 @@ mod built {
                 assert!(whole.len() < bytes.len() / 4, "{}", whole.len());
             }
             // Bytes no method makes smaller: each stream within its buffer
-            // as it was sized, never grown. SplitMix64's output, whose every
-            // byte is as good as random.
-            let mut state = 0_u64;
+            // as it was sized, never grown. The workspace's one seeded
+            // stream, SplitMix64, whose every byte is as good as random.
+            let mut stream = atomos_syscall_process::random::Seeded::new(0);
             let noise: Vec<u8> = (0..1 << 20)
-                .map(|_| {
-                    state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
-                    let mut mixed = (state ^ (state >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-                    mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-                    (mixed ^ (mixed >> 31)).to_le_bytes()[7]
-                })
+                .map(|_| stream.draw().to_le_bytes()[7])
                 .collect();
             for (method, coded) in [
                 ("gzip", compressed(Gzip(6), &noise)),
