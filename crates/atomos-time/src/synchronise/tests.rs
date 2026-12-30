@@ -5,7 +5,6 @@
 
 use std::collections::VecDeque;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
@@ -40,7 +39,7 @@ use atomos_syscall::ptp::Reading;
 use atomos_syscall::time::{ClockId, Timespec, clock_gettime};
 use atomos_syscall_process::Errno;
 use atomos_testkit::timeout::Timeout;
-use atomos_time_record::{State, Status};
+use atomos_time_interface::{Standing as Clock, State};
 
 use super::{
     AGREEING, ASKED, EXCHANGES_LOOKED_AT_EVERY, FIRST_RETRY, LAST_RETRY, MEASURED, REFUSED_FOR,
@@ -87,7 +86,7 @@ pub(super) fn configuration(names: &[&str], hypervisor: bool) -> Configuration {
 pub(super) fn context(directory: &Path) -> Context {
     Context {
         configuration: directory.join("time.yaml"),
-        status: directory.join("status"),
+        interface: directory.join(atomos_time_interface::INTERFACE),
         socket: directory.join("steer"),
         resolvers: directory.join("resolv.conf"),
         suffixes: PathBuf::from(atomos_publicsuffix::DEBIAN),
@@ -375,6 +374,16 @@ pub(super) fn unrouted() -> Result<std::os::fd::OwnedFd, Errno> {
     )
     .expect("a socket of route netlink");
     Ok(socket)
+}
+
+/// The interface's socket as systemd hands it the process, bound where
+/// `context` names it and listening, in place of one a test left.
+pub(super) fn listening(context: &Context) -> Result<std::os::fd::OwnedFd, std::io::Error> {
+    match std::fs::remove_file(&context.interface) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    std::os::unix::net::UnixListener::bind(&context.interface).map(std::os::fd::OwnedFd::from)
 }
 
 /// The hypervisor's clock as a test has it, which says the word to
@@ -855,7 +864,7 @@ fn a_server_is_asked_its_answer_measured_and_its_silence_counted() {
     );
     // Measured, and outvoted for want of the known operator's agreement.
     assert_eq!(source.state, State::Outvoted);
-    assert!(!measured.synchronised);
+    assert_ne!(measured.standing, Clock::Synchronised);
     // The responder answers with the wall clock: nothing between them
     // but the loopback's moment.
     let offset = source.offset.expect("an offset measured");
@@ -1169,7 +1178,7 @@ fn a_refusal_or_a_failed_session_leaves_the_server_waiting() {
         Some("an NTP packet cut short, or a field framed past its end")
     );
 
-    // A request that could not be sent: said in the record.
+    // A request that could not be sent: said of the source.
     drop(responder);
     synchroniser.asking(0, agreed(8).0, address, &mut journal);
     for _ in 0..2 {
@@ -1236,7 +1245,7 @@ fn key_exchanges_that_fail_are_asked_again_later_and_said() {
             .all(|entry| entry.priority == Priority::Warning)
     );
     let status = synchroniser.status();
-    assert!(!status.synchronised);
+    assert_ne!(status.standing, Clock::Synchronised);
     assert!(
         status
             .sources
@@ -1253,15 +1262,6 @@ fn key_exchanges_that_fail_are_asked_again_later_and_said() {
             .iter()
             .all(|source| source.operator.is_none())
     );
-    // The record was written as the round ended.
-    let written = std::fs::read_to_string(directory.path().join("status")).expect("the record");
-    assert_eq!(Status::read(&written).expect("a record"), status);
-    // Everyone's to read, whatever the process's umask.
-    let mode = std::fs::metadata(directory.path().join("status"))
-        .expect("the record")
-        .permissions()
-        .mode();
-    assert_eq!(mode & 0o777, 0o644);
 }
 
 /// Verifies: REQ-TIME-282, REQ-TIME-285. Technique: fault-injection. Oracle: specification.
@@ -1621,7 +1621,8 @@ fn the_program_ends_where_no_route_can_be_waited_for() {
                 NtsClient::machine(unchecked()),
                 None,
                 stopped(),
-                Err(Errno::PERM)
+                Err(Errno::PERM),
+                listening(&context)
             ),
             &mut Prepared(VecDeque::new()),
             &mut journal,
@@ -1679,7 +1680,8 @@ fn a_client_the_machine_s_store_cannot_make_ends_the_program() {
                 Err(atomos_cryptography::tls::Error::Rootless),
                 None,
                 stopped(),
-                unrouted()
+                unrouted(),
+                listening(&context)
             ),
             &mut Prepared(VecDeque::new()),
             &mut journal,
@@ -1697,14 +1699,18 @@ fn the_program_reads_its_configuration_and_then_keeps_the_clock() {
     let context = context(directory.path());
     let mut journal = Recording::default();
     let mut hypervisor = Prepared(VecDeque::new());
+    let handed = |context| {
+        (
+            NtsClient::machine(unchecked()),
+            None,
+            stopped(),
+            unrouted(),
+            listening(context),
+        )
+    };
     // No configuration.
     assert_eq!(
-        synchronise(
-            &context,
-            (NtsClient::machine(unchecked()), None, stopped(), unrouted()),
-            &mut hypervisor,
-            &mut journal,
-        ),
+        synchronise(&context, handed(&context), &mut hypervisor, &mut journal),
         ExitCode::FAILURE
     );
     assert_eq!(said(&journal), ["time-configuration-unreadable"]);
@@ -1715,12 +1721,7 @@ fn the_program_reads_its_configuration_and_then_keeps_the_clock() {
     listless.suffixes = directory.path().join("missing.dat");
     let mut journal = Recording::default();
     assert_eq!(
-        synchronise(
-            &listless,
-            (NtsClient::machine(unchecked()), None, stopped(), unrouted()),
-            &mut hypervisor,
-            &mut journal,
-        ),
+        synchronise(&listless, handed(&listless), &mut hypervisor, &mut journal),
         ExitCode::FAILURE
     );
     assert_eq!(said(&journal), ["time-configuration-unreadable"]);
@@ -1733,12 +1734,7 @@ fn the_program_reads_its_configuration_and_then_keeps_the_clock() {
     .expect("written");
     let mut journal = Recording::default();
     assert_eq!(
-        synchronise(
-            &context,
-            (NtsClient::machine(unchecked()), None, stopped(), unrouted()),
-            &mut hypervisor,
-            &mut journal,
-        ),
+        synchronise(&context, handed(&context), &mut hypervisor, &mut journal),
         ExitCode::SUCCESS
     );
     // Neither the release nor the status could be asked -- nor the
@@ -1777,7 +1773,8 @@ fn the_program_reads_its_configuration_and_then_keeps_the_clock() {
                 NtsClient::machine(unchecked()),
                 None,
                 Ok(stop.into()),
-                unrouted()
+                unrouted(),
+                listening(&context)
             ),
             &mut hypervisor,
             &mut journal,
@@ -1794,30 +1791,107 @@ fn the_program_reads_its_configuration_and_then_keeps_the_clock() {
 
 /// Verifies: REQ-TIME-45. Technique: boundary, scenario. Oracle: specification.
 #[test]
-fn the_record_is_there_from_the_start_with_nothing_to_keep_the_clock_by() {
+fn the_interface_answers_from_the_start_with_nothing_to_keep_the_clock_by() {
     // `atomos-time status` answers from the moment the time service
     // runs (the claim `time:kept`) -- on a machine with no server it
     // reaches and no hypervisor's clock, whose first round waits
     // `LAST_RETRY`, as anywhere: the installed machines of the QEMU
     // tier, on a network the internet is not on (2026-12-23). The
-    // input: a boundary -- no source at all, and no round. Judged by
-    // the record read back, unsynchronised and of no source.
+    // input: a boundary -- no source at all, and no round ended. Judged
+    // by what the interface answers within that first wait: nothing can
+    // set the clock, and no source. The word to stop comes once it answered.
     let directory = tempfile::tempdir().expect("a directory");
     let context = context(directory.path());
     std::fs::write(&context.configuration, configuration(&[], false).written()).expect("written");
+    let handed = listening(&context);
+    let (stop, stopping) = std::io::pipe().expect("a pipe");
+    let path = context.interface.clone();
+    let asking = std::thread::spawn(move || {
+        let answer = atomos_time_interface::client::Client::connect(&path)
+            .and_then(|mut client| client.status(Timeout::Answer.duration()));
+        drop(stopping);
+        answer
+    });
     let mut journal = Recording::default();
     assert_eq!(
         synchronise(
             &context,
-            (NtsClient::machine(unchecked()), None, stopped(), unrouted()),
+            (
+                NtsClient::machine(unchecked()),
+                None,
+                Ok(stop.into()),
+                unrouted(),
+                handed
+            ),
             &mut Prepared(VecDeque::new()),
             &mut journal,
         ),
         ExitCode::SUCCESS
     );
-    let written = std::fs::read_to_string(&context.status)
-        .unwrap_or_else(|error| panic!("no record: {}\n{journal:?}", atomos_error::said(&error)));
-    let status = Status::read(&written).expect("a record");
-    assert!(!status.synchronised, "{written}");
-    assert!(status.sources.is_empty(), "{written}");
+    let answer = asking
+        .join()
+        .expect("asked")
+        .unwrap_or_else(|error| panic!("no answer: {}\n{journal:?}", atomos_error::said(&error)));
+    assert_eq!(
+        answer.standing,
+        Clock::Unsettable {
+            reason: "no server to ask, and no hypervisor's clock".to_owned()
+        },
+        "{answer:?}"
+    );
+    assert!(answer.sources.is_empty(), "{answer:?}");
+}
+
+/// Verifies: REQ-TIME-45. Technique: fault-injection, partition. Oracle: specification.
+///
+/// What systemd hands the process is served only where it is a
+/// listening stream socket of the Unix domain; anything else -- none
+/// handed, a descriptor that is no socket, a socket of another kind or
+/// one not listening -- is refused, and the process ends saying why,
+/// never serving nothing and saying nothing.
+#[test]
+fn only_a_listening_stream_socket_of_the_unix_domain_is_served() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let context = context(directory.path());
+    let (pipe, _writer) = std::io::pipe().expect("a pipe");
+    assert!(matches!(
+        super::listened(pipe.into()),
+        Err(super::Refused::Socket(_))
+    ));
+    let datagrams = socket(AddressFamily::UNIX, SocketType::DGRAM, None).expect("a socket");
+    assert!(matches!(
+        super::listened(datagrams),
+        Err(super::Refused::Kind)
+    ));
+    let unlistening = socket(AddressFamily::UNIX, SocketType::STREAM, None).expect("a socket");
+    assert!(matches!(
+        super::listened(unlistening),
+        Err(super::Refused::Kind)
+    ));
+    let datagrams = socket(AddressFamily::INET, SocketType::DGRAM, None).expect("a socket");
+    assert!(matches!(
+        super::listened(datagrams),
+        Err(super::Refused::Kind)
+    ));
+    assert!(super::listened(listening(&context).expect("bound")).is_ok());
+    // None handed: the process ends at once, saying so.
+    std::fs::write(&context.configuration, configuration(&[], false).written()).expect("written");
+    let mut journal = Recording::default();
+    assert_eq!(
+        synchronise(
+            &context,
+            (
+                NtsClient::machine(unchecked()),
+                None,
+                stopped(),
+                unrouted(),
+                Err(std::io::Error::from(std::io::ErrorKind::NotFound))
+            ),
+            &mut Prepared(VecDeque::new()),
+            &mut journal,
+        ),
+        ExitCode::FAILURE
+    );
+    assert_eq!(said(&journal), ["time-interface-unserved"], "{journal:?}");
+    assert_eq!(journal.entries[0].priority, Priority::Error);
 }
