@@ -7,9 +7,12 @@
 //! The bus says who sent a call by its unique name, and asked
 //! ([`Connection::credentials`]) hands over the user the sender's process
 //! runs as and a pidfd of that process, which names it whatever since took
-//! its number. `atomos-peer` reads the unit the process runs in of the
-//! person's own service manager, and that the process is still there once
-//! read; the unit names the app by systemd's convention
+//! its number. `atomos-peer` admits the sender first -- any process of the
+//! person the daemon serves, by the user the bus names
+//! ([`atomos_peer::PersonService`], the person's-user bound) -- then reads
+//! the unit the process runs in of the person's own service manager, and
+//! that the process is still there once read; the unit names the app by
+//! systemd's convention
 //! ([`atomos_peer::unit::app_of`], the one judgement of the app a process
 //! runs as, by the one reader of an app's name the permission model tells
 //! an app by too, decision 0274).
@@ -34,8 +37,12 @@ use std::time::Duration;
 use atomos_dbus::connection::{self, Connection, Credentials};
 use atomos_journal::Priority;
 use atomos_journal::message::notifications::NOTIFICATION_REFUSED;
-use atomos_peer::Refusal;
 use atomos_peer::unit::{self, AppId};
+use atomos_peer::{PersonService, Refusal, Roots, Rule};
+
+/// Who may send a notification, of the person the daemon serves: any
+/// process of theirs, told then as an app or the host.
+pub const CALLERS: [Rule<'static>; 1] = [Rule::AnyUser];
 
 /// Who a sender is.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,13 +66,15 @@ pub enum Error {
         #[source]
         source: connection::Error,
     },
-    /// The sender runs as another user than the daemon's person.
-    #[error("{sender} runs as user {uid}, not as the person")]
-    Stranger {
+    /// The sender is not admitted: of another user than the daemon's
+    /// person ([`CALLERS`]).
+    #[error("{sender} may not notify")]
+    Unadmitted {
         /// The sender's unique name.
         sender: String,
-        /// Its user.
-        uid: u32,
+        /// Why.
+        #[source]
+        source: Refusal,
     },
     /// Where the sender's process runs could not be read, or it ended
     /// while it was read.
@@ -132,12 +141,13 @@ pub fn told(
         .ok()
 }
 
-/// Who `sender` is, as the bus `told` it: a process of user `uid`'s, its
-/// files under `processes`, placed by its pidfd and still there once read.
+/// Who `sender` is, as the bus `told` it: a process admitted as the person
+/// `uid`'s ([`CALLERS`]), its files under `processes`, placed by its pidfd
+/// and still there once read.
 ///
 /// # Errors
 ///
-/// [`Error::Stranger`] for another user's process, [`Error::Unplaced`]
+/// [`Error::Unadmitted`] for another user's process, [`Error::Unplaced`]
 /// where its unit cannot be read or it ended, [`Error::Unrecognised`]
 /// where it runs as no app where apps run.
 pub fn identified(
@@ -146,12 +156,16 @@ pub fn identified(
     uid: u32,
     processes: &Path,
 ) -> Result<Caller, Error> {
-    match unit::app_of(&told.process, told.uid, uid, processes) {
-        Ok(app) => Ok(app.map_or(Caller::Host, Caller::App)),
-        Err(Refusal::Stranger { uid }) => Err(Error::Stranger {
+    // A rule of the user alone reads no file: the machine's places are
+    // never opened.
+    PersonService::new(uid, &CALLERS)
+        .admitted_pidfd(&told.process, told.uid, &Roots::machine())
+        .map_err(|source| Error::Unadmitted {
             sender: sender.to_owned(),
-            uid,
-        }),
+            source,
+        })?;
+    match unit::app_of(&told.process, uid, processes) {
+        Ok(app) => Ok(app.map_or(Caller::Host, Caller::App)),
         Err(Refusal::NoApp(source)) => Err(Error::Unrecognised {
             sender: sender.to_owned(),
             source,
