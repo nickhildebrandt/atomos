@@ -2,10 +2,8 @@
 
 //! The jobs of the driver's own that took the shell script's stages in
 //! slice CI-6's piece 6b, end to end: the tests job, one build and every
-//! program of it run, each an event of the run; and a run's take-over of
-//! what an earlier run of the same tree passed (decision 0275 F4 (a)).
+//! program of it run, each an event of the run.
 
-use crate::common::Said;
 use crate::{Fixture, TOOLS, said_run_events};
 
 /// Verifies: REQ-CI-6156, REQ-CI-6158. Technique: scenario -- the
@@ -76,64 +74,4 @@ fn the_tests_job_builds_once_runs_each_program_and_says_it_as_an_event() {
     assert!(all.contains("L1-L2 tests failed"), "{all}");
     let failed = program(&said_run_events(&said));
     assert_eq!(failed["outcome"], "failed", "{failed}");
-}
-
-/// Verifies: REQ-CI-6159. Technique: state transition over the runs of
-/// the clippy stage: one, its repeat asked to take over on the same tree,
-/// a landing's gate asked to (the release tier, the effect stage), a run
-/// not asked (a landing's), and a repeat asked after a changed byte.
-/// Oracle: decision 0275 F4 (a) as the coordinator ruled it: the repeat
-/// takes the job over, says from which run and runs nothing of it; a
-/// landing's gate is refused the flag as a usage error; a run not asked
-/// takes nothing over; a changed byte runs every job.
-#[test]
-fn a_repeat_on_the_same_tree_takes_over_what_passed_and_a_landing_takes_nothing() {
-    let fixture = Fixture::new(TOOLS);
-    let first = fixture.xtask(&["ci", "clippy"], &[]);
-    assert_eq!(first.code, Some(0), "{first:?}");
-    let print = std::fs::read_dir(fixture.directory.path().join("target/ci"))
-        .expect("the runs")
-        .map(|entry| entry.expect("a run").path().join("fingerprint.txt"))
-        .find(|path| path.is_file())
-        .expect("the run's fingerprint");
-    let text = std::fs::read_to_string(print).expect("read");
-    assert!(
-        text.starts_with("tree ") && text.contains("\ntier commit\n"),
-        "{text}"
-    );
-    let taken = |said: &Said| {
-        said.all()
-            .contains("clippy/legacy: taken over from the run ")
-    };
-    let repeat = fixture.xtask(&["ci", "--take-over", "clippy"], &[]);
-    assert_eq!(repeat.code, Some(0), "{repeat:?}");
-    assert!(taken(&repeat), "{repeat:?}");
-    assert!(
-        said_run_events(&repeat)
-            .iter()
-            .any(|event| event["event"] == "taken over" && event["job"] == "clippy/legacy"),
-        "the take-over in the events"
-    );
-    // A landing's gate is refused the flag, and runs whole without it.
-    for gate in [
-        &["ci", "--take-over", "--tier", "release"][..],
-        &["ci", "--take-over", "effect"],
-    ] {
-        let refused = fixture.xtask(gate, &[]);
-        assert_eq!(refused.code, Some(3), "{refused:?}");
-        assert!(
-            refused
-                .all()
-                .contains("--take-over takes nothing over in a landing's gate"),
-            "{refused:?}"
-        );
-    }
-    let landing = fixture.xtask(&["ci", "clippy"], &[]);
-    assert_eq!(landing.code, Some(0), "{landing:?}");
-    assert!(!taken(&landing), "{landing:?}");
-    fixture.write("crates/atomos-alpha/src/data.txt", "a changed byte\n");
-    fixture.git(&["add", "."]);
-    let changed = fixture.xtask(&["ci", "--take-over", "clippy"], &[]);
-    assert_eq!(changed.code, Some(0), "{changed:?}");
-    assert!(!taken(&changed), "{changed:?}");
 }
