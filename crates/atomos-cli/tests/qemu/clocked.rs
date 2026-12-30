@@ -2120,7 +2120,7 @@ fn a_version_on_trial_offline_is_marked_good_without_waiting_for_the_clock_and_r
     // while the check ran), `systemd-bless-boot`'s status, the kernel's word
     // on the clock (`atomos-time wait 0`), the TPM's counter as the
     // minimum's units last read it, the entry systemd-boot started
-    // (`LoaderEntrySelected`) and the UKIs' names on the ESP. How long the
+    // (`LoaderEntrySelected`) and the entries' names on the ESP. How long the
     // boot took is printed, never judged (CONTRIBUTING.md §5d rule 45); the
     // measurement of three short starts is the ignored test below.
     let workspace = workspace();
@@ -2167,7 +2167,7 @@ fn a_version_on_trial_offline_is_kept_through_three_short_starts() {
     // until the fourth, a virtual machine whose clock the hypervisor's sets.
     // Oracles: whether each start said the version marked good within its
     // minute (printed), the entry systemd-boot started at the fourth
-    // (`LoaderEntrySelected`), and the UKIs' names on the ESP.
+    // (`LoaderEntrySelected`), and the entries' names on the ESP.
     let workspace = workspace();
     let at = workspace.directory("machine");
     let configuration = changed_in_its_project(&at, SAVED_CONFIGURATION, |fixture| fixture);

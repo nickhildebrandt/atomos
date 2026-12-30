@@ -26,11 +26,10 @@
 //!   counts boots (`+<left>-<done>`), systemd-boot writes the ID anew from the
 //!   name without its counter, its case kept (`boot_entry_parse_tries`), and
 //!   for a profile above nought it compares the whole name folded, its
-//!   counter kept. Every atomos image's system says one sort key, the same
-//!   for every machine and version -- its `.osrel` [`unkeyed`] and
-//!   `ID=atomos` written after it (`atomos_engine::deliver`) -- so that
-//!   its versions rank by their version alone, a machine's name whatever
-//!   it is.
+//!   counter kept. Every atomos version's system entry is a `.conf` that
+//!   says one sort key, the same for every machine and version
+//!   ([`crate::entries::SYSTEM_SORT_KEY`]), so that its versions rank by
+//!   their version alone, a machine's name whatever it is.
 //! - **The order** ([`compare`], [`ranked`]): no tries left last; then an
 //!   entry with a sort key before one without; then the sort key, the
 //!   machine ID and the version, the newest first, in the UAPI Group's
@@ -40,11 +39,15 @@
 //!   equal, and the stable insertion sort leaves them as the directory
 //!   lists them -- so the order is no total one, and it is applied as
 //!   systemd-boot's `sort_pointer_array()` applies it, step for step.
-//! - **The one it starts** ([`started`]): the first of the menu where
-//!   nothing names another (`config_select_default_entry`). Where another
-//!   entry is equal to it, only the directory's order decided, which a
-//!   rename changes: that is taken only where both files hold the same
-//!   bytes, and refused otherwise ([`Error::Tie`]).
+//! - **The one it starts** ([`started`]): where no variable names another,
+//!   the first of the menu whose ID the settings' `default` pattern takes
+//!   ([`matched`], `efi_fnmatch`), else the first of the menu
+//!   (`config_select_default_entry`) -- on an ESP atomos owns, a version's
+//!   system entry, never Setup's ([`crate::entries::DEFAULT`]). Where
+//!   another entry the pattern takes as well is equal to it, only the
+//!   directory's order decided, which a rename changes: that is taken only
+//!   where both files hold the same bytes, and refused otherwise
+//!   ([`Error::Tie`]).
 //! - **The title shown** ([`titles`]): the entry's title -- the `.osrel`'s
 //!   `PRETTY_NAME`, else `IMAGE_ID`, `NAME`, `ID`, with a profile's `TITLE`
 //!   or ID after it; a `.conf`'s `title`, else its ID -- and where two
@@ -53,8 +56,9 @@
 //!
 //! What systemd 263 changes, measured against its source for decision 0067
 //! (amended 2026-12-24): it compares the profile right after the version
-//! where both entries have a sort key, which keeps the order of atomos's
-//! two profiles, and it chooses a `preferred` or `sysfail` entry before the
+//! where both entries have a sort key, which leaves the order of atomos's
+//! entries as it is -- each a `.conf` of profile nought with its own sort
+//! key -- and it chooses a `preferred` or `sysfail` entry before the
 //! default, which atomos names nowhere. bootctl's userland order
 //! (`src/shared/bootspec.c`) compares tries otherwise and sorts unstably:
 //! it is no model of the loader's.
@@ -67,12 +71,13 @@ use atomos_init::esp::boot_count;
 
 use crate::uki::{self, Section};
 
-/// Where systemd-boot finds the Type #2 entries, the UKIs, on an ESP.
-pub const UNIFIED: &str = crate::disk::BOOT_IMAGES;
+/// Where systemd-boot finds the Type #2 entries, the UKIs, on an ESP --
+/// where atomos lays none of its own ([`crate::disk::BOOT_IMAGES`]).
+pub const UNIFIED: &str = "EFI/Linux";
 
 /// Where systemd-boot finds the Type #1 entries, the `.conf` files: where
-/// an installer medium lays its menu's.
-pub const DESCRIBED: &str = crate::installer::ENTRIES;
+/// atomos lays every entry of its own ([`crate::entries`]).
+pub const DESCRIBED: &str = crate::entries::ENTRIES;
 
 /// The most profiles systemd-boot reads of one UKI
 /// (`UNIFIED_PROFILES_MAX`).
@@ -156,32 +161,6 @@ pub enum Error {
 /// from, the first it finds assigned: `IMAGE_ID`, else `ID`
 /// (`bootspec_pick_name_version_sort_key`).
 const SORT_KEYS: [&str; 2] = ["IMAGE_ID", "ID"];
-
-/// `release`, a UKI's `.osrel`, as systemd-boot reads it (`lines`) --
-/// up to its first NUL, each line without the blanks around it, no blank
-/// line -- without every line it takes a sort key from (`SORT_KEYS`):
-/// what an entry is made of that has no sort key, and what one sort key is
-/// written after for every entry to be compared
-/// by it alone. The one place a sort key is taken out of an `.osrel`. A
-/// key is matched without the blanks around it: systemd-boot reads
-/// `IMAGE_ID =x` as no sort key (its key is `IMAGE_ID `), but `bootctl`,
-/// which takes the blanks off a key (`parse_env_file`), reads `x` -- the
-/// line goes, so that both say the one sort key written after.
-#[must_use]
-pub fn unkeyed(release: &[u8]) -> Vec<u8> {
-    let mut kept = Vec::with_capacity(release.len());
-    for line in lines(release) {
-        let keyed = assigned(line, b"=").is_some_and(|(key, _)| {
-            let key = without_blanks(key);
-            SORT_KEYS.iter().any(|sort| sort.as_bytes() == key)
-        });
-        if !keyed {
-            kept.extend_from_slice(line);
-            kept.push(b'\n');
-        }
-    }
-    kept
-}
 
 /// The entries systemd-boot makes of the UKI named `file` under
 /// [`UNIFIED`], whose bytes are `image` (`boot_entry_add_type2`): one for
@@ -416,23 +395,38 @@ pub fn ranked(mut entries: Vec<Entry>) -> Vec<Entry> {
     entries
 }
 
-/// The entry systemd-boot starts where nothing names another: the first of
-/// `menu`, as [`ranked`] orders it -- none of an empty menu. Where an entry
-/// of another file ranks the same, only the directory's order put the
-/// first before it: that is taken where `same` says the two files hold the
-/// same bytes, so that either starts the same, and refused otherwise.
+/// The entry systemd-boot starts where no variable names another, `default`
+/// being the pattern its settings' last `default` line names
+/// (`config_select_default_entry`): the first of `menu`, as [`ranked`]
+/// orders it, whose ID the pattern [`matched`]; where none is, or there is
+/// no `default`, the first of `menu` -- none of an empty menu. Where
+/// another file's entry that the pattern takes as well ranks the same,
+/// only the directory's order put the first before it: that is taken where
+/// `same` says the two files hold the same bytes, so that either starts
+/// the same, and refused otherwise.
 ///
 /// # Errors
 ///
 /// [`Error::Tie`], naming both files, where they hold different bytes.
-pub fn started(
-    menu: &[Entry],
+pub fn started<'m>(
+    menu: &'m [Entry],
+    default: Option<&str>,
     mut same: impl FnMut(&str, &str) -> bool,
-) -> Result<Option<&Entry>, Error> {
-    let Some(first) = menu.first() else {
+) -> Result<Option<&'m Entry>, Error> {
+    let named: Vec<&Entry> = default.map_or_else(Vec::new, |pattern| {
+        menu.iter()
+            .filter(|entry| matched(pattern, &entry.identifier))
+            .collect()
+    });
+    let taken: Vec<&Entry> = if named.is_empty() {
+        menu.iter().collect()
+    } else {
+        named
+    };
+    let Some((first, rest)) = taken.split_first() else {
         return Ok(None);
     };
-    for other in &menu[1..] {
+    for other in rest {
         if other.file != first.file
             && compare(first, other) == Ordering::Equal
             && !same(&first.file, &other.file)
@@ -443,7 +437,72 @@ pub fn started(
             });
         }
     }
-    Ok(Some(first))
+    Ok(Some(*first))
+}
+
+/// Whether systemd-boot 257 takes the entry ID `id`, as it lists it, for
+/// `pattern`, as a `default` line or a variable names one (`efi_fnmatch`
+/// in `src/boot/efi-string.c`, the pattern folded to lower case first by
+/// `config_load_defaults`): `*` any run of characters, `?` any one, `[...]`
+/// one of a set -- characters and ranges `a-z`, a `-` first or last, `]`
+/// first, no negation -- `\` the next character as it is, any other
+/// character itself.
+#[must_use]
+pub fn matched(pattern: &str, id: &str) -> bool {
+    let pattern: Vec<char> = pattern.to_ascii_lowercase().chars().collect();
+    let id: Vec<char> = id.chars().collect();
+    matched_from(&pattern, &id)
+}
+
+/// [`matched`] of what is left of the pattern and of the ID.
+fn matched_from(pattern: &[char], id: &[char]) -> bool {
+    match pattern.split_first() {
+        None => id.is_empty(),
+        Some(('*', rest)) => (0..=id.len()).any(|skipped| matched_from(rest, &id[skipped..])),
+        Some((wanted, rest)) => {
+            let Some((found, id)) = id.split_first() else {
+                return false;
+            };
+            match wanted {
+                '?' => matched_from(rest, id),
+                '\\' => rest
+                    .split_first()
+                    .is_some_and(|(wanted, rest)| wanted == found && matched_from(rest, id)),
+                '[' => in_set(rest, *found).is_some_and(|rest| matched_from(rest, id)),
+                _ => wanted == found && matched_from(rest, id),
+            }
+        }
+    }
+}
+
+/// Where the set `pattern` begins after its `[` holds `found`: what is left
+/// of the pattern after its `]`; nothing where the set does not hold it, or
+/// never ends.
+fn in_set(pattern: &[char], found: char) -> Option<&[char]> {
+    let (mut at, mut held, mut can_range) = (0, false, true);
+    loop {
+        let character = *pattern.get(at)?;
+        if character == '\\' {
+            at += 1;
+            held |= *pattern.get(at)? == found;
+            can_range = true;
+        } else if character == ']' && at > 0 {
+            return held.then(|| &pattern[at + 1..]);
+        } else if character == '-' && can_range && at > 0 && pattern.get(at + 1) != Some(&']') {
+            let low = pattern[at - 1];
+            at += 1;
+            if pattern.get(at) == Some(&'\\') {
+                at += 1;
+            }
+            let high = *pattern.get(at)?;
+            held |= low <= found && found <= high;
+            can_range = false;
+        } else {
+            held |= character == found;
+            can_range = true;
+        }
+        at += 1;
+    }
 }
 
 /// The title systemd-boot's menu shows each entry of `menu`, in its order
@@ -534,9 +593,14 @@ impl Picked {
 /// The value the last line of `text` that assigns `key` gives it, `text`
 /// being a file of the Boot Loader Specification's form -- systemd-boot's
 /// settings or an entry of its first type -- read as systemd-boot reads
-/// one ([`assignments`]): the one reader of those lines, which an installer
-/// medium's `default` and its entry's `efi` are read by too.
-pub(crate) fn value(text: &[u8], key: &str) -> Option<String> {
+/// one (`line_get_key_value`: read up to its first NUL, a line ending at
+/// either line break, blanks and tabs around it taken off, a blank line or
+/// one beginning `#` passed over, the key up to the first blank or tab,
+/// one pair of the same quotes around the rest taken off): the one reader
+/// of those lines -- a `default`, an entry's `efi` and `sort-key` -- for
+/// every reader of an ESP in atomos.
+#[must_use]
+pub fn value(text: &[u8], key: &str) -> Option<String> {
     last(&assignments(text, b" \t"), key).map(str::to_owned)
 }
 

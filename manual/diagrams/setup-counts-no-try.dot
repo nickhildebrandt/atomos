@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// atomos Setup and boot counting
+// (manual/src/concepts/updates-and-boot-assessment.md): the version's two
+// entries start its one UKI, and only the system's counts a try (roadmap
+// M8.32).
+
+digraph "How a start of atomos Setup leaves the version's tries as they were" {
+    trial [label="Version on trial\nsystem entry +2-1, two tries left", class="accent"];
+    menu [label="Boot menu\nthe newest system entry by default"];
+    system [label="System entry started\nrenamed +1-2, one try fewer"];
+    setup [label="Setup's entry chosen\nits name counts nothing", class="good"];
+    kept [label="Nothing renamed\nevery try kept", class="good"];
+    own [label="The system's start\nthe version's own try"];
+    runs [label="Setup runs\nnot on trial, never marked good"];
+
+    trial -> menu;
+    menu -> system [label="default"];
+    menu -> setup [label="chosen"];
+    system -> own;
+    setup -> kept;
+    kept -> runs;
+}

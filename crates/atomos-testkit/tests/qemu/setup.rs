@@ -219,8 +219,8 @@ pub(super) fn every_image_s_uki(
 #[test]
 fn atomos_setup_starts_as_the_uki_s_second_profile_and_measures_apart_from_the_system() {
     // One UKI laid out as a build lays one out and signed for Secure Boot,
-    // two entries of systemd-boot's: the system by default, atomos Setup as
-    // `<file>@setup`, by its profile's `ID=`. Each starts the same system
+    // two entries of the first type the disk writer writes for it: the
+    // system by default, atomos Setup by its own, `<version>-setup.conf`. Each starts the same system
     // from its slot through the shipped init, which holds the kernel's line
     // to the image's -- Setup's the image's and its target after it -- and
     // hands on what the stub laid of the PCR policy: the signature and its
@@ -279,15 +279,17 @@ fn atomos_setup_starts_as_the_uki_s_second_profile_and_measures_apart_from_the_s
     assert_eq!(probe["StubProfile"].trim(), "0", "{said}");
     assert!(!probe["events"].contains("dbd6ae13"), "{said}");
 
-    // systemd-boot names a UKI's entries by its file's name in small
-    // letters, each profile after the first with its `ID=` after an `@`.
-    let system_entry =
-        format!("{}.efi", atomos_image::disk::version_name(VERSION)).to_ascii_lowercase();
+    // systemd-boot names an entry of the first type by its file's name in
+    // small letters: the version's two entries (`atomos_image::entries`).
+    let version = atomos_image::entries::Version::new(VERSION).expect("a version");
+    let system_entry = atomos_image::entries::id(version, atomos_image::entries::Kind::System)
+        .to_ascii_lowercase();
     assert!(
         probe["LoaderEntrySelected"].eq_ignore_ascii_case(&system_entry),
         "{said}"
     );
-    let setup = format!("{system_entry}@setup");
+    let setup =
+        atomos_image::entries::id(version, atomos_image::entries::Kind::Setup).to_ascii_lowercase();
     let listed = probe["LoaderEntries"].to_ascii_lowercase();
     let listed: Vec<&str> = listed.split_whitespace().collect();
     assert!(

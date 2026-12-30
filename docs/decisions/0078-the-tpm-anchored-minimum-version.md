@@ -474,7 +474,10 @@ entry that begins as one and is not -- `atomos_<version>+x.efi`, whose
 suffix systemd-boot does not strip, or a Type #1 `.conf` entry, which
 starts whatever file it names -- names no version: said by `atomos-init`,
 and the check of the boot's assessment fails for a version it cannot
-name. Beside it, `atomos-init` records the root hash it gave dm-verity,
+name. *(Amended 2026-12-28, roadmap M8.32: the entries are atomos's own
+Type #1 entries, `atomos_<version>.conf` with or without its count and
+`atomos_<version>-setup.conf`, and the version is read from their IDs; a
+`.efi` name, and an `@<profile>` one, name no version.)* Beside it, `atomos-init` records the root hash it gave dm-verity,
 from the UKI's signed command line, at `/run/atomos-init/root-hash`
 (`atomos_init::slot::ROOT_HASH`), which only root writes and the writer
 is shown read-only. The **proof** is `atomos-update`'s
@@ -1063,7 +1066,8 @@ missing -- fails the target's job without the unit entering the failed
 state, so `OnFailure=` is not started, and that boot falls back after the
 trial window. **Counting is the new
 version's alone**: systemd-boot counts a UKI's tries only while its name
-carries a count, the target is pulled in only then
+carries a count *(since 2026-12-28 the name of the version's system entry,
+roadmap M8.32)*, the target is pulled in only then
 (`systemd-bless-boot-generator`), and so a check failing on an ordinary
 start of a version marked good is a unit failed -- the alert monitoring
 picks up (M7.7) -- never a fallback. A version that starts older than the

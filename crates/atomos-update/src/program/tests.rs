@@ -369,8 +369,8 @@ fn each_mode_is_started_by_its_own_words_and_hands_on_what_is_given() {
 fn a_boot_s_assessment_unknown_fails_the_raise_at_an_alert_s_priority() {
     use atomos_init::esp::trial::Trial;
     let counted = atomos_init::slot::CountedFile {
-        directory: "/EFI/Linux".to_owned(),
-        name: "atomos_2+2-1.efi".to_owned(),
+        directory: "/loader/entries".to_owned(),
+        name: "atomos_2+2-1.conf".to_owned(),
     };
     for (trial, status) in [
         (Trial::Good, 0),
@@ -393,9 +393,9 @@ fn a_boot_s_assessment_unknown_fails_the_raise_at_an_alert_s_priority() {
             Some((
                 Priority::Alert,
                 format!(
-                    "the boot loader counted this boot's try in /EFI/Linux/atomos_2+2-1.efi, \
-                     which the ESP holds under none of the names its assessment gives \
-                     it:{unknown}"
+                    "the boot loader counted this boot's try in \
+                     /loader/entries/atomos_2+2-1.conf, which the ESP holds under none of \
+                     the names its assessment gives it:{unknown}"
                 )
             ))
         )
@@ -423,8 +423,8 @@ fn a_boot_s_assessment_unknown_fails_the_raise_at_an_alert_s_priority() {
 fn a_step_of_the_raise_writes_nothing_where_its_own_read_finds_no_version_marked_good() {
     use atomos_init::esp::trial::Trial;
     let counted = atomos_init::slot::CountedFile {
-        directory: "/EFI/Linux".to_owned(),
-        name: "atomos_2+2-1.efi".to_owned(),
+        directory: "/loader/entries".to_owned(),
+        name: "atomos_2+2-1.conf".to_owned(),
     };
     let unwritten = "the record is not written";
     for trial in [

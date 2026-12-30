@@ -26,8 +26,8 @@
 //! version that runs, as its own verified root says it (decision 0078,
 //! amended 2026-12-23); the root hash the system was verified
 //! against, as the kernel shows the verified root's identifier; whether
-//! that version is on trial -- its UKI's name on the ESP still counting its
-//! boots, while no update is written -- or good; the day of the minimum
+//! that version is on trial -- its system entry's name on the ESP still
+//! counting its boots, while no update is written -- or good; the day of the minimum
 //! version the TPM holds, `unread` where the floor's unit left none; and on
 //! a server of a site's cluster, how the admission of its restart into a
 //! version written stands, and its look once it started again (roadmap

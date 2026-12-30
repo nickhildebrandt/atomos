@@ -41,8 +41,10 @@ pub(crate) fn started_into_once_the_version_before_was_chosen(at: &Path) {
     assert!(!written.contains(&after), "{}", tail(&written));
     drop(machine);
     // The version before chosen at the menu once: started, counting no
-    // boots, the new version beside it never started.
-    let chosen = format!("atomos_{}.efi", update.before).to_ascii_lowercase();
+    // boots, the new version beside it never started. Chosen by its system
+    // entry's ID: the `.conf`'s name, no count in it.
+    let chosen =
+        format!("atomos_{}{}", update.before, atomos_image::entries::ENDING).to_ascii_lowercase();
     let Started { machine, port } = update.started_choosing(at, &chosen);
     let again = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
     assert!(

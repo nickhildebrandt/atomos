@@ -25,6 +25,11 @@ checks of a machine.
   from its settings file, without the installer's screens.
 - **An installation beside another system**, `atomos install --beside`: a
   machine without a pool, written onto a disk that holds another system.
+  Its boot menu holds no atomos Setup entry: the boot loader's settings on
+  the shared EFI System Partition belong to the other system, so nothing
+  there keeps the boot loader from starting Setup by itself after failed
+  starts, and Setup would write over the disk. Such a machine is
+  reinstalled from an installer medium.
 
 atomos Setup, the installer every image carries, installs a machine from
 the installer medium onto the disks that the machine's settings file names,
@@ -63,8 +68,9 @@ section. A disk a machine runs from holds:
 
 - A protective MBR and a GUID Partition Table.
 - An EFI System Partition of one gibibyte, or larger where the unified
-  kernel image needs it. It holds systemd-boot, the unified kernel image
-  and the list of its pools' members, which a virtual machine's disk holds only
+  kernel image needs it. It holds systemd-boot, the unified kernel image,
+  the two boot entries that start it -- the system's and atomos Setup's,
+  each titled with the version -- and the list of its pools' members, which a virtual machine's disk holds only
   where the machine has pools. An installed machine's disk also holds the
   machine's ID and a copy of its settings, which `atomos install` writes.
 - System slot A, with the system and its verity partition, as the build
@@ -313,8 +319,9 @@ The medium holds:
 - An EFI System Partition of one gibibyte, larger where the machines'
   unified kernel images need it. It holds systemd-boot at the fallback
   path, its `loader/loader.conf` and an entry for each machine,
-  `loader/entries/<machine>.conf`, titled `atomos Setup: <machine>` and
-  sorted in the project's order. Each machine's unified kernel image and
+  `loader/entries/<machine>.conf`, titled `atomos Setup installing
+  <machine> over its disks, the version is <version>` and sorted in the
+  project's order. Each machine's unified kernel image and
   its `settings.yml` are under `EFI/atomos/<machine>/`.
 - Each machine's system and verity partition beside the EFI System
   Partition, `medium-<n>` and `medium-<n>-verity`, each as large as it
@@ -539,7 +546,10 @@ Everything that would refuse the installation is checked before a byte is
 written, including the room on the EFI System Partition, counted in
 clusters for every file atomos writes there:
 
-- The version's unified kernel image under `EFI/Linux/`.
+- The version's unified kernel image under `EFI/atomos/`, and the boot
+  entry that starts it under `loader/entries/`, the system's, titled
+  "atomos, the version is" and the version. No atomos Setup entry is
+  written on a shared EFI System Partition.
 - systemd-boot under `EFI/atomos/`, and at the fallback path where atomos
   owns it. There, what the fallback path held before is kept as
   `EFI/atomos/previous.efi`, and the room of the one kept before it is

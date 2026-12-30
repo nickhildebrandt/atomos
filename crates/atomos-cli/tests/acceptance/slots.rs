@@ -12,8 +12,8 @@
 //! machine installed beside another system, whose partitions stay as they
 //! were (its disk and install in `beside.rs`); a version of a day before
 //! the minimum version the machine's TPM holds, refused though it is newer
-//! than the version that runs; and an older UKI renamed on the ESP to a newer
-//! version's name, on trial or started uncounted under a name systemd-boot
+//! than the version that runs; and an older version's system entry renamed
+//! on the ESP to a newer version's name, on trial or started uncounted under a name systemd-boot
 //! does not count, held to the version its own image says, below the
 //! minimum (decision 0078, amended 2026-12-23); and two checks of the
 //! boot's assessment judged on their first start (decision 0078, amended
@@ -1413,11 +1413,12 @@ pub(crate) fn on_trial_below_the_minimum(at: &Path) -> Lowered {
 }
 
 /// [`on_trial_below_the_minimum`], and beside it on the ESP, counting no
-/// boots, the same UKI's copy under the name of a version of three days
-/// before -- as the writer leaves the version before, never renamed, here
-/// one whose image says the same older version and so fails the check too.
-/// systemd-boot starts it after the three tries: of one version, the later
-/// name first, and one with no tries left last.
+/// boots, a copy of the same system entry, starting the same UKI, under the
+/// name of a version of three days before -- as the writer leaves the
+/// version before, never renamed, here one whose image says the same older
+/// version and so fails the check too. systemd-boot starts it after the
+/// three tries: of the system entries, the newest version's first, and one
+/// with no tries left last.
 fn on_trial_below_the_minimum_and_the_version_before(at: &Path) -> Lowered {
     let [_, _, today] = versions();
     let (lowered, before) = (days_before(&today, 2), days_before(&today, 3));
@@ -1453,9 +1454,9 @@ pub(crate) enum Recorded {
 /// puts a version in place, or chosen from the boot menu, uncounted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Chosen {
-    /// Its UKI named with three tries.
+    /// Its system entry named with three tries.
     OnTrial,
-    /// Its UKI named as built, counting nothing: what a start chosen by
+    /// Its system entry named as built, counting nothing: what a start chosen by
     /// hand from the boot menu is.
     FromTheMenu,
 }
@@ -1717,10 +1718,10 @@ const UNPROVEN: [&str; 4] = [
 
 /// The breaker of the name nothing signs (decision 0078, amended
 /// 2026-12-23): a machine of `at` on trial, built as a version of two days
-/// before -- an older release, its signatures valid -- whose UKI was renamed
-/// on the ESP to today's version, newer than the TPM's minimum, with three
-/// tries, as an older image put in place under a newer name to be started
-/// on trial is; started as [`on_trial_below_the_minimum`] is. What it is
+/// before -- an older release, its signatures valid -- whose system entry
+/// was renamed on the ESP to today's version, newer than the TPM's minimum,
+/// with three tries, as an older image put in place under a newer name to be
+/// started on trial is; started as [`on_trial_below_the_minimum`] is. What it is
 /// held to is the version its own image says.
 pub(crate) fn on_trial_renamed_newer(at: &Path) -> Lowered {
     let [_, _, today] = versions();
@@ -1730,8 +1731,8 @@ pub(crate) fn on_trial_renamed_newer(at: &Path) -> Lowered {
 
 /// Review 3's breaker of the name a check reads past (decision 0078,
 /// amended 2026-12-23): a machine of `at`, built as a version of two days
-/// before, its TPM's minimum today's, whose UKI was written on the ESP as
-/// `atomos_<today>+x.efi` -- today's version's name with a suffix
+/// before, its TPM's minimum today's, whose system entry was written on the
+/// ESP as `atomos_<today>+x.conf` -- today's version's name with a suffix
 /// systemd-boot does not count -- and made `loader.conf`'s `default`:
 /// started uncounted under a newer version's name. Started on QEMU's
 /// network alone. What it is held to is the version its own image says.
@@ -1741,24 +1742,29 @@ pub(crate) fn uncounted_under_an_irregular_name(at: &Path) -> Lowered {
     let first = at.join("first");
     let (disk, installed) = on_a_disk_as(at, &lowered);
     let conf = at.join("loader.conf");
-    std::fs::write(&conf, "default atomos_*+x.efi\n").expect("loader.conf");
+    std::fs::write(&conf, "default atomos_*+x.conf\n").expect("loader.conf");
+    let entry = atomos_image::entries::path(
+        atomos_image::entries::Version::new(&lowered).expect("a version"),
+        atomos_image::entries::Kind::System,
+    );
     on_the_esp(
         &disk,
         &[
             (
                 "/usr/bin/mren",
                 vec![
-                    format!("::/{}", atomos_image::disk::boot_image(&lowered)),
+                    format!("::/{entry}"),
                     format!(
-                        "::/{}/atomos_{today}+x.efi",
-                        atomos_image::disk::BOOT_IMAGES
+                        "::/{}/atomos_{today}+x.conf",
+                        atomos_image::entries::ENTRIES
                     ),
                 ],
             ),
-            ("/usr/bin/mmd", vec!["::/loader".to_owned()]),
             (
                 "/usr/bin/mcopy",
                 vec![
+                    // Over atomos's own, which every installation lays.
+                    "-o".to_owned(),
                     conf.display().to_string(),
                     "::/loader/loader.conf".to_owned(),
                 ],
@@ -1842,10 +1848,10 @@ pub(crate) fn refused_under_an_irregular_name(started: &Lowered) -> Said {
     said
 }
 
-/// A machine of `at` built as the version `built`, its UKI then named on
-/// the ESP as `named` says ([`counted`]), its TPM's minimum today's,
-/// started on QEMU's network alone, its daemon told the claims a trial
-/// below the minimum breaks.
+/// A machine of `at` built as the version `built`, its system entry then
+/// named on the ESP as `named` says ([`counted`]), its TPM's minimum
+/// today's, started on QEMU's network alone, its daemon told the claims a
+/// trial below the minimum breaks.
 fn started_on_trial(at: &Path, built: &str, named: &[(&str, &str)]) -> Lowered {
     let [_, _, today] = versions();
     started_on_trial_held(at, (built, named), &UNPROVEN, || minimum_kept(at, &today))
@@ -1889,20 +1895,22 @@ fn started_on_trial_held(
     }
 }
 
-/// The UKI of `version` on `disk`'s ESP -- the test's, with its parts --
-/// named as `named` says, each a version and its count: `+3`, as
-/// `atomos-update` names a version it wrote, whose starts systemd-boot
-/// counts; or none, as it leaves the version before, and as built, the
-/// start counted by nothing. The first by renaming it, where its name
-/// changes, each after by a copy of it. Renamed in place, as the writer
-/// puts a UKI in place: atomos's FAT writer dates every entry, as the
-/// firmware's driver asks of one systemd-boot renames to count a try. A slot keeps the
-/// version's own name: a partition's carries no count.
+/// The system entry of `version` on `disk`'s ESP -- which starts the
+/// test's UKI, with its parts -- named as `named` says, each a version and
+/// its count: `+3`, as `atomos-update` names a version it wrote, whose
+/// starts systemd-boot counts; or none, as it leaves the version before,
+/// and as built, the start counted by nothing. The first by renaming it,
+/// where its name changes, each after by a copy of it, which starts the
+/// same UKI. Renamed in place, as the writer puts an entry in place:
+/// atomos's FAT writer dates every entry, as the firmware's driver asks of
+/// one systemd-boot renames to count a try. The UKI and a slot keep the
+/// version's own name: neither carries a count.
 pub(crate) fn counted(disk: &Path, version: &str, named: &[(&str, &str)]) {
-    let image = |(version, count): (&str, &str)| {
+    let entry = |(version, count): (&str, &str)| {
         format!(
-            "::/{}/atomos_{version}{count}.efi",
-            atomos_image::disk::BOOT_IMAGES
+            "::/{}/atomos_{version}{count}{}",
+            atomos_image::entries::ENTRIES,
+            atomos_image::entries::ENDING
         )
     };
     let (first, copies) = named.split_first().expect("a name at least");
@@ -1911,13 +1919,19 @@ pub(crate) fn counted(disk: &Path, version: &str, named: &[(&str, &str)]) {
         steps.push((
             "/usr/bin/mren",
             vec![
-                format!("::/{}", atomos_image::disk::boot_image(version)),
-                image(*first),
+                format!(
+                    "::/{}",
+                    atomos_image::entries::path(
+                        atomos_image::entries::Version::new(version).expect("a version"),
+                        atomos_image::entries::Kind::System,
+                    )
+                ),
+                entry(*first),
             ],
         ));
     }
     for copy in copies {
-        steps.push(("/usr/bin/mcopy", vec![image(*first), image(*copy)]));
+        steps.push(("/usr/bin/mcopy", vec![entry(*first), entry(*copy)]));
     }
     on_the_esp(disk, &steps);
 }
@@ -2000,7 +2014,7 @@ const REBOOT_SKIPPED: &str =
 const FELL_BACK: &str = "trial-fall-back";
 
 /// What `started` -- [`on_trial_below_the_minimum`], or
-/// [`on_trial_renamed_newer`], whatever name its UKI was given -- said on
+/// [`on_trial_renamed_newer`], whatever name its entry was given -- said on
 /// trial, and on the start after it: the check of the boot's assessment
 /// failed for the minimum, the version its own image says below it, the
 /// version never marked good, and the machine started again at once, a try

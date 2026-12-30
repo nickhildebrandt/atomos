@@ -1,10 +1,20 @@
 # 0283 -- atomos Setup gives back its boot-counting try
 
-**Date:** 2026-12-22 · **Status:** amended; accepted 2026-12-22: that Setup's start
-counts against no version on trial is the owner's (storage design §9.2,
-Q-370 as amended, the night of 2026-12-18); the state machine, the rule
-that gives the try back from the name alone and where it runs the
-builder's, within it · **Amends:**
+**Date:** 2026-12-22 · **Status:** superseded; amended before, accepted
+2026-12-22: that Setup's start counts against no version on trial is the
+owner's (storage design §9.2, Q-370 as amended, the night of 2026-12-18);
+the state machine, the rule that gives the try back from the name alone and
+where it runs the builder's, within it; superseded by the brief setupentry
+of 2026-12-28, laid on develop's line 2026-12-30 (setupentrylay), the
+owner's aim kept: Setup's start counts no try because it is no longer an
+entry of the counted file · **Superseded by:** the coordinator's brief
+setupentry (2026-12-28, roadmap M8.32 as amended: atomos Setup reached by
+an uncounted Type #1 entry of its own,
+`loader/entries/atomos_<version>-setup.conf`, beside the system's counted
+`atomos_<version>+3-0.conf`, both starting the version's one UKI under
+`EFI/ATOMOS/`; nothing is given back, `setup_try` and `Count::given_back`
+are deleted, and the shared name `+0-3` is read as nothing but
+systemd-boot reads it) · **Amends:**
 [0260](0260-atomos-setup-the-uki-s-second-profile.md) (its consequence
 "Setup started while a version is on trial takes its tries", closed),
 [0067](0067-atomos-writes-its-own-updates.md) (the count of a version's
@@ -19,6 +29,13 @@ that day)
 > try back where `D` is `TRIES` alone. M8.24's refusal of `atomos machine
 > setup` is then that the running version's UKI counts its boots, read by
 > `boot_count`.
+
+*Superseded (the brief setupentry of 2026-12-28, laid 2026-12-30): nothing
+below nor in the amendment above is in force. Setup's start no longer
+renames anything, as its entry counts nothing; the state machine of the
+count stays, reading the system entry's `.conf` name, without its
+give-back (decision
+[0260's amendment of that day](0260-atomos-setup-the-uki-s-second-profile.md#amendment-2026-12-28-setup-reached-by-an-entry-of-its-own)).*
 
 ## Context
 

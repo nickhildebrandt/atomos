@@ -372,8 +372,11 @@ fn nothing_that_is_not_there_is_read_and_no_file_is_taken_for_a_directory() {
 /// Verifies: REQ-BOOT-88. Technique: scenario. Oracle: specification.
 #[test]
 fn a_long_name_is_put_beside_an_alias_of_its_own_and_found_again_in_any_case() {
-    // Decision 0061: a version's UKI under `EFI/Linux/`, which is no
-    // eight-and-three name, and two that would share an alias.
+    // Decision 0061: a name of the form a version's file takes on an ESP --
+    // here a counted UKI's, as systemd-boot reads them under `EFI/Linux/`
+    // -- which is no eight-and-three name, and two that would share an
+    // alias; atomos's own lie under `EFI/ATOMOS/` and `loader/entries/`
+    // and are spelled alike.
     let (_directory, file) = a_disk_with_another_system_s_esp();
     let mut esp = Shared::open(&file, AT, BYTES).expect("FAT32");
     let first = "EFI/Linux/atomos_20261209t0130z+3-0.efi";

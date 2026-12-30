@@ -79,7 +79,7 @@ pub const VOLATILE_ROOT: &str = "run/systemd/volatile-root";
 const NAMED: &str = "atomos_";
 
 /// The variable systemd-boot sets, as efivarfs names it: the entry it
-/// started, a UKI's by its file name.
+/// started, by its ID, its file's name.
 pub const LOADER_ENTRY_SELECTED: &str = "LoaderEntrySelected-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f";
 
 /// The variable systemd-boot sets where the entry it started counts its
@@ -160,25 +160,23 @@ pub fn text(variable: &[u8]) -> Option<String> {
 
 /// The version of the entry systemd-boot says it started, `variable` as
 /// efivarfs gives [`LOADER_ENTRY_SELECTED`] ([`text`]), as a version is
-/// written ([`crate::esp::is_version`]): the entry's name is exactly a
-/// version's UKI's -- `atomos_<version>.efi`, or
-/// with the boots systemd-boot counts, `atomos_<version>+<left>.efi` or
-/// `atomos_<version>+<left>-<done>.efi`, the counts decimal, as the Boot
-/// Loader Specification writes them and systemd-boot strips them, and
-/// either followed by `@<profile>` where systemd-boot started a profile of
-/// the UKI other than the first -- the profile's `ID=`, letters, digits,
-/// `.`, `_` and `-`, or its number where it has none: atomos Setup's
-/// `@setup` -- in whichever case it gives it, FAT's names being the same in
-/// any.
+/// written ([`crate::esp::is_version`]): the entry's ID is exactly one of a
+/// version's two entries' (`atomos_image::entries`, roadmap M8.32) -- its
+/// system's, `atomos_<version>.conf`, or with the boots systemd-boot
+/// counts, `atomos_<version>+<left>.conf` or
+/// `atomos_<version>+<left>-<done>.conf`, the counts decimal, as the Boot
+/// Loader Specification writes them; or atomos Setup's,
+/// `atomos_<version>-setup.conf`, which counts none -- in whichever case it
+/// gives it, FAT's names being the same in any.
 ///
 /// # Errors
 ///
 /// [`Entry::Unnamed`] for a variable that holds no text, or an entry that
-/// does not begin as a version's UKI does; [`Entry::Irregular`] for one
-/// that does and is not exactly one's name -- `atomos_<version>+x.efi`, or
-/// a `.conf` entry, which systemd-boot starts as an entry of its own,
-/// whatever file it names: the name of a version it does not prove it is,
-/// so a version it is not taken from.
+/// does not begin as a version's does; [`Entry::Irregular`] for one that
+/// does and is not exactly one's name -- `atomos_<version>+x.conf`, a
+/// counted Setup entry, or a UKI's name, which systemd-boot lists only for
+/// a file under `EFI/Linux/`, where atomos puts none: the name of a version
+/// it does not prove it is, so a version it is not taken from.
 pub fn version(variable: &[u8]) -> Result<String, Entry> {
     let entry = text(variable).ok_or(Entry::Unnamed)?;
     let lower = entry.to_ascii_lowercase();
@@ -188,24 +186,18 @@ pub fn version(variable: &[u8]) -> Result<String, Entry> {
     let irregular = || Entry::Irregular {
         entry: entry.clone(),
     };
-    // A profile of the UKI other than the first, as systemd-boot 257 names
-    // its entry: by the profile's `ID=`, or its number where it has none --
-    // atomos Setup's `@setup` (roadmap M8.24, measured on OVMF).
-    let identifier = |profile: &str| {
-        !profile.is_empty()
-            && profile
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
-    };
-    let file = match lower.rsplit_once('@') {
-        Some((file, profile)) if identifier(profile) => file,
-        Some(_) => return Err(irregular()),
-        None => lower.as_str(),
-    };
     // The count read as systemd-boot reads it: one it would not read is
     // part of the stem, which is then no version's.
-    let named = crate::esp::boot_count::read(file).map_err(|_| irregular())?;
-    let version = named.stem().strip_prefix(NAMED).ok_or_else(irregular)?;
+    let named = crate::esp::boot_count::read(&lower).map_err(|_| irregular())?;
+    let stem = match named.count() {
+        Some(_) => named.stem(),
+        // atomos Setup's entry, which no count is ever written in.
+        None => named
+            .stem()
+            .strip_suffix(crate::esp::SETUP_ENTRY)
+            .unwrap_or(named.stem()),
+    };
+    let version = stem.strip_prefix(NAMED).ok_or_else(irregular)?;
     if !crate::esp::is_version(version) {
         return Err(irregular());
     }
@@ -218,15 +210,14 @@ pub enum Entry {
     /// No entry, or one of no version's: another system's, or one of
     /// systemd-boot's own.
     #[error(
-        "systemd-boot names no entry it started as a version's UKI, which a version is known by"
+        "systemd-boot names no entry it started as a version's entry, which a version is known by"
     )]
     Unnamed,
-    /// An entry that begins as a version's UKI's name and is not one's.
+    /// An entry that begins as a version's entry's name and is not one's.
     #[error(
-        "systemd-boot started the entry {entry:?}, which begins as a version's UKI's name and \
-         is not one -- atomos_<version>.efi, its boots counted as +<left> or +<left>-<done> -- \
-         so no version is taken from it: a UKI put on the ESP under a name a newer version's \
-         check would read past, or an entry of its own that starts any file (decision 0078)"
+        "systemd-boot started the entry {entry:?}, which begins as a version's entry's name and \
+         is not one -- atomos_<version>.conf, its boots counted as +<left> or +<left>-<done>, \
+         or atomos_<version>-setup.conf -- so no version is taken from it (decision 0078)"
     )]
     Irregular {
         /// The entry, as systemd-boot gave it.
@@ -234,27 +225,27 @@ pub enum Entry {
     },
 }
 
-/// The file systemd-boot counts this boot's try in, as
-/// [`counted_file`] reads its path on the ESP.
+/// The entry systemd-boot counts this boot's try in, as [`counted_file`]
+/// reads its path on the ESP.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CountedFile {
     /// The directory, its names parted by `/` as systemd's own programs
-    /// read the path (`efi_get_variable_path`): `/EFI/Linux` for a
-    /// version's UKI; empty for a path of a name alone.
+    /// read the path (`efi_get_variable_path`): `/loader/entries` for a
+    /// version's entry; empty for a path of a name alone.
     pub directory: String,
     /// The file's name: never empty, and never holding `\` or `/`.
     pub name: String,
 }
 
 impl CountedFile {
-    /// Whether the file is in [`crate::esp::BOOT_IMAGES`], where the
-    /// versions' UKIs are, in whatever case the firmware wrote the
-    /// directory -- FAT's names are the same in any.
+    /// Whether the file is in [`crate::esp::ENTRIES`], where the versions'
+    /// entries are, in whatever case the firmware wrote the directory --
+    /// FAT's names are the same in any.
     #[must_use]
-    pub fn is_a_boot_image(&self) -> bool {
+    pub fn is_an_entry(&self) -> bool {
         self.directory
             .strip_prefix('/')
-            .is_some_and(|directory| directory.eq_ignore_ascii_case(crate::esp::BOOT_IMAGES))
+            .is_some_and(|directory| directory.eq_ignore_ascii_case(crate::esp::ENTRIES))
     }
 }
 
@@ -672,20 +663,18 @@ mod tests {
     #[test]
     fn the_version_is_read_from_the_entry_systemd_boot_started() {
         for entry in [
-            "atomos_20261209t0130z.efi",
-            "atomos_20261209t0130z+2-1.efi",
-            "atomos_20261209t0130z+3.efi",
-            "atomos_20261209t0130z+0-3.efi",
-            "atomos_20261209t0130z+12-0.efi",
-            // A counted file renamed in capitals, which FAT holds as the
-            // same file: systemd-boot gives its entry in its name's case.
-            "ATOMOS_20261209T0130Z+2-1.EFI",
-            "ATOMOS_20261209T0130Z+3.EFI@setup",
-            // atomos Setup's profile of the version's UKI (roadmap M8.24).
-            "atomos_20261209t0130z.efi@setup",
-            "atomos_20261209t0130z+2-1.efi@setup",
-            "atomos_20261209t0130z.efi@1",
-            "atomos_20261209t0130z.efi@a.b_c-12",
+            "atomos_20261209t0130z.conf",
+            "atomos_20261209t0130z+2-1.conf",
+            "atomos_20261209t0130z+3.conf",
+            "atomos_20261209t0130z+0-3.conf",
+            "atomos_20261209t0130z+12-0.conf",
+            // A counted entry renamed in capitals, which FAT holds as the
+            // same file: systemd-boot gives its ID in its name's case.
+            "ATOMOS_20261209T0130Z+2-1.CONF",
+            "ATOMOS_20261209T0130Z.CONF",
+            // atomos Setup's entry of the version (roadmap M8.32).
+            "atomos_20261209t0130z-setup.conf",
+            "ATOMOS_20261209T0130Z-SETUP.CONF",
         ] {
             assert_eq!(
                 version(&variable(entry)).as_deref(),
@@ -705,36 +694,36 @@ mod tests {
     }
 
     #[test]
-    fn an_entry_named_as_a_version_s_uki_and_not_exactly_one_s_names_no_version() {
+    fn an_entry_named_as_a_version_s_and_not_exactly_one_s_names_no_version() {
         // Each refusal: what systemd-boot does not strip as counted boots, a
-        // `.conf` entry or none of `.efi`, and a version that is no moment.
+        // counted Setup entry, a UKI's name, and a version that is no moment.
         for entry in [
-            // The breaker of review 3: an older UKI under a newer version's
-            // name with a suffix systemd-boot does not count.
-            "atomos_20261209t0130z+x.efi",
-            "atomos_20261209t0130z+.efi",
-            "atomos_20261209t0130z+3-.efi",
-            "atomos_20261209t0130z+-1.efi",
-            "atomos_20261209t0130z+3-1-2.efi",
-            "atomos_20261209t0130z+3x.efi",
-            "atomos_20261209t0130z+3-1x.efi",
-            "atomos_20261209t0130z++3.efi",
-            // A profile named by no identifier, none, two, or one after a
-            // `.conf`.
-            "atomos_20261209t0130z.efi@",
-            "atomos_20261209t0130z.efi@set up",
-            "atomos_20261209t0130z.efi@set/up",
-            "atomos_20261209t0130z.efi@setup@1",
+            // The breaker of review 3: an older version under a newer
+            // version's name with a suffix systemd-boot does not count.
+            "atomos_20261209t0130z+x.conf",
+            "atomos_20261209t0130z+.conf",
+            "atomos_20261209t0130z+3-.conf",
+            "atomos_20261209t0130z+-1.conf",
+            "atomos_20261209t0130z+3-1-2.conf",
+            "atomos_20261209t0130z+3x.conf",
+            "atomos_20261209t0130z+3-1x.conf",
+            "atomos_20261209t0130z++3.conf",
+            // Setup's entry under a count, which atomos never writes.
+            "atomos_20261209t0130z-setup+3-0.conf",
+            "atomos_20261209t0130z-setup-setup.conf",
+            // A UKI's entry, which systemd-boot lists for a file under
+            // EFI/Linux alone, and a profile of one.
+            "atomos_20261209t0130z.efi",
+            "atomos_20261209t0130z+3.efi",
+            "atomos_20261209t0130z.efi@setup",
             "atomos_20261209t0130z.conf@setup",
-            // A Type #1 entry, which starts whatever file it names.
-            "atomos_20261209t0130z.conf",
-            "atomos_20261209t0130z+3.conf",
             // No suffix at all.
             "atomos_20261209t0130z",
-            "atomos_.efi",
-            "atomos_+3.efi",
-            "atomos_2026_12.efi",
-            "atomos_2026.12.efi",
+            "atomos_.conf",
+            "atomos_+3.conf",
+            "atomos_-setup.conf",
+            "atomos_2026_12.conf",
+            "atomos_2026.12.conf",
         ] {
             let refused = version(&variable(entry)).expect_err(entry);
             assert_eq!(
@@ -753,9 +742,9 @@ mod tests {
         }
         // Said as systemd-boot gave it, whatever its case.
         assert_eq!(
-            version(&variable("ATOMOS_20261209t0130z+X.EFI")),
+            version(&variable("ATOMOS_20261209t0130z+X.CONF")),
             Err(Entry::Irregular {
-                entry: "ATOMOS_20261209t0130z+X.EFI".to_owned()
+                entry: "ATOMOS_20261209t0130z+X.CONF".to_owned()
             })
         );
         assert!(
@@ -769,7 +758,7 @@ mod tests {
     fn the_counted_file_is_the_last_name_of_the_path_systemd_boot_gives() {
         let counted = |path: &str| {
             counted_file(&variable(path)).map(|file| {
-                let image = file.is_a_boot_image();
+                let image = file.is_an_entry();
                 (file.directory, file.name, image)
             })
         };
@@ -777,29 +766,29 @@ mod tests {
             Some((directory.to_owned(), name.to_owned(), image))
         };
         assert_eq!(
-            counted("\\EFI\\Linux\\atomos_20261209t0130z+2-1.efi"),
-            file("/EFI/Linux", "atomos_20261209t0130z+2-1.efi", true)
+            counted("\\loader\\entries\\atomos_20261209t0130z+2-1.conf"),
+            file("/loader/entries", "atomos_20261209t0130z+2-1.conf", true)
         );
         assert_eq!(
-            counted("/EFI/Linux/a.efi"),
-            file("/EFI/Linux", "a.efi", true)
+            counted("/loader/entries/a.conf"),
+            file("/loader/entries", "a.conf", true)
         );
         assert_eq!(
-            counted("\\efi\\LINUX\\a.efi"),
-            file("/efi/LINUX", "a.efi", true)
+            counted("\\LOADER\\Entries\\a.conf"),
+            file("/LOADER/Entries", "a.conf", true)
         );
-        assert_eq!(counted("a.efi"), file("", "a.efi", false));
+        assert_eq!(counted("a.conf"), file("", "a.conf", false));
         assert_eq!(
-            counted("\\loader\\entries\\a+1-2.conf"),
-            file("/loader/entries", "a+1-2.conf", false)
+            counted("\\EFI\\Linux\\a+1-2.efi"),
+            file("/EFI/Linux", "a+1-2.efi", false)
         );
         // Both separators part the path, as systemd's own programs read
         // it: a `/` in what systemd-boot wrote is a directory more, never
         // part of the name -- the file a rename takes is the one a repair
         // of the ESP takes.
         assert_eq!(
-            counted("\\EFI\\Linux\\a/b+1-2.efi"),
-            file("/EFI/Linux/a", "b+1-2.efi", false)
+            counted("\\loader\\entries\\a/b+1-2.conf"),
+            file("/loader/entries/a", "b+1-2.conf", false)
         );
         assert_eq!(
             counted_file(&variable("\\EFI\\Linux\\a.efi"))

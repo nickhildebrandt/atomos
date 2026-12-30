@@ -160,9 +160,9 @@ impl Machine {
     }
 
     /// The boot loader's variable that names the file a start was counted
-    /// in, and the ESP's UKIs `ukis`, as systemd-boot leaves them.
+    /// in, and the ESP's system entries `ukis`, as systemd-boot leaves them.
     fn counted(&self, counted_in: &str, ukis: &[&str]) {
-        let images = self.path("efi/EFI/Linux");
+        let images = self.path("efi/loader/entries");
         std::fs::create_dir_all(&images).expect("made");
         for uki in ukis {
             std::fs::write(images.join(uki), b"").expect("written");
@@ -170,7 +170,7 @@ impl Machine {
         let variables = self.path("sys/firmware/efi/efivars");
         std::fs::create_dir_all(&variables).expect("made");
         let mut variable = vec![6, 0, 0, 0];
-        for unit in format!("\\EFI\\Linux\\{counted_in}")
+        for unit in format!("\\loader\\entries\\{counted_in}")
             .encode_utf16()
             .chain([0])
         {
@@ -697,8 +697,8 @@ fn a_start_on_trial_never_changes_the_machine_s_identity() {
     let version = "atomos_20261229t0800z";
     let on_trial = Machine::first();
     on_trial.counted(
-        &format!("{version}+2-1.efi"),
-        &[&format!("{version}+2-1.efi")],
+        &format!("{version}+2-1.conf"),
+        &[&format!("{version}+2-1.conf")],
     );
     let failure = keep(&on_trial.places).expect_err("on trial");
     assert!(
@@ -719,11 +719,11 @@ fn a_start_on_trial_never_changes_the_machine_s_identity() {
     // count: neither may change the machine either.
     let exhausted = Machine::first();
     exhausted.counted(
-        &format!("{version}+0-3.efi"),
-        &[&format!("{version}+0-3.efi")],
+        &format!("{version}+0-3.conf"),
+        &[&format!("{version}+0-3.conf")],
     );
     let countless = Machine::first();
-    countless.counted(&format!("{version}.efi"), &[&format!("{version}.efi")]);
+    countless.counted(&format!("{version}.conf"), &[&format!("{version}.conf")]);
     for machine in [&exhausted, &countless] {
         assert!(
             matches!(keep(&machine.places), Err(Failure::Unsettled(_))),
@@ -735,8 +735,8 @@ fn a_start_on_trial_never_changes_the_machine_s_identity() {
     // Atomos Setup's start: no try of the version's, and no identity made.
     let setup = Machine::first();
     setup.counted(
-        &format!("{version}+2-1.efi"),
-        &[&format!("{version}+2-1.efi")],
+        &format!("{version}+2-1.conf"),
+        &[&format!("{version}+2-1.conf")],
     );
     std::fs::write(
         setup.path("proc/cmdline"),
@@ -754,7 +754,10 @@ fn a_start_on_trial_never_changes_the_machine_s_identity() {
     ));
     // Marked good since it was counted: settled, and sealed.
     let good = Machine::first();
-    good.counted(&format!("{version}+2-1.efi"), &[&format!("{version}.efi")]);
+    good.counted(
+        &format!("{version}+2-1.conf"),
+        &[&format!("{version}.conf")],
+    );
     assert_eq!(Running::of(&good.places.root), Running::Read(Trial::Good));
     keep(&good.places).expect("kept");
     assert_eq!(good.state().0.as_deref(), Some(SEALED));
@@ -762,7 +765,10 @@ fn a_start_on_trial_never_changes_the_machine_s_identity() {
     // sealing unit's `ProcSubset=pid` -- is no start known not to be
     // Setup's: nothing sealed.
     let hidden = Machine::first();
-    hidden.counted(&format!("{version}+2-1.efi"), &[&format!("{version}.efi")]);
+    hidden.counted(
+        &format!("{version}+2-1.conf"),
+        &[&format!("{version}.conf")],
+    );
     std::fs::remove_file(hidden.path("proc/cmdline")).expect("removed");
     assert!(matches!(
         keep(&hidden.places),

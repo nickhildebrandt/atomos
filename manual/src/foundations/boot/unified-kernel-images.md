@@ -170,7 +170,8 @@ seal its secrets to an empty PCR 12.
   explains.
 - Every UKI carries two profiles: the system, which systemd-boot starts by
   default and the only one its PCR 11 policy is signed for, and atomos
-  Setup, the installer every image carries, `atomos_<version>.efi@setup`. Setup
+  Setup, the installer every image carries, started by an entry of its own,
+  `atomos_<version>-setup.conf`, which hands the UKI `@1`. Setup
   starts the same system with one parameter more, into a target that opens
   no vault and reaches no network; its PCR 11 is its own, so nothing sealed
   to the image opens there, and its PCR 12 is not the empty value every
@@ -182,26 +183,22 @@ seal its secrets to an empty PCR 12.
   as the next step, and the installation medium last, as
   [Troubleshoot a boot](../../guides/installing/troubleshoot-a-boot.md)
   describes.
-- systemd-boot sorts its entries by a *sort key*, the `IMAGE_ID=` (else
-  `ID=`) of each entry's `.osrel`, before their versions, and an entry
-  without one after every entry with one. The system's `.osrel` says one
-  sort key for every machine and version, `ID=atomos`, and no `IMAGE_ID=`
-  -- the image's own `os-release` keeps the machine's name there -- so that
-  the newest version starts first and the one before it next, however the
-  machine was named when each was built. Setup's profile carries its own
-  `.osrel`, the image's without those two fields, so the system of every
-  version comes first and is the entry started by default. This matters
-  most while an update is on trial: systemd-boot 257 takes the boot counts
-  out of the counted file's
-  entry names, and with them `@setup`, and by name alone would put Setup
-  first.
+- systemd-boot sorts its entries by a *sort key* before their versions,
+  which each of atomos's entries carries: `atomos` for the system's of
+  every machine and version, so that the newest version starts first and
+  the one before it next however the machine is named, and `atomos-setup`
+  for Setup's, so the system of every version comes first and is the entry
+  started by default while it has a try left. The UKI lies once, under
+  `EFI/ATOMOS/`, out of `EFI/Linux/`, where systemd-boot would list it a
+  second time by itself, sorted by the image's own name.
 
 ## Specifications
 
 - [Unified kernel image specification](https://uapi-group.org/specifications/specs/unified_kernel_image/),
   the UAPI Group's specification of the format and its sections
 - [Boot Loader Specification](https://uapi-group.org/specifications/specs/boot_loader_specification/),
-  type 2 entries, the UKIs a boot loader finds by itself
+  type 1 entries, the files atomos writes for each version, and type 2, the
+  UKIs a boot loader finds by itself
 - [systemd-stub](https://www.freedesktop.org/software/systemd/man/latest/systemd-stub.html),
   the stub, what it measures and what it ignores
 - [Ramfs, rootfs and initramfs](https://docs.kernel.org/filesystems/ramfs-rootfs-initramfs.html),

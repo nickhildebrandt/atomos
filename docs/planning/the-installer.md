@@ -269,7 +269,8 @@ atomos install <machine> --settings <file> --beside <disk> --image dist/<machine
    and verity partition, read back; atomos's files on the shared ESP
    (`atomos_fat::edit::Editor`, FAT32 written in place, long names beside
    aliases of their own) under eight-and-three names of their own that
-   nothing starts -- the UKI as `EFI/Linux/UKI.NEW`, systemd-boot as
+   nothing starts -- the UKI as `EFI/atomos/UKI.NEW`, its system entry as
+   `loader/entries/SYSTEM.NEW`, systemd-boot as
    `EFI/atomos/ATOMOS.NEW`, `SETTINGS.NEW`, `MACHINE.NEW` where the ESP
    holds no machine ID (one it holds is kept), and systemd-boot again as
    `EFI/BOOT/BOOTX64.NEW` where atomos owns the fallback path; the table
@@ -280,8 +281,13 @@ atomos install <machine> --settings <file> --beside <disk> --image dist/<machine
    entry it held byte for byte (`Found::with`), read back; then each file
    put in place (`Shared::renamed`) before what starts it: the settings and the
    machine's ID, the UKI under its version as
-   `EFI/Linux/atomos_<version>.efi`, where systemd-boot finds it and an
-   update puts the next (decision 0061), systemd-boot, signed, as
+   `EFI/atomos/atomos_<version>.efi`, where an update puts the next
+   (decision 0061), and the system's entry that starts it in
+   `loader/entries/` -- no entry of atomos Setup's, as the ESP's
+   `loader.conf` is the other system's and no `default` of atomos's keeps
+   systemd-boot from starting Setup by itself (roadmap M8.32, until
+   06-setuprescue, M8.42) --
+   systemd-boot, signed, as
    `EFI/atomos/atomos.efi`, and the fallback path's last. That path is
    atomos's where a UKI there carries atomos's `.claims` section, or it is
    the systemd-boot atomos put under its own directory; what it held
@@ -385,7 +391,9 @@ end, at `/srv/work`, 121 GiB used. The steps, on the running laptop:
    the build; the root hash names no partition, and `atomos-init` finds the
    slot whose verity partition's top block it is the digest of.
 5. On `sda1`, by the same command: systemd-boot as `EFI/atomos/atomos.efi`
-   and the UKI as `EFI/Linux/atomos_<version>.efi`, and the fallback
+   and the UKI as `EFI/atomos/atomos_<version>.efi` with its system entry
+   in `loader/entries/` (since 2026-12-28, roadmap M8.32; on the laptop
+   then `EFI/Linux/`), and the fallback
    `EFI/BOOT/BOOTX64.EFI` atomos already owns there written with
    systemd-boot, the UKI it held kept as `EFI/atomos/previous.efi`, the
    machine ID kept; and atomos's own boot entry, which hands systemd-boot

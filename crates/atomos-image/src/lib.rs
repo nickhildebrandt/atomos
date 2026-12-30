@@ -35,6 +35,7 @@ pub mod boot_entries;
 pub mod boot_order;
 pub mod btrfs;
 pub mod disk;
+pub mod entries;
 pub mod floor;
 pub mod gpt;
 pub mod initramfs;

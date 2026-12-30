@@ -13,6 +13,7 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 
 use atomos_image::disk::{self, Data, Layout};
+use atomos_image::entries::{self, Kind, Version};
 use atomos_image::overlay::{self, Started};
 use atomos_image::read::{self, Format};
 use atomos_image::sector::Size;
@@ -22,11 +23,11 @@ use atomos_testkit::uki::of_version;
 
 use common::{guid, qemu_img};
 
-/// The UKI the disk starts: the update's, not yet started, its tries
-/// counted, above the build's beside it, which counts none --
-/// systemd-boot 257 ranks by the version its `.osrel` says before any
-/// count (decision 0067 as amended 2026-12-24, roadmap M9.84).
-const VERSION_NAME: &str = "atomos_20261214t0900z+3-0.efi";
+/// The update's system entry, which starts it: its name, its tries to
+/// count. systemd-boot 257 ranks the entries by the version each says,
+/// under atomos's one sort key, once those with no tries left are last --
+/// the update's above the build's, which counts none (roadmap M8.32).
+const ENTRY_NAME: &str = "atomos_20261214t0900z+3-0.conf";
 
 /// The version the update says.
 const UPDATE: &str = "20261214t0900z";
@@ -63,9 +64,10 @@ fn of_its_own(name: &str) -> tempfile::TempDir {
 }
 
 /// A machine's disk as a build and an update write one, as `format`, in
-/// `at`: systemd-boot at the fallback path, the version before and the
-/// update's UKI under `EFI/Linux/`, the list of its pool's members, the
-/// system in slot A and the pool's partition.
+/// `at`: systemd-boot at the fallback path, the version before's and the
+/// update's UKI under `EFI/atomos/` and their entries in
+/// `loader/entries/`, the list of its pool's members, the system in slot A
+/// and the pool's partition.
 fn a_machine_s_disk(at: &Path, format: Format) -> PathBuf {
     a_machine_s_disk_in(at, format, Size::Bytes512)
 }
@@ -75,10 +77,28 @@ fn a_machine_s_disk_in(at: &Path, format: Format, sector: Size) -> PathBuf {
     let image = vec![5; 2 * atomos_image::verity::BLOCK];
     let held = atomos_image::verity::write(&image, [1; 32]).expect("held");
     let (built, update) = (built_uki(), update_uki());
+    let version = Version::new(UPDATE).expect("a moment");
+    let (system, setup) = (
+        entries::installed(version, Kind::System),
+        entries::installed(version, Kind::Setup),
+    );
+    let (uki, setup_path) = (
+        disk::boot_image(UPDATE),
+        entries::path(version, Kind::Setup),
+    );
+    let system_path = format!("{}/{ENTRY_NAME}", entries::ENTRIES);
     let beside = [
         atomos_fat::write::File {
-            path: "EFI/Linux/atomos_20261214t0900z+3-0.efi",
+            path: &uki,
             contents: &update,
+        },
+        atomos_fat::write::File {
+            path: &system_path,
+            contents: system.as_bytes(),
+        },
+        atomos_fat::write::File {
+            path: &setup_path,
+            contents: setup.as_bytes(),
         },
         atomos_fat::write::File {
             path: disk::MEMBERS_FILE,
@@ -204,30 +224,48 @@ fn every_file_on_an_esp_is_read_with_its_path_and_where_it_lies() {
             std::fs::metadata(&image).expect("there").len()
         )
     );
-    let mut files: Vec<(&str, &[u8])> = esp
-        .files
-        .iter()
-        .map(|(path, contents)| (path.as_str(), contents.as_slice()))
-        .collect();
+    let mut files: Vec<(String, Vec<u8>)> = esp.files.clone();
     files.sort_unstable();
     let (built, update) = (built_uki(), update_uki());
-    assert_eq!(
-        files,
-        [
-            ("EFI/ATOMOS/MEMBERS.ID", b"data:1 own\n".as_slice()),
-            // The installation's mark (roadmap M4.276).
-            (disk::HOST_KEY_TO_MAKE, disk::HOST_KEY_TO_MAKE_SAYS),
-            ("EFI/BOOT/BOOTX64.EFI", b"MZ, systemd-boot".as_slice()),
-            ("EFI/Linux/atomos_20261209t0130z.efi", built.as_slice()),
-            ("EFI/Linux/atomos_20261214t0900z+3-0.efi", update.as_slice()),
-        ]
+    let (built_version, version) = (
+        Version::new(BUILT).expect("a moment"),
+        Version::new(UPDATE).expect("a moment"),
     );
-    // The UKI the disk starts is the one `read::image` reads: systemd-boot's
-    // first by its ranking, the update's.
-    assert_eq!(
-        esp.started().expect("one starts"),
-        format!("EFI/Linux/{VERSION_NAME}")
-    );
+    let entry = |version, kind| {
+        (
+            entries::path(version, kind),
+            entries::installed(version, kind).into_bytes(),
+        )
+    };
+    let mut wanted = vec![
+        (disk::MEMBERS_FILE.to_owned(), b"data:1 own\n".to_vec()),
+        // The installation's mark (roadmap M4.276).
+        (
+            disk::HOST_KEY_TO_MAKE.to_owned(),
+            disk::HOST_KEY_TO_MAKE_SAYS.to_vec(),
+        ),
+        (disk::BOOT_FILE.to_owned(), b"MZ, systemd-boot".to_vec()),
+        (disk::boot_image(BUILT), built),
+        (disk::boot_image(UPDATE), update.clone()),
+        entry(built_version, Kind::System),
+        entry(built_version, Kind::Setup),
+        (
+            format!("{}/{ENTRY_NAME}", entries::ENTRIES),
+            entries::installed(version, Kind::System).into_bytes(),
+        ),
+        entry(version, Kind::Setup),
+        // atomos's own ESP: systemd-boot's default names the system entries
+        // alone (REQ-BOOT-239).
+        (
+            entries::LOADER_CONF.to_owned(),
+            entries::loader_conf().into_bytes(),
+        ),
+    ];
+    wanted.sort_unstable();
+    assert_eq!(files, wanted);
+    // The UKI the disk starts is the one `read::image` reads: the one the
+    // system entry systemd-boot ranks first names, the update's.
+    assert_eq!(esp.started().expect("one starts"), disk::boot_image(UPDATE));
     assert_eq!(
         read::image(&image).expect("the image").uki,
         update,
@@ -267,12 +305,13 @@ fn a_disk_started_again_holds_the_image_s_own_but_the_test_s_uki() {
         let again = read::overlay(&start, &std::fs::canonicalize(&image).expect("there"))
             .unwrap_or_else(|why| panic!("{format:?}: {why}"));
         // The machine starts the test's UKI as it would the image's: by the
-        // image's systemd-boot, under the version's name, boots and all.
+        // image's systemd-boot, by the version's system entry, boots and
+        // all.
         assert!(again.uki == uki, "{format:?}: the test's UKI");
         assert_eq!(again.started, own.started, "{format:?}");
         assert_eq!(
             again.started.as_ref().map(|started| started.name.as_str()),
-            Some(VERSION_NAME)
+            Some(ENTRY_NAME)
         );
         // Its pool's members, the stand-ins after them; and every partition
         // the image's, the ESP's GUID the firmware names among them.

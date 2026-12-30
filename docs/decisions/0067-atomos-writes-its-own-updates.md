@@ -11,6 +11,10 @@ the fetcher stays in `atomos-update` for a Management Server's machines
 [0098](0098-versions-pushed-without-a-management-server.md) · **Amended
 by:** Q-585 (2026-12-20: every boot disk written; on a PIN machine updates
 staged for a person's restart); [0283](0283-atomos-setup-gives-back-its-boot-counting-try.md);
+the brief setupentry (2026-12-28, roadmap M8.32: the count in the name of
+the version's system entry, the UKI once under `EFI/atomos/`), laid by the
+brief setupentrylay (2026-12-30: Type #1 entries ranked by their own sort
+key, the default a pattern of the system entries);
 [0152](0152-layer-isolation.md) (2026-12-20: the vault's failure on trial
 starts the fallback rather than stopping the machine);
 the measurement of 2026-12-24 (systemd-boot's order, `qemu::ranked`, M9.84);
@@ -54,6 +58,47 @@ to rank first)
 > live; a version is on trial where a start was counted since its count
 > was written, and atomos Setup gives back the try its start was counted
 > as.
+>
+> **Amended 2026-12-28** (roadmap M8.32; [decision 0260's amendment of
+> that day](0260-atomos-setup-the-uki-s-second-profile.md#amendment-2026-12-28-setup-reached-by-an-entry-of-its-own);
+> decision 0283 superseded): what counts a version's tries is its system
+> entry, `loader/entries/atomos_<version>.conf`, not its UKI. The writer
+> puts the UKI in place once, `EFI/atomos/atomos_<version>.efi`, whose name
+> never changes, then writes the version's two entries, each whole and
+> synced -- atomos Setup's, `atomos_<version>-setup.conf`, which counts
+> nothing, and the system's last, `atomos_<version>+3-0.conf`; a version
+> is in place where its UKI and a system entry starting it are there;
+> tidying takes away every entry of a version not kept before its UKI.
+> Wherever this record says a UKI's name counts, read the system entry's.
+> atomos Setup's start counts no try, so nothing is given back.
+
+> **Amended 2026-12-30** (the brief setupentrylay, roadmap M8.32 and M9.84:
+> the amendment above laid on the line of M9.84's amendment of 2026-12-27
+> below): **atomos's versions are Type #1 entries, ranked by their own sort
+> key.** No UKI of atomos's lies under `EFI/Linux/` any more: each lies
+> once under `EFI/ATOMOS/`, and systemd-boot makes no Type #2 entry of it,
+> so what the amendments of 2026-12-24 and 2026-12-27 say of a UKI's
+> `.osrel` ranking -- its `IMAGE_ID` or `ID` as the sort key, its
+> `IMAGE_VERSION` as the version -- holds for the version's two `.conf`
+> entries instead: each says `sort-key` and `version` itself, the system's
+> `atomos` and Setup's `atomos-setup`, so the version alone ranks the
+> systems and the machine's name, which the image's `IMAGE_ID` carries,
+> ranks nothing. `atomos_image::boot_entries` stays the one model of
+> systemd-boot's order; it reads the `.conf` entries (`of_conf`) and
+> chooses the entry systemd-boot starts by the `default` pattern of
+> `loader/loader.conf` (`config_select_default_entry`: the first entry of
+> the menu whose ID the pattern matches by `efi_fnmatch`, else the first of
+> the menu). On an ESP atomos owns that pattern is `atomos_*[0-9]z.conf`,
+> every version's system entry and no Setup entry, the moment written in
+> small letters (REQ-BOOT-207). The writer's rename of the running version
+> stays taken out: its last step is the new version's system entry,
+> `atomos_<version>+3-0.conf`. A pin is now a pattern that does not take
+> every version's system entry and no Setup entry
+> (`atomos_image::entries::unpinned`, the one judge of the writer, the
+> claim `updates:unpinned` and the hardware harness): `*` and `atomos_*`,
+> once no pin, take Setup's entries too, and where no system entry has a
+> try left the first they take is Setup's, which systemd-boot would start
+> unasked.
 
 > **Amended 2026-12-22** (roadmap M4.103, its review): **the writer opens
 > no socket.** Below, the writer has "Unix sockets alone" for the fetcher's
@@ -382,19 +427,22 @@ to rank first)
 > first.** systemd-boot compares the sort key before the version, and the
 > sort key was the `.osrel`'s `IMAGE_ID`, the machine's name: a machine
 > renamed to a name later in the alphabet started its old version before
-> the new one for ever. Every image's UKI now carries, as its system's
-> `.osrel`, the image's `os-release` without every line systemd-boot takes a
-> sort key from and `ID=atomos` after it
-> (`atomos_engine::deliver::SORT_KEY`, REQ-BOOT-257); the image's own
-> `/usr/lib/os-release` keeps `IMAGE_ID`, the machine's name. Before a byte
-> is written, the writer ranks the new UKI's system, named as it puts it
-> in place, against its own atomos Setup and every entry of the running
-> version's UKI by `atomos_image::boot_entries::compare`, and refuses a
-> version that would not come first, naming the entry before it and both
-> sort keys, or one whose system is no entry at all (REQ-BOOT-258,
-> `update-ranked-behind`). A machine whose running image was built before this
-> amendment, named before `atomos` in the alphabet, is so refused every
-> newer version, and is installed anew: no compatibility before 1.0.
+> the new one for ever. Every version is now started by Type #1 entries
+> atomos writes (roadmap M8.32), its system's sorted by one key for every
+> machine and version, `atomos` (`atomos_image::entries::SYSTEM_SORT_KEY`,
+> REQ-BOOT-257); its UKI lies under `EFI/ATOMOS/`, where systemd-boot
+> makes no entry of it, and its `.osrel` and the image's own
+> `/usr/lib/os-release` keep `IMAGE_ID`, the machine's name. (fixedsortkey
+> first wrote the UKI's `.osrel` with `ID=atomos` in its place; laid with
+> setupentrylay, that rewrite went, as no entry is sorted by an `.osrel`
+> any more.) Before a byte is written, the writer ranks the new version's
+> system entry, named as it puts it in place, against its own atomos
+> Setup's and every entry of the running version by
+> `atomos_image::boot_entries::compare`, and refuses a version that would
+> not come first, naming the entry before it and both sort keys
+> (REQ-BOOT-258, `update-ranked-behind`). A machine whose running version's
+> entry is sorted by another key before `atomos` is so refused every newer
+> version, and is installed anew: no compatibility before 1.0.
 >
 > **Amended 2026-12-27** (verifybeforeparse; the coordinator's ruling R3
 > of coretech-r30, REQ-SIGN-215): **the manifest is verified, then

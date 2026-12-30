@@ -448,8 +448,14 @@ fn the_trial_says_everything_before_it_leaves_its_reason() {
         peak: asked_before_the_reason,
         ..context(&machine)
     };
-    machine.write(&format!("efi/EFI/Linux/atomos_{NEWER}+0-3.efi"), b"MZ");
-    counted_in(&machine, &format!("atomos_{NEWER}+0-3.efi"));
+    machine.write(
+        &format!(
+            "efi/{}/atomos_{NEWER}+0-3.conf",
+            atomos_image::entries::ENTRIES
+        ),
+        b"title atomos\n",
+    );
+    counted_in(&machine, &format!("atomos_{NEWER}+0-3.conf"));
     // The check of the minimum passed late, its pass there: the start the
     // early done struck, said by its name before the reason too.
     let pass = pass_of(&machine);
@@ -620,18 +626,18 @@ fn the_minimum_is_held_to_the_version_that_runs() {
     );
     machine.floor(at);
     // The version that runs is the one its image says (decision 0078,
-    // amended 2026-12-23): its UKI renamed on the ESP to a newer
+    // amended 2026-12-23): its system entry renamed on the ESP to a newer
     // version's name, counted or not, changes nothing -- held.
     let renamed = "20261212t0000z";
+    let listed = machine.path(&format!("efi/{}", atomos_image::entries::ENTRIES));
     for name in [
-        disk::boot_image(renamed),
-        format!("EFI/Linux/atomos_{renamed}+2-1.efi"),
+        format!("atomos_{renamed}.conf"),
+        format!("atomos_{renamed}+2-1.conf"),
     ] {
-        let linux = machine.path("efi/EFI/Linux");
-        for entry in std::fs::read_dir(&linux).expect("listed") {
+        for entry in std::fs::read_dir(&listed).expect("listed") {
             std::fs::remove_file(entry.expect("an entry").path()).expect("taken away");
         }
-        machine.write(&format!("efi/{name}"), common::running_uki());
+        std::fs::write(listed.join(&name), b"title atomos\n").expect("written");
         assert_eq!(ran(&context, &HELD), 0, "{name}");
     }
     // An image that says a later version: held, counted or not -- the file
@@ -639,12 +645,12 @@ fn the_minimum_is_held_to_the_version_that_runs() {
     runs_as(&machine, renamed);
     assert_eq!(ran(&context, &HELD), 0);
     moved(
-        Name::path(&machine.path(&format!("efi/{}", disk::boot_image(renamed)))),
-        Name::path(&machine.path(&format!("efi/EFI/Linux/atomos_{renamed}+2-1.efi"))),
+        Name::path(&listed.join(format!("atomos_{renamed}.conf"))),
+        Name::path(&listed.join(format!("atomos_{renamed}+2-1.conf"))),
         Existing::Replaced,
     )
     .expect("counted");
-    machine.counted_in(Some(&format!("atomos_{renamed}+2-1.efi")));
+    machine.counted_in(Some(&format!("atomos_{renamed}+2-1.conf")));
     assert_eq!(ran(&context, &HELD), 0, "on trial");
     machine.counted_in(None);
     // An image that says no version, or none written as one is, is not
@@ -976,10 +982,14 @@ fn with_the_minimum_ahead_and_no_record_only_a_version_of_the_last_thirty_days_p
 }
 
 /// The file systemd-boot counts this boot's try in, named on `machine` by
-/// the firmware's variable as systemd-boot sets it: `name` in `EFI/Linux`.
+/// the firmware's variable as systemd-boot sets it: `name` in
+/// `loader/entries`.
 fn counted_in(machine: &Machine, name: &str) {
     let mut bytes = vec![7, 0, 0, 0];
-    for unit in format!("\\EFI\\Linux\\{name}").encode_utf16().chain([0]) {
+    for unit in format!("\\loader\\entries\\{name}")
+        .encode_utf16()
+        .chain([0])
+    {
         bytes.extend_from_slice(&unit.to_le_bytes());
     }
     machine.write(&loader_boot_count_path(), bytes);
@@ -1016,7 +1026,8 @@ fn the_machine_is_started_again_on_trial_only_where_a_version_keeps_a_try() {
     use atomos_update::machine::{RESTART, Restart};
     let machine = Machine::new(None);
     let context = context(&machine);
-    let linux = |name: &str| machine.path(&format!("efi/EFI/Linux/{name}"));
+    let listed =
+        |name: &str| machine.path(&format!("efi/{}/{name}", atomos_image::entries::ENTRIES));
     let reasons = || {
         std::fs::read_dir(machine.path(RESTART))
             .expect("listed")
@@ -1042,31 +1053,42 @@ fn the_machine_is_started_again_on_trial_only_where_a_version_keeps_a_try() {
         0,
         "a unit failed, no version out of tries"
     );
-    machine.write(&format!("efi/EFI/Linux/atomos_{NEWER}+0-3.efi"), b"MZ");
+    let entry = |name: &str| format!("efi/{}/{name}", atomos_image::entries::ENTRIES);
+    machine.write(
+        &entry(&format!("atomos_{NEWER}+0-3.conf")),
+        b"title atomos\n",
+    );
     assert_eq!(ran(&failed, &["trial"]), 0, "not counted, a unit failed");
     assert_eq!(reasons(), 0, "nothing repaired");
     assert_eq!(ran(&context, &["trial"]), 0, "not counted, by its timer");
     assert_eq!(reasons(), 0, "nothing repaired");
     // An ESP that does not list: nothing said of it, nothing done.
-    let listing = |mode| {
+    let entries = format!("efi/{}", atomos_image::entries::ENTRIES);
+    let moded = |path: &str, mode| {
         std::fs::set_permissions(
-            machine.path("efi/EFI/Linux"),
+            machine.path(path),
             std::os::unix::fs::PermissionsExt::from_mode(mode),
         )
         .expect("set");
     };
+    let listing = |mode| moded(&entries, mode);
     listing(0o300);
     let unlisted = ran(&failed, &["trial"]);
     listing(0o755);
     assert_eq!(unlisted, 0, "not counted, the ESP unlisted");
     assert_eq!(reasons(), 0, "nothing repaired");
-    counted_in(&machine, &format!("atomos_{NEWER}+2-1.efi"));
+    counted_in(&machine, &format!("atomos_{NEWER}+2-1.conf"));
     assert_eq!(ran(&context, &["trial"]), 0, "marked");
     assert_eq!(reason(&machine, Restart::Trial), None);
     // The new version's last try, the one before beside it counting none.
-    assert!(linux(&format!("atomos_{RUNNING}.efi")).is_file());
-    machine.write(&format!("efi/EFI/Linux/atomos_{NEWER}+0-3.efi"), b"MZ");
-    counted_in(&machine, &format!("atomos_{NEWER}+0-3.efi"));
+    // Setup's entries beside them count nothing.
+    assert!(listed(&format!("atomos_{RUNNING}.conf")).is_file());
+    assert!(listed(&format!("atomos_{RUNNING}-setup.conf")).is_file());
+    machine.write(
+        &entry(&format!("atomos_{NEWER}+0-3.conf")),
+        b"title atomos\n",
+    );
+    counted_in(&machine, &format!("atomos_{NEWER}+0-3.conf"));
     assert_eq!(ran(&context, &["trial"]), 0, "the version before next");
     assert_eq!(
         reason(&machine, Restart::Trial).as_deref(),
@@ -1077,13 +1099,7 @@ fn the_machine_is_started_again_on_trial_only_where_a_version_keeps_a_try() {
     );
     // A reason that cannot be left: the machine is not started again.
     std::fs::remove_file(machine.path(RESTART).join(Restart::Trial.file())).expect("taken away");
-    let restart_mode = |mode| {
-        std::fs::set_permissions(
-            machine.path(RESTART),
-            std::os::unix::fs::PermissionsExt::from_mode(mode),
-        )
-        .expect("set");
-    };
+    let restart_mode = |mode| moded(RESTART, mode);
     restart_mode(0o500);
     let unwritten = ran(&context, &["trial"]);
     restart_mode(0o755);
@@ -1103,23 +1119,16 @@ fn the_machine_is_started_again_on_trial_only_where_a_version_keeps_a_try() {
     restart_mode(0o755);
     assert_eq!(kept, 1, "a reason before that cannot be taken away");
     std::fs::remove_file(machine.path(RESTART).join(Restart::Written.file())).expect("taken away");
-    // Its last try, and no version beside it keeping one: the machine
-    // stays.
-    std::fs::remove_file(linux(&format!("atomos_{RUNNING}.efi"))).expect("taken away");
-    counted_in(&machine, &format!("atomos_{NEWER}+0-3.efi"));
+    // Its last try, and no version beside it keeping one -- Setup's entry,
+    // which counts no try, none either: the machine stays.
+    std::fs::remove_file(listed(&format!("atomos_{RUNNING}.conf"))).expect("taken away");
+    counted_in(&machine, &format!("atomos_{NEWER}+0-3.conf"));
     // No try left: failed, and no reason left.
     assert_eq!((ran(&context, &["trial"]), reasons()), (1, 0), "stays");
     // An ESP that does not list, and a variable that does not read.
-    let mode = |mode| {
-        std::fs::set_permissions(
-            machine.path("efi/EFI/Linux"),
-            std::os::unix::fs::PermissionsExt::from_mode(mode),
-        )
-        .expect("set");
-    };
-    mode(0o300);
+    listing(0o300);
     let unlisted = ran(&context, &["trial"]);
-    mode(0o755);
+    listing(0o755);
     assert_eq!(unlisted, 1, "unlisted");
     std::fs::remove_file(machine.path(&loader_boot_count_path())).expect("taken away");
     std::fs::create_dir_all(machine.path(&loader_boot_count_path()))
@@ -1142,7 +1151,8 @@ fn the_machine_is_started_again_on_trial_only_where_a_version_keeps_a_try() {
 fn the_minimum_is_raised_marked_good_skipped_on_trial_and_failed_unsaid() {
     let machine = Machine::new(None);
     let context = context(&machine);
-    let linux = |name: &str| machine.path(&format!("efi/EFI/Linux/{name}"));
+    let listed =
+        |name: &str| machine.path(&format!("efi/{}/{name}", atomos_image::entries::ENTRIES));
     let assessed = || ran(&context, &["marked-good"]);
     // What the record's step ends with, past its unit's condition: it reads
     // the assessment itself (roadmap M9.100) -- marked good, it goes on to a
@@ -1151,13 +1161,14 @@ fn the_minimum_is_raised_marked_good_skipped_on_trial_and_failed_unsaid() {
     // Never counted: clean.
     assert_eq!(assessed(), 0, "clean");
     assert_eq!(recorded(), 0, "clean");
-    // Counted, and marked good since: its UKI under its name alone.
-    counted_in(&machine, &format!("atomos_{RUNNING}+2-1.efi"));
+    // Counted, and marked good since: its system entry under its name
+    // alone.
+    counted_in(&machine, &format!("atomos_{RUNNING}+2-1.conf"));
     assert_eq!(assessed(), 0, "good");
     // On trial, and marked bad.
     moved(
-        Name::path(&linux(&format!("atomos_{RUNNING}.efi"))),
-        Name::path(&linux(&format!("atomos_{RUNNING}+2-1.efi"))),
+        Name::path(&listed(&format!("atomos_{RUNNING}.conf"))),
+        Name::path(&listed(&format!("atomos_{RUNNING}+2-1.conf"))),
         Existing::Replaced,
     )
     .expect("counted");
@@ -1169,8 +1180,8 @@ fn the_minimum_is_raised_marked_good_skipped_on_trial_and_failed_unsaid() {
         "indeterminate"
     );
     moved(
-        Name::path(&linux(&format!("atomos_{RUNNING}+2-1.efi"))),
-        Name::path(&linux(&format!("atomos_{RUNNING}+0-1.efi"))),
+        Name::path(&listed(&format!("atomos_{RUNNING}+2-1.conf"))),
+        Name::path(&listed(&format!("atomos_{RUNNING}+0-1.conf"))),
         Existing::Replaced,
     )
     .expect("marked bad");
@@ -1179,14 +1190,14 @@ fn the_minimum_is_raised_marked_good_skipped_on_trial_and_failed_unsaid() {
     // Under none of its names, a name with no count, and an unread
     // variable: not known, and failed.
     moved(
-        Name::path(&linux(&format!("atomos_{RUNNING}+0-1.efi"))),
-        Name::path(&linux(&format!("atomos_{RUNNING}+1.efi"))),
+        Name::path(&listed(&format!("atomos_{RUNNING}+0-1.conf"))),
+        Name::path(&listed(&format!("atomos_{RUNNING}+1.conf"))),
         Existing::Replaced,
     )
     .expect("renamed otherwise");
     assert_eq!(assessed(), 255, "renamed");
     assert_eq!(recorded(), 1, "renamed");
-    counted_in(&machine, &format!("atomos_{RUNNING}.efi"));
+    counted_in(&machine, &format!("atomos_{RUNNING}.conf"));
     assert_eq!(assessed(), 255, "no count");
     machine.write(&loader_boot_count_path(), [7, 0, 0, 0]);
     assert_eq!(assessed(), 255, "no file named");
@@ -1239,11 +1250,12 @@ fn what_is_outstanding_of_the_raise_is_judged_after_each_pass_and_fails_nothing(
     assert_eq!(outstanding(&unclocked), 0, "raised");
     // On trial.
     machine.floor(1);
-    counted_in(&machine, &format!("atomos_{RUNNING}+2-1.efi"));
-    let linux = |name: &str| machine.path(&format!("efi/EFI/Linux/{name}"));
+    counted_in(&machine, &format!("atomos_{RUNNING}+2-1.conf"));
+    let listed =
+        |name: &str| machine.path(&format!("efi/{}/{name}", atomos_image::entries::ENTRIES));
     moved(
-        Name::path(&linux(&format!("atomos_{RUNNING}.efi"))),
-        Name::path(&linux(&format!("atomos_{RUNNING}+2-1.efi"))),
+        Name::path(&listed(&format!("atomos_{RUNNING}.conf"))),
+        Name::path(&listed(&format!("atomos_{RUNNING}+2-1.conf"))),
         Existing::Replaced,
     )
     .expect("counted");
@@ -1312,7 +1324,8 @@ fn the_program_on_a_machine_that_is_no_slot_s_says_so_and_exits_as_its_units_exp
 }
 
 /// `machine` running `version`: so said by its image's `os-release`, its
-/// UKI the one that runs copied under its name (decision 0078).
+/// UKI the one that runs copied under its name, and its entries beside it
+/// (decision 0078).
 fn runs_as(machine: &Machine, version: &str) {
     machine.says(&common::os_release(
         version,
@@ -1322,4 +1335,5 @@ fn runs_as(machine: &Machine, version: &str) {
         &format!("efi/{}", disk::boot_image(version)),
         common::running_uki(),
     );
+    machine.entries_of(version, "");
 }

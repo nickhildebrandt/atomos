@@ -53,7 +53,7 @@ writes -- signed by a key whose certificate the running image names in
 `.osrel` says and not older than the one that runs, roadmap M8.51 -- and
 refuses any other, saying what it found and that nothing has been
 written); a version's
-entry, `atomos_<version>.efi@setup`, keeps them where an installation puts
+Setup entry, `atomos_<version>-setup.conf` (roadmap M8.32), keeps them where an installation puts
 them. Any other entry is refused, nothing written:
 
 1. what the image declares its installation lays out, read from
@@ -437,15 +437,13 @@ answers by ending at once (`X-AtomosStopAnswered=`).
   left there
   before a byte is written; roadmap M8.44 writes the extents straight onto
   the device and is built before any real use of Setup.
-- **A start of Setup counts against a version on trial**: both profiles are
-  entries of one counted file, so Setup started from the menu while an
-  update is on trial takes one of its tries, and gives none back until
-  roadmap M8.32 ([decision 0260](../decisions/0260-atomos-setup-the-uki-s-second-profile.md#consequences)).
-- **systemd-boot 257 names a counted file's Setup entry as the system's**:
-  while a version is on trial its Setup entry is `atomos_<version>.efi`,
-  without `@setup`, so `LoaderEntryOneShot` reaches Setup by that name only
-  once the version is blessed. Setup's `.osrel` carries no sort key, so a
-  system is still the entry started by default ([the UKI](../output/uki.md#two-profiles-the-system-and-atomos-setup)).
+- **Once no version has a try left, Setup is systemd-boot's default**:
+  Setup's entry counts nothing, and systemd-boot sorts every entry with no
+  try left after every other, so a person who starts such a machine again
+  reaches the newest version's Setup
+  ([decision 0260](../decisions/0260-atomos-setup-the-uki-s-second-profile.md#amendment-2026-12-28-setup-reached-by-an-entry-of-its-own)).
+  Setup's start takes no try of a version on trial, and
+  `LoaderEntryOneShot` names Setup's entry whatever the system's counts.
 
 ## Example
 

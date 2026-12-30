@@ -166,8 +166,9 @@ fn a_pushed_version_is_written_into_the_free_slot_and_the_verdict_said() {
     let update = Update::of(NEWER, &machine.key);
     // A UKI of a version no slot holds that the ESP will not let go of:
     // said, and left.
-    let kept = machine.path("efi/EFI/Linux/atomos_20261001t0800z.efi/kept");
-    machine.write("efi/EFI/Linux/atomos_20261001t0800z.efi/kept", b"");
+    let held = format!("efi/{}/kept", disk::boot_image("20261001t0800z"));
+    let kept = machine.path(&held);
+    machine.write(&held, b"");
     let (status, verdict) = pushed(&machine, "b", served(&machine, &update));
     assert_eq!(status, 0);
     assert_eq!(
@@ -979,7 +980,7 @@ fn a_push_cut_short_keeps_what_it_wrote_and_the_next_asks_for_the_rest_alone() {
     assert!(verdict.is_err(), "{verdict:?}");
     assert!(
         !machine
-            .path(&format!("efi/EFI/Linux/atomos_{NEWER}+3-0.efi"))
+            .path(&format!("efi/{}", disk::boot_image(NEWER)))
             .exists()
     );
     let (system, verity) = machine.slot_b();
@@ -1148,9 +1149,11 @@ fn the_machine_reports_the_version_its_image_says_and_where_it_is_in_its_life() 
     assert_eq!(report.boot, Boot::Good);
     assert!(report.minimum.is_some(), "{report:?}");
     assert!(report.settled_on(RUNNING));
-    // On trial: its UKI still counting its boots.
-    let running = machine.path(&format!("efi/EFI/Linux/atomos_{RUNNING}.efi"));
-    let counted = machine.path(&format!("efi/EFI/Linux/atomos_{RUNNING}+2-1.efi"));
+    // On trial: its system entry still counting its boots.
+    let listed =
+        |name: &str| machine.path(&format!("efi/{}/{name}", atomos_image::entries::ENTRIES));
+    let running = listed(&format!("atomos_{RUNNING}.conf"));
+    let counted = listed(&format!("atomos_{RUNNING}+2-1.conf"));
     moved(
         Name::path(&running),
         Name::path(&counted),
@@ -1160,14 +1163,12 @@ fn the_machine_reports_the_version_its_image_says_and_where_it_is_in_its_life() 
     let (_, report, _) = reported(&context);
     assert_eq!(report.boot, Boot::OnTrial);
     assert!(!report.settled_on(RUNNING));
-    // The version is the one its image says, whatever its UKI on the ESP
-    // is named or `/etc/os-release` says: the UKI that runs renamed to a
-    // newer version's name.
+    // The version is the one its image says, whatever its entry on the
+    // ESP is named or `/etc/os-release` says: the system entry that started
+    // it renamed to a newer version's name.
     atomos_syscall_process::replacement::moved(
         atomos_syscall_process::replacement::Name::path(&counted),
-        atomos_syscall_process::replacement::Name::path(
-            &machine.path(&format!("efi/EFI/Linux/atomos_{NEWER}.efi")),
-        ),
+        atomos_syscall_process::replacement::Name::path(&listed(&format!("atomos_{NEWER}.conf"))),
         atomos_syscall_process::replacement::Existing::Refused,
     )
     .expect("renamed");

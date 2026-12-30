@@ -496,15 +496,15 @@ fn kept(lower: &Path, root: &Path) -> Result<Kept, Error> {
 }
 
 /// The ESP at `partition`, before anything mounts it, rid of the names a cut
-/// power left on one chain in [`esp::BOOT_IMAGES`] -- a rename of a UKI's
-/// stopped between its two writes -- one of each set kept as `started` has
-/// it ([`esp::forgotten`]), and of the files a stopped write left in
-/// [`esp::DIRECTORY`] under a name of its own ([`esp::staged`]): what was
-/// forgotten said, and what could not be,
+/// power left on one chain in [`esp::BOOT_IMAGES`] and [`esp::ENTRIES`] --
+/// a rename of a UKI's or of an entry's stopped between its two writes --
+/// one of each set kept as `started` has it ([`esp::forgotten`]), and of
+/// the files a stopped write left in [`esp::DIRECTORY`] or [`esp::ENTRIES`]
+/// under a name of its own ([`esp::staged`], [`esp::staged_in_entries`]): what was forgotten said, and what could not be,
 /// each set on its own, and what could not be looked at. Never a reason to
 /// stop: the kernel's FAT driver taking either name away the usual way
-/// would give back clusters the other still names, and the next UKI written
-/// there would be written over (decision 0067).
+/// would give back clusters the other still names, and the next file
+/// written there would be written over (decision 0067).
 fn repaired(partition: &Path, started: &esp::Started) {
     use atomos_journal::Priority::{Info, Warning};
     match repairs(partition, started) {
@@ -513,43 +513,40 @@ fn repaired(partition: &Path, started: &esp::Started) {
                 crate::say(
                     Info,
                     &format!(
-                        "atomos-init: {}/{name} on {} named the clusters of another UKI's, as a \
+                        "atomos-init: {name} on {} named the clusters of another name's, as a \
                          power cut while it was renamed leaves it, and is forgotten\n",
-                        esp::BOOT_IMAGES,
                         partition.display()
                     ),
                 );
             }
-            for name in done.strays {
+            for path in done.strays {
                 crate::say(
                     Info,
                     &format!(
-                        "atomos-init: {}/{name} on {} was an update's staged UKI whose long name a \
-                         power cut left half-written, alone on its clusters, and is taken away\n",
-                        esp::BOOT_IMAGES,
+                        "atomos-init: {path} on {} was a staged file a power cut left -- an \
+                         update's UKI whose long name is half-written, or an install's entry \
+                         never renamed in place -- alone on its clusters, and is taken away\n",
                         partition.display()
                     ),
                 );
             }
-            for name in done.staged {
+            for path in done.staged {
                 crate::say(
                     Info,
                     &format!(
-                        "atomos-init: {}/{name} on {} was a file the machine was writing when it \
+                        "atomos-init: {path} on {} was a file the machine was writing when it \
                          stopped, and is forgotten, its clusters kept where the name it was \
                          given holds them\n",
-                        esp::DIRECTORY,
                         partition.display()
                     ),
                 );
             }
-            for (name, why) in done.unforgotten {
+            for (path, why) in done.unforgotten {
                 crate::say(
                     Warning,
                     &format!(
-                        "atomos-init: {}/{name} on {} was a file the machine was writing when it \
+                        "atomos-init: {path} on {} was a file the machine was writing when it \
                          stopped, and could not be forgotten, so it is left: {}\n",
-                        esp::DIRECTORY,
                         partition.display(),
                         atomos_error::said(&why)
                     ),
@@ -559,9 +556,8 @@ fn repaired(partition: &Path, started: &esp::Started) {
                 crate::say(
                     Warning,
                     &format!(
-                        "atomos-init: {}/{name} on {} names the clusters of another UKI's, and \
+                        "atomos-init: {name} on {} names the clusters of another name's, and \
                          could not be forgotten, so both are left: {}\n",
-                        esp::BOOT_IMAGES,
                         partition.display(),
                         atomos_error::said(&why)
                     ),
@@ -580,10 +576,12 @@ fn repaired(partition: &Path, started: &esp::Started) {
     }
 }
 
-/// What [`repairs`] did: the names it forgot, the stray staged UKIs it
-/// took away ([`esp::stray`]), and those it could not, with why; and the
-/// files of atomos's own directory a write left under a name of its own
-/// ([`esp::staged`]) that it forgot, and those it could not.
+/// What [`repairs`] did: the names it forgot, each by its path on the ESP,
+/// the stray staged UKIs ([`esp::stray`]) and the install's staged entries
+/// ([`esp::staged_entry`]) it took away, each by its path, and those it
+/// could not, with why; and the files of atomos's own directory and of the
+/// entries' a write left under a name of its own ([`esp::staged`]) that it
+/// forgot, each by its path, and those it could not.
 #[derive(Debug, Default)]
 struct Repaired {
     forgot: Vec<String>,
@@ -605,40 +603,67 @@ fn repairs(partition: &Path, started: &esp::Started) -> Result<Repaired, atomos_
         .map_err(Error::Io)?;
     let bytes = file.seek(SeekFrom::End(0)).map_err(Error::Io)?;
     let mut volume = Editor::open(&file, 0, bytes)?;
-    let sharing = match volume.sharing(esp::BOOT_IMAGES) {
-        Err(Error::NotADirectory { .. }) => Vec::new(),
-        sharing => sharing?,
+    let sets = |volume: &Editor<'_>, directory: &str| match volume.sharing(directory) {
+        Err(Error::NotADirectory { .. }) => Ok(Vec::new()),
+        sharing => sharing,
     };
-    let mut done = each_forgotten(&mut volume, &sharing, started);
+    let entries = sets(&volume, esp::ENTRIES)?;
+    let mut done = each_forgotten(&mut volume, esp::ENTRIES, &entries, started);
+    let sharing = sets(&volume, esp::BOOT_IMAGES)?;
+    let images = each_forgotten(&mut volume, esp::BOOT_IMAGES, &sharing, started);
+    done.forgot.extend(images.forgot);
+    done.left.extend(images.left);
     // A staged UKI under its alias alone, on clusters no other name holds:
     // the update cannot tell that through the kernel's driver, and writes
-    // nothing while one is there -- taken away, its clusters given back.
+    // nothing while one is there -- taken away, its clusters given back. So
+    // is an install's staged entry a cut left before its rename
+    // (`atomos install --beside`), which no name of a version shares.
+    let alone =
+        |set: &[Vec<String>], name: &String| !set.iter().flatten().any(|shared| shared == name);
     let strays: Vec<String> = volume
         .names(esp::BOOT_IMAGES)
         .unwrap_or_default()
         .into_iter()
-        .filter(|name| esp::stray(name) && !sharing.iter().flatten().any(|shared| shared == name))
+        .filter(|name| esp::stray(name) && alone(&sharing, name))
+        .map(|name| format!("{}/{name}", esp::BOOT_IMAGES))
+        .chain(
+            volume
+                .names(esp::ENTRIES)
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|name| esp::staged_entry(name) && alone(&entries, name))
+                .map(|name| format!("{}/{name}", esp::ENTRIES)),
+        )
         .collect();
-    for name in strays {
-        match volume.forgotten(&format!("{}/{name}", esp::BOOT_IMAGES)) {
-            Ok(_) => done.strays.push(name),
-            Err(why) => done.left.push((name, why)),
+    for path in strays {
+        match volume.forgotten(&path) {
+            Ok(_) => done.strays.push(path),
+            Err(why) => done.left.push((path, why)),
         }
     }
-    // A write of atomos's own directory a stop left under a name of its own
-    // ([`esp::STAGING_PREFIX`]): on the clusters of the name it was given,
-    // where its rename was cut short, so forgotten here, where atomos's own
-    // FAT code keeps them, and never taken away through the kernel's driver.
-    let staged: Vec<String> = volume
-        .names(esp::DIRECTORY)
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|name| esp::staged(name))
-        .collect();
-    for name in staged {
-        match volume.forgotten(&format!("{}/{name}", esp::DIRECTORY)) {
-            Ok(_) => done.staged.push(name),
-            Err(why) => done.unforgotten.push((name, why)),
+    // A write of atomos's own directory or of an entry a stop left under a
+    // name of its own ([`esp::STAGING_PREFIX`]): on the clusters of the
+    // name it was given, where its rename was cut short, so forgotten here,
+    // where atomos's own FAT code keeps them, and never taken away through
+    // the kernel's driver.
+    let staged: Vec<String> = [
+        (esp::DIRECTORY, esp::staged as fn(&str) -> bool),
+        (esp::ENTRIES, esp::staged_in_entries),
+    ]
+    .into_iter()
+    .flat_map(|(directory, staged)| {
+        volume
+            .names(directory)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(move |name| staged(name))
+            .map(move |name| format!("{directory}/{name}"))
+    })
+    .collect();
+    for path in staged {
+        match volume.forgotten(&path) {
+            Ok(_) => done.staged.push(path),
+            Err(why) => done.unforgotten.push((path, why)),
         }
     }
     if !done.forgot.is_empty() || !done.strays.is_empty() || !done.staged.is_empty() {
@@ -647,30 +672,32 @@ fn repairs(partition: &Path, started: &esp::Started) -> Result<Repaired, atomos_
     Ok(done)
 }
 
-/// The names in [`esp::BOOT_IMAGES`] on the ESP the machine started from,
-/// read by atomos's own FAT reader, as [`repairs`] reads them: nothing
-/// where the firmware names no disk, or the ESP does not read.
-pub(crate) fn boot_images(modules: &Modules) -> Option<Vec<String>> {
+/// The names in [`esp::ENTRIES`] on the ESP the machine started from, read
+/// by atomos's own FAT reader, as [`repairs`] reads them: nothing where the
+/// firmware names no disk, or the ESP does not read.
+pub(crate) fn entries(modules: &Modules) -> Option<Vec<String>> {
     let wanted = booted_from(modules).ok().flatten()?;
     let mut file = std::fs::File::open(find(modules, wanted).ok()?).ok()?;
     let bytes = file.seek(SeekFrom::End(0)).ok()?;
     let volume = atomos_fat::edit::Editor::open(&file, 0, bytes).ok()?;
-    volume.names(esp::BOOT_IMAGES).ok()
+    volume.names(esp::ENTRIES).ok()
 }
 
-/// Of each of `sharing`'s sets on `volume`, the names [`esp::forgotten`]
-/// gives forgotten: each on its own, one that could not be not keeping the
-/// next from it.
+/// Of each of `sharing`'s sets in `directory` on `volume`, the names
+/// [`esp::forgotten`] gives forgotten, each by its path: each on its own,
+/// one that could not be not keeping the next from it.
 fn each_forgotten(
     volume: &mut atomos_fat::edit::Editor<'_>,
+    directory: &str,
     sharing: &[Vec<String>],
     started: &esp::Started,
 ) -> Repaired {
     let mut done = Repaired::default();
     for name in sharing.iter().flat_map(|set| esp::forgotten(set, started)) {
-        match volume.forgotten(&format!("{}/{name}", esp::BOOT_IMAGES)) {
-            Ok(_) => done.forgot.push(name),
-            Err(why) => done.left.push((name, why)),
+        let path = format!("{directory}/{name}");
+        match volume.forgotten(&path) {
+            Ok(_) => done.forgot.push(path),
+            Err(why) => done.left.push((path, why)),
         }
     }
     done
@@ -1264,8 +1291,8 @@ mod tests {
         let done = repairs(&path, &none).expect("looked at");
         assert!(done.forgot.is_empty() && done.left.is_empty());
         let (first, second) = (vec![0xA5; 9_000], vec![0x5A; 9_100]);
-        let placed = ["EFI/Linux/atomos_1+3-0.efi", "EFI/Linux/atomos_2+3-0.efi"];
-        let staged = ["EFI/Linux/1.NEW", "EFI/Linux/20261213t1200z.new"];
+        let placed = ["EFI/ATOMOS/atomos_1.efi", "EFI/ATOMOS/atomos_2.efi"];
+        let staged = ["EFI/ATOMOS/1999123100.new", "EFI/ATOMOS/20261213t1200z.new"];
         {
             let mut esp = Editor::open(&file, 0, BYTES).expect("FAT32");
             esp.put(placed[0], &first).expect("put");
@@ -1273,19 +1300,22 @@ mod tests {
             esp.put(staged[0], b"").expect("put");
             esp.put(staged[1], b"").expect("put");
         }
-        // Each staged name on its UKI's chain; the second's long name's
-        // pieces given back, its alias left alone.
-        let short =
-            on_the_uki_s_chain(&file, &|entry| &entry[..11] == b"1       NEW", 9_000, false);
+        // Each staged name on its UKI's chain, its long name's pieces given
+        // back and its alias left alone: a stray's that names no version,
+        // and a version's.
+        let short = on_the_uki_s_chain(&file, &|entry| &entry[..11] == b"199912~1NEW", 9_000, true);
         let alias = on_the_uki_s_chain(
             &file,
-            &|entry| entry[8..11] == *b"NEW" && entry[11] != 0x0F && entry[0] != b'1',
+            &|entry| entry[8..11] == *b"NEW" && entry[11] != 0x0F && entry[..8] != *b"199912~1",
             9_100,
             true,
         );
         assert!(alias.contains('~'), "{alias}");
         let done = repairs(&path, &none).expect("repaired");
-        assert_eq!(done.forgot, [short, alias]);
+        assert_eq!(
+            done.forgot,
+            [format!("EFI/ATOMOS/{short}"), format!("EFI/ATOMOS/{alias}")]
+        );
         assert!(done.left.is_empty());
         let esp = Editor::open(&file, 0, BYTES).expect("FAT32");
         assert_eq!(esp.file(placed[0], WHOLE).expect("read"), Some(first));
@@ -1300,7 +1330,7 @@ mod tests {
         let before = in_use(&file);
         Editor::open(&file, 0, BYTES)
             .expect("FAT32")
-            .put("EFI/Linux/20261214t0000z.new", &[7; 5_000])
+            .put("EFI/ATOMOS/20261214t0000z.new", &[7; 5_000])
             .expect("put");
         let stray = on_the_uki_s_chain(
             &file,
@@ -1309,8 +1339,86 @@ mod tests {
             true,
         );
         let done = repairs(&path, &none).expect("repaired");
-        assert_eq!(done.strays, [stray]);
+        assert_eq!(done.strays, [format!("EFI/ATOMOS/{stray}")]);
         assert!(done.forgot.is_empty() && done.left.is_empty());
+        assert_eq!(in_use(&file), before);
+        // A version's system entry under two counts, systemd-boot's rename
+        // cut short: the name with fewer tries kept, the other forgotten,
+        // the entry's text whole under it.
+        let text = vec![b'e'; 3_000];
+        {
+            let mut esp = Editor::open(&file, 0, BYTES).expect("FAT32");
+            esp.put("loader/entries/atomos_1+3-0.conf", &text)
+                .expect("put");
+            esp.put("loader/entries/atomos_1+2-1.conf", b"")
+                .expect("put");
+        }
+        on_the_uki_s_chain(
+            &file,
+            &|entry| entry[8..11] == *b"CON" && entry[11] != 0x0F && entry[28..32] == [0; 4],
+            3_000,
+            false,
+        );
+        let done = repairs(&path, &none).expect("repaired");
+        assert_eq!(done.forgot, ["loader/entries/atomos_1+3-0.conf"]);
+        assert!(done.strays.is_empty() && done.left.is_empty());
+        let esp = Editor::open(&file, 0, BYTES).expect("FAT32");
+        assert_eq!(
+            esp.file("loader/entries/atomos_1+2-1.conf", WHOLE)
+                .expect("read"),
+            Some(text)
+        );
+    }
+
+    /// Verifies: an install's staged entry a cut left alone in
+    /// `loader/entries/` -- the UKI renamed in place, the entry not yet -- is
+    /// taken away before the ESP is mounted, and nothing else (setupentry
+    /// review, finding 5: the update refuses to write beside a stray for
+    /// ever). Technique: scenario on a FAT32 volume. Oracle: specification.
+    #[test]
+    fn an_install_s_staged_entry_a_cut_left_is_taken_away_before_the_esp_is_mounted() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-init-staged-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let path = temporary.path().join("esp.img");
+        std::fs::File::create(&path)
+            .and_then(|file| file.set_len(BYTES))
+            .expect("sized");
+        let file = an_esp(&path);
+        let running = b"title atomos, the version is 1\nefi /EFI/ATOMOS/atomos_1.efi\n";
+        let kept = [
+            ("EFI/ATOMOS/atomos_1.efi", &b"MZ, the running version"[..]),
+            ("EFI/ATOMOS/atomos_2.efi", &b"MZ, renamed in place"[..]),
+            ("loader/entries/atomos_1.conf", &running[..]),
+        ];
+        {
+            let mut esp = Editor::open(&file, 0, BYTES).expect("FAT32");
+            for (name, bytes) in kept {
+                esp.put(name, bytes).expect("put");
+            }
+            esp.put(
+                "loader/entries/SYSTEM.NEW",
+                b"title atomos, the version is 2\n",
+            )
+            .expect("put");
+        }
+        let in_use = |file: &File| Editor::open(file, 0, BYTES).expect("FAT32").in_use();
+        let done = repairs(&path, &esp::Started::default()).expect("repaired");
+        assert_eq!(done.strays, ["loader/entries/SYSTEM.NEW"]);
+        assert!(done.forgot.is_empty() && done.left.is_empty());
+        let esp = Editor::open(&file, 0, BYTES).expect("FAT32");
+        assert_eq!(
+            esp.file("loader/entries/SYSTEM.NEW", WHOLE).expect("read"),
+            None
+        );
+        for (name, bytes) in kept {
+            assert_eq!(esp.file(name, WHOLE).expect("read").as_deref(), Some(bytes));
+        }
+        // Again: nothing.
+        let before = in_use(&file);
+        let done = repairs(&path, &esp::Started::default()).expect("looked at");
+        assert!(done.forgot.is_empty() && done.strays.is_empty() && done.left.is_empty());
         assert_eq!(in_use(&file), before);
     }
 
@@ -1346,23 +1454,33 @@ mod tests {
         let file = an_esp(&path);
         {
             let mut esp = Editor::open(&file, 0, BYTES).expect("FAT32");
-            esp.put("EFI/Linux/atomos_1+3-0.efi", &[1; 9_000])
+            esp.put("EFI/ATOMOS/atomos_1.efi", &[1; 9_000])
                 .expect("put");
-            esp.put("EFI/Linux/atomos_2+3-0.efi", &[2; 9_100])
+            esp.put("EFI/ATOMOS/atomos_2.efi", &[2; 9_100])
                 .expect("put");
-            esp.put("EFI/Linux/1.NEW", b"").expect("put");
-            esp.put("EFI/Linux/2.NEW", b"").expect("put");
+            esp.put("EFI/ATOMOS/1999123100.new", b"").expect("put");
+            esp.put("EFI/ATOMOS/1999123101.new", b"").expect("put");
         }
-        on_the_uki_s_chain(&file, &|entry| &entry[..11] == b"1       NEW", 9_000, false);
-        on_the_uki_s_chain(&file, &|entry| &entry[..11] == b"2       NEW", 9_100, false);
+        // Each an alias whose long name a cut power lost.
+        on_the_uki_s_chain(&file, &|entry| &entry[..11] == b"199912~1NEW", 9_000, true);
+        on_the_uki_s_chain(&file, &|entry| &entry[..11] == b"199912~2NEW", 9_100, true);
         let disk = Unwritable(&file);
         let mut volume = Editor::open(&disk, 0, BYTES).expect("FAT32");
         let sharing = volume.sharing(esp::BOOT_IMAGES).expect("listed");
         assert_eq!(sharing.len(), 2);
-        let done = each_forgotten(&mut volume, &sharing, &esp::Started::default());
+        let done = each_forgotten(
+            &mut volume,
+            esp::BOOT_IMAGES,
+            &sharing,
+            &esp::Started::default(),
+        );
         assert_eq!(done.forgot, Vec::<String>::new());
         let left: Vec<&str> = done.left.iter().map(|(name, _)| name.as_str()).collect();
-        assert_eq!(left, ["1.NEW", "2.NEW"], "each set tried");
+        assert_eq!(
+            left,
+            ["EFI/ATOMOS/199912~1.NEW", "EFI/ATOMOS/199912~2.NEW"],
+            "each set tried"
+        );
         assert!(matches!(done.left[0].1, atomos_fat::edit::Error::Io(_)));
     }
 
@@ -1520,14 +1638,49 @@ mod tests {
         assert!(matches!(read_or_make(at), Err(Error::NotAnId { .. })));
     }
 
+    /// The entry written under `renamed`, a name of its own in
+    /// [`esp::ENTRIES`], on the chain of the entry there `length` bytes long
+    /// and its long name's pieces lost, as a rename cut short and a cut
+    /// power leave it: its alias's path, as the directory lists it.
+    fn an_entry_s_rename_cut_short(file: &File, renamed: &str, length: usize) -> String {
+        atomos_fat::edit::Editor::open(file, 0, BYTES)
+            .expect("FAT32")
+            .put(renamed, b"x")
+            .expect("put");
+        on_the_uki_s_chain(
+            file,
+            // Its alias: no extension, one byte long until pointed at the
+            // entry's chain.
+            &|entry| {
+                entry[..7] == *b"ATOMOS~"
+                    && entry[8..11] == *b"   "
+                    && entry[11] & 0x10 == 0
+                    && entry[11] != 0x0F
+                    && entry[28..32] == 1u32.to_le_bytes()
+            },
+            u32::try_from(length).expect("small"),
+            true,
+        );
+        atomos_fat::edit::Editor::open(file, 0, BYTES)
+            .expect("FAT32")
+            .names(esp::ENTRIES)
+            .expect("listed")
+            .into_iter()
+            .find(|name| !name.contains('.'))
+            .map(|name| format!("{}/{name}", esp::ENTRIES))
+            .expect("its alias alone")
+    }
+
     /// Verifies: REQ-FILE-1, REQ-FILE-6. Technique: fault injection on the
     /// volume -- the two states a stopped write leaves in atomos's own
-    /// directory on FAT: its name of its own on the clusters of the name it
-    /// was given (a rename cut short), and alone on its own. Oracle: the
-    /// invariant -- both forgotten before the mount, the ID read whole, and
-    /// the clusters of the one alone given back, none of the other's.
+    /// directory and in the entries' on FAT: its name of its own on the
+    /// clusters of the name it was given (a rename cut short; in the
+    /// entries', its alias alone, the long name's pieces lost too), and
+    /// alone on its own. Oracle: the invariant -- each forgotten before the
+    /// mount, the ID and the version's entry read whole, and the clusters of
+    /// the ones alone given back, none of the others'.
     #[test]
-    fn a_write_a_stop_left_in_atomos_s_directory_is_forgotten_before_the_esp_is_mounted() {
+    fn a_write_a_stop_left_in_atomos_s_directories_is_forgotten_before_the_esp_is_mounted() {
         let temporary = tempfile::Builder::new()
             .prefix("atomos-init-staged-")
             .tempdir()
@@ -1542,6 +1695,13 @@ mod tests {
         let id = b"0123456789abcdef0123456789abcdef\n";
         let pair = format!("{}/{}0123456789abcdef", esp::DIRECTORY, esp::STAGING_PREFIX);
         let alone = format!("{}/{}fedcba9876543210", esp::DIRECTORY, esp::STAGING_PREFIX);
+        // An entry's write cut short before its name was given, alone,
+        // and one cut short in its rename, on the chain of the version's
+        // entry it became, the pieces of its long name lost.
+        let entry = format!("{}/{}0011223344556677", esp::ENTRIES, esp::STAGING_PREFIX);
+        let renamed = format!("{}/{}8899aabbccddeeff", esp::ENTRIES, esp::STAGING_PREFIX);
+        let system = format!("{}/atomos_20261213t1200z.conf", esp::ENTRIES);
+        let text = b"title atomos\nversion 1\n";
         let in_use = |file: &File| {
             atomos_fat::edit::Editor::open(file, 0, BYTES)
                 .expect("FAT32")
@@ -1550,6 +1710,7 @@ mod tests {
         {
             let mut esp = atomos_fat::edit::Editor::open(&file, 0, BYTES).expect("FAT32");
             esp.put(&pair, b"").expect("put");
+            esp.put(&system, text).expect("put");
         }
         // The pair's name of its own on the ID's chain, as a rename cut short
         // leaves it.
@@ -1567,10 +1728,15 @@ mod tests {
             33,
             false,
         );
+        let alias = an_entry_s_rename_cut_short(&file, &renamed, text.len());
         let before = in_use(&file);
         atomos_fat::edit::Editor::open(&file, 0, BYTES)
             .expect("FAT32")
             .put(&alone, &[7; 5_000])
+            .expect("put");
+        atomos_fat::edit::Editor::open(&file, 0, BYTES)
+            .expect("FAT32")
+            .put(&entry, b"title atomos\n")
             .expect("put");
         let listed = atomos_fat::edit::Editor::open(&file, 0, BYTES)
             .expect("FAT32")
@@ -1579,12 +1745,10 @@ mod tests {
         let done = repairs(&path, &none).expect("repaired");
         let mut staged = done.staged.clone();
         staged.sort();
+        let mut wanted = [pair.clone(), alone.clone(), entry.clone(), alias];
+        wanted.sort();
         assert_eq!(
-            staged,
-            [
-                format!("{}0123456789abcdef", esp::STAGING_PREFIX),
-                format!("{}fedcba9876543210", esp::STAGING_PREFIX)
-            ],
+            staged, wanted,
             "listed {listed:?}, not forgotten {:?}",
             done.unforgotten
         );
@@ -1599,6 +1763,12 @@ mod tests {
             names.len() == 1 && names[0].eq_ignore_ascii_case("machine.id"),
             "{names:?}"
         );
+        assert_eq!(
+            esp.names(esp::ENTRIES).expect("listed"),
+            ["atomos_20261213t1200z.conf"]
+        );
+        // The version's entry whole: the alias's clusters were its own.
+        assert_eq!(esp.file(&system, WHOLE).expect("read"), Some(text.to_vec()));
         assert_eq!(
             in_use(&file),
             before,

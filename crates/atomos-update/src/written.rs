@@ -18,7 +18,8 @@
 //!    ([`crate::release::Stated`]); where it is refused, the minimum alone -- the
 //!    version that runs not on trial,
 //!    as the slot written is the one the machine falls back to; a version
-//!    whose UKI is on the ESP with no tries left did not start here, and
+//!    whose system entry is on the ESP with no tries left did not start
+//!    here, and
 //!    one whose bytes were not the manifest's is not taken again; and **the
 //!    velocity brake** passed it ([`crate::braked`], decision
 //!    0097): what it does to the administrators the machine trusts, counted
@@ -46,15 +47,16 @@
 //!    version whose UKI is not what the manifest is signed for, which is
 //!    noted, not taken again (decision 0097); one the running image does
 //!    not admit notes nothing, and a push again is judged again and said
-//!    why. Then **the UKI ranked first** (`ranked_first`, decision 0067,
-//!    amended 2026-12-30): its system, named as step 7 puts it in place, is
-//!    an entry systemd-boot ranks before its own atomos Setup and every
-//!    entry of the running version's UKI -- by their sort keys first, then
-//!    their versions -- or the version is refused, the entry before it and
-//!    both sort keys said, and nothing written.
-//! 4. **Nothing starts the free slot**: the UKI of every version but the
-//!    running one taken away -- the one the free slot held would otherwise
-//!    start what is being written over -- the ESP's directory synced, and
+//!    why. Then **the version ranked first** (`ranked_first`, decision
+//!    0067, amended 2026-12-30): its system entry, named and written as
+//!    step 7 writes it, is one systemd-boot ranks before its own atomos
+//!    Setup's and every entry of the running version -- by their sort keys
+//!    first, then their versions -- or the version is refused, the entry
+//!    before it and both sort keys said, and nothing written.
+//! 4. **Nothing starts the free slot**: the entries and the UKI of every
+//!    version but the running one taken away -- the one the free slot held
+//!    would otherwise start what is being written over -- the ESP's
+//!    directories synced, and
 //!    the free slot's verity partition's top block cleared, so that a
 //!    power cut from here on finds neither a UKI nor a slot to start.
 //! 5. **The system, then its verity partition**, each streamed into its
@@ -73,21 +75,27 @@
 //!    the note first, and the whole held to the manifest as before.
 //! 6. **The UKI** admitted in step 3 written onto the ESP under a name
 //!    nothing starts, held to the manifest and read back past the cache.
-//! 7. **The UKI put in place** under its version's name with three tries to
-//!    count, and the staged files of any write cut short taken away: from
-//!    here systemd-boot starts the new version, as it starts first the
-//!    newest version of the entries a UKI's `.osrel` sorts by one key, and
-//!    one with no tries left last
+//! 7. **The UKI put in place** under its version's name, once, then its
+//!    two entries written beside it (`atomos_image::entries`, roadmap
+//!    M8.32) -- atomos Setup's, which counts nothing, where the ESP is
+//!    atomos's own, and the system's with three tries to count, last --
+//!    and the staged files of any write cut short taken away: from here
+//!    systemd-boot starts the new version, as it starts the newest version
+//!    a system entry says first, and one with no tries left last
 //!    ([`atomos_image::boot_entries`]) -- three times, and then the running
-//!    one, which counts no boots and is never renamed. The rename is the
-//!    last name the write gives -- the tidy after it only takes files
-//!    away -- and a power cut in it leaves the staged file alone -- the
-//!    running version starts -- or both names on one chain, which
-//!    `atomos-init` makes one at that start, the new version's tries
-//!    counted, or the new name alone, on trial; or, its long name's pieces
-//!    lost, the new UKI's alias, which systemd-boot starts by its `.osrel`
-//!    counting none -- a version marked good before it ran, as a cut in
-//!    any rename of a counted UKI leaves too (`atomos_init::esp::trial`).
+//!    one, whose system entry counts no boots. The system's entry is the
+//!    last file the write makes -- the tidy after it only takes files away
+//!    -- and a power cut before it leaves no entry that starts the new UKI
+//!    -- the running version starts, and the next pass, which finds the
+//!    version not in place, writes it again; one cut short is no entry
+//!    this version is in place by. Every rename of the system entry's name
+//!    after it is systemd-boot's and `systemd-bless-boot`'s: a cut in one
+//!    leaves both names on one chain, which `atomos-init` makes one at the
+//!    next start, or, its long name's pieces lost, the entry's alias
+//!    (`ATOMOS~1.CON`), which systemd-boot lists as no entry: the next boot
+//!    is the version before's, uncounted, and the new version is no longer
+//!    in place, so the next pass writes it again
+//!    (`atomos_init::esp::trial`).
 //!    A pass that finds the new version in place and never started, the
 //!    running one counting no boots -- the machine not started again since,
 //!    or a person who started the running one at the boot loader's menu --
@@ -160,7 +168,8 @@ pub enum Newest {
         /// It.
         version: String,
     },
-    /// A newer version that did not start here: its UKI has no tries left.
+    /// A newer version that did not start here: its system entry has no
+    /// tries left.
     Failed {
         /// It.
         version: String,
@@ -267,11 +276,12 @@ pub enum Error {
         version: String,
     },
     /// No UKI on the ESP is under the name of the version that runs, as its
-    /// image says it.
+    /// image says it, with a system entry that starts it.
     #[error(
-        "{version} runs, as its image says, and no UKI on the ESP is under its name: the UKI \
-         that started was laid or renamed under another version's, and nothing is written, as \
-         tidying the ESP around {version} would take away the UKI that runs"
+        "{version} runs, as its image says, and no UKI on the ESP is under its name with a \
+         system entry that starts it: the UKI that started was laid or renamed under another \
+         version's, or its entry taken away, and nothing is written, as tidying the ESP around \
+         {version} would take away what starts it"
     )]
     Unplaced {
         /// It.
@@ -479,12 +489,11 @@ pub enum Error {
         /// The digest of what the manifest declares.
         named: String,
     },
-    /// systemd-boot makes no entry of the system of the UKI pushed: its
-    /// signed `.osrel` names the system nowhere (`ranked_first`).
+    /// systemd-boot makes no entry of the system entry the version pushed
+    /// would be written with (`ranked_first`).
     #[error(
-        "the UKI pushed for {version} names its system nowhere in its signed os-release -- no \
-         PRETTY_NAME, IMAGE_ID, NAME or ID -- so systemd-boot makes no entry of it and would \
-         never start it, and nothing is written"
+        "the system entry {version} would be written with is no entry systemd-boot lists, so it \
+         would never start the version, and nothing is written"
     )]
     Unentered {
         /// The version pushed.
@@ -493,18 +502,16 @@ pub enum Error {
     /// systemd-boot would not start the version pushed first, put in place
     /// beside the version that runs (`ranked_first`).
     #[error(
-        "systemd-boot would start {before} before the UKI pushed for {version}, whose system is \
-         sorted by the key {key} and {before} by {before_key}: the boot loader would never start \
-         the version by itself, and nothing is written"
+        "systemd-boot would start {before} before the system entry of {version}, which is sorted \
+         by the key {key} and {before} by {before_key}: the boot loader would never start the \
+         version by itself, and nothing is written"
     )]
     RankedBehind {
         /// The version pushed.
         version: String,
-        /// The entry systemd-boot would rank before it: its file, and the
-        /// profile after it where it is one above nought.
+        /// The entry systemd-boot would rank before it: its file.
         before: String,
-        /// The sort key its system says: `none` where it says none, or its
-        /// UKI makes no entry of its system at all.
+        /// The sort key its system entry says: `none` where it says none.
         key: String,
         /// The sort key of the entry before it: `none` where it says none.
         before_key: String,
@@ -594,11 +601,11 @@ pub fn newest(machine: &Machine, source: &dyn Source, pass: Pass) -> Result<Newe
         return Err(Error::OnTrial { version: running });
     }
     // The version that runs, as its image says it, is the UKI on the ESP
-    // under its own name: what the ESP is tidied around, and what the new
-    // version falls back to. A UKI that says another version than its name -- laid
-    // under another's, or renamed and started by hand -- would be taken
-    // away as no version's that is kept (decision 0078, amended
-    // 2026-12-23).
+    // under its own name, and the system entry that starts it: what the ESP
+    // is tidied around, and what the new version falls back to. A UKI that
+    // says another version than its name -- laid under another's, or
+    // renamed and started by hand -- would be taken away as no version's
+    // that is kept (decision 0078, amended 2026-12-23).
     if !esp.in_place(&running)? {
         return Err(Error::Unplaced { version: running });
     }
@@ -851,7 +858,7 @@ fn write_newer(
     // Admitted before anything is written or taken away, the bytes held
     // for the ESP.
     let uki = uki_admitted(machine, (&esp, source), &manifest)?;
-    ranked_first(&esp, &uki, &manifest.version, &running)?;
+    ranked_first(&esp, &manifest.version, &running)?;
     let mut untidy = said(esp.tidied(kept));
     // What a push cut short left of this system in this slot, read back
     // before anything is written.
@@ -1161,51 +1168,40 @@ fn uki_admitted(
     Ok(uki)
 }
 
-/// That systemd-boot starts the system of `uki`, the UKI of `version`, first
-/// once it is put in place as the writer names it ([`Esp::placed`], on trial)
-/// beside the UKIs of `running`, the version that runs -- before each of
-/// their entries and before its own atomos Setup -- as the one model of its
-/// menu ranks them ([`atomos_image::boot_entries::compare`]): asked before
-/// anything is written. A version ranked after the one that runs would never
-/// start by itself, and the machine would run the older for ever: the sort
-/// key comes before the version (decision 0067, amended 2026-12-30), and
-/// every image's system has one, `atomos`
-/// (`atomos_engine::deliver::SORT_KEY`), but an image built before it had
-/// its machine's name. The same version is no newer one, and is refused
+/// That systemd-boot starts the system entry of `version` first once
+/// [`Esp::put_in_place`] wrote it ([`Esp::to_be_placed`], on trial) beside
+/// the entries of `running`, the version that runs -- before each of them
+/// and before its own atomos Setup's -- as the one model of its menu ranks
+/// them ([`atomos_image::boot_entries::compare`]): asked before anything is
+/// written. A version ranked after the one that runs would never start by
+/// itself, and the machine would run the older for ever: the sort key comes
+/// before the version (decision 0067, amended 2026-12-30), and every
+/// version's system entry is written with one, `atomos`
+/// ([`atomos_image::entries::SYSTEM_SORT_KEY`]), but an entry on the ESP
+/// may say another. The same version is no newer one, and is refused
 /// before ([`crate::judged::Refusal::Older`]).
 ///
 /// # Errors
 ///
-/// [`Error::Unentered`] where systemd-boot makes no entry of its system at
-/// all, [`Error::Esp`] where the running version's UKIs do not read, and
-/// [`Error::RankedBehind`], naming the entry ranked before it and both sort
-/// keys.
-fn ranked_first(esp: &Esp, uki: &[u8], version: &str, running: &str) -> Result<(), Error> {
-    let (systems, setups): (Vec<_>, Vec<_>) =
-        atomos_image::boot_entries::of_uki(&Esp::placed(version), uki)
-            .into_iter()
-            .partition(|entry| entry.profile == 0);
-    let Some(system) = systems.first() else {
+/// [`Error::Unentered`] where systemd-boot makes no entry of its system
+/// entry at all, [`Error::Esp`] where the running version's entries do not
+/// read, and [`Error::RankedBehind`], naming the entry ranked before it and
+/// both sort keys.
+fn ranked_first(esp: &Esp, version: &str, running: &str) -> Result<(), Error> {
+    let mut placed = esp.to_be_placed(version)?.into_iter();
+    let Some(system) = placed.next().filter(|entry| entry.profile == 0) else {
         return Err(Error::Unentered {
             version: version.to_owned(),
         });
     };
-    let before = setups
-        .into_iter()
-        .chain(esp.entries_of(running)?)
-        .find(|other| {
-            atomos_image::boot_entries::compare(system, other) != std::cmp::Ordering::Less
-        });
+    let before = placed.chain(esp.entries_of(running)?).find(|other| {
+        atomos_image::boot_entries::compare(&system, other) != std::cmp::Ordering::Less
+    });
     let said = |key: Option<&String>| key.map_or_else(|| "none".to_owned(), Clone::clone);
     before.map_or(Ok(()), |before| {
         Err(Error::RankedBehind {
             version: version.to_owned(),
-            // Named by its file and profile: systemd-boot's own ID of a
-            // profile's entry drops the profile where the file counts tries.
-            before: match before.profile {
-                0 => before.file.clone(),
-                profile => format!("{}, profile {profile}", before.file),
-            },
+            before: before.file.clone(),
             key: said(system.sort_key.as_ref()),
             before_key: said(before.sort_key.as_ref()),
         })
@@ -1601,9 +1597,9 @@ mod tests {
     }
 
     /// Whether systemd-boot starts the version pushed first, beside the
-    /// UKIs of the version that runs on the ESP: `ranked_first`.
+    /// entries of the version that runs on the ESP: `ranked_first`.
     mod ranked {
-        use atomos_testkit::uki::profiled;
+        use atomos_image::entries::{self, Kind, Version};
 
         use super::super::{Error, ranked_first};
         use crate::esp::Esp;
@@ -1612,30 +1608,22 @@ mod tests {
         const RUNNING: &str = "20261228t2118z";
         const NEWER: &str = "20261229t2352z";
 
-        /// Every image's two profiles, the system's and atomos Setup's,
-        /// Setup's `.osrel` the one given -- without a sort key, as every
-        /// image's is -- or the base's where none is.
-        fn both(base: &str, setup: Option<&str>) -> Vec<u8> {
-            profiled(
-                base,
-                "",
-                &[
-                    ("ID=system\n", None),
-                    ("ID=setup\nTITLE=atomos Setup\n", setup),
-                ],
-            )
-        }
-
-        /// An ESP holding the running version's UKI, saying `release`.
-        fn esp_running(release: &str) -> (tempfile::TempDir, Esp) {
+        /// An ESP atomos owns holding the running version's two entries,
+        /// its system's sort key `key`.
+        fn esp_running(key: &str) -> (tempfile::TempDir, Esp) {
             let at = tempfile::tempdir().expect("a directory");
-            let images = at.path().join(atomos_image::disk::BOOT_IMAGES);
-            std::fs::create_dir_all(&images).expect("made");
-            std::fs::write(
-                at.path().join(atomos_image::disk::boot_image(RUNNING)),
-                both(release, Some("NAME=atomos\n")),
-            )
-            .expect("written");
+            let running = Version::new(RUNNING).expect("a moment");
+            std::fs::create_dir_all(at.path().join(entries::ENTRIES)).expect("made");
+            for kind in [Kind::System, Kind::Setup] {
+                let text = entries::installed(running, kind).replace(
+                    &format!("sort-key {}\n", entries::SYSTEM_SORT_KEY),
+                    &format!("sort-key {key}\n"),
+                );
+                std::fs::write(at.path().join(entries::path(running, kind)), text)
+                    .expect("written");
+            }
+            std::fs::write(at.path().join(entries::LOADER_CONF), entries::loader_conf())
+                .expect("written");
             let esp = Esp::at(at.path());
             (at, esp)
         }
@@ -1643,67 +1631,53 @@ mod tests {
         /// Verifies: REQ-BOOT-258. Technique: partition, fault-injection. Oracle: specification. Escape: ESC-21.
         #[test]
         fn a_version_is_refused_by_the_entry_systemd_boot_would_start_before_it() {
-            // Each entry that could rank first: the running
-            // system, by its sort key; the pushed image's own Setup, where
-            // a Setup says a sort key and its system none; and a system of
-            // no entry at all.
-            let (_at, esp) = esp_running(&format!("ID=atomos\nIMAGE_VERSION={RUNNING}\n"));
-            let newer = both(
-                &format!("ID=atomos\nIMAGE_VERSION={NEWER}\n"),
-                Some("NAME=atomos\n"),
-            );
-            ranked_first(&esp, &newer, NEWER, RUNNING).expect("first");
-            let (_at, aardvark) =
-                esp_running(&format!("IMAGE_ID=aardvark\nIMAGE_VERSION={RUNNING}\n"));
-            let error = ranked_first(&aardvark, &newer, NEWER, RUNNING).expect_err("after");
+            // The running version's entries sorted by `atomos`, as every
+            // entry is written: the newer first. Sorted by a key before
+            // it -- a machine's name, as the UKIs of images built before
+            // every entry was sorted by `atomos` were -- the running
+            // system's entry would start first, and the newer is refused.
+            let (_at, esp) = esp_running(entries::SYSTEM_SORT_KEY);
+            ranked_first(&esp, NEWER, RUNNING).expect("first");
+            let (_at, aardvark) = esp_running("aardvark");
+            let error = ranked_first(&aardvark, NEWER, RUNNING).expect_err("after");
             assert!(
                 matches!(&error, Error::RankedBehind { before, key, before_key, .. }
-                    if *before == format!("atomos_{RUNNING}.efi")
+                    if *before == format!("atomos_{RUNNING}.conf")
                         && key == "atomos"
                         && before_key == "aardvark"),
                 "{}",
                 atomos_error::said(&error)
             );
-            let keyed_setup = both(
-                &format!("NAME=atomos\nIMAGE_VERSION={NEWER}\n"),
-                Some("ID=a\n"),
-            );
-            let error = ranked_first(&esp, &keyed_setup, NEWER, RUNNING).expect_err("after");
-            assert!(
-                matches!(&error, Error::RankedBehind { before, key, before_key, .. }
-                    if *before == format!("atomos_{NEWER}+3-0.efi, profile 1")
-                        && key == "none"
-                        && before_key == "a"),
-                "{}",
-                atomos_error::said(&error)
-            );
-            let nameless = both(&format!("IMAGE_VERSION={NEWER}\n"), None);
+            // A version that is no moment: said, never passed.
             assert!(matches!(
-                ranked_first(&esp, &nameless, NEWER, RUNNING),
-                Err(Error::Unentered { .. })
+                ranked_first(&esp, "NEWER+1", RUNNING),
+                Err(Error::Esp(_))
             ));
-            // The running version's UKI not to be read: said, never passed.
-            let (at, unread) = esp_running("ID=atomos\n");
-            let running = at.path().join(atomos_image::disk::boot_image(RUNNING));
+            // The running version's entry not to be read: said, never
+            // passed.
+            let (at, unread) = esp_running(entries::SYSTEM_SORT_KEY);
+            let running = at.path().join(entries::path(
+                Version::new(RUNNING).expect("a moment"),
+                Kind::System,
+            ));
             std::fs::remove_file(&running).expect("removed");
             std::fs::create_dir(&running).expect("made");
             assert!(matches!(
-                ranked_first(&unread, &newer, NEWER, RUNNING),
+                ranked_first(&unread, NEWER, RUNNING),
                 Err(Error::Esp(_))
             ));
+            // The entries' directory not to be listed: said, never passed.
+            let listed = at.path().join(entries::ENTRIES);
             std::fs::remove_dir(&running).expect("removed");
-            std::os::unix::fs::symlink("nowhere", &running).expect("linked");
+            std::fs::remove_file(at.path().join(entries::path(
+                Version::new(RUNNING).expect("a moment"),
+                Kind::Setup,
+            )))
+            .expect("removed");
+            std::fs::remove_dir(&listed).expect("removed");
+            std::fs::write(&listed, b"no directory").expect("written");
             assert!(matches!(
-                ranked_first(&unread, &newer, NEWER, RUNNING),
-                Err(Error::Esp(_))
-            ));
-            // The UKIs' directory not to be listed: said, never passed.
-            let images = at.path().join(atomos_image::disk::BOOT_IMAGES);
-            std::fs::remove_file(&running).expect("removed");
-            std::fs::remove_dir(&images).expect("removed");
-            std::fs::write(&images, b"no directory").expect("written");
-            assert!(matches!(
-                ranked_first(&unread, &newer, NEWER, RUNNING),
+                ranked_first(&unread, NEWER, RUNNING),
                 Err(Error::Esp(_))
             ));
         }

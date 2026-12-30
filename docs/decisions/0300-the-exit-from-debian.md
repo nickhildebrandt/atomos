@@ -582,9 +582,9 @@ commands (0299) are estimated in their own record.
     escape ledger's ESC-21): **the boot menu sorts every image by atomos's
     ID.** `IMAGE_ID`, the machine's name, stays in the image's own
     `os-release` for whoever on the running system asks which machine it
-    is; the system's `.osrel` in its UKI says `ID=atomos` and no
-    `IMAGE_ID`, so that systemd-boot's sort key is one word for every
-    machine and version and a renamed machine starts its newest version
+    is; every version's boot entry says the sort key `atomos` (roadmap
+    M8.32), so that systemd-boot's sort key is one word for every machine
+    and version and a renamed machine starts its newest version
     (REQ-BOOT-257).
 12. **Debian remains only in the dev environments** (and, since
     2026-12-24, as the build environment that gives tools, point 2). **(owner, 02:29,

@@ -39,11 +39,11 @@ what the firmware would merely ignore ([CONTRIBUTING §11b](../../CONTRIBUTING.m
 | `.linux` | `/boot/vmlinuz-<version>`, **taken out of** the image being built |
 | `.initrd` | Built here: first the processor microcode, where the kernel's early loader looks for it, then `atomos-init`, the command line again at `atomos/cmdline` and the drivers that find the slot, read it through dm-verity and mount the root |
 | `.cmdline` | `atomos.upper_size=50%`, and the words that harden the kernel — `lockdown=integrity module.sig_enforce=1` and what the Kernel Self-Protection Project recommends that an atomos machine can afford ([hardening](../modules/hardening.md#the-kernels-command-line)); `pstore.backend=efi_pstore`, the firmware's variable store as the one place a kernel that panics writes its record ([decision 0250](../decisions/0250-crash-evidence-in-the-firmware-s-store-read-into-the-journal.md)); `sysctl.kernel.pid_max=4194304`, the most process IDs set by the kernel before its first program, so that systemd works every share of tasks out against one figure ([layers](../modules/layers.md)); for a virtual machine the console on `tty0` and `ttyS0`; and, in the image a test boots of one that names no console, a serial console of the test's own, `ttyS1`, and the first virtual terminal after it, still `/dev/console` ([below](#a-test-image-is-made-from-the-image-that-ships)) |
-| `.osrel` | `/usr/lib/os-release` in the image, which the [`identity` module](../modules/identity.md) wrote and the build, after every module, stamped with the version, `IMAGE_VERSION=` -- the moment of the build's locked inputs (Q-325) -- and, for a machine that takes updates, `ATOMOS_DECLARATION_SHA256=`, the SHA-256 of the project's declaration lines: the administrators, the recovery key and the velocity brake's limits ([decision 0078](../decisions/0078-the-tpm-anchored-minimum-version.md)); as systemd-boot reads it, without every line it takes a sort key from (`IMAGE_ID=`, `ID=`), and `ID=atomos` after it: the one sort key of every machine and version, so that the version alone decides which system starts first ([decision 0067](../decisions/0067-atomos-writes-its-own-updates.md), amended 2026-12-30). The image's own file keeps `IMAGE_ID=`, the machine's name |
+| `.osrel` | `/usr/lib/os-release` in the image, which the [`identity` module](../modules/identity.md) wrote and the build, after every module, stamped with the version, `IMAGE_VERSION=` -- the moment of the build's locked inputs (Q-325) -- and, for a machine that takes updates, `ATOMOS_DECLARATION_SHA256=`, the SHA-256 of the project's declaration lines: the administrators, the recovery key and the velocity brake's limits ([decision 0078](../decisions/0078-the-tpm-anchored-minimum-version.md)). Its `IMAGE_ID=`, the machine's name, sorts no boot entry: the version's entries say the one sort key of every machine and version, `atomos`, so that the version alone decides which system starts first ([decision 0067](../decisions/0067-atomos-writes-its-own-updates.md), amended 2026-12-30) |
 | `.uname` | The kernel version, taken from the name of the kernel that was installed |
 | `.claims`, `.nets`, `.world` | Derived from the configuration, in the formats [the test daemon's specification](../boot/testd.md) gives: the same claims a test image carries for its daemon, on every image, because an image is tested where it is, not only where it was built |
 | `.pcrpkey`, `.pcrsig` | The machine's `pcr-policy.key` in its directory of the project's keys ([the CLI](../../manual/src/concepts/the-keys-of-a-build.md#signed-for-secure-boot)); the policy worked out from the image laid out without `.pcrsig`, started in its first profile, then signed, and the image laid out again with it -- `.pcrsig` in the first profile's own sections |
-| `.profile` and the profiles' own sections | Written here: the system's profile, `ID=system`, carrying `.pcrsig`; atomos Setup's, `ID=setup` and `TITLE=atomos Setup`, carrying a `.cmdline` of its own, the image's line and `systemd.unit=atomos-setup.target` after it, and an `.osrel`, the image's without `IMAGE_ID=` and `ID=` |
+| `.profile` and the profiles' own sections | Written here: the system's profile, `ID=system`, carrying `.pcrsig`; atomos Setup's, `ID=setup` and `TITLE=atomos Setup`, carrying a `.cmdline` of its own, the image's line and `systemd.unit=atomos-setup.target` after it, and every other section, the `.osrel` among them, the base's |
 
 **Everything but the init comes out of the image.** The kernel, the modules
 beside it and the EFI stub are installed into the image by the `kernel` module
@@ -282,21 +282,22 @@ version, one signature: Setup always matches the system it serves.
   (`pe_locate_profile_sections`); profiles are numbered from nought in their
   order. `atomos_image::uki` writes them after the initramfs, which belongs
   to the base, and reads a section as a profile sees it (`carried_in`).
-- **The system's, profile 0**, `ID=system`: systemd-boot's default entry,
-  `atomos_<version>.efi`, sorted by `atomos`, its `.osrel`'s one sort key,
-  and the one profile the PCR policy is signed for.
+- **The system's, profile 0**, `ID=system`: started by the version's system
+  entry, `loader/entries/atomos_<version>.conf`, which carries the
+  version's count of tries and is systemd-boot's default while it has a
+  try left, and the one profile the PCR policy is signed for.
   It carries `.pcrsig`, so a start in another profile is handed no
   signature at all.
 - **atomos Setup's, profile 1**, `ID=setup`, `TITLE=atomos Setup`:
-  systemd-boot lists it as an entry of its own by its `ID=`,
-  `atomos_<version>.efi@setup`.
-  It carries two sections. Its `.osrel` is the image's without the fields
-  systemd-boot takes an entry's sort key from, `IMAGE_ID=` and `ID=`
-  (named `atomos` where nothing else names it). An entry without a sort key
-  is sorted after every entry with one, so every version's system precedes
-  every Setup and a system is the entry started by default -- a version on
-  trial too, whose counted file systemd-boot 257 would otherwise list
-  Setup first for ([decision 0260](../decisions/0260-atomos-setup-the-uki-s-second-profile.md#consequences)).
+  started by an entry of its own, `loader/entries/atomos_<version>-setup.conf`,
+  which hands the stub `@1`, counts nothing and is sorted after every
+  system entry (`sort-key atomos-setup`; roadmap M8.32). The UKI lies once,
+  as `EFI/atomos/atomos_<version>.efi`, out of `EFI/Linux/`, so that
+  systemd-boot lists neither profile again by itself.
+  It carries one section of its own and takes every other from the base,
+  the image's `.osrel` among them: the order of the menu is the entries'
+  own sort keys, not a profile's `os-release` ([decision
+  0260](../decisions/0260-atomos-setup-the-uki-s-second-profile.md#amendment-2026-12-28-setup-reached-by-an-entry-of-its-own)).
   Its `.cmdline` is the image's line and
   `systemd.unit=atomos-setup.target` after it, the one parameter
   [`atomos-init`](../boot/atomos-init.md#the-images-own-command-line) lets

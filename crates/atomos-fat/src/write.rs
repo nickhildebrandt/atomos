@@ -4,8 +4,9 @@
 //! volume is what `mkfs` makes.
 //!
 //! What firmware reads is one of these: an EFI System Partition with
-//! `/EFI/BOOT/BOOTX64.EFI` on it, and the UKIs systemd-boot finds under
-//! `/EFI/Linux/` (decision 0061), written as [`Format::ESP`] says. And so is
+//! `/EFI/BOOT/BOOTX64.EFI` on it, the UKIs under `/EFI/ATOMOS/` and the
+//! entries in `/loader/entries/` by which systemd-boot starts them
+//! (decision 0061, roadmap M8.32), written as [`Format::ESP`] says. And so is
 //! FAT12, FAT16 or FAT32 of any size FAT has, its kind and its cluster
 //! chosen by Microsoft's FAT specification's own tables (fatgen103,
 //! "FAT Type Determination" and the `DskTableFAT16`/`DskTableFAT32` it
@@ -104,7 +105,7 @@ pub struct Layout {
 #[derive(Debug, Clone, Copy)]
 pub struct File<'a> {
     /// Where it goes, in components separated by `/` --
-    /// `EFI/BOOT/BOOTX64.EFI`, `EFI/Linux/atomos_20261209t0130z.efi`.
+    /// `EFI/BOOT/BOOTX64.EFI`, `EFI/ATOMOS/atomos_20261209t0130z.efi`.
     pub path: &'a str,
     /// What is in it.
     pub contents: &'a [u8],
@@ -517,8 +518,9 @@ struct Directory<'a> {
     /// Subdirectories by name, in name order so that two identical inputs
     /// produce identical bytes (§13).
     directories: BTreeMap<String, Directory<'a>>,
-    /// Files by name, likewise: the caller's bytes, not a copy of them.
-    files: BTreeMap<String, &'a [u8]>,
+    /// Files by name, likewise: the caller's bytes, not a copy of them,
+    /// or the few a layout makes itself -- a boot entry's text.
+    files: BTreeMap<String, Cow<'a, [u8]>>,
     /// Every name of both, in small letters: FAT matches a name in any
     /// case, and a directory of many names is asked once, not name by name.
     folded: BTreeSet<String>,
@@ -535,7 +537,7 @@ impl<'a> Directory<'a> {
         whole: &str,
         name: &str,
         rest: &[String],
-        contents: &'a [u8],
+        contents: Cow<'a, [u8]>,
     ) -> Result<(), Error> {
         let twice = || Error::Twice {
             path: whole.to_owned(),
@@ -676,7 +678,9 @@ fn own_clusters(entries: usize, shape: Shape) -> u32 {
 /// root of more names than it holds.
 pub fn write<'a>(files: &[File<'a>], layout: Layout, format: &Format) -> Result<Volume<'a>, Error> {
     written(
-        files.iter().map(|file| (file.path, file.contents)),
+        files
+            .iter()
+            .map(|file| (file.path, Cow::Borrowed(file.contents))),
         layout,
         format,
     )
@@ -684,13 +688,13 @@ pub fn write<'a>(files: &[File<'a>], layout: Layout, format: &Format) -> Result<
 
 /// [`write()`], of each path and what is in it: a path that need not live as
 /// long as what the volume borrows -- a version's UKI's, made where the disk
-/// is laid out.
+/// is laid out -- and contents borrowed or made there: its boot entries'.
 ///
 /// # Errors
 ///
 /// As [`write()`].
 pub fn written<'a, 'p>(
-    files: impl Iterator<Item = (&'p str, &'a [u8])>,
+    files: impl Iterator<Item = (&'p str, Cow<'a, [u8]>)>,
     layout: Layout,
     format: &Format,
 ) -> Result<Volume<'a>, Error> {
@@ -863,7 +867,7 @@ impl<'a> Laying<'_, 'a> {
                 chain(self.table, at, clusters, self.shape.kind);
                 self.pieces.push(Piece {
                     at: self.shape.cluster_at(at),
-                    bytes: Cow::Borrowed(*contents),
+                    bytes: contents.clone(),
                 });
             }
             written.extend(before);

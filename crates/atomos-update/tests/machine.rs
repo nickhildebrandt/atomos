@@ -130,7 +130,12 @@ fn the_free_slot_is_found_by_udev_s_links_and_the_slots_are_linked_by_where_they
     // atomos-init's is given back first.)
     machine.booted(&common::RUNNING_ROOT);
     assert_eq!(updater.root_hash().expect("shown"), common::RUNNING_ROOT);
-    std::fs::remove_dir_all(machine.path("efi/EFI/Linux")).expect("removed");
+    for directory in [
+        atomos_image::disk::BOOT_IMAGES,
+        atomos_image::entries::ENTRIES,
+    ] {
+        std::fs::remove_dir_all(machine.path(&format!("efi/{directory}"))).expect("removed");
+    }
     assert_eq!(updater.root_hash().expect("shown"), common::RUNNING_ROOT);
     // An identifier that names none, or one that does not read.
     machine.write(common::IDENTIFIED, "xyz\n");
@@ -145,8 +150,8 @@ fn the_free_slot_is_found_by_udev_s_links_and_the_slots_are_linked_by_where_they
 /// dm-verity verifies, and never a name anything else gives it: not
 /// `/etc/os-release`, not the name of a UKI on the ESP. Technique: the
 /// version as the build writes it, quoted, and beside another version said
-/// in `/etc/os-release` and in the names of the UKIs on the ESP. Oracle:
-/// decision 0078 and `os-release(5)`.
+/// in `/etc/os-release` and in the names of the entries and UKIs on the
+/// ESP. Oracle: decision 0078 and `os-release(5)`.
 #[test]
 fn the_version_that_runs_is_the_one_its_image_says() {
     let machine = Machine::new(None);
@@ -158,23 +163,36 @@ fn the_version_that_runs_is_the_one_its_image_says() {
     // `/etc/os-release` saying another version is not what is read.
     machine.write("etc/os-release", "IMAGE_VERSION=20261213t1200z\n");
     assert_eq!(updater.version().expect("said"), RUNNING);
-    // Nor the name of a UKI on the ESP: the UKI that runs renamed to a
-    // newer version's name, counted or not, or none there at all.
-    let linux = machine.path("efi/EFI/Linux");
+    // Nor the name of an entry or a UKI on the ESP: the system entry and
+    // the UKI that runs renamed to a newer version's names, counted or
+    // not, or none there at all.
+    let entries = machine.path(&format!("efi/{}", atomos_image::entries::ENTRIES));
+    let images = machine.path(&format!("efi/{}", atomos_image::disk::BOOT_IMAGES));
     for renamed in [
-        Some("atomos_20261213t1200z.efi".to_owned()),
-        Some("atomos_20261213t1200z+2-1.efi".to_owned()),
-        Some(format!("atomos_{RUNNING}+x.efi")),
+        Some("atomos_20261213t1200z".to_owned()),
+        Some("atomos_20261213t1200z+2-1".to_owned()),
+        Some(format!("atomos_{RUNNING}+x")),
         None,
     ] {
-        for entry in std::fs::read_dir(&linux).expect("listed") {
-            let path = entry.expect("an entry").path();
-            if path.extension().is_some_and(|ending| ending == "efi") {
-                std::fs::remove_file(path).expect("taken away");
+        for directory in [&entries, &images] {
+            // The versions' files alone: the machine's own lie beside the
+            // UKIs too.
+            for entry in std::fs::read_dir(directory).expect("listed") {
+                let path = entry.expect("an entry").path();
+                if path.is_file() {
+                    std::fs::remove_file(path).expect("taken away");
+                }
             }
         }
         if let Some(name) = &renamed {
-            machine.write(&format!("efi/EFI/Linux/{name}"), common::running_uki());
+            machine.write(
+                &format!("efi/{}/{name}.conf", atomos_image::entries::ENTRIES),
+                "title atomos\n",
+            );
+            machine.write(
+                &format!("efi/{}/{name}.efi", atomos_image::disk::BOOT_IMAGES),
+                common::running_uki(),
+            );
         }
         assert_eq!(updater.version().expect("said"), RUNNING, "{renamed:?}");
     }

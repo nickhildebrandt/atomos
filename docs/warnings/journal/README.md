@@ -12738,11 +12738,11 @@ Push the version it is taken from first, and mark it good; or give the machine w
 
 ### What it says
 
-systemd-boot ranks its entries by their sort key before their version, and would rank the system of the version pushed after an entry already on the machine -- the version that runs, or the pushed image's own atomos Setup -- or would make no entry of it at all: put in place, it would never start by itself. Nothing is written, and the version that runs stays. The entry names the entry ranked before it and both sort keys.
+systemd-boot ranks its entries by their sort key before their version, and would rank the system entry of the version pushed after an entry already on the machine -- one of the version that runs, or the pushed version's own atomos Setup -- or would make no entry of it at all: put in place, it would never start by itself. Nothing is written, and the version that runs stays. The entry names the entry ranked before it and both sort keys.
 
 ### What to do
 
-Where the version that runs is sorted by another key than `atomos`, install the machine anew with atomos Setup from a medium of the version pushed; otherwise push an image built by atomos, whose system is sorted by `atomos`.
+Where an entry of the version that runs is sorted by another key than `atomos`, install the machine anew with atomos Setup from a medium of the version pushed, which writes every entry sorted by `atomos`.
 
 ## update-not-taken
 

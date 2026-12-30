@@ -13,7 +13,11 @@ kernel's line may end in beyond the image's); confirms storage design §9.4
 (PCR 12 at Setup's start, measured) · **Paragraphs:** §6a, §7, §12 · roadmap M8.24 ·
 **Amended by:** [0283](0283-atomos-setup-gives-back-its-boot-counting-try.md);
 D-20261224-1352 (2026-12-24: Setup the next step of a failed boot, and the
-rescue shell's place, [below](#amendment-2026-12-24-d-20261224-1352))
+rescue shell's place, [below](#amendment-2026-12-24-d-20261224-1352)); the
+coordinator's brief setupentry (2026-12-28, roadmap M8.32: Setup reached by
+an uncounted Type #1 entry of its own,
+[below](#amendment-2026-12-28-setup-reached-by-an-entry-of-its-own)), laid
+by the brief setupentrylay ([2026-12-30](#amendment-2026-12-30-laid-on-the-one-model-of-the-boot-order))
 
 ## Context
 
@@ -58,7 +62,10 @@ none, and was wrong: the measurement says nothing where it succeeds.)
      into every image, so the fallback could no longer run and was
      removed*. systemd-boot sorts an entry without a
      sort key after every entry with one, so every version's system comes
-     first in its menu and is the one it starts by default.
+     first in its menu and is the one it starts by default. *Since
+     2026-12-28 (roadmap M8.32) the UKIs are started by Type #1 entries,
+     which carry the sort keys, and Setup's profile carries no `.osrel` of
+     its own: it takes the base's, the image's.*
 
    Every image, as the owner's words are "every image's signed UKI except
    atomos's own cluster VMs", and the schema has no such VM yet; a test
@@ -87,7 +94,11 @@ none, and was wrong: the measurement says nothing where it succeeds.)
    (its `StubProfile` variable): without Secure Boot the variables are
    anyone's, and under it the line already is the profile's. The line it is
    held to stays the one the initramfs carries. The version is read from
-   `atomos_<version>.efi@setup` as from the system's entry.
+   `atomos_<version>.efi@setup` as from the system's entry. *(Amended
+   2026-12-28: read from Setup's own entry,
+   `atomos_<version>-setup.conf`, as from the system's
+   `atomos_<version>.conf`,
+   [below](#amendment-2026-12-28-setup-reached-by-an-entry-of-its-own).)*
 4. **`atomos-setup.target`**, written into every image by the `setup`
    module through the unit module's one writer (`atomos_modules::systemd::target`,
    §5a), shaped as systemd's `rescue.target`: `sysinit.target` -- its barrier among it --
@@ -144,7 +155,10 @@ none, and was wrong: the measurement says nothing where it succeeds.)
   hazard is a person choosing Setup from the menu during the trial, never
   anything the system does by itself. **Closed 2026-12-22** by [decision
   0283](0283-atomos-setup-gives-back-its-boot-counting-try.md): `atomos-init`
-  gives the try back at Setup's start.
+  gives the try back at Setup's start. *(Superseded 2026-12-28: Setup's
+  entry is a file of its own that counts nothing, so its start takes no
+  try and nothing is given back,
+  [below](#amendment-2026-12-28-setup-reached-by-an-entry-of-its-own).)*
 - **Setup's entry is ordered by its release, not its name.** systemd-boot
   257 (Debian 13's 257.13, and 258.1 too) takes the boot counts out of a
   counted file's entry IDs and, with them, Setup's `@setup`; it then
@@ -157,7 +171,12 @@ none, and was wrong: the measurement says nothing where it succeeds.)
   `LoaderEntryOneShot` names Setup by `@setup` only once the version is
   blessed and its file no longer counted -- the loader default that
   starts Setup on purpose is roadmap M8.24's; and the menu titles Setup's
-  entry by the image's `PRETTY_NAME=` and `(atomos Setup)`.
+  entry by the image's `PRETTY_NAME=` and `(atomos Setup)`. *(Superseded
+  2026-12-28: each entry is a `.conf` file of its own, with a sort key, a
+  version and a title atomos writes, so Setup's is ordered after every
+  system entry by its sort key and named by `LoaderEntryOneShot` whatever
+  the system's counts,
+  [below](#amendment-2026-12-28-setup-reached-by-an-entry-of-its-own).)*
 - Every image's PCR 11 changes once, as profile 0 now measures its
   `.profile`: machines whose secrets are sealed to the image's key open them
   as before, as each image signs its own value.
@@ -194,7 +213,8 @@ none, and was wrong: the measurement says nothing where it succeeds.)
 - `atomos_modules::setup` and `atomos_modules::systemd::targets`: the
   target's directives, the writer's refusals, its golden copy, and
   `systemd-analyze verify` over it (an oracle).
-- QEMU (`crates/atomos-testkit/tests/qemu/setup.rs`):
+- QEMU (`crates/atomos-testkit/tests/qemu/setup.rs`, *amended 2026-12-28*:
+  the two entries are `.conf` files of their own, named as below):
   `atomos_setup_starts_as_the_uki_s_second_profile_and_measures_apart_from_the_system`
   -- one UKI laid out by the build's own `deliver::signed_for`, with a
   policy key of the run's own, signed for Secure Boot and started on OVMF
@@ -239,3 +259,109 @@ roadmap M8.42). For Setup that means two things.
   loader and libraries it names.
 
 The rest of this decision stands.
+
+## Amendment 2026-12-28 (Setup reached by an entry of its own)
+
+The coordinator's brief setupentry (roadmap M8.32 as amended, decided in
+the review of the detours, 2026-12-23; the entry layout the storage
+research's) replaces the two profiles' shared counted file. The UKI stays
+one file with both profiles; what systemd-boot starts are two Type #1
+entries beside it, each a file of its own that atomos writes:
+
+- **The UKI lies once**, as `EFI/atomos/atomos_<version>.efi`, out of
+  `EFI/Linux/`, so that no Type #2 entry of systemd-boot's lists it a second
+  time. Its name never changes once in place.
+- **The system's entry**, `loader/entries/atomos_<version>.conf`, carries
+  the version's count in its name -- `+3-0` as an update puts it in place
+  -- and is renamed by
+  systemd-boot at every start and by `systemd-bless-boot`: `title atomos,
+  the version is <version>`, `sort-key atomos`, `version <version>` and
+  `efi /EFI/atomos/atomos_<version>.efi`.
+- **atomos Setup's entry**, `loader/entries/atomos_<version>-setup.conf`,
+  counts nothing, and the writers refuse a version whose name would put a
+  count into it: `title atomos Setup, the version is <version>`, `sort-key
+  atomos-setup`, the same `version` and `efi`, and `options @1`. The
+  medium's entries are titled by the same function, `atomos Setup
+  installing <machine> over its disks, the version is <version>`.
+
+What follows, read in systemd-boot 257.13's sources (`boot.c`,
+`boot_entry_parse_tries`, `boot_entry_compare`,
+`config_select_default_entry`) and shown by the QEMU test on OVMF under
+Secure Boot with the build's UKI and the real `systemd-bless-boot`:
+
+- **Setup's start counts no try.** systemd-boot renames only an entry
+  whose name carries a count, and sets `LoaderBootCountPath` only then, so
+  a Setup start leaves the system's entry, the UKI and the version's trial
+  as they were; nothing is given back, and decision 0283 is superseded.
+  The stub takes `@1` from the load options under Secure Boot as without
+  it (`StubProfile` 1), and systemd-boot measures the options it hands into
+  PCR 12, so Setup's PCR 12 stays apart from the noughts (decision 2's
+  second guard).
+- **`atomos machine setup` needs no refusal while a version counts**:
+  `LoaderEntryOneShot=atomos_<version>-setup.conf` names Setup's entry
+  whatever the system's counts, as its ID carries no count. The refusal
+  decision 0283 asked of roadmap M8.24 is dropped.
+- **Setup's entry never wins over a system entry with a try left.**
+  systemd-boot orders entries with no try left last, then by sort key,
+  then by version, newest first: `atomos` before `atomos-setup`, so the
+  default is the newest version's system entry with a try left, and after
+  a failed update (`+0-3`) the version before's, never the new version's
+  Setup.
+- **Once no system entry has a try left, no sort key keeps Setup from
+  being systemd-boot's first entry**: entries with no try left sort after
+  every other, before sort keys are compared. The state is reached where
+  an update's three tries fail and the version before's one try (`+1`) is
+  cut short too, such as by a power cut (`+0-1`). Started again -- by a
+  person, or by power coming back -- with nobody choosing in the menu,
+  Setup would install over the disks its settings name, asking nobody. A
+  disk is never written over because a machine lost power at the wrong
+  moment (the coordinator's ruling, 2026-12-28), so:
+  - **On an ESP atomos owns**, `loader/loader.conf` holds
+    `default atomos_*[0-9]z.conf` (`atomos_image::entries::DEFAULT`), which
+    every installation writes. systemd-boot starts the first entry in its
+    order whose ID the pattern matches (`config_find_entry`,
+    `efi_fnmatch`: the pattern folded to lower case, sets and ranges
+    taken), every version's system entry and no Setup's: there the newest
+    version's system starts again, out of tries, and atomos-init stops
+    where it stops (decision 0067's `Trial::Exhausted`). The version's
+    closing `z` is matched as itself: every version is written in small
+    letters (REQ-BOOT-207), and a counted entry's ID keeps its file's case.
+    The updater lays a Setup entry only where this `default` is the
+    ESP's (`Esp::owned`), and takes it as no pin. The QEMU test
+    `setup_entry` shows it on the shipped systemd-boot, and that without
+    the `loader.conf` the same start is Setup's.
+  - **On an ESP shared with another system** (`atomos install --beside`),
+    `loader.conf` is the other system's: neither the installation nor an
+    update lays a Setup entry there, until 06-setuprescue (roadmap M8.42)
+    answers how Setup is reached on such a disk.
+
+  A person still chooses Setup in the menu after a failed start, as the
+  amendment of 2026-12-24 (D-20261224-1352) says.
+- The menu shows each version by its moment in the one form
+  (`the version is 20261226t2017z`), not by the release every image
+  shares.
+
+## Amendment 2026-12-30 (laid on the one model of the boot order)
+
+The brief setupentrylay lays the amendment above on the line of roadmap
+M9.84, which had made `atomos_image::boot_entries` the one model of
+systemd-boot 257's order over Type #2 UKIs under `EFI/Linux/`. Setup's
+profile was there an entry of the version's one counted file, so its start
+still counted a try, and decision 0283's give-back stood. Now:
+
+- `boot_entries` stays the one model and reads the version's two `.conf`
+  entries (`of_conf`); it chooses the entry systemd-boot starts as
+  `config_select_default_entry` does -- the first of the ranked menu whose
+  ID the `default` pattern matches (`boot_entries::matched`, `efi_fnmatch`
+  transliterated), else the first of the menu -- and `atomos_image::read`,
+  the updater and the hardware harness ask it.
+- The `default` is `atomos_*[0-9]z.conf`, the moment in small letters; the
+  QEMU test `setup_entry` measures it again on the shipped systemd-boot,
+  with its breaker (the same start without the `loader.conf` is Setup's).
+- Since M9.84 (decision 0067 as amended 2026-12-27) the writer renames the
+  version before to `+1` no more: it counts no boots, so the state in which
+  no system entry has a try left needs every system entry on the ESP
+  counted and out of tries. The `default` holds however the state is
+  reached; the QEMU test lays it by hand.
+- Each entry's sort key is its own `sort-key` line, so the image's
+  `IMAGE_ID` -- the machine's name -- ranks no version of atomos's.

@@ -245,7 +245,10 @@ the new UKI, carrying the new root hash, goes onto the ESP under
 systemd-boot's boot counting (`+3-0` in its name). A new version that does
 not reach `boot-complete.target` three times is counted down and the boot
 loader starts the other; `systemd-bless-boot` marks it good (Q-383,
-roadmap M9.19). This merges M9.1 with this decision.
+roadmap M9.19). This merges M9.1 with this decision. *Amended 2026-12-28* (roadmap M8.32, [decision 0260's amendment](0260-atomos-setup-the-uki-s-second-profile.md#amendment-2026-12-28-setup-reached-by-an-entry-of-its-own)):
+the count is in the name of the version's system entry,
+`loader/entries/atomos_<version>+3-0.conf`, and the UKI lies once as
+`EFI/atomos/atomos_<version>.efi`, whose name never changes.
 
 ### A disk that already holds other systems
 
@@ -297,10 +300,16 @@ Part 2, 2026-12-13:
 - **Booted from slot A everywhere**: `atomos test` gives a UKI the system
   its build wrote beside it in slot A of the disk it boots from, the
   build's systemd-boot at the fallback path and the test UKI under
-  `EFI/Linux/`. An image that is a disk -- the prober's among them -- is
+  `EFI/Linux/` *(amended 2026-12-30, roadmap M8.32, setupentrylay: under
+  `EFI/ATOMOS/`, started by the version's system entry in
+  `loader/entries/` and atomos's `default` in `loader/loader.conf`, as a
+  build lays a disk; which entry starts is asked of
+  `atomos_image::boot_entries`)*. An image that is a disk -- the prober's among them -- is
   started from that disk itself, beneath a qcow2 overlay that holds its ESP
   written again: every file as it was, the test UKI under the name the
-  version the disk starts has there, its boot counter with it, and the list
+  version the disk starts has there, its boot counter with it *(since
+  2026-12-30 the counter in the system entry's name, which is left as it
+  is; the UKI's own name counts nothing)*, and the list
   of its pools' members the test's; the table, the ESP's GUID, both slots
   and the pools' partitions the image's own, which QEMU reads read-only
   beneath the overlay. So each machine of a test has one disk, as it has
@@ -350,7 +359,9 @@ which every image installs already for the stub, signed with the db key as
 the UKI is -- and each version's UKI lies under `EFI/Linux/` as
 `atomos_<version>+3-0.efi`; systemd-boot counts a try down at every start,
 `systemd-bless-boot.service` takes the counter off once `boot-complete.target`
-is reached, and an entry with no tries left is started last. The UEFI boot
+is reached, and an entry with no tries left is started last. *(Amended
+2026-12-28: a version's system entry, `loader/entries/atomos_<version>+3-0.conf`,
+is what is counted; the UKI lies once under `EFI/atomos/`, roadmap M8.32.)* The UEFI boot
 manager's `BootNext`, which would count one try with no loader at all, needs
 a boot entry per version written by the running system, which a virtual
 machine's firmware forgets with its variables. Built with part 3, below.
@@ -446,11 +457,14 @@ Part 3, updates and boot counting, 2026-12-13:
   back by both and by `atomos test`'s reader. *Amended 2026-12-23*
   (above): the version is the moment of the build's locked inputs, in the
   image's `os-release` and the UKI's signed `.osrel`; no manifest lies
-  beside the UKI.
+  beside the UKI. *Amended 2026-12-28* (roadmap M8.32): the UKI is
+  `EFI/atomos/atomos_<version>.efi`, and systemd-boot says the entry it
+  started, `atomos_<version>.conf` or `atomos_<version>-setup.conf`.
 - **systemd-boot at the fallback path**, Debian's `systemd-bootx64.efi`,
   signed as the UKI is and written beside it by the build
   (`<name>.loader.efi`, in the record); it starts the newest version under
-  `EFI/Linux/`. `install --beside` puts it under `EFI/atomos/atomos.efi`
+  `EFI/Linux/` *(since 2026-12-28 the newest version's entry under
+  `loader/entries/`, roadmap M8.32)*. `install --beside` puts it under `EFI/atomos/atomos.efi`
   and, where the fallback path is atomos's, there too.
 - **The running machine is told of its slot** by `atomos-init`
   (`atomos_init::slot`): the slot's partition name, read from the kernel, as

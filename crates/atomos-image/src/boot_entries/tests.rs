@@ -12,8 +12,8 @@ use std::cmp::Ordering;
 use atomos_testkit::uki::{of_version, profiled, release_of, said, with_release};
 
 use super::{
-    Entry, Error, Kind, Picked, Tries, assignments, compare, described, of_conf, of_uki, ranked,
-    started, titles, unified, unkeyed,
+    Entry, Error, Kind, Tries, assignments, compare, described, matched, of_conf, of_uki, ranked,
+    started, titles, unified,
 };
 
 /// A moment of a build: the version of the UKI that runs.
@@ -208,14 +208,14 @@ fn a_tie_is_taken_only_where_both_files_hold_the_same_bytes() {
     ];
     let menu = ranked(listed(tied));
     assert_eq!(
-        started(&menu, |_, _| false),
+        started(&menu, None, |_, _| false),
         Err(Error::Tie {
             one: "atomos_20261226t2259z+3.efi".to_owned(),
             other: "atomos_20261226t2259z.efi".to_owned(),
         })
     );
     let mut asked = Vec::new();
-    let taken = started(&menu, |one, other| {
+    let taken = started(&menu, None, |one, other| {
         asked.push((one.to_owned(), other.to_owned()));
         true
     })
@@ -229,12 +229,12 @@ fn a_tie_is_taken_only_where_both_files_hold_the_same_bytes() {
     // A menu ranked by more than its directory asks nothing, and an empty
     // one starts nothing.
     let menu = ranked(listed(MEASURED[0].1));
-    let first = started(&menu, |_, _| panic!("no tie")).expect("no tie");
+    let first = started(&menu, None, |_, _| panic!("no tie")).expect("no tie");
     assert_eq!(
         first.map(|entry| entry.version.as_deref()),
         Some(Some(LATER))
     );
-    assert_eq!(started(&[], |_, _| false), Ok(None));
+    assert_eq!(started(&[], None, |_, _| false), Ok(None));
     assert!(
         Error::Tie {
             one: "a.efi".to_owned(),
@@ -258,7 +258,7 @@ fn a_silent_tie_would_start_the_file_the_directory_lists_first_whatever_it_holds
         .collect();
     assert_eq!(firsts, ["uncounted", "counted"]);
     for (_, laid, _) in &MEASURED[4..6] {
-        assert!(started(&ranked(listed(laid)), |_, _| false).is_err());
+        assert!(started(&ranked(listed(laid)), None, |_, _| false).is_err());
     }
 }
 
@@ -949,7 +949,7 @@ fn every_state_a_cut_in_an_update_leaves_starts_the_version_that_ran_or_the_new_
     ];
     for (step, laid, word, left) in rows {
         let menu = ranked(listed(laid));
-        let first = started(&menu, |_, _| false)
+        let first = started(&menu, None, |_, _| false)
             .expect("no tie")
             .expect("an entry");
         let image = laid
@@ -964,77 +964,185 @@ fn every_state_a_cut_in_an_update_leaves_starts_the_version_that_ran_or_the_new_
     // its alias left -- a name of no count, as a cut in any rename of a
     // UKI that counts leaves -- which systemd-boot starts by its `.osrel`.
     let alias = ranked(listed(&[("ATOMOS~1.EFI", NEW, "new"), ran]));
-    let first = started(&alias, |_, _| false)
+    let first = started(&alias, None, |_, _| false)
         .expect("no tie")
         .expect("an entry");
     assert_eq!((first.file.as_str(), first.tries), ("ATOMOS~1.EFI", None));
 }
 
-/// The sort key systemd-boot gives an entry whose `.osrel` says `release`.
-fn keyed_by(release: &[u8]) -> Option<String> {
-    Picked::of(&assignments(release, b"="))?.sort_key
-}
-
-/// Verifies: REQ-BOOT-257, REQ-BOOT-18. Technique: partition. Oracle: specification.
+/// Verifies: [`matched`] takes an ID as systemd-boot 257's `efi_fnmatch`
+/// takes it. Technique: partition -- literals, `?`, `*` at each place, sets
+/// with characters, ranges, a `-` or `]` taken as itself, escapes inside
+/// and outside a set, a set never closed, the pattern folded to lower case
+/// and the ID not. Oracle: specification -- `src/boot/efi-string.c`.
 #[test]
-fn an_unkeyed_release_says_no_sort_key_and_keeps_every_other_line_systemd_boot_reads() {
-    // Every line systemd-boot takes a sort key from left out -- either
-    // key, assigned once or more, quoted, empty, after a carriage return
-    // -- and every other it reads kept, a blank line and what follows a
-    // NUL being nothing to it; a line whose key it reads as another,
-    // `IMAGE_ID =x`, left out too, as `bootctl` takes the blanks off a
-    // key and reads it as the sort key; `IMAGE_IDS=` and a comment kept.
-    let release = b"# a comment\n  PRETTY_NAME=\"atomos 0.1.0\"  \nIMAGE_ID=laptop\r\
-                    ID='atomos'\n\nIMAGE_ID=\nIMAGE_ID =x\n\tID\t=y\nIMAGE_IDS=z\nIMAGE_VERSION=1\0ID=after\n";
-    let kept = unkeyed(release);
-    assert_eq!(
-        String::from_utf8(kept.clone()).expect("text"),
-        "# a comment\nPRETTY_NAME=\"atomos 0.1.0\"\nIMAGE_IDS=z\nIMAGE_VERSION=1\n"
-    );
-    assert_eq!(keyed_by(&kept), None);
-    assert_eq!(keyed_by(&[kept.as_slice(), b"NAME=n\n"].concat()), None);
-    assert_eq!(
-        keyed_by(&[kept.as_slice(), b"ID=atomos\n"].concat()).as_deref(),
-        Some("atomos")
-    );
-    assert_eq!(unkeyed(&kept), kept, "unkeyed again, the same");
-    assert_eq!(unkeyed(b""), b"");
+fn a_pattern_takes_an_id_as_systemd_boot_takes_it() {
+    for (pattern, id, expected) in [
+        ("abc", "abc", true),
+        ("abc", "abcd", false),
+        ("abc", "ab", false),
+        ("", "", true),
+        ("a?c", "abc", true),
+        ("a?c", "ac", false),
+        ("*", "", true),
+        ("a*", "abc", true),
+        ("*c", "abc", true),
+        ("a*c", "ac", true),
+        ("a*c", "abd", false),
+        ("a**c", "abbc", true),
+        ("[ab]x", "bx", true),
+        ("[ab]x", "cx", false),
+        ("[ab]", "", false),
+        ("[0-9]", "5", true),
+        ("[0-9]", "a", false),
+        ("[a-]", "-", true),
+        ("[-a]", "-", true),
+        ("[]a]", "]", true),
+        ("[a-c-f]", "-", true),
+        ("[a-c-f]", "e", false),
+        ("[a-c-f]", "f", true),
+        ("[\\]]", "]", true),
+        ("[a-\\z]", "q", true),
+        ("[ab", "a", false),
+        ("[\\", "a", false),
+        ("[a-", "a", false),
+        ("\\*", "*", true),
+        ("\\*", "a", false),
+        ("\\", "", false),
+        ("ABC", "abc", true),
+        ("abc", "ABC", false),
+    ] {
+        assert_eq!(matched(pattern, id), expected, "{pattern:?} {id:?}");
+    }
 }
 
-proptest::proptest! {
-    #![proptest_config(atomos_testkit::properties::configuration())]
+/// A version's two entries as atomos lays them, the system's under `file`
+/// (its count in the name, where it has one).
+fn installed_pair(version: &str, file: &str) -> [Entry; 2] {
+    use crate::entries::{self, Kind as Of, Version};
+    let version = Version::new(version).expect("a version");
+    let present = |_: &str| true;
+    [
+        of_conf(
+            file,
+            entries::installed(version, Of::System).as_bytes(),
+            present,
+        )
+        .expect("the system's entry"),
+        of_conf(
+            &entries::id(version, Of::Setup),
+            entries::installed(version, Of::Setup).as_bytes(),
+            present,
+        )
+        .expect("Setup's entry"),
+    ]
+}
 
-    /// Verifies: REQ-BOOT-257, REQ-BOOT-18. Technique: property. Oracle: invariant.
-    #[test]
-    fn whatever_a_release_says_unkeyed_it_ranks_by_the_key_written_after_it(
-        lines in proptest::collection::vec(
-            "(IMAGE_ID|ID|NAME|PRETTY_NAME|IMAGE_VERSION| ID|#ID|IMAGE_ID )(=| =|==)?[ a-z\"']{0,6}[ \t]*",
-            0..8,
-        ),
-        breaks in proptest::collection::vec("\n|\r|\r\n|\0", 8),
-        key in "[a-z]{1,8}",
-    ) {
-        let release = lines
-            .iter()
-            .zip(&breaks)
-            .fold(String::new(), |mut release, (line, end)| {
-                release.push_str(line);
-                release.push_str(end);
-                release
-            });
-        let kept = unkeyed(release.as_bytes());
-        proptest::prop_assert_eq!(keyed_by(&kept), None, "{:?}", release);
-        let written = [kept.as_slice(), format!("ID={key}\n").as_bytes()].concat();
-        proptest::prop_assert_eq!(keyed_by(&written), Some(key), "{:?}", release);
-        // What else systemd-boot reads of it, the same: every line but one
-        // whose key, as `bootctl` reads it without its blanks, is a sort
-        // key's.
-        let rest = |text: &[u8]| -> Vec<(String, String)> {
-            assignments(text, b"=")
-                .into_iter()
-                .filter(|(key, _)| !matches!(key.trim_matches([' ', '\t']), "IMAGE_ID" | "ID"))
-                .collect()
-        };
-        proptest::prop_assert_eq!(rest(&kept), rest(release.as_bytes()));
+/// Verifies: REQ-BOOT-239 (roadmap M8.32). Technique: decision table --
+/// every system entry with a try left or none, with atomos's `default` and
+/// without. Oracle: specification -- systemd-boot 257's
+/// `config_select_default_entry`, measured in `setup_entry` (QEMU).
+#[test]
+fn the_default_starts_a_system_and_without_it_a_power_cut_starts_setup() {
+    use crate::entries::DEFAULT;
+    // A failed update, three tries spent, and the version before's one try
+    // cut short by a power cut: no system entry has a try left.
+    let menu = ranked(
+        installed_pair("20261213t1300z", "atomos_20261213t1300z+0-3.conf")
+            .into_iter()
+            .chain(installed_pair(
+                "20261213t1200z",
+                "atomos_20261213t1200z+0-1.conf",
+            ))
+            .collect(),
+    );
+    let first = |default| {
+        started(&menu, default, |_, _| false)
+            .expect("no tie")
+            .map(|entry| entry.file.clone())
+    };
+    assert_eq!(
+        first(Some(DEFAULT)).as_deref(),
+        Some("atomos_20261213t1300z+0-3.conf"),
+        "the newest system starts, out of tries"
+    );
+    // The breaker: without the default, the newest version's Setup, which
+    // counts no try, ranks before every entry out of tries -- and starts.
+    assert_eq!(
+        first(None).as_deref(),
+        Some("atomos_20261213t1300z-setup.conf")
+    );
+    // A pattern no entry takes starts the first of the menu, as systemd-boot
+    // does.
+    assert_eq!(
+        first(Some("nothing.conf")).as_deref(),
+        Some("atomos_20261213t1300z-setup.conf")
+    );
+    // With a try left the newest system starts either way.
+    let menu = ranked(
+        installed_pair("20261213t1300z", "atomos_20261213t1300z+2-1.conf")
+            .into_iter()
+            .chain(installed_pair(
+                "20261213t1200z",
+                "atomos_20261213t1200z.conf",
+            ))
+            .collect(),
+    );
+    for default in [Some(DEFAULT), None] {
+        let started = started(&menu, default, |_, _| false).expect("no tie");
+        assert_eq!(
+            started.map(|entry| entry.file.as_str()),
+            Some("atomos_20261213t1300z+2-1.conf"),
+            "{default:?}"
+        );
     }
+}
+
+/// Verifies: REQ-BOOT-217, REQ-BOOT-239. Technique: decision table -- a
+/// tie of two files the pattern both takes, a tie of which it takes one,
+/// and a pattern no entry of a menu of UKIs answers to. Oracle:
+/// specification -- `config_select_default_entry` takes the first entry
+/// the pattern takes, so only those it takes can tie for the start.
+#[test]
+fn a_default_starts_among_what_it_takes_and_a_tie_counts_only_there() {
+    use crate::entries::DEFAULT;
+    // Two system entries of one version, uncounted and counted: the same
+    // rank, both taken by atomos's default.
+    let tied = || {
+        let mut one = entry("atomos_20261213t1200z.conf");
+        let mut other = entry("atomos_20261213t1200z.conf");
+        one.file = "atomos_20261213t1200z.conf".to_owned();
+        other.file = "atomos_20261213t1200z+3-0.conf".to_owned();
+        vec![one, other]
+    };
+    let menu = ranked(tied());
+    assert!(matches!(
+        started(&menu, Some(DEFAULT), |_, _| false),
+        Err(Error::Tie { .. })
+    ));
+    assert_eq!(
+        started(&menu, Some(DEFAULT), |_, _| true)
+            .expect("the same bytes")
+            .map(|first| first.file.as_str()),
+        Some("atomos_20261213t1200z.conf")
+    );
+    // The same rank, but the pattern takes one alone: the other is no
+    // candidate, and no tie is asked of.
+    let mut menu = tied();
+    menu[1].identifier = "atomos_20261213t1200z-setup.conf".to_owned();
+    let menu = ranked(menu);
+    let taken = started(&menu, Some(DEFAULT), |_, _| panic!("no tie"))
+        .expect("no tie")
+        .map(|first| first.file.clone());
+    assert_eq!(taken.as_deref(), Some("atomos_20261213t1200z.conf"));
+    // A menu of UKIs under `EFI/Linux/`, whose IDs end in `.efi`: atomos's
+    // default takes none, and the first of the menu starts, as without it.
+    let menu = ranked(listed(MEASURED[0].1));
+    let without = started(&menu, None, |_, _| false).expect("no tie");
+    let with = started(&menu, Some(DEFAULT), |_, _| false).expect("no tie");
+    assert_eq!(
+        with.map(|first| first.file.as_str()),
+        without.map(|first| first.file.as_str())
+    );
+    assert!(with.is_some());
 }
