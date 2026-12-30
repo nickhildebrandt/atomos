@@ -22,7 +22,8 @@
 //! (`atomos_cryptography::approved`), and a time server is asked by NTS at
 //! its category's minimum, which no exception changes: an exception naming
 //! either is refused, as it would let in nothing (the owner's answer of
-//! 2026-12-29 to he-1).
+//! 2026-12-29 to he-1). So is one naming a resolver a machine asks over
+//! TLS ([`for_a_resolver`]): Unbound asks every resolver at one level.
 //!
 //! A site the machines serve is named the same way, `served:` and the name
 //! its visitors ask for -- the name its certificate is for, which the
@@ -343,6 +344,55 @@ fn atomos_own(host: &str, time_servers: &[&str]) -> Option<(String, &'static str
              the product",
         )
     })
+}
+
+/// An exception for a resolver the machine `config` asks over TLS -- one of
+/// `dns.upstream`, or the name they prove -- refused at its line: the
+/// resolver program, Unbound, asks every resolver at one level, in one TLS
+/// context, and reads no exception, so one for a resolver would be
+/// accepted and never applied (the coordinator's ruling of 2026-12-30).
+///
+/// # Errors
+///
+/// [`Error`] at the first exception that names one.
+pub fn for_a_resolver(path: &str, config: &Config) -> Result<(), Error> {
+    let Some(dns) = config.dns.as_ref().map(|block| &block.value) else {
+        return Ok(());
+    };
+    let Some(proven) = dns.proven_name() else {
+        return Ok(());
+    };
+    let Some(server) = config
+        .cryptographic_exceptions
+        .iter()
+        .filter_map(|exception| exception.server.as_ref())
+        .find(|server| {
+            server.value == proven.value
+                || dns
+                    .upstream
+                    .iter()
+                    .any(|resolver| resolver.value == server.value)
+        })
+    else {
+        return Ok(());
+    };
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(server),
+        field: format!("{FIELD}.server"),
+        problem: format!(
+            "{} is a resolver the machine asks over TLS ({}), and the resolver program asks \
+             every resolver at one level, in one TLS context: an exception for one of them \
+             would be accepted and never applied",
+            server.value, proven.value
+        ),
+        expected: "an exception for a server that is none of the machine's resolvers".to_owned(),
+        found: format!("{:?}", server.value),
+        remedy: "take the exception out, and name resolvers that agree a hybrid key agreement \
+                 with ML-KEM -- X25519MLKEM768 or SecP384r1MLKEM1024 -- over TLS"
+            .to_owned(),
+    }
+    .at())
 }
 
 /// The policy's declared exceptions `exceptions` say, as the build hands
