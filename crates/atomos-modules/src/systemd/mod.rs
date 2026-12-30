@@ -106,8 +106,8 @@ pub use serving::Serving;
 pub use sockets::{Framing, Listening};
 pub use targets::{Target, target};
 pub use timers::{
-    Deadline, First, Marked, Timer, Watch, Watched, deadline, marked, marked_by, marked_for,
-    marked_for_by, timer, watch, watched_by, written_by_deadline,
+    Deadline, First, Marked, Reached, Timer, Watch, Watched, deadline, marked, marked_by,
+    marked_for, marked_for_by, reached, timer, watch, watched_by, written_by_deadline,
 };
 
 /// The name the configuration and the build log use.
@@ -218,7 +218,9 @@ pub struct Service {
     /// The service, by its name without `.service`, systemd starts once
     /// this one succeeded (`OnSuccess=`): a step that has to run where this
     /// one cannot reach -- the machine started again, on a reason this one
-    /// left ([`Succeeding::Restarts`]).
+    /// left ([`Succeeding::Restarts`]) -- or a target, by its name with
+    /// `.target`, this one is the way to, reached once it ended well
+    /// ([`reached`]).
     pub then_starts: Option<String>,
     /// How it comes to run: when asked, with other units of atomos's own,
     /// at every boot for its reason, or both ([`Activation`], STD-PERF-13).
@@ -499,6 +501,17 @@ fn on_failure(service: &Service) -> Vec<String> {
         .collect()
 }
 
+/// The unit `OnSuccess=` names for [`Service::then_starts`]: a target by
+/// its own name, `.target` and all, and a service by its name with
+/// `.service`.
+fn started_on_success(then: &str) -> String {
+    if then.ends_with(".target") {
+        then.to_owned()
+    } else {
+        format!("{then}.service")
+    }
+}
+
 /// The `[Unit]` half: what it is and what it waits for.
 fn what_it_is(service: &Service) -> Part {
     let mut part = Part::new("Unit");
@@ -538,7 +551,7 @@ fn what_it_is(service: &Service) -> Part {
             .directive("StartLimitBurst", starts.to_string());
     }
     if let Some(then) = &service.then_starts {
-        part.directive("OnSuccess", format!("{then}.service"));
+        part.directive("OnSuccess", started_on_success(then));
     }
     let shutdown: Vec<String> = if service.ordering.drops_the_defaults() {
         vec![SHUTDOWN.to_owned()]
@@ -1231,21 +1244,25 @@ fn stopping(part: &mut Part, service: &Service) {
     let first = first_of_its_own(service);
     // Killed at once, it is sent no `SIGTERM`, whatever its program would
     // do with one.
-    let answered = (service.program.stopped != Stopped::KilledWithinSeconds)
-        .then(|| {
-            service
-                .program
-                .stopped
-                .answered()
-                .or_else(|| match &service.program.user {
-                    User::Root(case) => case.answers_its_stop(),
-                    User::Dynamic | User::Fixed(_) => None,
-                })
-        })
-        .flatten();
+    let answered = (!matches!(
+        service.program.stopped,
+        Stopped::AtOnce | Stopped::KilledWithinSeconds
+    ))
+    .then(|| {
+        service
+            .program
+            .stopped
+            .answered()
+            .or_else(|| match &service.program.user {
+                User::Root(case) => case.answers_its_stop(),
+                User::Dynamic | User::Fixed(_) => None,
+            })
+    })
+    .flatten();
     let directives: &[(&str, &str)] = match service.program.stopped {
         Stopped::AsAnything if first && answered.is_none() => &[("KillSignal", "SIGKILL")],
         Stopped::AsAnything | Stopped::HeldOff => &[],
+        Stopped::AtOnce => &[("KillSignal", "SIGKILL")],
         Stopped::AsAnSshAgent => &[("SuccessExitStatus", "2")],
         Stopped::WithinSeconds => &[("TimeoutStopSec", "5s")],
         Stopped::KilledWithinSeconds => &[("KillSignal", "SIGKILL"), ("TimeoutStopSec", "5s")],

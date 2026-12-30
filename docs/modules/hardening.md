@@ -948,9 +948,16 @@ runs under its profile from its first start, with no debt row
 (D-20261225-0413-3). The atomos Network Manager follows, wherever it owns
 the links (decision 0338's preview): it holds `CAP_NET_ADMIN` and reads what
 strangers send, so it gets no debt row (the coordinator's ruling of
-2026-12-30). Its trace was taken in QEMU on the preview's router, its
-profile loaded in complain mode by its own loader, over every claim and
-every breaker -- its start and stop, its links, addresses and routes, a card
+2026-12-30). The waiter that reaches the target of the clock synchronised,
+`atomos-time-synchronised`, follows on every machine: a unit that came
+after the rule that a new unit brings its own profile (D-20261230-0038-3,
+the coordinator's ruling of 2026-12-31 on block timeinterface), which asks the time service's
+interface over a local socket and does nothing else -- its profile, compiled
+from its manifest, grants its program, the libraries, local sockets and its
+own temporary files, no capability and nothing traced; as every machine
+runs it, every image carries the parser. The Network Manager's trace was
+taken in QEMU on the preview's router, its profile loaded in complain mode
+by its own loader, over every claim and every breaker -- its start and stop, its links, addresses and routes, a card
 let go of by its driver and given back, another's change to its links --
 and showed reads alone beyond what its manifest said: the accounts its
 callers' scopes are by, OpenSSL's configuration, and what the kernel says
@@ -1064,7 +1071,8 @@ image lays is one the image's configuration enforces, so that its profile
 is loaded: `enforced_on` is written by hand, unit by unit, and the
 observer was once missed by it.
 The image carries the parser where a
-unit is enforced and on every member of a cluster
+unit is enforced -- every machine, for the waiter of the clock
+synchronised -- and on every member of a cluster
 (`atomos_config::expectations::parser_on`): the hardening module installs
 `AppArmor`'s package there, and dpkg unpacks exactly the parser, the ABI and the functions its
 maintainer script reads (`apt`, "What dpkg leaves out"; held by a test of
