@@ -332,7 +332,7 @@ fn exercise(data: &[u8]) {
     std::thread::scope(|scope| {
         let answered = answer.clone();
         let bus = scope.spawn(move || {
-            let (stream, _) = listener.accept().expect("the follower connects");
+            let (stream, _) = UnixListener::accept(&listener).expect("the follower connects");
             let (sent_before, sent_after) = messages.split_at(asked);
             serve(stream, sent_before, answered.as_deref(), sent_after);
         });

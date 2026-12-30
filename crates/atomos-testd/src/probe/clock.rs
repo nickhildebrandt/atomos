@@ -1186,7 +1186,7 @@ mod tests {
         // The machine's: the harness answers, and the clock is set to it.
         let (port, harness) = UnixStream::pair().expect("a pair");
         let setting = |time| {
-            SET.lock().expect("the list").push(time);
+            Mutex::lock(&SET).expect("the list").push(time);
             if time == 2 {
                 Err("not permitted".to_owned())
             } else {
@@ -1257,7 +1257,7 @@ mod tests {
         }));
         harness.join().expect("the harness's side");
         assert_eq!(
-            *SET.lock().expect("the list"),
+            *Mutex::lock(&SET).expect("the list"),
             [1_800_000_000_000_000_000, 2, 3]
         );
         // What is not asked for, said so.
@@ -1335,7 +1335,7 @@ mod tests {
             (0, 0),
             (time_server, key_exchange),
             || {
-                let mut asked = ASKED.lock().expect("counted");
+                let mut asked = Mutex::lock(&ASKED).expect("counted");
                 *asked += 1;
                 if *asked == 1 {
                     Err("no account".to_owned())
@@ -1360,7 +1360,7 @@ mod tests {
         assert_eq!(&answer[24..32], b"transmit", "the first left unanswered");
         assert_eq!(length, 48);
         assert_eq!(
-            *ASKED.lock().expect("counted"),
+            *Mutex::lock(&ASKED).expect("counted"),
             2,
             "the clock asked for each"
         );

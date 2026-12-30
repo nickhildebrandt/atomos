@@ -237,7 +237,7 @@ fn the_connection_reaches_the_daemon_s_socket() {
     listener
         .set_nonblocking(true)
         .unwrap_or_else(|error| failed(&error));
-    let (accepted, _) = listener.accept().unwrap_or_else(|error| failed(&error));
+    let (accepted, _) = UnixListener::accept(&listener).unwrap_or_else(|error| failed(&error));
     let peer = socket_peercred(&accepted).unwrap_or_else(|error| failed(&error));
     assert_eq!(
         peer.pid.map(|pid| pid.as_raw_nonzero().get()),
@@ -448,7 +448,7 @@ fn the_built_program_connects_to_the_socket_named() {
     // is read before the program is reaped, while its process ID is still
     // its own.
     let peer = atomos_testkit::peers::readable(&listener, Timeout::Start).then(|| {
-        let (accepted, _) = listener.accept().unwrap_or_else(|error| failed(&error));
+        let (accepted, _) = UnixListener::accept(&listener).unwrap_or_else(|error| failed(&error));
         socket_peercred(accepted).unwrap_or_else(|error| failed(&error))
     });
     let (status, said) = ended(&process, reader);

@@ -327,7 +327,7 @@ mod tests {
         let listener = TcpListener::bind(address(0)).expect("a port");
         let client =
             TcpStream::connect(listener.local_addr().expect("its address")).expect("a connection");
-        let (server, _) = listener.accept().expect("accepted");
+        let (server, _) = TcpListener::accept(&listener).expect("accepted");
         (client, server)
     }
 
@@ -461,7 +461,7 @@ mod tests {
                     .expect("connected");
                 runs.push(started.elapsed());
                 drop(stream);
-                drop(answering.accept().expect("accepted"));
+                drop(TcpListener::accept(&answering).expect("accepted"));
             }
             runs.sort_unstable();
             let milliseconds = |run: Duration| run.as_secs_f64() * 1e3;

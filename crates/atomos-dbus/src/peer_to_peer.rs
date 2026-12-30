@@ -378,7 +378,8 @@ pub(crate) mod tests {
         let path = directory.path().join("socket");
         let listener = std::os::unix::net::UnixListener::bind(&path).expect("bound");
         let serving = std::thread::spawn(move || {
-            let (socket, _) = listener.accept().expect("accepted");
+            let (socket, _) =
+                std::os::unix::net::UnixListener::accept(&listener).expect("accepted");
             let mut server =
                 PeerConnection::accept(OwnedFd::from(socket), GUID, WITHIN).expect("accepted");
             let call = server.receive(WITHIN).expect("received").expect("a call");
