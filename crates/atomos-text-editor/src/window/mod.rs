@@ -47,10 +47,6 @@ const HIDE_DELAY: Duration = Duration::from_millis(1000);
 /// (upstream's own `document-modified-symbolic`).
 pub const MODIFIED_ICON: &str = "document-edit-symbolic";
 
-/// The mark of a file reached as the administrator, on its tab and in the
-/// header bar (upstream's own `document-admin-symbolic`).
-pub const ADMINISTRATOR_ICON: &str = "dialog-warning-symbolic";
-
 glib::wrapper! {
     /// One window of the Text Editor.
     pub struct Window(ObjectSubclass<imp::Window>)
@@ -116,24 +112,12 @@ impl Window {
         page.bind_property("title", &tab, "title")
             .sync_create()
             .build();
-        // The tab's icon marks unsaved changes, and its indicator a file
-        // reached as the administrator, as upstream's
-        // (`editor-window.c:1250-1255`, `editor-page.c:715-734`), each in
-        // Adwaita's icon (R10.3).
+        // The tab's icon marks unsaved changes, as upstream's
+        // (`editor-window.c:1250-1255`), in Adwaita's icon (R10.3).
         page.bind_property("is-modified", &tab, "icon")
             // `Some` always: a `None` from the transform leaves the icon as
             // it was, so a saved page would keep it.
             .transform_to(|_, modified: bool| Some(modified.then(|| icon(MODIFIED_ICON))))
-            .sync_create()
-            .build();
-        page.document()
-            .bind_property("file", &tab, "indicator-icon")
-            .transform_to(|_, file: Option<gio::File>| {
-                Some(
-                    file.filter(|file| file.has_uri_scheme(crate::document::ADMINISTRATOR))
-                        .map(|_| icon(ADMINISTRATOR_ICON)),
-                )
-            })
             .sync_create()
             .build();
         page.document()
@@ -550,15 +534,10 @@ impl Window {
         let subtitle = page.subtitle();
         // "%s (%s) - Text Editor": the title and where it lies.
         self.set_title(Some(&filled(messages::WINDOW_TITLE, &[&title, &subtitle])));
-        let read_only = document.read_only();
-        let administrator = document.is_administrator();
-        imp.indicator.set_visible(read_only || administrator);
-        if administrator {
-            imp.indicator.set_icon_name(Some(ADMINISTRATOR_ICON));
-        } else if read_only {
-            imp.indicator
-                .set_icon_name(Some("changes-prevent-symbolic"));
-        }
+        // The lock of a file the person may not write (upstream's).
+        imp.indicator
+            .set_icon_name(Some("changes-prevent-symbolic"));
+        imp.indicator.set_visible(document.read_only());
         // Upstream's `title_query_tooltip_cb`: where the file lies, as plain
         // text; a draft lies nowhere, and its title has no tooltip.
         let tip = location(&document);

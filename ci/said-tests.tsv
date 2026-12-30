@@ -69,7 +69,6 @@ atomos-text-editor	window	a_file_that_cannot_be_read_is_said	until: 2027-03-25	r
 atomos-text-editor	window	a_reload_that_fails_is_said_and_a_draft_has_none	until: 2027-03-25	row: M0.417	said in the page's info bar, which the test reads; a document that does not load goes to no journal
 atomos-text-editor	window	a_remnant_s_draft_read_back_is_said_to_be_one_again	until: 2027-03-25	row: M0.417	said in the banner over the text, which the test reads; a remnant is the person's text, which the app does not journal
 atomos-text-editor	window	a_restored_draft_is_said_and_dismissed	until: 2027-03-25	row: M0.417	said in the page's info bar, which the test reads
-atomos-text-editor	window	characters_no_encoding_read_are_said_and_read_in_another	until: 2027-03-25	row: M0.417	said in the page's info bar, which the test reads
 atomos-text-editor	window	every_page_setting_is_written_read_and_its_source_told	until: 2027-03-25	row: M0.417	told in the page settings' source, which the test reads
 atomos-text-editor	window	standard_input_no_encoding_reads_is_said	until: 2027-03-25	row: M0.417	said by the document's loading as its error, which the test holds; the app journals standard input it cannot read (application/windows.rs, "reading standard input"), on a path the test does not take
 atomos-text-editor	window	the_part_read_of_a_file_gone_since_is_kept_drafted_and_said	until: 2027-03-25	row: M0.417	said in the banner over the text and in the question at closing, which the test reads; the part read of a file gone is the person's text, which the app does not journal
