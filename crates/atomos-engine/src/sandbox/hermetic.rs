@@ -29,8 +29,9 @@
 //!   (the brief's item 3), so that a build machine of 64 processors and one
 //!   of 4 build the same bytes; until then a recipe may still count the
 //!   build machine's own -- OpenZFS's passes its `available_parallelism`
-//!   as `make -j` -- and two such machines give two command lines (roadmap
-//!   M24.72, its waits);
+//!   as `make -j` and as its configure's `TEST_JOBS`, which configure
+//!   would otherwise set from the one processor answered here -- and two
+//!   such machines give two command lines (roadmap M24.72, its waits);
 //! - **the account**: one id, root of the namespace, with a passwd(5) and
 //!   a group(5) of the one name, and a `HOME` of its own that is empty;
 //! - **the environment**: [`ENVIRONMENT`] over whatever the build gives,
