@@ -917,7 +917,7 @@ mod tests {
     /// table over the three reaches. Oracle: the rule as `Program`'s
     /// documentation states it, and the table's rows of `atomos-testd`
     /// (carried), `atomos-device-signer` (tested on machines) and
-    /// `atomos-weather` (neither).
+    /// `atomos-document-scanner` (neither).
     #[test]
     fn the_effect_stage_builds_a_program_carried_or_tested_on_machines() {
         for (reach, built) in [
@@ -931,7 +931,7 @@ mod tests {
         for (name, built) in [
             ("atomos-testd", true),
             ("atomos-device-signer", true),
-            ("atomos-weather", false),
+            ("atomos-document-scanner", false),
         ] {
             assert_eq!(
                 program(name).map(Program::built_for_machines),

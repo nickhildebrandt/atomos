@@ -23,7 +23,9 @@ use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::alarms::Desktop;
-use crate::acceptance::desktop::{as_ada, every_app_stopped};
+use crate::acceptance::desktop::{
+    Setting, as_ada, every_app_stopped, her_setting, setting_changed,
+};
 
 /// The journal of the person's search service.
 const SERVICE: &str = "_SYSTEMD_USER_UNIT=atomos-search.service";
@@ -295,4 +297,191 @@ pub(crate) fn the_apps_answer_the_search(machine: &Machine, port: u16, key: &Pat
         "the answers helper runs unconfined, or not at all: {helper}"
     );
     let _ = every_app_stopped(machine, port, key);
+}
+
+/// The names of the places `name`'s search provider finds for `terms` in
+/// ada's session, as its result metas give them, and the identifiers it
+/// found, in its order: each call's reply read as JSON, so that a name is
+/// read as the bus carried it.
+fn places_found(port: u16, key: &Path, name: &str, terms: &str) -> (Vec<String>, Vec<String>) {
+    const INTERFACE: &str = "org.gnome.Shell.SearchProvider2";
+    let call = |method: &str, arguments: &str| {
+        let said = as_ada(
+            port,
+            key,
+            &format!(
+                "busctl --user --json=short --timeout={} call {name} {} {INTERFACE} {method} \
+                 {arguments}",
+                Timeout::Start.duration().as_secs(),
+                atomos_activation::object_path(name)
+            ),
+            &format!("{name} answered no {method}"),
+        );
+        atomos_json::from_str::<atomos_json::Value>(said.trim()).unwrap_or_else(|error| {
+            panic!(
+                "{name}'s {method} is no JSON: {}: {said}",
+                atomos_error::said(&error)
+            )
+        })
+    };
+    let found = call("GetInitialResultSet", &format!("as 1 '{terms}'"));
+    let identifiers: Vec<String> = found["data"][0]
+        .as_array()
+        .unwrap_or_else(|| panic!("{name} found no list for {terms}: {found}"))
+        .iter()
+        .filter_map(|identifier| identifier.as_str().map(str::to_owned))
+        .collect();
+    assert!(!identifiers.is_empty(), "{name} found nothing for {terms}");
+    let quoted: Vec<String> = identifiers
+        .iter()
+        .map(|identifier| format!("'{identifier}'"))
+        .collect();
+    let metas = call(
+        "GetResultMetas",
+        &format!("as {} {}", identifiers.len(), quoted.join(" ")),
+    );
+    let names = metas["data"][0]
+        .as_array()
+        .unwrap_or_else(|| panic!("{name} gave no metas: {metas}"))
+        .iter()
+        .filter_map(|meta| meta["name"]["data"].as_str().map(str::to_owned))
+        .collect();
+    (names, identifiers)
+}
+
+/// The Clocks' name on the session bus.
+const CLOCKS: &str = "de.ts13.atomos.Clocks";
+
+/// The Clocks' world clocks, by their dconf path: each one's identifier.
+const WORLD_CLOCKS: &str = "/de/ts13/atomos/Clocks/world-clocks";
+
+/// The place a search result names: its name before the region the result
+/// adds after a comma, as GNOME's providers write it ("M\u{fc}nchen, Bayern").
+fn place_of(named: &str) -> &str {
+    named.split(", ").next().unwrap_or(named)
+}
+
+/// Verifies: R9.4, R9.5, R21.6. Technique: scenario, in a German session.
+/// Oracle: specification -- libgweather's German catalogue of its places'
+/// names, `libgweather-4.0-locations`: "Munich" is "M\u{fc}nchen" and
+/// "Tokyo" "Tokio" (decisions 0105 and 0108).
+///
+/// The Clocks and the Weather name a place as the person's language names
+/// it, both through the one table of places (`atomos-places`, decision
+/// 0206): asked "m\u{fc}nchen", each search provider finds a place named
+/// "M\u{fc}nchen" -- its name, before the region a result adds after a
+/// comma ("M\u{fc}nchen, Bayern") -- the Clocks' of every place of the table, the
+/// Weather's of the places she keeps, as upstream's does, Munich among
+/// them by its identifier -- and Tokyo, found by "tokio" and activated, is
+/// among ada's world clocks as "Tokio", as the Clocks' date menu reads
+/// them. The add dialog of the Clocks and the Weather's search field run
+/// the same search of the same table, which their window tests hold; the
+/// screen is read by no words here (no OCR). The apps are stopped again at
+/// the end, her world clocks are as they were before, and the Weather
+/// keeps no place again.
+pub(crate) fn the_places_are_named_in_the_person_s_language(
+    machine: &Machine,
+    port: u16,
+    key: &Path,
+) {
+    const MUNICH: &str = "M\u{fc}nchen";
+    const KEPT: &str = "/de/ts13/atomos/Weather/places";
+    let _ = every_app_stopped(machine, port, key);
+    her_setting(port, key, KEPT, Setting::Strings(&["DE/Bavaria/Munich"]));
+    let mut found = Vec::new();
+    for name in [CLOCKS, "de.ts13.atomos.Weather"] {
+        let (names, identifiers) = places_found(port, key, name, "m\u{fc}nchen");
+        println!("{name} named what it found: {names:?} ({identifiers:?})");
+        assert!(
+            names.iter().any(|named| place_of(named) == MUNICH),
+            "{name} named no place {MUNICH}: {names:?}"
+        );
+        found = identifiers;
+    }
+    assert!(
+        found.iter().any(|place| place == "place:DE/Bavaria/Munich"),
+        "the Weather found not the place she keeps: {found:?}"
+    );
+    let (names, identifiers) = places_found(port, key, CLOCKS, "tokio");
+    assert_eq!(
+        names.first().map(|named| place_of(named)),
+        Some("Tokio"),
+        "{names:?}"
+    );
+    let path = atomos_activation::object_path(CLOCKS);
+    let (before, _) = world_clocks(port, key);
+    // The date menu's own word of the change listened to before the
+    // activation, as `the_apps_answer_the_search` waits for it.
+    as_ada(
+        port,
+        key,
+        &format!(
+            "busctl --user --timeout={seconds} wait {CLOCKS} {path} \
+             de.ts13.atomos.DesktopShell.DateMenu1 ItemsChanged >/dev/null & listener=$!; \
+             busctl --user --timeout={seconds} call {CLOCKS} {path} \
+             org.gnome.Shell.SearchProvider2 ActivateResult sasu '{}' 1 tokio 0 && \
+             {{ wait $listener || true; }}",
+            identifiers[0],
+            seconds = Timeout::Start.duration().as_secs(),
+        ),
+        "the Clocks' result was not activated",
+    );
+    let (_, world) = world_clocks(port, key);
+    println!("ada's world clocks: {}", world.trim());
+    assert!(
+        world.contains("Tokio"),
+        "Tokyo is not among ada's world clocks as Tokio: {world}"
+    );
+    // Her world clocks as they were before, set as the Clocks keep them,
+    // and the date menu's word of it waited for: no later scene meets
+    // Tokyo.
+    let kept: Vec<&str> = before.iter().map(String::as_str).collect();
+    as_ada(
+        port,
+        key,
+        &format!(
+            "busctl --user --timeout={seconds} wait {CLOCKS} {path} \
+             de.ts13.atomos.DesktopShell.DateMenu1 ItemsChanged >/dev/null & listener=$!; \
+             {} >/dev/null && {{ wait $listener || true; }}",
+            setting_changed(WORLD_CLOCKS, Setting::Strings(&kept)),
+            seconds = Timeout::Start.duration().as_secs(),
+        ),
+        "ada's world clocks could not be set back",
+    );
+    assert_eq!(
+        world_clocks(port, key).0,
+        before,
+        "ada's world clocks are not as they were"
+    );
+    let _ = every_app_stopped(machine, port, key);
+    her_setting(port, key, KEPT, Setting::Strings(&[]));
+}
+
+/// `ada`'s world clocks as the Clocks' date menu reads them: each one's
+/// identifier in their order, and the reply whole.
+fn world_clocks(port: u16, key: &Path) -> (Vec<String>, String) {
+    let path = atomos_activation::object_path(CLOCKS);
+    let said = as_ada(
+        port,
+        key,
+        &format!(
+            "busctl --user --json=short --timeout={} call {CLOCKS} {path} \
+             de.ts13.atomos.DesktopShell.DateMenu1 GetItems",
+            Timeout::Start.duration().as_secs(),
+        ),
+        "the Clocks' world clocks could not be read",
+    );
+    let read = atomos_json::from_str::<atomos_json::Value>(said.trim()).unwrap_or_else(|error| {
+        panic!(
+            "the date menu's items are no JSON: {}: {said}",
+            atomos_error::said(&error)
+        )
+    });
+    let identifiers = read["data"][0]
+        .as_array()
+        .unwrap_or_else(|| panic!("the date menu gave no list: {said}"))
+        .iter()
+        .filter_map(|item| item["id"]["data"].as_str().map(str::to_owned))
+        .collect();
+    (identifiers, said)
 }

@@ -124,6 +124,32 @@ themselves (decision 0139) was refused the calls they do it with (F-I1).
    an unloaded profile of a class-S unit on the trial version, the machine
    back and reachable; (iii) a breaker unloads a profile, its unit stops,
    and the message names the profile.
+   **Amended 2026-12-30** (the coordinator's ruling of 2026-12-30 12:40
+   on the review of block sessioncompose): a profile's rules come from its
+   manifest and from what a trace of the service at boot recorded; a
+   service its socket or its timer starts runs at no boot, and its trace
+   holds none of its reads. What a program reads to reach a server of the
+   world by its name and to trust it by the machine's store is therefore
+   the compiler's, decided once: a manifest that names the machine's trust
+   store (`Trust::SystemStore`, what `atomos_https::Client::new` asks with)
+   gets the C library's resolver's files -- `nsswitch.conf`, `host.conf`,
+   `hosts`, `gai.conf`, `resolv.conf` and the file a machine that joins
+   networks links it to -- the trust store as atomos finds it
+   (`/etc/ssl/certs` and the certificates its names link to), OpenSSL's
+   configuration and the project's declared exceptions, each read only,
+   under one rule; a manifest that does not name it gets none of them,
+   which a unit test holds. A test guest asks such a service, its profile
+   enforced, for an answer from a stand-in that refuses the connection, so
+   that the resolver and the store are opened under the profile and the
+   kernel records no denial. The guest's trust store takes no test
+   authority; the real world's run (`qemu/real_world.rs`) stays an outside
+   look at the rule, never its source. The same rule, **derived** by block
+   sessioncompose from the ruling (not said by the coordinator; its guest
+   run found the service refused `/etc/passwd` at its start, which no
+   boot's trace holds): a manifest that says the program reads the
+   machine's accounts itself (`accounts`, by decision 0290's one reader)
+   gets `/etc/passwd`, read only, under one rule; one that does not, not
+   at all.
 4. **Who applies what** (derived by this record, not the owner's word).
    systemd applies what a unit can say, at exec:
    identity, cgroup and resources, namespaces and the file system's view,

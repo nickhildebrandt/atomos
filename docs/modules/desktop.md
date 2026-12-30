@@ -51,7 +51,9 @@ opens, and **the browser** it opens in, offline.
   scheduling, `atomos-realtime`, the session manager,
   `atomos-session-manager`, the search service, `atomos-search`, the feed
   of a home's changes, `atomos-search-feed`, and the scan service,
-  `atomos-scand`, once the Desktop root takes it, roadmap M22.130 -- the
+  `atomos-scand`, once the Desktop root takes it, roadmap M22.130, the
+  Weather's forecast service, `atomos-forecasts`, where the Weather is
+  taken -- the
   power service the Settings and the settings daemon ask, `atomos-power`,
   is every machine's, the [`sleep`](sleep.md) module's),
   under `/usr/libexec/atomos`
@@ -497,6 +499,26 @@ opens, and **the browser** it opens in, offline.
   scanner's key again after a start, and the build says so and is held
   until it is acknowledged ([`state-in-memory`](../warnings/state-in-memory.md)).
   With it comes OpenSSL, which it links.
+- **The Weather's forecasts** ([decision 0206](../decisions/0206-the-weather-app-and-its-forecast-service.md),
+  roadmap M22.61, M22.382): the forecast service, `atomos-forecasts`, the
+  one process that speaks to MET Norway, laid where the Weather is taken
+  (`atomos_config::schema::desktop::forecasts`). A system service,
+  `atomos-forecasts.service`, of a dynamic user (`DynamicUser=yes`),
+  started by its socket, `atomos-forecasts.socket` -- a stream at
+  `/run/atomos-forecasts/de.ts13.atomos.Forecasts` (`Accept=no`, mode
+  0666: the service judges each caller by `SO_PEERCRED` and keeps each
+  person's forecasts apart), enabled for `sockets.target` -- and every
+  hour, spread by a minute, by its timer, `atomos-forecasts.timer`, whose
+  start sweeps what no person needs any more and asks MET nothing, and by
+  nothing else. Its socket
+  is its standard input (`StandardInput=socket`), and it ends after a
+  minute nobody asked. What it keeps -- each person's forecasts and the
+  limits MET set it -- is in its state directory,
+  `/var/lib/atomos-forecasts` (`StateDirectory=atomos-forecasts`), a
+  place the [state model](../decisions/0094-one-state-model.md) names
+  rebuilt: in memory, so that a start of the machine begins with nothing
+  of it held. With it come OpenSSL, zlib and the CA certificates, which
+  its client to MET needs.
 - **The person's search of their files' names** ([decision 0205](../decisions/0205-the-central-search-s-names-index.md), roadmap M22.48):
   - *The search service*, `atomos-search serve`: a user unit,
     `/usr/lib/systemd/user/atomos-search.service`, of the session's
@@ -695,20 +717,22 @@ What it takes from elsewhere:
 ## Prerequisites
 
 [`apt`](apt.md) installs the packages, the alarm service's libraries and
-bus and the Secret Service's and the scan service's among them;
+bus and the Secret Service's, the scan service's and the forecast
+service's among them;
 [`system-file`](system-file.md) writes `mimeapps.list`, the PAM service,
 the environment, the person's units and the alarm service's, the Secret
 Service's and the search service's units and files;
 [`systemd-unit`](systemd-unit.md) writes the session's unit and the
-session manager's under the baseline, the broker's and the scan
-service's services and sockets, and the feed's; the module makes the
+session manager's under the baseline, the broker's, the scan service's
+and the forecast service's services and sockets, the forecast service's
+timer, and the feed's; the module makes the
 scan service's account as [`account`](account.md) makes one, after its
 accounts; [`memory`](memory.md), which the desktop needs on its machine and
 which comes first ([`atomos module show desktop`](../../manual/src/concepts/how-a-configuration-is-checked.md#modules-pulled-in)),
 installs what opens a login session in logind; the [firewall](firewall.md)
 lets the scan service's browse's answers in. The desktop's programs -- the
-alarms' two, the Secret Service, the search's two and the scan service
-among them -- and the manual are laid
+alarms' two, the Secret Service, the search's two, the scan service and
+the forecast service among them -- and the manual are laid
 by the build itself as it lays atomos's programs, after every module, and
 need no module.
 
@@ -1008,6 +1032,32 @@ The claims hold it under 1.7 on the running machine
 stream (`hardening:listening_at/atomos-scand.socket`) -- not running, since
 its socket starts it.
 
+**The forecast service** runs under the whole baseline, as a dynamic user,
+with no capability and no device (`PrivateDevices=yes`), its reach held
+to local sockets and IPv4 (`RestrictAddressFamilies=AF_UNIX AF_INET`:
+MET's address), its state directory its own (mode 0700), at most 96 MiB
+-- its peak, sixteen connections at once each answered with the largest
+answer it reads, was 71.3 MiB resident, and it admits eight -- and 25
+tasks, the one that accepts and three for each of its 8 connections
+(`atomos_forecasts_interface::ceilings::MEMORY_MEBIBYTES` and `TASKS`, which the
+module's test holds the unit to): what the workload's bound of tasks
+leaves it on a desktop of 1 GiB, 96 of which the desktop's other units
+declare 70 ([`workload-tasks-beyond-its-bound`](../warnings/workload-tasks-beyond-its-bound.md)). `systemd-analyze
+security` scores its unit 1.5 (2026-12-29), within SC-18's 2.0; the
+claims hold it under the ceiling its unit says, which the unit builder
+derives from its walls (`hardening:confined/atomos-forecasts.service`),
+and its socket active (`hardening:listening/atomos-forecasts.socket`) and
+listening at its path as a stream
+(`hardening:listening_at/atomos-forecasts.socket`). It runs under an
+AppArmor profile of its own, written from its manifest and enforced
+(roadmap M4.9): its loader, `atomos-profile@atomos-forecasts.service`,
+runs before the socket listens -- so the kernel holds the profile from
+the machine's start, whether or not anyone asked for a forecast yet --
+and the service starts only after it
+(`hardening:apparmor/enforced/atomos-forecasts`,
+`hardening:apparmor/loaded_before/atomos-forecasts.service`). Its reach is
+not yet held to MET's addresses alone (M22.61).
+
 **The Secret Service** runs as the person under the same baseline, and
 makes itself undumpable at its start: no core of its memory is written,
 and no other process of the person's may trace it. It holds the person's
@@ -1118,6 +1168,9 @@ journal keep every line the kernel and systemd say.
 | `hardening:confined/atomos-scand.service` | L3 | `systemd-analyze security --threshold=` the ceiling the unit says -- the last `X-AtomosExposure=` `systemctl cat atomos-scand.service` shows, which the unit builder derives from its walls -- for `atomos-scand.service` | The scan service's unit is held under the ceiling it says, which SC-18's 2.0 bounds, though nothing started it: systemd measures a unit it loaded. The breaker lays a drop-in that lifts its confinement |
 | `hardening:listening/atomos-scand.socket` | L3 | `systemctl show --property=ActiveState` of the socket says `ActiveState=active` -- listening, or running while the service it started serves | The service an app connects to is there to be started: what is claimed of a service its socket starts, in place of its running. The breaker stops the socket |
 | `hardening:listening_at/atomos-scand.socket` | L3 | `systemctl show --property=Listen` of the socket says `Listen=/run/atomos-scand/de.ts13.atomos.Scanner (Stream)` | At its path, as a stream. The breaker lays a drop-in that has the socket listen elsewhere, and reloads |
+| `hardening:confined/atomos-forecasts.service` | L3 | `systemd-analyze security --threshold=` the ceiling the unit says -- the last `X-AtomosExposure=` `systemctl cat atomos-forecasts.service` shows, which the unit builder derives from its walls -- for `atomos-forecasts.service` | The forecast service's unit is held under the ceiling it says, which SC-18's 2.0 bounds, where the Weather is taken. The breaker lays a drop-in that lifts its confinement |
+| `hardening:listening/atomos-forecasts.socket` | L3 | `systemctl show --property=ActiveState` of the socket says `ActiveState=active` | The service the Weather connects to is there to be started. The breaker stops the socket |
+| `hardening:listening_at/atomos-forecasts.socket` | L3 | `systemctl show --property=Listen` of the socket says `Listen=/run/atomos-forecasts/de.ts13.atomos.Forecasts (Stream)` | At its path, as a stream. The breaker lays a drop-in that has the socket listen elsewhere, and reloads |
 
 All are answered by `atomos-testd` ([its protocol](../boot/testd.md)).
 `atomos-cli`'s QEMU test

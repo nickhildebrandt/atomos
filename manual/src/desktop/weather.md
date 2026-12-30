@@ -117,7 +117,9 @@ from one computer by the connection either.
 
 ### What the service keeps
 
-The service keeps, in its own directory, which only it can read:
+The service keeps, in its own directory, which only it can read, and in
+the computer's memory alone, so that a restart of the computer begins with
+nothing of it:
 
 | What | For how long | Why |
 | --- | --- | --- |
@@ -126,7 +128,9 @@ The service keeps, in its own directory, which only it can read:
 | A person's pause for an area after a failed request | Until an hour after the pause is over | So that a restart of the service does not lift it |
 | MET's last request to pause all requests, which names no area | Until MET asks again | So that a restart of the service does not lift it |
 
-These limits never lapse by accident. If the service cannot write down
+These limits never lapse by accident while the computer runs; they are
+kept in its memory, so a restart of the computer begins with none
+counted. If the service cannot write down
 what it counted, it asks MET nothing until it can; if a start finds its
 record of them unreadable, it asks MET nothing for an hour, the longest
 the record remembers, rather than begin with nothing counted. The

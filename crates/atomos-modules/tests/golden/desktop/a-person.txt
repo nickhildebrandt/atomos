@@ -83,6 +83,64 @@ profile "atomos-drawing" {
   # What its trace recorded it reading, executing and connecting to.
   /sys/devices/pci0000:00/0000:00:01.0/drm/ r,
 }
+== /etc/apparmor.d/atomos-forecasts  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-forecasts service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-forecasts service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-forecasts" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-forecasts mr,
+  # StateDirectory=atomos-forecasts
+  /var/lib/private/atomos-forecasts/ rwkl,
+  /var/lib/private/atomos-forecasts/** rwkl,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=AF_UNIX AF_INET
+  network unix dgram,
+  network unix seqpacket,
+  network inet stream,
+  network inet dgram,
+  unix,
+  dbus,
+  # Its servers reached by name and trusted by the machine's store: the resolver's files, the store and the machine's TLS configuration, read only.
+  /etc/nsswitch.conf r,
+  /etc/host.conf r,
+  /etc/hosts r,
+  /etc/gai.conf r,
+  /etc/resolv.conf r,
+  /run/NetworkManager/resolv.conf r,
+  /etc/ssl/certs/ r,
+  /etc/ssl/certs/** r,
+  /usr/share/ca-certificates/** r,
+  /usr/local/share/ca-certificates/** r,
+  /etc/ssl/openssl.cnf r,
+  /etc/atomos/cryptographic-exceptions r,
+  # The machine's accounts, which it reads by the one reader of the account databases (decision 0290), read only.
+  /etc/passwd r,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-forecasts",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
 == /etc/apparmor.d/atomos-realtime  file, 0644, 0:0
 # Written by atomos: the AppArmor profile of the atomos-realtime service, compiled from its manifest as its unit is (decision 0323).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -610,6 +668,93 @@ MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
 X-AtomosExposure=1.3
+== /etc/systemd/system/atomos-forecasts.service  file, 0644, 0:0
+# Written by atomos: the atomos-forecasts service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The weather forecasts of the desktop, MET Norway's
+After=nss-lookup.target
+Requires=atomos-forecasts.socket
+After=atomos-forecasts.socket
+Requires=atomos-profile@atomos-forecasts.service
+After=atomos-profile@atomos-forecasts.service
+
+[Service]
+Type=exec
+Slice=workload.slice
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
+ExecStart=/usr/lib/atomos/atomos-forecasts
+Restart=on-failure
+DynamicUser=yes
+StateDirectory=atomos-forecasts
+StateDirectoryMode=0700
+MemoryMax=96M
+TasksMax=25
+
+# Decided by atomos, not by the service (§12).
+RestrictAddressFamilies=AF_UNIX AF_INET
+CapabilityBoundingSet=
+PrivateDevices=yes
+AppArmorProfile=atomos-forecasts
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=1.5
+== /etc/systemd/system/atomos-forecasts.socket  file, 0644, 0:0
+# Written by atomos: the socket of the atomos-forecasts service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The socket of: The weather forecasts of the desktop, MET Norway's
+Requires=atomos-profile@atomos-forecasts.service
+After=atomos-profile@atomos-forecasts.service
+
+[Socket]
+ListenStream=/run/atomos-forecasts/de.ts13.atomos.Forecasts
+SocketMode=0666
+DirectoryMode=0755
+Accept=no
+
+[Install]
+WantedBy=sockets.target
+== /etc/systemd/system/atomos-forecasts.timer  file, 0644, 0:0
+# Written by atomos: when atomos-forecasts runs.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Start the weather forecasts' service every hour, which sweeps what each person asked a day ago
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=1min
+Persistent=yes
+Unit=atomos-forecasts.service
+
+[Install]
+WantedBy=timers.target
 == /etc/systemd/system/atomos-greeter-session-console.service  file, 0644, 0:0
 # Written by atomos: the atomos-greeter-session-console service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -799,6 +944,63 @@ MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
 X-AtomosExposure=0.8
+== /etc/systemd/system/atomos-profile@atomos-forecasts.service  file, 0644, 0:0
+# Written by atomos: the atomos-profile@atomos-forecasts service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Load the AppArmor profile of the atomos-forecasts service
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+Slice=workload.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
+RemainAfterExit=yes
+ExecStart=/usr/sbin/apparmor_parser --replace --skip-cache -- /etc/apparmor.d/atomos-forecasts
+Restart=no
+KillSignal=SIGKILL
+# As root (§12b): this unit loads a service's AppArmor profile into the kernel's policy, root's alone to write with CAP_MAC_ADMIN, before the service starts under it.
+User=root
+Group=root
+PrivatePIDs=yes
+ReadWritePaths=/sys/kernel/security/apparmor
+ReadOnlyPaths=/etc/apparmor.d/atomos-forecasts /etc/apparmor.d/abi/4.0
+TimeoutStartSec=30s
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=CAP_MAC_ADMIN
+AmbientCapabilities=CAP_MAC_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=1.3
 == /etc/systemd/system/atomos-realtime.service  file, 0644, 0:0
 # Written by atomos: the atomos-realtime service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1325,8 +1527,10 @@ After=atomos-consoles.service
 [Unit]
 Wants=atomos-consoles.service
 After=atomos-consoles.service
+== /etc/systemd/system/sockets.target.wants/atomos-forecasts.socket  link to ../atomos-forecasts.socket, 0777, 0:0
 == /etc/systemd/system/sockets.target.wants/atomos-search-feed.socket  link to ../atomos-search-feed.socket, 0777, 0:0
 == /etc/systemd/system/sockets.target.wants/atomos-wake.socket  link to ../atomos-wake.socket, 0777, 0:0
+== /etc/systemd/system/timers.target.wants/atomos-forecasts.timer  link to ../atomos-forecasts.timer, 0777, 0:0
 == /etc/systemd/system/user-36398-session.slice.d/30-atomos-seat-account.conf  file, 0644, 0:0
 # Written by atomos: what everything in user-36398-session.slice holds of the memory.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1361,6 +1565,8 @@ enable fstrim.timer
 
 # The units the desktop module runs:
 enable atomos-desktop.service
+enable atomos-forecasts.socket
+enable atomos-forecasts.timer
 enable atomos-search-feed.socket
 enable atomos-session-manager.service
 enable atomos-wake.socket
@@ -1629,6 +1835,28 @@ RestrictRealtime=yes
 RestrictSUIDSGID=yes
 SystemCallArchitectures=native
 UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
+== /usr/lib/systemd/user/app-de.ts13.atomos.Weather.service  file, 0644, 0:0
+# Written by atomos: app-de.ts13.atomos.Weather.service, a unit of ada's service manager.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=atomos-weather, an app of the atomos Desktop
+ConditionUser=ada
+PartOf=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=de.ts13.atomos.Weather
+ExecStart=/usr/bin/atomos-weather --gapplication-service
+Slice=app.slice
+# Never started again once it ended: an app the person closed stays
+# closed, and an end by a fault is said in the journal by its manager.
+Restart=no
+NoNewPrivileges=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
 == /usr/lib/systemd/user/atomos-clocks-alarms.service  file, 0644, 0:0
 # Written by atomos: atomos-clocks-alarms.service, a unit of ada's service manager.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1862,6 +2090,13 @@ SystemdService=app-de.ts13.atomos.SystemSettings.service
 Name=de.ts13.atomos.TextEditor
 Exec=/bin/false
 SystemdService=app-de.ts13.atomos.TextEditor.service
+== /usr/share/dbus-1/services/de.ts13.atomos.Weather.service  file, 0644, 0:0
+# Written by atomos: atomos-weather started for its name on the session bus, by its unit (desktop).
+# Changes here are replaced on the next build; change the configuration instead.
+[D-BUS Service]
+Name=de.ts13.atomos.Weather
+Exec=/bin/false
+SystemdService=app-de.ts13.atomos.Weather.service
 == /usr/share/dbus-1/services/org.freedesktop.secrets.service  file, 0644, 0:0
 # Written by atomos: the Secret Service started for its name on the session bus (desktop).
 # Changes here are replaced on the next build; change the configuration instead.

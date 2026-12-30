@@ -42,6 +42,7 @@ atomos-console	atomos-console	desktop	release	schema	usr/bin
 atomos-console-host	atomos-console-host	desktop	release	-	usr/lib/atomos
 atomos-files	atomos-files	desktop	release	schema	usr/bin
 atomos-files-thumbnailer	atomos-files-thumbnailer	desktop	release	-	usr/libexec/atomos
+atomos-forecasts	atomos-forecasts	desktop	release	-	usr/lib/atomos
 atomos-greeter	atomos-greeter	desktop	release	-	usr/lib/atomos
 atomos-login	atomos-login	desktop	release	-	usr/lib/atomos
 atomos-operations	atomos-operations	desktop	release	-	usr/lib/atomos
@@ -57,3 +58,4 @@ atomos-system-monitor	atomos-system-monitor	desktop	release	schema	usr/bin
 atomos-system-settings	atomos-system-settings	desktop	release	schema	usr/bin
 atomos-text-editor	atomos-text-editor	desktop	release	schema	usr/bin
 atomos-wake	atomos-wake	desktop	release	-	usr/lib/atomos
+atomos-weather	atomos-weather	desktop	release	schema	usr/bin

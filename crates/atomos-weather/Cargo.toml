@@ -12,10 +12,11 @@ description = "The Weather of the atomos Desktop: GNOME Weather ported to Rust o
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
-carried = false
-data = ["entry", "icons", "schema", "catalogue", "activation"]
+data = ["entry", "icons", "schema", "catalogue"]
 domain = "desktop/apps/weather"
 identifier = "de.ts13.atomos.Weather"
+# The forecast service it asks every forecast of (decision 0206).
+needs = ["atomos-forecasts"]
 # libgweather's catalogues: its conditions' and its places' names, which it
 # looks a forecast's condition and a place's name up in (decision 0108),
 # and which no package it installs depends on. The desktop is always fully

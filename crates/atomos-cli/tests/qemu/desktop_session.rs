@@ -1637,12 +1637,14 @@ fn a_desktop_machine_carries_the_applications_its_configuration_chooses() {
     }
 }
 
-/// Verifies: R9.5. Technique: scenario, fault-injection. Oracle: observation.
+/// Verifies: R9.5, STD-SEC-77, M4.9, M22.61. Technique: scenario,
+/// fault-injection. Oracle: observation.
 #[test]
 fn a_german_desktop_session_s_toolkit_speaks_german() {
     // Roadmap M12.36, decision 0105: a desktop machine whose locale is
     // German holds that its toolkit's catalogues say what their releases
-    // say in German -- GTK's file dialog's title and the key Ctrl's name,
+    // say in German, and its Clocks and Weather name places as German
+    // does -- GTK's file dialog's title and the key Ctrl's name,
     // libadwaita's About page's sections, GtkSourceView's, GLib's and
     // libgweather's -- each looked up as the C library looks it up. The
     // desktop carries every application, the Text Editor and the
@@ -1654,7 +1656,10 @@ fn a_german_desktop_session_s_toolkit_speaks_german() {
     let at = workspace();
     let key = a_desktop_built_in(&at, "de_DE.UTF-8");
     let DesktopMachine {
-        mut machine, told, ..
+        mut machine,
+        port,
+        key: logged_in,
+        told,
     } = a_desktop_started(&at, &at, &key, acceptance::desktop::PROCESSORS).session();
     let said = told.said().plain();
     for domain in [
@@ -1674,6 +1679,17 @@ fn a_german_desktop_session_s_toolkit_speaks_german() {
     }
     every_claim_it_makes_about_itself(&said, &[], 30);
     nothing_failed_to_start(&said);
+    // The places named in German by the Clocks and the Weather, through
+    // the one table of places (decision 0206).
+    acceptance::search::the_places_are_named_in_the_person_s_language(&machine, port, &logged_in);
+    // The Weather's forecast service reaches the world under its enforced
+    // profile, the resolver's files and the trust store its manifest's
+    // (decision 0323, amended 2026-12-30).
+    acceptance::forecasts::a_forecast_asked_reaches_the_world_under_its_enforced_profile(
+        port,
+        &logged_in,
+        &at.join("keys/ssh-root"),
+    );
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));

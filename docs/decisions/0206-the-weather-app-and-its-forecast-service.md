@@ -15,6 +15,42 @@ standard SearchProvider2 -- and the rule "one protocol per layer" of
 (Q-417): the forecast service's interface, now `de.ts13.atomos.Forecasts`, its errors and its socket's name -- built from atomos's one namespace, `de.ts13.atomos`, and
 the former name read nowhere (decision 0082).
 
+> **Amended 2026-12-29** (block sessioncompose, roadmap M22.382 and
+> M22.61: the Weather and its service carried by the image): **the
+> service's units are the `desktop` module's**, written from its manifest
+> by the one unit writer where the desktop takes the Weather -- never
+> files the program's crate ships beside it -- and so under what every
+> unit of atomos's says, as the scan service's are. Three things follow
+> that point 2 said otherwise. systemd hands the service its socket **as
+> its standard input** (`StandardInput=socket`, `Accept=no`), the form
+> the unit writer gives a service's socket at a path, as the scan
+> service's (decision 0224), taken as a Unix socket -- not by
+> `LISTEN_FDS`, which systemd sets for no service handed its socket so.
+> What it keeps is in its **state
+> directory**, `StateDirectory=atomos-forecasts` -- the unit writer gives
+> a service no cache directory: what one keeps that it can make again is
+> in its state directory, which the state model names as rebuilt
+> (decision 0094) -- on the machine's writable layer, which is memory: a
+> start of the machine begins with nothing held, so that no place a
+> person looked at outlives it, and a wait after MET's request to wait or
+> a failure is not kept past it either -- a request MET asked to wait
+> for may be made once again after a start of the machine, as with the
+> cache directory before, which was on the same layer. And the unit's ceilings
+> (`MemoryMax=`, `TasksMax=`) are the program's own constants, which the
+> module writes again and its test holds equal. The timer starts the
+> service every hour as before, put off by a minute at most at random.
+> And it answers **at most 8 connections at once and 4 of one user**, in
+> place of 16 and 8, its `TasksMax=` 25 -- the thread that accepts, and
+> three for each connection: its own, its lookup of MET's name, and one
+> a deadline gave up on -- in place of 64: the build holds the
+> workload's units to the workload's bound of tasks at the image's least
+> memory (decision 0152 section 4), 96 on a desktop of 1 GiB, of which
+> the desktop's other units declare 70, and refused the image with 64
+> (the coordinator's ruling of 2026-12-30 01:08 on the block's review,
+> item 1 (a): 8 and 4 stand; whether a desktop declares its memory need,
+> so that its least memory rises with its services' ceilings, is the
+> owner's question).
+
 > **Amended 2026-12-22** (block weathercache; decided by the coordinator
 > under the owner's rule "best by default": privacy is never weakened
 > for a saving): **each person's forecasts are that person's own.** The
@@ -113,12 +149,15 @@ desktop and its apps on D-Bus.
      in unchanged; the first of the blocks that carry it to land adds it.
 
 2. **The service, `atomos-forecasts`, is the one process that speaks to MET
-   Norway.** systemd hands it its socket (`LISTEN_FDS`); it serves each
+   Norway.** systemd hands it its socket (as its standard input, amended
+   2026-12-29); it serves each
    connection on a thread of its own, at most 16 at once and 8 of one user
+   (8 and 4, amended 2026-12-29)
    (`TooMany` beyond, and where a thread cannot be started), and ends after
    60 s with no connection, so that an idle machine runs nothing (R22.5).
    It runs under a `DynamicUser` with its cache in
-   `CacheDirectory=atomos-forecasts`. Every call is its caller's user's,
+   `StateDirectory=atomos-forecasts`, in memory (amended 2026-12-29; it
+   was `CacheDirectory=`). Every call is its caller's user's,
    read from the socket's peer credentials. Its methods:
    - `Forecast(latitude, longitude)`: the forecast of the cell the
      position falls in, fetched when the one held for the caller has
@@ -205,7 +244,8 @@ desktop and its apps on D-Bus.
    of the places asked for. That is by construction: the cache's error has
    a field for the role and one for the kind, and none for a file's name,
    a user or a cell. The socket unit and the manual say all of it, as
-   written here.
+   written here (the `desktop` module's documentation in place of the
+   socket unit, amended 2026-12-29).
 
    A forecast is MET's, typed and bounded: the cell's position and
    altitude, the model run's time, when it was fetched and until when it
@@ -243,8 +283,9 @@ desktop and its apps on D-Bus.
    - A 429 stops every request for 10 minutes, a 403 for an hour; a
      person's cell whose request failed -- the network, a 5xx -- waits
      60 s, doubled at each failure up to 30 minutes, and an answer that
-     does not read waits out its lifetime. All of it is kept in the cache directory, so that a
-     restart lifts none of it; a 203 (a deprecated product) is said to the
+     does not read waits out its lifetime. All of it is kept in the state directory, so that a
+     restart of the service lifts none of it (a start of the machine
+     begins with none of it, amended 2026-12-29); a 203 (a deprecated product) is said to the
      journal once a day and read.
    - **The limits fail closed.** The state they are judged by is in
      memory, read at the start; the file keeps it for the next start. A

@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	ff85bd1810dca216
+inputs	c32a37ab06f575d1
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -1421,6 +1421,8 @@ release	atomos-feeds 0.1.0	-
 release	atomos-files 0.1.0	-
 release	atomos-files-model 0.1.0	-
 release	atomos-files-thumbnailer 0.1.0	-
+release	atomos-forecasts 0.1.0	-
+release	atomos-forecasts-interface 0.1.0	-
 release	atomos-frametrace 0.1.0	-
 release	atomos-gettext 0.1.0	-
 release	atomos-grafana 0.1.0	-
@@ -1582,6 +1584,8 @@ release	atomos-wayland 0.1.0	-
 release	atomos-wayland-protocols 0.1.0	client,server
 release	atomos-wayland-scanner 0.1.0	-
 release	atomos-wayland-server 0.1.0	-
+release	atomos-weather 0.1.0	-
+release	atomos-weather-model 0.1.0	-
 release	atomos-xml 0.1.0	-
 release	atomos-yaml 0.1.0	-
 release	atomos-yaml-edit 0.1.0	-

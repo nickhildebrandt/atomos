@@ -18,18 +18,18 @@ messages! {
         name: "forecasts-service-not-started",
         subject: "The forecasts service could not start",
         explanation: "atomos-forecasts is started by systemd for its socket, \
-                      atomos-forecasts.socket, with the cache directory systemd \
+                      atomos-forecasts.socket, with the state directory systemd \
                       makes for it, reads the machine's accounts, whose \
                       persons it holds forecasts for, and takes no argument \
                       but --version. It ended at once, for the reason the \
                       entry says: it was given an argument, systemd handed it \
-                      no socket or named no cache directory, or the accounts \
+                      no socket or named no state directory, or the accounts \
                       could not be read -- read as none, they would take \
                       every person's forecasts away. No forecast is answered \
                       until it starts.",
         remedy: "Where a person started it by hand, nothing: it is started by \
                  its socket. Otherwise read the cause; a unit that hands it no \
-                 socket or no cache directory is a fault of the version, and \
+                 socket or no state directory is a fault of the version, and \
                  accounts that cannot be read a fault of the machine.",
         finding: None,
     };
@@ -79,7 +79,7 @@ messages! {
                       taken away, for the reason the entry says: what it \
                       holds stays until a later start sweeps it. The service \
                       serves on.",
-        remedy: "See that /var/cache/atomos-forecasts and what is in it \
+        remedy: "See that /var/lib/atomos-forecasts and what is in it \
                  belong to the service's user and can be written; remove an \
                  entry the service did not make while it is stopped.",
         finding: None,
@@ -101,7 +101,7 @@ messages! {
                       lifts it. What is held is answered all the same.",
         remedy: "Nothing, where the file was damaged once: the hour ends by \
                  itself. Where it happens at every start, see that \
-                 /var/cache/atomos-forecasts can be written and keeps what is \
+                 /var/lib/atomos-forecasts can be written and keeps what is \
                  written.",
         finding: None,
     };
@@ -119,8 +119,8 @@ messages! {
                       the next change, and the call that made it is answered \
                       Unavailable with the cause state, unless a forecast is \
                       held for its caller.",
-        remedy: "See that /var/cache/atomos-forecasts can be written and the \
-                 disk has room.",
+        remedy: "See that /var/lib/atomos-forecasts can be written and the \
+                 machine's memory, which holds it, has room.",
         finding: None,
     };
 
@@ -138,7 +138,7 @@ messages! {
                       fetches it again, where the limits allow, and writes \
                       the file anew.",
         remedy: "Nothing, where it happens once. Where it stays, see that \
-                 /var/cache/atomos-forecasts belongs to the service's user \
+                 /var/lib/atomos-forecasts belongs to the service's user \
                  and can be read.",
         finding: None,
     };
@@ -157,8 +157,8 @@ messages! {
                       taken away a day after it was last marked. The entry \
                       says which, by the file's role and the kind of the \
                       fault alone.",
-        remedy: "See that /var/cache/atomos-forecasts can be written and the \
-                 disk has room.",
+        remedy: "See that /var/lib/atomos-forecasts can be written and the \
+                 machine's memory, which holds it, has room.",
         finding: None,
     };
 

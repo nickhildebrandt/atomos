@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The forecasts the service holds, in its cache directory -- systemd's
-//! `CacheDirectory=atomos-forecasts`, which it names in `CACHE_DIRECTORY`
-//! -- each person's apart, and the service's own [`crate::state`] beside
+//! The forecasts the service holds, in its cache directory -- the state
+//! directory systemd makes for it, `StateDirectory=atomos-forecasts`, which
+//! it names in `STATE_DIRECTORY`, on the machine's writable layer, which is
+//! memory, so that nothing of it outlives a start of the machine (decision
+//! 0094's rebuilt places) -- each person's apart, and the service's own [`crate::state`] beside
 //! them (decision 0206, point 2, as amended on 2026-12-22).
 //!
 //! **Each person's own.** A forecast is held for the user whose program

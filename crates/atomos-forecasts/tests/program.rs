@@ -19,8 +19,9 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use atomos_forecasts::cache::{HELD_FOR, Kept};
-use atomos_forecasts::program::{CONNECTIONS_A_USER, LONGEST_RUN, Serving, run, serve};
+use atomos_forecasts::program::{LONGEST_RUN, Serving, run, serve};
 use atomos_forecasts::service::Service;
+use atomos_forecasts_interface::ceilings::CONNECTIONS_A_USER;
 use atomos_forecasts_interface::forecast::{Forecast, Step};
 use atomos_forecasts_interface::{DESCRIPTION, INTERFACE};
 use atomos_journal::Priority;
@@ -326,11 +327,8 @@ fn not_started(said: &Said) -> String {
 }
 
 #[test]
-fn the_program_is_started_by_its_socket_with_its_cache_or_says_why_not() {
-    let said = Said::default();
+fn the_program_is_started_with_its_cache_or_says_why_not() {
     let passwd = std::path::Path::new(atomos_forecasts::accounts::PASSWD);
-    assert_eq!(run(None, (None, passwd), SERVING, &said.journal()), 1);
-    not_started(&said);
     // Short, as the client and the loop reach the socket by its path, which
     // must fit an address (CONTRIBUTING.md §5d rule 31).
     let directory = atomos_testkit::shallow::directory("forecasts").expect("a directory");
@@ -338,7 +336,7 @@ fn the_program_is_started_by_its_socket_with_its_cache_or_says_why_not() {
     let said = Said::default();
     assert_eq!(
         run(
-            Some(UnixListener::bind(&socket).expect("the socket")),
+            &UnixListener::bind(&socket).expect("the socket"),
             (None, passwd),
             SERVING,
             &said.journal()
@@ -347,7 +345,7 @@ fn the_program_is_started_by_its_socket_with_its_cache_or_says_why_not() {
     );
     // Said by the variable systemd names it by.
     let refused = not_started(&said);
-    assert!(refused.contains("(CACHE_DIRECTORY)"), "{refused}");
+    assert!(refused.contains("(STATE_DIRECTORY)"), "{refused}");
     // Handed both, it first takes away a forecast its person last asked
     // for a day ago, and the person's directory left empty, then serves --
     // what is held, which asks MET nothing -- and ends once idle. The
@@ -400,7 +398,7 @@ fn the_program_is_started_by_its_socket_with_its_cache_or_says_why_not() {
     let said = Said::default();
     assert_eq!(
         run(
-            Some(UnixListener::bind(&socket).expect("the socket")),
+            &UnixListener::bind(&socket).expect("the socket"),
             (Some(cache.clone()), &unreadable),
             SERVING,
             &said.journal()
@@ -425,7 +423,7 @@ fn the_program_is_started_by_its_socket_with_its_cache_or_says_why_not() {
     let mut client = Client::connect(&socket, 1 << 16).expect("a client");
     let journal = Said::default().journal();
     let running =
-        std::thread::spawn(move || run(Some(listener), (Some(cache), &passwd), SERVING, &journal));
+        std::thread::spawn(move || run(&listener, (Some(cache), &passwd), SERVING, &journal));
     let reply = asked(&mut client, &precise("Held"));
     assert_eq!(reply.error.as_deref(), Some(NOT_HELD));
     drop(client);

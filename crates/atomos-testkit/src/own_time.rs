@@ -26,7 +26,8 @@
 
 use std::time::{Duration, Instant};
 
-use crate::run::{ceiling, waited_for_a_processor};
+use crate::run::ceiling;
+use crate::run_waits::waited_for_a_processor;
 
 /// What `work` returned, and its own time on the calling thread: the
 /// clock's span less what the thread waited for a processor meanwhile.

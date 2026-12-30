@@ -186,6 +186,31 @@ pub const SCAND_UNIT: &str = "atomos-scand.service";
 /// it by the desktop module's test.
 pub const SCAND_SOCKET: &str = "/run/atomos-scand/de.ts13.atomos.Scanner";
 
+/// Whether `config`'s machine runs the forecast service (decision 0206): its
+/// desktop session takes the Weather, which needs the service
+/// (`atomos_programs::desktop_of`). Its unit, its socket, its timer and
+/// what is claimed of it all follow this one fact.
+#[must_use]
+pub fn forecasts(config: &crate::schema::Config) -> bool {
+    carried(config).is_some_and(|carried| carried.programs().contains(&&atomos_programs::FORECASTS))
+}
+
+/// The forecast service's unit, which its socket and its hourly timer
+/// start (decision 0206).
+pub const FORECASTS_UNIT: &str = "atomos-forecasts.service";
+
+/// The forecast service's state directory under `/var/lib`, its
+/// `StateDirectory=`: a place the state model keeps nowhere
+/// (`crate::state::REBUILT`), on the writable layer, which is memory.
+pub const FORECASTS_STATE: &str = "atomos-forecasts";
+
+/// Where the forecast service's socket listens, the one place the Weather
+/// connects to: the interface's own `SOCKET`
+/// (`atomos_forecasts_interface`), written here again because the
+/// configuration depends on no program of the machine's, and held equal to
+/// it by the desktop module's test.
+pub const FORECASTS_SOCKET: &str = "/run/atomos-forecasts/de.ts13.atomos.Forecasts";
+
 /// Where the kit's compiled settings schemas are, with the schema files
 /// they are compiled from: a directory of the atomos Desktop's own, named
 /// to GLib by `GSETTINGS_SCHEMA_DIR`, so that Debian's

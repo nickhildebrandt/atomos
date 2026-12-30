@@ -11,7 +11,8 @@ use proptest::prelude::*;
 
 use super::{
     A_32_BIT_PROGRAM, Breaker, Check, GREETER_SESSION_UNIT, GREETER_UNIT, KernelSetting, Origin,
-    UNPROFILED, confinement_of, pattern_matches, scan_service, setting_claimed, under_its_ceiling,
+    UNPROFILED, confinement_of, forecast_service, pattern_matches, scan_service, setting_claimed,
+    under_its_ceiling,
 };
 use crate::expectations::kernel_settings::kernel_settings;
 
@@ -415,4 +416,45 @@ fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs()
             claim.id
         );
     }
+}
+
+/// Requirement: where the desktop takes the Weather, its forecast service is
+/// measured under the ceiling its unit says, and -- started by its socket or
+/// its hourly timer, never at boot -- claimed by its socket listening at its
+/// path as a stream, never by running; where it does not, nothing of it is
+/// claimed (decision 0206). Technique: equivalence partitioning, a machine
+/// that runs it and one that does not. Oracle: the one check of a unit's
+/// written ceiling ([`under_its_ceiling`]), and the `Listen=` systemd shows
+/// of a socket unit (systemd 257: `<path> (Stream)`).
+#[test]
+fn the_forecast_service_is_measured_and_its_socket_claimed_listening_where_it_runs() {
+    assert_eq!(forecast_service(false), None);
+    let claims = confinement_of(forecast_service(true).into_iter().collect());
+    let ids: Vec<&str> = claims.iter().map(|claim| claim.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        [
+            "hardening:confined/atomos-forecasts.service",
+            "hardening:listening/atomos-forecasts.socket",
+            "hardening:listening_at/atomos-forecasts.socket",
+        ]
+    );
+    assert_eq!(
+        claims[0].check,
+        under_its_ceiling("atomos-forecasts.service")
+    );
+    assert_eq!(
+        claims[2].check,
+        Check::CommandOutputContains {
+            argv: [
+                "systemctl",
+                "show",
+                "--property=Listen",
+                "atomos-forecasts.socket"
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            needle: "Listen=/run/atomos-forecasts/de.ts13.atomos.Forecasts (Stream)".to_owned(),
+        }
+    );
 }

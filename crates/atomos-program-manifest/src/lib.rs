@@ -75,7 +75,7 @@ pub use session::{
 pub use variables::{BYPASSING, Unsettable, Variable};
 pub use walls::{
     A_BROWSER, AddressFamily, Capability, ClockAccess, Departure, Device, Exception, Mounting,
-    Network, SystemCalls,
+    Network, SystemCalls, Trust,
 };
 
 /// Whether a program starts helpers that confine themselves (decision
@@ -317,6 +317,15 @@ pub struct ProgramManifest {
     pub private_devices: bool,
     /// What it may reach over the network.
     pub network: Network,
+    /// Whom it trusts over TLS beyond what it carries ([`Trust`]): the
+    /// machine's trust store gives it the resolver's files and the store,
+    /// read only, in its profile.
+    pub trust: Trust,
+    /// Whether it reads the machine's accounts, `/etc/passwd` (passwd(5)),
+    /// itself -- by the one reader of the account databases (decision
+    /// 0290) -- after its start: its profile grants the file, read only
+    /// (decision 0323, amended 2026-12-30).
+    pub accounts: bool,
     /// Whether it asks the kernel over netlink (rtnetlink(7)): an
     /// interface's addresses, and the announcement of each one added or
     /// taken away. A family of its own rather than a [`Network`], because
@@ -402,6 +411,8 @@ impl ProgramManifest {
             devices: Vec::new(),
             private_devices: false,
             network: Network::None,
+            trust: Trust::Own,
+            accounts: false,
             netlink: false,
             capabilities: Vec::new(),
             clock: ClockAccess::Closed,

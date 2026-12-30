@@ -637,7 +637,7 @@ pub struct Unkept {
 
 /// Every state directory kept nowhere, made again by its service at every
 /// start or run by no image, with why.
-pub const REBUILT: [Unkept; 11] = [
+pub const REBUILT: [Unkept; 12] = [
     Unkept {
         directory: crate::expectations::NAMING,
         because: "what it told the resolver, which the resolver forgets at its own every start \
@@ -693,6 +693,13 @@ pub const REBUILT: [Unkept; 11] = [
                   firmware's store into the journal, and keeps no copy here (decision 0250) -- \
                   the record is where the journal is: on the machine's pool, and shipped where \
                   the journal is shipped",
+    },
+    Unkept {
+        directory: crate::schema::desktop::FORECASTS_STATE,
+        because: "the weather forecasts each person asked for, kept a day after the person \
+                  last asked, and how often MET Norway was asked: a cache, which every start \
+                  of the machine begins empty, so that no place a person looked at outlives \
+                  it (decision 0206)",
     },
 ];
 
@@ -1321,6 +1328,11 @@ mod tests {
         );
         // A crash's record goes into the journal, and nothing here.
         assert_eq!(class("systemd/pstore"), Some(Class::Rebuilt(&REBUILT[10])));
+        // The weather forecasts, which no start of the machine keeps.
+        assert_eq!(
+            class(crate::schema::desktop::FORECASTS_STATE),
+            Some(Class::Rebuilt(&REBUILT[11]))
+        );
         assert_eq!(class("NetworkManager"), Some(Class::Gap(&GAPS[0])));
         // The scanners' keys, kept as the feeds' zones are.
         assert_eq!(class("atomos-scand"), Some(Class::Kept(&SCANNER_KEYS)));

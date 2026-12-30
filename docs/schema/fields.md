@@ -254,8 +254,8 @@ it is one of a closed set, `block` where it holds others.
 | `kiosk.blank_after` | narrowing | duration | none: the screen never blanks; written for a kiosk on `display: text`, which has no compositor to blank it, an error |
 | `desktop` | feature | block | nothing |
 | `desktop.users` | fact | list of text | Refused: the people who sit at the machine, persons `users` declares; nobody is guessed to, and a session for nobody is refused |
-| `desktop.applications` | narrowing | list of `archive_manager`, `calculator`, `camera`, `clocks`, `console`, `files`, `sound_recorder`, `system_monitor`, `text_editor` | none: every application of the atomos Desktop Utilities, one atomos adds later too |
-| `desktop.without` | narrowing | list of `archive_manager`, `calculator`, `camera`, `clocks`, `console`, `files`, `sound_recorder`, `system_monitor`, `text_editor` | none: every application of the atomos Desktop Utilities, one atomos adds later too |
+| `desktop.applications` | narrowing | list of `archive_manager`, `calculator`, `camera`, `clocks`, `console`, `files`, `sound_recorder`, `system_monitor`, `text_editor`, `weather` | none: every application of the atomos Desktop Utilities, one atomos adds later too |
+| `desktop.without` | narrowing | list of `archive_manager`, `calculator`, `camera`, `clocks`, `console`, `files`, `sound_recorder`, `system_monitor`, `text_editor`, `weather` | none: every application of the atomos Desktop Utilities, one atomos adds later too |
 | `ssh` | feature | block | none, and SSH off |
 | `ssh.reachable_from` | opening | list of text | none, and nothing reaches SSH -- an `ssh` block nothing reaches, refused as one that does nothing |
 | `ssh.users` | list | list of block | Refused: who logs in; SSH that lets nobody in is SSH off |

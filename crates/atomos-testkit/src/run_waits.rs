@@ -57,8 +57,6 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::run::Counts;
-
 /// What the kernel counted of a program at a look.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct Look {
@@ -72,7 +70,7 @@ impl Look {
     /// The process `pid`'s, read now: nothing where it is not there.
     pub(crate) fn of(pid: u32) -> Self {
         Self {
-            threads: crate::run::counts_of(pid),
+            threads: counts_of(pid),
             groups: throttled_of(pid),
         }
     }
@@ -293,6 +291,81 @@ pub(crate) fn throttled(stat: &str) -> Option<Duration> {
         .map(Duration::from_micros)
 }
 
+/// What the kernel counts of a thread's scheduling (its `schedstat`, as
+/// the kernel's `sched-stats.rst` names its three fields).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct Counts {
+    /// Its time on a processor.
+    pub(crate) ran: Duration,
+    /// Its time waiting on a run queue, each wait added when it ends.
+    pub(crate) waited: Duration,
+    /// How many times it was given a processor.
+    pub(crate) turns: u64,
+}
+
+impl Counts {
+    /// What a `schedstat` line says, in nanoseconds but the turns: none
+    /// where it says not all three.
+    pub(crate) fn said(schedstat: &str) -> Option<Self> {
+        let mut fields = schedstat.split_whitespace();
+        let mut next = || fields.next()?.parse::<u64>().ok();
+        Some(Self {
+            ran: Duration::from_nanos(next()?),
+            waited: Duration::from_nanos(next()?),
+            turns: next()?,
+        })
+    }
+
+    /// Whether these are a later look at the thread `before` was of: no
+    /// count lower.
+    pub(crate) fn follows(self, before: Self) -> bool {
+        self.ran >= before.ran && self.waited >= before.waited && self.turns >= before.turns
+    }
+
+    /// Whether the thread was given a processor, or ran on longer, since
+    /// `before`.
+    pub(crate) fn moved_from(self, before: Self) -> bool {
+        self.ran != before.ran || self.turns != before.turns
+    }
+}
+
+/// The field of `/proc/<pid>/stat` that names the state.
+const STATE: usize = 3;
+
+/// Whether the thread `thread` of the process `pid` is runnable -- on a
+/// processor, or waiting for one: `R`, the state its `stat` says -- and
+/// not where it is not there.
+pub(crate) fn runnable(pid: u32, thread: u32) -> bool {
+    std::fs::read_to_string(format!("/proc/{pid}/task/{thread}/stat"))
+        .is_ok_and(|stat| crate::run::stat_word(&stat, STATE) == Some("R"))
+}
+
+/// What the kernel counts of each thread of the process `pid`, by its ID,
+/// as its `schedstat` says (`/proc/<pid>/task/<tid>/schedstat`): none
+/// where the process is not there. A thread that ended between the listing
+/// and its reading, or whose counts say nothing readable, is not among
+/// them.
+pub(crate) fn counts_of(pid: u32) -> BTreeMap<u32, Counts> {
+    let Ok(threads) = std::fs::read_dir(format!("/proc/{pid}/task")) else {
+        return BTreeMap::new();
+    };
+    threads
+        .filter_map(Result::ok)
+        .filter_map(|thread| {
+            let id = thread.file_name().to_str()?.parse().ok()?;
+            let schedstat = std::fs::read_to_string(thread.path().join("schedstat")).ok()?;
+            Some((id, Counts::said(&schedstat)?))
+        })
+        .collect()
+}
+
+/// The run queue's wait a `schedstat` line says -- its second field, in
+/// nanoseconds, after the time on a processor and before the turns: none
+/// where it says not all three.
+pub(crate) fn waited_for_a_processor(schedstat: &str) -> Option<Duration> {
+    Counts::said(schedstat).map(|counts| counts.waited)
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -302,8 +375,8 @@ mod tests {
     use std::process::{Child, Stdio};
     use std::time::Duration;
 
-    use super::{HIERARCHY, Throttling, throttled, throttled_in, throttled_of};
-    use crate::run::{SAMPLING_PERIOD, ceiling, counts_of, ended_within, watched};
+    use super::{HIERARCHY, Throttling, counts_of, throttled, throttled_in, throttled_of};
+    use crate::run::{SAMPLING_PERIOD, ceiling, ended_within, watched};
     use crate::timeout::Timeout;
 
     #[test]

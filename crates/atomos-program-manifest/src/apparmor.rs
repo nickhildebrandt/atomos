@@ -36,7 +36,7 @@ use std::fmt::Write as _;
 
 use crate::{
     AddressFamily, Capability, Device, Exception, Kind, Mounting, Preserved, ProgramManifest, Root,
-    Slice, User,
+    Slice, Trust, User,
 };
 
 /// The policy ABI every profile is written against: what `AppArmor` 4.0 and
@@ -326,6 +326,41 @@ const EVERY_PROGRAM: &[(&str, Access)] = &[
     ("/dev/urandom", Access::Read),
 ];
 
+/// What a program that trusts the machine's store reads to reach a server
+/// of the world by its name ([`Trust::SystemStore`]; decision 0323, amended
+/// 2026-12-30), read only, decided here once:
+///
+/// - the C library's resolver: `nsswitch.conf(5)`, `host.conf(5)`,
+///   `hosts(5)`, `gai.conf(5)` and `resolv.conf(5)` -- the last, on a
+///   machine that joins networks, a link to NetworkManager's file under
+///   `/run`, which the kernel judges by where it leads;
+/// - the trust store as atomos finds it (`atomos_cryptography::tls::trust`):
+///   the directory of hashed roots, `/etc/ssl/certs`, and the certificates
+///   its names link to, Debian's and those a machine adds
+///   (`/usr/share/ca-certificates`, `/usr/local/share/ca-certificates`);
+/// - the rest of the machine's TLS: OpenSSL's configuration, as Debian's
+///   libssl reads it, and the cryptographic exceptions a project declares
+///   (`atomos_cryptography::tls::exceptions::EXCEPTIONS`), whose absence
+///   is no exception, and whose refusal would fail every client.
+const SYSTEM_STORE: &[(&str, Access)] = &[
+    ("/etc/nsswitch.conf", Access::Read),
+    ("/etc/host.conf", Access::Read),
+    ("/etc/hosts", Access::Read),
+    ("/etc/gai.conf", Access::Read),
+    ("/etc/resolv.conf", Access::Read),
+    ("/run/NetworkManager/resolv.conf", Access::Read),
+    ("/etc/ssl/certs/", Access::Read),
+    ("/etc/ssl/certs/**", Access::Read),
+    ("/usr/share/ca-certificates/**", Access::Read),
+    ("/usr/local/share/ca-certificates/**", Access::Read),
+    ("/etc/ssl/openssl.cnf", Access::Read),
+    ("/etc/atomos/cryptographic-exceptions", Access::Read),
+];
+
+/// The machine's accounts (passwd(5)), which a program that says it reads
+/// them reads, read only ([`ProgramManifest::accounts`]).
+const PASSWD: &str = "/etc/passwd";
+
 /// Where systemd's manager hears a service that tells it it is ready, alive
 /// or keeping descriptors (`sd_notify(3)`, `$NOTIFY_SOCKET`).
 const NOTIFY_SOCKET: &str = "/run/systemd/notify";
@@ -439,6 +474,8 @@ impl Profile {
         grants.push(compiler.processes());
         grants.extend(compiler.capabilities());
         grants.push(compiler.network());
+        grants.extend(compiler.trust());
+        grants.extend(compiler.accounts());
         grants.extend(Compiler::handed_sockets(&handed.sockets));
         grants.extend(compiler.mounts()?);
         grants.push(Compiler::signals());
@@ -1014,6 +1051,41 @@ impl Compiler<'_> {
             ),
             rules,
         }
+    }
+
+    /// The resolver's files and the machine's trust store, read only, for a
+    /// program that trusts that store ([`SYSTEM_STORE`]); nothing for any
+    /// other.
+    fn trust(&self) -> Option<Grant> {
+        (self.program.trust == Trust::SystemStore).then(|| Grant {
+            because: "Its servers reached by name and trusted by the machine's store: the \
+                      resolver's files, the store and the machine's TLS configuration, read \
+                      only."
+                .to_owned(),
+            rules: SYSTEM_STORE
+                .iter()
+                .map(|(path, access)| Rule::File {
+                    owner: false,
+                    path: (*path).to_owned(),
+                    access: *access,
+                })
+                .collect(),
+        })
+    }
+
+    /// The machine's accounts, read only, for a program that says it reads
+    /// them ([`PASSWD`]); nothing for any other.
+    fn accounts(&self) -> Option<Grant> {
+        self.program.accounts.then(|| Grant {
+            because: "The machine's accounts, which it reads by the one reader of the account \
+                      databases (decision 0290), read only."
+                .to_owned(),
+            rules: vec![Rule::File {
+                owner: false,
+                path: PASSWD.to_owned(),
+                access: Access::Read,
+            }],
+        })
     }
 
     /// The sockets its manager binds and hands it, each its family and type

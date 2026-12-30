@@ -1023,7 +1023,7 @@ mod tests {
         let mut expected: Vec<String> = kit().into_iter().map(|app| app.name).collect();
         expected.sort_unstable();
         assert_eq!(apps, expected);
-        assert_eq!(expected.len(), 10, "the kit's ten apps");
+        assert_eq!(expected.len(), 11, "the kit's eleven apps");
         for budget in &read {
             assert!(budget.kibibytes <= R22_9, "{budget:?}");
             assert_eq!(budget.id, format!("laptop-memory-{}", budget.app));
