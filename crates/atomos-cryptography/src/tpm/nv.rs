@@ -16,14 +16,20 @@
 //! (`TPM_RC_AUTH_FAIL`). So an index another program defined at the handle
 //! is never read, written, counted or taken away as the caller's.
 
-use tss_esapi::constants::SessionType;
-use tss_esapi::handles::{NvIndexHandle, NvIndexTpmHandle, ObjectHandle, TpmHandle};
-use tss_esapi::interface_types::resource_handles::{NvAuth, Provision};
-use tss_esapi::interface_types::session_handles::AuthSession;
-use tss_esapi::structures::{Auth, CapabilityData, MaxNvBuffer, NvPublic};
-use tss_esapi::tss2_esys::TPM2_ALG_ID;
+use atomos_tss2::{
+    Auth, Capability, Context, Entity, Hierarchy, NvPublic, Object, SessionKind, response,
+};
 
+use super::context::{kept, salted};
+use super::policy::{attempted, walked};
 use super::{Error, Step, Tpm, refused, refused_in_policy};
+
+/// `TPM_CAP_TPM_PROPERTIES`.
+const PROPERTIES: u32 = 0x0000_0006;
+/// `TPM_PT_PERMANENT`, the first property of `TPM_PT_VAR`.
+const PERMANENT: u32 = 0x0000_0200;
+/// `TPM_PT_NV_WRITE_RECOVERY`.
+const WRITE_RECOVERY: u32 = 0x0000_0123;
 
 /// Who authorises a write of an index.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,21 +60,12 @@ impl Tpm {
     /// [`Error::Unfit`] for a handle outside the NV indices' range;
     /// [`Error::Refused`] or [`Error::Busy`] where the TPM refused.
     pub fn nv_found(&mut self, handle: u32) -> Result<Option<NvFound>, Error> {
-        let Some(mut object) = self.nv_handle(handle)? else {
+        let context = &self.context;
+        let Some(index) = nv_handle(context, handle)? else {
             return Ok(None);
         };
-        let read = esys(
-            "TPM2_NV_ReadPublic",
-            self.context.execute_without_session(|context| {
-                context.nv_read_public(NvIndexHandle::from(object))
-            }),
-        );
-        self.closed(&mut object);
-        let (public, name) = read?;
-        Ok(Some(NvFound {
-            public: marshalled(&public)?,
-            name: name.value().to_vec(),
-        }))
+        let (public, name) = esys("TPM2_NV_ReadPublic", context.nv_read_public(&index))?;
+        Ok(Some(NvFound { public, name }))
     }
 
     /// The index of `public` -- `TPMS_NV_PUBLIC` as TPM 2.0 marshals it --
@@ -83,19 +80,20 @@ impl Tpm {
     /// there (`TPM_RC_NV_DEFINED`) and an owner's authorization not `owner`
     /// (`TPM_RC_BAD_AUTH`); [`Error::Busy`] where it could not for now.
     pub fn nv_define(&mut self, parent: u32, public: &[u8]) -> Result<(), Error> {
-        let public = unmarshalled(public)?;
-        let parent = self.kept(parent)?;
-        let session = self.session(parent, SessionType::Hmac)?;
-        let defined = owned(
+        NvPublic::unmarshal(public).map_err(|_| Error::Unmarshalled("TPMS_NV_PUBLIC"))?;
+        let context = &self.context;
+        let parent = kept(context, parent)?;
+        let session = salted(context, &parent, SessionKind::Hmac)?;
+        owned(
             "TPM2_NV_DefineSpace",
-            self.context.execute_with_session(Some(session), |context| {
-                context.nv_define_space(Provision::Owner, None, public)
-            }),
-        );
-        self.flushed(tss_esapi::handles::SessionHandle::from(session).into());
-        let mut object = ObjectHandle::from(defined?);
-        self.closed(&mut object);
-        Ok(())
+            context.nv_define_space(
+                Entity::Hierarchy(Hierarchy::Owner),
+                &[Auth::Session(&session)],
+                &[],
+                public,
+            ),
+        )
+        .map(drop)
     }
 
     /// The index at `handle`, named `name`, taken away under the owner
@@ -108,24 +106,18 @@ impl Tpm {
     /// [`Error::Renamed`] where the one there is named otherwise;
     /// [`Error::Refused`] or [`Error::Busy`] where the TPM refused.
     pub fn nv_undefine(&mut self, parent: u32, handle: u32, name: &[u8]) -> Result<(), Error> {
-        let parent = self.kept(parent)?;
-        let object = self.nv_named(handle, name)?;
-        let session = self.session(parent, SessionType::Hmac);
-        let undefined = session.and_then(|session| {
-            let undefined = esys(
-                "TPM2_NV_UndefineSpace",
-                self.context.execute_with_session(Some(session), |context| {
-                    context.nv_undefine_space(Provision::Owner, NvIndexHandle::from(object))
-                }),
-            );
-            self.flushed(tss_esapi::handles::SessionHandle::from(session).into());
-            undefined
-        });
-        if undefined.is_err() {
-            let mut object = object;
-            self.closed(&mut object);
-        }
-        undefined
+        let context = &self.context;
+        let parent = kept(context, parent)?;
+        let index = nv_named(context, handle, name)?;
+        let session = salted(context, &parent, SessionKind::Hmac)?;
+        esys(
+            "TPM2_NV_UndefineSpace",
+            context.nv_undefine_space(
+                Entity::Hierarchy(Hierarchy::Owner),
+                index,
+                &[Auth::Session(&session)],
+            ),
+        )
     }
 
     /// The `size` bytes of the index at `handle`, named `name`, read by its
@@ -144,10 +136,25 @@ impl Tpm {
         name: &[u8],
         size: u16,
     ) -> Result<Vec<u8>, Error> {
-        self.nv_act(parent, handle, name, SessionType::Hmac, |tpm, index, _| {
-            let read = tpm.context.nv_read(NvAuth::NvIndex(index), index, size, 0);
-            esys("TPM2_NV_Read", read).map(|read| read.value().to_vec())
-        })
+        nv_act(
+            &self.context,
+            parent,
+            handle,
+            name,
+            SessionKind::Hmac,
+            |context, index, session| {
+                esys(
+                    "TPM2_NV_Read",
+                    context.nv_read(
+                        Entity::Object(index),
+                        index,
+                        &[Auth::Session(session)],
+                        size,
+                        0,
+                    ),
+                )
+            },
+        )
     }
 
     /// `data` written at the start of the index at `handle`, named `name`,
@@ -162,8 +169,8 @@ impl Tpm {
     /// [`Error::Renamed`] where the one there is named otherwise;
     /// [`Error::PolicyRefused`] where a policy does not hold;
     /// [`Error::PcrsChanged`] where a PCR was measured during each of the
-    /// sessions; [`Error::Refused`] or [`Error::Busy`] where the TPM
-    /// refused.
+    /// sessions; [`Error::Unfit`] for more data than one write takes;
+    /// [`Error::Refused`] or [`Error::Busy`] where the TPM refused.
     pub fn nv_write(
         &mut self,
         parent: u32,
@@ -172,32 +179,44 @@ impl Tpm {
         data: &[u8],
         writer: &NvWriter<'_>,
     ) -> Result<(), Error> {
-        let data = MaxNvBuffer::try_from(data.to_vec()).map_err(|_| {
-            Error::Unfit(format!(
+        if data.len() > MOST_WRITTEN {
+            return Err(Error::Unfit(format!(
                 "{} bytes are more than an NV write takes",
                 data.len()
-            ))
-        })?;
+            )));
+        }
         let kind = match writer {
-            NvWriter::Own => SessionType::Hmac,
-            NvWriter::Policy(_) => SessionType::Policy,
+            NvWriter::Own => SessionKind::Hmac,
+            NvWriter::Policy(_) => SessionKind::Policy,
         };
-        super::policy::attempted(self, |tpm| {
-            tpm.nv_act(parent, handle, name, kind, |tpm, index, session| {
-                if let NvWriter::Policy(steps) = writer {
-                    tpm.walked(session, steps)?;
-                }
-                let written = tpm
-                    .context
-                    .nv_write(NvAuth::NvIndex(index), index, data.clone(), 0);
-                match (writer, written) {
-                    // Under a policy, a refusal says whether the policy held.
-                    (NvWriter::Policy(_), Err(why)) if !busy(why) => {
-                        Err(refused_in_policy("TPM2_NV_Write", why))
+        let context = &self.context;
+        attempted(&mut (), |()| {
+            nv_act(
+                context,
+                parent,
+                handle,
+                name,
+                kind,
+                |context, index, session| {
+                    if let NvWriter::Policy(steps) = writer {
+                        walked(context, session, steps)?;
                     }
-                    (_, written) => esys("TPM2_NV_Write", written),
-                }
-            })
+                    let written = context.nv_write(
+                        Entity::Object(index),
+                        index,
+                        &[Auth::Session(session)],
+                        data,
+                        0,
+                    );
+                    match (writer, written) {
+                        // Under a policy, a refusal says whether the policy held.
+                        (NvWriter::Policy(_), Err(why)) if !busy(&why) => {
+                            Err(refused_in_policy("TPM2_NV_Write", &why))
+                        }
+                        (_, written) => esys("TPM2_NV_Write", written),
+                    }
+                },
+            )
         })
     }
 
@@ -210,10 +229,19 @@ impl Tpm {
     /// [`Error::Renamed`] where the one there is named otherwise;
     /// [`Error::Refused`] or [`Error::Busy`] where the TPM refused.
     pub fn nv_increment(&mut self, parent: u32, handle: u32, name: &[u8]) -> Result<(), Error> {
-        self.nv_act(parent, handle, name, SessionType::Hmac, |tpm, index, _| {
-            let counted = tpm.context.nv_increment(NvAuth::NvIndex(index), index);
-            esys("TPM2_NV_Increment", counted)
-        })
+        nv_act(
+            &self.context,
+            parent,
+            handle,
+            name,
+            SessionKind::Hmac,
+            |context, index, session| {
+                esys(
+                    "TPM2_NV_Increment",
+                    context.nv_increment(Entity::Object(index), index, &[Auth::Session(session)]),
+                )
+            },
+        )
     }
 
     /// How long the TPM says it needs before it accepts another command that
@@ -227,13 +255,10 @@ impl Tpm {
     ///
     /// [`Error::Refused`] or [`Error::Busy`] where the TPM refused.
     pub fn nv_write_recovery(&mut self) -> Result<Option<std::time::Duration>, Error> {
-        use tss_esapi::constants::CapabilityType;
-        let property = tss_esapi::constants::PropertyTag::WriteRecovery.into();
         let (answered, _) = esys(
             "TPM2_GetCapability",
-            self.context.execute_without_session(|context| {
-                context.get_capability(CapabilityType::TpmProperties, property, 1)
-            }),
+            self.context
+                .get_capability(&[], PROPERTIES, WRITE_RECOVERY, 1),
         )?;
         Ok(write_recovery(&answered))
     }
@@ -247,76 +272,11 @@ impl Tpm {
     ///
     /// [`Error::Refused`] or [`Error::Busy`] where the TPM refused.
     pub fn owner_authorization_set(&mut self) -> Result<bool, Error> {
-        use tss_esapi::constants::CapabilityType;
-        let property = tss_esapi::constants::PropertyTag::Permanent.into();
         let (answered, _) = esys(
             "TPM2_GetCapability",
-            self.context.execute_without_session(|context| {
-                context.get_capability(CapabilityType::TpmProperties, property, 1)
-            }),
+            self.context.get_capability(&[], PROPERTIES, PERMANENT, 1),
         )?;
         Ok(owner_set(&answered))
-    }
-
-    /// `act` on the index at `handle`, held to `name`, in a session of
-    /// `kind` salted by `parent` and set as the command's: the session
-    /// flushed and the index's handle let go of after, whatever `act` did.
-    fn nv_act<T>(
-        &mut self,
-        parent: u32,
-        handle: u32,
-        name: &[u8],
-        kind: SessionType,
-        act: impl FnOnce(&mut Self, NvIndexHandle, AuthSession) -> Result<T, Error>,
-    ) -> Result<T, Error> {
-        let parent = self.kept(parent)?;
-        let mut object = self.nv_named(handle, name)?;
-        let acted = self.session(parent, kind).and_then(|session| {
-            self.context.set_sessions((Some(session), None, None));
-            let acted = act(self, NvIndexHandle::from(object), session);
-            self.context.clear_sessions();
-            self.flushed(tss_esapi::handles::SessionHandle::from(session).into());
-            acted
-        });
-        self.closed(&mut object);
-        acted
-    }
-
-    /// The stack's handle of the NV index at `handle`, its Name `name`.
-    pub(super) fn nv_named(&mut self, handle: u32, name: &[u8]) -> Result<ObjectHandle, Error> {
-        let mut object = self.nv_handle(handle)?.ok_or(Error::Empty(handle))?;
-        let found = esys("Esys_TR_GetName", self.context.tr_get_name(object));
-        match found {
-            Ok(found) if found.value() == name => Ok(object),
-            other => {
-                self.closed(&mut object);
-                let found = other?;
-                Err(Error::Renamed {
-                    handle,
-                    found: found.value().to_vec(),
-                    expected: name.to_vec(),
-                })
-            }
-        }
-    }
-
-    /// The stack's handle of the NV index at `handle`, its public area read
-    /// of the TPM; none where the TPM holds none there.
-    fn nv_handle(&mut self, handle: u32) -> Result<Option<ObjectHandle>, Error> {
-        let index = NvIndexTpmHandle::new(handle).map_err(|_| {
-            Error::Unfit(format!(
-                "{handle:#010x} is no NV index's handle (0x01000000 to 0x01ffffff)"
-            ))
-        })?;
-        match self.context.tr_from_tpm_public(TpmHandle::NvIndex(index)) {
-            Err(tss_esapi::Error::Tss2Error(code))
-                if code.kind()
-                    == Some(tss_esapi::constants::response_code::Tss2ResponseCodeKind::Handle) =>
-            {
-                Ok(None)
-            }
-            found => esys("TPM2_NV_ReadPublic", found).map(Some),
-        }
     }
 
     /// The owner hierarchy's authorization value, `authorization`, for the
@@ -329,23 +289,71 @@ impl Tpm {
     /// [`Error::Unfit`] for a value longer than a digest, which no TPM
     /// takes.
     pub fn owner(&mut self, authorization: &[u8]) -> Result<(), Error> {
-        let auth = Auth::try_from(authorization.to_vec()).map_err(|_| {
-            Error::Unfit(format!(
+        if authorization.len() > 64 {
+            return Err(Error::Unfit(format!(
                 "an authorization value of {} bytes, more than a TPM takes",
                 authorization.len()
-            ))
-        })?;
+            )));
+        }
         esys(
             "Esys_TR_SetAuth",
-            self.context.tr_set_auth(ObjectHandle::Owner, auth),
+            self.context
+                .tr_set_auth(Entity::Hierarchy(Hierarchy::Owner), authorization),
         )
     }
+}
 
-    /// `object`, a handle of the stack's own, let go of: whatever the stack
-    /// answers, as nothing more can be done with it.
-    pub(super) fn closed(&mut self, object: &mut ObjectHandle) {
-        // A handle the stack no longer holds needs no closing; nothing to say.
-        let _closed: Result<(), _> = self.context.tr_close(object);
+/// The most bytes one `TPM2_NV_Write` takes: `MAX_NV_BUFFER_SIZE` of
+/// tpm2-tss's `TPM2B_MAX_NV_BUFFER`.
+const MOST_WRITTEN: usize = 2048;
+
+/// `act` on the index at `handle`, held to `name`, in a session of `kind`
+/// salted by `parent`: the session flushed and the index's handle closed
+/// after, whatever `act` did.
+fn nv_act<T>(
+    context: &Context,
+    parent: u32,
+    handle: u32,
+    name: &[u8],
+    kind: SessionKind,
+    act: impl FnOnce(&Context, &Object<'_>, &Object<'_>) -> Result<T, Error>,
+) -> Result<T, Error> {
+    let parent = kept(context, parent)?;
+    let index = nv_named(context, handle, name)?;
+    let session = salted(context, &parent, kind)?;
+    act(context, &index, &session)
+}
+
+/// The stack's handle of the NV index at `handle`, its Name `name`.
+pub(super) fn nv_named<'c>(
+    context: &'c Context,
+    handle: u32,
+    name: &[u8],
+) -> Result<Object<'c>, Error> {
+    let index = nv_handle(context, handle)?.ok_or(Error::Empty(handle))?;
+    let found = esys("Esys_TR_GetName", context.tr_get_name(&index))?;
+    if found == name {
+        Ok(index)
+    } else {
+        Err(Error::Renamed {
+            handle,
+            found,
+            expected: name.to_vec(),
+        })
+    }
+}
+
+/// The stack's handle of the NV index at `handle`, its public area read
+/// of the TPM; none where the TPM holds none there.
+fn nv_handle(context: &Context, handle: u32) -> Result<Option<Object<'_>>, Error> {
+    if !(0x0100_0000..=0x01ff_ffff).contains(&handle) {
+        return Err(Error::Unfit(format!(
+            "{handle:#010x} is no NV index's handle (0x01000000 to 0x01ffffff)"
+        )));
+    }
+    match context.tr_from_tpm_public(handle) {
+        Err(why) if why.response() == Some(response::HANDLE) => Ok(None),
+        found => esys("TPM2_NV_ReadPublic", found).map(Some),
     }
 }
 
@@ -354,21 +362,16 @@ impl Tpm {
 /// (`TPM_RC_BAD_AUTH`), the refusal says whose it is -- the owner's, which
 /// another system set where atomos holds none (decision 0078, the research's
 /// row "Owner authorization set and forgotten") -- beside the TPM's words.
-fn owned<T>(call: &'static str, answer: Result<T, tss_esapi::Error>) -> Result<T, Error> {
-    use tss_esapi::constants::response_code::Tss2ResponseCodeKind as Answered;
+fn owned<T>(call: &'static str, answer: Result<T, atomos_tss2::Error>) -> Result<T, Error> {
     match answer {
-        Err(error @ tss_esapi::Error::Tss2Error(code))
-            if code.kind() == Some(Answered::BadAuth) =>
-        {
-            Err(Error::Refused {
-                command: call,
-                answer: format!(
-                    "{}: the owner hierarchy's authorization is not the one given -- another \
-                     system set one",
-                    atomos_error::said(&error)
-                ),
-            })
-        }
+        Err(error) if error.response() == Some(response::BAD_AUTH) => Err(Error::Refused {
+            command: call,
+            answer: format!(
+                "{}: the owner hierarchy's authorization is not the one given -- another system \
+                 set one",
+                atomos_error::said(&error)
+            ),
+        }),
         answer => esys(call, answer),
     }
 }
@@ -377,79 +380,27 @@ fn owned<T>(call: &'static str, answer: Result<T, tss_esapi::Error>) -> Result<T
 /// what `TPM2_GetCapability` answered when the TPM's properties were asked
 /// from that one on: none where the answer holds no such property -- the
 /// TPM has none to name, or answered of another capability.
-fn write_recovery(answered: &CapabilityData) -> Option<std::time::Duration> {
-    match answered {
-        CapabilityData::TpmProperties(properties) => properties
-            .find(tss_esapi::constants::PropertyTag::WriteRecovery)
-            .map(|recovery| std::time::Duration::from_millis(u64::from(recovery.value()))),
-        _ => None,
-    }
+fn write_recovery(answered: &Capability) -> Option<std::time::Duration> {
+    property(answered, WRITE_RECOVERY)
+        .map(|millis| std::time::Duration::from_millis(u64::from(millis)))
 }
 
 /// Whether `TPMA_PERMANENT`, in what `TPM2_GetCapability` answered when
 /// the TPM's properties were asked from `TPM_PT_PERMANENT` on, has
 /// `ownerAuthSet`, its bit 0: none answered is none set.
-fn owner_set(answered: &CapabilityData) -> bool {
+fn owner_set(answered: &Capability) -> bool {
+    property(answered, PERMANENT).is_some_and(|permanent| permanent & 1 == 1)
+}
+
+/// The value of `tag` among the TPM's properties `answered` holds.
+pub(super) fn property(answered: &Capability, tag: u32) -> Option<u32> {
     match answered {
-        CapabilityData::TpmProperties(properties) => properties
-            .find(tss_esapi::constants::PropertyTag::Permanent)
-            .is_some_and(|permanent| permanent.value() & 1 == 1),
-        _ => false,
+        Capability::Properties(properties) => properties
+            .iter()
+            .find(|(property, _)| *property == tag)
+            .map(|&(_, value)| value),
+        Capability::Commands(_) | Capability::Other(_) => None,
     }
-}
-
-/// `public` as TPM 2.0 marshals `TPMS_NV_PUBLIC`.
-fn marshalled(public: &NvPublic) -> Result<Vec<u8>, Error> {
-    let attributes: u32 = esys("TPM2_NV_ReadPublic", public.attributes().try_into())?;
-    let policy = public.authorization_policy().value();
-    let mut out = Vec::with_capacity(14 + policy.len());
-    out.extend_from_slice(&u32::from(public.nv_index()).to_be_bytes());
-    out.extend_from_slice(&TPM2_ALG_ID::from(public.name_algorithm()).to_be_bytes());
-    out.extend_from_slice(&attributes.to_be_bytes());
-    out.extend_from_slice(
-        &u16::try_from(policy.len())
-            .unwrap_or(u16::MAX)
-            .to_be_bytes(),
-    );
-    out.extend_from_slice(policy);
-    out.extend_from_slice(
-        &u16::try_from(public.data_size())
-            .unwrap_or(u16::MAX)
-            .to_be_bytes(),
-    );
-    Ok(out)
-}
-
-/// `TPMS_NV_PUBLIC` from its bytes as TPM 2.0 marshals it, nothing after.
-fn unmarshalled(bytes: &[u8]) -> Result<NvPublic, Error> {
-    let unread = || Error::Unmarshalled("TPMS_NV_PUBLIC");
-    let take = |at: usize, length: usize| bytes.get(at..at + length).ok_or_else(unread);
-    let u16_at = |at: usize| take(at, 2).map(|b| u16::from_be_bytes([b[0], b[1]]));
-    let u32_at = |at: usize| take(at, 4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
-    let handle = u32_at(0)?;
-    let algorithm = u16_at(4)?;
-    let attributes = u32_at(6)?;
-    let policy_length = usize::from(u16_at(10)?);
-    let policy = take(12, policy_length)?.to_vec();
-    let size = u16_at(12 + policy_length)?;
-    if bytes.len() != 14 + policy_length {
-        return Err(unread());
-    }
-    let built = NvPublic::builder()
-        .with_nv_index(NvIndexTpmHandle::new(handle).map_err(|_| unread())?)
-        .with_index_name_algorithm(
-            tss_esapi::interface_types::algorithm::HashingAlgorithm::try_from(algorithm)
-                .map_err(|_| unread())?,
-        )
-        .with_index_attributes(
-            tss_esapi::attributes::NvIndexAttributes::try_from(attributes).map_err(|_| unread())?,
-        )
-        .with_index_auth_policy(
-            tss_esapi::structures::Digest::try_from(policy).map_err(|_| unread())?,
-        )
-        .with_data_area_size(usize::from(size))
-        .build();
-    built.map_err(|_| unread())
 }
 
 /// The answer of the TPM stack's call `call` -- by its name in TPM 2.0
@@ -458,20 +409,16 @@ fn unmarshalled(bytes: &[u8]) -> Result<NvPublic, Error> {
 /// for now ([`busy`]), [`Error::Busy`]; any other failure [`refused`] --
 /// a write under a policy's [`refused_in_policy`]. Every call of the
 /// module to the stack goes through it, so that one arm says every
-/// refusal, proven by each refusal its oracles ask of a TPM. Of them,
-/// `Esys_TR_GetName` and `Esys_TR_SetAuth` are answered by the stack
-/// alone and fail only on a handle it does not hold -- never on one it
-/// has just made, or the owner's --, and the attributes of a public area
-/// read are converted back only after the stack took them.
-fn esys<T>(call: &'static str, answer: Result<T, tss_esapi::Error>) -> Result<T, Error> {
+/// refusal, proven by each refusal its oracles ask of a TPM.
+fn esys<T>(call: &'static str, answer: Result<T, atomos_tss2::Error>) -> Result<T, Error> {
     answer.map_err(|error| {
-        if busy(error) {
+        if busy(&error) {
             Error::Busy {
                 command: call,
                 answer: atomos_error::said(&error),
             }
         } else {
-            refused(call, error)
+            refused(call, &error)
         }
     })
 }
@@ -480,19 +427,15 @@ fn esys<T>(call: &'static str, answer: Result<T, tss_esapi::Error>) -> Result<T,
 /// now and may later (TPM 2.0 Part 2, `TPM_RC`'s warnings): it limits its
 /// rate of NV writes, its NV memory is not available, it tests itself, it
 /// asks to be asked again, or it yielded.
-fn busy(error: tss_esapi::Error) -> bool {
-    use tss_esapi::constants::response_code::Tss2ResponseCodeKind as Answered;
+fn busy(error: &atomos_tss2::Error) -> bool {
     matches!(
-        error,
-        tss_esapi::Error::Tss2Error(code) if matches!(
-            code.kind(),
-            Some(
-                Answered::NvRate
-                    | Answered::Retry
-                    | Answered::NvUnavailable
-                    | Answered::Testing
-                    | Answered::Yielded
-            )
+        error.response(),
+        Some(
+            response::NV_RATE
+                | response::RETRY
+                | response::NV_UNAVAILABLE
+                | response::TESTING
+                | response::YIELDED
         )
     )
 }
@@ -501,25 +444,19 @@ fn busy(error: tss_esapi::Error) -> bool {
 mod tests {
     use std::time::Duration;
 
-    use tss_esapi::constants::PropertyTag;
-    use tss_esapi::structures::{
-        CapabilityData, HandleList, TaggedProperty, TaggedTpmPropertyList,
-    };
+    use atomos_tss2::Capability;
 
-    use super::{owner_set, write_recovery};
+    use super::{PERMANENT, WRITE_RECOVERY, owner_set, write_recovery};
+
+    /// `TPM_PT_AUDIT_COUNTER_0`, a property after the write recovery.
+    const AUDIT_COUNTER_0: u32 = 0x0000_0213;
+    /// `TPM_PT_STARTUP_CLEAR`, the property after the permanent one.
+    const STARTUP_CLEAR: u32 = 0x0000_0201;
 
     /// The TPM's properties as `TPM2_GetCapability` answers them: `listed`,
     /// each property with its value, in the order given.
-    fn properties(listed: &[(PropertyTag, u32)]) -> CapabilityData {
-        CapabilityData::TpmProperties(
-            TaggedTpmPropertyList::try_from(
-                listed
-                    .iter()
-                    .map(|&(property, value)| TaggedProperty::new(property, value))
-                    .collect::<Vec<_>>(),
-            )
-            .expect("a list of properties"),
-        )
+    fn properties(listed: &[(u32, u32)]) -> Capability {
+        Capability::Properties(listed.to_vec())
     }
 
     /// Verifies: REQ-TPM-23. Technique: partition. Oracle: specification
@@ -529,27 +466,18 @@ mod tests {
     #[test]
     fn the_time_a_tpm_names_before_another_nv_write_is_its_milliseconds_or_none() {
         assert_eq!(
-            write_recovery(&properties(&[
-                (PropertyTag::WriteRecovery, 25),
-                (PropertyTag::AuditCounter0, 7),
-            ]))
-            .map(|named| named.as_millis()),
+            write_recovery(&properties(&[(WRITE_RECOVERY, 25), (AUDIT_COUNTER_0, 7)]))
+                .map(|named| named.as_millis()),
             Some(25)
         );
         assert_eq!(
-            write_recovery(&properties(&[(PropertyTag::WriteRecovery, 0)])),
+            write_recovery(&properties(&[(WRITE_RECOVERY, 0)])),
             Some(Duration::ZERO)
         );
         // Answered from a later property on: the TPM names none.
-        assert_eq!(
-            write_recovery(&properties(&[(PropertyTag::AuditCounter0, 25)])),
-            None
-        );
+        assert_eq!(write_recovery(&properties(&[(AUDIT_COUNTER_0, 25)])), None);
         assert_eq!(write_recovery(&properties(&[])), None);
-        assert_eq!(
-            write_recovery(&CapabilityData::Handles(HandleList::new())),
-            None
-        );
+        assert_eq!(write_recovery(&Capability::Commands(Vec::new())), None);
     }
 
     /// Verifies: REQ-TPM-23. Technique: partition. Oracle: specification
@@ -561,12 +489,12 @@ mod tests {
         // and endorsementAuthSet (bit 1) with lockoutAuthSet without it.
         for (value, set) in [(1, true), (0b101, true), (0, false), (0b110, false)] {
             assert_eq!(
-                owner_set(&properties(&[(PropertyTag::Permanent, value)])),
+                owner_set(&properties(&[(PERMANENT, value)])),
                 set,
                 "{value:#b}"
             );
         }
-        assert!(!owner_set(&properties(&[(PropertyTag::StartupClear, 1)])));
-        assert!(!owner_set(&CapabilityData::Handles(HandleList::new())));
+        assert!(!owner_set(&properties(&[(STARTUP_CLEAR, 1)])));
+        assert!(!owner_set(&Capability::Other(1)));
     }
 }
