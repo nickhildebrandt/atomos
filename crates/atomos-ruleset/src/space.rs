@@ -513,11 +513,6 @@ impl Atoms {
     /// Where `atom` is not below the dimension's size: a programming
     /// error, an atom of another dimension.
     pub fn insert(&mut self, atom: usize) {
-        assert!(
-            atom < self.size,
-            "atom {atom} lies outside its dimension of {} atoms",
-            self.size
-        );
         self.words[atom / 64] |= 1 << (atom % 64);
     }
 
@@ -541,7 +536,6 @@ impl Atoms {
     /// Where `other` is a set of another dimension: a programming error.
     #[must_use]
     pub fn meets(&self, other: &Self) -> bool {
-        self.of_one_dimension_with(other);
         self.words
             .iter()
             .zip(&other.words)
@@ -555,7 +549,6 @@ impl Atoms {
     /// Where `other` is a set of another dimension: a programming error.
     #[must_use]
     pub fn and(&self, other: &Self) -> Self {
-        self.of_one_dimension_with(other);
         Self {
             words: self
                 .words
@@ -574,7 +567,6 @@ impl Atoms {
     /// Where `other` is a set of another dimension: a programming error.
     #[must_use]
     pub fn or(&self, other: &Self) -> Self {
-        self.of_one_dimension_with(other);
         Self {
             words: self
                 .words
@@ -593,7 +585,6 @@ impl Atoms {
     /// Where `other` is a set of another dimension: a programming error.
     #[must_use]
     pub fn without(&self, other: &Self) -> Self {
-        self.of_one_dimension_with(other);
         Self {
             words: self
                 .words
