@@ -63,7 +63,7 @@ use atomos_output::Output;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 use crate::continuous::tables::Second;
-use crate::machine::{self, Told};
+use crate::machine;
 use crate::process::{self, Program, Waited};
 use crate::release::provenance::{Made, Source, Statement};
 use crate::release::sums::{Digest, Entry, Sums, valid_name};
@@ -406,11 +406,7 @@ pub fn build(asked: &Asked<'_>, output: &Output) -> Result<Built, Error> {
     let (checkout, target) = environment.places(root, &work);
     fs::create_dir_all(work.join("home")).map_err(unmade(&work))?;
     let homes = Homes::from_environment();
-    let cores = machine::cores(
-        &Told::from_environment(),
-        std::thread::available_parallelism().map_or(1, usize::from),
-    )
-    .unwrap_or(1);
+    let cores = atomos_syscall_process::machine::cores_here().unwrap_or(1);
     let surroundings = environment.surroundings(cores, &homes, &work);
     // The build's own processes, the checkout's files included, are made
     // under the mask of its surroundings.

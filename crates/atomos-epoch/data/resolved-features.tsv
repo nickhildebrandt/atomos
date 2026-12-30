@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	f46b81e41941e644
+inputs	3a8c1d8e4c37ee3f
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -165,6 +165,7 @@ workspace	atomos-ipp 0.1.0	-
 workspace	atomos-jbig2 0.1.0	-
 workspace	atomos-jinja 0.1.0	-
 workspace	atomos-journal 0.1.0	-
+workspace	atomos-journal-export 0.1.0	-
 workspace	atomos-jpeg 0.1.0	-
 workspace	atomos-jpeg2000 0.1.0	-
 workspace	atomos-json 0.1.0	-
@@ -356,6 +357,7 @@ workspace	atomos-varlink 0.1.0	event-loop,serving
 workspace	atomos-vault 0.1.0	-
 workspace	atomos-version 0.1.0	-
 workspace	atomos-view 0.1.0	-
+workspace	atomos-vrrp 0.1.0	-
 workspace	atomos-wake 0.1.0	-
 workspace	atomos-wake-interface 0.1.0	-
 workspace	atomos-watch 0.1.0	-
@@ -854,6 +856,7 @@ workspace-tests	atomos-ipp 0.1.0	-
 workspace-tests	atomos-jbig2 0.1.0	-
 workspace-tests	atomos-jinja 0.1.0	-
 workspace-tests	atomos-journal 0.1.0	-
+workspace-tests	atomos-journal-export 0.1.0	-
 workspace-tests	atomos-jpeg 0.1.0	-
 workspace-tests	atomos-jpeg2000 0.1.0	-
 workspace-tests	atomos-json 0.1.0	-
@@ -1045,6 +1048,7 @@ workspace-tests	atomos-varlink 0.1.0	event-loop,serving
 workspace-tests	atomos-vault 0.1.0	-
 workspace-tests	atomos-version 0.1.0	-
 workspace-tests	atomos-view 0.1.0	-
+workspace-tests	atomos-vrrp 0.1.0	-
 workspace-tests	atomos-wake 0.1.0	-
 workspace-tests	atomos-wake-interface 0.1.0	-
 workspace-tests	atomos-watch 0.1.0	-
