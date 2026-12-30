@@ -77,8 +77,18 @@ themselves:
   with the host's tools, for every stage that compiles; `cargo xtask setup
   --check` only checks it.
 - **`cargo xtask ci`** does the same before the first job of a stage that
-  compiles, on every machine, the gates' VMs among them. A sysroot that
-  cannot be laid starts no job.
+  compiles, on every machine, the gates' VMs among them, and before the
+  first job of a run whose `deps` stage generates a binding of the
+  sysroot's again -- where the change moved what that binding is
+  generated from. The job itself only asks the sysroot: a laying's build
+  in a job's time would make stage 1's `deps` slow enough to be run again
+  (decision 0358), and would take the processor from the jobs beside it
+  ([measurement 0531](../measurements/0531-stage-one-on-a-large-fold.md)).
+  The run holds the check to 30 minutes and the laying to 60, and keeps
+  what they spent of the processor and the clock as a line of its own in
+  its events (`"event":"sysroot"`) and a note of its times, never a
+  job's and never counted against stage 1's bound. A sysroot that cannot
+  be laid, or a program past its deadline, starts no job.
 - **`cargo xtask release build`**: a rebuild lays its checkout's own
   sysroot first, in the same surroundings, before it compiles. It never
   inherits the caller's `ATOMOS_SYSROOT`, so the commit's own pins decide.
