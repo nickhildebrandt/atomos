@@ -89,7 +89,11 @@ fn called(
 /// reading.
 pub fn collect(socket: &Path, interface: &str, within: Duration) -> Result<Read, Error> {
     let deadline = (Instant::now() + within, within);
-    let mut client = Client::connect(socket, MESSAGE).map_err(Error::Unreached)?;
+    let mut client = Client::connect(socket, MESSAGE, within).map_err(|error| match error {
+        // A provider whose queue stays full is late, as one that does not answer.
+        Connection::TimedOut(_) => Error::Late(within),
+        other => Error::Unreached(other),
+    })?;
     let described = called(&mut client, DESCRIBE, deadline)?;
     let listed = called(&mut client, LIST, deadline)?;
     Ok(read(interface, &described.parameters, &listed.parameters)?)
@@ -195,6 +199,20 @@ mod tests {
         assert!(
             matches!(spent, Err(Error::Late(within)) if within.is_zero()),
             "{spent:?}"
+        );
+        // A queue of one, which one connection never taken fills: late as
+        // one that does not answer, at its time.
+        let full = directory.path().join("de.ts13.atomos.Full");
+        let listener = UnixListener::bind(&full)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        atomos_syscall::net::listen(&listener, 0)
+            .unwrap_or_else(|errno| panic!("{}", atomos_error::said(&errno)));
+        let _queued = std::os::unix::net::UnixStream::connect(&full)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let unconnected = collect(&full, "de.ts13.atomos.Full", Duration::ZERO);
+        assert!(
+            matches!(unconnected, Err(Error::Late(within)) if within.is_zero()),
+            "{unconnected:?}"
         );
 
         let (_ending, socket) = provider(|stream| {

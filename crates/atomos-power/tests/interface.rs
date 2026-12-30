@@ -58,10 +58,12 @@ fn each_method_is_read_into_its_request() {
             reason: "building".to_owned()
         })
     );
-    assert!(matches!(
-        read(br#"{"method":"org.varlink.service.GetInfo"}"#).map(|called| called.request),
-        Ok(Request::Service(_))
-    ));
+    // The service interface is the server form's to answer, never this
+    // interface's (atomos_varlink::server).
+    assert_eq!(
+        refusal(r#"{"method":"org.varlink.service.GetInfo"}"#),
+        Failure::InterfaceNotFound("org.varlink.service".to_owned())
+    );
 }
 
 #[test]

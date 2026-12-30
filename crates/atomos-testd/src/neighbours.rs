@@ -51,7 +51,7 @@ pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
     let [link, network] = fields else {
         return None;
     };
-    let client = Client::connect(Path::new(MODEL), LONGEST)
+    let client = Client::connect(Path::new(MODEL), LONGEST, PATIENCE)
         .map_err(|error| format!("{MODEL}: {}", said(&error)));
     Some(asked(client, link, network, told))
 }

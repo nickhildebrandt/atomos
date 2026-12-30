@@ -247,8 +247,12 @@ fn supervised(
 impl Service {
     /// A client of the service.
     fn client(&self) -> Client {
-        Client::connect(&self.run.path().join("de.ts13.atomos.Power"), LONGEST * 16)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        Client::connect(
+            &self.run.path().join("de.ts13.atomos.Power"),
+            LONGEST * 16,
+            Timeout::Answer.duration(),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     /// The machine's sysfs.

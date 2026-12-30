@@ -657,14 +657,16 @@ fn ended_saying(stderr: &[u8]) -> String {
 
 #[test]
 fn without_a_bus_or_a_place_for_its_state_it_says_why_and_ends() {
+    // No bus named, nor a runtime directory to find it in.
     let no_bus = Run::new(PROGRAM)
         .env_remove("DBUS_SESSION_BUS_ADDRESS")
+        .env_remove("XDG_RUNTIME_DIR")
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(!no_bus.status.success(), "{no_bus:?}");
     assert_eq!(
         ended_saying(&no_bus.stderr),
-        "DBUS_SESSION_BUS_ADDRESS names no session bus"
+        "neither DBUS_SESSION_BUS_ADDRESS nor XDG_RUNTIME_DIR names the session bus"
     );
     // No state directory: neither variable names an absolute path, unset
     // or relative alike (the XDG Base Directory Specification).

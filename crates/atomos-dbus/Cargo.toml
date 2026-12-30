@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The D-Bus protocol as atomos speaks it: types and signatures, marshalling and validation in both byte orders, messages, names, match rules, SASL EXTERNAL, bus addresses and the service files that make a name activatable, and a synchronous client for the programs that link no GLib (decision 0150)"
+description = "The D-Bus protocol as atomos speaks it: types and signatures, marshalling and validation in both byte orders, messages, names, match rules, SASL EXTERNAL, bus addresses and the service files that make a name activatable, objects served from their descriptions, and a client for the programs that link no GLib, synchronous or non-blocking on atomos-event-loop (decision 0150)"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -23,6 +23,10 @@ atomos-event-loop = { optional = true, workspace = true }
 # A name a program asks the bus for is atomos's own, built from its
 # namespace, or a standard's, by construction (decision 0319).
 atomos-namespace = { workspace = true }
+# Who is at the other end of a connection a server accepted, by the one
+# reading of the kernel's word every server of atomos's judges by (decision
+# 0216).
+atomos-peer = { workspace = true }
 # The connection's socket, its descriptors sent and received beside the
 # bytes (SCM_RIGHTS), and the waits on it (decision 0125).
 atomos-syscall = { workspace = true }

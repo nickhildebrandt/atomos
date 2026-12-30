@@ -9,8 +9,10 @@
 
 mod common;
 
+use std::ffi::OsString;
 use std::time::{Duration, Instant};
 
+use atomos_dbus::address::Unnamed;
 use atomos_dbus::connection;
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::Kind;
@@ -903,7 +905,7 @@ fn a_call_from_the_power_service_is_passed_over_and_a_message_cut_short_ends_it(
 
 #[test]
 fn the_machine_s_places_are_the_environment_s_or_the_conventions() {
-    let named = |name: &str| Some(format!("unix:path=/test/{name}"));
+    let named = |name: &str| Some(OsString::from(format!("unix:path=/test/{name}")));
     let places = Places::of(1000, named, None).expect("named");
     assert_eq!(places.system_bus, "unix:path=/test/DBUS_SYSTEM_BUS_ADDRESS");
     assert_eq!(
@@ -914,7 +916,7 @@ fn the_machine_s_places_are_the_environment_s_or_the_conventions() {
     // systemd's user manager puts it; the directory's name escaped as the
     // D-Bus Specification has an address's value escaped.
     let runtime = |directory: &'static str| {
-        move |name: &str| (name == "XDG_RUNTIME_DIR").then(|| directory.to_owned())
+        move |name: &str| (name == "XDG_RUNTIME_DIR").then(|| OsString::from(directory))
     };
     let places = Places::of(1000, runtime("/run/user/1000"), None).expect("named");
     assert_eq!(places.system_bus, "unix:path=/run/dbus/system_bus_socket");
@@ -958,7 +960,10 @@ fn the_machine_s_places_are_the_environment_s_or_the_conventions() {
         Places::of(1000, |_| None, None),
         Places::of(1000, runtime("run/user"), None),
     ] {
-        assert!(matches!(unnamed, Err(Error::NoSessionBus)), "{unnamed:?}");
+        assert!(
+            matches!(unnamed, Err(Error::Unnamed(Unnamed::Session))),
+            "{unnamed:?}"
+        );
     }
 }
 
@@ -969,7 +974,8 @@ fn the_machine_s_places_are_the_environment_s_or_the_conventions() {
 #[test]
 fn a_compositor_s_connection_is_the_daemon_s_and_one_not_taken_is_said() {
     let (ours, theirs) = std::os::unix::net::UnixStream::pair().expect("a connection");
-    let runtime = |name: &str| (name == "XDG_RUNTIME_DIR").then(|| "/run/user/1000".to_owned());
+    let runtime =
+        |name: &str| (name == "XDG_RUNTIME_DIR").then(|| OsString::from("/run/user/1000"));
     let places = Places::of(1000, runtime, Some(theirs.into())).expect("named");
     let mut compositor = places.compositor.expect("the compositor's");
     std::io::Write::write_all(&mut compositor, b"c").expect("written");

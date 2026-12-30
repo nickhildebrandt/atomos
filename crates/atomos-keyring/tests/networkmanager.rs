@@ -789,6 +789,12 @@ fn nobody_but_network_manager_is_answered() {
     let ping = agent_call(&agent_name, PEER, "Ping", Vec::new());
     let answer = called(&mut stranger, &ping).expect("answered");
     assert_eq!(answer.body().expect("its body"), []);
+    // The machine's identity is told to nobody (REQ-VAULT-289).
+    let identity = agent_call(&agent_name, PEER, "GetMachineId", Vec::new());
+    assert_eq!(
+        called(&mut stranger, &identity).expect_err("kept"),
+        "org.freedesktop.DBus.Error.UnknownMethod"
+    );
 }
 
 /// Verifies: REQ-BUS-1, REQ-BUS-2. Technique: scenario. Oracle: specification.

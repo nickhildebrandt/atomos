@@ -185,7 +185,7 @@ pub fn verify(
     within: Duration,
     said: &mut dyn std::io::Write,
 ) -> Verdict {
-    let Ok(client) = Client::connect(socket, protocol::LONGEST - 1) else {
+    let Ok(client) = Client::connect(socket, protocol::LONGEST - 1, within) else {
         return Verdict::Unavailable;
     };
     let mut asking = Asking { client, within };

@@ -69,9 +69,10 @@ use crate::address::{self, Place};
 use crate::authentication::{self, Client, GREETING};
 use crate::listening;
 use crate::matching::{self, MatchRule};
-use crate::message::{self, Kind, Message};
+use crate::message::{self, Kind, Message, Read};
 use crate::names::BusName;
-use crate::specified::{BUS, BUS_PATH, NAME_HAS_NO_OWNER, PROPERTIES};
+use crate::served::Identity;
+use crate::specified::{BUS, BUS_PATH, LIMITS_EXCEEDED, MONITORING, NAME_HAS_NO_OWNER, PROPERTIES};
 use crate::value::Value;
 
 /// How long a caller waits for a method's reply where it names no wait of
@@ -128,6 +129,10 @@ pub enum Error {
     /// The socket failed.
     #[error("the bus's socket failed")]
     Socket(#[from] Errno),
+    /// The kernel could not say who is at the other end of a connection
+    /// a server accepted (atomos-peer's one reading of it, decision 0216).
+    #[error("the kernel could not say who connected")]
+    Unnamed(#[source] atomos_peer::Refusal),
     /// The bus did not authenticate the connection.
     #[error("the bus did not authenticate the connection")]
     Authentication(#[source] authentication::Error),
@@ -282,10 +287,69 @@ pub(crate) struct Wire {
     /// The senders whose messages alone are kept while a call waits, where
     /// the program named them ([`Connection::keep_only_from`]).
     kept_from: Option<Vec<String>>,
+    /// What is to be sent and is not yet, in order: each message's bytes,
+    /// how many of them are sent, and the descriptors that go with its
+    /// first byte.
+    outgoing: VecDeque<Outgoing>,
+    /// The calls let go since last asked ([`Connection::let_go_calls`]).
+    calls_let_go: LetGoCalls,
     /// What a read is made into, made once.
     chunk: Vec<u8>,
     /// Whether the stream lost its framing.
     broken: bool,
+    /// Whether it became a monitor of the bus.
+    monitoring: Monitoring,
+    /// Whether a loop drives it, which waits for nobody: its own answers
+    /// are queued behind what waits ([`Wire::answer_at_once`]).
+    on_the_loop: bool,
+    /// Whether it tells a peer the machine's identity.
+    identity: Identity,
+}
+
+/// Whether a connection became a monitor of its bus (`BecomeMonitor`,
+/// "Monitoring" of the D-Bus Specification 0.43): it then reads the
+/// messages of others and may send nothing, so it answers no call of
+/// [`PEER`](crate::specified::PEER) -- as libdbus's `dbus-monitor` routes
+/// no Peer call (`dbus_connection_set_route_peer_messages`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Monitoring {
+    /// It did not ask to be one, or the bus refused.
+    Not,
+    /// It asked by the call of this serial, not answered yet.
+    Asked(NonZeroU32),
+    /// The bus answered: it is one.
+    Is,
+}
+
+/// A message to be sent and not sent whole yet.
+#[derive(Debug)]
+struct Outgoing {
+    bytes: Vec<u8>,
+    /// How many of its bytes are sent.
+    sent: usize,
+    /// What goes with its first byte: given up once it is sent.
+    fds: Vec<OwnedFd>,
+}
+
+/// The method calls a connection let go since it was last asked
+/// ([`Connection::let_go_calls`]): calls that came while a call of its own
+/// waited, past what it keeps ([`QUEUED_BYTES`], [`QUEUED_FDS`]) or of a
+/// sender it does not keep ([`Connection::keep_only_from`]) -- and, where
+/// the socket had no room for it, the answer it gives itself to a call of
+/// [`crate::specified::PEER`]. A caller that waits for a
+/// reply is never left without one (the D-Bus Specification 0.43,
+/// "Message Protocol", Method Calls): the call is refused as
+/// `org.freedesktop.DBus.Error.LimitsExceeded`, and only where the socket
+/// has no room for that reply at once -- the connection waits for nobody
+/// else's sake -- is it let go unanswered, and the caller's own deadline
+/// tells it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct LetGoCalls {
+    /// Calls answered `LimitsExceeded`.
+    pub refused: u64,
+    /// Calls, or answers of the connection's own, the socket had no room
+    /// for: let go unanswered.
+    pub unanswered: u64,
 }
 
 impl Connection {
@@ -373,6 +437,12 @@ impl Connection {
         })
     }
 
+    /// Its wire: what the dispatcher drives (`crate::dispatch`).
+    #[cfg(feature = "event-loop")]
+    pub(crate) const fn wire(&mut self) -> &mut Wire {
+        &mut self.wire
+    }
+
     /// The name the bus gave the connection: `:1.42`.
     #[must_use]
     pub const fn unique_name(&self) -> &BusName {
@@ -396,10 +466,27 @@ impl Connection {
 
     /// How many messages that came while a call waited were let go since
     /// last asked, more having come than the connection keeps
-    /// ([`QUEUED_BYTES`], [`QUEUED_FDS`]). What they said is lost: a program
-    /// that follows state by signals asks for it again.
+    /// ([`QUEUED_BYTES`], [`QUEUED_FDS`]): signals, answers and calls that
+    /// expect no reply, never a call whose caller waits for one, which
+    /// [`Connection::let_go_calls`] counts. What they said is
+    /// lost: a program that follows state by signals asks for it again.
     pub const fn let_go(&mut self) -> u64 {
         self.wire.let_go()
+    }
+
+    /// The machine's identity kept from every peer that asks the
+    /// connection (`Peer.GetMachineId` refused as no method), as the
+    /// keyring keeps it (decision 0150): told else, from
+    /// [`crate::served::MACHINE_ID`] ([`crate::served::Identity`]).
+    pub const fn keep_machine_identity(&mut self) {
+        self.wire.keep_identity();
+    }
+
+    /// The method calls let go since last asked, and how: each answered
+    /// `LimitsExceeded`, or let go unanswered where the socket had no room
+    /// for the answer ([`LetGoCalls`]).
+    pub const fn let_go_calls(&mut self) -> LetGoCalls {
+        self.wire.let_go_calls()
     }
 
     /// What came while calls waited and [`Connection::receive`] has not
@@ -620,8 +707,13 @@ impl Wire {
             let_go: 0,
             before_loss: 0,
             kept_from: None,
+            outgoing: VecDeque::new(),
+            calls_let_go: LetGoCalls::default(),
             chunk: vec![0_u8; CHUNK],
             broken: false,
+            monitoring: Monitoring::Not,
+            on_the_loop: false,
+            identity: Identity::Told,
         }
     }
 
@@ -634,7 +726,7 @@ impl Wire {
     /// or what ends the stream ([`Wire::pending`]).
     #[cfg(feature = "event-loop")]
     pub(crate) fn watch(&self) -> crate::waiting::Watch<'_> {
-        crate::waiting::Watch::of(self.socket.as_fd(), self.pending())
+        crate::waiting::Watch::of(self.socket.as_fd(), self.pending(), self.sending())
     }
 
     /// The server's replies to [`GREETING`], sent already, read before
@@ -691,16 +783,124 @@ impl Wire {
         std::mem::replace(&mut self.let_go, 0)
     }
 
+    /// [`Connection::let_go_calls`].
+    pub(crate) const fn let_go_calls(&mut self) -> LetGoCalls {
+        std::mem::replace(
+            &mut self.calls_let_go,
+            LetGoCalls {
+                refused: 0,
+                unanswered: 0,
+            },
+        )
+    }
+
     /// The next message that came and no call took, within `within`:
-    /// [`Connection::receive`].
+    /// [`Connection::receive`]. A call of [`PEER`](crate::specified::PEER) is answered here and
+    /// handed to nobody.
     pub(crate) fn receive(&mut self, within: Duration) -> Result<Option<Message>, Error> {
         self.whole()?;
         if let Some(message) = self.kept() {
             return Ok(Some(message));
         }
-        Ok(self
-            .next(Deadline::after(within))?
-            .map(|(_, message)| message))
+        let deadline = Deadline::after(within);
+        loop {
+            let Some((_, message)) = self.next(deadline)? else {
+                return Ok(None);
+            };
+            if let Some(message) = self.unanswered_here(message) {
+                return Ok(Some(message));
+            }
+        }
+    }
+
+    /// `message`, where it is no call the connection answers itself: a
+    /// call of [`PEER`](crate::specified::PEER) is answered, and nothing is left of it to hand on
+    /// ([`crate::served::peer`]).
+    pub(crate) fn unanswered_here(&mut self, message: Message) -> Option<Message> {
+        // A monitor's calls are others': it answers none.
+        if self.monitoring == Monitoring::Is {
+            return Some(message);
+        }
+        match crate::served::peer(&message, self.identity, crate::served::the_machine_s_id) {
+            None => Some(message),
+            Some(answer) => {
+                if let Some(answer) = answer {
+                    self.answer_at_once(&answer);
+                }
+                None
+            }
+        }
+    }
+
+    /// The machine's identity kept from every peer from now on
+    /// ([`Identity::Kept`]).
+    pub(crate) const fn keep_identity(&mut self) {
+        self.identity = Identity::Kept;
+    }
+
+    /// The wire driven by a loop from now on ([`crate::dispatch`]).
+    #[cfg(feature = "event-loop")]
+    pub(crate) const fn on_the_loop(&mut self) {
+        self.on_the_loop = true;
+    }
+
+    /// `answer`, an answer of the connection's own -- to a call of
+    /// [`PEER`](crate::specified::PEER), or a call refused as past its bounds --, sent without a
+    /// wait. Driven by a loop, which waits for nobody, it is queued behind
+    /// what waits, and sent as the socket takes it; let go and counted
+    /// only past [`QUEUED_BYTES`] waiting, so that a stranger's flood of
+    /// calls costs no more than that. Otherwise queued behind nothing,
+    /// where nothing waits to be sent, and written as far as the socket
+    /// takes it now, the rest of it sent before anything else; let go and
+    /// counted where something waits already or the socket takes none of
+    /// it: a synchronous connection never waits for an answer of its own,
+    /// so that no stranger's call costs a waiting call its time.
+    pub(crate) fn answer_at_once(&mut self, answer: &Message) {
+        if self.on_the_loop {
+            let waiting: usize = self
+                .outgoing
+                .iter()
+                .map(|outgoing| outgoing.bytes.len() - outgoing.sent)
+                .sum();
+            let encoded = (waiting <= QUEUED_BYTES)
+                .then(|| answer.encode(self.next_serial()).ok())
+                .flatten();
+            match encoded {
+                Some(bytes) => self.outgoing.push_back(Outgoing {
+                    bytes,
+                    sent: 0,
+                    fds: Vec::new(),
+                }),
+                None => self.calls_let_go.unanswered += 1,
+            }
+            return;
+        }
+        let encoded = self
+            .outgoing
+            .is_empty()
+            .then(|| {
+                let serial = self.next_serial();
+                answer.encode(serial).ok()
+            })
+            .flatten();
+        let Some(bytes) = encoded else {
+            self.calls_let_go.unanswered += 1;
+            return;
+        };
+        self.outgoing.push_back(Outgoing {
+            bytes,
+            sent: 0,
+            fds: Vec::new(),
+        });
+        match self.flush(Deadline::now()) {
+            Ok(_) if self.outgoing.front().is_some_and(|front| front.sent == 0) => {
+                self.outgoing.clear();
+                self.calls_let_go.unanswered += 1;
+            }
+            Ok(_) => {}
+            // The socket failed: the next use of the connection says so.
+            Err(_) => self.calls_let_go.unanswered += 1,
+        }
     }
 
     /// The next message kept while a call waited: [`Connection::kept`].
@@ -750,7 +950,41 @@ impl Wire {
         let serial = self.next_serial();
         let bytes = message.encode(serial).map_err(Error::Message)?;
         self.write(&bytes, fds, deadline)?;
+        self.asked_to_monitor(message, serial);
         Ok(serial)
+    }
+
+    /// `message`, sent as `serial`, kept in mind where it asks the bus to
+    /// make the connection a monitor: its answer says whether it is one.
+    fn asked_to_monitor(&mut self, message: &Message, serial: NonZeroU32) {
+        let asks = message.kind() == Kind::MethodCall
+            && message
+                .member()
+                .is_some_and(|member| *member == "BecomeMonitor")
+            && message
+                .interface()
+                .is_some_and(|interface| *interface == MONITORING.word())
+            && message
+                .destination()
+                .is_some_and(|destination| *destination == BUS.word());
+        if asks {
+            self.monitoring = Monitoring::Asked(serial);
+        }
+    }
+
+    /// `message`, read: where it answers the call that asked the bus to
+    /// make the connection a monitor, whether it is one.
+    fn heard(&mut self, message: &Message) {
+        if let Monitoring::Asked(serial) = self.monitoring
+            && message.reply_serial() == Some(serial)
+            && message.sender().is_some_and(|sender| *sender == BUS.word())
+        {
+            self.monitoring = if message.kind() == Kind::MethodReturn {
+                Monitoring::Is
+            } else {
+                Monitoring::Not
+            };
+        }
     }
 
     /// The answer to the call of `serial`, before `deadline`, the rest kept:
@@ -772,41 +1006,40 @@ impl Wire {
                 self.queue(length, message);
                 continue;
             }
-            let from = message.sender().map(ToString::to_string);
-            let stranger = callee.is_some_and(|callee| {
-                from.as_deref() != Some(callee) && from.as_deref() != Some(BUS.word())
-            });
-            if stranger {
-                continue;
+            if let Some(answer) = answer_from(message, callee) {
+                return answer;
             }
-            if message.kind() == Kind::Error {
-                return Err(Error::Refused {
-                    name: message
-                        .error_name()
-                        .map_or_else(String::new, ToString::to_string),
-                    text: message.error_text().unwrap_or_default().to_owned(),
-                });
-            }
-            return Ok(message);
         }
     }
 
-    /// `message`, of `length` bytes, kept for [`Connection::receive`]: where
-    /// it is of a sender the program does not keep, discarded; where it
-    /// would take the queue past its bounds, and is not the first in it,
-    /// let go -- its descriptors closed -- and counted.
+    /// `message`, of `length` bytes, kept for [`Connection::receive`]: a
+    /// call of [`PEER`](crate::specified::PEER) answered at once; where it is of a sender the
+    /// program does not keep, discarded; where it would take the queue past
+    /// its bounds, and is not the first in it, let go -- its descriptors
+    /// closed -- and counted; a call let go either way whose caller waits
+    /// for its reply refused instead ([`LetGoCalls`]).
     fn queue(&mut self, length: usize, message: Message) {
+        let Some(message) = self.unanswered_here(message) else {
+            return;
+        };
         if let Some(senders) = &self.kept_from
             && !message
                 .sender()
                 .is_some_and(|sender| senders.iter().any(|kept| *sender == kept.as_str()))
         {
+            if expects_reply(&message) {
+                self.refuse_let_go(&message);
+            }
             return;
         }
         let bytes = self.queued_bytes + length;
         let fds = self.queued_fds + message.fds().len();
         if !self.queued.is_empty() && (bytes > QUEUED_BYTES || fds > QUEUED_FDS) {
-            self.let_go += 1;
+            if expects_reply(&message) {
+                self.refuse_let_go(&message);
+            } else {
+                self.let_go += 1;
+            }
             self.before_loss = self.queued.len();
             return;
         }
@@ -815,10 +1048,37 @@ impl Wire {
         self.queued.push_back((length, message));
     }
 
+    /// `call`, let go, whose caller waits for a reply, refused as past the
+    /// connection's bounds ([`LetGoCalls`]): its body and descriptors let go
+    /// with it.
+    fn refuse_let_go(&mut self, call: &Message) {
+        let refusal = Message::error(
+            call,
+            LIMITS_EXCEEDED,
+            "the call came while the connection waited for an answer of its own, past what it \
+             keeps meanwhile",
+        );
+        match refusal {
+            Ok(refusal) => {
+                let unanswered = self.calls_let_go.unanswered;
+                self.answer_at_once(&refusal);
+                if self.calls_let_go.unanswered == unanswered {
+                    self.calls_let_go.refused += 1;
+                }
+            }
+            // A call read off the wire is answered: no refusal fails.
+            Err(_) => self.calls_let_go.unanswered += 1,
+        }
+    }
+
     /// The next whole message and its length, its descriptors attached,
-    /// before `deadline`: `None` where none came in time.
+    /// before `deadline`: `None` where none came in time. What waits to be
+    /// sent is sent first as far as the socket takes it at once.
     fn next(&mut self, deadline: Deadline) -> Result<Option<(usize, Message)>, Error> {
         self.whole()?;
+        if !self.outgoing.is_empty() {
+            self.flush(Deadline::now())?;
+        }
         loop {
             // A message the stream cannot be read past breaks it.
             if let Some(message) = self.framed().inspect_err(|_| self.broken = true)? {
@@ -831,20 +1091,31 @@ impl Wire {
     }
 
     /// The first message of what came and its length, where all of it
-    /// came: its header read and its descriptors attached.
+    /// came: its header read and its descriptors attached. One of a kind no
+    /// version of the specification names is passed over, its descriptors
+    /// closed ([`Message::read_any`]).
     fn framed(&mut self) -> Result<Option<(usize, Message)>, Error> {
-        let Some(length) = Message::length(&self.incoming)? else {
-            return Ok(None);
-        };
-        if self.incoming.len() < length {
-            return Ok(None);
+        loop {
+            let Some(length) = Message::length(&self.incoming)? else {
+                return Ok(None);
+            };
+            if self.incoming.len() < length {
+                return Ok(None);
+            }
+            let bytes: Vec<u8> = self.incoming.drain(..length).collect();
+            let declared = match Message::read_any(&bytes)? {
+                Read::Message(mut message) => {
+                    let declared = usize::try_from(message.unix_fds()).unwrap_or(usize::MAX);
+                    let count = declared.min(self.descriptors.len());
+                    message.attach(self.descriptors.drain(..count).collect())?;
+                    self.heard(&message);
+                    return Ok(Some((length, *message)));
+                }
+                Read::Unknown { unix_fds, .. } => usize::try_from(unix_fds).unwrap_or(usize::MAX),
+            };
+            let count = declared.min(self.descriptors.len());
+            drop(self.descriptors.drain(..count));
         }
-        let bytes: Vec<u8> = self.incoming.drain(..length).collect();
-        let mut message = Message::read(&bytes)?;
-        let declared = usize::try_from(message.unix_fds()).unwrap_or(usize::MAX);
-        let count = declared.min(self.descriptors.len());
-        message.attach(self.descriptors.drain(..count).collect())?;
-        Ok(Some((length, message)))
     }
 
     /// Whether the stream still has its framing.
@@ -893,41 +1164,168 @@ impl Wire {
         }
     }
 
-    /// `bytes` written whole before `deadline`, `fds` beside the first.
-    /// Part of them written and the rest not in time breaks the stream.
+    /// `bytes` written whole before `deadline`, `fds` beside the first,
+    /// after what waits to be sent before them. Part of them written and
+    /// the rest not in time breaks the stream; what waited and was not sent
+    /// in time waits on, whole, and nothing of them is written.
     pub(crate) fn write(
         &mut self,
         bytes: &[u8],
         fds: &[BorrowedFd<'_>],
         deadline: Deadline,
     ) -> Result<(), Error> {
+        if !self.flush(deadline)? {
+            return Err(Error::TimedOut(deadline.within));
+        }
         let mut sent = 0;
         let mut fds = fds;
         while sent < bytes.len() {
+            let count = self.written(&bytes[sent..], fds, deadline)?;
+            if count == 0 {
+                self.broken = sent > 0;
+                return Err(Error::TimedOut(deadline.within));
+            }
+            sent += count;
+            fds = &[];
+        }
+        Ok(())
+    }
+
+    /// `message` queued to be sent after what waits already, its
+    /// descriptors taken with it, and nothing written yet: the queue a
+    /// program on the event loop sends by, never waiting
+    /// ([`Wire::flush`]). Its serial.
+    ///
+    /// # Errors
+    ///
+    /// As [`Wire::send`], but what the socket would fail with: nothing is
+    /// written here.
+    #[cfg(feature = "event-loop")]
+    pub(crate) fn enqueue(&mut self, mut message: Message) -> Result<NonZeroU32, Error> {
+        self.whole()?;
+        if message.unix_fds() > 0 && !self.unix_fds {
+            return Err(Error::NoUnixFds);
+        }
+        if usize::try_from(message.unix_fds()) != Ok(message.fds().len()) {
+            return Err(Error::Message(message::Error::Descriptors {
+                declared: message.unix_fds(),
+                attached: message.fds().len(),
+            }));
+        }
+        let serial = self.next_serial();
+        let bytes = message.encode(serial)?;
+        self.asked_to_monitor(&message, serial);
+        let fds = message.take_fds();
+        self.outgoing.push_back(Outgoing {
+            bytes,
+            sent: 0,
+            fds,
+        });
+        Ok(serial)
+    }
+
+    /// Whether anything waits to be sent.
+    #[cfg(feature = "event-loop")]
+    pub(crate) fn sending(&self) -> bool {
+        !self.outgoing.is_empty()
+    }
+
+    /// What waits to be sent, written as far as the socket takes it before
+    /// `deadline` -- at once, and no further, where the deadline is now:
+    /// whether all of it is.
+    pub(crate) fn flush(&mut self, deadline: Deadline) -> Result<bool, Error> {
+        while let Some(front) = self.outgoing.front() {
+            let fds: Vec<BorrowedFd<'_>> = if front.sent == 0 {
+                front.fds.iter().map(AsFd::as_fd).collect()
+            } else {
+                Vec::new()
+            };
+            let rest = &front.bytes[front.sent..];
+            let count = Self::written_on(&self.socket, rest, &fds, deadline)?;
+            if count == 0 {
+                return Ok(false);
+            }
+            if let Some(front) = self.outgoing.front_mut() {
+                front.sent += count;
+                front.fds.clear();
+                if front.sent == front.bytes.len() {
+                    self.outgoing.pop_front();
+                }
+            }
+        }
+        Ok(true)
+    }
+
+    /// [`Wire::written_on`] of the wire's socket.
+    fn written(
+        &self,
+        bytes: &[u8],
+        fds: &[BorrowedFd<'_>],
+        deadline: Deadline,
+    ) -> Result<usize, Error> {
+        Self::written_on(&self.socket, bytes, fds, deadline)
+    }
+
+    /// How many of `bytes` one write took, `fds` beside the first, once
+    /// `socket` had room before `deadline`: 0 where it had none in time.
+    fn written_on(
+        socket: &OwnedFd,
+        bytes: &[u8],
+        fds: &[BorrowedFd<'_>],
+        deadline: Deadline,
+    ) -> Result<usize, Error> {
+        loop {
             match retry_on_intr(|| {
                 atomos_syscall::net::sendmsg(
-                    &self.socket,
-                    &bytes[sent..],
+                    socket,
+                    bytes,
                     fds,
                     SendFlags::DONTWAIT | SendFlags::NOSIGNAL,
                 )
             }) {
-                Ok(count) => {
-                    sent += count;
-                    fds = &[];
-                }
+                Ok(count) => return Ok(count),
                 Err(Errno::AGAIN) => {
-                    if !ready(&self.socket, PollFlags::OUT, deadline)? {
-                        self.broken = sent > 0;
-                        return Err(Error::TimedOut(deadline.within));
+                    if !ready(socket, PollFlags::OUT, deadline)? {
+                        return Ok(0);
                     }
                 }
                 Err(error) if peer_closed(error) => return Err(Error::Closed),
                 Err(error) => return Err(Error::Socket(error)),
             }
         }
-        Ok(())
     }
+}
+
+/// `message`, an answer to a call sent to `callee` where the call named a
+/// unique name, as the call's outcome: the answer, or the refusal it says;
+/// `None` where it is another sender's than the callee's or the bus's --
+/// where a bus lets one through -- which is no answer.
+pub(crate) fn answer_from(
+    message: Message,
+    callee: Option<&str>,
+) -> Option<Result<Message, Error>> {
+    let from = message.sender().map(ToString::to_string);
+    let stranger = callee.is_some_and(|callee| {
+        from.as_deref() != Some(callee) && from.as_deref() != Some(BUS.word())
+    });
+    if stranger {
+        return None;
+    }
+    if message.kind() == Kind::Error {
+        return Some(Err(Error::Refused {
+            name: message
+                .error_name()
+                .map_or_else(String::new, ToString::to_string),
+            text: message.error_text().unwrap_or_default().to_owned(),
+        }));
+    }
+    Some(Ok(message))
+}
+
+/// Whether `message` is a call whose caller waits for its reply.
+fn expects_reply(message: &Message) -> bool {
+    message.kind() == Kind::MethodCall
+        && !message.flags().contains(message::Flags::NO_REPLY_EXPECTED)
 }
 
 /// Whether `error` says the peer closed the connection. A peer that
@@ -973,7 +1371,7 @@ impl From<Connection> for OwnedFd {
 }
 
 /// A call of the bus's own method `member` with `body`.
-fn driver(member: &str, body: Vec<Value>) -> Result<Message, Error> {
+pub(crate) fn driver(member: &str, body: Vec<Value>) -> Result<Message, Error> {
     Message::method_call(BUS_PATH, member)
         .and_then(|call| call.with_interface(BUS))
         .and_then(|call| call.with_destination(BUS.word()))
@@ -997,6 +1395,11 @@ impl Deadline {
             at: now.checked_add(within).unwrap_or_else(|| now + CENTURY),
             within,
         }
+    }
+
+    /// Now: a wait that does not wait.
+    pub(crate) fn now() -> Self {
+        Self::after(Duration::ZERO)
     }
 
     /// What is left of it.
@@ -1143,7 +1546,7 @@ mod tests {
     use atomos_syscall_process::Errno;
 
     use super::{Credentials, Deadline, Error, NAME_HAS_NO_OWNER, Wire, peer_closed};
-    use crate::message::Message;
+    use crate::message::{Kind, Message};
     use crate::signature::Type;
     use crate::value::{Array, Value};
 
@@ -1350,6 +1753,263 @@ mod tests {
             matches!(&told, Err(Error::Refused { name, text }) if name == NAME_HAS_NO_OWNER.word() && text == "no :1.7"),
             "{told:?}"
         );
+    }
+
+    /// A call of `member` from `:1.5`, read off the wire, `flags` its flags.
+    fn call_from_a_peer(member: &str, flags: crate::message::Flags) -> Message {
+        let call = Message::method_call("/a", member)
+            .and_then(|call| call.with_sender(":1.5"))
+            .expect("a call")
+            .with_flags(flags);
+        Message::read(&call.encode(std::num::NonZeroU32::MIN).expect("written")).expect("read")
+    }
+
+    /// A signal read off the wire.
+    fn signal() -> Message {
+        let signal = Message::signal("/a", crate::specified::PEER, "Told").expect("a signal");
+        Message::read(&signal.encode(std::num::NonZeroU32::MIN).expect("written")).expect("read")
+    }
+
+    /// Verifies: REQ-BUS-161. Technique: fault injection -- a peer gone.
+    /// Oracle: specification -- an answer the socket takes no part of is
+    /// let go, counted, and waited for by nobody.
+    #[test]
+    fn a_refusal_the_socket_takes_nothing_of_is_let_go_and_counted() {
+        let (mut wire, peer) = wire_and_peer();
+        drop(peer);
+        wire.queue(super::QUEUED_BYTES, signal());
+        wire.queue(
+            10,
+            call_from_a_peer("Asked", crate::message::Flags::empty()),
+        );
+        assert_eq!(
+            wire.let_go_calls(),
+            super::LetGoCalls {
+                refused: 0,
+                unanswered: 1
+            }
+        );
+        // A socket with no room left: the refusal is let go, not waited
+        // for, and nothing of it is left to be sent.
+        let (mut wire, peer) = wire_and_peer();
+        let mut filling = UnixStream::from(wire.socket.try_clone().expect("a copy"));
+        let block = [0_u8; 4096];
+        while std::io::Write::write(&mut filling, &block).is_ok() {}
+        wire.queue(super::QUEUED_BYTES, signal());
+        wire.queue(
+            10,
+            call_from_a_peer("Asked", crate::message::Flags::empty()),
+        );
+        assert_eq!(
+            wire.let_go_calls(),
+            super::LetGoCalls {
+                refused: 0,
+                unanswered: 1
+            }
+        );
+        assert!(wire.outgoing.is_empty());
+        drop(peer);
+    }
+
+    /// Verifies: REQ-BUS-161. Technique: fault injection -- an answer of
+    /// the program's own waiting to be sent. Oracle: specification -- a
+    /// refusal never overtakes it, and is let go and counted.
+    #[cfg(feature = "event-loop")]
+    #[test]
+    fn a_refusal_behind_an_answer_waiting_to_be_sent_is_let_go_and_counted() {
+        let (mut wire, _peer) = wire_and_peer();
+        let reply =
+            Message::method_return(&call_from_a_peer("Asked", crate::message::Flags::empty()))
+                .expect("an answer");
+        wire.enqueue(reply).expect("queued");
+        wire.answer_at_once(&signal());
+        assert_eq!(wire.let_go_calls().unanswered, 1);
+        assert!(wire.sending());
+        assert!(wire.flush(soon()).expect("flushed"));
+        assert!(!wire.sending());
+    }
+
+    /// Verifies: REQ-BUS-162. Technique: boundary -- a wire the loop
+    /// drives, its socket full and an answer of the program's waiting, a
+    /// ping read; then as much waiting as [`super::QUEUED_BYTES`] and one
+    /// byte more. Oracle: specification -- the connection answers Peer
+    /// itself: queued behind what waits and sent once the socket takes it,
+    /// let go and counted only past the bound.
+    #[cfg(feature = "event-loop")]
+    #[test]
+    fn on_the_loop_a_ping_is_answered_behind_what_waits_to_be_sent() {
+        let ping = || {
+            let call = Message::method_call("/a", "Ping")
+                .and_then(|call| call.with_interface(crate::specified::PEER))
+                .and_then(|call| call.with_sender(":1.5"))
+                .expect("a ping");
+            Message::read(&call.encode(std::num::NonZeroU32::MIN).expect("written")).expect("read")
+        };
+        let (mut wire, peer) = wire_and_peer();
+        wire.on_the_loop();
+        let mut filling = UnixStream::from(wire.socket.try_clone().expect("a copy"));
+        let block = [0_u8; 4096];
+        let mut filled = 0;
+        while std::io::Write::write(&mut filling, &block).is_ok() {
+            filled += block.len();
+        }
+        let reply =
+            Message::method_return(&call_from_a_peer("Asked", crate::message::Flags::empty()))
+                .expect("an answer");
+        wire.enqueue(reply).expect("queued");
+        assert!(wire.unanswered_here(ping()).is_none());
+        assert_eq!(wire.let_go_calls(), super::LetGoCalls::default());
+        assert_eq!(wire.outgoing.len(), 2);
+        // The peer reads what filled the socket; the rest goes after it.
+        let mut drained = vec![0_u8; filled];
+        std::io::Read::read_exact(&mut &peer, &mut drained).expect("drained");
+        while wire.sending() {
+            wire.flush(soon()).expect("flushed");
+        }
+        let read = read_by(&peer);
+        assert_eq!(
+            read.iter().map(Message::kind).collect::<Vec<_>>(),
+            [Kind::MethodReturn, Kind::MethodReturn]
+        );
+        assert_eq!(read[1].reply_serial(), Some(std::num::NonZeroU32::MIN));
+        // Past the bound waiting: let go and counted.
+        wire.outgoing.push_back(super::Outgoing {
+            bytes: vec![0; super::QUEUED_BYTES + 1],
+            sent: 0,
+            fds: Vec::new(),
+        });
+        assert!(wire.unanswered_here(ping()).is_none());
+        assert_eq!(wire.let_go_calls().unanswered, 1);
+        assert_eq!(wire.outgoing.len(), 1);
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: REQ-BUS-161. Technique: property over interleavings
+        /// of calls, signals and lengths while a call waits. Oracle:
+        /// specification -- every call that waits for its reply is kept
+        /// for the program or answered, and the peer reads one answer for
+        /// each call refused.
+        #[test]
+        fn every_call_that_waits_for_its_reply_is_kept_or_answered(
+            messages in proptest::collection::vec((0_u8..3, 0_usize..(super::QUEUED_BYTES / 2)), 1..24),
+        ) {
+            let (mut wire, peer) = wire_and_peer();
+            peer.set_nonblocking(true).expect("not blocking");
+            let mut expecting = 0;
+            for (kind, length) in messages {
+                let message = match kind {
+                    0 => signal(),
+                    1 => call_from_a_peer("Quiet", crate::message::Flags::NO_REPLY_EXPECTED),
+                    _ => {
+                        expecting += 1;
+                        call_from_a_peer("Asked", crate::message::Flags::empty())
+                    }
+                };
+                wire.queue(length, message);
+            }
+            let kept = wire
+                .queued
+                .iter()
+                .filter(|(_, message)| super::expects_reply(message))
+                .count();
+            let told = wire.let_go_calls();
+            proptest::prop_assert_eq!(told.unanswered, 0);
+            proptest::prop_assert_eq!(kept + usize::try_from(told.refused).expect("small"), expecting);
+            // Each refusal is on the peer's side of the socket.
+            let mut bytes = Vec::new();
+            let _ = std::io::Read::read_to_end(&mut &peer, &mut bytes);
+            let mut answers = 0;
+            while let Ok(Some(length)) = Message::length(&bytes) {
+                let answer = Message::read(&bytes[..length]).expect("an answer");
+                proptest::prop_assert_eq!(answer.error_name().map(ToString::to_string), Some(crate::specified::LIMITS_EXCEEDED.word().to_owned()));
+                bytes.drain(..length);
+                answers += 1;
+            }
+            proptest::prop_assert_eq!(answers, told.refused);
+        }
+
+        /// Verifies: REQ-BUS-160. Technique: property over kinds no
+        /// version names. Oracle: specification -- a message of an unknown
+        /// type is ignored, and the stream read on.
+        #[test]
+        fn any_kind_above_4_keeps_the_stream(code in 5_u8..=255) {
+            let (mut wire, mut peer) = wire_and_peer();
+            let mut unknown = signal().encode(std::num::NonZeroU32::MIN).expect("written");
+            unknown[1] = code;
+            let after = signal().encode(std::num::NonZeroU32::MIN.saturating_add(1)).expect("written");
+            peer.write_all(&[unknown, after].concat()).expect("written");
+            let read = wire.receive(atomos_testkit::timeout::Timeout::Answer.duration()).expect("received");
+            proptest::prop_assert_eq!(read.and_then(|message| message.serial()), std::num::NonZeroU32::new(2));
+        }
+    }
+
+    /// What `peer` has to read now, each message read.
+    fn read_by(peer: &UnixStream) -> Vec<Message> {
+        peer.set_nonblocking(true).expect("not blocking");
+        let mut bytes = Vec::new();
+        let _ = std::io::Read::read_to_end(&mut &*peer, &mut bytes);
+        let mut read = Vec::new();
+        while let Ok(Some(length)) = Message::length(&bytes) {
+            read.push(Message::read(&bytes[..length]).expect("a message"));
+            bytes.drain(..length);
+        }
+        read
+    }
+
+    /// Verifies: REQ-BUS-162. Technique: state transition -- a connection
+    /// whose `BecomeMonitor` the bus refused, and one whose it answered.
+    /// Oracle: specification -- a monitor sends nothing ("Monitoring" of
+    /// the D-Bus Specification 0.43): the calls of Peer it reads are
+    /// others', handed on and answered by none; refused, it answers them.
+    #[test]
+    fn a_monitor_answers_no_call_of_peer_and_hands_it_on() {
+        use crate::specified::{ACCESS_DENIED, BUS, BUS_PATH, MONITORING, PEER};
+        for agreed in [false, true] {
+            let (mut wire, mut peer) = wire_and_peer();
+            let become_monitor = Message::method_call(BUS_PATH, "BecomeMonitor")
+                .and_then(|call| call.with_interface(MONITORING))
+                .and_then(|call| call.with_destination(BUS.word()))
+                .and_then(|call| {
+                    call.with_body(vec![
+                        Value::Array(Array::of_strings(Vec::new())),
+                        Value::Uint32(0),
+                    ])
+                })
+                .expect("a call");
+            let serial = wire.send(&become_monitor, soon()).expect("sent");
+            let asked = read_by(&peer).pop().expect("the call");
+            let answer = if agreed {
+                Message::method_return(&asked)
+            } else {
+                Message::error(&asked, ACCESS_DENIED, "not here")
+            };
+            let answer = answer
+                .and_then(|answer| answer.with_sender(BUS.word()))
+                .and_then(|answer| answer.encode(std::num::NonZeroU32::MIN))
+                .expect("an answer");
+            let ping = Message::method_call("/", "Ping")
+                .and_then(|call| call.with_interface(PEER))
+                .and_then(|call| call.with_sender(":1.7"))
+                .and_then(|call| call.with_destination(":1.8"))
+                .and_then(|call| call.encode(std::num::NonZeroU32::MIN.saturating_add(1)))
+                .expect("a ping");
+            peer.write_all(&[answer, ping].concat()).expect("written");
+            assert_eq!(wire.answer(serial, None, soon()).is_ok(), agreed);
+            let handed = wire.receive(std::time::Duration::ZERO).expect("received");
+            let answered = read_by(&peer);
+            if agreed {
+                assert!(
+                    handed
+                        .is_some_and(|ping| ping.member().is_some_and(|member| *member == "Ping"))
+                );
+                assert!(answered.is_empty(), "{answered:?}");
+            } else {
+                assert!(handed.is_none());
+                assert_eq!(answered.len(), 1);
+            }
+        }
     }
 
     #[test]

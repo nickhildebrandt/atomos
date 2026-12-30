@@ -11,6 +11,7 @@
 
 mod common;
 
+use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::net::UnixDatagram;
 use std::process::{Child, Stdio};
 
@@ -149,6 +150,30 @@ fn heads(said: &str) -> Vec<&str> {
 /// [`heads`] reads it.
 fn said_as(level: u8, message: &Message) -> String {
     format!("<{level}>[{}", message.name)
+}
+
+#[test]
+fn the_program_with_its_bus_named_by_no_text_says_so_and_ends() {
+    // An address is text: atomos-dbus's reader of the variable refuses
+    // another value rather than take the system bus's default for it.
+    let out = atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-realtime"))
+        .env(
+            "DBUS_SYSTEM_BUS_ADDRESS",
+            std::ffi::OsStr::from_bytes(b"unix:path=/nonexistent\xff"),
+        )
+        .output()
+        .expect("the program runs");
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(
+        heads(&said),
+        [said_as(3, &REALTIME_SERVICE_FAILED)],
+        "{said}"
+    );
+    assert!(
+        said.contains("DBUS_SYSTEM_BUS_ADDRESS holds no UTF-8 text"),
+        "{said}"
+    );
 }
 
 #[test]

@@ -3,8 +3,8 @@
 //! `atomos-realtime`: the grant of realtime scheduling (decision 0253),
 //! started by the system bus through systemd for its name's first call,
 //! and serving until the bus ends. It connects to the system bus, or to
-//! the one `DBUS_SYSTEM_BUS_ADDRESS` names, as every D-Bus client does;
-//! its unit names none.
+//! the one `DBUS_SYSTEM_BUS_ADDRESS` names, as every D-Bus client does
+//! (`atomos_dbus::address::of`); its unit names none.
 
 #![forbid(unsafe_code)]
 
@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
-use atomos_dbus::address::SYSTEM_BUS;
+use atomos_dbus::address::{self, Bus};
 use atomos_dbus::connection::Connection;
 use atomos_journal::Priority;
 use atomos_journal::message::realtime::REALTIME_SERVICE_FAILED;
@@ -32,8 +32,17 @@ fn main() -> ExitCode {
         return ExitCode::from(status);
     }
     let journal = &mut atomos_journal::Process;
-    let address =
-        std::env::var("DBUS_SYSTEM_BUS_ADDRESS").unwrap_or_else(|_| SYSTEM_BUS.to_owned());
+    let address = match address::of_the_process(Bus::System) {
+        Ok(address) => address,
+        Err(error) => {
+            atomos_journal::say(
+                Priority::Error,
+                &REALTIME_SERVICE_FAILED,
+                atomos_error::said(&error),
+            );
+            return ExitCode::FAILURE;
+        }
+    };
     let settings = Settings {
         roots: Roots::machine(),
         proc: PathBuf::from("/proc"),

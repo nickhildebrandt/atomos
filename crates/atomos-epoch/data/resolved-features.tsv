@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	6028c7ac6ad1c164
+inputs	2b7906e4028ef58a
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -306,7 +306,7 @@ workspace	atomos-update 0.1.0	-
 workspace	atomos-update-interface 0.1.0	-
 workspace	atomos-uri 0.1.0	-
 workspace	atomos-usb 0.1.0	-
-workspace	atomos-varlink 0.1.0	-
+workspace	atomos-varlink 0.1.0	event-loop,serving
 workspace	atomos-vault 0.1.0	-
 workspace	atomos-version 0.1.0	-
 workspace	atomos-wake 0.1.0	-
@@ -930,7 +930,7 @@ workspace-tests	atomos-update 0.1.0	-
 workspace-tests	atomos-update-interface 0.1.0	-
 workspace-tests	atomos-uri 0.1.0	-
 workspace-tests	atomos-usb 0.1.0	-
-workspace-tests	atomos-varlink 0.1.0	-
+workspace-tests	atomos-varlink 0.1.0	event-loop,serving
 workspace-tests	atomos-vault 0.1.0	-
 workspace-tests	atomos-version 0.1.0	-
 workspace-tests	atomos-wake 0.1.0	-
@@ -1482,7 +1482,7 @@ release	atomos-update 0.1.0	-
 release	atomos-update-interface 0.1.0	-
 release	atomos-uri 0.1.0	-
 release	atomos-usb 0.1.0	-
-release	atomos-varlink 0.1.0	-
+release	atomos-varlink 0.1.0	event-loop,serving
 release	atomos-vault 0.1.0	-
 release	atomos-version 0.1.0	-
 release	atomos-wake 0.1.0	-
@@ -1898,7 +1898,7 @@ atomos-cli	atomos-update 0.1.0	-
 atomos-cli	atomos-update-interface 0.1.0	-
 atomos-cli	atomos-uri 0.1.0	-
 atomos-cli	atomos-usb 0.1.0	-
-atomos-cli	atomos-varlink 0.1.0	-
+atomos-cli	atomos-varlink 0.1.0	event-loop,serving
 atomos-cli	atomos-vault 0.1.0	-
 atomos-cli	atomos-version 0.1.0	-
 atomos-cli	atomos-wake-interface 0.1.0	-
@@ -2162,7 +2162,7 @@ atomos-manual-build	atomos-update 0.1.0	-
 atomos-manual-build	atomos-update-interface 0.1.0	-
 atomos-manual-build	atomos-uri 0.1.0	-
 atomos-manual-build	atomos-usb 0.1.0	-
-atomos-manual-build	atomos-varlink 0.1.0	-
+atomos-manual-build	atomos-varlink 0.1.0	event-loop,serving
 atomos-manual-build	atomos-vault 0.1.0	-
 atomos-manual-build	atomos-version 0.1.0	-
 atomos-manual-build	atomos-wake-interface 0.1.0	-

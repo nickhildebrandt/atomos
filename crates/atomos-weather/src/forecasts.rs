@@ -119,11 +119,15 @@ impl Service {
         at: Coordinates,
         deadline: Instant,
     ) -> Result<Forecast, Error> {
-        let mut client =
-            Client::connect(&self.path, REPLY_LIMIT).map_err(|source| Error::Unreachable {
-                path: self.path.clone(),
-                source,
-            })?;
+        let mut client = Client::connect(
+            &self.path,
+            REPLY_LIMIT,
+            deadline.saturating_duration_since(Instant::now()),
+        )
+        .map_err(|source| Error::Unreachable {
+            path: self.path.clone(),
+            source,
+        })?;
         let unanswered = |source| Error::Unanswered {
             method: method.word(),
             source,

@@ -31,6 +31,9 @@ atomos-varlink = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# A listener's queue of connections shortened, so that one connection
+# fills it: a provider whose queue stays full (listen(2)).
+atomos-syscall = { workspace = true }
 # The property tests' one configuration, which keeps their failing cases
 # beside them (§5d rule 51).
 atomos-testkit = { workspace = true }

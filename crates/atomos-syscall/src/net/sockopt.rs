@@ -14,6 +14,7 @@ use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Pid;
 
 use super::{AddressFamily, SocketType};
+use crate::fs::OFlags;
 use crate::process::{Gid, Uid};
 use crate::raw;
 
@@ -103,6 +104,55 @@ pub fn set_socket_timeout(
         }
     };
     raw::net::setsockopt(socket.as_fd(), libc::SOL_SOCKET, which.raw(), &value)
+}
+
+/// A new local stream socket connected to `address` within `within`: a
+/// blocking connect(2) bounded by the socket's send timeout
+/// (`SO_SNDTIMEO`), set before and taken off before the socket is handed
+/// out -- so that nothing reads or writes through a socket with a timeout
+/// (CONTRIBUTING.md §5d rule 38) --, made again with what is left where a
+/// signal interrupts it. With no time left, one connect that waits for
+/// nothing (`O_NONBLOCK`, taken off as well): a listener's queue with room
+/// takes it at once, a full one refuses it. The one bounded connect of a
+/// client of a local service: a listener's full queue of connections
+/// gives no event to wait for, and a blocking connect is woken as it has
+/// room, or ends at the bound (unix(7), decision 0136 point 2 as amended
+/// 2026-12-30).
+///
+/// # Errors
+///
+/// [`Errno::TIMEDOUT`] where the listener's queue stayed full to the bound
+/// (the kernel's `EAGAIN`), and what the kernel answered else.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the one bounded connect: the send timeout bounds connect(2) alone, and is taken off before the socket is handed out, so nothing reads or writes through it (CONTRIBUTING.md §5d rule 38; decision 0136 point 2, amended 2026-12-30)"
+)]
+pub fn connect_within(address: &super::SocketAddrUnix, within: Duration) -> Result<OwnedFd, Errno> {
+    let deadline = std::time::Instant::now() + within;
+    let socket = super::socket(AddressFamily::UNIX, SocketType::STREAM, None)?;
+    crate::io::retry_on_intr(|| {
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        // No time left: a connect that waits for nothing.
+        let waiting = if left.is_zero() {
+            OFlags::NONBLOCK
+        } else {
+            OFlags::empty()
+        };
+        crate::fs::fcntl_setfl(&socket, waiting)?;
+        set_socket_timeout(
+            &socket,
+            Timeout::Send,
+            Some(left).filter(|left| !left.is_zero()),
+        )?;
+        super::connect(&socket, address)
+    })
+    .map_err(|errno| match errno {
+        Errno::AGAIN => Errno::TIMEDOUT,
+        errno => errno,
+    })?;
+    set_socket_timeout(&socket, Timeout::Send, None)?;
+    crate::fs::fcntl_setfl(&socket, OFlags::empty())?;
+    Ok(socket)
 }
 
 /// `getsockopt(SO_RCVTIMEO or SO_SNDTIMEO)`: how long a receive or a send
@@ -787,8 +837,76 @@ mod tests {
 
     use super::Timeout;
     use crate::event::{PollFd, PollFlags};
+    use crate::fs::OFlags;
     use crate::net::{AddressFamily, RecvFlags, SocketType};
     use crate::time::Timespec;
+
+    /// A listener of a queue of one that never accepts, its queue filled.
+    fn full_listener(path: &std::path::Path) -> (std::os::fd::OwnedFd, Vec<std::os::fd::OwnedFd>) {
+        let address = crate::net::SocketAddrUnix::new(path).expect("an address");
+        let listener =
+            crate::net::socket(AddressFamily::UNIX, SocketType::STREAM, None).expect("a socket");
+        crate::net::bind(&listener, &address).expect("bound");
+        crate::net::listen(&listener, 0).expect("listening");
+        let mut waiting = Vec::new();
+        loop {
+            let client = crate::net::socket_waiting(
+                AddressFamily::UNIX,
+                SocketType::STREAM,
+                None,
+                crate::net::Waiting::Returns,
+            )
+            .expect("a socket");
+            match crate::net::connect(&client, &address) {
+                Ok(()) => waiting.push(client),
+                Err(Errno::AGAIN) => return (listener, waiting),
+                Err(errno) => panic!("connected: {}", atomos_error::said(&errno)),
+            }
+        }
+    }
+
+    /// Technique: boundary -- a listener's queue full to its bound and no
+    /// time; one with room, within a time and within none; no listener.
+    /// Oracle: unix(7) -- a connect that waits for nothing to a full queue
+    /// fails with `EAGAIN`, one to a queue with room is made at once; the
+    /// socket handed out carries no timeout and waits as a socket does.
+    #[test]
+    fn a_connect_within_a_time_ends_at_it_and_hands_out_no_timeout() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let full = directory.path().join("full");
+        let (_listener, _waiting) = full_listener(&full);
+        let address = crate::net::SocketAddrUnix::new(&full).expect("an address");
+        // No time: the queue refuses at once, as at the end of any bound.
+        assert_eq!(
+            super::connect_within(&address, Duration::ZERO).map(drop),
+            Err(Errno::TIMEDOUT)
+        );
+        let open = directory.path().join("open");
+        let listener = std::os::unix::net::UnixListener::bind(&open).expect("listening");
+        let address = crate::net::SocketAddrUnix::new(&open).expect("an address");
+        // Within a time, and within none where the queue has room: either
+        // socket waits as a socket does, with no timeout.
+        for within in [
+            atomos_testkit::timeout::Timeout::Answer.duration(),
+            Duration::ZERO,
+        ] {
+            let socket = super::connect_within(&address, within).expect("connected");
+            assert_eq!(super::socket_timeout(&socket, Timeout::Send), Ok(None));
+            assert!(
+                !crate::fs::fcntl_getfl(&socket)
+                    .expect("its flags")
+                    .contains(OFlags::NONBLOCK)
+            );
+        }
+        // Nothing there: the kernel's answer.
+        let gone =
+            crate::net::SocketAddrUnix::new(directory.path().join("gone")).expect("an address");
+        assert_eq!(
+            super::connect_within(&gone, Duration::ZERO).map(drop),
+            Err(Errno::NOENT)
+        );
+        drop(listener);
+    }
 
     #[test]
     fn a_tcp_socket_sends_at_once_where_it_is_told_to() {

@@ -146,16 +146,26 @@ impl<R: Receiver> Sampler<R> {
 
     /// Every provider read at once, each within its time, in a thread of
     /// its own that the reading does not wait for past that time and a
-    /// second: one whose connection hangs before it is made -- a socket
-    /// whose queue is full -- holds up no other, nor the reading.
+    /// second: one whose connection is not made -- a socket whose queue is
+    /// full, late at the provider's time -- holds up no other, nor the
+    /// reading.
     fn collected(&self) -> Vec<(String, Result<Read, Said>)> {
+        self.collected_by(collecting::collect)
+    }
+
+    /// [`Self::collected`] with each provider read by `reading`: a reading
+    /// that has not ended a second past its time is said not to have.
+    fn collected_by(
+        &self,
+        reading: fn(&Path, &str, Duration) -> Result<Read, Unread>,
+    ) -> Vec<(String, Result<Read, Said>)> {
         let (sent, received) = std::sync::mpsc::channel();
         for interface in &self.sources {
             let socket = atomos_metrics::socket(interface);
             let socket = self.root.join(socket.strip_prefix("/").unwrap_or(&socket));
             let (theirs, within, sent) = (interface.clone(), self.within, sent.clone());
             std::thread::spawn(move || {
-                let read = collecting::collect(&socket, &theirs, within);
+                let read = reading(&socket, &theirs, within);
                 let _ = sent.send((theirs, read));
             });
         }
@@ -637,7 +647,7 @@ mod tests {
     use atomos_metrics::name::MetricName;
     use atomos_metrics::{Family, Number, Subject};
 
-    use super::{Sampler, serve};
+    use super::{Read, Said, Sampler, Unread, serve};
     use crate::buffer::Buffer;
     use crate::otlp::metrics;
     use crate::program::Receiver;
@@ -1129,9 +1139,8 @@ mod tests {
     }
 
     /// Boundary of the reading's own wait: a provider whose socket's queue
-    /// is full holds its reader in connect(2), past any time of its own;
-    /// the reading waits for it its time and a second, no longer, says it
-    /// does not answer, and reads the others.
+    /// is full is connected to within the reading's time and no longer;
+    /// the reading says it does not answer, and reads the others.
     #[test]
     fn a_provider_whose_queue_is_full_holds_up_no_reading() {
         let root = tempfile::tempdir().expect("a directory");
@@ -1155,7 +1164,38 @@ mod tests {
         assert_eq!(
             String::from_utf8(out).expect("text"),
             "<4>atomos-node: de.ts13.atomos.Brake does not answer, and the reading says so until it \
-             does: its reading did not end within 300ms\n"
+             does: it did not answer within 300ms\n"
+        );
+    }
+
+    /// Boundary of the reading's own wait past its readers': a reader that
+    /// has not ended a second past its time -- here one held until the
+    /// reading is over -- is said not to have, and is not waited for
+    /// longer.
+    #[test]
+    fn a_reader_that_does_not_end_is_waited_for_its_time_and_a_second() {
+        static HELD: Mutex<()> = Mutex::new(());
+        fn endless(_: &Path, _: &str, within: Duration) -> Result<Read, Unread> {
+            drop(HELD.lock());
+            Err(Unread::Late(within))
+        }
+        let root = tempfile::tempdir().expect("a directory");
+        let sampler = sampler(root.path(), 1 << 20);
+        let held = HELD.lock().expect("held");
+        let started = std::time::Instant::now();
+        let collected = sampler.collected_by(endless);
+        let took = started.elapsed();
+        drop(held);
+        assert!(took >= sampler.within, "{took:?}");
+        let unended = Err(Said::Unanswered(
+            "its reading did not end within 300ms".to_owned(),
+        ));
+        assert_eq!(
+            collected,
+            [
+                (BRAKE.to_owned(), unended.clone()),
+                (FEEDS.to_owned(), unended)
+            ]
         );
     }
 

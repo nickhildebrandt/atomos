@@ -174,7 +174,8 @@ impl Served {
         let directory = tempfile::tempdir().expect("a directory");
         let socket = directory.path().join("socket");
         let listener = UnixListener::bind(&socket).expect("the socket");
-        let first = Client::connect(&socket, 1 << 16).expect("the first client");
+        let first = Client::connect(&socket, 1 << 16, Timeout::Answer.duration())
+            .expect("the first client");
         let running = Running {
             offset: kept.unwrap_or_else(|| directory.path().join("offset")),
             look,
@@ -198,7 +199,7 @@ impl Served {
 
     /// Another client.
     fn client(&self) -> Client {
-        Client::connect(&self.socket, 1 << 16).expect("a client")
+        Client::connect(&self.socket, 1 << 16, Timeout::Answer.duration()).expect("a client")
     }
 
     /// The client connected first.
@@ -877,7 +878,7 @@ fn a_connection_that_cannot_be_accepted_is_waited_out_and_said() {
     assert!(!said.contains("3 time(s) in a row"), "{said}");
     let (mut journal, mut said) = (journal, said);
     atomos_syscall::net::listen(&listener, 8).expect("listening");
-    let mut client = Client::connect(&path, 1 << 16).expect("a client");
+    let mut client = Client::connect(&path, 1 << 16, Timeout::Answer.duration()).expect("a client");
     let info = asked(
         &mut client,
         &Call {
@@ -1139,7 +1140,8 @@ fn places(directory: &Path, settings: &str, key: Option<&str>) -> Places {
 fn ran(directory: &Path, places: &Places) -> (u8, Recording) {
     let socket = directory.join("socket");
     let listener = UnixListener::bind(&socket).expect("the socket");
-    let mut client = Client::connect(&socket, 1 << 16).expect("a client");
+    let mut client =
+        Client::connect(&socket, 1 << 16, Timeout::Answer.duration()).expect("a client");
     let places = places.clone();
     let thread = std::thread::spawn(move || {
         let mut journal = Recording::default();

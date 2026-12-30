@@ -120,7 +120,7 @@ impl Asked {
 /// with.
 pub(crate) fn ask(arguments: &[String], out: &mut impl Write) -> Result<(), String> {
     let asked = Asked::read(arguments)?;
-    let client = Client::connect(&asked.socket, LIMIT)
+    let client = Client::connect(&asked.socket, LIMIT, PATIENCE)
         .map_err(|error| format!("{}: {}", asked.socket.display(), said(&error)))?;
     conversed(client, &asked, PATIENCE, out)
 }

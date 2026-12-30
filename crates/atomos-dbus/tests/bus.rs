@@ -24,9 +24,10 @@ use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Argument, Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::{Signature, Type};
-use atomos_dbus::specified::BUS;
+use atomos_dbus::specified::{BUS, BUS_PATH, MONITORING, PEER};
 use atomos_dbus::value::{Array, Value};
 use atomos_namespace::{ReverseDomainName, name};
+use atomos_testkit::bus::Configuration;
 
 use common::bus::{Bus, PATIENCE, connected};
 use common::descriptors::{contents, file};
@@ -617,4 +618,161 @@ fn the_bus_names_nobody_for_a_connection_it_does_not_know() {
             if name == atomos_dbus::specified::NAME_HAS_NO_OWNER.word()),
         "{untold:?}"
     );
+}
+
+/// Verifies: REQ-BUS-161. Technique: fault injection -- a served object
+/// flooded by 40 calls of 1 MB each and a small one, pipelined, while it
+/// waits for an answer of its own; then the answer given. Oracle:
+/// specification -- every call is answered once: those kept served as the
+/// wait ends, those past what is kept meanwhile refused at once as limits
+/// exceeded, with their serials -- by the service, or before it by the
+/// broker, which holds less for a connection than the service keeps
+/// (`atomos-bus`'s outbox, 8 MiB) --; the wait keeps its own deadline.
+/// The probe of norms-r14 (a burst of 1 MB calls amid a call that waits)
+/// left four such calls unanswered until their callers gave up. What the
+/// service itself refuses is counted exactly in `refusals.rs`, with no
+/// broker between.
+#[test]
+fn a_flood_while_the_service_waits_is_answered_each_call_once() {
+    let bus = Bus::start("dbus-flood");
+    let mut server = service(&bus);
+    let mut answerer = connected(&bus);
+    assert_eq!(
+        answerer
+            .request_name(name!("Test", "Answerer"), DO_NOT_QUEUE, PATIENCE)
+            .expect("asked"),
+        1
+    );
+    let (asked, waited) = std::sync::mpsc::channel();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let holder = std::thread::spawn(move || {
+        let wait = next_call(&mut answerer);
+        asked.send(()).expect("said");
+        released.recv_timeout(PATIENCE).expect("told to answer");
+        let reply = Message::method_return(&wait).expect("an answer");
+        answerer.send(&reply, PATIENCE).expect("answered");
+    });
+    let serving = std::thread::spawn(move || {
+        let wait = Message::method_call("/a", "Wait")
+            .and_then(|call| call.with_interface(TEST))
+            .and_then(|call| call.with_destination(name!("Test", "Answerer").word()))
+            .expect("a call");
+        let started = Instant::now();
+        let waited = server.call(&wait, PATIENCE).map(drop);
+        let took = started.elapsed();
+        loop {
+            let asked = next_call(&mut server);
+            let reply = Message::method_return(&asked)
+                .and_then(|answer| answer.with_body(asked.body().expect("its body").to_vec()))
+                .expect("an answer");
+            server.send(&reply, PATIENCE).expect("answered");
+            if asked.member().map(AsRef::as_ref) == Some("Stop") {
+                return (waited, took, server.let_go_calls());
+            }
+        }
+    });
+    let mut client = connected(&bus);
+    waited.recv_timeout(PATIENCE).expect("the service waits");
+    let large = call("Echo", vec!["x".repeat(1 << 20).into()]);
+    let mut flood: Vec<_> = (0..40)
+        .map(|_| client.send(&large, PATIENCE).expect("sent"))
+        .collect();
+    flood.push(
+        client
+            .send(&call("Echo", vec![Value::Uint32(7)]), PATIENCE)
+            .expect("sent"),
+    );
+    // All of it passed to the bus: the answer the service waits for comes
+    // behind it, so that the service reads the whole flood while it waits.
+    release.send(()).expect("told");
+    let mut answers_of = std::collections::BTreeMap::new();
+    while answers_of.len() < flood.len() {
+        let message = client
+            .receive(PATIENCE)
+            .expect("received")
+            .expect("every call answered in time");
+        let Some(serial) = message.reply_serial() else {
+            continue;
+        };
+        assert!(flood.contains(&serial), "{message:?}");
+        assert!(
+            answers_of.insert(serial, message).is_none(),
+            "answered twice"
+        );
+    }
+    let stop = client
+        .call(&call("Stop", Vec::new()), PATIENCE)
+        .expect("stopped");
+    assert_eq!(stop.kind(), Kind::MethodReturn);
+    holder.join().expect("the answerer");
+    let (waited, took, let_go) = serving.join().expect("the service");
+    assert!(waited.is_ok(), "{waited:?}");
+    assert!(took < PATIENCE, "the wait kept its own deadline");
+    let refused: Vec<_> = flood
+        .iter()
+        .filter(|serial| answers_of[*serial].kind() == Kind::Error)
+        .collect();
+    for serial in &refused {
+        assert_eq!(
+            answers_of[*serial]
+                .error_name()
+                .map(ToString::to_string)
+                .as_deref(),
+            Some(atomos_dbus::specified::LIMITS_EXCEEDED.word())
+        );
+    }
+    assert!(!refused.is_empty(), "40 MB is past what is kept");
+    assert!(let_go.refused <= u64::try_from(refused.len()).expect("a count"));
+    assert_eq!(let_go.unanswered, 0);
+    // The first is kept whatever its size; the small call, answered or
+    // refused, is answered once.
+    assert_ne!(flood.first(), refused.first().copied());
+    let small = &answers_of[flood.last().expect("the small call")];
+    if small.kind() == Kind::MethodReturn {
+        assert_eq!(small.body().expect("its body"), [Value::Uint32(7)]);
+    }
+}
+
+/// Verifies: REQ-BUS-162. Technique: state transition -- a connection
+/// made a monitor of the broker, watching two pings of another's. Oracle:
+/// specification -- a monitor sends nothing ("Monitoring" of the D-Bus
+/// Specification 0.43; the broker ends one that does): it sees each ping
+/// and its answer, and is still there for the second.
+#[test]
+fn a_monitor_sees_the_pings_it_watches_and_answers_none() {
+    let bus = Bus::configured("dbus-monitor", Configuration::session().monitored());
+    let mut monitor = connected(&bus);
+    let become_monitor = Message::method_call(BUS_PATH, "BecomeMonitor")
+        .and_then(|call| call.with_interface(MONITORING))
+        .and_then(|call| call.with_destination(BUS.word()))
+        .and_then(|call| {
+            call.with_body(vec![
+                Value::Array(Array::of_strings(Vec::new())),
+                Value::Uint32(0),
+            ])
+        })
+        .expect("a call");
+    monitor.call(&become_monitor, PATIENCE).expect("a monitor");
+    let mut client = connected(&bus);
+    let ping = Message::method_call(BUS_PATH, "Ping")
+        .and_then(|call| call.with_interface(PEER))
+        .and_then(|call| call.with_destination(BUS.word()))
+        .expect("a ping");
+    for _ in 0..2 {
+        client.call(&ping, PATIENCE).expect("answered");
+        let mut pinged = None;
+        loop {
+            let seen = monitor
+                .receive(PATIENCE)
+                .unwrap_or_else(|error| panic!("watched: {}", atomos_error::said(&error)))
+                .expect("a message in time");
+            if seen.kind() == Kind::MethodCall
+                && seen.member().is_some_and(|member| *member == "Ping")
+            {
+                pinged = seen.serial();
+            } else if pinged.is_some() && seen.reply_serial() == pinged {
+                break;
+            }
+        }
+    }
 }

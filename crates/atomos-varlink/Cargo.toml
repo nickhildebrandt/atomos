@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Varlink (decision 0136): its messages read and written, a stream cut into them by one framer with no socket of its own -- pushed the bytes a reader took on its ordinary side, reading into secret memory through the reader it is handed on its secret side --, a synchronous connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline, and the service interface every Varlink service answers"
+description = "Varlink (decision 0136): its messages read and written, a stream cut into them by one framer with no socket of its own -- pushed the bytes a reader took on its ordinary side, reading into secret memory through the reader it is handed on its secret side --, a synchronous connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline and one on atomos-event-loop that never waits, the one server form on atomos-serving, and the service interface every Varlink service answers"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -18,6 +18,10 @@ kind = "own"
 # On whose side a connection's failure lies, the peer's or the program's
 # own (`Sided`), by which an instance started for one connection ends.
 atomos-error = { workspace = true }
+# The loop a program's calls are answered on and a service's connections
+# are waited for on (decision 0149): linked only by the programs that run
+# it (the `event-loop` feature).
+atomos-event-loop = { optional = true, workspace = true }
 # A Varlink message is a JSON object (decision 0136). A number is read to the
 # double nearest it, as atomos-json always reads one, so that what is relayed
 # is what was sent (a reading a step of the last digit off was found by
@@ -26,10 +30,17 @@ atomos-json = { workspace = true }
 # An interface a service serves is named within atomos's namespace or by a
 # standard's, by construction (decision 0319).
 atomos-namespace = { workspace = true }
+# Who is at a served connection's other end, named by the kernel, which a
+# service judges each call by (decision 0216; the `serving` feature).
+atomos-peer = { optional = true, workspace = true }
 # A call that carries a secret -- a password a person typed -- written,
 # queued and read in memory that is wiped when it goes, and what a message
 # carried wiped where it is not kept (decision 0156).
 atomos-secret = { workspace = true }
+# The serving loop a service's connections are held on, each a source of
+# it (decision 0136 point 2): linked only by the services that serve on it
+# (the `serving` feature).
+atomos-serving = { optional = true, workspace = true }
 # The socket's messages with the descriptors beside them, without unsafe
 # code of its own (§3, decision 0125).
 atomos-syscall = { workspace = true }
@@ -48,6 +59,15 @@ proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052): the socket a test's server binds.
 tempfile = { workspace = true }
+
+[features]
+# `dispatch`: a client whose calls are answered on atomos-event-loop,
+# never waited for. A crate whose program runs no loop -- one that waits by
+# the synchronous client -- does not turn it on.
+event-loop = ["dep:atomos-event-loop"]
+# `server`: the one form of a Varlink service on atomos-serving's loop,
+# its connections' calls read and handed to the service's handler.
+serving = ["dep:atomos-peer", "dep:atomos-serving", "event-loop"]
 
 [lints]
 workspace = true

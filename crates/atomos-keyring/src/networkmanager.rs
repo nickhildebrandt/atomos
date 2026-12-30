@@ -485,6 +485,8 @@ pub fn answer(
                 ),
             );
         })?;
+    // No peer is told who the machine is (decision 0150).
+    connection.keep_machine_identity();
     let mut agent = Agent {
         secrets,
         table,
