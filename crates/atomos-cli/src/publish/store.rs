@@ -682,6 +682,14 @@ const _: () = assert!(
 /// `target` is not kept, is not newer than what the machine runs, or
 /// carries an older release of atomos than a version kept before it.
 pub(crate) fn chain(kept: &[Kept], running: &str, target: &str) -> Result<Vec<Hop>, Error> {
+    let (mut hops, last) = hops(kept, running, target)?;
+    hops.push(last);
+    Ok(hops)
+}
+
+/// [`chain`]: the barriers before `target`, oldest first, and `target`'s
+/// own hop apart.
+fn hops(kept: &[Kept], running: &str, target: &str) -> Result<(Vec<Hop>, Hop), Error> {
     let barriers = barriers(kept);
     let asked = kept
         .iter()
@@ -722,13 +730,26 @@ pub(crate) fn chain(kept: &[Kept], running: &str, target: &str) -> Result<Vec<Ho
         target: target.to_owned(),
         requires: required(of).map(|barrier| barrier.version.clone()),
     };
-    let mut hops = vec![hop(asked)];
+    let mut hops = Vec::new();
     let mut next = required(asked);
     while let Some(barrier) = next.filter(|barrier| barrier.version.as_str() > running) {
         hops.insert(0, hop(barrier));
         next = required(barrier);
     }
-    Ok(hops)
+    Ok((hops, hop(asked)))
+}
+
+/// The push that brings a machine running any version to `target`, which
+/// `kept` holds, where it takes it at all: the last hop of its chain
+/// ([`chain`]), which requires the barrier it requires and nothing older --
+/// the one version an installer stick carries (Q-471). A machine behind
+/// that barrier refuses it, naming the barrier, as it refuses a push.
+///
+/// # Errors
+///
+/// As [`chain`], but for a machine's version.
+pub(crate) fn carried(kept: &[Kept], target: &str) -> Result<Hop, Error> {
+    hops(kept, "", target).map(|(_, last)| last)
 }
 
 #[cfg(test)]

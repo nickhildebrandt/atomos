@@ -39,6 +39,7 @@ fn carried<'a>(
         settings: b"pools:\n  - pool: data\n    disks: [S1]\n",
         image: image.len() as u64,
         verity: written.partition.len() as u64,
+        signed: &[],
     }
 }
 
@@ -131,12 +132,38 @@ fn a_medium_carries_each_machine_s_system_beside_the_esp_in_either_sector_size()
     }
 }
 
+/// `medium` laid out, written to `path` as `atomos installer write` writes
+/// it, and its ESP read back.
+fn written_and_read(medium: &Medium<'_>, path: &std::path::Path) -> atomos_image::read::Esp {
+    let laid = installer::lay_out(medium).expect("a medium");
+    let extents = laid.extents();
+    let mut file = std::fs::File::create(path).expect("a file");
+    atomos_image::raw::write(
+        &atomos_image::sparse::Disk {
+            sectors: laid.bytes() / atomos_image::sparse::SECTOR,
+            extents: &extents,
+        },
+        &mut file,
+    )
+    .expect("written");
+    atomos_image::read::esp(path).expect("an ESP")
+}
+
 #[test]
 fn a_medium_s_esp_holds_the_menu_and_each_machine_s_uki_in_either_sector_size() {
     let (gw, gw_held) = a_system(3, 0);
     let (desk, desk_held) = a_system(4, 2);
+    // The gateway takes updates: its version signed for its writer, and
+    // the approval of it, beside its UKI (Q-471).
+    let signed: [(&str, &[u8]); 2] = [
+        ("manifest", b"atomos-update\nproject office\n"),
+        ("approval.abab", b"atomos-brake-approval\n"),
+    ];
     let machines = [
-        carried("gw", b"MZ, the gateway's UKI", (&gw, &gw_held)),
+        Carried {
+            signed: &signed,
+            ..carried("gw", b"MZ, the gateway's UKI", (&gw, &gw_held))
+        },
         carried("desk", b"MZ, the desk's UKI", (&desk, &desk_held)),
     ];
     let menu = Menu::of(&machines);
@@ -163,18 +190,7 @@ fn a_medium_s_esp_holds_the_menu_and_each_machine_s_uki_in_either_sector_size() 
             menu: &menu,
             whole: None,
         };
-        let laid = installer::lay_out(&medium).expect("a medium");
-        let extents = laid.extents();
-        let mut file = std::fs::File::create(&path).expect("a file");
-        atomos_image::raw::write(
-            &atomos_image::sparse::Disk {
-                sectors: laid.bytes() / atomos_image::sparse::SECTOR,
-                extents: &extents,
-            },
-            &mut file,
-        )
-        .expect("written");
-        let esp = atomos_image::read::esp(&path).expect("an ESP");
+        let esp = written_and_read(&medium, &path);
         assert_eq!(esp.sector, sector, "the FAT counts in the disk's sectors");
         let file = |name: &str| {
             esp.files
@@ -199,10 +215,22 @@ fn a_medium_s_esp_holds_the_menu_and_each_machine_s_uki_in_either_sector_size() 
             file(&installer::boot_image("desk", "20261220t0900z")),
             Some(&b"MZ, the desk's UKI"[..])
         );
+        for (name, bytes) in signed {
+            assert_eq!(
+                file(&installer::signed("gw", name)),
+                Some(bytes),
+                "the gateway's {name} beside its UKI"
+            );
+        }
+        assert_eq!(
+            installer::signed("gw", "manifest"),
+            "EFI/atomos/gw/manifest"
+        );
         assert_eq!(
             esp.files.len(),
-            8,
-            "the boot loader, its settings, and each machine's entry, UKI and settings: {:?}",
+            10,
+            "the boot loader, its settings, each machine's entry, UKI and settings, and the \
+             gateway's signed version: {:?}",
             esp.files.iter().map(|(path, _)| path).collect::<Vec<_>>()
         );
         for machine in ["gw", "desk"] {

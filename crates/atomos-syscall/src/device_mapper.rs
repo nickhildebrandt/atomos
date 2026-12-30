@@ -30,6 +30,8 @@ const LENGTH_AT: usize = 12;
 pub enum Command {
     /// `DM_DEV_CREATE`: a device, by its name.
     DevCreate,
+    /// `DM_DEV_REMOVE`: a device taken away, by its name.
+    DevRemove,
     /// `DM_TABLE_LOAD`: a device's table loaded.
     TableLoad,
     /// `DM_DEV_SUSPEND`: a device suspended, or -- without the flag -- its
@@ -42,6 +44,7 @@ impl Command {
     const fn raw(self) -> libc::Ioctl {
         match self {
             Self::DevCreate => 0xC138_FD03,
+            Self::DevRemove => 0xC138_FD04,
             Self::DevSuspend => 0xC138_FD06,
             Self::TableLoad => 0xC138_FD09,
         }
@@ -113,7 +116,12 @@ mod tests {
         // /dev/null is no control device: the kernel refuses the request
         // as one it does not know, which shows it was made.
         let null = std::fs::File::open("/dev/null").expect("/dev/null");
-        for command in [Command::DevCreate, Command::TableLoad, Command::DevSuspend] {
+        for command in [
+            Command::DevCreate,
+            Command::TableLoad,
+            Command::DevSuspend,
+            Command::DevRemove,
+        ] {
             let mut buffer = request(HEADER + 8, u32::try_from(HEADER + 8).expect("small"));
             assert_eq!(
                 super::request(&null, command, &mut buffer),
@@ -129,6 +137,7 @@ mod tests {
         // type 0xfd, the command.
         let made = |command: u64| (3 << 30) | ((HEADER as u64) << 16) | (0xfd << 8) | command;
         assert_eq!(Command::DevCreate.raw(), made(3));
+        assert_eq!(Command::DevRemove.raw(), made(4));
         assert_eq!(Command::DevSuspend.raw(), made(6));
         assert_eq!(Command::TableLoad.raw(), made(9));
     }

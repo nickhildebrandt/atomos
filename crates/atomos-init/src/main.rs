@@ -1019,27 +1019,18 @@ fn verified_root(root: &atomos_init::verity::Root) -> Result<(PathBuf, PathBuf),
     }
     let (data, hash) = machine_id::slot_holding(&drivers, root)
         .map_err(|error| Failure::new("finding the system's slot", error))?;
-    let table = root.table(&data.to_string_lossy(), &hash.to_string_lossy());
     let name = atomos_init::verity::NAME;
-    for (kind, mut request, doing) in [
-        (
-            atomos_syscall::device_mapper::Command::DevCreate,
-            atomos_init::verity::create(name, &root.identifier()),
-            "making the verified root's device",
-        ),
-        (
-            atomos_syscall::device_mapper::Command::TableLoad,
-            atomos_init::verity::load(name, root.sectors(), &table),
-            "loading its table",
-        ),
-        (
-            atomos_syscall::device_mapper::Command::DevSuspend,
-            atomos_init::verity::resume(name),
-            "starting it",
-        ),
-    ] {
-        sys::device_mapper(kind, &mut request).map_err(|error| Failure::new(doing, error))?;
-    }
+    let device = atomos_init::verity::device::made(
+        name,
+        root,
+        (&data.to_string_lossy(), &hash.to_string_lossy()),
+    )
+    .map_err(|error| {
+        Failure::new(
+            format!("{} the verified root's device", error.doing),
+            error.source,
+        )
+    })?;
     say(
         Priority::Info,
         &format!(
@@ -1048,20 +1039,7 @@ fn verified_root(root: &atomos_init::verity::Root) -> Result<(PathBuf, PathBuf),
             root.root_hash()
         ),
     );
-    let device =
-        mapped(name).ok_or_else(|| Failure::new("finding the verified root's device", name))?;
     Ok((device, data))
-}
-
-/// The device the device-mapper made under `name`, as `/dev` shows it.
-fn mapped(name: &str) -> Option<PathBuf> {
-    std::fs::read_dir("/sys/block")
-        .ok()?
-        .flatten()
-        .find_map(|block| {
-            let named = std::fs::read_to_string(block.path().join("dm/name")).ok()?;
-            (named.trim() == name).then(|| Path::new("/dev").join(block.file_name()))
-        })
 }
 
 /// A test's parts over the root, where the image is fitted for a test: each

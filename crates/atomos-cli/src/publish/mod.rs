@@ -43,6 +43,7 @@
 pub(crate) mod kept;
 pub(crate) mod link;
 mod receiver;
+pub(crate) mod stick;
 pub(crate) mod store;
 
 use std::path::Path;
@@ -387,6 +388,7 @@ pub(crate) fn published(
         key: asked.key,
         planned: asked.planned,
         on_quorum: asked.on_quorum,
+        carrier: Carrier::Push,
     };
     for hop in &hops {
         pushed(&store, &publishing, hop, link, output)?;
@@ -398,11 +400,17 @@ pub(crate) fn published(
         }
     }
     output.note(&format!("{name} runs {}, marked good", target.version));
-    for unpruned in store.pruned(&target.version) {
-        let warning = store::unpruned(name, &target.version, unpruned.as_ref());
+    pruned(&store, name, &target.version, output);
+    Ok(target.version)
+}
+
+/// `store` of the machine `name` pruned behind `version` ([`Store::pruned`]):
+/// what it cannot take away is a warning, never an error.
+fn pruned(store: &Store, name: &str, version: &str, output: &Output) {
+    for unpruned in store.pruned(version) {
+        let warning = store::unpruned(name, version, unpruned.as_ref());
         output.finding(warning.entry, &warning.text);
     }
-    Ok(target.version)
 }
 
 /// That `report` is of the machine `machine` of `project`: nothing is
@@ -416,6 +424,44 @@ fn held_to(report: &Report, (project, machine): (&str, &str)) -> Result<(), Erro
         report.project
     );
     Ok(())
+}
+
+/// How a signed version reaches its machine: the two ways (decision 0098).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Carrier {
+    /// Pushed by `atomos publish`.
+    Push,
+    /// Laid on the machine's installer stick by `atomos installer write`
+    /// (Q-471).
+    Stick,
+}
+
+impl Carrier {
+    /// What carries a version approved, once the approval is complete.
+    const fn once_approved(self) -> &'static str {
+        match self {
+            Self::Push => "`atomos publish` pushes it",
+            Self::Stick => "`atomos installer write` lays it on the stick",
+        }
+    }
+
+    /// The days a manifest signed before must have left to be carried
+    /// again: a push is taken at once, a stick may lie in a drawer
+    /// ([`stick::DAYS_LEFT`]).
+    const fn days_left(self) -> i64 {
+        match self {
+            Self::Push => 0,
+            Self::Stick => stick::DAYS_LEFT,
+        }
+    }
+
+    /// What is not done before.
+    const fn nothing(self) -> &'static str {
+        match self {
+            Self::Push => "nothing is pushed before",
+            Self::Stick => "nothing is written before",
+        }
+    }
 }
 
 /// Who publishes what to whom, and how.
@@ -436,6 +482,8 @@ struct Publishing<'a> {
     planned: bool,
     /// The word on the cluster's quorum each hop's writer is handed.
     on_quorum: OnQuorum,
+    /// How the version reaches the machine.
+    carrier: Carrier,
 }
 
 /// `hop` of the machine signed -- or the manifest signed for it before,
@@ -455,7 +503,7 @@ fn pushed(
     output: &Output,
 ) -> Result<(), Error> {
     let machine = publishing.whose.1;
-    let signed = signed_for(store, publishing, hop, output)?;
+    let (signed, _) = signed_for(store, publishing, hop, output)?;
     let files = link::Kept {
         store,
         version: &hop.version,
@@ -486,7 +534,8 @@ fn pushed(
 /// and any approval naming it, stays; otherwise one signed now, counted as
 /// the machine will count it against the one published before, said and
 /// recorded ([`crate::brake::counted`]), and put in place -- or held back
-/// as [`store::PLANNED`] until approved, and nothing pushed.
+/// as [`store::PLANNED`] until approved, and nothing pushed. Answers its
+/// bytes, and the last day a machine takes it on.
 ///
 /// # Errors
 ///
@@ -497,7 +546,7 @@ fn signed_for(
     publishing: &Publishing<'_>,
     hop: &Hop,
     output: &Output,
-) -> Result<Vec<u8>, Error> {
+) -> Result<(Vec<u8>, Day), Error> {
     let (project_name, machine) = publishing.whose;
     let directory = store.root();
     let today = Day::today();
@@ -514,24 +563,28 @@ fn signed_for(
         }
         kept => kept,
     };
-    // Signed for this hop before, and not past its day: pushed as it is.
+    // Signed for this hop before, and not past its day -- for a stick, with
+    // the days left a stick is carried for: pushed or carried as it is.
+    let carried_until = today.days_later(publishing.carrier.days_left());
     let this_hop = |publication: &kept::Publication| {
         let manifest = &publication.manifest;
         (manifest.project.as_str(), manifest.machine.as_str()) == (project_name, machine)
             && manifest.version == hop.version
             && manifest.requires == hop.requires
-            && manifest.expires >= today
+            && manifest.expires >= carried_until
     };
     let before = read_kept(store::MANIFEST)?;
     if let Some(published) = before.as_ref().filter(|before| this_hop(before)) {
-        return Ok(published.bytes.clone());
+        return Ok((published.bytes.clone(), published.manifest.expires));
     }
     let waiting = || {
         format!(
             "{} of {machine} is held back until an approval names its acts: `atomos approve \
-             --machine {machine}` shows them and signs, and `atomos publish` pushes it once the \
-             approval is complete -- nothing is pushed before",
-            hop.version
+             --machine {machine}` shows them and signs, and {} once the approval is complete -- \
+             {}",
+            hop.version,
+            publishing.carrier.once_approved(),
+            publishing.carrier.nothing()
         )
     };
     anyhow::ensure!(
@@ -559,7 +612,7 @@ fn signed_for(
     }
     store::put(directory, &signed, counted.held_back)?;
     anyhow::ensure!(!counted.held_back, "{}", waiting());
-    Ok(signed.into_bytes())
+    Ok((signed.into_bytes(), manifest.expires))
 }
 
 /// How a machine is waited for.
@@ -710,7 +763,7 @@ impl Waiting<'_> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     // `atomos publish` against a machine of the test's own behind the link:
     // one that judges each manifest as a machine's writer does
     // ([`atomos_update::judged::judged`]), holds each file to it, and says its
@@ -1083,15 +1136,15 @@ mod tests {
 
     /// A test's directory, with the project of `gw`, which runs its plane,
     /// its one administrator `nick` of `key`, and the db key under `keys`.
-    struct Project {
+    pub(crate) struct Project {
         _directory: tempfile::TempDir,
         at: PathBuf,
-        key: PrivateKey,
-        administrators: Vec<Administrator>,
+        pub(crate) key: PrivateKey,
+        pub(crate) administrators: Vec<Administrator>,
     }
 
     impl Project {
-        fn new() -> Self {
+        pub(crate) fn new() -> Self {
             let today = Day::today();
             Self::with_days(today, today.days_later(300))
         }
@@ -1144,7 +1197,7 @@ mod tests {
         /// The project's file changed as `change` says, what it holds
         /// beside kept: nick's key renewed, another administrator admitted
         /// beside nick, or the brake's limits changed.
-        fn changed(&mut self, change: Change) {
+        pub(crate) fn changed(&mut self, change: Change) {
             let file = self.at.join("atomos.project.yaml");
             let text = std::fs::read_to_string(&file).expect("the project");
             let [nick] = <[Administrator; 1]>::try_from(self.administrators.clone())
@@ -1189,7 +1242,7 @@ mod tests {
             config.declaration().expect("published").lines()
         }
 
-        fn place(&self) -> reading::Place {
+        pub(crate) fn place(&self) -> reading::Place {
             let [place] = <[reading::Place; 1]>::try_from(
                 reading::places(Some(&self.at.join("gw.atomos.yaml"))).expect("read"),
             )
@@ -1197,18 +1250,18 @@ mod tests {
             place
         }
 
-        fn keys(&self) -> PathBuf {
+        pub(crate) fn keys(&self) -> PathBuf {
             self.at.join("keys")
         }
 
         /// Where the versions published to `gw` are kept, and the brake's
         /// manifests and approvals beside them.
-        fn store(&self) -> PathBuf {
+        pub(crate) fn store(&self) -> PathBuf {
             self.keys().join("published")
         }
 
         /// The project's file, beside which the brake's record is kept.
-        fn file(&self) -> PathBuf {
+        pub(crate) fn file(&self) -> PathBuf {
             self.at.join("atomos.project.yaml")
         }
 
@@ -1218,7 +1271,7 @@ mod tests {
         /// UKI whose command line names the two and whose `.osrel` says its
         /// version and the digest of what the project declares, it and its
         /// boot loader signed by the db key.
-        fn built(&self, version: &str, release: &str, seed: u8) -> PathBuf {
+        pub(crate) fn built(&self, version: &str, release: &str, seed: u8) -> PathBuf {
             use crate::testing::enrolling::tests::{an_image, an_image_released};
             let system: Vec<u8> = (0..4 * 4096u32)
                 .map(|n| u8::try_from(n % 251).unwrap_or_default() ^ seed)
@@ -1320,7 +1373,7 @@ mod tests {
     /// The register beside `project`'s file, its one administrator the
     /// project's key, gw admitted and its standing decided by each of
     /// `kinds` in turn, at `now`.
-    fn registered(project: &Project, kinds: &[atomos_register::act::Kind]) {
+    pub(crate) fn registered(project: &Project, kinds: &[atomos_register::act::Kind]) {
         use atomos_register::act::{Act, ActId, Admission, Body, Kind, Person, Role};
         use atomos_register::identity::{Id, Subject};
         let root = crate::register::directory(&project.file());
@@ -1556,7 +1609,7 @@ mod tests {
     /// What a project changes between a barrier's build and the next
     /// version's: each a line of the declaration the build digests.
     #[derive(Debug, Clone, Copy)]
-    enum Change {
+    pub(crate) enum Change {
         /// nick's key renewed: a later expiry.
         Renewed,
         /// Another administrator admitted beside nick.
@@ -2588,7 +2641,7 @@ mod tests {
     /// it in place: the manifest published kept beside as the one before,
     /// the one held back put in its place, and `approval` beside it, named
     /// by its statement. Answers the statement.
-    fn approved_in(store: &Path, approval: &[u8]) -> [u8; 32] {
+    pub(crate) fn approved_in(store: &Path, approval: &[u8]) -> [u8; 32] {
         let planned = std::fs::read(store.join(super::store::PLANNED)).expect("held back");
         let statement = atomos_cryptography::digest::content(&planned);
         super::store::kept_before(store).expect("kept before");

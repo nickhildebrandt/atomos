@@ -22,6 +22,11 @@
 //! sectors, with a parity at the tree's beginning (a tree of no block)
 //! and before it, and naming no root.
 //!
+//! The same words as an installer stick's partitions are read to their
+//! ends by (`atomos_image::verity::of_command_line`, `atomos_update::medium`): what
+//! they say of the image and its verity partition counted without an
+//! overflow, and said again as a build writes it, read as the same.
+//!
 //! Checksums: none.
 
 use atomos_init::verity::{BLOCK, Error, Root, read, system};
@@ -45,6 +50,18 @@ fn exercise(data: &[u8]) {
     let Ok(line) = std::str::from_utf8(data) else {
         return;
     };
+    if let Some(said) = atomos_image::verity::of_command_line(line) {
+        assert_eq!(
+            said.parity_offset().checked_add(said.parity_blocks * BLOCK),
+            Some(said.bytes()),
+            "a verity partition's end miscounted"
+        );
+        assert_eq!(
+            atomos_image::verity::of_command_line(&said.cmdline()),
+            Some(said),
+            "a stick's partitions whose words read as others"
+        );
+    }
     let answer = read(line);
     // A line naming no root is no system to start (decision 0063).
     if answer == Ok(None) {

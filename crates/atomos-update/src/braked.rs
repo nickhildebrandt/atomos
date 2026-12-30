@@ -75,7 +75,7 @@ use atomos_ledger::anchor::{self, Anchor as _};
 use atomos_vault::administrator::{Administrator, Day};
 
 use crate::esp::Esp;
-use crate::machine::{self, Machine, Sensing};
+use crate::machine::{Machine, Sensing};
 use crate::manifest::Declared;
 use crate::source::{Request, Source, bounded};
 
@@ -422,12 +422,12 @@ pub fn braked(
     publish: Publish<'_>,
     trusting: Trusting<'_>,
 ) -> Result<Verdict, Error> {
-    let esp = Esp::at(&machine.path(machine::ESP));
+    let esp = Esp::at(&machine.esp());
     let _alone = esp.locked()?;
     let sensing = machine.reading(trusting.now);
     let anchor = machine.held();
     let now = sensing.now;
-    let (mut ledger, unread, held) = crate::ledger::written(&machine.path(machine::ESP), now)?;
+    let (mut ledger, unread, held) = crate::ledger::written(&machine.esp(), now)?;
     let mut keeping = Keeping {
         held,
         anchor: anchor.as_ref().ok().copied(),

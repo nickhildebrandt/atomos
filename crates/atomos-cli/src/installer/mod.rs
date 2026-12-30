@@ -48,6 +48,7 @@ use atomos_image::sector;
 use atomos_installer::device::{Laid, Onto};
 use atomos_installer::held::Held;
 use atomos_output::{Output, Summary};
+use atomos_vault::administrator::PrivateKey;
 
 use crate::command_line::arguments::Medium;
 use crate::install::finished;
@@ -93,6 +94,10 @@ struct Read {
     built: crate::slot::Described,
     /// Its settings, as they were held to its configuration.
     settings: String,
+    /// Its version signed for its writer, which takes it from the stick
+    /// into the machine installed (Q-471): none for a machine that takes no
+    /// updates.
+    signed: Option<crate::publish::stick::Signed>,
 }
 
 /// The installer medium of the project `config` names, every machine of it
@@ -166,6 +171,19 @@ fn write(
             output,
         )?);
     }
+    // One administrator's key signs every machine's version, its passphrase
+    // asked once at most (CLI-030), and only where a machine takes updates;
+    // without the key the stick installs, and brings no update.
+    let asking = crate::vault::Asking::new(yes.0);
+    let signed = signed_versions(
+        &machines,
+        images,
+        &mut || crate::vault::administrator_key_if_there(&asking),
+        output,
+    )?;
+    for (one, signed) in read.iter_mut().zip(signed) {
+        one.signed = signed;
+    }
     laid_out_and_written(&project, &read, (onto, destination), (cache, yes), output)
 }
 
@@ -186,9 +204,25 @@ fn laid_out_and_written(
     output: &Output,
 ) -> Result<(), Error> {
     one_db_certificate(read)?;
+    let signed: Vec<Vec<(&str, &[u8])>> = read
+        .iter()
+        .map(|machine| {
+            machine.signed.as_ref().map_or_else(Vec::new, |signed| {
+                std::iter::once((atomos_update::source::MANIFEST, signed.manifest.as_slice()))
+                    .chain(
+                        signed
+                            .approval
+                            .iter()
+                            .map(|(file, approval)| (file.as_str(), approval.as_slice())),
+                    )
+                    .collect()
+            })
+        })
+        .collect();
     let carried: Vec<Carried<'_>> = read
         .iter()
-        .map(|machine| Carried {
+        .zip(&signed)
+        .map(|(machine, signed)| Carried {
             machine: &machine.name,
             uki: &machine.built.uki,
             version: &machine.built.version,
@@ -196,6 +230,7 @@ fn laid_out_and_written(
             settings: machine.settings.as_bytes(),
             image: machine.built.image.bytes,
             verity: machine.built.verity.bytes,
+            signed,
         })
         .collect();
     let files: Vec<[&Held; 2]> = read
@@ -355,6 +390,7 @@ pub(crate) fn confirmed(
 }
 
 /// A machine the medium carries, as its project lists it.
+#[derive(Clone)]
 struct Installed {
     /// Where it is: its project and its file.
     place: Place,
@@ -522,7 +558,73 @@ fn read_of(
         name: name.clone(),
         built: crate::slot::described(&image, built)?,
         settings,
+        signed: None,
     })
+}
+
+/// What a stick written without the administrator's key says, once.
+const NO_KEY: &str = "No administrator key is here: the stick installs its machines, and brings no \
+                      update to a machine that runs -- written with the key, it brings both";
+
+/// Each of `machines`' versions in `images` signed for its stick
+/// ([`signed_for_the_stick`]), by the key `key` opens -- the
+/// administrator's, opened once for them all and only where a machine takes
+/// updates, its passphrase asked once (CLI-030). Where the person has no
+/// key, none is signed and the stick installs, which is said in one line
+/// ([`NO_KEY`]): a machine that runs takes nothing unsigned.
+///
+/// # Errors
+///
+/// What [`signed_for_the_stick`] refuses, and a key there that does not
+/// open.
+fn signed_versions(
+    machines: &[Installed],
+    images: &Path,
+    key: &mut dyn FnMut() -> Result<Option<PrivateKey>, Error>,
+    output: &Output,
+) -> Result<Vec<Option<crate::publish::stick::Signed>>, Error> {
+    let mut opened: Option<Option<PrivateKey>> = None;
+    let mut signed = Vec::with_capacity(machines.len());
+    for installed in machines {
+        if installed.config.published.is_none() {
+            signed.push(None);
+            continue;
+        }
+        if opened.is_none() {
+            let had = key()?;
+            if had.is_none() {
+                output.note(NO_KEY);
+            }
+            opened = Some(had);
+        }
+        signed.push(match opened.as_ref().and_then(Option::as_ref) {
+            Some(key) => Some(signed_for_the_stick(installed, images, key, output)?),
+            None => None,
+        });
+    }
+    Ok(signed)
+}
+
+/// The version of `installed` in `images` signed for its stick with `key`
+/// -- the administrator's, which `atomos publish` signs with -- as a
+/// publication signs it ([`crate::publish::stick::for_the_stick`]), its
+/// store beside its own keys, where `atomos publish` and `atomos approve`
+/// keep and find it: never beside `--keys`, which names the db certificate
+/// every machine of the medium shares, as each machine counts its own
+/// versions.
+///
+/// # Errors
+///
+/// What [`crate::publish::stick::for_the_stick`] refuses.
+fn signed_for_the_stick(
+    installed: &Installed,
+    images: &Path,
+    key: &PrivateKey,
+    output: &Output,
+) -> Result<crate::publish::stick::Signed, Error> {
+    let keys = installed.place.keys();
+    let uki = images.join(format!("{}.efi", installed.name));
+    crate::publish::stick::for_the_stick(&installed.place, (&uki, &keys), key, output)
 }
 
 /// Refused where the machines' UKIs are held to different db certificates:
@@ -616,10 +718,14 @@ fn read_back(written: &std::fs::File, at: &Path, carried: &[Carried<'_>]) -> Res
         if file(&image) != Some(one.uki)
             || file(&atomos_image::installer::entry(one.machine)) != Some(entry.as_bytes())
             || file(&atomos_image::installer::settings(one.machine)) != Some(one.settings)
+            || one.signed.iter().any(|(name, bytes)| {
+                file(&atomos_image::installer::signed(one.machine, name)) != Some(*bytes)
+            })
         {
             anyhow::bail!(
                 "{} does not start what was built of {}: its ESP holds another UKI at {image}, \
-                 another entry than the one starting its Setup, or settings other than its own",
+                 another entry than the one starting its Setup, settings other than its own, or \
+                 not the version signed for it",
                 at.display(),
                 one.machine
             );
@@ -808,9 +914,146 @@ mod tests {
         uki
     }
 
+    /// A version as signed for a machine's stick, and its approval.
+    fn stick_signed() -> crate::publish::stick::Signed {
+        crate::publish::stick::Signed {
+            manifest: b"atomos-update\nproject office\n".to_vec(),
+            expires: atomos_vault::administrator::Day::today(),
+            approval: Some((
+                atomos_update::source::Request::Approval {
+                    statement: [0xab; 32],
+                }
+                .file(),
+                b"atomos-brake-approval\n".to_vec(),
+            )),
+        }
+    }
+
+    /// Verifies: REQ-UPDATE-160. Technique: partition. Oracle: reference.
+    #[test]
+    fn the_key_is_opened_once_for_every_machine_that_takes_updates_and_never_for_the_others() {
+        // The stick carries the version each machine's writer takes, signed
+        // by the key the administrator publishes with, opened -- its
+        // passphrase asked -- once for the command (Q-471, CLI-030); a
+        // machine that takes no updates is signed none and asks nothing.
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        an_office_built(at);
+        let super::Delivered::Medium(_, office) =
+            super::delivered(Some(&at.join("atomos.project.yaml"))).expect("the office")
+        else {
+            panic!("the office's medium");
+        };
+        let project = crate::publish::tests::Project::new();
+        let image = project.built("20240101t0000z", "13.1", 1);
+        let resolution = crate::reading::resolution(&project.file()).expect("the project");
+        let gw = super::Installed {
+            place: project.place(),
+            name: "gw".to_owned(),
+            config: resolution.machine("gw").expect("assembled").config.clone(),
+        };
+        let images = image.parent().expect("its directory");
+        // The office's laptop and desk take no updates: never opened.
+        let openings = std::cell::Cell::new(0);
+        let mut counted = || -> Result<_, anyhow::Error> {
+            openings.set(openings.get() + 1);
+            Ok(Some(project.key.clone()))
+        };
+        let (output, _) = Output::kept(false);
+        let none = super::signed_versions(&office, at, &mut counted, &output).expect("none");
+        assert_eq!(none, [None, None]);
+        assert_eq!(openings.get(), 0);
+        // A machine that takes none between two that take updates -- the
+        // gateway, carried twice as a medium carries two of its kind: the
+        // key opened once for both.
+        let machines: Vec<super::Installed> = std::iter::once(gw.clone())
+            .chain(office.first().cloned())
+            .chain(std::iter::once(gw))
+            .collect();
+        let signed =
+            super::signed_versions(&machines, images, &mut counted, &output).expect("signed");
+        assert_eq!(openings.get(), 1);
+        assert!(signed[1].is_none());
+        let verifier = atomos_update::verifier::Ed25519 {
+            administrators: &project.administrators,
+        };
+        for one in [&signed[0], &signed[2]] {
+            let whose = atomos_update::written::verified_then_read(
+                &one.as_ref().expect("gw takes updates").manifest,
+                &verifier,
+                atomos_vault::administrator::Day::today(),
+                |vouched| {
+                    atomos_update::manifest::read(vouched).map(|read| read.signer().name.clone())
+                },
+            )
+            .expect("the writer's verifier takes it");
+            assert_eq!(whose, "nick");
+        }
+        // Kept in the machine's own store, where `atomos publish` and
+        // `atomos approve` find it.
+        assert!(
+            project
+                .place()
+                .keys()
+                .join(crate::publish::store::DIRECTORY)
+                .join(crate::publish::store::MANIFEST)
+                .is_file()
+        );
+        // No key: nothing signed, the stick installs, and that is said once.
+        let (output, kept) = Output::kept(false);
+        let mut keyless = || -> Result<_, anyhow::Error> {
+            openings.set(openings.get() + 1);
+            Ok(None)
+        };
+        let unsigned =
+            super::signed_versions(&machines, images, &mut keyless, &output).expect("installs");
+        assert_eq!(unsigned, [None, None, None]);
+        assert_eq!(openings.get(), 2);
+        assert_eq!(
+            kept.status().matches(super::NO_KEY).count(),
+            1,
+            "{}",
+            kept.status()
+        );
+    }
+
     /// `result`'s error, said with its causes.
     fn refused(result: Result<(), anyhow::Error>) -> String {
         atomos_error::said(result.expect_err("refused").as_ref())
+    }
+
+    /// That the medium's ESP `esp` holds the laptop's version signed for
+    /// its stick and its approval beside its UKI, and the desk's manifest
+    /// alone: no approval where none is wanted.
+    fn versions_laid(esp: &atomos_image::read::Esp) {
+        let signed = stick_signed();
+        let approval = signed.approval.as_ref().expect("an approval");
+        for (file, bytes) in [
+            (atomos_update::source::MANIFEST, signed.manifest.as_slice()),
+            (approval.0.as_str(), approval.1.as_slice()),
+        ] {
+            let at = atomos_image::installer::signed("laptop", file);
+            let laid = esp
+                .files
+                .iter()
+                .find(|(name, _)| name.eq_ignore_ascii_case(&at))
+                .map(|(_, bytes)| bytes.as_slice());
+            assert_eq!(laid, Some(bytes), "{at}, beside the laptop's UKI");
+        }
+        let desk: Vec<String> = esp
+            .files
+            .iter()
+            .map(|(name, _)| name.to_ascii_lowercase())
+            .filter(|name| {
+                name.starts_with("efi/atomos/desk/")
+                    && (name.contains("manifest") || name.contains("approval"))
+            })
+            .collect();
+        assert_eq!(
+            desk,
+            ["efi/atomos/desk/manifest"],
+            "the desk's manifest beside its UKI, and no approval where none is wanted"
+        );
     }
 
     #[test]
@@ -831,7 +1074,7 @@ mod tests {
                 panic!("the office's medium");
             };
             let onto = super::Onto::opened(&medium, None)?;
-            let read = machines
+            let mut read = machines
                 .iter()
                 .map(|machine| {
                     super::read_of(
@@ -842,6 +1085,14 @@ mod tests {
                     )
                 })
                 .collect::<Result<Vec<_>, anyhow::Error>>()?;
+            // The laptop's version as signed for its stick, and its
+            // approval: laid beside its UKI.
+            read[0].signed = Some(stick_signed());
+            // The desk's, wanting no approval: its manifest alone.
+            read[1].signed = Some(crate::publish::stick::Signed {
+                approval: None,
+                ..stick_signed()
+            });
             replaced();
             super::laid_out_and_written(
                 &project,
@@ -875,6 +1126,7 @@ mod tests {
             .find(|(name, _)| name.eq_ignore_ascii_case(&carried))
             .map(|(_, bytes)| bytes.as_slice());
         assert_eq!(on, Some(uki.as_slice()), "the UKI that was verified");
+        versions_laid(&esp);
         let opened = std::fs::File::open(&medium).expect("opened");
         let mut front = vec![0; 34 * 512];
         std::os::unix::fs::FileExt::read_exact_at(&opened, &mut front, 0).expect("read");
@@ -1107,6 +1359,7 @@ mod tests {
             settings: settings.as_bytes(),
             image: system.len() as u64,
             verity: verity.len() as u64,
+            signed: &[],
         };
         read_back(opened, medium, &[carried]).expect("it starts the build");
         let other = atomos_image::installer::Carried {
@@ -1158,6 +1411,7 @@ mod tests {
             settings: b"hostname: laptop\n",
             image: 1,
             verity: 1,
+            signed: &[],
         };
         let said = refused(read_back(
             &std::fs::File::open(&none).expect("opened"),
@@ -1648,6 +1902,7 @@ mod tests {
             settings: b"hostname: laptop\n",
             image: 4096,
             verity: 4096,
+            signed: &[],
         };
         let carried = [one("gw"), one("desk")];
         let summary = |onto, sector, device| {

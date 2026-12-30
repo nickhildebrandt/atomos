@@ -20,6 +20,14 @@
 //! started under a slot's name, one instance a slot, and allowed to open
 //! that slot's two partitions and no other device -- the disk's table
 //! least of all, which no update changes.
+//!
+//! An installed machine that does not run -- read from its disk by atomos
+//! Setup started from the machine's installer stick, which brings it a
+//! version (Q-471) -- is the same machine to the writer: the image in the
+//! slot its ESP marks good is mounted where its files are read, as a
+//! running machine's root is, and what the kernel, udev and the units
+//! before a pass leave of a running machine is read from its disk and its
+//! TPM instead ([`crate::installed`]).
 
 use std::io::Write as _;
 use std::os::unix::fs::FileExt as _;
@@ -40,7 +48,7 @@ use crate::settings::Settings;
 pub const VERIFIED_ROOT: &str = "root";
 
 /// Where the kernel lists its block devices.
-const BLOCK: &str = "sys/class/block";
+pub(crate) const BLOCK: &str = "sys/class/block";
 
 /// Where the ESP the machine started from is mounted (decision 0061).
 pub const ESP: &str = "efi";
@@ -267,6 +275,15 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
+    /// What was read of an installed machine that does not run, before
+    /// the writer was asked, did not read ([`crate::installed`]).
+    #[error("{what}, as atomos Setup read it of the installed machine, is not known: {said}")]
+    Installed {
+        /// What was read.
+        what: &'static str,
+        /// Why it did not read, as said then.
+        said: String,
+    },
     /// A disk whose table atomos does not edit.
     #[error("the table of {}", disk.display())]
     Table {
@@ -313,6 +330,24 @@ impl SlotName {
     pub fn read(word: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|slot| slot.word() == word)
     }
+
+    /// The other slot.
+    #[must_use]
+    pub const fn other(self) -> Self {
+        match self {
+            Self::A => Self::B,
+            Self::B => Self::A,
+        }
+    }
+
+    /// Where it is in [`SlotName::ALL`]: 0 for A, 1 for B.
+    #[must_use]
+    pub const fn index(self) -> usize {
+        match self {
+            Self::A => 0,
+            Self::B => 1,
+        }
+    }
 }
 
 impl std::fmt::Display for SlotName {
@@ -321,10 +356,23 @@ impl std::fmt::Display for SlotName {
     }
 }
 
-/// The running machine, under `root`.
+/// The machine, its image's files under `root`.
 #[derive(Debug, Clone)]
 pub struct Machine {
     root: PathBuf,
+    state: State,
+}
+
+/// Where what the writer reads of a machine besides its image's files is
+/// had.
+#[derive(Debug, Clone)]
+enum State {
+    /// The machine runs: under the root, where systemd, the kernel, udev,
+    /// `atomos-init` and the units before a pass put it.
+    Running,
+    /// The machine is installed and does not run: read from its disk and
+    /// its TPM ([`crate::installed`]).
+    Installed(Box<crate::installed::Installed>),
 }
 
 /// The disk the machine started from, and its two slots, as its table
@@ -345,6 +393,50 @@ impl Machine {
     pub fn under(root: &Path) -> Self {
         Self {
             root: root.to_path_buf(),
+            state: State::Running,
+        }
+    }
+
+    /// The installed machine `installed`, which does not run: its image's
+    /// files under [`crate::installed::Installed::root`], the rest as it
+    /// was read from its disk and its TPM.
+    #[must_use]
+    pub fn installed(installed: crate::installed::Installed) -> Self {
+        Self {
+            root: installed.root.clone(),
+            state: State::Installed(Box::new(installed)),
+        }
+    }
+
+    /// Where its ESP is mounted: [`ESP`] under the root of a machine that
+    /// runs, where `atomos-init` mounted it.
+    #[must_use]
+    pub fn esp(&self) -> PathBuf {
+        match &self.state {
+            State::Running => self.path(ESP),
+            State::Installed(installed) => installed.esp.clone(),
+        }
+    }
+
+    /// Where the firmware's variables are: [`EFIVARS`] under the root of a
+    /// machine that runs; the variables of the firmware the system reading
+    /// an installed one runs on -- the machine's own.
+    #[must_use]
+    pub fn efivars(&self) -> PathBuf {
+        match &self.state {
+            State::Running => self.path(EFIVARS),
+            State::Installed(installed) => installed.efivars.clone(),
+        }
+    }
+
+    /// Where the system partition and the verity partition of `slot` are:
+    /// the links udev made of a machine that runs ([`Machine::link`]), the
+    /// partitions of an installed one's disk as its table numbers them.
+    #[must_use]
+    pub fn partitions(&self, slot: SlotName) -> [PathBuf; 2] {
+        match &self.state {
+            State::Running => slot.links().map(|link| self.link(&link)),
+            State::Installed(installed) => installed.slots[slot.index()].clone(),
         }
     }
 
@@ -413,6 +505,12 @@ impl Machine {
     /// [`Error::Read`], or [`Error::Hardware`] for a record that does not
     /// read: a machine whose hardware is not known is held to no version.
     pub fn hardware(&self) -> Result<atomos_hardware::inventory::Inventory, Error> {
+        if let State::Installed(installed) = &self.state {
+            return installed.hardware.clone().map_err(|said| Error::Installed {
+                what: "the machine's hardware",
+                said,
+            });
+        }
         let path = self
             .recorded_hardware()
             .join(atomos_hardware::inventory::RECORD);
@@ -536,11 +634,9 @@ impl Machine {
     /// said.
     #[must_use]
     pub fn reading(&self, clocks: crate::braked::Clocks) -> Sensing {
-        let crate::braked::Clocks {
-            wall,
-            boottime,
-            synchronised,
-        } = clocks;
+        if let State::Installed(installed) = &self.state {
+            return sensing(clocks, installed.sensed.clone());
+        }
         let path = self.path(atomos_brake::clock::SENSED.trim_start_matches('/'));
         let sensed = std::fs::read_to_string(&path)
             .map_err(|source| {
@@ -552,23 +648,7 @@ impl Machine {
             .and_then(|text| {
                 atomos_brake::clock::read(&text).map_err(|error| atomos_error::said(&error))
             });
-        match sensed {
-            Ok(sensed) => Sensing {
-                now: atomos_brake::clock::Reading::taken(
-                    wall,
-                    boottime,
-                    synchronised,
-                    Some(&sensed),
-                ),
-                safe: sensed.tpm.is_none_or(|tpm| tpm.safe),
-                unsensed: None,
-            },
-            Err(why) => Sensing {
-                now: atomos_brake::clock::Reading::taken(wall, boottime, synchronised, None),
-                safe: true,
-                unsensed: Some(why),
-            },
-        }
+        sensing(clocks, sensed)
     }
 
     /// The image the machine runs, by its configuration's name: the
@@ -786,6 +866,12 @@ impl Machine {
     /// what it left is not a count.
     pub fn floor(&self) -> Result<atomos_image::floor::Floor, Error> {
         use atomos_image::floor::{COUNT, FAILED, Floor};
+        if let State::Installed(installed) = &self.state {
+            return installed.floor.clone().map_err(|said| Error::Installed {
+                what: "the minimum version its TPM holds",
+                said,
+            });
+        }
         if let Some(failed) = self.left(FAILED)? {
             return Err(Error::Floor {
                 said: String::from_utf8_lossy(&failed).trim_end().to_owned(),
@@ -835,6 +921,9 @@ impl Machine {
     /// [`Error::Read`], or [`Error::Unrooted`] for an identifier that names
     /// no root hash as `atomos-init` makes it.
     pub fn root_hash(&self) -> Result<[u8; 32], Error> {
+        if let State::Installed(installed) = &self.state {
+            return Ok(installed.root_hash);
+        }
         let path = self.verified()?.join("dm/uuid");
         let shown = std::fs::read_to_string(&path).map_err(|source| Error::Read {
             path: path.clone(),
@@ -931,6 +1020,9 @@ impl Machine {
     /// or from both; [`Error::Read`] for a link or a number that could not
     /// be read.
     pub fn free_slot(&self) -> Result<SlotName, Error> {
+        if let State::Installed(installed) = &self.state {
+            return Ok(installed.good.other());
+        }
         let running: Vec<String> = self
             .running()?
             .into_iter()
@@ -967,26 +1059,13 @@ impl Machine {
     pub fn disk(&self) -> Result<Disk, Error> {
         let slotless = |why: String| Error::Slotless { why };
         let running = self.running()?;
-        let (disk_name, number, sector) = self.partition_of(&running[0].0)?;
-        let device = self.path("dev").join(&disk_name);
-        let opened = std::fs::File::open(&device).map_err(|source| Error::Read {
-            path: device.clone(),
-            source,
-        })?;
-        // In the disk's own sectors, which the installer laid it out in
-        // (decision 0133): 512 bytes or 4096.
-        let mut front = vec![0u8; gpt::front_bytes(sector)];
-        opened
-            .read_exact_at(&mut front, 0)
-            .map_err(|source| Error::Read {
-                path: device.clone(),
-                source,
-            })?;
-        let table = gpt::read(&front, sector).map_err(|source| Error::Table {
-            disk: device.clone(),
-            source,
-        })?;
-        let slots = disk::slots(&table).ok_or_else(|| {
+        let (disk_name, number) = self.partition_of(&running[0].0)?;
+        let Tabled {
+            device,
+            table,
+            slots,
+        } = tabled(&self.root, &disk_name)?;
+        let slots = slots.ok_or_else(|| {
             slotless(format!(
                 "the table of {} does not hold two slots",
                 device.display()
@@ -1068,9 +1147,8 @@ impl Machine {
     }
 
     /// The disk the partition the kernel names `partition` is on, by its
-    /// name, the partition's number on it, and the size of the disk's
-    /// logical sector, which its table counts in.
-    fn partition_of(&self, partition: &str) -> Result<(String, u32, sector::Size), Error> {
+    /// name, and the partition's number on it.
+    fn partition_of(&self, partition: &str) -> Result<(String, u32), Error> {
         let block = self.path(BLOCK);
         let names = self.block_devices()?;
         let read = |path: PathBuf| std::fs::read_to_string(path).unwrap_or_default();
@@ -1086,28 +1164,127 @@ impl Machine {
             .ok_or_else(|| Error::Slotless {
                 why: format!("the kernel names no disk {partition} is a partition of"),
             })?;
-        // Never assumed where the kernel does not say it.
-        let size = std::fs::read_to_string(block.join(disk).join("queue/logical_block_size"))
-            .map_err(|source| Error::Slotless {
-                why: format!(
-                    "the kernel does not say the sectors of {disk}: {}",
-                    atomos_error::said(&source)
-                ),
-            })?;
-        // Read as the machine's hardware reader reads it: one reader of
-        // the file for every program.
-        let bytes = atomos_hardware::sysfs::sector_size(&size).ok_or_else(|| Error::Slotless {
-            why: format!(
-                "the kernel says the sectors of {disk} are {size:?}, which no kernel writes"
-            ),
+        Ok((disk.clone(), number))
+    }
+}
+
+/// A disk's table, read by [`tabled`].
+#[derive(Debug)]
+pub(crate) struct Tabled {
+    /// The disk's device.
+    pub(crate) device: PathBuf,
+    /// Its table.
+    pub(crate) table: gpt::Found,
+    /// Its two slots, A then B, where it holds them.
+    pub(crate) slots: Option<[Slot; 2]>,
+}
+
+/// Why a disk's table was not read ([`tabled`]).
+#[derive(Debug)]
+pub(crate) enum Untabled {
+    /// The kernel does not say the disk's sectors, or says sectors no disk
+    /// atomos lays out has: why.
+    Sectors(String),
+    /// The disk could not be read.
+    Read {
+        /// The disk.
+        path: PathBuf,
+        /// What the kernel said.
+        source: std::io::Error,
+    },
+    /// Its table is none atomos reads.
+    Table {
+        /// The disk.
+        disk: PathBuf,
+        /// Why.
+        source: gpt::Malformed,
+    },
+}
+
+impl From<Untabled> for Error {
+    fn from(untabled: Untabled) -> Self {
+        match untabled {
+            Untabled::Sectors(why) => Self::Slotless { why },
+            Untabled::Read { path, source } => Self::Read { path, source },
+            Untabled::Table { disk, source } => Self::Table { disk, source },
+        }
+    }
+}
+
+/// The table of the disk the kernel names `disk`, under `root` -- `/`, or a
+/// test's directory -- read in the disk's own sectors as the kernel says
+/// them, which the installer laid it out in (decision 0133): 512 bytes or
+/// 4096, never assumed where the kernel does not say it; and its two slots,
+/// where it holds them ([`disk::slots`]). The one reader of a disk's table
+/// for the machine that runs ([`Machine::disk`]) and for an installed one
+/// read from its disk (`crate::installed::laid`).
+///
+/// # Errors
+///
+/// [`Untabled`].
+pub(crate) fn tabled(root: &Path, disk: &str) -> Result<Tabled, Untabled> {
+    let block = root.join(BLOCK).join(disk);
+    let size =
+        std::fs::read_to_string(block.join("queue/logical_block_size")).map_err(|source| {
+            Untabled::Sectors(format!(
+                "the kernel does not say the sectors of {disk}: {}",
+                atomos_error::said(&source)
+            ))
         })?;
-        let sector = sector::Size::try_from(u64::from(bytes)).map_err(|_| Error::Slotless {
-            why: format!(
-                "the kernel says {disk} has sectors of {bytes} bytes, which no disk atomos lays out \
-                 has"
-            ),
+    // Read as the machine's hardware reader reads it: one reader of the
+    // file for every program.
+    let bytes = atomos_hardware::sysfs::sector_size(&size).ok_or_else(|| {
+        Untabled::Sectors(format!(
+            "the kernel says the sectors of {disk} are {size:?}, which no kernel writes"
+        ))
+    })?;
+    let sector = sector::Size::try_from(u64::from(bytes)).map_err(|_| {
+        Untabled::Sectors(format!(
+            "the kernel says {disk} has sectors of {bytes} bytes, which no disk atomos lays out has"
+        ))
+    })?;
+    let device = root.join("dev").join(disk);
+    let mut front = vec![0u8; gpt::front_bytes(sector)];
+    std::fs::File::open(&device)
+        .and_then(|opened| opened.read_exact_at(&mut front, 0))
+        .map_err(|source| Untabled::Read {
+            path: device.clone(),
+            source,
         })?;
-        Ok((disk.clone(), number, sector))
+    let table = gpt::read(&front, sector).map_err(|source| Untabled::Table {
+        disk: device.clone(),
+        source,
+    })?;
+    let slots = disk::slots(&table);
+    Ok(Tabled {
+        device,
+        table,
+        slots,
+    })
+}
+
+/// The clocks `clocks` as the brake reads them, beside what was `sensed`
+/// of the boot and the TPM's clock -- or why nothing was ([`Sensing`]).
+fn sensing(
+    clocks: crate::braked::Clocks,
+    sensed: Result<atomos_brake::clock::Sensed, String>,
+) -> Sensing {
+    let crate::braked::Clocks {
+        wall,
+        boottime,
+        synchronised,
+    } = clocks;
+    match sensed {
+        Ok(sensed) => Sensing {
+            now: atomos_brake::clock::Reading::taken(wall, boottime, synchronised, Some(&sensed)),
+            safe: sensed.tpm.is_none_or(|tpm| tpm.safe),
+            unsensed: None,
+        },
+        Err(why) => Sensing {
+            now: atomos_brake::clock::Reading::taken(wall, boottime, synchronised, None),
+            safe: true,
+            unsensed: Some(why),
+        },
     }
 }
 
@@ -1126,6 +1303,12 @@ impl Anchor for Machine {
     /// is no reading; [`Error::Read`] where what it left does not read.
     fn held(&self) -> Result<Reading, Error> {
         use crate::kept::{ANCHOR_FAILED, ANCHOR_READING, anchor_left};
+        if let State::Installed(installed) = &self.state {
+            return installed
+                .anchor
+                .clone()
+                .map_err(|said| Error::Anchor(crate::kept::Unleft::Refused(said)));
+        }
         let directory = self.path(atomos_brake::clock::ANCHOR.trim_start_matches('/'));
         let read = |name: &str| {
             let path = directory.join(name);

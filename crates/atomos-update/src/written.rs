@@ -553,7 +553,7 @@ pub fn newest(machine: &Machine, source: &dyn Source, pass: Pass) -> Result<Newe
     // The version that runs, as its image says it (decision 0078).
     let running = machine.version()?;
     let root_hash = machine.root_hash()?;
-    let esp = Esp::at(&machine.path(machine::ESP));
+    let esp = Esp::at(&machine.esp());
     if esp.on_trial(&running)? {
         return Err(Error::OnTrial { version: running });
     }
@@ -593,7 +593,7 @@ pub fn newest(machine: &Machine, source: &dyn Source, pass: Pass) -> Result<Newe
                     version: manifest.version,
                 });
             }
-            if let Some(pin) = esp.pinned(&machine.path(machine::EFIVARS)) {
+            if let Some(pin) = esp.pinned(&machine.efivars()) {
                 return Err(Error::Pinned {
                     version: manifest.version,
                     by: pin.by,
@@ -799,8 +799,8 @@ fn write_newer(
     (manifest, signer): (Manifest, String),
 ) -> Result<Written, Error> {
     let running = machine.version()?;
-    let esp = Esp::at(&machine.path(machine::ESP));
-    let paths = slot.links().map(|link| machine.link(&link));
+    let esp = Esp::at(&machine.esp());
+    let paths = machine.partitions(slot);
     // Exclusively: a partition something holds -- the running slot's,
     // which dm-verity holds -- is refused by the kernel, whatever this was
     // told.
@@ -944,12 +944,12 @@ fn laid(
     slot: SlotName,
     (version, signer): (String, String),
 ) -> Result<Written, Error> {
-    let uki = Esp::at(&machine.path(machine::ESP))
+    let uki = Esp::at(&machine.esp())
         .images_of_versions()?
         .into_iter()
         .find_map(|(of, path)| (of == version).then_some(path))
         .unwrap_or_default();
-    let [system, _] = slot.links().map(|link| machine.link(&link));
+    let [system, _] = machine.partitions(slot);
     Ok(Written {
         version,
         hardware: Hardware::default(),

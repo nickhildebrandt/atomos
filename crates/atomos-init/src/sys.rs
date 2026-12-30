@@ -16,7 +16,6 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::path::Path;
 use std::time::Duration;
 
-use atomos_syscall::device_mapper::Command;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::mount::{MountFlags, UnmountFlags};
 use atomos_syscall::net::Waiting;
@@ -226,23 +225,6 @@ pub(crate) fn readable(socket: impl AsFd, longest: Duration) -> Result<bool, io:
 /// Whatever the kernel said.
 pub(crate) fn heard(socket: impl AsFd, buffer: &mut [u8]) -> Result<Option<Heard<'_>>, io::Error> {
     Ok(uevent::receive(socket, buffer)?)
-}
-
-/// One request to the device-mapper, through its control device: `request`
-/// as `atomos_init::verity` writes it.
-///
-/// # Errors
-///
-/// Whatever the kernel said, or that the control device is not there -- the
-/// device-mapper not loaded.
-pub(crate) fn device_mapper(command: Command, request: &mut [u8]) -> Result<(), io::Error> {
-    let control = std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open("/dev/mapper/control")?;
-    Ok(atomos_syscall::device_mapper::request(
-        &control, command, request,
-    )?)
 }
 
 /// Make a directory the root, and put the working directory inside it:
@@ -495,15 +477,5 @@ mod tests {
         let compressed =
             super::load_module(Path::new("/nonexistent/module.ko.xz")).expect_err("not there");
         assert_eq!(compressed.kind(), std::io::ErrorKind::NotFound);
-    }
-
-    #[test]
-    fn the_device_mapper_s_header_is_the_one_atomos_init_writes() {
-        // atomos-syscall makes no request whose header says a length beyond
-        // its buffer, and reads the header as atomos_init::verity writes it.
-        assert_eq!(
-            atomos_init::verity::HEADER,
-            atomos_syscall::device_mapper::HEADER
-        );
     }
 }

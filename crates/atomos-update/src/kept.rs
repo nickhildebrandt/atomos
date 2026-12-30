@@ -232,6 +232,30 @@ impl Kept {
         Ok(atomos_ledger::anchor::counter(count, first))
     }
 
+    /// The ledger's anchor kept as a ledger anchored at `anchored` asks
+    /// ([`atomos_ledger::anchor::asked`]) -- begun or raised where it asks,
+    /// and read again -- before a pass judges by it: what was read first,
+    /// what was asked, and what is read now. What the brake's clock unit does
+    /// before each pass on a machine that runs, and atomos Setup before it
+    /// writes the version a stick brings into one that does not
+    /// ([`crate::installed`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Kept::anchor`] and [`Kept::anchor_asked`].
+    pub fn anchor_kept(
+        &mut self,
+        anchored: Option<u64>,
+    ) -> Result<(Reading, Asked, Reading), Unkept> {
+        let read = self.anchor()?;
+        let asked = atomos_ledger::anchor::asked(anchored, Some(read));
+        if asked == Asked::Nothing {
+            return Ok((read, asked, read));
+        }
+        self.anchor_asked(asked)?;
+        Ok((read, asked, self.anchor()?))
+    }
+
     /// What the ledger asked of its anchor done ([`atomos_ledger::anchor::asked`]):
     /// begun -- counted for the first time, the TPM setting it above every
     /// count it ever had, and the count it reads written into the record

@@ -200,7 +200,47 @@ pub(crate) fn administrator_key(asking: &Asking) -> Result<PrivateKey, Error> {
     // A renewal cut short by a crash, whose journal is beside the key,
     // finished before the key is read.
     crate::reading::finished_beside(&file)?;
-    let written = match std::fs::read_to_string(&file) {
+    let key = key_at(&file, asking)?;
+    *opened = Some(key.clone());
+    Ok(key)
+}
+
+/// [`administrator_key`] where the person has one, and none -- nothing
+/// asked -- where no key is where it is looked for: what a command that
+/// does part of its work without the key asks (`atomos installer write`,
+/// whose stick then installs and brings no update).
+///
+/// # Errors
+///
+/// As [`administrator_key`], but for a key that is not there.
+pub(crate) fn administrator_key_if_there(asking: &Asking) -> Result<Option<PrivateKey>, Error> {
+    key_if_at(&key_file()?, asking)
+}
+
+/// [`administrator_key_if_there`], the key looked for at `file`.
+fn key_if_at(file: &Path, asking: &Asking) -> Result<Option<PrivateKey>, Error> {
+    let mut opened = asking
+        .opened
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(key) = opened.as_ref() {
+        return Ok(Some(key.clone()));
+    }
+    crate::reading::finished_beside(file)?;
+    match std::fs::symlink_metadata(file) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        there => {
+            there.with_context(|| format!("reading {}", file.display()))?;
+        }
+    }
+    let key = key_at(file, asking)?;
+    *opened = Some(key.clone());
+    Ok(Some(key))
+}
+
+/// The administrator's key at `file`, opened with its passphrase.
+fn key_at(file: &Path, asking: &Asking) -> Result<PrivateKey, Error> {
+    let written = match std::fs::read_to_string(file) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => anyhow::bail!(
             "there is no administrator key at {}: `atomos admin init <your name>` makes one, \
              and an administrator of the project admits it with `atomos admin add`",
@@ -209,10 +249,7 @@ pub(crate) fn administrator_key(asking: &Asking) -> Result<PrivateKey, Error> {
         read => read.with_context(|| format!("reading {}", file.display()))?,
     };
     let passphrase = Asking::kept(&asking.key, KEY_PASSPHRASE)?;
-    let key = PrivateKey::read(&written, &passphrase)
-        .with_context(|| format!("opening {}", file.display()))?;
-    *opened = Some(key.clone());
-    Ok(key)
+    PrivateKey::read(&written, &passphrase).with_context(|| format!("opening {}", file.display()))
 }
 
 /// The question opening the project's vault is a step of a route by.
@@ -1457,11 +1494,64 @@ mod tests {
     use atomos_vault::{DeviceVault, Vault, project};
 
     use super::{
-        Asking, MACHINE_VAULT, Reason, anchor_now, beside, existing, held_to, key_file_from,
-        locked, made_by, names, of_the_machine, opened, opened_as_read, paired_as_kept,
-        passphrase_of, read_secret, shadow, strong, write, write_project,
+        Asking, MACHINE_VAULT, Reason, administrator_key_if_there, anchor_now, beside, existing,
+        held_to, key_at, key_file_from, key_if_at, locked, made_by, names, of_the_machine, opened,
+        opened_as_read, paired_as_kept, passphrase_of, read_secret, shadow, strong, write,
+        write_project,
     };
     use crate::material::tests::LettingGo;
+
+    /// Verifies: REQ-UPDATE-160. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_key_not_there_is_none_asked_and_one_there_is_opened_once_for_the_command() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let file = directory.path().join("id_atomos");
+        let asking = Asking::new(true);
+        // No key: none, and nothing asked.
+        assert!(key_if_at(&file, &asking).expect("looked for").is_none());
+        assert!(
+            asking
+                .key
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .is_none()
+        );
+        // Asked where it must be there, its absence says how one is made.
+        let absent = format!("{:#}", key_at(&file, &asking).expect_err("not there"));
+        assert!(
+            absent.starts_with(&format!(
+                "there is no administrator key at {}: `atomos admin init <your name>` makes one",
+                file.display()
+            )),
+            "{absent}"
+        );
+        // A key under its passphrase, the passphrase as the person gave it.
+        let key = PrivateKey::generate().expect("a key");
+        let passphrase = || SecretBox::from("the passphrase of a test".to_owned().into_boxed_str());
+        let written = key.written(&passphrase()).expect("written");
+        std::fs::write(&file, written.expose_secret()).expect("written");
+        *asking
+            .key
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(passphrase());
+        let opened = key_if_at(&file, &asking).expect("opened").expect("there");
+        assert_eq!(opened.public().ok(), key.public().ok());
+        // Opened once for the command: the file is not read again.
+        std::fs::remove_file(&file).expect("taken away");
+        assert_eq!(
+            key_if_at(&file, &asking)
+                .expect("kept")
+                .and_then(|kept| kept.public().ok()),
+            key.public().ok()
+        );
+        // As a command asks it: the key the command holds open already.
+        assert_eq!(
+            administrator_key_if_there(&Asking::holding(key.clone()))
+                .expect("held")
+                .and_then(|held| held.public().ok()),
+            key.public().ok()
+        );
+    }
 
     /// What `strong` says of `passphrase`: `None` where it is taken.
     fn judged(passphrase: &str) -> Option<String> {

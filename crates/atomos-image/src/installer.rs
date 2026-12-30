@@ -86,6 +86,12 @@ pub struct Carried<'a> {
     pub image: u64,
     /// How large its verity partition is, in bytes.
     pub verity: u64,
+    /// The files that make its version one its writer takes (Q-471): the
+    /// manifest an administrator signed for it and the approval of it the
+    /// velocity brake asked, by the names the writer asks for them
+    /// (`manifest`, `approval.<SHA-256>`), in its directory ([`signed`]);
+    /// none for a machine that takes no updates.
+    pub signed: &'a [(&'a str, &'a [u8])],
 }
 
 /// The menu's files, made from the machines before the medium is laid out,
@@ -190,6 +196,13 @@ pub fn settings(machine: &str) -> String {
     format!("{}/{SETTINGS}", directory(machine))
 }
 
+/// Where `machine`'s file `file` that makes its version one its writer takes
+/// lies, beside its UKI: `EFI/atomos/gw/manifest` ([`Carried::signed`]).
+#[must_use]
+pub fn signed(machine: &str, file: &str) -> String {
+    format!("{}/{file}", directory(machine))
+}
+
 /// systemd-boot's settings for a medium whose first machine is `first`:
 /// the menu shown until a machine is chosen ([`MENU`]), its highlight on
 /// the first machine's entry.
@@ -245,6 +258,8 @@ pub fn place(carried: &[Carried<'_>], menu: &Menu, sector: sector::Size) -> Plac
                 carried.loader.len(),
                 carried.settings.len(),
             ]
+            .into_iter()
+            .chain(carried.signed.iter().map(|(_, bytes)| bytes.len()))
         })
         .chain(menu.entries.iter().map(String::len))
         .chain([menu.conf.len()])
@@ -316,6 +331,9 @@ pub fn lay_out<'a>(medium: &Medium<'a>) -> Result<Laid<'a>, Error> {
         files.push((entry(machine), text.as_bytes()));
         files.push((boot_image(machine, version), carried.uki));
         files.push((settings(machine), carried.settings));
+        for (file, bytes) in carried.signed {
+            files.push((signed(machine, file), bytes));
+        }
     }
     let esp = fat::written(
         files

@@ -186,6 +186,38 @@ pub fn named(cmdline: &str, partition: &[u8]) -> Option<Verity> {
     })
 }
 
+/// What the command line a build wrote ([`Verity::cmdline`]) alone says
+/// the system image and its verity partition are, without the partition:
+/// the parity as long as [`write()`] makes it for the image and the tree
+/// the line counts. What a medium's system and verity partition are read
+/// as, to their ends, where each lies on a partition as large as it to the
+/// mebibyte (`atomos_image::installer`). Nothing for a line that names no
+/// root, or one that does not say it as a build of atomos does.
+#[must_use]
+pub fn of_command_line(cmdline: &str) -> Option<Verity> {
+    let (root, salt) = rooted(cmdline)?;
+    let options = options_of(cmdline)?;
+    let data_blocks: u64 = option(options, "data-blocks")?.parse().ok()?;
+    let parity_at: u64 = option(options, "fec-offset")?.parse().ok()?;
+    let block = BLOCK as u64;
+    if !parity_at.is_multiple_of(block) {
+        return None;
+    }
+    let hash_blocks = (parity_at / block).checked_sub(1)?;
+    let covered = usize::try_from(data_blocks.checked_add(hash_blocks)?).ok()?;
+    let parity_blocks = u64::try_from(rounds(covered).checked_mul(ROOTS)?).ok()?;
+    // Its end within what a partition's size can say, and the image's.
+    parity_at.checked_add(parity_blocks.checked_mul(block)?)?;
+    data_blocks.checked_mul(block)?;
+    Some(Verity {
+        root,
+        salt,
+        data_blocks,
+        hash_blocks,
+        parity_blocks,
+    })
+}
+
 /// The root hash and the salt the command line a build wrote
 /// ([`Verity::cmdline`]) names, without the verity partition: what a system
 /// read through the kernel's verity is held to, and what its verity
@@ -431,8 +463,7 @@ fn superblock(salt: &[u8; SALT], uuid: [u8; 16], data_blocks: u64) -> Vec<u8> {
 /// the 253 blocks of one round are as far apart as the image is long, and a
 /// run of damaged blocks is one damaged byte in many codes.
 fn parity(image: &[u8], tree: &[u8]) -> Vec<u8> {
-    let covered = image.len() / BLOCK + tree.len() / BLOCK;
-    let rounds = covered.div_ceil(DATA_IN_A_CODE);
+    let rounds = rounds(image.len() / BLOCK + tree.len() / BLOCK);
     let field = Field::new();
     let block = |index: usize| -> Option<&[u8]> {
         let at = index * BLOCK;
@@ -457,6 +488,12 @@ fn parity(image: &[u8], tree: &[u8]) -> Vec<u8> {
         }
     });
     parity
+}
+
+/// How many rounds of codes the parity of `covered` blocks -- the image's
+/// and the tree's -- takes: each round [`ROOTS`] blocks of parity.
+const fn rounds(covered: usize) -> usize {
+    covered.div_ceil(DATA_IN_A_CODE)
 }
 
 /// GF(2^8) with the polynomial 0x11d, and the generator of a Reed-Solomon code
@@ -543,7 +580,7 @@ fn modulo(power: usize) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::{BLOCK, Error, Field, Mismatch, ROOTS, verify, write};
+    use super::{BLOCK, Error, Field, Mismatch, ROOTS, of_command_line, verify, write};
 
     fn image(blocks: usize) -> Vec<u8> {
         (0..blocks * BLOCK)
@@ -699,6 +736,79 @@ mod tests {
         assert!(!written.verity.tops(&top[..BLOCK - 1]));
         let other = write(&image(3), [0xab; 32]).expect("whole blocks");
         assert!(!other.verity.tops(top));
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: REQ-UPDATE-160. Technique: property. Oracle: relation.
+        /// Whatever the image's length and salt, and whatever words stand
+        /// around it, the line a build writes says the verity partition the
+        /// build wrote, to its last byte.
+        #[test]
+        fn a_command_line_says_the_verity_partition_written_whatever_words_stand_around_it(
+            blocks in 1_usize..=260,
+            salt: [u8; 32],
+            before in "[a-z0-9=]{1,12}( [a-z0-9=]{1,12}){0,3}",
+            after in "[a-z0-9=]{1,12}( [a-z0-9=]{1,12}){0,3}",
+        ) {
+            let written = write(&image(blocks), salt).expect("whole blocks");
+            let line = format!("{before} {} {after}", written.verity.cmdline());
+            let read = of_command_line(&line);
+            proptest::prop_assert_eq!(read, Some(written.verity));
+            proptest::prop_assert_eq!(
+                read.map(|verity| verity.bytes()),
+                Some(written.partition.len() as u64)
+            );
+        }
+    }
+
+    /// Verifies: REQ-UPDATE-160. Technique: boundary. Oracle: specification.
+    #[test]
+    fn the_command_line_alone_says_the_verity_partition_as_long_as_it_is_written() {
+        // One block, a level's worth, one over it, and past one round of
+        // codes: the parity counted as write() makes it.
+        for (blocks, salt) in [(1, 1), (128, 2), (129, 3), (300, 4), (600, 5)] {
+            let written = write(&image(blocks), [salt; 32]).expect("whole blocks");
+            let line = format!("quiet {} console=ttyS0", written.verity.cmdline());
+            let read = of_command_line(&line).expect("said");
+            assert_eq!(read, written.verity, "{blocks}");
+            assert_eq!(read.bytes(), written.partition.len() as u64, "{blocks}");
+            assert_eq!(read.data_blocks * BLOCK as u64, (blocks * BLOCK) as u64);
+        }
+        // A line that names no root, says no options, or an offset of the
+        // parity off a block or before the tree, says nothing.
+        let line = write(&image(2), [1; 32])
+            .expect("whole blocks")
+            .verity
+            .cmdline();
+        let without = |word: &str| {
+            line.split_ascii_whitespace()
+                .filter(|said| !said.starts_with(word))
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        assert_eq!(of_command_line(&without("roothash=")), None);
+        assert_eq!(
+            of_command_line(&without("systemd.verity_root_options=")),
+            None
+        );
+        for (from, to) in [
+            ("fec-offset=", "fec-offset=4097,"),
+            ("fec-offset=", "fec-offset=0,"),
+            ("data-blocks=", "data-blocks=x,"),
+            ("fec-offset=", "fec-offset=x,"),
+        ] {
+            let at = line.find(from).expect("written");
+            let end = line[at..].find(',').map_or(line.len(), |end| at + end + 1);
+            let changed = format!("{}{to}{}", &line[..at], &line[end..]);
+            assert_eq!(of_command_line(&changed), None, "{changed}");
+        }
+        // Counts no partition's size can say.
+        let huge = line.replace("data-blocks=2,", &format!("data-blocks={},", u64::MAX / 2));
+        assert_eq!(of_command_line(&huge), None);
+        let past = line.replace("data-blocks=2,", &format!("data-blocks={},", u64::MAX));
+        assert_eq!(of_command_line(&past), None);
     }
 
     #[test]

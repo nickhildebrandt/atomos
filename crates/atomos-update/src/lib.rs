@@ -32,6 +32,11 @@
 //! quorum without it, and a member started again gives the cluster's turn
 //! back once the quorum is whole ([`quorum`], roadmap M5.244).
 //!
+//! An installed machine that does not run takes a version from its
+//! installer stick by the same writer ([`stick`], Q-471): atomos Setup,
+//! started from the stick, reads the machine from its disk
+//! ([`installed`]) and hands the writer the stick's files ([`medium`]).
+//!
 //! [`judged`]: judged::judged
 //! [`written`]: written::written
 
@@ -41,11 +46,13 @@ pub mod administrators;
 pub mod braked;
 pub mod esp;
 pub mod floor;
+pub mod installed;
 pub mod judged;
 pub mod kept;
 pub mod ledger;
 pub mod machine;
 pub mod manifest;
+pub mod medium;
 pub mod networks;
 pub mod prefix;
 pub mod program;
@@ -57,5 +64,6 @@ pub mod report;
 pub mod settings;
 pub mod settled;
 pub mod source;
+pub mod stick;
 pub mod verifier;
 pub mod written;

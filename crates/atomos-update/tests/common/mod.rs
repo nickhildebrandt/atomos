@@ -306,9 +306,15 @@ pub(crate) fn image_uki(root_hash: &[u8; 32], version: &str, declared: &Declared
         "roothash={} systemd.verity_root_options=superblock=false",
         hex::encode(root_hash)
     );
+    uki_saying(&line, version, declared)
+}
+
+/// The UKI of the image of `version` that declares `declared`, its command
+/// line `line`, signed with the project's key as the build signs it.
+pub(crate) fn uki_saying(line: &str, version: &str, declared: &Declared) -> Vec<u8> {
     signed_as_built(atomos_testkit::uki::with_release(
         &os_release(version, declared),
-        &line,
+        line,
     ))
 }
 
@@ -437,6 +443,33 @@ impl Update {
             uki,
             manifest,
         }
+    }
+
+    /// The update to `version` as a build makes one: a system of whole
+    /// blocks, the verity partition made of it, and a UKI whose command line
+    /// says both as a build writes it ([`atomos_image::verity::Verity::cmdline`])
+    /// -- what an installer stick carries, whose partitions end where the
+    /// command line says.
+    pub(crate) fn verified(version: &str, key: &PrivateKey) -> Self {
+        let system: Vec<u8> = (0..8 * 4096u32).map(|n| (n % 251) as u8).collect();
+        let written = atomos_image::verity::write(&system, [3; 32]).expect("whole blocks");
+        let mut update = Self::of(version, key);
+        update.uki = uki_saying(
+            &format!("quiet {} console=ttyS0", written.verity.cmdline()),
+            version,
+            &update.manifest.declared,
+        );
+        let held = |bytes: &[u8]| Held {
+            bytes: bytes.len() as u64,
+            sha256: atomos_cryptography::digest::content(bytes),
+        };
+        update.manifest.root_hash = written.verity.root;
+        update.manifest.system = held(&system);
+        update.manifest.verity = held(&written.partition);
+        update.manifest.uki = held(&update.uki);
+        update.system = system;
+        update.verity = written.partition;
+        update
     }
 
     /// The same, its image and its manifest declaring `declared`: its UKI
@@ -653,18 +686,34 @@ impl Machine {
     /// The disk: its table, each slot's partitions named and identified as
     /// the disk was laid out with them.
     fn lay_out(&self, b: Option<&str>) {
+        self.tabled(true);
+        self.kernel_s_view();
+        self.told(b);
+    }
+
+    /// The disk's table written again without its ESP: a disk that holds
+    /// two slots and no EFI System partition.
+    pub(crate) fn esp_taken_out_of_the_table(&self) {
+        self.tabled(false);
+    }
+
+    /// The disk's table written, its ESP in it where `esp`.
+    fn tabled(&self, esp: bool) {
         let placed = placed(self.sector);
         let one = self.sector.bytes();
         let last = placed[4].0 + placed[4].1;
         let sectors = last + (1 << 20) / one;
         let slots = [placed[1], placed[2], placed[3], placed[4]];
-        let mut partitions = vec![Partition {
-            kind: Kind::EfiSystem,
-            guid: Guid::from_bytes(*b"the machine  ESP"),
-            first: placed[0].0,
-            sectors: placed[0].1,
-            name: "EFI System".to_owned(),
-        }];
+        let mut partitions: Vec<Partition> = esp
+            .then(|| Partition {
+                kind: Kind::EfiSystem,
+                guid: Guid::from_bytes(*b"the machine  ESP"),
+                first: placed[0].0,
+                sectors: placed[0].1,
+                name: "EFI System".to_owned(),
+            })
+            .into_iter()
+            .collect();
         partitions.extend(disk::slot_partitions(disk_guid(), slots));
         let table = gpt::write(&Table {
             guid: disk_guid(),
@@ -679,8 +728,6 @@ impl Machine {
         disk.write_all_at(&table.front, 0).expect("written");
         let back = sectors - gpt::Written::reserved_at_the_end(self.sector);
         disk.write_all_at(&table.back, back * one).expect("written");
-        self.kernel_s_view();
-        self.told(b);
     }
 
     /// udev's links to each slot's partitions, as `atomos-update slot-of`

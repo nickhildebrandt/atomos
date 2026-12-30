@@ -24,6 +24,10 @@ use crate::manifest::Part;
 /// than anybody waits.
 pub const IDLE: Duration = Duration::from_secs(120);
 
+/// The manifest's file's name: what the writer asks for first, and what a
+/// stick keeps it under ([`Request::file`]).
+pub const MANIFEST: &str = "manifest";
+
 /// What the writer may ask for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Request {
@@ -62,7 +66,7 @@ impl Request {
     #[must_use]
     pub fn file(&self) -> String {
         match self {
-            Self::Manifest => "manifest".to_owned(),
+            Self::Manifest => MANIFEST.to_owned(),
             Self::Part { version, part, .. } => part.file(version),
             Self::Approval { statement } => format!("approval.{}", hex::encode(statement)),
             Self::Quorum => "quorum".to_owned(),
@@ -110,7 +114,7 @@ impl Request {
 
     /// The request a file's name says, asked from its start.
     fn named(asked: &str) -> Option<Self> {
-        if asked == "manifest" {
+        if asked == MANIFEST {
             return Some(Self::Manifest);
         }
         if asked == "quorum" {

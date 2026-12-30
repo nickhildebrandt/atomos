@@ -18,6 +18,7 @@
 //!
 //! [decision 0061]: ../../../../docs/decisions/0061-the-system-on-partitions-of-its-own.md
 
+pub mod device;
 pub mod identifier;
 
 use atomos_journal::Priority;
@@ -361,6 +362,24 @@ impl Root {
         hex::encode(digest) == self.hash
     }
 
+    /// What is hashed to tell this system's slot, read from the verity
+    /// partition at `verity`: the salt, then its block at
+    /// [`Root::hash_offset`] ([`Root::top`]) -- the one reader of a slot's
+    /// top, for PID 1 finding the slot it starts and for atomos Setup
+    /// finding the slot an installed machine marks good, each hashing it
+    /// with its own SHA-256 to ask [`Root::tops`].
+    ///
+    /// # Errors
+    ///
+    /// The partition not opened, or shorter than its tree's offset and a
+    /// block.
+    pub fn top_of(&self, verity: &std::path::Path) -> Result<Vec<u8>, std::io::Error> {
+        use std::os::unix::fs::FileExt as _;
+        let mut top = vec![0u8; usize::try_from(BLOCK).unwrap_or(4096)];
+        std::fs::File::open(verity)?.read_exact_at(&mut top, self.hash_offset)?;
+        Ok(self.top(&top))
+    }
+
     /// What is hashed to tell this system's slot: the salt, then `top`, the
     /// block at [`Root::hash_offset`] of a slot's verity partition.
     #[must_use]
@@ -564,6 +583,12 @@ pub fn resume(name: &str) -> Vec<u8> {
     request(name, 0, 0, &[])
 }
 
+/// `DM_DEV_REMOVE`'s request: the device taken away.
+#[must_use]
+pub fn remove(name: &str) -> Vec<u8> {
+    request(name, 0, 0, &[])
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
@@ -581,6 +606,33 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
 
     fn root() -> Root {
         read(WRITTEN).expect("read").expect("a verified root")
+    }
+
+    /// Verifies: REQ-BOOT-49, REQ-UPDATE-160. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_slot_s_top_is_read_at_its_tree_s_offset_behind_the_salt() {
+        let root = root();
+        let directory = tempfile::tempdir().expect("a directory");
+        let verity = directory.path().join("verity");
+        // A block before the tree, then the tree's top block.
+        let mut partition = vec![0xaa_u8; 4096];
+        partition.extend((0..4096_u32).map(|at| u8::try_from(at % 251).unwrap_or(0)));
+        std::fs::write(&verity, &partition).expect("written");
+        let top = root.top_of(&verity).expect("read");
+        assert_eq!(top, root.top(&partition[4096..]));
+        // One byte short of the block: no top.
+        partition.pop();
+        std::fs::write(&verity, &partition).expect("written");
+        assert_eq!(
+            root.top_of(&verity).expect_err("short").kind(),
+            std::io::ErrorKind::UnexpectedEof
+        );
+        assert_eq!(
+            root.top_of(&directory.path().join("none"))
+                .expect_err("not there")
+                .kind(),
+            std::io::ErrorKind::NotFound
+        );
     }
 
     #[test]

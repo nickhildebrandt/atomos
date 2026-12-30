@@ -868,16 +868,10 @@ fn load_storage_drivers(modules: &Modules, loaded: &mut BTreeSet<String>) -> Res
     reason = "PID 1 links the C library alone: the kernel's SHA-256 (decision 0039, CONTRIBUTING.md §13)"
 )]
 fn tops(root: &atomos_init::verity::Root, verity: &Path) -> Result<bool, Error> {
-    let mut top = vec![0u8; usize::try_from(atomos_init::verity::BLOCK).unwrap_or(4096)];
-    let read = std::fs::File::open(verity).and_then(|mut device| {
-        device.seek(SeekFrom::Start(root.hash_offset()))?;
-        device.read_exact(&mut top)
-    });
-    if read.is_err() {
+    let Ok(top) = root.top_of(verity) else {
         return Ok(false);
-    }
-    let digest =
-        atomos_syscall::net::alg::sha256(&root.top(&top)).map_err(|why| Error::Unhashed { why })?;
+    };
+    let digest = atomos_syscall::net::alg::sha256(&top).map_err(|why| Error::Unhashed { why })?;
     Ok(root.tops(&digest))
 }
 

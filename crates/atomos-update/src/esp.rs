@@ -758,6 +758,23 @@ impl Esp {
             .any(|(of, path)| of == version && path.is_file()))
     }
 
+    /// The newest version whose UKI is here under a name that counts no
+    /// boots, and that UKI: the version marked good -- as the installer
+    /// lays the version it installs, and as a start completed leaves one --
+    /// which an installed machine that does not run starts, and falls back
+    /// to ([`crate::installed`]). None where every UKI here counts its
+    /// boots.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::images_of_versions`].
+    pub fn marked_good(&self) -> Result<Option<(String, PathBuf)>, Error> {
+        Ok(self
+            .images_of_versions()?
+            .into_iter()
+            .rfind(|(_, path)| count_of(path).is_none()))
+    }
+
     /// Whether the UKI of `version` is here under a name that counts no
     /// boots: as the version that runs is, never renamed by the writer, and
     /// as one marked good is.
