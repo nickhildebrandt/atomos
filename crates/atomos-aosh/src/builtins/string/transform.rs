@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/string/transform.rs`; its names by
+//! atomos's rules, its items documented and tests added.
+//!
 //! `string lower` and `string upper`: each input in lower or upper case.
 
 use super::{OptionRefused, StringSubCommand, arguments};

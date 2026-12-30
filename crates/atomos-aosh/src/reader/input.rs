@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/reader/input.rs`; tests of its interrupts, pastes
+//! and bind mode added.
+//!
 //! Reader implementation of `InputEventQueuer`.
 
 use std::os::fd::RawFd;
@@ -38,7 +41,7 @@ impl InputEventQueuer for Reader<'_> {
 
     fn select_interrupted(&mut self) {
         // Readline commands may be bound to \cc which also sets the cancel flag.
-        // See #6937, #8125.
+        // See fish-shell issue 6937 and fish-shell issue 8125.
         signal_clear_cancel();
 
         // Fire any pending events and reap stray processes, including printing exit status messages.

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/wildcard.rs`; the message catalogue's look-up and
+//! every other platform's code cut, English only; a file's description read by
+//! its path.
+//!
 //! Wildcard matching and expansion: `*`, `**` and `?` matched against file
 //! names and expanded over the file tree, and the wildcard completion of a
 //! word's tail (fish 4.10.0 `doc_src/language.rst`, "Wildcards").
@@ -87,7 +91,7 @@ struct WcCompletePack<'orig, 'f> {
 }
 
 /// Whether a completion added at `first` or later is an exact or prefix
-/// match of the same case: the minimal match a `*` stops at (#929).
+/// match of the same case: the minimal match a `*` stops at (fish-shell issue 929).
 fn has_prefix_match(comps: &CompletionReceiver, first: usize) -> bool {
     comps[first..].iter().any(|c| {
         c.r#match.is_exact_or_prefix() && c.r#match.case_fold == CaseSensitivity::Sensitive
@@ -275,7 +279,7 @@ fn complete_any_string(
         return wildcard_complete_internal(L!(""), L!(""), params, flags, out, false);
     }
 
-    // Try all submatches. Issue #929: if the recursive call gives us a prefix match,
+    // Try all submatches. fish-shell issue 929: if the recursive call gives us a prefix match,
     // just stop. This is sloppy - what we really want to do is say, once we've seen a
     // match of a particular type, ignore all matches of that type further down the
     // string, such that the wildcard produces the "minimal match.".
@@ -605,7 +609,7 @@ mod expander {
 
         /// Expand a literal intermediate segment, falling back to a fuzzy match where nothing was
         /// found and fuzzy matching is asked for. Note that we may not be able to actually read
-        /// the directory (issue #2099).
+        /// the directory (fish-shell issue 2099).
         fn expand_literal_intermediate_segment(
             &mut self,
             base_dir: &wstr,
@@ -622,9 +626,9 @@ mod expander {
             let prefix: WString = effective_prefix.to_owned() + wc_segment + L!("/");
             self.expand(&intermediate_dirpath, wc_remainder, &prefix, info);
 
-            // Maybe try a fuzzy match (#94) if nothing was found with the literal match. Respect
-            // EXPAND_NO_DIRECTORY_ABBREVIATIONS (issue #2413).
-            // Don't do fuzzy matches if the literal segment was valid (#3211)
+            // Maybe try a fuzzy match (fish-shell issue 94) if nothing was found with the
+            // literal match. Respect EXPAND_NO_DIRECTORY_ABBREVIATIONS (fish-shell issue 2413).
+            // Don't do fuzzy matches if the literal segment was valid (fish-shell issue 3211)
             if self.flags.fuzzy_match
                 && self.resolved_completions.len() == before
                 && waccess(&intermediate_dirpath, AccessFlags::F_OK).is_err()
@@ -660,8 +664,9 @@ mod expander {
             if let Some(wc_remainder) = wc_remainder
                 && matches!(wc_segment.as_char_slice(), [ANY_STRING_RECURSIVE])
             {
-                // Hack for #7222. This is an intermediate wc segment that is exactly **. The
-                // tail matches in subdirectories as normal, but also the current directory.
+                // Hack for fish-shell issue 7222. This is an intermediate wc segment that is
+                // exactly **. The tail matches in subdirectories as normal, but also the current
+                // directory.
                 // That is, '**/bar' may match 'bar' and 'foo/bar'.
                 // Implement this by matching the wildcard tail only, in this directory.
                 // Note if the segment is not exactly ANY_STRING_RECURSIVE then the segment may only
@@ -808,8 +813,8 @@ mod expander {
 
                 self.expand(&full_path, wc_remainder, &prefix, info);
 
-                // Now remove the visited file. This is for #2414: only directories "beneath" us should be
-                // considered visited.
+                // Now remove the visited file. This is for fish-shell issue 2414: only
+                // directories "beneath" us should be considered visited.
                 self.visited_files.remove(&dev_inode);
             }
         }
@@ -1052,7 +1057,7 @@ mod expander {
 
                 // Autosuggestions for cd. Descend the deepest unique hierarchy we can, and
                 // then append any components to each new result. Not for cd tab completion
-                // (issue #4402).
+                // (fish-shell issue 4402).
                 if matches!(
                     self.flags.path_filter,
                     Some(PathFilter::Directory {
@@ -1132,7 +1137,7 @@ pub fn wildcard_expand_string<'closure>(
         "a cd argument is completed as directories alone, without descriptions"
     );
 
-    // Hackish fix for issue #1631. Embedded nulls are never allowed in a filename,
+    // Hackish fix for fish-shell issue 1631. Embedded nulls are never allowed in a filename,
     // so we just check for them and return 0 (no matches) if there is an embedded null.
     if wc.contains('\0') {
         return WildcardResult::NoMatch;
@@ -1176,8 +1181,8 @@ pub fn wildcard_match(
 ) -> bool {
     let name = name.as_ref();
     let pattern = pattern.as_ref();
-    // Hackish fix for issue #270. Prevent wildcards from matching . or .., but we must still allow
-    // literal matches.
+    // Hackish fix for fish-shell issue 270. Prevent wildcards from matching . or .., but we
+    // must still allow literal matches.
     if leading_dots_fail_to_match && (name == "." || name == "..") {
         // The string is '.' or '..' so the only possible match is an exact match.
         return name == pattern;

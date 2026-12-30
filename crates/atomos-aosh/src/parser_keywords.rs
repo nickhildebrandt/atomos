@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/parser_keywords.rs`; its table written by
+//! functions in place of macros, and its tests added.
+//!
 //! The language's reserved words, and which of them take a command as their arguments. A module
 //! of its own because the tokenizer, the parser and the builtins all ask it.
 

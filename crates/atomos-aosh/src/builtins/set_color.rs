@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/set_color.rs`; its colour listing a type
+//! of its own, its assertion and translation cut, its names by atomos's rules
+//! and tests added.
+//!
 //! The `set_color` builtin: writes the terminal's sequences for a colour
 //! and a style of text, or lists the named colours
 //! (`doc_src/cmds/set_color.rst`). Its options are read by `text_face`,

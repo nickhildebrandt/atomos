@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-
+//! Follows `fish-shell`: `src/tests/prelude.rs`; its own test lock, signal
+//! handlers and property-test helper, and its items documented.
+//!
 //! What the Shell's unit tests share: the process set up as the program
 //! sets itself up ([`test_init`]), a hold on the process's shared state
 //! ([`serial`]), environments and a parser for a test, and the one
@@ -101,7 +103,7 @@ pub(crate) fn test_init() {
         crate::topic_monitor::init();
         crate::threads::init();
         proc_init();
-        // `$PWD` from the working directory (fish's issue 5599).
+        // `$PWD` from the working directory (fish-shell issue 5599).
         EnvStack::globals().set_pwd_from_getcwd();
     });
     // Every test runs with the Shell's own non-interactive handlers, as

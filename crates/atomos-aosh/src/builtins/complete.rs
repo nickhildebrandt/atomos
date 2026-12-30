@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/complete.rs`; split by concern without
+//! `unwrap`, `expect` or `panic!`, the message catalogue's look-up cut, its
+//! names by atomos's rules and its tests added.
+//!
 //! The `complete` builtin: defines, erases and prints the completions of
 //! commands, and completes a command line as the Tab key would
 //! (`doc_src/cmds/complete.rst`). The completions themselves are
@@ -490,7 +494,7 @@ fn complete_line(
         .transient_commandline
         .scoped_replace(Some(do_complete_param.clone()));
 
-    // Prevent accidental recursion (see #6171).
+    // Prevent accidental recursion (see fish-shell issue 6171).
     if parser.libdata().builtin_complete_current_commandline {
         return Ok(SUCCESS);
     }
@@ -545,8 +549,9 @@ fn complete_line(
 }
 
 /// A completed line as raw text: the line is written as on a command line,
-/// with backslashes and quotes, and printed unescaped (fish #1127). A line
-/// that cannot be unescaped is printed as it reads.
+/// with backslashes and quotes, and printed unescaped
+/// (fish-shell issue 1127). A line that cannot be unescaped is printed as
+/// it reads.
 fn raw(line: WString) -> WString {
     unescape_string(&line, UnescapeStringStyle::Script(UnescapeFlags::default())).unwrap_or(line)
 }

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/history/history.rs`; the item's types in a module
+//! of their own and its items documented.
+//!
 //! One item of the history: a command's text, when it was first and last
 //! added, the paths it named, and whether it is written to the file. A
 //! module of its own because the store, the search and the file's format

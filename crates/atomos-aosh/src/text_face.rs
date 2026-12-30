@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/text_face.rs`; its names by atomos's rules, its
+//! option reading split out and its tests split by concern.
+//!
 //! A text face -- the colours and styles a stretch of text is drawn in --
 //! and the one reader of the options that name it, which `set_color` and
 //! every colour variable (`fish_color_*`, `fish_pager_color_*`) share. A
@@ -555,7 +558,7 @@ pub(crate) fn parse_text_face_and_options<'argarray, 'args>(
             fg_colours.push(fg);
         }
     }
-    // fish's #1323: several foreground colours; the best is taken.
+    // fish-shell issue 1323: several foreground colours; the best is taken.
     let fg = best_colour(fg_colours);
     Ok(ParsedArgs::SetFace(SpecifiedTextFace {
         fg,

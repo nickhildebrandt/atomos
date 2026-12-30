@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/wutil/mod.rs`; its names by atomos's rules, its
+//! crate paths renamed to atomos's crates and its test held by the crate's own
+//! lock.
+
 pub mod dir_iter;
 mod errors;
 mod fileid;
@@ -203,7 +207,7 @@ pub fn normalise_path(path: &wstr, allow_leading_double_slashes: bool) -> WStrin
 /// Given an input path `path` and a working directory `wd`, do a "normalizing join" in a way
 /// appropriate for cd. That is, return effectively wd + path while resolving leading ../s from
 /// path. The intent here is to allow 'cd' out of a directory which may no longer exist, without
-/// allowing 'cd' into a directory that may not exist; see #5341.
+/// allowing 'cd' into a directory that may not exist; see fish-shell issue 5341.
 pub fn path_normalize_for_cd(wd: &wstr, path: &wstr) -> WString {
     use std::collections::VecDeque;
 
@@ -258,7 +262,7 @@ pub fn path_normalize_for_cd(wd: &wstr, path: &wstr) -> WString {
 
 /// Wide character version of dirname().
 pub fn wdirname(mut path: &wstr) -> &wstr {
-    // Do not use system-provided dirname (#7837).
+    // Do not use system-provided dirname (fish-shell issue 7837).
     // On Mac it's not thread safe, and will error for paths exceeding PATH_MAX.
     // This follows OpenGroup dirname recipe.
 
@@ -425,7 +429,7 @@ pub(crate) fn fish_is_pua(c: char) -> bool {
 }
 
 /// We need this because there are too many implementations that don't return the proper answer for
-/// some code points. See issue #3050.
+/// some code points. See fish-shell issue 3050.
 pub fn fish_iswalnum(c: char) -> bool {
     !fish_reserved_codepoint(c) && !fish_is_pua(c) && c.is_alphanumeric()
 }
@@ -644,7 +648,7 @@ mod tests {
             );
         }
 
-        // Ensure strings which greatly exceed PATH_MAX still work (#7837).
+        // Ensure strings which greatly exceed PATH_MAX still work (fish-shell issue 7837).
         const PATH_MAX: usize = libc::PATH_MAX as usize;
         let mut longpath = WString::new();
         longpath.reserve(PATH_MAX * 2 + 10);

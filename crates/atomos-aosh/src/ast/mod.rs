@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/ast.rs`; the parser moved to a module of its own,
+//! its items documented and its tests named by what they show.
+//!
 //! The abstract syntax tree of the Shell's language: its node types, the traversal over them
 //! and the functions that parse a script into a tree. A module of its own because every part
 //! of the Shell that reads a script -- the executor, the highlighter, `fish_indent`, the

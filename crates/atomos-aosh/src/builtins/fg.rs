@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/fg.rs`; split by concern without
+//! `unwrap`, the message catalogue's look-up cut, its names by atomos's rules
+//! and its tests added.
+//!
 //! The `fg` builtin: brings a job under job control to the foreground,
 //! resuming it if it is stopped (`doc_src/cmds/fg.rst`).
 

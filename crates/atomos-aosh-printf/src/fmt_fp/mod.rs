@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `crates/printf/src/fmt_fp/mod.rs`; the standard
+//! `matches!` in place of the `assert_matches` crate.
+
 mod decimal;
 #[cfg(test)]
 mod tests;

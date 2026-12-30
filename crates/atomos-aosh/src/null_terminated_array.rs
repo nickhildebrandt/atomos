@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/null_terminated_array.rs`; its crate paths by
+//! atomos's names.
+
 use atomos_aosh_common::{assert_send, assert_sync};
 use std::ffi::{CStr, CString, c_char};
 use std::marker::PhantomData;

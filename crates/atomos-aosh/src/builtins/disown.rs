@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/disown.rs`; the builtin's name read by a
+//! guard, its names by atomos's rules and its tests added.
+//!
 //! The `disown` builtin: removes jobs from the Shell's list of jobs, so that
 //! they go on after it ends; a stopped one is first told to continue
 //! (`doc_src/cmds/disown.rst`).

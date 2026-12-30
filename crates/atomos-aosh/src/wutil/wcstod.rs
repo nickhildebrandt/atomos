@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/wutil/wcstod.rs`; its crate paths renamed to
+//! atomos's crates; the test's x87 exemption cut.
+
 use super::Error;
 use super::hex_float;
 use atomos_aosh_widestring::IntoCharIter;
@@ -722,7 +725,7 @@ mod tests {
 
     #[test]
     fn wcstod_underscores_repeated() {
-        // A test inspired by #9984.
+        // A test inspired by fish-shell issue 9984.
         // Emulate builtin_math by parsing all the numbers out of a huge string with underscores.
         // This should complete quickly!
         let count = 25_000;
