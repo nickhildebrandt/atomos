@@ -13,7 +13,7 @@ use std::path::Path;
 
 use atomos_image::initramfs::{Content as Entry, Initramfs};
 use atomos_qemu::machine::{self, Bus};
-use atomos_testkit::qemu::{Machine, beside, booted_from, described, plain, workspace};
+use atomos_testkit::qemu::{Machine, beside, booted_from, described, plain, probe_data, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::drivers::measured_script;
@@ -412,11 +412,12 @@ fn atomos_s_entry() -> atomos_image::load_option::LoadOption {
 /// there, the one deleted still gone, and the UKI.
 /// Then atomos's boot entry is read back through efivarfs -- found by the
 /// bytes it ends with, the ESP's partition and atomos's loader, as the disk's
-/// path before them is the guest's to name -- every entry said by its bytes,
-/// and the boot order's first, and the guest starts again: the firmware
-/// starts what that entry names. Where it is started again into this
-/// script instead -- the entry there, and it not started -- it says so
-/// and stops, as it stops where the installation failed.
+/// path before them is the guest's to name -- every entry handed over by
+/// its bytes on the probe's port (`probe_data::SEND`), the boot order's
+/// first said, and the guest starts again: the firmware starts what that
+/// entry names. Where it is started again into this script instead -- the
+/// entry there, and it not started -- it says so and stops, as it stops
+/// where the installation failed.
 fn beside_guest() -> String {
     let vendor = atomos_image::boot_order::VENDOR;
     let tail = atomos_s_tail().len();
@@ -476,7 +477,7 @@ echo "PROBE new $($B cat /esp/EFI/OTHER/NEW.TXT)"
 $B umount /esp
 for variable in $V/Boot[0-9A-F][0-9A-F][0-9A-F][0-9A-F]-{vendor}; do
     atomos_s $variable && echo "PROBE entry $($B basename $variable -{vendor})"
-    echo "PROBE variable_$($B basename $variable -{vendor}) $($B od -An -tu1 -v $variable | $B tr -s ' \n' '  ')"
+    /bin/send variable_$($B basename $variable -{vendor}) $variable
 done
 echo "PROBE order $($B od -An -tu2 -v $V/BootOrder-{vendor} | $B tr -s ' \n' ',')"
 $B umount $V
@@ -504,6 +505,12 @@ fn beside_guest_image(parts: &Parts) -> Vec<u8> {
     let mut fs = disk_guest(parts, &beside_guest());
     fs.add("bin/busybox", 0o755, Entry::File(parts.busybox.clone()))
         .unwrap();
+    fs.add(
+        probe_data::SENDER,
+        0o755,
+        Entry::File(probe_data::SEND.as_bytes().to_vec()),
+    )
+    .unwrap();
     for module in [
         "fs/fat/fat.ko.xz",
         "fs/fat/vfat.ko.xz",
@@ -547,10 +554,16 @@ fn beside_guest_image(parts: &Parts) -> Vec<u8> {
 }
 
 /// The guest that installed beside another system, which said `probe`
-/// before it started again and `started` after -- all of it `said`: atomos's
-/// entry read back through efivarfs by its bytes and first in the boot
-/// order, and atomos started by it.
-fn started_by_its_entry(probe: &BTreeMap<&str, &str>, started: &str, said: &str) {
+/// before it started again and `started` after -- all of it `said` -- and
+/// handed over its boot entries as `pieces`: atomos's entry read back
+/// through efivarfs by its bytes and first in the boot order, and atomos
+/// started by it.
+fn started_by_its_entry(
+    probe: &BTreeMap<&str, &str>,
+    pieces: &probe_data::Pieces,
+    started: &str,
+    said: &str,
+) {
     // atomos's entry, by its bytes, through efivarfs, and first in the boot
     // order: as unsigned sixteen-bit numbers, the attributes' two, then its.
     let number = probe
@@ -569,7 +582,7 @@ fn started_by_its_entry(probe: &BTreeMap<&str, &str>, started: &str, said: &str)
         Some(number),
         "atomos's entry is not first in the boot order {order}:\n{said}"
     );
-    named_as_the_firmware_names_the_disk(probe, number, said);
+    named_as_the_firmware_names_the_disk(pieces, number, said);
     // Started again, the firmware started atomos by it: systemd-boot from
     // the shared ESP, the UKI, the init the way it ships, and the system
     // from the slot the installation wrote.
@@ -585,29 +598,27 @@ fn started_by_its_entry(probe: &BTreeMap<&str, &str>, started: &str, said: &str)
     );
 }
 
-/// That atomos's entry, `Boot<number>` of the entries the guest said in
-/// `probe`, names the disk by the path the firmware names it by itself
-/// (decision 0102): no optional data, the disk's path before the ESP's
-/// partition -- a PCI root bridge first -- and that path the whole of an
-/// entry the firmware made for a device of its own.
+/// That atomos's entry, `Boot<number>` of the entries the guest handed
+/// over as `pieces` -- each variable as efivarfs reads it, its attributes
+/// and then its value, as the piece `variable_Boot<number>` -- names the
+/// disk by the path the firmware names it by itself (decision 0102): no
+/// optional data, the disk's path before the ESP's partition -- a PCI root
+/// bridge first -- and that path the whole of an entry the firmware made
+/// for a device of its own.
 #[expect(
     clippy::print_stderr,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
-fn named_as_the_firmware_names_the_disk(probe: &BTreeMap<&str, &str>, number: u16, said: &str) {
+fn named_as_the_firmware_names_the_disk(pieces: &probe_data::Pieces, number: u16, said: &str) {
     use atomos_image::load_option::{self, Node};
-    let entries: BTreeMap<&str, load_option::LoadOption> = probe
-        .iter()
-        .filter_map(|(key, value)| {
+    let entries: BTreeMap<&str, load_option::LoadOption> = pieces
+        .every()
+        .filter_map(|(key, bytes)| {
             let name = key.strip_prefix("variable_")?;
-            let bytes: Vec<u8> = value
-                .split_whitespace()
-                .map(|byte| {
-                    byte.parse()
-                        .unwrap_or_else(|_| panic!("{name} was not said byte by byte:\n{said}"))
-                })
-                .collect();
-            let entry = load_option::read(&bytes[4..]).unwrap_or_else(|error| {
+            let value = bytes
+                .get(4..)
+                .unwrap_or_else(|| panic!("{name} holds no attributes:\n{said}"));
+            let entry = load_option::read(value).unwrap_or_else(|error| {
                 panic!(
                     "{name} is no load option ({}):\n{said}",
                     atomos_error::said(&error)
@@ -621,9 +632,10 @@ fn named_as_the_firmware_names_the_disk(probe: &BTreeMap<&str, &str>, number: u1
         eprintln!("{name}: {entry}, optional data {:02x?}", entry.optional);
     }
     let name = atomos_image::boot_order::entry(number);
-    let ours = entries
-        .get(name.as_str())
-        .unwrap_or_else(|| panic!("{name} was not said:\n{said}"));
+    let ours = entries.get(name.as_str()).unwrap_or_else(|| {
+        let sent: Vec<&str> = pieces.every().map(|(piece, _)| piece).collect();
+        panic!("{name} was not handed over, the probe sent {sent:?}:\n{said}")
+    });
     assert!(
         ours.optional.is_empty(),
         "{ours} hands load options:\n{said}"
@@ -677,6 +689,7 @@ fn atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_i
         &machine::Machine {
             memory: machine::mebibytes(2048),
             disks: vec![booted_from(&booted), beside(&disk, Bus::Virtio, 0)],
+            ports: vec![probe_data::port(&at)],
             ..described(&at)
         },
     );
@@ -721,7 +734,9 @@ fn atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_i
         probe.contains_key("hardware"),
         "the machine was not held to what the image needs:\n{said}"
     );
-    started_by_its_entry(&probe, started, &said);
+    let pieces = probe_data::received(&at)
+        .unwrap_or_else(|error| panic!("the probe: {}\n{said}", atomos_error::said(&error)));
+    started_by_its_entry(&probe, &pieces, started, &said);
     assert_eq!(
         probe.get("fsck").copied(),
         Some("0"),
