@@ -322,6 +322,9 @@ pub enum Algorithm {
     /// Chosen by what makes it -- the TPM, or software atomos configures --
     /// as the standard's row says it, in its words.
     Delegated(&'static str),
+    /// An RSA key of a Secure Boot key set's size, the set's alone:
+    /// [`crate::key::PrivateKey::made_for_secure_boot`]'s.
+    SecureBoot,
 }
 
 impl std::fmt::Display for Algorithm {
@@ -331,6 +334,7 @@ impl std::fmt::Display for Algorithm {
             Self::X25519 => formatter.write_str("X25519"),
             Self::Symmetric(bytes) => write!(formatter, "{} random bits", bytes * 8),
             Self::Delegated(primary) => formatter.write_str(primary),
+            Self::SecureBoot => formatter.write_str("RSA of its set's size: 4096, 3072 or 2048"),
         }
     }
 }
@@ -550,6 +554,7 @@ impl Profile {
             // A key of its own per object, wrapped under the caller's.
             Self::ObjectSeal(object) => Some(Algorithm::Symmetric(object.aead.key())),
             Self::RawKey(bytes) => Some(Algorithm::Symmetric(bytes)),
+            Self::SecureBoot => Some(Algorithm::SecureBoot),
             // HMAC's key: 256 bits, the Mac row's least.
             Self::Mac(_) => Some(Algorithm::Symmetric(atomos_secret::KEY)),
             // SSH's signatures: Ed25519 for every key, the persons', the
@@ -1291,10 +1296,52 @@ register! {
         revocation: "rotated",
         loss: VAULT_ENTRY_LOST,
     },
-    /// The Secure Boot db key the build signs a project's images with
-    /// (Q-405).
+    /// The platform key, PK, of a project's Secure Boot key set (crypto-policy
+    /// section 3.6): signs updates of KEK alone.
+    SecureBootPlatform = "secure-boot-platform" => KeyRow {
+        what: "the Platform Key (PK) of a Secure Boot key set",
+        class: Class::Signature,
+        holder: Holder::Project,
+        home: Home::Vault,
+        kept: &[Place::SigningCompartment],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::SecureBoot,
+        origin: Origin::Made,
+        lifetime: Lifetime::Life,
+        rotation: Rotation::Planned(
+            "with its set: a set is enrolled anew by setup mode (roadmap M4.26 part 2, \
+             bootkeysets)",
+        ),
+        revocation: "the machine's PK replaced in setup mode",
+        loss: "the machines of its set enrolled anew in setup mode; db and dbx can no longer \
+               be updated by KEK until then",
+    },
+    /// The key exchange key, KEK, of a project's Secure Boot key set
+    /// (crypto-policy section 3.6): signs updates of db and dbx.
+    SecureBootKeyExchange = "secure-boot-key-exchange" => KeyRow {
+        what: "the key exchange key (KEK) of a Secure Boot key set",
+        class: Class::Signature,
+        holder: Holder::Project,
+        home: Home::Vault,
+        kept: &[Place::SigningCompartment],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::SecureBoot,
+        origin: Origin::Made,
+        lifetime: Lifetime::Life,
+        rotation: Rotation::Planned(
+            "with its set: a new KEK written by a PK-signed update (roadmap M4.26 part 2, \
+             bootkeysets)",
+        ),
+        revocation: "a new KEK written by a PK-signed update",
+        loss: "a new KEK written by a PK-signed update on each machine of its set",
+    },
+    /// The db key of a project's Secure Boot key set (Q-405; crypto-policy
+    /// section 3.6): the build signs the images of each machine of its set
+    /// with it.
     SecureBootDb = "secure-boot-db" => KeyRow {
-        what: "the Secure Boot db key",
+        what: "the db key of a Secure Boot key set",
         class: Class::Signature,
         holder: Holder::Project,
         home: Home::Excepted {
@@ -1307,9 +1354,31 @@ register! {
         purpose: Purpose::SecureBoot,
         origin: Origin::Made,
         lifetime: Lifetime::Life,
-        rotation: Rotation::Planned("the key sets of roadmap M4.26"),
+        rotation: Rotation::Planned(
+            "with its set: a new db certificate written by a KEK-signed update, the old one \
+             appended to dbx (crypto-policy section 4.5; roadmap M4.26 part 2, bootkeysets)",
+        ),
         revocation: "its certificate taken out of every machine's db",
-        loss: "a machine is enrolled anew with a new key",
+        loss: "the set's files copied back from a keys directory that still holds them; where \
+               none does, the set replaced by part 2's key rotate secure-boot (roadmap M4.26, \
+               not built yet) and every machine of it enrolled anew",
+    },
+    /// A test run's own Secure Boot key (roadmap M0.47): signs what the test
+    /// makes of an image, enrolled in db by the firmware of that run alone.
+    SecureBootTestRun = "secure-boot-test-run" => KeyRow {
+        what: "a test run's own Secure Boot key, always of the `rsa-4096` set's size",
+        class: Class::Signature,
+        holder: Holder::Test,
+        home: Home::Memory,
+        kept: &[Place::Memory],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::SecureBoot,
+        origin: Origin::Made,
+        lifetime: Lifetime::Run,
+        rotation: Rotation::Itself("made for each run"),
+        revocation: "trusted by the firmware of its run alone",
+        loss: "nothing: it ends with its run",
     },
     /// The key a machine's images sign their PCR policy with (decision
     /// 0065).

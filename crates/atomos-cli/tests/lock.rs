@@ -249,9 +249,12 @@ fn a_build_whose_db_key_is_not_its_certificate_s_is_refused_before_it_builds() {
     );
     let keys = at.join("atomos.project.keys/gw");
     common::signing_keys(&keys);
-    let (_, another) =
-        atomos_engine::secure_boot::made_for_a_project("another").expect("another key");
-    std::fs::write(keys.join("secure-boot-db.crt"), another).expect("written");
+    let another = atomos_engine::secure_boot::set::made(
+        "another",
+        atomos_cryptography::policy::SecureBootSet::Rsa4096,
+    )
+    .expect("another set");
+    std::fs::write(keys.join("secure-boot-db.crt"), another.certificates.db).expect("written");
     let programs = common::stand_ins(
         &at,
         &[

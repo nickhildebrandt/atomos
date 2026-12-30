@@ -3,14 +3,15 @@
 //! The firmware every machine of a test starts in (roadmap M0.47, [decision
 //! 0062](../../../../docs/decisions/0062-an-ovmf-variable-store-of-our-own.md)):
 //! Secure Boot always, enforced (owner, 2026-12-13). Debian's OVMF built for
-//! Secure Boot, starting from variables that enrol the machine's db
-//! certificate in PK, KEK and db ([`atomos_qemu::variables`]). So the machine
-//! starts as it would on hardware that trusts its project's key, and loads
+//! Secure Boot, starting from variables that enrol the machine's key set --
+//! its PK, KEK and db certificates, three keys apart (crypto-policy section
+//! 3.6) -- ([`atomos_qemu::variables`]). So the machine starts as it would on
+//! hardware enrolled with its project's set, and loads
 //! the modules its build signed under `module.sig_enforce=1`, OpenZFS's among
 //! them. Every project has its keys; a machine whose keys hold no db key is
-//! refused before anything is built. The test reads the db certificate
-//! alone, never the key, and holds the image's boot loader to it before
-//! anything boots.
+//! refused before anything is built. The test reads the set's certificates
+//! alone, never a key, and holds the image's boot loader to the db
+//! certificate before anything boots.
 //!
 //! **What the test makes of an image is never signed with the db key**
 //! ([the UKI](../../../../docs/output/uki.md)): it carries a daemon that
@@ -153,41 +154,60 @@ pub(super) fn with_entry(variables: &[u8], entry: &LoadOption) -> Result<Vec<u8>
 /// certificate of a key firmware verifies; a run's key OpenSSL could not
 /// make; or Debian's empty store that cannot be read or enrolled.
 pub(crate) fn enrolled(keys: Option<&Path>, display: &str) -> Result<Enrolled, Error> {
-    use crate::material::SECURE_BOOT_CERTIFICATE;
+    use crate::material::{
+        SECURE_BOOT_CERTIFICATE, SECURE_BOOT_KEY_EXCHANGE_CERTIFICATE,
+        SECURE_BOOT_PLATFORM_CERTIFICATE,
+    };
     let keys = keys.ok_or_else(|| {
         anyhow!(
             "{display}: every machine is tested under Secure Boot, on firmware that trusts its \
              project's key: name its keys directory with --keys"
         )
     })?;
-    // The certificate alone: testing signs nothing with the db key, and
+    // The certificates alone: testing signs nothing with the db key, and
     // never reads it.
-    let path = keys.join(SECURE_BOOT_CERTIFICATE);
-    let certificate = std::fs::read_to_string(&path).with_context(|| {
-        format!(
-            "{display}: no Secure Boot db certificate in {} ({SECURE_BOOT_CERTIFICATE}): every \
-             machine is tested under Secure Boot, on firmware that trusts its project's key -- \
-             name the keys directory it was built with",
-            keys.display()
-        )
-    })?;
-    let project = Vouching::read_pem(&certificate)
+    let read = |file: &str| {
+        let path = keys.join(file);
+        std::fs::read_to_string(&path).with_context(|| {
+            format!(
+                "{display}: no {file} in {}: every machine is tested under Secure Boot, on \
+                 firmware enrolled with its key set's PK, KEK and db certificates -- name the \
+                 keys directory it was built with",
+                keys.display()
+            )
+        })
+    };
+    let project = Vouching::read_pem(&read(SECURE_BOOT_CERTIFICATE)?)
         .with_context(|| format!("the db certificate in {}", keys.display()))?;
+    let der = |file: &str| -> Result<Vec<u8>, Error> {
+        atomos_cryptography::certificate::Certificate::read_pem(read(file)?.as_bytes())
+            .and_then(|certificate| certificate.der())
+            .with_context(|| format!("{file} in {}", keys.display()))
+    };
+    let (platform, key_exchange) = (
+        der(SECURE_BOOT_PLATFORM_CERTIFICATE)?,
+        der(SECURE_BOOT_KEY_EXCHANGE_CERTIFICATE)?,
+    );
     let signer = Signer::of_a_test_run().context("a key of the run's own")?;
     let policy = PolicyKey::generate().context("a PCR policy key of the run's own")?;
     let blank = std::fs::read(atomos_qemu::VARIABLES)
         .context("reading OVMF's empty variables, which Debian's ovmf installs")?;
-    // The keys directory's first certificate as PK, KEK and db, any other
-    // it names in db beside it, and the run's own.
-    let beside: Vec<&[u8]> = project
-        .others()
-        .iter()
+    // The key set's PK and KEK, the keys directory's db certificates, and
+    // the run's own in db beside them.
+    let db: Vec<&[u8]> = project
+        .signatories()
         .map(atomos_image::signed_data::Signatory::certificate)
         .chain([signer.certificate()])
         .collect();
-    let variables =
-        atomos_qemu::variables::enrolled(&blank, project.first().certificate(), &beside)
-            .context("enrolling the db certificate in OVMF's variables")?;
+    let variables = atomos_qemu::variables::enrolled(
+        &blank,
+        &atomos_qemu::variables::Enrolment {
+            pk: &platform,
+            kek: &key_exchange,
+            db: &db,
+        },
+    )
+    .context("enrolling the key set in OVMF's variables")?;
     let signers = project
         .signatories()
         .map(atomos_image::signed_data::Signatory::pem)
@@ -260,39 +280,22 @@ pub(crate) mod tests {
 
     use super::{enrolled, told};
 
-    /// A db key and its self-signed certificate in `keys`, as a build reads
-    /// them: the key PKCS #8 in PEM, the builder's alone; the certificate's
-    /// DER beside them.
+    /// A key set in `keys`, as a build reads it and `atomos key create
+    /// secure-boot` makes it: of the `rsa-2048` set, the quickest to make,
+    /// recorded for a firmware of the test's; its PK and KEK kept by no
+    /// vault. The db certificate's DER.
     pub(crate) fn a_db_key(keys: &Path) -> Vec<u8> {
-        use atomos_cryptography::certificate::Issuer;
-        use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
-        use atomos_cryptography::policy::keys::KeyKind;
-        let key = PrivateKey::made(KeyKind::probe(Kind::Rsa(RsaBits::B2048))).expect("a key");
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("after 1970")
-            .as_secs();
-        let now = i64::try_from(now).expect("in range");
-        let certificate = atomos_pki::profile::issue(
-            &atomos_pki::profile::Profile::SecureBootSigner {
-                name: "atomos test db",
-            },
-            &key.public().expect("its public half"),
-            Issuer::Itself(&key),
-            now,
-            now + 86_400,
-        )
-        .expect("signed");
         std::fs::set_permissions(keys, std::fs::Permissions::from_mode(0o700)).expect("its own");
-        let file = keys.join("secure-boot-db.key");
-        std::fs::write(&file, key.pem().expect("PKCS #8").expose_secret()).expect("written");
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).expect("its own");
-        std::fs::write(
-            keys.join("secure-boot-db.crt"),
-            certificate.pem().expect("PEM"),
+        let record = crate::enrolment::Record::of(
+            atomos_cryptography::policy::SecureBootSet::Rsa2048,
+            Some("a firmware of the test's"),
         )
-        .expect("written");
-        certificate.der().expect("DER")
+        .expect("a record");
+        crate::material::secure_boot_made(keys, ("test", &record), |_| Ok(())).expect("made");
+        let certificate = std::fs::read_to_string(keys.join("secure-boot-db.crt")).expect("its db");
+        atomos_cryptography::certificate::Certificate::read_pem(certificate.as_bytes())
+            .and_then(|certificate| certificate.der())
+            .expect("DER")
     }
 
     /// The system [`an_image`]'s command line names, and its verity
@@ -380,6 +383,10 @@ pub(crate) mod tests {
         last.close(uki).expect("closed")
     }
 
+    /// Verifies: REQ-SIGN-59 and REQ-TEST-30 (crypto-policy section 3.6:
+    /// "PK, KEK and db separate"). Technique: partition of the firmware's
+    /// three variables by the certificate each holds. Oracle: the machine's
+    /// key set as its keys directory holds it, and UEFI 2.11 section 32.3.
     #[test]
     fn a_machine_whose_keys_hold_a_db_key_starts_on_firmware_enrolling_its_certificate() {
         let keys = tempfile::Builder::new()
@@ -398,13 +405,17 @@ pub(crate) mod tests {
             enrolled.firmware().secure_boot(),
             atomos_qemu::verdict::Verdict::Enabled
         );
-        for name in ["PK", "KEK"] {
+        // PK and KEK each the set's certificate of that key, three keys
+        // apart.
+        for (name, file) in [("PK", "secure-boot-pk.crt"), ("KEK", "secure-boot-kek.crt")] {
             let listed = &store.find(name, GLOBAL_VARIABLE).expect(name).data;
-            assert_eq!(
-                &listed[44..],
-                der.as_slice(),
-                "{name} holds the certificate"
-            );
+            let certificate = std::fs::read_to_string(keys.path().join(file)).expect("there");
+            let certificate =
+                atomos_cryptography::certificate::Certificate::read_pem(certificate.as_bytes())
+                    .and_then(|certificate| certificate.der())
+                    .expect("DER");
+            assert_eq!(&listed[44..], certificate.as_slice(), "{name}");
+            assert_ne!(&listed[44..], der.as_slice(), "{name} is not db's key");
         }
         // db the db certificate, and beside it the run's own, which signs
         // what the test makes and which is not the db key.
@@ -582,14 +593,14 @@ pub(crate) mod tests {
         );
         assert!(
             said.starts_with(&format!(
-                "gw: no Secure Boot db certificate in {} (secure-boot-db.crt): every machine is \
-                 tested under Secure Boot",
+                "gw: no secure-boot-db.crt in {}: every machine is tested under Secure Boot, on \
+                 firmware enrolled with its key set's PK, KEK and db certificates",
                 keys.path().display()
             )),
             "{said}"
         );
-        // A certificate alone is enough: the key is never read. One that is
-        // not one is no firmware's either, said with where.
+        // The certificates alone are enough: the key is never read. One
+        // that is not one is no firmware's either, said with where.
         std::fs::write(keys.path().join("secure-boot-db.crt"), "not a certificate")
             .expect("written");
         let said = format!(
@@ -600,6 +611,32 @@ pub(crate) mod tests {
             said.starts_with(&format!("the db certificate in {}", keys.path().display())),
             "{said}"
         );
+        // PK's and KEK's certificates belong beside it, each said by its
+        // name where it is missing or none.
+        let set = tempfile::tempdir().expect("a directory");
+        super::tests::a_db_key(set.path());
+        for file in ["secure-boot-pk.crt", "secure-boot-kek.crt"] {
+            let kept = std::fs::read(set.path().join(file)).expect("there");
+            std::fs::write(set.path().join(file), "not a certificate").expect("written");
+            let said = format!(
+                "{:#}",
+                enrolled(Some(set.path()), "gw").err().expect("refused")
+            );
+            assert!(
+                said.starts_with(&format!("{file} in {}", set.path().display())),
+                "{said}"
+            );
+            std::fs::remove_file(set.path().join(file)).expect("removed");
+            let said = format!(
+                "{:#}",
+                enrolled(Some(set.path()), "gw").err().expect("refused")
+            );
+            assert!(
+                said.starts_with(&format!("gw: no {file} in {}", set.path().display())),
+                "{said}"
+            );
+            std::fs::write(set.path().join(file), kept).expect("put back");
+        }
     }
 
     #[test]

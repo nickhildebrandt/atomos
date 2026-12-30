@@ -126,17 +126,70 @@ pub(crate) fn no_machine_vault(directory: &Path) -> Result<(), Error> {
     Ok(())
 }
 
-/// What the Secure Boot db key is kept as, in a machine's keys directory.
+/// What the db key of a machine's Secure Boot key set is kept as, in its
+/// keys directory: where the build signs (Q-489 as amended by R-23).
 pub(crate) const SECURE_BOOT_KEY: &str = "secure-boot-db.key";
 
 /// And its certificate, beside it.
 pub(crate) const SECURE_BOOT_CERTIFICATE: &str = "secure-boot-db.crt";
 
+/// The set's platform key's certificate, PK's, beside them: public, its
+/// private half in the project's vault (crypto-policy section 3.6).
+pub(crate) const SECURE_BOOT_PLATFORM_CERTIFICATE: &str = "secure-boot-pk.crt";
+
+/// The set's key exchange key's certificate, KEK's, beside them: public, its
+/// private half in the project's vault.
+pub(crate) const SECURE_BOOT_KEY_EXCHANGE_CERTIFICATE: &str = "secure-boot-kek.crt";
+
+/// The files a machine's Secure Boot key set is kept as in its keys
+/// directory, the db key first: the key and the three certificates.
+pub(crate) const SECURE_BOOT_FILES: [&str; 4] = [
+    SECURE_BOOT_KEY,
+    SECURE_BOOT_CERTIFICATE,
+    SECURE_BOOT_PLATFORM_CERTIFICATE,
+    SECURE_BOOT_KEY_EXCHANGE_CERTIFICATE,
+];
+
+/// The files of a machine's Secure Boot key set, as a refusal names them:
+/// never its enrolment record, which names the set its firmware takes and
+/// stays where it is.
+pub(crate) fn secure_boot_files_said() -> String {
+    SECURE_BOOT_FILES.map(|file| format!("`{file}`")).join(", ")
+}
+
+/// What is done where a set's files are lost from a machine's keys
+/// (crypto-policy section 3.6, roadmap M4.26): its db key is in no vault,
+/// so the files are copied back from a keys directory that still holds
+/// them; where none does, the set is replaced -- a new set made by an
+/// explicit act, `atomos key rotate secure-boot` of part 2, which is not
+/// built yet, and every machine of the set enrolled anew with it.
+pub(crate) fn secure_boot_set_lost() -> String {
+    format!(
+        "Copy the set's files -- {} -- from a keys directory that still holds them, another \
+         administrator's or a build machine's; where none does, the set is replaced by `atomos \
+         key rotate secure-boot` (roadmap M4.26 part 2, not built yet), a new set made by an \
+         explicit act, with which every machine of the set is enrolled anew",
+        secure_boot_files_said()
+    )
+}
+
+/// The command that makes the set `record` names, as a refusal says it:
+/// its set and its firmware where it is a weaker set's.
+pub(crate) fn secure_boot_made_as(record: &crate::enrolment::Record) -> String {
+    match &record.firmware {
+        Some(firmware) => format!(
+            "`atomos key create secure-boot --set {} --firmware {firmware:?}`",
+            record.set
+        ),
+        None => format!("`atomos key create secure-boot --set {}`", record.set),
+    }
+}
+
 /// The Secure Boot db key and its certificate (Q-137): `secure-boot-db.key`
 /// read as every private key here is, `secure-boot-db.crt` beside it. Every
 /// project has them, and nothing is built or started without them (Q-405,
 /// decision 0063): where the key is not there, `made_by` says what makes
-/// it -- for a build, [`crate::key::secure_boot_db_made_by`].
+/// it -- for a build, [`crate::key::secure_boot_made_by`].
 ///
 /// # Errors
 ///
@@ -151,9 +204,9 @@ pub(crate) fn secure_boot(
     );
     let Some(contents) = private(&key)? else {
         bail!(
-            "no Secure Boot db key in {}: every machine starts under Secure Boot, and nothing \
-             is built unsigned (Q-405, decision 0063), so `{SECURE_BOOT_KEY}` and \
-             `{SECURE_BOOT_CERTIFICATE}` belong there. {}",
+            "no Secure Boot db key in {}: every machine starts under Secure Boot, signed by its \
+             key set's db key (Q-405, decision 0063, crypto-policy section 3.6), so \
+             `{SECURE_BOOT_KEY}` and `{SECURE_BOOT_CERTIFICATE}` belong there. {}",
             directory.display(),
             made_by()
         );
@@ -167,58 +220,116 @@ pub(crate) fn secure_boot(
     Ok((contents, certificate))
 }
 
-/// A Secure Boot db key and its certificate made in `directory` for the
-/// project `project` (Q-405), where neither is there: the key the
-/// builder's alone, beside its certificate, each written whole or not at
-/// all and never over one that is there -- one another command kept
-/// meanwhile is kept, and a key that is not its certificate's stops the
-/// first build that reads them. Whether they were made. The directory is
-/// held to what every directory of keys is ([`given`]) before a key is
-/// written into it, not after.
+/// The Secure Boot key set `set` of the project `project` made for the
+/// machine whose keys directory is `directory`, where no file of a set is
+/// there (crypto-policy section 3.6): the db key, the builder's alone, and
+/// its three certificates written first, each whole or not at all and
+/// never over one that is there; then PK's and KEK's private halves handed
+/// to `vaulted`, the vault's writer of the set's compartments -- and where
+/// a file cannot be written or the vault refuses, every file this wrote
+/// taken away again, so that nothing of the set is left anywhere and the
+/// command can be given again; then the machine's enrolment record
+/// `record`. The vault is written last of the set's homes because what it
+/// keeps is kept for good (a `signing/` compartment is never taken out),
+/// while the files can be taken back. The directory is held to what every
+/// directory of keys is ([`given`]) before anything is made, not after.
 ///
 /// # Errors
 ///
-/// A directory somebody else could write to; one half of the pair there
-/// without the other, which no build signs with and which is not made
-/// whole here, as the half that is there may be the one a machine trusts;
-/// a directory or a file that cannot be made or written, or a key OpenSSL
-/// could not make.
-pub(crate) fn secure_boot_made(directory: &Path, project: &str) -> Result<bool, Error> {
-    given(directory, &[])?;
-    let (key, certificate) = (
-        directory.join(SECURE_BOOT_KEY),
-        directory.join(SECURE_BOOT_CERTIFICATE),
-    );
-    let there = |path: &Path| std::fs::symlink_metadata(path).is_ok();
-    let (there, missing) = match (there(&key), there(&certificate)) {
-        (true, true) => return Ok(false),
-        (false, false) => (None, &key),
-        (true, false) => (Some(&key), &certificate),
-        (false, true) => (Some(&certificate), &key),
-    };
-    if let Some(there) = there {
-        bail!(
-            "{} is there and {} is not: half of a Secure Boot db key pair, which no build \
-             signs with. Put the other half back, or remove this one and a new pair is made",
-            there.display(),
-            missing.display()
-        );
-    }
-    let (private, public) = atomos_engine::secure_boot::made_for_a_project(project)
-        .context("making the Secure Boot db key")?;
+/// A directory somebody else could write to; a file of a set there, which
+/// is never made over (decision 0063); a key OpenSSL could not make; a
+/// directory or a file that cannot be made or written; or the vault's
+/// refusal.
+pub(crate) fn secure_boot_made(
+    directory: &Path,
+    (project, record): (&str, &crate::enrolment::Record),
+    vaulted: impl FnOnce(atomos_engine::secure_boot::set::Vaulted) -> Result<(), Error>,
+) -> Result<(), Error> {
+    no_secure_boot_key(directory)?;
+    let made = atomos_engine::secure_boot::set::made(project, record.set)
+        .with_context(|| format!("making the Secure Boot key set {}", record.set))?;
+    let mut written: Vec<&str> = Vec::with_capacity(SECURE_BOOT_FILES.len());
+    let mut kept = Ok(());
     for (file, contents, mode) in [
-        (SECURE_BOOT_KEY, private.expose_secret(), 0o600),
-        (SECURE_BOOT_CERTIFICATE, public.as_str(), 0o644),
+        (SECURE_BOOT_KEY, made.db.expose_secret(), 0o600),
+        (
+            SECURE_BOOT_CERTIFICATE,
+            made.certificates.db.as_str(),
+            0o644,
+        ),
+        (
+            SECURE_BOOT_PLATFORM_CERTIFICATE,
+            made.certificates.platform.as_str(),
+            0o644,
+        ),
+        (
+            SECURE_BOOT_KEY_EXCHANGE_CERTIFICATE,
+            made.certificates.key_exchange.as_str(),
+            0o644,
+        ),
     ] {
-        keep_file(directory, file, contents, mode)?;
+        match keep_file(directory, file, contents, mode) {
+            Ok(true) => written.push(file),
+            Ok(false) => {
+                kept = Err(anyhow::anyhow!(
+                    "{} was put there meanwhile, while a key set was made for it: the set made \
+                     is dropped",
+                    directory.join(file).display()
+                ));
+                break;
+            }
+            Err(error) => {
+                kept = Err(error);
+                break;
+            }
+        }
     }
-    Ok(true)
+    if let Err(refused) = kept.and_then(|()| vaulted(made.vaulted)) {
+        // Taken back by their exact names: the files this wrote, and no
+        // other.
+        for file in written {
+            let _ = std::fs::remove_file(directory.join(file));
+        }
+        return Err(refused);
+    }
+    crate::enrolment::write(directory, record)
 }
 
-/// Refused where `directory` cannot hold a new Secure Boot db key: one that
-/// cannot be trusted, or one that holds either half of a pair, which is
-/// never made over -- a machine whose firmware trusts its certificate starts
-/// nothing signed with another (decision 0063).
+/// Refused where `directory` holds a db key without the certificates of its
+/// set's PK and KEK beside it: a db key made before the key sets, which is
+/// refused and never kept (decision 0082, crypto-policy section 3.6) --
+/// `atomos test` enrols all three, and a machine's firmware holds them.
+///
+/// # Errors
+///
+/// As said, naming the files that are missing.
+pub(crate) fn secure_boot_whole(directory: &Path) -> Result<(), Error> {
+    let missing: Vec<&str> = SECURE_BOOT_FILES
+        .into_iter()
+        .filter(|file| !directory.join(file).exists())
+        .collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let record = crate::enrolment::kept(directory)?.unwrap_or(crate::enrolment::Record::DEFAULT);
+    bail!(
+        "{} holds a Secure Boot db key without {} beside it: a db key made before the key sets \
+         is refused, never kept (decision 0082; crypto-policy section 3.6). Move the set's files \
+         that are there -- of {} -- out of it, keeping its enrolment record `{}`, which names \
+         the set the machine's firmware takes, and make that set with {}, or copy it from a \
+         keys directory that holds it",
+        directory.display(),
+        missing.join(" and "),
+        secure_boot_files_said(),
+        crate::enrolment::RECORD,
+        secure_boot_made_as(&record)
+    );
+}
+
+/// Refused where `directory` cannot hold a new Secure Boot key set: one that
+/// cannot be trusted, or one that holds a file of a set, which is never made
+/// over -- a machine whose firmware trusts its certificates starts nothing
+/// signed with another (decision 0063).
 ///
 /// # Errors
 ///
@@ -227,36 +338,26 @@ pub(crate) fn no_secure_boot_key(directory: &Path) -> Result<(), Error> {
     given(directory, &[])?;
     if let Some(there) = secure_boot_half(directory) {
         bail!(
-            "{} is there, and a Secure Boot db key is never made over one: a machine whose \
-             firmware trusts its certificate starts nothing signed with another (decision 0063). \
-             Build with it",
-            there.display()
+            "{} is there, and a Secure Boot key set is never made over one: a machine whose \
+             firmware trusts its certificates starts nothing signed with another (decision \
+             0063). Build with it, or move the set's files -- {} -- out of {} first, keeping \
+             its enrolment record `{}`",
+            there.display(),
+            secure_boot_files_said(),
+            directory.display(),
+            crate::enrolment::RECORD
         );
     }
     Ok(())
 }
 
-/// The first half of a Secure Boot db key pair that is in `directory`, the
-/// key or its certificate -- a link, whatever it names, counted -- where
-/// either is there.
+/// The first file of a Secure Boot key set that is in `directory` -- a
+/// link, whatever it names, counted -- where one is there.
 pub(crate) fn secure_boot_half(directory: &Path) -> Option<PathBuf> {
-    [SECURE_BOOT_KEY, SECURE_BOOT_CERTIFICATE]
+    SECURE_BOOT_FILES
         .iter()
         .map(|file| directory.join(file))
         .find(|path| std::fs::symlink_metadata(path).is_ok())
-}
-
-/// A new Secure Boot db key and its certificate in `directory`, for the
-/// project `project` -- `atomos key create secure-boot-db`, as `atomos init`
-/// makes them: refused where either half is there, and where another command
-/// kept a pair meanwhile, that is the pair.
-///
-/// # Errors
-///
-/// If a half is there, or none could be made or kept.
-pub(crate) fn new_secure_boot_key(directory: &Path, project: &str) -> Result<(), Error> {
-    no_secure_boot_key(directory)?;
-    secure_boot_made(directory, project).map(drop)
 }
 
 /// What a machine's PCR policy key is kept as, in its directory of its
@@ -719,7 +820,7 @@ pub(crate) mod tests {
     use atomos_monotonic::{Clock, Moved};
 
     use super::{
-        SECURE_BOOT_KEY, beside, forbidden_writers, given, keep, ready, secure_boot,
+        Error, SECURE_BOOT_KEY, beside, forbidden_writers, given, keep, ready, secure_boot,
         secure_boot_made,
     };
 
@@ -1224,7 +1325,7 @@ pub(crate) mod tests {
         );
         // What makes the key, as the caller says it: asked for only where
         // the key is not there.
-        let made_by = || "`atomos key create secure-boot-db` makes it".to_owned();
+        let made_by = || "`atomos key create secure-boot` makes it".to_owned();
         let unasked = || -> String { panic!("asked what makes a key that is there") };
         // Neither: nothing is built unsigned, and what makes it is said.
         let said = format!(
@@ -1234,9 +1335,10 @@ pub(crate) mod tests {
         assert_eq!(
             said,
             format!(
-                "no Secure Boot db key in {}: every machine starts under Secure Boot, and \
-                 nothing is built unsigned (Q-405, decision 0063), so `secure-boot-db.key` and \
-                 `secure-boot-db.crt` belong there. `atomos key create secure-boot-db` makes it",
+                "no Secure Boot db key in {}: every machine starts under Secure Boot, signed by \
+                 its key set's db key (Q-405, decision 0063, crypto-policy section 3.6), so \
+                 `secure-boot-db.key` and `secure-boot-db.crt` belong there. `atomos key create \
+                 secure-boot` makes it",
                 directory.path.display()
             )
         );
@@ -1295,9 +1397,11 @@ pub(crate) mod tests {
         std::fs::create_dir_all(&directory.path).expect("made");
         std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o777))
             .expect("open to all");
+        let record = crate::enrolment::Record::DEFAULT;
+        let unasked = |_| -> Result<(), Error> { panic!("the vault asked") };
         let said = format!(
             "{:#}",
-            secure_boot_made(&directory.path, "test").expect_err("open to all")
+            secure_boot_made(&directory.path, ("test", &record), unasked).expect_err("open to all")
         );
         assert!(
             said.starts_with(&format!(
@@ -1311,14 +1415,97 @@ pub(crate) mod tests {
             0,
             "no key and no certificate written"
         );
-        // The builder's alone, the pair is made -- once.
+        // The builder's alone, the set is made -- once: the db key the
+        // builder's alone, the three certificates and the record public,
+        // and PK's and KEK's private halves handed to the vault alone.
         private_dir(&directory);
-        assert!(secure_boot_made(&directory.path, "test").expect("made"));
+        let record = crate::enrolment::Record::of(
+            atomos_cryptography::policy::SecureBootSet::Rsa2048,
+            Some("a firmware of the test's"),
+        )
+        .expect("a record");
+        let administrator = atomos_vault::administrator::PrivateKey::generate()
+            .and_then(|key| key.public())
+            .expect("an administrator");
+        let mut vault =
+            atomos_vault::project::Vault::create(&[administrator]).expect("a project's vault");
+        secure_boot_made(&directory.path, ("test", &record), |handed| {
+            handed.into_compartment(&mut vault)?;
+            Ok(())
+        })
+        .expect("made");
+        assert_eq!(
+            vault
+                .compartments()
+                .map(atomos_vault::compartment::Compartment::name)
+                .collect::<Vec<_>>(),
+            [
+                "signing/secure_boot_rsa_2048_pk",
+                "signing/secure_boot_rsa_2048_kek"
+            ]
+        );
+        let mut written: Vec<(String, u32)> = std::fs::read_dir(&directory.path)
+            .expect("read")
+            .map(|entry| {
+                let entry = entry.expect("an entry");
+                (
+                    entry.file_name().to_string_lossy().into_owned(),
+                    mode(&entry.path()),
+                )
+            })
+            .collect();
+        written.sort();
+        assert_eq!(
+            written,
+            [
+                ("secure-boot-db.crt".to_owned(), 0o644),
+                ("secure-boot-db.key".to_owned(), 0o600),
+                ("secure-boot-enrolment.yaml".to_owned(), 0o644),
+                ("secure-boot-kek.crt".to_owned(), 0o644),
+                ("secure-boot-pk.crt".to_owned(), 0o644),
+            ],
+            "the keys directory receives the db key and certificates alone"
+        );
+        let (key, certificate) = secure_boot(&directory.path, String::new).expect("read");
+        let signer = atomos_engine::secure_boot::Signer::new(key.expose_secret(), &certificate)
+            .expect("the db key and its certificate");
+        assert_eq!(signer.set(), record.set);
+        assert_eq!(
+            crate::enrolment::kept(&directory.path).expect("read"),
+            Some(record.clone())
+        );
         let made = std::fs::read(directory.path.join(SECURE_BOOT_KEY)).expect("the key");
-        assert!(!secure_boot_made(&directory.path, "test").expect("kept"));
+        let said = format!(
+            "{:#}",
+            secure_boot_made(&directory.path, ("test", &record), unasked).expect_err("there")
+        );
+        assert!(said.contains("never made over one"), "{said}");
         assert_eq!(
             std::fs::read(directory.path.join(SECURE_BOOT_KEY)).expect("the key"),
             made
+        );
+    }
+
+    #[test]
+    fn a_set_the_vault_refuses_leaves_no_file_and_no_record() {
+        // Fault injection: the vault refuses PK's and KEK's halves after the
+        // set's files are written. Oracle: decision 0063 -- a set is whole
+        // or not there: every file written is taken back by its name.
+        let refusing = Directory::new("refusing");
+        private_dir(&refusing);
+        let record = crate::enrolment::Record::DEFAULT;
+        let said = format!(
+            "{:#}",
+            secure_boot_made(&refusing.path, ("test", &record), |_| {
+                anyhow::bail!("the vault keeps the set already")
+            })
+            .expect_err("refused")
+        );
+        assert_eq!(said, "the vault keeps the set already");
+        assert_eq!(
+            std::fs::read_dir(&refusing.path).expect("read").count(),
+            0,
+            "a refused set left a file"
         );
     }
 

@@ -345,13 +345,13 @@ fn own_cache(root: &Path, at: &Path) -> Result<PathBuf, Error> {
 }
 
 /// The keys the prober `config` is built with, beside it in the cache:
-/// every build signs with a db key and a PCR policy key (Q-405, decisions
-/// 0063 and 0065), and these are the prober's own, made the first time and
+/// every build signs with a key set's db key and a PCR policy key (Q-405,
+/// decisions 0063 and 0065), and these are the prober's own, made the first time and
 /// kept with its build -- never the project's. The prober is no machine of
 /// the project: what the test boots of it is signed again with the run's
 /// own key ([`super::enrolling`]), and a test instrument signed with the
 /// project's db key would start on every machine that trusts it. Made
-/// under the prober's lock, all three in a directory of their own beside
+/// under the prober's lock, every file in a directory of its own beside
 /// and that renamed into place: a test stopped while making them leaves no
 /// half of a set where the build reads one.
 ///
@@ -361,7 +361,7 @@ fn own_cache(root: &Path, at: &Path) -> Result<PathBuf, Error> {
 /// whole -- named, with the directory to remove, as nothing else holds
 /// these keys -- or one that cannot be made.
 fn own_keys(config: &Path) -> Result<PathBuf, Error> {
-    use crate::material::{PCR_POLICY_KEY, SECURE_BOOT_CERTIFICATE, SECURE_BOOT_KEY};
+    use crate::material::{PCR_POLICY_KEY, SECURE_BOOT_FILES};
 
     let keys = crate::material::beside(config);
     if std::fs::symlink_metadata(&keys).is_err() {
@@ -369,8 +369,9 @@ fn own_keys(config: &Path) -> Result<PathBuf, Error> {
     }
     crate::material::given(&keys, &[])
         .with_context(|| format!("reading the prober's keys in {}", keys.display()))?;
-    let missing: Vec<&str> = [SECURE_BOOT_KEY, SECURE_BOOT_CERTIFICATE, PCR_POLICY_KEY]
+    let missing: Vec<&str> = SECURE_BOOT_FILES
         .into_iter()
+        .chain([PCR_POLICY_KEY])
         .filter(|file| std::fs::symlink_metadata(keys.join(file)).is_err())
         .collect();
     if !missing.is_empty() {
@@ -386,7 +387,7 @@ fn own_keys(config: &Path) -> Result<PathBuf, Error> {
 }
 
 /// The prober's keys made into a directory beside `keys` and renamed to
-/// it once all three are written: a rename puts the whole set in place or
+/// it once every file is written: a rename puts the whole set in place or
 /// none of it. What a test stopped making before is taken away first --
 /// under the prober's lock, nobody else is making it.
 fn made_whole(keys: &Path) -> Result<(), Error> {
@@ -397,9 +398,15 @@ fn made_whole(keys: &Path) -> Result<(), Error> {
         std::fs::remove_dir_all(&making)
             .with_context(|| format!("removing {}, keys half made", making.display()))?;
     }
-    crate::material::secure_boot_made(&making, "test prober")
-        .and_then(|_| crate::material::pcr_policy_key_made(&making))
-        .with_context(|| format!("making the prober's keys in {}", making.display()))?;
+    // Its own `rsa-4096` set, whose PK and KEK no vault keeps: they sign
+    // variable updates alone, and nothing updates the firmware of a test.
+    crate::material::secure_boot_made(
+        &making,
+        ("test prober", &crate::enrolment::Record::DEFAULT),
+        |_| Ok(()),
+    )
+    .and_then(|()| crate::material::pcr_policy_key_made(&making))
+    .with_context(|| format!("making the prober's keys in {}", making.display()))?;
     // A directory moved, as rename(2) moves one: over an empty directory,
     // never over a set of keys.
     moved(Name::path(&making), Name::path(&keys), Existing::Replaced)
@@ -1542,7 +1549,12 @@ pub(super) mod tests {
             .expect("a certificate");
         assert_eq!(
             named.subject_common_name().as_deref(),
-            Some("atomos test prober db")
+            Some("atomos test prober rsa-4096 db")
+        );
+        // A whole set, recorded as the default (crypto-policy section 3.6).
+        assert_eq!(
+            crate::enrolment::kept(&keys).expect("read"),
+            Some(crate::enrolment::Record::DEFAULT)
         );
         crate::material::pcr_policy_key(&keys).expect("a PCR policy key");
         // Made once: a second test on the cache builds with the same keys,

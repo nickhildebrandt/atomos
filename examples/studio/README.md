@@ -74,21 +74,21 @@ acknowledge:
 ```
 
 `atomos validate` is content now. Then each machine is given its keys, which a checkout does not hold: its PCR
-policy key, and the project's one Secure Boot db key, made for the first
-machine and copied for every other. Then the project is checked and built;
+policy key, and the project's Secure Boot key set, made for the first
+machine -- its PK and KEK into the vault -- and copied for every other. Then the project is checked and built;
 the build asks the passphrase of your administrator key, and makes the keys
 the project derives -- the laptops' WireGuard access, the backup's -- in the
 vault.
 
 ```console
 $ atomos key create pcr-policy --machine router
-$ atomos key create secure-boot-db --machine router
+$ atomos key create secure-boot --machine router
 $ atomos key create pcr-policy --machine files
-$ cp atomos.project.keys/router/secure-boot-db.key atomos.project.keys/router/secure-boot-db.crt atomos.project.keys/files/
+$ cp atomos.project.keys/router/secure-boot-db.key atomos.project.keys/router/secure-boot-pk.crt atomos.project.keys/router/secure-boot-kek.crt atomos.project.keys/router/secure-boot-db.crt atomos.project.keys/files/
 $ atomos key create pcr-policy --machine intranet
-$ cp atomos.project.keys/router/secure-boot-db.key atomos.project.keys/router/secure-boot-db.crt atomos.project.keys/intranet/
+$ cp atomos.project.keys/router/secure-boot-db.key atomos.project.keys/router/secure-boot-pk.crt atomos.project.keys/router/secure-boot-kek.crt atomos.project.keys/router/secure-boot-db.crt atomos.project.keys/intranet/
 $ atomos key create pcr-policy --machine desk
-$ cp atomos.project.keys/router/secure-boot-db.key atomos.project.keys/router/secure-boot-db.crt atomos.project.keys/desk/
+$ cp atomos.project.keys/router/secure-boot-db.key atomos.project.keys/router/secure-boot-pk.crt atomos.project.keys/router/secure-boot-kek.crt atomos.project.keys/router/secure-boot-db.crt atomos.project.keys/desk/
 $ atomos validate
 $ atomos build
 ```

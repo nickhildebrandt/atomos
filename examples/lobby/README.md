@@ -21,13 +21,16 @@ refused. In this directory, beside the project, as `kiosk01.settings.yaml`:
 hostname: kiosk01
 ```
 
-Then the machine is given its keys, which a checkout does not hold --
-its PCR policy key, and the project's Secure Boot db key -- and the project
-is checked, and the kiosk built with its settings.
+Then you are admitted as the project's first administrator, which makes
+its vault; the machine is given its keys, which a checkout does not hold
+-- its PCR policy key, and the project's Secure Boot key set, whose PK and
+KEK the vault keeps, making it asking the passphrase of your administrator
+key -- and the project is checked, and the kiosk built with its settings.
 
 ```console
+$ atomos admin init ada --mail ada@example.org
 $ atomos key create pcr-policy --machine kiosk01
-$ atomos key create secure-boot-db --machine kiosk01
+$ atomos key create secure-boot --machine kiosk01
 $ atomos validate
 $ atomos build kiosk01.atomos.yaml --settings kiosk01.settings.yaml
 ```

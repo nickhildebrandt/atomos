@@ -337,7 +337,13 @@ fn a_candidate_clearly_slower_fails_once_measured_again_and_says_so_with_the_loa
 /// seeds and the archive's copy removed when it was done.
 fn laid_out_and_seeded_once(root: &Path, measured: usize) {
     let project = root.join("into/before/projects/lobby");
-    for key in ["secure-boot-db.key", "secure-boot-db.crt", "pcr-policy.key"] {
+    for key in [
+        "secure-boot-db.key",
+        "secure-boot-db.crt",
+        "secure-boot-pk.crt",
+        "secure-boot-kek.crt",
+        "pcr-policy.key",
+    ] {
         assert!(
             project
                 .join("atomos.project.keys/kiosk01")

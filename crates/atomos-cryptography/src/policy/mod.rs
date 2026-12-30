@@ -238,6 +238,9 @@ pub enum Profile {
     /// [`crate::key::PrivateKey::made`]'s: the kind of private key made
     /// for the purpose, and so the one scheme it signs with.
     Key(Kind),
+    /// [`crate::key::PrivateKey::made_for_secure_boot`]'s: the keys of the
+    /// Secure Boot key sets, each set of one size ([`SecureBootSet`]).
+    SecureBoot,
     /// [`crate::key::x25519_made`]'s: an X25519 private key (RFC 7748), 32
     /// bytes of the private generator's.
     X25519,
@@ -256,6 +259,83 @@ const QUIC_PACKETS_PRIMARY: &str =
 /// [`Profile::ForeignSignatures`] says.
 const FOREIGN_SIGNATURES_PRIMARY: &str =
     "RSASSA-PKCS1-v1_5, RSASSA-PSS and ECDSA, as the signer chose, verified alone";
+
+/// Secure Boot's row's algorithm (section 3.6; D-20261225-0925): what
+/// [`Profile::SecureBoot`] says.
+const SECURE_BOOT_PRIMARY: &str = "RSA-4096; RSA-3072 for a machine whose recorded firmware \
+     refuses 4096, RSA-2048 for one that refuses 3072 too";
+
+/// Secure Boot's row's parameters: what [`Profile::SecureBoot`] says.
+const SECURE_BOOT_PARAMETERS: &str = "Authenticode over SHA-256, PKCS#1 v1.5; PK, KEK and db \
+     three keys of one set's size, each machine signed by its recorded set alone";
+
+/// A Secure Boot key set (section 3.6; roadmap M4.26): PK, KEK and db,
+/// three keys of one RSA size, the set's -- and so the one way to a Secure
+/// Boot key's size ([`crate::key::PrivateKey::made_for_secure_boot`]).
+/// `rsa-4096` is the default, the strongest firmware is known to verify;
+/// `rsa-3072` is made for a machine whose recorded firmware refuses 4096,
+/// and `rsa-2048` for one that refuses 3072 too: RSA-2048 is allowed for
+/// Secure Boot alone (D-20261225-0925), as UEFI obliges firmware to verify
+/// it and no larger key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum SecureBootSet {
+    /// RSA-4096: the default, made by `atomos init`.
+    Rsa4096,
+    /// RSA-3072: for a machine whose recorded firmware refuses 4096.
+    Rsa3072,
+    /// RSA-2048: for a machine whose recorded firmware refuses 4096 and
+    /// 3072.
+    Rsa2048,
+}
+
+impl SecureBootSet {
+    /// Every set, the strongest first: the order a machine's firmware is
+    /// given them in.
+    pub const ALL: [Self; 3] = [Self::Rsa4096, Self::Rsa3072, Self::Rsa2048];
+
+    /// Its word, as a record and the command line say it: `rsa-4096`.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Rsa4096 => "rsa-4096",
+            Self::Rsa3072 => "rsa-3072",
+            Self::Rsa2048 => "rsa-2048",
+        }
+    }
+
+    /// The set `word` names.
+    #[must_use]
+    pub fn read(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|set| set.word() == word)
+    }
+
+    /// The size of its keys.
+    #[must_use]
+    pub const fn bits(self) -> RsaBits {
+        match self {
+            Self::Rsa4096 => RsaBits::B4096,
+            Self::Rsa3072 => RsaBits::B3072,
+            Self::Rsa2048 => RsaBits::B2048,
+        }
+    }
+
+    /// The set whose keys are of `bits`: every RSA size a firmware verifies
+    /// is one set's.
+    #[must_use]
+    pub const fn of(bits: RsaBits) -> Self {
+        match bits {
+            RsaBits::B4096 => Self::Rsa4096,
+            RsaBits::B3072 => Self::Rsa3072,
+            RsaBits::B2048 => Self::Rsa2048,
+        }
+    }
+}
+
+impl std::fmt::Display for SecureBootSet {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.word())
+    }
+}
 
 /// CHAP's row's algorithm (A-7): what [`Profile::Chap`] says.
 const CHAP_PRIMARY: &str = "CHAP with MD5, for its response alone";
@@ -340,6 +420,7 @@ impl Profile {
             Self::Key(key) => signing(key),
             Self::X25519 => "X25519".to_owned(),
             Self::RawKey(bytes) => format!("{} random bits", bytes * 8),
+            Self::SecureBoot => SECURE_BOOT_PRIMARY.to_owned(),
         }
     }
 
@@ -439,6 +520,7 @@ impl Profile {
                 certificates.serial_bits
             )),
             Self::Key(Kind::Rsa(_)) => Some("exponent 65537".to_owned()),
+            Self::SecureBoot => Some(SECURE_BOOT_PARAMETERS.to_owned()),
             Self::Digest(_) | Self::Randomness | Self::Key(_) | Self::X25519 | Self::RawKey(_) => {
                 None
             }
@@ -1724,17 +1806,11 @@ const PURPOSES: [Row; 36] = [
     },
     Row {
         purpose: Purpose::SecureBoot,
-        primary: "RSA-4096; RSA-3072 for a machine whose firmware refuses 4096; never RSA-2048",
-        parameters: "Authenticode over SHA-256, PKCS#1 v1.5; PK, KEK and db separate",
-        sources: &["UEFI 2.10", "BSI TR-02102-1"],
+        primary: SECURE_BOOT_PRIMARY,
+        parameters: SECURE_BOOT_PARAMETERS,
+        sources: &["UEFI 2.11", "BSI TR-02102-1", "D-20261225-0925"],
         exception: Some(Exception::Ex1),
-        status: Status::Planned {
-            item: Some("phase 2, item 13"),
-            today: Some(Profile::Key(Kind::Rsa(RsaBits::B2048))),
-            until: "2027-03-22",
-            row: "M4.26",
-            granted: None,
-        },
+        status: Status::Held(Profile::SecureBoot),
     },
     Row {
         purpose: Purpose::Tpm,
@@ -1839,7 +1915,8 @@ const EXCEPTIONS: [ExceptionRow; 10] = [
         exception: Exception::Ex1,
         place: "Secure Boot's PK, KEK and db; Authenticode of the UKI and systemd-boot; kernel \
                 module signatures",
-        algorithm: "RSA-4096, RSA-3072 per recorded machine, PKCS#1 v1.5 over SHA-256",
+        algorithm: "RSA-4096; RSA-3072 or RSA-2048 per recorded machine (D-20261225-0925); \
+                    PKCS#1 v1.5 over SHA-256",
         constraint: "UEFI 2.10 requires RSA-2048 alone; Authenticode is PKCS#7 with RSA",
         ends: "UEFI firmware accepts ML-DSA",
     },

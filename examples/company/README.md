@@ -84,22 +84,22 @@ acknowledge:
 ```
 
 Then each machine is given its keys, which a checkout does not hold: its PCR
-policy key, and the project's one Secure Boot db key, made for the first
-machine and copied for every other. Then the project is checked and built;
+policy key, and the project's Secure Boot key set, made for the first
+machine -- its PK and KEK into the vault -- and copied for every other. Then the project is checked and built;
 the build asks the passphrase of your administrator key, and makes each
 end's key of each link in the vault.
 
 ```console
 $ atomos key create pcr-policy --machine gw-berlin
-$ atomos key create secure-boot-db --machine gw-berlin
+$ atomos key create secure-boot --machine gw-berlin
 $ atomos key create pcr-policy --machine gw-vienna
-$ cp atomos.project.keys/gw-berlin/secure-boot-db.key atomos.project.keys/gw-berlin/secure-boot-db.crt atomos.project.keys/gw-vienna/
+$ cp atomos.project.keys/gw-berlin/secure-boot-db.key atomos.project.keys/gw-berlin/secure-boot-pk.crt atomos.project.keys/gw-berlin/secure-boot-kek.crt atomos.project.keys/gw-berlin/secure-boot-db.crt atomos.project.keys/gw-vienna/
 $ atomos key create pcr-policy --machine gw-zurich
-$ cp atomos.project.keys/gw-berlin/secure-boot-db.key atomos.project.keys/gw-berlin/secure-boot-db.crt atomos.project.keys/gw-zurich/
+$ cp atomos.project.keys/gw-berlin/secure-boot-db.key atomos.project.keys/gw-berlin/secure-boot-pk.crt atomos.project.keys/gw-berlin/secure-boot-kek.crt atomos.project.keys/gw-berlin/secure-boot-db.crt atomos.project.keys/gw-zurich/
 $ atomos key create pcr-policy --machine files
-$ cp atomos.project.keys/gw-berlin/secure-boot-db.key atomos.project.keys/gw-berlin/secure-boot-db.crt atomos.project.keys/files/
+$ cp atomos.project.keys/gw-berlin/secure-boot-db.key atomos.project.keys/gw-berlin/secure-boot-pk.crt atomos.project.keys/gw-berlin/secure-boot-kek.crt atomos.project.keys/gw-berlin/secure-boot-db.crt atomos.project.keys/files/
 $ atomos key create pcr-policy --machine laptop
-$ cp atomos.project.keys/gw-berlin/secure-boot-db.key atomos.project.keys/gw-berlin/secure-boot-db.crt atomos.project.keys/laptop/
+$ cp atomos.project.keys/gw-berlin/secure-boot-db.key atomos.project.keys/gw-berlin/secure-boot-pk.crt atomos.project.keys/gw-berlin/secure-boot-kek.crt atomos.project.keys/gw-berlin/secure-boot-db.crt atomos.project.keys/laptop/
 $ atomos validate
 $ atomos build
 ```

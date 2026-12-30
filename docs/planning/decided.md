@@ -882,6 +882,13 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   Ed25519; the internal CA stays P-384 with a planned move to ML-DSA
   ([Q-413](../QUESTIONS.md#settled); roadmap M4.14, M4.16, M4.31; decision
   0074).
+  **Superseded 2026-12-29** (bootkeysets1, roadmap M4.26): Secure Boot's
+  RSA-2048 gave way to crypto-policy section 3.6 ([Q-409](../QUESTIONS.md#settled),
+  [decision 0074](../decisions/0074-the-cryptography-crate.md)) -- a key set
+  of PK, KEK and db, `rsa-4096` for every machine, `rsa-3072` for one whose
+  recorded firmware refuses RSA-4096, and `rsa-2048` only for one that
+  refuses RSA-3072 as well (D-20261225-0925). RSA-2048 stays for the PCR
+  policy key until 04-pcrkeyecdsa lands (EX-3b, rewritten there).
 
 ### Keys
 
@@ -891,7 +898,13 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   **Superseded 2026-12-13** (Q-405): every project has its keys, and no
   build is unsigned. **Built 2026-12-13** (roadmap M20.5): `atomos init`
   makes the machine's db key and certificate, RSA-2048 (Q-202), and a build
-  without them is refused. **And the PCR policy key** (2026-12-13, decision
+  without them is refused. **Changed 2026-12-29** (bootkeysets1, roadmap
+  M4.26): `atomos init` makes the project's `rsa-4096` Secure Boot key set
+  -- PK's and KEK's private halves into the vault, the db key and the three
+  certificates into the machine's keys -- and `atomos key create
+  secure-boot` a set for a project or a machine that has none; each
+  machine signed by the set its enrolment record names (crypto-policy
+  section 3.6). **And the PCR policy key** (2026-12-13, decision
   0065): `atomos init` makes the first machine's `pcr-policy.key`; a build
   never makes one unasked, and refuses a machine without one -- another
   machine's first build, or a key lost, takes `--new-pcr-policy-key`.

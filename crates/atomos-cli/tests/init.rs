@@ -104,7 +104,8 @@ fn a_path_wider_than_the_summary_s_column_is_said_whole_and_read_back_whole() {
     );
     assert_eq!(
         common::summary::report_line(&said, "Secure Boot"),
-        "db key and certificate made in ./atomos.project.keys/gw",
+        "key set rsa-4096 made: PK and KEK in the vault, the db key and the certificates in \
+         ./atomos.project.keys/gw",
         "{said}"
     );
     let framed: Vec<&str> = said
@@ -145,13 +146,47 @@ fn a_project_made_by_init_validates_and_its_secrets_stay_out_of_git() {
     let mode = |path: &Path| std::fs::metadata(path).expect("there").permissions().mode() & 0o777;
     assert_eq!(mode(&at.join("atomos.project.vault")), 0o600);
     assert_eq!(mode(&at.join("atomos.project.keys")), 0o700);
-    // The machine's Secure Boot db key, the builder's alone, and its
-    // certificate (Q-405): what every build signs with.
+    // The project's `rsa-4096` key set (Q-405, crypto-policy section 3.6):
+    // its db key, what every build signs with, the builder's alone; the
+    // certificates of PK, KEK and db public beside it, and the machine's
+    // enrolment record; PK's and KEK's private halves in the vault, and no
+    // other private key in the directory.
     let machine_keys = at.join("atomos.project.keys/office-gw");
     assert_eq!(mode(&machine_keys), 0o700);
     assert_eq!(mode(&machine_keys.join("secure-boot-db.key")), 0o600);
-    assert_eq!(mode(&machine_keys.join("secure-boot-db.crt")), 0o644);
-    assert!(said.contains("db key and certificate made in"), "{said}");
+    for public in [
+        "secure-boot-db.crt",
+        "secure-boot-pk.crt",
+        "secure-boot-kek.crt",
+        "secure-boot-enrolment.yaml",
+    ] {
+        assert_eq!(mode(&machine_keys.join(public)), 0o644, "{public}");
+    }
+    assert_eq!(
+        std::fs::read_to_string(machine_keys.join("secure-boot-enrolment.yaml")).expect("there"),
+        "set: rsa-4096\n"
+    );
+    let mut private: Vec<String> = std::fs::read_dir(&machine_keys)
+        .expect("there")
+        .map(|entry| {
+            entry
+                .expect("an entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .filter(|name| {
+            std::path::Path::new(name)
+                .extension()
+                .is_some_and(|extension| extension == "key")
+        })
+        .collect();
+    private.sort();
+    assert_eq!(private, ["pcr-policy.key", "secure-boot-db.key"], "{said}");
+    assert!(
+        said.contains("key set rsa-4096 made: PK and KEK in the vault"),
+        "{said}"
+    );
     // And its own PCR policy key (decision 0065): what its images sign the
     // policy with, made here so that no build makes one unasked.
     assert_eq!(mode(&machine_keys.join("pcr-policy.key")), 0o600);
