@@ -335,17 +335,17 @@ pub(super) fn said_left(written: &str) -> Vec<String> {
             ))
         })
         .map(|(program, process)| {
-            let said = format!(
-                "{} left {} running, which ended with it",
-                Foreign::from(program.as_slice()).escaped(),
-                Foreign::from(process.as_slice()).quoted()
-            );
+            let program = Foreign::from(program.as_slice()).escaped();
+            let process = Foreign::from(process.as_slice()).quoted();
             atomos_journal::event!(
                 Debug,
-                &atomos_journal::message::build::PROGRAM_LEFT_RUNNING,
-                "{said}"
+                fields = &[
+                    (super::PROGRAM, program.as_str()),
+                    (super::PROCESS, process.as_str()),
+                ],
+                super::PROGRAM_LEFT_RUNNING
             );
-            said
+            format!("{program} left {process} running, which ended with it")
         })
         .collect()
 }

@@ -19,11 +19,9 @@ use atomos_engine::index::Catalogue;
 use atomos_engine::lock::{self, Error, Lock, Locking, Malformed, Mode, Pinned};
 use atomos_engine::manifest::Archive;
 use atomos_engine::mirror::Mirrors;
-use atomos_engine::recorded::{Origin, Recorded};
+use atomos_engine::recorded::{self, Origin, Recorded};
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::{self, Asked, Named, ReleaseFile};
-use atomos_journal::Priority;
-use atomos_journal::message::build::SNAPSHOT_ASKED;
 use atomos_modulekit::download::Pin;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_testkit::timeout::Timeout;
@@ -809,15 +807,20 @@ fn a_lock_list_the_archive_moved_on_from_is_taken_from_snapshot_debian_org_and_s
     // Why the archive did not give it is said, every cause under it.
     let missing = fetch("http://deb.debian.org/debian/pool/main/v/vim/vim.deb")
         .expect_err("not on the mirror");
-    let said = format!(
-        "debian/pool/main/v/vim/vim.deb: {}; from snapshot.debian.org",
-        atomos_error::said(&missing)
-    );
+    let said = [
+        (
+            recorded::PATH.word().to_owned(),
+            "debian/pool/main/v/vim/vim.deb".to_owned(),
+        ),
+        (
+            recorded::WHY.word().to_owned(),
+            atomos_error::said(&missing),
+        ),
+    ];
+    let heard = log.debug(recorded::SNAPSHOT_ASKED);
     assert!(
-        log.said().iter().any(|line| line.is(&SNAPSHOT_ASKED)
-            && matches!(line.priority, Priority::Debug(_))
-            && line.text == said),
-        "{said}"
+        heard.iter().any(|fields| fields[..] == said[..]),
+        "{said:?}: {heard:?}"
     );
     let neither = origin
         .fetch("debian/pool/main/e/emacs.deb", &fetch, None)

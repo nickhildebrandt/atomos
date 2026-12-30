@@ -28,6 +28,7 @@
 use std::collections::BTreeMap;
 
 use atomos_config::schema::Config;
+use atomos_journal::entry::FieldName;
 use atomos_modulekit::download::{Pin, Wanted};
 use atomos_modulekit::instances::Instances;
 use atomos_modulekit::material::Generated;
@@ -39,6 +40,27 @@ use atomos_tree_digest::{Body, Entry, Tree};
 
 use crate::keys::{AuxInput, Key};
 use crate::order::Node;
+
+/// The debug line of every module asked for its steps: how many
+/// ([`MODULES`]), for which machine ([`MACHINE`]).
+pub const MODULES_ASKED: &str = "the modules asked for their steps";
+
+/// The debug line of a step planned: its position
+/// ([`POSITION`](crate::build::POSITION)), its module ([`MODULE`]), its
+/// summary ([`SUMMARY`]) and its key ([`KEY`](crate::run::KEY)).
+const STEP_PLANNED: &str = "a step planned";
+
+/// How many modules a line tells of.
+const MODULES: FieldName = FieldName::new("ATOMOS_MODULES");
+
+/// The machine a configuration describes, by its name.
+pub const MACHINE: FieldName = FieldName::new("ATOMOS_MACHINE");
+
+/// A module, by its identifier.
+const MODULE: FieldName = FieldName::new("ATOMOS_MODULE");
+
+/// A step's summary.
+const SUMMARY: FieldName = FieldName::new("ATOMOS_STEP_SUMMARY");
 
 /// One step, with everything decided about it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -397,10 +419,11 @@ impl Answers {
         }
         atomos_journal::event!(
             Debug,
-            &atomos_journal::message::build::MODULES_ASKED,
-            "asked {} module(s) for their steps for {}",
-            answers.len(),
-            config.name.value
+            fields = &[
+                (MODULES, answers.len().to_string().as_str()),
+                (MACHINE, config.name.value.to_string().as_str()),
+            ],
+            MODULES_ASKED
         );
         Ok(Self {
             generated: generated.clone(),
@@ -639,8 +662,13 @@ impl Answers {
             let (planned, id, summary) = (steps.len() + 1, module.id(), &step.summary);
             atomos_journal::event!(
                 Debug,
-                &atomos_journal::message::build::STEP_PLANNED,
-                "planned {planned}: {id} -- {summary:?}, {key}"
+                fields = &[
+                    (crate::build::POSITION, planned.to_string().as_str()),
+                    (MODULE, id.to_string().as_str()),
+                    (SUMMARY, format!("{summary:?}").as_str()),
+                    (crate::run::KEY, key.to_string().as_str()),
+                ],
+                STEP_PLANNED
             );
             steps.push(Planned {
                 module: module.id(),

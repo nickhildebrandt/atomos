@@ -193,7 +193,10 @@ fn with_verbose_everything_is_logged_between_the_steps() {
     let said = stderr(&out);
     let planned = said
         .lines()
-        .position(|line| line.contains(" debug engine::plan ") && line.contains("planned 1: "))
+        .position(|line| {
+            line.contains(" debug engine::plan ")
+                && line.contains("a step planned ATOMOS_STEP_POSITION=1 ")
+        })
         .unwrap_or_else(|| panic!("every step of the plan, with its key: {said}"));
     let derived = said
         .lines()

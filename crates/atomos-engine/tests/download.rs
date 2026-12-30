@@ -22,8 +22,7 @@ use atomos_engine::plan::{self, Auxiliary, Plan};
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::{Asked, Unfetched};
 use atomos_http::{Head as _, Limits, Response, Whole};
-use atomos_journal::Priority;
-use atomos_journal::message::build::{DOWNLOAD_NOT_KEPT, DOWNLOAD_SOURCE_PINNED};
+use atomos_journal::message::build::DOWNLOAD_NOT_KEPT;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::download::{Pin, Wanted};
 use atomos_modulekit::effects::Place;
@@ -252,17 +251,17 @@ fn a_download_the_lock_list_pins_is_taken_as_it_is_and_nothing_is_asked() {
     .expect("taken");
     assert_eq!(pins["dbip-country-lite"], pin);
     assert_eq!(published.heard(), [], "nothing asked of the publisher");
-    let said = format!(
-        "the download dbip-country-lite: {}, as the lock list pins it",
-        pin.url
-    );
+    let said = [
+        (
+            download::DOWNLOAD.word().to_owned(),
+            "dbip-country-lite".to_owned(),
+        ),
+        (download::ADDRESS.word().to_owned(), pin.url.clone()),
+    ];
+    let heard = log.debug(download::DOWNLOAD_SOURCE_PINNED);
     assert!(
-        log.said()
-            .iter()
-            .any(|line| line.is(&DOWNLOAD_SOURCE_PINNED)
-                && matches!(line.priority, Priority::Debug(_))
-                && line.text == said),
-        "{said:?} was not said"
+        heard.iter().any(|fields| fields[..] == said[..]),
+        "{said:?} was not said: {heard:?}"
     );
 }
 
