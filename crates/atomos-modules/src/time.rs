@@ -35,10 +35,13 @@
 //!   no capability at all -- and asks `atomos-time-steer.service` over a
 //!   socket of records that systemd makes, the synchronising account's
 //!   alone, to change the clock. The steerer holds `CAP_SYS_TIME` and
-//!   nothing else, reaches no network, holds every request to the image's
-//!   bounds, and starts once a boot: whether the clock was set this boot
-//!   lives in its process, and another start would grant a step anew
-//!   ([`atomos_program_manifest::Restart::OnceABoot`]).
+//!   nothing else, reaches no network, and holds every request to the
+//!   image's bounds. What it granted this boot -- the step, the raise -- it
+//!   keeps in a runtime directory its own alone, before each grant takes
+//!   effect, and kept past its run ([`atomos_time::steering::GRANTED`]): a
+//!   steerer that crashed is started again, by its restart or by its
+//!   socket's next connection, reads it and grants nothing a second time
+//!   (decision 0207, amended 2026-12-29).
 //! - **`time-sync.target` is reached once the kernel says the clock is
 //!   set**, as `systemd.special(7)` has a provider do it:
 //!   `atomos-time-wait.service` pulls the target in, orders itself before
@@ -102,8 +105,8 @@ use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::rootfs::{Owner, Rootfs};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    Capability, ClockAccess, Device, Directories, Kind, Limits, Network, ProgramManifest, Restart,
-    User,
+    Alone, Capability, ClockAccess, Device, Directories, Kind, Limits, Network, ProgramManifest,
+    Restart, User,
 };
 use atomos_time::configuration::{Configuration, Hypervisor, Server};
 use atomos_time::hypervisor::KVM_CLOCK;
@@ -158,6 +161,23 @@ const NTS: &str = "nts";
 /// ([`atomos_time::program::Context::status`],
 /// [`atomos_time::steering::SOCKET`]).
 const RUNTIME: &str = "atomos-time";
+
+/// The directory under `/run` the steerer keeps what it granted this boot
+/// in, its own alone and kept past its run, gone with the boot
+/// ([`atomos_time::steering::GRANTED`]).
+const STEERER_RUNTIME: &str = "atomos-time-steer";
+
+/// How the steerer is started again after it failed: at once, then after
+/// waits that grow to five seconds. The synchronising process asks it
+/// again each second it cannot be reached, and nothing sets the clock
+/// while it is down; it grants nothing a second time however often it is
+/// started ([`STEERER_RUNTIME`]), so no limit of its starts is needed to
+/// hold its bounds.
+const STEERER_RECOVERY: atomos_program_manifest::Recovery = atomos_program_manifest::Recovery {
+    first: "100ms",
+    steps: 3,
+    last: "5s",
+};
 
 /// The step's input that says whether anything can set the machine's clock
 /// ([`atomos_config::schema::time::settable`]): `true` or `false`.
@@ -476,9 +496,11 @@ fn image_date(build: &Build<'_>) -> i64 {
 }
 
 /// `atomos-time-steer.service`: the one process that sets the clock
-/// (decision 0207), started by its socket's first connection and never
-/// again this boot -- whether the clock was set this boot lives in it, and
-/// one step a boot is all it grants. An account of its own
+/// (decision 0207), started by its socket's first connection, and again
+/// after it failed ([`STEERER_RECOVERY`]) -- one step and one raise a boot
+/// are all it grants, and what it granted it keeps in a directory under
+/// `/run` its own alone (`0700`), before the grant takes effect, kept past
+/// its run and gone with the boot ([`STEERER_RUNTIME`]). An account of its own
 /// ([`atomos_config::accounts::TIME_STEERER`]), numbered by its name: its
 /// records of the clock outlast it in the journal, where the retention
 /// takes them by that number (decision 0295), which a user of the moment
@@ -490,7 +512,16 @@ fn steerer(places: &Context) -> Service {
     let mut service = Service::declared(ProgramManifest {
         kind: Kind::Exec,
         capabilities: vec![Capability::SetClock],
-        restart: Restart::OnceABoot,
+        restart: Restart::Recovering(STEERER_RECOVERY),
+        directories: Directories {
+            runtime: vec![STEERER_RUNTIME.to_owned()],
+            runtime_preserved: atomos_program_manifest::Preserved::Yes,
+            alone: Alone {
+                runtime: true,
+                ..Alone::default()
+            },
+            ..Directories::default()
+        },
         readable: vec![places.configuration.display().to_string()],
         private_devices: true,
         user: User::Fixed(STEERER_ACCOUNT.to_owned()),
@@ -598,11 +629,14 @@ fn synchroniser(places: &Context, guest: bool) -> Service {
 /// And a wait whose time ran out -- a machine offline at its start, or
 /// one nothing can set the clock of -- is said and no failure of the
 /// unit's: a boot's assessment fails on any unit failed, and would send a
-/// version on trial back for the world's doing.
+/// version on trial back for the world's doing. A wait that failed --
+/// killed, or crashed -- is started again: it grants nothing, and a
+/// machine whose clock is set has its `time-sync.target` reached however
+/// its first wait ended.
 fn waiter() -> Service {
     let mut service = Service::declared(ProgramManifest {
         kind: Kind::Standing,
-        restart: Restart::Never,
+        restart: Restart::OnFailure,
         declared_status: Some(atomos_time::program::NOT_YET),
         clock: ClockAccess::Read,
         private_devices: true,
@@ -736,7 +770,15 @@ fn names(input: &str) -> impl Iterator<Item = &str> {
 mod tests {
     use atomos_modulekit::rootfs::{Owner, Rootfs};
 
-    use super::{CLOCK_EPOCH, SAVED_TIME, dated};
+    use super::{CLOCK_EPOCH, SAVED_TIME, STEERER_RUNTIME, dated};
+
+    #[test]
+    fn the_steerer_s_runtime_directory_is_where_it_keeps_what_it_granted() {
+        assert_eq!(
+            std::path::Path::new(atomos_time::steering::GRANTED).parent(),
+            Some(std::path::Path::new("/run").join(STEERER_RUNTIME).as_path())
+        );
+    }
 
     #[test]
     fn the_image_s_date_and_the_saved_time_s_place_are_refused_where_something_else_stands() {

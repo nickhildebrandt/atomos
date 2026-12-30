@@ -235,7 +235,7 @@ fn unsayable_starts(service: &Service) -> Option<String> {
     }
     if matches!(
         service.program.restart,
-        Restart::OnceABoot | Restart::Recovering(_) | Restart::Persisting(_)
+        Restart::Recovering(_) | Restart::Persisting(_)
     ) {
         return Some(format!(
             "it may be started {starts} times in {seconds} seconds, and its restart sets a \

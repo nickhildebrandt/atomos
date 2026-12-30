@@ -59,6 +59,14 @@ pub enum Timeout {
     /// test of several runs -- the pairwise variants, 16 693 s for all of
     /// them, two at a time -- bounds each run by it, not the test.
     Acceptance,
+    /// `atomos test` of a machine on the virtual clock through its long run
+    /// (Q-266 as the owner widened it on 2026-12-20, roadmap M0.78):
+    /// thirty-six hours of its own time, which a leg may take a sixth of
+    /// on the host's clock at the most -- six hours -- beside its build,
+    /// its boots, its rounds and its other disturbances: eight hours, the
+    /// bound the effect stage gives a test of the release tier that never
+    /// passed before it takes it for hung (REQ-CI-401).
+    LongRun,
 }
 
 impl Timeout {
@@ -72,6 +80,7 @@ impl Timeout {
             Self::Build => Duration::from_mins(10),
             Self::Scenario => Duration::from_mins(15),
             Self::Acceptance => Duration::from_hours(3),
+            Self::LongRun => Duration::from_hours(8),
         }
     }
 }
@@ -97,6 +106,7 @@ mod tests {
             Timeout::Build,
             Timeout::Scenario,
             Timeout::Acceptance,
+            Timeout::LongRun,
         ];
         for pair in categories.windows(2) {
             assert!(pair[0].duration() < pair[1].duration(), "{pair:?}");
