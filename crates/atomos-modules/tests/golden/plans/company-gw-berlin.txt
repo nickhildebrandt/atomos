@@ -19,10 +19,15 @@ networks	Configure DNS forwarding (Unbound) over TLS: 9.9.9.9, 149.112.112.112
 networks	Configure DHCP (Kea) on: berlin-office
 threats	Threat feeds: refuse what feodo list; drop what feodo, drop list
 wireguard	Configure WireGuard: the link berlin-vienna to gw-vienna on port 62485, the link berlin-zurich to gw-zurich on port 63957
+account	Realise the 1 resource(s) account declares
 hostname	Set hostname: gw-berlin
 ingress	Compile the XDP ingress program and attach it: 1:berlin-office/10=early,dhcp,storm@10.1.0.0 2:berlin-line=early
+ingress	Realise the 1 resource(s) ingress declares
 journal	Configure the journal: on the pool system, 90 days
 setup	Write atomos Setup's target, its install program's service and what the image declares its installation lays out
+threats	Realise the 2 resource(s) threats declares
+time	Realise the 3 resource(s) time declares
+time	Lay the place the clock's last known time is kept, the synchronising account's
 identity	Write OS identification: gw-berlin
 networks	Configure DHCP and DNS for network berlin-office
 storage	Create and import the pools system and mount /var/log/journal, /var/lib/kea, /var/lib/atomos-feeds, /var/lib/systemd/timesync, /var/lib/systemd/timers

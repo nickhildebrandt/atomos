@@ -66,11 +66,12 @@
 //!   (`realisers::Realisers::built`, roadmap M3.139 and M3.144); an
 //!   enablement (roadmap M3.142; a unit's and a drop-in's realiser wait for
 //!   the unit module to render their text); the
-//!   accounts' aggregate's owner, its composer writing the four account
-//!   databases from the base's fixed table and every contribution, an
-//!   account's home and a group (roadmap M3.140).
-//! - [`accounts_owner`]: the accounts' aggregate's owner and the base's
-//!   fixed table it carries, a claimant of its own (roadmap M3.140).
+//!   accounts' aggregate's owner, its composer adding every contribution
+//!   to the four account databases the tree holds, an account's home and
+//!   a group (roadmap M3.140, M3.207).
+//! - [`accounts_owner`]: the accounts' aggregate's owner and the
+//!   identifiers the project's lock list keeps, which it carries (roadmap
+//!   M3.140, M3.207).
 //! - [`identifiers`]: the identifiers the accounts' owner gives, each
 //!   kept once given where the project's lock list keeps it, Q-125's
 //!   derivation from the name the first choice of a new one.

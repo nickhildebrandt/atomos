@@ -37,6 +37,7 @@ use atomos_config::schema::dns::{Forwarding, Resolution};
 use atomos_config::schema::networks::{Network, Role, Served};
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
+use atomos_modulekit::declare::Accounts;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
@@ -46,7 +47,7 @@ use atomos_objects::KernelDirectory;
 use crate::kea::{self, Member, Pooled};
 use crate::systemfile::{self, SystemFile, SystemLink};
 use crate::unbound::{self, Neighbour, Resolvers, Upstream};
-use crate::{apt, networkmanager, subsystem, systemd};
+use crate::{account, apt, networkmanager, subsystem, systemd};
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("networks");
@@ -1171,6 +1172,16 @@ impl Module for Networks {
 }
 
 impl Legacy for Networks {
+    /// The atomos Network Manager's account, where it owns the machine's
+    /// links ([`Module::runs`]'s condition): the account its unit runs as,
+    /// which the accounts' composer makes (roadmap M3.207).
+    fn declare(&self, config: &Config, out: &mut Accounts<'_, '_>) -> Result<(), Error> {
+        if self.runs(config, &atomos_programs::NETWORK_MANAGER) {
+            account::service(out, &atomos_config::accounts::NETWORK_MANAGER)?;
+        }
+        Ok(())
+    }
+
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         let mut steps: Vec<Step> = Vec::new();
 

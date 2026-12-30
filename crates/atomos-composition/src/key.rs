@@ -550,6 +550,7 @@ mod tests {
         accounts: BTreeMap<String, Identifiers>,
         groups: BTreeMap<String, u32>,
         paths: BTreeMap<String, [u8; 32]>,
+        files: BTreeMap<String, Vec<u8>>,
         listings: BTreeMap<String, Vec<String>>,
         absent: BTreeSet<String>,
         projects: BTreeMap<String, Vec<u8>>,
@@ -569,7 +570,22 @@ mod tests {
         }
 
         fn path(&mut self, path: &NormalPath) -> Option<[u8; 32]> {
-            self.paths.get(&path.to_string()).copied()
+            self.paths.get(&path.to_string()).copied().or_else(|| {
+                self.files
+                    .get(&path.to_string())
+                    .map(|bytes| atomos_cryptography::digest::content(bytes))
+            })
+        }
+
+        fn entry(&mut self, path: &NormalPath) -> Option<crate::realise::Entry> {
+            self.files
+                .get(&path.to_string())
+                .map(|bytes| crate::realise::Entry {
+                    body: crate::realise::Body::File(bytes.clone()),
+                    mode: Mode::new(0o644).expect("a mode"),
+                    uid: 0,
+                    gid: 0,
+                })
         }
 
         fn listing(&mut self, path: &NormalPath) -> Option<Vec<String>> {
@@ -623,6 +639,17 @@ mod tests {
             .paths
             .insert("/usr/lib/os-release".to_owned(), [1; 32]);
         world.paths.insert("/etc/hosts".to_owned(), [2; 32]);
+        // The image's account databases, the composer's base.
+        for (database, text) in [
+            ("/etc/passwd", "root:x:0:0:root:/root:/bin/sh\n"),
+            ("/etc/group", "root:x:0:\nadm:x:4:\nvideo:x:44:\n"),
+            ("/etc/shadow", "root:*:::::::\n"),
+            ("/etc/gshadow", "root:*::\nadm:*::\nvideo:*::\n"),
+        ] {
+            world
+                .files
+                .insert(database.to_owned(), text.as_bytes().to_vec());
+        }
         world.projects.insert("motd".to_owned(), b"hello".to_vec());
         world.projects.insert("other".to_owned(), b"other".to_vec());
         world.pins.insert("zfs".to_owned(), [3; 32]);
@@ -663,6 +690,27 @@ mod tests {
             }),
             (Read::Path(path("/etc/hosts")), |world| {
                 world.paths.remove("/etc/hosts");
+            }),
+            (Read::Path(path("/etc/passwd")), |world| {
+                world.files.insert(
+                    "/etc/passwd".to_owned(),
+                    b"root:x:0:0:root:/root:/bin/bash\n".to_vec(),
+                );
+            }),
+            (Read::Path(path("/etc/group")), |world| {
+                world.files.insert(
+                    "/etc/group".to_owned(),
+                    b"root:x:0:\nadm:x:4:\nvideo:x:44:\nusers:x:100:\n".to_vec(),
+                );
+            }),
+            (Read::Path(path("/etc/shadow")), |world| {
+                world.files.remove("/etc/shadow");
+            }),
+            (Read::Path(path("/etc/gshadow")), |world| {
+                world.files.insert(
+                    "/etc/gshadow".to_owned(),
+                    b"root:!::\nadm:*::\nvideo:*::\n".to_vec(),
+                );
             }),
             (
                 Read::Project(ProjectPath::read("motd").expect("a path")),
@@ -712,6 +760,7 @@ mod tests {
             groups: [name("video")].into_iter().collect(),
             shell: path("/usr/sbin/nologin"),
             home: home.then(|| path("/var/lib/kea")),
+            home_held: false,
         })
     }
 
@@ -740,7 +789,7 @@ mod tests {
             account(true),
             account(false),
             Resource::Owns(
-                crate::accounts_owner::owner("g root 0 -\nu root 0:0 - /root\ng video 44 -\n")
+                crate::accounts_owner::owner(&crate::identifiers::Kept::default())
                     .expect("an owner"),
             ),
         ]

@@ -6,7 +6,7 @@ exit: 0
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
 │ Expectations  359                                                                                │
-│ Build steps   32                                                                                 │
+│ Build steps   37                                                                                 │
 │ Secrets       1 named; no vault at ./atomos.project.vault                                        │
 │ Vault         opened with its passphrase, typed at the console at every boot                     │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤

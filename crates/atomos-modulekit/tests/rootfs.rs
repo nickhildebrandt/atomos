@@ -2253,3 +2253,58 @@ fn the_grant_lays_the_kernel_s_files_and_nothing_else() {
         assert!(rootfs.changes().is_empty(), "{outside}");
     }
 }
+
+/// Verifies: REQ-RESOURCE-86. Technique: partition over what is at a
+/// database's path -- a file of text, nothing, a file that is no text, a
+/// directory, a line that is no entry. Oracle: the one reader's contract
+/// (roadmap M3.207): the four databases read whole, nothing read as empty,
+/// and anything else refused naming the database -- never read as no
+/// database at all.
+#[test]
+fn the_image_s_account_databases_are_read_whole_by_their_one_reader() {
+    use atomos_accounts::tables::Unread;
+    let mut rootfs = Rootfs::new();
+    assert_eq!(
+        rootfs.accounts().map(|tables| tables.users().count()),
+        Ok(0)
+    );
+    rootfs
+        .write("/etc/passwd", b"root:x:0:0:root:/root:/bin/sh\n", 0o644)
+        .expect("written");
+    rootfs
+        .write("/etc/group", b"root:x:0:\n", 0o644)
+        .expect("written");
+    let tables = rootfs.accounts().expect("it reads");
+    assert_eq!(tables.user("root").map(|entry| entry.uid), Some(0));
+    assert_eq!(tables.group("root").map(|entry| entry.gid), Some(0));
+    rootfs
+        .write("/etc/shadow", &[0xff, b'\n'], 0o640)
+        .expect("written");
+    assert_eq!(
+        rootfs.accounts().map(|_| ()),
+        Err(Unread::Text {
+            file: "/etc/shadow"
+        })
+    );
+    rootfs.write("/etc/shadow", b"", 0o640).expect("written");
+    rootfs
+        .directory("/etc/gshadow", 0o755, Owner::ROOT)
+        .expect("a directory");
+    assert_eq!(
+        rootfs.accounts().map(|_| ()),
+        Err(Unread::NoFile {
+            file: "/etc/gshadow"
+        })
+    );
+    let mut malformed = Rootfs::new();
+    malformed
+        .write("/etc/passwd", b"root:x:0\n", 0o644)
+        .expect("written");
+    assert!(matches!(
+        malformed.accounts(),
+        Err(Unread::Entry {
+            file: "/etc/passwd",
+            ..
+        })
+    ));
+}
