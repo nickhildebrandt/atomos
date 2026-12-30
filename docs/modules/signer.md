@@ -23,7 +23,8 @@ first is the journal's sealer (roadmap M4.123).
 
 The call installs the TPM Software Stack's libraries and OpenSSL's that the
 program is linked against (`signer::LINKS`), and holds decision 0065's
-barrier (`hold_the_pcr_barrier`).
+barrier (`hold_the_pcr_barrier`): the caller's step carries where its halt
+says why (the [unit module](systemd-unit.md)'s `Halted`).
 
 ## Parameters
 
