@@ -111,16 +111,17 @@ pub fn says_line(arguments: &str, line: &str, within: u32) -> String {
 
 /// A script's command that prints what `journalctl arguments` prints, read
 /// whole -- and nothing, failing, where it never was: for a substitution,
-/// `said=$(...)`, whose assignment then fails. Run as root, as a claim's
-/// script runs, it reads once journald has stored every entry written
-/// before; run as a person, it reads what journald has stored, since
-/// journald synchronises for root alone (`atomos-testd`'s `journal`
-/// module): a script that reads as a person and needs the newest entry
-/// synchronises as root first (`journalctl --sync`), as
+/// `said=$(...)`, whose assignment then fails. journalctl's words stand
+/// after `--`, so that the daemon reads none of them as its own. Run as
+/// root, as a claim's script runs, it reads once journald has stored every
+/// entry written before; run as a person, it reads what journald has
+/// stored, since journald synchronises for root alone (`atomos-testd`'s
+/// `journal` module): a script that reads as a person and needs the newest
+/// entry synchronises as root first (`journalctl --sync`), as
 /// `journal:read_by_whom` does.
 #[must_use]
 pub fn read(arguments: &str) -> String {
-    format!("{TESTD} read-journal {arguments}")
+    format!("{TESTD} read-journal -- {arguments}")
 }
 
 /// A script's command that prints where the journal ends now, for a read of
@@ -131,7 +132,7 @@ pub fn cursor() -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::reads_the_journal;
 
     #[test]
@@ -168,7 +169,7 @@ mod tests {
             "journalctl --file \"$file\" --header",
             "sh -c 'journalctl --sync'",
             "sh -c \"journalctl --vacuum-files=1\"",
-            "/usr/lib/atomos/atomos-testd read-journal --boot",
+            "/usr/lib/atomos/atomos-testd read-journal -- --boot",
             "/usr/lib/atomos/atomos-testd journal-says --within 30 --contains x -- --boot",
             "systemctl status systemd-journald",
             "echo journalctl-like",
@@ -198,11 +199,114 @@ mod tests {
         );
         assert_eq!(
             super::read("--boot -o cat"),
-            "/usr/lib/atomos/atomos-testd read-journal --boot -o cat"
+            "/usr/lib/atomos/atomos-testd read-journal -- --boot -o cat"
         );
         assert_eq!(
             super::cursor(),
             "/usr/lib/atomos/atomos-testd journal-cursor"
         );
+    }
+
+    /// What the test daemon's tree reads `words` as -- words that name the
+    /// daemon's path, then the daemon's own -- as the daemon reads them: the
+    /// commands named under its root, then the last one's operands. A
+    /// test's: it fails where the tree refuses them, saying why.
+    pub(crate) fn daemon_reads(words: &[impl AsRef<str>]) -> (Vec<&'static str>, Vec<String>) {
+        let at = words
+            .iter()
+            .position(|word| word.as_ref() == super::TESTD)
+            .unwrap_or_else(|| panic!("no {} among the words", super::TESTD));
+        let own: Vec<&str> = words[at + 1..].iter().map(AsRef::as_ref).collect();
+        let invocation =
+            atomos_testkit::command_line::started(&atomos_testd::command_line::COMMAND_LINE, &own)
+                .unwrap_or_else(|why| panic!("{why}"));
+        (
+            invocation
+                .path
+                .iter()
+                .skip(1)
+                .map(|command| command.name)
+                .collect(),
+            invocation
+                .operands
+                .iter()
+                .map(|word| word.to_string_lossy().into_owned())
+                .collect(),
+        )
+    }
+
+    /// Each command of `script`'s that starts the daemon, read by its tree
+    /// as [`daemon_reads`] reads one: from the daemon's path to the end of
+    /// the command -- a `;`, `&`, `|`, `)`, closing quote or line's end --
+    /// split at spaces, each of `given`'s shell words replaced by the value
+    /// the shell would give it. A script's daemon commands here quote no
+    /// word they give it.
+    pub(crate) fn daemon_reads_in(
+        script: &str,
+        given: &[(&str, &str)],
+    ) -> Vec<(Vec<&'static str>, Vec<String>)> {
+        script
+            .match_indices(super::TESTD)
+            .map(|(at, _)| {
+                let rest = &script[at..];
+                let command = rest
+                    .find([';', '&', '|', ')', '\'', '\n'])
+                    .map_or(rest, |end| &rest[..end]);
+                let words: Vec<String> = command
+                    .split_whitespace()
+                    .map(|word| {
+                        given.iter().fold(word.to_owned(), |word, (shell, value)| {
+                            word.replace(shell, value)
+                        })
+                    })
+                    .collect();
+                daemon_reads(&words)
+            })
+            .collect()
+    }
+
+    /// The command a script's journal command starts the daemon with, as
+    /// the shell splits its words -- quoted alike by systemd and `sh` here
+    /// -- read by the daemon's tree.
+    fn reached(script: &str) -> (Vec<&'static str>, Vec<String>) {
+        let commands = atomos_testkit::command_line::unit_command(script)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let [(_, words)] = commands.as_slice() else {
+            panic!("{script} is not one command: {commands:?}");
+        };
+        daemon_reads(words)
+    }
+
+    /// Verifies: REQ-ARG-17. Technique: partition -- each producer, with
+    /// journalctl's words that begin with `-`. Oracle: specification
+    /// (atomos-testd's tree, `atomos_testd::command_line::COMMAND_LINE`).
+    #[test]
+    fn each_command_a_script_reads_the_journal_by_is_read_by_the_daemon_s_tree() {
+        let quoted = super::super::quoted("rpz: applied");
+        let arguments = ["--boot".to_owned(), "--unit=unbound.service".to_owned()];
+        for (script, command, operands) in [
+            (
+                super::says("--boot --unit=unbound.service", &[&quoted], 30),
+                "journal-says",
+                &arguments[..],
+            ),
+            (
+                super::says_line("--boot --unit=unbound.service", "kept", 0),
+                "journal-says",
+                &arguments[..],
+            ),
+            (
+                super::read("--boot --unit=unbound.service"),
+                "read-journal",
+                &arguments[..],
+            ),
+            (super::cursor(), "journal-cursor", &[][..]),
+        ] {
+            assert_eq!(
+                reached(&script),
+                (vec![command], operands.to_vec()),
+                "{script}"
+            );
+        }
     }
 }

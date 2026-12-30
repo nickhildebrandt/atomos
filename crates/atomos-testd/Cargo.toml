@@ -28,6 +28,9 @@ kind = "own"
 # The machine's /etc/passwd and /etc/group read by the one reader of
 # them (decision 0290): an owner named by its account or group.
 atomos-accounts = { workspace = true }
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The CRC-16 a UDF disc's descriptor tags carry, ECMA-167's: the one of
 # atomos's own code (decision 0234).
 atomos-checksum = { workspace = true }
@@ -157,6 +160,10 @@ atomos-ntp = { workspace = true }
 # `listen:`, `dbus:`), the leaf of owned objects the composition's
 # declarations are keyed in too (roadmap M3.170).
 atomos-objects = { workspace = true }
+# Its command line answered on its streams by the tree: its help and its
+# version on standard output, a refusal on standard error
+# (atomos_output::invoked, §6b).
+atomos-output = { workspace = true }
 # The frames the ingress probes forge and the flood sends, and the SYN the
 # prober sends and the answer it reads, by the one reader and writer of a
 # packet's headers (decision 0440).
@@ -268,7 +275,8 @@ atomos-syscall-process = { features = ["fault-injection"], workspace = true }
 atomos-test-image = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039),
 # Debian's programs the oracles ask, laid over the machine's (decision 0077),
-# and a server an oracle starts, on a port proven its own.
+# a server an oracle starts, on a port proven its own, and the words its
+# starters give read by its tree, as the program reads them.
 atomos-testkit = { workspace = true }
 # The oracle of the daemon's own NTS client (src/nts.rs): the time
 # service's server itself, `atomos-time serve`'s function handed its

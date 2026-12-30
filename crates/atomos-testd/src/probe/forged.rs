@@ -254,7 +254,11 @@ fn watching(
     let mut argv: Vec<String> = ["ip", "netns", "exec", watcher, program, "watch-segments"]
         .map(str::to_owned)
         .to_vec();
-    argv.extend([source.ip().to_string(), source.port().to_string()]);
+    argv.extend([
+        source.ip().to_string(),
+        source.port().to_string(),
+        "--".to_owned(),
+    ]);
     if sender != watcher {
         argv.extend(["ip", "netns", "exec", sender].map(str::to_owned));
     }
@@ -710,30 +714,16 @@ pub(crate) fn packet_receiver() -> Result<OwnedFd, std::io::Error> {
     )?)
 }
 
-/// `address` and `port` as one end of a connection, where they are one.
-fn endpoint(address: &str, port: &str) -> Option<SocketAddrV4> {
-    Some(SocketAddrV4::new(address.parse().ok()?, port.parse().ok()?))
-}
-
-/// `send-syn <source> <source port> <address> <port>`: one SYN, from the
-/// source and its port to the address and port, on the socket `open`
-/// gives -- [`raw_sender`]'s.
+/// `send-syn SOURCE SOURCE-PORT ADDRESS PORT`: one SYN, from `source` to
+/// `machine`, on the socket `open` gives -- [`raw_sender`]'s.
 #[expect(
     clippy::print_stderr,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
 pub(crate) fn send_syn(
-    arguments: &[String],
+    (source, machine): (SocketAddrV4, SocketAddrV4),
     open: impl FnOnce() -> Result<OwnedFd, std::io::Error>,
 ) -> ExitCode {
-    let [source, from, address, port] = arguments else {
-        eprintln!("send-syn <source> <source port> <address> <port>");
-        return ExitCode::FAILURE;
-    };
-    let (Some(source), Some(machine)) = (endpoint(source, from), endpoint(address, port)) else {
-        eprintln!("send-syn: {source}:{from} and {address}:{port} are no addresses and ports");
-        return ExitCode::FAILURE;
-    };
     let packet = segment::syn(source, machine, SEQUENCE);
     match open().and_then(|socket| sent(socket, &packet, machine)) {
         Ok(()) => ExitCode::SUCCESS,
@@ -751,10 +741,10 @@ fn sent(socket: impl AsFd, packet: &[u8], to: SocketAddrV4) -> Result<(), std::i
     Ok(())
 }
 
-/// `watch-segments <address> <port> <command>...`: the command run once the
-/// socket `open` gives -- [`packet_receiver`]'s -- sees what arrives, and then
-/// the first TCP segment that arrives for the address and port, said whole
-/// in hexadecimal on a line of its own: or `none`, once `within` has passed
+/// `watch-segments ADDRESS PORT -- COMMAND...`: `command` run once the
+/// socket `open` gives -- [`packet_receiver`]'s -- sees what arrives, and
+/// then the first TCP segment that arrives for `watched`, said whole in
+/// hexadecimal on a line of its own: or `none`, once `within` has passed
 /// after the command without one.
 #[expect(
     clippy::print_stderr,
@@ -762,18 +752,10 @@ fn sent(socket: impl AsFd, packet: &[u8], to: SocketAddrV4) -> Result<(), std::i
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
 pub(crate) fn watch_segments(
-    arguments: &[String],
+    (watched, command): (SocketAddrV4, &[String]),
     open: impl FnOnce() -> Result<OwnedFd, std::io::Error>,
     within: Duration,
 ) -> ExitCode {
-    let Some(([address, port], command)) = arguments.split_first_chunk::<2>() else {
-        eprintln!("watch-segments <address> <port> <command>...");
-        return ExitCode::FAILURE;
-    };
-    let (Some(watched), false) = (endpoint(address, port), command.is_empty()) else {
-        eprintln!("watch-segments: {address}:{port} is no address and port, or no command follows");
-        return ExitCode::FAILURE;
-    };
     let command: Vec<&str> = command.iter().map(String::as_str).collect();
     let came = open()
         .map_err(|error| format!("a packet socket: {}", atomos_error::said(&error)))
@@ -865,21 +847,13 @@ fn first_for(
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
 pub(crate) fn flood_syns(
-    arguments: &[String],
+    (own, machine): (Ipv4Addr, SocketAddrV4),
     (sending, receiving): (
         impl FnOnce() -> Result<OwnedFd, std::io::Error>,
         impl FnOnce() -> Result<OwnedFd, std::io::Error>,
     ),
     flood: &Flood,
 ) -> ExitCode {
-    let [own, address, port] = arguments else {
-        eprintln!("flood-syns <own address> <address> <port>");
-        return ExitCode::FAILURE;
-    };
-    let (Ok(own), Some(machine)) = (own.parse::<Ipv4Addr>(), endpoint(address, port)) else {
-        eprintln!("flood-syns: {own}, {address}:{port} are no address, address and port");
-        return ExitCode::FAILURE;
-    };
     let came = sending().and_then(|sender| {
         let receiver = receiving()?;
         flooded_from(
@@ -1051,10 +1025,9 @@ mod tests {
     use super::super::tests::standing;
     use super::super::{Address, Internet, Network, Prober, Side, Stand};
     use super::{
-        AFAR, ANSWERED_WITHIN, BOGON, FLOOD, Flood, Flooded, SynAcks, connected, endpoint,
-        first_for, flood_syns, flooded, flooded_from, forged, forgery, packet_receiver, raw_sender,
-        seen, send_syn, sent_once, source_port, synproxy_held, watch_segments, watching,
-        window_scale,
+        AFAR, ANSWERED_WITHIN, BOGON, FLOOD, Flood, Flooded, SynAcks, connected, first_for,
+        flood_syns, flooded, flooded_from, forged, forgery, packet_receiver, raw_sender, seen,
+        send_syn, sent_once, source_port, synproxy_held, watch_segments, watching, window_scale,
     };
     use crate::answer::{Answer, value};
 
@@ -1267,14 +1240,31 @@ mod tests {
         );
         assert_eq!(
             watching("/testd", ("probe0", "probe0"), source, machine).join(" "),
-            "ip netns exec probe0 /testd watch-segments 198.18.0.1 2000 /testd send-syn \
+            "ip netns exec probe0 /testd watch-segments 198.18.0.1 2000 -- /testd send-syn \
              198.18.0.1 2000 198.18.0.10 443"
         );
         assert_eq!(
             watching("/testd", ("probe1", "probe0"), source, machine).join(" "),
-            "ip netns exec probe1 /testd watch-segments 198.18.0.1 2000 ip netns exec probe0 \
+            "ip netns exec probe1 /testd watch-segments 198.18.0.1 2000 -- ip netns exec probe0 \
              /testd send-syn 198.18.0.1 2000 198.18.0.10 443"
         );
+        // Each read by the daemon's tree: the watcher, and the sender it
+        // hands its command to after `--`.
+        for sender in ["probe0", "probe1"] {
+            let argv = watching("/testd", (sender, "probe0"), source, machine);
+            assert_eq!(
+                crate::program::tests::reached(&argv, "/testd"),
+                ["watch-segments"]
+            );
+            let handed = argv
+                .iter()
+                .position(|word| word == "--")
+                .expect("handed on");
+            assert_eq!(
+                crate::program::tests::reached(&argv[handed + 1..], "/testd"),
+                ["send-syn"]
+            );
+        }
     }
 
     #[test]
@@ -1412,6 +1402,12 @@ mod tests {
                 "ip netns exec probe0 {program} flood-syns 198.18.0.1 198.18.0.10 443"
             )]
         );
+        let line = ran.asked().join(" ");
+        let words: Vec<&str> = line.split(' ').collect();
+        assert_eq!(
+            crate::program::tests::reached(&words, &program),
+            ["flood-syns"]
+        );
         // The claim's scale is the one held to.
         assert_eq!(
             prober.synproxied("uplink", "tcp/443", "9", &|argv: &[&str]| ran.run(argv)),
@@ -1490,7 +1486,7 @@ mod tests {
         assert_eq!(
             listened.asked(),
             [format!(
-                "ip netns exec probe0 {program} watch-segments 198.18.0.1 2000 {program} \
+                "ip netns exec probe0 {program} watch-segments 198.18.0.1 2000 -- {program} \
                  send-syn 198.18.0.1 2000 198.18.0.10 443"
             )]
         );
@@ -1605,13 +1601,13 @@ mod tests {
             dropped.asked(),
             [
                 format!(
-                    "ip netns exec probe0 {program} watch-segments 198.18.0.1 2000 {program} \
+                    "ip netns exec probe0 {program} watch-segments 198.18.0.1 2000 -- {program} \
                      send-syn 198.18.0.1 2000 198.18.0.10 443"
                 ),
                 "ip netns exec probe1 busybox arping -f -c 3 -w 5 -I wire -s 10.20.0.9 10.20.0.5"
                     .to_owned(),
                 format!(
-                    "ip netns exec probe1 {program} watch-segments 10.20.0.9 2001 ip netns exec \
+                    "ip netns exec probe1 {program} watch-segments 10.20.0.9 2001 -- ip netns exec \
                      probe0 {program} send-syn 10.20.0.9 2001 198.18.0.10 443"
                 ),
             ]
@@ -1731,12 +1727,12 @@ mod tests {
             refused.asked(),
             [
                 format!(
-                    "ip netns exec probe0 {program} watch-segments 198.18.0.1 2000 {program} \
+                    "ip netns exec probe0 {program} watch-segments 198.18.0.1 2000 -- {program} \
                      send-syn 198.18.0.1 2000 198.18.0.10 443"
                 ),
                 "ip -n probe0 address replace 192.0.2.66/32 dev wire".to_owned(),
                 format!(
-                    "ip netns exec probe0 {program} watch-segments 192.0.2.66 2001 {program} \
+                    "ip netns exec probe0 {program} watch-segments 192.0.2.66 2001 -- {program} \
                      send-syn 192.0.2.66 2001 198.18.0.10 443"
                 ),
                 "ip -n probe0 address del 192.0.2.66/32 dev wire".to_owned(),
@@ -1872,12 +1868,12 @@ mod tests {
             answered.asked(),
             [
                 format!(
-                    "ip netns exec probe0 {program} watch-segments 198.18.0.1 2000 {program} \
+                    "ip netns exec probe0 {program} watch-segments 198.18.0.1 2000 -- {program} \
                      send-syn 198.18.0.1 2000 198.18.0.10 443"
                 ),
                 "ip -n probe0 address replace 5.1.255.66/32 dev wire".to_owned(),
                 format!(
-                    "ip netns exec probe0 {program} watch-segments 5.1.255.66 2001 {program} \
+                    "ip netns exec probe0 {program} watch-segments 5.1.255.66 2001 -- {program} \
                      send-syn 5.1.255.66 2001 198.18.0.10 443"
                 ),
                 "ip -n probe0 address del 5.1.255.66/32 dev wire".to_owned(),
@@ -2286,29 +2282,24 @@ mod tests {
         Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
     }
 
+    /// Verifies: M4.55. Technique: error guessing -- a raw socket refused.
+    /// Oracle: specification (the SYN as made, a failure said without it).
     #[test]
-    fn send_syn_sends_the_syn_as_made_and_says_how_it_is_called() {
+    fn send_syn_sends_the_syn_as_made_and_fails_without_its_socket() {
         let failure = exit(ExitCode::FAILURE);
-        assert_eq!(
-            endpoint("10.0.0.1", "443"),
-            Some(SocketAddrV4::new(Ipv4Addr::new(10, 0, 0, 1), 443))
-        );
-        assert_eq!(endpoint("10.0.0.1", "https"), None);
         let (receiver, at) = datagrams();
-        let syn = strings(&["198.18.0.1", "2000", "127.0.0.1", &at.port().to_string()]);
-        assert_eq!(exit(send_syn(&syn, loopback)), exit(ExitCode::SUCCESS));
+        let syn = (
+            SocketAddrV4::new(OWN, 2000),
+            SocketAddrV4::new(Ipv4Addr::LOCALHOST, at.port()),
+        );
+        assert_eq!(exit(send_syn(syn, loopback)), exit(ExitCode::SUCCESS));
         let mut datagram = [0_u8; 64];
         let length = receiver.recv(&mut datagram).expect("a SYN");
         assert_eq!(
             datagram[..length],
             segment::syn(SocketAddrV4::new(OWN, 2000), at, super::SEQUENCE)
         );
-        assert_eq!(exit(send_syn(&syn, refused)), failure);
-        assert_eq!(exit(send_syn(&syn[..3], loopback)), failure);
-        assert_eq!(
-            exit(send_syn(&strings(&["a", "b", "c", "d"]), loopback)),
-            failure
-        );
+        assert_eq!(exit(send_syn(syn, refused)), failure);
     }
 
     #[test]
@@ -2324,24 +2315,22 @@ mod tests {
         UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))
             .and_then(|sender| sender.send_to(&came, at))
             .expect("sent");
-        let watch = strings(&["198.18.0.1", "2000", "true"]);
+        let watched = SocketAddrV4::new(OWN, 2000);
+        let holding = strings(&["true"]);
+        let watch = (watched, &holding[..]);
         let handed = std::cell::Cell::new(Some(socket));
         let given = || -> std::io::Result<OwnedFd> {
             Ok(OwnedFd::from(handed.take().expect("handed once")))
         };
         let zero = Duration::ZERO;
+        assert_eq!(exit(watch_segments(watch, given, ANSWERED_WITHIN)), success);
+        assert_eq!(exit(watch_segments(watch, loopback, zero)), success);
+        let failing = strings(&["false"]);
         assert_eq!(
-            exit(watch_segments(&watch, given, ANSWERED_WITHIN)),
-            success
+            exit(watch_segments((watched, &failing), loopback, zero)),
+            failure
         );
-        assert_eq!(exit(watch_segments(&watch, loopback, zero)), success);
-        let failing = strings(&["198.18.0.1", "2000", "false"]);
-        assert_eq!(exit(watch_segments(&failing, loopback, zero)), failure);
-        assert_eq!(exit(watch_segments(&watch, refused, zero)), failure);
-        assert_eq!(exit(watch_segments(&watch[..2], loopback, zero)), failure);
-        assert_eq!(exit(watch_segments(&watch[..1], loopback, zero)), failure);
-        let nowhere = strings(&["here", "2000", "true"]);
-        assert_eq!(exit(watch_segments(&nowhere, loopback, zero)), failure);
+        assert_eq!(exit(watch_segments(watch, refused, zero)), failure);
     }
 
     #[test]
@@ -2362,8 +2351,10 @@ mod tests {
         assert!(took >= Duration::from_micros(95_500), "{took:?}");
     }
 
+    /// Verifies: M4.55. Technique: scenario, error guessing -- a flood
+    /// beside a client, and its sockets refused. Oracle: specification.
     #[test]
-    fn flood_syns_floods_while_its_client_connects_and_says_how_it_is_called() {
+    fn flood_syns_floods_while_its_client_connects_and_fails_without_its_sockets() {
         let failure = exit(ExitCode::FAILURE);
         let (listener, machine_datagrams, at) = machine();
         let port = at.port();
@@ -2375,28 +2366,19 @@ mod tests {
             within: FLOOD.within,
             answered_within: Duration::ZERO,
         };
-        let flood = strings(&["198.18.0.1", "127.0.0.1", &port.to_string()]);
+        let flood = (OWN, SocketAddrV4::new(Ipv4Addr::LOCALHOST, port));
         assert_eq!(
-            exit(flood_syns(&flood, (loopback, loopback), &quick)),
+            exit(flood_syns(flood, (loopback, loopback), &quick)),
             exit(ExitCode::SUCCESS)
         );
         reached(&machine_datagrams, at);
         // Without either socket nothing is sent.
         assert_eq!(
-            exit(flood_syns(&flood, (refused, loopback), &quick)),
+            exit(flood_syns(flood, (refused, loopback), &quick)),
             failure
         );
         assert_eq!(
-            exit(flood_syns(&flood, (loopback, refused), &quick)),
-            failure
-        );
-        assert_eq!(
-            exit(flood_syns(&flood[..2], (loopback, loopback), &quick)),
-            failure
-        );
-        let ownless = strings(&["own", "127.0.0.1", "1"]);
-        assert_eq!(
-            exit(flood_syns(&ownless, (loopback, loopback), &quick)),
+            exit(flood_syns(flood, (loopback, refused), &quick)),
             failure
         );
         drop((listener, machine_datagrams));

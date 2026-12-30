@@ -30,6 +30,10 @@ harness = false
 name = "program"
 
 [dependencies]
+# The status an unconfined helper ends with, as an exit status of the
+# command line's model, which every confined helper's tree lists
+# (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 atomos-error = { workspace = true }
 # A helper that cannot confine itself says why as the journal reads it, the
 # error with every cause under it (§5d rules 27 and 39).

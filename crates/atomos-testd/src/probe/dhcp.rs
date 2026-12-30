@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use super::lookup::{dug, reversed};
-use super::world::zone;
+use super::world::resolver;
 use super::{ARRIVING, Prober, RUN, Stand, itself, run};
 use crate::answer::{Answer, Ran, output_within, value};
 use crate::asked::Service;
@@ -766,37 +766,13 @@ impl Prober {
         ])?;
         // The server hears and answers on the wire alone
         // (`crate::dhcp::serve`).
-        self.serving(
-            Service::Dhcp,
-            &[
-                "ip",
-                "netns",
-                "exec",
-                namespace,
-                &itself()?,
-                "serve-dhcp",
-                "wire",
-                &own.to_string(),
-                &target.to_string(),
-                &prefix.to_string(),
-                &leases(namespace).to_string_lossy(),
-            ],
-        )?;
+        let myself = itself()?;
+        let server = dhcp_server(namespace, &myself, (own, target, prefix));
+        self.serving(Service::Dhcp, &words(&server))?;
         // And names, which the network says to ask of it: answered
         // as the world answers them.
-        self.serving(
-            Service::Dns,
-            &[
-                "ip",
-                "netns",
-                "exec",
-                namespace,
-                &itself()?,
-                "serve-dns",
-                &own.to_string(),
-                &zone(),
-            ],
-        )?;
+        let resolver = resolver(namespace, &myself, own, None);
+        self.serving(Service::Dns, &words(&resolver))?;
         self.own.insert(name.clone(), own);
         self.targets.insert(name, target);
         Ok(())
@@ -1016,6 +992,31 @@ fn handed_within(
         )),
         (None, true) => Answer::Failed(format!("nothing hands a client an address on {network}")),
     }
+}
+
+/// What serves DHCP on `namespace`'s wire: the daemon at `myself`,
+/// `serve-dhcp`, the prober `own` on it handing `target` out, of a network
+/// of `prefix`, its leases kept where [`leases`] says.
+fn dhcp_server(
+    namespace: &str,
+    myself: &str,
+    (own, target, prefix): (Ipv4Addr, Ipv4Addr, u8),
+) -> Vec<String> {
+    [
+        "ip",
+        "netns",
+        "exec",
+        namespace,
+        myself,
+        "serve-dhcp",
+        "wire",
+        &own.to_string(),
+        &target.to_string(),
+        &prefix.to_string(),
+        &leases(namespace).to_string_lossy(),
+    ]
+    .map(str::to_owned)
+    .to_vec()
 }
 
 #[cfg(test)]
@@ -2613,5 +2614,24 @@ exec sleep 600
             }
             running
         }
+    }
+
+    /// Verifies: REQ-ARG-17. Technique: partition (the DHCP server and the
+    /// resolver a network a machine joins is served by). Oracle:
+    /// specification (the daemon's tree reads each as the command meant).
+    #[test]
+    fn the_network_s_servers_are_started_as_the_daemon_s_tree_reads_them() {
+        let own = std::net::Ipv4Addr::new(10, 30, 0, 1);
+        let target = std::net::Ipv4Addr::new(10, 30, 0, 2);
+        let server = super::dhcp_server("probe0", "/testd", (own, target, 24));
+        assert_eq!(
+            crate::program::tests::reached(&server, "/testd"),
+            ["serve-dhcp"]
+        );
+        let resolver = super::resolver("probe0", "/testd", own, None);
+        assert_eq!(
+            crate::program::tests::reached(&resolver, "/testd"),
+            ["serve-dns"]
+        );
     }
 }

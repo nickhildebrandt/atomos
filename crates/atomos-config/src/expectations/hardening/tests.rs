@@ -416,3 +416,34 @@ fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs()
         );
     }
 }
+
+/// Verifies: REQ-ARG-17. Technique: partition -- each layer, asked alone
+/// and under the walls of a program whose helpers confine themselves.
+/// Oracle: specification (atomos-testd's tree,
+/// `atomos_testd::command_line::COMMAND_LINE`).
+#[test]
+fn each_confinement_a_claim_asks_is_started_as_the_daemon_s_tree_reads_it() {
+    use crate::expectations::reading::tests::{daemon_reads, daemon_reads_in};
+    let layers = super::helpers::helper_layers();
+    let confined = super::helpers::confined_helpers();
+    for (expectation, layer) in layers
+        .iter()
+        .chain(&confined)
+        .zip(["landlock", "seccomp"].into_iter().cycle())
+    {
+        let Check::CommandSucceeds { argv } = &expectation.check else {
+            panic!("{}: a command's check", expectation.id);
+        };
+        let read = if argv[0] == "sh" {
+            daemon_reads_in(&argv[2], &[])
+        } else {
+            vec![daemon_reads(argv)]
+        };
+        assert_eq!(
+            read,
+            [(vec!["confinement"], vec![layer.to_owned()])],
+            "{}",
+            expectation.id
+        );
+    }
+}

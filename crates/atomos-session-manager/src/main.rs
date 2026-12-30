@@ -2,15 +2,20 @@
 
 //! `atomos-session-manager`: the atomos Desktop's session manager, a
 //! service of the person's session (decision 0209, roadmap M22.94).
+//!
+//! It takes no word of its own ([`atomos_session_manager::command_line`])
+//! and answers `--help` and `--version`.
 
 #![forbid(unsafe_code)]
 
 use std::convert::Infallible;
+use std::ops::ControlFlow;
 
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::message::session_manager::SESSION_MANAGER_ENDED;
 use atomos_journal::notify::{Supervisor as _, Systemd};
+use atomos_session_manager::command_line::COMMAND_LINE;
 use atomos_session_manager::program::{Error, Places, Service};
 
 /// Why the service ended: it ends no other way.
@@ -25,9 +30,8 @@ enum Ended {
 }
 
 fn main() -> std::process::ExitCode {
-    // Which atomos made it, its one argument `--version` (decision 0068).
-    let words: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
+    let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
+    if let ControlFlow::Break(status) = atomos_output::invoked(&COMMAND_LINE, &identity) {
         return std::process::ExitCode::from(status);
     }
     let Err(ended) = served(&mut atomos_journal::Process);

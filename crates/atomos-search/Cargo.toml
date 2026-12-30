@@ -19,6 +19,9 @@ role = "service"
 kind = "own"
 
 [dependencies]
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The session bus the shell asks the provider on, through atomos's own
 # client (decision 0150).
 atomos-dbus = { workspace = true }
@@ -35,6 +38,10 @@ atomos-matching = { workspace = true }
 # Its name on the session bus and the interface it serves, and Files'
 # name, built from atomos's namespace (decision 0319).
 atomos-namespace = { workspace = true }
+# Its command line answered on its streams: its help and its version on
+# standard output, a refusal where the program says it
+# (atomos_output::invoked, §6b).
+atomos-output = { workspace = true }
 # The change feed: asked for, and read frame by frame, by the interface
 # the feed's service speaks -- never by the privileged program's own crate
 # (decision 0205, §5d rule 4).

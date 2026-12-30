@@ -757,13 +757,13 @@ pub(crate) fn now() -> Result<u128, String> {
     now_at(Path::new(SOCKET))
 }
 
-/// `serve-time <address>...`: the world's time servers' requests answered
+/// `serve-time ADDRESS...`: the world's time servers' requests answered
 /// at each address, NTP's and NTS key exchange's ports, by the servers at
 /// [`SERVED_AT`] -- a time request after the world's clock was set
 /// ([`now`]).
-pub(crate) fn serve_time(arguments: &[String]) -> ExitCode {
+pub(crate) fn serve_time(addresses: &[Ipv4Addr]) -> ExitCode {
     let served = |port| SocketAddr::V4(SocketAddrV4::new(SERVED_AT, port));
-    serving(arguments, (NTP, NTS_KE), (served(NTP), served(NTS_KE)), now)
+    serving(addresses, (NTP, NTS_KE), (served(NTP), served(NTS_KE)), now)
 }
 
 /// [`serve_time`] on the `ports` of time requests and key exchanges, the
@@ -774,20 +774,12 @@ pub(crate) fn serve_time(arguments: &[String]) -> ExitCode {
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
 fn serving(
-    arguments: &[String],
+    addresses: &[Ipv4Addr],
     ports: (u16, u16),
     servers: (SocketAddr, SocketAddr),
     now: fn() -> Result<u128, String>,
 ) -> ExitCode {
-    let addresses: Option<Vec<Ipv4Addr>> = arguments
-        .iter()
-        .map(|address| address.parse().ok())
-        .collect();
-    let Some(addresses) = addresses.filter(|addresses| !addresses.is_empty()) else {
-        eprintln!("serve-time <address>...");
-        return ExitCode::FAILURE;
-    };
-    match handing_on(&addresses, ports, servers, now) {
+    match handing_on(addresses, ports, servers, now) {
         Ok(handed) => joined(handed.threads),
         Err(why) => {
             eprintln!("serve-time: {why}");
@@ -1779,15 +1771,15 @@ mod tests {
         assert!(super::adjusted(&Timex::READ).is_ok_and(|read| read.maxerror >= 0));
     }
 
+    /// Verifies: M0.64. Technique: error guessing -- a port taken, no
+    /// daemon. Oracle: specification (a failure where it cannot serve).
     #[test]
-    fn serve_time_is_handed_addresses_and_fails_where_it_cannot_serve_them() {
+    fn serve_time_fails_where_it_cannot_serve_its_addresses() {
         let unset = || Err("unset".to_owned());
         let servers = (
             SocketAddr::from((Ipv4Addr::LOCALHOST, 1)),
             SocketAddr::from((Ipv4Addr::LOCALHOST, 1)),
         );
-        assert_eq!(serving(&[], (0, 0), servers, unset), ExitCode::FAILURE);
-        assert_eq!(super::serve_time(&[]), ExitCode::FAILURE, "no address");
         // The daemon's own clock, where no daemon runs: why, said.
         assert!(
             super::now().is_err_and(
@@ -1796,14 +1788,10 @@ mod tests {
             "a daemon answered at {}",
             super::SOCKET
         );
-        assert_eq!(
-            serving(&["nowhere".to_owned()], (0, 0), servers, unset),
-            ExitCode::FAILURE
-        );
         let taken = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
         let port = taken.local_addr().expect("its address").port();
         assert_eq!(
-            serving(&["127.0.0.1".to_owned()], (port, 0), servers, unset),
+            serving(&[Ipv4Addr::LOCALHOST], (port, 0), servers, unset),
             ExitCode::FAILURE
         );
         // Served, on ports of its own, for as long as its threads run: a
@@ -1811,7 +1799,7 @@ mod tests {
         // window watched.
         let (ended, said) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let _ = ended.send(serving(&["127.0.0.1".to_owned()], (0, 0), servers, unset));
+            let _ = ended.send(serving(&[Ipv4Addr::LOCALHOST], (0, 0), servers, unset));
         });
         assert_eq!(
             said.recv_timeout(Duration::from_millis(200)),

@@ -50,10 +50,10 @@
 //! fetched is the world's state, not the machine's fault: the run still
 //! exits 0, as a unit that failed would hold the boot back from being
 //! counted good and a new version of the machine would fall back for an
-//! outage at abuse.ch. It exits 2 where it was asked for anything but a
-//! fetch, a load, a settling or a reload of zones it can name, its settings
-//! do not read, or the resolver or the firewall could not be told of a
-//! changed zone or list.
+//! outage at abuse.ch. It exits 1 where its settings do not read, or the
+//! resolver or the firewall could not be told of a changed zone or list;
+//! a command line its tree refuses ends with the usage status, 2, before
+//! anything is read ([`crate::command_line`]).
 //!
 //! Each run resolves the names the machine never refuses, and keeps what
 //! they resolve to ([`kept::RESOLVED`]) for the firewall's loader: an
@@ -73,17 +73,17 @@
 //! activating, never failed -- up once executed, it holds no boot back and
 //! fails no start.
 
-use std::ffi::OsString;
 use std::io::{BufRead, Write};
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use atomos_dns::name::Name;
+use atomos_arguments::Invocation;
 use atomos_journal::Priority;
 use atomos_secret::SecretString;
 
 use crate::collection;
+use crate::command_line::Work;
 use crate::countries::{self, Country};
 use crate::feed::{self, Feed, Format};
 use crate::fetch::{self, Answer};
@@ -365,35 +365,26 @@ enum Outcome {
     Waiting(u64),
 }
 
-/// The program's run with `arguments`, its first the name it was started
-/// under, in `context`, saying what it does to `journal`: its exit status.
+/// The program's run of what `invocation` asks, in `context`, saying what
+/// it does to `journal`: its exit status -- the usage status for an
+/// invocation that asks nothing, which the tree's reading never gives.
 pub fn run(
-    arguments: impl IntoIterator<Item = OsString>,
+    invocation: &Invocation,
     context: &Context,
     (input, output): (&mut dyn BufRead, &mut dyn Write),
     journal: &mut dyn atomos_journal::Journal,
 ) -> u8 {
-    let rest: Vec<OsString> = arguments.into_iter().skip(1).collect();
-    let run = command(&rest);
-    let Some(run) = run else {
-        say(
-            journal,
-            Priority::Error,
-            format_args!(
-                "asked {rest:?}: atomos-feeds is started as `fetch`, `load`, `settle`, `metrics`, \
-                 `take {CHANGED}`, `take {LISTED}` or `reload` and the zones it names by its units"
-            ),
-        );
-        return 2;
+    let Some(run) = crate::command_line::work(invocation) else {
+        return crate::command_line::COMMAND_LINE.usage;
     };
     // A request is taken before anything is read, and needs no settings;
     // nor does telling the resolver the zones its unit names; what the sets
     // hold is read from where the settling put it.
     match run {
-        Command::Take(request) => return taken(&context.requests.join(request), journal),
-        Command::Reload(zones) => return crate::reloading::run(&zones, context, journal),
-        Command::Metrics => return crate::loading::provided(context, (input, output), journal),
-        Command::Fetch | Command::Load | Command::Settle => {}
+        Work::Take(request) => return taken(&context.requests.join(request), journal),
+        Work::Reload(zones) => return crate::reloading::run(&zones, context, journal),
+        Work::Metrics => return crate::loading::provided(context, (input, output), journal),
+        Work::Fetch | Work::Load | Work::Settle => {}
     }
     let settings = match std::fs::read(&context.settings)
         .map_err(|error| atomos_error::said(&error))
@@ -406,13 +397,13 @@ pub fn run(
                 Priority::Error,
                 format_args!("its settings, {}: {why}", context.settings.display()),
             );
-            return 2;
+            return 1;
         }
     };
     match run {
-        Command::Load => return crate::loading::run(&settings, context, journal),
-        Command::Settle => return crate::settling::run(&settings, context, journal),
-        Command::Fetch | Command::Take(_) | Command::Reload(_) | Command::Metrics => {}
+        Work::Load => return crate::loading::run(&settings, context, journal),
+        Work::Settle => return crate::settling::run(&settings, context, journal),
+        Work::Fetch | Work::Take(_) | Work::Reload(_) | Work::Metrics => {}
     }
     let (needed, resolved) = needed(&settings, context, journal);
     let mut changes = Changes::default();
@@ -453,7 +444,7 @@ pub fn run(
                 atomos_error::said(&error)
             ),
         );
-        return 2;
+        return 1;
     }
     if changes.zone
         && let Err(error) = kept::replaced(
@@ -474,52 +465,14 @@ pub fn run(
                 "a zone changed, and the resolver could not be told to read it again: {error}"
             ),
         );
-        return 2;
+        return 1;
     }
     if again { RETRY } else { 0 }
 }
 
-/// The command `rest`, the words after the program's name, asks for: none
-/// where it is not one the units start it with.
-fn command(rest: &[OsString]) -> Option<Command> {
-    match rest {
-        [asked] if asked == "fetch" => Some(Command::Fetch),
-        [asked] if asked == "load" => Some(Command::Load),
-        [asked] if asked == "settle" => Some(Command::Settle),
-        [asked] if asked == "metrics" => Some(Command::Metrics),
-        [asked, request] if asked == "take" => [CHANGED, LISTED]
-            .into_iter()
-            .find(|name| request == name)
-            .map(Command::Take),
-        [asked, zones @ ..] if asked == "reload" && !zones.is_empty() => zones
-            .iter()
-            .map(|zone| zone.to_str().and_then(|zone| zone.parse().ok()))
-            .collect::<Option<_>>()
-            .map(Command::Reload),
-        _ => None,
-    }
-}
-
-/// What a run was asked to do: its command.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Command {
-    /// Fetch every feed.
-    Fetch,
-    /// Write the firewall's transaction.
-    Load,
-    /// Follow the transaction `nft` committed.
-    Settle,
-    /// Answer a reading of what the sets hold, over the connection.
-    Metrics,
-    /// Take a request away, by its name: [`CHANGED`] or [`LISTED`].
-    Take(&'static str),
-    /// Tell the resolver to read these zones again, in this order.
-    Reload(Vec<Name>),
-}
-
 /// The request at `place` taken away, as a loader's first step: its exit
 /// status, 0 where it is gone -- or was never made, or its directory not
-/// made yet, before the fetcher's first run -- and 2, said, where it
+/// made yet, before the fetcher's first run -- and 1, said, where it
 /// stays: its path unit would start the loader again and again.
 fn taken(place: &Path, journal: &mut dyn atomos_journal::Journal) -> u8 {
     match std::fs::remove_file(place) {
@@ -535,7 +488,7 @@ fn taken(place: &Path, journal: &mut dyn atomos_journal::Journal) -> u8 {
                     atomos_error::said(&error)
                 ),
             );
-            2
+            1
         }
     }
 }
@@ -1204,7 +1157,6 @@ pub(crate) fn say(
 
 #[cfg(test)]
 mod tests {
-    use std::ffi::OsString;
     use std::net::IpAddr;
     use std::path::{Path, PathBuf};
 
@@ -1216,6 +1168,7 @@ mod tests {
         CHANGED, Context, DIRECTORY, LISTED, REQUESTS, RETRIES, RETRY, about, kept_resolved,
         resolved, run,
     };
+    use crate::command_line::invoked;
     use crate::feed::Feed;
     use crate::settings::Needed;
     use crate::{kept, settings};
@@ -1324,7 +1277,7 @@ mod tests {
         pub(super) fn run_in(context: &Context) -> (u8, String) {
             let mut journal = Vec::new();
             let status = run(
-                [OsString::from("atomos-feeds"), OsString::from("fetch")],
+                &invoked(&["fetch"]),
                 context,
                 (&mut &b""[..], &mut std::io::sink()),
                 &mut journal,
@@ -1794,7 +1747,7 @@ mod tests {
         let mut journal = Vec::new();
         assert_eq!(
             run(
-                [OsString::from("p"), OsString::from("fetch")],
+                &invoked(&["fetch"]),
                 &context,
                 (&mut &b""[..], &mut std::io::sink()),
                 &mut journal
@@ -1971,64 +1924,59 @@ mod tests {
         world.serve(Feed::Feodo, "45.33.32.156\n");
         std::fs::create_dir(world.requests().join(CHANGED)).expect("a directory in its place");
         let (status, said) = world.run(0);
-        assert_eq!(status, 2);
+        assert_eq!(status, 1);
         assert!(
             said.contains("<3>atomos-feeds: a zone changed, and the resolver could not be told"),
             "{said}"
         );
     }
 
+    /// Verifies: REQ-ARG-17. Technique: error guessing. Oracle:
+    /// specification (an invocation its tree never gives, the root's
+    /// alone, does no work and ends with the usage status, 2).
     #[test]
-    fn anything_but_a_fetch_or_settings_that_do_not_read_are_refused() {
+    fn an_invocation_of_no_work_ends_with_the_usage_status_and_says_nothing() {
         let world = World::new("feed adblock\n");
         let mut journal = Vec::new();
+        let root = atomos_arguments::Invocation {
+            path: vec![crate::command_line::COMMAND_LINE.root],
+            given: Vec::new(),
+            operands: Vec::new(),
+            assigned: Vec::new(),
+        };
         assert_eq!(
             run(
-                [OsString::from("p")],
+                &root,
                 &world.context(0),
                 (&mut &b""[..], &mut std::io::sink()),
                 &mut journal
             ),
             2
         );
-        assert_eq!(
-            String::from_utf8_lossy(&journal),
-            "<3>atomos-feeds: asked []: atomos-feeds is started as `fetch`, `load`, `settle`, \
-             `metrics`, `take changed`, `take listed` or `reload` and the zones it names by its \
-             units\n"
-        );
-        // A request it does not know of is no request to take.
-        let mut journal = Vec::new();
-        let asked = ["p", "take", "resolved"].map(OsString::from);
-        assert_eq!(
-            run(
-                asked,
-                &world.context(0),
-                (&mut &b""[..], &mut std::io::sink()),
-                &mut journal
-            ),
-            2
-        );
-        assert!(
-            String::from_utf8_lossy(&journal).contains("asked [\"take\", \"resolved\"]"),
-            "{}",
-            String::from_utf8_lossy(&journal)
-        );
+        assert_eq!(String::from_utf8_lossy(&journal), "");
+    }
+
+    /// Verifies: REQ-ARG-17. Technique: fault injection -- settings that do
+    /// not read, and none at all. Oracle: specification (a failure of the
+    /// run's own ends with 1, never the usage status 2, and names the
+    /// settings).
+    #[test]
+    fn settings_that_do_not_read_fail_the_run() {
+        let world = World::new("feed adblock\n");
         let (status, said) = world.run(0);
-        assert_eq!(status, 2);
+        assert_eq!(status, 1);
         assert!(said.contains("its settings, "), "{said}");
         assert!(said.contains("adblock"), "{said}");
         std::fs::remove_file(world.directory.path().join("settings")).expect("removed");
-        assert_eq!(world.run(0).0, 2);
+        assert_eq!(world.run(0).0, 1);
     }
 
     /// `atomos-feeds take <request>` in `world`, at no moment in
     /// particular: its exit status, and what it said.
     fn taking(world: &World, request: &str) -> (u8, String) {
         let mut journal = Vec::new();
-        let asked = ["atomos-feeds", "take", request].map(OsString::from);
         let status = run(
-            asked,
+            &invoked(&["take", request]),
             &world.context(0),
             (&mut &b""[..], &mut std::io::sink()),
             &mut journal,
@@ -2075,7 +2023,7 @@ mod tests {
         // A directory in its place, which no unlink takes.
         std::fs::create_dir(world.requests().join(LISTED)).expect("in the way");
         let (status, said) = taking(&world, LISTED);
-        assert_eq!(status, 2);
+        assert_eq!(status, 1);
         assert!(
             said.starts_with(&format!(
                 "<3>atomos-feeds: the request {} could not be taken: ",
@@ -2453,7 +2401,7 @@ mod tests {
         std::fs::create_dir(world.requests().join(LISTED)).expect("a directory in its place");
         world.serve(Feed::Drop, "1.10.16.0/20\n");
         let (status, said) = world.run(Feed::Countries.oldest() + 2);
-        assert_eq!(status, 2);
+        assert_eq!(status, 1);
         assert!(
             said.contains("<3>atomos-feeds: a list changed, and the firewall could not be told"),
             "{said}"

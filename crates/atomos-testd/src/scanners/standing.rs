@@ -28,9 +28,7 @@ use atomos_syscall::net::{AddressFamily, SocketType, bind, socket};
 use atomos_syscall_process::netdevice::name_to_index;
 
 use super::responder::{self, Advertised, Due};
-use super::{
-    Named, Order, failed, faults, host, monotonic, page, said_of, stamped, standing, told,
-};
+use super::{Named, Order, failed, faults, host, monotonic, page, said_of, stamped, standing};
 
 /// The port of a scanner's eSCL over TLS, as devices have it.
 const PORT: u16 = 443;
@@ -66,17 +64,23 @@ fn ip(arguments: &[&str]) -> Result<(), String> {
 /// from: port 5353 of its own address.
 type Voices = Arc<Mutex<Vec<(Advertised, Arc<UdpSocket>)>>>;
 
-/// `serve-scanners`: the scanners `arguments` name stood up, published and
-/// logged, and the orders `input` gives done, until it ends -- and then
-/// every thread it started waited for, the responder's and each scanner's
-/// log, so that it ends as one program, whatever it did.
+/// `serve-scanners CARD SCANNER...`: the scanners named, `first` and the
+/// `others`, stood up on `card`, published and logged, and the orders
+/// `input` gives done, until it ends -- and then every thread it started
+/// waited for, the responder's and each scanner's log, so that it ends as
+/// one program, whatever it did. The first is the one whose address the
+/// responder joins the group from.
 ///
 /// # Errors
 ///
-/// Other arguments, a card that could not be changed, a scanner that could
-/// not be stood up or moved, or an order that does not read.
-pub(crate) fn serve(arguments: &[String], input: impl BufRead) -> Result<(), String> {
-    let (card, mut named) = told(arguments)?;
+/// A card that could not be changed, a scanner that could not be stood up
+/// or moved, or an order that does not read.
+pub(crate) fn serve(
+    card: &str,
+    (first, others): (Named, Vec<Named>),
+    input: impl BufRead,
+) -> Result<(), String> {
+    let mut named: Vec<Named> = std::iter::once(first).chain(others).collect();
     for scanner in &named {
         ip(&["address", "add", &scanner.on_card(), "dev", card])?;
     }
@@ -88,7 +92,7 @@ pub(crate) fn serve(arguments: &[String], input: impl BufRead) -> Result<(), Str
         stood.push(scanner);
         logs.push(log);
     }
-    let (heard, index) = joined(card, named[0].address)?;
+    let (heard, index) = joined(card, first.address)?;
     let mut voices = Vec::new();
     for (offset, scanner) in named.iter().enumerate() {
         let advertised = Advertised {

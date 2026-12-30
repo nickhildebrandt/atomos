@@ -1,36 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The program's command line: the claim asked, and the few numbers a claim
-//! takes (decision 0263).
-//!
-//! `atomos-hardware-harness <claim> [--cycles <n>] [--seconds <n>]
-//! [--samples <n>] [--app <app>] [--root <directory>]` -- `--app` the app
-//! `typed-at-once` and `clicked-at-once` open, theirs alone --, or `capture <topic>` in place of
-//! the claim (decision 0263's capture, [`crate::capture`]) -- `capture
-//! frames` with `--samples` and `--cycles`, the numbers of the claims it
-//! runs, `capture suspend` with the suspend claim's `--cycles` and
-//! `--seconds`, `capture gestures` with the `--seconds` it records: the
-//! claim's record is said to the journal and written to
-//! standard output as one JSON line, and the program ends with the
-//! record's status ([`crate::record::status`]), or 2 where the command
-//! line does not read. `--root` asks the machine whose files are under the
-//! directory -- a machine's tree mounted elsewhere, or one a test lays out
-//! -- in place of the one the program runs on. `cargo xtask hardware`
-//! copies the program to the machine under test and starts it there, one
-//! claim a run; a person may start it the same way. `script [--seconds
-//! <n>]` writes the script `capture gestures` records the person following
-//! ([`crate::capture::gestures::script`]), for whoever shows it them.
+//! What the program's command line asks (decision 0263), as its tree reads
+//! it ([`crate::command_line`]): a claim, with the few numbers it takes,
+//! of the machine it runs on or of the one under `--root`; a capture of a
+//! topic ([`crate::capture`]); the list of both; or the script `capture
+//! gestures` records ([`crate::capture::gestures::script`]); or, never
+//! a person's, a process of the `storm` claim's fork bomb
+//! ([`crate::claims::storm`]). A claim's or
+//! a capture's record is said to the journal and written to standard
+//! output as one JSON line, and the program ends with the record's status
+//! ([`crate::record::status`]). `cargo xtask hardware` copies the program
+//! to the machine under test and starts it there, one claim a run; a
+//! person may start it the same way.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::str::FromStr;
+
+use atomos_arguments::{Flag, Invocation};
 
 use crate::capture::{self, Topic};
+use crate::claims::at_once::App;
+use crate::command_line::{
+    APP, BOMB, BOMB_FED, CAPTURE, CLAIMS, COMMAND_LINE, CYCLES, LIST, ROOT_DIRECTORY, SAMPLES,
+    SCRIPT, SECONDS, SLEEP_SECONDS, TOPICS,
+};
 use crate::journal;
+use crate::machine::Machine;
 use crate::record::{self, Record};
-
-/// A wrong command line's status, as the fluidity harness has it.
-pub const WRONG: u8 = 2;
 
 /// The most sleep cycles a run takes: fifty times the roadmap's 200, so
 /// that a soak fits and a typing error does not hold a machine for weeks.
@@ -303,22 +299,6 @@ impl Claim {
     }
 }
 
-/// A word that names no claim.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("no claim is called {0:?}")]
-pub struct Unknown(String);
-
-impl FromStr for Claim {
-    type Err = Unknown;
-
-    fn from_str(word: &str) -> Result<Self, Self::Err> {
-        Self::ALL
-            .into_iter()
-            .find(|claim| claim.word() == word)
-            .ok_or_else(|| Unknown(word.to_owned()))
-    }
-}
-
 /// The numbers a run was given; each claim takes its own default for one
 /// it was not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -376,228 +356,106 @@ pub enum Asked {
     },
 }
 
-/// Why a command line does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No claim was named.
-    #[error("the command line names no claim (atomos-hardware-harness list says them)")]
-    Nothing,
-    /// The claim is unknown.
-    #[error(transparent)]
-    Unknown(#[from] Unknown),
-    /// `capture` was given no topic.
-    #[error("capture names no topic ({listed})", listed = Topic::listed())]
-    NoTopic,
-    /// The topic is unknown.
-    #[error(transparent)]
-    UnknownTopic(#[from] capture::Unknown),
-    /// A number a capture's topic does not take: `frames` takes the
-    /// `--samples` and `--cycles` of the claims it runs, `suspend` the
-    /// suspend claim's `--cycles` and `--seconds`, `gestures` the
-    /// `--seconds` it records; no other capture takes a number.
-    #[error(
-        "capture {topic} takes no {option} (frames takes --samples and --cycles, suspend --cycles and --seconds, gestures --seconds, the other captures none)"
-    )]
-    Untaken {
-        /// The topic.
-        topic: &'static str,
-        /// The option.
-        option: &'static str,
-    },
-    /// An option is not one the program takes.
-    #[error("{0} is no option of the program (--cycles, --seconds, --samples, --app, --root)")]
-    Option(String),
-    /// `--app` was given no app the claims open.
-    #[error(transparent)]
-    App(#[from] crate::claims::at_once::UnknownApp),
-    /// `--app` was given to what opens no app.
-    #[error("--app is taken by typed-at-once and clicked-at-once alone")]
-    AppUntaken,
-    /// An option was given no value, or one that is no positive integer up
-    /// to its most.
-    #[error("{option} takes a positive integer up to {most}, and was given {given:?}")]
-    Value {
-        /// The option.
-        option: String,
-        /// The most it takes.
-        most: u32,
-        /// What followed it, if anything.
-        given: Option<String>,
-    },
-    /// `--root` was given no directory.
-    #[error("--root takes a directory")]
-    Root,
-    /// An option was given twice.
-    #[error("{0} is given twice")]
-    Twice(String),
-    /// A second claim was named: a run asks one.
-    #[error("a run asks one claim, and {0} is a second")]
-    Second(String),
-    /// A sleep shorter than its alarm can be trusted to wake.
-    #[error(
-        "{claim} takes --seconds of at least {least}, and was given {given}: an alarm that fires before the sleep is entered leaves the machine asleep with nothing to wake it"
-    )]
-    Short {
-        /// The claim.
-        claim: &'static str,
-        /// The least it takes.
-        least: u32,
-        /// What it was given.
-        given: u32,
-    },
+/// What `invocation`, the tree's reading of the command line, asks: none
+/// for an invocation of no command, or of `capture` and no topic, which
+/// the tree never gives.
+#[must_use]
+pub fn asked(invocation: &Invocation) -> Option<Asked> {
+    let command = invocation.command();
+    if std::ptr::eq(command, &raw const BOMB) || std::ptr::eq(command, &raw const BOMB_FED) {
+        return Some(Asked::Bomb {
+            fed: std::ptr::eq(command, &raw const BOMB_FED),
+        });
+    }
+    let number = |flag: &Flag| invocation.value::<u32>(flag).ok().flatten();
+    let settings = Settings {
+        cycles: number(&CYCLES),
+        seconds: number(&SECONDS).or_else(|| number(&SLEEP_SECONDS)),
+        samples: number(&SAMPLES),
+        app: invocation.value::<App>(&APP).ok().flatten(),
+    };
+    let root = invocation.value::<PathBuf>(&ROOT_DIRECTORY).ok().flatten();
+    if std::ptr::eq(command, &raw const LIST) {
+        return Some(Asked::List);
+    }
+    if std::ptr::eq(command, &raw const SCRIPT) {
+        return Some(Asked::Script { settings });
+    }
+    if let Some(at) = CLAIMS
+        .iter()
+        .position(|claim| std::ptr::eq(command, *claim))
+    {
+        return Some(Asked::Claim {
+            claim: Claim::ALL[at],
+            settings,
+            root,
+        });
+    }
+    let captured = invocation
+        .path
+        .get(1)
+        .is_some_and(|above| std::ptr::eq(*above, &raw const CAPTURE));
+    TOPICS
+        .iter()
+        .position(|topic| captured && std::ptr::eq(command, *topic))
+        .map(|at| Asked::Capture {
+            topic: Topic::ALL[at],
+            settings,
+            root,
+        })
 }
 
-/// The command line after the program's name, read.
-///
-/// # Errors
-///
-/// [`Error`] where it does not read.
-pub fn read(words: &[String]) -> Result<Asked, Error> {
-    if let Some(bomb) = bombed(words) {
-        return Ok(bomb);
-    }
-    let mut claim: Option<Claim> = None;
-    let mut topic: Option<Topic> = None;
-    let mut settings = Settings::default();
-    let mut root: Option<PathBuf> = None;
-    let mut scripted = false;
-    let mut words = words.iter();
-    while let Some(word) = words.next() {
-        let (slot, most) = match word.as_str() {
-            "--root" => {
-                let directory = words.next().ok_or(Error::Root)?;
-                if root.replace(PathBuf::from(directory)).is_some() {
-                    return Err(Error::Twice(word.clone()));
-                }
-                continue;
-            }
-            "--cycles" => (&mut settings.cycles, MOST_CYCLES),
-            "--seconds" => (&mut settings.seconds, MOST_SECONDS),
-            "--samples" => (&mut settings.samples, MOST_SAMPLES),
-            "--app" => {
-                let app = words
-                    .next()
-                    .ok_or_else(|| crate::claims::at_once::UnknownApp(String::new()))?
-                    .parse()?;
-                if settings.app.replace(app).is_some() {
-                    return Err(Error::Twice(word.clone()));
-                }
-                continue;
-            }
-            "list" if claim.is_none() && topic.is_none() && !scripted => return Ok(Asked::List),
-            option if option.starts_with('-') => return Err(Error::Option(option.to_owned())),
-            other if claim.is_some() || topic.is_some() || scripted => {
-                return Err(Error::Second(other.to_owned()));
-            }
-            "script" => {
-                scripted = true;
-                continue;
-            }
-            "capture" => {
-                topic = Some(words.next().ok_or(Error::NoTopic)?.parse()?);
-                continue;
-            }
-            other => {
-                claim = Some(other.parse()?);
-                continue;
-            }
-        };
-        let given = words.next();
-        let value = given
-            .and_then(|text| text.parse::<u32>().ok())
-            .filter(|value| (1..=most).contains(value))
-            .ok_or_else(|| Error::Value {
-                option: word.clone(),
-                most,
-                given: given.cloned(),
-            })?;
-        if slot.replace(value).is_some() {
-            return Err(Error::Twice(word.clone()));
-        }
-    }
-    if scripted {
-        topic = Some(Topic::Gestures);
-    }
-    if settings.app.is_some() && !matches!(claim, Some(Claim::TypedAtOnce | Claim::ClickedAtOnce)) {
-        return Err(Error::AppUntaken);
-    }
-    if let Some(topic) = topic {
-        return captured(topic, settings, root, scripted);
-    }
-    let claim = claim.ok_or(Error::Nothing)?;
-    match (claim, settings.seconds) {
-        (Claim::Suspend, Some(given)) if given < LEAST_SLEEP => Err(Error::Short {
-            claim: claim.word(),
-            least: LEAST_SLEEP,
-            given,
-        }),
-        _ => Ok(Asked::Claim {
+/// The program run as `invocation` asks: a claim or a capture asked of the
+/// machine and its record answered ([`answered`]), the list written
+/// ([`listed`]) or the script ([`scripted`]), each on standard output,
+/// what could not be done on standard error. The status it ends with; the
+/// usage status for an invocation the tree never gives ([`asked`]).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the harness answers the unit and the controller that started it: a JSON line on standard output, a word on standard error, never a person (decision 0263, CONTRIBUTING.md §6b)"
+)]
+#[must_use]
+pub fn run(invocation: &Invocation) -> u8 {
+    let (output, errors) = (&mut std::io::stdout().lock(), &mut std::io::stderr());
+    match asked(invocation) {
+        Some(Asked::Script { settings }) => scripted(&settings, output, errors),
+        Some(Asked::List) => listed(output, errors),
+        Some(Asked::Bomb { fed }) => crate::claims::storm::bombed(
+            fed,
+            &std::fs::read_to_string(crate::claims::storm::OWN_GROUP).unwrap_or_default(),
+            std::env::current_exe(),
+            errors,
+        ),
+        Some(Asked::Claim {
             claim,
             settings,
             root,
-        }),
-    }
-}
-
-/// A capture of `topic` -- or the gestures' script, where `scripted` --
-/// asked with `settings` and `root`, its options judged.
-fn captured(
-    topic: Topic,
-    settings: Settings,
-    root: Option<PathBuf>,
-    scripted: bool,
-) -> Result<Asked, Error> {
-    for (option, given) in [
-        ("--cycles", settings.cycles),
-        ("--seconds", settings.seconds),
-        ("--samples", settings.samples),
-    ] {
-        if given.is_some() && !takes(topic, option) {
-            return Err(Error::Untaken {
-                topic: topic.word(),
-                option,
-            });
+        }) => {
+            let machine = root.map_or_else(Machine::this, Machine::under);
+            let record = crate::claims::run(claim, &machine, &settings);
+            answered(
+                &record,
+                output,
+                &machine.path(atomos_journal::SOCKET),
+                errors,
+            )
         }
+        Some(Asked::Capture {
+            topic,
+            settings,
+            root,
+        }) => {
+            let machine = root.map_or_else(Machine::this, Machine::under);
+            let record = capture::run(topic, &machine, &settings);
+            answered(
+                &record,
+                output,
+                &machine.path(atomos_journal::SOCKET),
+                errors,
+            )
+        }
+        None => COMMAND_LINE.usage,
     }
-    if let (Topic::Suspend, Some(given)) = (topic, settings.seconds)
-        && given < LEAST_SLEEP
-    {
-        return Err(Error::Short {
-            claim: "capture suspend",
-            least: LEAST_SLEEP,
-            given,
-        });
-    }
-    if scripted {
-        return Ok(Asked::Script { settings });
-    }
-    Ok(Asked::Capture {
-        topic,
-        settings,
-        root,
-    })
-}
-
-/// The process of the `storm` claim's fork bomb `words` start, where they
-/// are its word alone: [`Asked::Bomb`].
-fn bombed(words: &[String]) -> Option<Asked> {
-    match words {
-        [only] if only == crate::claims::storm::BOMB => Some(Asked::Bomb { fed: false }),
-        [only] if only == crate::claims::storm::FED => Some(Asked::Bomb { fed: true }),
-        _ => None,
-    }
-}
-
-/// Whether the capture of `topic` takes `option`: `frames` the numbers
-/// of the claims it runs, `suspend` the suspend claim's, `gestures` the
-/// seconds it records.
-const fn takes(topic: Topic, option: &str) -> bool {
-    matches!(
-        (topic, option.as_bytes()),
-        (Topic::Frames, b"--cycles" | b"--samples")
-            | (Topic::Suspend, b"--cycles" | b"--seconds")
-            | (Topic::Gestures, b"--seconds")
-    )
 }
 
 /// The script `capture gestures` records the person following for the
@@ -690,26 +548,32 @@ pub fn answered(
 mod tests {
     use std::path::PathBuf;
 
+    use atomos_arguments::Invocation;
     use proptest::prelude::*;
 
-    use super::{Asked, Claim, Error, Settings, answered, listed, read, scripted};
+    use super::{Asked, Claim, Settings, answered, asked, listed, run, scripted};
+    use crate::command_line::{CAPTURE, COMMAND_LINE};
     use crate::record::{Record, Verdict};
 
-    fn words(line: &str) -> Vec<String> {
-        line.split_whitespace().map(str::to_owned).collect()
+    /// What the command line `line` asks, as its tree reads it.
+    fn read(line: &str) -> Option<Asked> {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let invocation = atomos_testkit::command_line::started(&COMMAND_LINE, &words)
+            .unwrap_or_else(|why| panic!("{why}"));
+        asked(&invocation)
     }
 
     /// Verifies: M4.222. Technique: partition. Oracle: specification.
     #[test]
     fn a_bomb_s_process_is_asked_by_its_word_alone_and_is_no_claim() {
         // The storm claim's units start `bomb-fed`, which starts `bomb`s:
-        // each word alone on its line is a process of the bomb; with any
-        // other word it is no claim, never a bomb.
-        assert_eq!(read(&words("bomb")), Ok(Asked::Bomb { fed: false }));
-        assert_eq!(read(&words("bomb-fed")), Ok(Asked::Bomb { fed: true }));
-        assert_eq!(
-            read(&words("bomb --cycles 1")),
-            Err(Error::Unknown(super::Unknown("bomb".to_owned())))
+        // each word alone on its line is a process of the bomb, never a
+        // claim; the tree refuses any word after it.
+        assert_eq!(read("bomb"), Some(Asked::Bomb { fed: false }));
+        assert_eq!(read("bomb-fed"), Some(Asked::Bomb { fed: true }));
+        assert!(
+            atomos_testkit::command_line::started(&COMMAND_LINE, &["bomb", "--cycles", "1"])
+                .is_err()
         );
         assert!(
             !Claim::ALL
@@ -718,19 +582,21 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-ARG-17. Technique: partition -- every claim by its
+    /// word, and `list`. Oracle: specification (decision 0263).
     #[test]
     fn every_claim_is_asked_by_its_word() {
         for claim in Claim::ALL {
             assert_eq!(
-                read(&words(claim.word())),
-                Ok(Asked::Claim {
+                read(claim.word()),
+                Some(Asked::Claim {
                     claim,
                     settings: Settings::default(),
                     root: None
                 })
             );
         }
-        assert_eq!(read(&words("list")), Ok(Asked::List));
+        assert_eq!(read("list"), Some(Asked::List));
     }
 
     /// The claims that act in a person's session -- that inject input or
@@ -756,12 +622,15 @@ mod tests {
         assert_eq!(restarting.join(" "), RESTARTING);
     }
 
+    /// Verifies: REQ-ARG-17. Technique: partition -- every topic, and
+    /// `frames` with its numbers and a root. Oracle: specification
+    /// (decision 0263's captures).
     #[test]
-    fn a_capture_is_asked_by_its_topic_with_its_numbers_and_one_alone() {
+    fn a_capture_is_asked_by_its_topic_with_its_numbers() {
         for topic in crate::capture::Topic::ALL {
             assert_eq!(
-                read(&words(&format!("capture {}", topic.word()))),
-                Ok(Asked::Capture {
+                read(&format!("capture {}", topic.word())),
+                Some(Asked::Capture {
                     topic,
                     settings: Settings::default(),
                     root: None
@@ -769,10 +638,8 @@ mod tests {
             );
         }
         assert_eq!(
-            read(&words(
-                "--samples 300 capture frames --cycles 10 --root /mnt/laptop"
-            )),
-            Ok(Asked::Capture {
+            read("capture frames --samples 300 --cycles 10 --root /mnt/laptop"),
+            Some(Asked::Capture {
                 topic: crate::capture::Topic::Frames,
                 settings: Settings {
                     cycles: Some(10),
@@ -783,61 +650,19 @@ mod tests {
                 root: Some(PathBuf::from("/mnt/laptop"))
             })
         );
-        assert_eq!(read(&words("capture")), Err(Error::NoTopic));
-        for (line, topic, option) in [
-            ("capture power --samples 3", "power", "--samples"),
-            ("--cycles 2 capture firmware", "firmware", "--cycles"),
-            ("capture input --samples 3 --cycles 2", "input", "--cycles"),
-            ("capture frames --seconds 30", "frames", "--seconds"),
-            ("capture display --seconds 30", "display", "--seconds"),
-            ("capture suspend --samples 3", "suspend", "--samples"),
-            ("capture gestures --cycles 3", "gestures", "--cycles"),
-            ("capture kms --seconds 30", "kms", "--seconds"),
-        ] {
-            assert_eq!(
-                read(&words(line)),
-                Err(Error::Untaken { topic, option }),
-                "{line}"
-            );
-        }
-        assert_eq!(
-            Error::Untaken {
-                topic: "power",
-                option: "--samples"
-            }
-            .to_string(),
-            "capture power takes no --samples (frames takes --samples and --cycles, suspend \
-             --cycles and --seconds, gestures --seconds, the other captures none)"
-        );
-        assert_eq!(
-            read(&words("capture weather")).map_err(|error| error.to_string()),
-            Err(
-                "no capture is called \"weather\" (firmware, display, frames, input, power, kms, suspend, gestures, tpm, variables, sound, camera, wifi, bluetooth, devices or kdf)"
-                    .to_owned()
-            )
-        );
-        assert_eq!(
-            read(&words("capture power suspend")),
-            Err(Error::Second("suspend".to_owned()))
-        );
-        assert_eq!(
-            read(&words("suspend capture power")),
-            Err(Error::Second("capture".to_owned()))
-        );
-        assert_eq!(
-            Error::NoTopic.to_string(),
-            "capture names no topic (firmware, display, frames, input, power, kms, suspend, gestures, tpm, variables, sound, camera, wifi, bluetooth, devices or kdf)"
-        );
     }
 
+    /// Verifies: REQ-ARG-17. Technique: partition, boundary -- the sleeps'
+    /// capture at its least sleep, the gestures' with its seconds. Oracle:
+    /// specification (decision 0263; [`super::LEAST_SLEEP`]).
     #[test]
     fn a_capture_of_the_sleeps_and_of_the_gestures_takes_their_numbers() {
         for (line, topic, cycles, seconds) in [
             (
-                "capture suspend --cycles 2 --seconds 30",
+                "capture suspend --cycles 2 --seconds 10",
                 crate::capture::Topic::Suspend,
                 Some(2),
-                Some(30),
+                Some(10),
             ),
             (
                 "capture gestures --seconds 120",
@@ -847,8 +672,8 @@ mod tests {
             ),
         ] {
             assert_eq!(
-                read(&words(line)),
-                Ok(Asked::Capture {
+                read(line),
+                Some(Asked::Capture {
                     topic,
                     settings: Settings {
                         cycles,
@@ -861,21 +686,16 @@ mod tests {
                 "{line}"
             );
         }
-        assert_eq!(
-            read(&words("capture suspend --seconds 5")),
-            Err(Error::Short {
-                claim: "capture suspend",
-                least: super::LEAST_SLEEP,
-                given: 5
-            })
-        );
     }
 
+    /// Verifies: REQ-ARG-17. Technique: partition, boundary -- a claim's
+    /// numbers in any order after it, each at its bounds, as the controller
+    /// gives them. Oracle: specification (`data/bounds`; `getopt_long`).
     #[test]
     fn a_claim_takes_its_numbers_in_any_order() {
         assert_eq!(
-            read(&words("--cycles 5 suspend --root /mnt/laptop --seconds 20")),
-            Ok(Asked::Claim {
+            read("suspend --root /mnt/laptop --seconds 20 --cycles 5"),
+            Some(Asked::Claim {
                 claim: Claim::Suspend,
                 settings: Settings {
                     cycles: Some(5),
@@ -887,19 +707,19 @@ mod tests {
             })
         );
         assert_eq!(
-            read(&words("pointer-latency --samples 200")),
-            Ok(Asked::Claim {
+            read("pointer-latency --samples 100000"),
+            Some(Asked::Claim {
                 claim: Claim::PointerLatency,
                 settings: Settings {
-                    samples: Some(200),
+                    samples: Some(100_000),
                     ..Settings::default()
                 },
                 root: None
             })
         );
         assert_eq!(
-            read(&words("app-motion --samples 3")),
-            Ok(Asked::Claim {
+            read("app-motion --samples 3"),
+            Some(Asked::Claim {
                 claim: Claim::AppMotion,
                 settings: Settings {
                     samples: Some(3),
@@ -908,85 +728,45 @@ mod tests {
                 root: None
             })
         );
-    }
-
-    #[test]
-    fn a_command_line_that_does_not_read_is_said_why() {
-        assert_eq!(read(&[]), Err(Error::Nothing));
-        assert_eq!(read(&words("--seconds 3")), Err(Error::Nothing));
-        assert_eq!(
-            read(&words("hibernate")).map_err(|error| error.to_string()),
-            Err("no claim is called \"hibernate\"".to_owned())
-        );
-        assert_eq!(
-            read(&words("suspend --verbose")),
-            Err(Error::Option("--verbose".to_owned()))
-        );
-        assert_eq!(
-            read(&words("suspend --cycles")),
-            Err(Error::Value {
-                option: "--cycles".to_owned(),
-                most: 10_000,
-                given: None
-            })
-        );
-        assert_eq!(
-            read(&words("suspend --cycles 0")),
-            Err(Error::Value {
-                option: "--cycles".to_owned(),
-                most: 10_000,
-                given: Some("0".to_owned())
-            })
-        );
-        assert_eq!(
-            read(&words("pointer-latency --samples 100001")),
-            Err(Error::Value {
-                option: "--samples".to_owned(),
-                most: 100_000,
-                given: Some("100001".to_owned())
-            })
-        );
-        assert_eq!(
-            read(&words("suspend --cycles 2 --cycles 3")),
-            Err(Error::Twice("--cycles".to_owned()))
-        );
-        assert_eq!(read(&words("suspend --root")), Err(Error::Root));
-        assert_eq!(
-            read(&words("suspend --root / --root /mnt")),
-            Err(Error::Twice("--root".to_owned()))
-        );
-        for short in ["1", "2", "9"] {
+        // The least sleep, and the lid and an idle, which sleep nothing of
+        // their own, at a second.
+        for (line, claim, seconds) in [
+            ("suspend --seconds 10", Claim::Suspend, 10),
+            ("lid --seconds 1", Claim::Lid, 1),
+            ("power --seconds 1", Claim::Power, 1),
+            ("thermal --seconds 86400", Claim::Thermal, 86_400),
+        ] {
             assert_eq!(
-                read(&words(&format!("suspend --seconds {short}"))),
-                Err(Error::Short {
-                    claim: "suspend",
-                    least: 10,
-                    given: short.parse().expect("a number")
-                })
+                read(line),
+                Some(Asked::Claim {
+                    claim,
+                    settings: Settings {
+                        seconds: Some(seconds),
+                        ..Settings::default()
+                    },
+                    root: None
+                }),
+                "{line}"
             );
         }
-        assert!(read(&words("suspend --seconds 10")).is_ok());
-        // The lid keeps its own lead past logind's hold-off, and a measure
-        // of a second sleeps nothing.
-        assert!(read(&words("lid --seconds 1")).is_ok());
-        assert!(read(&words("power --seconds 1")).is_ok());
-        assert_eq!(
-            read(&words("suspend lid")),
-            Err(Error::Second("lid".to_owned()))
-        );
-        assert_eq!(
-            read(&words("suspend list")),
-            Err(Error::Second("list".to_owned()))
-        );
-        assert_eq!(
-            Error::Value {
-                option: "--seconds".to_owned(),
-                most: 86_400,
-                given: Some("x".to_owned())
-            }
-            .to_string(),
-            "--seconds takes a positive integer up to 86400, and was given Some(\"x\")"
-        );
+    }
+
+    /// Verifies: REQ-ARG-17. Technique: boundary -- an invocation of no
+    /// command, and one of `capture` and no topic, which only hand-made
+    /// invocations are. Oracle: specification (the tree's usage status;
+    /// nothing asked of the machine).
+    #[test]
+    fn an_invocation_the_tree_never_gives_ends_with_the_usage_status() {
+        for path in [vec![COMMAND_LINE.root], vec![COMMAND_LINE.root, &CAPTURE]] {
+            let invocation = Invocation {
+                path,
+                given: Vec::new(),
+                operands: Vec::new(),
+                assigned: Vec::new(),
+            };
+            assert_eq!(asked(&invocation), None);
+            assert_eq!(run(&invocation), 2);
+        }
     }
 
     /// The program's bounds are the ones `data/bounds` says, which the
@@ -1093,34 +873,19 @@ mod tests {
     #[test]
     fn the_script_is_asked_with_the_seconds_it_takes_and_written_whole() {
         assert_eq!(
-            read(&words("script")),
-            Ok(Asked::Script {
+            read("script"),
+            Some(Asked::Script {
                 settings: Settings::default()
             })
         );
         assert_eq!(
-            read(&words("script --seconds 60")),
-            Ok(Asked::Script {
+            read("script --seconds 60"),
+            Some(Asked::Script {
                 settings: Settings {
                     seconds: Some(60),
                     ..Settings::default()
                 }
             })
-        );
-        assert_eq!(
-            read(&words("script --cycles 2")),
-            Err(Error::Untaken {
-                topic: "gestures",
-                option: "--cycles"
-            })
-        );
-        assert_eq!(
-            read(&words("script capture gestures")),
-            Err(Error::Second("capture".to_owned()))
-        );
-        assert_eq!(
-            read(&words("script list")),
-            Err(Error::Second("list".to_owned()))
         );
         let mut output = Vec::new();
         let mut errors = Vec::new();
@@ -1159,11 +924,15 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-ARG-17. Technique: property -- any words. Oracle:
+        /// specification (a claim is asked by its word alone).
         #[test]
         fn a_claim_read_from_any_words_is_one_of_them(
             line in proptest::collection::vec(a_word(), 0..6)
         ) {
-            if let Ok(Asked::Claim { claim, .. }) = read(&line) {
+            if let Ok(invocation) = atomos_testkit::command_line::started(&COMMAND_LINE, &line)
+                && let Some(Asked::Claim { claim, .. }) = asked(&invocation)
+            {
                 prop_assert!(line.iter().any(|word| word == claim.word()));
             }
         }

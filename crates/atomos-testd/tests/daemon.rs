@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The daemon's own run, off a machine: a claims file it cannot read is
-//! said and fails, as one with a line that is no claim does, and one with
-//! no claims is answered by a summary of nothing -- with no prober's world
-//! handed to it, no breaking run asked for and no line to whoever runs the
-//! machine, it ends there. And its verb that marks the clock unsynchronised
-//! refuses an argument before it asks the kernel anything: no test marks
-//! the clock it runs on. Run as the prober runs it to read a page beside
-//! curl, `ask-page`, it says why a request it was handed is none.
+//! The daemon's own run, `atomos-testd verify [CLAIMS]`, off a machine: a
+//! claims file it cannot read is said and fails, as one with a line that is
+//! no claim does, and one with no claims is answered by a summary of
+//! nothing -- with no prober's world handed to it, no breaking run asked
+//! for and no line to whoever runs the machine, it ends there. And its verb
+//! that marks the clock unsynchronised refuses an argument before it asks
+//! the kernel anything: no test marks the clock it runs on. Run as the
+//! prober runs it to read a page beside curl, `ask-page`, it says why a
+//! request it was handed is none.
 
 use atomos_testkit::run::Run;
 
@@ -17,10 +18,10 @@ fn claims_it_cannot_read_are_said_and_the_run_fails() {
     // that is no test image's -- this one -- does not have.
     for (arguments, path) in [
         (
-            &["/nonexistent/expectations"][..],
+            &["verify", "/nonexistent/expectations"][..],
             "/nonexistent/expectations",
         ),
-        (&[], "/usr/lib/atomos/expectations"),
+        (&["verify"], "/usr/lib/atomos/expectations"),
     ] {
         let out = Run::new(env!("CARGO_BIN_EXE_atomos-testd"))
             .args(arguments)
@@ -44,7 +45,7 @@ fn a_line_of_the_claims_that_is_none_is_said_failed_and_the_run_fails() {
     std::fs::write(&claims, "broken\n")
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let out = Run::new(env!("CARGO_BIN_EXE_atomos-testd"))
-        .args([&claims])
+        .args([std::ffi::OsStr::new("verify"), claims.as_os_str()])
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(!out.status.success(), "{out:?}");
@@ -71,7 +72,7 @@ fn no_claims_are_answered_by_a_summary_of_nothing_and_the_run_holds() {
     let claims = temporary.path().join("expectations");
     std::fs::write(&claims, "").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let out = Run::new(env!("CARGO_BIN_EXE_atomos-testd"))
-        .args([&claims])
+        .args([std::ffi::OsStr::new("verify"), claims.as_os_str()])
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(out.status.success(), "{out:?}");
@@ -98,14 +99,18 @@ fn no_claims_are_answered_by_a_summary_of_nothing_and_the_run_holds() {
 
 #[test]
 fn the_mark_of_the_clock_takes_no_argument_and_asks_the_kernel_nothing_with_one() {
-    let out = Run::new(env!("CARGO_BIN_EXE_atomos-testd"))
+    let testd = env!("CARGO_BIN_EXE_atomos-testd");
+    let out = Run::new(testd)
         .args(["mark-unsynchronised", "now"])
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert!(!out.status.success(), "{out:?}");
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
-        "mark-unsynchronised: usage: mark-unsynchronised\n"
+        format!(
+            "{testd}: extra operand 'now'\nTry '{testd} mark-unsynchronised --help' for more \
+             information.\n"
+        )
     );
 }
 
