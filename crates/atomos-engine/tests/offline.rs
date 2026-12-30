@@ -32,7 +32,7 @@ use atomos_engine::upstream::Asked;
 use atomos_engine::{deliver, material, outputs};
 use atomos_journal::message::Message;
 use atomos_journal::message::build::{
-    IMAGE_FILES_WRITTEN, IMAGE_PACKED, STEP_WEIGHED, STEPS_DONE, STEPS_TAKEN_FROM_THE_CACHE,
+    IMAGE_FILES_WRITTEN, IMAGE_PACKED, STEPS_DONE, STEPS_TAKEN_FROM_THE_CACHE,
 };
 use atomos_modulekit::base::Laid;
 use atomos_modulekit::limit::Limit;
@@ -619,7 +619,8 @@ fn every_stage_began_and_ended(outcome: &Outcome) {
 }
 
 /// What a build of [`Building::of`] told the log, `log`, of `built`, each
-/// by its message: what each package step may take besides its limit for
+/// by its message, or a debug line by its text and its fields: what each
+/// package step may take besides its limit for
 /// what it unpacks -- the root's packages on the first, the greeting's
 /// kibibyte on the second, as the test archive's index weighs it -- how the
 /// steps went, what was packed and what was written.
@@ -627,18 +628,29 @@ fn the_log_said(log: &Heard, built: &Built) {
     let logged = log.heard();
     let line =
         |message: &Message, start: &str| log.of(message).iter().any(|line| line.starts_with(start));
+    let weighed = |said: &[(&str, &str)]| {
+        log.debug(build::STEP_WEIGHED).iter().any(|fields| {
+            said.iter().all(|(name, value)| {
+                fields
+                    .iter()
+                    .any(|(field, held)| field == name && held == value)
+            })
+        })
+    };
+    let root = ROOT.len().to_string();
     assert!(
-        line(
-            &STEP_WEIGHED,
-            &format!("step 1: {} package(s), ", ROOT.len())
-        ),
+        weighed(&[
+            (build::POSITION.word(), "1"),
+            (build::PACKAGES.word(), root.as_str()),
+        ]),
         "{logged:#?}"
     );
     assert!(
-        line(
-            &STEP_WEIGHED,
-            "step 2: 1 package(s), 1 KiB unpacked at most"
-        ),
+        weighed(&[
+            (build::POSITION.word(), "2"),
+            (build::PACKAGES.word(), "1"),
+            (build::UNPACKED_KIB.word(), "1"),
+        ]),
         "{logged:#?}"
     );
     assert!(
