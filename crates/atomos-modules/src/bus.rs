@@ -41,11 +41,12 @@ pub const UNIT: &str = "dbus.service";
 ///
 /// The accounts it is compiled with are base-passwd's, each with the id
 /// every Debian image gives it (`root` is 0): the ids of atomos's own
-/// service accounts are not known until the build makes them in the image
-/// -- each is the one its name leads to, or the next free one where a
-/// package's account holds that (`account::install`) -- so a `<policy>` of
-/// one of them is set aside here, as the compiler sets aside a user the
-/// machine does not have, and read whole all the same.
+/// service accounts are not known until the accounts' composer makes them
+/// in the image -- each is the one its name leads to, or the next free one
+/// where a package's account holds that (`atomos_composition`'s
+/// `identifiers`) -- so a `<policy>` of one of them is set aside here, as
+/// the compiler sets aside a user the machine does not have, and read whole
+/// all the same.
 ///
 /// # Errors
 ///

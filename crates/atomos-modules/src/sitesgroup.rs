@@ -63,7 +63,6 @@ use atomos_program_manifest::{
     User,
 };
 
-use crate::account::{self, Account};
 use crate::systemd::{self, Stage, TpmRole};
 
 /// The module whose step it is: the cluster's, as no module begins its
@@ -173,11 +172,6 @@ pub fn steps(config: &Config) -> Result<Vec<Step>, Error> {
     .declared("name", at(&config.name))
     .with(SETTINGS, written)
     .laying_entry(ARCHIVE, PROGRAM, PATH, 0o755);
-    // The four account files it reads to choose the account's ids and
-    // writes its lines into.
-    step = account::DATABASES.iter().fold(step, |step, file| {
-        step.reads(Place::path(file)).writes(Place::path(file))
-    });
     for path in [PATH, sites::SETTINGS] {
         step = step.writes(Place::path(path));
     }
@@ -218,10 +212,6 @@ pub fn run(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         .image
         .write(sites::SETTINGS, written.as_bytes(), 0o644)
         .map_err(|error| Error::tree(ID, "the group's seats", error))?;
-    account::install(
-        build.image,
-        &Account::service(&atomos_config::accounts::SITES_MEMBER),
-    )?;
     for service in services(&settings) {
         systemd::install(build.image, ID, &service)?;
     }

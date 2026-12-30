@@ -753,10 +753,6 @@ pub fn resolve(
     // issues a certificate for this machine's names on the networks it runs
     // at its every start.
     if let Some(served) = &upstream.served {
-        crate::account::install(
-            build.image,
-            &crate::account::Account::service(&atomos_config::accounts::RESOLVER_FRONT),
-        )?;
         systemd::install(build.image, crate::networks::ID, &front_unit(served))?;
         let (certificate, key) = served.credentials;
         crate::keyring::issue(
