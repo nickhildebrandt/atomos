@@ -343,20 +343,37 @@ fn the_clean_exit_is_judged_where_systemd_supervised_the_program() {
     assert_eq!(systemd_major("systemd 258 (258.3)"), 258);
 }
 
+/// A battery's `uevent` at `/sys/class/power_supply/BAT0`: discharging,
+/// holding `energy` µWh of 50 Wh -- 10,000,000 is 20 %, 1,000,000 is 2 % --,
+/// written beside it and renamed over it, so that the service, reading at
+/// any moment, reads the one file or the other whole.
+fn draining(energy: u64) -> String {
+    format!(
+        "printf 'DEVTYPE=power_supply\\nPOWER_SUPPLY_NAME=BAT0\\nPOWER_SUPPLY_TYPE=Battery\\n\
+         POWER_SUPPLY_STATUS=Discharging\\nPOWER_SUPPLY_PRESENT=1\\n\
+         POWER_SUPPLY_ENERGY_FULL=50000000\\nPOWER_SUPPLY_ENERGY_NOW={energy}\\n' \
+         > /sys/class/power_supply/BAT0/uevent.new && \
+         mv /sys/class/power_supply/BAT0/uevent.new /sys/class/power_supply/BAT0/uevent"
+    )
+}
+
 /// A supply tree laid over the machine's `/sys/class/power_supply` -- the
-/// adapter unplugged, a battery discharging at 1 % of 50 Wh -- and the
-/// service started again on it, as Debian's kernel builds no `test_power`
-/// (decision 0202): its new mount namespace is made from the machine's
-/// with the tree in it, and its start reads the supplies.
-const AN_EMPTY_BATTERY: &str = "mount -t tmpfs -o mode=0755 supplies /sys/class/power_supply && \
-     mkdir /sys/class/power_supply/AC /sys/class/power_supply/BAT0 && \
-     printf 'POWER_SUPPLY_NAME=AC\\nPOWER_SUPPLY_TYPE=Mains\\nPOWER_SUPPLY_ONLINE=0\\n' \
-     > /sys/class/power_supply/AC/uevent && \
-     printf 'DEVTYPE=power_supply\\nPOWER_SUPPLY_NAME=BAT0\\nPOWER_SUPPLY_TYPE=Battery\\n\
-     POWER_SUPPLY_STATUS=Discharging\\nPOWER_SUPPLY_PRESENT=1\\n\
-     POWER_SUPPLY_ENERGY_FULL=50000000\\nPOWER_SUPPLY_ENERGY_NOW=500000\\n' \
-     > /sys/class/power_supply/BAT0/uevent && \
-     systemctl restart atomos-power.service";
+/// adapter online but too weak for the load, a battery discharging at
+/// 20 % of 50 Wh -- and the service started again on it, as Debian's
+/// kernel builds no `test_power` (decision 0202): its new mount namespace
+/// is made from the machine's with the tree in it, and its start reads the
+/// supplies. The tree is the machine's tmpfs, so that a battery's file
+/// written there later is what the service reads at its next look.
+fn a_battery_draining_beside_a_weak_charger() -> String {
+    format!(
+        "mount -t tmpfs -o mode=0755 supplies /sys/class/power_supply && \
+         mkdir /sys/class/power_supply/AC /sys/class/power_supply/BAT0 && \
+         printf 'POWER_SUPPLY_NAME=AC\\nPOWER_SUPPLY_TYPE=Mains\\nPOWER_SUPPLY_ONLINE=1\\n' \
+         > /sys/class/power_supply/AC/uevent && {} && \
+         systemctl restart atomos-power.service",
+        draining(10_000_000)
+    )
+}
 
 #[test]
 fn an_empty_battery_powers_the_machine_off_over_the_system_bus_under_its_hardening() {
@@ -366,10 +383,11 @@ fn an_empty_battery_powers_the_machine_off_over_the_system_bus_under_its_hardeni
     // the service's unit from inside its confinement --, the service runs
     // as root in a user namespace of its own, and of /run it sees one of
     // its own: the notify socket, the bus's directory and logind's records,
-    // never the manager's private socket. Then a battery at 1 % on
-    // battery: the service holds it, its state says so, and after the
-    // hold systemd's own manager, asked over the system bus, powers the
-    // machine off.
+    // never the manager's private socket. Then a battery that discharges
+    // beside a charger online, too weak for the load (decision 0448): at
+    // 20 % the low battery's hold, said; at 2 % the service holds the
+    // battery, and after the hold systemd's own manager, asked over the
+    // system bus, powers the machine off.
     let at = workspace();
     let mut seated = a_seated_desktop(&at);
     let confined = seated.as_root(
@@ -407,19 +425,39 @@ fn an_empty_battery_powers_the_machine_off_over_the_system_bus_under_its_hardeni
     assert!(bus.contains(&"system_bus_socket"), "{confined}");
     assert_eq!(private.as_slice(), ["private 1"], "{confined}");
 
-    seated.as_root(AN_EMPTY_BATTERY);
-    // Started again, ready once it read the supplies and held the battery.
-    let held = seated.as_ada(&get_state());
-    println!("READ power: the state on an empty battery\n{held}");
+    // Decision 0448: a battery that discharges beside a charger online --
+    // too weak for the load -- is on battery. Started again on it at 20 %,
+    // ready once it read the supplies: the low battery's hold placed and
+    // said at `notice`, the charger said beside the fact.
+    seated.as_root(&a_battery_draining_beside_a_weak_charger());
+    let low = seated.as_ada(&get_state());
+    println!("READ power: the state at 20 % beside a weak charger\n{low}");
     // systemd's JSON, whatever its spacing.
-    assert!(
-        held.split_whitespace()
-            .collect::<String>()
-            .contains("\"poweringOff\":true"),
-        "{held}"
+    let compact: String = low.split_whitespace().collect();
+    for said in [
+        "\"mains\":false",
+        "\"outside\":true",
+        "\"lowBattery\":true",
+        "\"poweringOff\":false",
+    ] {
+        assert!(compact.contains(said), "{said}: {low}");
+    }
+    let notice = seated.as_root(
+        "journalctl --sync && journalctl -b -q --no-pager -o cat -p notice \
+         -u atomos-power.service",
     );
-    // The hold of 20 s, then the power-off: systemd's ordinary shutdown,
-    // ended by the kernel's own line.
+    println!("READ power: its lines at notice and above\n{notice}");
+    assert!(
+        notice.lines().any(|line| line
+            == "atomos-power: on battery though a supply from outside is online, the battery \
+                at 20 %: power-saver is held until the machine is on mains"),
+        "{notice}"
+    );
+    // The battery at 2 %, the charger still online, unannounced: read at
+    // the service's next look, within its minute, and held 20 s; then the
+    // power-off -- systemd's ordinary shutdown, ended by the kernel's own
+    // line.
+    seated.as_root(&draining(1_000_000));
     let said = plain(&seated.machine.finished(Timeout::Boot.duration()));
     assert!(
         said.contains("reboot: Power down"),

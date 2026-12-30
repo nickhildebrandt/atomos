@@ -20,7 +20,9 @@
 //!   the power service is not there.
 //! - **`Charging`** (`b`, read): whether a battery is being charged.
 //! - **`OnBattery`** (`b`, read): whether the machine runs on its battery
-//!   -- no outside supply, a battery that says its charge, none charging.
+//!   -- the power service says it is not on mains (decision 0448: a battery
+//!   discharges, whatever supply from outside is online), a battery says
+//!   its charge, none charges.
 //! - **`Warning`** (`s`, read): `none`, `low`, `critical` or `action` -- how
 //!   low the battery is, at `UPower`'s levels ([`crate::power::Warning`]).
 //!

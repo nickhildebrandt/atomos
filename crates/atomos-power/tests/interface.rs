@@ -159,6 +159,7 @@ fn a_battery_of_unknown_charge_and_a_held_back_performance_are_carried() {
         Vec::new(),
         Supply {
             mains: true,
+            outside: true,
             battery: Some(Battery {
                 percent: None,
                 charging: false,
@@ -186,6 +187,7 @@ fn a_battery_of_unknown_charge_and_a_held_back_performance_are_carried() {
             "poweringOff": true,
             "degraded": ["lap-detected", "high-operating-temperature"],
             "mains": true,
+            "outside": true,
             "battery": {"charging": false, "held": false},
             "unmet": [],
         })
@@ -206,6 +208,7 @@ fn the_gauge_s_limit_and_times_are_carried_in_seconds_and_only_where_known() {
             Vec::new(),
             Supply {
                 mains: charging,
+                outside: charging,
                 battery: Some(Battery {
                     percent: Some(80),
                     charging,

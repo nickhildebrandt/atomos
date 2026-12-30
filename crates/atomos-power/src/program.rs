@@ -534,7 +534,7 @@ fn told(turn: critical::Turn, supply: Supply, hold: Duration) -> Option<(Priorit
             Priority::Critical,
             format!(
                 "{supply}: the battery is empty, and the machine is powered off in {} unless \
-                 power is connected",
+                 it comes on mains",
                 seconds(hold)
             ),
         )),
@@ -542,7 +542,7 @@ fn told(turn: critical::Turn, supply: Supply, hold: Duration) -> Option<(Priorit
             Priority::Critical,
             format!(
                 "{supply}: awake again, the battery still empty, and the machine is powered off \
-                 in {} unless power is connected",
+                 in {} unless it comes on mains",
                 seconds(hold)
             ),
         )),
@@ -1182,6 +1182,7 @@ mod tests {
     fn a_wake_during_the_hold_is_said_as_the_hold_begun_again() {
         let empty = Supply {
             mains: false,
+            outside: false,
             battery: Some(Battery {
                 percent: Some(1),
                 charging: false,
@@ -1192,7 +1193,7 @@ mod tests {
             Some((
                 Priority::Critical,
                 "on battery, the battery at 1 %: awake again, the battery still empty, and the \
-                 machine is powered off in 20 s unless power is connected"
+                 machine is powered off in 20 s unless it comes on mains"
                     .to_owned()
             ))
         );

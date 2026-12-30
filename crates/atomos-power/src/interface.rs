@@ -284,14 +284,16 @@ pub fn refusal(refused: Refused) -> Reply {
 pub struct State(pub Value);
 
 impl State {
-    /// The state of `policy`, with what holds performance back and the
-    /// settings last written, `applied`, that did not read back as
-    /// written; `defaults` where the machine's own settings stand, as the
-    /// service found them: on mains, nothing kept or held; `powering_off` where the
-    /// empty battery's action is under way ([`crate::critical`]), which
-    /// the session warns of; and what the batteries' fuel gauge says of
-    /// them, `gauged` ([`crate::gauge`]): their limit, whether they are
-    /// held at it, and the seconds until empty and until full.
+    /// The state of `policy` -- on mains or on battery, and whether a
+    /// supply from outside is online beside it ([`crate::supply::Supply`]),
+    /// with what holds performance back and the settings last written,
+    /// `applied`, that did not read back as written; `defaults` where the
+    /// machine's own settings stand, as the service found them: on mains,
+    /// nothing kept or held; `powering_off` where the empty battery's
+    /// action is under way ([`crate::critical`]), which the session warns
+    /// of; and what the batteries' fuel gauge says of them, `gauged`
+    /// ([`crate::gauge`]): their limit, whether they are held at it, and
+    /// the seconds until empty and until full.
     ///
     /// A hold is told by its profile, application and reason, not by its
     /// holder's user: anyone may read the state, as anyone may read
@@ -334,6 +336,7 @@ impl State {
             "poweringOff": powering_off,
             "degraded": degraded.iter().map(|degraded| degraded.word()).collect::<Vec<_>>(),
             "mains": supply.mains,
+            "outside": supply.outside,
             "unmet": unmet,
         });
         if let (Some(battery), Value::Object(fields)) = (supply.battery, &mut state) {

@@ -4,7 +4,19 @@
 **Status:** amended; accepted · **Amended by:**
 [0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md);
 [0327](0327-who-acts-on-the-service-manager.md) (2026-12-27: the
-power-off over the system bus)
+power-off over the system bus);
+[0448](0448-a-machine-whose-battery-discharges-is-on-battery.md)
+(2026-12-30: on battery whenever a battery discharges, whatever supply
+from outside is online)
+
+**Amended 2026-12-30** by [decision
+0448](0448-a-machine-whose-battery-discharges-is-on-battery.md) (the
+coordinator's ruling of 2026-12-30 05:04 on norms-r6-7): the machine is
+on battery whenever one of its batteries discharges, whatever supply from
+outside is online -- a charger too weak for the load gives the hold at
+20 % and the power-off at 2 % --, but for a firmware's own discharge down
+to its charge limit; that a supply from outside is online is said beside
+it (`outside`).
 
 **Amended 2026-12-27** by [decision
 0327](0327-who-acts-on-the-service-manager.md) (the coordinator's ruling
@@ -94,7 +106,7 @@ How the rows are made:
 - On battery at 20 % or less, the service holds `power-saver` itself and its state says `lowBattery`. On mains the hold ends.
   - A choice made while the battery is low is obeyed. The battery's hold is not placed again until the machine has been on mains.
   - The batteries are one: their energies summed, as UPower's composite. A device's battery (`POWER_SUPPLY_SCOPE=Device`) does not count.
-  - The machine is on battery only where a battery discharges and no supply from outside is on line, as UPower decides: a battery charging behind a charger the kernel does not list (some USB-C ones) says mains.
+  - The machine is on battery only where a battery discharges and no supply from outside is on line, as UPower decides: a battery charging behind a charger the kernel does not list (some USB-C ones) says mains. *(Amended 2026-12-30 by [0448](0448-a-machine-whose-battery-discharges-is-on-battery.md): on battery whenever a battery discharges, whatever supply from outside is online -- a charger too weak for the load included --, but for a firmware's own discharge down to its charge limit.)*
 
 **The interface** is `de.ts13.atomos.Power` over Varlink (decision 0136), at `/run/atomos-power/de.ts13.atomos.Power`.
 
