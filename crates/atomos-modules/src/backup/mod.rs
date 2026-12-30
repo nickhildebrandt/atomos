@@ -925,7 +925,9 @@ fn delegation(build: &mut Build<'_>, arguments: &[String], pools: &[&str]) -> Re
 }
 
 /// The units that snapshot one pool: the one its timer starts, as the
-/// snapshots' account, with no network, given the key it signs with,
+/// snapshots' account, with no network but local sockets -- the time it
+/// dates by is asked of the time service's interface (`atomos-time
+/// trusted`, D-20261224-1329-4) -- given the key it signs with,
 /// writing the moment markers' directories alone -- and the one it starts
 /// first, which makes those directories its own.
 fn snapshotted(
@@ -940,7 +942,8 @@ fn snapshotted(
     let name = unit.trim_end_matches(".service");
     let mut program =
         ProgramManifest::new(name, format!("Snapshot the pool {pool} for its backup"))
-            .running(&[SNAPSHOT_PROGRAM, pool]);
+            .running(&[SNAPSHOT_PROGRAM, pool])
+            .reaching(Network::Unix);
     program.kind = Kind::Oneshot;
     program.restart = Restart::Never;
     program.user = User::Fixed(SNAPSHOT_ACCOUNT.to_owned());
@@ -1238,11 +1241,14 @@ fn pulled(
 }
 
 /// The unit that thins what a hub received, and its timer: daily, as the
-/// thinning account, with no network.
+/// thinning account, with no network but local sockets -- the time it
+/// thins by is asked of the time service's interface (`atomos-time
+/// trusted`, D-20261224-1329-4).
 fn thinned(build: &mut Build<'_>, pool: &str, schedule: &Schedule) -> Result<(), Error> {
     let name = THIN_UNIT.trim_end_matches(".service");
     let mut program = ProgramManifest::new(name, format!("Thin the backups the pool {pool} holds"))
-        .running(&[THIN_PROGRAM]);
+        .running(&[THIN_PROGRAM])
+        .reaching(Network::Unix);
     program.kind = Kind::Oneshot;
     program.restart = Restart::Never;
     program.user = User::Fixed(THIN_ACCOUNT.to_owned());

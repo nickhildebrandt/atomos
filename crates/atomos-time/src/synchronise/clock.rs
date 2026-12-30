@@ -39,7 +39,7 @@ use crate::steering::{Leap, Moment, Refusal, Request, SMALLEST_RAISE};
 pub(super) const VOUCH_ASKED_EVERY: Duration =
     Duration::from_secs(crate::vouched::HELD.cast_unsigned());
 
-/// The marker the synchronising process leaves beside its status record
+/// The marker the synchronising process leaves in its runtime directory
 /// once the clock is set since the machine booted, in `/run`, which the
 /// boot ends: a process started again in the same boot finds the clock set
 /// by it, where the kernel's mark no longer says so -- every process marks
@@ -58,7 +58,7 @@ impl Synchroniser {
     /// is judged again as it ends ([`Self::asking`]).
     pub(super) fn clock_set(&mut self, journal: &mut dyn Journal) {
         self.set = true;
-        self.marker(SET, true, journal);
+        self.marker(SET, journal);
         self.system.handle_clock_set();
         let now = Instant::now();
         for (index, server) in self.servers.iter_mut().enumerate() {
@@ -92,7 +92,7 @@ impl Synchroniser {
     /// kernel that will not say counts as set: the strict side.
     pub fn found(&mut self, marked: Result<(bool, i64), Errno>, journal: &mut dyn Journal) {
         if marked.is_ok_and(|(unsynchronised, _)| unsynchronised)
-            && !self.status.with_file_name(SET).exists()
+            && !self.runtime.join(SET).exists()
         {
             return;
         }
@@ -235,8 +235,8 @@ impl Synchroniser {
     /// `hypervisor`; the time saved by `saver` while the clock is
     /// synchronised -- the kernel's state asked of `kernel` -- every
     /// [`crate::saved::SAVED_EVERY`], the round's wait cut short for it, and
-    /// once more as it stops; and the waiters' marker kept as the clock
-    /// stands (`marked`).
+    /// once more as it stops; and what it knows published to the
+    /// interface's watchers after every round, where it changed.
     pub fn kept(
         &mut self,
         hypervisor: &mut dyn Reads,
@@ -246,19 +246,18 @@ impl Synchroniser {
     ) {
         let mut synchronised = self.synchronised(kernel());
         while !self.stopping() {
-            // The waiters' markers as the clock stands -- those left by a
-            // process before taken away at the first -- and, while
+            // What it knows published as the clock stands, and, while
             // synchronised, the round waits no longer than until the time
             // is due to be saved again.
-            self.marked(synchronised, journal);
+            self.published(synchronised, journal);
             let longest = saver.within(synchronised, Instant::now(), LAST_RETRY);
             self.round(hypervisor, longest, journal);
             synchronised = self.synchronised(kernel());
             saver.kept(synchronised, SystemTime::now(), Instant::now(), journal);
             self.vouch(synchronised, Instant::now(), journal);
         }
-        // Stopped, the process holds the clock no more.
-        self.unmarked(journal);
+        // Stopped, the process holds the clock no more: its connections end
+        // with it, and a watcher watches the next.
         saver.stopped(
             self.synchronised(kernel()),
             SystemTime::now(),
@@ -387,15 +386,15 @@ mod tests {
     };
     use atomos_syscall_process::Errno;
     use atomos_testkit::timeout::Timeout;
-    use atomos_time_record::{State, Status};
+    use atomos_time_interface::{Standing, State, Synchronisation};
 
     use super::SET;
     use super::VOUCH_ASKED_EVERY;
     use crate::steering::{Bounds, Change, Leap, Moment, Refusal, Reply, Request};
     use crate::synchronise::tests::{
         Ahead, EPOCH, NANOSECONDS, Prepared, agreed, answered_over, client, configuration, context,
-        due, responder, said, steering, steering_keeping, steering_marked, stopped, synchroniser,
-        unrouted,
+        due, listening, responder, said, steering, steering_keeping, steering_marked, stopped,
+        synchroniser, unrouted,
     };
     use crate::synchronise::{LAST_RETRY, Outcome, synchronise};
 
@@ -437,7 +436,7 @@ mod tests {
                 synchroniser.waited(Timeout::Answer.duration(), None, &mut journal);
                 synchroniser.status()
             });
-        assert!(status.synchronised, "{status:?}");
+        assert_eq!(status.standing, Standing::Synchronised, "{status:?}");
         assert_eq!(status.sources[0].state, State::Agreeing, "{status:?}");
         // Released and marked unsynchronised, as every start marks it, then
         // marked synchronised at the first answer; never stepped.
@@ -502,7 +501,7 @@ mod tests {
             "{changes:?}"
         );
         assert_ne!(changes.len(), 0);
-        assert!(!status.synchronised, "{status:?}");
+        assert_ne!(status.standing, Standing::Synchronised, "{status:?}");
         // The estimate still sees the clock three seconds behind.
         let offset = status.sources[0].offset.expect("an offset");
         assert!(
@@ -589,7 +588,7 @@ mod tests {
     fn unanswered(
         behind: i64,
         unanswered: fn(&Request) -> bool,
-    ) -> (Status, Vec<Request>, Recording) {
+    ) -> (Synchronisation, Vec<Request>, Recording) {
         let directory = tempfile::tempdir().expect("a directory");
         let listener = socket(AddressFamily::UNIX, SocketType::SEQPACKET, None).expect("a socket");
         let path = directory.path().join("steer");
@@ -660,7 +659,7 @@ mod tests {
             Some(&Request::Leap(Leap::Unsynchronised)),
             "{heard:?}"
         );
-        assert!(!status.synchronised, "{status:?}");
+        assert_ne!(status.standing, Standing::Synchronised, "{status:?}");
         // Not undone -- an estimate put back would read three seconds --
         // but measured afresh: the filter starts again with nothing.
         let offset = status.sources[0].offset.expect("an offset");
@@ -680,7 +679,7 @@ mod tests {
             Some(&Request::Leap(Leap::Unsynchronised)),
             "{heard:?}"
         );
-        assert!(!status.synchronised, "{status:?}");
+        assert_ne!(status.standing, Standing::Synchronised, "{status:?}");
         let offset = status.sources[0].offset.expect("an offset");
         assert!(offset.abs() < NANOSECONDS / 100, "{offset} ns");
     }
@@ -1026,7 +1025,7 @@ mod tests {
         let (code, changes, _) = steering(directory.path(), (&behind, EPOCH), || {
             synchronise(
                 &context,
-                (Ok(client()), stopped(), unrouted()),
+                (Ok(client()), stopped(), unrouted(), listening(&context)),
                 &mut Prepared(VecDeque::new()),
                 &mut journal,
             )
@@ -1069,7 +1068,7 @@ mod tests {
                     second: 0,
                 };
                 for _ in 0..64 {
-                    if synchroniser.status().synchronised {
+                    if synchroniser.status().standing == Standing::Synchronised {
                         break;
                     }
                     due(&mut synchroniser);
@@ -1136,9 +1135,7 @@ mod tests {
         let waited = started.elapsed();
         assert!(waited < Timeout::Answer.duration(), "{waited:?}");
         assert!(synchroniser.stopping());
-        // A round ran -- its record written -- and, never synchronised, no
-        // time saved.
-        assert!(directory.path().join("status").exists());
+        // Never synchronised, no time saved.
         assert_eq!(
             crate::saved::read(&directory.path().join("clock")).expect("read"),
             None
@@ -1160,7 +1157,7 @@ mod tests {
                 second: 0,
             };
             for _ in 0..64 {
-                if synchroniser.status().synchronised {
+                if synchroniser.status().standing == Standing::Synchronised {
                     break;
                 }
                 due(&mut synchroniser);
@@ -1171,20 +1168,11 @@ mod tests {
             let mut saver = crate::saved::Saver::new(path.clone(), Bounds::of_the_image(EPOCH));
             saver.kept(true, system_time(EPOCH), Instant::now(), &mut journal);
             synchroniser.stop_on(stopped().expect("a word to stop"));
-            // The waiters' marker, made while synchronised, is taken away
-            // as the process stops.
-            synchroniser.marked(true, &mut journal);
             synchroniser.kept(
                 &mut hypervisor,
                 &mut saver,
                 &mut || Ok((false, 1_000)),
                 &mut journal,
-            );
-            assert!(
-                !directory
-                    .path()
-                    .join(atomos_time_record::waiting::MARKER)
-                    .exists()
             );
             ((), journal)
         });
@@ -1212,7 +1200,12 @@ mod tests {
         assert_eq!(
             synchronise(
                 &context,
-                (Ok(client()), Err(Errno::MFILE), unrouted()),
+                (
+                    Ok(client()),
+                    Err(Errno::MFILE),
+                    unrouted(),
+                    listening(&context)
+                ),
                 &mut Prepared(VecDeque::new()),
                 &mut journal,
             ),
