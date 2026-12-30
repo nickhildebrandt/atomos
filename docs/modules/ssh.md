@@ -1111,7 +1111,7 @@ level is the one the code assigns:
 `Finished sshd-keygen.service` and `Started ssh.service` on the console — a key
 made on the machine, and a server that started with it. And
 `a_machine_keeps_the_host_key_its_first_boot_made` boots a virtual machine with
-a pool, SSH and a vault its hypervisor opens, twice from one disk: the first
+a pool, SSH and a vault its virtual TPM opens, twice from one disk: the first
 boot makes the key and hands it over, the second makes none, both answer the
 claims above -- `ssh:host_key_agent` and `ssh:host_key_withheld` among them,
 the agent holding the key `sshd` names and `sshd` given none -- and

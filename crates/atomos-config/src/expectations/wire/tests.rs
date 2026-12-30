@@ -573,7 +573,7 @@ fn a_wlan_is_a_radio_line_of_the_world_without_its_passphrase() {
          shop\n    internet: outbound\n    wifi:\n      ssid: \
          'Cafe\\Guest'\n      passphrase: vault:wifi\n",
         "target: vm\nnetworks:\n  - network: shop\nhardware: [wifi]\nvault:\n  unlock: \
-         hypervisor\n",
+         tpm\n",
     )
     .expect("parses");
     let world = super::world(&config);
@@ -908,7 +908,7 @@ fn a_resolver_is_written_with_the_name_it_proves_or_a_dash_in_the_clear() {
             &format!(
                 "target: vm\nnetworks:\n  - network: uplink\n  - \
                  network: private\n    role: provider\ndns:\n  upstream: [192.0.2.53, \
-                 192.0.2.54]\n  tls_name: {written}\nvault:\n  unlock: hypervisor\n"
+                 192.0.2.54]\n  tls_name: {written}\nvault:\n  unlock: tpm\n"
             ),
         )
         .unwrap_or_else(|error| panic!("{written}: {}", atomos_error::said(&error)));
@@ -960,13 +960,13 @@ fn the_world_is_a_line_for_each_resolver_and_the_vault_as_the_document_shows() {
         .take_while(|line| !line.starts_with("```"))
         .collect();
     assert_eq!(
-        super::world(&vaulted("vm", "hypervisor")),
+        super::world(&vaulted("vm", "tpm")),
         documented.join("\n") + "\n"
     );
     let nothing = alone("").expect("parses");
     assert_eq!(super::world(&nothing), "");
-    // A person at its console, or the TPM, whose seal the test stands in
-    // for atomos Setup with (decision 0258).
+    // A person at its console, or the TPM on every target, whose seal the
+    // test stands in for atomos Setup with (decision 0258).
     assert!(super::world(&vaulted("vm", "passphrase")).ends_with("\nvault\tpassphrase\n"));
     assert!(super::world(&vaulted("installation", "tpm")).ends_with("\nvault\ttpm\n"));
 
@@ -985,7 +985,7 @@ fn the_world_is_a_line_for_each_resolver_and_the_vault_as_the_document_shows() {
                 account: "office@isp.example".to_owned(),
                 entry: "isp".to_owned(),
             }],
-            vault: Some(crate::schema::vault::Unlock::Hypervisor),
+            vault: Some(crate::schema::vault::Unlock::Tpm),
             clocks: crate::choices::TIME_SERVERS
                 .iter()
                 .map(|server| (*server).to_owned())

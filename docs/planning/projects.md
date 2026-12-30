@@ -406,9 +406,8 @@ passphrase of the administrator's key, which opens the project's vault
 `atomos test` open the test's copy by the passphrase the build had, asking
 nothing twice.
 Booted: the kept machine's host key, made at its first boot and kept in its
-runtime vault, is the same at the second, its hypervisor handed the
-machine's own passphrase; and `atomos test` of it, by hypervisor and by
-passphrase, opens a copy with the administrator's key opened once. The build says each entry the machine's vault holds with the fields that
+runtime vault, is the same at the second, its vault opened by its virtual
+TPM; and `atomos test` of it, by the TPM and by passphrase, opens a copy with the administrator's key opened once. The build says each entry the machine's vault holds with the fields that
 refer to it, a line of the project file named as such; an entry of the
 project's vault no machine refers to -- a compartment's, which no
 configuration names, is no entry -- is the warning [`vault-entry-unused`](../warnings/vault-entry-unused.md); and a

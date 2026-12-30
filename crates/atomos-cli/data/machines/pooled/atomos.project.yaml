@@ -19,6 +19,11 @@ sites:
     timezone: UTC  # the machines' clocks: the zone they stand in
     people: 10
 
+acknowledge:
+  - warning: unlock-key-without-escrow
+    digest: 9b09f14e3ec2a03cdf29d7b2d9e76d1cf96ee42cce19242bc76e69a5940e0b46
+    because: a test's machine keeps nothing past its run, so nothing needs its key back
+
 organisation: Example Bench
 title: The test bench of the fixture pooled
 language: en

@@ -3,17 +3,16 @@
 **Nothing makes the device's own vault key but atomos Setup, which does not make it yet.** ·
 Category: not built yet · Kind: [held until acknowledged](README.md#four-kinds)
 -- [acknowledged in the configuration](README.md#acknowledging-a-finding) where
-the TPM opens the vault; said, and holding nothing, where a passphrase or the
-hypervisor opens it.
+the TPM opens the vault; said, and holding nothing, where a passphrase opens
+it.
 
 ## What it says
 
 The configuration's vault opens at boot -- by the machine's TPM
-(`vault: { unlock: tpm }`), by a passphrase typed at its console
-(`unlock: passphrase`), or by the passphrase its hypervisor hands it
-(`unlock: hypervisor`) -- and on every one of these ways it opens with the
-device's own key, which nothing makes yet. What does not work yet, way by
-way:
+(`vault: { unlock: tpm }`), a virtual machine's by its virtual TPM, or by a
+passphrase typed at its console (`unlock: passphrase`) -- and on either way
+it opens with the device's own key, which nothing makes yet. What does not
+work yet, way by way:
 
 - **`tpm`:** atomos Setup alone makes the device's key and seals it to the
   machine's TPM as it installs it, and does not yet. A machine installed any
@@ -21,11 +20,8 @@ way:
 - **`passphrase`:** atomos Setup alone makes the device's key and wraps it
   under the key the passphrase gives, and does not yet. No installer takes
   the machine.
-- **`hypervisor`:** the same for a virtual machine, under the key the
-  hypervisor's passphrase gives. No installer takes the machine, the disk
-  `atomos installer write` lays for it included.
 
-`atomos test` stands in for Setup on all three ways, so such a machine is
+`atomos test` stands in for Setup on both ways, so such a machine is
 built and tested now.
 
 ## Why it is held on the TPM's way alone
@@ -40,7 +36,7 @@ first start: its vault stays shut, as one the TPM opens is never asked for on
 the machine (Q-484), and it stops at every start. So the build holds until
 the configuration acknowledges it.
 
-On the passphrase's and the hypervisor's ways the vault opens with the
+On the passphrase's way the vault opens with the
 device's own key too, which the installation makes and keeps on the ESP
 wrapped under the image's unlock key
 ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)
@@ -60,7 +56,7 @@ The warning's name is older than the amendment of 2026-12-23: until then
 Setup was to stage a seal that the machine sealed again at its first start.
 There is no staging now; the identifier stays as the build names it.
 
-Every installer refuses all three ways before anything is built or written,
+Every installer refuses both ways before anything is built or written,
 in one check that names this warning: `atomos install`,
 `atomos install --beside`, `atomos installer write` of a medium and of a
 virtual machine's disk, without exception (REQ-VAULT-347), and Setup before
@@ -79,6 +75,6 @@ start again -- so that the machine is tested as Setup will install it.
 
 Where the TPM opens the vault, acknowledge it while Setup does not seal: the
 image is built and tested, and installed once Setup seals. Where a
-passphrase or the hypervisor opens it, nothing is to be done: the build
+passphrase opens it, nothing is to be done: the build
 goes on, and the image is built and tested. On every way 06-setupseals ends
 the warning and the refusals together.

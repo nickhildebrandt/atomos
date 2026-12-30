@@ -10,7 +10,7 @@ use std::path::Path;
 
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{
-    Machine, Moment, Step, booted_from, card, credential, described, workspace,
+    Machine, Moment, Step, booted_from, card, described, enclosing, workspace,
 };
 use atomos_testkit::simulation::{Draws, SEED_VARIABLE, seed_of_the_run};
 use atomos_testkit::timeout::Timeout;
@@ -27,7 +27,19 @@ use crate::acceptance::kept::{
     with_ssh_forwarded,
 };
 use crate::acceptance::login::a_machine_to_log_in_to;
+use crate::acceptance::slots::after_the_last;
 use crate::acceptance::vaulted::PASSPHRASE;
+
+/// What a machine `said` from its start after the test's stand-in for atomos
+/// Setup sealed its vault, where the boot is the `sealing` one: the start the
+/// claims are read of. All of it otherwise.
+fn since_the_seal(said: &str, sealing: bool) -> &str {
+    if sealing {
+        after_the_last(said, &atomos_test_image::fitting::setup_installed())
+    } else {
+        said
+    }
+}
 
 #[test]
 fn a_machine_keeps_the_host_key_its_first_boot_made() {
@@ -41,8 +53,10 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
     // the same one there.
     //
     // A machine of a project (round 15): its build makes the vault it
-    // carries from the project's, under a passphrase of its own -- which its
-    // hypervisor is handed, and which the project's vault keeps.
+    // carries from the project's, under a passphrase of its own -- which
+    // gives the unlock key the test's stand-in for atomos Setup seals to its
+    // TPM at the first start, and which the project's vault keeps. Both
+    // starts share the one TPM, as one machine's do.
     //
     // Its pool is OpenZFS's, whose module loads under `module.sig_enforce=1`
     // signed alone: built with a db key, and started on firmware that
@@ -51,15 +65,20 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
     let (vault, own) = kept_built(&at);
     let file = its_raw_disk(&at);
 
-    let boot = |name: &str| {
+    // The boot named `name`; where `sealing`, the one the stand-in seals in
+    // first, its claims read from the start after the seal.
+    let boot = |name: &str, sealing: bool| {
         let (mut machine, port) = kept_started(&at, name, &vault, &own);
+        // The daemon's lines, as its transcript holds them, are the
+        // installed system's alone: the stand-in for atomos Setup starts
+        // the machine again before the daemon runs.
         let said = machine
             .until(
                 &["TESTD summary", "Reached target multi-user.target"],
-                Timeout::Boot.duration(),
+                Timeout::Boot.duration() * if sealing { 2 } else { 1 },
             )
             .plain();
-        it_handed_over(&said);
+        it_handed_over(since_the_seal(&said, sealing));
         for claim in KEPT_CLAIMS {
             assert!(
                 reported(&said)
@@ -82,7 +101,7 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
         (said, keys[0].clone())
     };
 
-    let (first, key) = boot("first");
+    let (first, key) = boot("first", true);
     assert!(
         first.contains("Finished sshd-keygen.service"),
         "the first boot made no key:\n{}",
@@ -95,7 +114,7 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
     );
 
     created_on_its_member(&first, "data", &file, "/dev/vda");
-    let (again, kept) = boot("again");
+    let (again, kept) = boot("again", false);
     the_first_start_made_the_device_vault_and_said_so(&first, &again);
     assert_eq!(kept, key, "the second boot answered with another host key");
     assert!(
@@ -149,9 +168,10 @@ fn the_first_start_made_the_device_vault_and_said_so(first: &str, again: &str) {
 }
 
 /// The kept machine built in `at`, a project of its own, its vault under a
-/// passphrase of its own -- which its hypervisor is handed, and which the
-/// project's vault keeps -- and the machine's own vault and that
-/// passphrase, as [`machine_own`] reads them.
+/// passphrase of its own -- which gives the unlock key the test's stand-in
+/// for atomos Setup seals to its TPM, and which the project's vault keeps
+/// -- and the machine's own vault and that passphrase, as [`machine_own`]
+/// reads them.
 ///
 /// Its pool is OpenZFS's, whose module loads under `module.sig_enforce=1`
 /// signed alone: built with a db key, and started on firmware that enrols
@@ -171,10 +191,11 @@ fn kept_built(at: &Path) -> (String, String) {
 }
 
 /// The kept machine built in `at` started from its disk, in a workspace
-/// `name` of its own, handed its passphrase `own` and the image's key the
-/// stand-in for atomos Setup derives from its vault `vault` and installs
-/// that vault with at the first start (D-20261224-0120); and the port of the loopback its sshd is forwarded
-/// at.
+/// `name` of its own, on the one TPM of `at` that every start of it shares,
+/// handed the image's key the stand-in for atomos Setup derives from its
+/// vault `vault` by its passphrase `own` and seals to that TPM at the first
+/// start, the machine then starting again (D-20261224-0120); and the port
+/// of the loopback its sshd is forwarded at.
 fn kept_started(at: &Path, name: &str, vault: &str, own: &str) -> (Machine, u16) {
     let workspace = at.join(name);
     std::fs::create_dir_all(&workspace).expect("a directory for the machine");
@@ -186,10 +207,9 @@ fn kept_started(at: &Path, name: &str, vault: &str, own: &str) -> (Machine, u16)
                 memory: atomos_qemu::machine::mebibytes(2048),
                 disks: vec![booted_from(&started_from(at))],
                 cards: vec![card("52:54:00:00:04:01", Some(0x10), network)],
-                credentials: vec![
-                    credential("atomos.vault", own),
-                    setup_credential(at, vault, own),
-                ],
+                credentials: vec![setup_credential(at, vault, own)],
+                tpm: described(at).tpm,
+                directory: enclosing(&[workspace.as_path(), at]),
                 ..described(&workspace)
             },
         )
@@ -254,7 +274,13 @@ fn a_machine_cut_off_as_its_vault_is_written_opens_it_as_last_written_at_its_nex
     let (vault, own) = kept_built(&at);
 
     let (mut machine, port) = kept_started(&at, "cut", &vault, &own);
-    let cut = machine.cut_at(&moment, machine.console_mark(), Timeout::Boot.duration());
+    // Its first start seals its vault and starts again: the moment drawn
+    // may lie in either boot.
+    let cut = machine.cut_at(
+        &moment,
+        machine.console_mark(),
+        Timeout::Boot.duration() * 2,
+    );
     // Its next start, by itself, as a machine's whose power came back:
     // what it said after the cut.
     let _ = machine.waiting_for(

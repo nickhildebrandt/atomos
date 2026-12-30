@@ -78,7 +78,6 @@ fn programs() -> Vec<ProgramManifest> {
                 unswapped: true,
                 ..Limits::default()
             },
-            imported_credentials: vec!["atomos.vault".to_owned()],
             ..ProgramManifest::new("keyring", "A thing that holds a key")
         },
     ]
@@ -116,7 +115,6 @@ fn what_a_manifest_says_of_its_start_end_and_identity_reaches_its_unit() {
             memory: Some("64M".to_owned()),
             ..Limits::default()
         },
-        imported_credentials: vec!["thing.key".to_owned()],
         optional_credentials: vec!["thing.key".to_owned()],
         ..ProgramManifest::new("thing", "A thing that runs")
     }));
@@ -133,7 +131,6 @@ fn what_a_manifest_says_of_its_start_end_and_identity_reaches_its_unit() {
         "DeviceAllow=/dev/net/tun rw",
         "CapabilityBoundingSet=CAP_NET_BIND_SERVICE",
         "MemoryMax=64M",
-        "ImportCredential=thing.key",
         // The default where the keyring gives nothing: the words systemd 257
         // takes, as it takes no empty one (Q-499).
         "SetCredential=thing.key:not given: its source gave nothing at this start",

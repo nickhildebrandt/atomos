@@ -289,7 +289,7 @@ it is one of a closed set, `block` where it holds others.
 | `services.devices` | opening | list of `gpu`, `audio`, `microphone`, `camera`, `serial`, `tpm`, `kvm`, `tun`, `gpio` | none: a `/dev` of its own, with the pseudo devices alone |
 | `services.requires` | fact | list of text | none: it is started on its own, after nothing of the project's |
 | `vault` | feature | block | none; refused where anything needs a vault -- a secret referenced, SSH's host key on a pool, an encrypted pool, the backup's keys -- as the way decides who can open the machine's secrets |
-| `vault.unlock` | choice | `passphrase`, `tpm`, `hypervisor` | Refused: choice-not-written: the block's one field: `vault` written says how it opens |
+| `vault.unlock` | choice | `passphrase`, `tpm` | Refused: choice-not-written: the block's one field: `vault` written says how it opens |
 | `pools` | list | list of block | none, and a stateless machine |
 | `pools.name` | identity | text | Refused: the pool's name, which the installer and the settings name it by |
 | `pools.disks` | fact | count | Refused: how many disks; a wrong count silently changes what the pool keeps (D4) |

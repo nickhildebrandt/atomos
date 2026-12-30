@@ -3,8 +3,7 @@
 # on it -- a member absent at its start, then back, then the pool filled
 # (decision 0054, Q-296, Q-265). Installed, not a virtual machine: a virtual
 # machine's pool is one partition of its one disk. Its vault opens at boot
-# by the passphrase typed at its console, as the hypervisor hands one to a
-# virtual machine alone.
+# by the passphrase typed at its console.
 
 target: installation
 

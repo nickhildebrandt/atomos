@@ -1498,8 +1498,7 @@ impl Read {
                 ]);
             }
         }
-        // How the vault opens, said where the secrets are (Q-123) -- and by a
-        // hypervisor, by name, with the memory it costs (Q-120).
+        // How the vault opens, said where the secrets are (Q-123).
         if let Some(vault) = &self.config.vault {
             summary.row(["Vault", vault.value.unlock.value.said()]);
         }

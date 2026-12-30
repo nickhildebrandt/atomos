@@ -11,7 +11,7 @@ use atomos_provider_simulator::Proof;
 use atomos_qemu::machine::{self, Card};
 use atomos_test_world::early::EarlyTasks;
 use atomos_testkit::qemu::{
-    self, Machine, Said, Transcript, booted_from, credential, described, workspace,
+    self, Machine, Said, Transcript, booted_from, described, enclosing, workspace,
 };
 use atomos_testkit::timeout::Timeout;
 
@@ -20,6 +20,7 @@ use crate::acceptance::building::{
     enrolled_firmware, its_raw_disk, on_what_it_needs, setup_credential, started_from,
 };
 use crate::acceptance::kept::machine_vault;
+use crate::acceptance::slots::after_the_last;
 use crate::acceptance::vaulted::{
     BEHIND_THE_PROVIDER, its_provider, named, vaulted, vaulted_built, vaulted_card, vaulted_office,
 };
@@ -61,12 +62,14 @@ fn the_early_units_share_one_figure(said: &Transcript, machine: &str) {
 
 /// The vaulted machine built in `at`, its own vault's passphrase `own`,
 /// booted in `memory` mebibytes -- on its floor where `floored` -- behind its
-/// provider, from its overlay in `at`, its own files in `at`'s `name`: what
-/// it said until its daemon summed its claims up -- its console's words and
-/// its daemon's transcript.
+/// provider, from its overlay in `at`, its own files in `at`'s `name`, on
+/// the TPM of `at` every start of it shares: what it said until its daemon
+/// summed its claims up -- its console's words, where `sealing` from the
+/// start after the one the test's stand-in for atomos Setup seals its vault
+/// in, and its daemon's transcript, which is that start's alone.
 fn the_vaulted_machine_booted(
     at: &std::path::Path,
-    name: &str,
+    (name, sealing): (&str, bool),
     own: &str,
     (memory, floored): (u64, bool),
 ) -> Said {
@@ -85,16 +88,13 @@ fn the_vaulted_machine_booted(
             },
             vaulted_office(),
         ],
-        // Beside its passphrase, the image's key the stand-in for atomos
-        // Setup installs its vault with at the first start
-        // (D-20261224-0120).
-        credentials: [
-            credential("atomos.vault", own),
-            setup_credential(at, &vault, own),
-        ]
-        .into_iter()
-        .chain(qemu::failing(&behind_the_provider))
-        .collect(),
+        // The image's key the stand-in for atomos Setup installs its vault
+        // with at the first start, sealed to the TPM (D-20261224-0120).
+        credentials: std::iter::once(setup_credential(at, &vault, own))
+            .chain(qemu::failing(&behind_the_provider))
+            .collect(),
+        tpm: described(at).tpm,
+        directory: enclosing(&[&here, at]),
         ..described(&here)
     };
     let described = if floored {
@@ -110,9 +110,18 @@ fn the_vaulted_machine_booted(
     let said = started
         .until(
             &["TESTD summary", "Reached target multi-user.target"],
-            Timeout::Boot.duration(),
+            Timeout::Boot.duration() * if sealing { 2 } else { 1 },
         )
         .plain();
+    let said = if sealing {
+        let installed = atomos_test_image::fitting::setup_installed();
+        Said::new(
+            after_the_last(&said, &installed).to_owned(),
+            said.transcript().clone(),
+        )
+    } else {
+        said
+    };
     it_handed_over(&said);
     started
         .power_off(Timeout::Boot.duration())
@@ -208,7 +217,7 @@ fn a_plane_machine_of_8_gib_is_told_short_of_its_floor_and_on_its_floor_is_not()
     let own = vaulted_built(&at, &configuration);
     its_raw_disk(&at);
 
-    let short = the_vaulted_machine_booted(&at, "short", &own, (8192, false));
+    let short = the_vaulted_machine_booted(&at, ("short", true), &own, (8192, false));
     the_early_units_share_one_figure(short.transcript(), "short");
     for claim in HARDWARE {
         assert!(
@@ -229,7 +238,7 @@ fn a_plane_machine_of_8_gib_is_told_short_of_its_floor_and_on_its_floor_is_not()
         "the reader did not say the floor it fell short of: {told:?}"
     );
 
-    let floored = the_vaulted_machine_booted(&at, "floored", &own, (8192, true));
+    let floored = the_vaulted_machine_booted(&at, ("floored", false), &own, (8192, true));
     the_early_units_share_one_figure(floored.transcript(), "floored");
     the_disk_classes_are_recorded_as_the_kernel_shows_them(&floored);
     for claim in HARDWARE {

@@ -713,7 +713,7 @@ WantedBy=timers.target
 Description=Load the pool data's early key
 DefaultDependencies=no
 FailureAction=halt
-Requires=atomos-pool-import-data.service atomos-early-unlock.service
+Requires=atomos-pool-import-data.service
 Conflicts=shutdown.target
 After=atomos-pool-import-data.service atomos-early-unlock.service
 Before=shutdown.target
@@ -1549,6 +1549,7 @@ enable keyboard-setup.service
 # The units the keyring module runs:
 enable atomos-device-vault-kept.service
 enable atomos-device-vault-record.service
+enable atomos-early-unlock.service
 enable atomos-keyring.service
 enable atomos-vault-opened.service
 

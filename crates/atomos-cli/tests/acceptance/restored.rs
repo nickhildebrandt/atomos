@@ -3,7 +3,7 @@
 //! A restore carried through a machine's starts on real ZFS (Q-300, Q-454,
 //! decision 0058; roadmap M10.31, M10.43): the backed-up project's hub,
 //! `keeper`, and the machine it pulls, `files`, each booted beside the other
-//! on a wire of their own, each one's vault opened by its hypervisor -- and
+//! on a wire of their own, each one's vault opened by its TPM -- and
 //! `files` handed later versions of itself that carry an `atomos restore`
 //! order, as an operator's next image carries one: published to its
 //! receiver by `atomos publish`, or laid on a disk made anew, as a machine
@@ -52,15 +52,14 @@ use atomos_qemu::machine::{self, Forward, Network};
 use atomos_syscall::fs::inotify::WatchFlags;
 use atomos_testkit::listening::{self, Transport};
 use atomos_testkit::qemu::{
-    Machine, Said, Workspace, asked, bench, booted_from, card, credential, described, enclosing,
-    plain,
+    Machine, Said, Workspace, asked, bench, booted_from, card, described, enclosing, plain,
 };
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
 use super::building::{
-    built_answering, built_as, enrolled_firmware, output, setup_credential, started_from,
-    the_keys_of,
+    after_sealing, built_answering, built_as, enrolled_firmware, output, setup_credential,
+    started_from, the_keys_of,
 };
 use super::kept::machine_own;
 use super::login::handed_as;
@@ -70,7 +69,8 @@ use super::slots::{Publishing, publishable, starting};
 use super::vaulted::admitted;
 use crate::common::administrator::acknowledging;
 use crate::common::fixtures::{
-    ROOT_READS_FILES, backed_up_administered, files_administered, keeper_opened_by_its_hypervisor,
+    ROOT_READS_FILES, SEALED_ACKNOWLEDGES, backed_up_administered, files_administered,
+    keeper_opened_by_its_tpm,
 };
 
 /// The machine a restore is ordered for, as its project names it.
@@ -168,10 +168,11 @@ pub(crate) struct Ordered {
 }
 
 /// The project in `at/project`: the backed-up fixture, `files` administered
-/// on a network of its own and both machines' vaults opened by their
-/// hypervisor -- and then its vault made of the machines as they are built,
-/// the acceptance tests' administrator admitted, who publishes the versions
-/// of `files`, and what root reaching `files` raises acknowledged.
+/// on a network of its own and both machines' vaults opened by their TPM
+/// -- and then its vault made of the machines as they are built, the
+/// acceptance tests' administrator admitted, who publishes the versions of
+/// `files`, and what root reaching `files` and `keeper`'s vault raise
+/// acknowledged.
 fn the_project(at: &Path) -> PathBuf {
     let project = at.join("project");
     std::fs::create_dir_all(&project).expect("a directory for the project");
@@ -181,7 +182,7 @@ fn the_project(at: &Path) -> PathBuf {
             backed_up_administered as fn(&str) -> String,
         ),
         ("files.atomos.yaml", files_administered),
-        ("keeper.atomos.yaml", keeper_opened_by_its_hypervisor),
+        ("keeper.atomos.yaml", keeper_opened_by_its_tpm),
     ] {
         let text =
             std::fs::read_to_string(Path::new(BACKED_UP).join(file)).expect("the fixture's file");
@@ -189,6 +190,7 @@ fn the_project(at: &Path) -> PathBuf {
     }
     admitted(project.as_os_str());
     acknowledging(&project, "files.atomos.yaml", ROOT_READS_FILES);
+    acknowledging(&project, "keeper.atomos.yaml", SEALED_ACKNOWLEDGES);
     project
 }
 
@@ -237,12 +239,14 @@ fn end(wires: &Path, own: &str, other: &str) -> Network {
 }
 
 /// `keeper`, built in `at`, started in `run` from its disk, its card on the
-/// wire, its line to its daemon open, its vault -- `vault`, which the
-/// stand-in for atomos Setup installs -- opened by `own`, which its
-/// hypervisor hands it ([`keeper_opened_by_its_hypervisor`]): its real-time
-/// clock at `clock` where one is given, and the hypervisor hidden where
-/// `hidden` -- no clock of the hypervisor's to set it by, and no time server
-/// on the wire.
+/// wire, its line to its daemon open, its vault opened by its TPM
+/// ([`keeper_opened_by_its_tpm`]) -- kept in `at`, beside its disk, as a
+/// machine started again keeps its own -- sealed to it at its first start by
+/// the test's stand-in for atomos Setup with the unlock key its own
+/// passphrase `own` gives of its own vault `vault`: its real-time clock at
+/// `clock` where one is given, and the hypervisor hidden where `hidden` --
+/// no clock of the hypervisor's to set it by, and no time server on the
+/// wire.
 fn keeper_started(
     (at, run): (&Path, &Path),
     wires: &Path,
@@ -269,14 +273,12 @@ fn keeper_started(
             },
             disks: vec![booted_from(&started_from(at))],
             cards: vec![card(KEEPER_CARD, Some(0x10), end(wires, KEEPER, FILES))],
-            // Beside its passphrase, the image's key the stand-in for atomos
-            // Setup installs its vault with at the first start
-            // (D-20261224-0120).
-            credentials: vec![
-                credential("atomos.vault", own),
-                setup_credential(at, vault, own),
-            ],
+            // The image's key the stand-in for atomos Setup installs its
+            // vault with at the first start, sealed to the TPM, the machine
+            // then starting again (D-20261224-0120).
+            credentials: vec![setup_credential(at, vault, own)],
             ports: vec![asked(run)],
+            tpm: described(at).tpm,
             directory: enclosing(&[at, run, wires]),
             ..described(run)
         },
@@ -286,11 +288,12 @@ fn keeper_started(
 /// `keeper` once its daemon has said its first round's summary: it reads what
 /// it is asked once it has said it, which answers the pull's claim too --
 /// asked before, an answer of that round's would be taken for the answer to
-/// the ask.
+/// the ask. Two starts at most before it: at the first, the one the stand-in
+/// for atomos Setup seals in, and the one after.
 fn rounded(keeper: &mut Machine) {
     let round = keeper.waiting_for(
         "its daemon's first round to end",
-        Timeout::Boot.duration(),
+        Timeout::Boot.duration() * 2,
         |said| said.transcript().contains("TESTD summary"),
     );
     assert!(
@@ -303,8 +306,12 @@ fn rounded(keeper: &mut Machine) {
 /// `files` started in `run` from `disk`, by the firmware that enrols the
 /// db key of the build in `first`: its card on the wire, its card on the
 /// network it is administered on -- QEMU's, its SSH and its receiver
-/// forwarded from ports of the loopback -- its vault opened by `own`, which
-/// its hypervisor hands it, and its line to its daemon open. The SSH port is
+/// forwarded from ports of the loopback -- its vault opened by its TPM, and
+/// its line to its daemon open. The TPM is the installation's on `disk`,
+/// kept in the disk's directory as a machine started again keeps its own:
+/// the one the test's stand-in for atomos Setup sealed the vault to at that
+/// installation's first start, with the unlock key its own passphrase `own`
+/// gives; each run keeps the rest of what QEMU keeps of it. The SSH port is
 /// proven QEMU's by [`listening::started`]; the receiver's, drawn beside it,
 /// is QEMU's because QEMU binds every port it forwards as it starts, and
 /// ends where one is another's -- which `listening::started` sees, and starts
@@ -316,6 +323,7 @@ fn files_started(
     (vault, own): (&str, &str),
 ) -> Files {
     std::fs::create_dir_all(run).expect("a directory for the run");
+    let installation = disk.parent().expect("the directory the disk is in");
     // A run before this one bound the machine's end of the wire: its file
     // goes with it, by its name.
     let own_end = wires.join(format!("{FILES}.sock"));
@@ -362,15 +370,14 @@ fn files_started(
                                     },
                                 ),
                             ],
-                            // Beside its passphrase, the image's key the
-                            // stand-in for atomos Setup installs its vault
-                            // with at the first start (D-20261224-0120).
-                            credentials: vec![
-                                credential("atomos.vault", own),
-                                setup_credential(first, vault, own),
-                            ],
+                            // The image's key the stand-in for atomos Setup
+                            // installs its vault with at an installation's
+                            // first start, sealed to the TPM, the machine
+                            // then starting again (D-20261224-0120).
+                            credentials: vec![setup_credential(first, vault, own)],
                             ports: vec![asked(run)],
-                            directory: enclosing(&[run, wires]),
+                            tpm: described(installation).tpm,
+                            directory: enclosing(&[run, wires, installation]),
                             ..described(run)
                         },
                     ))
@@ -794,7 +801,10 @@ impl Site {
     /// the image an order travels with -- its pool's partition blank, so
     /// that its first start makes the pool anew -- and watched until it
     /// said its daemon's summary after it started that version for the
-    /// `starts`th time, the hub pulling it meanwhile: what it said.
+    /// `starts`th time after the start the test's stand-in for atomos Setup
+    /// ends by starting it again, its vault sealed to the new installation's
+    /// TPM, the hub pulling it meanwhile: what it said from the start after
+    /// Setup's on.
     pub(crate) fn started_anew(&mut self, ordered: &Ordered, starts: usize) -> String {
         self.files
             .machine
@@ -812,13 +822,13 @@ impl Site {
         let keeper = &mut self.keeper;
         let machine = &self.files.machine;
         let (said, refused) = pulled_meanwhile(keeper, || {
-            started_times(machine, 0, &ordered.version, starts)
+            started_times(machine, 0, &ordered.version, starts + 1)
         });
         self.kept(
             &format!("started anew on {}", ordered.version),
             &meanwhile(&said, &refused),
         );
-        said
+        after_sealing(&said).to_owned()
     }
 
     /// `files` powered off and started again on the disk of the

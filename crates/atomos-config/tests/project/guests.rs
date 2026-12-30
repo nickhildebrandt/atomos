@@ -106,7 +106,7 @@ fn a_card_is_derived_for_each_wired_network_left_unbound_and_each_member_of_a_pa
         "target: vm\nnetworks:\n  - network: shop\n  - network: lan\n    address: \
          10.0.0.2/24\n  - network: wired\n    address: 10.0.1.2/24\n    socket: \
          \"a4:bb:6d:00:1f:02\"\n    tagged: false\nhardware: [wifi]\nvault:\n  unlock: \
-         hypervisor\n",
+         tpm\n",
     )
     .expect("the till assembles");
     assert_eq!(
@@ -123,7 +123,7 @@ fn a_card_is_derived_for_each_wired_network_left_unbound_and_each_member_of_a_pa
          gw\n    instances: one\n",
         "gw",
         "target: vm\nnetworks:\n  - network: uplink\n  - network: vpn\n    role: \
-         provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: hypervisor\n",
+         provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: tpm\n",
     )
     .expect("the gateway assembles");
     assert!(

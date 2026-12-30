@@ -208,13 +208,10 @@ pub enum Patience {
     /// As long as a person at the console takes to type: no limit.
     APerson,
     /// Until the program says it is ready, whatever it waits for first: no
-    /// limit, for a unit whose wait no span bounds -- the keyring handed its
-    /// passphrase by the hypervisor or the TPM, ready with its vault open or
-    /// without it (Q-499), which waits for the runtime vault's pool beside
-    /// the derivation of its key, and the early key,
-    /// which stops the machine where it fails; k3s, whose start ends once its cluster answers, which takes as
-    /// long as too few of the other members are there, and which, stopped
-    /// at a time, would only start over (decision 0148).
+    /// limit, for a unit whose wait no span bounds -- k3s, whose start ends
+    /// once its cluster answers, which takes as long as too few of the other
+    /// members are there, and which, stopped at a time, would only start
+    /// over (decision 0148).
     ItsReadiness,
 }
 

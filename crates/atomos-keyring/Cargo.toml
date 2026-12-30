@@ -56,9 +56,9 @@ atomos-peer = { workspace = true }
 # dials until atomos's own network manager replaces it (decision 0032,
 # amended 2026-12-27).
 atomos-pppoe = { workspace = true }
-# Every secret it holds -- a passphrase, an unlock key, the hypervisor's
-# credential -- in the one box, wiped when it goes and never printed, and
-# read whole into a buffer made once at its bound (decision 0156).
+# Every secret it holds -- a passphrase, an unlock key -- in the one box,
+# wiped when it goes and never printed, and read whole into a buffer made
+# once at its bound (decision 0156).
 atomos-secret = { workspace = true }
 # atomos-serving's accepting path: a connection that could not be accepted waited
 # out and said (atomos_serving::accepting); and the one doubling backoff a

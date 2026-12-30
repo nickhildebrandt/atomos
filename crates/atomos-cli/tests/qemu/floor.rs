@@ -85,8 +85,8 @@ fn a_tpm_whose_owner_another_system_set_is_named_and_no_update_is_written() {
     let at = workspace();
     let update = with_the_tpm_s_owner_elsewhere(&at);
     // The minimum unread and unrecorded; and, the vault shut as Setup laid
-    // no device's key, every claim that starts what needs a secret of it
-    // (D-20261224-0120).
+    // no device's key and sealed nothing, every claim that starts what
+    // needs a secret of it, and the seal's own (D-20261224-0120).
     let unrecorded = [
         "updates:floor",
         "updates:recorded",
@@ -100,7 +100,8 @@ fn a_tpm_whose_owner_another_system_set_is_named_and_no_update_is_written() {
         "updates:writer_dev_read_only",
         "updates:writer_clock",
         "updates:clock_wait_unprivileged",
-        "vault:held_open/hypervisor",
+        "vault:held_open/tpm",
+        "vault:sealed/tpm",
     ];
     let said = said_the_owner_is_elsewhere(&update, &update.started_failing(&at, &unrecorded));
     failed_as_told(&said, &unrecorded);

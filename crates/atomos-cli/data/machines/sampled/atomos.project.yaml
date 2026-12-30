@@ -31,6 +31,11 @@ machines:
     instances: many
 plane: router  # where the atomos Management Plane runs, whole
 
+acknowledge:
+  - warning: unlock-key-without-escrow
+    digest: 8576bc2ba862b11ed30d461f326722613b19c68e0b54f3d384a15371491ce57b
+    because: a test's machine keeps nothing past its run, so nothing needs its key back
+
 organisation: Example Bench
 title: The test bench of the fixture sampled
 language: en

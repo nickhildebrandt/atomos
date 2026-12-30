@@ -39,12 +39,12 @@ networks:
 ";
 
 /// The router: it serves the network, and so runs the resolver -- a VM's,
-/// whose vault the hypervisor's credential opens, where the instance's root
-/// the network's services are bound to is read at boot.
+/// whose vault its virtual TPM opens, where the instance's root the
+/// network's services are bound to is read at boot.
 const ROUTER: &str = "\
 target: vm
 vault:
-  unlock: hypervisor
+  unlock: tpm
 networks:
   - network: lan
     role: provider

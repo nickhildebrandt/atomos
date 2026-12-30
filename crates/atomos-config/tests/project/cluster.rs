@@ -36,12 +36,12 @@ machines:
 ";
 
 /// A member's file at `address` on `lab`, its pool holding its state and
-/// its vault opened by the hypervisor.
+/// its vault opened by its virtual TPM.
 fn member(address: &str) -> String {
     format!(
         "target: vm\nnetworks:\n  - network: lab\n    address: {address}\n\
          pools:\n  - name: data\n    capacity: 8GiB\n    disks: 1\n    \
-         encrypted: true\nvault:\n  unlock: hypervisor\nacknowledge:\n  - warning: \
+         encrypted: true\nvault:\n  unlock: tpm\nacknowledge:\n  - warning: \
          pool-without-integrity\n    subject: data\n    because: the hypervisor keeps the disk on redundant storage\n"
     )
 }
@@ -538,7 +538,7 @@ fn a_member_that_cannot_keep_what_a_voter_keeps_is_refused() {
     // from a vault it does not have, before the cluster is asked.
     let files = members();
     let file = "target: vm\nnetworks:\n  - network: lab\n    address: \
-                10.9.1.12\nvault:\n  unlock: hypervisor\n";
+                10.9.1.12\nvault:\n  unlock: tpm\n";
     let refusal = refused(cluster_lab(LAB, [&files[0], file, &files[2]]));
     assert_eq!(
         (refusal.field.as_str(), refusal.problem.as_str()),

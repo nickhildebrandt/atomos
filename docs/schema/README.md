@@ -85,7 +85,7 @@ is reached by naming the network it reaches into (Q-336).
 | `wireguard` | map | **The project's**, on the network it joins: `port` (default 51820), and `peers` — `name`, `address`, `key` (the device's public key, or `generate`), `tunnel`, a choice written on every peer: `split`, the recommendation, or `full`, which needs a way out. Its end is the network's provider ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
 | `location` | map | **The project's**, where a machine has a desktop, and there a choice: `lookup`, whom an application's position is looked up with -- `beacondb`, the recommendation, or `google` with the project's `key`; never nobody, since which application has the position is the person's alone (D-20261222-2231). A site's `position` and its `rooms`' are the project's facts for managing its machines, never an application's position ([where a machine is](#where-a-machine-is)) |
 | `dyndns` | map | The instance's `domain` kept pointing at the public address: `dyndns2: <update URL>` or `rfc2136: <server>`, the kind as the field's name, `username` and `password` for dyndns2 or `key_name` and `key` for rfc2136 — the secrets as `vault:` references — and, behind somebody else's NAT, `address_from`; the domain is asked about every five minutes, the protocol's etiquette and no field ([DynDNS](#dyndns-keeps-the-domain-pointing-at-the-machine)) |
-| `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required wherever something needs a vault -- a secret referenced, the host key of SSH beside a pool, an encrypted pool's key, the backup's keys, a WireGuard tunnel's end, a link, the internal CA's certificates, the receiver's key of a machine versions are pushed to -- and without a default: which way decides who can open the machine's secrets. Refused where nothing is kept in it ([how the vault opens](#how-the-vault-opens)) |
+| `vault` | map | `unlock`: how the vault opens at boot — `tpm` (every target's, a virtual machine's through its virtual TPM) or `passphrase`. Required wherever something needs a vault -- a secret referenced, the host key of SSH beside a pool, an encrypted pool's key, the backup's keys, a WireGuard tunnel's end, a link, the internal CA's certificates, the receiver's key of a machine versions are pushed to -- and without a default: which way decides who can open the machine's secrets. Refused where nothing is kept in it ([how the vault opens](#how-the-vault-opens)) |
 | `services` | list | Programs run as services of the operator's own (M3.22): each a `name`, the `package` that brings the program (optional), its `command`, the application protocols it `speaks` ([the catalogue](protocols.md)) with the networks that reach them, `reachable_from`, the `countries` the internet reaches it from where it names a network the internet reaches into, and the paths it `reads`. Its unit is atomos's, under the baseline ([services](#a-program-runs-as-a-service-of-its-own)) |
 | `kiosk` | map | What it shows — `url`, a page, with `allow` and `deny` for where it may and may not go besides its own origin, or `command`, any application — on which `display` (`graphical`, the default, or `text`), as whom — `user`, a service account `users` declares, never root. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
 | `desktop` | map | A desktop session on the machine's screen: `users`, the people who sit at it, persons' accounts `users` declares; every application of the atomos Desktop, or those `applications` names alone, or every one but those `without` names. The browser comes with it, Chromium, the default for web pages, and the atomos Manual, whose pages every app's Help opens in it, offline. Refused beside a `kiosk`. Absent means nothing graphical of its own ([a desktop session](#a-desktop-session-is-for-the-people-it-names)) |
@@ -2343,9 +2343,10 @@ A `vault:` reference is a secret in the vault, and a vault nobody says how to
 open is one the machine cannot open. Which way is a decision about who can
 open this machine's secrets (Q-014, Q-123), so it has **no default**: a
 machine that keeps anything in the vault says how it opens, and with no
-`vault` block it is refused, naming the field that needed one. On an
-installation the one regular way is the **TPM's**, sealed to the boot's
-measurements, which needs nobody at the console (Q-405):
+`vault` block it is refused, naming the field that needed one. On every
+target the one regular way is the **TPM's** -- a virtual machine's virtual
+TPM too -- sealed to the boot's measurements, which needs nobody at the
+console (Q-405):
 
 ```yaml
 vault:
@@ -2356,14 +2357,17 @@ vault:
 | --- | --- | --- |
 | `passphrase` | Somebody typing it at the console, at every boot. It gives the image's unlock key, which opens only the machine's own key, kept on every ESP wrapped under it (the key wrap, `EFI/ATOMOS/vault/unlock`); the machine's key opens the vault and gives the early key, the device vault's and each pool's, so two installations of one image share none ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md) as amended 2026-12-27, D-20261224-0120). atomos Setup makes that key as it installs the machine and does not yet: until 06-setupseals (roadmap M8.30) [`unbuilt-tpm-staging`](../warnings/unbuilt-tpm-staging.md) is said at the build, holding nothing, and `atomos install`, an installer medium and Setup refuse the machine; `atomos test` stands in for Setup | Any target |
 | `tpm` | The TPM — atomos Setup seals the vault's unlock key to it once, at installation, on every ESP, bound to the measurements of the machine's own boot, so a changed boot does not open it; the keyring opens it itself before `sysinit.target`, and nothing on the machine seals it again ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md) as amended 2026-12-23); until Setup seals (06-setupseals, roadmap M8.30), [`unbuilt-tpm-staging`](../warnings/unbuilt-tpm-staging.md) holds the build until it is acknowledged, and every installer refuses the machine, which installed any other way would stop at every start. Setup makes the machine's own unlock key and escrows it to the project's recovery key, which every image of the project carries: in a project with none, [`unlock-key-without-escrow`](../warnings/unlock-key-without-escrow.md) holds the build until the project acknowledges that the TPM alone holds the key (roadmap M8.48) | Any target, a virtual machine's through its virtual TPM (Q-405) |
-| `hypervisor` | The hypervisor, which hands the virtual machine its passphrase as the credential `atomos.vault` — QEMU's `-smbios type=11,value=io.systemd.credential:atomos.vault=…`, libvirt's and Proxmox's SMBIOS settings. As with `passphrase`, the passphrase opens only the machine's own key from its key wrap on the ESP. Until 06-setupseals [`unbuilt-tpm-staging`](../warnings/unbuilt-tpm-staging.md) is said at the build, holding nothing, and `atomos install`, `atomos installer write` of the virtual machine's disk and Setup refuse the machine; `atomos test` stands in for Setup | `target: vm` alone, and never a fallback after another way failed (Q-120) |
 
-The credential holds the **passphrase**, never the master key: a second secret
-that opened the vault for good, and a command to print it, would be two more
-things to keep. The price is the key derivation at every boot — 128 MiB of
-memory for about a fifth of a second (decision 0001, Q-245), memory-hard on
+The passphrase opens the machine's own key, never the master key: a second
+secret that opened the vault for good, and a command to print it, would be two
+more things to keep. The price is the key derivation at every boot — 128 MiB
+of memory for about a fifth of a second (decision 0001, Q-245), memory-hard on
 purpose against trying passphrases, and free again at once. The summary says
-which way, and for `hypervisor` says so by name with that memory.
+which way the vault opens. A virtual machine's vault opens by its virtual
+TPM, as an installation's by its TPM: the passphrase a hypervisor once handed
+over as the credential `atomos.vault`, `unlock: hypervisor`, is no way any
+more, and a file that writes it is refused at its line, naming Q-405 and
+[decision 0063](../decisions/0063-one-machine-type.md).
 
 A `vault` block with nothing to open it for is refused like any field that does
 nothing: a secret referenced, or a host key to keep — SSH on a machine with a
@@ -2377,20 +2381,18 @@ configuration as it is — every entry sealed, only the names in the clear — a
 the build refuses to go on without one. At boot, before NetworkManager, the
 keyring `atomos-keyring` opens it the one way the configuration says and holds it
 open: with `passphrase` it asks through systemd's password agents, on the
-console and on the serial line; with `hypervisor` it reads the credential --
-either way the passphrase gives the image's unlock key once, which opens the
-machine's own key from its key wrap on the ESP, and that key opens the vault;
-with `tpm` it opens the passphrase from the seal atomos Setup put on the ESP,
-through the TPM, before `sysinit.target`, and never asks for it (Q-484). A
-wrong passphrase is asked again; a credential that does not open the vault, a
-seal the TPM does not open, or a vault that is not one, **halts the machine**
+console and on the serial line, and the passphrase gives the image's unlock
+key once, which opens the machine's own key from its key wrap on the ESP, and
+that key opens the vault; with `tpm` it opens the passphrase from the seal
+atomos Setup put on the ESP, through the TPM, before `sysinit.target`, and
+never asks for it (Q-484). A wrong passphrase is asked again; a seal the TPM
+does not open, or a vault that is not one, **halts the machine**
 with the reason on its console — there is no other way to fall back to
 ([decision 0031](../decisions/0031-the-vault-opened-at-boot.md)). Until atomos
 Setup makes the machine's own key (06-setupseals, roadmap M8.30), nothing but
-`atomos test`'s stand-in makes it on any of the three ways, every installer
-refuses the machine, and
-[`unbuilt-tpm-staging`](../warnings/unbuilt-tpm-staging.md) says so at the
-build -- held on the TPM's way, said alone on the other two.
+`atomos test`'s stand-in makes it on either way, every installer refuses the
+machine, and [`unbuilt-tpm-staging`](../warnings/unbuilt-tpm-staging.md) says
+so at the build -- held on the TPM's way, said alone on the passphrase's.
 
 ### Joining a wireless network
 

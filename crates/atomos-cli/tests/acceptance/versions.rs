@@ -25,7 +25,7 @@ use std::time::Instant;
 
 use atomos_backup_moment::{Moment, SNAPSHOT_PREFIX};
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, Transcript, asked, booted_from, credential};
+use atomos_testkit::qemu::{Machine, Transcript, asked, booted_from};
 use atomos_testkit::timeout::Timeout;
 
 use super::alarms::CALL;
@@ -39,11 +39,13 @@ use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY};
 use super::pooled::as_root;
 use super::vaulted::{PASSPHRASE, admitted};
 use super::vm::{changed_in_its_project, looked_up_as_recommended};
-use crate::common::fixtures::edited;
+use crate::common::administrator::acknowledging;
+use crate::common::fixtures::{SEALED_ACKNOWLEDGES, edited};
 
 /// What the bounded fixture is given beside its desktop: a pool whose one
-/// dataset is `ada`'s home, and the vault that opens at boot by the
-/// passphrase its hypervisor hands it, as every test machine's does.
+/// dataset is `ada`'s home, and the vault that opens at boot by its TPM, as
+/// every machine's does, which its test acknowledges
+/// ([`SEALED_ACKNOWLEDGES`]).
 const HOME_ON_A_POOL: &str = "pools:
   - name: data
     capacity: 2GiB
@@ -52,7 +54,7 @@ const HOME_ON_A_POOL: &str = "pools:
       - name: ada
         path: /home/ada
 vault:
-  unlock: hypervisor
+  unlock: tpm
 updates:
   reachable_from: [lan]
 ";
@@ -104,6 +106,7 @@ pub(crate) fn a_desktop_whose_home_is_a_dataset(at: &Path) -> (Machine, u16, Pat
     });
     looked_up_as_recommended(at);
     admitted(at.as_os_str());
+    acknowledging(at, "bounded.atomos.yaml", SEALED_ACKNOWLEDGES);
     signing_keys(&at.join("keys"));
     built_answering(
         at,
@@ -120,13 +123,10 @@ pub(crate) fn a_desktop_whose_home_is_a_dataset(at: &Path) -> (Machine, u16, Pat
             &machine::Machine {
                 disks: vec![booted_from(&started_from(at))],
                 ports: vec![asked(at)],
-                // Beside its passphrase, the image's key the stand-in for
-                // atomos Setup installs its vault with at the first start
-                // (D-20261224-0120).
-                credentials: vec![
-                    credential("atomos.vault", &own),
-                    setup_credential(at, &vault, &own),
-                ],
+                // The image's key the stand-in for atomos Setup installs its
+                // vault with at the first start, sealed to the TPM, the
+                // machine then starting again (D-20261224-0120).
+                credentials: vec![setup_credential(at, &vault, &own)],
                 ..its_hardware(at, network)
             },
         )

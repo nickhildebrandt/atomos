@@ -308,11 +308,11 @@ fn a_receiver_in_a_project_without_a_domain_is_refused_for_the_names_it_vouches_
 
 #[test]
 fn a_machine_ships_its_journal_where_its_vault_opens_at_boot() {
-    // By its passphrase, and by its hypervisor: the keyring gives the
-    // shipper the certificate from the vault it opens.
+    // By its passphrase, and by a virtual machine's TPM: the keyring gives
+    // the shipper the certificate from the vault it opens.
     for source in [
         POOLED.to_owned(),
-        "target: vm\nvault:\n  unlock: hypervisor\n".to_owned(),
+        "target: vm\nvault:\n  unlock: tpm\n".to_owned(),
     ] {
         let config = shipping(&source);
         assert!(config.ships_its_journal(), "{source}");

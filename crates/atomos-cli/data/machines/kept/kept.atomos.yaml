@@ -1,5 +1,5 @@
 # A virtual machine that keeps its SSH host key (Q-128): a pool, SSH, and a
-# vault its hypervisor opens. The first boot makes the key and the keyring keeps
+# vault its TPM opens. The first boot makes the key and the keyring keeps
 # it in the device vault, on the pool; every boot after is given the
 # same key, which nothing made again. The acceptance test asks the key of the
 # machine's sshd from outside it, on both boots -- and `atomos test` logs in
@@ -47,6 +47,9 @@ acknowledge:
   - warning: data-without-backup
     digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
     because: the test's disk is thrown away with the test
+  - warning: unbuilt-tpm-staging
+    digest: f0497097dcf73a1dcb9363601be08c2c627c178effd449d57e16ba26a8aba753
+    because: the test stands in for atomos Setup, which seals the vault at the first start
 
 # The operator's own tests (Q-186), one of each kind a machine answers of
 # itself, asked once on the running machine and broken where they can be.
@@ -106,7 +109,7 @@ pools:
         path: /srv/home
 
 vault:
-  unlock: hypervisor
+  unlock: tpm
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
 file_cache: 50%  # of the memory left once what the machine runs has its share

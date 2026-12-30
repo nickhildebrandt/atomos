@@ -1648,7 +1648,7 @@ fn the_harness_s_machines_are_told_to_qemu_as_their_golden_copies_say() {
                 ),
             ],
             credentials: [
-                Some(credential("atomos.vault", "a passphrase, with a comma")),
+                Some(credential("atomos.left-out", "a claim, with a comma")),
                 failing(&["dns:validates", "networks:aggregated/"]),
             ]
             .into_iter()
@@ -2523,9 +2523,9 @@ mod credentials {
     #[test]
     fn a_credential_is_its_name_and_its_value_as_the_test_says_them() {
         assert_eq!(
-            credential("atomos.vault", "one, two"),
+            credential("atomos.left-out", "one, two"),
             Credential::Value {
-                name: "atomos.vault".to_owned(),
+                name: "atomos.left-out".to_owned(),
                 value: "one, two".to_owned()
             }
         );

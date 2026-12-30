@@ -189,8 +189,8 @@ never taken for an order still to carry out.
 What a restore replaced is kept until the operator confirms the restore,
 with `atomos restore --confirm` in a later image; nothing else destroys it.
 A pool lost with its disks is restored the same way, once the installer has
-made it anew -- on the same installation, or, where a passphrase or the
-hypervisor opens the vault, on any installation of its image. A machine
+made it anew -- on the same installation, or, where a passphrase opens the
+vault, on any installation of its image. A machine
 whose TPM opens its vault and that is installed anew cannot open its earlier
 backups yet: see the limit below.
 

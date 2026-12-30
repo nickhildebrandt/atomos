@@ -157,7 +157,7 @@ only where the root was there to give:
 
 **Scenario.** `a_desk_keeps_its_clock_through_the_router_it_goes_out_by`
 (`crates/atomos-cli/tests/qemu.rs`): the desk of the `behind` fixture, with
-the router booted beside it -- its vault opened by its hypervisor, its clock
+the router booted beside it -- its vault opened by its virtual TPM, its clock
 served over NTS with the certificate the keyring issued -- holds both claims,
 asks the router's clock first and synchronises from it, and holds the
 project's test that the certificate the router shows on 4460 is trusted.
@@ -182,7 +182,7 @@ Chromium work (V10).
 ## Example
 
 A project whose router serves its network NTS, the instance having a domain
-and the router's vault opening from its hypervisor, so that the desk beside it
+and the router's vault opening by its virtual TPM, so that the desk beside it
 trusts the root (the `behind` fixture of the acceptance tests):
 
 ```text

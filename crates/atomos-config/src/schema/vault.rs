@@ -3,10 +3,12 @@
 //! How the vault opens (Q-123).
 //!
 //! The image says it (Q-014): the TPM, sealed to this machine's boot
-//! measurements -- the one regular way since Q-405, decision 0258 -- a
-//! passphrase somebody types at every boot, or, for a virtual machine alone,
-//! the passphrase the hypervisor hands it as a credential. A machine that
-//! needs a vault says how it opens: no way is the default.
+//! measurements -- the one regular way since Q-405, decision 0258, on every
+//! target, a virtual machine's through its virtual TPM (decision 0063) -- or
+//! a passphrase somebody types at every boot. A machine that needs a vault
+//! says how it opens: no way is the default. The passphrase a hypervisor
+//! handed over as a credential is no way any more (decision 0063), and a
+//! file that writes it is refused at its line ([`Unlock`]).
 //!
 //! The TPM's way, as the running machine keeps it (decision 0258 as amended
 //! 2026-12-23): the vault's unlock key -- 32 bytes, from which the vault's
@@ -35,8 +37,8 @@ pub const DEVICE_VAULT_DATASET: &str = "atomos-keyring";
 /// The early unit (Q-399): `atomos-keyring early`, which opens the vault the
 /// way it opens -- before the local filesystems are mounted -- derives the
 /// early key from the unlock key that opened it, kept nowhere, and gives it
-/// to [`super::storage::EARLY_KEY_UNIT`] -- and, where a passphrase opened
-/// it, typed or the hypervisor's, the unlock key it gave to the keyring.
+/// to [`super::storage::EARLY_KEY_UNIT`] -- and, where a typed passphrase
+/// opened it, the unlock key it gave to the keyring.
 /// Root's, as the keyring is.
 pub const EARLY_UNIT: &str = "atomos-early-unlock.service";
 
@@ -218,10 +220,10 @@ pub fn receiver_public_file(machine: &str) -> String {
 pub const SEALED: &str = "/efi/EFI/ATOMOS/vault/vault.tpm";
 
 /// Where the device's own unlock key is kept wrapped under the image's
-/// unlock key, beside [`SEALED`]'s place, where a passphrase opens the vault
-/// -- typed, or handed over by the hypervisor (D-20261224-0120): the key
-/// wrap `atomos_vault::KeyWrap` writes, which atomos Setup puts on every ESP
-/// of the boot set last, in place of the seal.
+/// unlock key, beside [`SEALED`]'s place, where a typed passphrase opens the
+/// vault (D-20261224-0120): the key wrap `atomos_vault::KeyWrap` writes,
+/// which atomos Setup puts on every ESP of the boot set last, in place of
+/// the seal.
 pub const WRAPPED: &str = "/efi/EFI/ATOMOS/vault/unlock";
 
 /// The `vault` block: how the machine's vault opens (Q-123). Required
@@ -236,23 +238,22 @@ pub struct Vault {
 }
 
 impl Vault {
-    /// Whether the vault opens at boot, before the units the keyring gives
-    /// its entries to start (Q-115, decision 0031). Every way the schema
-    /// still reads does: the TPM, sealed to it by atomos Setup -- the one
-    /// regular way (Q-405, decision 0258) -- and the passphrase typed at the
-    /// console and a virtual machine's hypervisor credential, which Q-405
-    /// takes away and which remain in the code until M20.4 removes them
-    /// (decision 0258). The match names every way, so that a way added, or
-    /// one that opened later, is decided here for the readers that ask it:
-    /// a machine's ([`super::Config::vault_opened_at_boot`]) and its file's
-    /// before it is assembled. Coherence is not one of them: what needs a
-    /// vault accepts any `vault` block, and says it is opened at every boot
-    /// (`crate::coherence`); it is decided with the first way that opens
-    /// later, which no way does today.
+    /// Whether the vault opens at boot, before the units the keyring gives its
+    /// entries to start (Q-115, decision 0031). Every way the schema still
+    /// reads does: the TPM, sealed to it by atomos Setup -- the one regular way
+    /// (Q-405, decision 0258) -- and the passphrase typed at the console, which
+    /// Q-405 takes away and which remains in the code until the rest of M20.4
+    /// removes it (decision 0258). The match names every way, so that a way
+    /// added, or one that opened later, is decided here for the readers that
+    /// ask it: a machine's ([`super::Config::vault_opened_at_boot`]) and its
+    /// file's before it is assembled. Coherence is not one of them: what needs
+    /// a vault accepts any `vault` block, and says it is opened at every boot
+    /// (`crate::coherence`); it is decided with the first way that opens later,
+    /// which no way does today.
     #[must_use]
     pub fn opens_at_boot(&self) -> bool {
         match self.unlock.value {
-            Unlock::Tpm | Unlock::Passphrase | Unlock::Hypervisor => true,
+            Unlock::Tpm | Unlock::Passphrase => true,
         }
     }
 }
@@ -283,8 +284,7 @@ impl Described for Vault {
 }
 
 /// The ways a vault opens.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unlock {
     /// Typed at the console, at every boot.
     Passphrase,
@@ -294,15 +294,35 @@ pub enum Unlock {
     /// On every target, a virtual machine's through its virtual TPM
     /// (Q-405).
     Tpm,
-    /// The passphrase, handed over by the hypervisor as the credential
-    /// `atomos.vault` (Q-120). A virtual machine's alone, and never a fallback
-    /// after another way failed.
-    Hypervisor,
+}
+
+/// The ways, as the configuration writes them: what a word that is none
+/// of them is told to write instead.
+const WAYS: &[&str] = &["tpm", "passphrase"];
+
+/// What `unlock: hypervisor`, the passphrase a hypervisor handed a virtual
+/// machine as the credential `atomos.vault` until Q-405, is refused with
+/// (decision 0082: nothing is translated before 1.0): a virtual machine is
+/// the one machine type, and its virtual TPM opens its vault.
+const HYPERVISOR_REMOVED: &str = "hypervisor is no way a vault opens any more: the TPM \
+     opens it on every target, a virtual machine's through its virtual TPM (Q-405, decision \
+     0063) -- write `tpm`";
+
+impl<'de> Deserialize<'de> for Unlock {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let word = String::deserialize(deserializer)?;
+        match word.as_str() {
+            "passphrase" => Ok(Self::Passphrase),
+            "tpm" => Ok(Self::Tpm),
+            "hypervisor" => Err(serde::de::Error::custom(HYPERVISOR_REMOVED)),
+            _ => Err(serde::de::Error::unknown_variant(&word, WAYS)),
+        }
+    }
 }
 
 impl Shaped for Unlock {
     const SHAPE: Shape = {
-        let (Some(Self::Passphrase | Self::Tpm | Self::Hypervisor) | None) = None::<Self>;
+        let (Some(Self::Passphrase | Self::Tpm) | None) = None::<Self>;
         Shape::Value(Value::Word(&[
             Word {
                 word: Self::Passphrase.word(),
@@ -315,12 +335,6 @@ impl Shaped for Unlock {
                     the keyring itself (decision 0258 as amended 2026-12-23). On every target, a \
                     virtual machine's through its virtual TPM (Q-405).",
             },
-            Word {
-                word: Self::Hypervisor.word(),
-                help: "The passphrase, handed over by the hypervisor as the credential \
-                    `atomos.vault` (Q-120). A virtual machine's alone, and never a fallback after \
-                    another way failed.",
-            },
         ]))
     };
 }
@@ -332,7 +346,6 @@ impl Unlock {
         match self {
             Self::Passphrase => "passphrase",
             Self::Tpm => "tpm",
-            Self::Hypervisor => "hypervisor",
         }
     }
 
@@ -353,11 +366,6 @@ impl Unlock {
             Self::Tpm => {
                 "opened by the TPM, sealed to this machine's boot measurements once, by atomos \
                  Setup at installation"
-            }
-            Self::Hypervisor => {
-                "opened by the hypervisor, from its credential atomos.vault, which holds the \
-                 passphrase -- whoever controls the hypervisor can open it; deriving the key \
-                 takes 128 MiB of memory at every boot, as a vault made today is made"
             }
         }
     }

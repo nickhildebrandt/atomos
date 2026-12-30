@@ -28,6 +28,11 @@ machines:
 time:
   servers: [ptbtime1.ptb.de, sth1.nts.netnod.se]  # two operators of legal time, the fewest a lapsed certificate counts by
 
+acknowledge:
+  - warning: unlock-key-without-escrow
+    digest: 5a4b83b12dd4dd9ff6887fdbe9e08dcc59dad1cc6a5e04207dd9ffa68f7945d1
+    because: a test's machine keeps nothing past its run, so nothing needs its key back
+
 organisation: Example Bench
 title: The test bench of the fixture saved
 language: en
