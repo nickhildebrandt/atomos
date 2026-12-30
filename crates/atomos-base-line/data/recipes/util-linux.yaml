@@ -318,6 +318,12 @@ profile:
   release:
     flags: [-O2]
     verified_in: ["configure:5101,5107,7497,7503"]
+# No suite of the release's own is run (D-20261225-0414-8): its tests --
+# tests/run.sh's scripts under tests/ts/, over the programs check_PROGRAMS
+# names -- are run by make check alone, which the plan does not run, and
+# no target the plan makes builds those programs. What holds the result is
+# atomos's own tests of the finished system (M24.92); the suite's one run,
+# on the evidence build and by no plan, is said in docs/build/recipes.md.
 outputs:
   runtime:
     - file: /usr/lib/libblkid.so.1.1.0
