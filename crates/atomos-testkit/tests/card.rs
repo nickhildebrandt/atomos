@@ -141,10 +141,31 @@ fn a_dummy_and_a_wireguard_card_transmit_in_the_unknown_state_they_keep() {
             "{found:?}"
         );
     }
-    // An address of each family, put on a card once.
+    // An address of each family, put on a card once, and what is sent to
+    // it the moment it is there delivered here: of IPv6 too, whose local
+    // route the kernel makes after the request was answered.
     for (address, length) in [("10.9.0.1", 24), ("fd00:9::1", 64)] {
-        let address = address.parse().expect("an address");
+        let address: std::net::IpAddr = address.parse().expect("an address");
         card::addressed("dummy0", address, length).expect("put on");
+        let here = std::net::UdpSocket::bind((address, 0)).expect("bound to it");
+        let sender = std::net::UdpSocket::bind((address, 0)).expect("a sender");
+        let to = here.local_addr().expect("its port");
+        assert_eq!(sender.send_to(b"here", to).expect("sent"), 4);
+        let mut watched = [PollFd::new(&here, PollFlags::IN)];
+        assert_eq!(
+            atomos_syscall::event::poll(
+                &mut watched,
+                Some(&Timespec::from(Timeout::Answer.duration()))
+            ),
+            Ok(1),
+            "nothing delivered to {address}"
+        );
+        let mut heard = [0_u8; 8];
+        let (got, from) = here.recv_from(&mut heard).expect("delivered");
+        assert_eq!(
+            (&heard[..got], from),
+            (&b"here"[..], sender.local_addr().expect("its port"))
+        );
         let twice = card::addressed("dummy0", address, length).expect_err("there already");
         assert!(twice.why.contains("os error 17"), "{twice:?}");
     }

@@ -51,6 +51,11 @@ pub(super) fn let_in_past_the_refusals(
             .unwrap_or_else(|| panic!("sshd's penalties say no {name}: {penalties}"))
     };
     let (failed, refused_above) = (penalty("authfail"), penalty("min"));
+    // A refused key costs its address: the penalty the refusals are to open.
+    assert!(
+        failed > 0,
+        "sshd puts no penalty on a failed authentication: {penalties}"
+    );
     let refusals = u64::try_from(refusals).expect("a count of refusals");
     assert!(
         refusals * failed <= refused_above,

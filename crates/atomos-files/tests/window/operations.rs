@@ -1720,8 +1720,9 @@ fn trash_failures() {
     let _ = std::fs::remove_dir_all(glib::user_data_dir().join("Trash"));
 }
 
-/// A rename asked while the folder is read again renames the file all the
-/// same: the dialog names the file, not the item listed when it opened.
+/// A rename asked while the folder is read again -- asked for, and by a
+/// change on disk -- renames the file all the same: the dialog stays and
+/// names the file, not the item listed when it opened.
 fn reloaded_rename() {
     let project = AtHome::project();
     let folder = project.path().to_path_buf();
@@ -1731,6 +1732,12 @@ fn reloaded_rename() {
     let (_, entry, button) = name_dialog(&window);
     act(&window, "win.reload", None);
     loaded(&window);
+    // And read again by a change on disk under the dialog: it stays on the
+    // file it was opened for.
+    std::fs::write(folder.join("added.txt"), "added")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    listing(&window, "added.txt", true);
+    assert!(window.visible_dialog().is_some(), "the dialog stays");
     entry.set_text("memo.txt");
     drained();
     button.emit_clicked();
