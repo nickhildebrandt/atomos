@@ -95,21 +95,22 @@
 //! theirs fails the unit, saying so, and is never re-owned. The units bind
 //! each place from the same list, so that none is bound that is not made.
 //!
-//! **And each person's home a filesystem other than the image's holds** --
-//! a dataset of a pool or a mount, at the home or above it
-//! ([`Config::held_homes`]): the home the image makes, the person's, is
-//! hidden under it, and the filesystem's top is whoever made it -- root,
-//! for every dataset the pools' units make. So the home is given to its
-//! person, `0700`, at every start once the local filesystems are mounted
-//! ([`HOMES_OWNED`]) -- made there where it is not there yet -- whether
-//! the filesystem was made at the machine's first start, received from a
-//! backup, or declared since: without it the person's session writes
-//! nothing of its own, its secrets and alarms among it.
+//! **And each person's home a pool's dataset holds**, at the home or above
+//! it ([`Config::held_homes`]): the home the image makes, the person's, is
+//! hidden under it, and the dataset's top is root's, as the pools' units
+//! make every dataset. So the home is given to its person, `0700`, at every
+//! start once the local filesystems are mounted ([`HOMES_OWNED`]) -- made
+//! there where it is not there yet -- whether the dataset was made at the
+//! machine's first start, received from a backup, or declared since:
+//! without it the person's session writes nothing of its own, its secrets
+//! and alarms among it.
 //!
 //! **And `mounts`** (Q-114): a filesystem that exists already, found by its
 //! UUID or its label -- a subvolume of it, for btrfs -- mounted the same way, on
 //! every target. It is the one storage a machine without pools has, and it
 //! needs nothing installed: the kernel finds the filesystem's type itself.
+//! It never holds a person's home, which `atomos validate` refuses
+//! (D-20261229-1348): nothing encrypts it.
 //!
 //! [decision 0054]: ../../../docs/decisions/0054-zfs-the-one-filesystem.md
 
@@ -122,10 +123,10 @@ use atomos_config::layers::Layer;
 use atomos_config::project::CLUSTER_DATA;
 use atomos_config::schema::desktop::places_unit;
 use atomos_config::schema::journal::{ROOM_LEAST, ROOM_MOST, ROOM_SHARE, rotated};
-use atomos_config::schema::mounts::{HOMES_OWNED, escaped_path};
+use atomos_config::schema::mounts::escaped_path;
 use atomos_config::schema::storage::{
-    ARC_UNIT, CHECKER, EARLY_KEY_UNIT, ENCRYPTION, JOURNAL_RESERVATION_MOST, Key, Owner,
-    POOL_PROPERTIES, Pool, RECORD, ROOT_PROPERTIES, ZED, ZED_RUNTIME, create_unit, dataset,
+    ARC_UNIT, CHECKER, EARLY_KEY_UNIT, ENCRYPTION, HOMES_OWNED, JOURNAL_RESERVATION_MOST, Key,
+    Owner, POOL_PROPERTIES, Pool, RECORD, ROOT_PROPERTIES, ZED, ZED_RUNTIME, create_unit, dataset,
     import_unit, key_unit, lost_unit, reserve_unit,
 };
 use atomos_config::schema::vault::{
@@ -840,18 +841,17 @@ fn found(config: &Config) -> Option<Step> {
     Some(step)
 }
 
-/// The step that gives each person's home a filesystem other than the
-/// image's holds -- a mount or a pool's dataset, at the home or above it --
-/// to its person at every start ([`HOMES_OWNED`]): one rule for each, from
-/// the one list ([`Config::held_homes`]), whoever made the filesystem and
-/// whenever -- at the machine's first start, from a backup, or declared
-/// since. No program runs.
+/// The step that gives each person's home a pool's dataset holds -- at the
+/// home or above it -- to its person at every start ([`HOMES_OWNED`]): one
+/// rule for each, from the one list ([`Config::held_homes`]), whenever the
+/// dataset was made -- at the machine's first start, from a backup, or
+/// declared since. No program runs.
 fn homes(config: &Config) -> Option<Step> {
     let held = config.held_homes();
     let first = held.first()?;
     let mut step = Step::new(
         ID,
-        "Give each person's home a mount or a dataset holds to its person at every start",
+        "Give each person's home a dataset holds to its person at every start",
         crate::limits::WRITES,
     )
     .reads_nothing()
@@ -876,8 +876,8 @@ fn give_the_homes(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         HELD,
         build.image,
         HOMES_OWNED,
-        "each person's home a mount or a dataset holds the person's, whoever made the \
-         filesystem (users, mounts, pools.datasets)",
+        "each person's home a dataset holds the person's, whoever made the dataset (users, \
+         pools.datasets)",
     )
 }
 

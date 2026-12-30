@@ -1213,14 +1213,14 @@ fn every_dataset_atomos_makes_is_root_s_or_its_module_s_never_a_user_s_of_the_mo
 }
 
 #[test]
-fn a_person_s_home_a_filesystem_holds_claims_the_home_is_hers_and_closed() {
-    // A dataset's top is root's as ZFS makes it, a subvolume made by hand
-    // root's as often as not, and either hides the home the image made the
-    // person's: her session could write nothing of its own there -- its
-    // secrets and alarms among it. One claim for each home a filesystem
-    // holds, at the home or above it, from the list the rules are made
-    // from, and mended by those rules; a service account has no home, and a
-    // dataset elsewhere is root's as it was made.
+fn a_person_s_home_a_dataset_holds_claims_the_home_is_hers_and_closed() {
+    // A dataset's top is root's as ZFS makes it, and hides the home the
+    // image made the person's: her session could write nothing of its own
+    // there -- its secrets and alarms among it. One claim for each home a
+    // dataset holds, at the home or above it, from the list the rules are
+    // made from, and mended by those rules; a service account has no home,
+    // a dataset elsewhere is root's as it was made, and a mount beside the
+    // homes holds none (one at a home is refused).
     let people = "users:\n  - name: ada\n    shell: /bin/bash\n    service: false\n  - name: \
                   bea\n    shell: /bin/bash\n    service: false\n  - name: svc\n    service: \
                   true\n";
@@ -1262,21 +1262,18 @@ fn a_person_s_home_a_filesystem_holds_claims_the_home_is_hers_and_closed() {
         ["storage:home/home/ada", "storage:home/home/bea"]
     );
     assert!(above.iter().any(|claim| claim.id == "storage:owned/home"));
-    let mounted = claims(&format!(
-        "{people}target: vm\nmounts:\n  - path: /home/ada\n    label: work\n    subvolume: \
-         home-ada\n  - path: /srv/home/ada\n    label: third\n"
-    ));
-    assert_eq!(homes(&mounted), ["storage:home/home/ada"]);
     // A filesystem beside the homes holds none.
-    assert_eq!(
-        homes(&claims(&format!(
-            "{people}{}",
-            pool("      - name: srv\n        path: /srv\n")
-        ))),
-        Vec::<String>::new()
-    );
+    for beside in [
+        pool("      - name: srv\n        path: /srv\n"),
+        "target: vm\nmounts:\n  - path: /srv/home/ada\n    label: third\n".to_owned(),
+    ] {
+        assert_eq!(
+            homes(&claims(&format!("{people}{beside}"))),
+            Vec::<String>::new()
+        );
+    }
 
-    for asked in [&at_her_home, &above, &mounted] {
+    for asked in [&at_her_home, &above] {
         let home = claim(asked, "storage:home/home/ada");
         assert_eq!(home.origin.field, "users.name");
         assert_eq!(home.origin.line, Some(2));
@@ -1295,7 +1292,7 @@ fn a_person_s_home_a_filesystem_holds_claims_the_home_is_hers_and_closed() {
             mends,
             &format!(
                 "systemd-tmpfiles --create {}",
-                atomos_config::schema::mounts::HOMES_OWNED
+                atomos_config::schema::storage::HOMES_OWNED
             )
         );
     }

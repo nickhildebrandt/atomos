@@ -973,7 +973,7 @@ checkout to its images, which its test takes word for word.
 | [`office/`](../../examples/office/README.md) | A gateway, [`gw01.atomos.yaml`](../../examples/office/gw01.atomos.yaml): three networks -- its administrators' own among them, which versions are pushed from -- a firewall's routes, a pool, SSH and a vault of its own; and [`files.atomos.yaml`](../../examples/office/files.atomos.yaml), a file store with a pool of two disks on the network the gateway runs |
 | [`lobby/`](../../examples/lobby/README.md) | A kiosk, [`kiosk01.atomos.yaml`](../../examples/lobby/kiosk01.atomos.yaml): installed, no pools, no SSH, one network it does not run, bound by the settings it is built with, and one page on its screen |
 | [`ci/`](../../examples/ci/README.md) | A virtual machine, [`runner.atomos.yaml`](../../examples/ci/runner.atomos.yaml), with a pool for work, whose disk the installer writes as the one raw image every hypervisor imports, with a partition per pool |
-| [`laptop-desktop/`](../../examples/laptop-desktop/README.md) | A person's laptop, [`kq7zvx.atomos.yaml`](../../examples/laptop-desktop/kq7zvx.atomos.yaml): the atomos Desktop at power-on, its graphics', sound's and Wi-Fi's firmware under the project's consent, and the home on its work disk, a btrfs subvolume, so that it outlives a start -- [how it is installed](../planning/the-laptop-desktop.md) |
+| [`laptop-desktop/`](../../examples/laptop-desktop/README.md) | A person's laptop, [`kq7zvx.atomos.yaml`](../../examples/laptop-desktop/kq7zvx.atomos.yaml): the atomos Desktop at power-on, its graphics', sound's and Wi-Fi's firmware under the project's consent, and its work disk mounted by its label, which outlives a start while the person's home does not, as a home lies on a pool and never on a mount -- [how it is installed](../planning/the-laptop-desktop.md) |
 | [`studio/`](../../examples/studio/README.md) | How machines refer to each other: a router that runs four networks, a [file server](../../examples/studio/files.atomos.yaml) and an [intranet](../../examples/studio/intranet.atomos.yaml) on a network of their own, each at the address its name leads to, and a class of [desks](../../examples/studio/desk.atomos.yaml) that names none of them -- the router's routes, the project's backup target and a test one machine asks of another ([its validation](../../manual/src/concepts/how-a-configuration-is-checked.md#a-project-read-whole)) |
 | [`company/`](../../examples/company/README.md) | A project's layout: three sites, each with its [gateway](../../examples/company/gw-berlin.atomos.yaml), joined by WireGuard links the project declares once, a [file server](../../examples/company/files.atomos.yaml) at the head office and a class of [laptops](../../examples/company/laptop.atomos.yaml) |
 
@@ -1802,9 +1802,13 @@ path with a control character, a `%`, a space at either end or a backslash at
 the end, which a mount unit cannot say; a path the image owns (`/usr`, `/etc`,
 dpkg's `/var/lib/dpkg`, …) or a directory holding its files beside room for data
 — `/`, `/var`, `/var/lib` themselves, while a directory below them is a place
-for a mount; a path that is already a mount's or a pool's dataset's; and a
-file copied where a mount would cover it. A pool's dataset is held to the
-same paths.
+for a mount; a path that is already a mount's or a pool's dataset's; a file
+copied where a mount would cover it; and a path at a person's home, above
+one or below one -- nothing encrypts a mount, and a person's data lies on a
+pool, encrypted as the standard (Q-585): the home is a dataset of a pool
+written `encrypted: true` until that is the default (roadmap M19.34)
+([`home-on-a-mount`](../warnings/home-on-a-mount.md)). A pool's dataset is
+held to the same paths but the last.
 
 ## Two levels of checking, both before anything is built
 
