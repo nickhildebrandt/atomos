@@ -511,12 +511,6 @@ fn holds_the_page(tree: &Tree) -> bool {
     tree.file(REGISTER).is_some()
 }
 
-/// Whether `tree` holds the file at `path`: the register is read from
-/// whatever the page holds, a page out of its form as one of no rows.
-fn holds_the_file(tree: &Tree, path: &str) -> bool {
-    tree.file(path).is_some()
-}
-
 /// The rule over each step of a change: each row the step adds or changes
 /// -- its layer and choice new to the tree before it, or a cell of it
 /// other than by a mechanical rename ([`compared`]) -- says a look of at
@@ -758,7 +752,9 @@ pub(crate) const LOOKED: ChangeRule = ChangeRule {
         subject: REGISTER,
         places: &[REGISTER],
         present: holds_the_page,
-        reads: holds_the_file,
+        // The register is read from whatever the page holds, a page out of
+        // its form as one of no rows.
+        reads: crate::change::holds_the_file,
         introduced: INTRODUCED,
         grown: looked,
     }),

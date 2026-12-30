@@ -88,6 +88,7 @@ mod helpers;
 mod inventory;
 mod journal_readers;
 mod language;
+mod legacy;
 mod lengths;
 mod licence_headers;
 mod listed;

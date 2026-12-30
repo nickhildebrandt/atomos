@@ -136,6 +136,13 @@ pub struct Compared {
     pub grown: fn(&Change<'_>) -> Vec<Finding>,
 }
 
+/// Whether `tree` holds the file at `path`: [`Compared::reads`] of a rule
+/// that reads whatever a file it compares holds, a text out of its form as
+/// one of nothing to find.
+pub(crate) fn holds_the_file(tree: &Tree, path: &str) -> bool {
+    tree.file(path).is_some()
+}
+
 /// A change a rule is asked about by its own test: the files of the base
 /// and of one step written out in the rule's source, and the day.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -214,6 +221,8 @@ pub const CHANGE_RULES: &[ChangeRule] = &[
     crate::quarantine::SECURITY,
     crate::documents::TECHNOLOGY_LOOKED,
     crate::budgets::BASE,
+    crate::legacy::SHRINKS,
+    crate::legacy::SCRIPTS,
 ];
 
 /// What [`check_history`] found, and the introductions it let stand.
