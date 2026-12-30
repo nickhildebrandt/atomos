@@ -1,0 +1,16 @@
+# gw.settings.yaml -- which socket of the router carries which network.
+hostname: gw
+
+networks:
+  - network: uplink
+    socket: a4:bb:6d:00:1f:01
+    tagged: false
+  - network: staff
+    socket: a4:bb:6d:00:1f:02
+    tagged: false
+  - network: admin
+    socket: a4:bb:6d:00:1f:02
+    tagged: true
+  - network: printers
+    socket: a4:bb:6d:00:1f:02
+    tagged: true
