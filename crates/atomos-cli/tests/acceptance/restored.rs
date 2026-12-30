@@ -1039,6 +1039,20 @@ impl Site {
         said.trim() == "verified"
     }
 
+    /// The journal of the order's units -- its fetch, its check and the
+    /// restart -- of the start `boot` (`0` this one, `-1` the one before),
+    /// as JSON, an entry a line: what their own lines are read from
+    /// ([`own_lines`]), which a restart's stop keeps since journald is
+    /// synchronised before it leaves the pool (REQ-OBSERVE-391).
+    pub(crate) fn order_journal(&self, boot: i32) -> String {
+        self.root(&format!(
+            "journalctl -b {boot} -q --no-pager -o json -u {} -u {} -u {}",
+            order_fetch_unit(POOL),
+            order_check_unit(POOL),
+            order_restart_unit(POOL)
+        ))
+    }
+
     /// The errors `unit` said in this start, its own lines alone.
     pub(crate) fn refused(&self, unit: &str) -> String {
         self.said(unit, "err")
@@ -1216,4 +1230,26 @@ fn the_order_s_units_are_read_finished_in_the_order_the_console_said_them() {
         ),
         None
     );
+}
+
+/// What `unit`'s own processes said in `journal` ([`Site::order_journal`]),
+/// a message each, in the order they said it: never systemd's records of
+/// the unit, which PID 1 says from its own unit.
+pub(crate) fn own_lines(journal: &str, unit: &str) -> Vec<String> {
+    journal
+        .lines()
+        .filter_map(|line| atomos_json::from_str::<atomos_json::Value>(line).ok())
+        .filter(|entry| {
+            entry
+                .get("_SYSTEMD_UNIT")
+                .and_then(atomos_json::Value::as_str)
+                == Some(unit)
+        })
+        .filter_map(|entry| {
+            entry
+                .get("MESSAGE")
+                .and_then(atomos_json::Value::as_str)
+                .map(str::to_owned)
+        })
+        .collect()
 }
