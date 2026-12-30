@@ -142,6 +142,7 @@ mod tests {
             source_delay: NtpDuration::from_seconds(0.002),
             leap_indicator: leap,
             last_update: NtpTimestamp::default(),
+            starting: false,
         }
     }
 
