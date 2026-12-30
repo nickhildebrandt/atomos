@@ -1,6 +1,6 @@
 # 0551 -- atomos-netlink's own route messages against netlink-packet-route
 
-**Date:** 2026-12-30
+**Date:** 2026-12-30; run 2 and the amended answer the same day
 **Question:** Before `netlink-packet-core` and `netlink-packet-route` leave
 the locks (roadmap M3.332; decision 0121 amended; Q-725's grant spent), do
 atomos-netlink's own messages of the route family read what the crates
@@ -30,6 +30,12 @@ requests written 168.8 M to 127.0 M (-24.7 %). A dump also reads faster,
 2.41 s to 1.56 s. A plan's requests take longer, 0.23 s to 0.57 s for
 1.6 million requests, about 0.2 µs more each. The time goes to wiping
 each request's buffer (decision 0156), which the crate never did.
+*Amended by run 2:* the wipe is now kept for a request that carries a
+key alone (decision 0156, amendment of 2026-12-30). A plan's requests now
+take 0.13 to 0.14 s against the crates' 0.18 to 0.21 s on the same host,
+and 132.9 M instructions against their 168.8 M. The old wipe cost was
+mostly glibc's AVX-512 `memset` on that host. With that `memset` switched
+off, the old build's plan took 0.14 to 0.22 s, not 0.61 to 0.63 s.
 
 ---
 
@@ -191,3 +197,51 @@ not the time (0.51 to 0.56 s). About 0.2 µs a request is small beside the
 system calls that send and answer it. Whether a request that carries no
 secret should be written without the wipe is a question for decision
 0156, not for this landing.
+
+## Run 2: the wipe for keys alone
+
+*The coordinator's ruling of 2026-12-30 on the reading above.* A request's
+buffer is now wiped only once a key is written into it, through the
+secret type (decision 0156, amendment of 2026-12-30). The same harness
+ran over the same kept dump, built at the commit that makes the change,
+and again with `crates/atomos-netlink/src` put back as the first run had
+it, in one run of a build VM each:
+
+```sh
+# atomos-build17 (counts), atomos-build8 (times, AMD EPYC 9V45, the
+# first run's host); the kept dump made first as above
+NETCOMPARE_ROUNDS=2000 valgrind --tool=cachegrind --cache-sim=no \
+  --cachegrind-out-file=/dev/null "$compare" --exact plan_after --ignored
+NETCOMPARE_ROUNDS=40000 /usr/bin/time -f '%U user' \
+  "$compare" --exact plan_after --ignored --test-threads 1
+# the same with glibc's AVX-512 string functions switched off
+GLIBC_TUNABLES=glibc.cpu.hwcaps=-AVX512F,-AVX512VL,-AVX512BW,-AVX512DQ,-AVX512CD \
+  "$compare" --exact plan_after --ignored --test-threads 1
+```
+
+| plan's requests written | crates | own, wiped always | own, wiped for keys |
+|---|---|---|---|
+| instructions (2,000 rounds) | 168,755,886 | 127,021,618 | 132,911,351 |
+| user time (40,000 rounds) | 0.18, 0.18, 0.19 s | 0.61, 0.63, 0.62 s | 0.14, 0.13, 0.13 s |
+| the same, AVX-512 off | 0.19, 0.19, 0.21 s | 0.22, 0.22, 0.14 s | 0.13, 0.13, 0.14 s |
+
+A dump's read is unchanged by the change (952.9 M instructions, 1.55 to
+1.58 s on atomos-build17). The kernel's dumps still read alike.
+
+*Reading.* The wipe of the first run cost little work but much time.
+It ran fewer instructions than the run that wipes for keys alone, yet
+took nearly five times as long. The `memset` the profile found is
+`zeroize`'s: since 1.9 it wipes by `ptr::write_bytes` and an
+optimisation barrier, and a `Vec`'s wipe covers its whole capacity. glibc
+picks `__memset_avx512_unaligned` for it on this processor. With glibc's
+AVX-512 functions switched off, the same build took 0.14 to 0.22 s.
+Nothing is zeroed when a buffer is allocated: `Buffer::room` makes its
+next buffer by `Vec::with_capacity`. The first run's two trials could not
+help. A first buffer of 512 bytes left the wipe of each buffer's whole
+capacity at every drop, now 512 bytes. Wiping only the written length
+still went through the same `memset`. A request that carries no key now
+grows by `reserve_exact` and is never wiped, so the plan meets no
+`memset` at all. The program the rule of 0156 is about, WireGuard's
+setting, still wipes every buffer a key enters
+(`crates/atomos-netlink/tests/wiped.rs`).
+
