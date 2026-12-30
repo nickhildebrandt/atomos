@@ -2103,6 +2103,55 @@ fn the_atomos_network_manager_runs_under_its_profile_enforced_where_it_owns_the_
     assert_eq!(enforced_on(&shipped), Vec::<String>::new());
 }
 
+/// Verifies: M4.9, REQ-BOOT-226. Technique: partition -- a member of a
+/// site's cluster, as the acceptance tests boot it. Oracle: specification
+/// (the coordinator's notes of 2026-12-30 05:32 and 05:58).
+///
+/// The watch of a member's pods' tasks runs under its own profile,
+/// enforced, claimed loaded and its unit after its loader; it is no debt
+/// row, as no enforced unit is.
+#[test]
+fn the_watch_of_a_member_s_pods_tasks_is_enforced_and_claimed_with_its_loader() {
+    use atomos_config::expectations::{
+        UNPROFILED, UnitHolding, derive, enforced_on, holding, unprofiled_on,
+    };
+    let member = super::common::configurations()
+        .into_iter()
+        .map(|(_, config)| config)
+        .find(|config| config.cluster.is_some())
+        .expect("the acceptance tests' cluster");
+    assert!(
+        enforced_on(&member).contains(&"atomos-pod-tasks.service".to_owned()),
+        "{:?}",
+        enforced_on(&member)
+    );
+    let expectations = derive(&member);
+    claim(
+        &expectations,
+        "hardening:apparmor/enforced/atomos-pod-tasks",
+    );
+    claim(
+        &expectations,
+        "hardening:apparmor/loaded_before/atomos-pod-tasks.service",
+    );
+    assert_eq!(
+        holding(&member, "atomos-profile@atomos-pod-tasks.service"),
+        UnitHolding::Claimed
+    );
+    assert!(
+        UNPROFILED
+            .iter()
+            .all(|row| row.unit != "atomos-pod-tasks.service")
+    );
+    assert!(
+        unprofiled_on(&member)
+            .iter()
+            .all(|(pattern, _)| !pattern.contains("atomos-pod-tasks")),
+        "{:?}",
+        unprofiled_on(&member)
+    );
+}
+
 /// The parser run by the loaders alone (the coordinator's ruling of
 /// 2026-12-29, its third condition): on a machine with an enforced unit,
 /// every directory systemd reads units from is read, a loader's own file

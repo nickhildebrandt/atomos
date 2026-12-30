@@ -49,7 +49,15 @@ the killed, the workload's first and the base's last
 2026-12-28** (block stormqueues, measurement 0491): §3 -- the service
 manager's scope, `init.scope`, at the base's share of a busy processor;
 §6 -- neither `system.slice` at it nor `PrivatePIDs=`; §8 --
-`layers:manager_share` · **Amended 2026-12-29** (block forkbombbase,
+`layers:manager_share` ·
+**Amended 2026-12-28** (block podtasks,
+measurement 0488, the coordinator's brief of 2026-12-26): §4 -- on a member
+of a site's cluster the workload's tasks are divided as its memory is: the
+kubelet keeps an eighth of the bound for k3s from the pods, bounds each pod
+at a quarter of what is left and runs no more pods than k3s's eighth
+carries (fix round 1, the coordinator's rulings of that day); a pod
+refused at its bound is said by name ·
+**Amended 2026-12-29** (block forkbombbase,
 measurement 0520, the coordinator's ruling (B) on its review): the
 attack round -- on a virtual machine, the base's start and the
 attacker's stillness are given their twenty seconds in the time the
@@ -197,7 +205,32 @@ third of its pace beside a busy workload at equal shares and all of it at
    (`workload-tasks-beyond-its-bound`; the coordinator's ruling of
    2026-12-26: the rule is that the sum fits). A unit that declares no
    ceiling -- an operator's service, k3s -- is never counted or refused,
-   and shares what is left. The bound half the room above
+   and shares what is left. *(Amended 2026-12-28, block podtasks.)* **On a member
+   of a site's cluster the tasks are divided as the memory is.** k3s and
+   every pod share the workload's slice and its bound, and k3s sets no
+   bound of its own; without one, a pod could take every task of the
+   others and of k3s, whose Go runtime ends where it cannot start a
+   thread. So `atomos-node cluster-join` gives the kubelet at every start,
+   from the same `atomos_init::layers::of`: `system-reserved`'s `pid` the
+   kernel's tasks, as the kubelet counts its capacity, less the workload's
+   bound; `kube-reserved`'s `pid` an eighth of the bound, one at the
+   least, as k3s's own -- a share, not a count, as what k3s holds grows
+   with the pods it runs, a shim of containerd's for each in k3s's own
+   group, and the pods a machine runs with its memory
+   ([measurement 0488](../measurements/0488-k3s-s-own-tasks-and-a-pod-held-to-its-bound.md));
+   so that the pods' group holds the workload's bound less k3s's own, and
+   `pod-max-pids` a quarter of that, one at the least: two pods at their
+   bounds at once leave the others half of it. As k3s's own grows with the
+   pods it runs, 27 tasks alone and 13 more for each at their peaks
+   (measurement 0488, with either of the kubelet's drivers of groups),
+   `max-pods` is as many pods as k3s's eighth carries beside its 27, and the kubelet's own 110 at the most, from the same
+   function: a voter is never lost to its own pods. A pod refused at its
+   bound is said by name the first time the watch finds it refused -- its namespace and its name, from the
+   names of its containers' logs the kubelet writes -- in the journal (`pod-tasks-bounded`)
+   by `atomos-node cluster-tasks`, which watches the pods' groups from the
+   agent's layer of the base, and judged by the runtime catalogue's entry
+   `pod-tasks-at-bound`, for `atomos status` once it reads a member. The claim `k3s:pods_tasks` asks
+   the running kubelet. The bound half the room above
    the throttle, as first set, let a workload holding the kernel's memory in
    sockets run the whole machine out of memory in two runs of three.
 5. **Derived per machine, at every start, with no field** -- and **one rule

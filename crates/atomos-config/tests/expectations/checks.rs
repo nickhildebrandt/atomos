@@ -5,8 +5,8 @@
 use atomos_config::expectations::Check;
 use indoc::indoc;
 
-use super::common::claims::claims_on;
 use super::check_of;
+use super::common::claims::claims_on;
 
 #[test]
 fn a_claim_looks_for_the_whole_answer_and_not_a_word_inside_another() {
