@@ -5,6 +5,8 @@
 [0229](0229-ssh-keys-are-declared-and-outside-the-home.md);
 [0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md)
 (`sshd` takes administrators' keys from the register, not from key files);
+[0291](0291-one-device-identity-admitted-once-proven-at-every-contact.md) (2026-12-24, recorded 2026-12-30: an `enrol`
+grant may carry a count of devices and an expiry);
 [0418](0418-every-act-on-its-actor-s-permission-alone.md), 2026-12-27 (no
 co-signer, no four eyes; an unlock a full administrator's act, as Q-486 as
 amended says)
