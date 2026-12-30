@@ -19,11 +19,15 @@
 //! the version, marked good, the command waits until the machine is back
 //! in its cluster with the quorum whole before it goes on -- to the next
 //! hop, or to the next server an administrator publishes to.
-//! `--risk-quorum` tells the machine to restart without asking. A
-//! run that is cut off
-//! is run again, and goes on where the machine is: a hop the machine
-//! settled on is not pushed again, one it is still trying is waited for,
-//! and one it wrote in part it cleared, and is pushed whole.
+//! `--risk-quorum` tells the machine to restart without asking. A machine
+//! that wrote the hop and has not restarted into it as the patience ends
+//! -- held by a person in front of it or an inhibitor (M9.63) -- ends the
+//! run there, said "written, and restarted into", which is no failure:
+//! the publication is run again after the restart, as one cut off is. A
+//! run that is cut off is run again, and goes on where the machine is: a
+//! hop the machine settled on is not pushed again, one it is still trying
+//! or has written and not yet restarted into is waited for, and one it
+//! wrote in part it cleared, and is pushed whole.
 //!
 //! Each publication follows the one the machine took last, as its report
 //! says it ([`atomos_update::published`], the coordinator's R10-1): one
@@ -72,11 +76,11 @@ use atomos_output::Output;
 use atomos_terminal_text::Foreign;
 use atomos_update::manifest::VALID_DAYS;
 use atomos_update::push::{OnQuorum, Verdict};
-use atomos_update::report::{Admission, Boot, Rejoin, Report};
+use atomos_update::report::{Admission, Boot, Pending, Rejoin, Report};
 use atomos_vault::administrator::rights::Right;
 use atomos_vault::administrator::{Administrator, Day, PrivateKey};
 
-use self::following::{following, read_since, took_last};
+use self::following::{following, read_since, took_last, written_under};
 use self::link::Link;
 use self::store::{Hop, Store};
 use crate::{install, reading, vault};
@@ -361,20 +365,7 @@ pub(crate) fn published(
     // The machine first: the one meant, settled on what it runs, and back
     // in its cluster, where it is a server of one -- a run cut off while
     // it started is run again.
-    let mut report = link::reported(link)?;
-    held_to(&report, (&project_name, name))?;
-    let running = report.version.clone();
-    if !report.settled_on(&running) {
-        output.note(&format!(
-            "{name} runs {running}, not yet marked good: waited for"
-        ));
-        report = waiting.settled(&running)?;
-    }
-    if asked.on_quorum == OnQuorum::Kept {
-        report = waiting.rejoined(report, false)?;
-    }
-    // What it runs in the field, as it said it settled ([`field`]).
-    store.reported(&report)?;
+    let mut report = settled_first(&waiting, &store, (&project_name, name), asked.on_quorum)?;
     // The publication it took last read here before anything is built:
     // what the first hop follows.
     read_since(
@@ -424,16 +415,21 @@ pub(crate) fn published(
     };
     let mut follows = report.published.as_ref().map(|last| last.statement);
     for hop in &hops {
-        let statement = pushed(&store, &publishing, (hop, follows), link, output)?;
+        let statement = pushed_once(&store, &publishing, (hop, follows), (&report, link), output)?;
         let settled = waiting.settled(&hop.version)?;
-        held_to(&settled, (&project_name, name))?;
-        store.reported(&settled)?;
+        held_to(&settled.report, (&project_name, name))?;
+        store.reported(&settled.report)?;
         // The next hop follows what the machine says it took, which is
         // this one's: not one that came between.
-        follows = Some(took_last(&settled, name, (hop, statement, follows))?);
+        follows = Some(took_last(&settled.report, name, (hop, statement, follows))?);
+        if let Some(pending) = settled.written {
+            output.note(&written(name, &pending));
+            return Ok(hop.version.clone());
+        }
+        report = settled.report;
         // Risked, the quorum is not waited for either.
         if asked.on_quorum == OnQuorum::Kept {
-            waiting.rejoined(settled, true)?;
+            report = waiting.rejoined(report, true)?;
         }
     }
     output.note(&format!("{name} runs {}, marked good", target.version));
@@ -442,6 +438,66 @@ pub(crate) fn published(
         output.finding(warning.entry, &warning.text);
     }
     Ok(target.version)
+}
+
+/// The machine's report before anything is pushed: of the machine
+/// `machine` of `project` -- the one meant -- settled on what it runs, and,
+/// where its quorum is `Kept`, back in its cluster, where it is a server of
+/// one -- a run cut off while it started is run again -- and kept in
+/// `store` as what it runs in the field ([`field`]).
+///
+/// # Errors
+///
+/// It says it is another machine, does not settle or rejoin in time, or
+/// its report cannot be kept.
+fn settled_first(
+    waiting: &Waiting<'_>,
+    store: &Store,
+    (project, machine): (&str, &str),
+    on_quorum: OnQuorum,
+) -> Result<Report, Error> {
+    let mut report = link::reported(waiting.link)?;
+    held_to(&report, (project, machine))?;
+    let running = report.version.clone();
+    if !report.settled_on(&running) {
+        waiting.output.note(&format!(
+            "{machine} runs {running}, not yet marked good: waited for"
+        ));
+        report = waiting.settled(&running)?.report;
+    }
+    if on_quorum == OnQuorum::Kept {
+        report = waiting.rejoined(report, false)?;
+    }
+    store.reported(&report)?;
+    Ok(report)
+}
+
+/// `hop` pushed ([`pushed`]) -- or, written by a run before and not yet
+/// restarted into as `report` says, waited for and never pushed again
+/// (M9.63) -- and the statement the next hop follows: of the manifest
+/// pushed, or of the publication the machine took as it wrote the hop
+/// before ([`written_under`]).
+///
+/// # Errors
+///
+/// What [`pushed`] or [`written_under`] refuses.
+fn pushed_once(
+    store: &Store,
+    publishing: &Publishing<'_>,
+    (hop, follows): (&Hop, Option<[u8; 32]>),
+    (report, link): (&Report, &dyn Link),
+    output: &Output,
+) -> Result<[u8; 32], Error> {
+    let machine = publishing.whose.1;
+    if report
+        .pending
+        .as_ref()
+        .is_some_and(|pending| pending.version == hop.version)
+    {
+        output.note(&written_before(machine, &hop.version));
+        return written_under(report, machine, &hop.version);
+    }
+    pushed(store, publishing, (hop, follows), link, output)
 }
 
 /// That `report` is of the machine `machine` of `project`: nothing is
@@ -476,6 +532,15 @@ struct Publishing<'a> {
     /// The word on the cluster's quorum each hop's writer is handed.
     on_quorum: OnQuorum,
 }
+
+/// Whether each version published here is marked security-critical, its
+/// deadline derived from it (M9.63, D-20261229-2152-4): ordinary, so that
+/// no version's restart is enforced. Nobody marks a version by hand: the
+/// class is computed from facts the version's signature covers -- which
+/// known flaws it closes, in what, and whether they are exploited -- and
+/// until that producer lands (05-updateclass) nothing computes it, and no
+/// update is enforced.
+const CLASS: atomos_update::deadline::Class = atomos_update::deadline::Class::Ordinary;
 
 /// `hop` of the machine signed following `follows` -- or the manifest
 /// signed for it before, approved since -- and pushed over `link`, the
@@ -594,10 +659,11 @@ fn signed_for(
         "{}",
         waiting()
     );
+    let deadline = atomos_update::deadline::of(jiff::Timestamp::now(), CLASS);
     let manifest = store.described(
         publishing.whose,
         (hop, follows),
-        today.days_later(VALID_DAYS),
+        (today.days_later(VALID_DAYS), deadline),
     )?;
     let signed = manifest
         .signed(publishing.key)
@@ -633,22 +699,60 @@ struct Waiting<'a> {
     output: &'a Output,
 }
 
+/// Where a hop is once it is waited for.
+struct Settled {
+    /// The machine's last report.
+    report: Report,
+    /// The hop written and restarted into later than the patience reaches:
+    /// none where the machine runs it.
+    written: Option<Pending>,
+}
+
+/// What a run says of a hop to `version` that a run before wrote to the
+/// machine `name`, and which it has not yet restarted into: waited for,
+/// never pushed again.
+fn written_before(name: &str, version: &str) -> String {
+    format!("{name} has {version} written already, and restarts into it: not pushed again")
+}
+
+/// What a publication says of a hop the machine wrote and restarts into
+/// later: by when, where it has a deadline, and that it goes on once run
+/// again after.
+fn written(name: &str, pending: &Pending) -> String {
+    let when = pending.deadline.map_or_else(
+        || "as its person or an inhibitor allows".to_owned(),
+        |deadline| format!("by its deadline {} at the latest", deadline.at),
+    );
+    format!(
+        "{name}: {} written, and restarted into {when} -- run atomos publish again after it to \
+         go on",
+        pending.version
+    )
+}
+
 impl Waiting<'_> {
-    /// The machine's report once it runs `version`, marked
-    /// good, asked within its patience. A machine that cannot be reached
-    /// meanwhile is starting again, and answers with the same receiver's
-    /// key once it is back; one that runs another version, marked good, after
-    /// it was away, fell back.
+    /// The machine's report once it runs `version`, marked good, asked
+    /// within its patience -- or, at its end, once it says it wrote it and
+    /// restarts into it later: as a person in front of it or an inhibitor
+    /// allows (M9.63). A machine that cannot be reached meanwhile is
+    /// starting again, and answers with the same receiver's key once it is
+    /// back; one that runs another version, marked good, after it was away,
+    /// fell back.
     ///
     /// # Errors
     ///
     /// It fell back, or did not settle in time.
-    fn settled(&self, version: &str) -> Result<Report, Error> {
+    fn settled(&self, version: &str) -> Result<Settled, Error> {
         let deadline = self.clock.now() + self.patience.settling;
         let mut away = false;
         loop {
-            let last = match link::reported(self.link) {
-                Ok(report) if report.settled_on(version) => return Ok(report),
+            let (last, written) = match link::reported(self.link) {
+                Ok(report) if report.settled_on(version) => {
+                    return Ok(Settled {
+                        report,
+                        written: None,
+                    });
+                }
                 Ok(report) => {
                     // A restart held, or one still being admitted, is never
                     // a fall back: the machine did not start again yet,
@@ -675,22 +779,40 @@ impl Waiting<'_> {
                         Admission::Admitting(why) => format!("; it admits its restart: {why}"),
                         _ => String::new(),
                     };
-                    format!(
+                    let last = format!(
                         "it runs {}, {}{admitting}",
                         report.version,
                         match report.boot {
                             Boot::Good => "marked good",
                             Boot::OnTrial => "on trial",
                         }
-                    )
+                    );
+                    let written = report
+                        .pending
+                        .clone()
+                        .filter(|pending| pending.version == version)
+                        .map(|pending| (report, pending));
+                    (last, written)
                 }
                 Err(error) => {
                     away = true;
-                    format!("it was not reached: {}", atomos_error::said(error.as_ref()))
+                    (
+                        format!("it was not reached: {}", atomos_error::said(error.as_ref())),
+                        None,
+                    )
                 }
             };
+            let out_of_patience = self.clock.now() + self.patience.every > deadline;
+            // At the patience's end, a restart a person or an inhibitor
+            // holds.
+            if let Some((report, pending)) = written.filter(|_| out_of_patience) {
+                return Ok(Settled {
+                    report,
+                    written: Some(pending),
+                });
+            }
             anyhow::ensure!(
-                self.clock.now() + self.patience.every <= deadline,
+                !out_of_patience,
                 "the machine did not run {version}, marked good, within {} minutes; \
                  last, {last}",
                 self.patience.settling.as_secs() / 60
