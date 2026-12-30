@@ -30,7 +30,8 @@ use atomos_journal::message::greeter::{
 use atomos_login_client::connection::{self, REPLY_WITHIN};
 use atomos_syscall::net::sockopt::socket_peercred;
 use atomos_syscall::process::{ChildStatus, pidfd_send_signal, waitid_pidfd};
-use atomos_syscall::spawn::{Descriptor, pidfd_spawn};
+use atomos_syscall::signal::SignalSet;
+use atomos_syscall::spawn::{Descriptor, ProcessGroup, pidfd_spawn};
 use atomos_syscall_process::process::{Signal, WaitIdOptions};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
@@ -306,6 +307,8 @@ fn started(path: &Path, said: BorrowedFd<'_>) -> OwnedFd {
         &[program.as_c_str(), option.as_c_str(), socket.as_c_str()],
         &environment,
         &descriptors,
+        ProcessGroup::Inherited,
+        SignalSet::empty(),
     )
     .unwrap_or_else(|error| failed(&error))
 }
