@@ -840,12 +840,13 @@ pub(crate) fn the_session_s_lines(said: &str) -> String {
 
 /// Watches the screen of `machine`, started at `started`, from power-on
 /// until [`AFTER_THE_REVEAL`] after the compositor said it reveals the
-/// session. Each picture that differs in kind from the one before -- black
-/// or not, how many cells differ, revealed or not -- is kept in `at`, the
-/// test's directory, named by its time, for a failure's reader. The writes
-/// to its card's registers QEMU kept there by then ([`VBE_WRITES`]) time
-/// the black of its last mode set: no mode set follows the compositor's
-/// before the reveal.
+/// session; what the machine said is then read once the compositor said
+/// the reveal ended ([`PASSAGE`]). Each picture that differs in kind from
+/// the one before -- black or not, how many cells differ, revealed or not
+/// -- is kept in `at`, the test's directory, named by its time, for a
+/// failure's reader. The writes to its card's registers QEMU kept there by
+/// then ([`VBE_WRITES`]) time the black of its last mode set: no mode set
+/// follows the compositor's before the reveal.
 pub(crate) fn from_power_on(machine: Watched<'_>, started: Instant, at: &Path) -> FromPowerOn {
     let deadline = started + Timeout::Boot.duration();
     let mut logo: Option<(Picture, Duration)> = None;
@@ -915,6 +916,13 @@ pub(crate) fn from_power_on(machine: Watched<'_>, started: Instant, at: &Path) -
             });
             // None kept, as on a screen without the trace: no black timed.
             let writes = std::fs::read_to_string(at.join(VBE_WRITES)).unwrap_or_default();
+            // The reveal's end is the compositor's word after its last
+            // frame flipped, which comes when it comes: a picture can show
+            // the session well before it -- one frame of the software
+            // rasteriser took 4055 ms, its line said 2.6 s after the
+            // pictures were done (small21 on build22, 2026-12-30). Waited
+            // for as what the machine says, bounded as an answer is.
+            let said = plain(&machine.until(&[PASSAGE], Timeout::Answer.duration()));
             return FromPowerOn {
                 logo,
                 logo_at,

@@ -78,12 +78,13 @@ pub struct Slot {
     pub(super) thumbnails: RefCell<Queue>,
     /// The views' selection.
     pub(super) selection: Rows,
-    /// What the selection holds by its paths, and the place it was chosen
-    /// in: chosen again as that place is read again, whose read replaces
-    /// every item and with them the selection.
+    /// The files a selection was asked of that the views did not list yet,
+    /// and the place it was asked in: each selected as a reading of that
+    /// place lists it. What is listed stays selected by the reading itself,
+    /// which keeps its items (`atomos_files_model::reread`).
     pub(super) chosen: RefCell<(Option<Location>, Vec<PathBuf>)>,
-    /// Whether the tab is choosing what `chosen` holds again: a change of
-    /// the selection that is no new choice.
+    /// Whether the tab itself selects: a change of the selection that is
+    /// no choice of the person's.
     pub(super) choosing: Cell<bool>,
     /// The loading page's showing, a second after a read began.
     pub(super) loading: RefCell<Option<glib::SourceId>>,

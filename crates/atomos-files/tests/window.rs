@@ -49,6 +49,8 @@ mod file_actions;
 mod grid;
 #[path = "window/operations.rs"]
 mod operations;
+#[path = "window/reread.rs"]
+mod reread;
 #[path = "window/tabs.rs"]
 mod tabs;
 #[path = "window/versions.rs"]
@@ -73,6 +75,7 @@ fn main() -> ExitCode {
     tests.extend(file_actions::file_action_tests());
     tests.extend(versions::version_tests());
     tests.extend(tabs::tab_tests());
+    tests.extend(reread::reread_tests());
     // After the command line's one run, whose settings a window an action
     // opens is made with.
     tests.extend(actions::action_tests());

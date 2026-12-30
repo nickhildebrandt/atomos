@@ -16,7 +16,6 @@
 mod imp;
 
 use std::cell::Cell;
-use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -470,21 +469,25 @@ impl Slot {
             .collect()
     }
 
-    /// Selects the items whose paths are `paths`, now and as the place is
-    /// read again: one not yet listed -- what an operation just placed --
-    /// is selected once it is.
+    /// Selects the items whose paths are `paths`, and nothing else: those
+    /// listed now at once, and one not listed yet -- what an operation
+    /// just placed, before the place is read again -- as a reading lists
+    /// it, unless the person chooses otherwise first or the tab goes to
+    /// another place. What is selected stays so across a reading by the
+    /// reading itself, which keeps its items (`atomos_files_model::reread`).
     pub fn select_paths(&self, paths: &[PathBuf]) {
-        self.imp()
-            .chosen
+        let imp = self.imp();
+        imp.chosen
             .replace((Some(self.browser().place()), paths.to_vec()));
+        imp.choosing.set(true);
+        imp.selection.0.unselect_all();
+        imp.choosing.set(false);
         self.chosen_again();
     }
 
-    /// Notes each choice of the selection, and chooses it again whenever
-    /// the place it was made in is read again: a read replaces every item
-    /// ([`Browser::reload`]), and with them the selection, so that a file
-    /// saved, copied in or restored beside the selection would take it.
-    /// A change of place starts an empty choice.
+    /// Selects what a selection awaits ([`Slot::select_paths`]) as a
+    /// reading of its place lists it; a choice of the person's, or another
+    /// place, ends what it still awaits.
     fn keeps_chosen(&self) {
         let imp = self.imp();
         imp.selection.0.connect_selection_changed(glib::clone!(
@@ -493,8 +496,8 @@ impl Slot {
             move |_, _, _| {
                 let imp = slot.imp();
                 if !imp.choosing.get() {
-                    let paths = slot.selected().iter().map(Item::path).collect();
-                    imp.chosen.replace((Some(slot.browser().place()), paths));
+                    imp.chosen
+                        .replace((Some(slot.browser().place()), Vec::new()));
                 }
             }
         ));
@@ -505,7 +508,7 @@ impl Slot {
                 let place = browser.place();
                 let chosen_in = slot.imp().chosen.borrow().0.clone();
                 if chosen_in.as_ref() != Some(&place) {
-                    // Another place: nothing of it is chosen yet.
+                    // Another place: nothing of it is awaited.
                     slot.imp().chosen.replace((Some(place), Vec::new()));
                 } else if browser.state() != State::Loading {
                     slot.chosen_again();
@@ -514,26 +517,33 @@ impl Slot {
         ));
     }
 
-    /// Selects the items whose paths the selection was chosen as, of the
-    /// items listed now: in one change of the selection, however many.
+    /// Selects, of the items listed now, those whose files a selection
+    /// awaits, beside what it holds, and awaits them no more: in one change
+    /// of the selection, however many.
     fn chosen_again(&self) {
         let imp = self.imp();
-        let paths: HashSet<PathBuf> = imp.chosen.borrow().1.iter().cloned().collect();
+        let mut awaited = imp.chosen.borrow().1.clone();
         let items = self.browser().items();
         let selected = gtk::Bitset::new_empty();
         for position in 0..items.n_items() {
-            if items
+            let Some(path) = items
                 .item(position)
                 .and_downcast::<Item>()
-                .is_some_and(|item| paths.contains(&item.path()))
-            {
+                .map(|item| item.path())
+            else {
+                continue;
+            };
+            if let Some(found) = awaited.iter().position(|waiting| *waiting == path) {
+                awaited.swap_remove(found);
                 selected.add(position);
             }
         }
+        if selected.is_empty() {
+            return;
+        }
+        imp.chosen.borrow_mut().1 = awaited;
         imp.choosing.set(true);
-        imp.selection
-            .0
-            .set_selection(&selected, &gtk::Bitset::new_range(0, items.n_items()));
+        imp.selection.0.set_selection(&selected, &selected);
         imp.choosing.set(false);
     }
 
