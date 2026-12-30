@@ -149,6 +149,46 @@ fn the_endorsement_key_is_the_one_its_maker_certified_made_from_the_profile_s_te
     assert_eq!((found.departures, departures), (Vec::new(), Vec::new()));
 }
 
+/// `TPM2_GetCapability` (TPM 2.0 Part 2, section 6.5.2), which the stand-in
+/// below fails, and `TPM_RC_FAILURE` it fails it with (section 6.6).
+const TPM_CC_GET_CAPABILITY: u32 = 0x0000_017a;
+/// `TPM_RC_FAILURE`: the TPM is in failure mode.
+const TPM_RC_FAILURE: u32 = 0x0000_0101;
+
+/// Verifies: REQ-TPM-24. Technique: fault-injection -- norms-r4-7 (b): the
+/// TPM's answer to `TPM_PT_NV_BUFFER_MAX` failed by a stand-in on its
+/// channel. Oracle: specification -- the TCG PC Client Platform TPM
+/// Profile 1.07, table 2: a TPM reads at least 512 bytes of an index at
+/// once (`MAX_NV_BUFFER_SIZE`): the maker's certificates read whole in
+/// pieces of 512, and the warning that says so handed to the caller, once.
+/// Breaker: the same TPM answering the question, which warns of nothing.
+#[test]
+#[ignore = "an oracle: needs swtpm, swtpm_setup, swtpm_localca and tpm2-tools, and the mechanism stage runs it"]
+fn a_tpm_that_does_not_say_how_much_it_reads_has_its_certificates_read_by_512_and_says_so() {
+    let directory = atomos_testkit::shallow::directory("tpm-nv-buffer").expect("a directory");
+    let emulator = Emulator::manufactured(directory.path());
+    emulator.with_parent(PARENTS[0], directory.path());
+    let interposed = Interposed::before(&emulator);
+    let mut tpm = Tpm::open(binding::Device::Emulator {
+        port: interposed.port(),
+    })
+    .expect("the TPM answers");
+    let parent = parent::take(&mut tpm).expect("a parent");
+    let answered = endorsement::read(&mut tpm, &parent).expect("the endorsement");
+    assert_eq!(answered.warnings, Vec::<String>::new());
+    interposed.answering(|code| (code == TPM_CC_GET_CAPABILITY).then_some(TPM_RC_FAILURE));
+    let found = endorsement::read(&mut tpm, &parent).expect("the endorsement");
+    assert_eq!(found.certificates, answered.certificates);
+    assert!(found.certified);
+    let [warning] = found.warnings.as_slice() else {
+        panic!("one warning: {:?}", found.warnings);
+    };
+    assert!(
+        warning.contains("TPM_PT_NV_BUFFER_MAX") && warning.contains("512 bytes at a time"),
+        "{warning}"
+    );
+}
+
 /// Verifies: REQ-TPM-24. Technique: partition. Oracle: specification (the
 /// device identity, as proposed for M18.4: a TPM without a certificate is said
 /// as such, and its key is the profile's L-2).
@@ -517,19 +557,21 @@ fn platform_s(handle: u32, command: &[u8], answer: Vec<u8>) -> Vec<u8> {
 
 /// Verifies: REQ-TPM-24 -- an endorsement key's index is read only as
 /// the index whose public area was judged (b4d42b43346: the Name judged
-/// is the Name the read's session covers; finding foldtrainb7-1).
-/// Technique: fault-injection -- a stand-in on the TPM's channel
-/// ([`Interposed`]) rewrites `TPM2_NV_ReadPublic`'s answer, which no
-/// session protects: L-2's template index, defined and written by the
-/// owner, answered as its maker's, with the Name of that area. Oracle:
-/// specification -- TPM 2.0 Part 1, sections 16 and 19.6 (the HMAC of an
-/// authorization session is over the command's cpHash, which takes the
-/// Name of each handle the command names; the TPM computes it with the
-/// index's own Name, so a read authorized under another Name fails its
-/// HMAC check, `TPM_RC_BAD_AUTH`), and the PC Client Platform TPM Profile
-/// 1.07, section 4.6.3.1 (an index the owner could have written is not
-/// its maker's). Breakers: (1) every answer of the index's rewritten --
-/// the area judged the maker's, and the TPM itself refuses each
+/// is the Name the read's session covers). Technique: fault-injection --
+/// a stand-in on the TPM's channel ([`Interposed`]) rewrites
+/// `TPM2_NV_ReadPublic`'s answer, which no session protects, between the
+/// judging and the read: L-2's template index, defined and written by the
+/// owner, answered as its maker's, with the Name of that area; the TPM's
+/// `TPM_PT_NV_BUFFER_MAX` answer failed, so the 512-byte pieces of
+/// norms-r4-7 (b) are the ones read. Oracle: specification -- TPM 2.0
+/// Part 1, sections 16 and 19.6 (the HMAC of an authorization session is
+/// over the command's cpHash, which takes the Name of each handle the
+/// command names; the TPM computes it with the index's own Name, so a
+/// read authorized under another Name fails its HMAC check,
+/// `TPM_RC_BAD_AUTH`), and the PC Client Platform TPM Profile 1.07,
+/// section 4.6.3.1 (an index the owner could have written is not its
+/// maker's). Breakers: (1) every answer of the index's rewritten -- the
+/// area judged the maker's, and the TPM itself refuses each
 /// `TPM2_NV_Read`, nothing of the owner's bytes handed on; it fails where
 /// the pieces are read without the session that covers the Name. (2) the
 /// answer judged rewritten, the next not -- [`binding::Error::Renamed`]
@@ -573,6 +615,7 @@ fn an_owner_s_index_answered_as_its_maker_s_on_the_bus_is_not_read_under_the_nam
     // (1) Every answer for the index rewritten: it is judged the maker's,
     // and the TPM refuses each read under that Name.
     interposed.rewriting(move |command, answer| platform_s(kept, command, answer));
+    interposed.answering(|code| (code == TPM_CC_GET_CAPABILITY).then_some(TPM_RC_FAILURE));
     let found = tpm.nv_found(kept).expect("answered").expect("an index");
     let refused = endorsement::read(&mut tpm, &parent).expect_err("the read refused");
     let Error::Tpm(binding::Error::Refused { command, answer }) = &refused else {
@@ -589,6 +632,15 @@ fn an_owner_s_index_answered_as_its_maker_s_on_the_bus_is_not_read_under_the_nam
         assert!(
             code & 0x0880 == 0x0880 && matches!(code & 0x3f, 0x22 | 0x0e),
             "the TPM refused the HMAC: {code:#x}"
+        );
+    }
+    // Each piece asked for -- the command's last parameters, its size and
+    // offset -- is of 512 bytes at most, the profile's least.
+    for read in interposed.said(TPM_CC_NV_READ) {
+        let at = read.len() - 4;
+        assert!(
+            u16::from_be_bytes([read[at], read[at + 1]]) <= 512,
+            "{read:02x?}"
         );
     }
     // (2) The answer judged rewritten, the one read as it is: the index is
