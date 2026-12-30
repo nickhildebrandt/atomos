@@ -294,16 +294,24 @@ impl Legacy for Ssh {
         // a step of its own the plan can put last, so that letting somebody
         // else in does not install the server again (Q-106). A third where
         // the project has an SSH host authority: the trust in it.
+        let server = systemd::Failed::carried(
+            apt::installing(
+                Step::new(ID, "Install OpenSSH server", crate::limits::INSTALLS),
+                packages(config),
+            ),
+            config,
+        )
+        .with("host_key", host_key(config))
+        .declared("ssh.users", Some(at(&ssh.users)));
+        // The key sealed to the TPM brings decision 0065's barrier, whose
+        // failure halts the machine: with where that says why.
+        let server = if config.seals_its_host_key() {
+            systemd::Halted::carried(server, config)
+        } else {
+            server
+        };
         let mut steps = vec![
-            systemd::Failed::carried(
-                apt::installing(
-                    Step::new(ID, "Install OpenSSH server", crate::limits::INSTALLS),
-                    packages(config),
-                ),
-                config,
-            )
-            .with("host_key", host_key(config))
-            .declared("ssh.users", Some(at(&ssh.users))),
+            server,
             Step::new(
                 ID,
                 format!("Allow SSH login: {}", allowed.join(", ")),

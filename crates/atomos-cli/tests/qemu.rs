@@ -81,6 +81,11 @@ mod made_up;
 // the pointer moved on a cursor plane without a frame (0289).
 #[path = "qemu/desktop_session.rs"]
 mod desktop_session;
+// A desktop machine as it halts or powers off: the consoles put back on
+// its screen by a unit whose failure halts it, and none past a session's
+// stop time by an ordinary power-off (decision 0269 point 3).
+#[path = "qemu/desktop_halted.rs"]
+mod desktop_halted;
 
 // The project's SSH host certificates: a machine taken by its certificate,
 // re-keyed too, and refused foreign or revoked (decision 0268).
@@ -385,8 +390,9 @@ use acceptance::booted::{
 use acceptance::building::{
     PinnedDownload, SIGNED_CONFIGURATION, Starting, after_sealing, around, build_from,
     build_the_image, built, built_answering, built_for, enrolled_firmware, flagship_bound,
-    flagship_sealed, listed_on, on_what_it_needs, output, pinned_in_its_project, setup_credential,
-    shipped, signed_as_built, signing_keys, started_from, wire,
+    flagship_sealed, listed_on, on_what_it_needs, output, pinned_in_its_project,
+    read_out_of_the_system, setup_credential, shipped, signed_as_built, signing_keys, started_from,
+    wire,
 };
 use acceptance::kept::{host_keys_at, machine_own, vault_secret, with_ssh_forwarded};
 use acceptance::kiosk::{

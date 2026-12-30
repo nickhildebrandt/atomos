@@ -376,7 +376,12 @@ that ESP for the machine, is root's alone.
   sealed secret: a drop-in on `systemd-pcrphase-sysinit.service`, which ends
   the moment by measuring `sysinit` into PCR 11 -- `FailureAction=halt`, for
   a `sysinit` that could not be measured leaves the moment open while the
-  network comes up, and `Before=network-pre.target`. The stack, its device's
+  network comes up, and `Before=network-pre.target` -- and on a desktop,
+  whose kernel line keeps the consoles off the screen,
+  `OnFailure=atomos-consoles-halted.service`, so that they are back on it, the
+  reason on them, before the machine stops
+  ([decision 0269](../decisions/0269-the-start-flow-a-compositor-per-session-joined-by-one-handover-frame.md) point 3; the server's step carries where a halt says
+  why, the [unit module](systemd-unit.md)'s `Halted`). The stack, its device's
   group and the barrier are one unit of use, `systemd::sealing`: the barrier
   is refused a step that does not install the stack, for without it the
   barrier measures nothing and says so nowhere -- which is what every later
