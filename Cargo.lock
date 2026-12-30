@@ -745,6 +745,7 @@ dependencies = [
  "atomos-synthetic",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-test-workspaces",
  "atomos-test-world",
  "atomos-testkit",
  "atomos-text-location",
@@ -6014,6 +6015,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-test-workspaces"
+version = "0.1.0"
+dependencies = [
+ "atomos-checksum",
+ "atomos-testkit",
+ "proptest",
+]
+
+[[package]]
 name = "atomos-test-world"
 version = "0.1.0"
 dependencies = [
@@ -6169,6 +6179,7 @@ dependencies = [
  "atomos-terminal-text",
  "atomos-test-harness",
  "atomos-test-image",
+ "atomos-test-workspaces",
  "atomos-test-world",
  "atomos-uefi-variables",
  "atomos-unit-file",
