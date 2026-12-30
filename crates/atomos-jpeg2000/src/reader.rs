@@ -3,22 +3,26 @@
 //! Follows `hayro-jpeg2000`: `hayro-jpeg2000/src/reader.rs`; the reads without
 //! indexing and the reduction to what the decoder reads are atomos's own.
 //!
-//! A reader of the codestream's bytes and of the bits of its packet
-//! headers, most significant bit first, with the bit stuffing of T.800
-//! B.10.1: after a byte of 0xFF the next byte carries seven bits, its first
-//! bit a stuffed 0.
+//! The reader of a JPEG 2000 codestream: its big-endian fields, its markers
+//! and the bits of its packet headers, most significant bit first, with
+//! the bit stuffing of T.800 B.10.1 -- after a byte of 0xFF the next byte
+//! carries seven bits, its first bit a stuffed 0. The boxes of a JP2 file
+//! around a codestream, and a code-block's raw passes (D.6), are read with
+//! it too.
 
 use crate::Error;
 
-/// A reader of bytes and bits.
+/// A reader of a codestream's fields, markers and stuffed packet-header
+/// bits: named for what it reads, apart from the plain bit readers of the
+/// other codecs, which know no markers and no stuffing.
 #[derive(Debug, Clone)]
-pub(crate) struct BitReader<'a> {
+pub(crate) struct CodestreamReader<'a> {
     data: &'a [u8],
     /// The position of the next bit, in bits from the start.
     position: usize,
 }
 
-impl<'a> BitReader<'a> {
+impl<'a> CodestreamReader<'a> {
     /// A reader at the first bit of `data`.
     pub(crate) fn new(data: &'a [u8]) -> Self {
         Self { data, position: 0 }
@@ -40,6 +44,11 @@ impl<'a> BitReader<'a> {
     /// Moves past the last byte.
     pub(crate) fn jump_to_end(&mut self) {
         self.position = self.data.len().saturating_mul(8);
+    }
+
+    /// The bytes left from the current one on.
+    pub(crate) fn remaining(&self) -> usize {
+        self.data.len().saturating_sub(self.byte_position())
     }
 
     /// The bytes from the current one on.
@@ -117,20 +126,47 @@ impl<'a> BitReader<'a> {
     ///
     /// # Errors
     ///
+    /// [`Error::Truncated`] when the data end before the marker does;
     /// [`Error::NoMarker`] when the next bytes are no marker.
     pub(crate) fn read_marker(&mut self) -> Result<u8, Error> {
+        const CUT: Error = Error::Truncated("inside a marker");
         match self.data.get(self.byte_position()) {
             Some(0xFF) => {
                 self.position += 8;
-                self.read_byte().ok_or(Error::NoMarker)
+                self.read_byte().ok_or(CUT)
             }
-            _ => Err(Error::NoMarker),
+            Some(_) => Err(Error::NoMarker),
+            None => Err(CUT),
         }
     }
 
     /// The next marker's code, the reader left where it is.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::read_marker`].
+    pub(crate) fn next_marker(&self) -> Result<u8, Error> {
+        self.clone().read_marker()
+    }
+
+    /// The next marker's code, the reader left where it is; none where
+    /// the bytes are no marker or the data end.
     pub(crate) fn peek_marker(&self) -> Option<u8> {
-        self.clone().read_marker().ok()
+        self.next_marker().ok()
+    }
+
+    /// Whether the marker segment about to be read, its length `Lmar`
+    /// first (T.800 A.1.3), lies within the data.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Truncated`] naming `segment` where the data end inside it.
+    pub(crate) fn segment_fits(&self, segment: &'static str) -> Result<(), Error> {
+        let length = self.clone().read_u16().ok_or(Error::Truncated(segment))?;
+        if usize::from(length) > self.remaining() {
+            return Err(Error::Truncated(segment));
+        }
+        Ok(())
     }
 
     fn byte_position(&self) -> usize {
@@ -146,7 +182,7 @@ impl<'a> BitReader<'a> {
 
 #[cfg(test)]
 mod tests {
-    use super::BitReader;
+    use super::CodestreamReader;
     use crate::Error;
 
     /// Verifies: REQ-PDF-19. Technique: partition. Oracle: specification.
@@ -154,12 +190,12 @@ mod tests {
     /// skipped; a stuffed 1 is an error.)
     #[test]
     fn a_stuffed_bit_after_0xff_is_skipped_and_a_stuffed_one_refused() {
-        let mut reader = BitReader::new(&[0xFF, 0x7F]);
+        let mut reader = CodestreamReader::new(&[0xFF, 0x7F]);
         assert_eq!(reader.read_bits_with_stuffing(15), Some(0x7FFF));
         assert!(reader.at_end());
-        let mut reader = BitReader::new(&[0xFF, 0x80]);
+        let mut reader = CodestreamReader::new(&[0xFF, 0x80]);
         assert_eq!(reader.read_bits_with_stuffing(9), None);
-        let reader = BitReader::new(&[0xA0]);
+        let reader = CodestreamReader::new(&[0xA0]);
         assert_eq!(reader.peek_bits_with_stuffing(3), Some(0b101));
         assert_eq!(reader.offset(), 0);
     }
@@ -168,24 +204,42 @@ mod tests {
     /// (A read past the end gives nothing and moves nowhere.)
     #[test]
     fn reads_past_the_end_give_nothing() {
-        let mut reader = BitReader::new(&[0x12, 0x34, 0x56]);
+        let mut reader = CodestreamReader::new(&[0x12, 0x34, 0x56]);
         assert_eq!(reader.read_u32(), None);
         assert_eq!(reader.read_u16(), Some(0x1234));
         assert_eq!(reader.read_u64(), None);
         assert_eq!(reader.read_byte(), Some(0x56));
         assert_eq!(reader.read_byte(), None);
         assert_eq!(reader.read_bits_with_stuffing(1), None);
-        assert_eq!(reader.read_marker(), Err(Error::NoMarker));
-        let mut reader = BitReader::new(&[0xFF]);
-        assert_eq!(reader.read_marker(), Err(Error::NoMarker));
-        let mut reader = BitReader::new(&[0x01, 0xFF, 0x90]);
+        let cut = Err(Error::Truncated("inside a marker"));
+        assert_eq!(reader.read_marker(), cut);
+        let mut reader = CodestreamReader::new(&[0xFF]);
+        assert_eq!(reader.read_marker(), cut);
+        let mut reader = CodestreamReader::new(&[0x01, 0xFF, 0x90]);
+        assert_eq!(reader.next_marker(), Err(Error::NoMarker));
         reader.read_bits_with_stuffing(1);
         reader.align();
         assert_eq!(reader.peek_marker(), Some(0x90));
         reader.align();
         assert_eq!(reader.read_marker(), Ok(0x90));
-        let mut reader = BitReader::new(&[0x01, 0x02]);
+        let mut reader = CodestreamReader::new(&[0x01, 0x02]);
         reader.jump_to_end();
         assert_eq!(reader.tail(), Some(&[][..]));
+    }
+
+    /// Verifies: REQ-PDF-19. Technique: boundary. Oracle: specification.
+    /// (T.800 A.1.3: a marker segment's length counts itself and what
+    /// follows; one that fits the data exactly is read, one a byte longer,
+    /// or a length cut in two, ends the data inside it.)
+    #[test]
+    fn a_marker_segment_past_the_data_s_end_is_cut() {
+        let cut = Err(Error::Truncated("inside the COM marker segment"));
+        let fits = CodestreamReader::new(&[0x00, 0x04, 0xAB, 0xCD]);
+        assert_eq!(fits.segment_fits("inside the COM marker segment"), Ok(()));
+        assert_eq!(fits.remaining(), 4);
+        let long = CodestreamReader::new(&[0x00, 0x05, 0xAB, 0xCD]);
+        assert_eq!(long.segment_fits("inside the COM marker segment"), cut);
+        let half = CodestreamReader::new(&[0x00]);
+        assert_eq!(half.segment_fits("inside the COM marker segment"), cut);
     }
 }

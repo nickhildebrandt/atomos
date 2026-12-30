@@ -19,7 +19,7 @@
 //! `]`, `<<` and `>>` as the executable names they are (sections 3.2.6
 //! and 3.2.8), so that the caller builds its own arrays and dictionaries.
 
-use crate::postscript::reader::{Reader, is_regular};
+use crate::postscript::reader::{ProgramReader, is_regular};
 
 /// A PostScript name: its bytes, and whether it is literal, immediately
 /// evaluated or executable.
@@ -71,7 +71,7 @@ enum Kind {
 
 /// Reads a literal or immediately evaluated name; `reader` is at its
 /// first slash.
-pub(crate) fn read_slashed<'a>(reader: &mut Reader<'a>) -> Name<'a> {
+pub(crate) fn read_slashed<'a>(reader: &mut ProgramReader<'a>) -> Name<'a> {
     reader.skip(1);
     let kind = if reader.starts_with(b"/") {
         reader.skip(1);
@@ -84,7 +84,7 @@ pub(crate) fn read_slashed<'a>(reader: &mut Reader<'a>) -> Name<'a> {
 }
 
 /// Reads the run of regular characters at the offset, which may be empty.
-pub(crate) fn read_regular<'a>(reader: &mut Reader<'a>) -> &'a [u8] {
+pub(crate) fn read_regular<'a>(reader: &mut ProgramReader<'a>) -> &'a [u8] {
     let start = reader.offset();
     reader.skip_while(is_regular);
     reader.since(start)
