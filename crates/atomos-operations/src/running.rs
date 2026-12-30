@@ -6,38 +6,43 @@
 //! layers every atomos helper confines itself by (decision 0139), with
 //! Landlock's grants beneath those descriptors and nothing else.
 //!
-//! The service starts it ([`Helpers`]), tells it once how to run
-//! ([`Request`]) and then, a byte each, a cancel or a stop; the helper
-//! says how far it is ten times a second and, last, how the run ended
-//! ([`Report`]), and waits until the service ends it. A helper that ends
-//! without saying how -- a crash, the kernel's end of it -- is a broken
-//! run ([`Ran::Broken`]): its journal says no more than its disk holds,
-//! and the service records the failure and has what it staged removed.
+//! The service starts it ([`Helpers`]) as every desktop program starts a
+//! helper (`atomos_confinement::parent`, decision 0350): the job's
+//! journal its input, its end of the one framed channel, the service's
+//! standard error, and the destination and each source folder after
+//! them. On the channel ([`Orders`]) the service tells it once how to run
+//! ([`Order::Run`]) and then a cancel or a stop, each at once, as the
+//! person's cancel or the session's stop rings the wait
+//! (`Control::wake`); the helper says how far it is ten times a second
+//! and, last, how the run ended ([`Reports`]), and waits until the
+//! service ends it. A helper that ends without saying how -- a crash, the
+//! kernel's end of it -- is a broken run ([`Ran::Broken`]): its journal
+//! says no more than its disk holds, and the service records the failure
+//! and has what it staged removed.
 //!
 //! The run itself, in the helper or in a test's process, is [`perform`]:
 //! the journal read, the work's paths anchored to the descriptors
 //! ([`Anchored`]), and the copy run.
 
-use std::ffi::OsString;
+use std::ffi::OsStr;
 use std::fs::File;
-use std::io::{self, Read as _, Write as _};
+use std::io;
 use std::num::NonZeroUsize;
-use std::os::fd::{AsFd, BorrowedFd, OwnedFd, RawFd};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::fs::FileExt as _;
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError};
-use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use atomos_confinement::launch::{self, Helper, Program};
+use atomos_confinement::channel::{Channel, Messages};
+use atomos_confinement::helper::{self, Given};
 use atomos_confinement::layers::{self, Beneath, Confinement, Limits};
+use atomos_confinement::parent::{self, Deadline, Heard, Start, Started};
 use atomos_confinement::system_calls::{AllowList, Condition, Restriction};
-use atomos_syscall::event::{PollFd, PollFlags, poll};
-use atomos_syscall::io::{Access, COUNTED, Kind as Handing};
+use atomos_syscall::fs::FileType;
+use atomos_syscall::io::Kind as Handing;
 use atomos_syscall::landlock::AccessFs;
 use atomos_syscall::seccomp::{Argument, SystemCall};
-use atomos_syscall::time::Timespec;
 
 use crate::copying::{self, Control, End, Progress, Settings, Task};
 use crate::journal::{self, Boot, Outcome};
@@ -45,51 +50,36 @@ use crate::recovery::{self, State};
 use crate::storage::Anchored;
 use crate::work::Kind;
 
+/// The copy's helper, as what the service says of it names it.
+pub const NAME: &str = "the copy's helper";
+
 /// Why a job could not be run in its helper, or the helper not be believed.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The helper said what is no report.
-    #[error("the helper said what is no report: {0:02x?}")]
-    Unreported(Vec<u8>),
-    /// The channel to the helper could not be made.
-    #[error("its channel could not be made")]
-    Channel(#[source] io::Error),
-    /// The helper could not be started.
-    #[error("the copy's helper could not be started")]
-    Started(#[source] launch::Error),
-    /// The helper could not be written to or read from.
-    #[error("the copy's helper could not be talked to")]
-    Talked(#[source] io::Error),
-    /// The helper ended without saying how its run did.
-    #[error("the copy's helper ended unasked: {0}")]
-    Ended(launch::Ending),
-    /// The helper closed its channel without saying how its run did.
-    #[error("the copy's helper closed its channel unasked")]
-    Closed,
-    /// The null device, which the helper's standard streams are open on,
-    /// could not be opened.
-    #[error("the null device could not be opened for the copy's helper")]
-    Null(#[source] io::Error),
-    /// The helper panicked: where, and never what it said, which may hold
-    /// a person's file's name or content.
-    #[error("the copy's helper panicked at {file}:{line}")]
-    Panicked {
-        /// The source file of the place.
-        file: String,
-        /// Its line.
-        line: u32,
-    },
+    /// The helper failed: it could not be started, its channel failed, it
+    /// ended without saying how its run did, or it said what is no
+    /// report. It was ended.
+    #[error(transparent)]
+    Helper(#[from] parent::Failure<Unreported>),
 }
 
-/// The null device: what a helper's standard streams are open on.
-const NULL: &str = "/dev/null";
+/// What the helper said that is no report: the helper is not to be
+/// believed.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("it said what is no report: {0:02x?}")]
+pub struct Unreported(pub Vec<u8>);
+
+/// What the service said that is no order: the service is not to be
+/// believed, and the helper ends.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("it was told what is no order: {0:02x?}")]
+pub struct Unordered(pub Vec<u8>);
 
 /// The logical path the job's journal is anchored at: no work's path, as
 /// every one of those is absolute.
 pub const JOURNAL: &str = "journal";
 
-/// How often a run's progress is told, and how often the service looks at
-/// a cancel or a stop to hand on.
+/// How often a run's progress is told.
 pub const TICK: Duration = Duration::from_millis(100);
 
 /// The helper's limits: a copy's buffers and streams in a quarter of a
@@ -148,7 +138,7 @@ pub struct Request {
 }
 
 /// How long a request is, written.
-const REQUEST: usize = 1 + 4 + 8 + 16;
+pub const REQUEST: usize = 1 + 4 + 8 + 16;
 
 impl Request {
     /// It, written.
@@ -199,59 +189,82 @@ pub enum Report {
     Progress(Progress),
     /// How the run ended.
     Ran(Ran),
-    /// Where it panicked: the source's place alone, never what the panic
-    /// said ([`hook`]).
-    Panicked {
-        /// The source file, at most [`PLACE`] bytes of it.
-        file: String,
-        /// Its line.
-        line: u32,
-    },
 }
 
-/// The longest source file a panic's place carries.
-pub const PLACE: usize = 256;
-
-/// A panic's record: its kind, its line, its file's length and the file.
-const PANICKED: usize = 1 + 4 + 2 + PLACE;
-
-/// A panic at `file`, `line` written into `record`, which is as long as
-/// the longest: how much of it is the record. Nothing is allocated, so
-/// that a helper whose allocator failed still says where.
-fn panicked(record: &mut [u8; PANICKED], file: &str, line: u32) -> usize {
-    let mut end = file.len().min(PLACE);
-    while !file.is_char_boundary(end) {
-        end -= 1;
-    }
-    record[0] = b'a';
-    record[1..5].copy_from_slice(&line.to_le_bytes());
-    record[5..7].copy_from_slice(&u16::try_from(end).unwrap_or(0).to_le_bytes());
-    record[7..7 + end].copy_from_slice(&file.as_bytes()[..end]);
-    7 + end
+/// What the service tells the helper: once how to run, and then the
+/// person's cancel or the session's stop, each at most once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Order {
+    /// How to run: the first order, and the only one of its kind.
+    Run(Request),
+    /// The person cancelled the work.
+    Cancel,
+    /// The session ends.
+    Stop,
 }
 
-/// The helper's panic hook, laid as it takes its descriptors: a panic's
-/// place -- its source file and line, never its message, which may hold
-/// a person's file's name or content -- sent to the service on `channel`,
-/// a copy of the helper's own, by one write of a record made on the
-/// stack. A send that fails changes nothing: the helper ends as a panic
-/// ends it, and the service says its end.
-pub fn hook(channel: UnixStream) {
-    std::panic::set_hook(Box::new(move |info| {
-        if let Some(place) = info.location() {
-            let mut record = [0; PANICKED];
-            let length = panicked(&mut record, place.file(), place.line());
-            let _ = (&channel).write(&record[..length]);
-        }
-    }));
-}
-
-/// The byte a cancel is handed on by, and a stop's.
+/// The byte a cancel is told by, and a stop's.
 const CANCEL: u8 = b'c';
 const STOP: u8 = b's';
 
+impl Order {
+    /// It, written.
+    #[must_use]
+    pub fn bytes(&self) -> Vec<u8> {
+        match self {
+            Self::Run(request) => request.bytes().to_vec(),
+            Self::Cancel => vec![CANCEL],
+            Self::Stop => vec![STOP],
+        }
+    }
+}
+
+/// The service's orders on the channel, each a message of its own.
+#[derive(Debug)]
+pub struct Orders;
+
+impl Messages for Orders {
+    const LONGEST: usize = REQUEST;
+    type Message<'a> = Order;
+    type Malformed = Unordered;
+
+    fn read(bytes: &[u8]) -> Result<Order, Unordered> {
+        match bytes {
+            [CANCEL] => Ok(Order::Cancel),
+            [STOP] => Ok(Order::Stop),
+            _ => <&[u8; REQUEST]>::try_from(bytes)
+                .ok()
+                .and_then(Request::read)
+                .map(Order::Run)
+                .ok_or_else(|| Unordered(bytes.to_vec())),
+        }
+    }
+
+    fn descriptors(_: &Order) -> &'static [FileType] {
+        &[]
+    }
+}
+
 /// The longest failure a report carries.
 const FAILURE: usize = 64 << 10;
+
+/// The helper's reports on the channel, each a message of its own.
+#[derive(Debug)]
+pub struct Reports;
+
+impl Messages for Reports {
+    const LONGEST: usize = 6 + FAILURE;
+    type Message<'a> = Report;
+    type Malformed = Unreported;
+
+    fn read(bytes: &[u8]) -> Result<Report, Unreported> {
+        Report::read(bytes)
+    }
+
+    fn descriptors(_: &Report) -> &'static [FileType] {
+        &[]
+    }
+}
 
 impl Report {
     /// It, written.
@@ -271,91 +284,52 @@ impl Report {
             Self::Ran(Ran::Ended(End::Interrupted)) => vec![b'e', 4],
             Self::Ran(Ran::Broken(why)) => said(5, why),
             Self::Ran(Ran::Ended(End::Left(why))) => said(6, why),
-            Self::Panicked { file, line } => {
-                let mut record = [0; PANICKED];
-                let length = panicked(&mut record, file, *line);
-                record[..length].to_vec()
-            }
         }
     }
 
-    /// The first report `bytes` hold, and how many bytes it took: none
-    /// where they hold no whole one yet; an error where they hold none.
+    /// The report `bytes` are, whole: one message of the channel.
     ///
     /// # Errors
     ///
     /// Bytes that are no report: the helper is not to be believed.
-    pub fn read(bytes: &[u8]) -> Result<Option<(Self, usize)>, Error> {
-        let unknown = || Err(Error::Unreported(bytes.to_vec()));
-        let Some(&kind) = bytes.first() else {
-            return Ok(None);
-        };
-        match (kind, bytes.get(1)) {
-            (b'p', _) if bytes.len() < 18 => Ok(None),
-            (b'p', _) => {
-                let number = |at: usize| bytes[at..at + 8].try_into().map_or(0, u64::from_le_bytes);
-                let finishing = match bytes[17] {
+    pub fn read(bytes: &[u8]) -> Result<Self, Unreported> {
+        let unknown = || Unreported(bytes.to_vec());
+        let report = match bytes {
+            [b'p', numbers @ .., finishing] if numbers.len() == 16 => {
+                let number =
+                    |at: usize| numbers[at..at + 8].try_into().map_or(0, u64::from_le_bytes);
+                let finishing = match finishing {
                     0 => false,
                     1 => true,
-                    _ => return unknown(),
+                    _ => return Err(unknown()),
                 };
-                Ok(Some((
-                    Self::Progress(Progress {
-                        done: number(1),
-                        total: number(9),
-                        finishing,
-                    }),
-                    18,
-                )))
+                Self::Progress(Progress {
+                    done: number(0),
+                    total: number(8),
+                    finishing,
+                })
             }
-            (b'e', None) => Ok(None),
-            (b'e', Some(1)) => Ok(Some((
-                Self::Ran(Ran::Ended(End::Ended(Outcome::Finished))),
-                2,
-            ))),
-            (b'e', Some(3)) => Ok(Some((
-                Self::Ran(Ran::Ended(End::Ended(Outcome::Cancelled))),
-                2,
-            ))),
-            (b'e', Some(4)) => Ok(Some((Self::Ran(Ran::Ended(End::Interrupted)), 2))),
-            (b'e', Some(2 | 5 | 6)) if bytes.len() < 6 => Ok(None),
-            (b'e', Some(&kind @ (2 | 5 | 6))) => {
-                let length = bytes[2..6]
-                    .try_into()
-                    .map(u32::from_le_bytes)
-                    .map_or(usize::MAX, |length| {
-                        usize::try_from(length).unwrap_or(usize::MAX)
-                    });
-                if length > FAILURE {
-                    return unknown();
+            [b'e', 1] => Self::Ran(Ran::Ended(End::Ended(Outcome::Finished))),
+            [b'e', 3] => Self::Ran(Ran::Ended(End::Ended(Outcome::Cancelled))),
+            [b'e', 4] => Self::Ran(Ran::Ended(End::Interrupted)),
+            [b'e', kind @ (2 | 5 | 6), length @ ..] if length.len() >= 4 => {
+                let (length, why) = length.split_at(4);
+                let length = length.try_into().map_or(usize::MAX, |length| {
+                    usize::try_from(u32::from_le_bytes(length)).unwrap_or(usize::MAX)
+                });
+                if length > FAILURE || why.len() != length {
+                    return Err(unknown());
                 }
-                let Some(why) = bytes.get(6..6 + length) else {
-                    return Ok(None);
-                };
                 let why = String::from_utf8_lossy(why).into_owned();
-                let ran = match kind {
+                Self::Ran(match kind {
                     2 => Ran::Ended(End::Ended(Outcome::Failed(why))),
                     5 => Ran::Broken(why),
                     _ => Ran::Ended(End::Left(why)),
-                };
-                Ok(Some((Self::Ran(ran), 6 + length)))
+                })
             }
-            (b'a', _) if bytes.len() < 7 => Ok(None),
-            (b'a', _) => {
-                let line = bytes[1..5].try_into().map_or(0, u32::from_le_bytes);
-                let length =
-                    usize::from(bytes[5..7].try_into().map_or(u16::MAX, u16::from_le_bytes));
-                if length > PLACE {
-                    return unknown();
-                }
-                let Some(file) = bytes.get(7..7 + length) else {
-                    return Ok(None);
-                };
-                let file = String::from_utf8_lossy(file).into_owned();
-                Ok(Some((Self::Panicked { file, line }, 7 + length)))
-            }
-            _ => unknown(),
-        }
+            _ => return Err(unknown()),
+        };
+        Ok(report)
     }
 }
 
@@ -484,175 +458,83 @@ impl Runner for Helpers {
 }
 
 impl Helpers {
-    /// The helper started, asked, followed and ended.
+    /// The helper started, asked and followed; ended as the value its
+    /// start made is dropped, as every helper is ended by its parent.
     fn ran(&self, handed: &Handed<'_>, request: &Request, control: &Control) -> Result<Ran, Error> {
-        let (mut channel, theirs) = UnixStream::pair().map_err(Error::Channel)?;
-        let null = File::options()
-            .read(true)
-            .write(true)
-            .open(NULL)
-            .map_err(Error::Null)?;
         let count = (1 + handed.folders.len()).to_string();
-        let mut files = vec![handed.destination];
-        files.extend_from_slice(handed.folders);
-        let (descriptors, counted) = handing(null.as_fd(), theirs.as_fd(), handed.journal, &files);
-        let mut environment = launch::environment();
-        environment.push(counted);
-        let environment: Vec<&std::ffi::OsStr> = environment
-            .iter()
-            .map(std::ffi::OsString::as_os_str)
-            .collect();
         let service = std::process::id().to_string();
-        let mut helper = Helper::start(&Program {
-            path: &self.program,
-            arguments: &[
-                std::ffi::OsStr::new(COPY),
-                std::ffi::OsStr::new(&count),
-                std::ffi::OsStr::new(&service),
-            ],
-            descriptors: &descriptors,
-            environment: &environment,
-        })
-        .map_err(Error::Started)?;
-        drop(theirs);
-        let ran = followed(&mut channel, request, control);
-        // Ended by its parent, as every helper is; one that closed its
-        // channel unasked is given a moment to end, and how it ended is
-        // what a broken run says.
-        let ending = match ran {
-            Ok(None) => helper.wait_within(TICK).ok().flatten().map(launch::Ending),
-            _ => None,
-        };
-        let _ = helper.end();
-        match (ran, ending) {
-            (Ok(Some(ran)), _) => Ok(ran),
-            (Ok(None), Some(ending)) => Err(Error::Ended(ending)),
-            (Ok(None), None) => Err(Error::Closed),
-            (Err(error), _) => Err(error),
-        }
+        let mut further = vec![handed.destination];
+        further.extend_from_slice(handed.folders);
+        let mut helper = Started::start(&Start {
+            name: NAME,
+            program: &self.program,
+            arguments: &[OsStr::new(COPY), OsStr::new(&count), OsStr::new(&service)],
+            input: Some(handed.journal),
+            further: &further,
+        })?;
+        followed(&mut helper, request, control)
     }
 }
 
-/// The helper on `channel` asked as `request` says and followed until it
-/// says how its run ended -- none where it closed the channel first --,
-/// `control`'s cancel and stop handed on. The channel is read once it is
-/// ready, looked at every [`TICK`]; it has no timeout of its own, which a
-/// signal would turn into a failed read (§5d rule 38).
-fn followed(
-    channel: &mut UnixStream,
-    request: &Request,
-    control: &Control,
-) -> Result<Option<Ran>, Error> {
-    channel.write_all(&request.bytes()).map_err(Error::Talked)?;
-    let tick = Timespec::from(TICK);
+/// `helper` asked as `request` says and followed until it says how its run
+/// ended, `control`'s cancel and stop handed on as they come: the wait
+/// for its next report has no deadline -- a copy runs as long as its
+/// files take, and says how far it is ten times a second -- and ends at
+/// the helper's report, its end, or `control`'s wake, which the person's
+/// cancel and the session's stop ring.
+///
+/// # Errors
+///
+/// [`Error::Helper`], with why: a helper that panicked ends as a panic ends
+/// any program, and is said by its end; the crash is the crash handler's.
+fn followed(helper: &mut Started, request: &Request, control: &Control) -> Result<Ran, Error> {
+    let deadline = Deadline::never();
+    helper.send(&Order::Run(*request).bytes(), &[], &deadline, None)?;
     let (mut cancelled, mut stopped) = (false, false);
-    // A panic it said: its run broke there, however it ends after.
-    let mut broke = None;
-    let mut held = Vec::new();
-    let mut part = [0; 4096];
+    let mut buffer = Vec::new();
     loop {
         if control.cancelled() && !cancelled {
             cancelled = true;
-            channel.write_all(&[CANCEL]).map_err(Error::Talked)?;
+            helper.send(&Order::Cancel.bytes(), &[], &deadline, None)?;
         }
         if control.stopping() && !stopped {
             stopped = true;
-            channel.write_all(&[STOP]).map_err(Error::Talked)?;
+            helper.send(&Order::Stop.bytes(), &[], &deadline, None)?;
         }
-        // Nothing yet, or a signal first: looked at again. A poll of its
-        // own channel fails for nothing else.
-        let mut ready = [PollFd::new(&*channel, PollFlags::IN)];
-        if !matches!(poll(&mut ready, Some(&tick)), Ok(1)) {
-            continue;
-        }
-        let read = match channel.read(&mut part) {
-            // Closed: by its end, or by the kernel's after a panic.
-            Ok(0) | Err(_) if broke.is_some() => 0,
-            read => read.map_err(Error::Talked)?,
-        };
-        if read == 0 {
-            return broke.map_or(Ok(None), Err);
-        }
-        held.extend_from_slice(&part[..read]);
-        while let Some((report, taken)) = Report::read(&held)? {
-            held.drain(..taken);
-            match report {
+        let heard =
+            match helper.heard::<Reports, Unreported>(&mut buffer, &deadline, control.wake()) {
+                Ok(heard) => heard,
+                // Ended: by its end, or by the kernel's after a panic.
+                Err(failure) => return Err(Error::Helper(failure)),
+            };
+        match heard {
+            Heard::Woken => {}
+            Heard::Message(received) => match received.message {
                 Report::Progress(progress) => control.report(progress),
-                Report::Ran(ran) => return broke.map_or(Ok(Some(ran)), Err),
-                Report::Panicked { file, line } => {
-                    broke.get_or_insert(Error::Panicked { file, line });
-                }
-            }
+                Report::Ran(ran) => return Ok(ran),
+            },
         }
     }
 }
 
-/// The descriptors a copy's helper is handed, each at its number, and the
-/// variable that counts them (`ATOMOS_HANDED`): from
-/// [`atomos_syscall::io::INHERITED_START`] on, its channel to the service,
-/// the job's journal -- open for reading and appending -- and `files`,
-/// the destination first and each source folder after it. Its standard
-/// streams are open on `null`, the null device, and never closed, so that
-/// no descriptor it opens takes their numbers: its channel is a socket it
-/// is handed and takes by number ([`given`]), and what it has to say goes
-/// on the channel to the service, which says it in the journal -- a panic
-/// too ([`hook`]).
+/// What a copy's helper is handed beside its journal, its channel and
+/// standard error (`atomos_confinement::parent`'s one map): `count`
+/// folders, the destination and each source folder after it.
 #[must_use]
-pub fn handing<'a>(
-    null: BorrowedFd<'a>,
-    channel: BorrowedFd<'a>,
-    journal: BorrowedFd<'a>,
-    files: &[BorrowedFd<'a>],
-) -> (Vec<(BorrowedFd<'a>, RawFd)>, OsString) {
-    let counted: Vec<(BorrowedFd<'a>, RawFd)> = [channel, journal]
-        .into_iter()
-        .chain(files.iter().copied())
-        .zip(atomos_syscall::io::INHERITED_START..)
-        .collect();
-    let variable = OsString::from(format!("{COUNTED}={}", counted.len()));
-    let descriptors = [(null, 0), (null, 1), (null, 2)]
-        .into_iter()
-        .chain(counted)
-        .collect();
-    (descriptors, variable)
+pub fn kinds(count: usize) -> Vec<Handing> {
+    vec![Handing::Folder; count]
 }
 
-/// What the helper was handed, taken while a descriptor may still be
-/// copied ([`handing`]): its channel, its journal, the destination and
-/// `count - 1` source folders after it.
-#[derive(Debug)]
-pub struct Given {
-    /// The journal.
-    pub journal: OwnedFd,
-    /// The channel to the service.
-    pub channel: UnixStream,
-    /// The destination, then each source folder.
-    pub files: Vec<OwnedFd>,
-}
-
-/// The helper's descriptors taken, as [`handing`] hands them: its
-/// channel, a socket; its journal, a file open for reading and writing;
-/// and `count` folders, each opened to be read -- counted by the service
-/// in `ATOMOS_HANDED`, and nothing else (`atomos_syscall::io::take_counted`).
+/// The helper's descriptors taken, as the service hands them ([`kinds`]):
+/// the journal its input, its channel, and the `count` folders -- the
+/// destination first -- as `further`.
 ///
 /// # Errors
 ///
 /// What the kernel said where one could not be taken, or one that is not
 /// as it must be.
 pub fn given(count: usize) -> Result<Given, io::Error> {
-    let mut kinds = vec![Handing::Socket, Handing::File(Access::ReadWrite)];
-    kinds.extend(std::iter::repeat_n(Handing::Folder, count));
-    let mut taken = atomos_syscall::io::take_counted(&kinds)
-        .map_err(io::Error::other)?
-        .into_iter();
-    let (Some(channel), Some(journal)) = (taken.next(), taken.next()) else {
-        return Err(io::Error::from(io::ErrorKind::InvalidInput));
-    };
-    Ok(Given {
-        journal,
-        channel: UnixStream::from(channel),
-        files: taken.collect(),
-    })
+    helper::given(&kinds(count))
 }
 
 /// The helper's list: [`SYSTEM_CALLS`] with its restriction laid, in its
@@ -702,7 +584,7 @@ pub fn confine(given: &Given) {
     layers::confine(&Confinement {
         limits: LIMITS,
         system_calls: &system_calls(),
-        beneath: &grants(&given.files),
+        beneath: &grants(&given.further),
     });
 }
 
@@ -714,87 +596,106 @@ pub fn confine(given: &Given) {
 /// confined is a call off its list: its filter ends it there (decision
 /// 0139).
 pub fn serve(given: &mut Given) -> ! {
-    let mut request = [0; REQUEST];
-    let Some(request) = given
-        .channel
-        .read_exact(&mut request)
-        .ok()
-        .and_then(|()| Request::read(&request))
-    else {
+    let Some(request) = first_order(&given.channel) else {
         std::process::exit(0)
     };
-    let control = Arc::new(Control::default());
-    let channel = Arc::new(Mutex::new(given.channel.try_clone().ok()));
+    let control = &Control::default();
+    let channel = &given.channel;
     // Dropped as the run ends: the thread that tells how far it is wakes
     // at once, rather than at its next tick.
     let (done, ended) = mpsc::channel::<()>();
-    // The channel's end ends the helper at once, whatever it does, and
-    // records nothing more: the service that closed it is gone, or done
-    // with the run, and a run that goes on with the work may begin.
-    let heard = given.channel.try_clone().ok().map(|mut channel| {
-        let control = Arc::clone(&control);
-        std::thread::spawn(move || {
-            let mut byte = [0; 1];
-            // Any other byte is none of the service's, and let be.
-            while matches!(channel.read(&mut byte), Ok(1)) {
-                if byte[0] == CANCEL {
-                    control.cancel();
-                } else if byte[0] == STOP {
-                    control.stop();
+    std::thread::scope(|scope| {
+        // The channel's end -- or an order that is none -- ends the helper
+        // at once, whatever it does, and records nothing more: the service
+        // that closed it is gone, or done with the run, and a run that
+        // goes on with the work may begin.
+        scope.spawn(move || {
+            let _ = helper::serve::<Orders>(channel, |received| {
+                match received.message {
+                    Order::Cancel => control.cancel(),
+                    Order::Stop => control.stop(),
+                    // Asked to run again: it runs once, as it was asked
+                    // first.
+                    Order::Run(_) => {}
                 }
-            }
+                Ok(())
+            });
             std::process::exit(0)
-        })
-    });
-    let told = {
-        let (control, channel) = (Arc::clone(&control), Arc::clone(&channel));
-        std::thread::spawn(move || {
+        });
+        let told = scope.spawn(move || {
             while let Err(RecvTimeoutError::Timeout) = ended.recv_timeout(TICK) {
-                tell(&channel, &Report::Progress(control.progress()));
+                tell(channel, &Report::Progress(control.progress()));
             }
-        })
-    };
-    let ran = given.files.split_first().map_or_else(
-        || Ran::Broken("it was handed no destination".to_owned()),
-        |(destination, folders)| {
-            let folders: Vec<BorrowedFd<'_>> = folders.iter().map(AsFd::as_fd).collect();
-            perform(
-                &Handed {
-                    journal: given.journal.as_fd(),
-                    destination: destination.as_fd(),
-                    folders: &folders,
-                },
-                &request,
-                &control,
-            )
-        },
-    );
-    drop(done);
-    let _ = told.join();
-    tell(&channel, &Report::Progress(control.progress()));
-    tell(&channel, &Report::Ran(ran));
-    // Its parent ends it, or the channel's end does: until then it waits.
-    let _heard = heard;
-    loop {
-        std::thread::park();
+        });
+        let ran = given.further.split_first().map_or_else(
+            || Ran::Broken("it was handed no destination".to_owned()),
+            |(destination, folders)| {
+                let folders: Vec<BorrowedFd<'_>> = folders.iter().map(AsFd::as_fd).collect();
+                perform(
+                    &Handed {
+                        journal: given.input.as_fd(),
+                        destination: destination.as_fd(),
+                        folders: &folders,
+                    },
+                    &request,
+                    control,
+                )
+            },
+        );
+        drop(done);
+        // Its last progress told before its end, never after it.
+        let _ = told.join();
+        tell(channel, &Report::Progress(control.progress()));
+        tell(channel, &Report::Ran(ran));
+        // Its parent ends it, or the channel's end does: until then it
+        // waits.
+        loop {
+            std::thread::park();
+        }
+    })
+}
+
+/// The service's first order, how to run, read from `channel`: none where
+/// the channel failed or ended first, or the first order is another.
+fn first_order(channel: &Channel) -> Option<Request> {
+    let mut buffer = vec![0; Orders::LONGEST];
+    let frame = channel.frame(&mut buffer, true).ok()??;
+    match frame.read::<Orders>(&buffer).ok()?.message {
+        Order::Run(request) => Some(request),
+        Order::Cancel | Order::Stop => None,
     }
 }
 
-/// `report` said on `channel`; a service that is gone hears nothing.
-fn tell(channel: &Mutex<Option<UnixStream>>, report: &Report) {
-    let mut channel = channel.lock().unwrap_or_else(PoisonError::into_inner);
-    let _ = channel
-        .as_mut()
-        .map(|channel| channel.write_all(&report.bytes()));
+/// `report` said on `channel`, one message whole; a service that is gone
+/// hears nothing.
+fn tell(channel: &Channel, report: &Report) {
+    let _ = channel.send(&report.bytes(), &[], true);
 }
 
 #[cfg(test)]
 mod tests {
     use std::num::NonZeroUsize;
 
-    use super::{End, FAILURE, PLACE, Ran, Report, Request};
+    use atomos_confinement::channel::{Channel, Messages as _, pair};
+
+    use super::{
+        End, FAILURE, Order, Orders, REQUEST, Ran, Report, Reports, Request, Unordered, Unreported,
+        first_order, kinds,
+    };
     use crate::copying::{Progress, Settings};
     use crate::journal::{Boot, Outcome};
+
+    /// A request of the tests'.
+    fn request() -> Request {
+        Request {
+            resumed: None,
+            settings: Settings {
+                streams: NonZeroUsize::MIN,
+                barrier: None,
+            },
+            boot: Boot([7; 16]),
+        }
+    }
 
     /// Verifies: REQ-OPS-5. Technique: equivalence partitioning (each way
     /// a run is asked to go). Oracle: round trip.
@@ -813,15 +714,7 @@ mod tests {
                 assert_eq!(Request::read(&request.bytes()), Some(request));
             }
         }
-        let mut unknown = Request {
-            resumed: None,
-            settings: Settings {
-                streams: NonZeroUsize::MIN,
-                barrier: None,
-            },
-            boot: Boot([7; 16]),
-        }
-        .bytes();
+        let mut unknown = request().bytes();
         unknown[0] = 3;
         assert_eq!(Request::read(&unknown), None);
         unknown[0] = 0;
@@ -829,47 +722,65 @@ mod tests {
         assert_eq!(Request::read(&unknown), None);
     }
 
-    /// Verifies: REQ-OPS-5. Technique: equivalence partitioning (each
-    /// report, whole, cut short, and what is none). Oracle: round trip;
-    /// the helper is not believed beyond what it says.
+    /// Verifies: REQ-OPS-5, decision 0350. Technique: equivalence
+    /// partitioning (each order, and what is none). Oracle: round trip;
+    /// the service is not believed beyond what it says.
     #[test]
-    fn a_report_reads_as_it_was_written_cut_short_as_none_yet_and_else_not_at_all() {
+    fn an_order_reads_as_it_was_written_and_what_is_none_not_at_all() {
+        for order in [Order::Run(request()), Order::Cancel, Order::Stop] {
+            assert_eq!(Orders::read(&order.bytes()), Ok(order));
+            assert_eq!(Orders::descriptors(&order), []);
+        }
+        assert_eq!(Orders::LONGEST, REQUEST);
+        let mut unknown = request().bytes().to_vec();
+        unknown[0] = 3;
+        for none in [&b"x"[..], &[], &unknown, &request().bytes()[1..]] {
+            assert_eq!(Orders::read(none), Err(Unordered(none.to_vec())));
+        }
+    }
+
+    /// Verifies: REQ-OPS-5. Technique: equivalence partitioning (each
+    /// report, whole, cut short, longer, and what is none). Oracle: round
+    /// trip; the helper is not believed beyond what it says -- a message
+    /// is one report whole, neither less nor more.
+    #[test]
+    fn a_report_reads_as_it_was_written_and_cut_short_longer_or_else_not_at_all() {
         let reports = [
             Report::Progress(Progress {
                 done: 3,
                 total: 9,
                 finishing: true,
             }),
+            Report::Progress(Progress::default()),
             Report::Ran(Ran::Ended(End::Ended(Outcome::Finished))),
             Report::Ran(Ran::Ended(End::Ended(Outcome::Failed("full".to_owned())))),
             Report::Ran(Ran::Ended(End::Ended(Outcome::Cancelled))),
             Report::Ran(Ran::Ended(End::Interrupted)),
             Report::Ran(Ran::Ended(End::Left("in the way".to_owned()))),
             Report::Ran(Ran::Broken("gone".to_owned())),
-            Report::Panicked {
-                file: "src/main.rs".to_owned(),
-                line: 7,
-            },
         ];
         for report in reports {
             let bytes = report.bytes();
-            assert_eq!(
-                Report::read(&bytes).ok(),
-                Some(Some((report.clone(), bytes.len())))
-            );
+            assert!(bytes.len() <= Reports::LONGEST);
+            assert_eq!(Reports::read(&bytes), Ok(report.clone()));
+            assert_eq!(Reports::descriptors(&report), []);
             for cut in 0..bytes.len() {
                 assert_eq!(
-                    Report::read(&bytes[..cut]).ok(),
-                    Some(None),
+                    Report::read(&bytes[..cut]),
+                    Err(Unreported(bytes[..cut].to_vec())),
                     "{report:?} at {cut}"
                 );
             }
+            let mut longer = bytes.clone();
+            longer.push(0);
+            assert!(Report::read(&longer).is_err(), "{report:?} and a byte");
         }
         // A failure longer than a report carries, cut where a character
         // begins.
         let long = "\u{20ac}".repeat(FAILURE);
         let bytes = Report::Ran(Ran::Broken(long.clone())).bytes();
-        let Ok(Some((Report::Ran(Ran::Broken(said)), _))) = Report::read(&bytes) else {
+        assert!(bytes.len() <= Reports::LONGEST);
+        let Ok(Report::Ran(Ran::Broken(said))) = Report::read(&bytes) else {
             panic!("not read");
         };
         assert!(
@@ -877,38 +788,48 @@ mod tests {
             "{}",
             said.len()
         );
-        // A panic's place longer than a report carries, cut likewise.
-        let file = "\u{20ac}".repeat(PLACE);
-        let bytes = Report::Panicked {
-            file: file.clone(),
-            line: 9,
-        }
-        .bytes();
-        let Ok(Some((
-            Report::Panicked {
-                file: said,
-                line: 9,
-            },
-            _,
-        ))) = Report::read(&bytes)
-        else {
-            panic!("not read");
-        };
-        assert!(
-            said.len() <= PLACE && file.starts_with(&said),
-            "{}",
-            said.len()
-        );
         // What is none: another kind, a flag that is no flag, an end that
         // is none, and a length beyond what a report carries.
         let mut beyond = vec![b'e', 2];
         beyond.extend_from_slice(&u32::try_from(FAILURE + 1).unwrap_or(0).to_le_bytes());
-        let mut place = vec![b'a', 9, 0, 0, 0];
-        place.extend_from_slice(&u16::try_from(PLACE + 1).unwrap_or(0).to_le_bytes());
+        beyond.resize(6 + FAILURE + 1, b'x');
         let mut flag = Report::Progress(Progress::default()).bytes();
         flag[17] = 2;
-        for none in [&b"x"[..], &flag, &[b'e', 9], &beyond, &place] {
+        for none in [&b"x"[..], &flag, &[b'e', 9], &beyond] {
             assert!(Report::read(none).is_err(), "{none:?}");
         }
+        assert_eq!(
+            Unreported(vec![1]).to_string(),
+            "it said what is no report: [01]"
+        );
+        assert_eq!(
+            Unordered(vec![1]).to_string(),
+            "it was told what is no order: [01]"
+        );
+    }
+
+    /// The first order `sent` reads as, sent on a channel of the test's,
+    /// whose end is closed after them.
+    fn first(sent: &[&[u8]]) -> Option<Request> {
+        let (ours, theirs) = pair().expect("a channel");
+        for order in sent {
+            ours.send(order, &[], false).expect("sent");
+        }
+        drop(ours);
+        first_order(&Channel::handed(theirs))
+    }
+
+    #[test]
+    fn the_helper_runs_only_as_the_first_order_says() {
+        let run = Order::Run(request()).bytes();
+        assert_eq!(first(&[&run]), Some(request()));
+        assert_eq!(first(&[&Order::Cancel.bytes(), &run]), None);
+        assert_eq!(first(&[b"x"]), None);
+        // An order over the bound is none, refused by its length.
+        let mut long = run.clone();
+        long.push(0);
+        assert_eq!(first(&[&long]), None);
+        assert_eq!(first(&[]), None);
+        assert_eq!(kinds(2).len(), 2);
     }
 }

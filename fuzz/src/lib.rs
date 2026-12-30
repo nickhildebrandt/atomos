@@ -27,6 +27,7 @@
 //! its heap around executions, and cost a reader that allocates much up to
 //! half of AFL's executions (measurement 0249, section 4).
 
+pub mod channel;
 pub mod framing;
 pub mod peer;
 

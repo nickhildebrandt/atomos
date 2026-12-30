@@ -516,6 +516,10 @@ fn an_answer_that_does_not_read_or_is_larger_than_asked_for_is_refused() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test starts the helper by the launcher itself with descriptors of its choosing, as the case it makes needs and the one start of a helper never does (decision 0350)"
+)]
 fn a_helper_whose_parent_closes_its_channel_without_ending_it_ends() {
     let directory = directory();
     let path = written(&directory, "image", &images::png(64, 48));

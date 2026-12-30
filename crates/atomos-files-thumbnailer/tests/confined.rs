@@ -296,6 +296,10 @@ struct Probe {
 }
 
 impl Probe {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test starts its probe, this binary as the helper, by the launcher itself with descriptors of its choosing, to break what the one start of a helper never does (decision 0350)"
+    )]
     fn start(arguments: &[&str]) -> Self {
         let (channel, theirs) = UnixStream::pair().expect("a channel");
         let helper = Started::of(arguments, &theirs, None)
@@ -518,6 +522,10 @@ fn at_once() -> Duration {
 /// [`at_once`], and the exact line of its cause. A probe that waited on
 /// after its work ended was told as one that hangs, the strictest timeout
 /// later and without a cause (picturehang, 2026-12-24).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test starts the helper by the launcher itself with descriptors of its choosing, as the case it makes needs and the one start of a helper never does (decision 0350)"
+)]
 fn the_probe_ends_its_work_as_the_thumbnailer_s_program_does() -> Result<(), Failed> {
     let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     let path = directory.path().join("image");

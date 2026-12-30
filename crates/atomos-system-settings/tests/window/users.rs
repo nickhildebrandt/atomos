@@ -11,6 +11,8 @@
 use std::path::Path;
 
 use adw::prelude::*;
+use atomos_confinement::launch::Ending;
+use atomos_confinement::parent::Failure;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_journal::Priority;
@@ -317,7 +319,7 @@ fn pictures() {
     assert!(matches!(read(&helperless, &generated), Ok(None)));
     assert!(matches!(
         read(&helperless, &large),
-        Err(Error::Picture(client::Error::Start(_)))
+        Err(Error::Picture(client::Error::Helper(Failure::Start { .. })))
     ));
 }
 
@@ -452,9 +454,10 @@ fn refused_pictures() {
     let mut crashing = nowhere(directory.path());
     crashing.decode_helper = crashing_helper_in(directory.path());
     match read(&crashing, &whole) {
-        Err(Error::Picture(client::Error::Ended {
-            status: ChildStatus::Killed(Signal::ABRT),
-        })) => {}
+        Err(Error::Picture(client::Error::Helper(Failure::Ended {
+            ending: Ending(ChildStatus::Killed(Signal::ABRT)),
+            ..
+        }))) => {}
         other => panic!("not ended by its abort: {other:?}"),
     }
     assert!(matches!(read(&sources, &whole), Ok(Some(_))));

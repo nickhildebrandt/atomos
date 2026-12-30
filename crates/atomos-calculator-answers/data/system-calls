@@ -6,5 +6,6 @@ gettid
 mmap  # the allocator maps a large number's digits, past what the reference's questions need; the address-space limit bounds it
 mremap  # the allocator grows a large number's mapping in place
 munmap  # the allocator gives a large number's mapping back
-recvfrom
-sendmsg
+recvmsg
+sendto
+write  # its last line, on its standard error, why its work ended (layers::ended), before its exit ends it; its other descriptors are the null device, its input, and its channel, which it writes by sendto already; taken over, it can write its parent's standard error -- the journal's stream -- as the decode helper and the archive reader always could
