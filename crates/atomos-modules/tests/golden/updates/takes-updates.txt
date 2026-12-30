@@ -15,7 +15,6 @@ profile "atomos-update-brake-clock" {
   /dev/urandom r,
   network unix stream,
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
-  /bin/sh mr,
   /usr/lib/atomos/atomos-update mr,
   # RuntimeDirectory=atomos-brake
   /run/atomos-brake/ rwkl,
@@ -883,7 +882,7 @@ Slice=base-agent.slice
 OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
-ExecStart=/bin/sh -c "mkdir -p /run/atomos-brake; { echo \"$$ATOMOS_BOOT\"; tpm2_readclock 2>/dev/null; } > /run/atomos-brake/sensed.new; mv -f /run/atomos-brake/sensed.new /run/atomos-brake/sensed; exit 0"
+ExecStart=/usr/lib/atomos/atomos-update brake clock
 ExecStart=/usr/lib/atomos/atomos-update brake anchor
 Restart=no
 KillSignal=SIGKILL
@@ -892,7 +891,6 @@ User=root
 Group=root
 PrivatePIDs=yes
 SupplementaryGroups=tss
-Environment=TPM2TOOLS_TCTI=device:/dev/tpmrm0
 Environment=ATOMOS_BOOT=%b
 RuntimeDirectory=atomos-brake
 RuntimeDirectoryPreserve=yes

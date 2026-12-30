@@ -553,7 +553,7 @@ fn updates_writes_the_updater_for_a_machine_an_administrator_pushes_versions_to(
     // told -- each file read back by the program's own readers.
     let built = built_assembled(pushed_to());
     built.golden("updates", "updates/takes-updates");
-    assert!(built.installs("tpm2-tools"));
+    assert!(!built.installs("tpm2-tools"));
     let settings =
         atomos_update::settings::read(built.text(atomos_update::settings::FILE).as_bytes())
             .expect("read");
