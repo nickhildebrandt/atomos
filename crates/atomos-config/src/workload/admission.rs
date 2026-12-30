@@ -237,11 +237,11 @@ pub const SCHEDULER: &str = "system:kube-scheduler";
 
 /// The requesters the policy lets write a workload's objects, and no
 /// other. An operator that writes a workload's objects of its own
-/// (`CloudNativePG`'s, roadmap M5.9), a storage driver's provisioner that
-/// edits claims from a pod (45-csidriver), and CDI's controller, which
-/// makes a `DataVolume`'s claim in a guest's namespace (47-kubevirt,
-/// decision 0047), are each added here with their row, by their service
-/// account's name.
+/// (`CloudNativePG`'s, roadmap M5.9) and a storage driver's provisioner
+/// that edits claims from a pod (45-csidriver) are each added here with
+/// their row, by their service account's name. CDI is not installed
+/// (D-20261230-1710), so its controller is none of them: a guest's volume
+/// is made by the CSI driver's clone (roadmap M19.29).
 pub const REQUESTERS: [Requester; 3] = [
     Requester {
         identity: Identity::User(APPLIER),
