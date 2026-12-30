@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	aed7ab943f4d29ca
+inputs	e87c7c3c532e3a83
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -117,9 +117,12 @@ workspace	atomos-feeds 0.1.0	-
 workspace	atomos-files 0.1.0	-
 workspace	atomos-files-model 0.1.0	-
 workspace	atomos-files-thumbnailer 0.1.0	-
+workspace	atomos-firewall 0.1.0	-
+workspace	atomos-firewall-interface 0.1.0	-
 workspace	atomos-font 0.1.0	-
 workspace	atomos-forecasts 0.1.0	-
 workspace	atomos-forecasts-interface 0.1.0	-
+workspace	atomos-foreign 0.1.0	-
 workspace	atomos-frametrace 0.1.0	-
 workspace	atomos-gettext 0.1.0	-
 workspace	atomos-giac 0.1.0	-
@@ -269,7 +272,7 @@ workspace	atomos-search 0.1.0	-
 workspace	atomos-search-feed 0.1.0	-
 workspace	atomos-search-feed-interface 0.1.0	-
 workspace	atomos-secret 0.1.0	-
-workspace	atomos-secret-patterns 0.1.0	-
+workspace	atomos-secret-patterns 0.1.0	scan
 workspace	atomos-secret-service 0.1.0	-
 workspace	atomos-security-documents 0.1.0	-
 workspace	atomos-semantics 0.1.0	-
@@ -667,8 +670,8 @@ workspace	zmij 1.0.23	-
 workspace	zstd 0.14.5	pkg-config
 workspace	zstd-safe 8.4.0	alloc,pkg-config,std
 workspace	zstd-sys 2.2.0+zstd.1.6.0	pkg-config,std
-workspace	zune-core 0.5.5	std
-workspace	zune-jpeg 0.5.17	default,neon,std,x86
+workspace	zune-core 0.5.6	std
+workspace	zune-jpeg 0.5.19	default,neon,scaled,std,x86
 workspace-tests	adler2 2.0.1	-
 workspace-tests	aho-corasick 1.1.5	perf-literal,std
 workspace-tests	alloc-no-stdlib 3.0.0	-
@@ -777,9 +780,12 @@ workspace-tests	atomos-feeds 0.1.0	-
 workspace-tests	atomos-files 0.1.0	-
 workspace-tests	atomos-files-model 0.1.0	-
 workspace-tests	atomos-files-thumbnailer 0.1.0	-
+workspace-tests	atomos-firewall 0.1.0	-
+workspace-tests	atomos-firewall-interface 0.1.0	-
 workspace-tests	atomos-font 0.1.0	-
 workspace-tests	atomos-forecasts 0.1.0	-
 workspace-tests	atomos-forecasts-interface 0.1.0	-
+workspace-tests	atomos-foreign 0.1.0	-
 workspace-tests	atomos-frametrace 0.1.0	-
 workspace-tests	atomos-gettext 0.1.0	-
 workspace-tests	atomos-giac 0.1.0	-
@@ -929,7 +935,7 @@ workspace-tests	atomos-search 0.1.0	-
 workspace-tests	atomos-search-feed 0.1.0	-
 workspace-tests	atomos-search-feed-interface 0.1.0	-
 workspace-tests	atomos-secret 0.1.0	-
-workspace-tests	atomos-secret-patterns 0.1.0	-
+workspace-tests	atomos-secret-patterns 0.1.0	scan
 workspace-tests	atomos-secret-service 0.1.0	-
 workspace-tests	atomos-security-documents 0.1.0	-
 workspace-tests	atomos-semantics 0.1.0	-
@@ -1335,8 +1341,8 @@ workspace-tests	zmij 1.0.23	-
 workspace-tests	zstd 0.14.5	pkg-config
 workspace-tests	zstd-safe 8.4.0	alloc,pkg-config,std
 workspace-tests	zstd-sys 2.2.0+zstd.1.6.0	pkg-config,std
-workspace-tests	zune-core 0.5.5	std
-workspace-tests	zune-jpeg 0.5.17	default,neon,std,x86
+workspace-tests	zune-core 0.5.6	std
+workspace-tests	zune-jpeg 0.5.19	default,neon,scaled,std,x86
 release	adler2 2.0.1	-
 release	aho-corasick 1.1.5	perf-literal,std
 release	alloc-no-stdlib 3.0.0	-
@@ -1421,6 +1427,7 @@ release	atomos-feeds 0.1.0	-
 release	atomos-files 0.1.0	-
 release	atomos-files-model 0.1.0	-
 release	atomos-files-thumbnailer 0.1.0	-
+release	atomos-foreign 0.1.0	-
 release	atomos-frametrace 0.1.0	-
 release	atomos-gettext 0.1.0	-
 release	atomos-grafana 0.1.0	-
@@ -1469,7 +1476,9 @@ release	atomos-multiprecision 0.1.0	-
 release	atomos-name-order 0.1.0	-
 release	atomos-namespace 0.1.0	-
 release	atomos-netlink 0.1.0	-
+release	atomos-network-manager 0.1.0	-
 release	atomos-network-plan 0.1.0	-
+release	atomos-network-pppoe 0.1.0	-
 release	atomos-node 0.1.0	-
 release	atomos-node-health 0.1.0	-
 release	atomos-ntp 0.1.0	-
@@ -1523,6 +1532,7 @@ release	atomos-search 0.1.0	-
 release	atomos-search-feed 0.1.0	-
 release	atomos-search-feed-interface 0.1.0	-
 release	atomos-secret 0.1.0	-
+release	atomos-secret-patterns 0.1.0	-
 release	atomos-secret-service 0.1.0	-
 release	atomos-security-documents 0.1.0	-
 release	atomos-serving 0.1.0	-
@@ -1538,6 +1548,7 @@ release	atomos-sound-recorder 0.1.0	-
 release	atomos-sound-recorder-model 0.1.0	-
 release	atomos-statement 0.1.0	-
 release	atomos-statistics 0.1.0	-
+release	atomos-status 0.1.0	-
 release	atomos-syscall 0.1.0	-
 release	atomos-syscall-process 0.1.0	-
 release	atomos-sysroot 0.1.0	-
@@ -1850,8 +1861,8 @@ release	zmij 1.0.23	-
 release	zstd 0.14.5	pkg-config
 release	zstd-safe 8.4.0	alloc,pkg-config,std
 release	zstd-sys 2.2.0+zstd.1.6.0	pkg-config,std
-release	zune-core 0.5.5	std
-release	zune-jpeg 0.5.17	default,neon,std,x86
+release	zune-core 0.5.6	std
+release	zune-jpeg 0.5.19	default,neon,scaled,std,x86
 atomos-cli	aho-corasick 1.1.5	perf-literal,std
 atomos-cli	anstyle 1.0.14	default,std
 atomos-cli	anyhow 1.0.104	default,std
@@ -1900,6 +1911,7 @@ atomos-cli	atomos-etcd 0.1.0	-
 atomos-cli	atomos-event-loop 0.1.0	-
 atomos-cli	atomos-fat 0.1.0	-
 atomos-cli	atomos-feeds 0.1.0	-
+atomos-cli	atomos-foreign 0.1.0	-
 atomos-cli	atomos-gettext 0.1.0	-
 atomos-cli	atomos-grafana 0.1.0	-
 atomos-cli	atomos-graph 0.1.0	-
@@ -1967,6 +1979,7 @@ atomos-cli	atomos-ruleset 0.1.0	-
 atomos-cli	atomos-scan 0.1.0	-
 atomos-cli	atomos-scand 0.1.0	-
 atomos-cli	atomos-secret 0.1.0	-
+atomos-cli	atomos-secret-patterns 0.1.0	-
 atomos-cli	atomos-security-documents 0.1.0	-
 atomos-cli	atomos-serving 0.1.0	-
 atomos-cli	atomos-setting-lines 0.1.0	-
@@ -2152,6 +2165,7 @@ atomos-manual-build	atomos-etcd 0.1.0	-
 atomos-manual-build	atomos-event-loop 0.1.0	-
 atomos-manual-build	atomos-fat 0.1.0	-
 atomos-manual-build	atomos-feeds 0.1.0	-
+atomos-manual-build	atomos-foreign 0.1.0	-
 atomos-manual-build	atomos-gettext 0.1.0	-
 atomos-manual-build	atomos-grafana 0.1.0	-
 atomos-manual-build	atomos-graph 0.1.0	-
@@ -2230,6 +2244,7 @@ atomos-manual-build	atomos-s3-generator 0.1.0	-
 atomos-manual-build	atomos-scan 0.1.0	-
 atomos-manual-build	atomos-scand 0.1.0	-
 atomos-manual-build	atomos-secret 0.1.0	-
+atomos-manual-build	atomos-secret-patterns 0.1.0	-
 atomos-manual-build	atomos-security-documents 0.1.0	-
 atomos-manual-build	atomos-serving 0.1.0	-
 atomos-manual-build	atomos-setting-lines 0.1.0	-
@@ -2446,5 +2461,5 @@ atomos-manual-build	zmij 1.0.23	-
 atomos-manual-build	zstd 0.14.5	pkg-config
 atomos-manual-build	zstd-safe 8.4.0	alloc,pkg-config,std
 atomos-manual-build	zstd-sys 2.2.0+zstd.1.6.0	pkg-config,std
-atomos-manual-build	zune-core 0.5.5	std
-atomos-manual-build	zune-jpeg 0.5.17	default,neon,std,x86
+atomos-manual-build	zune-core 0.5.6	std
+atomos-manual-build	zune-jpeg 0.5.19	default,neon,scaled,std,x86

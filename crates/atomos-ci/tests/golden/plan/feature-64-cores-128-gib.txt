@@ -66,6 +66,7 @@ on 64 cores and 128 GiB of memory, 4 GiB kept for the machine
                                 cargo mutants over the core -- its lines each commit of the block changed in stage 2, two commits side by side, a verdict the gate's record holds taken while its key holds, all of it in stage 3 -- each mutant given its crate's tests, the driver's own program: cargo xtask job mutation/mutants
 
 left out, not in the feature tier:
+  models                    run in: release
   mechanism                 run in: release
   fuzz                      in no tier: the router's VM runs it, by its name
   effect                    run in: release
