@@ -658,14 +658,16 @@ mod tests {
     /// crate issues no certificate for code signing): the chain in PEM, and
     /// the root.
     fn own_chain(middle: &str, leaf: &str, signer: &str) -> (Vec<u8>, Root) {
-        let root_key = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+        let root_key =
+            PrivateKey::made(crate::policy::keys::KeyKind::probe(Kind::EcdsaP384)).expect("a key");
         let root = issue(
             &request("a test root", Role::Authority { path_length: 1 }),
             &root_key.public().expect("public"),
             Issuer::Itself(&root_key),
         )
         .expect("issued");
-        let middle_key = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+        let middle_key =
+            PrivateKey::made(crate::policy::keys::KeyKind::probe(Kind::EcdsaP384)).expect("a key");
         let directory = tempfile::tempdir().expect("a directory");
         let write = |name: &str, text: &str| {
             std::fs::write(directory.path().join(name), text).expect("written");
@@ -812,14 +814,16 @@ mod tests {
     /// whose certificate holds it `leaf` times: the chain in PEM, and the
     /// root.
     fn built_chain(middle: usize, leaf: usize, signer: &PrivateKey) -> (Vec<u8>, Root) {
-        let root_key = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+        let root_key =
+            PrivateKey::made(crate::policy::keys::KeyKind::probe(Kind::EcdsaP384)).expect("a key");
         let root = issue(
             &request("a test root", Role::Authority { path_length: 1 }),
             &root_key.public().expect("public"),
             Issuer::Itself(&root_key),
         )
         .expect("issued");
-        let middle_key = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+        let middle_key =
+            PrivateKey::made(crate::policy::keys::KeyKind::probe(Kind::EcdsaP384)).expect("a key");
         let intermediate = built(
             "an intermediate",
             &middle_key,
@@ -853,7 +857,8 @@ mod tests {
     /// as no purposes.
     #[test]
     fn a_chain_not_for_code_signing_is_refused_by_its_certificate() {
-        let signer = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+        let signer =
+            PrivateKey::made(crate::policy::keys::KeyKind::probe(Kind::EcdsaP384)).expect("a key");
         let message = b"a changeset";
         let signature = signed(&signer, message);
         let at = FROM + 86_400;

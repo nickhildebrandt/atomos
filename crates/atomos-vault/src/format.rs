@@ -297,6 +297,16 @@ impl From<password::Unread> for Error {
     }
 }
 
+impl From<random::Unmade> for Error {
+    /// A key not made: of a kind of another algorithm, or for want of
+    /// randomness, said as the cryptography said it.
+    fn from(error: random::Unmade) -> Self {
+        Self::Unusable {
+            what: error.to_string(),
+        }
+    }
+}
+
 impl From<random::Unavailable> for Error {
     /// The machine produced no randomness: said as it said it.
     fn from(error: random::Unavailable) -> Self {
@@ -806,5 +816,23 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_key_the_cryptography_would_not_make_is_said_as_it_said_it() {
+        // Verifies: the vault's keys are made by their kinds (M4.62), and a
+        // refusal reaches the caller in the cryptography's own words, a
+        // kind's refusal as one and never as the machine's randomness.
+        // Technique: specification-based (oracle: `random::Unmade::Kind`'s
+        // words).
+        let refusal = random::key(atomos_cryptography::policy::keys::KeyKind::Administrator)
+            .expect_err("an administrator's key is no symmetric key");
+        let error = Error::from(refusal);
+        assert!(
+            matches!(&error, Error::Unusable { what }
+                if what == "an administrator's own key is not made as a symmetric key"),
+            "{}",
+            atomos_error::said(&error)
+        );
     }
 }
