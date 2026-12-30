@@ -4778,6 +4778,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-selinux-policy"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "atomos-text-location",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-semantics"
 version = "0.1.0"
 dependencies = [

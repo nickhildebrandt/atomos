@@ -363,3 +363,4 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-quic | yes | yes | yes | yes |
 | atomos-mime | yes | yes | yes | yes |
 | atomos-unit-file | yes | yes | yes | yes |
+| atomos-selinux-policy | yes | yes | yes | yes |
