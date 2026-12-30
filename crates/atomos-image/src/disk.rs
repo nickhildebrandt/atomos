@@ -232,6 +232,23 @@ pub fn owns_the_fallback(fallback: Option<&[u8]>, loader: Option<&[u8]>) -> bool
 /// atomos's FAT writer writes, beside the machine's ID.
 pub const MEMBERS_FILE: &str = "EFI/ATOMOS/MEMBERS.ID";
 
+/// The installation's mark that the machine's SSH host key is to be made:
+/// on the ESP of every disk atomos lays out with a system in its slot -- an
+/// installation, never a medium, whose atomos Setup makes no key -- in the
+/// eight-and-three name atomos's FAT writer writes, where the running
+/// machine reads `atomos_init::sealed_key::HOST_KEY`'s mark in whichever
+/// case. The first start that finds it and no sealed key makes and seals a
+/// key, and takes it away once the key is put; a start that finds neither
+/// makes none, as a key made then would be another identity than the one
+/// the machine had (roadmap M4.276). A disk laid out anew -- installing
+/// anew -- is a new installation, and carries it again.
+pub const HOST_KEY_TO_MAKE: &str = "EFI/ATOMOS/SSH/HOST.NEW";
+
+/// What [`HOST_KEY_TO_MAKE`] holds: words for whoever looks, as only that it
+/// is there is read.
+pub const HOST_KEY_TO_MAKE_SAYS: &[u8] =
+    b"atomos: the first start of this installation makes and seals its SSH host key\n";
+
 /// What carries a member's disk, as whoever marks it sees it (Q-370): the
 /// machine takes a listed member only where what carries it now is what the
 /// list says, so a copy of a member's GUID on a stick is no member of a pool
@@ -555,8 +572,9 @@ pub struct Laid<'a> {
     system: Option<System<'a>>,
 }
 
-/// Lay the disk out: the ESP as a FAT32 volume holding the UKI, the slots,
-/// and the table.
+/// Lay the disk out: the ESP as a FAT32 volume holding the UKI, what is
+/// beside it and, where a system is in its slot, the installation's mark
+/// ([`HOST_KEY_TO_MAKE`]); the slots; and the table.
 ///
 /// # Errors
 ///
@@ -589,9 +607,13 @@ pub fn lay_out<'a>(layout: &Layout<'a>) -> Result<Laid<'a>, Error> {
         }
         _ => vec![(BOOT_FILE, layout.uki)],
     };
+    let installed = layout
+        .system
+        .map(|_| (HOST_KEY_TO_MAKE, HOST_KEY_TO_MAKE_SAYS));
     let files = booting
         .into_iter()
-        .chain(layout.beside.iter().map(|file| (file.path, file.contents)));
+        .chain(layout.beside.iter().map(|file| (file.path, file.contents)))
+        .chain(installed);
     let esp = fat::written(
         files,
         fat::Layout {

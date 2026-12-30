@@ -608,7 +608,7 @@ fn a_sealed_key_is_on_the_esp_and_this_boot_s_key_is_the_tpm_s() {
             if there { "yes" } else { "no" }
         );
         let mountpoint = format!("exit {}", u8::from(!mounted));
-        found_none(at, !there);
+        left_to_make(at, !there);
         decided_by_the_esp(
             &check_of(&claims, "ssh:host_key_sealed"),
             &directory,
@@ -637,13 +637,14 @@ fn a_sealed_key_is_on_the_esp_and_this_boot_s_key_is_the_tpm_s() {
          (failed-atomos-ssh-host-key-open.service), and is kept: no key is made in its place, \
          and this start offers no SSH;"
     );
-    // The first boot's key not sealed: a TPM that refused it, or none.
+    // The first boot's key not sealed: a TPM that refused it, or none --
+    // and so not served.
     let (holds, said) = decided((true, false), (false, false), false);
     assert!(!holds);
     assert!(
         said.ends_with(
             "the first key this machine made was not sealed \
-             (failed-atomos-ssh-host-key-seal.service);\n"
+             (failed-atomos-ssh-host-key-seal.service), and is not served;\n"
         ),
         "{said}"
     );
@@ -755,7 +756,8 @@ fn putting_a_sealed_key_on_the_esp_is_claimed_refused_where_nothing_was_sealed()
 fn a_sealed_key_pid_1_refused_is_said_as_another_key_with_why() {
     // PID 1 hands the sealed key on only where it is sealed as atomos seals
     // it (atomos_init::sealed_key), and leaves why it refused one where it
-    // did, and that it found none where it found none: the key was there,
+    // did, and that a key is to be made where it found none and the
+    // installation's mark: the key was there,
     // nothing opened it, and a key made at this boot was sealed -- which a
     // first boot also looks like, but for those lines. The identity
     // changed, and the claim says why.
@@ -768,8 +770,8 @@ fn a_sealed_key_pid_1_refused_is_said_as_another_key_with_why() {
         "/run/atomos-init/ssh-host-key-refused"
     );
     assert_eq!(
-        atomos_config::expectations::SSH_HOST_KEY_NONE,
-        "/run/atomos-init/ssh-host-key-none"
+        atomos_config::expectations::SSH_HOST_KEY_TO_MAKE,
+        "/run/atomos-init/ssh-host-key-to-make"
     );
     let claims = derive(&letting_ada_in(""));
     let temporary = tempfile::Builder::new()
@@ -795,19 +797,21 @@ fn a_sealed_key_pid_1_refused_is_said_as_another_key_with_why() {
             &[("systemctl", systemctl), ("mountpoint", "exit 0")],
         )
     };
-    // Where PID 1 found nothing on the ESP and said so, a first boot.
-    found_none(at, true);
+    // Where PID 1 found nothing on the ESP and the installation's mark, and
+    // said so, the installation's first start.
+    left_to_make(at, true);
     assert_eq!(decided(), (true, String::new()));
     // Where it said nothing of the key -- none handed on, none refused,
-    // none missing -- a new key all the same, and the claim says so.
-    found_none(at, false);
+    // none to make: a key gone from the ESP -- no key is made, and the
+    // claim says so.
+    left_to_make(at, false);
     let (holds, said) = decided();
     assert!(!holds);
     assert_eq!(
         said.trim(),
         "the host key is not the one the TPM keeps: atomos-init neither handed the sealed key \
-         on, nor refused it, nor found none (its console line says why), so this boot answers \
-         with another;"
+         on, nor refused it, nor found the installation's mark that one is to be made (its console \
+         line says why), so no key is made, and this start offers no SSH;"
     );
     let run = at.join("run");
     std::fs::write(
@@ -820,8 +824,8 @@ fn a_sealed_key_pid_1_refused_is_said_as_another_key_with_why() {
     assert_eq!(
         said.trim(),
         "the host key is not the one the TPM keeps: the key sealed before was refused before it \
-         was opened, as it is sealed with systemd's null key, which anyone may seal with, so this \
-         boot answers with another;"
+         was opened, as it is sealed with systemd's null key, which anyone may seal with, and is \
+         kept: no key is made in its place, and this start offers no SSH;"
     );
 }
 
@@ -1062,15 +1066,20 @@ fn decided_by_the_record(
     )
 }
 
-/// PID 1's word under `at` that the ESP kept no sealed host key as the
-/// machine booted -- a first boot -- left where `found`, and taken away
-/// where not.
-fn found_none(at: &std::path::Path, found: bool) {
+/// PID 1's word under `at` that the ESP kept no sealed host key and the
+/// installation's mark as the machine booted -- its first start -- left
+/// where `found`, and taken away where not.
+fn left_to_make(at: &std::path::Path, found: bool) {
     let run = at.join("run");
     std::fs::create_dir_all(&run).expect("made");
-    let none = run.join("ssh-host-key-none");
+    let none = run.join("ssh-host-key-to-make");
     if found {
-        std::fs::write(&none, "the ESP keeps no sealed SSH host key\n").expect("written");
+        std::fs::write(
+            &none,
+            "the ESP keeps no sealed SSH host key, and the installation's mark says one is to be \
+             made\n",
+        )
+        .expect("written");
     } else if none.exists() {
         std::fs::remove_file(&none).expect("removed");
     }

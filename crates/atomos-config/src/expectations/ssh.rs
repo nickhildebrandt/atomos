@@ -278,10 +278,13 @@ pub const SSH_HOST_KEY_HANDED: &str = "/run/atomos-init/ssh-host-key.tpm";
 /// for the claim to say.
 pub const SSH_HOST_KEY_REFUSED: &str = "/run/atomos-init/ssh-host-key-refused";
 
-/// Where PID 1 leaves that the ESP kept no sealed host key as the machine
-/// booted: a first boot, the one boot whose key made at this boot the claim
-/// takes for the machine's.
-pub const SSH_HOST_KEY_NONE: &str = "/run/atomos-init/ssh-host-key-none";
+/// Where PID 1 leaves that the ESP kept no sealed host key and the
+/// installation's mark that one is to be made as the machine booted: the
+/// installation's first start, the one boot whose key made at this boot the
+/// claim takes for the machine's, and the one the units that make and seal
+/// a key run at (roadmap M4.276). The image check's marker of a key made at
+/// a start: no other start makes one.
+pub const SSH_HOST_KEY_TO_MAKE: &str = "/run/atomos-init/ssh-host-key-to-make";
 
 /// The unit that opens the sealed host key before `sysinit.target`, where
 /// the signed PCR policy still opens what is sealed to it.
@@ -834,15 +837,17 @@ fn moment_closed() -> String {
 
 /// Whether the host key this boot answers with is the one the TPM keeps: its
 /// sealed copy on the ESP, and this boot's key opened from it before
-/// `sysinit.target` -- or, on the first boot, where PID 1 found nothing
-/// sealed on the ESP and said so, made and sealed at this boot. A boot PID
-/// 1 said nothing of the key at -- none handed on, none refused, none
-/// missing -- is no first boot: its new key is said too.
+/// `sysinit.target` -- or, on the installation's first start, where PID 1
+/// found nothing sealed on the ESP and the installation's mark, and said
+/// so, made and sealed at this boot, and served only once sealed. A boot
+/// PID 1 said neither of -- none handed on, none refused, none to make: a
+/// key gone from the ESP, which no start makes anew -- makes none and
+/// offers no SSH.
 /// A sealed key that did not open, or that PID 1 refused as not sealed as
-/// atomos seals it, is a machine answering with another key than the one it
-/// had, which is what this claim is for: said, with how the opening unit
-/// ended or why the key was refused, until a boot opens the key sealed in
-/// its place. Each reason said.
+/// atomos seals it, is kept, and the start offers no SSH rather than
+/// another identity (roadmap M4.276): said, with how the opening unit ended
+/// or why the key was refused -- the whole finding, its cause and its next
+/// step, is in the journal -- until a boot opens it again. Each reason said.
 fn sealed_to_the_tpm() -> String {
     let open = format!("{SSH_HOST_KEY_OPEN}.service");
     let seal = format!("{SSH_HOST_KEY_SEAL}.service");
@@ -852,17 +857,19 @@ fn sealed_to_the_tpm() -> String {
          {SSH_HOST_KEY_SEALED};\"; \
          if test -e {SSH_HOST_KEY_REFUSED}; then \
          said=\"$said the key sealed before was refused before it was opened, as $(cat \
-         {SSH_HOST_KEY_REFUSED}), so this boot answers with another;\"; \
+         {SSH_HOST_KEY_REFUSED}), and is kept: no key is made in its place, and this start \
+         offers no SSH;\"; \
          elif systemctl is-active -q {open}; then :; \
          elif test \"$(systemctl show -P ConditionResult {open})\" = yes; then \
          said=\"$said the key sealed before did not open ($(systemctl show -P Result \
          {open})), and is kept: no key is made in its place, and this start offers no SSH;\"; \
-         elif test ! -e {SSH_HOST_KEY_NONE}; then \
+         elif test ! -e {SSH_HOST_KEY_TO_MAKE}; then \
          said=\"$said atomos-init neither handed the sealed key on, nor refused it, nor found \
-         none (its console line says why), so this boot answers with another;\"; \
+         the installation's mark that one is to be made (its console line says why), so no key \
+         is made, and this start offers no SSH;\"; \
          elif ! systemctl is-active -q {seal}; then \
          said=\"$said the first key this machine made was not sealed ($(systemctl show -P \
-         Result {seal}));\"; fi; \
+         Result {seal})), and is not served;\"; fi; \
          test -z \"$said\" || {{ echo \"the host key is not the one the TPM keeps:$said\"; \
          exit 1; }}"
     )

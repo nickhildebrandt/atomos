@@ -77,7 +77,7 @@ image**, because the alternatives are not open:
 - **A second disk: no.** The firmware starts the one USB disk it keeps an
   entry for; another needs the owner at the boot menu at every start.
 
-**A runner image built anew would cost the desktop its host key.** The
+**A runner image built anew would offer no SSH beside the desktop.** The
 runner's image of 2026-12-20 predates the sealed host key and makes a key at
 every start, so the desktop round learns it by a scan. An image built since
 seals its key to the TPM on the ESP, as `EFI/atomos/ssh/host.tpm`, and
@@ -86,14 +86,13 @@ seals its key to the TPM on the ESP, as `EFI/atomos/ssh/host.tpm`, and
 runner's images sign with the key its build made on 2026-12-20, the
 desktop's with one made anew for it on 2026-12-22 (then `atomos build
 --new-pcr-policy-key`, today `atomos key create pcr-policy`):
-each would be refused the key the other sealed and seal its own in its
-place, so every start of either would answer with a new host key
+the runner would be refused the key the desktop sealed and offer no SSH at
+all, saying why, as no start makes a key where a sealed one lies
 (`a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots`
 plants such a key, and it is refused). A runner built with the desktop's
 keys directory (`--keys`) would open the desktop's key instead, and with it
-everything the desktop seals to that policy. The desktop's first key would
-not be lost: the first key refused is set aside as `ssh/host.old` and never
-written over.
+everything the desktop seals to that policy. The desktop's key would not be
+lost: a key refused is kept on the ESP as it is, and never written over.
 
 So the runner is not built anew (the coordinator, 2026-12-27): it keeps its
 image of 2026-12-20 and makes a new key at every start. The desktop round
