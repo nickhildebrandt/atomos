@@ -224,6 +224,22 @@ fn what_the_package_left(
     ]
 }
 
+/// What the root holds that systemd's `home.conf`, which its recipe leaves
+/// out (D-20261226-1701), only made: `/home` and `/srv`, as base-files
+/// makes them, so that nothing sets them again at a start.
+fn what_home_conf_made(base: &atomos_modulekit::rootfs::Rootfs) -> (String, bool) {
+    (
+        "/home and /srv are in the root, directories, 0755, root's".to_owned(),
+        ["/home", "/srv"].iter().all(|path| {
+            base.entry(path).is_some_and(|entry| {
+                matches!(entry.content, atomos_modulekit::rootfs::Content::Directory)
+                    && entry.mode & 0o7777 == 0o755
+                    && entry.owner == atomos_modulekit::rootfs::Owner::ROOT
+            })
+        }),
+    )
+}
+
 /// What installing left under `/var/log`: nothing of anybody's own, as
 /// everything logs to the journal.
 fn what_it_logged(
@@ -338,10 +354,13 @@ fn what_dpkg_unpacks(
     use atomos_modulekit::sources::Sources;
     use atomos_modules::deb::{Control, Scripts};
 
-    let mut claims = vec![(
-        "a package of the root keeps its translations: coreutils' German messages".to_owned(),
-        base.exists("/usr/share/locale/de/LC_MESSAGES/coreutils.mo"),
-    )];
+    let mut claims = vec![
+        (
+            "a package of the root keeps its translations: coreutils' German messages".to_owned(),
+            base.exists("/usr/share/locale/de/LC_MESSAGES/coreutils.mo"),
+        ),
+        what_home_conf_made(base),
+    ];
     let release = "6.12.0-atomos-test";
     let mut tree = atomos_modulekit::rootfs::Rootfs::new();
     for path in [

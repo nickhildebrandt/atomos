@@ -39,6 +39,7 @@ use atomos_composition::realise::{Instance, Nothing};
 use atomos_composition::realisers::Realisers;
 use atomos_composition::resource::{Content, File, KernelModule, Mode, Owner, Setting, Sysctl};
 use atomos_composition::{Resource, ResourceKind};
+use atomos_config::schema::{TMPFILES_DIRECTORIES, USER_TMPFILES_DIRECTORIES};
 use atomos_modulekit::declare::{Base, Declarations, Framing};
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::{Entry, KernelGrant, Rootfs};
@@ -149,13 +150,31 @@ pub struct SystemFile {
 /// (`install_unit`), and the tree refuses it to every other writer. Nor is
 /// a file in a directory the kernel is set by at boot: its lines are kernel
 /// parameters and modules' settings, which only their realisers make
-/// ([`install_kernel`]), and the tree refuses it alike.
+/// ([`install_kernel`]), and the tree refuses it alike. Nor is a file in a
+/// directory `systemd-tmpfiles` reads: its lines are written by
+/// [`crate::tmpfiles`] alone, for a place in memory.
 ///
 /// # Errors
 ///
+/// [`Error::Unsupported`] for a path in a `tmpfiles.d` directory, and
 /// [`Error::Tree`] naming the path: for one in systemd's directories or
 /// the kernel's, the tree's [`atomos_modulekit::rootfs::Error::Reserved`].
 pub fn install(rootfs: &mut Rootfs, file: &SystemFile) -> Result<(), Error> {
+    not_tmpfiles(&file.path, &file.because)?;
+    put(rootfs, file, headed(file))
+}
+
+/// Write a `tmpfiles.d` file: [`install`] for the one writer of their
+/// lines, whose [`crate::tmpfiles::Writer`] only it makes.
+///
+/// # Errors
+///
+/// [`Error::Tree`] naming the path.
+pub(crate) fn install_tmpfiles(
+    rootfs: &mut Rootfs,
+    file: &SystemFile,
+    _: crate::tmpfiles::Writer,
+) -> Result<(), Error> {
     put(rootfs, file, headed(file))
 }
 
@@ -322,6 +341,33 @@ fn headed(file: &SystemFile) -> String {
     contents
 }
 
+/// Refuse `path` in a directory `systemd-tmpfiles` reads, for the system or
+/// for a person, `because` the caller's reason: it applies every line there
+/// at every start, and a line is written by the one writer, for a place in
+/// memory.
+fn not_tmpfiles(path: &str, because: &str) -> Result<(), Error> {
+    if within(TMPFILES_DIRECTORIES, path) || within(USER_TMPFILES_DIRECTORIES, path) {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "{path} is in a directory systemd-tmpfiles reads, which applies every line there \
+                 at every start, and its lines are written by the one writer of them alone \
+                 (atomos_modules::tmpfiles), for a place in memory: {because}"
+            ),
+        });
+    }
+    Ok(())
+}
+
+/// Whether `path` is in, or is, one of `directories`.
+fn within(directories: &[&str], path: &str) -> bool {
+    let path = path.trim_start_matches('/');
+    directories.iter().any(|directory| {
+        path.strip_prefix(directory.trim_start_matches('/'))
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    })
+}
+
 /// Write a file whose whole content **is** one value, or is in a format that
 /// has no comments.
 ///
@@ -340,6 +386,7 @@ fn headed(file: &SystemFile) -> String {
 /// [`Error::Tree`] naming the path, for one in systemd's directories or the
 /// kernel's as [`install`] refuses it.
 pub fn install_value(rootfs: &mut Rootfs, file: &SystemFile) -> Result<(), Error> {
+    not_tmpfiles(&file.path, &file.because)?;
     put(rootfs, file, file.contents.clone())
 }
 
@@ -385,6 +432,25 @@ pub struct SystemLink {
 /// [`Error::Tree`] naming the path, for a link in systemd's directories or
 /// the kernel's as [`install`] refuses a file there.
 pub fn link(rootfs: &mut Rootfs, link: &SystemLink) -> Result<(), Error> {
+    not_tmpfiles(&link.path, &link.because)?;
+    rootfs
+        .link(&link.path, &link.target)
+        .map_err(|source| Error::tree(ID, format!("linking {}", link.path), source))
+}
+
+/// Make a link in a directory `systemd-tmpfiles` reads: [`link`] for the
+/// one writer of their files, whose [`crate::tmpfiles::Writer`] only it
+/// makes -- a vendor's file masked by one of its name that leads to
+/// `/dev/null` (`tmpfiles.d(5)`).
+///
+/// # Errors
+///
+/// [`Error::Tree`] naming the path.
+pub(crate) fn link_tmpfiles(
+    rootfs: &mut Rootfs,
+    link: &SystemLink,
+    _: crate::tmpfiles::Writer,
+) -> Result<(), Error> {
     rootfs
         .link(&link.path, &link.target)
         .map_err(|source| Error::tree(ID, format!("linking {}", link.path), source))
@@ -400,6 +466,7 @@ pub fn link(rootfs: &mut Rootfs, link: &SystemLink) -> Result<(), Error> {
 /// systemd's directories or the kernel's, before anything is taken away
 /// ([`Rootfs::admits`]).
 pub fn replace(rootfs: &mut Rootfs, link: &SystemLink) -> Result<(), Error> {
+    not_tmpfiles(&link.path, &link.because)?;
     rootfs
         .admits(
             &link.path,
