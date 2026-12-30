@@ -1,12 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Follows `minijinja`: `minijinja/src/compiler/ast.rs`; changed: no nodes for
-//! blocks, macros or other templates.
+//! blocks, macros or other templates; each node holds its depth and the place
+//! of its deepest leaf, and a tree deeper than `MAX_DEPTH` is refused where it
+//! is made.
 //!
 //! The syntax tree the parser builds and the code generator walks: a
 //! statement or an expression for every construct the template language has,
 //! each node boxed with the span it was read from, so that an error points at
 //! the text it came from.
+//!
+//! **The tree's depth is bounded where the tree is made.** Each node knows how
+//! deep it is -- one level deeper than the deepest node it holds -- and where
+//! the leaf its deepest path ends in was read, and is made only through
+//! [`Spanned::new`], which refuses one past [`MAX_DEPTH`] at that leaf's place:
+//! statements and expressions alike, whatever construct nests them, so that
+//! no chain is deep in the tree while it is flat for the parser. Everything
+//! that walks the tree after the parser -- the code generator, the drop --
+//! descends a frame or a few a level, and so no deeper than that.
 //!
 //! What can be known before a render is worked out here too, by the
 //! [`Folder`] the parser hands each node to as it builds it: an expression of
@@ -23,27 +34,100 @@ use crate::bounds::MAX_ITEMS;
 use crate::compiler::tokens::Span;
 use crate::value::{Value, ValueMap, ops, python_order};
 
-/// Container for nodes with location info.
-///
-/// This container fulfills two purposes: it adds location information
-/// to nodes, but it also ensures the nodes is heap allocated.  The
-/// latter is useful to ensure that enum variants do not cause the enum
-/// to become too large.
+/// How deep the syntax tree of a template may be, its statements and its
+/// expressions alike: the template one level, and each node one deeper than
+/// the node that holds it -- a statement in another, an operand of an
+/// operator, what a filter, a test or a lookup is applied to, an item of a
+/// list. A chain of operators, filters or lookups nests as deep as it is
+/// long, and an `if` expression in another's `else` one deeper. What walks
+/// the tree after the parser descends a frame or a few a level: at the bound
+/// the code generator needs at most 164 KiB of a release build's stack, and
+/// a stack of 2 MiB, a thread's of Rust's, runs out only past 13,000 levels
+/// (measurement 0546). A thousand is far past what a template written by
+/// hand nests, and past what Jinja2 3.1.6 compiles on Python's default
+/// recursion limit: a chain of 327 or 328 filters, operators or lookups
+/// (measurement 0546).
+pub(crate) const MAX_DEPTH: usize = 1000;
+
+/// A node of the syntax tree with the span it was read from, boxed -- so
+/// that an enum of nodes stays small -- and with its depth, one level deeper
+/// than the deepest node it holds, and the place of the leaf at the end of
+/// its deepest path.
 pub(crate) struct Spanned<T> {
-    inner: Box<(T, Span)>,
+    inner: Box<Node<T>>,
+}
+
+/// What a [`Spanned`] holds.
+struct Node<T> {
+    value: T,
+    span: Span,
+    depth: usize,
+    deepest_at: Span,
+}
+
+/// A node's depth and the place of the leaf its deepest path ends in: what
+/// the node that holds it works its own out from.
+#[derive(Clone, Copy)]
+pub(crate) struct Level {
+    pub(crate) depth: usize,
+    pub(crate) deepest_at: Span,
+}
+
+impl<T: Nested> Spanned<T> {
+    /// `node`, read at `span`: one level deeper than the deepest node it
+    /// holds. Where that is deeper than `deepest` -- [`MAX_DEPTH`], as the
+    /// parser makes every tree -- it is refused, and the error is the place
+    /// of the leaf its deepest path ends in: where the template nests too
+    /// deep, however many lines the nesting spans, not where reading it
+    /// ended or where the outermost construct began. The one way a node that
+    /// holds others is made, so that no node of a tree is deeper than its
+    /// bound.
+    pub(crate) fn new(node: T, span: Span, deepest: usize) -> Result<Spanned<T>, Span> {
+        let held = node.deepest_held();
+        let depth = held.map_or(0, |level| level.depth) + 1;
+        let deepest_at = held.map_or(span, |level| level.deepest_at);
+        if depth > deepest {
+            return Err(deepest_at);
+        }
+        Ok(Spanned {
+            inner: Box::new(Node {
+                value: node,
+                span,
+                depth,
+                deepest_at,
+            }),
+        })
+    }
+}
+
+impl<T: Leaf> Spanned<T> {
+    /// `node`, read at `span`, which holds no other node: one level deep.
+    pub(crate) fn leaf(node: T, span: Span) -> Spanned<T> {
+        Spanned {
+            inner: Box::new(Node {
+                value: node,
+                span,
+                depth: T::DEPTH,
+                deepest_at: span,
+            }),
+        }
+    }
 }
 
 impl<T> Spanned<T> {
-    /// Creates a new spanned node.
-    pub(crate) fn new(node: T, span: Span) -> Spanned<T> {
-        Spanned {
-            inner: Box::new((node, span)),
-        }
+    /// Where in the source the node was read.
+    pub(crate) fn span(&self) -> Span {
+        self.inner.span
     }
 
-    /// Accesses the span.
-    pub(crate) fn span(&self) -> Span {
-        self.inner.1
+    /// How deep the node is -- one level deeper than the deepest node it
+    /// holds, and one where it holds none -- and where the leaf its deepest
+    /// path ends in was read.
+    pub(crate) fn level(&self) -> Level {
+        Level {
+            depth: self.inner.depth,
+            deepest_at: self.inner.deepest_at,
+        }
     }
 }
 
@@ -51,8 +135,52 @@ impl<T> Deref for Spanned<T> {
     type Target = T;
 
     fn deref(&self) -> &Self::Target {
-        &self.inner.0
+        &self.inner.value
     }
+}
+
+/// A node that may hold others, made by [`Spanned::new`] alone.
+pub(crate) trait Nested {
+    /// The deepest node it holds: none where it holds none.
+    fn deepest_held(&self) -> Option<Level>;
+}
+
+/// A node that holds no other -- a name, a constant, text -- made by
+/// [`Spanned::leaf`].
+pub(crate) trait Leaf {
+    /// How deep such a node is: one level, as it holds none.
+    const DEPTH: usize = 1;
+}
+
+impl Leaf for Var<'_> {}
+impl Leaf for Const {}
+impl Leaf for EmitRaw<'_> {}
+
+/// The deepest of `levels`, the first of those as deep: none where there
+/// are none.
+fn deepest(levels: impl IntoIterator<Item = Option<Level>>) -> Option<Level> {
+    levels.into_iter().flatten().reduce(|deepest, level| {
+        if level.depth > deepest.depth {
+            level
+        } else {
+            deepest
+        }
+    })
+}
+
+/// The deepest statement of `body`.
+fn body_level(body: &[Stmt<'_>]) -> Option<Level> {
+    deepest(body.iter().map(|stmt| Some(stmt.level())))
+}
+
+/// The level of `expr`, none where there is none.
+fn optional_level(expr: Option<&Expr<'_>>) -> Option<Level> {
+    expr.map(Expr::level)
+}
+
+/// The deepest of a call's arguments.
+fn arguments_level(args: &[CallArg<'_>]) -> Option<Level> {
+    deepest(args.iter().map(|arg| Some(arg.level())))
 }
 
 /// A statement node.
@@ -109,6 +237,45 @@ impl Expr<'_> {
             Expr::Map(s) => s.span(),
         }
     }
+
+    /// How deep the expression is, as a node of the tree, and where.
+    pub(crate) fn level(&self) -> Level {
+        match self {
+            Expr::Var(s) => s.level(),
+            Expr::Const(s) => s.level(),
+            Expr::Slice(s) => s.level(),
+            Expr::UnaryOp(s) => s.level(),
+            Expr::BinOp(s) => s.level(),
+            Expr::Compare(s) => s.level(),
+            Expr::IfElse(s) => s.level(),
+            Expr::Filter(s) => s.level(),
+            Expr::Test(s) => s.level(),
+            Expr::GetAttr(s) => s.level(),
+            Expr::GetItem(s) => s.level(),
+            Expr::Call(s) => s.level(),
+            Expr::List(s) => s.level(),
+            Expr::Map(s) => s.level(),
+        }
+    }
+}
+
+impl Stmt<'_> {
+    /// How deep the statement is, as a node of the tree, and where.
+    pub(crate) fn level(&self) -> Level {
+        match self {
+            Stmt::Template(s) => s.level(),
+            Stmt::EmitExpr(s) => s.level(),
+            Stmt::EmitRaw(s) => s.level(),
+            Stmt::ForLoop(s) => s.level(),
+            Stmt::IfCond(s) => s.level(),
+            Stmt::WithBlock(s) => s.level(),
+            Stmt::Set(s) => s.level(),
+            Stmt::SetBlock(s) => s.level(),
+            Stmt::AutoEscape(s) => s.level(),
+            Stmt::FilterBlock(s) => s.level(),
+            Stmt::Do(s) => s.level(),
+        }
+    }
 }
 
 /// The most text one value folded before a render holds: past it, the
@@ -149,7 +316,7 @@ impl Folder {
     /// render works out -- or refuses, where it fails.
     pub(crate) fn fold<'a, N: Foldable<'a>>(&mut self, node: Spanned<N>) -> Expr<'a> {
         match node.folded(self) {
-            Some(value) => Expr::Const(Spanned::new(Const { value }, node.span())),
+            Some(value) => Expr::Const(Spanned::leaf(Const { value }, node.span())),
             None => N::into_expr(node),
         }
     }
@@ -374,6 +541,211 @@ impl<'a> Settable<'a> {
             Settable::Name(name) => Expr::Var(name),
             Settable::Attribute(attribute) => Expr::GetAttr(attribute),
         }
+    }
+
+    /// How deep the name or the attribute is, as a node of the tree, and
+    /// where.
+    fn level(&self) -> Level {
+        match self {
+            Settable::Name(name) => name.level(),
+            Settable::Attribute(attribute) => attribute.level(),
+        }
+    }
+}
+
+impl Target<'_> {
+    /// How deep the target is, as a node of the tree, and where.
+    fn level(&self) -> Level {
+        match self {
+            Target::One(one) => one.level(),
+            Target::Unpacked(targets) => targets.level(),
+        }
+    }
+}
+
+impl CallArg<'_> {
+    /// How deep the argument's expression is, and where.
+    fn level(&self) -> Level {
+        match self {
+            CallArg::Pos(expr)
+            | CallArg::Kwarg(_, expr)
+            | CallArg::PosSplat(expr)
+            | CallArg::KwargSplat(expr) => expr.level(),
+        }
+    }
+}
+
+impl Nested for Template<'_> {
+    fn deepest_held(&self) -> Option<Level> {
+        body_level(&self.children)
+    }
+}
+
+impl Nested for EmitExpr<'_> {
+    fn deepest_held(&self) -> Option<Level> {
+        Some(self.expr.level())
+    }
+}
+
+impl Nested for ForLoop<'_> {
+    fn deepest_held(&self) -> Option<Level> {
+        deepest([
+            Some(self.target.level()),
+            Some(self.iter.level()),
+            optional_level(self.filter_expr.as_ref()),
+            body_level(&self.body),
+            body_level(&self.else_body),
+        ])
+    }
+}
+
+impl Nested for IfCond<'_> {
+    fn deepest_held(&self) -> Option<Level> {
+        let branches = self
+            .branches
+            .iter()
+            .map(|(test, body)| deepest([Some(test.level()), body_level(body)]));
+        deepest(branches.chain([body_level(&self.else_body)]))
+    }
+}
+
+impl Nested for WithBlock<'_> {
+    fn deepest_held(&self) -> Option<Level> {
+        let assignments = self
+            .assignments
+            .iter()
+            .map(|(target, expr)| deepest([Some(target.level()), Some(expr.level())]));
+        deepest(assignments.chain([body_level(&self.body)]))
+    }
+}
+
+impl Nested for Set<'_> {
+    fn deepest_held(&self) -> Option<Level> {
+        deepest([Some(self.target.level()), Some(self.expr.level())])
+    }
+}
+
+impl Nested for SetBlock<'_> {
+    fn deepest_held(&self) -> Option<Level> {
+        deepest([
+            Some(self.target.level()),
+            optional_level(self.filter.as_ref()),
+            body_level(&self.body),
+        ])
+    }
+}
+
+impl Nested for AutoEscape<'_> {
+    fn deepest_held(&self) -> Option<Level> {
+        deepest([Some(self.enabled.level()), body_level(&self.body)])
+    }
+}
+
+impl Nested for FilterBlock<'_> {
+    fn deepest_held(&self) -> Option<Level> {
+        deepest([Some(self.filter.level()), body_level(&self.body)])
+    }
+}
+
+impl Nested for Do<'_> {
+    fn deepest_held(&self) -> Option<Level> {
+        Some(self.expr.level())
+    }
+}
+
+impl Nested for Vec<Target<'_>> {
+    fn deepest_held(&self) -> Option<Level> {
+        deepest(self.iter().map(|target| Some(target.level())))
+    }
+}
+
+impl Nested for Slice<'_> {
+    fn deepest_held(&self) -> Option<Level> {
+        deepest([
+            Some(self.expr.level()),
+            optional_level(self.start.as_ref()),
+            optional_level(self.end.as_ref()),
+            optional_level(self.step.as_ref()),
+        ])
+    }
+}
+
+impl Nested for UnaryOp<'_> {
+    fn deepest_held(&self) -> Option<Level> {
+        Some(self.expr.level())
+    }
+}
+
+impl Nested for BinOp<'_> {
+    fn deepest_held(&self) -> Option<Level> {
+        deepest([Some(self.left.level()), Some(self.right.level())])
+    }
+}
+
+impl Nested for Compare<'_> {
+    fn deepest_held(&self) -> Option<Level> {
+        let operands = self.ops.iter().map(|op| Some(op.expr.level()));
+        deepest([Some(self.expr.level())].into_iter().chain(operands))
+    }
+}
+
+impl Nested for IfElse<'_> {
+    fn deepest_held(&self) -> Option<Level> {
+        deepest([
+            Some(self.test.level()),
+            Some(self.then.level()),
+            optional_level(self.otherwise.as_ref()),
+        ])
+    }
+}
+
+impl Nested for Filter<'_> {
+    fn deepest_held(&self) -> Option<Level> {
+        deepest([
+            optional_level(self.expr.as_ref()),
+            arguments_level(&self.args),
+        ])
+    }
+}
+
+impl Nested for Test<'_> {
+    fn deepest_held(&self) -> Option<Level> {
+        deepest([Some(self.expr.level()), arguments_level(&self.args)])
+    }
+}
+
+impl Nested for GetAttr<'_> {
+    fn deepest_held(&self) -> Option<Level> {
+        Some(self.expr.level())
+    }
+}
+
+impl Nested for GetItem<'_> {
+    fn deepest_held(&self) -> Option<Level> {
+        deepest([Some(self.expr.level()), Some(self.subscript_expr.level())])
+    }
+}
+
+impl Nested for Call<'_> {
+    fn deepest_held(&self) -> Option<Level> {
+        deepest([Some(self.expr.level()), arguments_level(&self.args)])
+    }
+}
+
+impl Nested for List<'_> {
+    fn deepest_held(&self) -> Option<Level> {
+        deepest(self.items.iter().map(|item| Some(item.level())))
+    }
+}
+
+impl Nested for Map<'_> {
+    fn deepest_held(&self) -> Option<Level> {
+        deepest(
+            self.keys
+                .iter()
+                .chain(&self.values)
+                .map(|item| Some(item.level())),
+        )
     }
 }
 
