@@ -13,6 +13,7 @@
 
 use std::process::ExitCode;
 
+use atomos_synthetic::Growth;
 use atomos_testkit::namespaces::Test;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
@@ -2615,12 +2616,11 @@ fn a_router_pair_is_refused_until_something_holds_its_addresses() {
     }
 }
 
-/// The count gate on the synthetic heavy user project's plan (decision
-/// 0279 section 4, STD-PERF-03; ci/budgets.tsv, its row
-/// synthetic-steps-exponent): the project written at scales 1 and 2, each
-/// validated whole and planned, and the exponent of its steps' growth held
-/// to the row's bound -- a plan that grows faster than the project is a
-/// cost every heavy user pays.
+/// The count gate on the synthetic heavy user project's plan (decision 0279
+/// section 4, STD-PERF-03; ci/budgets.tsv, its row synthetic-steps-exponent):
+/// the project written at scales 1 and 2, each validated whole and planned,
+/// and the exponent of its steps' growth held to the row's bound -- a plan
+/// that grows faster than the project is a cost every heavy user pays.
 fn the_synthetic_project_validates_and_its_plan_grows_no_faster_than_it() {
     // Technique: metamorphic, the scale doubled. Oracle: the project
     // validates at every scale (it raises no finding to acknowledge,
@@ -2653,16 +2653,16 @@ fn the_synthetic_project_validates_and_its_plan_grows_no_faster_than_it() {
             (f64::from(scale), f64::from(steps))
         })
         .collect();
-    let bound = common::budgets::bound("synthetic-steps-exponent");
-    assert!(
-        matches!(
-            atomos_synthetic::growth(&points, bound),
-            atomos_synthetic::Growth::Within(_)
-        ),
-        "the plan's steps grew as {:?} at scales 1 and 2 ({points:?}): beyond the bound of \
-         ci/budgets.tsv, an exponent of {bound}",
-        atomos_synthetic::exponent(&points)
-    );
+    if let Err(beyond) = common::budgets::judged("synthetic-steps-exponent", |bound| {
+        matches!(atomos_synthetic::growth(&points, bound), Growth::Within(_))
+    }) {
+        panic!(
+            "the plan's steps grew as {:?} at scales 1 and 2 ({points:?}); its exponent, \
+             ci/budgets.tsv's row synthetic-steps-exponent: {}",
+            atomos_synthetic::exponent(&points),
+            atomos_error::said(&beyond)
+        );
+    }
 }
 
 fn main() -> ExitCode {
