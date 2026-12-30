@@ -23,6 +23,8 @@
 //! the one its frame clock drew it for, as a monitor's frame is committed
 //! no earlier than that blank's refresh ([`crate::kms`], roadmap M22.358).
 
+use std::rc::Rc;
+
 use atomos_display_scale::Scale;
 use atomos_graphics::{Display, Error, Frame, Offscreen, Rect, Renderer, Size};
 
@@ -47,7 +49,7 @@ pub struct Headless {
     size: Size,
     scale: Scale,
     refresh_millihertz: u32,
-    clock: Box<dyn Clock>,
+    clock: Rc<dyn Clock>,
     epoch_us: i64,
     last_shown_us: i64,
     /// Whether it was turned off for want of input.
@@ -83,7 +85,7 @@ impl Headless {
             size,
             scale,
             refresh_millihertz,
-            clock: Box::new(clock),
+            clock: Rc::new(clock),
             epoch_us,
             last_shown_us: 0,
             blanked: false,
@@ -115,8 +117,8 @@ impl Headless {
 
 impl Screen for Headless {
     /// The clock it was given.
-    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
-        self.clock.now_us()
+    fn clock(&self) -> Rc<dyn Clock> {
+        Rc::clone(&self.clock)
     }
 
     /// One head, [`NAME`], of the size, scale and refresh rate chosen.

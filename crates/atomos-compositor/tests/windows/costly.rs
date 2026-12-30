@@ -6,8 +6,11 @@
 //! from the passage's start on shows it a refresh further, none dropped
 //! (roadmap M22.358, M22.614).
 
+use std::rc::Rc;
+
 use atomos_compositor::headless::Headless;
 use atomos_compositor::session::{Head, Rendered, Screen, Session};
+use atomos_compositor::time::Clock;
 use proptest::prelude::*;
 use wayland_client::protocol::wl_seat::WlSeat;
 
@@ -37,8 +40,8 @@ pub(super) struct Costly {
 }
 
 impl Screen for Costly {
-    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
-        self.inner.now_us()
+    fn clock(&self) -> Rc<dyn Clock> {
+        self.inner.clock()
     }
 
     fn heads(&self) -> Vec<Head> {

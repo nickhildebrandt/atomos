@@ -106,6 +106,7 @@ use std::fs::File;
 use std::io;
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::Duration;
 
 use atomos_event_loop::{Generic, LoopHandle, PostAction, TimeoutAction, Timer};
@@ -135,7 +136,7 @@ use crate::logind::DeviceNumber;
 use crate::paint::{BACKGROUND, HANDOVER_BLACK, View};
 use crate::scene::Painted;
 use crate::session::{self, Head, Rendered, Screen, Session};
-use crate::time::now_us;
+use crate::time::{Clock, Monotonic, now_us};
 use crate::timing::Timing;
 use plan::{Assignment, Carried, Inventory, Object, PlaneKind};
 
@@ -826,6 +827,9 @@ pub struct Kms<C: Card = File, S: Surface = GbmTarget> {
     uevents: OwnedFd,
     refusals: udev::Refusals,
     card: C,
+    /// The clock its frames count in, `CLOCK_MONOTONIC`: one, shared with
+    /// the desktop that times its reads by it.
+    clock: Rc<dyn Clock>,
 }
 
 impl Kms {
@@ -896,6 +900,7 @@ impl Kms {
             uevents,
             refusals: udev::Refusals::default(),
             card,
+            clock: Rc::new(Monotonic),
         };
         if !kms.read_and_plan()? {
             return Err(Error::NoDisplay);
@@ -1568,8 +1573,8 @@ impl compose::Target for GbmTarget {
 
 impl Screen for Kms {
     /// `CLOCK_MONOTONIC`, which the kernel stamps a page flip with.
-    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
-        now_us()
+    fn clock(&self) -> Rc<dyn Clock> {
+        Rc::clone(&self.clock)
     }
 
     /// Each head running, drawn by this device's GPU.
