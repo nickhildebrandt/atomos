@@ -31,11 +31,13 @@ pub const TPM_STACK: &[&str] = &[
     "libtss2-tcti-device0t64",
 ];
 
-/// The group `/dev/tpmrm0` belongs to, `0660`, which `tpm-udev` makes -- a
-/// dependency of every library of [`TPM_STACK`]. A unit that reaches the TPM
-/// is its member (`SupplementaryGroups=`) rather than given a capability that
-/// passes every file's mode: the one device vocabulary's `tpm` row's.
-pub const TPM_GROUP: &str = atomos_config::schema::devices::TPM_GROUP;
+/// The group `/dev/tpmrm0` belongs to, `0660`, by the rule of `tpm-udev` --
+/// a dependency of every library of [`TPM_STACK`]. A unit of atomos's that
+/// reaches the TPM is its member (`SupplementaryGroups=`) rather than given
+/// a capability that passes every file's mode. No word of the one device
+/// vocabulary grants it: only atomos's own units talk to the TPM (Q-193 as
+/// amended by the owner's answer of 2026-12-29, D-20261229-2152-8).
+pub const TPM_GROUP: &str = "tss";
 
 /// What `tpm2-tools` reaches the TPM through, said in the environment of a
 /// unit that runs them: the kernel's resource manager, `/dev/tpmrm0`, of
