@@ -487,6 +487,17 @@ impl Registry {
             .map(|framing| framing.module())
     }
 
+    /// How the base module that owns `kind` lays what is realised of it,
+    /// where it lays it itself ([`crate::declare::Framing::laid_by`]): what
+    /// the engine's executor lays an entry of the kind through.
+    #[must_use]
+    pub fn layer(&self, kind: ResourceKind) -> Option<crate::declare::Lay> {
+        self.bases
+            .iter()
+            .find(|framing| framing.kinds().contains(&kind))
+            .and_then(|framing| framing.lay())
+    }
+
     /// Whether `framing` is a base module's registered framing: the very
     /// one, never another of its module.
     pub(crate) fn frames(&self, framing: &Framing) -> bool {
