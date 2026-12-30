@@ -94,6 +94,13 @@ pub struct Browser {
     pub(super) monitor: RefCell<Option<gio::FileMonitor>>,
     /// A reading again the monitor asked for, not yet begun.
     pub(super) pending: RefCell<Option<glib::SourceId>>,
+    /// The place whose reading the items are, whole: none while they are
+    /// a search's, another place's being read, or none at all.
+    pub(super) listed: RefCell<Option<Location>>,
+    /// What each item was read as, in the items' order: what a reading of
+    /// the same place again is compared with
+    /// (`atomos_files_model::reread`).
+    pub(super) records: RefCell<Vec<(super::Read, bool)>>,
 }
 
 impl Default for Browser {
@@ -130,6 +137,8 @@ impl Default for Browser {
             generation: Cell::new(0),
             monitor: RefCell::default(),
             pending: RefCell::default(),
+            listed: RefCell::default(),
+            records: RefCell::default(),
         }
     }
 }
