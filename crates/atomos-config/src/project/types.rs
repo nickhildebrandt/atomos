@@ -1291,6 +1291,10 @@ pub struct Entry {
     pub room: Option<Spanned<String>>,
     /// One, many or a pair -- no default (round 15, 1.5).
     pub instances: Spanned<Instances>,
+    /// Refused: who can physically reach the machine is no fact of the
+    /// project's ([`crate::schema::removed::PhysicalAccess`], decision 0080).
+    #[serde(default)]
+    pub physical_access: crate::schema::removed::Removed<crate::schema::removed::PhysicalAccess>,
     /// The pair it is a member of, where it is one: never written, made as
     /// the project is read from an entry `instances: pair`, which becomes
     /// its two members.
@@ -1300,13 +1304,14 @@ pub struct Entry {
 
 impl Described for Entry {
     const BLOCK: &'static Block = {
-        let (name, file, site, room, instances) = match None::<&Self> {
+        let (name, file, site, room, instances, physical_access) = match None::<&Self> {
             Some(Self {
                 name,
                 file,
                 site,
                 room,
                 instances,
+                physical_access,
                 pair: _,
             }) => (
                 Some(name),
@@ -1314,8 +1319,9 @@ impl Described for Entry {
                 Some(site),
                 Some(room),
                 Some(instances),
+                Some(physical_access),
             ),
-            None => (None, None, None, None, None),
+            None => (None, None, None, None, None, None),
         };
         &Block {
             name: "Entry",
@@ -1368,6 +1374,17 @@ impl Described for Entry {
                             one identity or renames a server (D4)",
                     ),
                     "One, many or a pair -- no default (round 15, 1.5).",
+                ),
+                Field::of(
+                    physical_access,
+                    "physical_access",
+                    Kind::Removed,
+                    Absence::Nothing(
+                        "none: refused wherever it is written -- it served the start PIN \
+                            alone, and no machine has one (D-20261230-0026, decision 0080)",
+                    ),
+                    "Who could reach the machine: removed, and refused where written \
+                        (`PhysicalAccess`).",
                 ),
             ],
         }

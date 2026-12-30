@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use atomos_journal::message::test_setup::TEST_SETUP_KEY_MADE;
+use atomos_modules::systemd::CONSOLE_AGENT;
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{
     Machine, Said, booted_from, card, credential, described, plain, user_network, workspace,
@@ -112,6 +113,9 @@ const HELD: [&str; 6] = [
     "vault:held_open/tpm",
 ];
 
+/// Verifies: REQ-VAULT-357. Technique: state-transition, scenario.
+/// Oracle: D-20261230-0009 (no machine's start asks for anything) and the
+/// claims the machine answers of itself.
 #[test]
 fn an_encrypted_pool_its_tpm_opens_derives_one_early_key_at_every_start() {
     // State transition over two starts of one disk and one TPM after
@@ -173,6 +177,34 @@ fn an_encrypted_pool_its_tpm_opens_derives_one_early_key_at_every_start() {
             tail(said)
         );
         nothing_failed_to_start(said);
+        // A machine with a person starts with nothing typed and nothing
+        // asked (REQ-VAULT-357, D-20261230-0009: no start PIN). systemd's
+        // console agent watches for a question from the start, and starts
+        // its service, or the wall agent's, only for one there: a unit that
+        // asked anything at the start would start it. The pool's dataset of
+        // homes opens with the pool's key at the start -- a person's own key,
+        // opened at that person's sign-in, is roadmap M6.27's, which makes
+        // this claim name the person's key once it is built.
+        assert!(
+            said.contains(&format!("Started {CONSOLE_WATCH}")),
+            "the console agent's watch did not start at the {which} start:\n{}",
+            tail(said)
+        );
+        for agent in [CONSOLE_AGENT, WALL_AGENT] {
+            assert!(
+                !said.contains(agent),
+                "a question was asked at the {which} start, {agent} ran:\n{}",
+                tail(said)
+            );
+        }
+        let home = OPENED_ONLY_WITH_ITS_KEY[1];
+        assert!(
+            answered
+                .iter()
+                .any(|line| line.starts_with(&format!("TESTD ok {home} "))),
+            "{home} was not answered at the {which} start:\n{}",
+            tail(said)
+        );
     };
 
     let mut machine = start();
@@ -209,6 +241,14 @@ fn an_encrypted_pool_its_tpm_opens_derives_one_early_key_at_every_start() {
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
 }
+
+/// systemd's watch for a question at the console, which starts its agent,
+/// [`CONSOLE_AGENT`], whenever one is there: started at every start.
+const CONSOLE_WATCH: &str = "systemd-ask-password-console.path";
+
+/// systemd's agent that forwards a question to every login, started by its
+/// own watch whenever one is there.
+const WALL_AGENT: &str = "systemd-ask-password-wall.service";
 
 /// The claims that hold only where the pool opened with its own key: the
 /// journal's early dataset mounted, and a declared dataset of the pool,

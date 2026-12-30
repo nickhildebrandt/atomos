@@ -233,6 +233,10 @@ pub const WRAPPED: &str = "/efi/EFI/ATOMOS/vault/unlock";
 pub struct Vault {
     /// How it opens.
     pub unlock: Spanned<Unlock>,
+    /// Refused: no machine has a start PIN
+    /// ([`super::removed::VaultPin`], decision 0080).
+    #[serde(default)]
+    pub pin: super::removed::Removed<super::removed::VaultPin>,
 }
 
 impl Vault {
@@ -259,9 +263,9 @@ impl Vault {
 
 impl Described for Vault {
     const BLOCK: &'static Block = {
-        let (unlock,) = match None::<&Self> {
-            Some(Self { unlock }) => (Some(unlock),),
-            None => (None,),
+        let (unlock, pin) = match None::<&Self> {
+            Some(Self { unlock, pin }) => (Some(unlock), Some(pin)),
+            None => (None, None),
         };
         &Block {
             name: "Vault",
@@ -269,15 +273,28 @@ impl Described for Vault {
                 something needs a vault, and without a default: the way decides who can open the \
                 machine's secrets, which the file says where a reader sees it.",
             closed: true,
-            fields: &[Field::of(
-                unlock,
-                "unlock",
-                Kind::Choice,
-                Absence::Refused(
-                    "choice-not-written: the block's one field: `vault` written says how it opens",
+            fields: &[
+                Field::of(
+                    unlock,
+                    "unlock",
+                    Kind::Choice,
+                    Absence::Refused(
+                        "choice-not-written: the block's one field: `vault` written says how it opens",
+                    ),
+                    "How it opens.",
                 ),
-                "How it opens.",
-            )],
+                Field::of(
+                    pin,
+                    "pin",
+                    Kind::Removed,
+                    Absence::Nothing(
+                        "none: refused wherever it is written, with any value -- no machine has a \
+                        start PIN, and no setting makes a start ask for one (the owner's \
+                        D-20261230-0009, decision 0080)",
+                    ),
+                    "A start PIN: removed, and refused where written (`VaultPin`).",
+                ),
+            ],
         }
     };
 }

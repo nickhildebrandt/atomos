@@ -63,6 +63,8 @@ pub const REMOVALS: &[Refusal] = &[
     Refusal::of::<LoggedBy>(),
     Refusal::of::<Deduplication>(),
     Refusal::of::<OwnAccess>(),
+    Refusal::of::<VaultPin>(),
+    Refusal::of::<PhysicalAccess>(),
 ];
 
 /// A removal, as a value: what [`REMOVALS`] lists of each.
@@ -400,6 +402,45 @@ impl Removal for LoggedBy {
         ("project", "tests.logged_by"),
         ("project", "tests.steps.logged_by"),
     ];
+}
+
+/// `vault.pin`, a PIN a machine's start would ask for beside its TPM:
+/// decided away on 2026-12-30 before it was ever built (the owner's
+/// D-20261230-0009, written into decision 0080). No machine has a start
+/// PIN, and no setting makes a start ask for one: a person's data stays
+/// closed without it, as it opens only with that person's sign-in. Refused
+/// with any value, `false` too, since a key that could only say "no PIN"
+/// says what every machine is.
+#[derive(Debug, Clone, Copy)]
+pub enum VaultPin {}
+
+impl Removal for VaultPin {
+    const KEY: &'static str = "pin";
+    const WHY: &'static str = "vault.pin is no key any more: no machine has a start PIN, and no \
+         setting makes a start ask for one (the owner's decision D-20261230-0009 of 2026-12-30, \
+         decision 0080); nothing is translated before 1.0 (decision 0082). Take it out";
+    const BESIDE: &'static [&'static str] = &["unlock"];
+    const PATHS: &'static [(&'static str, &'static str)] = &[("image", "vault.pin")];
+}
+
+/// `physical_access`, who could physically reach a machine of the project,
+/// in three levels: decided away on 2026-12-30 with the start PIN, before
+/// it was ever built (the coordinator's D-20261230-0026, written into
+/// decision 0080). Its one use was the PIN's warning on a machine anyone can
+/// reach; what atomos claims against a stolen machine holds wherever a
+/// machine stands, and the risk analysis follows no physical fact.
+#[derive(Debug, Clone, Copy)]
+pub enum PhysicalAccess {}
+
+impl Removal for PhysicalAccess {
+    const KEY: &'static str = "physical_access";
+    const WHY: &'static str = "physical_access is no key any more: it served the start PIN \
+         alone, and no machine has one (D-20261230-0026 with the owner's D-20261230-0009, \
+         decision 0080); what atomos claims against a stolen machine holds wherever the machine \
+         stands. Take it out";
+    const BESIDE: &'static [&'static str] = &["instances"];
+    const PATHS: &'static [(&'static str, &'static str)] =
+        &[("project", "machines.physical_access")];
 }
 
 #[cfg(test)]

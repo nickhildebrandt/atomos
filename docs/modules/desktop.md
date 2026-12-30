@@ -578,9 +578,11 @@ the browse's window, and nothing else of multicast DNS.
   boot for the machine's one person with nothing asked -- an automatic
   login. A desktop for more than one person is refused until the wiring
   boots to the login screen. Whoever can
-  reach the machine's keyboard is that person, and nothing warns of it yet:
-  whether the risk analysis warns of an automatic login, by the machine's
-  physical security, is an open question (F49.1, Q-338).
+  reach the machine's keyboard is that person. A session that opens at
+  boot with nothing asked is decided to be a finding on every machine
+  (D-20261230-0028-4), read from no physical fact: atomos keeps none
+  (decision [0080](../decisions/0080-physical-access-and-the-pin.md),
+  amended 2026-12-30).
 - **Apps on use** (roadmap M22.430, rulebook R22.63): no app starts at
   login. The session's target, `atomos-desktop.target`, wants no unit; an
   app's unit is started by the session bus when the app is used -- the

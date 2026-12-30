@@ -1540,8 +1540,8 @@ impl atomos_modulekit::module::Legacy for AsksAtTheConsole {
 /// same bytes) and systemd.unit(5) (every drop-in of a unit is read).
 /// The unit builder lays systemd's console agent's order after the keymap
 /// with every service that asks the password agents; two modules that each
-/// install one -- the keyring's passphrase and the next asker, a PIN's or
-/// Setup's console program -- build one image, each its own drop-in.
+/// install one -- the keyring's passphrase and the next asker, Setup's
+/// console program -- build one image, each its own drop-in.
 #[test]
 fn two_modules_that_each_ask_at_the_console_build_one_image() {
     let registry = atomos_modulekit::registry::Registry::new(

@@ -20,8 +20,9 @@ This page builds on [Disks, partitions and filesystems](disks-and-filesystems.md
 
 Encryption at rest answers one threat: someone holds the disk, and the
 machine that knows the key is not running or is not theirs. It is the
-reason a lost laptop is an inconvenience rather than a data breach, and the
-reason a failed disk can be returned or thrown away without being shredded.
+reason a disk taken from a lost laptop is an inconvenience rather than a
+data breach, and the reason a failed disk can be returned or thrown away
+without being shredded.
 
 It does not protect data on a running machine. Once the key is loaded, the
 filesystem decrypts for every program that may read the file, an intruder's
@@ -102,9 +103,12 @@ that must start again by itself after a power cut. The usual answers:
   explains it.
 - **A key sealed to the TPM**, which the TPM releases only when the machine
   starts the software it expects, so that the disk in another machine, or
-  the machine starting something else, gets nothing. A PIN can be added to
-  the TPM's condition, so that the machine alone is not enough.
+  the machine starting something else, gets nothing. It opens for the
+  machine, whoever holds it, and so lets the machine start again by itself.
   [TPM 2.0 and measured boot](../boot/tpm.md) explains sealing.
+- **A key opened at a person's login**, wrapped by what that person types,
+  which opens that person's data alone. The machine starts without it, and
+  that person's data stays closed until they log in.
 - **A key from the network**, released by a server on the same network only
   while the machine is there.
 - **A key file** on another medium, which is as safe as that medium.
@@ -135,8 +139,9 @@ complete as the certainty that no other copy of the key exists.
   nothing against.
 - **A key sealed to the TPM opens for the machine, not for a person.** A
   thief who takes the whole machine and lets it start gets as far as its
-  login, and from there the system's other defences have to hold; a PIN
-  closes that.
+  login, and from there the system's other defences have to hold. Data
+  that must stay closed to them needs a key the TPM does not release by
+  itself, one its person brings at login.
 - **Two layers cost twice.** Block encryption under a mirror encrypts every
   write once per disk; a filesystem that encrypts and mirrors itself does it
   once.
@@ -149,10 +154,18 @@ complete as the certainty that no other copy of the key exists.
   AES-256-GCM, each dataset its own encryption root, unless the project
   writes otherwise and acknowledges it; atomos never puts dm-crypt under a
   pool, as [Add a ZFS pool](../../guides/storage/add-a-zfs-pool.md) shows.
+- What is encrypted is the datasets: a machine's and its services' under
+  keys from the machine's vault, which its TPM opens, and a person's under
+  a key opened at that person's login (roadmap M6.27). The system itself is
+  not encrypted: it is public, signed and checked block by block as it is
+  read, as [dm-verity](../boot/dm-verity.md) explains, and holds nothing an
+  attacker is after.
 - A pool's key is derived from the machine's vault and handed to ZFS as a
-  credential once the TPM, and the PIN where the machine stands in an open
-  place, have opened the vault; it is written nowhere, as
+  credential once the TPM has opened the vault; it is written nowhere, as
   [Trust and keys](../../concepts/trust-and-keys.md) explains.
+- No machine's start asks for a PIN, and no setting makes it ask for one:
+  a person's data opens only with that person's login, and a machine
+  starts again by itself after a power cut.
 - Encrypted datasets are sent raw only, so a backup hub holds ciphertext
   and never a key, as [Backups](../../concepts/backups.md) explains.
 - Because names stay readable, no dataset name atomos makes carries
@@ -160,6 +173,26 @@ complete as the certainty that no other copy of the key exists.
 - Retiring a disk erases it by the drive's own sanitize command where it
   has one, and re-encrypting a pool whose key may be compromised is a
   signed act of its own (both planned).
+
+Against theft atomos claims exactly this. A disk taken out of its machine
+stays closed to anyone without the project's recovery key, for the
+machine's data, whose key is escrowed on the ESP, or the person's recovery
+code, for that person's data; readable on it stay the signed system, with
+the names and SSH keys of the local persons it carries, the names and sizes
+of the datasets, and the dataset of sealed records. A whole stolen machine
+opens what its TPM opens -- the measured start holding out anything
+changed -- and a person's data stays closed until that person signs in; a
+reset-and-replay attack on a discrete TPM is not held out. No other wall is
+claimed.
+
+Where a machine's desktop signs a person in at boot, the claim does not hold
+for that person's data: whoever starts the stolen machine finds that
+person's session open, and such a session is a finding on every machine.
+
+The screen locks before the machine sleeps (roadmap M22.11 and M22.109).
+Ending a person's session once it has stayed locked for 24 hours, as at
+logging out, so that the person's keys leave memory while the machine runs
+on, is planned (roadmap M22.16).
 
 ## Specifications
 

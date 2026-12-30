@@ -123,10 +123,10 @@ at most one call, and the screen, whenever what is shown changes.
   password entry, a visible one an entry that shows what is typed; the
   prompt's words are the entry's hint -- "Password" translated where PAM
   asks `Password:`, its own words without the colon otherwise; information
-  and errors are the message line, an error in the warning colour. A PIN
-  is asked only where a PAM module asks one, as any prompt is: the greeter
-  asks no vault PIN, which atomos-init asks before the greeter starts
-  (roadmap M8.21, amended 2026-12-20; decision 0080, amended by Q-585). A
+  and errors are the message line, an error in the warning colour. The
+  greeter asks no start PIN, as no machine has one (decision 0080, amended
+  2026-12-30; roadmap M8.66); a PAM module that asks for a PIN of its own
+  is shown as it asks, as any prompt is. A
   sign-in with Identity is a PAM conversation with Identity's Unix client
   (roadmap M6.14), shown as any other: nothing in the greeter is
   Identity's.

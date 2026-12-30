@@ -43,9 +43,9 @@
 //! Beside every plan stand its lower bound -- the critical path, and each
 //! budget's and site's work over what it lets out at once -- and the gap to
 //! it, never negative; for every unit's window whether each of its groups
-//! still tolerates one more failure (§2.6); the machines that need a person
-//! at every start; and those whose staged manifest expires before their
-//! window, to be pushed again first (decision 0078).
+//! still tolerates one more failure (§2.6); and the units whose staged
+//! manifest expires before their window, to be pushed again first
+//! (decision 0078).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
@@ -86,9 +86,6 @@ pub struct Conditions {
     /// Whether the version fixes a finding exploited in the wild: it
     /// overrides every window, never a budget (§2.6).
     pub exploited: bool,
-    /// The machines that need a person at every start (a PIN): their
-    /// isolation starts only when someone is there.
-    pub attended: BTreeSet<Unit>,
     /// When each unit's staged manifest expires (decision 0078).
     pub staged: BTreeMap<Unit, Moment>,
     /// How many of a site's machines may be out at once, where a site is
@@ -195,8 +192,6 @@ pub struct Timetable {
     gap: u64,
     /// Each window's margin, by unit and group.
     margins: Vec<Margin>,
-    /// The machines that need a person, each with its window's start.
-    attended: Vec<(Unit, Moment)>,
     /// The units whose staged manifest expires before their window.
     repush: Vec<Unit>,
 }
@@ -237,13 +232,6 @@ impl Timetable {
     #[must_use]
     pub fn margins(&self) -> &[Margin] {
         &self.margins
-    }
-
-    /// The machines that need a person at their start, each with its
-    /// window's start.
-    #[must_use]
-    pub fn attended(&self) -> &[(Unit, Moment)] {
-        &self.attended
     }
 
     /// The units whose staged manifest expires before their window: pushed
@@ -363,11 +351,6 @@ pub fn schedule(
             .map(|hold| spans[hold.open].start)
             .min()
     };
-    let attended = conditions
-        .attended
-        .iter()
-        .filter_map(|&unit| Some((unit, hop_start(unit)?)))
-        .collect();
     let repush = conditions
         .staged
         .iter()
@@ -385,7 +368,6 @@ pub fn schedule(
         bound,
         gap: makespan.saturating_sub(bound),
         margins,
-        attended,
         repush,
     })
 }

@@ -1895,8 +1895,8 @@ mod tests {
 
     /// Verifies: REQ-VAULT-352. Technique: partition. Oracle: specification.
     /// S9 of the clarity review's fifth round -- a passphrase is typed in
-    /// the machine's layout (REQ-VAULT-98's tries counted), so every unit
-    /// that asks for it or reads what is typed starts once the console's
+    /// the machine's layout, a right one refused where it is not, so every
+    /// unit that asks for it or reads what is typed starts once the console's
     /// keymap is loaded: the keyring's, the early key's, the serial line's
     /// agent and systemd's console agent; and nothing is ordered so where
     /// nobody is asked. Technique: equivalence partitioning over the ways a

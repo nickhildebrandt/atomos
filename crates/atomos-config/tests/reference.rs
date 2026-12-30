@@ -328,6 +328,19 @@ const UNWRITTEN: &[Unwritten] = &[
         text: "dns:\n  feeds_key: vault:feeds\n",
     },
     Unwritten {
+        kind: File::Image,
+        field: "vault.pin",
+        refused: "syntax",
+        text: "vault:\n  unlock: tpm\n  pin: false\n",
+    },
+    // Written on, into the machine `evidence` that [`PROJECT`] ends with.
+    Unwritten {
+        kind: File::Project,
+        field: "machines.physical_access",
+        refused: "syntax",
+        text: "    physical_access: open\n",
+    },
+    Unwritten {
         kind: File::Project,
         field: "use",
         refused: "syntax",

@@ -290,6 +290,7 @@ it is one of a closed set, `block` where it holds others.
 | `services.requires` | fact | list of text | none: it is started on its own, after nothing of the project's |
 | `vault` | feature | block | none; refused where anything needs a vault -- a secret referenced, SSH's host key on a pool, an encrypted pool, the backup's keys -- as the way decides who can open the machine's secrets |
 | `vault.unlock` | choice | `passphrase`, `tpm`, `hypervisor` | Refused: choice-not-written: the block's one field: `vault` written says how it opens |
+| `vault.pin` | removed | none | none: refused wherever it is written, with any value -- no machine has a start PIN, and no setting makes a start ask for one (the owner's D-20261230-0009, decision 0080) |
 | `pools` | list | list of block | none, and a stateless machine |
 | `pools.name` | identity | text | Refused: the pool's name, which the installer and the settings name it by |
 | `pools.disks` | fact | count | Refused: how many disks; a wrong count silently changes what the pool keeps (D4) |
@@ -409,6 +410,7 @@ it is one of a closed set, `block` where it holds others.
 | `machines.site` | fact | text | the project's one site; refused where it has several |
 | `machines.room` | fact | text | none: the machine is in no particular room of its site, its failure domain the site's; refused where its site has no room of the name (decision 0201) |
 | `machines.instances` | fact | `one`, `many`, `pair` | Refused: `one`, `many` or `pair` -- a router pair, two machines `<name>-a` and `<name>-b` from one file (Q-378, decision 0128), read and assembled but refused where it would be built until roadmap M21.11; a member's name may be no other machine's or network's, the pair provides only networks with a `range`, and its virtual address lies outside the `dhcp` run and is no other machine's: a wrong guess silently clones one identity or renames a server (D4) |
+| `machines.physical_access` | removed | none | none: refused wherever it is written -- it served the start PIN alone, and no machine has one (D-20261230-0026, decision 0080) |
 | `plane` | choice | text | choice-not-written: in a managed project -- a machine of it serves a network, offers a service, ends a site link or holds its site's backups (Q-511, Q-621; its administrators, however many, are no reason: D-20261227-1526-31) -- the single machine its atomos Management Plane runs on, whole and indivisible; the refusal proposes the machine the placement model picks, which depends on the project -- off the perimeter, no desktop session, a redundant pool, never asleep -- and a class, a router pair or an unknown machine is refused at its line; nothing in an image project, which a plane written makes a managed one |
 | `acknowledge` | list | list of block | none: nothing acknowledged, so each held warning a line of this file raises stops the build |
 | `acknowledge.warning` | identity | text | Refused: the warning acknowledged; an acknowledgement of nothing says nothing |

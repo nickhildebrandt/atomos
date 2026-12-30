@@ -16664,7 +16664,10 @@ wall as a gateway (the owner, 2026-12-23 08:28, D-20261223-0828; said
 before as Q-344, Q-465, Q-594 and Q-623; recorded at
 [Q-499](docs/QUESTIONS.md#settled)). So **nothing is built on that
 distinction**: no field, setup question or flag asks for a machine's kind,
-role, purpose or place; no code guesses it from the hardware (a chassis
+role, purpose or place, nor how physically it is protected (`physical_access`
+went with the start PIN: [decision
+0080](docs/decisions/0080-physical-access-and-the-pin.md), amended
+2026-12-30, D-20261230-0026); no code guesses it from the hardware (a chassis
 type, a battery, a lid, a screen, the number of network cards, the memory);
 no default is written "on servers" or "on desktops"; no device is forced
 into a role (D-20261223-0852); and the risk analysis never argues from an
@@ -16676,8 +16679,6 @@ What atomos knows in its place, and what every rule follows:
   kiosk, a served network, a pool, a backup hub, k3s, containers;
 - its open listeners, and from where each is reached;
 - who may log in -- persons' accounts and service accounts;
-- the physical-access protection declared for it (`physical_access`,
-  decision 0080; read once M8.21 builds it);
 - `sleep`;
 - hardware that is really present, used only for rules about that hardware
   itself (a battery's charge limit, a lid).
