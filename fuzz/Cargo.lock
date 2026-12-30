@@ -2116,7 +2116,6 @@ version = "0.1.0"
 dependencies = [
  "atomos-accounts",
  "atomos-archive-decoder",
- "atomos-archive-encoder",
  "atomos-archive-methods",
  "atomos-cryptography",
  "atomos-error",
@@ -2702,7 +2701,6 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
- "atomos-archive-methods",
  "atomos-archive-read",
  "atomos-cargo",
  "atomos-cryptography",
