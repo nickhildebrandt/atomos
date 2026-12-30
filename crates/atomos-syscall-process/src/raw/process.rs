@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Follows `rustix`: `src/backend/libc/process/syscalls.rs`,
-//! `src/process/prctl.rs`; the signals noted, `wait4` and `close_range` are
-//! atomos's own.
+//! `src/process/prctl.rs`; the signals noted, a signal's disposition set and
+//! read, `raise`, `wait4` and `close_range` are atomos's own.
 //!
-//! A process's own calls: the signals it sends and notes, the children it
-//! waits for, the parent whose end it hears, its limits and its mask of
-//! permissions.
+//! A process's own calls: its process group, the signals it sends, raises,
+//! notes and ignores, the children it waits for, the parent whose end it
+//! hears, its limits and its mask of permissions.
 
 use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
 
 use super::{checked, zeroed};
 use crate::Errno;
+use crate::process::SignalAction;
 
 /// `kill(2)`: a process by its ID, or a group by the negated ID.
 pub(crate) fn kill(target: i32, signal: i32) -> Result<(), Errno> {
@@ -60,18 +61,98 @@ pub(crate) fn note_signal(signal: i32) -> Result<(), Errno> {
     checked(unsafe { libc::sigaction(signal, &raw const action, std::ptr::null_mut()) }).map(drop)
 }
 
-/// `waitid(2)`: the child of `kind` and `id` that ended, by its ID; `None`
-/// where `WNOHANG` found none yet.
-pub(crate) fn waitid(kind: libc::idtype_t, id: u32, options: i32) -> Result<Option<i32>, Errno> {
+/// What `waitid(2)` said of a child: its ID -- nought where none was in a
+/// state asked and `WNOHANG` was -- what became of it (`CLD_*`) and its
+/// status: the code it exited with, or the signal that ended, stopped or
+/// continued it.
+pub(crate) struct Waited {
+    /// `si_pid`.
+    pub(crate) pid: i32,
+    /// `si_code`.
+    pub(crate) code: i32,
+    /// `si_status`.
+    pub(crate) status: i32,
+}
+
+/// `waitid(2)`: the child of `kind` and `id` in a state `options` asks.
+/// For `P_PIDFD`, `id` is a pidfd the caller borrows for the call.
+pub(crate) fn waitid(kind: libc::idtype_t, id: u32, options: i32) -> Result<Waited, Errno> {
     let mut information: libc::siginfo_t = zeroed();
-    // SAFETY: SC-4 -- a `siginfo_t` the call writes, read below only after
-    // it succeeded.
+    // SAFETY: SC-2 for a pidfd `P_PIDFD` names, which the caller's
+    // `BorrowedFd` holds open; SC-4 -- a `siginfo_t` the call writes, read
+    // below only after it succeeded.
     checked(unsafe { libc::waitid(kind, id, &raw mut information, options) })?;
-    // SAFETY: SC-4 -- the call succeeded, so it wrote the child's ID, or
-    // left the nought `WNOHANG` finds no child by, which the zeroed value
-    // holds.
+    // SAFETY: SC-4 -- the call succeeded, so it wrote the child's fields
+    // `SIGCHLD` carries, or left the noughts `WNOHANG` finds no child by,
+    // which the zeroed value holds; its ID an integer, valid for any bits.
     let pid = unsafe { information.si_pid() };
-    Ok((pid != 0).then_some(pid))
+    // SAFETY: SC-4 -- as its ID, the child's status.
+    let status = unsafe { information.si_status() };
+    Ok(Waited {
+        pid,
+        code: information.si_code,
+        status,
+    })
+}
+
+/// `setpgid(2)`: the process `pid` put in the group `group`, nought for
+/// this one and for a group it leads.
+pub(crate) fn setpgid(pid: libc::pid_t, group: libc::pid_t) -> Result<(), Errno> {
+    // SAFETY: SC-16 -- integers only; the kernel looks both up.
+    checked(unsafe { libc::setpgid(pid, group) }).map(drop)
+}
+
+/// `getpgid(2)`: the group of the process `pid`, nought for this one.
+pub(crate) fn getpgid(pid: libc::pid_t) -> Result<libc::pid_t, Errno> {
+    // SAFETY: SC-16 -- an integer; the kernel looks it up.
+    checked(unsafe { libc::getpgid(pid) })
+}
+
+/// `getpgrp(2)`: this process's group.
+pub(crate) fn getpgrp() -> libc::pid_t {
+    // SAFETY: SC-16 -- no argument; it cannot fail.
+    unsafe { libc::getpgrp() }
+}
+
+/// `sigaction(2)` of `signal`: its action set to the default or to be
+/// ignored, as `action` says; the handler it had before, as an integer.
+pub(crate) fn set_signal_action(
+    signal: i32,
+    action: SignalAction,
+) -> Result<libc::sighandler_t, Errno> {
+    let mut new = zeroed::<libc::sigaction>();
+    new.sa_sigaction = match action {
+        SignalAction::Default => libc::SIG_DFL,
+        SignalAction::Ignore => libc::SIG_IGN,
+    };
+    new.sa_mask = sigemptyset();
+    let mut old = zeroed::<libc::sigaction>();
+    // SAFETY: SC-4, both actions ours and borrowed for the call, the old one
+    // read only after it succeeded; the new handler is `SIG_DFL` or
+    // `SIG_IGN`, constants that are no function, so that no code of the
+    // process runs for the signal. A number that is no signal, or one whose
+    // action cannot be changed, fails with EINVAL and changes nothing.
+    checked(unsafe { libc::sigaction(signal, &raw const new, &raw mut old) })?;
+    Ok(old.sa_sigaction)
+}
+
+/// `sigaction(2)` of `signal` asked alone, the new action null: the
+/// handler it has, as an integer.
+pub(crate) fn signal_action(signal: i32) -> Result<libc::sighandler_t, Errno> {
+    let mut old = zeroed::<libc::sigaction>();
+    // SAFETY: SC-4, the old action ours, borrowed for the call and read only
+    // after it succeeded; the new one a null pointer, which the call takes
+    // as "change nothing".
+    checked(unsafe { libc::sigaction(signal, std::ptr::null(), &raw mut old) })?;
+    Ok(old.sa_sigaction)
+}
+
+/// `raise(3)`: `signal` sent to the calling thread.
+pub(crate) fn raise(signal: i32) -> Result<(), Errno> {
+    // SAFETY: SC-16 -- an integer; no memory of ours is handed over. What
+    // the signal then does is its disposition's, as any signal's that comes
+    // from outside the process.
+    checked(unsafe { libc::raise(signal) }).map(drop)
 }
 
 /// `wait4(2)`: the child `pid` waited for to its end and reaped; its wait

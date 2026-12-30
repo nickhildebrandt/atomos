@@ -194,7 +194,8 @@ fn waited(child: &mut std::process::Child) -> Result<Exit, std::io::Error> {
     let program = Pid::from_child(child.id());
     loop {
         // Its end learnt without reaping it, as an orphan's is.
-        let ended = waitid(WaitId::All, WaitIdOptions::EXITED | WaitIdOptions::NOWAIT)?;
+        let ended = waitid(WaitId::All, WaitIdOptions::EXITED | WaitIdOptions::NOWAIT)?
+            .map(|ended| ended.pid);
         if ended == program {
             return child.wait().map(Exit::of);
         }
