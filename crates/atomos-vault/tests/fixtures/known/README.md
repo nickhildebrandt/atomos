@@ -95,8 +95,8 @@ fn main() {
     let early = EarlyKey::create().unwrap();
     std::fs::write("operator.early", early.sealed(&passphrase, Cost::FLOOR).unwrap()).unwrap();
     let mut keys = String::new();
-    keys += &format!("early {}\n", hex::encode(early.bytes()));
-    keys += &format!("pool tank {}\n", hex::encode(vault.pool_key("tank").unwrap().expose_secret()));
+    keys += &format!("early {}\n", atomos_hexadecimal::encode(early.bytes()));
+    keys += &format!("pool tank {}\n", atomos_hexadecimal::encode(vault.pool_key("tank").unwrap().expose_secret()));
     std::fs::write("operator.keys", keys).unwrap();
 }
 ```

@@ -65,7 +65,7 @@ fn pinned(name: &str, version: &str, root: &str, images: &[&str]) -> Pinned {
         name: name.to_owned(),
         version: version.to_owned(),
         architecture: "amd64".to_owned(),
-        sha256: hex::encode(atomos_cryptography::digest::content(
+        sha256: atomos_hexadecimal::encode(atomos_cryptography::digest::content(
             format!("{name} {version}").as_bytes(),
         )),
         size: 1000 + name.len() as u64,
@@ -100,7 +100,10 @@ fn a_lock_list_is_written_a_line_a_fact_in_one_order_and_read_back_as_it_was() {
     let lines: Vec<&str> = text.lines().filter(|line| !line.starts_with('#')).collect();
     assert_eq!(
         lines[0],
-        format!("archive {}", hex::encode(lock.state().expect("a state")))
+        format!(
+            "archive {}",
+            atomos_hexadecimal::encode(lock.state().expect("a state"))
+        )
     );
     assert_eq!(lines[1], format!("release {TRIXIE} 1789199741"));
     assert_eq!(
@@ -241,7 +244,7 @@ fn a_state_its_release_files_do_not_make_or_none_where_they_do_is_refused() {
         error,
         Error::State {
             named: other.clone(),
-            made: hex::encode(office().state().expect("a state")),
+            made: atomos_hexadecimal::encode(office().state().expect("a state")),
         }
     );
     assert!(

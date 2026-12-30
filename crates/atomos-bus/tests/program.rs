@@ -489,7 +489,7 @@ fn greeting_and_hello() -> Vec<u8> {
     let uid = atomos_syscall::process::getuid().as_raw();
     let mut bytes = format!(
         "\0AUTH EXTERNAL {}\r\nBEGIN\r\n",
-        hex::encode(uid.to_string())
+        atomos_hexadecimal::encode(uid.to_string())
     )
     .into_bytes();
     bytes.extend(
@@ -724,8 +724,8 @@ fn every_client_s_transcript_is_answered_by_the_launched_bus_byte_for_byte() -> 
         let recorded = transcript::Transcript::read(&text);
         let client = replaced(
             &recorded.client,
-            hex::encode(recorded.uid.to_string()).as_bytes(),
-            hex::encode(own.to_string()).as_bytes(),
+            atomos_hexadecimal::encode(recorded.uid.to_string()).as_bytes(),
+            atomos_hexadecimal::encode(own.to_string()).as_bytes(),
         );
         let launched = Launched::start(&["session", PERSON]);
         let mut socket = Uninterrupted::new(
@@ -751,7 +751,7 @@ fn every_client_s_transcript_is_answered_by_the_launched_bus_byte_for_byte() -> 
             Guid::new([0x5a; 16]).to_string().as_bytes(),
             guid.as_bytes(),
         );
-        if hex::encode(&written) != hex::encode(&expected) {
+        if atomos_hexadecimal::encode(&written) != atomos_hexadecimal::encode(&expected) {
             return Err(format!("{name}: {}\n{written:?}\n{expected:?}", recorded.shows).into());
         }
     }

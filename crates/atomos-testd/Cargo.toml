@@ -89,6 +89,9 @@ atomos-gettext = { workspace = true }
 # The machine's hardware read as the updater's unit reads it -- its one
 # reader -- to hold the unit's record to it (decision 0099).
 atomos-hardware = { workspace = true }
+# Bytes written as hexadecimal -- a digest, a key, an id: atomos-hexadecimal
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # A head of HTTP/1.1's read by the one reader of them (decision 0336): the
 # answer of a server the TLS checker asks, which may send anything, and the
 # requests the world's page and provider answer.
@@ -232,9 +235,6 @@ atomos-varlink = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
-# Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
-# (decision 0053).
-hex = { workspace = true }
 # The daemon's refusals -- of an HTTP head, a segment, a key file, a page
 # of the manual, a confinement -- each a type of its own (§5d).
 thiserror = { workspace = true }

@@ -139,7 +139,7 @@ pub fn written(file: &str, filled: &Filled) -> crate::manifest::Variable {
             Some(_) => atomos_json::Value::Null,
             None => recorded(&filled.value),
         },
-        sha256: filled.sha256.map(hex::encode),
+        sha256: filled.sha256.map(atomos_hexadecimal::encode),
     }
 }
 
@@ -627,7 +627,7 @@ fn filled(
             let had = match held_to {
                 None => Had::Read,
                 Some(then) => {
-                    let now = hex::encode(sha256);
+                    let now = atomos_hexadecimal::encode(sha256);
                     if then.sha256.as_deref() != Some(now.as_str()) {
                         return Err(Error::Altered {
                             name: name.to_owned(),

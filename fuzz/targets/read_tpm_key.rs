@@ -60,11 +60,15 @@ fn named(json: &[u8], fingerprint: &[u8; 32], approved: &[u8; 32]) -> bool {
             && entry
                 .get("pkfp")
                 .and_then(atomos_json::Value::as_str)
-                .is_some_and(|text| text.eq_ignore_ascii_case(&hex::encode(fingerprint)))
+                .is_some_and(|text| {
+                    text.eq_ignore_ascii_case(&atomos_hexadecimal::encode(fingerprint))
+                })
             && entry
                 .get("pol")
                 .and_then(atomos_json::Value::as_str)
-                .is_some_and(|text| text.eq_ignore_ascii_case(&hex::encode(approved)))
+                .is_some_and(|text| {
+                    text.eq_ignore_ascii_case(&atomos_hexadecimal::encode(approved))
+                })
     })
 }
 

@@ -21,7 +21,7 @@ kind = "own"
 # cost that grows with every page before it (`handed`); its bzip2 not
 # asked for.
 atomos-archive-decoder = { workspace = true }
-hex = { workspace = true }
+atomos-hexadecimal = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

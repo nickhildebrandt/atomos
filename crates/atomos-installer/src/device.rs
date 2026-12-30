@@ -591,7 +591,7 @@ fn by_reading(
     let copied = atomos_cryptography::digest::in_pieces(&mut from.take(bytes), |piece| {
         hashing.write_all(piece)
     })?;
-    Ok((copied, hex::encode(hashing.finish())))
+    Ok((copied, atomos_hexadecimal::encode(hashing.finish())))
 }
 
 /// `bytes` of `from` read from its offset and written into `into` where it
@@ -1971,7 +1971,7 @@ mod tests {
             path: "held.raw".into(),
             file,
             bytes: bytes.len() as u64,
-            sha256: hex::encode(atomos_cryptography::digest::content(bytes)),
+            sha256: atomos_hexadecimal::encode(atomos_cryptography::digest::content(bytes)),
         }
     }
 
@@ -2010,7 +2010,8 @@ mod tests {
         assert_eq!(&written[4096..], system.as_slice());
         // Written to since it was verified: refused by what was written.
         let mut changed = held_in_memory(b"a system");
-        changed.sha256 = hex::encode(atomos_cryptography::digest::content(b"another"));
+        changed.sha256 =
+            atomos_hexadecimal::encode(atomos_cryptography::digest::content(b"another"));
         let said = atomos_error::said(
             &super::streamed(
                 &mut file,

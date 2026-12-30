@@ -20,7 +20,7 @@ use atomos_cryptography::digest::{self, Hashing};
 /// whole -- in lower-case hexadecimal.
 #[must_use]
 pub fn of_bytes(bytes: &[u8]) -> String {
-    hex::encode(digest::content(bytes))
+    atomos_hexadecimal::encode(digest::content(bytes))
 }
 
 /// The SHA-256 of the file at `path`, read through it a piece at a time
@@ -32,7 +32,7 @@ pub fn of_bytes(bytes: &[u8]) -> String {
 pub fn of_file(path: &Path) -> Result<String, io::Error> {
     let mut hashing = Hashing::content();
     hashing.update_from(&mut File::open(path)?)?;
-    Ok(hex::encode(hashing.finish()))
+    Ok(atomos_hexadecimal::encode(hashing.finish()))
 }
 
 #[cfg(test)]

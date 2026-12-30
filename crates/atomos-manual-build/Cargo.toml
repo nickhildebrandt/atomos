@@ -75,6 +75,8 @@ atomos-error = { workspace = true }
 # The desktop's message catalogues, read and written as MO files, and
 # merged into each app's desktop entry, as msgfmt would (decision 0105).
 atomos-gettext = { workspace = true }
+# The digest a laid-out environment is named by, written in hexadecimal.
+atomos-hexadecimal = { workspace = true }
 # The website's pages, rendered from their templates by the template engine
 # atomos renders with everywhere (decision 0030).
 atomos-jinja = { workspace = true }
@@ -146,8 +148,6 @@ clap = { features = ["derive"], workspace = true }
 # The site's files compressed by gzip beside them, a copy the same at
 # every build, which a browser that takes gzip loads.
 flate2 = { workspace = true }
-# The digest a laid-out environment is named by, written in hexadecimal.
-hex = { workspace = true }
 # The built manual's links and anchors, read by the HTML tokenizer mdBook
 # itself writes the pages with (decision 0070).
 html5ever = { workspace = true }

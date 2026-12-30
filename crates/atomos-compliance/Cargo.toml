@@ -18,9 +18,9 @@ kind = "own"
 # The digest a release of the Grundschutz++ catalogue is pinned by (decision
 # 0074).
 atomos-cryptography = { workspace = true }
+atomos-hexadecimal = { workspace = true }
 # The catalogue's OSCAL document, read to pin a release of it.
 atomos-oscal = { workspace = true }
-hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

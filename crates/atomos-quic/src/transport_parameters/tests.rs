@@ -254,7 +254,10 @@ fn a_parameter_given_twice_is_malformed() {
 #[test]
 fn an_integer_in_more_bytes_than_it_needs_is_read() {
     for value in ["07", "4007", "80000007", "c000000000000007"] {
-        let buffer = parameter(0x04, &hex::decode(value).expect("hexadecimal"));
+        let buffer = parameter(
+            0x04,
+            &atomos_hexadecimal::decode::<Vec<u8>>(value).expect("hexadecimal"),
+        );
         let params = read(Side::Server, &buffer).expect("a longer encoding is read");
         assert_eq!(params.initial_max_data, VarInt(7), "{value}");
     }

@@ -40,6 +40,9 @@ atomos-error = { workspace = true }
 # The event loop the listening socket is a source of: its descriptor, and
 # the timer a refused connection pauses it for (decision 0149).
 atomos-event-loop = { workspace = true }
+# An activation token written and read as hexadecimal digits, through the
+# one place bytes become hexadecimal (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # A refused connection's line and its priority, with the message of the
 # journal's catalogue it is an instance of (`atomos_journal::Said`).
 atomos-journal = { workspace = true }
@@ -66,9 +69,6 @@ atomos-wayland-protocols = { features = ["server"], workspace = true }
 # The server's side of the wire, its connections, objects and dispatch,
 # every queue bounded (roadmap M22.5).
 atomos-wayland-server = { workspace = true }
-# An activation token written and read as hexadecimal digits, through the
-# one place bytes become hexadecimal (decision 0053).
-hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

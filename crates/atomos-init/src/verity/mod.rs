@@ -351,14 +351,14 @@ impl Root {
     /// as a slot holding this system has it.
     #[must_use]
     pub fn tops(&self, digest: &[u8; 32]) -> bool {
-        hex::encode(digest) == self.hash
+        atomos_hexadecimal::encode(digest) == self.hash
     }
 
     /// What is hashed to tell this system's slot: the salt, then `top`, the
     /// block at [`Root::hash_offset`] of a slot's verity partition.
     #[must_use]
     pub fn top(&self, top: &[u8]) -> Vec<u8> {
-        let mut hashed = hex::decode(&self.salt).unwrap_or_default();
+        let mut hashed = atomos_hexadecimal::decode::<Vec<u8>>(&self.salt).unwrap_or_default();
         hashed.extend_from_slice(top);
         hashed
     }
@@ -607,8 +607,8 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
         let top = root.top(b"the top block");
         assert_eq!(&top[..32], &[9; 32]);
         assert_eq!(&top[32..], b"the top block");
-        let mut digest = [0u8; 32];
-        hex::decode_to_slice(root.root_hash(), &mut digest).expect("hexadecimal");
+        let mut digest: [u8; 32] =
+            atomos_hexadecimal::decode(root.root_hash()).expect("hexadecimal");
         assert!(root.tops(&digest));
         digest[0] ^= 1;
         assert!(!root.tops(&digest));
@@ -1079,7 +1079,7 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
                 .map_err(|error| proptest::test_runner::TestCaseError::fail(atomos_error::said(&error)))?
                 .ok_or_else(|| proptest::test_runner::TestCaseError::fail("no root"))?;
             proptest::prop_assert_eq!(root.root_hash(), written.root_hash());
-            proptest::prop_assert_eq!(root.salt(), hex::encode(salt));
+            proptest::prop_assert_eq!(root.salt(), atomos_hexadecimal::encode(salt));
             proptest::prop_assert_eq!(root.data_blocks(), data_blocks);
             proptest::prop_assert_eq!(root.hash_offset(), written.hash_offset());
             proptest::prop_assert_eq!(
@@ -1098,7 +1098,7 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
                 identifier::read(&format!("{}\n", root.identifier())),
                 Ok(digest)
             );
-            proptest::prop_assert!(root.table("d", "h").contains(&hex::encode(digest)));
+            proptest::prop_assert!(root.table("d", "h").contains(&atomos_hexadecimal::encode(digest)));
         }
 
         /// Partitions of every part against `veritytab(5)` and decision

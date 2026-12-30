@@ -205,7 +205,7 @@ impl fmt::Display for Interface {
         let (time_mid, rest) = rest.split_at(2);
         let (time_high, rest) = rest.split_at(2);
         let (clock, node) = rest.split_at(2);
-        let groups = [time_low, time_mid, time_high, clock, node].map(hex::encode);
+        let groups = [time_low, time_mid, time_high, clock, node].map(atomos_hexadecimal::encode);
         formatter.write_str(&groups.join("-"))?;
         if let Some(version) = self.version {
             write!(formatter, ",{version}")?;

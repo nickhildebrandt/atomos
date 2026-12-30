@@ -74,6 +74,10 @@ atomos-graphics = { workspace = true }
 # by the one reader of the hardware's throttling as a frame-rate drop
 # begins (roadmap M7.83).
 atomos-hardware = { workspace = true }
+# A client's new session of windows named by random bytes in hexadecimal
+# (`desktop::restore`, decision 0361): the one place bytes are written as
+# hexadecimal (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The journal's one say and the compositor's messages of its catalogue (section 5d
 # rule 27, decision 0256).
 atomos-journal = { workspace = true }
@@ -138,10 +142,6 @@ atomos-wayland-protocols = { features = ["server"], workspace = true }
 # The server's side of the wire, its connections, objects and dispatch
 # (roadmap M22.5).
 atomos-wayland-server = { workspace = true }
-# A client's new session of windows named by random bytes in hexadecimal
-# (`desktop::restore`, decision 0361): the one place bytes are written as
-# hexadecimal (decision 0053).
-hex = { workspace = true }
 # libinput, through its udev backend: keyboards, mice and touchpads, each
 # device opened through logind.
 input = { workspace = true }

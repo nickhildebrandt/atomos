@@ -146,7 +146,7 @@ fn said(display: &str, prebuilt: &Prebuilt) -> Summary {
     if !prebuilt.asked.is_empty() {
         let mut table = summary.table(["Recipe", "Where it came from", "Key"]);
         for asked in &prebuilt.asked {
-            let key = hex::encode(asked.digest);
+            let key = atomos_hexadecimal::encode(asked.digest);
             let made = match asked.made {
                 Made::Kept => "in the cache",
                 Made::Built => "built, and kept in the cache",

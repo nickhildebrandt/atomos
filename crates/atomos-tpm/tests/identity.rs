@@ -759,8 +759,8 @@ fn tpm2_tools_read_the_attestation_key_and_its_quote_as_atomos_reads_them() {
     let (_, x, y) = area.point().expect("a point");
     for said in [
         format!("raw: 0x{:x}", area.attributes),
-        format!("x: {}", hex::encode(x)),
-        format!("y: {}", hex::encode(y)),
+        format!("x: {}", atomos_hexadecimal::encode(x)),
+        format!("y: {}", atomos_hexadecimal::encode(y)),
     ] {
         assert!(printed.contains(&said), "{said} in {printed}");
     }
@@ -774,12 +774,18 @@ fn tpm2_tools_read_the_attestation_key_and_its_quote_as_atomos_reads_them() {
     for said in [
         "magic: ff544347".to_owned(),
         "type: 8018".to_owned(),
-        format!("extraData: {}", hex::encode(&attest.extra_data)),
-        format!("qualifiedSigner: {}", hex::encode(&attest.qualified_signer)),
+        format!(
+            "extraData: {}",
+            atomos_hexadecimal::encode(&attest.extra_data)
+        ),
+        format!(
+            "qualifiedSigner: {}",
+            atomos_hexadecimal::encode(&attest.qualified_signer)
+        ),
         format!("clock: {}", attest.clock.clock),
         format!("resetCount: {}", attest.clock.reset_count),
         format!("restartCount: {}", attest.clock.restart_count),
-        format!("pcrDigest: {}", hex::encode(digest)),
+        format!("pcrDigest: {}", atomos_hexadecimal::encode(digest)),
     ] {
         assert!(printed.contains(&said), "{said} in {printed}");
     }
@@ -793,7 +799,7 @@ fn tpm2_tools_read_the_attestation_key_and_its_quote_as_atomos_reads_them() {
             "-s",
             &signature,
             "-q",
-            &hex::encode(nonce),
+            &atomos_hexadecimal::encode(nonce),
         ],
     );
 }

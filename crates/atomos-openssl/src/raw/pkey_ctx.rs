@@ -558,12 +558,12 @@ mod tests {
     /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: specification.
     #[test]
     fn the_ml_kem_1024_known_answer_of_the_hpke_draft_is_decapsulated() {
-        let seed = hex::decode(KNOWN_SEED).expect("hex");
-        let wrapped = hex::decode(KNOWN_WRAPPED).expect("hex");
+        let seed = atomos_hexadecimal::decode::<Vec<u8>>(KNOWN_SEED).expect("hex");
+        let wrapped = atomos_hexadecimal::decode::<Vec<u8>>(KNOWN_WRAPPED).expect("hex");
         let key = PKey::private_key_from_seed(KeyType::ML_KEM_1024, &seed).expect("ML-KEM");
         assert_eq!(
             key.raw_public_key().expect("raw"),
-            hex::decode(KNOWN_PUBLIC).expect("hex")
+            atomos_hexadecimal::decode::<Vec<u8>>(KNOWN_PUBLIC).expect("hex")
         );
         let mut context = PkeyCtx::new(&key).expect("a context");
         context.decapsulate_init().expect("prepared");
@@ -574,7 +574,7 @@ mod tests {
                 .expect("decapsulated"),
             32
         );
-        assert_eq!(hex::encode(secret), KNOWN_SECRET);
+        assert_eq!(atomos_hexadecimal::encode(secret), KNOWN_SECRET);
     }
 
     /// Verifies: REQ-CRYPTO-268, OS-6. Technique: fault-injection. Oracle: specification.

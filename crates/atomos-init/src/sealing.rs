@@ -576,9 +576,8 @@ fn recorded(places: &Places) -> Result<Record, Failure> {
         .collect::<Vec<_>>()
         .join(" ");
     let pcr_7 = std::fs::read_to_string(&places.pcr_7).map_err(|why| unread(&places.pcr_7, why))?;
-    let pcr_7 = hex::decode(pcr_7.trim_end().to_ascii_lowercase())
+    let pcr_7 = atomos_hexadecimal::decode_either_case::<[u8; 32]>(pcr_7.trim_end())
         .ok()
-        .and_then(|digest| <[u8; 32]>::try_from(digest).ok())
         .ok_or_else(|| invalid(&places.pcr_7, "SHA-256 digest"))?;
     let storage_key = match std::fs::read(&places.storage_key) {
         Ok(storage_key) => Some(storage_key),

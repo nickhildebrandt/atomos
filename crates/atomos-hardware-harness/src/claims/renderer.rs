@@ -585,7 +585,7 @@ mod tests {
         let pid = message.pid;
         let directory = tempfile::tempdir().expect("a directory");
         // The boot id as the kernel writes it, in groups.
-        let hex = hex::encode(boot);
+        let hex = atomos_hexadecimal::encode(boot);
         let grouped = format!(
             "{}-{}-{}-{}-{}",
             &hex[..8],
@@ -727,7 +727,7 @@ mod tests {
         /// none reads as no id.
         #[test]
         fn a_boot_id_reads_back(bytes in any::<[u8; 16]>(), noise in "[^0-9a-fA-F-]") {
-            let hex = hex::encode(bytes);
+            let hex = atomos_hexadecimal::encode(bytes);
             prop_assert_eq!(identity(&hex), Some(bytes));
             let grouped = format!("{}-{}\n", &hex[..8], &hex[8..]);
             prop_assert_eq!(identity(&grouped), Some(bytes));

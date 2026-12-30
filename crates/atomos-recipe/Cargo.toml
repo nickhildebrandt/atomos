@@ -38,6 +38,8 @@ atomos-graph = { workspace = true }
 # The processor's level every recipe is compiled for: the one baseline of
 # all of atomos (decision 0301).
 atomos-hardware = { workspace = true }
+# A pin written and read as hexadecimal: atomos-hexadecimal (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # Meson's record of the options a build took, intro-buildoptions.json: the
 # workspace's JSON reader.
 atomos-json = { workspace = true }
@@ -54,8 +56,6 @@ atomos-uri = { workspace = true }
 # A recipe read by the reader the image's configuration is read with, so
 # that every YAML file of the project is one dialect (decision 0282).
 atomos-yaml = { workspace = true }
-# A pin written and read as hexadecimal: the `hex` crate (decision 0053).
-hex = { workspace = true }
 # A release's moment read as RFC 3339 writes it in UTC, by the workspace's
 # one reader of time.
 jiff = { workspace = true }

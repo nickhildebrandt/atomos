@@ -192,8 +192,8 @@ impl Machine {
 fn the_record() -> Record {
     Record {
         key: MADE.to_owned(),
-        pcr_7: <[u8; 32]>::try_from(hex::decode(PCR_7.trim_end()).expect("hexadecimal"))
-            .expect("a digest"),
+        pcr_7: atomos_hexadecimal::decode_either_case(PCR_7.trim_end())
+            .expect("a digest in hexadecimal"),
         storage_key: Some(STORAGE_KEY.to_vec()),
     }
 }

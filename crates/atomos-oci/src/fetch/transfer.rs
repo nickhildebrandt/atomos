@@ -682,7 +682,7 @@ mod tests {
     }
 
     fn wanted_in(directory: &Path, url: &str, content: &[u8]) -> Wanted {
-        let sha256 = hex::encode(atomos_cryptography::digest::content(content));
+        let sha256 = atomos_hexadecimal::encode(atomos_cryptography::digest::content(content));
         Wanted {
             sources: vec![url.to_owned()],
             into: directory.join(format!("{sha256}.deb")),

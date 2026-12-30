@@ -292,7 +292,7 @@ mod tests {
         ] {
             let made = mac(digest, &key, b"Hi There");
             assert_eq!(made.len(), digest.size());
-            assert_eq!(hex::encode(made), expected);
+            assert_eq!(atomos_hexadecimal::encode(made), expected);
         }
     }
 
@@ -408,7 +408,7 @@ mod tests {
     fn a_fetched_mac_is_freed_by_its_owner_and_the_held_one_stays() {
         drop(fetch().expect("HMAC fetched"));
         assert_eq!(
-            hex::encode(mac(Md::sha256(), &[0x0b; 20], b"Hi There")),
+            atomos_hexadecimal::encode(mac(Md::sha256(), &[0x0b; 20], b"Hi There")),
             "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"
         );
     }

@@ -26,11 +26,11 @@ version = "8c6534208ed9881b1f42c79a69eac652e9944e1e"
 # message's placeholders, which the program names and fills translations
 # with too: Apache-licensed and GTK-free, so the model stays free of GTK.
 atomos-gettext = { workspace = true }
+# A PDF's identifier written in hexadecimal (§5d rule 28).
+atomos-hexadecimal = { workspace = true }
 # A PDF page's pixels compressed as its FlateDecode filter reads them, by
 # Debian's zlib as the workspace takes it.
 flate2 = { workspace = true }
-# A PDF's identifier written in hexadecimal (§5d rule 28).
-hex = { workspace = true }
 # A scanned PNG decoded, and a page saved as PNG: the memory-safe decoder
 # and encoder glycin's loaders use (decision 0235).
 png = { workspace = true }

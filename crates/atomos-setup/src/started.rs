@@ -417,7 +417,7 @@ fn verified(root: &Path) -> Result<(PathBuf, u64, String), Error> {
             source,
         })?;
     // Hexadecimal in small letters, as a command line names it.
-    let hash = hex::encode(root_hash);
+    let hash = atomos_hexadecimal::encode(root_hash);
     Ok((
         root.join("dev").join(device.file_name()),
         sectors.saturating_mul(SECTOR),

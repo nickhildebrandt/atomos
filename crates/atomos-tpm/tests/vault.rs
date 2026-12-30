@@ -552,7 +552,7 @@ fn a_tpm_that_reckons_the_moment_otherwise_is_sealed_nothing_by_and_nothing_is_w
     let sealed = vault::seal(&mut otherwise, &parent, &moment, SECRET, &places);
     assert!(
         matches!(&sealed, Err(Error::Disagrees { computed, tpm })
-            if *computed == hex::encode(moment.digest()) && computed != tpm),
+            if *computed == atomos_hexadecimal::encode(moment.digest()) && computed != tpm),
         "{sealed:?}"
     );
     assert!(

@@ -120,8 +120,8 @@ pub enum Unlaid {
     #[error(
         "the pin of {component} is of an older recipe: it was built under the step key {}, and the \
          facility builds it under {} now; `cargo xtask sysroot pin` makes it anew",
-        hex::encode(.pinned),
-        hex::encode(.built)
+        atomos_hexadecimal::encode(.pinned),
+        atomos_hexadecimal::encode(.built)
     )]
     Recipe {
         /// The component.
@@ -281,7 +281,7 @@ fn said(entry: &Entry) -> String {
         Entry::File { mode, sha256 } => {
             format!(
                 "a file of mode {mode:04o} and SHA-256 {}",
-                hex::encode(sha256)
+                atomos_hexadecimal::encode(sha256)
             )
         }
         Entry::Link { target } => format!("a link to {target}"),
@@ -709,7 +709,8 @@ mod tests {
         let (_directory, root, pin) = laid();
         let library = "usr/lib/x86_64-linux-gnu/libzfs.so.7.0.0";
         let header = "usr/include/libzfs/libzfs.h";
-        let digest = |bytes: &[u8]| hex::encode(atomos_cryptography::digest::content(bytes));
+        let digest =
+            |bytes: &[u8]| atomos_hexadecimal::encode(atomos_cryptography::digest::content(bytes));
         let remedy = "its build is not reproducible, and its recipe needs mending before it is \
                       pinned anew";
         let mut other = made();

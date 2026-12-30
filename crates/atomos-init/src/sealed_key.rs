@@ -172,7 +172,11 @@ impl std::fmt::Display for Sealing {
             Self::HostAndTpm2WithPublicKey => {
                 out.write_str("with a host secret beside the TPM, which atomos never seals with")
             }
-            Self::Other(id) => write!(out, "in a way atomos never seals ({})", hex::encode(id)),
+            Self::Other(id) => write!(
+                out,
+                "in a way atomos never seals ({})",
+                atomos_hexadecimal::encode(id)
+            ),
         }
     }
 }

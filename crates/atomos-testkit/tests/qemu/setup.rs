@@ -142,7 +142,7 @@ fn probed_the_tpm(at: &Path, disk: &Path, chosen: Option<&str>) -> String {
 
 /// The SHA-256 of `bytes`, as `sha256sum` prints it.
 fn sha256_of(bytes: &[u8]) -> String {
-    hex::encode(atomos_cryptography::digest::content(bytes))
+    atomos_hexadecimal::encode(atomos_cryptography::digest::content(bytes))
 }
 
 /// `text` as UTF-16, its nought after it: as systemd-boot and the stub
@@ -169,7 +169,7 @@ fn setup_s_pcr_12() -> String {
             &both,
         )
     };
-    hex::encode_upper(extended(extended([0; 32], "@1"), "1"))
+    atomos_hexadecimal::encode_upper(extended(extended([0; 32], "@1"), "1"))
 }
 
 /// The UKI of the shipped init's `archive`, its line `line`, laid out by
@@ -241,16 +241,18 @@ fn atomos_setup_starts_as_the_uki_s_second_profile_and_measures_apart_from_the_s
     let image = every_image_s_uki(&parts, &archive, &line, &policy);
     let disk = slot_disk(&parts, &at, &image, (&system, &written), &[]);
     let pcr = |profile| {
-        hex::encode_upper(atomos_image::pcr::measured(&image, profile).expect("measured"))
+        atomos_hexadecimal::encode_upper(
+            atomos_image::pcr::measured(&image, profile).expect("measured"),
+        )
     };
     let noughts = "0".repeat(64);
     // The two records of the event log: `EV_IPL`'s data the load options,
     // and the tagged event's its tag, the size of its data and the data.
-    let load_options = hex::encode(utf_16_ended("@1"));
+    let load_options = atomos_hexadecimal::encode(utf_16_ended("@1"));
     let profile_tag = format!(
         "dbd6ae13{}{}",
-        hex::encode(4_u32.to_le_bytes()),
-        hex::encode(utf_16_ended("1"))
+        atomos_hexadecimal::encode(4_u32.to_le_bytes()),
+        atomos_hexadecimal::encode(utf_16_ended("1"))
     );
     let key = sha256_of(&policy.public_pem().expect("the key's public half"));
     let signature = sha256_of(

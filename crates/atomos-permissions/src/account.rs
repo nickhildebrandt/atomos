@@ -54,7 +54,7 @@ impl fmt::Display for Account {
     /// Its bits as 32 lowercase hexadecimal digits: a name of a file that
     /// no uid's decimal digits can be.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&hex::encode(self.0))
+        formatter.write_str(&atomos_hexadecimal::encode(self.0))
     }
 }
 

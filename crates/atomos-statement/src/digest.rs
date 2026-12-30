@@ -45,7 +45,7 @@ impl Digest {
 impl fmt::Display for Digest {
     /// `sha512:` and the digest in lower-case hexadecimal.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{TAG}{}", hex::encode(self.0))
+        write!(formatter, "{TAG}{}", atomos_hexadecimal::encode(self.0))
     }
 }
 
@@ -73,16 +73,9 @@ impl FromStr for Digest {
             text: text.to_owned(),
         };
         let digits = text.strip_prefix(TAG).ok_or_else(unnamed)?;
-        if digits.len() != 2 * LENGTH
-            || !digits
-                .bytes()
-                .all(|digit| digit.is_ascii_digit() || (b'a'..=b'f').contains(&digit))
-        {
-            return Err(unnamed());
-        }
-        let mut bytes = [0; LENGTH];
-        hex::decode_to_slice(digits, &mut bytes).map_err(|_| unnamed())?;
-        Ok(Self(bytes))
+        atomos_hexadecimal::decode(digits)
+            .map(Self)
+            .map_err(|_| unnamed())
     }
 }
 

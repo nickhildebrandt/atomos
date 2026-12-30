@@ -294,7 +294,7 @@ mod tests {
     /// `text`, hexadecimal, as RFC 5297 and Wycheproof write it, spaces
     /// between its groups.
     fn bytes(text: &str) -> Vec<u8> {
-        hex::decode(text.replace(' ', "")).expect("hexadecimal")
+        atomos_hexadecimal::decode::<Vec<u8>>(text.replace(' ', "")).expect("hexadecimal")
     }
 
     /// The key of `algorithm` that `text` writes.
@@ -448,9 +448,9 @@ mod tests {
             let counted = atomos_testkit::run::Run::new("openssl")
                 .args(["enc", counter, "-nosalt", "-K"])
                 .args([
-                    hex::encode(&secret[half..]),
+                    atomos_hexadecimal::encode(&secret[half..]),
                     "-iv".to_owned(),
-                    hex::encode(&start),
+                    atomos_hexadecimal::encode(&start),
                 ])
                 .stdin(plaintext.clone())
                 .timeout(atomos_testkit::timeout::Timeout::Answer)

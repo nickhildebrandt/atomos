@@ -366,7 +366,9 @@ fn named(text: &str) -> String {
         atomos_config::accounts::GROUP,
         atomos_config::accounts::PACKAGED,
     ];
-    hex::encode(&atomos_cryptography::digest::content(tables.concat().as_bytes())[..8])
+    atomos_hexadecimal::encode(
+        &atomos_cryptography::digest::content(tables.concat().as_bytes())[..8],
+    )
 }
 
 /// The accounts and the groups the packages named `pinned` make, by
@@ -876,7 +878,7 @@ pub(crate) mod tests {
         .concat();
         assert_eq!(
             laid,
-            into.path().join(hex::encode(
+            into.path().join(atomos_hexadecimal::encode(
                 &atomos_cryptography::digest::content(&tables)[..8]
             ))
         );

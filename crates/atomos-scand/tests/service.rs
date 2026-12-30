@@ -104,14 +104,12 @@ fn shown_by(scanner: &Scanner, others: &Value) -> Value {
         .filter(|line| !line.starts_with("-----"))
         .collect();
     let der = atomos_cryptography::base64::decode(&body).expect("the certificate's DER");
-    let digits: Vec<String> = atomos_cryptography::digest::content(&der)
-        .iter()
-        .map(|byte| hex::encode_upper([*byte]))
-        .collect();
+    let digits =
+        atomos_hexadecimal::encode_upper_separated(atomos_cryptography::digest::content(&der), ':');
     let mut shown = others.clone();
     shown["fingerprint"] = json!(fingerprint.to_string());
     shown["keySha256"] = json!(fingerprint.hex());
-    shown["certificateSha256"] = json!(digits.join(":"));
+    shown["certificateSha256"] = json!(digits);
     shown
 }
 

@@ -245,7 +245,7 @@ const fn is_uuid(uuid: &str) -> bool {
 
 /// The SHA-256 of `bytes`, in lower-case hexadecimal.
 fn digest(bytes: &[u8]) -> String {
-    hex::encode(atomos_cryptography::digest::content(bytes))
+    atomos_hexadecimal::encode(atomos_cryptography::digest::content(bytes))
 }
 
 /// Why a document is not admitted as a release of the catalogue.

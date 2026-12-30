@@ -978,7 +978,7 @@ mod tests {
     fn the_intrusion_rules_task_refreshes_the_pinned_set() {
         let workspace = intrusion_rules::tests::workspace();
         let archive = intrusion_rules::tests::archive();
-        let digest = hex::encode(
+        let digest = atomos_hexadecimal::encode(
             atomos_cryptography::digest::Checksum::Md5
                 .of(&archive)
                 .expect("an MD5"),
@@ -1265,7 +1265,7 @@ mod tests {
             std::fs::read_to_string(workspace.path().join("site/claims.lock")).expect("written");
         assert!(lock.ends_with(&format!(
             "\n0001-a {}\n",
-            hex::encode(atomos_cryptography::digest::content(b"a decision"))
+            atomos_hexadecimal::encode(atomos_cryptography::digest::content(b"a decision"))
         )));
     }
 

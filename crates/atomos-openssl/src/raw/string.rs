@@ -106,7 +106,7 @@ mod tests {
             let decimal = number.to_dec_str().expect("its decimal text");
             prop_assert!(hex.is_ascii() && decimal.is_ascii());
             let significant: Vec<u8> = bytes.iter().copied().skip_while(|&byte| byte == 0).collect();
-            let digits = hex::encode_upper(significant);
+            let digits = atomos_hexadecimal::encode_upper(significant);
             let expected = if digits.is_empty() { "0".to_owned() } else { digits };
             prop_assert_eq!(&**hex, expected.as_str());
             let back = BigNum::from_dec_str(&decimal).expect("the decimal text read back");

@@ -78,13 +78,16 @@ mod tests {
     fn noughts_encrypt_to_the_key_stream_of_the_zero_key_and_iv() {
         let stream = encrypt(Key::Aes128(&[0; 16]), &[0; 32]).expect("encrypted");
         assert_eq!(
-            hex::encode(&stream),
+            atomos_hexadecimal::encode(&stream),
             "66e94bd4ef8a2c3b884cfa59ca342b2ef795bd4a52e29ed713d313fa20e98dbc"
         );
         let cut = encrypt(Key::Aes128(&[0; 16]), &[0; 20]).expect("encrypted");
         assert_eq!(cut, stream[..20]);
         let wide = encrypt(Key::Aes256(&[0; 32]), &[0; 16]).expect("encrypted");
-        assert_eq!(hex::encode(&wide), "dc95c078a2408989ad48a21492842087");
+        assert_eq!(
+            atomos_hexadecimal::encode(&wide),
+            "dc95c078a2408989ad48a21492842087"
+        );
     }
 
     /// A ciphertext is the plaintext added to the stream, block by block.

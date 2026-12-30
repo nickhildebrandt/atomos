@@ -19,6 +19,7 @@ atomos-cryptography = { workspace = true }
 # which the derivation `note-*` carries (UAPI.12).
 atomos-elf = { workspace = true }
 atomos-graph = { workspace = true }
+atomos-hexadecimal = { workspace = true }
 # A kernel's modules, read by their one reader, whose edges the derivations
 # `kernel-dependency`, `softdep`, `weakdep` and `firmware` draw (roadmap
 # M15.71).
@@ -30,7 +31,6 @@ atomos-objects = { workspace = true }
 # A service's command line read as systemd reads it -- its first word
 # unquoted, its prefixes taken -- by the one reader of unit files: a leaf.
 atomos-unit-file = { workspace = true }
-hex = { workspace = true }
 # The one interface of serialisation the workspace shares (decision 0007,
 # roadmap M3.104): every type of the vocabulary derives its place in
 # serde's data model, and the canonical term is this crate's serialiser and

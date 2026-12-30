@@ -19,7 +19,7 @@ use proptest::prelude::*;
 
 /// The SHA-256 of `bytes`, as the cache names a file.
 fn sha256(bytes: &[u8]) -> String {
-    hex::encode(atomos_cryptography::digest::content(bytes))
+    atomos_hexadecimal::encode(atomos_cryptography::digest::content(bytes))
 }
 
 /// `length` bytes no two files of a test share.

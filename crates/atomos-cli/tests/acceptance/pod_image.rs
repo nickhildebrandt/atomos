@@ -75,7 +75,7 @@ pub(crate) fn image(program: &Path, tag: &str, arguments: &[&str]) -> PathBuf {
         std::fs::read(program).expect("the program"),
         0o755,
     )]);
-    let digest = hex::encode(atomos_cryptography::digest::content(&layer));
+    let digest = atomos_hexadecimal::encode(atomos_cryptography::digest::content(&layer));
     let entrypoint: Vec<String> = std::iter::once(format!("\"/{name}\""))
         .chain(arguments.iter().map(|argument| format!("\"{argument}\"")))
         .collect();

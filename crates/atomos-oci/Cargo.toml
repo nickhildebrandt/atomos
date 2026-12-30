@@ -37,6 +37,9 @@ atomos-cryptography = { workspace = true }
 # An error reported or made text is said whole, every cause under it (§5d
 # rule 39): the fetcher's words for a transfer that went wrong.
 atomos-error = { workspace = true }
+# Bytes written as hexadecimal -- a digest, a key, an id: atomos-hexadecimal
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # A registry's `WWW-Authenticate` read by the one reader of an
 # authentication field's challenges and of a quoted string (RFC 9110
 # section 11, decision 0336), and in its tests a request's head by the one
@@ -68,9 +71,6 @@ atomos-syscall-process = { workspace = true }
 # The one reader of URI references (RFC 3986): a fetched address's scheme
 # and authority, the key of its host's queue, and a redirect's scheme.
 atomos-uri = { workspace = true }
-# Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
-# (decision 0053).
-hex = { workspace = true }
 serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 

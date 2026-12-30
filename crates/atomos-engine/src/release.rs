@@ -310,8 +310,8 @@ fn verified(
             if held.tree != *pinned.tree.bytes() || held.sha256 != *pinned.sha256.bytes() {
                 return Err(Unverified::ContentNotPinned {
                     url,
-                    tree: hex::encode(held.tree),
-                    sha256: hex::encode(held.sha256),
+                    tree: atomos_hexadecimal::encode(held.tree),
+                    sha256: atomos_hexadecimal::encode(held.sha256),
                     pinned_tree: pinned.tree.to_string(),
                     pinned: pinned.sha256.to_string(),
                 });

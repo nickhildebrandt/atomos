@@ -819,7 +819,7 @@ impl Archive {
             } => Some(Self {
                 source: source.clone(),
                 answered: true,
-                state: Some(hex::encode(state)),
+                state: Some(atomos_hexadecimal::encode(state)),
                 as_of: None,
                 epoch: asked.epoch(),
                 releases: releases.clone(),
@@ -833,7 +833,7 @@ impl Archive {
             } => Some(Self {
                 source: source.clone(),
                 answered: false,
-                state: Some(hex::encode(state)),
+                state: Some(atomos_hexadecimal::encode(state)),
                 as_of: Some(crate::moment::recorded(*since)),
                 epoch: asked.epoch(),
                 releases: releases.clone(),
@@ -1132,7 +1132,7 @@ pub(crate) fn built_using(relations: &[Relation]) -> Vec<Source> {
 /// The SHA-256 of these bytes, as lower-case hexadecimal: how the manifest,
 /// and every sum the build writes down or compares, spells a digest.
 pub(crate) fn digest(bytes: &[u8]) -> String {
-    hex::encode(atomos_cryptography::digest::content(bytes))
+    atomos_hexadecimal::encode(atomos_cryptography::digest::content(bytes))
 }
 
 /// The SHA-256 of all `read` holds, spelled as [`Output::sha256`] is, read a
@@ -1145,7 +1145,7 @@ pub(crate) fn digest(bytes: &[u8]) -> String {
 pub fn digest_of(read: &mut dyn std::io::Read) -> Result<String, std::io::Error> {
     let mut hasher = atomos_cryptography::digest::Hashing::content();
     hasher.update_from(read)?;
-    Ok(hex::encode(hasher.finish()))
+    Ok(atomos_hexadecimal::encode(hasher.finish()))
 }
 
 /// What a finished build is held to before it is installed from (`atomos
@@ -1501,6 +1501,7 @@ pub(crate) mod tests {
     }
 
     #[test]
+
     fn a_digest_is_sha256_as_hexadecimal_and_a_build_is_dated_and_versioned_in_utc() {
         // FIPS 180-2's first example.
         assert_eq!(

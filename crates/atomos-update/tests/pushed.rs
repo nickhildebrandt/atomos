@@ -77,7 +77,10 @@ impl Files for Served {
 
     fn approval(&self, statement: &[u8; 32]) -> Option<Vec<u8>> {
         self.files
-            .get(&format!("approval.{}", hex::encode(statement)))
+            .get(&format!(
+                "approval.{}",
+                atomos_hexadecimal::encode(statement)
+            ))
             .cloned()
     }
 
@@ -621,7 +624,10 @@ fn shown_alerts_first_and_exposed(machine: &Machine, statement: [u8; 32]) {
     let (status, text) = shown(machine, &["brake"]);
     assert_eq!(status, 0);
     assert!(
-        text.contains(&format!("`atomos approve {}`", hex::encode(statement))),
+        text.contains(&format!(
+            "`atomos approve {}`",
+            atomos_hexadecimal::encode(statement)
+        )),
         "{text}"
     );
     assert!(
@@ -691,7 +697,7 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
         let mut files = files.clone();
         if let Some(key) = key {
             files.insert(
-                format!("approval.{}", hex::encode(statement)),
+                format!("approval.{}", atomos_hexadecimal::encode(statement)),
                 approval_of(&running, (statement, later, &adding), key),
             );
         }

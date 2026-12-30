@@ -619,7 +619,7 @@ mod tests {
         // path-style or virtual-hosted reads as the same key.
         #[test]
         fn a_key_encoded_reads_back_as_itself_in_either_style(key in "\\PC{1,100}") {
-            let encoded = key.bytes().map(|byte| format!("%{}", hex::encode_upper([byte]))).collect::<Vec<_>>().concat();
+            let encoded = key.bytes().map(|byte| format!("%{}", atomos_hexadecimal::encode_upper([byte]))).collect::<Vec<_>>().concat();
             let domains = domains();
             let expected = Ok(object("bkt", &key));
             prop_assert_eq!(read(None, &format!("/bkt/{encoded}"), &domains), expected.clone());

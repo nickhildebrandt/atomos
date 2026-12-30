@@ -458,7 +458,7 @@ impl Type1 {
             Type1Form::Hexadecimal => {
                 let mut program = clear.into_bytes();
                 for line in cipher.chunks(32) {
-                    program.extend_from_slice(hex::encode(line).as_bytes());
+                    program.extend_from_slice(atomos_hexadecimal::encode(line).as_bytes());
                     program.push(b'\n');
                 }
                 program.extend_from_slice(&trailer.as_bytes()[1..]);

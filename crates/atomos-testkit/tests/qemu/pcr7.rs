@@ -171,17 +171,23 @@ fn read_at_its_start(
             let value = probe
                 .get(format!("pcr{pcr}").as_str())
                 .unwrap_or_else(|| panic!("the {name} start read no PCR {pcr}:\n{said}"));
-            let mut bytes = [0; 32];
-            hex::decode_to_slice(value.trim(), &mut bytes)
+            let bytes: [u8; 32] = atomos_hexadecimal::decode_either_case(value.trim())
                 .unwrap_or_else(|why| panic!("PCR {pcr} of the {name} start, {value}: {why}"));
             (*pcr, bytes)
         })
         .collect();
-    let events = hex::decode(probe["events"].trim()).expect("the log as hexadecimal");
+    let events = atomos_hexadecimal::decode_either_case::<Vec<u8>>(probe["events"].trim())
+        .expect("the log as hexadecimal");
     for (pcr, value) in &pcrs {
-        println!("RECORDED {name} pcr{pcr} {}", hex::encode(value));
+        println!(
+            "RECORDED {name} pcr{pcr} {}",
+            atomos_hexadecimal::encode(value)
+        );
     }
-    println!("RECORDED {name} events {}", hex::encode(&events));
+    println!(
+        "RECORDED {name} events {}",
+        atomos_hexadecimal::encode(&events)
+    );
     (pcrs, events)
 }
 
@@ -305,8 +311,8 @@ fn pcr_7_after_the_2023_certificate_update_is_the_one_the_log_of_the_start_befor
         .predicted(&changes, Components::Vouched)
         .unwrap_or_else(|error| panic!("no prediction: {}", atomos_error::said(&error)));
     assert_eq!(
-        hex::encode(predicted),
-        hex::encode(pcr_7(&read_2023)),
+        atomos_hexadecimal::encode(predicted),
+        atomos_hexadecimal::encode(pcr_7(&read_2023)),
         "PCR 7 predicted from the 2011 start's log is not what the 2023 start read"
     );
 }

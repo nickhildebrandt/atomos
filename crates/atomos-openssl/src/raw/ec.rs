@@ -371,7 +371,7 @@ nVVdwVJ6RrGbgZhTrPbBLB6BGDg6NcmQxBZvYf8cx8AOWCu05cZhPsDqvs+4zws=
         let mut order = BigNum::new().expect("a number");
         group.order(&mut order, &mut context).expect("the order");
         assert_eq!(
-            hex::encode(order.to_vec()),
+            atomos_hexadecimal::encode(order.to_vec()),
             "ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf\
              581a0db248b0a77aecec196accc52973"
         );
@@ -384,7 +384,7 @@ nVVdwVJ6RrGbgZhTrPbBLB6BGDg6NcmQxBZvYf8cx8AOWCu05cZhPsDqvs+4zws=
             .to_bytes(&group, PointConversionForm::UNCOMPRESSED, &mut context)
             .expect("written");
         assert_eq!(
-            hex::encode(&written),
+            atomos_hexadecimal::encode(&written),
             "04\
              aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a38\
              5502f25dbf55296c3a545e3872760ab7\

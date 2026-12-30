@@ -20,12 +20,12 @@ kind = "own"
 atomos-cryptography = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+atomos-hexadecimal = { workspace = true }
 # The sysroot and the linker's directory replaced whole (§5d rule 41).
 atomos-removal = { workspace = true }
 # One laying at a time: the lock beside the sysroot, held and let go as
 # every lock on a file is (§5d rule 42).
 atomos-syscall-process = { workspace = true }
-hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

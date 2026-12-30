@@ -288,7 +288,7 @@ impl Announcement {
     /// Its unique device name by SSDP (UDA 2.0 section 1.1.4): a UUID made
     /// of its label's bytes, so that the label alone tells it.
     fn uuid(&self) -> String {
-        let digits = format!("{:0>32}", hex::encode(self.label.as_bytes()));
+        let digits = format!("{:0>32}", atomos_hexadecimal::encode(self.label.as_bytes()));
         let digits = &digits[digits.len() - 32..];
         format!(
             "uuid:{}-{}-{}-{}-{}",
@@ -432,7 +432,7 @@ pub(crate) fn heard(printed: &str) -> Result<Heard, String> {
         let (word, bytes) = line
             .split_once('\t')
             .ok_or_else(|| format!("the client said {line:?}, which is no datagram"))?;
-        let bytes = hex::decode(bytes)
+        let bytes = atomos_hexadecimal::decode::<Vec<u8>>(bytes)
             .map_err(|_| format!("the client said {line:?}, which is no datagram"))?;
         match word {
             "heard" => out.multicast.push(bytes),
@@ -1344,7 +1344,8 @@ fn heard_from(
             if let Some((length, SocketAddr::V4(from))) = polled(socket, &mut buffer)?
                 && *from.ip() == machine
             {
-                writeln!(out, "{word}\t{}", hex::encode(&buffer[..length]))?;
+                let datagram = atomos_hexadecimal::encode(&buffer[..length]);
+                writeln!(out, "{word}\t{datagram}")?;
             }
         }
     }
@@ -1935,7 +1936,7 @@ mod tests {
         let mut said = String::new();
         for datagram in datagrams {
             said.push_str("heard\t");
-            said.push_str(&hex::encode(datagram));
+            said.push_str(&atomos_hexadecimal::encode(datagram));
             said.push('\n');
         }
         said
@@ -2463,8 +2464,8 @@ mod tests {
             hearing.join().expect("it ran").expect("heard");
         });
         let said = String::from_utf8(said).expect("text");
-        let heard = format!("heard\t{}", hex::encode(b"the machine's"));
-        let answered = format!("answered\t{}", hex::encode(b"an answer"));
+        let heard = format!("heard\t{}", atomos_hexadecimal::encode(b"the machine's"));
+        let answered = format!("answered\t{}", atomos_hexadecimal::encode(b"an answer"));
         assert!(said.lines().any(|line| line == heard), "{protocol}: {said}");
         assert!(
             said.lines().all(|line| line == heard || line == answered),

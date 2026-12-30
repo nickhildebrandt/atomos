@@ -54,7 +54,7 @@ impl HardwareAddress {
         if pairs.len() != 6 || pairs.iter().any(|pair| pair.len() != 2) {
             return None;
         }
-        let bytes = hex::decode(pairs.concat()).ok()?;
+        let bytes = atomos_hexadecimal::decode_either_case(pairs.concat()).ok()?;
         Some(Self(bytes))
     }
 }
@@ -62,7 +62,11 @@ impl HardwareAddress {
 /// As `ip neigh` writes one: lower-case hexadecimal pairs joined by `:`.
 impl fmt::Display for HardwareAddress {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let pairs: Vec<String> = self.0.iter().map(|byte| hex::encode([*byte])).collect();
+        let pairs: Vec<String> = self
+            .0
+            .iter()
+            .map(|byte| atomos_hexadecimal::encode([*byte]))
+            .collect();
         formatter.write_str(&pairs.join(":"))
     }
 }

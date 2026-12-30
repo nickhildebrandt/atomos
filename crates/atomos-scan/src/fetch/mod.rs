@@ -806,7 +806,7 @@ pub fn references(pinned: &[Kept]) -> std::collections::BTreeSet<atomos_cache::u
 /// A key in the scan's store: the framed digest of what kind of key it is
 /// and the fields it is made of, in lowercase hexadecimal.
 fn named(domain: &str, fields: &[&[u8]]) -> String {
-    hex::encode(atomos_cryptography::digest::framed(domain, fields))
+    atomos_hexadecimal::encode(atomos_cryptography::digest::framed(domain, fields))
 }
 
 #[cfg(test)]
@@ -890,7 +890,7 @@ mod tests {
         // atomos-cryptography specifies it, written as lowercase hex.
         assert_eq!(
             named("atomos scan latest", &[b"kev"]),
-            hex::encode(atomos_cryptography::digest::framed(
+            atomos_hexadecimal::encode(atomos_cryptography::digest::framed(
                 "atomos scan latest",
                 &[b"kev"]
             ))

@@ -361,7 +361,7 @@ fn golden_line(bus: Bus, raw: &[u8], links: &[&str]) -> String {
     format!(
         "{}\t{}\t{}\n",
         bus_word(bus),
-        hex::encode(raw),
+        atomos_hexadecimal::encode(raw),
         links.join(" ")
     )
 }

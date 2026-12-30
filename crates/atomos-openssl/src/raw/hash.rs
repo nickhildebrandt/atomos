@@ -12,7 +12,7 @@
 //!
 //! let digest = hash(MessageDigest::sha256(), b"abc").expect("a digest");
 //! assert_eq!(
-//!     hex::encode(&*digest),
+//!     atomos_hexadecimal::encode(&*digest),
 //!     "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
 //! );
 //! ```
@@ -429,8 +429,8 @@ mod tests {
     /// The digest of `data`, a hexadecimal text, under `algorithm`, in
     /// hexadecimal.
     fn digest(algorithm: MessageDigest, data: &str) -> String {
-        let data = hex::decode(data).expect("hexadecimal");
-        hex::encode(&*hash(algorithm, &data).expect("a digest"))
+        let data = atomos_hexadecimal::decode_either_case::<Vec<u8>>(data).expect("hexadecimal");
+        atomos_hexadecimal::encode(&*hash(algorithm, &data).expect("a digest"))
     }
 
     /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: specification.
@@ -559,7 +559,7 @@ mod tests {
         hasher.update(&[0x42, 0xF4]).expect("fed");
         hasher.update(&[0x97, 0xE0]).expect("fed");
         assert_eq!(
-            hex::encode(&*hasher.finish().expect("a digest")),
+            atomos_hexadecimal::encode(&*hasher.finish().expect("a digest")),
             "7c430f178aefdf1487fee7144e9641e2"
         );
         let bytes: Vec<u8> = (0..=255).cycle().take(1000).collect();
@@ -607,7 +607,9 @@ mod tests {
             ),
         ] {
             assert_eq!(
-                hex::encode(&*hash(MessageDigest::sha3_256(), data).expect("a digest")),
+                atomos_hexadecimal::encode(
+                    &*hash(MessageDigest::sha3_256(), data).expect("a digest")
+                ),
                 expected
             );
             let mut hasher = Hasher::new(MessageDigest::sha3_256()).expect("a hasher");
@@ -616,7 +618,7 @@ mod tests {
             }
             let mut out = [0u8; 32];
             hasher.finish_into(&mut out).expect("a digest");
-            assert_eq!(hex::encode(out), expected);
+            assert_eq!(atomos_hexadecimal::encode(out), expected);
         }
         for (data, expected) in [
             (
@@ -635,7 +637,7 @@ mod tests {
             }
             let mut out = vec![0u8; expected.len() / 2];
             hasher.finish_xof(&mut out).expect("an output");
-            assert_eq!(hex::encode(out), expected);
+            assert_eq!(atomos_hexadecimal::encode(out), expected);
         }
     }
 
@@ -708,7 +710,7 @@ mod tests {
             .finish_into(&mut out)
             .expect("a digest");
         assert_eq!(
-            hex::encode(out),
+            atomos_hexadecimal::encode(out),
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         );
     }

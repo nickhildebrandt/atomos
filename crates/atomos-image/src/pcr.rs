@@ -383,8 +383,8 @@ pub struct Signed {
 pub fn written(fingerprint: &[u8; 32], signed: &Signed) -> Vec<u8> {
     format!(
         "{{\"sha256\":[{{\"pcrs\":[{KERNEL_BOOT_PCR}],\"pkfp\":\"{}\",\"pol\":\"{}\",\"sig\":\"{}\"}}]}}",
-        hex::encode(fingerprint),
-        hex::encode(signed.policy),
+        atomos_hexadecimal::encode(fingerprint),
+        atomos_hexadecimal::encode(signed.policy),
         atomos_cryptography::base64::encode(&signed.signature)
     )
     .into_bytes()
@@ -532,7 +532,7 @@ mod tests {
             pcr = extend(&pcr, &standard(Standard::TcgPcClientEvent, data));
         }
         assert_eq!(
-            hex::encode(pcr),
+            atomos_hexadecimal::encode(pcr),
             "f7ddd33a2c7fd621e8adac7df82c739c86316f5b21cd2a9cfdc23d08682253ea"
         );
     }
@@ -542,14 +542,12 @@ mod tests {
         // systemd-measure's `pol` for PCR 11 holding this value -- the same
         // image with a `.pcrpkey` -- and the value a software TPM read back
         // after the same five sections were extended into it.
-        let mut value = [0u8; 32];
-        hex::decode_to_slice(
+        let value: [u8; 32] = atomos_hexadecimal::decode(
             "7a8f7d9a8e98c8c2dbf82408f68be8998db25dff665de37933468419d8054bb1",
-            &mut value,
         )
         .expect("hexadecimal");
         assert_eq!(
-            hex::encode(policy(&value)),
+            atomos_hexadecimal::encode(policy(&value)),
             "c80a2489c730e992534115ae4887f169625c5baef6e9dcaeba39124b3efd2920"
         );
         // A bit of the value changed is another policy.
@@ -558,7 +556,7 @@ mod tests {
         assert_ne!(policy(&other), policy(&value));
         // PCR 11 of noughts: TPM2's part 3, 23.7, worked out with hashlib.
         assert_eq!(
-            hex::encode(policy(&[0u8; 32])),
+            atomos_hexadecimal::encode(policy(&[0u8; 32])),
             "fd32fa22c52cfc8e1a0c29eb38519f87084cab0b04b0d8f020a4d38b2f4e223e"
         );
     }

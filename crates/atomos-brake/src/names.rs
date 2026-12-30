@@ -30,23 +30,9 @@ pub(crate) fn is_object(object: &str) -> bool {
             .all(|byte| byte.is_ascii_graphic() && byte != b',')
 }
 
-/// A SHA-256 as 64 lowercase hexadecimal digits.
-pub(crate) fn digest(written: &str) -> Option<[u8; 32]> {
-    lowercase_hex(written)
-}
-
-/// `N` bytes as `2N` lowercase hexadecimal digits: a digest, a boot's
-/// identifier.
-pub(crate) fn lowercase_hex<const N: usize>(written: &str) -> Option<[u8; N]> {
-    let lowercase = written
-        .bytes()
-        .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
-    lowercase.then(|| hex::decode(written).ok()?.try_into().ok())?
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{digest, is_object, is_signer, is_token};
+    use super::{is_object, is_signer, is_token};
 
     #[test]
     fn a_name_is_lowercase_letters_digits_and_hyphens() {
@@ -72,13 +58,5 @@ mod tests {
         for object in ["", "-", "a b", "a,b", "\u{e9}"] {
             assert!(!is_object(object), "{object:?}");
         }
-    }
-
-    #[test]
-    fn a_digest_is_sixty_four_lowercase_hexadecimal_digits() {
-        assert_eq!(digest(&"ab".repeat(32)), Some([0xab; 32]));
-        assert_eq!(digest(&"AB".repeat(32)), None);
-        assert_eq!(digest(&"ab".repeat(31)), None);
-        assert_eq!(digest("xy"), None);
     }
 }

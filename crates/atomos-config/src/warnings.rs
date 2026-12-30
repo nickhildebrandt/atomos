@@ -196,14 +196,16 @@ impl Warning {
     #[must_use]
     pub fn digest(&self) -> Option<String> {
         let facts = self.facts.as_deref()?;
-        Some(hex::encode(atomos_cryptography::digest::framed(
-            FACTS_DOMAIN,
-            &[
-                self.id().as_bytes(),
-                self.subject.as_deref().unwrap_or_default().as_bytes(),
-                facts.as_bytes(),
-            ],
-        )))
+        Some(atomos_hexadecimal::encode(
+            atomos_cryptography::digest::framed(
+                FACTS_DOMAIN,
+                &[
+                    self.id().as_bytes(),
+                    self.subject.as_deref().unwrap_or_default().as_bytes(),
+                    facts.as_bytes(),
+                ],
+            ),
+        ))
     }
 
     /// The item of an `acknowledge:` list that answers it, for the reason

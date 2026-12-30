@@ -41,7 +41,7 @@ impl Digesting {
     /// What passed: its SHA-256 in lowercase hexadecimal, and how many
     /// bytes it was.
     pub(super) fn finish(self) -> (String, u64) {
-        (hex::encode(self.sha.finish()), self.count)
+        (atomos_hexadecimal::encode(self.sha.finish()), self.count)
     }
 }
 

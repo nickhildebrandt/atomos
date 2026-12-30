@@ -187,7 +187,7 @@ impl Signatory {
 
     /// The certificate named as its SHA-256 in hexadecimal.
     fn named(&self) -> String {
-        hex::encode(self.fingerprint())
+        atomos_hexadecimal::encode(self.fingerprint())
     }
 
     /// Whether `key` is the certificate's key.

@@ -198,7 +198,7 @@ impl BuiltFrom {
         Self {
             config: config.to_owned(),
             at: config.with_file_name("prober.inputs"),
-            digest: hex::encode(atomos_cryptography::digest::framed(
+            digest: atomos_hexadecimal::encode(atomos_cryptography::digest::framed(
                 "atomos prober built from",
                 &[PROBER.as_bytes(), &asked],
             )),

@@ -113,12 +113,12 @@ impl Record {
             .storage_key
             .as_ref()
             .map_or_else(String::new, |storage_key| {
-                format!("storage-key {}\n", hex::encode(storage_key))
+                format!("storage-key {}\n", atomos_hexadecimal::encode(storage_key))
             });
         format!(
             "{FIRST_LINE}\nkey {}\npcr-7 {}\n{storage_key}",
             self.key,
-            hex::encode(self.pcr_7)
+            atomos_hexadecimal::encode(self.pcr_7)
         )
     }
 
@@ -202,10 +202,9 @@ impl Record {
 /// The bytes `text` writes in lowercase hexadecimal, a byte two digits;
 /// nothing for anything else.
 fn hex_of(text: &str) -> Option<Vec<u8>> {
-    if text.bytes().any(|digit| digit.is_ascii_uppercase()) {
-        return None;
-    }
-    hex::decode(text).ok().filter(|bytes| !bytes.is_empty())
+    atomos_hexadecimal::decode::<Vec<u8>>(text)
+        .ok()
+        .filter(|bytes| !bytes.is_empty())
 }
 
 /// The key blob of an OpenSSH public key's line `line` -- its type, a
@@ -437,8 +436,8 @@ impl std::fmt::Display for Cause {
                 out,
                 "PCR 7 holds {}, not {} as when it was sealed: Secure Boot's state changed -- its \
                  keys, db or dbx",
-                hex::encode(now),
-                hex::encode(sealed)
+                atomos_hexadecimal::encode(now),
+                atomos_hexadecimal::encode(sealed)
             ),
             Self::Configured { value } => write!(
                 out,
@@ -484,7 +483,7 @@ pub struct Places {
 fn pcr(path: &Path) -> Option<[u8; 32]> {
     let read = std::fs::read(path).ok()?;
     let text = std::str::from_utf8(&read).ok()?.trim_end_matches('\n');
-    hex::decode(text.to_ascii_lowercase()).ok()?.try_into().ok()
+    atomos_hexadecimal::decode_either_case(text).ok()
 }
 
 impl Unopened {

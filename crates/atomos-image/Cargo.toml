@@ -34,6 +34,11 @@ atomos-error = { workspace = true }
 # and the medium it goes through: the one FAT implementation's
 # (D-20261223-0355).
 atomos-fat = { workspace = true }
+# Bytes written as hexadecimal (decision 0053): a partition's GUID as the
+# kernel says it, in the list of a pool's members on the ESP (Q-370), and a
+# verity partition's root hash and salt, as the kernel command line writes
+# them.
+atomos-hexadecimal = { workspace = true }
 # A boot counter's name read as PID 1 reads it, and the hash dm-verity is
 # set up with: atomos-init's (§5, as atomos-pools reads a partition table by
 # PID 1's reader).
@@ -41,11 +46,6 @@ atomos-init = { workspace = true }
 # What a version is written as (`20261209t0130z`): an image admitted says
 # one in its signed os-release (roadmap M8.51).
 atomos-update-interface = { workspace = true }
-# Bytes written as hexadecimal (decision 0053): a partition's GUID as the
-# kernel says it, in the list of a pool's members on the ESP (Q-370), and a
-# verity partition's root hash and salt, as the kernel command line writes
-# them.
-hex = { workspace = true }
 thiserror = { workspace = true }
 # libzstd, linked rather than invoked (decision 0008) -- Debian's, dynamically,
 # found by pkg-config (decision 0039): the blocks the squashfs writer

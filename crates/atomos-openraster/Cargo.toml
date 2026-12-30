@@ -23,6 +23,8 @@ atomos-archive-read = { workspace = true }
 # The SHA-256 of a layer's rendered pixels, which tells a layer another
 # program repainted from one atomos wrote (decision 0074).
 atomos-cryptography = { workspace = true }
+# The digest written as hexadecimal (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The namespace its names are built from (decision 0319).
 atomos-namespace = { workspace = true }
 # A layer's PNG chunks, walked by the one reader of a PNG's framing
@@ -32,8 +34,6 @@ atomos-png = { workspace = true }
 # namespaces resolved by their URI, no document type and no entity of its
 # own.
 atomos-xml = { workspace = true }
-# The digest written as hexadecimal (decision 0053).
-hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

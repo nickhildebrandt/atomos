@@ -528,7 +528,7 @@ impl fmt::Display for ManagementAddress {
         }
         match ip(self.family, &self.address) {
             Some(address) => write!(formatter, "{address}"),
-            None => formatter.write_str(&hex::encode(&self.address)),
+            None => formatter.write_str(&atomos_hexadecimal::encode(&self.address)),
         }
     }
 }
@@ -963,7 +963,7 @@ fn write_identifier(
         }
         Form::Bytes => {}
     }
-    formatter.write_str(&hex::encode(value))
+    formatter.write_str(&atomos_hexadecimal::encode(value))
 }
 
 /// A MAC address of six octets as `aa:bb:cc:dd:ee:ff`; any other length
@@ -973,7 +973,7 @@ fn colons(address: &[u8]) -> String {
         [first, second, third, fourth, fifth, sixth] => {
             format!("{first:02x}:{second:02x}:{third:02x}:{fourth:02x}:{fifth:02x}:{sixth:02x}")
         }
-        other => hex::encode(other),
+        other => atomos_hexadecimal::encode(other),
     }
 }
 

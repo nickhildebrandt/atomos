@@ -125,7 +125,7 @@ fn shipped(file: &str) -> Blocklist<'static> {
 
 /// The SHA-256 of `bytes`, in hex.
 fn digest(bytes: &[u8]) -> String {
-    hex::encode(atomos_cryptography::digest::content(bytes))
+    atomos_hexadecimal::encode(atomos_cryptography::digest::content(bytes))
 }
 
 /// The most false matches `lookups` of passwords not on a list of `count`

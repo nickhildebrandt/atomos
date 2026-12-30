@@ -59,13 +59,13 @@ atomos-cryptography = { workspace = true }
 atomos-elf = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# A digest said as hexadecimal, as the golden keeps it (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The image tree a shipped image is delivered from.
 atomos-modulekit = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
-# A digest said as hexadecimal, as the golden keeps it (decision 0053).
-hex = { workspace = true }
 # A test's files of any number, depth and mode (roadmap M3.151).
 proptest = { workspace = true }
 # A directory of a test's own, to hand files from.

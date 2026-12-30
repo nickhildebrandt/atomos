@@ -184,8 +184,8 @@ pub fn check(
             key: KEY,
             why: format!(
                 "its policy is {}, not these approvers' {}",
-                hex::encode(&policy),
-                hex::encode(approvers.digest())
+                atomos_hexadecimal::encode(&policy),
+                atomos_hexadecimal::encode(approvers.digest())
             ),
         });
     }

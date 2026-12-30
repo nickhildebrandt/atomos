@@ -90,7 +90,7 @@ pub fn check(tpm: &mut Tpm, parent: &StorageParent, blob: &KeyBlob) -> Result<Pu
     if !policy.is_empty() {
         return Err(Error::NotTheKey {
             key: KEY,
-            why: format!("it has the policy {}", hex::encode(&policy)),
+            why: format!("it has the policy {}", atomos_hexadecimal::encode(&policy)),
         });
     }
     Ok(public)

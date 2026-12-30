@@ -353,7 +353,7 @@ fn pinned(root: &Path, pinned: &Pinned) -> Result<(PathBuf, Vec<u8>), Error> {
         path: path.clone(),
         cause,
     })?;
-    let found = hex::encode(atomos_cryptography::digest::content(&bytes));
+    let found = atomos_hexadecimal::encode(atomos_cryptography::digest::content(&bytes));
     if found == pinned.sha256 {
         Ok((path, bytes))
     } else {

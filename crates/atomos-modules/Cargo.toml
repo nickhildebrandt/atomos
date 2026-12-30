@@ -144,6 +144,8 @@ atomos-feeds = { workspace = true }
 # Where the updater's units record the hardware the machine has, which its
 # writer holds a version to (decision 0099).
 atomos-hardware = { workspace = true }
+# Bytes written as hexadecimal -- a digest, a key (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The commands the updater's units keep the minimum version and the
 # ledger's anchor in the TPM with, and the partition types its udev rules
 # link the slots by (decisions 0078, 0097): one description between the
@@ -281,8 +283,6 @@ atomos-yaml = { workspace = true }
 # The OpenZFS release the `zfs` module builds: the one pin the binding is
 # generated from and links against as well.
 atomos-zfs-model = { workspace = true }
-# Bytes written as hexadecimal -- a digest, a key (decision 0053).
-hex = { workspace = true }
 # A signed kernel module compressed as Debian's are, by Debian's liblzma
 # (decision 0008): the zfs module, encoded.
 liblzma = { workspace = true }
