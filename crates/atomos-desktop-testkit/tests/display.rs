@@ -919,7 +919,21 @@ fn unsettled() {
     let undrawn = picture::presented_within(&window, Duration::ZERO)
         .map(|()| "settled")
         .expect_err("no time");
-    assert!(matches!(undrawn, picture::Error::Undrawn(_)), "{undrawn:?}");
+    assert!(
+        matches!(
+            undrawn,
+            picture::Error::Undrawn {
+                frames: 0,
+                difference: None,
+                ..
+            }
+        ),
+        "{undrawn:?}"
+    );
+    assert_eq!(
+        atomos_error::said(&undrawn),
+        "the window did not settle within 0ns: 0 frames drawn"
+    );
     window.destroy();
 }
 

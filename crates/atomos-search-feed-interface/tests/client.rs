@@ -296,8 +296,12 @@ fn a_frame_longer_than_a_batch_or_a_feed_ended_is_said() {
         matches!(refused, Error::Frame { length } if length == BATCH + 1),
         "{refused:?}"
     );
-    // One the far side no longer reads, and one that ends.
+    // One the far side no longer reads, and one that ends. The far side
+    // gone is shut, then closed: a child another test of this program forks
+    // holds a copy of every descriptor until it executes its program, and a
+    // copy keeps the far side open; shutdown(2) ends it whatever holds one.
     let (ours, theirs) = UnixStream::pair().expect("a pair");
+    theirs.shutdown(Shutdown::Both).expect("shut");
     drop(theirs);
     let unsent = Feed::new(ours).waiting().expect_err("gone");
     assert!(matches!(unsent, Error::Framing(_)), "{unsent:?}");

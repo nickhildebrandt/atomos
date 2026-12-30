@@ -28,7 +28,7 @@ use atomos_archive_manager_model::protocol::{Answer, Failure, MAXIMUM_MESSAGE, M
 use atomos_archive_methods::Gzip;
 use atomos_archive_reader::{PROGRESS_EVERY, serve, work};
 use atomos_syscall::net::{
-    AddressFamily, RecvFlags, SendFlags, SocketType, recv, sendmsg, socketpair,
+    AddressFamily, RecvFlags, SendFlags, Shutdown, SocketType, recv, sendmsg, shutdown, socketpair,
 };
 use atomos_testkit::timeout::Timeout;
 
@@ -147,8 +147,8 @@ fn a_reader_whose_engine_left_as_it_read_the_archive_ends_its_work() {
         "a central directory longer than the bytes between two answers of progress"
     );
     let (engine, ended) = served(&bytes);
+    unheard(&engine);
     sent(&engine, &list());
-    drop(engine);
     // Its answer found the engine gone: the work ends with that.
     assert_eq!(
         ended_within_its_bound(&ended).kind(),
@@ -164,8 +164,8 @@ fn a_reader_whose_engine_left_as_it_listed_ends_its_work() {
     let names: Vec<String> = (0..2000).map(|at| format!("{at:090}")).collect();
     let files: Vec<(&str, &[u8])> = names.iter().map(|name| (name.as_str(), &b""[..])).collect();
     let (engine, ended) = served(&tar_bytes(&files));
+    unheard(&engine);
     sent(&engine, &list());
-    drop(engine);
     // Its answer found the engine gone: the work ends with that.
     assert_eq!(
         ended_within_its_bound(&ended).kind(),
@@ -187,8 +187,8 @@ fn a_reader_whose_engine_left_as_it_decoded_ends_its_work() {
     .expect("written");
     tar.finish().expect("a tar");
     let (engine, ended) = served(&gzip.finish().expect("a gzip"));
+    unheard(&engine);
     sent(&engine, &list());
-    drop(engine);
     // Its answer found the engine gone: the work ends with that.
     assert_eq!(
         ended_within_its_bound(&ended).kind(),
@@ -205,8 +205,8 @@ fn a_reader_whose_engine_left_as_it_sent_data_ends_its_work() {
     sent(&engine, &list());
     let format = listed(&answers_until_listed(&engine).answers());
     sent(&engine, &Request::Choose { positions: vec![0] });
+    unheard(&engine);
     sent(&engine, &read(Mode::Decoded, format));
-    drop(engine);
     // Its answer found the engine gone: the work ends with that.
     assert_eq!(
         ended_within_its_bound(&ended).kind(),
@@ -217,7 +217,11 @@ fn a_reader_whose_engine_left_as_it_sent_data_ends_its_work() {
 #[test]
 fn a_reader_whose_engine_closed_its_end_between_requests_ends_its_work_and_says_so() {
     let (engine, ended) = served(&tar_bytes(&[("a", b"a")]));
-    drop(engine);
+    // Its end shut for writing, not only closed: a close ends the channel
+    // only once no other descriptor of it is open, and a child another test
+    // of this program forks holds a copy of every descriptor until it
+    // executes its program; shutdown(2) ends it whatever holds one.
+    shutdown(&engine, Shutdown::Write).expect("the engine's end shut for writing");
     assert_eq!(
         ended_within_its_bound(&ended).kind(),
         std::io::ErrorKind::UnexpectedEof
@@ -397,6 +401,18 @@ fn served(bytes: &[u8]) -> (OwnedFd, Receiver<std::io::Error>) {
         let _ = ended.send(serve(&file, length, &reader));
     });
     (engine, ending)
+}
+
+/// The engine gone for every answer from now on: its end shut for
+/// reading, so that the reader's next answer is refused (`EPIPE`) whatever
+/// holds a descriptor of the channel -- a close ends it only once no other
+/// descriptor of it is open, and a child another test of this program forks
+/// holds a copy of every descriptor until it executes its program. Shut
+/// before the request the reader answers, the first answer written is the
+/// one refused; and the end is closed only once the work has ended, since a
+/// close with answers unread would reset the channel (`ECONNRESET`) instead.
+fn unheard(engine: &OwnedFd) {
+    shutdown(engine, Shutdown::Read).expect("the engine's end shut for reading");
 }
 
 /// That the reader's work ended, waited for no longer than an answer is:

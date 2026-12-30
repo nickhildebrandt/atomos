@@ -887,8 +887,13 @@ mod tests {
             "{staff}"
         );
         let again = admitted(&admitted_once, "nick", ("anna", "FOUR\n"), None).expect("admitted");
+        // The admission before is gone by its own lines, its signature's
+        // two among them; a key's random letters may hold the same word.
         assert!(
-            !again.contains("ONE") && again.contains("by: anna"),
+            !again
+                .lines()
+                .any(|line| ["ONE", "TWO"].contains(&line.trim()))
+                && again.contains("      by: anna\n      signature: |\n        FOUR\n"),
             "{again}"
         );
         let removed = changed(&again, &[Change::Removed { name: "nick" }]).expect("removed");

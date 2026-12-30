@@ -501,6 +501,14 @@ pub(crate) fn the_graphics_device_is_the_compositor_s_alone(
 /// The holder's unit, and the console it holds for ada's session.
 const HOLDER: &str = "atomos-desktop-console.service";
 
+/// [`RACER`]'s console switch, refused by the kernel: the console is no
+/// controlling terminal of its.
+const SWITCH_REFUSED: &str = "VT_ACTIVATE refused: Operation not permitted";
+
+/// [`RACER`]'s opening of the console, refused while logind has taken its
+/// person's access to it away.
+const OPEN_REFUSED: &str = "open: Permission denied";
+
 /// What `ada` runs to take her console: a process of hers that leads a
 /// session of its own with no controlling terminal -- one `setsid` makes,
 /// as every service of her own service manager is -- opens `/dev/tty1`
@@ -512,7 +520,8 @@ const HOLDER: &str = "atomos-desktop-console.service";
 /// it is alone. Its second word, 1, has it end her compositor with
 /// `SIGKILL` a second in, which it may: the compositor runs in her name.
 /// The image's Perl, the one interpreter on it that makes a system call
-/// by its number and an `ioctl` by its request.
+/// by its number and an `ioctl` by its request. At its end it says each
+/// kind of refusal it met, with how often.
 const RACER: &str = r#"
 use strict; use warnings;
 $| = 1;
@@ -524,21 +533,21 @@ my $racer = fork() // die "fork: $!";
 if ($racer == 0) {
     syscall(112) > 0 or die "setsid: $!";
     $SIG{HUP} = 'IGNORE';
-    my ($tries, $opened, $last) = (0, 0, 'none');
+    my ($tries, $opened, %refused) = (0, 0);
     my $end = time + $seconds;
     while (time < $end) {
         $tries++;
-        open(my $t, '+<', '/dev/tty1') or do { $last = "open: $!"; next };
+        open(my $t, '+<', '/dev/tty1') or do { $refused{"open: $!"}++; next };
         $opened++;
         my $switch = ioctl($t, 0x5606, 1) ? 'accepted' : "refused: $!";
         if (ctty() != 0 || $switch eq 'accepted') {
             printf "racer: took tty1 (tty_nr %s) at uptime %s after %d tries; VT_ACTIVATE %s\n", ctty(), now(), $tries, $switch;
             exit 0;
         }
-        $last = "VT_ACTIVATE $switch";
+        $refused{"VT_ACTIVATE $switch"}++;
         close $t;
     }
-    printf "racer: never took tty1 in %d tries (%d opened) until uptime %s, the last: %s\n", $tries, $opened, now(), $last;
+    printf "racer: never took tty1 in %d tries (%d opened) until uptime %s, refused as: %s\n", $tries, $opened, now(), join('; ', map { "$_ x$refused{$_}" } sort keys %refused);
     exit 0;
 }
 if ($kill) {
@@ -695,9 +704,23 @@ fn never_took(racer: std::process::Child, when: &str) -> String {
         .and_then(|(_, rest)| rest.split_once(" opened)"))
         .and_then(|(opened, _)| opened.parse::<u64>().ok());
     assert!(opened.is_some_and(|opened| opened > 0), "{when}: {said}");
+    // Every try that failed was refused one of two ways: the switch, by the
+    // kernel, or the console's opening, while logind had taken her access
+    // to it away (between a compositor's end and the next one's start).
+    // Which of the two came last tells only who closed first, so each kind
+    // is judged, never the order.
+    let refusals: Vec<&str> = said
+        .lines()
+        .find_map(|line| line.split_once(", refused as: "))
+        .into_iter()
+        .flat_map(|(_, refused)| refused.split("; "))
+        .map(|kind| kind.rsplit_once(" x").map_or(kind, |(kind, _)| kind))
+        .collect();
     assert!(
-        said.trim_end()
-            .ends_with("the last: VT_ACTIVATE refused: Operation not permitted"),
+        refusals.contains(&SWITCH_REFUSED)
+            && refusals
+                .iter()
+                .all(|kind| [SWITCH_REFUSED, OPEN_REFUSED].contains(kind)),
         "{when}: {said}"
     );
     said

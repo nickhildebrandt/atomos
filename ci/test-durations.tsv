@@ -786,8 +786,6 @@ crates/atomos-ci/src/sweep/mod.rs	Duration::from_secs(60)	the run's wait for a s
 crates/atomos-ci/src/sweep/mod.rs	Duration::from_mins(12)	the wait a failure says it outlasted, said in seconds
 crates/atomos-ci/src/sweep/profile.rs	Duration::from_millis(1500)	a moment after the epoch, said in seconds
 crates/atomos-ci/src/sweep/profile.rs	Duration::from_secs(2)	a moment before the epoch, said in seconds
-crates/atomos-ci/src/sweep/profile.rs	Duration::from_secs(60)	a file's modification a minute before its access, read back
-crates/atomos-ci/src/sweep/profile.rs	Duration::from_secs(3)	a moment after the epoch, a time read back
 crates/atomos-ci/tests/sweep.rs	Duration::from_secs(1)	a sweep's deadline a second in the past, reached before it starts: the subject of the test
 crates/atomos-ci/tests/sweep.rs	Duration::from_millis(250)	a sweep's wait for a build's lock, spent on its first pass: the subject of the test
 crates/atomos-ci/src/task/tests.rs	Duration::from_mins(3)	how long a job ran, which the summary says
