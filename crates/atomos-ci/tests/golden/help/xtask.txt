@@ -1140,12 +1140,10 @@ is held translated at the pin, where its template holds it: the fold's last
 step before a train's generated files are made anew.
 
       --onto=COMMIT           the commit laid onto, as Git names it
-      --base=COMMIT           the commit meant as the base: the bench's, the
-                              release before's in full, which a shift the
-                              candidate's ci/budgets.tsv accepts for one
-                              release names; validate fold's, the base a pin's
-                              translations are held to; __machine-tests's, the
-                              base the change is read since
+      --base=COMMIT           the commit meant as the base: validate fold's,
+                              the base a pin's translations are held to;
+                              __machine-tests's, the base the change is read
+                              since
   -v, --verbose               say everything every step logs, between the steps
       --json                  answer as one JSON document on standard output
       --help                  display this help and exit
@@ -2617,12 +2615,6 @@ candidate's validate-instructions-reference is counted and judged too.
                               'office-test', 'laptop-cold', 'laptop-warm',
                               'lobby-cold', 'lobby-warm', 'lobby-test',
                               'studio-cold', or 'studio-warm'
-      --base=COMMIT           the commit meant as the base: the bench's, the
-                              release before's in full, which a shift the
-                              candidate's ci/budgets.tsv accepts for one
-                              release names; validate fold's, the base a pin's
-                              translations are held to; __machine-tests's, the
-                              base the change is read since
       --seed-room=GIB         the room a seed is counted as, a project's cache
                               with everything fetched and its images, in GiB
                               from 0 to 1024: the bench refuses a directory
@@ -3728,12 +3720,10 @@ names and reaches; or why they could not be said.
 
       --repository=DIRECTORY  the repository at DIRECTORY, not the one the
                               working directory is in
-      --base=COMMIT           the commit meant as the base: the bench's, the
-                              release before's in full, which a shift the
-                              candidate's ci/budgets.tsv accepts for one
-                              release names; validate fold's, the base a pin's
-                              translations are held to; __machine-tests's, the
-                              base the change is read since
+      --base=COMMIT           the commit meant as the base: validate fold's,
+                              the base a pin's translations are held to;
+                              __machine-tests's, the base the change is read
+                              since
       --programs              say of each program the tests a change to it
                               alone names and reaches, not a change's
   -v, --verbose               say everything every step logs, between the steps
