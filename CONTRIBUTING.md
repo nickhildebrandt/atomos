@@ -3401,8 +3401,9 @@ inherited from the workspace, each by the crate it is:
   tar member's kind and a ZIP entry's, on `atomos-archive-decoder`, which
   unpacks a tar archive packed with gzip, on `atomos-cryptography`, whose
   SHA-256 pins each file, on `atomos-diff`, whose longest common
-  subsequence two texts' order is judged by, and on `atomos-error`. It is
-  never shipped: the
+  subsequence two texts' order is judged by, on `atomos-output`, by which
+  a corpus gate says where the file it is reading is named, and on
+  `atomos-error`. It is never shipped: the
   PDF engine's tests and the workspace's tasks (`atomos-manual-build`)
   depend on it, and no engine it measures against is linked or called by
   it (decision 0254 section 8).
@@ -6120,9 +6121,11 @@ again to write it (`atomos_syscall_process::file::openat2`,
     `network` alone run on the machine's network, recorded so by
     `ci/legacy.sh` -- but for a test that reads a pinned corpus, which
     fetches nothing itself: the stage lays the corpus before it, each file
-    held to its SHA-256 (the PDF engine's parse-level gate, laid by the
-    driver's job `cargo xtask pdf-corpus lay` within a deadline of its own,
-    decision 0254 section 8), names its place to
+    held to its SHA-256 (the PDF engine's corpus gates, the parse-level
+    gate and the interpretation gate, which read it by the lab's one
+    reading of the laid store, `atomos_pdf_lab::gate`, laid by the driver's
+    job `cargo xtask pdf-corpus lay` within a deadline of its own, decision
+    0254 section 8), names its place to
     the test, and runs the test's step in a network of its own, so that
     a gate's verdict never waits on a host and a read past the laid store
     fails where it is made; a test that needs the machine itself -- its other

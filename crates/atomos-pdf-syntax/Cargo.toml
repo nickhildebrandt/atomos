@@ -49,13 +49,10 @@ thiserror = { workspace = true }
 # An error the parse gate meets said whole, its causes under it (§5d rule
 # 39).
 atomos-error = { workspace = true }
-# The parse gate's one line that must outlive an abort -- where the file
-# being read is named -- said as the workspace's tools say what they do
-# (CONTRIBUTING section 6b).
-atomos-output = { workspace = true }
 # The corpus files the parse-level gate reads, pinned by their digests and
 # laid into the lab's store by the stage before the gate reads them
-# offline (decision 0254 section 8, M22.193).
+# offline, by the lab's one reading of the laid store (decision 0254
+# section 8, M22.193).
 atomos-pdf-lab = { workspace = true }
 # A bound on reading counted in the reading thread's own time, in the
 # categories of §7 (§5d rules 35 and 45).

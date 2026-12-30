@@ -33,15 +33,17 @@ fn asked(arguments: &[&str]) -> Said {
 
 /// Verifies: REQ-PDF-247. Technique: scenario. Oracle: the job's
 /// definition -- the crates whose tests take `atomos-pdf-lab` are the
-/// corpus's readers, `atomos-pdf-syntax`'s gate among them, each on a line
-/// of its own on the standard output, and the lab itself, whose own tests
-/// do not take it as a dependency, none of them.
+/// corpus's readers, both its gates' crates -- `atomos-pdf-syntax`'s and
+/// `atomos-pdf-interpret`'s -- among them, each on a line of its own on the
+/// standard output, and the lab itself, whose own tests do not take it as a
+/// dependency, none of them.
 #[test]
 fn the_workspace_s_readers_of_the_corpus_are_said_one_a_line() {
     let said = asked(&["readers"]);
     assert_eq!(said.code, Some(0), "{}", said.all());
     let readers: Vec<&str> = said.output.lines().collect();
     assert!(readers.contains(&"atomos-pdf-syntax"), "{readers:?}");
+    assert!(readers.contains(&"atomos-pdf-interpret"), "{readers:?}");
     assert!(!readers.contains(&"atomos-pdf-lab"), "{readers:?}");
 }
 

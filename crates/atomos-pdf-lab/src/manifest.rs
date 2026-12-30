@@ -810,8 +810,9 @@ impl Manifest {
     /// themselves from the repository's host, never from an archive of
     /// gibibytes or a third party's server a `.link` names, which would
     /// make a stage's verdict another host's. The files the preparation
-    /// lays (`cargo xtask pdf-lab lay`) and the files the gate reads are
-    /// these, chosen here alone.
+    /// lays (`cargo xtask pdf-lab lay`) and the files the corpus gates read
+    /// -- the parse-level gate and the interpretation gate, by
+    /// [`crate::gate::read_laid`] -- are these, chosen here alone.
     #[must_use]
     pub fn parse_gate(&self, reach: Reach) -> Vec<&Entry> {
         match reach {

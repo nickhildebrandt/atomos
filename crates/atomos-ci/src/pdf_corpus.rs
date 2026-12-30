@@ -5,11 +5,13 @@
 //! section 8, REQ-PDF-247; roadmap M0.608; the coordinator's ruling of
 //! 2026-12-29 on review corpuslaid 2).
 //!
-//! The parse-level gate (`atomos-pdf-syntax`'s `tests/corpus.rs`) reads the
-//! files the lab pins offline, from a store the stage lays before it; the
-//! release tier's are 7,177 files, 3.2 GB, laid cold in 355 to 452 s on a
-//! build VM (measurement 0515), while the bound the bytes give a lay at the slowest
-//! line the fetch scheduler waits out is near seven hours -- longer than
+//! The corpus gates -- the parse-level gate (`atomos-pdf-syntax`'s
+//! `tests/corpus.rs`) and the interpretation gate (`atomos-pdf-interpret`'s)
+//! -- read the files the lab pins offline, from a store the stage lays
+//! before them (`atomos_pdf_lab::gate`); the release tier's are 7,177
+//! files, 3.2 GB, laid cold in 355 to 452 s on a build VM (measurement
+//! 0515), while the bound the bytes give a lay at the slowest line the
+//! fetch scheduler waits out is near seven hours -- longer than
 //! the stage the network suite runs in may take. So the lay is a job of its
 //! own, as the acceptance tests' recipes are (`recipes warm`):
 //!

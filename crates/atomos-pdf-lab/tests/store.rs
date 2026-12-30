@@ -19,7 +19,7 @@ use atomos_pdf_lab::manifest::{Digest, Entry, Gate};
 use atomos_pdf_lab::store::{Error, LAY, Lacking, Laid, Progress, SAID_EVERY, Store, VARIABLE};
 use atomos_testkit::hosted::{Fault, Hosted};
 
-use common::{corrupted_zip, gzip, scheduler, tar, zip};
+use common::{corrupted_zip, directory, gzip, scheduler, tar, zip};
 
 /// The entry of `bytes` at `path`, from `origin` and `member`.
 fn entry(path: &str, bytes: &[u8], origin: &str, member: Option<&str>) -> Entry {
@@ -31,11 +31,6 @@ fn entry(path: &str, bytes: &[u8], origin: &str, member: Option<&str>) -> Entry 
         member: member.map(str::to_owned),
         gates: [Gate::Parse].into(),
     }
-}
-
-/// A directory of the test's own.
-fn directory() -> tempfile::TempDir {
-    tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory")
 }
 
 /// The paths `host` was asked for, in order.

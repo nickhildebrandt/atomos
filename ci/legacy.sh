@@ -4476,7 +4476,8 @@ network_steps() {
     done <<<"$listing"
 }
 
-# The PDF corpus the parse-level gate reads, laid once a run before its step
+# The PDF corpus the corpus gates read (the parse-level and the
+# interpretation gate), laid once a run before the first of their steps
 # by the driver's job of its own name (atomos_ci::pdf_corpus), which runs
 # `cargo xtask pdf-lab lay` within a deadline of its own and writes its time
 # down unjudged: the files of the run's tier, each fetched once by its

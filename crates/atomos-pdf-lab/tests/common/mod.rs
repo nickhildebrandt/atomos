@@ -3,7 +3,8 @@
 //! Pages the measures' tests draw: white with black dots, any colours, and
 //! PNG files written by the png crate's own encoder; and the scheduler and
 //! the ZIP and tar archives the store's and the survey's tests fetch
-//! through and from.
+//! through and from; and a directory of a test's own, which the store's
+//! and the corpus gates' tests lay their stores in.
 
 #![allow(dead_code, reason = "each test target uses some of these helpers")]
 
@@ -12,6 +13,11 @@ use std::io::Write as _;
 use atomos_oci::fetch::{Scheduler, Settings};
 use atomos_pdf_lab::raster::Raster;
 use proptest::prelude::{Strategy, any, prop};
+
+/// A directory of the test's own.
+pub(crate) fn directory() -> tempfile::TempDir {
+    tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory")
+}
 
 /// White.
 pub(crate) const WHITE: [u8; 3] = [255, 255, 255];
