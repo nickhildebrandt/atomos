@@ -229,7 +229,7 @@ pub const TOPOLOGIES: &[Topology] = &[
         ],
     },
     Topology {
-        name: "Two sites linked by WireGuard",
+        name: "Three sites, one router the hub of two WireGuard links",
         built: Built::Booted(Fixture::Linked),
         not_applicable: &[(Layer::Host, ITS_OWN_INPUT_CHAIN)],
     },

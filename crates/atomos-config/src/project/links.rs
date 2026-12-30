@@ -11,17 +11,33 @@
 //! is, and its one peer, the other end: the networks it provides, which it
 //! may send from, and where it is reached, where it is.
 
+use std::collections::BTreeSet;
+use std::ops::{Range, RangeInclusive};
+
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
 use super::{Entry, Instances, Project, refused};
-use crate::error::{Error, Location};
+use crate::error::{Anchor, Contradiction, Error, Location};
+use crate::name::MachineName;
 use crate::schema::networks::Role;
 use crate::schema::units::{self, NETWORK_NAME};
 use crate::schema::{Config, at};
 
-/// The UDP port a link answers on where it says none: `WireGuard`'s own.
-const PORT: u16 = crate::schema::wireguard::DEFAULT_PORT;
+/// The UDP ports a link's port is led to by its name where it writes none
+/// ([`Link::led`]): in IANA's dynamic range, where no protocol is
+/// registered; above Linux's ephemeral range, 32768 to 60999
+/// (`net.ipv4.ip_local_port_range`), so that no socket of the machine is
+/// handed one as its source port and holds it when the tunnel starts; and
+/// clear of `WireGuard`'s own, 51820 -- an access's where it writes none,
+/// and the cluster's pods' tunnel's ([`super::POD_TUNNEL_PORT`]) -- and of
+/// the SSDP reflector's ([`crate::openings::REFLECTOR_SEARCH_PORT`]).
+pub const LINK_PORTS: RangeInclusive<u16> = 62_000..=u16::MAX;
+
+/// [`LINK_PORTS`], as the numbers [`crate::accounts::derived`] leads a name to.
+fn numbers() -> Range<u32> {
+    u32::from(*LINK_PORTS.start())..u32::from(*LINK_PORTS.end()) + 1
+}
 
 /// The longest name a vault entry may have: each end's key is one.
 const ENTRY: usize = 64;
@@ -35,9 +51,43 @@ pub struct Link {
     pub name: Spanned<String>,
     /// The two machines it joins.
     pub between: Spanned<Vec<Spanned<String>>>,
-    /// The UDP port both ends answer on; `WireGuard`'s own unless written.
+    /// The UDP port both ends answer on; the one its name leads to
+    /// ([`Link::led`]) unless written.
     #[serde(default)]
     pub port: Option<Spanned<u16>>,
+}
+
+impl Link {
+    /// The port a link called `name` is led to by its name
+    /// ([`LINK_PORTS`]): the one numbering by digest an account's id has
+    /// (Q-125), so that no other link added, removed or renamed ever moves
+    /// it, and both ends, which atomos writes from the one project, take the
+    /// same.
+    #[must_use]
+    pub fn led(name: &str) -> u16 {
+        // In range: `derived` gives a number of `numbers()`, every one a
+        // port.
+        u16::try_from(crate::accounts::derived(name, numbers())).unwrap_or(*LINK_PORTS.start())
+    }
+
+    /// The UDP port both ends answer on: the one written, else the one its
+    /// name leads to ([`Link::led`]).
+    #[must_use]
+    pub fn port(&self) -> u16 {
+        self.port
+            .as_ref()
+            .map_or_else(|| Self::led(&self.name.value), |port| port.value)
+    }
+
+    /// Where the project file says its port: its `port:` where it writes
+    /// one, else its name, which leads to it.
+    fn port_said(&self) -> (Location, &'static str) {
+        self.port
+            .as_ref()
+            .map_or((at(&self.name), "links.name"), |port| {
+                (at(port), "links.port")
+            })
+    }
 }
 
 /// One end's half of a link, as the machine carries it: never written in a
@@ -56,7 +106,7 @@ pub struct LinkEnd {
     /// The UDP port it answers on.
     pub port: u16,
     /// Where the link's `port` is written in the project file: nowhere,
-    /// where it is `WireGuard`'s own.
+    /// where it is the one its name leads to.
     pub port_at: Option<Location>,
     /// The networks of this end's own that cross the link, by name.
     pub sends: Vec<String>,
@@ -114,7 +164,7 @@ impl Project {
             .chain(self.links.iter().map(|link| link.name.clone()))
             .collect();
         crate::schema::once(path, &names, "links.name", "network or link name")?;
-        let mut joined: Vec<([&crate::name::MachineName; 2], Location)> = Vec::new();
+        let mut joined: Vec<([&MachineName; 2], &Link)> = Vec::new();
         for link in &self.links {
             units::named(
                 path,
@@ -133,7 +183,10 @@ impl Project {
                     "links.port",
                     ("no port", "a UDP port, 1 to 65535"),
                     "0".to_owned(),
-                    "leave it out for WireGuard's own, 51820",
+                    &format!(
+                        "leave it out for the one its name leads to, {}",
+                        Link::led(&link.name.value)
+                    ),
                 ));
             }
             let ends = self.ends(path, link)?;
@@ -168,9 +221,25 @@ impl Project {
                     "one tunnel carries every network each end provides: delete one of them",
                 ));
             }
-            joined.push((pair, at(&link.name)));
+            joined.push((pair, link));
         }
-        Ok(())
+        // The ports the project's accesses answer on, where the machine
+        // that provides each is not known yet: none of them is proposed.
+        let accesses: BTreeSet<u32> = self
+            .networks
+            .iter()
+            .filter_map(|network| network.wireguard.as_ref())
+            .map(|access| {
+                u32::from(
+                    access
+                        .value
+                        .port
+                        .as_ref()
+                        .map_or(crate::schema::wireguard::DEFAULT_PORT, |port| port.value),
+                )
+            })
+            .collect();
+        one_port_a_link(path, &joined, &accesses)
     }
 
     /// The two machines a link joins: two, each a single machine of the
@@ -251,6 +320,110 @@ impl Project {
     }
 }
 
+/// One port answers one tunnel: two links of one machine on one port would
+/// be one socket asked to be two tunnels, and the second would not start.
+/// The first two such in the order of the file are refused, naming both
+/// where the project says their ports and a port free at the ends of both,
+/// and of every access of the project (`accesses`).
+/// Where both write theirs, the person changes one; where a name leads to
+/// one, `port:` is written on the one that is new, as an account's id is
+/// (Q-125, amended 2026-12-24): never one of them given another port,
+/// which would move it whenever a link was declared or removed, while its
+/// other end and a router in front of either know it by number.
+fn one_port_a_link(
+    path: &str,
+    joined: &[([&MachineName; 2], &Link)],
+    accesses: &BTreeSet<u32>,
+) -> Result<(), Error> {
+    let clash = joined.iter().enumerate().find_map(|(index, (ends, link))| {
+        joined[..index].iter().find_map(|(other_ends, earlier)| {
+            let shared = ends.iter().find(|end| other_ends.contains(end))?;
+            (earlier.port() == link.port()).then_some((*shared, *earlier, *link))
+        })
+    });
+    let Some((machine, earlier, link)) = clash else {
+        return Ok(());
+    };
+    let port = link.port();
+    let ends: Vec<&MachineName> = joined
+        .iter()
+        .filter(|(_, each)| std::ptr::eq(*each, earlier) || std::ptr::eq(*each, link))
+        .flat_map(|(ends, _)| ends.iter().copied())
+        .collect();
+    let taken: BTreeSet<u32> = joined
+        .iter()
+        .filter(|(each_ends, _)| each_ends.iter().any(|end| ends.contains(end)))
+        .map(|(_, each)| u32::from(each.port()))
+        .chain(accesses.iter().copied())
+        .collect();
+    let from = if LINK_PORTS.contains(&port) {
+        u32::from(port)
+    } else {
+        numbers().start
+    };
+    // A free one is named where the range holds one: its 3536 ports all
+    // taken at three machines' ends leaves none to name.
+    let free = crate::accounts::first_free(&taken, numbers(), from)
+        .map_or_default(|free| format!(" -- udp/{free} is free at the ends of both"));
+    let anchor = |each: &Link, note: String| {
+        let (location, field) = each.port_said();
+        Anchor {
+            file: None,
+            location,
+            field: field.to_owned(),
+            note,
+        }
+    };
+    let said = |each: &Link| match each.port {
+        Some(_) => format!(
+            "the link {} answers on udp/{port}, as written",
+            each.name.value
+        ),
+        None => format!(
+            "the link {}'s name leads to udp/{port}, as it writes no `port:`",
+            each.name.value
+        ),
+    };
+    let remedy = match (&earlier.port, &link.port) {
+        (Some(_), Some(_)) => format!(
+            "one port answers one tunnel, and the second would not start: write another `port:` \
+             on one of them, or leave it out for the one its name leads to{free}"
+        ),
+        // One written on the port the other's name leads to: the written
+        // one is the person's to change, never the other, which its other
+        // end and a router in front already know by its number.
+        (Some(_), None) | (None, Some(_)) => {
+            let (written, led) = if link.port.is_some() {
+                (link, earlier)
+            } else {
+                (earlier, link)
+            };
+            format!(
+                "the link {}'s name leads to udp/{port}, which its other end and a router in front \
+                 of either end know it by: write another `port:` on the link {}, which writes \
+                 this one{free}",
+                led.name.value, written.name.value
+            )
+        }
+        (None, None) => format!(
+            "a link's port is its own, and its other end and a router in front of either end \
+             know it by its number: write `port:` on the one of the two that is new, so that \
+             the other keeps its own{free}"
+        ),
+    };
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "the links {} and {} of {machine} both answer on udp/{port}",
+            earlier.name.value, link.name.value
+        ),
+        primary: anchor(link, said(link)),
+        related: vec![anchor(earlier, said(earlier))],
+        remedy,
+    }
+    .at())
+}
+
 /// The links the machine `entry` is an end of, as far as the project alone
 /// says them: each link, the vault entry its key of it is and the other end
 /// -- so that what its file is checked against knows the key is a secret
@@ -275,7 +448,7 @@ pub(super) fn of(project: &Project, entry: &Entry) -> Vec<LinkEnd> {
                 entered: at(&link.name),
                 entry: LinkEnd::entry_of(&link.name.value, &entry.name.value),
                 address: String::new(),
-                port: link.port.as_ref().map_or(PORT, |port| port.value),
+                port: link.port(),
                 port_at: link.port.as_ref().map(at),
                 sends: Vec::new(),
                 keepalive: false,
@@ -322,7 +495,7 @@ pub(super) fn linked(
         let (Some(first), Some(second)) = (index(first_named), index(second_named)) else {
             continue;
         };
-        let port = link.port.as_ref().map_or(PORT, |port| port.value);
+        let port = link.port();
         let halves = [
             half(
                 project_path,
@@ -480,6 +653,38 @@ fn reached(machine: &Config) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use super::{LINK_PORTS, Link};
+
+    /// Verifies: REQ-NET-844. Technique: boundary and property over names.
+    /// Oracle: specification (Q-125's numbering: the first eight bytes of
+    /// the name's SHA-256 modulo the range's length, past its start;
+    /// values worked out apart from atomos) -- every name leads into
+    /// 62000 to 65535, never to `WireGuard`'s own 51820, and the range is
+    /// above Linux's ephemeral ports and below the end of UDP's.
+    #[test]
+    fn a_link_s_name_leads_to_a_port_of_its_range_alone() {
+        assert_eq!((*LINK_PORTS.start(), *LINK_PORTS.end()), (62_000, 65_535));
+        for (name, port) in [("ber-ham", 64_505), ("lab-branch", 62_277), ("b", 65_274)] {
+            assert_eq!(Link::led(name), port, "{name}");
+        }
+        // No port of atomos's own a name could lead to: the pods' tunnel's,
+        // an access's where it writes none, the SSDP reflector's.
+        for (said, port) in [
+            ("the pods' tunnel", crate::project::POD_TUNNEL_PORT),
+            ("an access's", crate::schema::wireguard::DEFAULT_PORT),
+            ("the reflector's", crate::openings::REFLECTOR_SEARCH_PORT),
+        ] {
+            assert!(!LINK_PORTS.contains(&port), "{said}, {port}");
+        }
+        for index in 0..4096 {
+            let port = Link::led(&format!("link-{index}"));
+            assert!(
+                LINK_PORTS.contains(&port) && port > 60_999 && port != 51_820,
+                "link-{index}: {port}"
+            );
+        }
+    }
+
     #[test]
     fn a_link_whose_key_s_name_the_vault_does_not_take_is_refused() {
         let long = format!("gw-{}", "a".repeat(55));

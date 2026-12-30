@@ -454,7 +454,7 @@ row of each.
 | `links` | list | none |
 | `links.between` | fact | Refused: the two machines it joins |
 | `links.name` | identity | Refused: the link's own name, its interface's |
-| `links.port` | fact | 51820, WireGuard's own: the UDP port a router in front of the end forwards |
+| `links.port` | fact | derived: the port the link's name leads to, 62000 to 65535, as an account's id is led to by its name (Q-125) -- no other link added or removed moves it, and two links of one machine led to one port are refused with a free one named; the UDP port a router in front of the end forwards, which `atomos validate` says |
 | `location` | part | choice-not-written: where a machine of the project has a desktop session, its `lookup`; refused where none has (decision 0201) |
 | `location.key` | fact | none, beside `beacondb`, where it is refused; refused where not written beside `google`, which is asked with the project's own key |
 | `location.lookup` | choice | choice-not-written: where a machine of the project has a desktop session, whom it asks the position of the access points around it and of its public address; `beacondb` is recommended, `google` is `location-on-google-maps-only` |

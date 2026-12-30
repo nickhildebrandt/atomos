@@ -985,3 +985,104 @@ fn an_access_on_a_member_is_refused_on_the_port_the_pods_tunnel_answers_on() {
         "{shared:?}"
     );
 }
+
+/// The lab of [`LAB`] and a branch beside it, its router `gw-branch` at a
+/// fixed address, joined by the link `lab-branch` -- `port` its `port:`
+/// line, or none -- whose end in the lab is `node2`, a member of the
+/// cluster that runs the lab's network.
+fn linked_lab(port: &str) -> Result<Vec<atomos_config::schema::Config>, Error> {
+    let files = members();
+    let node2 = files[1].replace(
+        "    address: 10.9.1.12\n",
+        "    role: provider\n    address: 10.9.1.12\n  - network: uplink\n    address: dhcp\n",
+    ) + "dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
+    let branch = super::router(
+        "lan-br",
+        "uplink-br",
+        "198.51.100.40/24\n    gateway: 198.51.100.1",
+    );
+    let project = format!(
+        "name: lab\ndomain: home.arpa\nsites:\n  - name: lab\n    timezone: UTC\n    people: 10\n    \
+         cluster:\n      machines: [node1, node2, node3]\n  - name: branch\n    timezone: UTC\n\
+         networks:\n  - name: lab\n    range: 10.9.1.0/24\n    internet: none\n    vlan: 9\n  - \
+         name: uplink\n    internet: exposed\n  - name: uplink-br\n    internet: exposed\n  - \
+         name: lan-br\n    range: 10.9.2.0/24\n    vlan: 20\nmachines:\n  - name: node1\n    \
+         site: lab\n    instances: one\n  - name: node2\n    site: lab\n    instances: one\n  - \
+         name: node3\n    site: lab\n    instances: one\n  - name: desk\n    site: lab\n    \
+         instances: one\n  - name: gw-branch\n    site: branch\n    instances: one\nlinks:\n  - \
+         name: lab-branch\n    between: [node2, gw-branch]\n{port}"
+    );
+    office_of(
+        &project,
+        &[
+            ("node1", &files[0]),
+            ("node2", &node2),
+            ("node3", &files[2]),
+            ("desk", DESK),
+            ("gw-branch", &branch),
+        ],
+    )
+}
+
+/// Verifies: REQ-NET-844. Technique: scenario, a member of the cluster
+/// at the end of a link, the port written nowhere and then written on the
+/// pods' tunnel's. Oracle: specification (the brief of block tunnelports,
+/// items 2 to 4: a link's end may be a cluster member, the pods' tunnel
+/// keeps a port no link's name leads to, and a `port:` the person writes on
+/// it is the person's conflict, with both places and the way out; decision
+/// 0148: the pods' tunnel on udp/51820) -- the member answers the pods'
+/// tunnel and the link each on its own port, and the written one is
+/// refused at its line, never as atomos's defect.
+#[test]
+fn a_member_of_the_cluster_ends_a_link_beside_the_pods_tunnel() {
+    let machines = linked_lab("").expect("a member at a link's end assembles");
+    let node2 = machines
+        .iter()
+        .find(|config| config.name.value == "node2")
+        .expect("node2");
+    assert!(node2.cluster.is_some(), "node2 is a member");
+    // `lab-branch` leads to 62277: the first eight bytes of its SHA-256
+    // modulo 3536, past 62000, worked out apart from atomos.
+    assert_eq!(
+        node2
+            .links
+            .iter()
+            .map(|link| (link.name.as_str(), link.port))
+            .collect::<Vec<_>>(),
+        [("lab-branch", 62_277)]
+    );
+    let udp: Vec<(u16, String)> = atomos_config::openings::openings(node2)
+        .iter()
+        .filter(|opening| opening.port() == project::POD_TUNNEL_PORT || opening.port() == 62_277)
+        .map(|opening| (opening.port(), opening.because().to_owned()))
+        .collect();
+    assert!(
+        udp.iter()
+            .any(|(port, why)| *port == project::POD_TUNNEL_PORT
+                && why.starts_with("the pods' tunnel of the cluster"))
+            && udp.iter().any(|(port, _)| *port == 62_277),
+        "{udp:?}"
+    );
+    let Err(Error::Contradiction(shared)) = linked_lab("    port: 51820\n") else {
+        panic!("a link written on the pods' tunnel's port is not refused");
+    };
+    assert!(
+        shared.problem.starts_with(
+            "the link lab-branch answers on udp/51820, which the pods' tunnel of the cluster "
+        ),
+        "{shared:?}"
+    );
+    assert_eq!(
+        (shared.primary.field.as_str(), shared.primary.location.line),
+        ("links.port", 42),
+        "{shared:?}"
+    );
+    assert!(
+        shared
+            .remedy
+            .starts_with("write another `port:` on the link lab-branch in the project file")
+            && shared.remedy.contains("udp/62277")
+            && !shared.remedy.contains("atomos is to mend"),
+        "{shared:?}"
+    );
+}

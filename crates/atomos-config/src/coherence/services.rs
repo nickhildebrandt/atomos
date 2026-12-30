@@ -394,8 +394,7 @@ pub(super) fn whose(config: &Config, opening: &Opening) -> Option<Anchor> {
 }
 
 /// Where the project file asks for the link `name`'s port: its `port:`
-/// where it writes one, else the link's name, which takes `WireGuard`'s
-/// own.
+/// where it writes one, else the link's name, which leads to it.
 fn link_s(config: &Config, name: &str) -> Option<Anchor> {
     let link = config.links.iter().find(|link| link.name == name)?;
     Some(match link.port_at {
@@ -410,7 +409,8 @@ fn link_s(config: &Config, name: &str) -> Option<Anchor> {
             location: link.entered,
             field: "links.name".to_owned(),
             note: format!(
-                "the link {name} answers on udp/{}, WireGuard's own, as it writes no `port:`",
+                "the link {name} answers on udp/{}, the one its name leads to, as it writes \
+                 no `port:`",
                 link.port
             ),
         },

@@ -425,9 +425,13 @@ fn of_a_machine_s_own(out: &mut Defaults) {
 fn of_the_project(out: &mut Defaults) {
     use atomos_config::schema;
     let p = "project";
-    let port = schema::wireguard::DEFAULT_PORT.to_string();
-    default_of(out, p, "links.port", port.clone());
-    default_of(out, p, "networks.wireguard.port", port);
+    // A link's port is led to by its name, no one value: its row says so.
+    default_of(
+        out,
+        p,
+        "networks.wireguard.port",
+        schema::wireguard::DEFAULT_PORT.to_string(),
+    );
     // A network's ceilings, where it says none: what every client may.
     default_of(
         out,

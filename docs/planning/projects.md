@@ -463,7 +463,10 @@ dialled there, and the other dials it and keeps the way open.
    address on it, and its one peer, the other end --
    the other's public half, its endpoint where it has one, the networks it
    provides as what it may send from, a keepalive where it is the one that
-   dials. What the end's networks send to the link, and what comes back,
+   dials. Its port, one for both ends: the link's `port:`, else the one
+   its name leads to in 62000 to 65535 (Q-125's numbering), two links of
+   one machine on one port refused with a free one named.
+   What the end's networks send to the link, and what comes back,
    let through its firewall. The pairs, by `atomos vault wireguard`.
 3. **The profile and the keyring**: the tunnel's NetworkManager profile
    with the peer's endpoint, its networks and its keepalive; its private
@@ -489,9 +492,10 @@ tunnels in network namespaces by an oracle
 machine of its project has the other end booted beside it, and the prober
 stands as each one's provider and as the internet between them
 ([as the prober](../boot/testd.md#as-the-prober)); the `linked` fixture's
-Berlin router holds every claim of the link, Hamburg's beside it, at a fixed
-address and the router its provider named, which `gateway` says
-([Q-275](../QUESTIONS.md); `two_sites_are_linked_and_the_link_carries_each_to_the_other`).
+Berlin router, the hub of two links, holds every claim of both, Hamburg's
+and Munich's beside it, each at a fixed address and the router its provider
+named, which `gateway` says
+([Q-275](../QUESTIONS.md); `a_hub_s_two_links_each_carry_its_site_to_the_hub_and_back`).
 An end tested alone, with no machine of its project beside it, is refused,
 saying so: the link's claims have no other end to answer them.
 

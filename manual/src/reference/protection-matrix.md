@@ -13,7 +13,7 @@ Every protection layer, for every topology the reference projects build, and the
 | A router with networks, the internet reaching in | planned, M5.72 | 3 claims | 25 claims | 9 claims | 7 claims | planned, M5.58 | planned, M5.128 | 42 claims | 3 claims | 10 claims | 3 claims | 8 claims | planned, M4.9 |
 | A router going out by several ways | planned, M5.72 | 1 claim | 17 claims | 9 claims | 5 claims | planned, M5.58 | planned, M5.128 | 23 claims | 1 claim | 9 claims | 3 claims | 4 claims | planned, M4.9 |
 | A machine dialling its provider (PPPoE) | planned, M5.72 | does not apply | 4 claims | does not apply | does not apply | planned, M5.58 | planned, M5.128 | 3 claims | does not apply | 1 claim | does not apply | 1 claim | planned, M4.9 |
-| Two sites linked by WireGuard | 1 claim | 1 claim | 10 claims | 5 claims | 3 claims | planned, M5.58 | planned, M5.128 | 18 claims | does not apply | 6 claims | 3 claims | 4 claims | planned, M4.9 |
+| Three sites, one router the hub of two WireGuard links | 2 claims | 1 claim | 11 claims | 5 claims | 3 claims | planned, M5.58 | planned, M5.128 | 19 claims | does not apply | 6 claims | 3 claims | 4 claims | planned, M4.9 |
 | A router pair | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 |
 | A cluster | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 |
 
@@ -97,20 +97,20 @@ The machine of `crates/atomos-cli/data/machines/dialing/dialing.atomos.yaml`, bo
 | NTS | `time:steerer_alone` |
 | Mandatory access control | planned, roadmap row M4.9 |
 
-## Two sites linked by WireGuard
+## Three sites, one router the hub of two WireGuard links
 
 The machine of `crates/atomos-cli/data/machines/linked/gw-berlin.atomos.yaml`, booted by the stage-3 test of the matrix, which boots every topology built.
 
 | Layer | Held by |
 | --- | --- |
-| Admission | `links:keyed` |
+| Admission | `links:keyed` (2) |
 | Isolation | `networks:isolation` |
-| Firewall | `firewall:answers` (2), `firewall:before_the_network`, `firewall:closed` (2), `firewall:kept_on`, `firewall:kept_through_isolation`, `firewall:reverse_path`, `firewall:unspoofed`, `networks:peers_counted` |
+| Firewall | `firewall:answers` (2), `firewall:before_the_network`, `firewall:closed` (2), `firewall:kept_on`, `firewall:kept_through_isolation`, `firewall:reverse_path` (2), `firewall:unspoofed`, `networks:peers_counted` |
 | Threat lists | `dns:threats` (5) |
 | Ingress program | `ingress:attached` (2), `ingress:verdicts` |
 | Intrusion detection | planned, roadmap row M5.58 |
 | Decoys | planned, roadmap row M5.128 |
-| Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `firewall:limit` (6), `ingress:judged`, `ingress:kept_on` (4), `ingress:kept_through_isolation` (4) |
+| Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `firewall:limit` (7), `ingress:judged`, `ingress:kept_on` (4), `ingress:kept_through_isolation` (4) |
 | Destination host | does not apply: every flow it is the end of meets its own input chain, the firewall's cell, and it runs no service that refuses beyond it by itself: the destination is this machine |
 | Encryption | `dns:nothing_in_the_clear`, `dns:over_tls`, `dns:tls_protocol`, `firewall:resolver_walled`, `time:nts_audited`, `traffic:encrypted` |
 | DNS validation | `dns:refuses_forgeries`, `dns:refuses_rebinding`, `dns:validates` |

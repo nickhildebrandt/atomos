@@ -835,7 +835,9 @@ fn pools_are_mounted_somewhere(path: &str, config: &Config) -> Result<(), Error>
 /// coordinator's ruling on the review of block conflictalgebra, finding
 /// 7), said as such, with no way out offered to the person. A query over
 /// the one judgement: its findings between two openings of atomos's
-/// programs, which are atomos's alone ([`claims`]). That every
+/// programs on ports atomos chose ([`claims`]) -- a link's port the
+/// project file writes is the person's, and a clash of it theirs
+/// ([`wireguard`]). That every
 /// configuration the repository keeps passes the check is the test that
 /// atomos's own choices hold none.
 fn atomos_s_own_programs_do_not_clash(
@@ -853,23 +855,28 @@ fn atomos_s_own_programs_do_not_clash(
         let program = program.clone();
         move |opening: &&Opening| claims::program(opening.of()) == program
     };
-    let clash =
-        judged
-            .findings
-            .iter()
-            .find_map(|finding| match (&finding.subject, &finding.other) {
-                (claims::Holder::Opening(one), claims::Holder::Opening(other)) => {
-                    judged.openings.iter().filter(its(one)).find_map(|first| {
-                        judged
-                            .openings
-                            .iter()
-                            .filter(its(other))
-                            .find(|second| port(first).overlaps(port(second)))
-                            .map(|second| (first, second))
-                    })
-                }
-                _ => None,
-            });
+    let clash = judged
+        .findings
+        .iter()
+        .filter_map(|finding| match (&finding.subject, &finding.other) {
+            (claims::Holder::Opening(one), claims::Holder::Opening(other)) => {
+                Some((finding, one, other))
+            }
+            _ => None,
+        })
+        // A link's port the project file writes is the person's: its clash
+        // is said as theirs ([`wireguard`]).
+        .filter(|(finding, ..)| finding.is_atomos_s_defect())
+        .find_map(|(_, one, other)| {
+            judged.openings.iter().filter(its(one)).find_map(|first| {
+                judged
+                    .openings
+                    .iter()
+                    .filter(its(other))
+                    .find(|second| port(first).overlaps(port(second)))
+                    .map(|second| (first, second))
+            })
+        });
     let Some((first, second)) = clash else {
         return Ok(());
     };
