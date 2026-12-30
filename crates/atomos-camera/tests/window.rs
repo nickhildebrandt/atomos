@@ -28,6 +28,7 @@ use atomos_camera_model::path::JPEG_DECODERS;
 use atomos_desktop_testkit::harness::Harness;
 use atomos_desktop_testkit::wait::ran_for;
 use atomos_desktop_testkit::{accessibility, picture};
+use atomos_system_clock::SystemClock;
 
 pub(crate) use atomos_desktop_testkit::wait::{drained, until};
 pub(crate) use common::portal::{self, Answers};
@@ -100,7 +101,14 @@ pub(crate) fn said(error: &dyn std::error::Error) -> String {
 thread_local! {
     /// The Camera: one per process, as `GApplication` exports one object per
     /// identifier on the bus.
-    static APPLICATION: adw::Application = application::application();
+    static APPLICATION: adw::Application = application::application(&clock());
+}
+
+/// The machine's clock, as the program makes it: in the zone the machine
+/// is in, followed.
+pub(crate) fn clock() -> SystemClock {
+    application::clock(jiff::tz::TimeZone::system())
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
 }
 
 /// The Camera, registered: its startup has run. The session's fakes are
@@ -192,11 +200,23 @@ pub(crate) fn opened_with(
     devices: Devices,
     settings: &gio::Settings,
 ) -> Window {
+    opened_by(places, cameras, answers, devices, settings, clock())
+}
+
+/// [`opened_with`], its captures named by `clock`.
+pub(crate) fn opened_by(
+    places: Places,
+    cameras: &[Plugged],
+    answers: Answers,
+    devices: Devices,
+    settings: &gio::Settings,
+    clock: SystemClock,
+) -> Window {
     let application = registered();
     provider::stopped();
     provider::plug(cameras);
     portal::answer(answers);
-    let window = Window::new(&application, settings, places, devices);
+    let window = Window::new(&application, settings, places, devices, clock);
     // Not drawn until it settles: the page asking the portal spins.
     window.present();
     window.open();
@@ -212,7 +232,7 @@ pub(crate) fn opened_unserved(places: Places, cameras: &[Plugged]) -> Window {
     provider::stopped();
     provider::plug(cameras);
     portal::withdrawn();
-    let window = Window::new(&application, &fresh_settings(), places, TESTED);
+    let window = Window::new(&application, &fresh_settings(), places, TESTED, clock());
     window.present();
     window.open();
     until("the bus says it has no portal", || {
