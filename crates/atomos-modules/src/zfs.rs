@@ -92,6 +92,7 @@ use std::io::Write as _;
 use atomos_config::schema::Config;
 use atomos_config::schema::storage::ZED_RUNTIME;
 use atomos_error::said;
+use atomos_journal::entry::FieldName;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::facility::{Facility, Kept, Package, Pinned, Recipe, Source};
 use atomos_modulekit::limit::Limit;
@@ -195,6 +196,17 @@ const CONFLICTS: &[&str] = &[
 
 /// The package's name.
 const PACKAGE: &str = "atomos-openzfs";
+
+/// What it says at debug of each path of OpenZFS's build it leaves out of
+/// [`PACKAGE`] (`results`): the path in its [`PATH`] field, and why in its
+/// [`REASON`] field.
+const ZFS_PATH_LEFT_OUT: &str = "a path left out of OpenZFS's package";
+
+/// A path of OpenZFS's build left out of its package.
+const PATH: FieldName = FieldName::new("ATOMOS_PATH");
+
+/// Why a path of OpenZFS's build was left out of its package.
+const REASON: FieldName = FieldName::new("ATOMOS_REASON");
 
 /// Where the two kernel modules are among the results, by their names.
 const MODULES: &str = "modules";
@@ -761,8 +773,8 @@ fn results(output: &Rootfs, part: Part<'_>) -> Result<Rootfs, Error> {
         } else if let Some(why) = left_out(rest) {
             atomos_journal::event!(
                 Debug,
-                &atomos_journal::message::build::ZFS_PATH_LEFT_OUT,
-                "/{rest}: left out of {PACKAGE}: {why}"
+                fields = &[(PATH, format!("/{rest}").as_str()), (REASON, why)],
+                ZFS_PATH_LEFT_OUT
             );
             continue;
         }

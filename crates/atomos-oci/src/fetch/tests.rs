@@ -11,10 +11,6 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use atomos_journal::message::build::{
-    FILE_NOT_HAD, HOST_CONNECTIONS_CHANGED, LAST_SOURCE_FAILED, SOURCE_FAILED,
-    TRANSFER_ASKED_AGAIN, TRANSFER_DONE, TRANSFER_TOO_SLOW,
-};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::heard::listen;
 use atomos_testkit::hosted::{Fault, Hosted};
@@ -23,9 +19,12 @@ use atomos_testkit::timeout::Timeout;
 
 use super::controller::Ending;
 use super::files::{self, Hashed, Identity};
+use super::transfer::TRANSFER_DONE;
 use super::{
-    BUSY_PAUSE, Error, Fetcher, Inner, Job, Outcome, PartState, RETRY_AFTER_MOST, Scheduler,
-    Settings, State, Status, Totals, Waited, Waits, Wanted, Working, controller, host_of,
+    BUSY_PAUSE, Error, FILE_NOT_HAD, Fetcher, HOST_CONNECTIONS_CHANGED, Inner, Job,
+    LAST_SOURCE_FAILED, Outcome, PartState, RETRY_AFTER_MOST, SOURCE_FAILED, Scheduler, Settings,
+    State, Status, TRANSFER_ASKED_AGAIN, TRANSFER_TOO_SLOW, Totals, Waited, Waits, Wanted, Working,
+    controller, host_of,
 };
 use crate::client::body_budget_at;
 
@@ -486,9 +485,9 @@ fn what_comes_of_a_file_nobody_asks_for_any_more_changes_nothing() {
     assert!(!inner.lock().files.contains_key(&gone));
 }
 
-/// Every place of a file that failed is said with `-v`, each under its own
-/// message: one passed over for the next place, and the last, after which
-/// the file cannot be had.
+/// Every place of a file that failed is said with `-v`, each by its own
+/// debug line: one passed over for the next place, and the last, after
+/// which the file cannot be had.
 #[test]
 fn each_place_that_failed_is_said_the_last_under_its_own_message() {
     let directory = scratch();
@@ -513,9 +512,10 @@ fn each_place_that_failed_is_said_the_last_under_its_own_message() {
     drop(state);
     // Each as the place's error says it, which names the place.
     assert!(said.0.contains(&wanted.sources[0]) && said.1.contains(&wanted.sources[1]));
-    assert_eq!(log.of(&SOURCE_FAILED), [said.0]);
-    assert_eq!(log.of(&LAST_SOURCE_FAILED), [said.1]);
-    assert_eq!(log.of(&FILE_NOT_HAD).len(), 1, "{log}");
+    let reason = |why: String| vec![vec![("ATOMOS_REASON".to_owned(), why)]];
+    assert_eq!(log.debug(SOURCE_FAILED), reason(said.0));
+    assert_eq!(log.debug(LAST_SOURCE_FAILED), reason(said.1));
+    assert_eq!(log.debug(FILE_NOT_HAD).len(), 1, "{log}");
 }
 
 /// A range cut short after bytes that came at its share of the floor is
@@ -550,17 +550,15 @@ fn a_range_cut_short_spends_an_attempt_only_where_its_bytes_did_not_gain() {
     assert_eq!((part.attempts, part.state), (1, PartState::Queued));
     assert!(queued(&mut state).not_before.is_some(), "after its pause");
     drop(state);
-    let url = &wanted.sources[0];
-    assert_eq!(
-        log.of(&TRANSFER_TOO_SLOW),
-        [format!(
-            "GET {url}: cut short after 9 bytes; its bytes came at the line's floor: asked again"
-        )]
-    );
-    assert_eq!(
-        log.of(&TRANSFER_ASKED_AGAIN),
-        [format!("GET {url}: cut short after 9 bytes; asked again")]
-    );
+    let said = vec![vec![
+        ("ATOMOS_URL".to_owned(), wanted.sources[0].clone()),
+        (
+            "ATOMOS_REASON".to_owned(),
+            "cut short after 9 bytes".to_owned(),
+        ),
+    ]];
+    assert_eq!(log.debug(TRANSFER_TOO_SLOW), said);
+    assert_eq!(log.debug(TRANSFER_ASKED_AGAIN), said);
 }
 
 #[test]
@@ -758,11 +756,19 @@ fn a_hosts_number_halves_when_it_refuses_comes_back_after_a_quiet_and_each_chang
         assert_eq!(state.lanes[HOST].controller.bound(), 16);
         assert_eq!(state.lanes[HOST].workers, 0, "nothing queued, no worker");
     }
+    let changed = |after: &str, before: &str, why: String| {
+        vec![
+            ("ATOMOS_HOST".to_owned(), HOST.to_owned()),
+            ("ATOMOS_CONNECTIONS".to_owned(), after.to_owned()),
+            ("ATOMOS_CONNECTIONS_BEFORE".to_owned(), before.to_owned()),
+            ("ATOMOS_REASON".to_owned(), why),
+        ]
+    };
     assert_eq!(
-        log.of(&HOST_CONNECTIONS_CHANGED),
+        log.debug(HOST_CONNECTIONS_CHANGED),
         [
-            format!("{HOST}: 8 connections, from 16 ({refused:?})"),
-            format!("{HOST}: 16 connections, from 8 after a quiet"),
+            changed("8", "16", format!("({refused:?})")),
+            changed("16", "8", "after a quiet".to_owned()),
         ]
     );
     assert_eq!(log.said().len(), 2, "nothing else said: {log}");
@@ -992,10 +998,16 @@ fn a_fetch_with_no_time_left_once_it_has_its_connection_asks_nothing_and_gives_i
         b"release"
     );
     assert_eq!(hosted.heard().len(), 1);
-    let done = log.of(&TRANSFER_DONE);
+    let done = log.debug(TRANSFER_DONE);
     assert!(
-        done.iter()
-            .any(|line| line.starts_with(&format!("GET {url}: 7 bytes in "))),
+        done.iter().any(|fields| {
+            fields
+                .iter()
+                .any(|(name, value)| name == "ATOMOS_URL" && *value == url)
+                && fields
+                    .iter()
+                    .any(|(name, value)| name == "ATOMOS_BYTES" && value == "7")
+        }),
         "{done:?}"
     );
 }
