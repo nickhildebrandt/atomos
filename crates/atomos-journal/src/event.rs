@@ -13,7 +13,9 @@
 //! priority, an instance of a message of the catalogue
 //! ([`crate::message`]), as every entry of atomos's is (decision 0256 as
 //! amended 2026-12-25) -- the build's own in [`crate::message::build`] --,
-//! its text written as `format!` writes one, and [`span!`](crate::span!)
+//! its text written as `format!` writes one; at debug a line of no
+//! catalogue's message, its text a constant and its facts its fields, as
+//! every debug line of atomos's is (decision 0352); and [`span!`](crate::span!)
 //! begins a span that ends where it is dropped. Each names the module that
 //! says it, as `module_path!` names it, which a display shows beside the
 //! line and a timeline beside the span. Whether anybody listens at the
@@ -50,12 +52,13 @@
 
 use std::cell::{Cell, RefCell};
 use std::marker::PhantomData;
+use std::panic::Location;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
 use crate::Priority;
-use crate::entry::{Entry, FieldName};
+use crate::entry::{Entry, FieldName, Place};
 use crate::field::{Field, Technical};
 use crate::message::Message;
 
@@ -315,15 +318,26 @@ pub fn info(
     said_with(Priority::Info, message, text, fields, module);
 }
 
-/// [`error`], at the priority of what only whoever looks for a fault needs.
+/// Says `text`, a debug line -- what only whoever looks for a fault needs
+/// -- with `fields` of its own, by the module `module`, to the listener of
+/// this thread, where it hears it. What [`event!`](crate::event!) writes
+/// for `Debug`: a debug line is an instance of no catalogue's message, its
+/// text a constant a reader finds it by and its facts its fields, each
+/// technical as [`error`]'s (decision 0352).
 #[track_caller]
-pub fn debug(
-    message: &'static Message,
-    text: &str,
-    fields: &[(FieldName, &str)],
-    module: &'static str,
-) {
-    said_with(crate::DEBUG, message, text, fields, module);
+pub fn debug(text: &'static str, fields: &[(FieldName, &str)], module: &'static str) {
+    let fields = technical(fields);
+    said(
+        &Entry {
+            priority: crate::DEBUG,
+            message: text,
+            identity: None,
+            fields: &fields,
+            place: Place::Source(Location::caller()),
+            audit: false,
+        },
+        module,
+    );
 }
 
 /// Says `text`, an instance of `message`, at `priority`, with `fields` of
@@ -340,11 +354,17 @@ fn said_with(
     fields: &[(FieldName, &str)],
     module: &'static str,
 ) {
-    let fields: Vec<Field> = fields
+    let fields = technical(fields);
+    said(&Entry::new(priority, message, text).with(&fields), module);
+}
+
+/// `fields`, each of the technical class: what the build side's lines are
+/// said with.
+fn technical(fields: &[(FieldName, &str)]) -> Vec<Field> {
+    fields
         .iter()
         .map(|(name, value)| Field::new(name.clone(), &Technical(value)))
-        .collect();
-    said(&Entry::new(priority, message, text).with(&fields), module);
+        .collect()
 }
 
 /// Whether a line at debug said on this thread is heard: what
@@ -458,9 +478,12 @@ pub fn inherited<R>(work: impl FnOnce() -> R) -> impl FnOnce() -> R {
 /// with `fields =` before it fields of its own. Nothing is written where
 /// nobody hears the priority. The priority is named by its word: `Error`,
 /// `Notice`, `Info` or `Debug`; the message by a reference to its static.
-/// There is no warning: a warning of atomos's is an entry of the
-/// configuration's catalogue, said at the end (decision 0042, §6a), and
-/// `Warning` is no word this takes.
+/// At `Debug` there is no message: a debug line's text is a constant
+/// (`&'static str`) a reader finds it by, never formatted, and what it
+/// says of the work is in its fields, made only where somebody hears it
+/// (decision 0352). There is no warning: a warning of atomos's is an entry of the configuration's
+/// catalogue, said at the end (decision 0042, §6a), and `Warning` is no
+/// word this takes.
 ///
 /// ```
 /// use atomos_journal::message::build::{IMAGE_FILES_WRITTEN, PLAN_COUNTED};
@@ -493,6 +516,27 @@ pub fn inherited<R>(work: impl FnOnce() -> R) -> impl FnOnce() -> R {
 /// ```compile_fail
 /// atomos_journal::event!(Notice, "said where it happens");
 /// ```
+///
+/// A debug line is a constant text, with its facts in fields:
+///
+/// ```
+/// const STEP: atomos_journal::entry::FieldName =
+///     atomos_journal::entry::FieldName::new("ATOMOS_STEP");
+/// atomos_journal::event!(Debug, fields = &[(STEP, "apt")], "a step found");
+/// atomos_journal::event!(Debug, "said where it happens");
+/// ```
+///
+/// and never an instance of a catalogue's message:
+///
+/// ```compile_fail
+/// atomos_journal::event!(Debug, &atomos_journal::message::build::FILE_ATTRIBUTE_LEFT_OUT, "said where it happens");
+/// ```
+///
+/// nor a text with values formatted into it:
+///
+/// ```compile_fail
+/// atomos_journal::event!(Debug, "said where it happens: {}", "apt");
+/// ```
 #[macro_export]
 macro_rules! event {
     (Error, $($said:tt)+) => {
@@ -504,7 +548,16 @@ macro_rules! event {
     (Info, $($said:tt)+) => {
         $crate::event!(@ info, $crate::event::heard($crate::Priority::Info), $($said)+)
     };
-    (Debug, $($said:tt)+) => { $crate::event!(@ debug, $crate::event::debug_heard(), $($said)+) };
+    (Debug, fields = $fields:expr, $text:expr) => {{
+        if $crate::event::debug_heard() {
+            $crate::event::debug($text, $fields, ::std::module_path!());
+        }
+    }};
+    (Debug, $text:expr) => {{
+        if $crate::event::debug_heard() {
+            $crate::event::debug($text, &[], ::std::module_path!());
+        }
+    }};
     (@ $say:ident, $heard:expr, $message:expr, fields = $fields:expr, $($words:tt)+) => {{
         if $heard {
             $crate::event::$say(
@@ -648,15 +701,21 @@ mod tests {
     /// value was written: never. A listener hears what is said at its
     /// priority and more urgent ones, by the module that said it, and
     /// nothing quieter; the classes are a line's priority against the
-    /// listener's (above, at, below).
+    /// listener's (above, at, below); a debug line's fields, like a text's
+    /// values, are made only where it is heard.
     #[test]
     fn a_listener_hears_its_priority_and_louder_and_nothing_quieter_is_written() {
+        const QUIET: FieldName = FieldName::new("ATOMOS_QUIET");
         let written = std::sync::atomic::AtomicUsize::new(0);
         let (told, here) = kept(Priority::Info);
         assert!(heard(Priority::Error) && heard(Priority::Info) && !heard(crate::DEBUG));
         crate::event!(Error, &SAID, "failed: {}", Counted(&written));
         crate::event!(Info, &SAID, "the plan: {} step(s)", 3);
-        crate::event!(Debug, &SAID, "quiet: {}", Counted(&written));
+        crate::event!(
+            Debug,
+            fields = &[(QUIET, Counted(&written).to_string().as_str())],
+            "quiet"
+        );
         drop(here);
         assert_eq!(
             told.taken(),
@@ -676,8 +735,10 @@ mod tests {
     /// -- the entry compared whole: its message, its text, its fields and
     /// its place. A line reaches the listener as the instance of its
     /// message, with its text and its own fields, said at the line of the
-    /// macro's caller; the classes are a line without fields, one written
-    /// with fields, and an entry said whole.
+    /// macro's caller, and a debug line as an instance of none, its text
+    /// the constant it was said with (decision 0352); the classes are a
+    /// debug line with fields, a line of a message written with fields,
+    /// and an entry said whole without.
     #[test]
     fn a_line_reaches_the_listener_as_its_message_its_text_and_its_fields() {
         /// An entry's message by name, its text, its fields by name, and the
@@ -715,7 +776,7 @@ mod tests {
         let kept = Arc::new(Mutex::new(Vec::new()));
         let here = listen_here(Arc::new(Whole(Arc::clone(&kept))));
         let line = line!();
-        crate::event!(Debug, &SAID, "a \x1b[2J line");
+        crate::event!(Debug, fields = &[(STEP, "dpkg")], "a \x1b[2J line");
         crate::event!(Info, &SAID, fields = &[(STEP, "apt")], "with a {}", "field");
         said(&Entry::new(crate::DEBUG, &SAID, "said whole"), MODULE);
         drop(crate::span!(Info, "no line"));
@@ -724,9 +785,9 @@ mod tests {
             *kept.lock().unwrap_or_else(PoisonError::into_inner),
             [
                 (
-                    Some("said-by-a-test"),
+                    None,
                     "a \x1b[2J line".to_owned(),
-                    Vec::new(),
+                    vec![("ATOMOS_STEP".to_owned(), "dpkg".to_owned())],
                     Some(line + 1)
                 ),
                 (
@@ -796,7 +857,7 @@ mod tests {
         crate::event!(Info, &SAID, "heard by nobody");
         super::info(&SAID, "said past the macro, to nobody", &[], MODULE);
         let (outer, outer_here) = kept(crate::DEBUG);
-        crate::event!(Debug, &SAID, "before");
+        crate::event!(Debug, "before");
         let (inner, inner_here) = kept(crate::DEBUG);
         std::thread::scope(|scope| {
             scope
@@ -809,7 +870,7 @@ mod tests {
                 .expect("said");
         });
         drop(inner_here);
-        crate::event!(Debug, &SAID, "after");
+        crate::event!(Debug, "after");
         drop(outer_here);
         crate::event!(Info, &SAID, "heard by nobody again");
         std::thread::spawn(inherited(|| {
@@ -896,8 +957,10 @@ mod tests {
     }
 
     /// The doc test of a notice, the one of a warning and the one of a line
-    /// of no message, each its line.
-    fn examples() -> (String, String, String) {
+    /// of no message, each its line; and the debug line of no message, the
+    /// one of a debug line of the catalogue's and the one of a debug text
+    /// formatted, each its line.
+    fn examples() -> ((String, String, String), (String, String, String)) {
         let source = include_str!("event.rs");
         let block = |opening: &str, after: &str| -> String {
             source
@@ -908,10 +971,37 @@ mod tests {
                 .unwrap_or_default()
                 .to_owned()
         };
+        let last = |opening: &str, after: &str| -> String {
+            source
+                .lines()
+                .skip_while(|line| *line != after)
+                .skip_while(|line| *line != opening)
+                .skip(1)
+                .take_while(|line| *line != "/// ```")
+                .last()
+                .unwrap_or_default()
+                .to_owned()
+        };
         (
-            block("/// ```", "/// A notice is said where it happens:"),
-            block("/// ```compile_fail", "/// and a warning is not:"),
-            block("/// ```compile_fail", "/// nor a line of no message:"),
+            (
+                block("/// ```", "/// A notice is said where it happens:"),
+                block("/// ```compile_fail", "/// and a warning is not:"),
+                block("/// ```compile_fail", "/// nor a line of no message:"),
+            ),
+            (
+                last(
+                    "/// ```",
+                    "/// A debug line is a constant text, with its facts in fields:",
+                ),
+                block(
+                    "/// ```compile_fail",
+                    "/// and never an instance of a catalogue's message:",
+                ),
+                block(
+                    "/// ```compile_fail",
+                    "/// nor a text with values formatted into it:",
+                ),
+            ),
         )
     }
 
@@ -922,7 +1012,7 @@ mod tests {
     #[test]
     fn a_warning_and_a_line_of_no_message_are_refused_where_the_same_notice_is_said() {
         const LEFT_OUT: &str = "&atomos_journal::message::build::FILE_ATTRIBUTE_LEFT_OUT, ";
-        let (notice, warning, unidentified) = examples();
+        let ((notice, warning, unidentified), _) = examples();
         assert_eq!(
             notice,
             format!("/// atomos_journal::event!(Notice, {LEFT_OUT}\"said where it happens\");")
@@ -942,6 +1032,40 @@ mod tests {
         assert_eq!(
             told.taken(),
             [format!("said notice {MODULE} \"said where it happens\"")]
+        );
+    }
+
+    /// Verifies: REQ-OBSERVE-379. Technique: syntax. Oracle: specification
+    /// -- each debug example the compiler refuses is the one it takes but
+    /// for a catalogue's message, or but for values formatted into its
+    /// text, so that it fails for that and never for a slip of its own; and
+    /// the twin's line is said, an instance of no message (decision 0352).
+    #[test]
+    fn a_debug_line_of_a_message_or_of_a_formatted_text_is_refused_where_its_constant_is_said() {
+        const LEFT_OUT: &str = "&atomos_journal::message::build::FILE_ATTRIBUTE_LEFT_OUT, ";
+        let (_, (debug, of_a_message, formatted)) = examples();
+        assert_eq!(
+            debug,
+            "/// atomos_journal::event!(Debug, \"said where it happens\");"
+        );
+        assert_eq!(
+            of_a_message.replace(LEFT_OUT, ""),
+            debug,
+            "the same line but for the message"
+        );
+        assert_ne!(of_a_message, debug);
+        assert_eq!(
+            formatted.replace(": {}\", \"apt\"", "\""),
+            debug,
+            "the same line but for the values"
+        );
+        assert_ne!(formatted, debug);
+        let (told, here) = kept(crate::DEBUG);
+        crate::event!(Debug, "said where it happens");
+        drop(here);
+        assert_eq!(
+            told.taken(),
+            [format!("said debug {MODULE} \"said where it happens\"")]
         );
     }
 }
