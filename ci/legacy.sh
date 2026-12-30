@@ -3304,9 +3304,8 @@ for package in json.load(sys.stdin)["packages"]:
 # the effect stage builds it, and the base the driver chooses and says why
 # (`scenario why`): `main`, the last release, or where no release is the
 # commit ci/bench-base.tsv pins. Each scenario is judged by its row of the
-# candidate's ci/budgets.tsv, a slowdown meant by a shift that row accepts --
-# by the owner's grant for processor time, by a measurement record the change
-# brings for wall time -- for this base. The base is cloned beside this tree
+# candidate's ci/budgets.tsv, a slowdown meant by the decided trade that row's
+# cell accepts, spent once the base holds it. The base is cloned beside this tree
 # -- cargo reads the configuration of every directory above it -- and built by
 # its own `cargo xtask build programs`, as it was released; removed when the
 # bench is done. A scenario slower in processor time, or in wall time where
@@ -3358,7 +3357,7 @@ stage_bench() {
     fi
     rm -rf "$run"
     cargo xtask scenario verify --before "$before/checkout" --candidate "$REPO_ROOT" \
-        --into "$run" --base "$commit" || status=$?
+        --into "$run" || status=$?
     rm -rf "$before"
     if [ -f "$run/left-out.tsv" ]; then
         while IFS=$'\t' read -r scenario cause; do
