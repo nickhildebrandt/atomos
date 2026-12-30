@@ -89,7 +89,7 @@ fn the_process_s_listener_is_set_once_and_hears_every_thread_of_none_of_its_own(
     std::thread::spawn(|| {
         let _work = atomos_journal::span!(Info, "work");
         atomos_journal::event!(Info, &SAID, "on a thread of its own");
-        atomos_journal::event!(Debug, &SAID, "too quiet");
+        atomos_journal::event!(Debug, "too quiet");
     })
     .join()
     .unwrap_or_else(|_| panic!("said"));
@@ -143,7 +143,7 @@ struct Ending(Option<Here>);
 impl Drop for Ending {
     fn drop(&mut self) {
         atomos_journal::event!(Info, &SAID, "as the thread ends");
-        atomos_journal::event!(Debug, &SAID, "quieter as the thread ends");
+        atomos_journal::event!(Debug, "quieter as the thread ends");
         drop(self.0.take());
     }
 }
