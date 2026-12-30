@@ -573,10 +573,13 @@ every outage counted.
 
 ### Re-planning
 
-`replan::compare` holds a re-plan to the approved plan's impacts (Q-604):
-where any service's class got worse, or a new outage appears, the rollout
-holds for a new approval; reordering within the same class goes on. The
-hold is the executor's.
+A re-plan is to be held to the approved plan's impacts (Q-604): where
+any service's class got worse, or a new outage appears, the rollout holds
+for a new approval; reordering within the same class goes on. The
+comparison and the hold are the executor's (M16.7): the comparison was
+built ahead of it and, having no caller, left the planner on 2026-12-29;
+it comes back with the executor from a patch the executor's brief
+names.
 
 ### The ledger per machine
 
