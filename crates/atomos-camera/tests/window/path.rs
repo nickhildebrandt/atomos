@@ -458,9 +458,9 @@ fn graphics_unfit() {
     closed(&window);
 }
 
-/// A picture is the tee's last frame: the viewfinder's sink keeps no
-/// frame of the camera's besides the one it shows (its `last-sample` off),
-/// one buffer fewer held from the camera.
+/// A picture is a copy of its own: the viewfinder's sink keeps no frame
+/// of the camera's besides the one it shows (its `last-sample` off), one
+/// lent buffer fewer held from the camera.
 fn no_last_sample() {
     let window = streamed(USB, TESTED.jpeg_decoders);
     let pipeline = window

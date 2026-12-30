@@ -167,7 +167,8 @@ pub(crate) enum Sends {
     /// Fifteen frames, then the end of its stream, as a node that is gone.
     Ending,
     /// Raw pictures from a source that is not `pipewiresrc`: it takes no
-    /// `client-name`.
+    /// `client-name` and no `stream-properties`, and cannot say what its
+    /// stream is.
     Foreign,
     /// Raw pictures of a QR code of a link (`tests/fixtures/codes/`).
     Link,
@@ -219,6 +220,10 @@ static DESCRIPTOR: AtomicI32 = AtomicI32::new(-1);
 /// The `client-name` the window gave a camera's source last, as
 /// `pipewiresrc` takes it.
 static CLIENT: Mutex<String> = Mutex::new(String::new());
+
+/// The `stream-properties` the window gave a camera's source last, as
+/// `pipewiresrc` takes them; none before.
+static STREAM: Mutex<Option<gstreamer::Structure>> = Mutex::new(None);
 
 /// The pad of the camera's source made last.
 static SOURCE: Mutex<Option<gstreamer::Pad>> = Mutex::new(None);
@@ -359,6 +364,14 @@ pub(crate) fn client() -> String {
         .clone()
 }
 
+/// The `stream-properties` the window gave a camera's source last.
+pub(crate) fn stream() -> Option<gstreamer::Structure> {
+    STREAM
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+}
+
 /// Makes the provider refuse to start, or start again.
 pub(crate) fn refuse(refusing: bool) {
     REFUSING.store(refusing, Ordering::SeqCst);
@@ -448,6 +461,14 @@ fn microphone_devices() -> Vec<gstreamer::Device> {
 /// that the next window starts it anew.
 pub(crate) fn plug(cameras: &[Plugged]) {
     registered();
+    // What an earlier test's sources were given is no answer to this one's.
+    CLIENT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clear();
+    *STREAM
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
     *PLUGGED
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = cameras.to_vec();
@@ -638,7 +659,8 @@ glib::wrapper! {
 }
 
 glib::wrapper! {
-    /// A camera's source, with the `client-name` `pipewiresrc` has.
+    /// A camera's source, with the `client-name` and the
+    /// `stream-properties` `pipewiresrc` has.
     pub(crate) struct Source(ObjectSubclass<imp::Source>)
         @extends gstreamer::Bin, gstreamer::Element, gstreamer::Object;
 }
@@ -739,7 +761,7 @@ mod imp {
     }
 
     /// The source's subclass: a bin around the pattern that keeps its
-    /// `client-name`.
+    /// `client-name` and its `stream-properties`.
     #[derive(Debug, Default)]
     pub(crate) struct Source;
 
@@ -752,12 +774,24 @@ mod imp {
 
     impl ObjectImpl for Source {
         fn properties() -> &'static [glib::ParamSpec] {
-            static PROPERTIES: LazyLock<Vec<glib::ParamSpec>> =
-                LazyLock::new(|| vec![glib::ParamSpecString::builder("client-name").build()]);
+            static PROPERTIES: LazyLock<Vec<glib::ParamSpec>> = LazyLock::new(|| {
+                vec![
+                    glib::ParamSpecString::builder("client-name").build(),
+                    glib::ParamSpecBoxed::builder::<gstreamer::Structure>("stream-properties")
+                        .build(),
+                ]
+            });
             PROPERTIES.as_ref()
         }
 
-        fn set_property(&self, _id: usize, value: &glib::Value, _spec: &glib::ParamSpec) {
+        fn set_property(&self, _id: usize, value: &glib::Value, spec: &glib::ParamSpec) {
+            if spec.name() == "stream-properties" {
+                *super::STREAM
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) =
+                    value.get::<Option<gstreamer::Structure>>().ok().flatten();
+                return;
+            }
             *super::CLIENT
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner) = value
@@ -767,7 +801,10 @@ mod imp {
                 .unwrap_or_default();
         }
 
-        fn property(&self, _id: usize, _spec: &glib::ParamSpec) -> glib::Value {
+        fn property(&self, _id: usize, spec: &glib::ParamSpec) -> glib::Value {
+            if spec.name() == "stream-properties" {
+                return super::stream().to_value();
+            }
             super::client().to_value()
         }
     }

@@ -108,6 +108,25 @@ fn granted() {
     assert_eq!(window.current().as_deref(), Some(FRONT.name));
     // The source names its stream by the app, as the graph shows it.
     assert_eq!(provider::client(), atomos_camera::settings::SCHEMA.word());
+    // And says what it is -- a camera's video capture, with the app's
+    // icon -- by which the session manager finds it the camera.
+    let stream = provider::stream().unwrap_or_else(|| panic!("the stream is declared"));
+    let field = |name: &str| stream.get::<String>(name).ok();
+    assert_eq!(
+        [
+            field("media.type"),
+            field("media.category"),
+            field("media.role"),
+            field("application.icon-name"),
+        ],
+        [
+            Some("Video".to_owned()),
+            Some("Capture".to_owned()),
+            Some("Camera".to_owned()),
+            Some(atomos_camera::settings::SCHEMA.word().to_owned()),
+        ]
+    );
+    assert_eq!(stream.n_fields(), 4, "{stream}");
     let viewfinder: gtk::Picture = part(&window, "viewfinder");
     assert!(viewfinder.paintable().is_some());
     // Mirrored, by GTK as it draws: the frame itself is untouched.

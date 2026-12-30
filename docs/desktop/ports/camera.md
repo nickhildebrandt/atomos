@@ -79,18 +79,21 @@ PipeWire remote (fd) -> pipewiredeviceprovider -> Video/Source devices -> model:
 camera ! capsfilter ! [jpegparse ! vajpegdec | jpegdec] ! tee
     tee. ! queue leaky ! atomoscameradmadrm ! converter ! gtk4paintablesink
                                        -> GtkGraphicsOffload > GtkPicture, turned and mirrored by GTK
-    tee. ! queue leaky ! vapostproc ! va*enc ! [h264parse|av1parse] ! mp4mux|webmmux ! filesink
+    tee. ! [copy of a lent frame] ! queue leaky ! vapostproc ! va*enc ! [h264parse|av1parse] ! mp4mux|webmmux ! filesink
                                                 (while recording, on the graphics processor)
-    tee. ! queue leaky ! [vapostproc] ! videoconvert ! videoflip ! I420 ! vp9enc|svtav1enc ! [av1parse] ! webmmux ! filesink
-                                                (while recording, on the processor)
+    tee. ! [copy of a lent frame] ! queue leaky ! [vapostproc] ! videoconvert ! videoflip ! I420 ! vp9enc|svtav1enc ! [av1parse] ! webmmux ! filesink
+                                                (while recording, on the processor; one rule for every branch that holds
+                                                 frames: a raw camera's lent frame copied as it enters the queue, the
+                                                 conversion behind the queue, on its thread; a JPEG camera's decoded
+                                                 frames are copied nowhere)
     the encoder: the first row of atomos_encoding::recording::ROWS the registry has and a ranked decoder plays,
         the chosen video format's rows first (decision 0330 and its amendment)
     a row whose branch fails before its first frame reached the file gives way to the next (journal says so)
     pulsesrc device=<chosen> ! queue leaky ! audioconvert ! audioresample ! avenc_aac|opusenc ! the muxer   (if sound)
     sound and picture begin together: the sound held behind its queue until the picture begins, the picture begun no earlier than the first sample
-    tee. ! valve ! queue leaky max-size-buffers=1 ! videorate max-rate=5 drop-only ! [vapostproc] ! videoconvert ! GRAY8 ! fakesink
+    tee. ! valve ! [copy of a lent frame] ! queue leaky max-size-buffers=1 ! videorate max-rate=5 drop-only ! [vapostproc] ! videoconvert ! GRAY8 ! fakesink
            valve open in the QR mode alone; handoff -> atomos_qr::read -> bus: atomos-camera-code
-picture: the tee's last frame -> appsrc ! [vapostproc] ! videoconvert ! videoflip ! jpegenc|pngenc ! filesink
+picture: the tee's first frame after the shutter, at most a frame period late, copied as it passes while the picture's pipeline starts (nothing copied while nobody takes a picture) -> appsrc ! [vapostproc] ! videoconvert ! videoflip ! jpegenc|pngenc ! filesink
 shutter: giostreamsrc (the wav in the program) ! wavparse ! audioconvert ! audioresample ! pulsesink
 ```
 
@@ -158,8 +161,26 @@ shutter: giostreamsrc (the wav in the program) ! wavparse ! audioconvert ! audio
     a recording's branch makes as it is linked to the tee stops at the
     capsfilter, whose caps fix the camera's anyway. `pipewiresrc` 1.4
     answers one by reconnecting its stream and taking back every buffer,
-    those the viewfinder and a picture still hold among them ("disconnect
-    capture"); the PipeWire camera's window test crashed on it.
+    those the viewfinder still holds among them ("disconnect capture");
+    the PipeWire camera's window test crashed on it.
+  - *A raw camera's frames are lent* (roadmap M22.347): PipeWire 1.4.2's
+    V4L2 node takes each buffer back the cycle after it sent it, whoever
+    holds it, and its device writes a later picture into it (the output
+    port's `tee_process` leaves the buffer's id in the node's `io`,
+    `v4l2-source.c`'s `impl_node_process` queues it to the driver again;
+    no busy mark is read; the link's number of buffers sets only how soon).
+    On the test laptop's camera a frame held by
+    reference had 178,927 of its 219,875 bytes rewritten. What holds a
+    frame past its passing holds a copy made at once behind the source,
+    on its thread, before any queue (`pipeline::Owned`): a picture, and
+    by one rule every branch that holds frames -- the copy as a frame
+    enters the branch's queue, the queue, then the conversion on the
+    queue's thread, whichever unit converts, so that the memcpy alone
+    runs on the camera's thread -- a video's frames and the frames the
+    QR branch reads. A frame that cannot be copied is
+    dropped and said once. The viewfinder alone shows the camera's own
+    buffers. A JPEG camera's frames are the decoder's, the pipeline's own,
+    copied by nothing. Upstream held them by reference (escape ESC-18).
   - *Said in the journal* once the first frame is shown: the way taken --
     who decoded, who converted, what GTK was handed -- and how the window
     reaches the screen, and why not a better one; at `info` only where the
@@ -172,7 +193,7 @@ shutter: giostreamsrc (the wav in the program) ! wavparse ! audioconvert ! audio
     A software GL on a compositor that does offer DMA-BUFs -- a graphics
     processor without a Mesa driver -- is the one case the line cannot name:
     GTK exposes no `GL_RENDERER`.
-  - *The sink keeps no last sample*: a picture is the tee's last frame, so
+  - *The sink keeps no last sample*: a picture is a copy of its own, so
     the sink holds none of the camera's buffers besides the one it shows.
   - *Where the zero-copy way ends today:* the atomos compositor serves only
     shared memory until M22.5's `linux-dmabuf`, so Mesa renders an app's GL
@@ -240,8 +261,16 @@ never told by the app: an app could not then hide its use, and every app
    named by its process, through `pipewire.sec.pid`.
 3. **The Camera's part**: it reaches the camera only through the portal's
    remote, so that rule 2 names it, and its source carries
-   `client-name` `de.ts13.atomos.Camera` (`window/mod.rs`, as upstream's
-   `create_element`), which the graph shows beside the portal's name.
+   `client-name` `de.ts13.atomos.Camera`, which the graph shows beside the
+   portal's name, and says what its stream is: `media.type` `Video`,
+   `media.category` `Capture`, `media.role` `Camera` and the app's
+   `application.icon-name` (`devices::declared`, the one function the
+   Camera and the measurement of a held frame, `tests/held_frame.rs`,
+   call). The session manager places a stream by them -- WirePlumber 0.5.8
+   answered a stream that named no `media.type` "target not found" on the
+   test laptop (2026-12-29) -- and a policy tells a camera's stream from a
+   screen's by its role. Upstream names none of them; a source that cannot
+   carry them is refused, its sentence in the journal.
 
 The desktop shell's reader of the graph -- the indicator in the top bar and its
 privacy menu -- is roadmap **M22.93**, with M22.12's top bar.
@@ -396,7 +425,10 @@ worker thread (R12.4).
   socket, and the session's `pipewiredeviceprovider` and its
   `pipewiresrc` take it: the descriptor, the provider, the source, a
   picture of the frame sent and a VP9 video. No session manager runs:
-  the test links the Camera's stream to the node, as WirePlumber does.
+  the test links the Camera's stream to the node, as WirePlumber does --
+  the stream it finds in PipeWire's registry (through `atomos-pipewire`)
+  saying it is a camera's video capture, so that a stream that said
+  nothing would be linked to nothing.
 - **Not written here, and why**: the QEMU test with the same virtual
   camera, and the sandbox test that `/dev/video*` is unreachable: the app
   is in no image yet, its sandbox profile is M22.3's and the Camera portal

@@ -20,10 +20,11 @@ use atomos_statistics::Sample;
 use gstreamer::prelude::*;
 
 use super::{
-    CODE, Error, Kept, LONGEST_SIDE_READ, PART_INDEX, PART_PARITY, PART_TOTAL, Read, STALL_FLOOR,
-    Span, TEXT, captured, codes_branch, codes_of, configured, conversion, counted, decoder,
-    downloader, drawn, held, linked, made, needs_parser, played, plays, priority, sample_taken,
-    shielded, shown, stall_bound, stalled, turns_by, turns_on_card, withdrawn, withheld,
+    CODE, Error, Frames, Kept, LONGEST_SIDE_READ, Owned, PART_INDEX, PART_PARITY, PART_TOTAL, Read,
+    STALL_FLOOR, Span, TEXT, Uncopied, captured, carried, codes_branch, codes_of, configured,
+    conversion, copied, counted, decoder, delivered, downloader, drawn, held, held_way, linked,
+    made, needs_parser, owned, owned_at, played, plays, priority, roots, sample_taken, shielded,
+    shown, stall_bound, stalled, turns_by, turns_on_card, uncopied_for_codes, withdrawn, withheld,
 };
 use crate::codes::tests::{drawn as picture, symbol};
 use crate::codes::{Reasons, Unread};
@@ -216,35 +217,499 @@ fn caps(written: &str) -> gstreamer::Caps {
         .unwrap_or_else(|error| panic!("{written} is no caps: {}", atomos_error::said(&error)))
 }
 
-/// The tee's frames are kept for a picture while the camera runs, the
-/// last one alone and when it came, and none once it stopped.
+/// A pipeline `appsrc ! identity ! appsink`, playing: frames pushed in,
+/// taken out, and the identity between the two ends of a part of a branch.
+struct Through {
+    /// The pipeline.
+    graph: gstreamer::Pipeline,
+    /// Its `appsrc`.
+    source: gstreamer::Element,
+    /// The identity between.
+    between: gstreamer::Element,
+    /// Its `appsink`.
+    sink: gstreamer::Element,
+}
+
+impl Through {
+    /// The pipeline, not yet playing.
+    fn new() -> Self {
+        let _ = caps("video/x-raw");
+        let graph = gstreamer::parse::launch(
+            "appsrc name=source caps=application/x-frame format=time \
+             ! identity name=between ! appsink name=sink sync=false",
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        .downcast::<gstreamer::Pipeline>()
+        .unwrap_or_else(|_| panic!("a pipeline"));
+        let named = |name: &str| {
+            graph
+                .by_name(name)
+                .unwrap_or_else(|| panic!("the pipeline has its {name}"))
+        };
+        let (source, between, sink) = (named("source"), named("between"), named("sink"));
+        Self {
+            graph,
+            source,
+            between,
+            sink,
+        }
+    }
+
+    /// The identity's pad `name`.
+    fn pad(&self, name: &str) -> gstreamer::Pad {
+        self.between
+            .static_pad(name)
+            .unwrap_or_else(|| panic!("identity has its {name} pad"))
+    }
+
+    /// Plays it.
+    fn played(&self) {
+        if let Err(error) = played(&self.graph) {
+            panic!("{}", atomos_error::said(&error));
+        }
+    }
+
+    /// Pushes `frame` in.
+    fn push(&self, frame: &gstreamer::Buffer) {
+        let _ = self
+            .source
+            .emit_by_name::<gstreamer::FlowReturn>("push-buffer", &[frame]);
+    }
+
+    /// The sample that came out, waiting `within` at most.
+    fn taken(&self, within: gstreamer::ClockTime) -> Option<gstreamer::Sample> {
+        self.sink
+            .emit_by_name::<Option<gstreamer::Sample>>("try-pull-sample", &[&within])
+    }
+
+    /// The sample that came out, an answer's timeout at most.
+    fn came(&self) -> gstreamer::Sample {
+        self.taken(answer())
+            .unwrap_or_else(|| panic!("a frame came out of the pipeline"))
+    }
+
+    /// The text of the error said on its bus, an answer's timeout at most.
+    fn error(&self) -> String {
+        let message = self
+            .graph
+            .bus()
+            .and_then(|bus| bus.timed_pop_filtered(answer(), &[gstreamer::MessageType::Error]))
+            .unwrap_or_else(|| panic!("an error is said on the bus"));
+        match message.view() {
+            gstreamer::MessageView::Error(error) => error.error().to_string(),
+            _ => panic!("{message:?} is no error"),
+        }
+    }
+}
+
+impl Drop for Through {
+    fn drop(&mut self) {
+        let _ = self.graph.set_state(gstreamer::State::Null);
+    }
+}
+
+/// An answer's timeout, as the pipeline's clock counts.
+fn answer() -> gstreamer::ClockTime {
+    gstreamer::ClockTime::from_nseconds(
+        u64::try_from(
+            atomos_testkit::timeout::Timeout::Answer
+                .duration()
+                .as_nanos(),
+        )
+        .unwrap_or(u64::MAX),
+    )
+}
+
+/// A frame of `bytes`.
+fn frame_of(bytes: &[u8]) -> gstreamer::Buffer {
+    gstreamer::Buffer::from_slice(bytes.to_vec())
+}
+
+/// The bytes of `frame`.
+fn bytes_of(frame: &gstreamer::BufferRef) -> Vec<u8> {
+    frame
+        .map_readable()
+        .unwrap_or_else(|error| panic!("a frame maps: {}", atomos_error::said(&error)))
+        .as_slice()
+        .to_vec()
+}
+
+/// The picture of `kept` waiting first, which is `picture`, readied with
+/// `through`'s source.
+fn readied(kept: &mut Kept, picture: u64, through: &Through) {
+    kept.ready(picture, through.source.clone(), caps("application/x-frame"));
+}
+
+/// A picture asked of `kept`, which has a frame: which it is.
+fn asked(kept: &mut Kept) -> u64 {
+    kept.wait()
+        .unwrap_or_else(|| panic!("a picture is asked for once a frame came"))
+}
+
+/// The frame a picture of `through` came with, and that it was its only
+/// one: its end follows it.
+fn pictured(through: &Through) -> gstreamer::Buffer {
+    let picture = through.came();
+    let frame = picture
+        .buffer_owned()
+        .unwrap_or_else(|| panic!("the picture's sample holds its frame"));
+    assert!(through.taken(answer()).is_none());
+    assert!(through.sink.property::<bool>("eos"));
+    frame
+}
+
+/// Verifies: M22.347. Technique: state-transition. Oracle: specification. Escape: ESC-18.
+///
+/// The frames that pass the tee are timed while the camera runs; the
+/// first after a picture is asked for is kept for it as a copy of its own
+/// -- the same bytes in other memory -- whether its pipeline plays before
+/// that frame passes or after, handed to it with its end once both are
+/// there; once the camera stopped a frame is taken by nothing.
 #[test]
-fn the_last_frame_is_kept_until_the_camera_stops() {
-    let _ = caps("video/x-raw");
-    let first = gstreamer::Buffer::with_size(1)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let last = gstreamer::Buffer::with_size(2)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+fn the_frames_are_timed_and_the_next_is_copied_for_each_picture_waiting() {
     let start = Instant::now();
     let later = start + STALL_FLOOR;
-    let mut kept = Kept::default();
+    let mut kept = Kept::new(Frames::Lent);
     kept.keep(None, start);
-    assert!(kept.frame.is_none());
     assert_eq!(kept.arrived, None);
-    kept.keep(Some(&gstreamer::PadProbeData::Buffer(first)), start);
-    kept.keep(Some(&gstreamer::PadProbeData::Buffer(last)), later);
-    assert_eq!(kept.frame.as_ref().map(|frame| frame.size()), Some(2));
+    kept.keep(
+        Some(&gstreamer::PadProbeData::Buffer(frame_of(&[1, 2, 3]))),
+        start,
+    );
+    assert_eq!(kept.arrived, Some(start));
+    // Played before its frame.
+    let early = Through::new();
+    early.played();
+    let first = asked(&mut kept);
+    readied(&mut kept, first, &early);
+    assert_eq!(kept.waiting.len(), 1);
+    let lent = frame_of(&[4, 5, 6, 7]);
+    kept.keep(Some(&gstreamer::PadProbeData::Buffer(lent.clone())), later);
     assert_eq!(kept.arrived, Some(later));
-    let mut stopped = Kept {
-        stopped: true,
-        frame: None,
-        arrived: Some(start),
-    };
-    let late = gstreamer::Buffer::with_size(3)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    stopped.keep(Some(&gstreamer::PadProbeData::Buffer(late)), later);
-    assert!(stopped.frame.is_none());
+    assert_eq!(kept.waiting.len(), 0);
+    let copy = pictured(&early);
+    assert_eq!(bytes_of(&copy), [4, 5, 6, 7]);
+    assert!(
+        roots(&copy).iter().all(|root| !roots(&lent).contains(root)),
+        "the picture's frame lies in memory of its own"
+    );
+    // Played after its frame: the frame kept meanwhile is the one handed.
+    let late = Through::new();
+    late.played();
+    let second = asked(&mut kept);
+    let passed = frame_of(&[8, 9]);
+    kept.keep(
+        Some(&gstreamer::PadProbeData::Buffer(passed.clone())),
+        later,
+    );
+    kept.keep(
+        Some(&gstreamer::PadProbeData::Buffer(frame_of(&[10]))),
+        later,
+    );
+    readied(&mut kept, second, &late);
+    assert_eq!(kept.waiting.len(), 0);
+    let copy = pictured(&late);
+    assert_eq!(bytes_of(&copy), [8, 9]);
+    assert!(
+        roots(&copy)
+            .iter()
+            .all(|root| !roots(&passed).contains(root))
+    );
+    // Given up, or cut off before its pipeline played: handed nothing, not
+    // the frame that passes after either.
+    let given_up = Through::new();
+    given_up.played();
+    let forgotten = asked(&mut kept);
+    kept.forget(forgotten);
+    readied(&mut kept, forgotten, &given_up);
+    let cut_off = Through::new();
+    cut_off.played();
+    let cut = asked(&mut kept);
+    kept.waiting.clear();
+    readied(&mut kept, cut, &cut_off);
+    assert_eq!(kept.waiting.len(), 0);
+    kept.keep(
+        Some(&gstreamer::PadProbeData::Buffer(frame_of(&[11]))),
+        later,
+    );
+    for through in [&given_up, &cut_off] {
+        assert!(
+            through
+                .taken(gstreamer::ClockTime::from_mseconds(500))
+                .is_none()
+        );
+    }
+    // Asked for as the camera stops: no frame is taken for it, and no
+    // picture is asked for once it stopped.
+    let mut stopped = Kept::new(Frames::Lent);
+    stopped.arrived = Some(start);
+    let _ = asked(&mut stopped);
+    stopped.stopped = true;
+    assert_eq!(stopped.wait(), None);
+    stopped.keep(
+        Some(&gstreamer::PadProbeData::Buffer(frame_of(&[8]))),
+        later,
+    );
     assert_eq!(stopped.arrived, Some(start));
+    assert!(
+        stopped
+            .waiting
+            .iter()
+            .all(|waiting| waiting.frame.is_none())
+    );
+}
+
+/// Verifies: M22.347. Technique: partition. Oracle: specification.
+///
+/// A JPEG camera's frame, the decoder's, is kept for a picture as it is,
+/// in its own memory, no copy; of a list of frames the last is kept.
+#[test]
+fn a_decoded_frame_is_kept_as_it_is_and_of_a_list_the_last() {
+    let through = Through::new();
+    through.played();
+    let mut kept = Kept::new(Frames::Own);
+    assert_eq!(kept.wait(), None, "no picture before the first frame");
+    kept.keep(
+        Some(&gstreamer::PadProbeData::Buffer(frame_of(&[9]))),
+        Instant::now(),
+    );
+    let picture = asked(&mut kept);
+    readied(&mut kept, picture, &through);
+    let decoded = frame_of(&[1, 2]);
+    let mut list = gstreamer::BufferList::new();
+    {
+        let into = list.make_mut();
+        into.add(frame_of(&[0]));
+        into.add(decoded.clone());
+    }
+    kept.keep(
+        Some(&gstreamer::PadProbeData::BufferList(list)),
+        Instant::now(),
+    );
+    let held = pictured(&through);
+    assert_eq!(roots(&held), roots(&decoded));
+}
+
+/// Verifies: M22.347. Technique: fault-injection. Oracle: specification. Escape: ESC-18.
+///
+/// A frame that could not be copied fails the picture waiting for it,
+/// said on its pipeline's bus with the reason.
+#[test]
+fn a_frame_that_cannot_be_copied_fails_the_picture_with_its_reason() {
+    let through = Through::new();
+    through.played();
+    let unread = glib::BoolError::new(
+        "its memory is mapped for writing",
+        file!(),
+        module_path!(),
+        line!(),
+    );
+    delivered(&through.source, &caps("application/x-frame"), Err(&unread));
+    assert_eq!(
+        through.error(),
+        "the camera's frame could not be copied for the picture: its memory is mapped for writing"
+    );
+}
+
+/// Verifies: M22.347. Technique: partition. Oracle: specification.
+///
+/// A memory shared from another lies where that other lies: the root of
+/// every share is the memory it was made from.
+#[test]
+fn a_shared_memory_lies_where_its_root_lies() {
+    let _ = caps("video/x-raw");
+    let memory = gstreamer::Memory::from_slice(vec![1_u8, 2, 3, 4]);
+    let shared = memory.share(1..3).share(..1);
+    let mut whole = gstreamer::Buffer::new();
+    let mut part = gstreamer::Buffer::new();
+    if let (Some(whole), Some(part)) = (whole.get_mut(), part.get_mut()) {
+        whole.append_memory(memory);
+        part.append_memory(shared);
+    }
+    assert_eq!(roots(&part), roots(&whole));
+    assert_ne!(roots(&frame_of(&[1, 2, 3, 4])), roots(&whole));
+}
+
+/// Verifies: M22.347. Technique: decision-table. Oracle: specification. Escape: ESC-18.
+///
+/// Every branch that holds frames takes the one way, over whose the
+/// frames are and which unit converts them: its queue first, the
+/// conversion behind it, and a lent frame copied as it enters the queue
+/// -- the pad the tee feeds -- where a decoder's is copied nowhere.
+#[test]
+fn a_branch_s_frames_are_copied_into_its_queue_and_converted_behind_it() {
+    let _ = caps("video/x-raw");
+    let named = |factory: &str, name: &str| {
+        gstreamer::ElementFactory::make(factory)
+            .name(name)
+            .build()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    };
+    // The graphics processor's post-processor stands in by its name: no
+    // build machine has VA.
+    let units: [(&str, &[&str]); 2] = [
+        ("graphics", &["vapostproc"]),
+        ("processor", &["videoconvert", "videoflip"]),
+    ];
+    for whose in [Frames::Lent, Frames::Own] {
+        for (unit, converting) in units {
+            let queue = named("queue", "queue");
+            let conversion = converting
+                .iter()
+                .map(|name| named("identity", name))
+                .collect();
+            let way = held_way(whose, queue.clone(), conversion)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            let order: Vec<String> = way
+                .elements
+                .iter()
+                .map(|element| element.name().to_string())
+                .collect();
+            let mut expected = vec!["queue"];
+            expected.extend(converting);
+            assert_eq!(order, expected, "{whose:?} on the {unit}");
+            assert_eq!(way.entry.parent_element(), Some(queue.clone()));
+            assert_eq!(
+                way.copied,
+                (whose == Frames::Lent).then(|| way.entry.clone()),
+                "{whose:?} on the {unit}"
+            );
+        }
+    }
+}
+
+/// Verifies: M22.347. Technique: partition. Oracle: specification. Escape: ESC-18.
+///
+/// Every lent frame leaving a pad that copies is a copy of its own, a
+/// list's each; the pipeline's own frames leave as they came.
+#[test]
+fn every_lent_frame_leaves_a_copying_pad_as_a_copy_and_a_list_s_each() {
+    let lent = Through::new();
+    owned_at(Frames::Lent, &lent.pad("src"), Uncopied::posted());
+    lent.played();
+    let frame = frame_of(&[1, 2, 3]);
+    lent.push(&frame);
+    let sample = lent.came();
+    let copy = sample
+        .buffer()
+        .unwrap_or_else(|| panic!("the sample holds its frame"));
+    assert_eq!(bytes_of(copy), [1, 2, 3]);
+    assert!(roots(copy).iter().all(|root| !roots(&frame).contains(root)));
+    let frames = [frame_of(&[4]), frame_of(&[5, 6])];
+    let mut list = gstreamer::BufferList::new();
+    {
+        let into = list.make_mut();
+        for frame in &frames {
+            into.add(frame.clone());
+        }
+    }
+    let mut data = Some(gstreamer::PadProbeData::BufferList(list));
+    copied(&mut data, Owned::copied)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let copies: Vec<gstreamer::Buffer> = carried(data.as_ref()).map(ToOwned::to_owned).collect();
+    assert_eq!(copies.len(), 2);
+    for (copy, frame) in copies.iter().zip(&frames) {
+        assert_eq!(bytes_of(copy), bytes_of(frame));
+        assert!(roots(copy).iter().all(|root| !roots(frame).contains(root)));
+    }
+    let own = Through::new();
+    owned_at(Frames::Own, &own.pad("src"), Uncopied::posted());
+    own.played();
+    own.push(&frame);
+    let sample = own.came();
+    let passed = sample
+        .buffer()
+        .unwrap_or_else(|| panic!("the sample holds its frame"));
+    assert_eq!(roots(passed), roots(&frame));
+}
+
+/// Verifies: M22.347. Technique: fault-injection. Oracle: specification. Escape: ESC-18.
+///
+/// Lent frames that could not be copied -- a buffer, and a list one of
+/// whose frames could not -- go through the copying probe dropped, never
+/// passed on lent, their failure said on the bus by the element they were
+/// leaving, the first time alone; a frame that could be copied after them
+/// passes.
+#[test]
+fn a_lent_frame_that_cannot_be_copied_is_dropped_and_said_once() {
+    let through = Through::new();
+    through.played();
+    let pad = through.pad("src");
+    let uncopied = Uncopied::posted();
+    let unmappable = |frame: &gstreamer::BufferRef| {
+        if frame.size() == 2 {
+            Err(glib::BoolError::new(
+                "its memory cannot be mapped",
+                file!(),
+                module_path!(),
+                line!(),
+            ))
+        } else {
+            Owned::copied(frame)
+        }
+    };
+    let mut one = Some(gstreamer::PadProbeData::Buffer(frame_of(&[1, 2])));
+    assert_eq!(
+        owned(&pad, &mut one, &uncopied, unmappable),
+        gstreamer::PadProbeReturn::Drop
+    );
+    let mut list = gstreamer::BufferList::new();
+    {
+        let into = list.make_mut();
+        into.add(frame_of(&[3]));
+        into.add(frame_of(&[4, 5]));
+    }
+    let lent = list.clone();
+    let mut many = Some(gstreamer::PadProbeData::BufferList(list));
+    assert_eq!(
+        owned(&pad, &mut many, &uncopied, unmappable),
+        gstreamer::PadProbeReturn::Drop
+    );
+    // The list stays as it was: nothing of it is passed on.
+    let kept: Vec<Vec<usize>> = carried(many.as_ref()).map(roots).collect();
+    let before: Vec<Vec<usize>> = lent.iter().map(roots).collect();
+    assert_eq!(kept, before);
+    assert_eq!(
+        through.error(),
+        "the camera's frame could not be copied: its memory cannot be mapped"
+    );
+    // A pad of no element has nobody to say it by: dropped all the same.
+    let unparented = gstreamer::Pad::builder(gstreamer::PadDirection::Src).build();
+    let mut alone = Some(gstreamer::PadProbeData::Buffer(frame_of(&[7, 8])));
+    assert_eq!(
+        owned(&unparented, &mut alone, &Uncopied::posted(), unmappable),
+        gstreamer::PadProbeReturn::Drop
+    );
+    // Neither a buffer nor a list: nothing to copy.
+    assert!(copied(&mut None, Owned::copied).is_ok());
+    let mut copyable = Some(gstreamer::PadProbeData::Buffer(frame_of(&[6])));
+    assert_eq!(
+        owned(&pad, &mut copyable, &uncopied, unmappable),
+        gstreamer::PadProbeReturn::Ok
+    );
+    assert!(
+        through
+            .graph
+            .bus()
+            .and_then(|bus| bus.pop_filtered(&[gstreamer::MessageType::Error]))
+            .is_none()
+    );
+}
+
+/// Verifies: REQ-QR-11. Technique: fault-injection. Oracle: specification. Escape: ESC-18.
+///
+/// A frame the codes' branch could not copy is a frame not read, said
+/// once, as the reader says a frame it could not map.
+#[test]
+fn a_frame_the_codes_branch_cannot_copy_is_said_as_one_not_read() {
+    let reasons = Arc::new(Mutex::new(Reasons::default()));
+    let unread = glib::BoolError::new("no memory", file!(), module_path!(), line!());
+    uncopied_for_codes(&reasons).dropped(&Through::new().pad("src"), &unread);
+    let said = reasons
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .say(&Unread::Unmapped(unread));
+    assert!(said.is_none(), "the reason was said once already");
 }
 
 /// Boundary values of the stall's bound: the floor holds for every
@@ -624,8 +1089,12 @@ fn the_codes_branch_downloads_behind_its_valve_and_only_another_memory() {
             .collect()
     };
     let reasons = Arc::new(Mutex::new(Reasons::default()));
-    let plain = codes_branch(&caps("video/x-raw, format=(string)YUY2"), &reasons)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let plain = codes_branch(
+        &caps("video/x-raw, format=(string)YUY2"),
+        Frames::Own,
+        &reasons,
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         names(&plain),
         [
@@ -641,7 +1110,7 @@ fn the_codes_branch_downloads_behind_its_valve_and_only_another_memory() {
     assert!(plain[0].property::<bool>("drop"));
     let decoded = caps("video/x-raw(memory:VAMemory), format=(string)NV12");
     match (
-        codes_branch(&decoded, &reasons),
+        codes_branch(&decoded, Frames::Own, &reasons),
         gstreamer::ElementFactory::find("vapostproc"),
     ) {
         (Ok(elements), Some(_)) => {
@@ -864,7 +1333,8 @@ fn a_large_frame_is_read_scaled_down_and_a_code_not_shown_says_why() {
     let first = picture(&link, 40, &mut pixels, 200 * width, width, 200);
     picture(&foreign, 40, &mut pixels, 200 * width, width, 400 + first);
     let reasons = Arc::new(Mutex::new(Reasons::default()));
-    let branch = codes_branch(&caps("video/x-raw, format=(string)GRAY8"), &reasons)
+    let luminance = caps("video/x-raw, format=(string)GRAY8");
+    let branch = codes_branch(&luminance, Frames::Lent, &reasons)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     branch[0].set_property("drop", false);
     let camera = gstreamer::ElementFactory::make("appsrc")
