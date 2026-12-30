@@ -39,7 +39,9 @@ fn every_daemon_is_measured_where_it_runs() {
     // table where the machine carries other machines' connections: each
     // held under its ceiling, and running -- smartd where it runs, real
     // hardware, which its own claim knows, and the two that run once and
-    // end not at all.
+    // end not at all -- and on every machine the one loader of the enforced
+    // profiles, the waiter of the clock synchronised's among them
+    // (D-20261230-0038-3).
     let confined = |blocks: &str, source: &str| -> Vec<String> {
         claims_on(blocks, source)
             .into_iter()
@@ -57,6 +59,7 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-time-steer.service",
             "atomos-time.service",
             "atomos-time-retain-journal.service",
+            "atomos-time-synchronised.service",
             "atomos-time-wait.service",
             "atomos-time-serve.service",
             "smartmontools.service",
@@ -68,7 +71,8 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-ingress@private.service",
             "NetworkManager.service",
             "unbound.service",
-            "atomos-connection-table.service"
+            "atomos-connection-table.service",
+            "atomos-apparmor-profiles.service"
         ]
     );
     let pooled = HOME.replace(
@@ -81,6 +85,7 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-time-steer.service",
             "atomos-time.service",
             "atomos-time-retain-journal.service",
+            "atomos-time-synchronised.service",
             "atomos-time-wait.service",
             "atomos-time-serve.service",
             "smartmontools.service",
@@ -95,7 +100,8 @@ fn every_daemon_is_measured_where_it_runs() {
             "unbound.service",
             "atomos-kea@private.service",
             "atomos-lease-names.service",
-            "atomos-connection-table.service"
+            "atomos-connection-table.service",
+            "atomos-apparmor-profiles.service"
         ]
     );
     let pooled_claims = claims_on(&pooled, COHERENT);
@@ -122,11 +128,13 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-time-steer.service",
             "atomos-time.service",
             "atomos-time-retain-journal.service",
+            "atomos-time-synchronised.service",
             "smartmontools.service",
             "atomos-power.service",
             "atomos-ingress.service",
             "atomos-ingress@lan.service",
-            "NetworkManager.service"
+            "NetworkManager.service",
+            "atomos-apparmor-profiles.service"
         ]
     );
     assert!(
@@ -167,7 +175,10 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
     // and whether it runs is `time:steerer_alone`'s. The wait for the
     // clock where anything can set it (a virtual machine reads its
     // hypervisor's): on a real machine that reaches no server, none. The
-    // journal's retention, which runs once a boot, under its own ceiling.
+    // journal's retention, which runs once a boot, under its own ceiling;
+    // and on every machine the waiter that reaches the target of the clock
+    // synchronised (decision 0207) and the one loader of the enforced
+    // profiles, its among them (D-20261230-0038-3).
     let confined = |blocks: &str, source: &str| -> Vec<String> {
         claims_on(blocks, source)
             .into_iter()
@@ -185,8 +196,10 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
             "atomos-time-steer.service",
             "atomos-time.service",
             "atomos-time-retain-journal.service",
+            "atomos-time-synchronised.service",
             "smartmontools.service",
-            "atomos-power.service"
+            "atomos-power.service",
+            "atomos-apparmor-profiles.service"
         ]
     );
     assert_eq!(
@@ -195,9 +208,11 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
             "atomos-time-steer.service",
             "atomos-time.service",
             "atomos-time-retain-journal.service",
+            "atomos-time-synchronised.service",
             "atomos-time-wait.service",
             "smartmontools.service",
-            "atomos-power.service"
+            "atomos-power.service",
+            "atomos-apparmor-profiles.service"
         ]
     );
     let minimal = claims("target: vm\n");
@@ -209,10 +224,14 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
     assert!(running_on("atomos-time.service"));
     assert!(running_on("atomos-time-wait.service"));
     assert!(!running_on("atomos-time-steer.service"));
+    // The waiter that reaches the target of the clock synchronised ends once
+    // the clock is: measured, never claimed running.
+    assert!(!running_on("atomos-time-synchronised.service"));
     for unit in [
         "atomos-time-steer.service",
         "atomos-time.service",
         "atomos-time-wait.service",
+        "atomos-time-synchronised.service",
     ] {
         let measured = minimal
             .iter()
