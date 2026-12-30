@@ -312,8 +312,30 @@ version of a program installs it as the person first, each version in a
 place of its own, put first on that gate's `PATH` alone.
 A registry's path is part of every crate's build fingerprint, so a target
 another user built rebuilds its crates.io units (319 of 322, as long as a
-cold build): a piece of work keeps its slot, and its targets stay that
-slot's. The kernel contains what a slot's own session does; which slot a
+cold build): on a gate host this script makes, a piece of work keeps its
+slot, and its targets stay that slot's. The build VMs go further, in their
+own tools, outside this repository (roadmap M0.675; in force once the
+coordinator installs them): crates.io's crates lie in one store at one path,
+which each slot's home names -- `[source.crates-io]` replaced by a directory
+source, those two tables and no flag of any tree, written by the tools
+before a slot's run, beside the filler that lays the crates of the run's
+locks there, so that a target another slot built at its path stays fresh.
+The filler fetches from crates.io alone, runs nothing it fetched, holds each
+`.crate` to the lock's SHA-256 and writes the SHA-256 of every file beside
+it, to which cargo holds each file whenever it compiles the crate (a
+directory source's empty map holds none:
+[measurement 0399](docs/measurements/0399-real-projects-built-without-a-network-from-their-own-locks.md)),
+and lays crates.io's index entries of those crates beside them, which a
+slot's `registry/` links read-only, where `cargo deny`'s yanked check reads
+them. No slot can write the store, which is root's; the VMs' admin account still
+can, by its `sudo` and by its ownership of the work disk above the store,
+until 02-builderaccounts takes both away -- until then the store keeps a
+slot's build from another slot's, not from the admin's. There a target
+crosses only between slots, one trust class: a run of any other account -- QA's,
+the release build's -- is handed a slot's directory emptied, never what a
+slot's run left there, nor a slot theirs, since targets and what runs left
+beside them hold compiled output that no checksum covers. The kernel
+contains what a slot's own session does; which slot a
 piece of work logs in as is the host's rule, not the kernel's. No slot is
 told that another user's checkout is safe (`safe.directory`): a checkout a
 slot's gate reads is its own, Git directory and all, as `ci/revision.py`
