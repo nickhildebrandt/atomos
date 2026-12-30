@@ -260,7 +260,7 @@ open, and nothing is sealed.
 The seal is the object's two halves as the TPM marshalled them
 (`TPM2B_PUBLIC`, `TPM2B_PRIVATE`), followed by the 32 bytes of PCR 7 it was
 sealed for (Q-499), written on every ESP of the boot set at
-`EFI/atomos/vault/vault.tpm` -- each as `vault.new`, synced, renamed,
+`EFI/ATOMOS/vault/vault.tpm` -- each as `vault.new`, synced, renamed,
 its directory synced, before the next is begun.
 
 It is opened by the keyring itself, in the moment: its unit, and the early

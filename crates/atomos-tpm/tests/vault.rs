@@ -109,7 +109,7 @@ impl Installation {
             .map(|esp| {
                 self.directory
                     .join(format!("esp{esp}"))
-                    .join("EFI/atomos/vault/vault.tpm")
+                    .join("EFI/ATOMOS/vault/vault.tpm")
             })
             .collect()
     }

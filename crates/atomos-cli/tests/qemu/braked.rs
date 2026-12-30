@@ -20,7 +20,7 @@ use atomos_testkit::timeout::Timeout;
 use crate::acceptance::booted::tail;
 use crate::acceptance::slots::{
     Braking, CO_SIGNER, Laying, Started, Updated, co_signer_key, has_entry, held_with_the_updater,
-    of_the_start, on_the_esp, until_said, updated_braked, updated_braked_with, writes_said,
+    of_the_start, on_the_esp_making, until_said, updated_braked, updated_braked_with, writes_said,
 };
 use crate::acceptance::slotted::{FLIPPED, MEMBER};
 use crate::acceptance::vaulted::ADMINISTRATOR_KEY;
@@ -422,7 +422,7 @@ fn a_member_s_version_that_takes_out_ten_entries_is_written_counted_and_started(
 /// (`start-limit-hit`) and with it the writer that required it.
 const KEEPER_TESTS: &str = "tests:\n  - name: brake-kept\n    command: [/usr/bin/systemctl, \
                             start, atomos-update-brake-keep.service]\n    timeout: 120s\n  - \
-                            name: brake-pruned\n    file: /efi/EFI/atomos/brake/checkpoint\n    \
+                            name: brake-pruned\n    file: /efi/EFI/ATOMOS/brake/checkpoint\n    \
                             contains: pruned 256\n  - name: brake-clock-ten\n    command: \
                             [/bin/sh, -c, \"for start in 1 2 3 4 5 6 7 8 9 10; do systemctl \
                             start atomos-update-brake-clock.service || exit 1; done\"]\n    \
@@ -467,19 +467,16 @@ fn ledger_aged(update: &Updated, at: &std::path::Path, days: u64) {
     held.keep(&ledger, None).expect("kept");
     drop(held);
     let local = |file: &str| esp.join(file).display().to_string();
-    on_the_esp(
+    on_the_esp_making(
         &update.disk,
+        &["::EFI/ATOMOS"],
         &[
-            (
-                "/usr/bin/mmd",
-                vec!["-D".to_owned(), "s".to_owned(), "::EFI/atomos".to_owned()],
-            ),
             (
                 "/usr/bin/mcopy",
                 vec![
                     "-s".to_owned(),
                     local(atomos_update::ledger::LOG),
-                    "::EFI/atomos/".to_owned(),
+                    "::EFI/ATOMOS/".to_owned(),
                 ],
             ),
             (
@@ -487,7 +484,7 @@ fn ledger_aged(update: &Updated, at: &std::path::Path, days: u64) {
                 vec![
                     local(atomos_update::ledger::SEED),
                     local(atomos_update::ledger::VERIFIER),
-                    "::EFI/atomos/".to_owned(),
+                    "::EFI/ATOMOS/".to_owned(),
                 ],
             ),
         ],

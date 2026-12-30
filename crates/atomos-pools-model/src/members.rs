@@ -29,7 +29,7 @@
 
 /// Where the running machine finds the list: on the ESP `atomos-init`
 /// mounts at `/efi`, beside the machine's ID.
-pub const FILE: &str = "/efi/EFI/atomos/members.id";
+pub const FILE: &str = "/efi/EFI/ATOMOS/members.id";
 
 /// What carries a member's disk: `internal`, fixed in the machine -- ATA,
 /// NVM Express, SCSI, `virtio` -- or `external`, one anybody can put in or take out
@@ -138,12 +138,15 @@ mod tests {
 
     #[test]
     fn the_list_is_on_the_esp_beside_the_machine_s_id() {
-        let (directory, _) = atomos_init::esp::ID_FILE
-            .rsplit_once('/')
-            .expect("a directory");
-        // In the ID's directory as FAT names one: in whichever case.
-        let beside = format!("{}/{directory}/members.id", atomos_init::esp::RUNNING_AT);
-        assert!(FILE.eq_ignore_ascii_case(&beside), "{FILE} is not {beside}");
+        // In the ID's directory, byte for byte as its one spelling has it:
+        // the unit that reaches it is let write there only where its place
+        // is spelt as the kernel names the directory (atomos_init::esp::DIRECTORY).
+        let beside = format!(
+            "{}/{}/members.id",
+            atomos_init::esp::RUNNING_AT,
+            atomos_init::esp::DIRECTORY
+        );
+        assert_eq!(FILE, beside);
     }
 
     #[test]
