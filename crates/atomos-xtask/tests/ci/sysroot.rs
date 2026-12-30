@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The sysroot as a run stands on it: laid by the gates before any job
-//! that compiles, checked and laid by the setup, and a run that cannot lay
-//! it starting no job.
+//! that compiles or generates a binding of it again, its time kept apart
+//! from the jobs', checked and laid by the setup, and a run that cannot
+//! lay it starting no job.
 
 use std::path::PathBuf;
 
@@ -149,6 +150,73 @@ fn a_sysroot_is_laid_before_any_job_that_compiles() {
     assert!(!said.errors.contains("sysroot"), "{said:?}");
 }
 
+/// Verifies: REQ-CI-6186, REQ-CI-640. Requirement: a run that holds the
+/// bindings' job where it generates a binding of the sysroot's again lays
+/// the sysroot before its first job, and the job only asks it, so that a
+/// laying's build is never a job's time (decision 0358 runs a stage that
+/// took more than twice its level again), and keeps what that took apart
+/// from the jobs' time; a sysroot not to be laid starts no job; the task,
+/// outside any run, lays it itself. Technique: state transition of the
+/// sysroot (laid, not laid, not to be laid) under the deps stage and the
+/// task, the programs stood in for ([`SysrootStandIn`]), every job run to
+/// its end, whatever the fixture's own find. Oracle: what cargo was asked,
+/// in its order, the exit status, what is said and the run's events.
+#[test]
+fn a_sysroot_a_binding_reads_is_laid_by_the_run_before_its_jobs_and_by_the_task() {
+    // What the bindings' job asks of the sysroot: its components.
+    const ASKED: &str = "run --quiet --package atomos-sysroot-check -- components\n";
+    let stand_in = SysrootStandIn::new();
+    stand_in.pinned();
+    stand_in
+        .fixture
+        .write("crates/atomos-zfs/src/raw/ffi.rs", "// The binding.\n");
+    let (check_then_lay, failing) = (format!("{CHECK}{LAY}"), ("1", "1"));
+    let every_job = ["ci", "--keep-going", "deps"];
+    let (said, cargo_asked) = stand_in.ran(&every_job, ("1", "0"));
+    assert_eq!(cargo_asked, format!("{check_then_lay}{ASKED}"), "{said:?}");
+    kept_apart_from_the_jobs(
+        &stand_in.fixture.directory.path().join("target/ci"),
+        &said.all(),
+    );
+    // Found laid: only checked, then asked.
+    let (_, cargo_asked) = stand_in.ran(&every_job, ("0", "1"));
+    assert_eq!(cargo_asked, format!("{CHECK}{ASKED}"));
+    // Not to be laid: no job.
+    let (said, cargo_asked) = stand_in.ran(&every_job, failing);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert_eq!(cargo_asked, check_then_lay);
+    assert!(!said.all().contains("== "), "no stage ran: {said:?}");
+    // `cargo xtask binding`, outside any run, lays it itself where its
+    // answer is that it is not its pins (here the laying fails, so the task
+    // ends there).
+    let (said, cargo_asked) = stand_in.ran(&["binding", "atomos-zfs"], ("0", "1"));
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert_eq!(cargo_asked, format!("{ASKED}{LAY}"), "{said:?}");
+}
+
+/// What the holding of the sysroot took, kept apart from the jobs' time in
+/// the one run under `runs`, whose driver said `all`: a line of its own
+/// after the run's opening, and a note of its times, outside stage 1's
+/// bound.
+fn kept_apart_from_the_jobs(runs: &std::path::Path, all: &str) {
+    let [run]: [std::fs::DirEntry; 1] = std::fs::read_dir(runs)
+        .expect("the runs")
+        .flatten()
+        .collect::<Vec<_>>()
+        .try_into()
+        .expect("one run");
+    let events = std::fs::read_to_string(run.path().join("events.jsonl")).expect("its events");
+    let line = events.lines().nth(1).expect("a second line");
+    assert!(
+        line.starts_with(r#"{"event":"sysroot","laid":true,"clock":"#),
+        "{events}"
+    );
+    assert!(
+        all.contains("the sysroot checked and laid before the first job: "),
+        "{all}"
+    );
+}
+
 /// Verifies: REQ-CI-6192. Technique: decision-table. Oracle: specification.
 ///
 /// The setup checks the sysroot and lays it where it is not its pins,
@@ -201,10 +269,17 @@ fn the_setup_lays_a_sysroot_not_its_pins_and_says_it_by_the_laying_alone() {
         !said.all().lines().any(|line| line.starts_with("error:")),
         "{said:?}"
     );
-    // A cargo that cannot be started.
-    let said = stand_in
-        .fixture
-        .xtask(&["setup"], &[("CARGO", "/nonexistent/cargo")]);
-    assert_eq!(said.code, Some(1), "{said:?}");
-    assert!(said.errors.contains("/nonexistent/cargo"), "{said:?}");
+    // A cargo that cannot be started: the setup fails, and a run fails
+    // before its first job, each naming it.
+    for arguments in [&["setup"][..], &["ci", "clippy"]] {
+        let said = stand_in
+            .fixture
+            .xtask(arguments, &[("CARGO", "/nonexistent/cargo")]);
+        assert_eq!(said.code, Some(1), "{arguments:?}: {said:?}");
+        assert!(said.errors.contains("/nonexistent/cargo"), "{said:?}");
+        assert!(
+            arguments == ["setup"] || !said.all().contains("== "),
+            "no stage ran: {said:?}"
+        );
+    }
 }
