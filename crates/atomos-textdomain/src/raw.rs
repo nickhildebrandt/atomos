@@ -180,9 +180,12 @@ impl Object {
 
     /// The one byte item `item` points to.
     fn byte(&self, item: c_int) -> u8 {
-        // SAFETY: TD-4, TD-5; TD-6, the answer points to one byte in the
-        // object's data, read alone while the object lives.
-        unsafe { nl_langinfo_l(item, self.0.as_ptr()).cast::<u8>().read() }
+        // SAFETY: TD-4, TD-5 -- the object `newlocale` made, alive while
+        // `self` is, and an item the C library knows.
+        let answer = unsafe { nl_langinfo_l(item, self.0.as_ptr()) };
+        // SAFETY: TD-6, the answer points to one byte in the object's data,
+        // read alone while the object lives.
+        unsafe { answer.cast::<u8>().read() }
     }
 }
 
