@@ -13,6 +13,8 @@
 
 use std::fs::File;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use atomos_ci::deps;
 use atomos_ci::process::Program;
@@ -29,8 +31,10 @@ const CARGO: &str = env!("CARGO");
 /// (`mute`), naming a package built from a path no file system holds
 /// (`ghost`), or as a file of the test's own says it, the directory it is
 /// asked in for `@ROOT@` (`file:<path>`); each tool passing, refusing with coded diagnostics
-/// (`banned`; `refused`, a crate and a feature), stopping on a lock that no longer fits (`broken`), or
-/// failing with no error said (`unsaid`) -- each call noted, the
+/// (`banned`; `refused`, a crate and a feature), stopping on a lock that no longer fits (`broken`),
+/// failing with no error said (`unsaid`), ending of itself by a signal
+/// (`signalled`), or -- the graph too -- never ending of itself, until it
+/// is ended (`held`) -- each call noted, the
 /// directory it was started in, and the toolchain rustup would run it
 /// under and whether rustup may install one.
 const FAKE: &str = r#"#!/bin/bash
@@ -47,6 +51,7 @@ case "$1" in
                 exit 0 ;;
             mute) echo "warning: nothing resolved" >&2; exit 101 ;;
             file:*) sed "s#@ROOT@#$PWD#g" "${answer#file:}"; exit 0 ;;
+            held) exec sleep 600 ;;
         esac
         exec @CARGO@ "$@" ;;
     deny) case "$*" in
@@ -77,6 +82,8 @@ case "$answer" in
         echo "help: remove the --frozen flag" >&2
         exit 101 ;;
     unsaid) echo "atomos-alpha -- ./crates/atomos-alpha/Cargo.toml: serde"; exit 1 ;;
+    held) exec sleep 600 ;;
+    signalled) kill -TERM $$ ;;
     *) echo "$1: ok"; exit 0 ;;
 esac
 "#;
@@ -1431,6 +1438,77 @@ fn a_table_the_attribute_disagrees_with_and_a_derivation_not_run_fail() {
             if said == "1 finding(s) of the derived files"),
         "{:?}",
         underived.outcome
+    );
+}
+
+/// Verifies: REQ-DEP-8. Technique: state transition -- each tool's job
+/// asked to end while its tool runs, as the driver ends the jobs still
+/// running once one has failed; and a tool that ends of itself by a
+/// signal. Oracle: specification -- the job asked to end is cancelled and
+/// says no finding of a tool it did not let finish (row 101 of the open
+/// reds: "cargo deny could not hold atomos-dyndns's graph" beside another
+/// job's red), while a tool's own end by a signal stays a failure.
+#[test]
+fn a_job_asked_to_end_is_cancelled_with_no_finding_and_a_tool_s_own_signal_fails() {
+    let repository = Repository::new();
+    let held = repository.cargo(&[
+        ("@METADATA@", "held"),
+        ("@SHIPPED@", "held"),
+        ("@DENY@", "held"),
+        ("@AUDIT@", "held"),
+        ("@MACHETE@", "held"),
+    ]);
+    // Asked to end before the tool could end of itself, by the job's stop
+    // -- the driver's own signal, which ends a job of the pipeline, is the
+    // other end asked for (`process::Error::asked`, its own test).
+    let cargo = &Program::new(&held).until(Arc::new(AtomicBool::new(true)));
+    let jobs: [(&str, Box<Job<'_>>); 5] = [
+        ("graph", Box::new(|root, log| deps::graph(root, cargo, log))),
+        (
+            "shipped",
+            Box::new(|root, log| deps::shipped(root, cargo, log)),
+        ),
+        (
+            "deny",
+            Box::new(|root, log| deps::deny(root, cargo, log, false, true)),
+        ),
+        (
+            "audit",
+            Box::new(|root, log| deps::audit(root, cargo, log, &Ok(current("/db")))),
+        ),
+        (
+            "machete",
+            Box::new(|root, log| deps::machete(root, cargo, log)),
+        ),
+    ];
+    for (job, run) in jobs {
+        let ran = judged(&repository, run);
+        assert_eq!(ran.outcome, Outcome::Cancelled, "{job}: {}", ran.log);
+        assert!(ran.failed.is_empty(), "{job}: {}", ran.log);
+        assert!(
+            ran.log
+                .contains("was ended, as the job that started it was asked to end"),
+            "{job}: {}",
+            ran.log
+        );
+    }
+    // A cargo-deny that ends of itself by a signal, asked by no one: no
+    // graph judged, and no pass.
+    let signalled = repository.cargo(&[("@SHIPPED@", "signalled")]);
+    let shipped = judged(&repository, |root, log| {
+        deps::shipped(root, &Program::new(&signalled), log)
+    });
+    assert_eq!(
+        shipped.failed,
+        ["cargo deny could not judge atomos-cli's graph: it said no error"],
+        "{}",
+        shipped.log
+    );
+    assert!(
+        matches!(&shipped.outcome, Outcome::Failed(said)
+            if said == "1 finding(s) of the shipped programs' graphs"),
+        "{:?}",
+        shipped.outcome
     );
 }
 

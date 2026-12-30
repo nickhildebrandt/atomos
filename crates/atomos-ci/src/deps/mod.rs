@@ -60,7 +60,7 @@ use atomos_conformance::manifests::toml_of;
 
 use self::licences::Policy;
 use self::metadata::Metadata;
-use crate::process::Program;
+use crate::process::{self, Program};
 use crate::run::Outcome;
 use crate::snapshot::{Current, NotCurrent};
 use crate::touched;
@@ -462,16 +462,31 @@ impl Said {
     /// Written to `log`, the findings first, and how the job came out:
     /// failed with `why` where anything was found.
     fn outcome(self, mut log: File, why: &str) -> Outcome {
+        self.written(&mut log);
+        if self.failed.is_empty() {
+            Outcome::Passed
+        } else {
+            Outcome::Failed(format!("{} finding(s) of {why}", self.failed.len()))
+        }
+    }
+
+    /// Written to `log` as [`Said::outcome`] writes it, and after it
+    /// `asked`, the program ended as the job was asked to end
+    /// ([`process::Error::asked`]): the job is cancelled, what it found
+    /// before stands in its log, and the program ended is no finding.
+    fn cancelled(self, mut log: File, asked: &process::Error) -> Outcome {
+        self.written(&mut log);
+        let _ = writeln!(log, "        {}", atomos_error::said(asked));
+        Outcome::Cancelled
+    }
+
+    /// The findings, then the notes, written to `log`.
+    fn written(&self, log: &mut File) {
         for line in &self.failed {
             let _ = writeln!(log, "  FAIL  {line}");
         }
         for line in &self.noted {
             let _ = writeln!(log, "        {line}");
-        }
-        if self.failed.is_empty() {
-            Outcome::Passed
-        } else {
-            Outcome::Failed(format!("{} finding(s) of {why}", self.failed.len()))
         }
     }
 }
@@ -526,6 +541,11 @@ pub fn graph(root: &Path, cargo: &Program, log: File) -> Outcome {
                         );
                 }
                 graphs.push((name, metadata));
+            }
+            // Ended as the job was asked to end: the graph was not said,
+            // and nothing judged over it.
+            Err(metadata::Error::Asked(error)) if error.asked() => {
+                return said.cancelled(log, &error);
             }
             Err(error) => said.fail(format!(
                 "what {name} resolves could not be said (decisions 0103, 0149): {}",
@@ -854,6 +874,9 @@ pub fn shipped(root: &Path, cargo: &Program, log: File) -> Outcome {
                     said.fail(refused.finding(package));
                 }
             }
+            // Ended as the job was asked to end -- another job failed, or
+            // the driver was signalled: no graph was judged, none refused.
+            Err(error) if error.asked() => return said.cancelled(log, &error),
             Err(error) => {
                 // cargo-deny could not be started: no package after this
                 // one would fare otherwise. One finding for it.
@@ -945,7 +968,9 @@ fn last_error(errors: &str) -> Option<&str> {
 const TOOL: Duration = Duration::from_secs(600);
 
 /// `program`, run to its deadline, what it said written to
-/// `log`: passed where it ended with 0, failed with `what` otherwise.
+/// `log`: passed where it ended with 0, cancelled where it was ended as the
+/// job was asked to end ([`process::Error::asked`]), failed with `what`
+/// otherwise.
 fn tool(program: &Program, mut log: File, what: &str) -> Outcome {
     match program.output(TOOL) {
         Ok(answer) => {
@@ -973,6 +998,11 @@ fn tool(program: &Program, mut log: File, what: &str) -> Outcome {
                 };
             }
             Outcome::Failed(format!("{what} failed"))
+        }
+        // Ended as the job was asked to end: nothing judged, no finding.
+        Err(error) if error.asked() => {
+            let _ = writeln!(log, "        {}", atomos_error::said(&error));
+            Outcome::Cancelled
         }
         Err(error) => {
             let why = format!("{what} could not be run: {}", atomos_error::said(&error));

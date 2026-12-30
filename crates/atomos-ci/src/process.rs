@@ -336,6 +336,16 @@ impl Error {
     fn unwaited(program: String) -> impl FnOnce(std::io::Error) -> Self {
         move |source| Self::Wait { program, source }
     }
+
+    /// Whether the program was ended because it was asked to end -- the
+    /// driver noted a signal, or the job that started it was asked to end:
+    /// nothing it was to judge was judged, and its job is cancelled, no
+    /// finding of what it ran. A program that ended of itself, by a signal
+    /// too, is none of these.
+    #[must_use]
+    pub const fn asked(&self) -> bool {
+        matches!(self, Self::Interrupted { .. } | Self::Stopped { .. })
+    }
 }
 
 /// How a wait for a program ended.
@@ -1381,6 +1391,40 @@ mod tests {
         Error, Exit, GRACE, Program, Started, Waited, file_system_named, fixed, fixed_descriptors,
         fixed_mask, grown, lying, of_the_runner, temporary,
     };
+
+    /// Verifies: REQ-DEP-8. Technique: partition over how a program's run
+    /// ended -- asked to end by the driver's signal or by its job's stop,
+    /// against one that overran, or could not be started or waited for.
+    /// Oracle: specification -- only an end that was asked for cancels its
+    /// job; every other is the job's failure.
+    #[test]
+    fn only_a_program_asked_to_end_is_said_to_have_been_asked() {
+        let program = || "cargo deny check bans".to_owned();
+        assert!(
+            Error::Interrupted {
+                program: program(),
+                signal: 15
+            }
+            .asked()
+        );
+        assert!(Error::Stopped { program: program() }.asked());
+        for unasked in [
+            Error::Overran {
+                program: program(),
+                within: GRACE,
+            },
+            Error::Start {
+                program: program(),
+                source: std::io::Error::from(std::io::ErrorKind::NotFound),
+            },
+            Error::Wait {
+                program: program(),
+                source: std::io::Error::from(std::io::ErrorKind::Interrupted),
+            },
+        ] {
+            assert!(!unasked.asked(), "{}", atomos_error::said(&unasked));
+        }
+    }
 
     /// Verifies: REQ-CI-6101. Technique: partition (a program handed it,
     /// one not, one handed the caller's variables). Oracle: the
