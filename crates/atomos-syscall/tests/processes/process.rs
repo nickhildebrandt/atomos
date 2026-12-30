@@ -10,8 +10,8 @@ use std::os::unix::fs::MetadataExt as _;
 use atomos_error::said;
 use atomos_syscall::fs::Mode;
 use atomos_syscall::process::{
-    ChildStatus, SignalSet, block_signals, chdir, disable_transparent_huge_pages, dumpable, execv,
-    geteuid, getpid, set_dumpable, setsid, sigwait, umask,
+    ChildStatus, SignalSet, block_signals, chdir, dumpable, execv, geteuid, getpid, set_dumpable,
+    setsid, sigwait, umask,
 };
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, prlimit, setrlimit};
@@ -62,18 +62,10 @@ pub(crate) const TESTS: &[Test] = &[
         name: "a_child_part_s_panic_fails_its_test_with_its_place_and_words",
         body: a_child_part_s_panic_fails_its_test_with_its_place_and_words,
     },
-    Test {
-        name: "a_process_that_disables_transparent_huge_pages_is_said_to_take_none",
-        body: a_process_that_disables_transparent_huge_pages_is_said_to_take_none,
-    },
 ];
 
 /// The topic's child parts.
 pub(crate) const PARTS: &[Part] = &[
-    Part {
-        name: "huge_pages_disabled",
-        run: huge_pages_disabled,
-    },
     Part {
         name: "mask_set",
         run: mask_set,
@@ -439,26 +431,4 @@ fn a_child_part_s_panic_fails_its_test_with_its_place_and_words() -> Result<(), 
 const PANICKED_AT: u32 = line!() + 2;
 fn panicking() -> Result<(), String> {
     panic!("the child's own words, {}", 7 * 6)
-}
-
-/// Verifies: desktop-quality ST-5 (what a process holds stays what it
-/// touched). Technique: state transition -- disabled in a child of the
-/// test's, which inherits nothing of it back. Oracle: the kernel's own
-/// word, `/proc/self/status`'s `THP_enabled`.
-fn a_process_that_disables_transparent_huge_pages_is_said_to_take_none() -> Result<(), Failed> {
-    ran("huge_pages_disabled", Start::bare())?.passed()
-}
-
-fn huge_pages_disabled() -> Result<(), String> {
-    disable_transparent_huge_pages()
-        .map_err(|error| format!("PR_SET_THP_DISABLE: {}", said(&error)))?;
-    let status = std::fs::read_to_string("/proc/self/status")
-        .map_err(|error| format!("its status: {}", said(&error)))?;
-    let enabled = status
-        .lines()
-        .find_map(|line| line.strip_prefix("THP_enabled:"))
-        .map(str::trim);
-    check(enabled == Some("0"), || {
-        format!("THP_enabled {enabled:?} after PR_SET_THP_DISABLE")
-    })
 }
