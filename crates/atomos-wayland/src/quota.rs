@@ -163,24 +163,6 @@ pub const TEXT_INPUTS: usize = 16;
 /// data-control device.
 pub const DATA_DEVICES: usize = 16;
 
-/// Bytes of the text around a field's cursor that are kept: the protocol's
-/// own bound (`zwp_text_input_v3.set_surrounding_text`). Longer text is not
-/// kept, and the input method is told none.
-pub const SURROUNDING_TEXT_BYTES: usize = 4000;
-
-/// Bytes of text an input method may send in one commit, its preedit and
-/// its committed text each: a sentence's worth many times over, and under
-/// the wire's 4096 bytes a message holds.
-pub const INPUT_METHOD_TEXT_BYTES: usize = 4000;
-
-/// Popup surfaces one input method may make: a candidate list and a few
-/// more.
-pub const INPUT_POPUPS: usize = 8;
-
-/// Virtual keyboards one client may make: an input method makes one a
-/// seat.
-pub const VIRTUAL_KEYBOARDS: usize = 4;
-
 /// Motion objects of repeating motions one client may hold at a time
 /// (`atomos_motion_v1`'s pulse): each keeps the compositor drawing a
 /// frame a refresh while its window is seen, so their number is the work
@@ -453,10 +435,9 @@ mod tests {
     use atomos_wayland_protocols::{
         alpha_modifier, atomos_clipboard_history, atomos_keys, atomos_motion, commit_timing,
         desktop_shell, ext_data_control, ext_idle_notify, ext_session_lock, fifo, fractional_scale,
-        input_method, linux_dmabuf, pointer_gestures, presentation_time, primary_selection,
-        security_context, single_pixel_buffer, tearing_control, text_input, viewporter,
-        virtual_keyboard, wayland, xdg_activation, xdg_session_management, xdg_shell,
-        xdg_toplevel_tag,
+        linux_dmabuf, pointer_gestures, presentation_time, primary_selection, security_context,
+        single_pixel_buffer, tearing_control, text_input, viewporter, wayland, xdg_activation,
+        xdg_session_management, xdg_shell, xdg_toplevel_tag,
     };
     use atomos_wayland_server::protocol::{ArgumentType, Interface};
 
@@ -469,7 +450,7 @@ mod tests {
     /// Every interface of every protocol atomos generates, the compositor's
     /// among them: every one their XML declares, which
     /// [`every_interface_of_the_protocols_is_judged`] holds it to.
-    const INTERFACES: [&Interface; 85] = [
+    const INTERFACES: [&Interface; 79] = [
         &alpha_modifier::interfaces::WP_ALPHA_MODIFIER_V1_INTERFACE,
         &alpha_modifier::interfaces::WP_ALPHA_MODIFIER_SURFACE_V1_INTERFACE,
         &atomos_clipboard_history::interfaces::ATOMOS_CLIPBOARD_HISTORY_V1_INTERFACE,
@@ -493,10 +474,6 @@ mod tests {
         &fifo::interfaces::WP_FIFO_V1_INTERFACE,
         &fractional_scale::interfaces::WP_FRACTIONAL_SCALE_MANAGER_V1_INTERFACE,
         &fractional_scale::interfaces::WP_FRACTIONAL_SCALE_V1_INTERFACE,
-        &input_method::interfaces::ZWP_INPUT_METHOD_V2_INTERFACE,
-        &input_method::interfaces::ZWP_INPUT_POPUP_SURFACE_V2_INTERFACE,
-        &input_method::interfaces::ZWP_INPUT_METHOD_KEYBOARD_GRAB_V2_INTERFACE,
-        &input_method::interfaces::ZWP_INPUT_METHOD_MANAGER_V2_INTERFACE,
         &linux_dmabuf::interfaces::ZWP_LINUX_DMABUF_V1_INTERFACE,
         &linux_dmabuf::interfaces::ZWP_LINUX_BUFFER_PARAMS_V1_INTERFACE,
         &linux_dmabuf::interfaces::ZWP_LINUX_DMABUF_FEEDBACK_V1_INTERFACE,
@@ -519,8 +496,6 @@ mod tests {
         &text_input::interfaces::ZWP_TEXT_INPUT_MANAGER_V3_INTERFACE,
         &viewporter::interfaces::WP_VIEWPORTER_INTERFACE,
         &viewporter::interfaces::WP_VIEWPORT_INTERFACE,
-        &virtual_keyboard::interfaces::ZWP_VIRTUAL_KEYBOARD_V1_INTERFACE,
-        &virtual_keyboard::interfaces::ZWP_VIRTUAL_KEYBOARD_MANAGER_V1_INTERFACE,
         &wayland::interfaces::WL_DISPLAY_INTERFACE,
         &wayland::interfaces::WL_REGISTRY_INTERFACE,
         &wayland::interfaces::WL_CALLBACK_INTERFACE,

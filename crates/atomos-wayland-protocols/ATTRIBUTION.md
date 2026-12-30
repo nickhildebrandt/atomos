@@ -4,7 +4,6 @@
 | --- | --- | --- | --- | --- |
 | wayland | git+https://gitlab.freedesktop.org/wayland/wayland | 1.26.0 | - | MIT |
 | wayland-protocols | git+https://gitlab.freedesktop.org/wayland/wayland-protocols | 1.50 | - | MIT |
-| wlroots | git+https://gitlab.freedesktop.org/wlroots/wlroots | 0.20.3 | - | MIT |
 
 This crate's code under `src/generated/` is generated from the XML in
 `protocols/` by `atomos-wayland-scanner`, which is adopted from
@@ -59,13 +58,6 @@ one `protocols/pins.yaml` names, and an update whose XML changes a
   Copyright © 2012, 2013 Intel Corporation, © 2015, 2016 Jan Arne
   Petersen, © 2017, 2018 Red Hat, Inc., © 2018 Purism SPC; under its own
   permission, below.
-- `protocols/input-method-unstable-v2.xml`: Copyright © 2008-2011
-  Kristian Høgsberg, © 2010-2011 Intel Corporation, © 2012-2013 Collabora,
-  Ltd., © 2012, 2013 Intel Corporation, © 2015, 2016 Jan Arne Petersen,
-  © 2017, 2018 Red Hat, Inc., © 2018 Purism SPC.
-- `protocols/virtual-keyboard-unstable-v1.xml`: Copyright © 2008-2011
-  Kristian Høgsberg, © 2010-2013 Intel Corporation, © 2012-2013 Collabora,
-  Ltd., © 2018 Purism SPC.
 - `protocols/viewporter.xml`, from wayland-protocols: Copyright ©
   2013-2016 Collabora, Ltd.
 - `protocols/presentation-time.xml`, from wayland-protocols: Copyright ©
@@ -103,12 +95,6 @@ one `protocols/pins.yaml` names, and an update whose XML changes a
   Copyright © 2022 Simon Ser.
 - `protocols/alpha-modifier-v1.xml`, from wayland-protocols: Copyright ©
   2024 Xaver Hugl.
-
-The input method's two protocols come from wlroots, whose `protocol/`
-directory carries them and no release of wayland or wayland-protocols
-does (decision 0222): each file byte for byte the one in the wlroots
-release `protocols/pins.yaml` names, its tarball signed by a key
-`protocols/keys/wlroots.pgp` holds.
 
 All but text-input-v3, ext-data-control-v1 and pointer-gestures under the
 same permission, word for word from wayland.xml:
@@ -166,9 +152,4 @@ alone, taken from the keyrings Debian's maintainers keep of each project
 (`debian/upstream/signing-key.asc` of Debian's wayland and
 wayland-protocols packages) and limited to the keys that signed a release
 of the two years before 2026-12-21. `protocols/pins.yaml` pins each by the
-SHA-256 of its key packet. wlroots' releases are signed by Simon Ser's key,
-34FF9526CFEF0E97A340E2E40FDE7BE0E88F5E48, which signs wayland's and
-wayland-protocols' releases too: `keys/wlroots.pgp` is that key's packet,
-byte for byte as `keys/wayland-protocols.pgp` holds it, and wlroots 0.20.3's
-signature was verified by it as the update verifies every release
-(2026-12-22).
+SHA-256 of its key packet.

@@ -81,10 +81,10 @@ impl ShellSurface {
     /// windows whose parent is the question is its badge
     /// ([`Self::of_window`]); none for a role whose windows are placed as
     /// any program's -- the greeter's one window, and whatever window the
-    /// lock screen, the launcher, the input method or the clipboard history
-    /// shows (the history's list gets its place with the history's window,
-    /// roadmap M22.161). One match over every role, so that a role added is
-    /// given its place here or none, by decision.
+    /// lock screen, the launcher or the clipboard history shows (the
+    /// history's list gets its place with the history's window, roadmap
+    /// M22.161). One match over every role, so that a role added is given
+    /// its place here or none, by decision.
     #[must_use]
     pub const fn of(role: ShellRole) -> Option<Self> {
         match role {
@@ -97,8 +97,7 @@ impl ShellSurface {
             ShellRole::ClipboardHistory
             | ShellRole::Lock
             | ShellRole::Greeter
-            | ShellRole::Launcher
-            | ShellRole::InputMethod => None,
+            | ShellRole::Launcher => None,
         }
     }
 
@@ -872,8 +871,7 @@ mod tests {
                 ShellRole::ClipboardHistory
                 | ShellRole::Lock
                 | ShellRole::Greeter
-                | ShellRole::Launcher
-                | ShellRole::InputMethod => None,
+                | ShellRole::Launcher => None,
             };
             assert_eq!(ShellSurface::of(role), expected, "{role:?}");
         }

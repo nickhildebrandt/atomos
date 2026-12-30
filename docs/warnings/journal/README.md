@@ -198,10 +198,6 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`compositor-input-reader-failed-late`](#compositor-input-reader-failed-late) | `atomos-compositor` | The input devices' thread failed in an answer that came late |
 | [`compositor-input-dropped`](#compositor-input-dropped) | `atomos-compositor` | Input events were dropped while the session took none |
 | [`compositor-input-held-back`](#compositor-input-held-back) | `atomos-compositor` | Input made before a change of the seat was not handed on |
-| [`compositor-input-method-late`](#compositor-input-method-late) | `atomos-compositor` | The input method answered a key late, and the keys went to the field without it |
-| [`compositor-input-method-passed-over`](#compositor-input-method-passed-over) | `atomos-compositor` | The input method missed keys in a row and is passed over |
-| [`compositor-input-method-back`](#compositor-input-method-back) | `atomos-compositor` | The input method answers again and takes keys again |
-| [`compositor-virtual-keymap-refused`](#compositor-virtual-keymap-refused) | `atomos-compositor` | A virtual keyboard's keymap was refused |
 | [`compositor-starts-unlocked`](#compositor-starts-unlocked) | `atomos-compositor` | The session starts unlocked |
 | [`compositor-starts-locked`](#compositor-starts-locked) | `atomos-compositor` | The session starts locked |
 | [`compositor-lock-not-kept`](#compositor-lock-not-kept) | `atomos-compositor` | The session's lock is not kept across a restart |
@@ -3297,54 +3293,6 @@ The session held back input events made before a change it had not yet followed 
 
 Nothing: keys pressed as the lid closed or the screen was switched reach no window after it.
 
-## compositor-input-method-late
-
-**The input method answered a key late, and the keys went to the field without it.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d1ee68df50e107b8ba9c26299dc6b815`
-
-### What it says
-
-The input method -- the program that turns keys into the text of a language typed by composition -- did not answer a key it was handed within its bound. Rather than hold the person's typing, the keys it was handed since its last answer went to the field as typed, uncomposed. Said once at the first late key of a run.
-
-### What to do
-
-Where it happens now and then, nothing: the next keys go to the input method again. Where it happens on every key, read the input method's own entries of the same time.
-
-## compositor-input-method-passed-over
-
-**The input method missed keys in a row and is passed over.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=aa533d5cbc5b9af2b3d81f77872d84d6`
-
-### What it says
-
-The input method missed its bound on so many keys in a row that the compositor passes it over: keys go to the field as typed, uncomposed, until it answers again or a field is activated anew. The person's typing is never held by an input method that does not answer.
-
-### What to do
-
-Read the input method's own entries of the same time: it hangs or is overloaded. Activating a text field again gives it its keys back.
-
-## compositor-input-method-back
-
-**The input method answers again and takes keys again.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c860554ed529665376aaf5c07a1a293b`
-
-### What it says
-
-The input method the compositor had passed over answered again, and the keys go to it again: typing is composed as before.
-
-### What to do
-
-Nothing: the input method is back.
-
-## compositor-virtual-keymap-refused
-
-**A virtual keyboard's keymap was refused.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=92f1ddf14bb74ff0ad399a0e1ed846cb`
-
-### What it says
-
-A client typing through a virtual keyboard -- an input method, an on-screen keyboard -- named a keymap that is not the seat's, which the compositor does not take: that keyboard types nothing.
-
-### What to do
-
-Report the entry against the program that types.
-
 ## compositor-starts-unlocked
 
 **The session starts unlocked.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7ba3c08faaf349888b242f13bed46518`
@@ -3819,7 +3767,7 @@ Read the shell's overview's entries: it failed, hangs, or started slowly.
 
 ### What it says
 
-From the opening of the overview by Super until a frame has read the picture of the part of the shell that draws the overview's search, dock and workspaces, the keys typed and the buttons pressed are held for it in their order, and handed on to it once that frame shows it: a key to its search, or to the input method that takes keys for it, a press to what is under the pointer there. Said at debug priority, while the compositor's debug detail is on, as they are handed on: where they went, and whether presses were made where the part has no surface, which reach no one. Said as a notice or a warning where they were dropped, never handed on to another, and why -- the keyboard went to another first (a question, the lock screen, a menu, the windows as the overview was left, nobody while the session was away), no frame read the part's picture within the bound, its window went, or more was given than is held. No entry names a key or says how many were held, which could tell a password's length.
+From the opening of the overview by Super until a frame has read the picture of the part of the shell that draws the overview's search, dock and workspaces, the keys typed and the buttons pressed are held for it in their order, and handed on to it once that frame shows it: a key to its search, a press to what is under the pointer there. Said at debug priority, while the compositor's debug detail is on, as they are handed on: where they went, and whether presses were made where the part has no surface, which reach no one. Said as a notice or a warning where they were dropped, never handed on to another, and why -- the keyboard went to another first (a question, the lock screen, a menu, the windows as the overview was left, nobody while the session was away), no frame read the part's picture within the bound, its window went, or more was given than is held. No entry names a key or says how many were held, which could tell a password's length.
 
 ### What to do
 

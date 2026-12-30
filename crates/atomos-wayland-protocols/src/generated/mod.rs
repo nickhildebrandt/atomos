@@ -24,12 +24,6 @@ pub mod desktop_shell;
 /// The protocol `text_input_unstable_v3`.
 pub mod text_input;
 
-/// The protocol `input_method_unstable_v2`.
-pub mod input_method;
-
-/// The protocol `virtual_keyboard_unstable_v1`.
-pub mod virtual_keyboard;
-
 /// The protocol `viewporter`.
 pub mod viewporter;
 
@@ -88,7 +82,7 @@ pub mod atomos_motion;
 pub mod atomos_keys;
 
 /// Every error an interface defines, in the order the XML defines them: the interface, the error's value -- the code `wl_display.error` carries -- and its name, as the XML gives them.
-pub static ERRORS: [(&str, u32, &str); 113] = [
+pub static ERRORS: [(&str, u32, &str); 110] = [
     ("wl_display", 0, "invalid_object"),
     ("wl_display", 1, "invalid_method"),
     ("wl_display", 2, "no_memory"),
@@ -149,9 +143,6 @@ pub static ERRORS: [(&str, u32, &str); 113] = [
     ("atomos_desktop_shell_v1", 0, "invalid_value"),
     ("atomos_desktop_shell_v1", 1, "unpermitted"),
     ("atomos_desktop_shell_v1", 2, "role"),
-    ("zwp_input_method_v2", 0, "role"),
-    ("zwp_virtual_keyboard_v1", 0, "no_keymap"),
-    ("zwp_virtual_keyboard_manager_v1", 0, "unauthorized"),
     ("wp_viewporter", 0, "viewport_exists"),
     ("wp_viewport", 0, "bad_value"),
     ("wp_viewport", 1, "bad_size"),
