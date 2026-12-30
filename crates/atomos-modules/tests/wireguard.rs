@@ -315,3 +315,25 @@ fn held_broken_mended(claim: &atomos_config::expectations::Expectation, again: &
         held("mended")
     )
 }
+
+#[test]
+fn a_link_s_other_end_at_a_fixed_address_is_answered_from_the_start() {
+    // Verifies: REQ-FIREWALL-210
+    // attack-r9-1, Q-274: the address a link's other end is reached at,
+    // where it is fixed, is counted on what WireGuard answers it from the
+    // ruleset's load -- a constant set, which no program changes -- and
+    // an end reached by its domain alone is answered once WireGuard has.
+    // Technique: equivalence classes, an end at a fixed address and one at
+    // a name. Oracle: the project, Hamburg's uplink at 198.51.100.20.
+    let berlin = common::files::rules(&common::built_assembled(common::linked_router()).image);
+    for rule in [
+        "\tset link.ber-ham.fixed {\n\t\ttype ipv4_addr\n\t\tflags constant\n\t\telements = { \
+         198.51.100.20 }\n\t}\n",
+        "iifname \"uplink-ber\" udp dport 64505 @th,64,32 0x1000000 ip saddr != \
+         @link.ber-ham.answered ip saddr != @link.ber-ham.fixed update @link.ber-ham { ip saddr \
+         limit rate over 60/second burst 256 packets } drop",
+        "udp sport 64505 @th,64,32 0x1000000 update @link.ber-ham.answered { ip daddr }",
+    ] {
+        assert!(berlin.contains(rule), "{rule:?} is missing:\n{berlin}");
+    }
+}

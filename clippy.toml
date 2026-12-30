@@ -281,6 +281,9 @@ disallowed-methods = [
     # (a test's, C-TEST-44) or ci/polls.tsv (a program's poll, C-CODE-44), for
     # as long as the row stands; a pause that is a test's subject, or a backoff
     # no event can end, by its file named in its row of ci/owners.tsv.
+    # The flood prober waits between two test packets on purpose and measures
+    # the time itself: crates/atomos-testd/src/probe/proven.rs (wts-1,
+    # D-20261231-1858).
     { path = "std::thread::sleep", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
     { path = "std::thread::sleep_until", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44", allow-invalid = true },
     { path = "std::thread::park_timeout", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
