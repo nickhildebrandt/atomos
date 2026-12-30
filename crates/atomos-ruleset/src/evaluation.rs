@@ -962,10 +962,13 @@ impl Evaluation {
                 rule: Some(number),
             };
             let mut next = Vec::new();
+            // What each of the rule's tests asks is the same for every
+            // path: found by the first that reaches it, kept for the rest.
+            let mut asking: Vec<Option<Asking>> = rule.terms.iter().map(|_| None).collect();
             for path in pending {
                 self.rule_on(
                     table,
-                    rule,
+                    (rule, &mut asking),
                     path,
                     load,
                     &place,
@@ -995,30 +998,29 @@ impl Evaluation {
 
     /// One path through one rule: what goes on to the next rule into
     /// `next`, what the rule accepts into `accepted`, and what it drops or
-    /// the SYN proxy takes into `outcomes`.
+    /// the SYN proxy takes into `outcomes`. `asking` holds, beside each of
+    /// the rule's terms, what its test asks once a path has reached it.
     fn rule_on(
         &self,
         table: usize,
-        rule: &Rule,
+        (rule, asking): (&Rule, &mut [Option<Asking>]),
         path: Path,
         load: Load,
         place: &Place,
         (next, accepted, outcomes): (&mut Vec<Path>, &mut Vec<Path>, &mut Vec<Outcome>),
     ) -> Result<(), Inconsistent> {
         let mut matching = vec![path];
-        for term in &rule.terms {
+        for (term, kept) in rule.terms.iter().zip(asking.iter_mut()) {
             let mut still = Vec::new();
             for (class, assumed) in matching {
                 match term {
                     Term::Match(test) => {
-                        self.tested(
-                            table,
-                            rule.line,
-                            test,
-                            (class, assumed),
-                            load,
-                            (&mut still, next),
-                        )?;
+                        let asked = match kept.take() {
+                            Some(asked) => asked,
+                            None => self.asking(table, rule.line, test, load)?,
+                        };
+                        asked.tested((class, assumed), (&mut still, next))?;
+                        *kept = Some(asked);
                     }
                     Term::Statement(statement) => {
                         self.done(statement, (class, assumed), (&mut still, next))?;
@@ -1058,99 +1060,20 @@ impl Evaluation {
         Ok(())
     }
 
-    /// One test of a path: where it holds into `holds`, where not into
-    /// `fails`.
-    fn tested(
+    /// What `test`, of the rule on `line` of `table`, asks of every path
+    /// that reaches it under `load`.
+    fn asking(
         &self,
         table: usize,
         line: usize,
         test: &Match,
-        (class, assumed): Path,
         load: Load,
-        (holds, fails): (&mut Vec<Path>, &mut Vec<Path>),
-    ) -> Result<(), Inconsistent> {
-        let region = self.region(table, test)?;
-        let mut inside = Vec::new();
-        let mut left = vec![class];
-        for part in &region {
-            let mut outside = Vec::new();
-            for class in left {
-                if let Some(both) = class.and(part)? {
-                    inside.push(both);
-                    outside.extend(class.without(part)?);
-                } else {
-                    outside.push(class);
-                }
-            }
-            left = outside;
-        }
-        for class in left {
-            fails.push((class, assumed.clone()));
-        }
-        let decided = self.decided(table, line, test, load);
-        let certain = self.certain(table, test)?;
-        let mut asked = Vec::new();
-        for class in inside {
-            match &certain {
-                Some(known) => {
-                    if let Some(both) = class.and(known)? {
-                        holds.push((both, assumed.clone()));
-                    }
-                    asked.extend(class.without(known)?);
-                }
-                None => asked.push(class),
-            }
-        }
-        for class in asked {
-            match &decided {
-                Decided::Always => holds.push((class, assumed.clone())),
-                Decided::Never => fails.push((class, assumed.clone())),
-                Decided::Asked(question) => {
-                    let known = assumed.assumed.iter().find_map(|assumption| {
-                        match (assumption, question) {
-                            (
-                                Assumption::Listed {
-                                    table: of,
-                                    set,
-                                    field,
-                                    held,
-                                },
-                                Assumption::Listed {
-                                    table: asked_of,
-                                    set: asked,
-                                    field: about,
-                                    ..
-                                },
-                            ) if of == asked_of && set == asked && field == about => Some(*held),
-                            _ => None,
-                        }
-                    });
-                    let holding = match question {
-                        Assumption::Listed { held, .. } => *held,
-                        Assumption::Loaded { .. } | Assumption::Carried { .. } => true,
-                    };
-                    match known {
-                        Some(listed) if listed == holding => holds.push((class, assumed.clone())),
-                        Some(_) => fails.push((class, assumed.clone())),
-                        None => {
-                            for (answer, into) in [(true, &mut *holds), (false, &mut *fails)] {
-                                let more = Trail {
-                                    assumed: assumed
-                                        .assumed
-                                        .iter()
-                                        .cloned()
-                                        .chain([answered(question, answer)])
-                                        .collect(),
-                                    accepted_by: assumed.accepted_by.clone(),
-                                };
-                                into.push((class.clone(), more));
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        Ok(())
+    ) -> Result<Asking, Inconsistent> {
+        Ok(Asking {
+            region: self.region(table, test)?,
+            certain: self.certain(table, test)?,
+            decided: self.decided(table, line, test, load),
+        })
     }
 
     /// The class the SYN proxy takes: TCP segments of the [`PROXIED`]
@@ -1590,6 +1513,112 @@ enum Decided {
     Always,
     Never,
     Asked(Assumption),
+}
+
+/// What one test asks, the same of every path that reaches it: the classes
+/// its fields hold in, where it holds without asking, and whether what it
+/// asks beyond its fields holds. Found once per rule a chain is gone
+/// through by, not once per path, as many paths reach a rule a tunnel's
+/// prefixes split them into (attack-r7-1).
+struct Asking {
+    region: Vec<Class>,
+    certain: Option<Class>,
+    decided: Decided,
+}
+
+impl Asking {
+    /// The test of a path: where it holds into `holds`, where not into
+    /// `fails`.
+    fn tested(
+        &self,
+        (class, assumed): Path,
+        (holds, fails): (&mut Vec<Path>, &mut Vec<Path>),
+    ) -> Result<(), Inconsistent> {
+        let Self {
+            region,
+            certain,
+            decided,
+        } = self;
+        let mut inside = Vec::new();
+        let mut left = vec![class];
+        for part in region {
+            let mut outside = Vec::new();
+            for class in left {
+                if let Some(both) = class.and(part)? {
+                    inside.push(both);
+                    outside.extend(class.without(part)?);
+                } else {
+                    outside.push(class);
+                }
+            }
+            left = outside;
+        }
+        for class in left {
+            fails.push((class, assumed.clone()));
+        }
+        let mut asked = Vec::new();
+        for class in inside {
+            match certain {
+                Some(known) => {
+                    if let Some(both) = class.and(known)? {
+                        holds.push((both, assumed.clone()));
+                    }
+                    asked.extend(class.without(known)?);
+                }
+                None => asked.push(class),
+            }
+        }
+        for class in asked {
+            match decided {
+                Decided::Always => holds.push((class, assumed.clone())),
+                Decided::Never => fails.push((class, assumed.clone())),
+                Decided::Asked(question) => {
+                    let known = assumed.assumed.iter().find_map(|assumption| {
+                        match (assumption, question) {
+                            (
+                                Assumption::Listed {
+                                    table: of,
+                                    set,
+                                    field,
+                                    held,
+                                },
+                                Assumption::Listed {
+                                    table: asked_of,
+                                    set: asked,
+                                    field: about,
+                                    ..
+                                },
+                            ) if of == asked_of && set == asked && field == about => Some(*held),
+                            _ => None,
+                        }
+                    });
+                    let holding = match question {
+                        Assumption::Listed { held, .. } => *held,
+                        Assumption::Loaded { .. } | Assumption::Carried { .. } => true,
+                    };
+                    match known {
+                        Some(listed) if listed == holding => holds.push((class, assumed.clone())),
+                        Some(_) => fails.push((class, assumed.clone())),
+                        None => {
+                            for (answer, into) in [(true, &mut *holds), (false, &mut *fails)] {
+                                let more = Trail {
+                                    assumed: assumed
+                                        .assumed
+                                        .iter()
+                                        .cloned()
+                                        .chain([answered(question, answer)])
+                                        .collect(),
+                                    accepted_by: assumed.accepted_by.clone(),
+                                };
+                                into.push((class.clone(), more));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 /// `question` answered `answer`.
