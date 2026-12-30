@@ -290,6 +290,71 @@ mod tests {
         );
     }
 
+    #[test]
+    fn the_key_register_says_each_key_an_unlock_key_gives_and_where_the_device_s_is_kept() {
+        // Verifies: decision 0258 as amended (D-20261224-0120) against the
+        // register of keys (Q-489, roadmap M4.62).
+        // Class: S. Two statements of one design held to each other: every
+        // key this crate derives from an unlock key is a row the register
+        // derives from a device's own, kept nowhere, and the register
+        // derives no other from it; the device's key is a program's, sealed
+        // to the TPM and escrowed, so no generator of the register makes it.
+        // Technique: specification-based over the labels derived under
+        // (oracle: the labels, and the register's rows).
+        use atomos_cryptography::policy::keys::{Algorithm, Home, KeyKind, Origin, Place};
+
+        let derived = [
+            (crate::DEVICE_LABEL, KeyKind::RuntimeVaultOpening),
+            (crate::POOL_LABEL, KeyKind::Pool),
+            (crate::early::EARLY_LABEL, KeyKind::EarlyDatasets),
+        ];
+        let unlock = UnlockKey::unsealed(&[7; UNLOCK_KEY]).expect("32 bytes");
+        let mut seen = vec![*unlock.wrapping().expect("derived").expose_secret()];
+        for (label, kind) in derived {
+            let row = kind.row();
+            assert_eq!(
+                row.origin,
+                Origin::Derived(KeyKind::DeviceUnlock),
+                "{kind:?}"
+            );
+            assert_eq!(row.home, Home::Memory, "{kind:?}");
+            assert_eq!(row.kept, &[Place::Memory][..], "{kind:?}");
+            let key = unlock.derived_under(label, kind.word()).expect("derived");
+            assert!(!seen.contains(key.expose_secret()), "{kind:?}");
+            seen.push(*key.expose_secret());
+        }
+        let from_the_device: Vec<KeyKind> = KeyKind::ALL
+            .into_iter()
+            .filter(|kind| kind.row().origin == Origin::Derived(KeyKind::DeviceUnlock))
+            .collect();
+        assert_eq!(from_the_device, derived.map(|(_, kind)| kind));
+
+        let device = KeyKind::DeviceUnlock.row();
+        assert!(
+            matches!(device.origin, Origin::Program(_)),
+            "{:?}",
+            device.origin
+        );
+        assert!(!KeyKind::DeviceUnlock.is_made());
+        assert_eq!(device.home, Home::Tpm);
+        assert_eq!(device.kept, &[Place::TpmSealed][..]);
+        assert_eq!(device.copies, &[Place::Escrow][..]);
+        assert_eq!(
+            KeyKind::DeviceUnlock.algorithm(),
+            Some(Algorithm::Symmetric(UNLOCK_KEY))
+        );
+        // The machine vault's key is wrapped under the device's on every
+        // ESP, and the image's passphrase leaves no copy on the device.
+        assert!(
+            KeyKind::MachineVault
+                .row()
+                .copies
+                .contains(&Place::MasterWrap)
+        );
+        let none: &[Place] = &[];
+        assert_eq!(KeyKind::MachinePassphrase.row().copies, none);
+    }
+
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-VAULT-282. Technique: property. Oracle: relation.

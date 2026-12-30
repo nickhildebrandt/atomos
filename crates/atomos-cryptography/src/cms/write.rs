@@ -420,8 +420,10 @@ mod tests {
     #[test]
     fn every_signer_takes_one_signature_or_one_key_that_signs_in_its_algorithm() {
         let (rsa, certificate) = certified(Kind::Rsa(RsaBits::B2048), 2);
-        let ecdsa = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
-        let ed25519 = PrivateKey::generate(Kind::Ed25519).expect("a key");
+        let ecdsa =
+            PrivateKey::made(crate::policy::keys::KeyKind::probe(Kind::EcdsaP384)).expect("a key");
+        let ed25519 =
+            PrivateKey::made(crate::policy::keys::KeyKind::probe(Kind::Ed25519)).expect("a key");
         let signer = named(&certificate, CmsSignature::RsaPkcs1Sha256);
         let plain = Draft::new(
             Content::Detached(b"a module"),

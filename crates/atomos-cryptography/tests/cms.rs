@@ -11,6 +11,7 @@ use atomos_cryptography::base64;
 use atomos_cryptography::certificate::Certificate;
 use atomos_cryptography::cms::{self, ContentType, Unverified, Verifying};
 use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
+use atomos_cryptography::policy::keys::{Algorithm, KeyKind};
 use atomos_cryptography::policy::{CmsSignature, Digest};
 use atomos_testkit::golden::Judged;
 
@@ -97,8 +98,7 @@ fn openssl_s_ml_dsa_signed_data_of_each_parameter_set_verifies_with_its_signer_s
     }
     // Each set's signature with another set's key, or with an RSA key: a
     // key of another algorithm.
-    let rsa = PrivateKey::generate(Kind::Rsa(RsaBits::B2048))
-        .expect("a key")
+    let rsa = a_key(Kind::Rsa(RsaBits::B2048))
         .public()
         .expect("its public half");
     for (index, (signed, _)) in keys.iter().enumerate() {
@@ -151,6 +151,16 @@ fn a_pkcs7_openssl_signed_with_a_chain_is_read_in_its_order_and_verifies() {
         signed.verify(0, Some(&b"a documenT"[..]), Verifying::Key(&key)),
         Err(Unverified::Digest)
     );
+}
+
+/// A key of `kind`, made as the register's first kind of its algorithm is:
+/// a test of this crate's own reaches no probe (C-CRYPTO-3).
+fn a_key(kind: Kind) -> PrivateKey {
+    let registered = KeyKind::ALL
+        .into_iter()
+        .find(|each| each.algorithm() == Some(Algorithm::Key(kind)))
+        .expect("a kind of the register of this algorithm");
+    PrivateKey::made(registered).expect("a key")
 }
 
 /// A directory of the test's own, under the target's.
