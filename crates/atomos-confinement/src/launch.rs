@@ -41,7 +41,8 @@ use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::{Mode, OFlags};
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::process::{ChildStatus, pidfd_send_signal, waitid_pidfd};
-use atomos_syscall::spawn::{Descriptor, pidfd_spawn};
+use atomos_syscall::signal::SignalSet;
+use atomos_syscall::spawn::{Descriptor, ProcessGroup, pidfd_spawn};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Signal, WaitIdOptions};
@@ -303,8 +304,15 @@ fn started_here(program: &Program<'_>) -> Result<Helper, Error> {
         .iter()
         .map(|&(source, number)| Descriptor { source, number })
         .collect();
-    let process = pidfd_spawn(arguments[0], &arguments, &environment, &descriptors)
-        .map_err(|source| Error::Start { path, source })?;
+    let process = pidfd_spawn(
+        arguments[0],
+        &arguments,
+        &environment,
+        &descriptors,
+        ProcessGroup::Inherited,
+        SignalSet::empty(),
+    )
+    .map_err(|source| Error::Start { path, source })?;
     Ok(Helper {
         process,
         ended: None,

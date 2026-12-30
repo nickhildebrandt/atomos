@@ -14,7 +14,8 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::process::Command;
 
 use atomos_syscall::process::{ChildStatus, pidfd_send_signal, waitid_pidfd};
-use atomos_syscall::spawn::{Descriptor, pidfd_spawn};
+use atomos_syscall::signal::SignalSet;
+use atomos_syscall::spawn::{Descriptor, ProcessGroup, pidfd_spawn};
 use atomos_syscall_process::process::{Signal, WaitIdOptions};
 use atomos_testkit::timeout::Timeout;
 
@@ -125,8 +126,15 @@ fn spawned(
             number: 2,
         },
     ];
-    pidfd_spawn(argv[0], &argv, &environment, &descriptors)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    pidfd_spawn(
+        argv[0],
+        &argv,
+        &environment,
+        &descriptors,
+        ProcessGroup::Inherited,
+        SignalSet::empty(),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// How the process of `pidfd` ended, waited for `within` at most: killed
