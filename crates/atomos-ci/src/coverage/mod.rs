@@ -12,12 +12,12 @@
 //!   grant, and a row of any list the change does not touch stops nothing:
 //!   lines the change did not write are the whole tree's, judged after the
 //!   landing.
-//! - **The whole tree** ([`Scope::Whole`]): the release tier, and the daily
-//!   run on `develop` (`crate::schedule::COVERAGE`): every file held to its
-//!   row -- short by more lines than its row allows, or on no list, a loss,
-//!   which fails and is named; by fewer, said, the row to be lowered from
-//!   that measure (`ATOMOS_COVERAGE_GAPS=write`) -- and every row to its
-//!   file.
+//! - **The whole tree** ([`Scope::Whole`]): the release tier, and the
+//!   `after-landing` tier on `develop` after each landing (`crate::after_landing`): every
+//!   file held to its row -- short by more lines than its row allows, or on
+//!   no list, a loss, which fails and is named; by fewer, said, the row to
+//!   be lowered from that measure (`ATOMOS_COVERAGE_GAPS=write`, or `lower`
+//!   into the run's directory) -- and every row to its file.
 //!
 //! What a run measured is read from lcov exports ([`lcov`]): the first, the
 //! host's, says which lines are measured; each other -- the machines' --
@@ -70,11 +70,19 @@ pub const GENERATED: [&str; 2] = [
 /// The variable that names the scope: `change` or `whole`.
 pub const SCOPE: &str = "ATOMOS_COVERAGE_SCOPE";
 
-/// The variable that asks the gaps written as measured, `write`; or each
-/// file's lines reached and measured said, `say`, which the move's
+/// The variable that asks the gaps written as measured, `write`; or
+/// lowered from the measure into the run's directory, `lower` -- the
+/// `after-landing` tier's, which writes nothing into its checkout ([`LOWERED`]);
+/// or each file's lines reached and measured said, `say`, which the move's
 /// rehearsal compares before and after the move (roadmap M3.82, its check
 /// V9; [`reached`]).
 pub const WRITE: &str = "ATOMOS_COVERAGE_GAPS";
+
+/// The gaps' list lowered from a whole measure, as `lower` writes it into
+/// the run's directory (`ATOMOS_CI_RUN`): the `after-landing` tier's evidence,
+/// which the coordinator lands as the list (decision 0358 point 2,
+/// [`lowered_gaps`]).
+pub const LOWERED: &str = "coverage-gaps.tsv";
 
 /// The variable that names the list of the passes of the tests
 /// `ci/obsolete.tsv` leaves out, a line each `<row>\t<lcov export>`.
@@ -421,7 +429,7 @@ fn granted(lists: &Lists, path: &str, ran: Ran) -> Option<Excepted> {
 /// measured, covered or granted; a run that measured nothing fails, and a
 /// file of the change's no program held is named. A row of the gaps whose
 /// file the change touches, short by fewer lines than it allows, is said:
-/// it is lowered by `ATOMOS_COVERAGE_GAPS=write` after the daily run, not
+/// it is lowered by the after-landing tier's run after the landing, not
 /// by the landing -- what the host measured of a file is no whole count
 /// (decision 0358).
 fn change(
@@ -502,7 +510,7 @@ fn change(
 
 /// The rows of the gaps whose files the change, `own`, touches, short by
 /// fewer lines than they allow where only the host's tests ran: each said,
-/// to be lowered after the daily run -- but a row whose file a test
+/// to be lowered by the after-landing tier's run -- but a row whose file a test
 /// reaches by its timing.
 fn lowered(
     measured: &Measured,
@@ -524,7 +532,7 @@ fn lowered(
         .map(|(path, gap, short)| {
             Said::Note(format!(
                 "{path} has {short} uncovered lines, the list allows {}: the change touches it; \
-                 lower it by ATOMOS_COVERAGE_GAPS=write after the daily run (decision 0358)",
+                 the after-landing tier's run lowers it after the landing (decision 0358)",
                 gap.lines
             ))
         })
@@ -800,7 +808,7 @@ fn unlisted(which: &BTreeMap<String, BTreeSet<usize>>, lists: &Lists, ran: Ran) 
 /// The scope a run judges, by [`SCOPE`] where it is set, and else by the
 /// tier the run behaves as (`ATOMOS_CI_TIER`): a change in the feature
 /// tier, a landing's; the whole tree otherwise -- the release tier, and the
-/// stage named alone, as the daily run names it.
+/// stage named alone, as the after-landing tier's run names it.
 ///
 /// # Errors
 ///
@@ -813,6 +821,64 @@ pub fn scope_asked(scope: Option<&str>, tier: Option<&str>) -> Result<Asked, Err
             named: other.to_owned(),
         }),
     }
+}
+
+/// The gaps' list lowered from a whole measure, `uncovered` each file's
+/// uncovered lines: each row of `lists`' gaps at the fewer of the lines it
+/// allows and the lines measured, a row of a file covered whole taken out,
+/// a row of a file the measure did not name kept as it is -- and no row
+/// added or raised: a loss is the judge's to fail with its file named
+/// (`whole`), never a row to write (decision 0358 point 2; the
+/// `after-landing` tier's writer, [`LOWERED`]). A row whose file a test reaches by its
+/// timing keeps its lines: one measure is no count of it.
+#[must_use]
+pub fn lowered_gaps(uncovered: &BTreeMap<String, u64>, lists: &Lists) -> String {
+    let lowered: BTreeMap<String, u64> = lists
+        .gaps
+        .iter()
+        .map(|(path, gap)| {
+            let lines = uncovered
+                .get(path)
+                .filter(|_| !gap.varies)
+                .map_or(gap.lines, |measured| (*measured).min(gap.lines));
+            (path.clone(), lines)
+        })
+        .collect();
+    written_gaps(&lowered, lists)
+}
+
+/// The gaps lowered from `measured` against `lists` written into the
+/// run's directory `run` ([`LOWERED`]), and what is said of it: the lines
+/// the list allowed before and after.
+///
+/// # Errors
+///
+/// [`Error::Gaps`]: the list could not be written.
+fn lowered_into(run: &Path, measured: &Measured, lists: &Lists) -> Result<Said, Error> {
+    let counts: BTreeMap<String, u64> = uncovered(measured)
+        .into_iter()
+        .map(|(path, lines)| (path, lines.len() as u64))
+        .collect();
+    let path = run.join(LOWERED);
+    let text = lowered_gaps(&counts, lists);
+    let before = lists.gaps.values().map(|gap| gap.lines).sum::<u64>();
+    let mut lowered = Tree::new();
+    lowered.insert(atomos_conformance::coverage::GAPS, text.as_bytes());
+    let after = Lists::read(&lowered)
+        .0
+        .gaps
+        .values()
+        .map(|gap| gap.lines)
+        .sum::<u64>();
+    std::fs::write(&path, &text).map_err(|source| Error::Gaps {
+        path: path.clone(),
+        source,
+    })?;
+    Ok(Said::Note(format!(
+        "the gaps lowered from this measure, {before} lines allowed before and {after} after, \
+         written to {} -- the list to land, the committed one judged (decision 0358 point 2)",
+        path.display()
+    )))
 }
 
 /// Why the coverage judged nothing.
@@ -836,6 +902,13 @@ pub enum Error {
          write them from a run without the machines"
     )]
     Written,
+    /// The gaps asked lowered where no run's directory is named, or where
+    /// the scope is a change's.
+    #[error(
+        "the gaps are lowered from a whole measure into the run's directory: a run of the \
+         whole tree, ATOMOS_CI_RUN naming its directory"
+    )]
+    Unlowered,
     /// The directory the run is in could not be read.
     #[error("the directory the run is in could not be read")]
     Here(#[source] std::io::Error),
@@ -922,6 +995,17 @@ fn answered(judged: Result<Vec<Said>, Error>, output: &Output) -> ExitCode {
     }
 }
 
+/// Where the tests the measure counts ran, as `ran` names it.
+fn ran_of(ran: &str) -> Result<Ran, Error> {
+    match ran {
+        "host" => Ok(Ran::Host),
+        "machines" => Ok(Ran::Machines),
+        other => Err(Error::Ran {
+            named: other.to_owned(),
+        }),
+    }
+}
+
 /// The judging of `main` in the repository `here` is in, every variable
 /// read by `variable`.
 fn judged_here(
@@ -932,15 +1016,7 @@ fn judged_here(
 ) -> Result<Vec<Said>, Error> {
     let gaps_asked = variable(WRITE);
     let write = gaps_asked.as_deref() == Some("write");
-    let ran = match ran {
-        "host" => Ran::Host,
-        "machines" => Ran::Machines,
-        other => {
-            return Err(Error::Ran {
-                named: other.to_owned(),
-            });
-        }
-    };
+    let ran = ran_of(ran)?;
     if write && ran == Ran::Machines {
         return Err(Error::Written);
     }
@@ -991,6 +1067,12 @@ fn judged_here(
         }
     }
     let (mut lists, mut wrong) = Lists::read(&lists_tree);
+    if gaps_asked.as_deref() == Some("lower") {
+        let run = variable(crate::inputs::RUN)
+            .filter(|run| !run.is_empty() && asked == Asked::Whole)
+            .ok_or(Error::Unlowered)?;
+        said.push(lowered_into(Path::new(&run), &measured, &lists)?);
+    }
     if write {
         let counts: BTreeMap<String, u64> = uncovered(&measured)
             .into_iter()

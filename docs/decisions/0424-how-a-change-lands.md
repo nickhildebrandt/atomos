@@ -19,6 +19,18 @@ landing; the list's kinds named `flaky` and `landed`) · **Paragraphs:** CONTRIB
 gains the count gate's suite and the perturbation stage, its point 12; the
 laptop's tier H beside the six, its point 8)
 
+> **Amended 2026-12-29** (block posttier, roadmap M0.602; the coordinator's
+> ruling of 2026-12-29 on its review): **P is the driver's tier
+> `after-landing`.** Point 2's P, and P wherever this record names it --
+> point 5's watch of a mended test for 72 hours among them -- is the tier
+> `cargo xtask after-landing run` judges on each move of `develop`, within
+> a wall of 90 minutes, a run past it `cut` and never the start of the next
+> range; develop's record its tables (`atomos_ci::after_landing::record`);
+> point 7's one bisect engine its bisect unit, `cargo xtask after-landing
+> bisect`, which prepares the culprit's revert as a commit and says it, and
+> moves no branch ([`docs/ci.md`](../ci.md#scheduled-jobs), "Scheduled
+> jobs").
+
 ## Context
 
 In the week to 2026-12-27 (measurement 0471) a finished block proved itself in a median 1.7

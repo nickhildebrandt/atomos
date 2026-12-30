@@ -122,6 +122,14 @@ pub const INPUTS: &[Input] = &[
                  256)",
     },
     Input {
+        name: KEPT_CASES,
+        reason: "a person's run of the tests outside the driver, whose found cases are to stay \
+                 out of the checkout",
+        effect: "the directory a property test keeps a case it finds in, at its test's file's \
+                 path below it -- a run of the driver names its own directory's kept-cases over \
+                 it, for every program its jobs start (default: beside the test)",
+    },
+    Input {
         name: "ATOMOS_TEST_PROGRAMS_JOBS",
         reason: "a machine whose test programs contend with other runs",
         effect: "how many test programs run at once (default: a quarter of the cores)",
@@ -132,6 +140,14 @@ pub const INPUTS: &[Input] = &[
         effect: "the effect stage's tests keep each image step's result as their own and hold \
                  it to the first one the run kept under the same key, in the directory named, \
                  rather than share their steps in one the stage makes",
+    },
+    Input {
+        name: SHALLOW,
+        reason: "a person's run of the tests outside the driver, whose sockets are to lie in a \
+                 directory of its own",
+        effect: "the directory a test's shallow directory -- for a socket reached by its path -- \
+                 is made in -- a run of the driver names one of each test job's own under \
+                 /dev/shm over it, removed at the job's end (default: /dev/shm)",
     },
 ];
 
@@ -206,6 +222,20 @@ pub const JOBSERVER: &str = "ATOMOS_CI_JOBSERVER";
 /// What [`JOBSERVER`] says of a job the driver started: the jobserver the
 /// environment names is the run's, which every cargo of it draws on.
 pub const DRAWN: &str = "environment";
+/// The directory of the run's own where a property test keeps a failing
+/// case it finds, never beside the test in the checkout
+/// (`atomos_testkit::properties::KEPT`, [`crate::kept_cases::KEPT`]), which
+/// the driver hands every job: an input ([`INPUTS`]), so that every
+/// program a job starts is handed it too, the flakes rounds' among them.
+pub const KEPT_CASES: &str = "ATOMOS_PROPTEST_KEPT";
+/// The directory of a test job's own under `/dev/shm` a test makes its
+/// shallow directory in -- a socket reached by its path lies there, never
+/// below the job's temporary directory, as deep as the host lays the
+/// run's (`atomos_testkit::shallow::VARIABLE`, CONTRIBUTING §5d rule 31)
+/// --, which the driver hands every test job among its places and removes
+/// at its end: an input ([`INPUTS`]), so that every program a job starts is
+/// handed it too.
+pub const SHALLOW: &str = "ATOMOS_TEST_SHALLOW";
 
 /// The variables of the revision a run builds, which the driver hands every
 /// job of a run as `ci/revision.py` states them (decision 0068).

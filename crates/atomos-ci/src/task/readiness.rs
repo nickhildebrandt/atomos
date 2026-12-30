@@ -114,11 +114,11 @@ pub(super) fn environment_of(
     environment
 }
 
-/// The run's temporary directory, said once with its file system, and the
-/// driver's own program, which a stage asks to judge its times, handed to
-/// every job in `environment` ([`process::temporary`]): a stage told no
-/// driver refuses to run, as it does outside the driver. The driver's
-/// program.
+/// The run's temporary directory, said once with its file system as each
+/// job's own over it is, and the driver's own program, which a stage asks
+/// to judge its times, handed to every job in `environment`
+/// ([`process::temporary`]): a stage told no driver refuses to run, as it
+/// does outside the driver. The driver's program.
 pub(super) fn handed_the_run(
     environment: &mut Vec<(String, String)>,
     output: &Output,
@@ -126,6 +126,9 @@ pub(super) fn handed_the_run(
     let (temporary, said) = process::temporary();
     output.note(&said);
     environment.push(("TMPDIR".to_owned(), temporary.display().to_string()));
+    // Each job's own, which its slot hands it over the run's: said once,
+    // with the file system it lies on (archreview-r104 R104-4 (i)).
+    output.note(&crate::job_places::temporary_said(&temporary));
     let driver = found(std::env::current_exe())?;
     environment.push((inputs::DRIVER.to_owned(), driver.display().to_string()));
     Ok(driver)
