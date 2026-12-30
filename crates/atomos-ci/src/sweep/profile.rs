@@ -7,12 +7,14 @@
 //! the sweep is past its bound.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::CString;
 use std::fmt::Write as _;
-use std::fs::{File, FileTimes};
+use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
+use atomos_syscall_process::file::{self, At};
 use atomos_syscall_process::locked::Locked;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
@@ -239,10 +241,13 @@ fn writable(path: &Path) -> Result<(), std::io::Error> {
     Ok(())
 }
 
-/// A fingerprint armed: its access and modification times set to what they
-/// are, which moves its change time on, so that relatime notes the next
-/// read of it. `false` where it could not be, or is gone; what is no longer
-/// a regular file is no fingerprint to arm.
+/// A fingerprint armed: its access and modification times set by its name
+/// to what they are, which moves its change time on, so that relatime
+/// notes the next read of it. It is not opened: a scanner that reads files
+/// as they are opened or closed -- the build VMs' Defender -- read it as
+/// it was armed, now and then, and its read was taken for a build's
+/// (measurement 0413, roadmap M22.448). `false` where it could not be, or
+/// is gone; what is no longer a regular file is no fingerprint to arm.
 fn armed(signal: &Path) -> bool {
     let Some(found) = status(signal) else {
         return false;
@@ -250,31 +255,19 @@ fn armed(signal: &Path) -> bool {
     if !found.file_type().is_file() {
         return true;
     }
-    let accessed = system_time((found.atime(), found.atime_nsec()));
-    let modified = system_time((found.mtime(), found.mtime_nsec()));
-    File::open(signal)
-        .and_then(|file| {
-            file.set_times(
-                FileTimes::new()
-                    .set_accessed(accessed)
-                    .set_modified(modified),
-            )
-        })
+    let times = [
+        (found.atime(), found.atime_nsec()),
+        (found.mtime(), found.mtime_nsec()),
+    ];
+    CString::new(signal.as_os_str().as_bytes()).is_ok_and(|path| {
+        file::utimensat(
+            At::WorkingDirectory,
+            &path,
+            times,
+            file::AT_SYMLINK_NOFOLLOW,
+        )
         .is_ok()
-}
-
-/// A time of a status, its seconds and nanoseconds since 1970, as the
-/// system's: before 1970 where the seconds are negative. The nanoseconds
-/// count forward from the seconds, whatever their sign, as the kernel's
-/// `timespec` counts them.
-fn system_time((seconds, nanoseconds): (i64, i64)) -> SystemTime {
-    let whole = Duration::from_secs(seconds.unsigned_abs());
-    let second = if seconds < 0 {
-        SystemTime::UNIX_EPOCH - whole
-    } else {
-        SystemTime::UNIX_EPOCH + whole
-    };
-    second + Duration::from_nanos(u64::try_from(nanoseconds).unwrap_or(0))
+    })
 }
 
 /// The records kept: those of the last `days` (three at least) up to now,
@@ -406,19 +399,15 @@ pub fn seconds(time: SystemTime) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use std::os::fd::OwnedFd;
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
     use std::path::Path;
     use std::time::{Duration, SystemTime};
 
-    use atomos_syscall::fs::fanotify::{self, EventFlags, InitFlags, MarkFlags};
-    use atomos_syscall::fs::{Mode, OFlags};
-    use atomos_syscall_process::Errno;
+    use atomos_syscall::fs::{AtFlags, CWD, FileType, Mode, Timestamps, mknodat, utimensat};
+    use atomos_syscall::time::Timespec;
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
-    use super::{
-        Clock, Record, STATE, armed, clock_jump, recorded, records_of, remove, seconds, system_time,
-    };
+    use super::{Clock, Record, STATE, armed, clock_jump, recorded, records_of, remove, seconds};
 
     /// A record of `boot` at `wall`, `since_boot` into it.
     fn record(wall: f64, boot: &str, since_boot: f64) -> Record {
@@ -558,21 +547,6 @@ mod tests {
         );
     }
 
-    /// A notification group of this process's, told of `file`'s opening,
-    /// reading and change of metadata, or what the kernel answered
-    /// instead.
-    fn watched(file: &Path) -> Result<OwnedFd, Errno> {
-        let group = fanotify::init(InitFlags::NONBLOCK)?;
-        let target = atomos_syscall::fs::open(file, OFlags::RDONLY, Mode::empty())?;
-        fanotify::mark(
-            &group,
-            MarkFlags::ADD,
-            EventFlags::OPEN | EventFlags::ACCESS | EventFlags::ATTRIB,
-            &target,
-        )?;
-        Ok(group)
-    }
-
     /// Verifies: REQ-CI-34. Technique: partition. Oracle: specification.
     /// Arming keeps a fingerprint's access and modification times and moves
     /// its change time on; what is gone is not armed, and what is no file
@@ -581,31 +555,58 @@ mod tests {
     fn arming_keeps_a_fingerprint_s_times_and_moves_its_change_time() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let signal = directory.path().join("lib-a");
-        std::fs::write(&signal, [0_u8; 16]).expect("written");
-        let at = SystemTime::UNIX_EPOCH + Duration::new(1_000_000_000, 123_456_789);
-        std::fs::File::open(&signal)
-            .and_then(|file| {
-                file.set_times(
-                    std::fs::FileTimes::new()
-                        .set_accessed(at)
-                        .set_modified(at - Duration::from_secs(60)),
-                )
-            })
-            .expect("set");
+        // Planted without a build's write: made by `mknodat` and its times
+        // set by its name, and armed by its name too, so that the file is
+        // never opened. The build VMs' Defender reads a file as it is
+        // opened or closed after writing, whenever its sensor marks the
+        // mounts for that (roadmap M0.54), through the descriptor of its
+        // own event, which no watch of the file is told of: a fingerprint
+        // written here and opened to be armed was read so as it was armed,
+        // now and then under load, its access time alone moved to the
+        // moment of arming and no read of this process's or another's told
+        // (measurement 0413, roadmap M22.448).
+        mknodat(
+            CWD,
+            &signal,
+            FileType::RegularFile,
+            Mode::from_raw_mode(0o644),
+            0,
+        )
+        .expect("made");
+        let planted = (
+            Timespec {
+                tv_sec: 1_000_000_000,
+                tv_nsec: 123_456_789,
+            },
+            Timespec {
+                tv_sec: 999_999_940,
+                tv_nsec: 123_456_789,
+            },
+        );
+        utimensat(
+            CWD,
+            &signal,
+            &Timestamps {
+                last_access: planted.0,
+                last_modification: planted.1,
+            },
+            AtFlags::SYMLINK_NOFOLLOW,
+        )
+        .expect("set");
         // From here on any read of the file moves its access time, as the
-        // sweep wants it. In some gates' runs, and in 2 of 105 of a lab's
-        // under load, the time moved to the moment of a read, or of a
-        // setting of it, that arming does not make (measurement 0413): a
-        // group of this process's is told of every opening, reading and
-        // change of metadata of the file, and a failure says each with the
-        // process that made it -- this one by its ID, another by none, as
-        // the kernel tells a group made without privilege. Arming's own
-        // opening and setting of times are among them. One reader goes
-        // untold: a fanotify listener reading through its own event's
-        // descriptor, which the kernel opens unnoticed, so a red with no
-        // foreign event does not prove no other reader.
-        let watched = watched(&signal);
+        // sweep wants it.
+        let times = |status: &std::fs::Metadata| {
+            (
+                (status.atime(), status.atime_nsec()),
+                (status.mtime(), status.mtime_nsec()),
+            )
+        };
+        let planted = (
+            (planted.0.tv_sec, planted.0.tv_nsec),
+            (planted.1.tv_sec, planted.1.tv_nsec),
+        );
         let before = std::fs::metadata(&signal).expect("there");
+        assert_eq!(times(&before), planted);
         #[expect(
             clippy::disallowed_methods,
             reason = "the case's subject: the change time's clock is coarse, so a tick must pass between planting and arming, and no event marks a tick"
@@ -613,46 +614,10 @@ mod tests {
         std::thread::sleep(Duration::from_millis(20));
         assert!(armed(&signal));
         let after = std::fs::metadata(&signal).expect("there");
-        let told = watched.and_then(|group| {
-            let mut events = vec![0_u8; 4096];
-            let length = atomos_syscall::io::read(&group, &mut events)?;
-            Ok(fanotify::read(&events[..length]))
-        });
-        assert_eq!(
-            (
-                after.atime(),
-                after.atime_nsec(),
-                after.mtime(),
-                after.mtime_nsec()
-            ),
-            (
-                before.atime(),
-                before.atime_nsec(),
-                before.mtime(),
-                before.mtime_nsec()
-            ),
-            "the file's opening, reading and change of metadata while it was armed, as the \
-             kernel told of them, this process being {}: {told:?}",
-            std::process::id()
-        );
+        assert_eq!(times(&after), planted);
         assert!((after.ctime(), after.ctime_nsec()) > (before.ctime(), before.ctime_nsec()));
         assert!(!armed(&directory.path().join("gone")));
         assert!(armed(directory.path()));
-    }
-
-    /// Verifies: REQ-CI-34. Technique: boundary. Oracle: specification.
-    /// A status's time before 1970 is the system's before it, its
-    /// nanoseconds counted forward from its seconds, as `timespec` counts.
-    #[test]
-    fn a_time_before_1970_is_before_it() {
-        assert_eq!(
-            system_time((-2, 500)),
-            SystemTime::UNIX_EPOCH - Duration::new(1, 999_999_500)
-        );
-        assert_eq!(
-            system_time((3, 0)),
-            SystemTime::UNIX_EPOCH + Duration::from_secs(3)
-        );
     }
 
     /// Verifies: REQ-CI-34. Technique: partition. Oracle: specification.

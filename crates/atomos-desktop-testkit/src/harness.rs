@@ -57,6 +57,7 @@ use std::process::{Child, ExitCode, ExitStatus};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use atomos_syscall_process::proc_pid::{self, Stat, ThreadFile};
 use atomos_test_harness::{Arguments, Threads, Trial};
 use atomos_testkit::bus::{self, Bus, Configuration};
 use atomos_testkit::run::orphanless;
@@ -190,6 +191,24 @@ pub enum Error {
         waited: Duration,
         /// Which test was running.
         moment: Moment,
+    },
+    /// The child did not end in time, was sent `SIGKILL`, and had not
+    /// ended within [`Timeout::Start`] after it: held in the kernel, and
+    /// left unreaped.
+    #[error(
+        "the tests did not end within {waited:?}, were sent SIGKILL {moment}, and had not \
+         ended {after:?} after it; their threads: {threads}"
+    )]
+    Unended {
+        /// How long they ran before the signal.
+        waited: Duration,
+        /// Which test was running.
+        moment: Moment,
+        /// How long their end was waited for after the signal.
+        after: Duration,
+        /// Their threads as the kernel said them then: each one's ID,
+        /// name, state and the kernel's wait it was in.
+        threads: String,
     },
     /// The child ended by a signal.
     #[error("the tests' process ended by {status} {moment}")]
@@ -481,9 +500,26 @@ enum Ended {
     Exited(ExitStatus),
     /// Killed once it had run this long.
     Late(Duration),
+    /// Killed once it had run `waited`, and not ended by the signal within
+    /// [`KILLED_WITHIN`]: its threads as the kernel said them then.
+    Unended {
+        /// How long it ran before the signal.
+        waited: Duration,
+        /// Its threads ([`threads`]).
+        threads: String,
+    },
 }
 
 impl Ended {
+    /// A child killed once it had run `waited`: late, or -- where its
+    /// threads are said, `unended` -- not ended by the signal.
+    fn killed(waited: Duration, unended: Option<String>) -> Self {
+        match unended {
+            None => Self::Late(waited),
+            Some(threads) => Self::Unended { waited, threads },
+        }
+    }
+
     /// Whether the run failed as libtest says a failure, or ended without
     /// a code of its own: a child that exited with another code -- a test
     /// that ends the process on purpose -- passes it on, and is no failure
@@ -493,7 +529,7 @@ impl Ended {
             Self::Exited(status) => status
                 .code()
                 .is_none_or(|code| code == i32::from(atomos_test_harness::FAILED)),
-            Self::Late(_) => true,
+            Self::Late(_) | Self::Unended { .. } => true,
         }
     }
 
@@ -508,6 +544,12 @@ impl Ended {
                 .map(ExitCode::from)
                 .ok_or(Error::Signalled { status, moment }),
             Self::Late(waited) => Err(Error::Late { waited, moment }),
+            Self::Unended { waited, threads } => Err(Error::Unended {
+                waited,
+                moment,
+                after: KILLED_WITHIN.duration(),
+                threads,
+            }),
         }
     }
 }
@@ -561,8 +603,9 @@ fn waited(child: &mut Child, bound: Duration) -> Result<Ended, Error> {
 
 /// How `child` ended, as the wait for its end since `began` said: its status
 /// where it ended; else -- the bound passed, or the wait could not be asked
-/// -- the child killed and reaped, so that no failed wait leaves it running,
-/// and why.
+/// -- the child killed and reaped once the signal ended it, so that no
+/// failed wait leaves it running, and why; one the signal did not end
+/// within [`KILLED_WITHIN`] is left unreaped, and its threads said.
 fn settled(
     child: &mut Child,
     ended: Result<bool, io::Error>,
@@ -571,12 +614,70 @@ fn settled(
     if matches!(ended, Ok(true)) {
         return child.wait().map(Ended::Exited).map_err(Error::Wait);
     }
+    let waited = began.elapsed();
     let _ = child.kill();
-    let _ = child.wait();
-    match ended {
-        Err(error) => Err(Error::Wait(error)),
-        Ok(_) => Ok(Ended::Late(began.elapsed())),
+    let unended = unreaped(child, KILLED_WITHIN.duration());
+    ended
+        .map(|_| Ended::killed(waited, unended))
+        .map_err(Error::Wait)
+}
+
+/// The bound on the end of a tests' process sent `SIGKILL`: a start's.
+/// The kernel ends a killed process as soon as each of its threads leaves
+/// the kernel; one held there -- in an uninterruptible wait, for a disk
+/// that does not take a write -- keeps it, and a wait for it without a
+/// bound held the harness with it: the Text Editor's window tests under
+/// coverage said nothing for an hour past their own bound (2026-12-28).
+const KILLED_WITHIN: Timeout = Timeout::Start;
+
+/// `child` reaped once it has ended, within `bound`, and none; else left
+/// unreaped, and its threads as the kernel says them ([`threads`]) -- also
+/// where its end could not be asked, which no later wait could ask either.
+fn unreaped(child: &mut Child, bound: Duration) -> Option<String> {
+    match atomos_testkit::processes::ended_within(child.id(), bound) {
+        Ok(true) => {
+            let _ = child.wait();
+            None
+        }
+        Ok(false) | Err(_) => Some(threads(Path::new("/proc"), child.id())),
     }
+}
+
+/// The threads of the process `pid` under the process tree's root `root`
+/// (`/proc` on a machine), each as [`thread_said`] says it, the lowest ID
+/// first, or why they could not be listed: by the one lister and reader of
+/// a process's threads ([`proc_pid`]).
+fn threads(root: &Path, pid: u32) -> String {
+    match proc_pid::threads(root, pid) {
+        Ok(threads) => threads
+            .into_iter()
+            .map(|thread| thread_said(root, pid, thread))
+            .collect::<Vec<_>>()
+            .join(", "),
+        Err(error) => format!("not read: {}", atomos_error::said(&error)),
+    }
+}
+
+/// The thread `thread` of the process `pid` under `root`, said from its
+/// `comm`, its `stat` and its `wchan` (`proc_pid(5)`): its name, its state
+/// and the function of the kernel it waits in -- `-` where it waits in
+/// none -- as `<id> <name> <state> in <function>`; `?` for what its files
+/// do not say. A thread names itself: its name's control characters are
+/// said escaped, so that no name makes a line of its own.
+fn thread_said(root: &Path, pid: u32, thread: u32) -> String {
+    let file = |file| proc_pid::thread_file(root, pid, thread, file).unwrap_or_default();
+    let name = match file(ThreadFile::Comm).trim_end_matches('\n') {
+        "" => "?".to_owned(),
+        name => name.escape_debug().to_string(),
+    };
+    let state =
+        Stat::read(&file(ThreadFile::Stat)).map_or_else(|| "?".to_owned(), |stat| stat.state);
+    let wchan = file(ThreadFile::Wchan);
+    let wchan = match wchan.trim() {
+        "" | "0" => "-",
+        function => function,
+    };
+    format!("{thread} {name} {state} in {wchan}")
 }
 
 /// Where in its tests the child was when it ended, as its record says.
@@ -794,8 +895,9 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::{
-        CHILD, Ended, Error, Moment, RECORD, Record, Test, concluded, data_directories,
-        failed_lines, kept, opened_since, recorded, settled, trials, waited,
+        CHILD, Ended, Error, KILLED_WITHIN, Moment, RECORD, Record, Test, concluded,
+        data_directories, failed_lines, kept, opened_since, recorded, settled, threads, trials,
+        unreaped, waited,
     };
     use crate::display;
 
@@ -1119,6 +1221,116 @@ mod tests {
                     .expect_err("killed")
             ),
             "the tests' process ended by signal: 9 (SIGKILL) before its first test began"
+        );
+    }
+
+    /// State transition of a child the signal has not ended, oracle the
+    /// kernel's word (proc(5)): one still running when its bound passes is
+    /// left unreaped, and its one thread said by its ID and its name; once
+    /// ended, it is reaped.
+    /// Verifies: STD-TEST-12
+    #[test]
+    fn a_child_not_ended_within_its_bound_is_left_and_its_threads_said() {
+        // A shell that says a line once it runs as itself, then waits in a
+        // read of its own (a builtin: it starts no program). Its name is
+        // read only after that line: `spawn` returns once the child's exec
+        // has replaced its memory, before the kernel names it after its
+        // program, so a child read at once may still bear this thread's
+        // name.
+        let (said, saying) = std::os::unix::net::UnixStream::pair().expect("a pair of sockets");
+        let mut child = atomos_testkit::run::command("/bin/sh")
+            .args(["-c", "echo; read -r _"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::os::fd::OwnedFd::from(saying))
+            .spawn()
+            .expect("a shell started");
+        let mut reader = atomos_cryptography::tls::Uninterrupted::new(
+            &said,
+            atomos_testkit::timeout::Timeout::Start.duration(),
+        );
+        let mut line = [0u8; 1];
+        assert_eq!(
+            std::io::Read::read(&mut reader, &mut line).expect("its line, read within its bound"),
+            1
+        );
+        // Waiting, not sent a signal: not ended within no time at all.
+        let told = unreaped(&mut child, Duration::ZERO).expect("still running");
+        // Its one thread, named as exec(3) named it; its state and where it
+        // waits are the kernel's of the moment.
+        let id = child.id().to_string();
+        assert!(told.starts_with(&format!("{id} sh ")), "{told}");
+        assert!(told.contains(" in ") && !told.contains(", "), "{told}");
+        let _ = child.kill();
+        assert_eq!(unreaped(&mut child, KILLED_WITHIN.duration()), None);
+        let reaped = child.try_wait();
+        assert!(matches!(reaped, Ok(Some(_))), "{reaped:?}");
+    }
+
+    /// Equivalence partitioning of a thread's `comm`, `stat` and `wchan`,
+    /// oracle `proc_pid(5)`'s fields, over a laid process tree: a name
+    /// holding a space and a parenthesis, a thread that waits in no
+    /// function, a thread whose files say nothing, said the lowest ID
+    /// first; and a process that is not there.
+    /// Verifies: STD-TEST-12
+    #[test]
+    fn a_thread_is_said_by_its_name_its_state_and_where_it_waits() {
+        let root = tempfile::tempdir().expect("a process tree's root");
+        let lay = |thread: &str, files: &[(&str, &str)]| {
+            let directory = root.path().join("70/task").join(thread);
+            std::fs::create_dir_all(&directory).expect("a thread's directory");
+            for (name, text) in files {
+                std::fs::write(directory.join(name), text).expect("a thread's file");
+            }
+        };
+        lay(
+            "70",
+            &[
+                ("comm", "pool (2) x\n"),
+                ("stat", "70 (pool (2) x) D 1 70 70 0\n"),
+                ("wchan", "jbd2_log_wait_commit"),
+            ],
+        );
+        lay(
+            "8",
+            &[
+                ("comm", "gmain\n"),
+                ("stat", "8 (gmain) R 1 70 70\n"),
+                ("wchan", "0"),
+            ],
+        );
+        lay("9", &[]);
+        assert_eq!(
+            threads(root.path(), 70),
+            "8 gmain R in -, 9 ? ? in -, 70 pool (2) x D in jbd2_log_wait_commit"
+        );
+        assert!(threads(root.path(), u32::MAX).starts_with("not read: "));
+    }
+
+    /// A killed child is late, or -- its threads said -- not ended by the
+    /// signal, and the words of such a run: how long it ran, the test, the
+    /// bound after the signal and its threads.
+    /// Verifies: STD-TEST-12
+    #[test]
+    fn a_child_the_signal_did_not_end_is_said_with_its_threads() {
+        // Killed at the bound a run of the tests is given.
+        let bound = atomos_testkit::timeout::Timeout::Scenario.duration();
+        assert!(matches!(
+            Ended::killed(bound, None),
+            Ended::Late(waited) if waited == bound
+        ));
+        let unended = Ended::killed(
+            bound,
+            Some(String::from("7 pool-0 D in jbd2_log_wait_commit")),
+        );
+        assert!(unended.failing());
+        let said = unended
+            .code(Moment::During(String::from("drawn")))
+            .map(|_| ())
+            .expect_err("not ended");
+        assert_eq!(
+            atomos_error::said(&said),
+            "the tests did not end within 900s, were sent SIGKILL while drawn ran, and had \
+             not ended 60s after it; their threads: 7 pool-0 D in jbd2_log_wait_commit"
         );
     }
 

@@ -65,26 +65,6 @@ pub(crate) fn faccessat(
     .map(drop)
 }
 
-/// `utimensat(2)`.
-pub(crate) fn utimensat(
-    directory: RawFd,
-    path: &CStr,
-    times: &[libc::timespec; 2],
-    flags: u32,
-) -> Result<(), Errno> {
-    // SAFETY: SC-1 for the path, SC-2 for the directory as the module says;
-    // SC-4 -- the two `timespec`s the call reads, borrowed for it.
-    checked(unsafe {
-        libc::utimensat(
-            directory,
-            path.as_ptr(),
-            times.as_ptr(),
-            flags.cast_signed(),
-        )
-    })
-    .map(drop)
-}
-
 /// `fchmodat2(2)`, through `syscall(2)`: glibc has no function of its own
 /// for it, and its `fchmodat` answers a flag the kernel's older call lacks
 /// by an emulation of its own, where this answers `ENOSYS`.

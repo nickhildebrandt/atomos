@@ -186,6 +186,13 @@ impl Bed {
             refuse: made.refuse,
         });
         let taken = Arc::clone(&callers);
+        // A second descriptor of the daemon's end of each connection, held
+        // for as long as the daemon serves: as a child forked in this
+        // process -- by `pam_exec` in a transaction of any test's, or by a
+        // test that starts a program -- holds every descriptor of it until
+        // it executes its program. A connection the daemon ends is then seen
+        // ended only by the daemon's shutdown of it, never by its close.
+        let held = Mutex::new(Vec::new());
         let (sender, heard) = mpsc::channel::<Recorded>();
         let daemon = Arc::new(Daemon {
             passwd: root.join("passwd"),
@@ -197,7 +204,10 @@ impl Bed {
             answer_within: made.answer_within,
             step_within: made.step_within,
             silent_within: made.silent_within,
-            identify: Box::new(move |_, _, _| {
+            identify: Box::new(move |stream, _, _| {
+                held.lock()
+                    .expect("not poisoned")
+                    .push(stream.try_clone().expect("a second descriptor"));
                 taken
                     .lock()
                     .expect("not poisoned")
@@ -298,6 +308,13 @@ impl Client {
         Self { stream, reader }
     }
 
+    /// A second descriptor of the client's end, held past the client: as a
+    /// child forked in this process holds one until it executes its
+    /// program.
+    pub(crate) fn held(&self) -> UnixStream {
+        self.stream.try_clone().expect("a second descriptor")
+    }
+
     /// Writes `bytes` as they are.
     pub(crate) fn send(&mut self, bytes: &[u8]) {
         self.stream.write_all(bytes).expect("written");
@@ -343,5 +360,16 @@ impl Client {
             Err((error, _)) => error,
             Ok(answer) => panic!("{method} answered {answer}"),
         }
+    }
+}
+
+impl Drop for Client {
+    /// Ended for the daemon at once, as a greeter's connection ends with its
+    /// process: shut, not only closed, since a closed connection is ended
+    /// for the daemon only once no other descriptor of it is open, and a
+    /// child forked in this process -- the test's, which the greeter's is
+    /// not -- holds one until it executes its program.
+    fn drop(&mut self) {
+        let _ = self.stream.shutdown(std::net::Shutdown::Both);
     }
 }
