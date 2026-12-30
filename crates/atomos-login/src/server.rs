@@ -24,6 +24,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_cryptography::tpm::Lockout;
 use atomos_event_loop::EventLoop;
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::Message;
@@ -31,8 +32,11 @@ use atomos_journal::message::login::{
     ACCOUNT, CALLER, FAILURES, LOGIN_ATTEMPT_NOT_COUNTED, LOGIN_ATTEMPT_NOT_SETTLED,
     LOGIN_AUTHENTICATED, LOGIN_CONNECTION_ANSWERED, LOGIN_CONNECTION_NOT_ANSWERED,
     LOGIN_CONNECTIONS_FULL, LOGIN_FAILED_CLOSED, LOGIN_GUESS_FAILED, LOGIN_LOCKED_OUT,
-    LOGIN_PASSWORD_COMPROMISED, LOGIN_REFUSED, LOGIN_SESSION_NOT_STARTED, LOGIN_SESSION_STARTED,
-    LOGIN_STEP_MISSING, LOGIN_TRANSACTIONS_FULL, PASSED_OVER, STATUS, WAIT,
+    LOGIN_OFFLINE_TRIES_USED_UP, LOGIN_PASSWORD_COMPROMISED, LOGIN_REFUSED,
+    LOGIN_SESSION_NOT_STARTED, LOGIN_SESSION_STARTED, LOGIN_STEP_MISSING, LOGIN_STORE_KEY_HANDED,
+    LOGIN_STORE_KEY_NOT_HANDED, LOGIN_STORE_KEY_NOT_OPENED, LOGIN_STORE_KEY_PREVIOUS_WRONG,
+    LOGIN_STORE_KEY_REPLACED, LOGIN_STORE_KEY_RESEALED, LOGIN_STORE_KEY_SET_ASIDE,
+    LOGIN_TRANSACTIONS_FULL, PASSED_OVER, STATUS, WAIT,
 };
 use atomos_journal::{Journal, Priority};
 use atomos_password_policy::blocklist::Blocklist;
@@ -40,7 +44,7 @@ use atomos_password_policy::normalisation;
 use atomos_password_policy::policy::Policy;
 use atomos_password_policy::throttle::{Place, Throttle};
 use atomos_peer::Roots;
-use atomos_secret::SecretString;
+use atomos_secret::{Key, SecretString};
 use atomos_serving::accepting::{Accepted, Accepting};
 use atomos_syscall::net::{Shutdown, shutdown};
 use atomos_varlink::framer::SecretFramer;
@@ -49,9 +53,10 @@ use crate::authentication::{self, Authentication, Event, Outcome};
 use crate::caller::{self, Caller};
 use crate::people::{self, Account};
 use crate::protocol::{
-    self, Call, Error, Method, Note, NoteKind, PromptStyle, Reply, Step, Unreadable,
+    self, Call, Error, Method, Note, NoteKind, Prompt, PromptStyle, Reply, Step, Unreadable,
 };
 use crate::session::Sessions;
+use crate::store_key::{self, Keys, Opened, Resealed};
 
 /// The most connections served at once: the greeter's and lock screens',
 /// with room for a restart of either while the old connection closes. The
@@ -63,6 +68,63 @@ pub const MOST_CONNECTIONS: usize = 8;
 /// compromise, the one reason to change a password).
 pub const COMPROMISED: &str = "This password is on the list of passwords known from breaches, \
                                which are guessed first: change it now.";
+
+/// What a person whose password was changed elsewhere is asked: the
+/// password before it, which opens their store key (decision 0316 point
+/// 4), as often as the one password policy allows; an empty answer says
+/// they do not know it.
+pub const PREVIOUS: &str = "Your password was changed elsewhere. To keep your passwords and \
+                            keys, type the password you had before it -- or leave this \
+                            empty if you do not know it:";
+
+/// What a person is told whose answer to [`PREVIOUS`] opened nothing.
+pub const PREVIOUS_WRONG: &str = "That is not the password you had before.";
+
+/// What a person who left [`PREVIOUS`] empty is asked, before anything is
+/// set aside: an empty answer again sets their passwords and keys aside;
+/// the password before, typed, is tried.
+pub const NOT_KNOWN: &str = "Without the password you had before, your passwords and keys \
+                             stay locked until you open them with your recovery code. Leave \
+                             this empty again to go on without them, or type the password you \
+                             had before:";
+
+/// What a person is told whose store key was set aside on their word: a
+/// new one is made, and the old one stays kept.
+pub const SET_ASIDE: &str = "Your passwords and keys are kept locked: open them with your \
+                             recovery code in Passwords and Keys. The password you had before, \
+                             if you find it again, still opens them.";
+
+/// What a person is told whose store key this machine's TPM says is not
+/// its own: set aside, and a new one made.
+pub const REPLACED: &str = "This computer's security chip is not the one your passwords and \
+                            keys were locked with, so they are kept locked: open them with \
+                            your recovery code in Passwords and Keys, and tell whoever looks \
+                            after this computer.";
+
+/// What a person is told whose store key did not reach their store.
+pub const NOT_HANDED: &str = "Your passwords and keys could not be opened just now: lock the \
+                              screen and unlock it to try again.";
+
+/// What a person is told who is let in while the password they had
+/// before cannot be tried -- too many wrong guesses at this computer, by
+/// anyone, or at their own account --: what stays shut, and when they are
+/// asked again, `seconds` from now at the latest where that is known
+/// (REQ-SECRETS-79, REQ-VAULT-356: a password the sign-in accepted lets
+/// the person in; what waits is their store alone).
+#[must_use]
+pub fn stays_locked(seconds: Option<u64>) -> String {
+    let when = seconds.map_or_else(
+        || "at your next sign-in".to_owned(),
+        |seconds| match seconds.div_ceil(60).max(1) {
+            1 => "when you sign in again after a minute".to_owned(),
+            minutes => format!("when you sign in again after {minutes} minutes"),
+        },
+    );
+    format!(
+        "Your saved passwords and keys stay locked for now. You are asked for the password you \
+         had before {when}."
+    )
+}
 
 /// How the daemon tells who a connection is from.
 pub type Identify = dyn Fn(&UnixStream, &[Account], Option<u32>) -> Caller + Send + Sync;
@@ -83,6 +145,11 @@ pub struct Daemon {
     pub sessions: Box<dyn Sessions + Send + Sync>,
     /// The time now, in seconds since the epoch.
     pub clock: fn() -> u64,
+    /// Every person's store key, opened and sealed in the authentication
+    /// that took their password (decision 0316 point 4).
+    pub store_keys: Keys,
+    /// How a person's store key reaches their store.
+    pub stores: Box<dyn store_key::Hand>,
     /// How long a person's answer is waited for.
     pub answer_within: Duration,
     /// How long PAM's next step is waited for.
@@ -393,6 +460,26 @@ enum State {
         /// The account.
         account: String,
     },
+    /// The person's password is right and opens nothing of their store
+    /// key: the password before it is asked for, until the one password
+    /// policy stops it, or the person says they do not know it.
+    Previous(Asked),
+}
+
+/// A person asked for the password before their current one.
+struct Asked {
+    /// The account.
+    account: String,
+    /// Its user id.
+    uid: u32,
+    /// The password that was right, in its normal form: the store key is
+    /// sealed anew under it.
+    current: SecretString,
+    /// What the transaction's modules said, told once this ends.
+    notes: Vec<Note>,
+    /// Whether the person left the question empty once already: an empty
+    /// answer now sets their store key aside.
+    confirming: bool,
 }
 
 /// One connection, served.
@@ -458,6 +545,29 @@ impl Connection<'_> {
             .throttle
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// A guess at `account`'s password counted at `now` before anything
+    /// judges it -- PAM, or the TPM -- or the reply that refuses it: the
+    /// account waits, or the guess could not be counted, and is not made.
+    fn counted(&self, account: &str, now: u64) -> Result<(), Reply> {
+        // Let go before anything is said: what is said reads the throttle
+        // again.
+        let place = self.throttle().begin(account, now);
+        match place {
+            Ok(Place::Taken) => Ok(()),
+            Ok(Place::Waits(seconds)) => Err(self.locked_out(account, seconds)),
+            Err(unkept) => {
+                // A guess that could not be counted is not made.
+                self.record(
+                    (Priority::Error, &LOGIN_ATTEMPT_NOT_COUNTED),
+                    &atomos_error::said(&unkept),
+                    account,
+                    &[],
+                );
+                Err(Reply::Error(Error::Unavailable))
+            }
+        }
     }
 
     /// The failure counted for `account`'s answer settled: taken back where
@@ -530,7 +640,9 @@ impl Connection<'_> {
             Method::Answer { answer } => self.answered(answer),
             Method::Cancel => match std::mem::replace(&mut self.state, State::Idle) {
                 State::Idle => Reply::Error(Error::NotAuthenticating),
-                State::Asking { .. } | State::Authenticated { .. } => Reply::Done,
+                State::Asking { .. } | State::Authenticated { .. } | State::Previous(_) => {
+                    Reply::Done
+                }
             },
             Method::StartSession => self.start(),
         }
@@ -602,33 +714,25 @@ impl Connection<'_> {
     /// against the account, the answer handed to the transaction, and its
     /// next step. Refused for the throttle, the transaction is given up.
     fn answered(&mut self, answer: SecretString) -> Reply {
-        let State::Asking {
-            authentication,
-            account,
-            prompt,
-            secrets,
-        } = std::mem::replace(&mut self.state, State::Idle)
-        else {
-            return Reply::Error(Error::NotAuthenticating);
-        };
+        let (authentication, account, prompt, secrets) =
+            match std::mem::replace(&mut self.state, State::Idle) {
+                State::Asking {
+                    authentication,
+                    account,
+                    prompt,
+                    secrets,
+                } => (authentication, account, prompt, secrets),
+                State::Previous(asked) => return self.previous(&answer, asked),
+                State::Idle | State::Authenticated { .. } => {
+                    return Reply::Error(Error::NotAuthenticating);
+                }
+            };
         let normal = normalisation::normalised(answer.expose_secret());
         drop(answer);
         let secrets = kept(secrets, prompt, &normal);
         let now = (self.daemon.clock)();
-        let place = self.throttle().begin(&account, now);
-        match place {
-            Ok(Place::Taken) => {}
-            Ok(Place::Waits(seconds)) => return self.locked_out(&account, seconds),
-            Err(unkept) => {
-                // A guess that could not be counted is not made.
-                self.record(
-                    (Priority::Error, &LOGIN_ATTEMPT_NOT_COUNTED),
-                    &atomos_error::said(&unkept),
-                    &account,
-                    &[],
-                );
-                return Reply::Error(Error::Unavailable);
-            }
+        if let Err(refused) = self.counted(&account, now) {
+            return refused;
         }
         if !authentication.answer(normal) {
             self.settle(&account, false);
@@ -757,13 +861,15 @@ impl Connection<'_> {
                         text: COMPROMISED.to_owned(),
                     });
                 }
-                if self.caller == Caller::Greeter {
-                    self.state = State::Authenticated { account };
+                match self.caller {
+                    Caller::Greeter | Caller::Session { .. } => {
+                        self.unwrapped(account, notes, secrets)
+                    }
+                    Caller::Root | Caller::Other => Reply::Step(Step {
+                        notes,
+                        prompt: None,
+                    }),
                 }
-                Reply::Step(Step {
-                    notes,
-                    prompt: None,
-                })
             }
             Outcome::Guessed(_) | Outcome::Refused(_) => {
                 Reply::Error(Error::AuthenticationFailed { notes })
@@ -777,11 +883,14 @@ impl Connection<'_> {
         if self.caller != Caller::Greeter {
             return Reply::Error(Error::NotPermitted);
         }
-        let State::Authenticated { account } = &self.state else {
-            return Reply::Error(Error::NotAuthenticated);
+        // Taken once; a transaction still asking is left as it is.
+        let account = match std::mem::replace(&mut self.state, State::Idle) {
+            State::Authenticated { account } => account,
+            other => {
+                self.state = other;
+                return Reply::Error(Error::NotAuthenticated);
+            }
         };
-        let account = account.clone();
-        self.state = State::Idle;
         match self.daemon.sessions.start(&account) {
             Ok(()) => {
                 self.record(
@@ -806,6 +915,348 @@ impl Connection<'_> {
                 Reply::Error(Error::SessionFailed)
             }
         }
+    }
+}
+
+impl Connection<'_> {
+    /// The person's store key opened with the password that was right --
+    /// the one answer to a secret prompt, in its normal form -- or made at
+    /// their first login (decision 0316 point 4), and handed to their store
+    /// before the reply: where it opens nothing, the password before it
+    /// asked for. The wait of the one password policy came first: PAM's
+    /// attempt was counted and allowed before the TPM is asked (decision
+    /// 0270). A transaction that took no secret answer, or more than one,
+    /// opens nothing: which was the password is not known.
+    fn unwrapped(&mut self, account: String, notes: Vec<Note>, secrets: &[SecretString]) -> Reply {
+        let (Some(uid), [password]) = (self.uid(&account), secrets) else {
+            let text = format!(
+                "the store key of {account} is not opened: its transaction took {} secret \
+                 answers, where the one password opens it",
+                secrets.len()
+            );
+            self.record(
+                (Priority::Warning, &LOGIN_STORE_KEY_NOT_OPENED),
+                &text,
+                &account,
+                &[],
+            );
+            return self.opened(account, None, notes);
+        };
+        let now = (self.daemon.clock)();
+        match self.daemon.store_keys.opened(uid, password, now) {
+            Ok(Opened::Key(key)) => self.opened(account, Some((uid, key)), notes),
+            Ok(Opened::Changed) => {
+                let asked = Asked {
+                    account,
+                    uid,
+                    current: password.clone(),
+                    notes,
+                    confirming: false,
+                };
+                // Asked only where the answer can be tried: held, the
+                // person is let in, their store shut until a later sign-in.
+                match self.daemon.store_keys.held() {
+                    Ok(None) => self.ask_previous(asked, Vec::new()),
+                    Ok(Some(lockout)) => self.held(asked, &lockout),
+                    Err(error) => {
+                        self.not_opened(&asked.account, &error);
+                        self.opened(asked.account, None, asked.notes)
+                    }
+                }
+            }
+            Ok(Opened::Replaced(key, aside)) => self.replaced(account, uid, key, &aside, notes),
+            Err(error) => {
+                self.not_opened(&account, &error);
+                self.opened(account, None, notes)
+            }
+        }
+    }
+
+    /// [`PREVIOUS`] asked of `asked`'s person, `told` before it.
+    fn ask_previous(&mut self, asked: Asked, told: Vec<Note>) -> Reply {
+        let text = if asked.confirming {
+            NOT_KNOWN
+        } else {
+            PREVIOUS
+        };
+        self.state = State::Previous(asked);
+        Reply::Step(Step {
+            notes: told,
+            prompt: Some(Prompt {
+                style: PromptStyle::Secret,
+                text: text.to_owned(),
+            }),
+        })
+    }
+
+    /// The answer to [`PREVIOUS`] or [`NOT_KNOWN`]. Empty, it says the
+    /// person does not know the password before: asked once more
+    /// ([`NOT_KNOWN`]), and empty again, their store key set aside and a
+    /// new one made. Otherwise it is a guess at the password before,
+    /// counted against the account by the one throttle before the TPM is
+    /// asked with it (decision 0270): the store key opened with it and
+    /// sealed anew under `current`; or, where it opens nothing, nothing
+    /// changed and the person asked again, the guess counted, until the
+    /// throttle makes the account wait. Each guess goes to the TPM only
+    /// while the TPM's own count of failures stands below the machine's
+    /// offline tries; where it does not -- or where the account waits --,
+    /// it is not tried, and the person is let in with their store shut and
+    /// told when they are asked again ([`stays_locked`]): a password the
+    /// sign-in accepted is never held up (REQ-VAULT-356), only the store
+    /// waits. Cancelled, nothing is changed, and the person is asked again
+    /// at their next login.
+    fn previous(&mut self, answer: &SecretString, mut asked: Asked) -> Reply {
+        let previous = normalisation::normalised(answer.expose_secret());
+        let now = (self.daemon.clock)();
+        if previous.expose_secret().is_empty() {
+            if !asked.confirming {
+                asked.confirming = true;
+                return self.ask_previous(asked, Vec::new());
+            }
+            return self.forgotten(asked, now);
+        }
+        asked.confirming = false;
+        if let Err(refused) = self.counted(&asked.account, now) {
+            // The account waits, or the guess could not be counted: not
+            // made. The password the sign-in accepted lets the person in,
+            // their store shut (REQ-SECRETS-79).
+            let seconds = match refused {
+                Reply::Error(Error::LockedOut { seconds }) => Some(seconds),
+                _ => None,
+            };
+            return self.let_in_locked(asked, seconds);
+        }
+        match self
+            .daemon
+            .store_keys
+            .resealed(asked.uid, &previous, &asked.current, now)
+        {
+            Ok(Resealed::Kept(key)) => {
+                self.settle(&asked.account, true);
+                self.record(
+                    (Priority::Notice, &LOGIN_STORE_KEY_RESEALED),
+                    &format!(
+                        "the store key of {} is sealed anew under its changed password",
+                        asked.account
+                    ),
+                    &asked.account,
+                    &[],
+                );
+                self.opened(asked.account, Some((asked.uid, key)), asked.notes)
+            }
+            Ok(Resealed::Wrong) => {
+                // The guess stays counted.
+                self.record(
+                    (Priority::Notice, &LOGIN_STORE_KEY_PREVIOUS_WRONG),
+                    &format!(
+                        "a password given as the one before of {} opened nothing of its store \
+                         key: asked again",
+                        asked.account
+                    ),
+                    &asked.account,
+                    &[],
+                );
+                self.ask_previous(
+                    asked,
+                    vec![Note {
+                        kind: NoteKind::Error,
+                        text: PREVIOUS_WRONG.to_owned(),
+                    }],
+                )
+            }
+            Ok(Resealed::Replaced(key, aside)) => {
+                // The TPM judged no password: the guess was none.
+                self.settle(&asked.account, false);
+                self.replaced(asked.account, asked.uid, key, &aside, asked.notes)
+            }
+            Ok(Resealed::Held(lockout)) => {
+                // The TPM was not asked: the guess was none.
+                self.settle(&asked.account, false);
+                self.held(asked, &lockout)
+            }
+            Err(error) => {
+                self.settle(&asked.account, false);
+                self.not_opened(&asked.account, &error);
+                self.opened(asked.account, None, asked.notes)
+            }
+        }
+    }
+
+    /// `asked`'s person let in while the machine's offline tries are used
+    /// up, as the TPM's figures `lockout` say: the password before neither
+    /// asked for nor tried, said with the figures, and the person told
+    /// when they are asked again (REQ-VAULT-356: a password the sign-in
+    /// vetted is never held up).
+    fn held(&mut self, asked: Asked, lockout: &Lockout) -> Reply {
+        let wait = store_key::offline_wait(lockout).unwrap_or_default();
+        let seconds = wait.as_secs() + u64::from(wait.subsec_nanos() > 0);
+        self.record(
+            (Priority::Notice, &LOGIN_OFFLINE_TRIES_USED_UP),
+            &format!(
+                "the password before of {} is not tried now: the TPM counts {} failures of {} \
+                 before its lockout, one healed every {} s, the next try in {seconds} s at the \
+                 latest; let in with its store shut",
+                asked.account,
+                lockout.counter,
+                lockout.max_tries,
+                lockout.interval.as_secs()
+            ),
+            &asked.account,
+            &[(WAIT, seconds.to_string().as_str())],
+        );
+        self.let_in_locked(asked, Some(seconds))
+    }
+
+    /// `asked`'s person let in with nothing of their store opened, their
+    /// record kept as it is, and told what stays shut and when they are
+    /// asked again: `seconds` from now at the latest, where known.
+    fn let_in_locked(&mut self, asked: Asked, seconds: Option<u64>) -> Reply {
+        let Asked {
+            account, mut notes, ..
+        } = asked;
+        notes.push(Note {
+            kind: NoteKind::Error,
+            text: stays_locked(seconds),
+        });
+        self.opened(account, None, notes)
+    }
+
+    /// `asked`'s person said twice that they do not know the password
+    /// before: their store key set aside at `now`, never deleted, and a
+    /// new one made under the current password.
+    fn forgotten(&mut self, asked: Asked, now: u64) -> Reply {
+        let Asked {
+            account,
+            uid,
+            current,
+            mut notes,
+            ..
+        } = asked;
+        match self.daemon.store_keys.forgotten(uid, &current, now) {
+            Ok((key, aside)) => {
+                let aside = aside.map_or_else(
+                    || "no file was there".to_owned(),
+                    |aside| format!("{} is kept aside", aside.display()),
+                );
+                self.record(
+                    (Priority::Warning, &LOGIN_STORE_KEY_SET_ASIDE),
+                    &format!(
+                        "{account} does not know its password before: {aside}, and a new store \
+                         key is made"
+                    ),
+                    &account,
+                    &[],
+                );
+                notes.push(Note {
+                    kind: NoteKind::Information,
+                    text: SET_ASIDE.to_owned(),
+                });
+                self.opened(account, Some((uid, key)), notes)
+            }
+            Err(error) => {
+                self.not_opened(&account, &error);
+                self.opened(account, None, notes)
+            }
+        }
+    }
+
+    /// The store key of `account`'s person, `uid`, was another TPM's: set
+    /// aside at `aside` and `key` made -- a security event, said as one,
+    /// and the person told.
+    fn replaced(
+        &mut self,
+        account: String,
+        uid: u32,
+        key: Key,
+        aside: &std::path::Path,
+        mut notes: Vec<Note>,
+    ) -> Reply {
+        self.record(
+            (Priority::Warning, &LOGIN_STORE_KEY_REPLACED),
+            &format!(
+                "the store key of {account} was sealed by another TPM: {} is kept aside, and a \
+                 new store key is made",
+                aside.display()
+            ),
+            &account,
+            &[],
+        );
+        notes.push(Note {
+            kind: NoteKind::Error,
+            text: REPLACED.to_owned(),
+        });
+        self.opened(account, Some((uid, key)), notes)
+    }
+
+    /// The person authenticated, their store key `key` where it was opened
+    /// handed to their store before they are told -- where it does not
+    /// reach it, they are told so, and their next unlock hands it again --,
+    /// and the greeter's person kept for their session's start.
+    fn opened(&mut self, account: String, key: Option<(u32, Key)>, mut notes: Vec<Note>) -> Reply {
+        if let Some((uid, key)) = key
+            && !self.hand(&account, uid, &key)
+        {
+            notes.push(Note {
+                kind: NoteKind::Error,
+                text: NOT_HANDED.to_owned(),
+            });
+        }
+        if self.caller == Caller::Greeter {
+            self.state = State::Authenticated { account };
+        }
+        Reply::Step(Step {
+            notes,
+            prompt: None,
+        })
+    }
+
+    /// `key` handed to the store of `account`'s person, `uid`, and said:
+    /// whether it reached it.
+    fn hand(&self, account: &str, uid: u32, key: &Key) -> bool {
+        match self.daemon.stores.hand(uid, key) {
+            Ok(()) => {
+                self.record(
+                    (Priority::Notice, &LOGIN_STORE_KEY_HANDED),
+                    &format!("the store key of {account} is handed to its store"),
+                    account,
+                    &[],
+                );
+                true
+            }
+            Err(error) => {
+                self.record(
+                    (Priority::Warning, &LOGIN_STORE_KEY_NOT_HANDED),
+                    &format!(
+                        "the store key of {account} could not be handed to its store: {}",
+                        atomos_error::said(&error)
+                    ),
+                    account,
+                    &[],
+                );
+                false
+            }
+        }
+    }
+
+    /// That the store key of `account` was neither opened nor made, said.
+    fn not_opened(&self, account: &str, error: &store_key::Error) {
+        self.record(
+            (Priority::Error, &LOGIN_STORE_KEY_NOT_OPENED),
+            &format!(
+                "the store key of {account} could not be opened or made: {}",
+                atomos_error::said(error)
+            ),
+            account,
+            &[],
+        );
+    }
+
+    /// The user id of `account`, a person of the machine's.
+    fn uid(&self, account: &str) -> Option<u32> {
+        self.people
+            .iter()
+            .find(|person| person.person.account == account)
+            .map(|person| person.uid)
     }
 }
 
@@ -834,7 +1285,9 @@ mod tests {
     use atomos_peer::Roots;
     use atomos_secret::SecretString;
 
-    use super::{HUSHED_FOR, Hush, Shut, accounts, framer, identified, kept, passed_over};
+    use super::{
+        HUSHED_FOR, Hush, Shut, accounts, framer, identified, kept, passed_over, stays_locked,
+    };
     use crate::caller::Caller;
     use crate::people::Account;
     use crate::protocol::{Person, PromptStyle};
@@ -864,6 +1317,26 @@ mod tests {
     /// A user no process runs as, `(uid_t) -1`: root's in the tests that
     /// judge no root.
     const NO_ROOT: u32 = u32::MAX;
+
+    /// Verifies: REQ-SECRETS-79. Technique: boundary (no wait known, a
+    /// second, a minute, one past it). Oracle: the coordinator's words of
+    /// 2026-12-30 -- what stays shut and when the person is asked again,
+    /// in whole minutes rounded up, never the TPM or a count.
+    #[test]
+    fn a_person_let_in_locked_is_told_when_they_are_asked_again() {
+        let told = |seconds| {
+            stays_locked(seconds).replace(
+                "Your saved passwords and keys stay locked for now. You are asked for the password \
+             you had before ",
+                "",
+            )
+        };
+        assert_eq!(told(None), "at your next sign-in.");
+        assert_eq!(told(Some(1)), "when you sign in again after a minute.");
+        assert_eq!(told(Some(60)), "when you sign in again after a minute.");
+        assert_eq!(told(Some(61)), "when you sign in again after 2 minutes.");
+        assert_eq!(told(Some(900)), "when you sign in again after 15 minutes.");
+    }
 
     /// Roots under `at` in which this test's own process leads session
     /// `c1` of `class` opened through `service` -- or, `leading` unset, is

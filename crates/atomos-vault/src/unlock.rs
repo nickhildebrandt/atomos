@@ -31,9 +31,10 @@
 //! that key opens the wrap, and nothing a start uses is derived from it.
 //! Argon2id is spent only on what a person types (decision 0001).
 
+use atomos_cryptography::password::Header;
 use atomos_secret::{KEY, Key, SecretBox};
 
-use crate::format::{self, Error, Half};
+use crate::format::{self, Error};
 
 /// How long an unlock key is: a key of the seal's, 32 bytes, as the TPM
 /// seals it.
@@ -76,16 +77,16 @@ impl UnlockKey {
     /// below the floor or above the ceiling (decision 0001); and
     /// [`Error::Unusable`] where the machine cannot derive.
     pub fn derived(written: &str, passphrase: &SecretBox<str>) -> Result<Self, Error> {
-        let file = format::read(written, Half::Build)?;
-        Self::from_passphrase(passphrase, &file.header)
+        let file = format::read(written)?;
+        Self::from_passphrase(passphrase, file.key.header())
     }
 
     /// [`UnlockKey::derived`] under `header`, read already.
     pub(crate) fn from_passphrase(
         passphrase: &SecretBox<str>,
-        header: &str,
+        header: &Header,
     ) -> Result<Self, Error> {
-        format::derive(passphrase, header).map(Self)
+        Ok(Self(header.derive(passphrase)?))
     }
 
     /// The unlock key `key` is, as a key wrap held it.

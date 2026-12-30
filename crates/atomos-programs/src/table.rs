@@ -597,7 +597,7 @@ pub const LOGIN: Program = Program {
     desktop: false,
     set: None,
     needs: &[],
-    packages: &[],
+    packages: &["libtss2-esys-3.0.2-0t64", "libtss2-mu-4.0.1-0t64", "libtss2-rc0t64", "libtss2-tcti-device0t64", "libtss2-tctildr0t64"],
     opens: &[],
     reach: Reach::Carried,
     preview: None,

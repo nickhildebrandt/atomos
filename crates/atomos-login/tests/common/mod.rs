@@ -5,24 +5,30 @@
 //! test's -- with the daemon served on it from a thread, each connection
 //! taken for the caller the test names, what it says kept for the test to
 //! read by the messages' identities; and a client that speaks Varlink.
+//! The machine's TPM and each person's store stand in by the test's own:
+//! what was sealed, under which password, kept in memory, every opening
+//! counted; and every key handed recorded.
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
-use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
+use atomos_cryptography::tpm::Lockout;
 use atomos_journal::{Recorded, Recording, Sending};
 use atomos_json::Value;
 use atomos_login::caller::Caller;
 use atomos_login::protocol;
 use atomos_login::server::{self, Daemon};
 use atomos_login::session::Sessions;
+use atomos_login::store_key::{self, Hand, Keys, Unhanded};
 use atomos_password_policy::blocklist::Blocklist;
 use atomos_password_policy::throttle::Throttle;
+use atomos_secret::{KEY, Key, SecretBox, SecretString};
 use atomos_systemd_client::Error;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::message::{self, Message};
@@ -100,12 +106,153 @@ impl Sessions for Shared {
     }
 }
 
+/// The TPM as a test stands it in: each store key sealed, with the
+/// password that opens it, by the number its file's text names; every
+/// opening counted, and every one a wrong password made counted as the
+/// TPM's failures, none healed until the test says; locked out, where
+/// set.
+#[derive(Default)]
+pub(crate) struct Sealed {
+    kept: Mutex<Vec<(String, [u8; KEY])>>,
+    pub(crate) opened: AtomicUsize,
+    pub(crate) failures: AtomicU32,
+    pub(crate) locked_out: AtomicBool,
+}
+
+/// The stand-in TPM's dictionary-attack figures, at `counter` failures:
+/// the machine's own, 32 failures to its lockout, one healed each quarter
+/// of an hour.
+pub(crate) fn figures(counter: u32) -> Lockout {
+    Lockout {
+        counter,
+        max_tries: 32,
+        interval: Duration::from_mins(15),
+    }
+}
+
+impl Sealed {
+    /// How often the TPM was asked to open a store key.
+    pub(crate) fn openings(&self) -> usize {
+        self.opened.load(Ordering::SeqCst)
+    }
+}
+
+/// How a file another TPM made begins, for the stand-in TPM: the TPM's
+/// answer to it is that it is not its own.
+pub(crate) const ANOTHER_TPM_S: &str = "another TPM's";
+
+/// The stand-in TPM, shared with the daemon.
+pub(crate) struct Sealer(pub Arc<Sealed>);
+
+impl store_key::Sealer for Sealer {
+    fn seal(&self, store: &Key, password: &SecretString) -> Result<String, atomos_tpm::Error> {
+        let mut sealed = self.0.kept.lock().expect("not poisoned");
+        sealed.push((password.expose_secret().to_owned(), *store.expose_secret()));
+        Ok(format!("stand-in {}\n", sealed.len() - 1))
+    }
+
+    fn open(&self, kept: &str, password: &SecretString) -> Result<Key, atomos_tpm::Error> {
+        self.0.opened.fetch_add(1, Ordering::SeqCst);
+        if self.0.locked_out.load(Ordering::SeqCst) {
+            return Err(atomos_cryptography::tpm::Error::LockedOut("TPM2_Unseal").into());
+        }
+        if kept.starts_with(ANOTHER_TPM_S) {
+            return Err(atomos_cryptography::tpm::Error::Foreign("TPM2_Load").into());
+        }
+        let number: usize = kept
+            .strip_prefix("stand-in ")
+            .and_then(|number| number.trim_end().parse().ok())
+            .expect("a stand-in's text");
+        let (right, key) = self.0.kept.lock().expect("not poisoned")[number].clone();
+        if password.expose_secret() == right {
+            Ok(SecretBox::new(Box::new(key)))
+        } else {
+            self.0.failures.fetch_add(1, Ordering::SeqCst);
+            Err(atomos_cryptography::tpm::Error::Unauthorised("TPM2_Unseal").into())
+        }
+    }
+
+    fn lockout(&self) -> Result<Lockout, atomos_tpm::Error> {
+        Ok(figures(self.0.failures.load(Ordering::SeqCst)))
+    }
+
+    fn names(&self, naming: &Key) -> Result<String, atomos_tpm::Error> {
+        let mut sealed = self.0.kept.lock().expect("not poisoned");
+        sealed.push((String::new(), *naming.expose_secret()));
+        Ok(format!("{NAMES}{}\n", sealed.len() - 1))
+    }
+
+    fn naming(&self, names: &str) -> Result<Key, atomos_tpm::Error> {
+        let number: usize = names
+            .strip_prefix(NAMES)
+            .and_then(|number| number.trim_end().parse().ok())
+            .ok_or_else(|| atomos_tpm::Error::NotAPersonsKey(names.to_owned()))?;
+        let (_, key) = self.0.kept.lock().expect("not poisoned")[number].clone();
+        Ok(SecretBox::new(Box::new(key)))
+    }
+}
+
+/// How the stand-in TPM's naming key's text begins.
+const NAMES: &str = "stand-in names ";
+
+/// Where the persons' records are kept in a bed's directory.
+pub(crate) const PERSONS: &str = "persons";
+
+/// Every key handed to a store, by the person's user id; refused, where
+/// set.
+#[derive(Default)]
+pub(crate) struct Handed {
+    pub(crate) keys: Mutex<Vec<(u32, [u8; KEY])>>,
+    pub(crate) refuse: bool,
+}
+
+impl Handed {
+    /// The user ids keys were handed for, in order.
+    pub(crate) fn uids(&self) -> Vec<u32> {
+        self.keys
+            .lock()
+            .expect("not poisoned")
+            .iter()
+            .map(|(uid, _)| *uid)
+            .collect()
+    }
+
+    /// The keys handed, in order.
+    pub(crate) fn keys(&self) -> Vec<[u8; KEY]> {
+        self.keys
+            .lock()
+            .expect("not poisoned")
+            .iter()
+            .map(|(_, key)| *key)
+            .collect()
+    }
+}
+
+/// The stores as a test stands them in, shared with the daemon.
+pub(crate) struct Stores(pub Arc<Handed>);
+
+impl Hand for Stores {
+    fn hand(&self, uid: u32, key: &Key) -> Result<(), Unhanded> {
+        if self.0.refuse {
+            return Err(Unhanded::Untaken);
+        }
+        self.0
+            .keys
+            .lock()
+            .expect("not poisoned")
+            .push((uid, *key.expose_secret()));
+        Ok(())
+    }
+}
+
 /// A daemon served for a test.
 pub(crate) struct Bed {
     pub(crate) directory: tempfile::TempDir,
     pub(crate) socket: PathBuf,
     pub(crate) callers: Arc<Mutex<VecDeque<Caller>>>,
     pub(crate) started: Arc<Started>,
+    pub(crate) sealed: Arc<Sealed>,
+    pub(crate) handed: Arc<Handed>,
     pub(crate) daemon: Arc<Daemon>,
     /// The daemon's journal, as the test hears it: each entry as it is
     /// said.
@@ -124,6 +271,20 @@ pub(crate) struct Made {
     pub(crate) silent_within: Duration,
     pub(crate) refuse: bool,
     pub(crate) attempts_in_missing_directory: bool,
+    /// What fails of the store key's way: nothing, by default.
+    pub(crate) fault: Fault,
+}
+
+/// What fails of the store key's way in a bed.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum Fault {
+    /// Nothing.
+    #[default]
+    None,
+    /// The stand-in TPM is in dictionary-attack lockout.
+    LockedOut,
+    /// The stand-in stores refuse every key.
+    StoresRefuse,
 }
 
 impl Default for Made {
@@ -135,6 +296,7 @@ impl Default for Made {
             silent_within: Timeout::Answer.duration(),
             refuse: false,
             attempts_in_missing_directory: false,
+            fault: Fault::None,
         }
     }
 }
@@ -185,6 +347,14 @@ impl Bed {
             accounts: Mutex::new(Vec::new()),
             refuse: made.refuse,
         });
+        let sealed = Arc::new(Sealed {
+            locked_out: AtomicBool::new(made.fault == Fault::LockedOut),
+            ..Sealed::default()
+        });
+        let handed = Arc::new(Handed {
+            refuse: made.fault == Fault::StoresRefuse,
+            ..Handed::default()
+        });
         let taken = Arc::clone(&callers);
         // A second descriptor of the daemon's end of each connection, held
         // for as long as the daemon serves: as a child forked in this
@@ -201,6 +371,8 @@ impl Bed {
             list: Blocklist::common().expect("the common list reads"),
             sessions: Box::new(Shared(Arc::clone(&started))),
             clock: || NOW,
+            store_keys: Keys::new(root.join(PERSONS), Box::new(Sealer(Arc::clone(&sealed)))),
+            stores: Box::new(Stores(Arc::clone(&handed))),
             answer_within: made.answer_within,
             step_within: made.step_within,
             silent_within: made.silent_within,
@@ -227,6 +399,8 @@ impl Bed {
             socket,
             callers,
             started,
+            sealed,
+            handed,
             daemon,
             heard,
             kept: RefCell::default(),
