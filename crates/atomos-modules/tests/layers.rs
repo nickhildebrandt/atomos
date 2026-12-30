@@ -135,8 +135,10 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-ssh-host-key", false, Layer::Trust),
     // The agent: logins, the journal's retention and shipping, the
     // machine's health, its updates, its backups, its domain, the feeds
-    // it fetches, and atomos Setup's install program and the restart after
-    // it (roadmap M8.29).
+    // it fetches, atomos Setup's install program and the restart after
+    // it (roadmap M8.29), and the watch of a cluster member's pods' tasks,
+    // which says a pod at its bound while the workload holds every task
+    // (decision 0152 §4 as amended 2026-12-28).
     ("ssh.service", true, Layer::Agent),
     ("atomos-desktop-console.service", true, Layer::Agent),
     ("atomos-kiosk-console.service", true, Layer::Agent),
@@ -152,6 +154,13 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-dyndns.service", true, Layer::Agent),
     ("atomos-feeds.service", true, Layer::Agent),
     ("atomos-setup", false, Layer::Agent),
+    ("atomos-pod-tasks.service", true, Layer::Agent),
+    // The loader of its enforced profile, in its layer (roadmap M4.9).
+    (
+        "atomos-profile@atomos-pod-tasks.service",
+        true,
+        Layer::Agent,
+    ),
 ];
 
 /// Whether `unit` is one of the units of a person's session that run in
@@ -424,6 +433,31 @@ fn the_drop_ins_atomos_init_lays_are_where_the_claims_and_the_module_say() {
     assert_eq!(
         format!("/{}", laid::OWN_MEMORY_TEXT),
         claimed::OWN_MEMORY_TEXT
+    );
+    // A pod's part of the pods' tasks, as atomos-node gives the kubelet it
+    // and the claim `k3s:pods_tasks` asks it.
+    assert_eq!(
+        atomos_node::kubelet::POD_PARTS,
+        atomos_config::project::POD_PARTS
+    );
+    // k3s's part of the workload's tasks, the same.
+    assert_eq!(
+        atomos_node::kubelet::K3S_PARTS,
+        atomos_config::project::K3S_PARTS
+    );
+    // What k3s holds alone and for each pod, and the kubelet's own most
+    // pods: the most pods a member runs, the same.
+    assert_eq!(
+        atomos_node::kubelet::K3S_ALONE,
+        atomos_config::project::K3S_ALONE
+    );
+    assert_eq!(
+        atomos_node::kubelet::K3S_PER_POD,
+        atomos_config::project::K3S_PER_POD
+    );
+    assert_eq!(
+        atomos_node::kubelet::MOST_PODS,
+        atomos_config::project::MOST_PODS
     );
     assert_eq!(format!("/{}", laid::BASE_MEMORY), claimed::BASE_MEMORY);
     assert_eq!(

@@ -583,6 +583,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`isolation-leak-cleared`](#isolation-leak-cleared) | `atomos-node` | No device reaches this machine directly on a network kept apart |
 | [`tunnel-overlap`](#tunnel-overlap) | `atomos-node` | A way out's network overlaps what a tunnel carries |
 | [`tunnel-overlap-cleared`](#tunnel-overlap-cleared) | `atomos-node` | A way out's network no longer overlaps what a tunnel carries |
+| [`pod-tasks-bounded`](#pod-tasks-bounded) | `atomos-node` | A pod reached its bound of tasks |
+| [`pod-tasks-unwatched`](#pod-tasks-unwatched) | `atomos-node` | The pods' tasks are watched no more |
 | [`memory-error-counts-read-again`](#memory-error-counts-read-again) | `atomos-node-health` | A memory controller's error counts can be read again |
 | [`memory-error-counts-reset`](#memory-error-counts-reset) | `atomos-node-health` | A memory controller's error counts were reset |
 | [`memory-error-counts-unread`](#memory-error-counts-unread) | `atomos-node-health` | A memory controller's error counts cannot be read |
@@ -7985,6 +7987,30 @@ The overlap said earlier between the way out ATOMOS_WAY_OUT names and the prefix
 ### What to do
 
 Nothing. A lease that numbers the way out into the prefix again raises the overlap again.
+
+## pod-tasks-bounded
+
+**A pod reached its bound of tasks.** · Said by `atomos-node` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0df982d503c34f99911f780af2af6792`
+
+### What it says
+
+A pod of the cluster asked the kernel for a further process or thread beyond the most its member's kubelet lets one pod hold, and was refused: the program in it that asked saw fork(2) or clone(2) fail with EAGAIN. Every pod is bounded at a quarter of what the pods' group holds, so that two pods at their bounds leave the others half of it, and k3s keeps its own. ATOMOS_POD_NAMESPACE and ATOMOS_POD_NAME name the pod, ATOMOS_POD_UID is its identifier, ATOMOS_POD_TASKS_MAX its bound and ATOMOS_POD_TASKS_REFUSED how often it was refused so far. The entry is said for each pod the first time the watch finds it refused, and once more with its name where the first named it by its identifier alone; a watch started again says again each pod refused before.
+
+### What to do
+
+Read the pod's own logs: a program that starts processes or threads without end -- a fork bomb, a connection pool without a bound, a worker per request -- is held there and goes on failing. Bound it in the application, or give the workload fewer of them; a member with more memory holds more tasks.
+
+## pod-tasks-unwatched
+
+**The pods' tasks are watched no more.** · Said by `atomos-node` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ad318000495843e0b6610e8f2bfb6f6f`
+
+### What it says
+
+atomos-node cluster-tasks could not go on watching the pods' groups of this member of the cluster, or the names of their containers' logs, and ended; the entry says why. The bounds of the pods' tasks hold without it -- the kernel keeps them -- but a pod that reaches its bound is not said in the journal until the watch runs again, which its unit starts again by itself.
+
+### What to do
+
+Read why in the entry: a group or a directory that cannot be read is the kubelet's or the kernel's, and a watch that ends again at once points at the machine's control groups. systemctl status atomos-pod-tasks.service says whether it runs again.
 
 ## memory-error-counts-read-again
 

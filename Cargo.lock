@@ -3423,6 +3423,7 @@ dependencies = [
  "atomos-catalogue",
  "atomos-cryptography",
  "atomos-error",
+ "atomos-event-loop",
  "atomos-hexadecimal",
  "atomos-http",
  "atomos-http-agent",

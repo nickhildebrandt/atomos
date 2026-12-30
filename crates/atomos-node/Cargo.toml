@@ -42,12 +42,18 @@ atomos-archive-decoder = { features = ["xz", "zstd"], workspace = true }
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
 atomos-archive-methods = { workspace = true }
 # What a family's numbers measure, written as its metric's unit in UCUM's
-# spelling (decision 0324 as amended on 2026-12-27).
+# spelling (decision 0324 as amended on 2026-12-27); and a pod at its bound
+# of tasks judged by the runtime catalogue's one evaluator of it, which
+# `atomos status` judges it by too (decision 0302).
 atomos-catalogue = { workspace = true }
 # The certificate the machine shows the receiver, issued by the internal CA
 # (§12f), and its key, held as secrets are (decision 0074).
 atomos-cryptography = { workspace = true }
 atomos-error = { workspace = true }
+# The pods' groups and the kubelet's logs watched by the one watch of a
+# directory's names, the event loop's `FileWatch`, and waited for on its
+# loop (coretech-r103).
+atomos-event-loop = { workspace = true }
 # A file's identity in the cursor, as hexadecimal (decision 0053).
 atomos-hexadecimal = { workspace = true }
 # The coding each request is sent in, named by the one table of HTTP's

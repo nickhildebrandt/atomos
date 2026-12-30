@@ -234,7 +234,9 @@ pub const CEILING: &str = "X-AtomosExposure";
 /// (D-20261230-0038-3), and the atomos Network Manager, which holds
 /// `CAP_NET_ADMIN` and reads what strangers send, where it owns the links
 /// (decision 0338; the coordinator's ruling of 2026-12-30 that it gets no
-/// debt row): each runs under its profile,
+/// debt row), and the watch of a cluster member's pods' tasks (decision
+/// 0152 as amended 2026-12-28; the coordinator's note of 2026-12-30
+/// 05:32): each runs under its profile,
 /// loaded into the kernel by a unit of its own before it starts
 /// ([`atomos_program_manifest::facts::profile_loader`]) and attached by
 /// `AppArmorProfile=` without `-`, so that it never runs unconfined -- each
@@ -248,17 +250,20 @@ pub const ENFORCED: &[&str] = &[
     crate::schema::vault::KEPT_UNIT,
     crate::schema::networks::OVERLAP_UNIT,
     crate::machine::NETWORK_MANAGER_UNIT,
+    crate::project::POD_TASKS_UNIT,
 ];
 
 /// The units of [`ENFORCED`] a machine of `config` runs, in the order
 /// `confined_daemons` lists them: of the parts of that list an enforced
-/// unit comes from -- the device vault's, the observer of overlaps, what
-/// owns the links and the sizing units -- and not the whole list, which
-/// every machine's claims and its hardening module's packages ask this of.
+/// unit comes from -- the device vault's, the observer of overlaps, the
+/// watch of the pods' tasks, what owns the links and the sizing units --
+/// and not the whole list, which every machine's claims and its hardening
+/// module's packages ask this of.
 #[must_use]
 pub fn enforced_on(config: &Config) -> Vec<String> {
     let mut units = device_vault(config);
     units.extend(overlap_observer(config));
+    units.extend(pod_tasks_watch(config));
     units.extend(links_owner(config));
     units.extend(sizing(config));
     enforced_among(&units)
@@ -1877,10 +1882,12 @@ fn confined_daemons(config: &Config) -> Vec<String> {
                 .map(|person| crate::schema::desktop::places_unit(&person.value)),
         );
     }
-    // And the unit that lays the cluster's authorities down, on a member
-    // of a site's cluster; k3s's own is held by its grant ([`Excepted`]).
+    // And the unit that lays the cluster's authorities down, and the watch
+    // of the pods' tasks, on a member of a site's cluster; k3s's own is
+    // held by its grant ([`Excepted`]).
     if config.cluster.is_some() {
         daemons.push(crate::project::AUTHORITIES_UNIT.to_owned());
+        daemons.extend(pod_tasks_watch(config));
     }
     daemons.extend(links_owner(config));
     daemons.extend(radios(config));
@@ -1936,6 +1943,15 @@ fn overlap_observer(config: &Config) -> Option<String> {
     config
         .observed_for_overlap()
         .map(|_| crate::schema::networks::OVERLAP_UNIT.to_owned())
+}
+
+/// The watch of the pods' tasks, on a member of a site's cluster
+/// (decision 0152 as amended 2026-12-28).
+fn pod_tasks_watch(config: &Config) -> Option<String> {
+    config
+        .cluster
+        .is_some()
+        .then(|| crate::project::POD_TASKS_UNIT.to_owned())
 }
 
 /// What owns the machine's links, where it has networks (decision 0338):

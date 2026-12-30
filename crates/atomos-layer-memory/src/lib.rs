@@ -272,6 +272,67 @@ pub fn of(total: u64, kept: u8, own: u64) -> Memory {
     }
 }
 
+/// The least memory the kubelet of a member of a site's cluster keeps free,
+/// in bytes, evicting pods below it: its own default, 100 MiB.
+pub const KUBELET_FREE_LEAST: u64 = 100 << 20;
+
+/// The kubelet of a member keeps one part in this many of the memory free,
+/// and [`KUBELET_FREE_LEAST`] at the least.
+pub const KUBELET_FREE_PARTS: u64 = 20;
+
+/// What the kubelet of a member of a site's cluster gives its pods
+/// ([`pods`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Pods {
+    /// The memory that is not the workload's, in bytes, less what the
+    /// kubelet keeps free (`system-reserved`'s `memory`).
+    pub reserved: u64,
+    /// The memory the kubelet keeps free, in bytes (`eviction-hard`).
+    pub free: u64,
+    /// The memory it bounds the pods' group at, in bytes: the machine's
+    /// less what it reserves and k3s's own.
+    pub memory: u64,
+    /// The most tasks that memory holds: as many processes as half of it
+    /// holds, each at [`PROCESS_COST`], as the workload's bound of tasks
+    /// does of its throttle -- none where it is less than one.
+    pub tasks: u64,
+}
+
+/// What the kubelet of a member of a site's cluster gives its pods on a
+/// machine of `total` bytes, as [`of`] lays the workload's slice they and
+/// k3s share, where k3s keeps `k3s` bytes for itself (`kube-reserved`'s
+/// `memory`, decisions 0148 and 0152 §4 as amended 2026-12-31): it reserves
+/// what is not the workload's, less what it keeps free, which it counts
+/// apart -- so that it leaves the pods and k3s together what the
+/// workload's slice holds -- and the pods' group holds what k3s's own
+/// leaves of that, and no more tasks than half of it holds of a fork
+/// bomb's processes. On the smallest member k3s's own leaves the pods so
+/// little that the workload's tasks would outlast their memory.
+///
+/// ```
+/// use atomos_layer_memory::{PROCESS_COST, of, pods};
+///
+/// // A member of 4 GiB, whose k3s keeps 836 MiB for itself.
+/// let given = pods(4 << 30, 0, 0, 836 << 20);
+/// let laid = of(4 << 30, 0, 0);
+/// assert_eq!(given.reserved + given.free, (4 << 30) - laid.most);
+/// assert_eq!(given.memory, laid.most + given.free - (836 << 20));
+/// assert_eq!(given.tasks, given.memory / 2 / PROCESS_COST);
+/// ```
+#[must_use]
+pub fn pods(total: u64, kept: u8, own: u64, k3s: u64) -> Pods {
+    let laid = of(total, kept, own);
+    let free = (total / KUBELET_FREE_PARTS).max(KUBELET_FREE_LEAST);
+    let reserved = total.saturating_sub(laid.most).saturating_sub(free);
+    let memory = total.saturating_sub(reserved).saturating_sub(k3s);
+    Pods {
+        reserved,
+        free,
+        memory,
+        tasks: memory / TASKS_OF_THE_THROTTLE / PROCESS_COST,
+    }
+}
+
 /// The workload's bound on a machine of `total` bytes, as [`of`] works it
 /// out: `None` where the greater of what the floor, the room and the other
 /// slices keep and what the machine holds of its own, with the workload's
@@ -325,7 +386,10 @@ fn reckoned(total: u64, kept: u8, own: u64) -> Reckoned {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{FLOOR_LEAST, FLOOR_MOST, HEADROOM_LEAST, Memory, Own, PROCESS_COST, bound, of};
+    use super::{
+        FLOOR_LEAST, FLOOR_MOST, HEADROOM_LEAST, KUBELET_FREE_LEAST, Memory, Own, PROCESS_COST,
+        TASKS_OF_THE_THROTTLE, bound, of, pods,
+    };
 
     const GIB: u64 = 1 << 30;
     const MIB: u64 = 1 << 20;
@@ -571,6 +635,32 @@ mod tests {
             prop_assert!(more.kept >= less.kept);
             prop_assert_eq!(more.floor, less.floor);
             prop_assert_eq!(more.swap, less.swap);
+        }
+
+        /// Verifies: REQ-BOOT-225. Technique: property. Oracle: invariant.
+        /// Whatever the member and k3s's own: what the kubelet reserves,
+        /// keeps free and gives the pods is no more than the machine, the
+        /// pods and k3s together hold the workload's bound and what is kept
+        /// free, and the pods' tasks fill no more than half of their memory.
+        #[test]
+        fn the_pods_are_given_the_workload_s_bound_less_k3s_s_own(
+            total in prop_oneof![0..=64 * GIB, any::<u64>()],
+            kept in 0_u8..=100,
+            own in prop_oneof![Just(0), 0..=64 * GIB],
+            k3s in prop_oneof![Just(0), 0..=4 * GIB],
+        ) {
+            let given = pods(total, kept, own, k3s);
+            let laid = of(total, kept, own);
+            prop_assert!(given.free >= KUBELET_FREE_LEAST);
+            prop_assert!(given.reserved <= total);
+            prop_assert!(given.memory <= total - given.reserved);
+            prop_assert!(given.memory <= (laid.most + given.free).saturating_sub(k3s));
+            prop_assert!(given.reserved + given.free >= total - laid.most);
+            prop_assert!(given.tasks * TASKS_OF_THE_THROTTLE * PROCESS_COST <= given.memory);
+            // k3s's own is the pods' loss alone.
+            let none = pods(total, kept, own, 0);
+            prop_assert_eq!(none.reserved, given.reserved);
+            prop_assert_eq!(none.memory.saturating_sub(k3s), given.memory);
         }
     }
 }
