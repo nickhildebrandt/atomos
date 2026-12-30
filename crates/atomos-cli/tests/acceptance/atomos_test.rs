@@ -339,6 +339,34 @@ pub(crate) fn its_mounts_held(said: &str) {
     }
 }
 
+/// [`TESTED_CONFIGURATION`]'s `fixture` with a person whose home is a
+/// subvolume of the disk the test stands in: the test is that disk's maker,
+/// and gives the home its owner as a maker does, once (REQ-PERM-277,
+/// D-20261226-1659).
+pub(crate) fn with_a_home(fixture: &str) -> String {
+    fixture.replacen(
+        "mounts:\n",
+        "users:\n  - name: ada\n    shell: /bin/bash\n    service: false\nmounts:\n  - path: \
+         /home/ada\n    label: atomos-work\n    subvolume: home-ada\n",
+        1,
+    )
+}
+
+/// Every claim of the home [`with_a_home`] adds held, on the disk the test
+/// stood in for it: the person's, their group's and closed.
+pub(crate) fn its_home_held(said: &str) {
+    for claim in [
+        "storage:owner/home/ada",
+        "storage:group/home/ada",
+        "storage:mode/home/ada",
+    ] {
+        assert!(
+            said.contains(&format!("\u{2713} {claim} ")),
+            "{claim}:\n{said}"
+        );
+    }
+}
+
 /// `atomos test` of `configuration`, copied to a directory of its own: the
 /// image it describes built into the cache under `at`, tested, and nothing
 /// placed beside it or left in the cache once it passed.

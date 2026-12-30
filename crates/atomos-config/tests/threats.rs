@@ -1499,7 +1499,7 @@ fn the_organisation_s_collection_is_taken_where_the_project_declares_it() {
     );
     // The world serves it at its URL: its line names the URL, every other
     // feed's a `-` there.
-    let world = atomos_config::expectations::wire::world(&club);
+    let world = atomos_config::expectations::wire::world(&club, "");
     assert!(world.contains("\nfeed\tfeodo\t-\t-\n"), "{world}");
     assert!(
         world.contains(

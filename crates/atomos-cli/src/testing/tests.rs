@@ -89,6 +89,7 @@ fn every_machine_of_a_test_is_given_its_own_disks_for_its_mounts_and_pools() {
         name: "atomos-work".to_owned(),
         subvolume: None,
         path: "/srv/work".to_owned(),
+        home: None,
     }];
     carried.members = super::stand_in::drawn(
         &[atomos_config::expectations::wire::Members {

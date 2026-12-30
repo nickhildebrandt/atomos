@@ -19,9 +19,10 @@ use atomos_testkit::timeout::Timeout;
 use crate::acceptance::atomos_test::{
     DIALLING_CONFIGURATION, FIREWALL_ANSWERS, KEPT_TESTS, LOSES_ITS_POWER, TESTED_CONFIGURATION,
     THE_FLAGSHIP_ATTACKS, THE_FLAGSHIP_BREAKS, atomos_test, atomos_test_told, broken_and_mended,
-    declined_for, hung_up, its_mounts_held, names_in, only_the_flagship_s_attacks_not_asked,
-    provider_saw, release_tier, tested_elsewhere_it_places_nothing, the_prober_held_its_own_claims,
-    the_test_image_is_kept_for_the_image_placed, zfs_loaded_under_secure_boot,
+    declined_for, hung_up, its_home_held, its_mounts_held, names_in,
+    only_the_flagship_s_attacks_not_asked, provider_saw, release_tier,
+    tested_elsewhere_it_places_nothing, the_prober_held_its_own_claims,
+    the_test_image_is_kept_for_the_image_placed, with_a_home, zfs_loaded_under_secure_boot,
 };
 use crate::acceptance::building::{
     atomos_build, built_answering, enrolled_firmware, its_raw_disk, output, setup_credential,
@@ -225,6 +226,7 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
     );
 }
 
+/// Verifies: REQ-PERM-277. Technique: scenario. Oracle: observation.
 #[test]
 fn a_build_with_test_places_what_ships_and_then_tests_it() {
     // Q-185: `atomos build --test` is a build, then `atomos test` of the
@@ -234,7 +236,9 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
     // And `atomos test` of the configuration builds the same image and tests
     // it, placing nothing beside the configuration.
     let at = workspace();
-    let configuration = changed_in_its_project(&at, TESTED_CONFIGURATION, |fixture| fixture);
+    // And a person whose home the disk the test stands in holds.
+    let configuration =
+        changed_in_its_project(&at, TESTED_CONFIGURATION, |fixture| with_a_home(&fixture));
     // Every machine is tested under Secure Boot (M0.47): the build's keys
     // hold a db key.
     signing_keys(&at.join("keys"));
@@ -278,6 +282,7 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
         "{said}"
     );
     its_mounts_held(&said);
+    its_home_held(&said);
     let total = said
         .lines()
         .find_map(|line| {

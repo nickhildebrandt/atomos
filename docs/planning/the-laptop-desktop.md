@@ -155,12 +155,15 @@ btrfs subvolume `home-nick` of `atomos-work`, mounted at `/home/nick`
   (`AuthorizedKeysFile /etc/atomos/ssh/%u`, the [ssh](../modules/ssh.md)
   module) -- for every machine, not the laptop alone, and the home datasets
   unlocked at login ([M22.16](roadmap.md)) need it as much.
-- **The home is the person's, whoever made it.** A filesystem's top is
-  whoever made it -- root, for a subvolume made by hand. The rules
-  `/etc/tmpfiles.d/atomos-homes.conf` give a home a mount holds to its
-  person, `0700`, at every start once the local filesystems are mounted,
-  and the claim `storage:home/home/nick` asks it, broken by the home given to
-  root and mended by the rules themselves.
+- **The home is the person's, given once by the step that makes it.** A
+  filesystem's top is whoever made it -- root, for a subvolume made by
+  hand -- so step 2 gives the subvolume to nick, `0700`, as it makes it,
+  while it is empty (D-20261226-1659). Nothing on the image gives it again:
+  the claims `storage:owner/home/nick`, `storage:group/home/nick` and
+  `storage:mode/home/nick` ask it under `atomos test` and say a departure by
+  name, which stays as it is found -- on the running laptop only once
+  [M17.51](roadmap.md) reads it
+  ([storage](../modules/storage.md#a-persons-home-is-given-its-owner-by-what-makes-it)).
 - **It is not encrypted**, as nothing on the work disk is: btrfs has no
   encryption of its own on Debian 13's kernel, and the disk was laid out
   before atomos's encrypted pools. The person's home datasets, unlocked at
@@ -186,11 +189,14 @@ undone; none is taken before the one before it has been read back.
    LoadCredentialEncrypted=atomos-release-ed25519:/srv/work/release-key-ed25519.cred
    sh -c 'test -s "$CREDENTIALS_DIRECTORY/atomos-release-ed25519"'`, and the
    same for the ML-DSA-87 half. *Undone:* nothing to undo.
-2. **The home.** `btrfs subvolume create /srv/work/home-nick`. Its owner
-   and mode are the image's to give: at every start the desktop's image
-   makes the home a mount holds its person's, `0700`, once the local
-   filesystems are mounted. The running image does not use it. *Undone:*
-   `btrfs subvolume delete /srv/work/home-nick`.
+2. **The home.** `btrfs subvolume create /srv/work/home-nick`, then, while
+   it is empty, given to nick once: `chown <uid>:<gid> /srv/work/home-nick`
+   and `chmod 0700 /srv/work/home-nick`, the two numbers the third and
+   fourth fields of nick's line in the `/etc/passwd` of the image step 0
+   built -- the ids that image gives nick, derived from the name
+   ([Q-125](../QUESTIONS.md#settled)) and so the same in every image of
+   this file. The running image does not use it. *Undone:* `btrfs
+   subvolume delete /srv/work/home-nick`.
 3. **The runner's slots out of the way.** Every slot partition's name and
    GUID are the ones the new installation's will have, and the installer
    refuses a disk that holds one. `sda5` and `sda6`, slot B, hold nothing:

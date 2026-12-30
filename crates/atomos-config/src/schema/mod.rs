@@ -78,7 +78,7 @@ pub use files::{
 pub use ssh::{GENERATE, KEYGEN, SSH_UNIT, Ssh, SshUser};
 pub use system::Sleep;
 pub(crate) use users::SECURITY_KEY;
-pub use users::{Circles, HOME_MODE, HOMES, NOLOGIN, User, home_of, in_order};
+pub use users::{Circles, HOME_MODE, HOMES, HOMES_MADE, NOLOGIN, User, home_of, in_order};
 pub use vault_ref::VaultRef;
 
 /// A complete system description: one machine, as everything after the
@@ -423,16 +423,66 @@ impl Config {
     /// in the order `users` declares them: a mount of `mounts` or a dataset
     /// a pool declares, at the home or at a directory above it, as a
     /// dataset at `/home` holds every home. The home the image makes is
-    /// hidden under it, and the filesystem's top -- or the home in it, where
-    /// it is not there yet -- is whoever made it, root as often as not: the
-    /// storage module gives each to its person at every start
-    /// ([`mounts::HOMES_OWNED`]), however the filesystem came to be --
-    /// made at the machine's first start, received from a backup, or
-    /// declared since.
+    /// hidden under it. Who gives it to the person: a mount's top that is
+    /// the home, whoever makes its filesystem, once, and no start
+    /// (D-20261223-0423-2); a home below a filesystem's top, the start, only
+    /// where it is not there yet ([`Self::homes_below`]); a dataset's top
+    /// that is the home, the start, every time, until roadmap M6.39's
+    /// dataset homes are made the measured way ([`Self::dataset_homes`]).
+    /// The claims of each home say a departure by name.
     #[must_use]
     pub fn held_homes(&self) -> Vec<&User> {
-        let held: Vec<&str> = self
-            .mounts
+        let held = self.holding();
+        self.users
+            .iter()
+            .filter(|user| holds(&held, user))
+            .collect()
+    }
+
+    /// Each person whose home lies below the top of a filesystem other than
+    /// the image's -- a mount or a pool's dataset above the home, never at it
+    /// -- in the order `users` declares them: the home is a directory in
+    /// it, which the start makes where it is not there yet and leaves as it
+    /// is found where it is ([`HOMES_MADE`]).
+    #[must_use]
+    pub fn homes_below(&self) -> Vec<&User> {
+        let held = self.holding();
+        self.users
+            .iter()
+            .filter(|user| holds(&held, user))
+            .filter(|user| {
+                user.home()
+                    .is_some_and(|home| !held.contains(&home.as_str()))
+            })
+            .collect()
+    }
+
+    /// Each person whose home is the top of a dataset a pool declares, in
+    /// the order `users` declares them: root's as ZFS makes it, so the start
+    /// gives it to its person at every start ([`HOMES_MADE`]) until roadmap
+    /// M6.39's dataset homes are made the measured way, by a folder in a
+    /// dataset that the service manager makes.
+    #[must_use]
+    pub fn dataset_homes(&self) -> Vec<&User> {
+        let datasets: Vec<&str> = self
+            .pools
+            .iter()
+            .flat_map(|pool| &pool.datasets)
+            .map(|dataset| dataset.path.value.as_str())
+            .collect();
+        self.users
+            .iter()
+            .filter(|user| {
+                user.home()
+                    .is_some_and(|home| datasets.contains(&home.as_str()))
+            })
+            .collect()
+    }
+
+    /// Where a filesystem other than the image's is mounted: each mount's
+    /// path and each declared dataset's.
+    fn holding(&self) -> Vec<&str> {
+        self.mounts
             .iter()
             .map(|mount| mount.path.value.as_str())
             .chain(
@@ -441,19 +491,15 @@ impl Config {
                     .flat_map(|pool| &pool.datasets)
                     .map(|dataset| dataset.path.value.as_str()),
             )
-            .collect();
-        self.users
-            .iter()
-            .filter(|user| holds(&held, user))
             .collect()
     }
 
     /// The first dataset of an encrypted pool that holds a person's home
     /// ([`Self::held_homes`]), in the order the pools and their datasets
     /// are declared: mounted once the pool has its key, after the start's
-    /// rules gave each home to its person, so the home stays root's until
-    /// roadmap M6.39's open item is built -- the finding
-    /// `unbuilt-encrypted-home` ([`crate::unbuilt`]).
+    /// rules ([`HOMES_MADE`]), so a home at its top stays root's and a home
+    /// below it is not made until roadmap M6.39's open item is built -- the
+    /// finding `unbuilt-encrypted-home` ([`crate::unbuilt`]).
     #[must_use]
     pub fn encrypted_home(&self) -> Option<&storage::Dataset> {
         self.pools

@@ -450,8 +450,9 @@ turned round, `page`, the host, the port, the path and the query, the status
 and the text the body is to hold or nothing, which the prober serves so
 (M1.7, [the world's pages](#the-worlds-pages));
 for each file system it mounts by its label or its UUID, `mount`, `label`
-or `uuid`, the name, the subvolume it mounts or `-`, and the path, for which
-`atomos test` stands in a disk (M3.24, [the world's disks](#the-worlds-disks));
+or `uuid`, the name, the subvolume it mounts or `-`, the path, and the ids
+of the person whose home its top is and of their group, `<uid>:<gid>`, or `-`,
+for which `atomos test` stands in a disk (M3.24, [the world's disks](#the-worlds-disks));
 for each pool of a machine that is not virtual, `pool`, its name, how many
 disks it is and the least bytes each member's partition is, for each of
 which `atomos test` stands in a disk marked as its member (Q-370, Q-287,
@@ -2484,11 +2485,15 @@ A file system the machine mounts by its label or its UUID
 ([`mounts`](../modules/storage.md)) is on a disk somebody puts in; a virtual
 machine has none, and every claim about the mount would fail for want of it
 (M3.24). The world file has a line for each, `mount`, how it is found
-(`label` or `uuid`), the name, the subvolume it mounts or `-`, and the path
-it is mounted at, which its claims name:
+(`label` or `uuid`), the name, the subvolume it mounts or `-`, the path it is
+mounted at, which its claims name, and -- where its top is a person's home --
+the ids the image gives the person and their group, `<uid>:<gid>`, read from
+the image's own `/etc/passwd` as it is built, which a maker reads too
+([Q-125](../QUESTIONS.md#settled)), else `-`:
 
 ```
-mount	label	atomos-work	work	/srv/work
+mount	label	atomos-work	work	/srv/work	-
+mount	label	atomos-work	home-ada	/home/ada	36398:36398
 ```
 
 The prober has nothing to stand for there and reads past it. `atomos test`
@@ -2498,7 +2503,11 @@ in the run's directory holding an empty Btrfs ([the writer](../output/btrfs.md),
 Q-118) -- Btrfs, as the schema names no other file system, and written by
 atomos itself, so no program of the host's is started (§3) -- with that
 label or UUID and every subvolume made, its other identifiers derived from
-what it is found by, the same at every run; and hands it to the image as a
+what it is found by, the same at every run -- and what is a person's home,
+the subvolume or the top level, made theirs and their group's by those ids,
+`0700`, as the maker of the real one makes it, once
+([storage](../modules/storage.md#a-persons-home-is-given-its-owner-by-what-makes-it));
+and hands it to the image as a
 disk after its cards, which the machine writes and the run removes with the
 rest. Its claims `mounts:*` are then answered as on its own hardware.
 

@@ -315,8 +315,9 @@ fn staging(way: crate::schema::vault::Unlock) -> Unbuilt {
 /// every start, once the local filesystems are mounted, and such a dataset
 /// is mounted later, once the vault gives the pool its key -- its top stays
 /// root's, as ZFS made it, and the person's Secret Service cannot keep its
-/// store there and fails. Its claim, `storage:home<home>`, says so on the
-/// booted machine. Said at the first such dataset's line, and acknowledged
+/// store there and fails. Its claims, `storage:owner<home>`,
+/// `storage:group<home>` and `storage:mode<home>`, say so on the booted
+/// machine. Said at the first such dataset's line, and acknowledged
 /// there.
 fn encrypted_home(config: &Config) -> Option<Unbuilt> {
     let dataset = config.encrypted_home()?;

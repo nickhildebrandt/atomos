@@ -479,7 +479,7 @@ fn a_network_of_its_own_wireguard_makes_is_a_tunnel_line_of_the_world() {
         .expect("parses")
     };
     let mut config = tunnelled("10.99.0.0/24");
-    let world = super::world(&config);
+    let world = super::world(&config, "");
     // With its port and the address set aside for a device of the
     // test's own (Q-251): the highest nobody holds, the lowest being the
     // one the claims ask nobody answers for. No profile: the build bound
@@ -526,7 +526,7 @@ fn a_network_of_its_own_wireguard_makes_is_a_tunnel_line_of_the_world() {
             sockets: Vec::new(),
         })
         .expect("one name");
-    let bound = super::world(&config);
+    let bound = super::world(&config, "");
     assert!(
         bound.contains(&format!(
             "\ntunnel\tvpn\t10.99.0.1/24\t51820\t10.99.0.254\t{}\n",
@@ -546,13 +546,13 @@ fn a_network_of_its_own_wireguard_makes_is_a_tunnel_line_of_the_world() {
     // nothing aside, and carries no profile, bound or not: no test's own
     // device is let in by it.
     let mut full = tunnelled("10.99.0.0/30");
-    let unbound = super::world(&full);
+    let unbound = super::world(&full, "");
     full.machine.clone_from(&config.machine);
-    assert_eq!(super::world(&full), unbound);
+    assert_eq!(super::world(&full, ""), unbound);
     assert!(
-        super::world(&full).contains("\ntunnel\tvpn\t10.99.0.1/30\t51820\t-\t-\n"),
+        super::world(&full, "").contains("\ntunnel\tvpn\t10.99.0.1/30\t51820\t-\t-\n"),
         "{}",
-        super::world(&full)
+        super::world(&full, "")
     );
     assert!(super::world_read("tunnel\tvpn\t10.99.0.1/24\tport\t-\t-").is_err());
 }
@@ -569,7 +569,7 @@ fn a_wlan_is_a_radio_line_of_the_world_without_its_passphrase() {
          hypervisor\n",
     )
     .expect("parses");
-    let world = super::world(&config);
+    let world = super::world(&config, "");
     // Escaped as every field is: the backslash twice.
     assert!(
         world.starts_with("radio\tshop\tCafe\\\\Guest\twifi\n"),
@@ -632,7 +632,7 @@ fn a_name_a_test_resolves_is_a_name_line_of_the_world() {
          shop.example.net\n    address: 203.0.113.7\n    from: lan\n",
     )
     .expect("parses");
-    let world = super::world(&config);
+    let world = super::world(&config, "");
     assert!(
         world.contains("\nname\twiki.example.org\t-\nname\tshop.example.net\t203.0.113.7\n"),
         "{world}"
@@ -649,20 +649,29 @@ fn a_name_a_test_resolves_is_a_name_line_of_the_world() {
     );
 }
 
+/// Verifies: REQ-PERM-277. Technique: partition. Oracle: specification.
 #[test]
 fn a_mount_by_its_label_or_its_uuid_is_a_mount_line_of_the_world() {
     // M3.24: a test stands a blank disk in for each, found as the mount
-    // finds it, with the subvolume it mounts.
+    // finds it, with the subvolume it mounts -- and, for one that holds a
+    // person's home, the ids the image's own account database gives the
+    // person and their group, so that the disk is made theirs as its maker
+    // makes it (D-20261226-1659). The ids are the database's, not the plan's:
+    // the account module may give another on a collision.
     let config = alone(
-        "mounts:\n  - path: /srv/work\n    label: atomos-work\n  - path: /srv/data\n    \
-         uuid: 0b1d6e8a-3c1f-4c0e-9d62-1f2e3a4b5c6d\n    subvolume: data\n",
+        "users:\n  - name: ada\n    shell: /bin/bash\n    service: false\nmounts:\n  - path: \
+         /srv/work\n    label: atomos-work\n  - path: /srv/data\n    uuid: \
+         0b1d6e8a-3c1f-4c0e-9d62-1f2e3a4b5c6d\n    subvolume: data\n  - path: /home/ada\n    \
+         label: atomos-work\n    subvolume: home-ada\n",
     )
     .expect("parses");
-    let world = super::world(&config);
+    let accounts = "root:x:0:0:root:/root:/bin/bash\nada:x:36398:36401::/home/ada:/bin/bash\n";
+    let world = super::world(&config, accounts);
     assert_eq!(
         world,
-        "mount\tlabel\tatomos-work\t-\t/srv/work\n\
-         mount\tuuid\t0b1d6e8a-3c1f-4c0e-9d62-1f2e3a4b5c6d\tdata\t/srv/data\n"
+        "mount\tlabel\tatomos-work\t-\t/srv/work\t-\n\
+         mount\tuuid\t0b1d6e8a-3c1f-4c0e-9d62-1f2e3a4b5c6d\tdata\t/srv/data\t-\n\
+         mount\tlabel\tatomos-work\thome-ada\t/home/ada\t36398:36401\n"
     );
     assert_eq!(
         super::world_read(&world).map(|read| read.mounts),
@@ -672,19 +681,59 @@ fn a_mount_by_its_label_or_its_uuid_is_a_mount_line_of_the_world() {
                 name: "atomos-work".to_owned(),
                 subvolume: None,
                 path: "/srv/work".to_owned(),
+                home: None,
             },
             super::StandIn {
                 by_uuid: true,
                 name: "0b1d6e8a-3c1f-4c0e-9d62-1f2e3a4b5c6d".to_owned(),
                 subvolume: Some("data".to_owned()),
                 path: "/srv/data".to_owned(),
+                home: None,
+            },
+            super::StandIn {
+                by_uuid: false,
+                name: "atomos-work".to_owned(),
+                subvolume: Some("home-ada".to_owned()),
+                path: "/home/ada".to_owned(),
+                home: Some(super::HomeOwner {
+                    uid: 36398,
+                    gid: 36401,
+                }),
             },
         ])
     );
-    assert!(super::world_read("mount\tpath\t/srv\t-\t/srv").is_err());
+    assert!(super::world_read("mount\tpath\t/srv\t-\t/srv\t-").is_err());
     assert!(
-        super::world_read("mount\tlabel\twork\t-").is_err(),
-        "no path"
+        super::world_read("mount\tlabel\twork\t-\t/srv").is_err(),
+        "no person's ids or -"
+    );
+    for written in ["ada", "36398", "36398:", ":36401", "36398:ada"] {
+        assert_eq!(
+            super::world_read(&format!("mount\tlabel\twork\t-\t/home/ada\t{written}")),
+            Err(super::Error::Unnumbered {
+                line: 1,
+                field: written.to_owned(),
+                what: "person's ids, <uid>:<gid>",
+            }),
+            "{written}"
+        );
+    }
+}
+
+/// Verifies: REQ-PERM-277. Technique: partition. Oracle: specification.
+#[test]
+fn a_home_whose_person_the_image_does_not_hold_is_stood_in_as_no_one_s() {
+    // An image whose account database does not name the person gives no
+    // ids to make the home theirs: the disk is stood in as any other, and
+    // the claims that the home is theirs say so.
+    let config = alone(
+        "users:\n  - name: ada\n    shell: /bin/bash\n    service: false\nmounts:\n  - path: \
+         /home/ada\n    label: home\n",
+    )
+    .expect("parses");
+    assert_eq!(
+        super::world(&config, "root:x:0:0:root:/root:/bin/bash\n"),
+        "mount\tlabel\thome\t-\t/home/ada\t-\n"
     );
 }
 
@@ -698,7 +747,7 @@ fn a_pool_of_a_machine_that_is_not_virtual_is_a_pool_line_of_the_world() {
                  datasets:\n      - name: logs\n        \
                  path: /var/logs\n";
     let installed = alone(pools).expect("parses");
-    let world = super::world(&installed);
+    let world = super::world(&installed, "");
     assert_eq!(
         world,
         "pool\tdata\t2\t603979776\npool\tlogs\t1\t603979776\n"
@@ -722,7 +771,7 @@ fn a_pool_of_a_machine_that_is_not_virtual_is_a_pool_line_of_the_world() {
             .replace("disks: 1\n", "disks: 1\n    capacity: 1GiB\n")
     ))
     .expect("parses");
-    let world = super::world(&vm);
+    let world = super::world(&vm, "");
     assert_eq!(
         world,
         "partition\tdata\t1073741824\npartition\tlogs\t1073741824\n"
@@ -823,14 +872,14 @@ fn the_management_plane_s_machine_alone_has_a_floor_line_its_test_boots_it_on() 
     // it -- or any other machine -- names nothing.
     use crate::project::plane::Management;
     let mut config = alone("").expect("parses");
-    let world = super::world(&config);
+    let world = super::world(&config, "");
     assert!(!world.contains("floor"), "{world}");
     config.management = Management::Consumer {
         plane: "gw".to_owned(),
     };
-    assert!(!super::world(&config).contains("floor"));
+    assert!(!super::world(&config, "").contains("floor"));
     config.management = Management::Plane { perimeter: None };
-    let world = super::world(&config);
+    let world = super::world(&config, "");
     assert!(
         world.contains("floor\t17179869184\t256000000000\n"),
         "{world}"
@@ -857,11 +906,11 @@ fn a_page_the_project_asks_of_the_machine_is_a_page_line_of_the_world() {
     )
     .expect("parses");
     assert!(
-        !super::world(&config).contains("page\t"),
+        !super::world(&config, "").contains("page\t"),
         "the prober's own"
     );
     config.asks = std::mem::take(&mut config.tests);
-    let world = super::world(&config);
+    let world = super::world(&config, "");
     assert_eq!(
         world,
         "page\tstatus.example.net\t443\t/health?full=1\t200\tall well\n\
@@ -905,7 +954,7 @@ fn a_resolver_is_written_with_the_name_it_proves_or_a_dash_in_the_clear() {
             ),
         )
         .unwrap_or_else(|error| panic!("{written}: {}", atomos_error::said(&error)));
-        let world = super::world(&config);
+        let world = super::world(&config, "");
         let field = proven.unwrap_or("-");
         let lines = format!("resolver\t192.0.2.53\t{field}\nresolver\t192.0.2.54\t{field}\n");
         assert!(world.starts_with(&lines), "{world}");
@@ -953,15 +1002,15 @@ fn the_world_is_a_line_for_each_resolver_and_the_vault_as_the_document_shows() {
         .take_while(|line| !line.starts_with("```"))
         .collect();
     assert_eq!(
-        super::world(&vaulted("vm", "hypervisor")),
+        super::world(&vaulted("vm", "hypervisor"), ""),
         documented.join("\n") + "\n"
     );
     let nothing = alone("").expect("parses");
-    assert_eq!(super::world(&nothing), "");
+    assert_eq!(super::world(&nothing, ""), "");
     // A person at its console, or the TPM, whose seal the test stands in
     // for atomos Setup with (decision 0258).
-    assert!(super::world(&vaulted("vm", "passphrase")).ends_with("\nvault\tpassphrase\n"));
-    assert!(super::world(&vaulted("installation", "tpm")).ends_with("\nvault\ttpm\n"));
+    assert!(super::world(&vaulted("vm", "passphrase"), "").ends_with("\nvault\tpassphrase\n"));
+    assert!(super::world(&vaulted("installation", "tpm"), "").ends_with("\nvault\ttpm\n"));
 
     // And read back as a test reads it: what it stands in for.
     assert_eq!(
@@ -1016,14 +1065,14 @@ fn the_world_is_a_line_for_each_resolver_and_the_vault_as_the_document_shows() {
     )
     .expect("parses");
     assert!(
-        super::world(&fixed)
+        super::world(&fixed, "")
             .lines()
             .any(|line| line == "gateway\tuplink\t198.51.100.1"),
         "{}",
-        super::world(&fixed)
+        super::world(&fixed, "")
     );
     assert_eq!(
-        super::world_read(&super::world(&fixed)).map(|read| read.gateways),
+        super::world_read(&super::world(&fixed, "")).map(|read| read.gateways),
         Ok(vec![("uplink".to_owned(), "198.51.100.1".to_owned())])
     );
     assert_eq!(super::world_read(""), Ok(super::World::default()));
@@ -1121,10 +1170,13 @@ fn a_kept_domain_is_a_line_naming_its_provider_and_where_its_secret_is() {
         )
         .expect("parses")
     };
-    let rfc2136 = super::world(&kept(
-        "  rfc2136: ns1.example.net\n  key_name: \
-         office-update.example.net\n  key: vault:tsig\n",
-    ));
+    let rfc2136 = super::world(
+        &kept(
+            "  rfc2136: ns1.example.net\n  key_name: \
+             office-update.example.net\n  key: vault:tsig\n",
+        ),
+        "",
+    );
     assert!(
         rfc2136.contains(
             "\ndyndns\trfc2136\tns1.example.net\toffice.example.com\t\
@@ -1132,10 +1184,13 @@ fn a_kept_domain_is_a_line_naming_its_provider_and_where_its_secret_is() {
         ),
         "{rfc2136}"
     );
-    let dyndns2 = super::world(&kept(
-        "  dyndns2: https://dyndns.example.net/nic/update\n  username: \
-         office\n  password: vault:dyndns\n  address_from: https://checkip.example.net\n",
-    ));
+    let dyndns2 = super::world(
+        &kept(
+            "  dyndns2: https://dyndns.example.net/nic/update\n  username: \
+             office\n  password: vault:dyndns\n  address_from: https://checkip.example.net\n",
+        ),
+        "",
+    );
     assert_eq!(
         super::world_read(&dyndns2).map(|read| read.keeper),
         Ok(Some(super::Keeper {
@@ -1169,7 +1224,7 @@ fn a_shipped_journal_is_a_line_naming_its_receiver_where_the_shipper_is_built() 
         )
         .expect("parses")
     };
-    let shipped = super::world(&shipping("vault:\n  unlock: passphrase\n"));
+    let shipped = super::world(&shipping("vault:\n  unlock: passphrase\n"), "");
     assert!(
         shipped
             .lines()
@@ -1205,6 +1260,7 @@ fn a_shipped_journal_is_a_line_naming_its_receiver_where_the_shipper_is_built() 
              passphrase\n",
         )
         .expect("parses"),
+        "",
     );
     assert!(
         metered
@@ -1216,7 +1272,7 @@ fn a_shipped_journal_is_a_line_naming_its_receiver_where_the_shipper_is_built() 
         super::world_read(&metered).map(|read| read.metered),
         Ok(true)
     );
-    let unshipped = super::world(&shipping(""));
+    let unshipped = super::world(&shipping(""), "");
     assert!(!unshipped.contains("telemetry"), "{unshipped}");
     assert_eq!(
         super::world_read(&unshipped).map(|read| read.telemetry),

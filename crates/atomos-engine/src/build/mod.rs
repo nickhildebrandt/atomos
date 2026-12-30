@@ -363,6 +363,15 @@ pub enum Error {
     )]
     Misversioned(String),
 
+    /// A mount holds a person's home, and the image's tree has no account
+    /// database to give the ids a test stands the home in for by (M6.41).
+    #[error(
+        "the image's tree has no /etc/passwd as its world is read, and a mount holds a person's \
+         home: the ids its maker gives the home are that file's, so a test would stand in a home \
+         of nobody's"
+    )]
+    Accountless,
+
     /// The image's `os-release` could not be stated in.
     #[error("stating the version in the image's os-release")]
     Stated(#[source] Box<rootfs::Error>),
@@ -869,6 +878,7 @@ fn packed_and_signed(
 ) -> Result<(u64, System, Vec<u8>, u64), Error> {
     let (watching, steps) = (delivery.progress, assembled.plan.len());
     let tree_bytes = assembled.rootfs.file_bytes();
+    let world = world(config, &assembled.rootfs)?;
     let packing = image_action(delivery.beside, steps, PACKED)?;
     let (root, system) = progress::stage(watching, at.pack, || {
         packed(config, assembled, cache, booting)
@@ -876,7 +886,7 @@ fn packed_and_signed(
     ended(packing);
     let signing = image_action(delivery.beside, steps, SIGNED)?;
     let bootable = progress::stage(watching, at.boot, || {
-        let bootable = bootable(config, (ingredients, kernel), delivery, &system)?;
+        let bootable = bootable(config, (ingredients, kernel), delivery, (&system, &world))?;
         // Signed last, whole: the signature covers every byte the firmware
         // loads -- the command line with the system's root hash on it
         // (Q-137, decision 0061).
@@ -1127,19 +1137,42 @@ fn packed(
     Ok((root, slotted(config, image, booting)?))
 }
 
+/// The world a test of the image reads ([`expectations::wire::world`]),
+/// read while its tree is there: a home a mount holds is given to its
+/// person by the ids the image's own account database, `rootfs`'s
+/// `/etc/passwd`, gives them -- the ones a maker reads too.
+///
+/// # Errors
+///
+/// [`Error::Accountless`] where a mount holds a person's home and the tree
+/// has no `/etc/passwd`.
+fn world(config: &Config, rootfs: &Rootfs) -> Result<String, Error> {
+    let accounts = match rootfs.read("/etc/passwd") {
+        Some(accounts) => String::from_utf8_lossy(accounts),
+        None if config
+            .mounts
+            .iter()
+            .any(|mount| config.person_at(&mount.path.value).is_some()) =>
+        {
+            return Err(Error::Accountless);
+        }
+        None => std::borrow::Cow::Borrowed(""),
+    };
+    Ok(expectations::wire::world(config, &accounts))
+}
+
 /// The file a machine starts from, unsigned: its kernel, its initramfs and
 /// its command line, naming the system in its slot (decision 0061).
 fn bootable(
     config: &Config,
     (ingredients, kernel): (deliver::Ingredients, &deliver::Kernel),
     delivery: &Delivery<'_>,
-    system: &System,
+    (system, world): (&System, &str),
 ) -> Result<Vec<u8>, Error> {
     let derived = expectations::derive(config);
     let claims = expectations::wire::write(&derived);
     let breakers = expectations::wire::breakers(&derived);
     let networks = expectations::wire::networks(config).map_err(Error::Networks)?;
-    let world = expectations::wire::world(config);
     let named = system.verity.verity.cmdline();
     deliver::bootable(
         ingredients,
@@ -1154,7 +1187,7 @@ fn bootable(
         deliver::Testable {
             claims: &claims,
             networks: &networks,
-            world: &world,
+            world,
             breakers: &breakers,
         },
         delivery.policy,

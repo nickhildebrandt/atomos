@@ -1212,15 +1212,16 @@ fn every_dataset_atomos_makes_is_root_s_or_its_module_s_never_a_user_s_of_the_mo
     assert!(without.iter().any(|claim| claim.id == "storage:owned/srv"));
 }
 
+/// Verifies: REQ-PERM-276. Technique: partition. Oracle: specification.
 #[test]
 fn a_person_s_home_a_filesystem_holds_claims_the_home_is_hers_and_closed() {
-    // A dataset's top is root's as ZFS makes it, a subvolume made by hand
-    // root's as often as not, and either hides the home the image made the
-    // person's: her session could write nothing of its own there -- its
-    // secrets and alarms among it. One claim for each home a filesystem
-    // holds, at the home or above it, from the list the rules are made
-    // from, and mended by those rules; a service account has no home, and a
-    // dataset elsewhere is root's as it was made.
+    // A filesystem at a home or above it hides the home the image made the
+    // person's: what made it gave it to her, once, and nothing gives it
+    // again. Three claims for each home a filesystem holds -- its owner,
+    // its group and its mode, each asked by the daemon and broken by its
+    // own breaker of the kind, which puts back what it found
+    // (D-20261223-0423-2); a service account has no home, and a dataset
+    // elsewhere is root's as it was made.
     let people = "users:\n  - name: ada\n    shell: /bin/bash\n    service: false\n  - name: \
                   bea\n    shell: /bin/bash\n    service: false\n  - name: svc\n    service: \
                   true\n";
@@ -1229,7 +1230,11 @@ fn a_person_s_home_a_filesystem_holds_claims_the_home_is_hers_and_closed() {
     let homes = |asked: &[Expectation]| -> Vec<String> {
         asked
             .iter()
-            .filter(|claim| claim.id.starts_with("storage:home"))
+            .filter(|claim| {
+                ["storage:owner", "storage:group", "storage:mode"]
+                    .iter()
+                    .any(|kind| claim.id.starts_with(kind))
+            })
             .map(|claim| claim.id.clone())
             .collect()
     };
@@ -1240,8 +1245,13 @@ fn a_person_s_home_a_filesystem_holds_claims_the_home_is_hers_and_closed() {
              /home/svc\n      - name: srv\n        path: /srv\n"
         )
     ));
-    assert_eq!(homes(&at_her_home), ["storage:home/home/ada"]);
-    // Her dataset is asked as her home, by the rules; the declared ones
+    let hers = [
+        "storage:owner/home/ada",
+        "storage:group/home/ada",
+        "storage:mode/home/ada",
+    ];
+    assert_eq!(homes(&at_her_home), hers);
+    // Her dataset is asked as her home; the declared ones
     // beside it as datasets made root's.
     let owned: Vec<&str> = at_her_home
         .iter()
@@ -1259,14 +1269,21 @@ fn a_person_s_home_a_filesystem_holds_claims_the_home_is_hers_and_closed() {
     ));
     assert_eq!(
         homes(&above),
-        ["storage:home/home/ada", "storage:home/home/bea"]
+        [
+            "storage:owner/home/ada",
+            "storage:group/home/ada",
+            "storage:mode/home/ada",
+            "storage:owner/home/bea",
+            "storage:group/home/bea",
+            "storage:mode/home/bea"
+        ]
     );
     assert!(above.iter().any(|claim| claim.id == "storage:owned/home"));
     let mounted = claims(&format!(
         "{people}target: vm\nmounts:\n  - path: /home/ada\n    label: work\n    subvolume: \
          home-ada\n  - path: /srv/home/ada\n    label: third\n"
     ));
-    assert_eq!(homes(&mounted), ["storage:home/home/ada"]);
+    assert_eq!(homes(&mounted), hers);
     // A filesystem beside the homes holds none.
     assert_eq!(
         homes(&claims(&format!(
@@ -1277,27 +1294,48 @@ fn a_person_s_home_a_filesystem_holds_claims_the_home_is_hers_and_closed() {
     );
 
     for asked in [&at_her_home, &above, &mounted] {
-        let home = claim(asked, "storage:home/home/ada");
-        assert_eq!(home.origin.field, "users.name");
-        assert_eq!(home.origin.line, Some(2));
-        assert!(decides(&home.check, "stat", "ada:ada 700"));
-        for opened in ["root:root 755", "ada:ada 755", "root:ada 700"] {
-            assert!(!decides(&home.check, "stat", opened), "{opened}");
-        }
-        let Breaker::Commands { breaks, mends } = &home.breaker else {
-            panic!("{:?}", home.breaker);
-        };
+        hers_and_closed(asked, hers);
+    }
+}
+
+/// Each of `hers`, the claims of `ada`'s home among `asked`: her, her group
+/// and `0700`, asked by the daemon at her line of `users`, at the third
+/// level, and broken by the daemon's own breaker of its kind.
+fn hers_and_closed(asked: &[Expectation], hers: [&str; 3]) {
+    let path = "/home/ada".to_owned();
+    for (id, check) in [
+        (
+            hers[0],
+            Check::FileOwner {
+                path: path.clone(),
+                owner: "ada".to_owned(),
+            },
+        ),
+        (
+            hers[1],
+            Check::FileGroup {
+                path: path.clone(),
+                group: "ada".to_owned(),
+            },
+        ),
+        (
+            hers[2],
+            Check::FileMode {
+                path: path.clone(),
+                bits: 0o700,
+            },
+        ),
+    ] {
+        let home = claim(asked, id);
+        assert_eq!(home.check, check, "{id}");
+        assert_eq!(home.origin.field, "users.name", "{id}");
+        assert_eq!(home.origin.line, Some(2), "{id}");
         assert_eq!(
-            breaks,
-            "chown root:root '/home/ada' && chmod 0755 '/home/ada'"
+            home.level,
+            atomos_config::expectations::Level::Three,
+            "{id}"
         );
-        assert_eq!(
-            mends,
-            &format!(
-                "systemd-tmpfiles --create {}",
-                atomos_config::schema::mounts::HOMES_OWNED
-            )
-        );
+        assert_eq!(home.breaker, Breaker::OfItsKind, "{id}");
     }
 }
 

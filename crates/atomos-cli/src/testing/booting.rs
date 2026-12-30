@@ -2389,6 +2389,7 @@ mod tests {
             name: "atomos-work".to_owned(),
             subvolume: None,
             path: "/srv/work".to_owned(),
+            home: None,
         }];
         let switched = |name: &str, port: &str| Network::Datagram {
             local: run.join(format!("{name}-{port}.card.sock")),

@@ -37,7 +37,7 @@ use super::{
     Breaker, Check, Expectation, Level, Origin, Section, Why, answers, covered, dropped_in, quoted,
 };
 use crate::accounts::OF_THE_MOMENT;
-use crate::schema::mounts::{HOMES_OWNED, escaped_path};
+use crate::schema::mounts::escaped_path;
 use crate::schema::storage::{
     CHECKER, COMPATIBILITY, EARLY_KEY_UNIT, ENCRYPTION, Key, Made, Mounted, Owner, Pool, RECORD,
     ZED, ZED_RUNTIME, dataset, key_unit, reserve_unit,
@@ -104,7 +104,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     }
     out.extend(config.mounted().iter().flat_map(dataset_claims));
     // A dataset at a person's home is asked as every home a filesystem
-    // holds is, by the rules that give it.
+    // holds is.
     out.extend(
         config
             .made()
@@ -112,7 +112,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             .filter(|made| config.person_at(&made.path).is_none())
             .map(owned),
     );
-    out.extend(config.held_homes().into_iter().map(home));
+    out.extend(config.held_homes().into_iter().flat_map(home));
     if let (Some(first), Some(share)) = (config.pools.first(), &config.file_cache) {
         out.extend(machine_claims(first, share));
     }
@@ -679,30 +679,52 @@ fn dataset_claims(one: &Mounted<'_>) -> Vec<Expectation> {
     ]
 }
 
-/// A person's home that a filesystem other than the image's holds -- a mount
-/// or a pool's dataset, at the home or above it
-/// ([`Config::held_homes`]) -- is the person's and closed, `0700`, on the
-/// running machine, whoever made the filesystem: given to them at every
-/// start by the rules of [`HOMES_OWNED`], made from the same list. Broken by
-/// the home given to root and opened, as ZFS makes a dataset's top for the
-/// pools' units; mended by the rules themselves, as the start applies them.
-fn home(person: &User) -> Expectation {
+/// The claims of a person's home that a filesystem other than the image's
+/// holds -- a mount or a pool's dataset, at the home or above it
+/// ([`Config::held_homes`]): the person's and closed, `0700`
+/// ([`Owner::person`]): as a mount's maker gave its top, once; as the start
+/// made a home below a filesystem's top where it was not there; and as the
+/// start gives a dataset's top at every start, until roadmap M6.39's dataset
+/// homes are made the measured way ([`crate::schema::HOMES_MADE`]). Each of
+/// its owner, its group and its mode is asked by the daemon itself, which
+/// says what it found, by name, and what was wanted, and broken by the
+/// daemon's own breaker of its kind, which puts back what it found. A
+/// departure is said, and left as it is found (D-20261223-0423-2,
+/// D-20261226-1659).
+fn home(person: &User) -> [Expectation; 3] {
     let name = &person.name.value;
     let path = home_of(name);
     let owner = Owner::person(name);
-    Expectation {
-        breaker: Breaker::Commands {
-            breaks: format!("chown root:root {0} && chmod 0755 {0}", quoted(&path)),
-            mends: format!("systemd-tmpfiles --create {HOMES_OWNED}"),
-        },
-        id: format!("storage:home{path}"),
+    let claim = |what: &str, check| Expectation {
+        breaker: Breaker::OfItsKind,
+        id: format!("storage:{what}{path}"),
         level: Level::Three,
         origin: Origin::declared("users.name", person.name.defined.line()),
-        check: answers(
-            &format!("stat --format '%U:%G %a' {}", quoted(&path)),
-            &format!("{}:{} {:o}", owner.user, owner.group, owner.mode),
+        check,
+    };
+    [
+        claim(
+            "owner",
+            Check::FileOwner {
+                path: path.clone(),
+                owner: owner.user.to_owned(),
+            },
         ),
-    }
+        claim(
+            "group",
+            Check::FileGroup {
+                path: path.clone(),
+                group: owner.group.to_owned(),
+            },
+        ),
+        claim(
+            "mode",
+            Check::FileMode {
+                path: path.clone(),
+                bits: owner.mode,
+            },
+        ),
+    ]
 }
 
 /// A dataset atomos makes, its root directory owned as its module says and

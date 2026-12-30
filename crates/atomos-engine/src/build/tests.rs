@@ -1371,3 +1371,56 @@ fn an_image_s_action_after_another_machine_failed_is_said_not_started() {
         atomos_error::said(&*stopped)
     );
 }
+
+/// Verifies: REQ-PERM-277. Technique: partition, a tree with its account
+/// database or without it, and a mount at a person's home or elsewhere.
+/// Oracle: specification.
+#[test]
+fn a_world_whose_mounted_home_has_no_account_database_is_refused_by_name() {
+    use atomos_modulekit::rootfs::Rootfs;
+
+    let machine = |mounts: &str| {
+        atomos_config::recommended::alone(
+            "gw.atomos.yaml",
+            "gw",
+            &format!(
+                "users:\n  - name: ada\n    shell: /bin/bash\n    service: false\n\
+                 mounts:\n{mounts}"
+            ),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    };
+    let home = machine("  - path: /home/ada\n    label: home\n");
+    // Without the database, refused, naming the file.
+    let Err(super::Error::Accountless) = super::world(&home, &Rootfs::new()) else {
+        panic!("a mounted home's world was read without the account database");
+    };
+    assert!(
+        super::Error::Accountless
+            .to_string()
+            .contains("no /etc/passwd")
+    );
+    // With it, the ids it gives the person and their group.
+    let mut tree = Rootfs::new();
+    tree.write(
+        "/etc/passwd",
+        b"root:x:0:0:root:/root:/bin/sh\nada:x:36398:36401::/home/ada:/bin/bash\n",
+        0o644,
+    )
+    .expect("written");
+    let world = super::world(&home, &tree).expect("a world");
+    assert!(
+        world
+            .lines()
+            .any(|line| line.ends_with("\t/home/ada\t36398:36401")),
+        "{world}"
+    );
+    // A machine whose mounts hold no home needs none.
+    let elsewhere = machine("  - path: /srv/work\n    label: work\n");
+    assert!(
+        super::world(&elsewhere, &Rootfs::new())
+            .expect("no home, no database")
+            .lines()
+            .any(|line| line.ends_with("\t/srv/work\t-"))
+    );
+}

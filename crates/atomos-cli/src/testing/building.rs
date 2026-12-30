@@ -1131,7 +1131,7 @@ pub(super) mod tests {
         )
         .expect("the machine reads");
         let world = atomos_config::expectations::wire::world_read(
-            &atomos_config::expectations::wire::world(&config),
+            &atomos_config::expectations::wire::world(&config, ""),
         )
         .expect("its world");
         assert_eq!(world.partitions, config.virtual_partitions());

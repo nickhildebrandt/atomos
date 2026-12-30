@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The btrfs writer (Q-118), on whatever a configuration could hand it: any
-//! size, label and names, any UUIDs and time. It refuses or writes; what it
+//! size, label and names, any UUIDs and time, any one owner of the top level
+//! and the subvolumes alike, and any permission bits, one for the top level
+//! and one every subvolume shares. It refuses or writes; what it
 //! writes is pieces in order, none over another, all inside the partition, and
 //! every tree block and superblock carries the checksum of what is in it.
 //!
@@ -9,15 +11,24 @@
 //! takes itself.
 
 /// The input, read front to back: eight bytes of size, sixty-four of UUIDs,
-/// eight of time, then the label and each subvolume's name, separated by a
-/// zero byte.
+/// eight of time, four of the owner's id and four of the group's -- the one
+/// owner of the top level and of every subvolume -- two of the top level's
+/// mode and two of the mode every subvolume shares -- past `0o7777` as often
+/// as not, which the writer refuses -- then the label and each subvolume's
+/// name, separated by a zero byte.
 fn exercise(data: &[u8]) {
-    if data.len() < 80 {
+    if data.len() < 92 {
         return;
     }
     let number = |at: usize| u64::from_le_bytes(data[at..at + 8].try_into().unwrap_or([0; 8]));
+    let id = |at: usize| u32::from_le_bytes(data[at..at + 4].try_into().unwrap_or([0; 4]));
     let uuid = |at: usize| -> [u8; 16] { data[at..at + 16].try_into().unwrap_or([0; 16]) };
-    let text = String::from_utf8_lossy(&data[80..]).into_owned();
+    let owner = |at: usize| atomos_image::btrfs::Owner {
+        uid: id(80),
+        gid: id(84),
+        mode: u32::from(u16::from_le_bytes([data[at], data[at + 1]])),
+    };
+    let text = String::from_utf8_lossy(&data[92..]).into_owned();
     let mut parts = text.split('\0');
     let label = parts.next().unwrap_or_default();
     let names: Vec<&str> = parts.collect();
@@ -28,13 +39,18 @@ fn exercise(data: &[u8]) {
         device: uuid(24),
         chunk_tree: uuid(40),
         top: uuid(56),
+        owner: owner(88),
         subvolumes: names
             .iter()
             .enumerate()
             .map(|(i, name)| {
                 let mut id = [0u8; 16];
                 id[..8].copy_from_slice(&(i as u64).to_le_bytes());
-                atomos_image::btrfs::Subvolume { name, uuid: id }
+                atomos_image::btrfs::Subvolume {
+                    name,
+                    uuid: id,
+                    owner: owner(90),
+                }
             })
             .collect(),
         time: number(72),

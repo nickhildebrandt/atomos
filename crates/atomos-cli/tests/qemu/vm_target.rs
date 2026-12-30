@@ -5,6 +5,8 @@
 //! hypervisor imports, in each sector size, and a hypervisor starting the
 //! machine from it.
 
+use std::path::Path;
+
 use atomos_qemu::machine::{self, Bus};
 use atomos_testkit::qemu::{self, Machine, bench, booted_from, described, workspace};
 use atomos_testkit::timeout::Timeout;
@@ -38,6 +40,14 @@ const UNSET_ON_A_BENCH: [(&str, &str); 2] = [
     ),
 ];
 
+/// A person's home a mount holds, as its claims name it: the owner, the
+/// group and the mode its maker gave it (D-20261226-1659).
+const HOME_CLAIMS: [&str; 3] = [
+    "storage:owner/home/ada",
+    "storage:group/home/ada",
+    "storage:mode/home/ada",
+];
+
 /// What a virtual machine's image claims on a bench that no breaker can
 /// take away there: that it reads its hypervisor's clock where that is KVM,
 /// which holds wherever it is not.
@@ -46,6 +56,7 @@ const UNBREAKABLE_ON_A_BENCH: [(&str, &str); 1] = [(
     "a bench has no hypervisor's clock for its breaker to take away",
 )];
 
+/// Verifies: REQ-PERM-276. Technique: state-transition. Oracle: observation.
 #[test]
 fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
     // The vm target end to end (Q-070, Q-071, decision 0141): the
@@ -55,23 +66,8 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
     // systemd -- and the machine answers its own claims, including its
     // console.
     let at = workspace();
-    // The runner as it ships, and two filesystems somebody else made for it,
-    // mounted by what they are (Q-114): one by its UUID, and a subvolume of a
-    // btrfs one by its label. And a kiosk on its console, in text, with no
-    // display server (Q-113).
-    let configuration = at.join("runner.atomos.yaml");
-    in_its_project(&at, VM_CONFIGURATION);
-    std::fs::write(
-        &configuration,
-        format!(
-            "{}\nmounts:\n  - path: /srv/cache\n    uuid: {CACHE_UUID}\n  \
-             - path: /var/lib/builds\n    label: scratch\n    subvolume: builds\n\
-             packages: [procps]\nusers:\n  - name: kiosk\n    service: true\nkiosk:\n  \
-             user: kiosk\n  command: [/usr/bin/top, -b, -d, '5']\n  display: text\n",
-            std::fs::read_to_string(VM_CONFIGURATION).expect("the example")
-        ),
-    )
-    .expect("a writable configuration");
+    let configuration = the_runner_with_its_mounts(&at);
+    let (home, ada) = a_home_made_by_its_maker(&at);
     let cache = filesystem(
         &at,
         "cache.img",
@@ -106,6 +102,7 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
         qemu::beside(&scratch, Bus::Virtio, 1),
         qemu::beside(&sata, Bus::Sata, 2),
         qemu::beside(&nvme, Bus::Nvme, 3),
+        qemu::beside(&home, Bus::Virtio, 4),
     ];
     // On a bench, which systemd takes for hardware: what runs on real
     // hardware alone runs, and is asked (V5). A virtual machine's image
@@ -139,8 +136,9 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
         "the kernel did not find the ESP and the pool's partition:\n{}",
         tail(&said)
     );
-    // Asked, and answered: not only claims that did not fail.
-    for claim in ANSWERED_ON_ITS_DISK {
+    // Asked, and answered: not only claims that did not fail -- the home
+    // among them, as its maker made it.
+    for claim in ANSWERED_ON_ITS_DISK.into_iter().chain(HOME_CLAIMS) {
         assert!(
             reported(&said)
                 .iter()
@@ -159,6 +157,10 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
 
+    // The home's top given to root while the machine is off: said at the
+    // next start, and left as it is found.
+    a_home_given_away_is_said_and_left(&at, &beside, (&home, ada));
+
     // Booted once more, made to break what it claims (Q-230): the
     // filesystems somebody else made, the kiosk on its console.
     broken_again(
@@ -172,6 +174,179 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
         &at,
         (&UNSET_ON_A_BENCH, &UNBREAKABLE_ON_A_BENCH),
     );
+}
+
+/// The runner as it ships, and three filesystems somebody else made for
+/// it, mounted by what they are (Q-114): one by its UUID, a subvolume of a
+/// btrfs one by its label, and a person's home by its label. And a kiosk
+/// on its console, in text, with no display server (Q-113). Its file, in
+/// its project in `at`.
+fn the_runner_with_its_mounts(at: &Path) -> std::path::PathBuf {
+    let configuration = at.join("runner.atomos.yaml");
+    in_its_project(at, VM_CONFIGURATION);
+    std::fs::write(
+        &configuration,
+        format!(
+            "{}\nmounts:\n  - path: /srv/cache\n    uuid: {CACHE_UUID}\n  \
+             - path: /var/lib/builds\n    label: scratch\n    subvolume: builds\n  \
+             - path: /home/ada\n    label: home\n\
+             packages: [procps]\nusers:\n  - name: kiosk\n    service: true\n  - name: ada\n    \
+             shell: /bin/bash\n    service: false\nkiosk:\n  \
+             user: kiosk\n  command: [/usr/bin/top, -b, -d, '5']\n  display: text\n",
+            std::fs::read_to_string(VM_CONFIGURATION).expect("the example")
+        ),
+    )
+    .expect("a writable configuration");
+    configuration
+}
+
+/// A person's home in `at`, made as the storage module's page says its maker
+/// makes it, once and while it is empty: an ext4 labelled `home` whose top
+/// `mke2fs` gives to the person, by the id their name leads to (Q-125) --
+/// the one person in their range -- and closed. The mode is given by its
+/// inode here, where the test has no root to mount it with and `chmod` it.
+/// The file, and the person's id.
+fn a_home_made_by_its_maker(at: &Path) -> (std::path::PathBuf, u32) {
+    let ada = atomos_config::accounts::derived("ada", atomos_config::accounts::PEOPLE);
+    let home = filesystem(
+        at,
+        "home.img",
+        &[
+            "/usr/sbin/mkfs.ext4",
+            "-q",
+            "-L",
+            "home",
+            "-E",
+            &format!("root_owner={ada}:{ada}"),
+        ],
+    );
+    assert_eq!(
+        top_of(&home),
+        (ada, ada, 0o755),
+        "mke2fs gave the top to the person"
+    );
+    top_given(&home, (ada, ada, 0o700));
+    (home, ada)
+}
+
+/// The machine in `at`, its disks `beside`, started again with its home --
+/// the ext4 in `home`, made for the person of id `ada` -- given to root and
+/// opened while it was off, as a filesystem made again by hand would be:
+/// each claim of the home fails, saying the path, what it found and what
+/// was wanted, every other claim holds, and the top is still root's after
+/// the start -- nothing gives it back (D-20261223-0423-2, D-20261226-1659).
+/// Then put back as its maker made it, for its breakers.
+fn a_home_given_away_is_said_and_left(
+    at: &Path,
+    beside: &[machine::Disk],
+    (home, ada): (&Path, u32),
+) {
+    top_given(home, (0, 0, 0o755));
+    let mut machine = Machine::start(
+        &enrolled_firmware(&at.join("keys"), at),
+        at,
+        &machine::Machine {
+            memory: atomos_qemu::machine::mebibytes(2048),
+            identity: bench(at),
+            credentials: qemu::failing(&[
+                UNSET_ON_A_BENCH[0].0,
+                HOME_CLAIMS[0],
+                HOME_CLAIMS[1],
+                HOME_CLAIMS[2],
+            ])
+            .into_iter()
+            .collect(),
+            disks: [vec![booted_from(&started_from(at))], beside.to_vec()].concat(),
+            ..described(at)
+        },
+    );
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let reported = reported(&said);
+    for (claim, why) in HOME_CLAIMS.into_iter().zip([
+        "/home/ada is owned by \"root\", not \"ada\"",
+        "/home/ada is in group \"root\", not \"ada\"",
+        "/home/ada is 755, not 700",
+    ]) {
+        assert!(
+            reported.iter().any(|line| line
+                .strip_prefix(&format!("TESTD failed {claim} "))
+                .is_some_and(|rest| rest.contains(&format!("\t{why}")))),
+            "{claim} did not say {why:?}:\n{}",
+            tail(&said)
+        );
+    }
+    let departed = HOME_CLAIMS.map(|claim| (claim, "its home's top given to root by the test"));
+    every_claim_it_makes_about_itself(
+        &said,
+        &[UNSET_ON_A_BENCH.as_slice(), &departed].concat(),
+        30,
+    );
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+    assert_eq!(
+        top_of(home),
+        (0, 0, 0o755),
+        "the home's top was given back after a start"
+    );
+    top_given(home, (ada, ada, 0o700));
+}
+
+/// What `debugfs` answers to `request` of the ext4 in `file`, writing to it
+/// where `writes` -- the test has no root to mount it with. The tool says a
+/// request it refused and still ends 0, so each change is read back.
+fn debugfs(file: &Path, request: &str, writes: bool) -> String {
+    let mut command = atomos_testkit::run::command("/usr/sbin/debugfs");
+    if writes {
+        command.arg("-w");
+    }
+    let ran = command
+        .args(["-R", request])
+        .arg(file)
+        .output()
+        .expect("debugfs runs");
+    assert!(
+        ran.status.success(),
+        "debugfs {request}: {}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    String::from_utf8_lossy(&ran.stdout).into_owned()
+}
+
+/// The top of the ext4 in `file`, as its inode says it: its owner's id,
+/// its group's and its permission bits.
+fn top_of(file: &Path) -> (u32, u32, u32) {
+    let stat = debugfs(file, "stat <2>", false);
+    let words: Vec<&str> = stat.split_whitespace().collect();
+    let after = |label: &str| {
+        words
+            .iter()
+            .position(|word| *word == label)
+            .and_then(|at| words.get(at + 1))
+            .unwrap_or_else(|| panic!("debugfs said no {label}:\n{stat}"))
+    };
+    let number = |label: &str, radix: u32| {
+        u32::from_str_radix(after(label), radix)
+            .unwrap_or_else(|why| panic!("debugfs's {label}: {why}\n{stat}"))
+    };
+    (
+        number("User:", 10),
+        number("Group:", 10),
+        number("Mode:", 8),
+    )
+}
+
+/// The top of the ext4 in `file` given to `uid` and `gid` with the
+/// permission bits `mode`, by its inode, and read back.
+fn top_given(file: &Path, (uid, gid, mode): (u32, u32, u32)) {
+    for request in [
+        format!("set_inode_field <2> uid {uid}"),
+        format!("set_inode_field <2> gid {gid}"),
+        format!("set_inode_field <2> mode 0{:o}", 0o040_000 | mode),
+    ] {
+        debugfs(file, &request, true);
+    }
+    assert_eq!(top_of(file), (uid, gid, mode), "the home's top as given");
 }
 
 #[test]

@@ -32,8 +32,13 @@ const NEWCOMER: &str = "  - name: aabdo\n    shell: /bin/bash\n    service: fals
 /// The id written apart for [`NEWCOMER`]: the one the refusal proposes.
 const APART: &str = "    uid: 36399\n";
 
-/// The claim of ada's home.
-const HOME_CLAIM: &str = "storage:home/home/ada";
+/// The claims of ada's home: her, her group and closed, as its maker gave
+/// it (D-20261226-1659).
+const HOME_CLAIMS: [&str; 3] = [
+    "storage:owner/home/ada",
+    "storage:group/home/ada",
+    "storage:mode/home/ada",
+];
 
 #[test]
 fn a_person_added_whose_name_leads_to_another_s_id_leaves_the_first_one_s_files_theirs() {
@@ -157,14 +162,16 @@ fn started_with_its_home<T>(at: &Path, home: &Path, asked_of: impl FnOnce(u16, &
         .until(&["TESTD summary"], Timeout::Boot.duration())
         .plain();
     it_handed_over(&said);
-    assert!(
-        reported(&said)
-            .iter()
-            .any(|line| line.starts_with(&format!("TESTD ok {HOME_CLAIM} "))),
-        "the claim of ada's home did not hold on the start of {}:\n{}",
-        at.display(),
-        tail(&said)
-    );
+    for claim in HOME_CLAIMS {
+        assert!(
+            reported(&said)
+                .iter()
+                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
+            "{claim} did not hold on the start of {}:\n{}",
+            at.display(),
+            tail(&said)
+        );
+    }
     every_claim_it_makes_about_itself(&said, &[], 20);
     let key = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &key);

@@ -209,7 +209,7 @@ pub(crate) fn the_world_handed(
     config: &atomos_config::schema::Config,
 ) -> ([PathBuf; 3], atomos_config::expectations::wire::World) {
     use atomos_config::expectations::wire;
-    let expected = wire::world(config);
+    let expected = wire::world(config, "");
     let read = wire::world_read(&expected).expect("the machine's world");
     let served: Vec<String> = read
         .clocks

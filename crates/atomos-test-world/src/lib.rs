@@ -152,7 +152,8 @@ pub enum Kind {
     /// address it names, or `-`.
     Name,
     /// A file system the machine mounts: `label` or `uuid`, the name, the
-    /// subvolume or `-`, and the path.
+    /// subvolume or `-`, the path, and the ids of the person whose home its
+    /// top is and of their group, `<uid>:<gid>`, or `-`.
     Mount,
     /// A pool on disks of its own: its name, how many disks it is and the
     /// least bytes each member's partition is.
@@ -264,8 +265,8 @@ impl Kind {
             | Self::Floor
             | Self::Telemetry => 2,
             Self::Provider | Self::Pool | Self::Radio | Self::Feed => 3,
-            Self::Mount | Self::Fixture => 4,
-            Self::Tunnel | Self::Page => 5,
+            Self::Fixture => 4,
+            Self::Mount | Self::Tunnel | Self::Page => 5,
             Self::Dyndns => 6,
         }
     }

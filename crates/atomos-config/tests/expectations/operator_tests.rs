@@ -922,7 +922,7 @@ fn a_test_s_files_are_in_the_world_by_where_and_whose_never_by_what_they_hold() 
          owner: www-data\n      - from: expected.csv\n        to: /srv/import/expected.csv\n",
     )
     .expect("a machine whose tests place files");
-    let written = world(&config);
+    let written = world(&config, "");
     assert!(
         written.contains("fixture\ttests:imported\t/srv/import/readings.csv\t0640\twww-data\n"),
         "{written}"
@@ -991,7 +991,7 @@ fn a_test_s_file_s_source_is_no_part_of_the_image_s_world() {
             ),
         )
         .expect("a machine whose tests place files");
-        world(&config)
+        world(&config, "")
     };
     let here = of("readings.csv", "tests/shared.csv");
     let elsewhere = of("/home/someone/exports/token", "elsewhere/shared.csv");

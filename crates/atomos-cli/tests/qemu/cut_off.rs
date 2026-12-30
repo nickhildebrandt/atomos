@@ -174,7 +174,7 @@ fn the_world_s_resolvers_in_the_clear(world_at: &Path, config: &atomos_config::s
     use atomos_test_world::{Kind, written};
     let world_file = world_at.join("world");
     let mut world = std::fs::read_to_string(&world_file).expect("the world handed");
-    let read = wire::world_read(&wire::world(config)).expect("the router's world");
+    let read = wire::world_read(&wire::world(config, "")).expect("the router's world");
     let mut cut = 0;
     for resolver in &read.resolvers {
         if let Some(proven) = &resolver.proven {

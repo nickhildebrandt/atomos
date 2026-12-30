@@ -2638,7 +2638,7 @@ fn kept_by_the_world(servers: &str, off: Off) -> (Said, SystemTime, (SystemTime,
 /// `offset` line, the world's certificates dated by that time.
 fn handed_to_its_prober(at: &Path, configuration: &Path, ahead: Duration) -> Vec<Handed> {
     let config = assembled(configuration);
-    let mut world = wired::world(&config);
+    let mut world = wired::world(&config, "");
     let read = wired::world_read(&world).expect("the machine's world");
     if !ahead.is_zero() {
         let nanoseconds = ahead.as_nanos().to_string();

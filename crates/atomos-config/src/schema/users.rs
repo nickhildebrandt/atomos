@@ -158,11 +158,25 @@ pub const NOLOGIN: &str = "/usr/sbin/nologin";
 /// person, and none for a service account.
 pub const HOMES: &str = "/home";
 
-/// The mode of a person's home, wherever it is made -- by the build in the
-/// image, or given at every start where a filesystem holds it: the
+/// The mode of a person's home, whoever makes it -- the build for the home
+/// in the image, the maker of a filesystem that holds one at its top, the
+/// start for one below a filesystem's top where it is not there yet: the
 /// person's alone, as nobody else reads what a person keeps, and OpenSSH
 /// refuses a wider one anyway.
 pub const HOME_MODE: u32 = 0o700;
+
+/// The rules of each person's home a filesystem other than the image's
+/// holds, as `tmpfiles.d(5)` reads a `d`, applied at every start once the
+/// local filesystems are mounted. A home below the top of a mount or of a
+/// pool's dataset, as a dataset at `/home` holds every home
+/// ([`super::Config::homes_below`]): made where it is not there yet, its
+/// mode, user and group marked `:` -- the person's and closed, as the image
+/// makes a home -- and left as it is found where it is (D-20261223-0423-2).
+/// A dataset's top that is the home ([`super::Config::dataset_homes`]):
+/// given to its person at every start, until roadmap M6.39's dataset homes
+/// are made the measured way. A mount's top that is the home has no rule:
+/// whoever makes its filesystem gives it, once.
+pub const HOMES_MADE: &str = "/etc/tmpfiles.d/atomos-homes.conf";
 
 /// The home of the person whose account is `name`, under [`HOMES`]: the one
 /// place a home is said, for [`User::home`] and for an account the build

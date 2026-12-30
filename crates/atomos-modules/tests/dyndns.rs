@@ -281,7 +281,7 @@ fn under_a_vault_a_tpm_opens_it_is_written_and_claimed_as_under_any_other() {
     }
     // And a provider for a test to stand for.
     assert!(
-        expectations::wire::world(&config)
+        expectations::wire::world(&config, "")
             .lines()
             .any(|line| line.starts_with("dyndns"))
     );

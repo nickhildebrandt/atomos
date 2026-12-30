@@ -296,8 +296,9 @@ pub struct Keeper {
 }
 
 /// A file system a machine mounts, as a test stands a blank disk in for it:
-/// what it is found by, the subvolume mounted where it names one, and where
-/// it is mounted -- which its claims name.
+/// what it is found by, the subvolume mounted where it names one, where it
+/// is mounted -- which its claims name -- and whose home it holds, where it
+/// holds a person's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StandIn {
     /// Found by its UUID rather than its label.
@@ -308,6 +309,19 @@ pub struct StandIn {
     pub subvolume: Option<String>,
     /// The path it is mounted at.
     pub path: String,
+    /// Whose home it is, where what is mounted is a person's home: the test
+    /// makes it theirs, as its maker makes it, once (D-20261226-1659).
+    pub home: Option<HomeOwner>,
+}
+
+/// The person whose home a mount holds, by the ids the image's account
+/// database gives them: their own and their group's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HomeOwner {
+    /// The person's id.
+    pub uid: u32,
+    /// Their group's id.
+    pub gid: u32,
 }
 
 /// A page a test asks the machine for over HTTPS, as the prober stands for
@@ -398,15 +412,11 @@ pub fn world_read(text: &str) -> Result<World, Error> {
             (Kind::Name, [name, address]) => read
                 .names
                 .push((name.clone(), (address != "-").then(|| address.clone()))),
-            (Kind::Mount, [by, name, subvolume, path])
+            (Kind::Mount, [by, name, subvolume, path, home])
                 if matches!(by.as_str(), "label" | "uuid") =>
             {
-                read.mounts.push(StandIn {
-                    by_uuid: by == "uuid",
-                    name: name.clone(),
-                    subvolume: (subvolume != "-").then(|| subvolume.clone()),
-                    path: path.clone(),
-                });
+                read.mounts
+                    .push(mount_read(index + 1, (by, name, subvolume), path, home)?);
             }
             (Kind::Pool, [name, disks, least]) => {
                 read.pools.push(pool_read(index + 1, name, disks, least)?);
@@ -597,6 +607,40 @@ fn kept_read(
     })
 }
 
+/// A `mount` line of the world, the `line`th, read: what it is found by --
+/// `label` or `uuid` -- and its name, the subvolume or `-`, the path, and
+/// the ids of the person whose home it is, `<uid>:<gid>`, or `-`.
+fn mount_read(
+    line: usize,
+    (by, name, subvolume): (&str, &str, &str),
+    path: &str,
+    home: &str,
+) -> Result<StandIn, Error> {
+    Ok(StandIn {
+        by_uuid: by == "uuid",
+        name: name.to_owned(),
+        subvolume: (subvolume != "-").then(|| subvolume.to_owned()),
+        path: path.to_owned(),
+        home: match home {
+            "-" => None,
+            ids => Some(
+                ids.split_once(':')
+                    .and_then(|(uid, gid)| {
+                        Some(HomeOwner {
+                            uid: uid.parse().ok()?,
+                            gid: gid.parse().ok()?,
+                        })
+                    })
+                    .ok_or_else(|| Error::Unnumbered {
+                        line,
+                        field: home.to_owned(),
+                        what: "person's ids, <uid>:<gid>",
+                    })?,
+            ),
+        },
+    })
+}
+
 /// A `pool` line of the world, the `line`th, read: the pool's name, how
 /// many disks it is and the least bytes each member's partition is. A line
 /// without that size -- an image built before it -- is refused, not read
@@ -674,8 +718,11 @@ fn page_read(
 /// port, the path, the status and the text the body holds or nothing, which
 /// the prober serves so (M1.7) -- not one turned round, which nothing is to
 /// answer so; for each file system it mounts, `mount`, `label` or `uuid` --
-/// what it is found by -- the name, the subvolume or `-`, and the path,
-/// which a test stands a blank disk in for (M3.24); for each pool of a
+/// what it is found by -- the name, the subvolume or `-`, the path, and,
+/// where its top is a person's home, the person's id and their group's as
+/// `accounts` -- the image's `/etc/passwd` -- gives them, `<uid>:<gid>`, or
+/// `-`, which a test stands a blank disk in for, that home made the
+/// person's (M3.24, D-20261226-1659); for each pool of a
 /// machine that is not virtual, `pool`, its name, how many disks it is and
 /// the least bytes each member's partition is ([`Config::least_member`]),
 /// which a test stands a marked disk of that size in for each of (Q-370,
@@ -688,7 +735,7 @@ fn page_read(
 /// `hypervisor` or `passphrase`: what its hypervisor or a person at its
 /// console hands it, which a test hands it instead (Q-170).
 #[must_use]
-pub fn world(config: &Config) -> String {
+pub fn world(config: &Config, accounts: &str) -> String {
     let mut out = String::new();
     if let Some(dns) = config.forwards_to() {
         let proven = dns.value.proven_name();
@@ -728,6 +775,25 @@ pub fn world(config: &Config) -> String {
         }
     }
     placed_by_tests(&mut out, config);
+    mounts_found(&mut out, config, accounts);
+    pools_on_disks(&mut out, config);
+    held_to(&mut out, &crate::requirements::floor(config));
+    pages_asked(&mut out, config);
+    if let Some(way) = config
+        .vault_opened_at_boot()
+        .map(|vault| vault.value.unlock.value)
+    {
+        world_line(&mut out, Kind::Vault, &[way.word()]);
+    }
+    out
+}
+
+/// A `mount` line for each filesystem the machine mounts by what it is
+/// (M3.24), and for one whose top is a person's home, the ids the image's
+/// account database, `accounts`, gives the person and their group: the disk
+/// a test stands in is made theirs, as its maker makes it -- by those ids,
+/// which a maker reads too.
+fn mounts_found(out: &mut String, config: &Config, accounts: &str) {
     for (mount, found) in config
         .mounts
         .iter()
@@ -741,22 +807,22 @@ pub fn world(config: &Config) -> String {
             .subvolume
             .as_ref()
             .map_or("-", |subvolume| subvolume.value.as_str());
+        let home = config
+            .person_at(&mount.path.value)
+            .and_then(|user| {
+                atomos_accounts::passwd::entries(accounts)
+                    .find(|entry| entry.name == user.name.value)
+            })
+            .map_or_else(
+                || "-".to_owned(),
+                |entry| format!("{}:{}", entry.uid, entry.gid),
+            );
         world_line(
-            &mut out,
+            out,
             Kind::Mount,
-            &[by, name, subvolume, &mount.path.value],
+            &[by, name, subvolume, &mount.path.value, &home],
         );
     }
-    pools_on_disks(&mut out, config);
-    held_to(&mut out, &crate::requirements::floor(config));
-    pages_asked(&mut out, config);
-    if let Some(way) = config
-        .vault_opened_at_boot()
-        .map(|vault| vault.value.unlock.value)
-    {
-        world_line(&mut out, Kind::Vault, &[way.word()]);
-    }
-    out
 }
 
 /// A `pool` line for each pool of a machine that is not virtual (Q-370),

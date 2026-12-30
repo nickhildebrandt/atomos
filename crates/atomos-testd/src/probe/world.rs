@@ -991,7 +991,7 @@ mod tests {
                 "resolver\t9.9.9.9\tdns.quad9.net\nresolver\t149.112.112.112\t-\nprovider\tuplink\t\
                  office@isp.example\tisp\nclock\tptbtime1.ptb.de\nclock\t10.0.0.123\n\
                  page\tstatus.example.net\t443\t/health\t200\tall well\n\
-                 mount\tlabel\tatomos-work\t-\t/srv/work\npool\tdata\t2\t536870912\n\
+                 mount\tlabel\tatomos-work\t-\t/srv/work\t-\npool\tdata\t2\t536870912\n\
                  tunnel\tvpn\t10.99.0.1/24\t51820\t10.99.0.254\t-\n\
                  dyndns\trfc2136\tns1.example.net\toffice.example.com\t\
                  office-update.example.net\ttsig\t-\nradio\tshop\tShop Floor\tshop_wifi\n\
@@ -1086,7 +1086,7 @@ mod tests {
              path: /srv\n",
         )
         .expect("parses");
-        let written = atomos_config::expectations::wire::world(&config);
+        let written = atomos_config::expectations::wire::world(&config, "");
         assert_eq!(written, "pool\tdata\t2\t603979776\n");
         assert_eq!(super::world(&written), Ok(super::Beyond::default()));
         // And a line of every kind the world's format has, as the format
@@ -1103,7 +1103,7 @@ mod tests {
                 Kind::Vault => &["passphrase"],
                 Kind::Provider => &["uplink", "office@isp.example", "isp"],
                 Kind::Name => &["wiki.example.org", "-"],
-                Kind::Mount => &["label", "atomos-work", "-", "/srv/work"],
+                Kind::Mount => &["label", "atomos-work", "-", "/srv/work", "-"],
                 Kind::Pool => &["data", "2", "536870912"],
                 Kind::Partition => &["data", "8589934592"],
                 Kind::Floor => &["17179869184", "256000000000"],

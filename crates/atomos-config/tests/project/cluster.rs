@@ -246,7 +246,7 @@ fn a_member_keeps_k3s_s_data_on_its_pool_and_the_kubelet_s_settings() {
     assert_eq!(member.recommended.cores, 4);
     // The world a test boots it in names the other members, which a
     // disturbance takes one of away; the desk's names none.
-    let world = atomos_config::expectations::wire::world(node);
+    let world = atomos_config::expectations::wire::world(node, "");
     assert!(
         world.contains("member\tnode2\n") && world.contains("member\tnode3\n"),
         "{world}"
@@ -259,7 +259,7 @@ fn a_member_keeps_k3s_s_data_on_its_pool_and_the_kubelet_s_settings() {
         ["node2", "node3"]
     );
     assert!(
-        !atomos_config::expectations::wire::world(desk).contains("member\t"),
+        !atomos_config::expectations::wire::world(desk, "").contains("member\t"),
         "the desk is no member"
     );
     // k3s's data, on the pool, is passed over by the claim that the image

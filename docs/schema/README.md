@@ -1754,10 +1754,14 @@ a name that begins with one, `log`, or `c` and a digit — which `zpool create`
 refuses. `encrypted: true` is `aes-256-gcm`, its key derived from the vault
 and loaded at boot, written nowhere, so a pool that says it needs a vault and
 a way it opens ([`storage`](../modules/storage.md)). A dataset at a person's
-home, or above it, is given to the person at every start -- but on an
-encrypted pool it is mounted after that, once the pool has its key, and the
-home stays root's until roadmap M6.39 gives it to them after the key: the
-held finding
+home is given to the person, `0700`, at every start, until roadmap M6.39's
+dataset homes are made the measured way; a home below a dataset's top is
+made the person's by the start that finds it not there yet, and left as it
+is found where it is
+([how](../modules/storage.md#a-persons-home-is-given-its-owner-by-what-makes-it)).
+On an encrypted pool a dataset is mounted after the start's rules, once the
+pool has its key, so a home at its top stays root's and a home below it not
+there yet is not made until roadmap M6.39's open item: the held finding
 [`unbuilt-encrypted-home`](../warnings/unbuilt-encrypted-home.md).
 
 `external: true` lets a pool's members be on disks anybody can take out —
@@ -1792,6 +1796,13 @@ any, are somebody else's to make. Never a device path —
 makes a filesystem: a machine does not decide that a disk looks empty and
 format it (Q-114). A mount is `nodev` and `nosuid` like every mount of
 atomos's, waits ten seconds for its filesystem and then fails loudly (Q-061).
+A mount at a person's home, `/home/<person>`, holds what its maker made the
+person's: whoever makes the filesystem or the subvolume gives its top to the
+person, `0700`, once, while it is empty
+([how](../modules/storage.md#a-persons-home-is-given-its-owner-by-what-makes-it));
+nothing ever gives it again, and a home that is not so is said by name,
+only under `atomos test` until the running machine reads it
+([M17.51](../planning/roadmap.md)) (D-20261226-1659, D-20261223-0423-2).
 
 Refused: both `uuid` and `label`, or neither; a UUID that is not hex and
 hyphens as `blkid` writes it — a long one in lower case, as udev links it; a

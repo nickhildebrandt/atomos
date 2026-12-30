@@ -842,7 +842,7 @@ fn the_world_of_a_machine_pulled_names_its_hub_which_a_test_boots_beside_it() {
     let files = files();
     let machines = site_assembled(&site_project(""), &[("keeper", &keeper), ("files", &files)])
         .expect("the project assembles");
-    let written = world(machine_named(&machines, "files"));
+    let written = world(machine_named(&machines, "files"), "");
     assert!(
         written.lines().any(|line| line == "hub\tkeeper\tfiles"),
         "{written}"
@@ -854,7 +854,7 @@ fn the_world_of_a_machine_pulled_names_its_hub_which_a_test_boots_beside_it() {
             pulled: "files".to_owned(),
         }))
     );
-    assert!(!world(machine_named(&machines, "keeper")).contains("hub\t"));
+    assert!(!world(machine_named(&machines, "keeper"), "").contains("hub\t"));
 }
 
 /// Verifies: M21.33 (research pppoe-experience section 4.2). Technique:

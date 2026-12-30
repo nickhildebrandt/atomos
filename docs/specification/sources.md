@@ -402,7 +402,7 @@ entered by the block that adds it.
 | Q-111 | - | superseded by [0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md) | REQ-CLI-84, REQ-INSTALL-41 |
 | Q-112 | - | in force | REQ-FIREWALL-58, REQ-NET-427, REQ-NET-428, REQ-NET-429, REQ-NET-430 |
 | Q-113 | - | in force in part; superseded in part by Q-226, Q-314 | REQ-LOGIN-134, REQ-MODULE-74, REQ-MODULE-77, REQ-MODULE-78, REQ-MODULE-79, REQ-MODULE-80, REQ-PERM-18 |
-| Q-114 | amended 2026-12-20 | in force in part; superseded in part by [0054](../decisions/0054-zfs-the-one-filesystem.md), Q-370 | REQ-CONFIG-306, REQ-IMAGE-34, REQ-STORAGE-95, REQ-VAULT-58, REQ-VM-16 |
+| Q-114 | amended 2026-12-20 | in force in part; superseded in part by [0054](../decisions/0054-zfs-the-one-filesystem.md), Q-370 | REQ-CONFIG-306, REQ-IMAGE-34, REQ-PERM-276, REQ-STORAGE-95, REQ-VAULT-58, REQ-VM-16 |
 | Q-115 | - | in force | REQ-BOOT-127, REQ-BOOT-129, REQ-NET-15, REQ-PERM-83, REQ-TESTIMAGE-14, REQ-VAULT-41, REQ-VAULT-66, REQ-VAULT-67, REQ-VAULT-68, REQ-VAULT-77, REQ-VAULT-81, REQ-VAULT-82, REQ-VAULT-87, REQ-VAULT-91, REQ-VAULT-128, REQ-VAULT-333 |
 | Q-116 | - | in force | REQ-NET-431, REQ-NET-571, REQ-TEST-573 |
 | Q-117 | - | in force in part; superseded in part by Q-375 | REQ-BUILD-104, REQ-BUILD-105, REQ-BUILD-349, REQ-BUILD-350 |
@@ -413,7 +413,7 @@ entered by the block that adds it.
 | Q-122 | - | in force | REQ-BUILD-351, REQ-BUILD-352, REQ-CONFIG-12, REQ-CONFIG-13, REQ-VAULT-33, REQ-VAULT-248 |
 | Q-123 | - | superseded by Q-405 | REQ-CONFIG-307, REQ-VAULT-87, REQ-VAULT-88, REQ-VAULT-89, REQ-VAULT-263, REQ-VM-18 |
 | Q-124 | amended 2026-12-16 | in force in part; superseded in part by M5.64 | REQ-FIREWALL-49, REQ-FIREWALL-66, REQ-NET-614 |
-| Q-125 | amended 2026-12-24 | in force | REQ-NET-844, REQ-PERM-9, REQ-PERM-181, REQ-PERM-184, REQ-PERM-185 |
+| Q-125 | amended 2026-12-24 | in force | REQ-NET-844, REQ-PERM-9, REQ-PERM-181, REQ-PERM-183, REQ-PERM-184, REQ-PERM-185, REQ-PERM-277 |
 | Q-126 | - | in force | REQ-CONFIG-67, REQ-CONFIG-68 |
 | Q-127 | - | in force | REQ-CONFIG-67, REQ-CONFIG-69 |
 | Q-128 | amended 2026-12-24 | in force | REQ-BOOT-73, REQ-LOGIN-101, REQ-LOGIN-102, REQ-LOGIN-103, REQ-STORAGE-96, REQ-VAULT-51, REQ-VAULT-52, REQ-VAULT-55, REQ-VAULT-59, REQ-VAULT-73, REQ-VAULT-253, REQ-VAULT-283 |
@@ -1194,7 +1194,7 @@ entered by the block that adds it.
 | M3.21 | amended 2026-12-23 | in force | REQ-BUILD-378, REQ-BUILD-518, REQ-CLI-149, REQ-CLI-190, REQ-CLI-191, REQ-CLI-192, REQ-CLI-193 |
 | M3.22 | amended 2026-12-23 | in force | REQ-CONFIG-304, REQ-MODULE-102, REQ-MODULE-106, REQ-MODULE-107, REQ-MODULE-108, REQ-MODULE-109, REQ-MODULE-110, REQ-MODULE-111, REQ-MODULE-112, REQ-MODULE-206, REQ-MODULE-207, REQ-PERIPHERAL-69, REQ-PERM-53, REQ-PERM-54, REQ-SEC-214, REQ-SEC-215, REQ-STORAGE-94, REQ-STORAGE-98 |
 | M3.23 | amended 2026-12-20 | in force | REQ-CLI-194, REQ-CONFIG-354, REQ-FLEET-261 |
-| M3.24 | - | in force | REQ-TEST-552 |
+| M3.24 | - | in force | REQ-PERM-277, REQ-TEST-552 |
 | M3.25 | amended 2026-12-12 | superseded by Q-367 | REQ-TEST-553 |
 | M3.26 | amended 2026-12-20 | in force in part; superseded in part by [0082](../decisions/0082-no-compatibility-before-1-0.md), Q-570 | REQ-CONFIG-346, REQ-CONFIG-351, REQ-CONFIG-528, REQ-CONFIG-529, REQ-FIREWALL-39, REQ-NET-475, REQ-NET-514, REQ-NET-740, REQ-NET-741 |
 | M3.27 | amended 2026-12-22 | in force in part; superseded in part by [0082](../decisions/0082-no-compatibility-before-1-0.md) | REQ-CONFIG-223, REQ-CONFIG-349, REQ-CONFIG-351, REQ-CONFIG-519, REQ-CONFIG-530, REQ-CONFIG-531, REQ-CONFIG-532, REQ-CONFIG-533, REQ-CONFIG-534, REQ-CONFIG-535, REQ-CONFIG-536 |
@@ -1646,6 +1646,8 @@ entered by the block that adds it.
 | M6.28 | amended 2026-12-23 | in force | REQ-IDENTITY-185, REQ-IDENTITY-213, REQ-LOGIN-1, REQ-LOGIN-2, REQ-LOGIN-3, REQ-LOGIN-5, REQ-LOGIN-6, REQ-LOGIN-7, REQ-LOGIN-8, REQ-LOGIN-12, REQ-LOGIN-13, REQ-LOGIN-14, REQ-LOGIN-15, REQ-LOGIN-16, REQ-LOGIN-21, REQ-LOGIN-25, REQ-LOGIN-30, REQ-LOGIN-32, REQ-LOGIN-46 |
 | M6.29 | amended 2026-12-23 | in force | REQ-LOGIN-22, REQ-LOGIN-23, REQ-LOGIN-24, REQ-LOGIN-29, REQ-LOGIN-31, REQ-LOGIN-34, REQ-LOGIN-137 |
 | M6.30 | amended 2026-12-23 | in force | REQ-CI-607, REQ-CRYPTO-199, REQ-LOGIN-28 |
+| M6.39 | - | in force | REQ-PERM-183, REQ-PERM-276 |
+| M6.41 | - | in force | REQ-PERM-183, REQ-PERM-276, REQ-PERM-277 |
 | M7.1 | amended 2026-12-20 | in force in part; superseded in part by Q-366 | REQ-OBSERVE-19, REQ-OBSERVE-154, REQ-OBSERVE-156 |
 | M7.2 | - | in force | REQ-OBSERVE-292 |
 | M7.3 | amended 2026-12-22 | in force | REQ-OBSERVE-139, REQ-OBSERVE-140, REQ-OBSERVE-141, REQ-OBSERVE-149, REQ-OBSERVE-150 |

@@ -13,6 +13,14 @@
 //! virtual machine's pools, the build's (Q-114): a machine never decides that
 //! a disk looks empty and formats it.
 //!
+//! **A person's home a mount holds is given its owner by its maker, once.**
+//! The act that makes the filesystem or the subvolume makes its top the
+//! person's, `0700`, while it is empty -- by the ids the image gives the
+//! person and their group, derived from the name and the same in every
+//! image (Q-125). No start gives it to anybody: a top another account holds
+//! stays that account's, and the claims of the home say it by name
+//! (D-20261223-0423-2, D-20261226-1659; [`super::Config::held_homes`]).
+//!
 //! **No device paths.** `/dev/sdb1` is where the kernel found a disk this
 //! boot; the UUID and the label are the filesystem's own, wherever it is.
 
@@ -24,16 +32,6 @@ use serde::Deserialize;
 use super::at;
 use crate::error::Error;
 use crate::schema::registry::{Absence, Block, Described, Field, Kind};
-
-/// The rules that make a person's home that a filesystem other than the
-/// image's holds -- a mount, or a pool's dataset, at the home or above it
-/// ([`super::Config::held_homes`]) -- the person's at every start, as
-/// `tmpfiles.d(5)` reads `d` once the local filesystems are mounted: the
-/// home -- the filesystem's own top, made by whoever made it, root as often
-/// as not, or a directory made in it where it is not there yet -- is the
-/// person's and closed, `0700`, as the home the image makes is. One name
-/// for the module that writes them and the claims whose breakers they mend.
-pub const HOMES_OWNED: &str = "/etc/tmpfiles.d/atomos-homes.conf";
 
 /// One filesystem, and where it is mounted.
 #[derive(Debug, Clone, Deserialize)]
