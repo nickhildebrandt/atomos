@@ -151,6 +151,20 @@ pub(super) fn read(page: &str) -> Result<(FrontMatter, &str), Malformed> {
     Ok((front, &rest[end + "---\n".len()..]))
 }
 
+/// Whether the page `text` is a task page that is written -- a tutorial, a
+/// how-to or a troubleshooting page, and not planned -- which its reader
+/// comes to from the first page by [`super::structure::REACH`] links at
+/// most.
+pub(super) fn task(text: &str) -> bool {
+    read(text).is_ok_and(|(front, _)| {
+        front.status.is_none()
+            && matches!(
+                front.kind,
+                Kind::Tutorial | Kind::HowTo | Kind::Troubleshooting
+            )
+    })
+}
+
 /// The Foundations' directory beneath `src/`: a chapter's overview,
 /// `index.md`, and its pages, each an explanation.
 const FOUNDATIONS: &str = "foundations";
@@ -714,9 +728,25 @@ mod tests {
     use proptest::prelude::{any, proptest};
 
     use super::{
-        Area, FrontMatter, Kind, Malformed, Status, foundation, outline, read, resolved, uses,
+        Area, FrontMatter, Kind, Malformed, Status, foundation, outline, read, resolved, task, uses,
     };
     use crate::site::Roadmap;
+
+    #[test]
+    fn a_task_page_is_a_written_tutorial_how_to_or_troubleshooting_page() {
+        let front = |kind: &str, planned: bool| {
+            let status = if planned { "status: planned\n" } else { "" };
+            format!("---\ntype: {kind}\n{status}---\n\n# A page\n")
+        };
+        for kind in ["tutorial", "how-to", "troubleshooting"] {
+            assert!(task(&front(kind, false)), "{kind}");
+            assert!(!task(&front(kind, true)), "{kind}, planned");
+        }
+        for kind in ["reference", "explanation", "overview"] {
+            assert!(!task(&front(kind, false)), "{kind}");
+        }
+        assert!(!task("# A page with no front matter\n"));
+    }
 
     /// The page `text` at `path` held to its rules, with `root` the
     /// manual's directory, against a roadmap of no rows.
