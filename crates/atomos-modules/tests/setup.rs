@@ -287,6 +287,10 @@ fn every_image_carries_setup_s_install_program_s_service_wanted_by_its_target() 
         "\nRuntimeDirectoryMode=0700\n",
         "\nStandardError=journal+console\n",
         "\nWantedBy=atomos-setup.target\n",
+        // The kernel's command line, which ProcSubset=pid hides from it,
+        // read by its manager as it starts it.
+        "\nLoadCredential=kernel-command-line:/proc/cmdline\n",
+        "\nProcSubset=pid\n",
     ] {
         assert!(unit.contains(line), "{line:?} in:\n{unit}");
     }

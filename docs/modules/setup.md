@@ -267,7 +267,12 @@ where the writer lays each disk out before it writes it; the machine's own
 network namespace, whose interfaces the hardware hold counts the ports by,
 as the updater's unit that records the hardware does, and no socket of any
 family (`RestrictAddressFamilies=none`) -- a disk is waited for in udev's
-database, never on its netlink group, which root may not open (§12b); what it says on the console as well as in the journal
+database, never on its netlink group, which root may not open (§12b); the
+kernel's command line -- whether it was started with `mitigations=off`,
+which decides a processor's flaw the kernel says --, handed to it by
+systemd, read from `/proc/cmdline` as it starts the unit
+(`LoadCredential=kernel-command-line:/proc/cmdline`), since its
+`ProcSubset=pid` hides it; what it says on the console as well as in the journal
 (`StandardOutput=journal+console`), as the person at the machine reads it
 there; two hours at most (`RuntimeMaxSec=2h`), whose end is a stop like
 any other; stopped by `SIGTERM` in its own PID namespace, which the program
