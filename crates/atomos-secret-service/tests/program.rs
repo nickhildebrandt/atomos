@@ -570,6 +570,11 @@ fn the_secret_portal_s_back_end_answers_its_front_end_alone() {
     assert_eq!(retrieve(&mut client).expect("again"), first);
 }
 
+/// Verifies: REQ-SECRETS-85. Technique: scenario. Oracle: specification.
+///
+/// Kept, ended and started again: the store sealed on disk, its file and
+/// the key's the person's alone (`0600`) in directories the provider made
+/// hers alone (`0700`), and read back by the next start.
 #[test]
 fn the_secrets_are_kept_sealed_across_a_restart_and_one_provider_serves_at_a_time() {
     let directory = atomos_testkit::shallow::directory("secrets").expect("a directory");
@@ -620,8 +625,8 @@ fn the_secrets_are_kept_sealed_across_a_restart_and_one_provider_serves_at_a_tim
         (item, format!("{recording:?}"))
     };
 
-    // Sealed on disk: the secret is not in the file, and the key is the
-    // person's alone.
+    // Sealed on disk: the secret is not in the file, and the store, the key
+    // and the directories they are in are the person's alone.
     let data = directory.path().join("data");
     let sealed = std::fs::read(data.join(FILE)).unwrap_or_else(|error| {
         panic!(
@@ -631,10 +636,17 @@ fn the_secrets_are_kept_sealed_across_a_restart_and_one_provider_serves_at_a_tim
     });
     assert!(sealed.starts_with(MAGIC));
     assert!(!sealed.windows(SECRET.len()).any(|at| at == SECRET));
-    let permissions = std::fs::metadata(data.join("key")).expect("the key");
+    let mode = |path: &Path| {
+        let found = std::fs::metadata(path).expect("there");
+        std::os::unix::fs::PermissionsExt::mode(&found.permissions()) & 0o777
+    };
+    assert_eq!(mode(&data.join("key")), 0o600, "the key");
+    assert_eq!(mode(&data.join(FILE)), 0o600, "the store");
+    assert_eq!(mode(&data), 0o700, "the data directory");
     assert_eq!(
-        std::os::unix::fs::PermissionsExt::mode(&permissions.permissions()) & 0o777,
-        0o600
+        mode(&directory.path().join("run")),
+        0o700,
+        "the runtime directory"
     );
 
     let bus = watched_bus();
@@ -1173,6 +1185,12 @@ fn a_start_that_cannot_be_says_why() {
     };
     assert!(names(started(&unrun), &base.join("file/run")));
     std::fs::create_dir_all(base.join("run").join(SOCKET).join("full")).expect("a directory");
+    // The runtime directory the person's alone, as the provider takes it.
+    std::fs::set_permissions(
+        base.join("run"),
+        std::os::unix::fs::PermissionsExt::from_mode(0o700),
+    )
+    .expect("the person's alone");
     let bus = Bus::start("secrets");
     let blocked = Places {
         runtime: base.join("run"),
@@ -1192,6 +1210,61 @@ fn a_start_that_cannot_be_says_why() {
         ..blocked
     };
     assert!(names(started(&unbound), &deep.join(SOCKET)));
+}
+
+/// Verifies: REQ-SECRETS-84. Technique: state-transition. Oracle:
+/// specification.
+///
+/// A directory of the provider's opened to its group since it was made, then
+/// closed again by the person: the start's one line names the directory and
+/// both modes, the mode after the start is the one found ("detect and warn,
+/// never self-repair"); closed again, the start goes on past it.
+#[test]
+fn a_directory_of_the_provider_s_opened_to_others_is_refused_as_it_is_found() {
+    let directory = atomos_testkit::shallow::directory("secrets").expect("a directory");
+    let opened = directory.path().join("opened");
+    std::fs::create_dir(&opened).expect("a directory");
+    let mode = |bits| {
+        std::fs::set_permissions(&opened, std::os::unix::fs::PermissionsExt::from_mode(bits))
+            .expect("a mode");
+    };
+    let started = |places: &Places| {
+        let mut journal = Recording::default();
+        assert_eq!(
+            serve(places, &machine(), &mut Systemd::default(), &mut journal),
+            1
+        );
+        assert_eq!(
+            journal.said(),
+            [SECRET_SERVICE_NOT_STARTED.name],
+            "{journal:?}"
+        );
+        journal.entries[0].text.clone()
+    };
+    let found = Places {
+        data: opened.clone(),
+        runtime: directory.path().join("run"),
+        bus: "unix:path=/nonexistent".to_owned(),
+    };
+    mode(0o750);
+    assert_eq!(
+        started(&found),
+        format!(
+            "the provider's directory {} could not be taken as the person's alone: its mode is \
+             0750, not 0700 (its owner's alone), and is left as it is: its owner sets it back with \
+             `chmod 700`",
+            opened.display()
+        )
+    );
+    let left = std::fs::metadata(&opened).expect("there");
+    assert_eq!(
+        std::os::unix::fs::PermissionsExt::mode(&left.permissions()) & 0o777,
+        0o750
+    );
+    // The person's alone again, as only they set it: the start goes on to
+    // the next place, the bus.
+    mode(0o700);
+    assert!(started(&found).contains("unix:path=/nonexistent"));
 }
 
 #[test]

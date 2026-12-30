@@ -9,10 +9,11 @@
 //! extended attributes, a directory's entries, their handles
 //! ([`FileHandle`]), inotify(7) and fanotify(7); a memory file holding
 //! given bytes, sealed against every change, made by one function
-//! ([`memfd_sealed`]); and a place a unit was handed, judged by the object
-//! mounted there ([`handed`]). A file's content replaced whole, a name
-//! moved, two names exchanged and a program's temporary directory are
-//! atomos-syscall-process's
+//! ([`memfd_sealed`]); a place a unit was handed, judged by the object
+//! mounted there ([`handed`]); and a directory a user keeps to themself,
+//! made so or read, never written again ([`alone`]). A file's content
+//! replaced whole, a name moved, two names exchanged and a program's
+//! temporary directory are atomos-syscall-process's
 //! ([`atomos_syscall_process::replacement`],
 //! [`atomos_syscall_process::temporary`]), and so are the locks held on
 //! them ([`atomos_syscall_process::locked`]); the calls this module shares
@@ -24,6 +25,7 @@
 //! open descriptor, or [`CWD`], the working directory. `CWD` is no
 //! descriptor and cannot be handed to anything but these calls.
 
+mod alone;
 mod descriptor;
 mod directory;
 pub mod fanotify;
@@ -48,6 +50,7 @@ use crate::path::Argument;
 use crate::raw;
 use crate::time::Timespec;
 
+pub use alone::{ALONE, Laid, NotAlone, alone};
 pub use descriptor::{
     Extent, copy_file_range, fadvise, fallocate, fcntl_getfl, fcntl_setfl, ioctl_blksszget,
     ioctl_fbioput_con2fbmap, ioctl_ficlone, ioctl_ficlonerange, ioctl_fiemap, ioctl_fionread,

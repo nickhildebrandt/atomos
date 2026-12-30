@@ -43,6 +43,7 @@ pub(crate) mod entries;
 pub(crate) mod extraction;
 pub(crate) mod faces;
 pub(crate) mod frames;
+pub(crate) mod full_home;
 pub(crate) mod gestures;
 pub(crate) mod graphics_device;
 pub(crate) mod hangs;
