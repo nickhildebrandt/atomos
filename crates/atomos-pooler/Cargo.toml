@@ -26,15 +26,11 @@ atomos-secret = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# The socket to the oracles' PostgreSQL read within a bound (§5d rule 38).
-atomos-cryptography = { workspace = true }
 # The oracles' environment, and the bounds a test waits by (§5d rules 33
 # and 35).
 atomos-testkit = { workspace = true }
 # The decisions held to their laws over any input (§7).
 proptest = { workspace = true }
-# The oracles' server's data and socket directories (§5d rule 31).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

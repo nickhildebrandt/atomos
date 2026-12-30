@@ -1539,7 +1539,6 @@ dependencies = [
 name = "atomos-document-scanner"
 version = "0.1.0"
 dependencies = [
- "atomos-desktop-entry",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
  "atomos-document-scanner-model",
@@ -2780,7 +2779,6 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
- "atomos-http",
  "atomos-http-agent",
  "atomos-https",
  "atomos-journal",
@@ -3795,13 +3793,11 @@ dependencies = [
 name = "atomos-pooler"
 version = "0.1.0"
 dependencies = [
- "atomos-cryptography",
  "atomos-error",
  "atomos-pgwire",
  "atomos-secret",
  "atomos-testkit",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -4104,7 +4100,6 @@ dependencies = [
  "atomos-hardware",
  "atomos-json",
  "atomos-objects",
- "atomos-release-index",
  "atomos-testkit",
  "atomos-tree-digest",
  "atomos-uri",
@@ -5112,7 +5107,6 @@ dependencies = [
  "atomos-tpm-model",
  "atomos-vault",
  "atomos-version",
- "tempfile",
  "thiserror",
 ]
 
@@ -5690,7 +5684,6 @@ dependencies = [
  "atomos-error",
  "atomos-wayland-scanner",
  "atomos-wayland-server",
- "tempfile",
  "thiserror",
  "wayland-backend",
  "wayland-client",

@@ -49,9 +49,6 @@ atomos-error = { workspace = true }
 # The pins read and written again as the update writes them
 # (tests/generated.rs).
 atomos-wayland-scanner = { workspace = true }
-# A copy of the crate, broken in each way the comparison must find, in a
-# directory of the test's own (tests/generated.rs, §5d rule 31).
-tempfile = { workspace = true }
 
 [features]
 client = ["dep:wayland-client"]
