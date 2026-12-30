@@ -54,6 +54,7 @@ fn context(directory: &std::path::Path) -> Context {
         suffixes: std::path::PathBuf::from(atomos_publicsuffix::DEBIAN),
         key_exchange: atomos_ntp::key_exchange::PORT,
         saved: directory.join("clock"),
+        granted: directory.join("granted"),
     }
 }
 
@@ -489,6 +490,7 @@ fn the_steerer_answers_its_socket_s_owner_and_holds_the_bounds() {
             changes: Vec::new(),
         },
         Bounds::of_the_image(1_700_000_000),
+        Box::new(atomos_time::steering::Remembered::default()),
     );
     let mut journal = Recording::default();
     let answered = std::thread::scope(|scope| {
@@ -567,7 +569,11 @@ fn the_steerer_closes_a_stranger_s_connection_unanswered() {
     let directory = workspace();
     let (listener, opened) = listening(directory.path());
     let owner = program::owner(&directory.path().join("steer")).expect("the owner");
-    let mut steerer = Steerer::new(Model::default(), Bounds::of_the_image(0));
+    let mut steerer = Steerer::new(
+        Model::default(),
+        Bounds::of_the_image(0),
+        Box::new(atomos_time::steering::Remembered::default()),
+    );
     let mut journal = Recording::default();
     let answer = std::thread::scope(|scope| {
         let steering = scope
@@ -675,7 +681,11 @@ fn the_steerer_answers_the_owner_of_the_socket_at_its_path_alone() {
             program::steer_handed(&context, Ok(listener), model(), &mut journal)
         } else {
             let owner = program::owner(&context.socket).expect("the owner");
-            let mut steerer = Steerer::new(model(), Bounds::of_the_image(configuration.epoch));
+            let mut steerer = Steerer::new(
+                model(),
+                Bounds::of_the_image(configuration.epoch),
+                Box::new(atomos_time::steering::Remembered::default()),
+            );
             let ended =
                 program::steer(&listener, owner.wrapping_add(1), &mut steerer, &mut journal);
             assert_eq!(steerer.kernel().changes, [], "row {row}");
@@ -704,6 +714,66 @@ fn the_steerer_answers_the_owner_of_the_socket_at_its_path_alone() {
         );
         assert_eq!(ended, ExitCode::FAILURE, "row {row}");
     }
+}
+
+/// Verifies: REQ-TIME-28, REQ-TIME-32. Technique: scenario, fault-injection
+/// -- a steerer that stepped the clock ends as a crash ends it, and one
+/// started again in the same boot is asked a second step. Oracle:
+/// specification (decision 0207, amended 2026-12-29): what it granted is
+/// read back from its mark, and the forged second step is refused.
+#[test]
+fn a_steerer_started_again_after_a_crash_refuses_a_second_step() {
+    let directory = workspace();
+    let context = context(directory.path());
+    let configuration = Configuration {
+        servers: Vec::new(),
+        hypervisor: None,
+        epoch: 1_700_000_000,
+    };
+    std::fs::write(&context.configuration, configuration.written()).expect("written");
+    // Each start: the socket bound afresh, a step queued, the listener
+    // shut so that the steerer takes what is queued and ends.
+    let started = |run: &str| {
+        let bound = directory.path().join(run);
+        std::fs::create_dir(&bound).expect("a directory");
+        let (listener, opened) = listening(&bound);
+        let context = Context {
+            socket: bound.join("steer"),
+            ..context.clone()
+        };
+        let client = connected(&opened);
+        send(&client, &Request::Step(2 * NANOSECONDS).written()).expect("sent");
+        atomos_syscall::net::shutdown(&client, atomos_syscall::net::Shutdown::Write)
+            .expect("the caller's end");
+        atomos_syscall::net::shutdown(&listener, atomos_syscall::net::Shutdown::Both)
+            .expect("shut");
+        let mut journal = Vec::new();
+        let model = Model {
+            wall: 1_800_000_000 * NANOSECONDS,
+            changes: Vec::new(),
+        };
+        assert_eq!(
+            program::steer_handed(&context, Ok(listener), model, &mut journal),
+            ExitCode::FAILURE,
+            "{run}: ended as its listener was shut"
+        );
+        let mut reply = [0_u8; 32];
+        let (put, _) = recv(&client, &mut reply, RecvFlags::DONTWAIT).expect("answered");
+        (
+            Reply::read(&reply[..put]).expect("a reply"),
+            String::from_utf8(journal).expect("text"),
+        )
+    };
+    let (first, said) = started("first");
+    assert!(matches!(first, Reply::Applied(_)), "{first:?} {said}");
+    assert!(said.contains("nothing granted this boot yet"), "{said}");
+    let (again, said) = started("again");
+    assert_eq!(again, Reply::Refused(Refusal::AlreadySet), "{said}");
+    assert!(said.contains("started again this boot"), "{said}");
+    assert_eq!(
+        std::fs::read_to_string(&context.granted).expect("the mark"),
+        "set yes\nraised none\n"
+    );
 }
 
 /// Verifies: REQ-TIME-190. Technique: fault-injection. Oracle: specification.
@@ -752,6 +822,10 @@ fn the_machine_s_places_are_those_its_units_name() {
     );
     assert_eq!(context.status.to_str(), Some("/run/atomos-time/status"));
     assert_eq!(context.socket.to_str(), Some("/run/atomos-time/steer"));
+    assert_eq!(
+        context.granted.to_str(),
+        Some("/run/atomos-time-steer/granted")
+    );
     assert_eq!(context.resolvers.to_str(), Some("/etc/resolv.conf"));
     // systemd-timesyncd's file, as systemd names it.
     assert_eq!(
@@ -808,7 +882,15 @@ fn the_steerer_takes_its_one_socket_and_the_configuration_s_epoch() {
     let mut journal = Recording::default();
     let file = OwnedFd::from(std::fs::File::open(&context.configuration).expect("a file"));
     assert_eq!(ended(Ok(file), &mut journal), ExitCode::FAILURE);
-    the_one(&journal, "time-service-ended", Priority::Error);
+    // Its mark read first -- the boot's first start, nothing granted yet --
+    // and then the socket refused.
+    assert_eq!(
+        journal.said(),
+        ["steerer-grants-kept", "time-service-ended"],
+        "{journal:?}"
+    );
+    let priorities: Vec<Priority> = journal.entries.iter().map(|entry| entry.priority).collect();
+    assert_eq!(priorities, [Priority::Info, Priority::Error], "{journal:?}");
 
     // One socket, its file there: a step back before the epoch refused.
     let shut = listener.try_clone().expect("a second descriptor");

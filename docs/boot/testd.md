@@ -1220,12 +1220,14 @@ back dns
 air off
 air on
 full
+crash
 way 9.9.9.9
 tracked
 memory
 network
 coverage greeter.service<TAB>/srv/greeter
 woken atomos-node-health.service 600
+live 3600
 mark
 restart readings.service
 ```
@@ -1547,6 +1549,34 @@ waits. It is how the health watch's wakes on an idle router are counted
 ([measurement 0373](../measurements/0373-what-wakes-the-health-watch.md)),
 where only the machine sees them.
 
+**`crash`** kills every system service of the machine's own as a crash
+kills it, one right after another and waiting for none (roadmap M0.78):
+each service in a layer's slice, the base's or the workload's (decision
+0152), at any depth of slices -- every unit atomos writes is placed in one
+-- its whole control group sent `SIGKILL` by the kernel through the group's
+`cgroup.kill` (cgroup v2), so that systemd sees its processes end by a
+signal and not by a stop it was asked for, and starts it again as its
+`Restart=` says. The test's own units, in their slice; systemd's and the
+distribution's, outside the layers; a person's session, in the user slice,
+which is the desktop's to stop; and a scope -- what a container or a
+session started in a layer -- with whatever runs inside it, are not
+killed. It says `TESTD
+crashed` and each unit killed after a space, in order, or `TESTD crashed
+failed` and after a tab why; a group gone before its kill is a service
+that ended, and is not said. What comes back, the round after it asks.
+
+**`live <seconds>`** is a leg of the long run (roadmap M0.78): the
+machine left to itself for that many seconds of its own time, a second to
+the long run's whole 36 hours, and said once they have passed: `TESTD lived
+<seconds> <passed>` -- what passed by `/proc/uptime`, the machine's time
+since it booted (`CLOCK_BOOTTIME`, which no setting of the clock steps), in
+hundredths of a second, read at either end -- or `TESTD lived failed` and
+after a tab why. On the virtual clock the machine's time leaps whenever it
+idles and no clock outside it keeps pace (measurement 0108), so the span is
+measured where only the machine keeps it. The daemon answers nothing else
+while it waits. The line is `atomos_test_world::lived`'s, which `atomos
+test` reads it by.
+
 **`mark`** and **`restart <unit>`** are a test's steps' (decision 0277
 §3), which `atomos test` takes one after the other in the test's own world.
 `mark` keeps where the machine's journal ends now -- `journalctl
@@ -1666,7 +1696,12 @@ keys the build made the accounts, an account and its key a line, escaped as
 a claim's field (Q-159), `provider`, the terms of the provider
 the machine keeps its domain with, its secret among them, where it keeps one
 (Q-135), `left-out`, the claims the run
-leaves out (Q-187), and `unasked`
+leaves out (Q-187), `slower`, how many times as long it waits for a
+machine on the virtual clock to arrive on a network and hand it its lease
+there -- three minutes of its own clock, which keeps the real one, times
+what `atomos test` waits for such a machine, which waits for its round
+as many times as long (Q-266; an emulated gateway started its DHCP server
+some 470 s after it started) -- and `unasked`
 on the boot that breaks what the machine claims, and on a test of steps'
 world held to the first boot's record (decision 0277 §3), where it asks no
 round of its own -- the first boot's answered it -- says `TESTD probed summary 0
