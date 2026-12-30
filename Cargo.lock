@@ -722,6 +722,7 @@ dependencies = [
  "atomos-fnmatch",
  "atomos-frametrace",
  "atomos-gettext",
+ "atomos-graph",
  "atomos-hexadecimal",
  "atomos-image-names",
  "atomos-intake",

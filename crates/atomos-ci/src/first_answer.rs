@@ -789,12 +789,14 @@ fn answered(output: &Output) -> Result<Answer, Error> {
             base: resolved.to_string(),
         });
     };
-    let (selection, changed) = affected::selected(&root, &base)?;
+    // The base's tree, where the lock changed, laid out beneath the target
+    // directory the run's cargo builds into.
+    let (selection, changed) = affected::selected(&root, &base, &crate::flakes::target(&root))?;
     let found = metadata::members(&root, "the workspace", &Program::cargo())?;
     let members = members(&found, &root);
     let selected: Vec<String> = match selection {
-        Selection::Every => members.iter().map(|member| member.name.clone()).collect(),
-        Selection::Crates(crates) => crates.into_iter().collect(),
+        Selection::Every(_) => members.iter().map(|member| member.name.clone()).collect(),
+        Selection::Crates(crates) => crates.into_keys().collect(),
     };
     if selected.is_empty() {
         return Ok(Answer::Nothing { base });

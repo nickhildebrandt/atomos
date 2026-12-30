@@ -296,7 +296,7 @@ fn ran(
     if stage == Stage::Mechanism {
         installed(&NEEDED, &|path| Path::new(path).exists())?;
     }
-    let Some(scope) = scope(root, stage, within.tier, within.base.as_deref(), say)? else {
+    let Some(scope) = scope(root, stage, within, say)? else {
         return Ok(Outcome::Passed);
     };
     let cargo = Program::cargo();
@@ -472,23 +472,30 @@ pub fn installed(needed: &[&str], exists: &dyn Fn(&str) -> bool) -> Result<(), E
     }
 }
 
-/// The crates the job of `stage` tests in `tier`, said to `say`: none
+/// The crates the job of `stage` tests in `within`'s tier, said to `say`: none
 /// where the change reaches no crate's test, or where the after-landing
-/// tier leaves them to coverage ([`left_to_coverage`]).
+/// tier leaves them to coverage ([`left_to_coverage`]). The affected stage's selection is kept
+/// in the run's evidence beside it ([`affected::Reached`]), the base's
+/// tree laid out beneath the run's target directory.
 fn scope(
     root: &Path,
     stage: Stage,
-    tier: Tier,
-    named: Option<&str>,
+    within: &Within,
     say: &mut dyn FnMut(&str),
 ) -> Result<Option<Scope>, Error> {
     if stage != Stage::Affected {
         return Ok(Some(Scope::Every));
     }
-    let base = base::resolved(root, named).map_err(Error::Baseless)?;
+    let base = base::resolved(root, within.base.as_deref()).map_err(Error::Baseless)?;
     let since = base.commit().unwrap_or("the start").to_owned();
-    let (selection, _) = affected::selected(root, base.compared())?;
-    if tier == Tier::AfterLanding {
+    let target = crate::verdict::base::target_directory_of(&within.run);
+    let (selection, _) = affected::selected(root, base.compared(), &target)?;
+    let reached = affected::Reached::of(&selection, &since).line()?;
+    handed(
+        std::env::var_os(crate::partition::DIVISION).map(PathBuf::from),
+        &reached,
+    )?;
+    if within.tier == Tier::AfterLanding {
         let every: BTreeSet<String> = affected::members(root, &Program::cargo())?
             .into_keys()
             .collect();
@@ -515,8 +522,8 @@ pub fn left_to_coverage(
     say: &mut dyn FnMut(&str),
 ) -> bool {
     let all = match selection {
-        Selection::Every => true,
-        Selection::Crates(crates) => !crates.is_empty() && crates == every,
+        Selection::Every(_) => true,
+        Selection::Crates(crates) => !crates.is_empty() && crates.keys().eq(every),
     };
     if all {
         say(&format!(
@@ -527,35 +534,17 @@ pub fn left_to_coverage(
     all
 }
 
-/// The scope of `selection`, a change since `since`, said to `say` as the
-/// shell's stage said it.
+/// The scope of `selection`, a change since `since`, said to `say` a line
+/// each as the selection tells it ([`affected::told`]).
 #[must_use]
 pub fn scoped(selection: &Selection, since: &str, say: &mut dyn FnMut(&str)) -> Option<Scope> {
+    for line in affected::told(selection, since) {
+        say(&format!("        {line}"));
+    }
     match selection {
-        Selection::Every => {
-            say(&format!(
-                "        affected tests: a change since {since} outside crates/ that tests read: \
-                 every crate"
-            ));
-            Some(Scope::Every)
-        }
-        Selection::Crates(crates) if crates.is_empty() => {
-            say(&format!(
-                "        affected tests: nothing changed since {since} that a crate's test reads"
-            ));
-            None
-        }
-        Selection::Crates(crates) => {
-            say(&format!(
-                "        affected tests since {since}: {}",
-                crates
-                    .iter()
-                    .map(String::as_str)
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            ));
-            Some(Scope::Crates(crates.clone()))
-        }
+        Selection::Every(_) => Some(Scope::Every),
+        Selection::Crates(crates) if crates.is_empty() => None,
+        Selection::Crates(crates) => Some(Scope::Crates(crates.keys().cloned().collect())),
     }
 }
 
@@ -1099,7 +1088,7 @@ fn kept_for_judging(run: &Path, directory: &Path, steps: &[Step]) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::collections::{BTreeMap, BTreeSet};
     use std::path::Path;
 
@@ -1141,7 +1130,7 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-CI-484. Technique: equivalence partitioning over an
+    /// Verifies: REQ-CI-6196. Technique: equivalence partitioning over an
     /// after-landing range's selection -- every crate by a change outside
     /// crates/, every crate by name, none, some. Oracle: the coordinator's
     /// ruling of 2026-12-29 on posttier, point 1 -- every crate in scope is
@@ -1149,24 +1138,42 @@ mod tests {
     /// the stage's own.
     #[test]
     fn an_after_landing_range_of_every_crate_is_left_to_coverage() {
+        use crate::affected::{Cause, Every, Reach, Why};
+
         let every = BTreeSet::from(["a".to_owned(), "b".to_owned()]);
+        let held = |names: &[&str]| -> BTreeMap<String, Cause> {
+            names
+                .iter()
+                .map(|name| {
+                    let cause = Cause {
+                        path: format!("crates/{name}/src/lib.rs"),
+                        reach: Reach::Holds,
+                    };
+                    ((*name).to_owned(), cause)
+                })
+                .collect()
+        };
         let mut lines = Vec::new();
         let mut say = |line: &str| lines.push(line.to_owned());
-        assert!(left_to_coverage(&Selection::Every, &every, "abc", &mut say));
+        let all = Selection::Every(Every {
+            path: "rust-toolchain.toml".to_owned(),
+            why: Why::Maker,
+        });
+        assert!(left_to_coverage(&all, &every, "abc", &mut say));
         assert!(left_to_coverage(
-            &Selection::Crates(every.clone()),
+            &Selection::Crates(held(&["a", "b"])),
             &every,
             "abc",
             &mut say
         ));
         assert!(!left_to_coverage(
-            &Selection::Crates(BTreeSet::new()),
+            &Selection::Crates(BTreeMap::new()),
             &BTreeSet::new(),
             "abc",
             &mut say
         ));
         assert!(!left_to_coverage(
-            &Selection::Crates(BTreeSet::from(["a".to_owned()])),
+            &Selection::Crates(held(&["a"])),
             &every,
             "abc",
             &mut say
@@ -1179,38 +1186,56 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-484. Technique: equivalence partitioning over a
-    /// change's selection -- every crate, none, some. Oracle: the shell's
-    /// stage -- every crate said with its reason, none a pass said, some
-    /// named in order.
+    /// change's selection -- every crate, none, some. Oracle: the
+    /// selection's own telling ([`crate::affected::told`]): every crate
+    /// said with the path that made it, none a pass said, some named in
+    /// order with each path that took them.
     #[test]
-    fn a_selection_is_the_scope_said_as_the_stage_said_it() {
+    fn a_selection_is_the_scope_said_with_its_causes() {
+        use crate::affected::{Cause, Every, Reach, Why};
+
         let mut lines = Vec::new();
+        let every = Selection::Every(Every {
+            path: "rust-toolchain.toml".to_owned(),
+            why: Why::Maker,
+        });
         assert_eq!(
-            scoped(&Selection::Every, "abc", &mut |line| lines
-                .push(line.to_owned())),
+            scoped(&every, "abc", &mut |line| lines.push(line.to_owned())),
             Some(Scope::Every)
         );
         assert_eq!(
             scoped(
-                &Selection::Crates(BTreeSet::new()),
+                &Selection::Crates(BTreeMap::new()),
                 "the start",
                 &mut |line| lines.push(line.to_owned())
             ),
             None
         );
-        let some = BTreeSet::from(["b".to_owned(), "a".to_owned()]);
+        let held = |reach: Reach| Cause {
+            path: "crates/a/src/lib.rs".to_owned(),
+            reach,
+        };
+        let some = BTreeMap::from([
+            ("b".to_owned(), held(Reach::Through("a".to_owned()))),
+            ("a".to_owned(), held(Reach::Holds)),
+        ]);
         assert_eq!(
-            scoped(&Selection::Crates(some.clone()), "abc", &mut |line| lines
+            scoped(&Selection::Crates(some), "abc", &mut |line| lines
                 .push(line.to_owned())),
-            Some(Scope::Crates(some))
+            Some(Scope::Crates(BTreeSet::from([
+                "a".to_owned(),
+                "b".to_owned()
+            ])))
         );
         assert_eq!(
             lines,
             [
-                "        affected tests: a change since abc outside crates/ that tests read: \
-                 every crate",
+                "        affected tests: rust-toolchain.toml changed since abc, which every crate \
+                 is built with: every crate",
                 "        affected tests: nothing changed since the start that a crate's test reads",
                 "        affected tests since abc: a b",
+                "          crates/a/src/lib.rs, built from a: b",
+                "          crates/a/src/lib.rs, in it: a",
             ]
         );
     }
@@ -1883,7 +1908,7 @@ mod tests {
     }
 
     /// Git asked in `root`, which must agree, as a committer of no name.
-    fn git(root: &Path, arguments: &[&str]) {
+    pub(crate) fn git(root: &Path, arguments: &[&str]) {
         let said = crate::process::Program::new("git")
             .args([
                 "-c",
@@ -1946,14 +1971,8 @@ mod tests {
         assert!(matches!(outcome, Outcome::Failed(_)), "{outcome:?}");
         assert!(said.starts_with("  FAIL  "), "{said}");
         assert_eq!(
-            super::scope(
-                root,
-                crate::model::Stage::Mechanism,
-                crate::model::Tier::Commit,
-                None,
-                &mut |_| {}
-            )
-            .expect("a scope"),
+            super::scope(root, crate::model::Stage::Mechanism, &unmade, &mut |_| {})
+                .expect("a scope"),
             Some(Scope::Every)
         );
         git(&repository, &["add", "."]);
@@ -1965,7 +1984,7 @@ mod tests {
         let (outcome, said) = job(&repository, crate::model::Stage::Affected, &based);
         assert_eq!(outcome, Outcome::Passed, "{said}");
         assert!(said.contains("nothing changed since"), "{said}");
-        // What every crate is built with changed: every crate tested.
+        // The workspace's manifest changed in a comment alone: nothing.
         let manifest = std::fs::read_to_string(repository.join("Cargo.toml")).expect("read");
         std::fs::write(
             repository.join("Cargo.toml"),
@@ -1973,6 +1992,16 @@ mod tests {
         )
         .expect("changed");
         let (outcome, said) = job(&repository, crate::model::Stage::Affected, &based);
+        assert_eq!(outcome, Outcome::Passed, "{said}");
+        assert!(said.contains("nothing changed since"), "{said}");
+        // What every crate is built with changed: every crate tested.
+        std::fs::create_dir_all(repository.join(".cargo")).expect("made");
+        std::fs::write(repository.join(".cargo/config.toml"), "# Changed.\n").expect("written");
+        let (outcome, said) = job(&repository, crate::model::Stage::Affected, &based);
+        assert!(
+            said.contains(".cargo/config.toml changed since"),
+            "{outcome:?}: {said}"
+        );
         assert!(
             matches!(&outcome, Outcome::Failed(why) if why.contains("nonexistent/run could not be written")),
             "{outcome:?}: {said}"

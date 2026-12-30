@@ -235,35 +235,21 @@ pub fn moved_maker(changed: &[String]) -> Option<&String> {
 }
 
 /// The directories, from `root`, of the members of `metadata`'s workspace
-/// the package `package` is built from: every dependency of it -- of
-/// development too, which its test programs link -- and theirs that are
-/// built in, normal or of a build script, followed down; none where the
-/// workspace has no such member.
+/// the package `package`'s test build is built from, by cargo's graph
+/// ([`crate::deps::closure::of`]): every dependency of it -- of development too,
+/// which its test programs link -- and theirs that are built in, normal or
+/// of a build script, followed down; none where the workspace has no such
+/// member.
 #[must_use]
 pub fn beneath(metadata: &Metadata, package: &str, root: &Path) -> Option<BTreeSet<String>> {
-    let nodes: BTreeMap<&str, &crate::deps::metadata::Node> = metadata
-        .resolve
-        .nodes
-        .iter()
-        .map(|node| (node.id.as_str(), node))
-        .collect();
     let start = metadata.workspace_members.iter().find(|id| {
         metadata
             .package(id)
             .is_some_and(|found| found.name == package)
     })?;
-    let mut seen = BTreeSet::from([start.as_str()]);
-    let mut next: Vec<(&str, bool)> = vec![(start.as_str(), true)];
-    while let Some((id, own)) = next.pop() {
-        for edge in nodes.get(id).into_iter().flat_map(|node| &node.deps) {
-            if (own || edge.is_built_in()) && seen.insert(edge.pkg.as_str()) {
-                next.push((edge.pkg.as_str(), false));
-            }
-        }
-    }
-    seen.remove(start.as_str());
     Some(
-        seen.into_iter()
+        crate::deps::closure::of(&crate::deps::closure::graph(metadata), start)
+            .iter()
             .filter(|id| metadata.is_member(id))
             .filter_map(|id| metadata.package(id))
             .filter_map(|found| {
@@ -581,6 +567,18 @@ impl Place {
     }
 }
 
+/// The target directory of the run whose directory is `run`: the one it
+/// lies in (`<target>/ci/<run>`, [`crate::task`]); a run's directory laid
+/// elsewhere is its own target directory.
+#[must_use]
+pub fn target_directory_of(run: &Path) -> PathBuf {
+    run.parent()
+        .filter(|runs| runs.file_name().is_some_and(|name| name == "ci"))
+        .and_then(Path::parent)
+        .unwrap_or(run)
+        .to_path_buf()
+}
+
 /// How long the base's tree may take to be laid out: seconds on a build
 /// machine's disk, the whole tree written once.
 pub const LAID_WITHIN: Duration = Duration::from_mins(5);
@@ -805,18 +803,10 @@ pub struct Request<'a> {
 
 impl<'a> Base<'a> {
     /// The base `asking` names, nothing of it done yet. The place is under
-    /// the run's target directory, the one the run's directory lies in
-    /// (`<target>/ci/<run>`, [`crate::task`]); a run's directory laid
-    /// elsewhere is its own target directory.
+    /// the run's target directory ([`target_directory_of`]).
     #[must_use]
     pub fn of(asking: Request<'a>) -> Self {
-        let target = asking
-            .run
-            .parent()
-            .filter(|runs| runs.file_name().is_some_and(|name| name == "ci"))
-            .and_then(Path::parent)
-            .unwrap_or(asking.run)
-            .to_path_buf();
+        let target = target_directory_of(asking.run);
         Self {
             root: asking.root,
             commit: asking.commit,

@@ -178,13 +178,13 @@ pub fn added(before: &Found, after: &Found) -> Vec<Kept> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::path::Path;
 
     use super::{EXTENSION, Kept};
 
     /// `text` written to `path` under `root`, its directories made.
-    fn written(root: &Path, path: &str, text: &str) {
+    pub(crate) fn written(root: &Path, path: &str, text: &str) {
         let path = root.join(path);
         std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
         std::fs::write(path, text).expect("written");
