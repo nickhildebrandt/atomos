@@ -48,6 +48,7 @@ mod beneath;
 mod binaries;
 mod blessing;
 pub mod budgets;
+pub mod callers;
 mod cargo_lock;
 mod catalogue;
 mod change;
@@ -60,6 +61,7 @@ pub mod cryptography;
 mod data_places;
 mod day;
 pub mod dependencies;
+mod dependency_names;
 mod desktop;
 mod digests;
 mod direction;
@@ -641,6 +643,7 @@ pub const RULES: &[Rule] = &[
     catalogue::RULE,
     budgets::ROWS,
     surfaces::RULE,
+    callers::RULE,
     lengths::RULE,
     lists::subjects::RULE,
     binaries::RULE,
@@ -688,6 +691,7 @@ pub const RULES: &[Rule] = &[
     closure::RULE,
     manifests::WORKSPACE_VERSIONS,
     manifests::MANIFEST_SHAPE,
+    dependency_names::RULE,
     domains::DECLARED,
     origin::RULE,
     profile::RULE,
@@ -863,6 +867,10 @@ pub struct Checked {
     /// The clock's time the rules took, their threads side by side: from
     /// the run's start to the end of the last rule of the last thread.
     pub took: std::time::Duration,
+    /// Where C-SURFACE-2 ran: the items only tests and fuzz targets name,
+    /// which it passes, in their families ([`callers::tests_alone`]), read
+    /// from what the rule read in the same run.
+    pub tests_alone: Vec<callers::Family>,
 }
 
 /// What of `tree` `rule` reads where a run reads `scope`: the whole tree,
@@ -917,6 +925,9 @@ struct Share {
     ran: Vec<Ran>,
     /// When the thread had run its last rule.
     ended: std::time::Instant,
+    /// Where the thread ran C-SURFACE-2: the items only tests and fuzz
+    /// targets name, counted from what the rule read ([`callers::tests_alone`]).
+    tests_alone: Vec<callers::Family>,
     /// The thread's readings, which the caller's thread takes over.
     #[cfg(test)]
     readings: std::collections::BTreeMap<(String, &'static str), usize>,
@@ -1020,8 +1031,9 @@ fn checked<T>(
     // No more threads than rules: a thread with no rule to take reads nothing.
     let threads = threads.get().min(rules.len().max(1));
     let share = |first: bool| -> Share {
-        let ran = syntax::memoised(&reading, first, ending, || {
+        let (ran, tests_alone) = syntax::memoised(&reading, first, ending, || {
             let mut ran: Vec<Ran> = Vec::new();
+            let mut tests_alone = Vec::new();
             let mut run = |&(index, rule): &Indexed<'_>| {
                 let began = std::time::Instant::now();
                 let read = parts.get(index).and_then(Option::as_deref);
@@ -1030,7 +1042,14 @@ fn checked<T>(
                     // reads under.
                     #[cfg(test)]
                     let _running = syntax::Running::rule(rule.reads);
-                    (rule.check)(read)
+                    let found = (rule.check)(read);
+                    // C-SURFACE-2 reads the whole tree (`Reach::Tree`): what
+                    // it read is kept for the run, and counted again here
+                    // for nothing.
+                    if rule.id == callers::ID {
+                        tests_alone = callers::tests_alone(read);
+                    }
+                    found
                 });
                 ran.push((index, rule.id, found, began.elapsed()));
             };
@@ -1041,7 +1060,7 @@ fn checked<T>(
             while let Some(taken) = others.get(next.fetch_add(1, Ordering::Relaxed)) {
                 run(taken);
             }
-            ran
+            (ran, tests_alone)
         });
         let ended = std::time::Instant::now();
         #[cfg(test)]
@@ -1056,6 +1075,7 @@ fn checked<T>(
         Share {
             ran,
             ended,
+            tests_alone,
             #[cfg(test)]
             readings,
         }
@@ -1094,10 +1114,12 @@ fn checked<T>(
         .max()
         .unwrap_or_default();
     let mut ran: Vec<Ran> = Vec::with_capacity(rules.len());
+    let mut tests_alone = Vec::new();
     for share in shares {
         #[cfg(test)]
         syntax::count(share.readings);
         ran.extend(share.ran);
+        tests_alone.extend(share.tests_alone);
     }
     ran.sort_by_key(|(index, ..)| *index);
     let spent = ran.iter().map(|(_, id, _, took)| (*id, *took)).collect();
@@ -1109,6 +1131,7 @@ fn checked<T>(
         spent,
         threads,
         took,
+        tests_alone,
     };
     (checked, besides)
 }
@@ -1192,6 +1215,7 @@ mod tests {
         "C-BEHAVIOUR-1",
         "C-BUDGETS-1",
         "C-SURFACE-1",
+        "C-SURFACE-2",
         "C-LENGTH-1",
         "C-LISTS-3",
         "C-BINARIES-1",
@@ -1311,6 +1335,7 @@ mod tests {
                 "C-CRATES-5",
                 "C-DEPS-2",
                 "C-MANIFEST-1",
+                "C-DEPS-4",
                 "C-CRATES-3",
                 "C-ORIGIN-1",
                 "C-PROFILE-1",
@@ -1522,6 +1547,31 @@ mod tests {
                 super::check(&[EVERY_FILE], &tree, Scope::Whole),
                 "{ending:?}"
             );
+        }
+    }
+
+    /// Verifies: REQ-CI-6187. Technique: partition, a run with C-SURFACE-2
+    /// among its rules and one without it, on one thread and on two, so
+    /// that the rule runs on the first thread and on another. Oracle: the
+    /// rule's own count ([`super::callers::tests_alone`]) of the same tree.
+    #[test]
+    fn a_run_with_the_callers_rule_counts_the_items_only_tests_name() {
+        let mut tree = Tree::new();
+        tree.insert("crates/atomos-alpha/src/lib.rs", "pub fn seam() {}\n");
+        tree.insert(
+            "crates/atomos-alpha/tests/a.rs",
+            "fn t() { atomos_alpha::seam(); }\n",
+        );
+        let counted = |rules: &[Rule], threads: NonZeroUsize| {
+            super::check_costed(rules, &tree, Scope::Whole, Ending::Freed, threads, || ())
+                .0
+                .tests_alone
+        };
+        for threads in [NonZeroUsize::MIN, NonZeroUsize::MIN.saturating_add(1)] {
+            let alone = counted(&[EVERY_FILE, super::callers::RULE], threads);
+            assert_eq!(alone, super::callers::tests_alone(&tree));
+            assert_eq!(alone.len(), 1);
+            assert_eq!(counted(&[EVERY_FILE], threads), []);
         }
     }
 

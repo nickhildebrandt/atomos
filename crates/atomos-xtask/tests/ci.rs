@@ -968,7 +968,6 @@ fn a_whole_tier_sweeps_first_runs_the_driver_s_own_jobs_and_keeps_its_own_time()
         "deps/deny",
         "deps/deny-fuzz",
         "deps/audit",
-        "deps/machete",
         "deps/derived",
         "deps/binding",
         "secrets/scan",

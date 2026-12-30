@@ -42,7 +42,10 @@ use crate::run::Outcome;
 /// rules that judge file by file read the touched files against. It is the
 /// body of the job's own process, which ends with it: what the rules read
 /// is left to that process to give back whole
-/// (`atomos_conformance::syntax::Ending::WithTheProcess`).
+/// (`atomos_conformance::syntax::Ending::WithTheProcess`). The lint set's
+/// verdict counts the items only tests and fuzz targets name, which
+/// C-SURFACE-2 passes, and lists them by family where the caller asks
+/// (`listed`: [`TESTS_ALONE`] set to `1`).
 #[must_use]
 pub fn run(
     root: &Path,
@@ -51,14 +54,27 @@ pub fn run(
     tier: Tier,
     strict: bool,
     named: Option<&str>,
+    listed: bool,
 ) -> Outcome {
-    let (lines, outcome) = judged(root, set, tier, strict, named, today());
+    let (lines, outcome) = judged_against(
+        root,
+        set,
+        (tier, strict, listed),
+        || base::resolved(root, named),
+        today(),
+    );
     crate::run::written(log, &lines);
     outcome
 }
 
+/// The caller's input that asks the lint set's job to list the items only
+/// tests and fuzz targets name, by family ([`crate::inputs::INPUTS`]).
+pub const TESTS_ALONE: &str = "ATOMOS_LINT_TESTS_ALONE";
+
 /// What [`run`] writes, and how the job comes out: the base `named` where
-/// one is, `today` the run's day.
+/// one is, `today` the run's day, the items only tests name counted and not
+/// listed -- the tests' way into the job.
+#[cfg(test)]
 fn judged(
     root: &Path,
     set: Set,
@@ -70,11 +86,39 @@ fn judged(
     judged_against(
         root,
         set,
-        tier,
-        strict,
+        (tier, strict, false),
         || base::resolved(root, named),
         today,
     )
+}
+
+/// The lines that say the items only tests and fuzz targets name: their
+/// count, and where `listed`, each family -- the crate, whose tests name
+/// them, how many -- and each item.
+fn tests_alone(families: &[atomos_conformance::callers::Family], listed: bool) -> Vec<String> {
+    let items: usize = families.iter().map(|family| family.items.len()).sum();
+    let crates: BTreeSet<&str> = families
+        .iter()
+        .map(|family| family.defined_in.as_str())
+        .collect();
+    let mut lines = vec![format!(
+        "  NOTE  C-SURFACE-2 passes {items} item(s) of {} crate(s), in {} family(ies), that \
+         only tests and fuzz targets name: {TESTS_ALONE}=1 lists them by family",
+        crates.len(),
+        families.len()
+    )];
+    if listed {
+        for family in families {
+            lines.push(format!(
+                "        {}, named by {}: {} item(s)",
+                family.defined_in,
+                family.named_by,
+                family.items.len()
+            ));
+            lines.extend(family.items.iter().map(|item| format!("          {item}")));
+        }
+    }
+    lines
 }
 
 /// [`judged`], the change's base worked out by `based`, once for the run:
@@ -84,8 +128,7 @@ fn judged(
 fn judged_against(
     root: &Path,
     set: Set,
-    tier: Tier,
-    strict: bool,
+    (tier, strict, itemised): (Tier, bool, bool),
     based: impl FnOnce() -> Result<Base, Baseless>,
     today: Day,
 ) -> (Vec<String>, Outcome) {
@@ -189,6 +232,9 @@ fn judged_against(
     let (said, outcome) = crate::skips::judged(&reasons, &allowed, strict, findings.len());
     lines.extend(said.iter().map(|judged| format!("  {judged}")));
     lines.extend(summary(&rules, tree.len(), findings.len()));
+    if set == Set::Lint {
+        lines.extend(tests_alone(&checked.tests_alone, itemised));
+    }
     lines.push(costliest(&checked.spent, checked.threads, checked.took));
     if let Some((base, touched)) = &touched {
         lines.push(read_of_the_change(&rules, base.compared(), touched));
@@ -719,6 +765,7 @@ mod tests {
             Tier::Feature,
             false,
             None,
+            false,
         );
         assert!(
             matches!(outcome, Outcome::Failed(ref why) if why.starts_with("the index could not be read: ")),
@@ -806,6 +853,7 @@ mod tests {
             Tier::Feature,
             true,
             None,
+            false,
         );
         let said = std::fs::read_to_string(&log).expect("written");
         assert_eq!(outcome, Outcome::Passed, "{said}");
@@ -841,7 +889,8 @@ mod tests {
                 Set::Lint,
                 Tier::Feature,
                 false,
-                None
+                None,
+                false
             ),
             Outcome::Failed("1 finding(s) of the repository's rules".to_owned())
         );
@@ -982,6 +1031,7 @@ mod tests {
                 Tier::Feature,
                 true,
                 None,
+                false,
             );
             (outcome, std::fs::read_to_string(&log).expect("written"))
         };
@@ -1072,9 +1122,13 @@ mod tests {
             "crates/atomos-modules/src/time.rs",
             "//! The time module.\n\n/// Its id.\npub const ID: ModuleId = ModuleId::new(\"time\");\n",
         ),
+        // The module's golden cases, whose test names each item the
+        // fixture's crates make public, as C-SURFACE-2 asks an item's caller.
         (
             "crates/atomos-modules/tests/golden.rs",
-            "#[test]\nfn each_module_writes_its_cases() {\n    let _ = \"time\";\n}\n",
+            "#[test]\nfn each_module_writes_its_cases() {\n    let _ = \"time\";\n    \
+             let _ = (ID, BASELINE, DIRECTORY, MANUAL);\n    \
+             let _ = (VERSION, RANGES, TEXT_EMOJI, Plan);\n}\n",
         ),
         ("crates/atomos-modules/tests/golden/time/a.txt", "x\n"),
         (
@@ -1839,7 +1893,7 @@ mod tests {
             crate::base::resolved(root, Some("HEAD~0"))
         };
         let (said, outcome) =
-            super::judged_against(root, Set::Lint, Tier::Commit, false, based, day());
+            super::judged_against(root, Set::Lint, (Tier::Commit, false, false), based, day());
         assert_eq!(outcome, Outcome::Passed, "{said:?}");
         assert_eq!(asked.get(), 1);
         let against: Vec<&String> = said.iter().filter(|line| line.contains(&head)).collect();
@@ -2611,5 +2665,82 @@ mod tests {
             )),
             "{rose:?}"
         );
+    }
+
+    /// Verifies: REQ-CI-6187. Technique: partition, families and none,
+    /// listed and counted alone. Oracle: specification (the lint verdict's
+    /// count of what C-SURFACE-2 passes, and its listing by family where
+    /// the caller asks).
+    #[test]
+    fn the_items_only_tests_name_are_counted_and_listed_by_family_where_asked() {
+        let family = |defined_in: &str, named_by: &str, items: &[&str]| {
+            atomos_conformance::callers::Family {
+                defined_in: defined_in.to_owned(),
+                named_by: named_by.to_owned(),
+                items: items.iter().map(|item| (*item).to_owned()).collect(),
+            }
+        };
+        let families = [
+            family(
+                "atomos-alpha",
+                "its own tests",
+                &[
+                    "crates/atomos-alpha/src/lib.rs:1 seam",
+                    "crates/atomos-alpha/src/lib.rs:4 other",
+                ],
+            ),
+            family(
+                "atomos-alpha",
+                "the fuzz targets",
+                &["crates/atomos-alpha/src/lib.rs:2 fuzzed"],
+            ),
+            family(
+                "atomos-beta",
+                "other crates' tests",
+                &["crates/atomos-beta/src/lib.rs:7 shared"],
+            ),
+        ];
+        let count = "  NOTE  C-SURFACE-2 passes 4 item(s) of 2 crate(s), in 3 family(ies), that \
+                     only tests and fuzz targets name: ATOMOS_LINT_TESTS_ALONE=1 lists them by \
+                     family";
+        assert_eq!(super::tests_alone(&families, false), [count]);
+        assert_eq!(
+            super::tests_alone(&families, true),
+            [
+                count,
+                "        atomos-alpha, named by its own tests: 2 item(s)",
+                "          crates/atomos-alpha/src/lib.rs:1 seam",
+                "          crates/atomos-alpha/src/lib.rs:4 other",
+                "        atomos-alpha, named by the fuzz targets: 1 item(s)",
+                "          crates/atomos-alpha/src/lib.rs:2 fuzzed",
+                "        atomos-beta, named by other crates' tests: 1 item(s)",
+                "          crates/atomos-beta/src/lib.rs:7 shared",
+            ]
+        );
+        assert_eq!(
+            super::tests_alone(&[], true),
+            [
+                "  NOTE  C-SURFACE-2 passes 0 item(s) of 0 crate(s), in 0 family(ies), that only \
+              tests and fuzz targets name: ATOMOS_LINT_TESTS_ALONE=1 lists them by family"
+            ]
+        );
+    }
+
+    /// Verifies: REQ-CI-6187. Technique: partition, the lint set and
+    /// another. Oracle: specification (the lint verdict says the count,
+    /// the unsafe set's none).
+    #[test]
+    fn the_lint_verdict_alone_counts_the_items_only_tests_name() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        develop(root);
+        let counted = |set| {
+            let (said, _) = judged(root, set, Tier::Feature, false, None, day());
+            said.iter()
+                .filter(|line| line.starts_with("  NOTE  C-SURFACE-2 passes "))
+                .count()
+        };
+        assert_eq!(counted(Set::Lint), 1);
+        assert_eq!(counted(Set::Unsafe), 0);
     }
 }
