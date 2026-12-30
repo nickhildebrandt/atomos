@@ -25,6 +25,8 @@ use declaration::Types;
 use namespaces::{Namespaces, XML, XMLNS};
 use tokens::{Token, Tokens};
 
+pub use references::reference;
+
 /// The most characters of a name a refusal shows.
 const ABRIDGED: usize = 64;
 
