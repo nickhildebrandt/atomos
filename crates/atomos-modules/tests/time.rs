@@ -694,10 +694,11 @@ fn the_clock_starts_no_earlier_than_the_image_s_date_and_keeps_the_last_time_it_
 }
 
 #[test]
-fn the_steerer_holds_the_clock_alone_and_nothing_else_and_starts_once_a_boot() {
+fn the_steerer_holds_the_clock_alone_and_nothing_else_and_keeps_what_it_granted() {
     // Decision 0207: CAP_SYS_TIME and the clock's calls, no network but
-    // local sockets, its socket the synchronising account's alone, and one
-    // start a boot -- its socket's next connection starts no second one.
+    // local sockets, its socket the synchronising account's alone; started
+    // again after a failure, and keeping what it granted in a directory
+    // under /run its own alone, past its run (amended 2026-12-29).
     // Decision 0295 as amended 2026-12-26: an account of its own, numbered
     // by its name, whose number the retention takes its records by -- with
     // every wall `DynamicUser=` gave it written out.
@@ -710,9 +711,11 @@ fn the_steerer_holds_the_clock_alone_and_nothing_else_and_starts_once_a_boot() {
         "StandardInput=socket",
         "User=atomos-time-steer",
         "Group=atomos-time-steer",
-        "Restart=no",
-        "StartLimitIntervalSec=infinity",
-        "StartLimitBurst=1",
+        "Restart=on-failure",
+        "StartLimitIntervalSec=0",
+        "RuntimeDirectory=atomos-time-steer",
+        "RuntimeDirectoryPreserve=yes",
+        "RuntimeDirectoryMode=0700",
         "PrivateNetwork=yes",
         "RestrictAddressFamilies=AF_UNIX",
         "CapabilityBoundingSet=CAP_SYS_TIME",
@@ -848,7 +851,9 @@ fn time_sync_target_is_reached_once_the_kernel_says_the_clock_is_set() {
         "CapabilityBoundingSet=",
         "SystemCallFilter=@clock",
         "DynamicUser=yes",
-        "Restart=no",
+        // A wait killed or crashed is started again: it grants nothing
+        // (decision 0207, amended 2026-12-29).
+        "Restart=on-failure",
     ] {
         assert!(
             waiting.contains(&format!("\n{line}\n")),
