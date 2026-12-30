@@ -75,8 +75,8 @@
 //! candidate, and is no pass either: each is written to `left-out.tsv`
 //! with its cause, one of a fixed set, which the bench stage says as a
 //! skip -- a release passes over one only with the owner's consent
-//! (Q-322). A scenario that waits for a row of the roadmap
-//! ([`Scenario::outstanding`]) is not measured, said so, and written to
+//! (Q-322). A quantity of the images that waits for a row of the roadmap
+//! ([`scenario::AWAITED`]) is not measured, said so, and written to
 //! `outstanding.tsv` with its row: it changes no status, and the row's own
 //! test turns red once it lands.
 
@@ -127,7 +127,8 @@ usage: cargo xtask bench --before <checkout> --candidate <checkout> --into <dire
   --seed-room <GiB>       the room a seed is counted as, a project's cache with everything
                           fetched and its images: the bench refuses a directory whose file
                           system cannot hold each seed and a run's copy (default 6)
-  --list                  the scenarios, what each measures, and what any waits for
+  --list                  the scenarios and what each measures, and the images' quantities
+                          that wait for a row of the roadmap
   --synthetic <scale>     the synthetic heavy user project at <scale>, 1 to 64, written into
                           --into's directory, not there yet: sixteen machines a scale
   --measure-synthetic <atomos>
@@ -471,9 +472,9 @@ fn main_with(arguments: &[String], output: &Output, valgrind: &Path) -> ExitCode
     }
 }
 
-/// The scenarios, a line each: name, project, what it starts from, what
-/// it measures, and what it waits for; then the images' quantities that
-/// wait for a row, each with what it will measure.
+/// The scenarios, a line each: name, project, what it starts from and what
+/// it measures; then the images' quantities that wait for a row, each with
+/// what it will measure and what it waits for.
 #[must_use]
 pub fn listed() -> String {
     let mut said = String::new();
@@ -486,16 +487,10 @@ pub fn listed() -> String {
             .join(" ");
         let _ = writeln!(
             said,
-            "{:<22} examples/{:<16} {:<14} atomos {measured}{}",
+            "{:<22} examples/{:<16} {:<14} atomos {measured}",
             scenario.name,
             scenario.project,
             start_word(scenario.start),
-            scenario
-                .outstanding
-                .map_or_else(String::new, |outstanding| format!(
-                    "\n{:<22} not measured until {}: {}",
-                    "", outstanding.carrier, outstanding.why
-                )),
         );
     }
     for awaited in &scenario::AWAITED {
@@ -790,13 +785,8 @@ fn compare(asked: &Asked, output: &Output, valgrind: &Path) -> Result<ExitCode, 
         arm("before", &asked.before, &asked.into)?,
         arm("candidate", &asked.candidate, &asked.into)?,
     ];
-    let runnable: Vec<&'static Scenario> = chosen
-        .iter()
-        .copied()
-        .filter(|scenario| scenario.outstanding.is_none())
-        .collect();
     let planned = planned(&chosen, asked)?;
-    emptied(asked, seeds(&runnable) * arms.len())?;
+    emptied(asked, seeds(&chosen) * arms.len())?;
     let store = asked.into.join("archive");
     let archive = archive::Archive::served(&store)?;
     let passphrase = drawn()?;
@@ -814,8 +804,8 @@ fn compare(asked: &Asked, output: &Output, valgrind: &Path) -> Result<ExitCode, 
         }
     ));
     for arm in &arms {
-        for project in projects(&runnable) {
-            if let Some(why) = laid_out(arm, project, &runnable, &asked.into.join("keys"))? {
+        for project in projects(&chosen) {
+            if let Some(why) = laid_out(arm, project, &chosen, &asked.into.join("keys"))? {
                 output.note(&format!(
                     "the {} version's scenarios of examples/{project} are not measured: {why}",
                     arm.word
@@ -823,7 +813,7 @@ fn compare(asked: &Asked, output: &Output, valgrind: &Path) -> Result<ExitCode, 
             }
         }
     }
-    let seeded = seeded(&arms, &runnable, asked.deadline, output)?;
+    let seeded = seeded(&arms, &chosen, asked.deadline, output)?;
     let judging = Judging {
         arms: &arms,
         seeded: &seeded,
@@ -832,20 +822,8 @@ fn compare(asked: &Asked, output: &Output, valgrind: &Path) -> Result<ExitCode, 
     };
     let mut came = Vec::new();
     let mut rows = Rows::default();
-    for plan in &planned {
-        let (scenario, bound) = match plan {
-            Planned::Waiting(scenario, outstanding) => {
-                output.note(&format!(
-                    "{}: not measured until {}: {}",
-                    scenario.name, outstanding.carrier, outstanding.why
-                ));
-                rows.outstanding(scenario.name, *outstanding);
-                rows.written(&asked.into)?;
-                continue;
-            }
-            Planned::Measured(scenario, bound) => (*scenario, bound),
-        };
-        let outcome = confirmed((scenario, bound), &judging, &mut rows)?;
+    for (scenario, bound) in &planned {
+        let outcome = confirmed((*scenario, bound), &judging, &mut rows)?;
         if let Came::LeftOut(cause) = &outcome {
             rows.left(scenario.name, cause);
         }
@@ -855,7 +833,7 @@ fn compare(asked: &Asked, output: &Output, valgrind: &Path) -> Result<ExitCode, 
         rows.written(&asked.into)?;
     }
     // The images' quantities no scenario can measure yet, said whenever
-    // every scenario is compared, as one that waits is.
+    // every scenario is compared.
     if asked.scenarios.is_empty() {
         awaited(output, &mut rows);
         rows.written(&asked.into)?;
@@ -925,36 +903,29 @@ fn awaited(output: &Output, rows: &mut Rows) {
     }
 }
 
-/// A scenario chosen: one that waits for a row of the roadmap, or one
-/// measured, with the bound its row of the candidate's table gives it.
-enum Planned {
-    /// Not measured until its row lands.
-    Waiting(&'static Scenario, scenario::Outstanding),
-    /// Measured, and judged by its bound.
-    Measured(&'static Scenario, bounds::Bounded),
-}
-
-/// The scenarios `chosen`, each with its bound read from the candidate's
-/// table of budgets where it is measured.
+/// The scenarios `chosen`, each with the bound its row of the candidate's
+/// table of budgets gives it.
 ///
 /// # Errors
 ///
-/// The table not read, or a scenario measured that has no row of it.
-fn planned(chosen: &[&'static Scenario], asked: &Asked) -> Result<Vec<Planned>, Error> {
+/// The table not read, or a scenario that has no row of it.
+fn planned(
+    chosen: &[&'static Scenario],
+    asked: &Asked,
+) -> Result<Vec<(&'static Scenario, bounds::Bounded)>, Error> {
     let table = asked.candidate.join(atomos_conformance::budgets::LIST);
     let bounded = bounds::read(&table, asked.base.as_deref())?;
     chosen
         .iter()
-        .map(|&scenario| match scenario.outstanding {
-            Some(outstanding) => Ok(Planned::Waiting(scenario, outstanding)),
-            None => bounded
+        .map(|&scenario| {
+            bounded
                 .get(scenario.name)
                 .cloned()
-                .map(|bound| Planned::Measured(scenario, bound))
+                .map(|bound| (scenario, bound))
                 .ok_or_else(|| Error::Unbudgeted {
                     scenario: scenario.name,
                     table: table.clone(),
-                }),
+                })
         })
         .collect()
 }
@@ -1191,15 +1162,12 @@ fn laid_out(
         .filter(|scenario| scenario.project == project)
         .chain(scenario::seeding(project))
         .collect();
-    for scenario in &ours {
-        if let scenario::Measured::Build {
-            settings: Some((name, text)),
-            ..
-        } = scenario.measured
-        {
-            let path = copy.join(name);
-            std::fs::write(&path, text).map_err(file(&path, "written"))?;
-        }
+    for settings in ours
+        .iter()
+        .flat_map(|scenario| scenario.measured.settings())
+    {
+        let path = copy.join(settings.file);
+        std::fs::write(&path, settings.text).map_err(file(&path, "written"))?;
     }
     let Some(operation) = ours.iter().find_map(|scenario| scenario.operated) else {
         return Ok(None);
@@ -1738,8 +1706,9 @@ struct Rows {
     verdicts: String,
     /// `left-out.tsv`: a scenario not compared a line.
     left: String,
-    /// `outstanding.tsv`: a scenario not measured a line, with the row of
-    /// the roadmap it waits for.
+    /// `outstanding.tsv`: a quantity not measured a line, by the name of
+    /// the scenario it will be measured under, with the row of the roadmap
+    /// it waits for.
     outstanding: String,
 }
 
@@ -1786,11 +1755,12 @@ impl Rows {
         let _ = writeln!(self.left, "{scenario}\t{}", tsv(cause));
     }
 
-    /// A scenario not measured, and the row it waits for.
-    fn outstanding(&mut self, scenario: &str, outstanding: scenario::Outstanding) {
+    /// A quantity not measured, by its scenario's name, and the row it
+    /// waits for.
+    fn outstanding(&mut self, name: &str, outstanding: scenario::Outstanding) {
         let _ = writeln!(
             self.outstanding,
-            "{scenario}\t{}\t{}",
+            "{name}\t{}\t{}",
             outstanding.carrier,
             tsv(outstanding.why)
         );
