@@ -28,8 +28,10 @@
 //!   with no share starts unmeasured, said on its console. No shell is in
 //!   it, as in no image's initramfs (D-20261224-1352).
 //! - **The share mounted again for systemd's units, and each atomos unit
-//!   told it**, in the archive `atomos-init` lays over the root
-//!   ([`crate::deliver::TEST_LAYER`]): a mount unit at [`IN_THE_SYSTEM`],
+//!   told it**, in a layer of the initramfs's own that a measured
+//!   `atomos-init` lays over the root wherever it boots
+//!   ([`atomos_init::measurement::LAID_OVER`]), never the test's, which is
+//!   laid under a test image's line alone: a mount unit at [`IN_THE_SYSTEM`],
 //!   before the local file systems, and a drop-in for every unit whose name
 //!   begins `atomos-` -- system and user units alike -- naming the record
 //!   there in `LLVM_PROFILE_FILE`. A process a unit starts inherits it.

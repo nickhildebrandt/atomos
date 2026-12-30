@@ -12,7 +12,7 @@
 /// the kernel's -- where it has none, the same line both -- held to each
 /// other and read, and atomos Setup's start on its own, which is read even
 /// when another parameter is wrong; and the sentence a boot that cannot
-/// start says of it.
+/// start says of it; and whether a test's parts are laid, found or not.
 fn exercise(data: &[u8]) {
     let (image, effective) = match data.iter().position(|byte| *byte == 0) {
         Some(at) => (&data[..at], &data[at + 1..]),
@@ -25,6 +25,8 @@ fn exercise(data: &[u8]) {
     match atomos_init::boot::read(&image, &effective) {
         Ok(options) => {
             let _ = options.upper_size.mount_option();
+            let _ = options.laid(true);
+            let _ = options.laid(false);
         }
         Err(error) => {
             let _ = atomos_init::boot::cannot_start(

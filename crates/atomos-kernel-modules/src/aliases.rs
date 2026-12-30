@@ -18,6 +18,10 @@ use crate::Name;
 /// The file's name in the kernel's module directory.
 pub const FILE: &str = "modules.alias";
 
+/// The name of the file of the aliases of the modules built into the
+/// kernel, of [`FILE`]'s form, in the kernel's module directory.
+pub const BUILTIN_FILE: &str = "modules.builtin.alias";
+
 /// One alias: a pattern, and the module it names.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Alias {
