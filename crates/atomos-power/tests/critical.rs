@@ -19,6 +19,7 @@ use proptest::prelude::*;
 fn discharging_at(percent: u8) -> Supply {
     Supply {
         mains: false,
+        outside: false,
         battery: Some(Battery {
             percent: Some(percent),
             charging: false,
@@ -26,10 +27,12 @@ fn discharging_at(percent: u8) -> Supply {
     }
 }
 
-/// A reading: on mains or not, and the charge.
+/// A reading: on mains or not, a supply from outside online or not, and
+/// the charge.
 fn reading() -> impl Strategy<Value = Supply> {
-    (any::<bool>(), 0_u8..=6).prop_map(|(mains, percent)| Supply {
+    (any::<bool>(), any::<bool>(), 0_u8..=6).prop_map(|(mains, outside, percent)| Supply {
         mains,
+        outside,
         battery: Some(Battery {
             percent: Some(percent),
             charging: mains,

@@ -100,8 +100,15 @@ headset's battery powers that device, not the machine, and does not count.
 On mains nothing wakes the service but a call or the kernel's announcement
 of a power supply's change. On battery it also looks at the batteries once
 a minute, because not every battery's firmware announces every percent.
-The machine counts as on battery only while a battery discharges and no
-charger is on line.
+The machine counts as on battery whenever a battery discharges, even with
+a charger plugged in: a charger too weak for the machine's load -- a
+computer's USB port, a small phone charger -- leaves the battery running
+down, and the machine is warned and powered off as on battery. The one
+exception is a battery the firmware itself discharges down to a charge
+limit set below its charge while the charger is plugged in; power comes
+from the charger again at the limit. The power service says beside it
+that a charger is plugged in, so that a window can tell the person that
+the battery still drains; Settings does not show it yet.
 
 ## When the battery runs empty
 
@@ -116,20 +123,20 @@ runs out cuts the power wherever the machine is.
    delay. The journal says it, with the reading, and the desktop shows
    the notice "Battery is Empty" with GNOME's words for it: "This device
    is about to shutdown."
-2. **Anything else calls it off**: a charger plugged in, a reading over
-   2 %, or a charge no longer known. As the hold ends the service reads
-   the batteries once more, so a charger plugged in at the last moment
-   counts, announced by the kernel or not. A gauge that jumps between 2 and
-   3 % starts a new hold each time it reads empty again. The desktop's
-   notice then says the battery's level again.
+2. **Anything else calls it off**: a charger that runs the machine, a
+   reading over 2 %, or a charge no longer known. As the hold ends the
+   service reads the batteries once more, so a charger plugged in at the
+   last moment counts, announced by the kernel or not. A gauge that jumps
+   between 2 and 3 % starts a new hold each time it reads empty again. The
+   desktop's notice then says the battery's level again.
 3. **Then systemd powers the machine off.** The service asks systemd's
    manager to start `poweroff.target`, as logind itself does at the end of
    its own power-off. A program that holds off a shutdown (a logind
    inhibitor) does not hold off this one: the battery would end that
    program anyway, and the clean end is the better one. The service asks
-   again every 5 seconds while the battery stays empty, so a power-off
-   that was cancelled or failed is asked for again. If systemd cannot be
-   asked, the journal says why. A charger plugged in calls it off: the
+   again every 5 seconds while the battery stays empty, so a power-off that
+   was cancelled or failed is asked for again. If systemd cannot be asked,
+   the journal says why. A charger that runs the machine calls it off: the
    service asks no more, and the desktop's notice ends. A shutdown that
    systemd has already begun still runs to its end.
 

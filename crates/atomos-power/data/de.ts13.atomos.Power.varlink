@@ -17,17 +17,18 @@ type Hold (
   reason: string
 )
 
-# The machine's batteries, taken together: how full, in percent, where
-# they say; whether one is being charged; whether they are held at their
-# charge limit -- the charger present, their charging stopped there as
-# the firmware was told, which is no other reason of not charging; the
-# limit, in percent, where their charging stops below 100; and the seconds
-# until they are empty, where the machine powers itself off, while they
-# discharge, and until they are full, or at their limit, while they
+# The machine's batteries, taken together: how full, in percent, where they
+# say; whether one is being charged; whether they are held at their charge
+# limit -- the charger present, their charging stopped there as the firmware
+# was told, which is no other reason of not charging; the limit, in percent,
+# where their charging stops below 100; and the seconds until they are
+# empty, where the machine powers itself off, while they discharge and the
+# machine runs on them -- none while their firmware discharges them down to
+# their limit --, and until they are full, or at their limit, while they
 # charge. A time is none for 10 seconds after the service's first reading,
 # after a battery begins or stops to charge or discharge and after a
-# suspend, as the rate it reports still says the time before, and none
-# where a battery that charges or discharges reports no rate.
+# suspend, as the rate it reports still says the time before, and none where
+# a battery that charges or discharges reports no rate.
 type Battery (
   percent: ?int,
   charging: bool,
@@ -47,13 +48,19 @@ type Unmet (
 )
 
 # The machine's power. A profile is power-saver, balanced or performance;
-# degraded lists lap-detected and high-operating-temperature. While
-# defaults is true the machine is on mains and nothing is kept or held:
-# the settings the kernel and the firmware chose stand, as found. poweringOff is true
-# from the first reading of a battery at 2 % or less on battery: the
-# machine is powered off 20 seconds later unless power is connected or a
-# reading says more charge, and it stays true while systemd is asked, until
-# a reading says either.
+# degraded lists lap-detected and high-operating-temperature. While defaults
+# is true the machine is on mains and nothing is kept or held: the settings
+# the kernel and the firmware chose stand, as found. poweringOff is true
+# from the first reading of a battery at 2 % or less on battery: the machine
+# is powered off 20 seconds later unless it comes on mains or a reading says
+# more charge, and it stays true while systemd is asked, until a reading
+# says either. mains is false while a battery of the machine's discharges,
+# whatever supply from outside is online -- unless one is and the firmware
+# discharges the battery down to its charge limit, above which its charge
+# stands -- and true otherwise; outside is true while a supply from outside
+# the machine (an adapter, a USB port, a dock, a wireless charger) is
+# online, whether or not it powers the machine: true while mains is false,
+# it is too weak for the load.
 type State (
   defaults: bool,
   profile: string,
@@ -64,6 +71,7 @@ type State (
   poweringOff: bool,
   degraded: []string,
   mains: bool,
+  outside: bool,
   battery: ?Battery,
   unmet: []Unmet
 )

@@ -2,18 +2,18 @@
 
 //! The machine's power supplies, as the kernel's `power_supply` class says
 //! them (`Documentation/ABI/testing/sysfs-class-power`): each supply's
-//! `uevent` file read ([`read`]), and the supplies taken together into
-//! what the policy needs ([`Supply::of`]) -- whether the machine runs on
-//! mains, and how full its batteries are. A battery's charge control --
-//! the thresholds its charging stops and starts at, how it is to charge,
-//! and whether the thresholds are in force -- is read from the files of
-//! their own beside it (`charge_control_end_threshold`,
-//! `charge_control_start_threshold`, `charge_behaviour`, `charge_types` or
-//! `charge_type`): a firmware driver that adds them through the ACPI
-//! battery's hooks writes them there and in no `uevent` line, and every
-//! driver's property is such a file too ([`threshold`], [`behaviour`],
-//! [`charge_type`]). What the batteries hold and how fast that changes is
-//! the fuel gauge's ([`crate::gauge`]).
+//! `uevent` file read ([`read`]), and the supplies taken together into what
+//! the policy needs ([`Supply::of`]) -- whether the machine runs on mains,
+//! whether a supply from outside is online, and how full its batteries are.
+//! A battery's charge control -- the thresholds its charging stops and
+//! starts at, how it is to charge, and whether the thresholds are in force
+//! -- is read from the files of their own beside it
+//! (`charge_control_end_threshold`, `charge_control_start_threshold`,
+//! `charge_behaviour`, `charge_types` or `charge_type`): a firmware driver
+//! that adds them through the ACPI battery's hooks writes them there and in
+//! no `uevent` line, and every driver's property is such a file too
+//! ([`threshold`], [`behaviour`], [`charge_type`]). What the batteries hold
+//! and how fast that changes is the fuel gauge's ([`crate::gauge`]).
 //!
 //! Only the machine's own supplies count. A battery the kernel scopes to a
 //! device (`POWER_SUPPLY_SCOPE=Device`: a mouse's, a headset's) powers that
@@ -25,6 +25,27 @@
 //! large one read as mostly empty. Where a battery says no energy, its
 //! charge is summed instead, and where it says neither, the percentages
 //! the batteries say are averaged.
+//!
+//! **The machine is on battery whenever one of its batteries drains**
+//! (decision 0448, amending 0202's rule, which was `UPower`'s), whatever
+//! supply from outside is online ([`Source::drains`]): a charger too weak
+//! for the load -- a computer's USB port, a phone's charger -- is online
+//! while the battery runs down, and a machine called "on mains" then would
+//! give no low battery's hold, no notice and no power-off at
+//! [`EMPTY`] percent, and die unordered. A battery drains where it says
+//! `Discharging`, except where a supply from outside is online and its
+//! charge stands above its end threshold in force: its firmware discharges
+//! it down to that limit, by design, and power comes from outside again
+//! there. A battery whose status is `Unknown`, or that says none, is read
+//! by what it says: it does not discharge. One reading cannot tell a
+//! falling charge from a steady one, and a battery that says `Unknown`
+//! behind a charger the kernel does not list -- a dead one at nought, say
+//! -- would otherwise have the machine powered off at every start.
+//! Charging, full or not charging, a battery says power comes from outside,
+//! whether its charger is listed or not (some USB-C ones are not). That a
+//! supply from outside is online is said beside the fact
+//! ([`Supply::outside`]), so that the person can be told a charger is
+//! connected and the battery still drains.
 
 use std::fmt;
 use std::io::Read as _;
@@ -441,6 +462,72 @@ pub fn batteries(sources: &[Source]) -> Vec<&Source> {
         .collect()
 }
 
+/// Whether a supply from outside the machine among `sources` is online:
+/// an adapter, a USB port, a dock or a wireless charger of the machine's
+/// own that says it supplies power now.
+#[must_use]
+pub fn outside(sources: &[Source]) -> bool {
+    sources.iter().any(|source| {
+        source.scope == Scope::System && source.kind == Kind::Mains && source.online == Some(true)
+    })
+}
+
+impl Source {
+    /// How full it says it is, in whole percent rounded to the nearest:
+    /// its energy's share of full, its charge's where it says no energy,
+    /// and its capacity where it says neither; none where it says none.
+    #[must_use]
+    pub fn percent(&self) -> Option<u8> {
+        self.energy
+            .or(self.charge)
+            .and_then(|amount| share(u128::from(amount.now), u128::from(amount.full)))
+            .or(self.capacity)
+    }
+
+    /// Whether its thresholds are in force: it says no charge type, or
+    /// `Custom`, the one that charges by them, as the kernel's ABI says --
+    /// a Dell's stored thresholds stand idle while it charges `Standard`.
+    fn by_thresholds(&self) -> bool {
+        self.control
+            .charge_type
+            .is_none_or(|charge_type| charge_type == ChargeType::Custom)
+    }
+
+    /// The percentage its charging stops at: its end threshold where that
+    /// is in force and below a hundred, and a hundred otherwise.
+    #[must_use]
+    pub fn end(&self) -> u8 {
+        self.control
+            .end
+            .filter(|end| *end < 100 && self.by_thresholds())
+            .unwrap_or(100)
+    }
+
+    /// Whether its charge stands above `percent` of full: exactly, by its
+    /// energy or its charge where it says one, and otherwise by its
+    /// capacity; not where it says none.
+    fn above(&self, percent: u8) -> bool {
+        match self.energy.or(self.charge).filter(|amount| amount.full > 0) {
+            Some(amount) => {
+                u128::from(amount.now) * 100 > u128::from(amount.full) * u128::from(percent)
+            }
+            None => self.capacity.is_some_and(|capacity| capacity > percent),
+        }
+    }
+
+    /// Whether the machine draws its power from it, `outside` whether a
+    /// supply from outside is online ([`outside`]): where it discharges,
+    /// unless a supply from outside is online and its charge stands above
+    /// its end threshold in force -- its firmware discharging it down to
+    /// that limit, after which power comes from outside again. A battery
+    /// that says another status, `Unknown` or none, does not drain.
+    #[must_use]
+    pub fn drains(&self, outside: bool) -> bool {
+        self.status == Some(Status::Discharging)
+            && !(outside && self.end() < 100 && self.above(self.end()))
+    }
+}
+
 /// The machine's batteries, taken together.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Battery {
@@ -453,17 +540,24 @@ pub struct Battery {
 /// What powers the machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Supply {
-    /// Whether it runs on power from outside: true for a machine with no
-    /// battery of its own.
+    /// Whether it runs on power from outside: none of its batteries
+    /// drains ([`Source::drains`]); true for a machine with no battery of
+    /// its own.
     pub mains: bool,
+    /// Whether a supply from outside is online ([`outside`]), whether or
+    /// not it powers the machine: online while the machine is on battery,
+    /// it is too weak for the load.
+    pub outside: bool,
     /// Its batteries, where it has one.
     pub battery: Option<Battery>,
 }
 
 impl Supply {
-    /// A machine with no battery, on mains.
+    /// A machine with no battery and no supply listed, on mains: what the
+    /// kernel lists of most desktops, whose power supply it does not see.
     pub const MAINS: Self = Self {
         mains: true,
+        outside: false,
         battery: None,
     };
 
@@ -472,25 +566,17 @@ impl Supply {
     #[must_use]
     pub fn of(sources: &[Source]) -> Self {
         let batteries = batteries(sources);
-        let outside: Vec<&Source> = sources
-            .iter()
-            .filter(|source| source.scope == Scope::System && source.kind == Kind::Mains)
-            .collect();
-        // On battery only where a battery discharges and no supply from
-        // outside is on line, as UPower decides: a battery charging, full
-        // or held says power comes from outside, whatever is listed.
-        let mains = outside.iter().any(|source| source.online == Some(true))
-            || !batteries
-                .iter()
-                .any(|battery| battery.status == Some(Status::Discharging));
+        let outside = outside(sources);
         if batteries.is_empty() {
             return Self {
                 mains: true,
+                outside,
                 battery: None,
             };
         }
         Self {
-            mains,
+            mains: !batteries.iter().any(|battery| battery.drains(outside)),
+            outside,
             battery: Some(Battery {
                 percent: percent(&batteries),
                 charging: batteries
@@ -555,14 +641,7 @@ fn percent(batteries: &[&Source]) -> Option<u8> {
     summed(energies).or_else(|| summed(charges)).or_else(|| {
         let each: Vec<u128> = batteries
             .iter()
-            .filter_map(|battery| {
-                battery
-                    .energy
-                    .or(battery.charge)
-                    .and_then(|amount| share(u128::from(amount.now), u128::from(amount.full)))
-                    .or(battery.capacity)
-                    .map(u128::from)
-            })
+            .filter_map(|battery| battery.percent().map(u128::from))
             .collect();
         share(each.iter().sum(), u128::try_from(each.len()).ok()? * 100)
     })
@@ -599,7 +678,11 @@ pub enum Unread {
 
 impl fmt::Display for Supply {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let mains = if self.mains { "on mains" } else { "on battery" };
+        let mains = match (self.mains, self.outside) {
+            (true, _) => "on mains",
+            (false, false) => "on battery",
+            (false, true) => "on battery though a supply from outside is online",
+        };
         match self.battery {
             None => formatter.write_str("on mains, without a battery"),
             Some(Battery {

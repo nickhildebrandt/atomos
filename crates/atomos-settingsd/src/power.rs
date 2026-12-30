@@ -8,8 +8,9 @@
 //!
 //! **One reader of the batteries.** The power service reads the kernel's
 //! `power_supply` class and takes the batteries together, as `UPower` does --
-//! energies summed, a peripheral's battery left out, the machine on mains
-//! where any outside supply is on line -- and the settings daemon asks it
+//! energies summed, a peripheral's battery left out, the machine on battery
+//! whenever one of its batteries discharges, whatever supply from outside
+//! is online (decision 0448) -- and the settings daemon asks it
 //! rather than read them a second time: two readers of one truth would
 //! disagree at the edges (a charger the one counts and the other does not).
 //!

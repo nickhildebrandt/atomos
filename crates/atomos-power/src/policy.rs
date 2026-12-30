@@ -214,6 +214,7 @@ mod tests {
     fn draining(percent: u8) -> Supply {
         Supply {
             mains: false,
+            outside: false,
             battery: Some(Charge {
                 percent: Some(percent),
                 charging: false,

@@ -237,6 +237,7 @@ mod tests {
     fn draining(percent: u8) -> Supply {
         Supply {
             mains: false,
+            outside: false,
             battery: Some(Battery {
                 percent: Some(percent),
                 charging: false,
@@ -319,6 +320,7 @@ mod tests {
         // A charge not known is never empty.
         let unknown = Supply {
             mains: false,
+            outside: false,
             battery: Some(Battery {
                 percent: None,
                 charging: false,

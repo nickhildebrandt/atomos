@@ -28,6 +28,7 @@ fn a_laptop_on_its_adapter_is_on_mains_and_its_mouse_s_battery_does_not_count() 
         supply,
         Supply {
             mains: true,
+            outside: true,
             battery: Some(Battery {
                 percent: Some(64),
                 charging: true
@@ -48,7 +49,7 @@ fn a_laptop_on_its_adapter_is_on_mains_and_its_mouse_s_battery_does_not_count() 
 
     // A charger the kernel lists as off line -- a USB-C one behind a
     // port it does not see -- while the battery charges: power comes from
-    // outside, as UPower decides (review of decision 0202).
+    // outside (review of decision 0202; decision 0448, point 1).
     common::battery(root.path(), "BAT0", "Charging", 10_000_000);
     let supply = Supply::of(&listed(root.path()).0);
     assert!(supply.mains && !supply.on_battery() && !supply.low());
@@ -93,14 +94,338 @@ fn a_battery_that_says_no_amount_is_read_by_its_capacity_or_not_at_all() {
             charging: false
         })
     );
-    // Without a supply from outside, a battery not discharging is on mains.
-    assert!(supply.mains);
+    // A battery whose status is unknown is read by what it says: it does
+    // not discharge, whatever is listed beside it (decision 0448).
+    assert!(supply.mains && !supply.outside);
     assert_eq!(supply.to_string(), "on mains, the battery's charge unknown");
     let gone =
         read(b"POWER_SUPPLY_TYPE=Battery\nPOWER_SUPPLY_PRESENT=0\nPOWER_SUPPLY_CAPACITY=3\n")
             .expect("read");
     assert_eq!(Supply::of(&[gone]), Supply::MAINS);
     assert_eq!(Supply::MAINS.to_string(), "on mains, without a battery");
+}
+
+/// A supply read from a `uevent` file of these `lines`, each said where
+/// it is some.
+fn uevent<const N: usize>(lines: [Option<String>; N]) -> Source {
+    let file: String = lines
+        .into_iter()
+        .flatten()
+        .map(|line| line + "\n")
+        .collect();
+    read(file.as_bytes()).expect("read")
+}
+
+/// A supply from outside the machine as the kernel lists it: `kind`, the
+/// word of its `POWER_SUPPLY_TYPE`, `scope` its `POWER_SUPPLY_SCOPE` where
+/// it says one, and `online` its `POWER_SUPPLY_ONLINE` where it says one.
+fn listed_outside(kind: &str, scope: Option<&str>, online: Option<bool>) -> Source {
+    let lines = [
+        Some(format!("POWER_SUPPLY_TYPE={kind}")),
+        scope.map(|scope| format!("POWER_SUPPLY_SCOPE={scope}")),
+        online.map(|online| format!("POWER_SUPPLY_ONLINE={}", u8::from(online))),
+    ];
+    uevent(lines)
+}
+
+/// A battery of the machine's that says `status` -- none where `None` --
+/// and holds `energy` µWh of 50 Wh, its end threshold `end` where it has
+/// one, its charge type `charge_type` where it says one.
+fn battery_of(
+    status: Option<&str>,
+    energy: u64,
+    end: Option<u8>,
+    charge_type: Option<ChargeType>,
+) -> Source {
+    let lines = [
+        Some(String::from("POWER_SUPPLY_TYPE=Battery")),
+        Some(String::from("POWER_SUPPLY_PRESENT=1")),
+        Some(String::from("POWER_SUPPLY_ENERGY_FULL=50000000")),
+        Some(format!("POWER_SUPPLY_ENERGY_NOW={energy}")),
+        status.map(|status| format!("POWER_SUPPLY_STATUS={status}")),
+    ];
+    let mut battery = uevent(lines);
+    battery.control = Control {
+        end,
+        charge_type,
+        ..Control::NONE
+    };
+    battery
+}
+
+/// µWh of 50 Wh that are `percent` of it.
+const fn at_percent(percent: u64) -> u64 {
+    percent * 500_000
+}
+
+/// Verifies: REQ-POWER-23, REQ-POWER-24 (decision 0448: on battery
+/// whenever a system battery discharges, whatever supply from outside is
+/// online, and whether one is online said beside it).
+/// Technique: decision table -- every status a battery says against no
+/// supply from outside, one off line, one that says nothing and one
+/// online, of every kind the kernel names. Oracle: the decision, each
+/// row's answer written out.
+#[test]
+fn a_battery_that_discharges_puts_the_machine_on_battery_whatever_is_online() {
+    // Each status: on mains without a supply from outside online, and
+    // with one. A firmware's `Unknown` -- or no status at all -- is read as
+    // it says, no discharge: one reading cannot tell a falling charge from
+    // a steady one, and such a battery behind a charger the kernel does not
+    // list would otherwise power the machine off at every start.
+    let statuses = [
+        (Some("Charging"), true, true),
+        (Some("Discharging"), false, false),
+        (Some("Not charging"), true, true),
+        (Some("Full"), true, true),
+        (Some("Unknown"), true, true),
+        (None, true, true),
+    ];
+    // Each supply listed beside the battery, and whether it is a supply
+    // from outside that is online.
+    let beside = [
+        (None, false),
+        (Some(listed_outside("Mains", None, Some(false))), false),
+        (Some(listed_outside("Mains", None, None)), false),
+        (Some(listed_outside("Mains", None, Some(true))), true),
+        (Some(listed_outside("USB", None, Some(true))), true),
+        (Some(listed_outside("USB_PD", None, Some(true))), true),
+        (Some(listed_outside("USB_C", None, Some(true))), true),
+        (Some(listed_outside("Wireless", None, Some(true))), true),
+        (Some(listed_outside("BrickID", None, Some(true))), true),
+        (
+            Some(listed_outside("Mains", Some("System"), Some(true))),
+            true,
+        ),
+        // A UPS the kernel drives, and a dock's own supply scoped to it,
+        // power no part of the machine the kernel sees as its own.
+        (Some(listed_outside("UPS", None, Some(true))), false),
+        (
+            Some(listed_outside("USB", Some("Device"), Some(true))),
+            false,
+        ),
+    ];
+    for (status, without, with) in statuses {
+        for (other, online) in &beside {
+            let mut sources = vec![battery_of(status, at_percent(57), None, None)];
+            sources.extend(other.iter().copied());
+            let taken = Supply::of(&sources);
+            let wanted = if *online { with } else { without };
+            assert_eq!(
+                (taken.mains, taken.outside),
+                (wanted, *online),
+                "{status:?} beside {other:?}"
+            );
+            assert_eq!(taken.on_battery(), !wanted, "{status:?} beside {other:?}");
+        }
+    }
+}
+
+/// Verifies: REQ-POWER-23 -- a firmware's own discharge down to its
+/// charge limit is no discharge of the machine's. Technique: decision
+/// table and boundary values about the end threshold. Oracle: decision
+/// 0448 -- power comes from outside again at the limit, by design, where
+/// a supply from outside is online and the limit is in force.
+#[test]
+fn a_firmware_s_discharge_down_to_its_limit_leaves_the_machine_on_mains() {
+    let online = listed_outside("Mains", None, Some(true));
+    let custom = Some(ChargeType::Custom);
+    let cases = [
+        // Above its limit, a supply from outside online: the firmware's.
+        (
+            "above 80, no type said",
+            at_percent(90),
+            Some(80),
+            None,
+            true,
+            true,
+        ),
+        (
+            "above 80, Custom",
+            at_percent(90),
+            Some(80),
+            custom,
+            true,
+            true,
+        ),
+        // 80.2 %, read as 80 % but above it: the amount decides, exactly.
+        (
+            "80.2 % of an 80 limit",
+            40_100_000,
+            Some(80),
+            custom,
+            true,
+            true,
+        ),
+        // At or below its limit the charger is too weak: on battery.
+        ("at 80 of 80", at_percent(80), Some(80), custom, true, false),
+        ("below 80", at_percent(50), Some(80), custom, true, false),
+        // Without a supply from outside nothing powers it but the battery.
+        (
+            "above 80, nothing online",
+            at_percent(90),
+            Some(80),
+            custom,
+            false,
+            false,
+        ),
+        // A limit not in force, or none below a hundred, is no limit.
+        (
+            "above a Standard 80",
+            at_percent(90),
+            Some(80),
+            Some(ChargeType::Standard),
+            true,
+            false,
+        ),
+        (
+            "above a limit of 100",
+            at_percent(90),
+            Some(100),
+            custom,
+            true,
+            false,
+        ),
+        ("no limit", at_percent(90), None, None, true, false),
+    ];
+    for (what, energy, end, charge_type, outside, mains) in cases {
+        let mut sources = vec![battery_of(Some("Discharging"), energy, end, charge_type)];
+        if outside {
+            sources.push(online);
+        }
+        let taken = Supply::of(&sources);
+        assert_eq!((taken.mains, taken.outside), (mains, outside), "{what}");
+    }
+    // A battery that says its capacity alone is judged by it; one that
+    // says no charge at all is never above its limit.
+    let said = |lines: &str| {
+        let mut battery = read(
+            format!("POWER_SUPPLY_TYPE=Battery\nPOWER_SUPPLY_STATUS=Discharging\n{lines}")
+                .as_bytes(),
+        )
+        .expect("read");
+        battery.control.end = Some(80);
+        Supply::of(&[battery, online]).mains
+    };
+    assert!(said("POWER_SUPPLY_CAPACITY=81\n"));
+    assert!(!said("POWER_SUPPLY_CAPACITY=80\n"));
+    assert!(!said(""));
+    // One that counts charge, in µAh, is judged by its charge.
+    assert!(said(
+        "POWER_SUPPLY_CHARGE_NOW=3300000\nPOWER_SUPPLY_CHARGE_FULL=4000000\n"
+    ));
+    assert!(!said(
+        "POWER_SUPPLY_CHARGE_NOW=3200000\nPOWER_SUPPLY_CHARGE_FULL=4000000\n"
+    ));
+    // A discharge the person forced beside the charger (`force-discharge`),
+    // no limit below it, is the battery's: it powers the machine, and that
+    // the firmware hands back to the charger before it is empty is no
+    // firmware's promise, so the power-off at 2 % stays (decision 0448).
+    let mut forced = battery_of(Some("Discharging"), at_percent(90), None, None);
+    forced.control.behaviour = Some(Behaviour::ForceDischarge);
+    assert!(Supply::of(&[forced, online]).on_battery());
+}
+
+/// Verifies: REQ-POWER-23 with two batteries. Technique: decision table.
+/// Oracle: decision 0448 -- any one of the machine's batteries that drains
+/// puts it on battery; a device's never does.
+#[test]
+fn of_two_batteries_one_that_drains_puts_the_machine_on_battery() {
+    let online = listed_outside("Mains", None, Some(true));
+    let custom = Some(ChargeType::Custom);
+    let second =
+        |status: &str, energy: u64, end: Option<u8>| battery_of(Some(status), energy, end, custom);
+    let mouse = read(
+        b"POWER_SUPPLY_TYPE=Battery\nPOWER_SUPPLY_SCOPE=Device\n\
+          POWER_SUPPLY_STATUS=Discharging\nPOWER_SUPPLY_CAPACITY=5\n",
+    )
+    .expect("read");
+    let cases = [
+        (
+            "one drains, the other held",
+            [
+                second("Discharging", at_percent(50), None),
+                second("Not charging", at_percent(90), None),
+            ],
+            false,
+            false,
+        ),
+        (
+            "one charges, the other drains",
+            [
+                second("Charging", at_percent(50), None),
+                second("Discharging", at_percent(50), None),
+            ],
+            false,
+            true,
+        ),
+        (
+            "one discharged by its firmware to its limit, the other drains",
+            [
+                second("Discharging", at_percent(90), Some(80)),
+                second("Discharging", at_percent(90), None),
+            ],
+            false,
+            false,
+        ),
+        (
+            "one discharged by its firmware to its limit, the other full",
+            [
+                second("Discharging", at_percent(90), Some(80)),
+                second("Full", at_percent(100), None),
+            ],
+            true,
+            false,
+        ),
+        (
+            "both at rest",
+            [
+                second("Not charging", at_percent(80), Some(80)),
+                second("Full", at_percent(100), None),
+            ],
+            true,
+            false,
+        ),
+    ];
+    for (what, batteries, mains, charging) in cases {
+        let mut sources = batteries.to_vec();
+        sources.extend([online, mouse]);
+        let taken = Supply::of(&sources);
+        assert_eq!(taken.mains, mains, "{what}");
+        assert!(taken.outside, "{what}");
+        assert_eq!(
+            taken.battery.map(|battery| battery.charging),
+            Some(charging),
+            "{what}"
+        );
+    }
+}
+
+/// Verifies: REQ-POWER-23 on the test laptop's own supplies, as its
+/// capture read them (the `hp-elitebook-650-g10` fixture on its adapter, its battery
+/// `Not charging` at 99 %), and on the same lines with the battery
+/// `Discharging`, as a charger too weak for the load leaves them.
+/// Technique: example from a real machine, with its breaker. Oracle:
+/// decision 0448 and what is said in the journal of either.
+#[test]
+fn the_test_laptop_on_its_adapter_is_on_mains_and_on_battery_where_it_drains() {
+    let root = common::directory();
+    common::copied("hp-elitebook-650-g10", root.path());
+    let place = "class/power_supply/BAT0/uevent";
+    let (sources, unread) = listed(root.path());
+    assert!(unread.is_empty(), "{unread:?}");
+    let supply = Supply::of(&sources);
+    assert!(supply.mains && supply.outside, "{supply:?}");
+    assert_eq!(supply.to_string(), "on mains, the battery at 99 %");
+    let captured = common::read(root.path(), place);
+    let draining = captured.replace("STATUS=Not charging", "STATUS=Discharging");
+    assert_ne!(draining, captured);
+    common::write(root.path(), place, &draining);
+    let supply = Supply::of(&listed(root.path()).0);
+    assert!(supply.on_battery() && supply.outside, "{supply:?}");
+    assert_eq!(
+        supply.to_string(),
+        "on battery though a supply from outside is online, the battery at 99 %"
+    );
 }
 
 #[test]
@@ -432,6 +757,26 @@ proptest! {
             .copied()
             .collect();
         prop_assert_eq!(Supply::of(&own), supply);
+    }
+
+    /// Verifies: REQ-POWER-23, REQ-POWER-24. Technique: property over every
+    /// set of supplies. Oracle: decision 0448 -- a battery of the machine's
+    /// that discharges below any limit puts it on battery whatever else is
+    /// listed, and a supply from outside is online exactly where one of the
+    /// machine's says so.
+    #[test]
+    fn a_draining_battery_puts_any_machine_on_battery(
+        sources in proptest::collection::vec(source(), 0..6),
+    ) {
+        let mut with = sources.clone();
+        with.push(battery_of(Some("Discharging"), at_percent(57), None, None));
+        let taken = Supply::of(&with);
+        prop_assert!(taken.on_battery());
+        let online = sources.iter().any(|source| {
+            source.kind == Kind::Mains && source.scope == Scope::System && source.online == Some(true)
+        });
+        prop_assert_eq!(taken.outside, online);
+        prop_assert_eq!(Supply::of(&sources).outside, online);
     }
 
     #[test]

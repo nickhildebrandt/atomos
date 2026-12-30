@@ -21,6 +21,7 @@ use atomos_settingsd::power::{Malformed, Power, Saver, Warning};
 fn supply(mains: bool, percent: Option<u8>, charging: bool) -> Supply {
     Supply {
         mains,
+        outside: mains,
         battery: Some(Battery { percent, charging }),
     }
 }
@@ -57,6 +58,54 @@ fn a_laptop_on_its_battery_is_read_with_its_charge_and_its_warning() {
     );
     assert!(power.on_battery());
     assert_eq!(power.warning(), Warning::None);
+}
+
+/// Verifies: REQ-POWER-23 as the daemon reads it (decision 0448) -- a
+/// charger too weak for the load, online while the battery discharges, is
+/// on battery, and warned of at the service's levels; the idle policy's
+/// delay, the notices and `OnBattery` all take `Power::on_battery`, which
+/// follows the service's `mains` where the charge is known and no battery
+/// charges. Technique: boundary values of the charge, the supply
+/// read by the service's own reader from its `uevent` files. Oracle: the
+/// decision and `UPower`'s levels.
+#[test]
+fn a_battery_draining_beside_a_weak_charger_is_on_battery_and_warned_of() {
+    let uevent = |file: &str| {
+        atomos_power::supply::read(file.as_bytes())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    };
+    let at = |percent: u8| {
+        let supply = Supply::of(&[
+            uevent("POWER_SUPPLY_TYPE=USB\nPOWER_SUPPLY_ONLINE=1\n"),
+            uevent(&format!(
+                "POWER_SUPPLY_TYPE=Battery\nPOWER_SUPPLY_STATUS=Discharging\n\
+                 POWER_SUPPLY_CAPACITY={percent}\n"
+            )),
+        ]);
+        assert!(supply.outside && !supply.mains, "{supply:?}");
+        let mut critical = Critical::new(HOLD, AGAIN);
+        critical.read(supply, Moment::BOOT);
+        let state = State::of(
+            &Policy::new(Profile::Balanced, Profile::ALL.to_vec(), supply),
+            &[],
+            &[],
+            false,
+            critical.powering_off(),
+            &Gauged::UNKNOWN,
+        );
+        Power::of(&state.wire().parameters)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    };
+    for (percent, warning) in [
+        (21, Warning::None),
+        (20, Warning::Low),
+        (5, Warning::Critical),
+        (2, Warning::Action),
+    ] {
+        let power = at(percent);
+        assert!(power.on_battery() && !power.mains, "{percent}");
+        assert_eq!(power.warning(), warning, "{percent}");
+    }
 }
 
 #[test]

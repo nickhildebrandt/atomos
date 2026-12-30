@@ -29,12 +29,15 @@
 //! **Empty is where the machine powers itself off** ([`supply::EMPTY`],
 //! roadmap M22.73), not nought: the time to empty is the time until the
 //! charge reads [`supply::EMPTY`] percent, rounded to the nearest as the
-//! service rounds it -- the time the machine still runs. **Full is the
+//! service rounds it -- the time the machine still runs, and so said only
+//! while the machine draws its power from its batteries
+//! ([`Source::drains`]): a battery its firmware discharges down to its
+//! limit while a supply from outside is online gives none. **Full is the
 //! charge limit** where the battery's charging stops below a hundred
 //! (`charge_control_end_threshold`): the time to full is the time the
-//! charger still works, and the limit is said with it, so that it is
-//! shown as the time until that limit; GNOME and macOS show no time at a
-//! limit, as `UPower` counts to a hundred.
+//! charger still works, and the limit is said with it, so that it is shown
+//! as the time until that limit; GNOME and macOS show no time at a limit,
+//! as `UPower` counts to a hundred.
 //!
 //! **A battery held at its limit is not "not charging".** The kernel says
 //! both `Not charging`; the gauge tells them apart by the charge control
@@ -42,12 +45,13 @@
 //! charges as its thresholds say (`charge_behaviour` `auto`, or none
 //! offered) and its charge is at the threshold its charging starts again
 //! below -- or, where it offers no start between nought and the end, at
-//! most a percent below the end threshold, as the firmware's own percent and the service's, rounded
-//! from the energy, may differ by one. A battery whose charge type the
-//! firmware says (`charge_types`, `charge_type`) keeps its thresholds in
-//! force only while that type is `Custom`, as the ABI says: a Dell's
-//! stored thresholds stand idle while it charges `Standard` or
-//! `Adaptive`.
+//! most a percent below the end threshold, as the firmware's own percent
+//! and the service's, rounded from the energy, may differ by one. A battery
+//! whose charge type the firmware says (`charge_types`, `charge_type`)
+//! keeps its thresholds in force only while that type is `Custom`, as the
+//! ABI says: a Dell's stored thresholds stand idle while it charges
+//! `Standard` or `Adaptive` ([`Source::end`], which the supply's reading
+//! shares).
 //!
 //! Several batteries are one, as [`Supply`](crate::supply::Supply) takes
 //! them: summed in energy where every one says its energy, in charge
@@ -56,7 +60,7 @@
 use std::time::Duration;
 
 use crate::critical::{Moment, SLEEP};
-use crate::supply::{self, Amount, Behaviour, ChargeType, Source, Status};
+use crate::supply::{self, Amount, Behaviour, Source, Status};
 
 /// How long after a discontinuity the rate is not trusted: `UPower`'s
 /// `UP_DAEMON_DISTRUST_RATE_TIMEOUT`.
@@ -134,6 +138,11 @@ pub struct Reading {
     /// Whether one of them is held at its limit and none charges or
     /// discharges.
     pub held: bool,
+    /// Whether the machine draws its power from them
+    /// ([`Source::drains`]): a battery its firmware discharges down to its
+    /// limit while a supply from outside is online flows out, but the
+    /// machine does not run on it, and no time to empty is said.
+    pub drains: bool,
 }
 
 impl Reading {
@@ -142,6 +151,7 @@ impl Reading {
     #[must_use]
     pub fn of(sources: &[Source]) -> Self {
         let batteries = supply::batteries(sources);
+        let outside = supply::outside(sources);
         let says = |status| {
             batteries
                 .iter()
@@ -162,7 +172,7 @@ impl Reading {
         let store = stored(Unit::Energy).or_else(|| stored(Unit::Charge));
         // Where they say no amount in one unit, one end threshold that
         // every battery says is theirs together.
-        let ends: Vec<u8> = batteries.iter().map(|battery| end(battery)).collect();
+        let ends: Vec<u8> = batteries.iter().map(|battery| battery.end()).collect();
         let limit = store
             .and_then(|store| supply::share(store.target, store.full))
             .or_else(|| {
@@ -176,27 +186,9 @@ impl Reading {
             store,
             limit,
             held: flow == Flow::Neither && batteries.iter().any(|battery| at_limit(battery)),
+            drains: batteries.iter().any(|battery| battery.drains(outside)),
         }
     }
-}
-
-/// Whether `battery`'s thresholds are in force: it says no charge type,
-/// or `Custom`, the one that charges by them.
-fn by_thresholds(battery: &Source) -> bool {
-    battery
-        .control
-        .charge_type
-        .is_none_or(|charge_type| charge_type == ChargeType::Custom)
-}
-
-/// The percentage `battery`'s charging stops at: its end threshold in
-/// force, or a hundred where it says none below.
-fn end(battery: &Source) -> u8 {
-    battery
-        .control
-        .end
-        .filter(|end| *end < 100 && by_thresholds(battery))
-        .unwrap_or(100)
 }
 
 /// One battery's part of a store in `unit`: its amount now and full, its
@@ -210,7 +202,7 @@ fn held_in(battery: &Source, unit: Unit) -> Option<Part> {
         Unit::Energy => battery.energy,
         Unit::Charge => battery.charge,
     }?;
-    let target = u128::from(amount.full) * u128::from(end(battery)) / 100;
+    let target = u128::from(amount.full) * u128::from(battery.end()) / 100;
     // A current times a voltage is a power, and a power by a voltage a
     // current: µA x µV / 10^6 is µW.
     let (power, current, voltage) = (
@@ -270,15 +262,11 @@ fn summed(unit: Unit, parts: &[Part]) -> Option<Store> {
 /// firmware's own, which starts below no charge, and a start at or above
 /// the end is no start at all.
 fn at_limit(battery: &Source) -> bool {
-    let end = end(battery);
+    let end = battery.end();
     if end == 100 {
         return false;
     }
-    let charge = battery
-        .energy
-        .or(battery.charge)
-        .and_then(|amount| supply::share(u128::from(amount.now), u128::from(amount.full)))
-        .or(battery.capacity);
+    let charge = battery.percent();
     battery.status == Some(Status::NotCharging)
         && battery
             .control
@@ -360,7 +348,7 @@ impl Gauge {
             self.trusted = None;
         }
         let (to_empty, to_full) = match (self.trusted, reading.store) {
-            (None, Some(store)) => left(reading.flow, &store),
+            (None, Some(store)) => left(reading.flow, reading.drains, &store),
             _ => (None, None),
         };
         Gauged {
@@ -381,8 +369,8 @@ impl Gauge {
 }
 
 /// The times `store` says while its charge flows by `flow`, the rate
-/// trusted.
-fn left(flow: Flow, store: &Store) -> (Option<Duration>, Option<Duration>) {
+/// trusted: the time to empty only where the machine `drains` it.
+fn left(flow: Flow, drains: bool, store: &Store) -> (Option<Duration>, Option<Duration>) {
     let Some(rate) = store
         .rate
         .filter(|rate| rate.power > LEAST && rate.hourly > 0)
@@ -394,13 +382,13 @@ fn left(flow: Flow, store: &Store) -> (Option<Duration>, Option<Duration>) {
         Duration::from_secs(u64::try_from(seconds).unwrap_or(u64::MAX))
     };
     match flow {
-        Flow::Discharging => {
+        Flow::Discharging if drains => {
             // The least charge that reads above EMPTY percent, rounded to
             // the nearest: (EMPTY + 1/2) % of full, rounded up.
             let empty = (store.full * (2 * u128::from(supply::EMPTY) + 1)).div_ceil(200);
             (Some(lasting(store.now.saturating_sub(empty))), None)
         }
         Flow::Charging => (None, Some(lasting(store.missing))),
-        Flow::Neither => (None, None),
+        Flow::Discharging | Flow::Neither => (None, None),
     }
 }
