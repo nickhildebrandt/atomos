@@ -428,7 +428,8 @@ mod tests {
             waitid(
                 WaitId::Pid(named),
                 WaitIdOptions::STOPPED | WaitIdOptions::NOWAIT
-            ),
+            )
+            .map(|waited| waited.map(|waited| waited.pid)),
             Ok(Some(named))
         );
         assert_eq!(

@@ -2873,24 +2873,27 @@ mod tests {
         assert!(status.success(), "{status}");
     }
 
-    #[test]
+    /// `path` started with `arguments` by the one starter, for the watchdog's tests.
     #[expect(
         clippy::disallowed_methods,
-        reason = "pidfd_spawn, whose children this test watches (ci/owners.tsv)"
+        reason = "pidfd_spawn, whose children the watchdog's tests watch (ci/owners.tsv)"
     )]
+    fn watchable(path: &std::ffi::CStr, arguments: &[&std::ffi::CStr]) -> std::os::fd::OwnedFd {
+        use atomos_syscall::signal::SignalSet;
+        use atomos_syscall::spawn::{ProcessGroup, pidfd_spawn};
+        let empty = SignalSet::empty();
+        let started = pidfd_spawn(path, arguments, &[], &[], ProcessGroup::Inherited, empty);
+        started.expect("started")
+    }
+
+    #[test]
     fn a_watched_wait_that_answers_in_time_leaves_its_child_as_it_is() {
         use std::os::fd::AsFd as _;
 
         use atomos_syscall::process::{ChildStatus, waitid_pidfd, waitid_pidfd_stopped};
         use atomos_syscall_process::process::{Signal, WaitIdOptions};
 
-        let child = atomos_syscall::spawn::pidfd_spawn(
-            c"/bin/sh",
-            &[c"sh", c"-c", c"kill -STOP $$"],
-            &[],
-            &[],
-        )
-        .expect("started");
+        let child = watchable(c"/bin/sh", &[c"sh", c"-c", c"kill -STOP $$"]);
         let stopped = super::watched(child.as_fd(), Timeout::Start, || {
             waitid_pidfd_stopped(&child)
         });
@@ -2906,10 +2909,6 @@ mod tests {
     }
 
     #[test]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "pidfd_spawn, whose children this test watches (ci/owners.tsv)"
-    )]
     fn a_watched_wait_past_its_bound_ends_with_its_child_killed() {
         use std::os::fd::AsFd as _;
 
@@ -2918,9 +2917,7 @@ mod tests {
 
         // Never stops: without the watchdog the wait for its stop would
         // last its ten minutes.
-        let child =
-            atomos_syscall::spawn::pidfd_spawn(c"/bin/sleep", &[c"sleep", c"600"], &[], &[])
-                .expect("started");
+        let child = watchable(c"/bin/sleep", &[c"sleep", c"600"]);
         let started = Instant::now();
         let stopped = super::watched_for(child.as_fd(), Duration::from_millis(100), || {
             waitid_pidfd_stopped(&child)
