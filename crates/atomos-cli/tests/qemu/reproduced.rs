@@ -12,8 +12,9 @@
 
 use atomos_testkit::qemu::workspace;
 
+use crate::acceptance::atomos_test::its_steps_are_its_own;
 use crate::acceptance::building::{
-    atomos_build_answered, build_from, built, built_from_record, flagship_in, signing_keys,
+    atomos_build_answered, build_alone, built_alone, built_from_record, flagship_in, signing_keys,
     the_flagship_is_as_checked_out, the_keys_of,
 };
 use crate::acceptance::desktop::a_desktop_project;
@@ -135,7 +136,7 @@ fn the_same_configuration_built_twice_is_the_same_image() {
     let flagship = flagship_in(&first);
     let held = held_by_the_lock_list(flagship.parent().expect("the project's directory"));
     let flagship = flagship.display().to_string();
-    let one = built(&first, &flagship, false, None);
+    let one = built_alone(&first, &flagship, false);
     assert_eq!(
         archive_state(&record_of(&first)),
         &atomos_json::json!(held),
@@ -194,6 +195,21 @@ fn the_same_configuration_built_twice_is_the_same_image() {
     );
     the_same_build_again_is_its_cache_s(&first, &flagship, &one);
     the_flagship_is_as_checked_out();
+    each_in_a_cache_of_its_own(&[&first, &second]);
+}
+
+/// Each build of `built`, compared with another, was built into a cache of
+/// its own alone, whatever the run shares (D-20261229-1656): every step
+/// ran in it -- its record says so, [`built_alone`] holds -- and none came
+/// from another test's run of it.
+fn each_in_a_cache_of_its_own(built: &[&std::path::Path]) {
+    for at in built {
+        assert!(
+            its_steps_are_its_own(&at.join("cache")),
+            "{} was built into a cache of its own alone",
+            at.display()
+        );
+    }
 }
 
 #[test]
@@ -214,11 +230,11 @@ fn the_desktop_built_twice_is_the_same_image() {
         a_desktop_project(&second, public, ""),
     );
     signing_keys(&first.join("keys"));
-    let mut image = build_from(&first, &machine.display().to_string());
+    let mut image = build_alone(&first, &machine.display().to_string());
     // The keys the first build made -- root's SSH key among them, which
     // the configuration has generated -- are the second's too.
     the_keys_of(&first, &second);
-    let rebuilt = build_from(&second, &its_copy.display().to_string());
+    let rebuilt = build_alone(&second, &its_copy.display().to_string());
     if record_of(&first)["archive"] != record_of(&second)["archive"] {
         // Debian published between the two builds (Q-079): the first is
         // built once more, in the world the second was built in -- and in
@@ -227,7 +243,7 @@ fn the_desktop_built_twice_is_the_same_image() {
         // no step's key, and the first build's own cache answered all 41
         // steps of it (part 1 of QA's look at d13bb87ea43).
         std::fs::remove_dir_all(first.join("cache")).expect("the first build's cache removed");
-        image = build_from(&first, &machine.display().to_string());
+        image = build_alone(&first, &machine.display().to_string());
     }
     assert_eq!(
         archive_state(&record_of(&first)),
@@ -235,6 +251,7 @@ fn the_desktop_built_twice_is_the_same_image() {
         "one lock list, one state"
     );
     assert_eq!(what_was_built(&first), what_was_built(&second));
+    each_in_a_cache_of_its_own(&[&first, &second]);
     assert!(
         image == rebuilt,
         "the desktop built twice, recorded alike, differs: {} and {} bytes, first at byte \
