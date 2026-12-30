@@ -33,6 +33,7 @@ use std::time::{Duration, SystemTime};
 
 use atomos_config::expectations::Claimed;
 use atomos_config::schema::Config;
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_engine::material::Material;
 use atomos_engine::store::Cache;
 use atomos_modulekit::material::Generated;
@@ -159,6 +160,23 @@ pub(crate) fn prepared(
     sources: &Sources,
     material: Material,
 ) -> atomos_engine::build::Prepared {
+    prepared_fetching(
+        config,
+        registry,
+        sources,
+        material,
+        atomos_oci::fetch::Fetcher::alone(Checked::Not(Unchecked::TestAuthority)),
+    )
+}
+
+/// As [`prepared`], its downloads fetched by `fetcher`.
+pub(crate) fn prepared_fetching(
+    config: &Config,
+    registry: &Registry,
+    sources: &Sources,
+    material: Material,
+    fetcher: atomos_oci::fetch::Fetcher,
+) -> atomos_engine::build::Prepared {
     let (claimed, proofs) = (Claimed::new(config.clone()), Kept::new());
     atomos_engine::build::prepare(
         &Asking::new(&claimed, &proofs),
@@ -166,6 +184,7 @@ pub(crate) fn prepared(
         sources,
         material,
         None,
+        fetcher,
     )
     .unwrap_or_else(|error| panic!("prepared: {}", atomos_error::said(&error)))
 }

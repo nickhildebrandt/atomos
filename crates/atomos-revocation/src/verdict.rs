@@ -1,75 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The one call and its verdict: a verified chain asked of the list and of
-//! the register's standing.
+//! The one call: a verified chain asked of the list and of the register's
+//! standing, answered by the verdict atomos-cryptography's check takes
+//! ([`Verdict`]): one type for both sides of the check, never a second.
 
-use atomos_clubcard::{Digest, Key, Status};
+use atomos_clubcard::{Digest, Key, Place, Status};
+use atomos_cryptography::tls::revocation::{Certificate, Description, Reason, Source, Verdict};
 
 use crate::list::List;
 use crate::standing::Standing;
-
-/// A moment, in milliseconds since the Unix epoch: a signed moment of
-/// Mozilla's (Remote Settings' `last_modified`), a Certificate Transparency
-/// timestamp, the last register state that reached the machine.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Moment(pub u64);
-
-/// Who answered.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Source {
-    /// Mozilla's CRLite filters: a server certificate.
-    Crlite,
-    /// Mozilla's OneCRL: an intermediate, or a key by its subject.
-    OneCrl,
-    /// The project's admission register, by its table of standing.
-    Register,
-}
-
-/// Why a verdict is not known.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Reason {
-    /// The leaf carries no Certificate Transparency timestamp, which
-    /// CRLite asks by.
-    NoTimestamp,
-    /// No timestamp of the leaf lies in what the filters have read of its
-    /// logs: a certificate newer than the list, or of a log it does not
-    /// read.
-    NotCovered,
-    /// The leaf's issuer is in no filter: an issuer outside the root
-    /// program's revocation data.
-    NotEnrolled,
-    /// The chain ends at an organisation's root, whose revocation lists
-    /// are not configured (decision 0415 item 8).
-    PrivateAnchor,
-    /// The part the chain is asked of is not on the machine: no list, or
-    /// no table of standing.
-    NoList,
-}
-
-/// What a chain is, by its certificates' revocation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Verdict {
-    /// A certificate of the chain is revoked -- by the register, it is not
-    /// held admitted and unlocked -- as the source said at its moment.
-    Revoked {
-        /// Who said so.
-        source: Source,
-        /// The moment of what said so.
-        as_of: Moment,
-    },
-    /// No certificate of the chain is revoked, as of the source's moment.
-    NotRevoked {
-        /// Who answered.
-        source: Source,
-        /// The moment of the answer.
-        as_of: Moment,
-    },
-    /// Not known.
-    Unknown {
-        /// Why.
-        reason: Reason,
-    },
-}
 
 /// The root a verified chain ends at, which decides the part it is asked
 /// of.
@@ -81,20 +20,6 @@ pub enum Anchor {
     Project,
     /// An organisation's root the project trusts.
     Organisation,
-}
-
-/// A certificate of a chain, by the hashes it is asked by (each SHA-256,
-/// computed by atomos-cryptography's digest).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Certificate {
-    /// Of its DER `SubjectPublicKeyInfo`: what the register's standing holds.
-    pub subject_key: Digest,
-    /// Of its issuer's DER Name followed by its serial's octets: OneCRL's
-    /// entry by issuer and serial.
-    pub issuer_serial: Digest,
-    /// Of its subject's DER Name followed by the SHA-256 of its DER
-    /// `SubjectPublicKeyInfo`: OneCRL's entry by subject and key.
-    pub subject_and_key: Digest,
 }
 
 /// The leaf, as CRLite asks it.
@@ -149,6 +74,24 @@ pub struct Chain<'a> {
     pub certificates: &'a [Certificate],
 }
 
+impl<'a> Chain<'a> {
+    /// The chain atomos-cryptography's check described, `described`, whose
+    /// root is told `anchor`.
+    #[must_use]
+    pub fn described(anchor: Anchor, described: &'a Description) -> Self {
+        Self {
+            anchor,
+            leaf: Leaf::new(
+                *described.issuer(),
+                *described.crlite_key(),
+                described.serial(),
+                described.timestamps(),
+            ),
+            certificates: described.certificates(),
+        }
+    }
+}
+
 /// The one call (decision 0415 item 5): `chain` asked of the part its
 /// anchor names -- a chain to the project's root of the register's
 /// standing, every certificate's key held or the chain revoked; a chain of
@@ -156,8 +99,8 @@ pub struct Chain<'a> {
 /// leaf, any revocation revoking it; an organisation's chain not known
 /// until its revocation lists are configured.
 #[must_use]
-pub fn judge<B: AsRef<[u8]>>(
-    list: Option<&List<B>>,
+pub fn judge<P: Place>(
+    list: Option<&List<P>>,
     standing: Option<&Standing>,
     chain: &Chain<'_>,
 ) -> Verdict {
@@ -166,7 +109,14 @@ pub fn judge<B: AsRef<[u8]>>(
             Verdict::Unknown {
                 reason: Reason::NoList,
             },
-            |standing| standing.judge(chain.certificates),
+            |standing| {
+                standing.judge(
+                    chain
+                        .certificates
+                        .iter()
+                        .map(|certificate| &certificate.subject_key),
+                )
+            },
         ),
         Anchor::Organisation => Verdict::Unknown {
             reason: Reason::PrivateAnchor,
@@ -181,7 +131,7 @@ pub fn judge<B: AsRef<[u8]>>(
 }
 
 /// A chain of the public web asked of the list.
-fn public<B: AsRef<[u8]>>(list: &List<B>, chain: &Chain<'_>) -> Verdict {
+fn public<P: Place>(list: &List<P>, chain: &Chain<'_>) -> Verdict {
     if chain
         .certificates
         .iter()
@@ -199,21 +149,22 @@ fn public<B: AsRef<[u8]>>(list: &List<B>, chain: &Chain<'_>) -> Verdict {
     }
     let as_of = list.crlite_moment();
     let reason = match list.crlite(&chain.leaf) {
-        Some(Status::Revoked) => {
+        Ok(Some(Status::Revoked)) => {
             return Verdict::Revoked {
                 source: Source::Crlite,
                 as_of,
             };
         }
-        Some(Status::Good) => {
+        Ok(Some(Status::Good)) => {
             return Verdict::NotRevoked {
                 source: Source::Crlite,
                 as_of,
             };
         }
-        Some(Status::NotEnrolled) => Reason::NotEnrolled,
-        Some(Status::NotCovered) => Reason::NotCovered,
-        None => Reason::NoList,
+        Ok(Some(Status::NotEnrolled)) => Reason::NotEnrolled,
+        Ok(Some(Status::NotCovered)) => Reason::NotCovered,
+        Ok(None) => Reason::NoList,
+        Err(_) => Reason::Unreadable,
     };
     Verdict::Unknown { reason }
 }

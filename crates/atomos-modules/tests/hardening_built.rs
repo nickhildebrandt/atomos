@@ -87,6 +87,12 @@ fn a_bare_image_builds() -> ExitCode {
         &atomos_engine::store::Cache::none(),
         &atomos_engine::material::Given::new(),
         &atomos_engine::progress::Silent,
+        // The machine's revocation source, made once for the one build that
+        // reaches Debian's network, as a program makes it in its `main`.
+        atomos_cryptography::tls::revocation::Checked::By(
+            atomos_revocation::machine::Machine::open()
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+        ),
     );
     let image = match assembled {
         Ok(assembled) => assembled.rootfs,

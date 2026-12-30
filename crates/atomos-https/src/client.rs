@@ -10,6 +10,7 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use atomos_cryptography::tls;
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_http_agent::policy::Policy;
 use atomos_http_agent::{Bodied, Bodiless, Request};
 
@@ -24,12 +25,14 @@ use crate::resolver::{Addressing, Machine};
 pub struct Client(atomos_http_agent::Client);
 
 impl Client {
-    /// A client of `policy`, trusting the machine's store, asking the
-    /// machine's resolver -- again where it says its failure is temporary
-    /// -- and through no proxy.
+    /// A client of `policy`, trusting the machine's store, each server's
+    /// chain judged as `checked` says -- the program's source, made once
+    /// in its `main` --, asking the machine's resolver -- again where it
+    /// says its failure is temporary -- and through no proxy.
     #[must_use]
-    pub fn new(policy: Policy) -> Self {
-        Self::over_network(policy, Network::of(&policy), None)
+    pub fn new(policy: Policy, checked: Checked) -> Self {
+        let trust = Trust::machine(&policy, checked);
+        Self::over_network(policy, Network::of(&policy, trust), None)
     }
 
     /// [`Client::new`], connecting through the proxy of `proxies` for the
@@ -45,11 +48,17 @@ impl Client {
     /// whole of a body's time. No name a proxy takes is looked up on the machine: the
     /// proxy's own address is.
     #[must_use]
-    pub fn through(policy: Policy, proxies: Proxies, (per_host, still): (usize, Duration)) -> Self {
+    pub fn through(
+        policy: Policy,
+        proxies: Proxies,
+        (per_host, still): (usize, Duration),
+        checked: Checked,
+    ) -> Self {
+        let trust = Trust::machine(&policy, checked);
         let network = Network {
             proxies,
             still: Some(still),
-            ..Network::of(&policy)
+            ..Network::of(&policy, trust)
         };
         Self::over_network(policy, network, Some(per_host))
     }
@@ -64,8 +73,8 @@ impl Client {
     /// # Errors
     ///
     /// [`tls::Error`] where `pem` holds no certificate OpenSSL reads.
-    pub fn trusting_only(policy: Policy, pem: &str) -> Result<Self, tls::Error> {
-        let client = tls::Client::trusting_only(pem.as_bytes())?.offering(OFFERED)?;
+    pub fn trusting_only(policy: Policy, pem: &str, checked: Checked) -> Result<Self, tls::Error> {
+        let client = tls::Client::trusting_only(pem.as_bytes(), checked)?.offering(OFFERED)?;
         Ok(Self::trusting(policy, client))
     }
 
@@ -81,9 +90,10 @@ impl Client {
         policy: Policy,
         pem: &str,
         certified: &tls::Certified,
+        checked: Checked,
     ) -> Result<Self, tls::Error> {
-        let client =
-            tls::Client::trusting_only_presenting(pem.as_bytes(), certified)?.offering(OFFERED)?;
+        let client = tls::Client::trusting_only_presenting(pem.as_bytes(), certified, checked)?
+            .offering(OFFERED)?;
         Ok(Self::trusting(policy, client))
     }
 
@@ -104,20 +114,22 @@ impl Client {
         pem: &str,
         certified: &tls::Certified,
         exceptions: &tls::Exceptions,
+        checked: Checked,
     ) -> Result<Self, tls::Error> {
-        let client =
-            tls::Client::trusting_authority_presenting(pem.as_bytes(), certified, exceptions)?
-                .offering(OFFERED)?;
+        let client = tls::Client::trusting_authority_presenting(
+            pem.as_bytes(),
+            certified,
+            exceptions,
+            checked,
+        )?
+        .offering(OFFERED)?;
         Ok(Self::trusting(policy, client))
     }
 
     /// A client of `policy` whose TLS is `client`'s, trusting the roots it
     /// was given alone.
     fn trusting(policy: Policy, client: tls::Client) -> Self {
-        let network = Network {
-            trust: Trust::Roots(client),
-            ..Network::of(&policy)
-        };
+        let network = Network::of(&policy, Trust::Roots(client));
         Self::over_network(policy, network, None)
     }
 
@@ -137,7 +149,10 @@ impl Client {
     /// its answer is read, so that no connection lies in a pool to be
     /// probed while nothing is asked of the device (decision 0224, amended
     /// 2026-12-23) -- a handshake on the local network is the price of each
-    /// request, which an eSCL job's few requests pay.
+    /// request, which an eSCL job's few requests pay. It takes no
+    /// [`Checked`]: a device's key is confirmed by itself, under no
+    /// authority a revocation list or the register names -- nothing to
+    /// check, not a check left out.
     #[must_use]
     pub fn for_device(policy: Policy, confirmed: Option<tls::Fingerprint>) -> Self {
         Self::over_network(policy, device(&policy, confirmed), Some(0))
@@ -147,10 +162,11 @@ impl Client {
     /// a request's address names, as curl's `--connect-to` makes it: a
     /// device reached at a port its address leaves out.
     #[must_use]
-    pub fn connecting_to(policy: Policy, address: SocketAddr) -> Self {
+    pub fn connecting_to(policy: Policy, address: SocketAddr, checked: Checked) -> Self {
+        let trust = Trust::machine(&policy, checked);
         let network = Network {
             lookup: Addressing::At(address),
-            ..Network::of(&policy)
+            ..Network::of(&policy, trust)
         };
         Self::over_network(policy, network, None)
     }
@@ -226,9 +242,8 @@ impl From<Client> for atomos_http_agent::Client {
 pub(crate) fn device(policy: &Policy, confirmed: Option<tls::Fingerprint>) -> Network {
     Network {
         lookup: Addressing::Each(Box::new(Machine)),
-        trust: Trust::Device(OnceLock::new(), confirmed),
         liveness: Some(crate::tcp::NEARBY),
         secure_only: true,
-        ..Network::of(policy)
+        ..Network::of(policy, Trust::Device(OnceLock::new(), confirmed))
     }
 }

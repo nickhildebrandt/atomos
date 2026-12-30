@@ -40,18 +40,23 @@ use atomos_quantity_notation::{Notation, Stored};
 static SHARED: OnceLock<Scheduler> = OnceLock::new();
 
 /// A fetcher of a build's own, of the invocation's fetch scheduler: made
-/// from the environment the first time one is asked for.
+/// from the environment the first time one is asked for, every host's chain
+/// judged by the program's revocation source ([`crate::revocation`]).
 ///
 /// # Errors
 ///
 /// A proxy variable that names no proxy, or a `no_proxy` entry that names
-/// no host, address or network, naming the variable.
+/// no host, address or network, naming the variable; a revocation source
+/// that could not be made.
 pub(crate) fn shared() -> Result<Fetcher, Error> {
     if let Some(scheduler) = SHARED.get() {
         return Ok(scheduler.fetcher());
     }
     let settings = settings_from(|name| std::env::var_os(name))?;
-    Ok(SHARED.get_or_init(|| Scheduler::new(settings)).fetcher())
+    let checked = crate::revocation::checked()?;
+    Ok(SHARED
+        .get_or_init(|| Scheduler::new(settings, checked))
+        .fetcher())
 }
 
 /// Where this build machine reaches Debian's archives, as its environment

@@ -30,6 +30,8 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use atomos_arguments::Invocation;
+use atomos_cryptography::tls::NtsClient;
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_error::said;
 use atomos_journal::message::Message;
 use atomos_journal::message::time::{
@@ -44,6 +46,7 @@ use atomos_journal::message::time::{
 };
 use atomos_journal::{Journal, Priority};
 use atomos_publicsuffix::SuffixList;
+use atomos_revocation::machine::Machine;
 use atomos_syscall::net::{RecvFlags, accept, recv, send};
 use atomos_syscall_process::Errno;
 use atomos_time_record::waiting::{self, Waited};
@@ -216,12 +219,25 @@ pub fn run(invocation: &Invocation) -> ExitCode {
         // mask set first, before any thread is started -- so that the clock's
         // time is saved as it stops; the kernel's routes heard from before
         // the first key exchange, so that none made after it is missed.
+        // The machine's revocation source made once, renewed in the loop
+        // that waits on the servers' sockets: no thread of its own.
         Role::Synchronise => {
             let stop = crate::synchronise::stop_signal();
             let routes = crate::synchronise::routes::announcements();
+            let (client, renewal) = match Machine::open_in_loop() {
+                Ok((machine, renewal)) => (NtsClient::machine(Checked::By(machine)), Some(renewal)),
+                Err(unopened) => {
+                    atomos_journal::say(
+                        Priority::Error,
+                        &TIME_SERVICE_NOT_STARTED,
+                        said(&unopened),
+                    );
+                    return ExitCode::FAILURE;
+                }
+            };
             crate::synchronise::synchronise(
                 &context,
-                (atomos_cryptography::tls::NtsClient::machine(), stop, routes),
+                (client, renewal, stop, routes),
                 &mut crate::hypervisor::Device::at(
                     Path::new(crate::hypervisor::DEVICE),
                     Path::new(crate::hypervisor::CLOCKS),
@@ -246,7 +262,13 @@ fn serve(record: &Path) -> ExitCode {
     let journal = std::sync::Arc::new(crate::serve::Journal::new(Box::new(
         atomos_journal::Process,
     )));
-    crate::serve::run(handed, credentials.as_deref(), record, &journal)
+    crate::serve::run(
+        handed,
+        credentials.as_deref(),
+        record,
+        &journal,
+        Machine::open,
+    )
 }
 
 /// `atomos-time steer`: the steerer over `kernel`, bounded by the

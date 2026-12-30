@@ -8,13 +8,20 @@
 //! server that does not answer is said, and fails nothing: the check is of
 //! what a server agrees, not whether it is up.
 
+#[path = "common/no_list.rs"]
+mod no_list;
+
 use std::net::{TcpStream, ToSocketAddrs as _};
+use std::sync::Arc;
 use std::time::Duration;
 
 use atomos_cryptography::approved::PUBLIC_TIME;
 use atomos_cryptography::policy::{HIGHEST, MIDDLE};
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_cryptography::tls::{Dates, NtsClient, Uninterrupted};
 use atomos_testkit::timeout::Timeout;
+
+use no_list::NoList;
 
 /// How long a server is given to connect and to answer each step: an
 /// answer from the world's.
@@ -51,7 +58,7 @@ fn agreed(client: &NtsClient, host: &str) -> Result<String, String> {
     reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
 )]
 fn no_public_time_server_atomos_recommends_agrees_a_post_quantum_exchange_yet() {
-    let client = NtsClient::machine().expect("the machine's client");
+    let client = NtsClient::machine(Checked::By(Arc::new(NoList))).expect("the machine's client");
     let mut risen = Vec::new();
     for host in PUBLIC_TIME.servers {
         match agreed(&client, host) {

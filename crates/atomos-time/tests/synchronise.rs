@@ -16,6 +16,7 @@ use std::thread::JoinHandle;
 use std::time::Instant;
 
 use atomos_cryptography::nts::{Algorithm, Key};
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_cryptography::tls::{NTS_PROTOCOL, NtsClient, Server, Uninterrupted};
 use atomos_journal::message::time::NTS_KEYS_AGREED;
 use atomos_journal::{Priority, Recording};
@@ -126,7 +127,11 @@ fn a_server_named_by_the_resolver_is_exchanged_with_asked_and_recorded() {
     let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     let server =
         Server::self_certified_speaking("localhost", Some(NTS_PROTOCOL)).expect("a server");
-    let client = NtsClient::trusting_only(server.certificate().as_bytes()).expect("a client");
+    let client = NtsClient::trusting_only(
+        server.certificate().as_bytes(),
+        Checked::Not(Unchecked::TestAuthority),
+    )
+    .expect("a client");
     let ntp = UdpSocket::bind(("127.0.0.1", 0)).expect("a port of the loopback");
     let (key_exchange, exchanged) =
         exchanging(server, ntp.local_addr().expect("its address").port(), true);
@@ -318,7 +323,11 @@ fn a_server_is_asked_only_over_the_keys_an_nts_exchange_agreed() {
         answer.extend(record(true, 0, &[]));
         let server =
             Server::self_certified_speaking("localhost", Some(NTS_PROTOCOL)).expect("a server");
-        let client = NtsClient::trusting_only(server.certificate().as_bytes()).expect("a client");
+        let client = NtsClient::trusting_only(
+            server.certificate().as_bytes(),
+            Checked::Not(Unchecked::TestAuthority),
+        )
+        .expect("a client");
         let (key_exchange, exchanged) = answering(server, answer);
         let place = directory.path().join(format!("row{row}"));
         std::fs::create_dir(&place).expect("a directory");
@@ -392,7 +401,11 @@ fn a_server_is_asked_only_over_the_keys_an_nts_exchange_agreed() {
 fn an_answer_that_names_no_server_is_asked_at_the_exchange_s_own_address() {
     let server =
         Server::self_certified_speaking("localhost", Some(NTS_PROTOCOL)).expect("a server");
-    let client = NtsClient::trusting_only(server.certificate().as_bytes()).expect("a client");
+    let client = NtsClient::trusting_only(
+        server.certificate().as_bytes(),
+        Checked::Not(Unchecked::TestAuthority),
+    )
+    .expect("a client");
     let (key_exchange, exchanged) = exchanging(server, 1123, false);
     let (agreed, address) = atomos_time::synchronise::exchanged(
         &client,
