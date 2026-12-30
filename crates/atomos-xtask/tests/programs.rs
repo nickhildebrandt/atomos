@@ -272,6 +272,13 @@ fn ends(process: u32) -> bool {
     atomos_testkit::processes::ended_within(process, Timeout::Start.duration()).expect("waited")
 }
 
+/// A planted program a step is to cut at its deadline: one that runs on
+/// until it is cut. The runner sees a program past its deadline at a look
+/// of its own, which a loaded machine holds up: a program of three seconds
+/// held to two ended before the look that was to cut it, and was passed
+/// (2026-12-29, a gate under load, `ok 6.6 3.6 2 60`).
+const UNTIL_CUT: &str = "sleep 600";
+
 /// The deadline, in seconds, of the steps whose programs run past it:
 /// long enough that a planted program has written its child's ID by then
 /// on a loaded machine.
@@ -411,11 +418,12 @@ fn a_program_past_its_deadline_is_ended_with_its_group_and_named() {
 /// 2026-12-26), longer than the half hour -- two seconds here: left to its
 /// end where the machine's history holds a passing run of it in another
 /// tier that asks for more, and kept as passed; cut at the half hour where
-/// nothing measured it, and its deadline said so.
+/// nothing measured it, and its deadline said so. The one nothing measured
+/// runs on until it is cut ([`UNTIL_CUT`]).
 #[test]
 fn a_program_the_machine_measured_longer_is_left_to_its_end() {
     let root = directory();
-    let scripts = ["sleep 3", "sleep 3"];
+    let scripts = ["sleep 3", UNTIL_CUT];
     let slow = plant(root.path(), "slow", &scripts);
     let key = |index: usize| {
         kept_key(&[
@@ -475,11 +483,11 @@ fn a_program_the_machine_measured_longer_is_left_to_its_end() {
 /// here -- that the tree measured, one in another tier and one in its
 /// history of another machine, each left to its end and kept as passed;
 /// a third that nothing measured cut at the half hour, and its deadline
-/// said so.
+/// said so, running on until it is ([`UNTIL_CUT`]).
 #[test]
 fn a_machine_without_its_history_leaves_a_program_the_tree_measured_longer_to_its_end() {
     let root = directory();
-    let scripts = ["sleep 3", "sleep 3", "sleep 3"];
+    let scripts = ["sleep 3", "sleep 3", UNTIL_CUT];
     let slow = plant(root.path(), "slow", &scripts);
     let key = |index: usize| {
         kept_key(&[
