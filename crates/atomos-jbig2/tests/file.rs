@@ -54,7 +54,7 @@ fn an_embedded_page_with_its_globals_decodes_to_its_reference() {
         let (globals, page) = split(&stream(name));
         assert!(!globals.is_empty(), "{name}: the file has global segments");
         let budget = unlimited();
-        let globals = Globals::new(&globals, &budget).unwrap_or_else(|error| {
+        let globals = Globals::read(&globals, &budget).unwrap_or_else(|error| {
             panic!("{name}: the globals decode: {}", atomos_error::said(&error))
         });
         let page = Page::embedded(&page, Some(&globals), &budget).unwrap_or_else(|error| {
@@ -91,23 +91,23 @@ fn a_broken_file_header_is_refused() {
     let mut wrong_identifier = file.clone();
     wrong_identifier[0] = 0x96;
     assert!(matches!(
-        File::new(&wrong_identifier, &budget),
+        File::read(&wrong_identifier, &budget),
         Err(Error::NotAFile)
     ));
 
     let mut reserved = file.clone();
     reserved[8] |= 0x10;
     assert!(matches!(
-        File::new(&reserved, &budget),
+        File::read(&reserved, &budget),
         Err(Error::ReservedBits)
     ));
 
     assert!(matches!(
-        File::new(&file[..10], &budget),
+        File::read(&file[..10], &budget),
         Err(Error::Truncated)
     ));
     assert!(matches!(
-        File::new(&file[..4], &budget),
+        File::read(&file[..4], &budget),
         Err(Error::NotAFile)
     ));
 }
@@ -122,7 +122,7 @@ fn a_page_without_information_or_a_broken_header_is_refused() {
     let mut file = stream("generic_template0")[..13].to_vec();
     file.extend_from_slice(&segment(0, END_OF_PAGE, &[], 1, &[]));
     assert!(matches!(
-        File::new(&file, &budget),
+        File::read(&file, &budget),
         Err(Error::NoPageInformation)
     ));
 
@@ -144,7 +144,7 @@ fn a_file_of_unknown_page_count_decodes_to_its_reference() {
     unknown.extend_from_slice(&file[13..]);
 
     let budget = unlimited();
-    let file = File::new(&unknown, &budget).expect("the file reads");
+    let file = File::read(&unknown, &budget).expect("the file reads");
     assert_eq!(file.page_count(), 1);
     let page = file.page(0).expect("the file has a page");
     assert_picture(

@@ -60,7 +60,9 @@ pub(crate) fn decode(
         .components
         .is_some_and(|components| !matches!(components, 1..=4))
     {
-        return Err(ImageRefusal::Broken);
+        return Err(ImageRefusal::Malformed(
+            "the image's colour space states a number of components no JPEG has",
+        ));
     }
     // A dictionary that states no size, or one no frame can have, leaves
     // the frame as it is.
@@ -86,7 +88,11 @@ pub(crate) fn decode(
     let first_band = match (attributes.components, jpeg.coding() == Coding::Bands) {
         (Some(1), true) => true,
         (Some(2), true) | (Some(1 | 3 | 4) | None, false) => false,
-        _ => return Err(ImageRefusal::Broken),
+        _ => {
+            return Err(ImageRefusal::Malformed(
+                "the JPEG's components are not those its colour space states",
+            ));
+        }
     };
     let output = Output::Components {
         transformed: transformed(&jpeg, parameters),
@@ -114,6 +120,7 @@ pub(crate) fn decode(
         .decode(output, size, &fuel)
         .map_err(|error| refused(&error))?;
     drop(held);
+    let complete = decoded.ended_at.is_none();
     let (mut samples, mut reservation, mut components) =
         (decoded.samples, decoded.reservation, decoded.components);
     if first_band {
@@ -140,7 +147,7 @@ pub(crate) fn decode(
             alpha: None,
             colour: None,
         },
-        complete: true,
+        complete,
     })
 }
 
@@ -156,10 +163,52 @@ fn transformed(jpeg: &Jpeg<'_>, parameters: &Dictionary<'_>) -> bool {
     }
 }
 
-/// The filter's refusal of the decoder's `error`.
+/// The filter's refusal of the decoder's `error`, by the condition it
+/// names, with one fixed sentence for each: the decoder's own words are
+/// text of its making, not a static sentence. None is too large: a frame
+/// states each side in sixteen bits, and the decoder takes every such side
+/// (`atomos_jpeg::LONGEST_SIDE`).
 fn refused(error: &Error) -> ImageRefusal {
     match error {
         Error::Stopped(stop) => ImageRefusal::Stopped(*stop),
-        Error::Broken(_) | Error::Components(_) | Error::Unsized => ImageRefusal::Broken,
+        Error::Broken(found) if found.ends_early() => {
+            ImageRefusal::Truncated("the JPEG data end before a row could be decoded")
+        }
+        Error::Broken(found) if found.is_unsupported() => {
+            ImageRefusal::Unsupported("the JPEG's coding is not supported")
+        }
+        Error::Broken(_) => ImageRefusal::Malformed("the JPEG data break ITU-T T.81"),
+        // A height stated only after the scan (T.81 B.2.5's DNL marker).
+        Error::Unsized => {
+            ImageRefusal::Unsupported("the JPEG's frame states no size before its scan")
+        }
+        // Bands asked for a screen, which the filter never asks.
+        Error::Components(_) => {
+            ImageRefusal::Unsupported("the JPEG's components are not given as asked")
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_jpeg::Error;
+    use atomos_pdf_syntax::filter::ImageRefusal;
+
+    use super::refused;
+
+    /// Verifies: REQ-PDF-22. Technique: partition (the decoder's refusals
+    /// that are no broken data). Oracle: specification. A height stated
+    /// only after the scan, and a count of components the filter does not
+    /// ask for, are parts of JPEG the filter does not decode.
+    #[test]
+    fn a_jpeg_of_no_stated_size_or_other_components_is_unsupported() {
+        assert!(matches!(
+            refused(&Error::Unsized),
+            ImageRefusal::Unsupported(sentence) if sentence.contains("no size")
+        ));
+        assert!(matches!(
+            refused(&Error::Components(2)),
+            ImageRefusal::Unsupported(sentence) if sentence.contains("components")
+        ));
     }
 }

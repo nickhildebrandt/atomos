@@ -11,7 +11,7 @@
 
 mod common;
 
-use atomos_ccitt::{Decoded, Error};
+use atomos_ccitt::{Error, Extent};
 
 use common::{bits, check, check_consumed, decoded, parameters, reference, stream};
 
@@ -84,10 +84,22 @@ fn a_cut_stream_decodes_without_a_panic() {
 
 /// Verifies: REQ-PDF-21. Technique: fault-injection. Oracle: reference.
 /// (Data ending inside row 79: the row decoded so far is given, filled
-/// white, and the image ends there.)
+/// white, the image ends there, and the extent says the data were cut;
+/// the whole picture's data are not.)
 #[test]
 fn data_cut_inside_a_row_gives_the_row_filled_white() {
     check("g4_truncated_line", "g4_truncated_line", |_| {});
+    for (name, truncated) in [("g4_truncated_line", true), ("g4", false)] {
+        let size = reference(if truncated { name } else { "base" });
+        let columns = u32::try_from(size[0].len()).expect("a width fits");
+        let rows = u32::try_from(size.len()).expect("a height fits");
+        let (result, _) = decoded(&stream(name), &parameters(columns, rows));
+        assert_eq!(
+            result.map(|extent| extent.truncated),
+            Ok(truncated),
+            "{name}"
+        );
+    }
 }
 
 /// Verifies: REQ-PDF-21. Technique: fault-injection. Oracle:
@@ -120,9 +132,10 @@ fn padding_after_the_last_row_is_no_row() {
     let (result, rows) = decoded(&bits("11"), &parameters);
     assert_eq!(
         result,
-        Ok(Decoded {
+        Ok(Extent {
             consumed: 1,
-            rows: 2
+            rows: 2,
+            truncated: false,
         })
     );
     assert_eq!(rows, [vec![true; 8], vec![true; 8]]);
@@ -135,9 +148,10 @@ fn padding_after_the_last_row_is_no_row() {
     });
     assert_eq!(
         result,
-        Ok(Decoded {
+        Ok(Extent {
             consumed: 1086,
-            rows: 96
+            rows: 96,
+            truncated: false,
         })
     );
     assert_eq!(rows, reference("base"));
