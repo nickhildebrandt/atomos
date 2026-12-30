@@ -2166,6 +2166,209 @@ fn frames_of_a_window_of_two_4k_subsurfaces_beside_two_1080p_apps() {
     assert_eq!(shown.times.len(), FRAMES);
 }
 
+/// What the person's focused window and the windows beside it showed.
+struct Beside {
+    /// The frames the focused window's tree was shown in.
+    focus: usize,
+    /// The most frames from one showing of a window beside it to its next,
+    /// or from the first frame counted.
+    longest: usize,
+    /// The session's drawing times, the reads among them, in microseconds.
+    times: Vec<i64>,
+}
+
+/// The person's window, focused, committing every frame a video's buffer
+/// of 7680x4320 -- 133 MB, past a refresh's allowance -- or, not `video`,
+/// two subsurfaces of 3840x2160 -- 66 MB, past what the allowance leaves a
+/// window of 3840x2160 beside it --, beside the windows of `others`
+/// sandboxed instances, each committing a buffer of 3840x2160 every frame;
+/// `frames` frames, those after `from` counted.
+fn focus_beside(
+    world: &mut World<Headless>,
+    video: bool,
+    others: usize,
+    frames: usize,
+    from: usize,
+) -> Beside {
+    world.point(1279.0, 1023.0);
+    let mut beside: Vec<(Guest, Window, wl_buffer::WlBuffer)> =
+        ["a", "b", "c", "d", "e", "f", "g", "h"]
+            .into_iter()
+            .take(others)
+            .map(|instance| {
+                let (mut guest, mut windows) = sandboxed_windows(world, instance, 1);
+                let buffer =
+                    world.as_guest(&mut guest, |world| world.buffer(3840, 2160, 0xff22_3344));
+                (guest, windows.remove(0), buffer)
+            })
+            .collect();
+    let person = world.window();
+    world.show(&person.surface, 40, 40, RED);
+    let layers: Vec<(wl_surface::WlSurface, wl_buffer::WlBuffer, (i32, i32))> = if video {
+        vec![(
+            person.surface.clone(),
+            world.buffer(7680, 4320, 0xff11_2233),
+            (7680, 4320),
+        )]
+    } else {
+        (0..2)
+            .map(|at| {
+                let (surface, _role) = world.subsurface(&person.surface, at * 20, 0);
+                surface.commit();
+                (surface, world.buffer(3840, 2160, 0xff11_2233), (3840, 2160))
+            })
+            .collect()
+    };
+    person.surface.commit();
+    // Frames are waited for by a surface of no role, which no frame reads.
+    let pacer = world.bare();
+    let mut seen = vec![0; others];
+    let mut last = vec![from; others];
+    let (mut focus_before, mut longest, mut times) = (0, 0, Vec::new());
+    for frame in 1..=frames {
+        for (guest, window, buffer) in &mut beside {
+            world.as_guest(guest, |world| {
+                let _feedback = world.feedback(&window.surface);
+                commit_whole(&window.surface, buffer);
+                world.connection.flush().expect("the window's commit sent");
+                world.read_sent();
+            });
+        }
+        for (surface, buffer, size) in &layers {
+            let _feedback = world.feedback(surface);
+            commit_sized(surface, buffer, *size);
+        }
+        passed(world, &pacer);
+        for ((guest, ..), (seen, last)) in beside.iter_mut().zip(seen.iter_mut().zip(&mut last)) {
+            world.as_guest(guest, World::read_sent);
+            let now = presented(&guest.told.feedback);
+            if now > *seen {
+                if frame > from {
+                    longest = longest.max(frame - *last);
+                    *last = frame;
+                }
+                *seen = now;
+            }
+        }
+        if frame == from {
+            focus_before = presented(&world.told.feedback);
+        }
+        if frame > from {
+            times.extend(world.session.render_us());
+        }
+    }
+    world.pump();
+    longest = last
+        .iter()
+        .map(|last| frames + 1 - last)
+        .fold(longest, usize::max);
+    Beside {
+        focus: (presented(&world.told.feedback) - focus_before) / layers.len(),
+        longest,
+        times,
+    }
+}
+
+/// [`focus_beside`] on a stepped clock at 60 Hz, `frames` frames.
+fn focus_beside_stepped(video: bool, others: usize, frames: usize) -> Beside {
+    let (screen, clock) = stepped_headless(1280, 1024, 60_000);
+    let session = Session::new(screen, us(), None).expect("a session");
+    let mut world = World::serving_stepped(session, clock);
+    focus_beside(&mut world, video, others, frames, 0)
+}
+
+/// Verifies: M22.434 (the coordinator's ruling of 2026-12-30 on the
+/// person's focus: no window freezes for as long as another plays).
+/// Technique: scenario -- the person's focused video of 7680x4320, 133 MB
+/// a frame, past the allowance of 72.75 MB, beside one, two and eight
+/// windows of 3840x2160, 33 MB each, all committing every frame, on a
+/// stepped clock at 60 Hz. Oracle: specification (`desktop::reads`): the
+/// focus yields the rounds one frame in thirty -- it is shown in all but
+/// two of 61 frames, all but four of 121 --, and one or two windows beside
+/// it are shown within 30 frames, eight, two a frame it yields, within
+/// 120. The turn before showed the video every frame and the windows
+/// beside it never.
+#[test]
+fn a_focused_video_yields_the_windows_beside_it_one_frame_in_thirty() {
+    for (others, frames, within) in [(1, 61, 30), (2, 61, 30), (8, 121, 120)] {
+        let shown = focus_beside_stepped(true, others, frames);
+        assert!(
+            (frames - frames / 30 - 1..=frames - frames / 30 + 1).contains(&shown.focus)
+                && shown.longest <= within + 1,
+            "beside {others}: the video shown in {} of {frames}, the longest wait {}",
+            shown.focus,
+            shown.longest,
+        );
+    }
+}
+
+/// Verifies: M22.434 (the coordinator's ruling of 2026-12-30 on the
+/// person's focus). Technique: scenario -- the person's focused window of
+/// two subsurfaces of 3840x2160, 66 MB a frame, which leaves 6.4 MB of the
+/// allowance, beside one, two and eight windows of 3840x2160, all
+/// committing every frame, on a stepped clock at 60 Hz. Oracle:
+/// specification (`desktop::reads`): as beside a video -- the focus yields
+/// one frame in thirty, the windows beside it are shown within 30 frames,
+/// eight within 120. The turn before showed them never.
+#[test]
+fn a_focused_window_of_two_4k_subsurfaces_yields_the_windows_beside_it_one_frame_in_thirty() {
+    for (others, frames, within) in [(1, 61, 30), (2, 61, 30), (8, 121, 120)] {
+        let shown = focus_beside_stepped(false, others, frames);
+        assert!(
+            (frames - frames / 30 - 1..=frames - frames / 30 + 1).contains(&shown.focus)
+                && shown.longest <= within + 1,
+            "beside {others}: the window shown in {} of {frames}, the longest wait {}",
+            shown.focus,
+            shown.longest,
+        );
+    }
+}
+
+/// Measures, on the real clock, what the person's focused video of
+/// 7680x4320 and focused window of two subsurfaces of 3840x2160 drop
+/// beside one, two and eight windows of 3840x2160, and how long those
+/// wait; printed for the record of M22.434.
+#[test]
+#[ignore = "a measurement: run it with --ignored when what clients may make a frame read is in question, alone, in a release build"]
+fn frames_of_a_focused_video_and_window_beside_one_two_and_eight_windows() {
+    const WARM_UP: usize = 60;
+    const FRAMES: usize = 600;
+    for video in [true, false] {
+        for others in [1, 2, 8] {
+            let screen = Headless::new(
+                atomos_graphics::Size {
+                    width: 1280,
+                    height: 1024,
+                },
+                Scale::ONE,
+                60_000,
+                Monotonic,
+            )
+            .expect("a headless screen");
+            let session = Session::new(screen, us(), None).expect("a session");
+            let mut world = World::serving(session);
+            let shown = focus_beside(&mut world, video, others, WARM_UP + FRAMES, WARM_UP);
+            let [p50, p90, p99, most] = frame_times_said(&shown.times);
+            println!(
+                "renderer {:?}, the focus {} beside {others} window(s) of 3840x2160, {FRAMES} \
+                 frames: the focus shown {}, missed {}; the longest wait beside it {} frames; \
+                 drawing with the reads in microseconds: p50 {p50}, p90 {p90}, p99 {p99}, max \
+                 {most}",
+                world.session.screen().renderer_name(),
+                if video {
+                    "a video of 7680x4320"
+                } else {
+                    "a window of two 3840x2160 subsurfaces"
+                },
+                shown.focus,
+                FRAMES.saturating_sub(shown.focus),
+                shown.longest,
+            );
+            assert_eq!(shown.times.len(), FRAMES);
+        }
+    }
+}
+
 /// What the session said of windows' first presentations since it was last
 /// asked, each line whole.
 fn first_presented(world: &mut World) -> Vec<String> {
