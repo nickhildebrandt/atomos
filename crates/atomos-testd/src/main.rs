@@ -1849,10 +1849,52 @@ mod tests {
     }
 
     #[test]
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one partition of the command lines the daemon is started with, each case a line"
-    )]
+    fn a_dhcp_server_it_cannot_serve_is_refused_and_ends_as_a_failure() {
+        let exit = |code: std::process::ExitCode| format!("{code:?}");
+        let arguments = |words: &[&str]| -> Vec<String> {
+            words.iter().map(|word| (*word).to_owned()).collect()
+        };
+        // A DHCP server on a device there is none of: refused, and ended as
+        // a failure.
+        assert_eq!(
+            super::subcommand(&arguments(&[
+                "atomos-testd",
+                "serve-dhcp",
+                "atomos-none0",
+                "10.0.0.1",
+                "10.0.0.2",
+                "24",
+                "/nonexistent/taken",
+            ]))
+            .map(exit),
+            Some(exit(std::process::ExitCode::FAILURE))
+        );
+        // Its routes read, or refused before it binds: a server told a
+        // carrier and its routes on a device there is none of, and one told
+        // a route that is none -- both ended as a failure.
+        for routes in [
+            &["classless", "10.0.0.0/25"][..],
+            &["classless", "10.0.0.1/24"],
+        ] {
+            let mut called = vec![
+                "atomos-testd",
+                "serve-dhcp",
+                "atomos-none0",
+                "10.0.0.1",
+                "10.0.0.2",
+                "24",
+                "/nonexistent/taken",
+            ];
+            called.extend(routes);
+            assert_eq!(
+                super::subcommand(&arguments(&called)).map(exit),
+                Some(exit(std::process::ExitCode::FAILURE)),
+                "{routes:?}"
+            );
+        }
+    }
+
+    #[test]
     fn a_command_the_prober_runs_is_told_apart_from_a_claims_file() {
         let exit = |code: std::process::ExitCode| format!("{code:?}");
         let arguments = |words: &[&str]| -> Vec<String> {
@@ -1908,44 +1950,6 @@ mod tests {
             super::subcommand(&arguments(&["atomos-testd", "manager-out-of-reach", "x"])).map(exit),
             Some(exit(std::process::ExitCode::FAILURE))
         );
-        // A DHCP server on a device there is none of: refused, and ended as
-        // a failure.
-        assert_eq!(
-            super::subcommand(&arguments(&[
-                "atomos-testd",
-                "serve-dhcp",
-                "atomos-none0",
-                "10.0.0.1",
-                "10.0.0.2",
-                "24",
-                "/nonexistent/taken",
-            ]))
-            .map(exit),
-            Some(exit(std::process::ExitCode::FAILURE))
-        );
-        // Its routes read, or refused before it binds: a server told a
-        // carrier and its routes on a device there is none of, and one told
-        // a route that is none -- both ended as a failure.
-        for routes in [
-            &["classless", "10.0.0.0/25"][..],
-            &["classless", "10.0.0.1/24"],
-        ] {
-            let mut called = vec![
-                "atomos-testd",
-                "serve-dhcp",
-                "atomos-none0",
-                "10.0.0.1",
-                "10.0.0.2",
-                "24",
-                "/nonexistent/taken",
-            ];
-            called.extend(routes);
-            assert_eq!(
-                super::subcommand(&arguments(&called)).map(exit),
-                Some(exit(std::process::ExitCode::FAILURE)),
-                "{routes:?}"
-            );
-        }
         // Told what it needs, but unable to do it: said why, and ended as a
         // failure -- a port that is none, a time asked where no request
         // may be sent (the broadcast address, refused a socket that did not
