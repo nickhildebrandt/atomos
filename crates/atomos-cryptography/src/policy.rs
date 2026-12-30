@@ -1644,8 +1644,10 @@ const PURPOSES: [Row; 36] = [
     },
     Row {
         purpose: Purpose::Tpm,
-        primary: "what the TPM offers: ECC P-256 or RSA-2048; the SHA-256 bank",
-        parameters: "the storage root key the TPM makes",
+        primary: "what the TPM offers: ECC P-256 or P-384, RSA-2048, RSA-3072 or RSA-4096; the \
+                  SHA-256 bank",
+        parameters: "the storage root key the TPM makes; the endorsement key a credential is \
+                     made for",
         sources: &["TCG PC Client Platform TPM Profile"],
         exception: Some(Exception::Ex3),
         status: Status::Delegated {
@@ -1759,9 +1761,17 @@ const EXCEPTIONS: [ExceptionRow; 10] = [
     },
     ExceptionRow {
         exception: Exception::Ex3,
-        place: "keys inside a TPM; the PCR bank",
-        algorithm: "ECC P-256, RSA-2048; the SHA-256 bank",
-        constraint: "the TCG PC Client Platform TPM Profile",
+        place: "keys inside a TPM -- its storage root key, and its endorsement key, to which a \
+                verifier's credential is encrypted (TPM 2.0 Part 1, section 24) --; the PCR bank",
+        algorithm: "ECC P-256 and P-384, RSA-2048, RSA-3072 and RSA-4096, as the TPM makes them; \
+                    a credential's seed agreed by ECDH with an ECC key and encrypted by RSAES-OAEP \
+                    to an RSA key, under the key's name algorithm, SHA-256 or SHA-384; the \
+                    SHA-256 bank",
+        constraint: "the TCG PC Client Platform TPM Profile and EK Credential Profile: every PC's \
+                     TPM makes the low range's P-256 (L-2) and RSA-2048 (L-1) keys, and some \
+                     certify the RSA key alone; a maker that certifies the high range holds P-384 \
+                     (H-3), RSA-3072 (H-6) or RSA-4096 (H-7) keys beside them or instead; the TPM \
+                     decrypts an RSA key's seed by OAEP alone",
         ends: "TPMs with post-quantum algorithms",
     },
     ExceptionRow {

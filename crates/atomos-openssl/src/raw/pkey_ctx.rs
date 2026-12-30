@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Follows `openssl`: `src/pkey_ctx.rs`; ML-KEM's encapsulation and
-//! decapsulation.
+//! decapsulation, RSA-OAEP's encryption of a TPM credential's seed, and
+//! the checked setter of one parameter.
 //!
 //! The context of an operation with an asymmetric key (`EVP_PKEY_CTX`):
 //! key generation, and the key encapsulation and decapsulation of a KEM
-//! such as ML-KEM, which atomos added (`encapsulate`, `decapsulate`); and
-//! the nonce an ECDSA signature takes ([`NonceType`]), which a
-//! [`crate::sign::Signer`] sets on its context.
+//! such as ML-KEM, which atomos added (`encapsulate`, `decapsulate`); the
+//! nonce an ECDSA signature takes ([`NonceType`]), which a
+//! [`crate::sign::Signer`] sets on its context; crate-private, the
+//! encryption to an RSA key under OAEP that
+//! [`crate::tpm_credential::encrypt_seed`] alone reaches; and the one way
+//! the crate sets a parameter an operation may not know, refused rather
+//! than dropped (`set_param`).
 //!
 //! Every buffer OpenSSL writes is checked against the length OpenSSL
 //! itself asks for before it is handed over, so that a short one is
@@ -15,10 +20,12 @@
 //! by the length it is given.
 
 use core::ffi::c_uint;
+use std::ffi::CStr;
 use std::fmt;
 use std::ptr;
 
 use crate::error::{ErrorStack, Refusal};
+use crate::hash::MessageDigest;
 use crate::ossl_param::OsslParamArrayRef;
 use crate::pkey::{HasPrivate, HasPublic, Id, PKey, PKeyRef, Private};
 use crate::raw::foreign::{ForeignType, ForeignTypeRef, generic_foreign_type_and_impl_send_sync};
@@ -74,6 +81,49 @@ impl<T> fmt::Debug for PkeyCtx<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt::Debug::fmt(&**self, f)
     }
+}
+
+/// The parameter `name`, held in `params`, set on the key's context
+/// `context` (`EVP_PKEY_CTX_settable_params`, `OSSL_PARAM_locate_const`,
+/// `EVP_PKEY_CTX_set_params`). OpenSSL ignores a parameter the key's
+/// scheme does not know and answers success (`OSSL_PARAM(3)`); the crate asks
+/// the operation's settable parameters first, so that a parameter is either
+/// set or refused, never dropped: the one way the crate sets a parameter
+/// an operation may not know -- a signer's and a verifier's, and an
+/// encryption's label ([`PkeyCtxRef::set_param`]).
+///
+/// # Safety
+///
+/// `context` is a live key context -- a signer's or a verifier's, or one
+/// this module owns --, reached through its `&mut`.
+// SAFETY: OS-3: the caller's contract: a live context, used by one caller.
+pub(crate) unsafe fn set_param(
+    context: *mut ffi::EVP_PKEY_CTX,
+    name: &'static CStr,
+    params: &OsslParamArrayRef,
+) -> Result<(), ErrorStack> {
+    // SAFETY: OS-3: the caller's contract. OpenSSL answers the operation's
+    // own constant list, which lives as long as its provider, or null for
+    // an operation that takes no parameter.
+    let settable = unsafe { ffi::EVP_PKEY_CTX_settable_params(context) };
+    let known = !settable.is_null() && {
+        // SAFETY: OS-3: the list is live, as above, and ends in OpenSSL's
+        // own end marker. OS-7: the name is a C string.
+        let found = unsafe { ffi::OSSL_PARAM_locate_const(settable, name.as_ptr()) };
+        !found.is_null()
+    };
+    if !known {
+        // An operation of no parameters may queue why; the answer is the
+        // refusal.
+        drop(ErrorStack::get());
+        return Err(ErrorStack::refused(Refusal::Unsettable(
+            name.to_str().unwrap_or("a parameter"),
+        )));
+    }
+    // SAFETY: OS-3: the caller's contract; the parameters are live for the
+    // call, and OpenSSL copies what it keeps of them.
+    cvt(unsafe { ffi::EVP_PKEY_CTX_set_params(context, params.as_ptr()) })?;
+    Ok(())
 }
 
 impl<T> PkeyCtx<T> {
@@ -265,6 +315,92 @@ where
     }
 }
 
+impl<T> PkeyCtxRef<T>
+where
+    T: HasPublic,
+{
+    /// `EVP_PKEY_encrypt_init()` (`openssl/evp.h`): prepares the context to
+    /// encrypt to its public key. Crate-private: the one encryption the
+    /// binding offers is TPM 2.0's seed for an RSA storage key
+    /// ([`crate::tpm_credential::encrypt_seed`]), RSA-OAEP set on the
+    /// context by [`Self::set_rsa_oaep`] before anything is encrypted.
+    ///
+    /// # Errors
+    ///
+    /// If the key's algorithm encrypts nothing.
+    pub(crate) fn encrypt_init(&mut self) -> Result<(), ErrorStack> {
+        // SAFETY: OS-3: the context is live and reached through `&mut`.
+        cvt(unsafe { ffi::EVP_PKEY_encrypt_init(self.as_ptr()) })?;
+        Ok(())
+    }
+
+    /// `EVP_PKEY_CTX_set_rsa_padding()`, `EVP_PKEY_CTX_set_rsa_oaep_md()` and
+    /// `EVP_PKEY_CTX_set_rsa_mgf1_md()` (`openssl/rsa.h`): sets RSAES-OAEP
+    /// (RFC 8017, section 7.1) on a context prepared to encrypt, its digest
+    /// and its mask's MGF1 digest both `digest`.
+    ///
+    /// # Errors
+    ///
+    /// If the context's key is no RSA key, or was not prepared to encrypt.
+    pub(crate) fn set_rsa_oaep(&mut self, digest: MessageDigest) -> Result<(), ErrorStack> {
+        let digest = digest.as_ptr()?;
+        // SAFETY: OS-3: the context is live and reached through `&mut`; the
+        // padding is OpenSSL's own constant.
+        cvt(unsafe {
+            ffi::EVP_PKEY_CTX_set_rsa_padding(self.as_ptr(), ffi::RSA_PKCS1_OAEP_PADDING)
+        })?;
+        // SAFETY: OS-3: as above; the digest is fetched once for the program
+        // and lives as long as it, and is only read during the call: OpenSSL
+        // 3 keeps its name, not the object.
+        cvt(unsafe { ffi::EVP_PKEY_CTX_set_rsa_oaep_md(self.as_ptr(), digest) })?;
+        // SAFETY: OS-3: as above.
+        cvt(unsafe { ffi::EVP_PKEY_CTX_set_rsa_mgf1_md(self.as_ptr(), digest) })?;
+        Ok(())
+    }
+
+    /// `EVP_PKEY_encrypt()` (`openssl/evp.h`): `plain` encrypted to the
+    /// context's public key, as the context was set to encrypt: asked first
+    /// for the ciphertext's length, then written into a buffer of that
+    /// length, cut to what OpenSSL wrote.
+    ///
+    /// # Errors
+    ///
+    /// If the context was not prepared to encrypt, or `plain` is longer than
+    /// its padding allows.
+    pub(crate) fn encrypt(&mut self, plain: &[u8]) -> Result<Vec<u8>, ErrorStack> {
+        let mut needed = 0;
+        // SAFETY: OS-3: the context is live and reached through `&mut`.
+        // OS-6: a null buffer asks for the ciphertext's length alone, which
+        // OpenSSL writes to `needed`; it reads `plain.len()` bytes, the
+        // slice's own length.
+        cvt(unsafe {
+            ffi::EVP_PKEY_encrypt(
+                self.as_ptr(),
+                ptr::null_mut(),
+                &raw mut needed,
+                plain.as_ptr(),
+                plain.len(),
+            )
+        })?;
+        let mut out = vec![0; needed];
+        let mut written = out.len();
+        // SAFETY: OS-3: as above. OS-6: the buffer is passed with its own
+        // length, the length OpenSSL asked for above, and OpenSSL writes
+        // back what it wrote; it reads `plain.len()` bytes.
+        cvt(unsafe {
+            ffi::EVP_PKEY_encrypt(
+                self.as_ptr(),
+                out.as_mut_ptr(),
+                &raw mut written,
+                plain.as_ptr(),
+                plain.len(),
+            )
+        })?;
+        out.truncate(written);
+        Ok(out)
+    }
+}
+
 impl<T> PkeyCtxRef<T> {
     /// Sets the parameters `params` on the context
     /// (`EVP_PKEY_CTX_set_params`): a key generation's curve or size.
@@ -278,6 +414,23 @@ impl<T> PkeyCtxRef<T> {
         // keeps of them.
         cvt(unsafe { ffi::EVP_PKEY_CTX_set_params(self.as_ptr(), params.as_ptr()) })?;
         Ok(())
+    }
+
+    /// The parameter `name`, held in `params`, set on the context as
+    /// [`set_param`] sets it: set, or refused where the operation does not
+    /// take it, never dropped.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::Unsettable`] where the operation takes no such
+    /// parameter; OpenSSL's error where it refuses its value.
+    pub(crate) fn set_param(
+        &mut self,
+        name: &'static CStr,
+        params: &OsslParamArrayRef,
+    ) -> Result<(), ErrorStack> {
+        // SAFETY: OS-3: the context is live and reached through `&mut`.
+        unsafe { set_param(self.as_ptr(), name, params) }
     }
 
     /// Prepares the context to generate a key (`EVP_PKEY_keygen_init`).
@@ -312,6 +465,9 @@ impl<T> PkeyCtxRef<T> {
 #[cfg(test)]
 mod tests {
     use super::PkeyCtx;
+    use crate::ec::EcGroup;
+    use crate::hash::MessageDigest;
+    use crate::nid::Nid;
     use crate::pkey::{HasPublic, Id, KeyType, PKey};
 
     /// draft-ietf-hpke-pq-05, appendix A.3 (ML-KEM-1024): the 64-byte seed
@@ -643,5 +799,33 @@ mod tests {
             "NonceType::DETERMINISTIC_K"
         );
         assert_eq!(format!("{:?}", super::NonceType(0)), "NonceType(0)");
+    }
+
+    /// Verifies: REQ-TPM-26. Technique: partition. Oracle: specification
+    /// (`EVP_PKEY_encrypt(3)`: a context encrypts once it was prepared by
+    /// `EVP_PKEY_encrypt_init`, for a key that encrypts).
+    ///
+    /// The crate's encryption refuses at each step a context not ready for
+    /// it -- a key that encrypts nothing (P-256), OAEP set on a context not
+    /// prepared to encrypt, OAEP of no digest, an encryption of a context
+    /// never prepared -- and a context prepared and set encrypts to the
+    /// modulus's length.
+    #[test]
+    fn an_encryption_is_refused_at_each_step_its_context_is_not_ready_for() {
+        let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).expect("P-256");
+        let p256 = PKey::generate_ec(&group).expect("a key");
+        let mut context = PkeyCtx::new(&p256).expect("a context");
+        assert!(context.encrypt_init().is_err(), "P-256 encrypts nothing");
+        let rsa = PKey::generate_rsa(2048).expect("a key");
+        let mut unprepared = PkeyCtx::new(&rsa).expect("a context");
+        assert!(unprepared.set_rsa_oaep(MessageDigest::sha256()).is_err());
+        assert!(unprepared.encrypt(&[1; 32]).is_err(), "never prepared");
+        let mut prepared = PkeyCtx::new(&rsa).expect("a context");
+        prepared.encrypt_init().expect("prepared");
+        assert!(prepared.set_rsa_oaep(MessageDigest::null()).is_err());
+        prepared
+            .set_rsa_oaep(MessageDigest::sha256())
+            .expect("OAEP of SHA-256");
+        assert_eq!(prepared.encrypt(&[1; 32]).expect("encrypted").len(), 256);
     }
 }
