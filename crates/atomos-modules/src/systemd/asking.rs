@@ -155,6 +155,7 @@ pub(super) fn agent_after_the_keymap(
             credentials: &[],
             environment: &[],
             groups: &[],
+            stop: &[],
             reloaded: &[],
         },
     )
