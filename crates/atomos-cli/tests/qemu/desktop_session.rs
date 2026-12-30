@@ -471,7 +471,9 @@ fn the_starts_of_the_shell_s_parts_and_three_apps_measured() {
 /// bar's commit, once a turn, by the completion of the flip it asked for,
 /// once a frame, and by its frame record's looks at a drop the record said,
 /// three a drop at most (a frame flipped 720 ms late on a busy build
-/// machine, 2026-12-27). How often it falls asleep between the kernel's
+/// machine, 2026-12-27), and by the timer its loop tells systemd's watchdog
+/// it lives by, once a half of the time watched (M22.634), a wake that
+/// queue/00-watchdogatrest is to take away. How often it falls asleep between the kernel's
 /// events is the timing's: one run of e7cd0057ba saw it woken once, twice
 /// and three times a turn. The bar is named as the rest names a process,
 /// `<name> (<unit>)`, by its unit.
@@ -573,7 +575,12 @@ fn an_untouched_desktop_draws_nothing_and_its_session_wakes_at_most_its_measured
              {turns} in, {allowed} allowed"
         );
     }
-    let beyond = empty.compositor_beyond_its_causes(BAR, turns, drops);
+    let beyond = empty.compositor_beyond_its_causes(
+        BAR,
+        turns,
+        drops,
+        Some(acceptance::desktop_wakeups::watchdog_half()),
+    );
     assert!(
         beyond.is_empty(),
         "the compositor, judged by what woke it:\n{}",
