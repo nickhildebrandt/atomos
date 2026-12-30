@@ -2132,7 +2132,7 @@ can test.
 | `atomos-base-line` | The base line's definition: its recipes, its toolchain, its recipe list, the keys and tag objects they name, and the one value of each thing every recipe shares, compiled in and read by atomos-recipe's reader -- a crate of its own, which the code that carries a recipe's plan out does not link, so that a recipe added or changed moves no other recipe's key |
 | `atomos-recipe-runner` | What carries a recipe's plan out inside the build sandbox: its releases unpacked, its programs started through the sandbox's door with the plan's variables and no shell, every other step -- a file made, written, installed or linked, a record held, the debug information split off -- in Rust; the code a recipe's key names as its protocol, and no recipe of the line |
 | `atomos-release-index` | The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin |
-| `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); and what holds its GPUs and processors back for heat or power, as their drivers say it (roadmap M7.83) |
+| `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); and what holds its GPUs and processors back for heat or power, as their drivers say it (roadmap M7.83); and what a display says it is, read from its EDID by the one reader the monitors' decisions and the hardware test harness share |
 | `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, the test daemons' answer line with its values, and the kernel's audit record with AppArmor's refusals in it: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-image-names` | The test-image paths and names one side writes into an image and the other reads -- the image's own command line and the test's layer in its initramfs, the breaking run's parameter, the serial line the harness reads, the root's writable layer shown and the test's parts listed, and where the ESP is mounted -- and the root hash's word on the kernel's command line with its one reading, PID 1's, each written once, for the build, atomos-init, the test fitting and the test daemon alike |
 | `atomos-fat` | FAT12, FAT16 and FAT32, atomos's one implementation of them (D-20261223-0355): a volume written whole -- the ESP firmware reads, or what mkfs makes -- read, edited in place in an order a cut power leaves harmless, and checked, read-only and bounded, each finding typed with its class of damage |
@@ -2182,7 +2182,7 @@ can test.
 | `atomos-semantics` | What tests find an element by: its role, name, states and value, with strict queries and a text golden |
 | `atomos-layout` | Layout: constraints down, sizes up, in one pass |
 | `atomos-view` | The view runtime: models, view functions, the element tree and its keyed diff |
-| `atomos-monitor` | The monitors of a machine without a device (decision 0341): a monitor's EDID read, its mode and scale chosen, a set of monitors recognised by who they are, each set's arrangement the machine's and its scales and primary each person's, remembered and read back, arrivals settled before anything moves, every window's place kept per set, and a change by hand taken back unless confirmed -- pure, no input or output |
+| `atomos-monitor` | The monitors of a machine without a device (decision 0341): a monitor known by its EDID as `atomos-hardware` reads it, its mode and scale chosen, a set of monitors recognised by who they are, each set's arrangement the machine's and its scales and primary each person's, remembered and read back, arrivals settled before anything moves, every window's place kept per set, and a change by hand taken back unless confirmed -- pure, no input or output |
 | `atomos-display-scale` | The scale a monitor is shown at, in 120ths from 1 to 4 as wp_fractional_scale_v1 says a scale (decision 0341): the one type of it, from the monitor's choice through an output's state to every client, and the integer arithmetic it is drawn by -- an Apache leaf on nothing, which atomos-monitor decides by, atomos-wayland tells clients and the compositor draws at |
 | `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, a label colour measured as drawn and by its contrast, an app's translations compiled for a test and held to the template its sources make, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, a test world a component of the shell is served on -- a compositor of the server library, listening under a name --, and an app held to the rulebook's interaction patterns |
 | `atomos-multiprecision` | GNU GMP, MPFR and MPC, Debian's, behind a safe interface: exact integers and fractions, and floating-point and complex numbers of any precision, correctly rounded, as the Calculator counts with them (adopted from rug) |
@@ -2838,7 +2838,8 @@ inherited from the workspace, each by the crate it is:
   the scale it keeps in each output's state and draws at; and on
   `atomos-hardware`, whose one reader of the hardware's throttling says
   what holds the GPU it draws on and the processors back as a frame-rate
-  drop begins (roadmap M7.83).
+  drop begins (roadmap M7.83), and whose one reader of EDIDs it reads a
+  connector's monitor with -- an Apache leaf (§11, §5d rule 28).
 - `atomos-modules` reads the compositor's bounds on what its clients have
   it hold from `atomos-wayland`'s `quota` -- constants, no process -- so
   that the descriptor limit the desktop's unit gives the compositor is
@@ -2847,9 +2848,12 @@ inherited from the workspace, each by the crate it is:
   the build to what it builds.
 - `atomos-motion` depends on nothing: the desktop's one motion, which the
   kit and the compositor both reach.
-- `atomos-monitor` depends on `atomos-display-scale` alone of this
-  project: the monitors' decisions without a device -- a monitor's EDID,
-  its mode and scale, the set it makes, the machine's layouts and each
+- `atomos-monitor` depends on `atomos-display-scale` and
+  `atomos-hardware` alone of this project, the second's one reader of
+  EDIDs telling it who a monitor is -- an Apache leaf, which the hardware
+  test harness reads and scrubs a captured panel's with too (§11, §5d
+  rule 28): the monitors' decisions without a device -- who a monitor
+  is, its mode and scale, the set it makes, the machine's layouts and each
   person's preferences, read and written -- in the one place the
   compositor applies them from and the Settings' Displays page shows them
   from, so that the two never decide apart (decision 0341). GPL, as the
@@ -3954,8 +3958,9 @@ inherited from the workspace, each by the crate it is:
   `atomos-base-line`),
   the `updates` module of `atomos-modules` names where the
   updater's units record the hardware, which the writer holds a version to,
-  and the updater carries none of the configuration's
-  dependencies for it (§5d rule 28).
+  the monitors' decisions and the hardware test harness read a display's
+  EDID by its one reader (`edid`), and the updater carries none of the
+  configuration's dependencies for it (§5d rule 28).
 - `atomos-kiosk-options` depends on nothing of this project. A kiosk's
   administrator's chord and the time its screen stays lit are written in
   the configuration and read again by the compositor they are handed to:
@@ -4834,7 +4839,9 @@ inherited from the workspace, each by the crate it is:
   whose confidence sequence its latency claims measure until their samples
   decide, on `atomos-hardware`, whose one reader of the hardware's
   throttling its `thermal` claim counts the processors' throttling by
-  (roadmap M7.83), on `atomos-peer`, whose app slice and reader of an app's
+  (roadmap M7.83) and whose one reader of EDIDs its display capture reads
+  a panel's EDID with and takes its serials out by -- pure Rust, so the
+  program still links the C library alone --, on `atomos-peer`, whose app slice and reader of an app's
   unit name its `power` claim reads (decisions 0227 and 0239), on
   `atomos-motion`, a leaf, whose one duration its animation claims judge
   atomos's compositor by and its `app-motion` claim the apps' motions, and

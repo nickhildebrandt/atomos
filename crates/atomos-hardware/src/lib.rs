@@ -43,6 +43,10 @@
 //!   changed between two of them (Q-594, M17.3), with the two structures
 //!   of the firmware's it reads, [`smbios`]'s memory devices and
 //!   [`signatures`]' Secure Boot databases;
+//! - [`edid`]: what a display says it is -- its maker, product, serials,
+//!   name, size and preferred timing -- read from its EDID by the one
+//!   reader the compositor and the hardware test harness both use, and
+//!   its serials taken out of it for a capture;
 //! - [`memory`]: a share of the memory the machine has, which the kernel's
 //!   tables an image sizes by it -- the ARC, the connection table -- are
 //!   given at every start;
@@ -79,6 +83,7 @@ pub mod cpuid;
 pub mod cpulist;
 pub mod disk;
 pub mod edac;
+pub mod edid;
 pub mod fact;
 pub mod fitness;
 pub mod free;

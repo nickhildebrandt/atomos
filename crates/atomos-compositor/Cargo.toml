@@ -72,7 +72,9 @@ atomos-event-loop = { workspace = true }
 atomos-graphics = { workspace = true }
 # What holds the GPU the frames are drawn on and the processors back, read
 # by the one reader of the hardware's throttling as a frame-rate drop
-# begins (roadmap M7.83).
+# begins (roadmap M7.83); and a connector's monitor read by the one reader
+# of EDIDs, an Apache leaf (CONTRIBUTING section 11: a GPL crate may
+# depend on an Apache one).
 atomos-hardware = { workspace = true }
 # The journal's one say and the compositor's messages of its catalogue (section 5d
 # rule 27, decision 0256).

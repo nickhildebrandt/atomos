@@ -37,10 +37,12 @@
 //! said ([`Adjusted`]). A layout the kernel refused is passed to the next
 //! call as refused, and the next in the order is answered.
 
+use atomos_hardware::edid;
+
 use crate::arrangement::{Alignment, Arrangement, Attachment, Side, Unarranged};
 use crate::file::{self, Line, Unread};
 use crate::set::{Key, Set, correspondence, natural};
-use crate::{Candidate, choose_mode, edid};
+use crate::{Candidate, choose_mode};
 
 /// The most sets the machine's layouts remember; the least recently used
 /// goes first. Mutter keeps every set for ever: a machine that met a
