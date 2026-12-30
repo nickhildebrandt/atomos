@@ -215,6 +215,31 @@ machine of its site could carry it.
 Recommended: (a). Until it is answered, REQ-PLANE-12 and REQ-PLANE-13,
 the finding and the manual's step "Off the perimeter" stand as they are.
 
+## Q-553 -- How is a router pair's partner told from a forger on the LAN?
+
+Open (block vrrp, 2026-12-20; re-framed by vrrpintake, 2026-12-30;
+[decision 0151](decisions/0151-vrrp-a-state-machine-of-atomos-s-own.md)).
+Q-378 lets a pair's backup take over only once its partner is silent on
+both ways, the LAN and the link of their own. VRRP 3 authenticates nothing,
+so a host on the LAN that forges the active member's advertisements keeps a
+dead partner alive, and one that forges a higher priority moves the active
+role. The first answer -- believe the link of their own while it has
+carrier -- fails where the partner's death drops that link's carrier, its
+most common death (the study vrrpauth's lab, 2026-12-23).
+
+The owner decided that a pair's life signs must not be forgeable by anyone
+on the network (D-20261223-0818-3), and the coordinator ruled on the
+study's two questions as it recommended (2026-12-23, under that decision):
+the advertisement leaves the wire, and the life signs travel only inside
+the members' own tunnels; a member whose keys do not open never becomes
+active alone. Decision 0151 is built on that: its router takes the
+partner's word as a typed life sign, never from a wire. How the life signs
+are carried, kept fresh and keyed -- WireGuard per way, an echo of the
+receiver's epoch and sequence, keys each member makes itself as the link
+attestation keys its links (decision 0291 §4) -- is roadmap M21.11's
+authentication, the block `pairlifesigns`, which settles this question when
+it lands.
+
 ## Settled
 
 | | Decision, and where it now lives |

@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	4b097f5f09a5edcc
+inputs	d3b8c61fb5c71b75
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -217,6 +217,7 @@ workspace	atomos-pdf-image 0.1.0	-
 workspace	atomos-pdf-interpret 0.1.0	-
 workspace	atomos-pdf-lab 0.1.0	-
 workspace	atomos-pdf-syntax 0.1.0	-
+workspace	atomos-pdf-write 0.1.0	-
 workspace	atomos-peer 0.1.0	-
 workspace	atomos-permissions 0.1.0	-
 workspace	atomos-pgwire 0.1.0	-
@@ -273,6 +274,7 @@ workspace	atomos-search 0.1.0	-
 workspace	atomos-search-feed 0.1.0	-
 workspace	atomos-search-feed-interface 0.1.0	-
 workspace	atomos-secret 0.1.0	-
+workspace	atomos-secret-bundle 0.1.0	-
 workspace	atomos-secret-patterns 0.1.0	scan
 workspace	atomos-secret-service 0.1.0	-
 workspace	atomos-security-documents 0.1.0	-
@@ -338,6 +340,7 @@ workspace	atomos-varlink 0.1.0	-
 workspace	atomos-vault 0.1.0	-
 workspace	atomos-version 0.1.0	-
 workspace	atomos-view 0.1.0	-
+workspace	atomos-vrrp 0.1.0	-
 workspace	atomos-wake 0.1.0	-
 workspace	atomos-wake-interface 0.1.0	-
 workspace	atomos-wayland 0.1.0	-
@@ -729,7 +732,7 @@ workspace-tests	atomos-code-coverage 0.1.0	-
 workspace-tests	atomos-colour 0.1.0	-
 workspace-tests	atomos-compliance 0.1.0	-
 workspace-tests	atomos-composition 0.1.0	-
-workspace-tests	atomos-compositor 0.1.0	-
+workspace-tests	atomos-compositor 0.1.0	harness
 workspace-tests	atomos-compositor-interface 0.1.0	-
 workspace-tests	atomos-concordance 0.1.0	-
 workspace-tests	atomos-config 0.1.0	recommended
@@ -881,6 +884,7 @@ workspace-tests	atomos-pdf-image 0.1.0	-
 workspace-tests	atomos-pdf-interpret 0.1.0	-
 workspace-tests	atomos-pdf-lab 0.1.0	-
 workspace-tests	atomos-pdf-syntax 0.1.0	-
+workspace-tests	atomos-pdf-write 0.1.0	-
 workspace-tests	atomos-peer 0.1.0	-
 workspace-tests	atomos-permissions 0.1.0	-
 workspace-tests	atomos-pgwire 0.1.0	-
@@ -937,6 +941,7 @@ workspace-tests	atomos-search 0.1.0	-
 workspace-tests	atomos-search-feed 0.1.0	-
 workspace-tests	atomos-search-feed-interface 0.1.0	-
 workspace-tests	atomos-secret 0.1.0	-
+workspace-tests	atomos-secret-bundle 0.1.0	-
 workspace-tests	atomos-secret-patterns 0.1.0	scan
 workspace-tests	atomos-secret-service 0.1.0	-
 workspace-tests	atomos-security-documents 0.1.0	-
@@ -1002,6 +1007,7 @@ workspace-tests	atomos-varlink 0.1.0	-
 workspace-tests	atomos-vault 0.1.0	-
 workspace-tests	atomos-version 0.1.0	-
 workspace-tests	atomos-view 0.1.0	-
+workspace-tests	atomos-vrrp 0.1.0	-
 workspace-tests	atomos-wake 0.1.0	-
 workspace-tests	atomos-wake-interface 0.1.0	-
 workspace-tests	atomos-wayland 0.1.0	harness

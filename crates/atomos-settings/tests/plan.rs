@@ -322,7 +322,7 @@ fn a_socket_is_its_network_s_card_and_a_tagged_network_a_vlan_on_it() {
     // machine runs has none.
     assert!(made.routes.is_empty(), "{:?}", made.routes);
     assert!(made.rules.is_empty(), "{:?}", made.rules);
-    assert!(made.sessions.is_empty() && made.vrrp.is_empty());
+    assert!(made.sessions.is_empty() && made.vrrp.is_none());
 }
 
 /// The `passthru` macvlan link of a network untagged on `parent`, a port

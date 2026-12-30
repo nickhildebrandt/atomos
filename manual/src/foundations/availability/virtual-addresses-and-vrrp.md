@@ -170,11 +170,14 @@ on VRRP.
 - An atomos router pair shares one virtual address per network, which
   clients are given as their router, resolver and clock, as
   [Router pairs](../../concepts/router-pairs.md) explains.
-- atomos speaks VRRP version 3 with an engine of its own network
-  subsystem rather than keepalived, accepts advertisements from the
-  partner alone and moves all of a pair's virtual addresses together. The
-  engine is planned and not built yet, and until it is, atomos refuses to
-  build a pair, as [Router pairs](../../concepts/router-pairs.md) says.
+- atomos keeps VRRP version 3's state machine and timers, in a crate of
+  its own rather than keepalived, but sends no advertisement on any
+  network: the two members tell each other their state through tunnels of
+  their own, so that nobody else on a network can speak for either. It
+  moves all of a pair's virtual addresses together, each from its virtual
+  MAC address. The state machine is built; what carries the members' word
+  to it is not yet, and until it is, atomos refuses to build a pair, as
+  [Router pairs](../../concepts/router-pairs.md) says.
 - The network subsystem that is to carry the engine is described in
   [The network manager](../../concepts/the-network-manager.md).
 
