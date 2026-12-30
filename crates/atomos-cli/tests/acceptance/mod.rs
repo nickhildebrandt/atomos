@@ -34,6 +34,7 @@ pub(crate) mod desktop_overview;
 pub(crate) mod desktop_rest;
 pub(crate) mod desktop_served;
 pub(crate) mod desktop_shell;
+pub(crate) mod desktop_updated;
 pub(crate) mod desktop_wakeups;
 pub(crate) mod device_vault_lost;
 pub(crate) mod disclosure;
