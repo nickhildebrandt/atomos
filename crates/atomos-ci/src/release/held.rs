@@ -79,7 +79,7 @@ pub enum Held {
     },
     /// The commit ships messages untranslated in a language that ships.
     #[error(
-        "{commit} ships messages its catalogues do not translate -- {lists} -- and no release is signed while an app's po/untranslated.tsv holds a row for a language its po/LINGUAS names (the owner, 2026-12-18: always fully translated; R9.5): translate them, or take the language out of LINGUAS"
+        "{commit} ships messages its catalogues do not translate -- {lists} -- and no release is signed while an app's po/untranslated.tsv holds a row for a language its po/LINGUAS names (the owner, 2026-12-18: always fully translated; R9.5): translate them in every language of the desktop's"
     )]
     Untranslated {
         /// The commit.
@@ -102,9 +102,8 @@ pub struct Untranslated {
     pub list: String,
     /// Its rows, each as the list writes it, quoted: a line that is no
     /// comment. Their form -- context, identifier, why -- is the app's
-    /// translations test's to hold (the test kit's one reader, through
-    /// atomos-gettext, a crate of the desktop's family the driver does not
-    /// link, decision 0103); a row is a row here whatever its form.
+    /// translations test's to hold (the test kit's one reader of the rows,
+    /// `atomos_gettext::pending`); a row is a row here whatever its form.
     pub messages: Vec<String>,
     /// The languages the app's `LINGUAS` names, which ship them untranslated.
     pub languages: Vec<String>,
@@ -144,9 +143,8 @@ pub fn untranslated(tree: &Tree) -> Vec<Untranslated> {
             .file(&format!("{directory}{SHIPPED}"))
             .map(String::from_utf8_lossy)
             .map_or_else(Vec::new, |text| {
-                text.lines()
-                    .filter(|line| !line.starts_with('#'))
-                    .flat_map(str::split_whitespace)
+                atomos_gettext::languages::listed(&text)
+                    .into_iter()
                     .map(str::to_owned)
                     .collect()
             });

@@ -17,8 +17,9 @@ msgstr "Zobrazují se jen první výsledky. Chcete-li vidět všechny shody, pro
 msgid "_Empty Trash"
 msgstr "_Vyprázdnit koš"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Show Current Folder"
-msgstr ""
+msgstr "_Zobrazit aktuální složku"
 
 msgid "Content View"
 msgstr "Zobrazení obsahu"
@@ -53,8 +54,9 @@ msgstr "_Zpět"
 msgid "_Redo"
 msgstr "Znov_u"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_View Options"
-msgstr ""
+msgstr "_Volby zobrazení"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_List View"
@@ -124,8 +126,9 @@ msgstr "_Přidat do oblíbených"
 msgid "_Unstar"
 msgstr "Odeb_rat z oblíbených"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Earlier Versions"
-msgstr ""
+msgstr "_Dřívější verze"
 
 msgid "Save a Copy in This _Folder"
 msgstr ""
@@ -629,7 +632,7 @@ msgstr[2] "Maže se %'d souborů"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "More Actio_ns"
-msgstr "_Další akce"
+msgstr "Dal_ší akce"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is what an app offers to do with files, such as Open in Console.
@@ -663,11 +666,13 @@ msgstr[2] "Otevře se tím %d samostatných karet a oken."
 msgid "_Open All"
 msgstr "_Otevřít vše"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Earlier Versions"
-msgstr ""
+msgstr "Dřívější verze"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Earlier Versions"
-msgstr ""
+msgstr "Žádné dřívější verze"
 
 #. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
 msgid "The oldest was kept on %s."
@@ -711,28 +716,34 @@ msgstr ""
 msgid "Earlier versions are not kept here: they are kept only of the folders this computer's backup includes."
 msgstr ""
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Earlier versions are shown only of your own files."
-msgstr ""
+msgstr "Dřívější verze se zobrazují jen u vašich vlastních souborů."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This is an earlier version. Its own earlier versions are shown where it is now."
-msgstr ""
+msgstr "Toto je dřívější verze. Její vlastní dřívější verze najdete u souboru v jeho nynějším umístění."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of earlier versions of a file.
 msgid "%d earlier version is not shown: it was not yours to read then."
 msgid_plural "%d earlier versions are not shown: they were not yours to read then."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "%d dřívější verze se nezobrazuje: tehdy jste ji nemohli číst."
+msgstr[1] "%d dřívější verze se nezobrazují: tehdy jste je nemohli číst."
+msgstr[2] "%d dřívějších verzí se nezobrazuje: tehdy jste je nemohli číst."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The earlier versions could not be read."
-msgstr ""
+msgstr "Dřívější verze se nepodařilo přečíst."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Restore"
-msgstr ""
+msgstr "Obnovit"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
 msgid "Restore the version of %s"
-msgstr ""
+msgstr "Obnovit verzi ze dne %s"
 
 msgid "Save a Copy"
 msgstr ""
@@ -759,16 +770,18 @@ msgstr ""
 msgid "Shown whole, never copied back: save copies of what you need from it"
 msgstr ""
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of files and folders in a folder.
 msgid "%d item"
 msgid_plural "%d items"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "%d položka"
+msgstr[1] "%d položky"
+msgstr[2] "%d položek"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
 msgid "This folder as it was on %s. Its files are read-only."
-msgstr ""
+msgstr "Tato složka ve stavu ze dne %s. Její soubory jsou jen pro čtení."
 
 #. Translators: the first %s is the name of a file or folder, the second a day and a time, such as Thursday, 24 December 2026, 02:00.
 msgid "Restoring “%s” as it was on %s"

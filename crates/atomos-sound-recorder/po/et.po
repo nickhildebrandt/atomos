@@ -1,0 +1,626 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-sound-recorder\n"
+"Language-Team: Estonian\n"
+"Language: et\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n!=1);\n"
+
+# Taken from the catalogue of atomos-shell, where GNOME's translators translate the same message so.
+msgid "Microphone"
+msgstr "Mikrofon"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Input Level"
+msgstr "Sisendi tase"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. The heading of a recording's settings. Its translations are those of
+#. upstream's heading of the shortcuts window's section of the same name.
+msgctxt "preferences"
+msgid "Recording"
+msgstr "Lindistamine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Preferred Format"
+msgstr "Eelistatud vorming"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Opus"
+msgstr "Opus"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "FLAC"
+msgstr "FLAC"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Vorbis"
+msgstr "Vorbis"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "MP3"
+msgstr "MP3"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Quality"
+msgstr "Kvaliteet"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Speech"
+msgstr "Kõne"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Standard"
+msgstr "Tavaline"
+
+# Taken from the catalogue of atomos-system-monitor, where GNOME's translators translate the same message so.
+msgid "High"
+msgstr "Kõrge"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Audio Channel"
+msgstr "Helikanal"
+
+# Taken from the catalogue of atomos-document-scanner, where GNOME's translators translate the same message so.
+msgid "Automatic"
+msgstr "Automaatne"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Mono"
+msgstr "Mono"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Stereo"
+msgstr "Stereo"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgid "Location"
+msgstr "Asukoht"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Recordings Folder"
+msgstr "Salvestiste kataloog"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Reset to Default"
+msgstr "Taasta vaikeväärtus"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Choose Folder"
+msgstr "Vali kataloog"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Resume Recording"
+msgstr "Jätka lindistamist"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Pause Recording"
+msgstr "Peata lindistamine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Stop Recording"
+msgstr "Lõpeta lindistamine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Delete Recording"
+msgstr "Kustuta salvestis"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Rename"
+msgstr "Muuda nime"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Delete"
+msgstr "Kustuta"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Seek 10s Backward"
+msgstr "Keri 10 s tagasi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Play"
+msgstr "Esita"
+
+# Taken from the catalogue of atomos-clocks, where GNOME's translators translate the same message so.
+msgid "Pause"
+msgstr "Paus"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Seek 10s Forward"
+msgstr "Keri 10 s edasi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Export"
+msgstr "Ekspordi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "More Options"
+msgstr "Rohkem valikuid"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgid "Save"
+msgstr "Salvesta"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Sound Recorder"
+msgstr "Helisalvesti"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Record"
+msgstr "Lindista"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Main Menu"
+msgstr "Peamenüü"
+
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
+msgid "Search"
+msgstr "Otsing"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search recordings"
+msgstr "Otsi salvestisi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Add Recordings"
+msgstr "Lisa salvestisi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Use the <b>Record</b> button to make sound recordings"
+msgstr "Helisalvestiste tegemiseks kasuta nuppu <b>Lindista</b>"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "No Results Found"
+msgstr "Tulemusi ei leitud"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Try a different search"
+msgstr "Proovi teistsugust otsingut"
+
+# Taken from the catalogue of atomos-clocks, where GNOME's translators translate the same message so.
+msgid "Yesterday"
+msgstr "Eile"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %d is the number of days.
+msgid "%d day ago"
+msgid_plural "%d days ago"
+msgstr[0] "%d päev tagasi"
+msgstr[1] "%d päeva tagasi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Last week"
+msgstr "Eelmisel nädalal"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %d is the number of weeks.
+msgid "%d week ago"
+msgid_plural "%d weeks ago"
+msgstr[0] "%d nädal tagasi"
+msgstr[1] "%d nädalat tagasi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Last month"
+msgstr "Eelmisel kuul"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %d is the number of months.
+msgid "%d month ago"
+msgid_plural "%d months ago"
+msgstr[0] "%d kuu tagasi"
+msgstr[1] "%d kuud tagasi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Last year"
+msgstr "Eelmisel aastal"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %d is the number of years.
+msgid "%d year ago"
+msgid_plural "%d years ago"
+msgstr[0] "%d aasta tagasi"
+msgstr[1] "%d aastat tagasi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
+msgid "Recording %d"
+msgstr "Salvestis %d"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The name cannot be empty"
+msgstr "Nimi ei tohi olla tühi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is the character a file name cannot hold, such as /.
+msgid "The name cannot contain “%s”"
+msgstr "Nimi ei tohi sisaldada märki “%s”"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The name cannot be “.” or “..”"
+msgstr "Nimi ei tohi olla “.” ega “..”"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The name is too long"
+msgstr "Nimi on liiga pikk"
+
+# Taken from the catalogue of atomos-system-settings, where GNOME's translators translate the same message so.
+msgid "Keyboard Shortcuts"
+msgstr "Kiirklahvid"
+
+# atomos names no translator here: the message itself, as the kit's translation module says, where nobody is named.
+msgid "translator-credits"
+msgstr "translator-credits"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgid "Print version information and exit"
+msgstr "Versiooni näitamine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Üldine"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Kiirklahvid"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Kuva abi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Peamenüü"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Kuva eelistused"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Sulge aken"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Sulge kaart"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Lõpeta"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Preferences"
+msgstr "_Eelistused"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Keyboard Shortcuts"
+msgstr "_Kiirklahvid"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgid "_Help"
+msgstr "A_bi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Part of the atomos Desktop."
+msgstr "Osa atomose töölauast."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr "Sellel programmil puudub igasugune garantii. Võid seda jagada ja muuta litsentsi <a href=\"%1$s\">%2$s</a> tingimuste kohaselt."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr "Litsents: <a href=\"%1$s\">%2$s</a>. Aastal %3$s muutis seda atomose töölaud ja muudetud versiooni litsents on <a href=\"%4$s\">%5$s</a>."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr "Selle litsentsid ja autorid on loetletud <a href=\"%s\">autoriõiguse failis</a>."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr "%s autorid"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "GNU General Public License, version 2 or later"
+msgstr "GNU General Public License, versioon 2 või uuem"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "GNU General Public License, version 3 or later"
+msgstr "GNU General Public License, versioon 3 või uuem"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "GNU Library General Public License, version 2 or later"
+msgstr "GNU Library General Public License, versioon 2 või uuem"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr "GNU Lesser General Public License, versioon 2.1 või uuem"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr "GNU Lesser General Public License, versioon 3 või uuem"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Apache License, Version 2.0"
+msgstr "Apache License, versioon 2.0"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The manual is not installed"
+msgstr "Juhend pole paigaldatud"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The manual could not be opened"
+msgstr "Juhendit polnud võimalik avada"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Operations"
+msgstr "Toimingud"
+
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
+msgid "Cancel"
+msgstr "Loobu"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Finished"
+msgstr "Lõpetatud"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Cancelled"
+msgstr "Katkestatud"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] "%d toiming on lõppenud"
+msgstr[1] "%d toimingut on lõppenud"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Operations are running"
+msgstr "Toimingud on käimas"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] "Toiming on veel käimas"
+msgstr[1] "Toimingud on veel käimas"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] "See võib jätkuda ka pärast akna sulgemist ja selle lõppemisest antakse märguandega teada."
+msgstr[1] "Need võivad jätkuda ka pärast akna sulgemist ja nende lõppemisest antakse märguandega teada."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Keep Running"
+msgstr "_Lase jätkuda"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] "_Katkesta toiming"
+msgstr[1] "_Katkesta toimingud"
+
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
+msgid "_Back"
+msgstr "_Tagasi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "View Options"
+msgstr "Vaate valikud"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Otsi käske"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Record sound via the microphone and play it back"
+msgstr "Heli lindistamine mikrofoni kaudu ja selle esitamine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_About Sound Recorder"
+msgstr "_Teave rakenduse Helisalvesti kohta"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is the name of the recording that was deleted.
+msgid "\"%s\" deleted"
+msgstr "„%s“ kustutati"
+
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
+msgid "Undo"
+msgstr "Võta tagasi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "\"%s\" is not connected: recording from the default microphone"
+msgstr "„%s“ pole ühendatud: lindistatakse vaikimisi mikrofonist"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "No microphone is connected"
+msgstr "Ühtegi mikrofoni pole ühendatud"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "No sound service is running, so no microphone can be found"
+msgstr "Ükski heliteenus ei tööta, seega pole võimalik mikrofoni leida"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Export Recording"
+msgstr "Salvestise eksportimine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Export"
+msgstr "_Ekspordi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The recording failed"
+msgstr "Lindistamine nurjus"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The recording could not be exported"
+msgstr "Salvestist polnud võimalik eksportida"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The recording could not be deleted"
+msgstr "Salvestist polnud võimalik kustutada"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "A recording with that name already exists"
+msgstr "Sellenimeline salvestis on juba olemas"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The recording could not be renamed"
+msgstr "Salvestise nime polnud võimalik muuta"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "A recording is in progress"
+msgstr "Lindistamine käib"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "A recording is playing"
+msgstr "Salvestist esitatakse"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Playback position"
+msgstr "Esituse asukoht"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The recording could not be played"
+msgstr "Salvestist polnud võimalik esitada"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Record"
+msgstr "Lindista"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Stop Recording"
+msgstr "Lõpeta lindistamine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Play / Pause / Resume"
+msgstr "Esita / peata / jätka"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Delete"
+msgstr "Kustuta"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Recording"
+msgstr "Lindistamine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Seek Backward"
+msgstr "Keri tagasi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Seek Forward"
+msgstr "Keri edasi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Rename"
+msgstr "Muuda nime"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Export"
+msgstr "Ekspordi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Otsing"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "System Default"
+msgstr "Süsteemi vaikimisi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "%s (not connected)"
+msgstr "%s (pole ühendatud)"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Select"
+msgstr "_Vali"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Only a folder on this computer can hold recordings"
+msgstr "Salvestisi saab hoida ainult selle arvuti kataloogis"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Audio;Application;Record;"
+msgstr "Heli;Audio;Rakendus;Lindista;Salvesta;Salvesti;"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Sound Recorder provides a simple and modern interface that provides a straight-forward way to record and play voice memos."
+msgstr "Helisalvesti pakub lihtsat ja kaasaegset liidest, millega saab hõlpsalt häälmärkmeid lindistada ja esitada."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Sound Recorder automatically handles the saving process so that you do not need to worry about accidentally discarding the previous recording."
+msgstr "Helisalvesti hoolitseb salvestamise eest ise, nii et sa ei pea muretsema eelmise salvestise kogemata kaotamise pärast."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Supported audio formats:"
+msgstr "Toetatud helivormingud:"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Ogg Vorbis, Opus, FLAC and MP3"
+msgstr "Ogg Vorbis, Opus, FLAC ja MP3"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Maps media types to audio encoder preset names."
+msgstr "Seob meediatüübid helikodeerija eelseadistuste nimedega."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
+msgstr "Seob meediatüübid helikodeerija eelseadistuste nimedega. Kui seoseid pole määratud, kasutatakse kodeerija vaikesätteid."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Recording quality"
+msgstr "Lindistuse kvaliteet"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The step of the encoder's settings a recording is made with: speech, standard or high. FLAC, which is lossless, has none."
+msgstr "Kodeerija sätete aste, millega lindistatakse: kõne, tavaline või kõrge. Kadudeta FLAC-il seda pole."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Available channels"
+msgstr "Saadaolevad kanalid"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The channels a recording keeps: automatic, stereo for a microphone of exactly two channels and mono for every other; or mono or stereo."
+msgstr "Kanalid, mis salvestisse jäävad: automaatne – stereo täpselt kahe kanaliga mikrofoni puhul ja mono kõigi teiste puhul; või mono või stereo."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The sound server's name of the source a recording captures from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
+msgstr "Heliserveri allika nimi, millest lindistatakse, ja selle kirjeldus, mida eelistustes näidatakse, kui allikas pole ühendatud; tühi nimi tähendab süsteemi vaikimisi mikrofoni."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Recordings folder"
+msgstr "Salvestiste kataloog"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The URI of the folder recordings are kept in; empty for the folder Recordings in the music directory."
+msgstr "Kataloogi URI, kus salvestisi hoitakse; tühi väärtus tähendab muusikakataloogis asuvat kataloogi Recordings."

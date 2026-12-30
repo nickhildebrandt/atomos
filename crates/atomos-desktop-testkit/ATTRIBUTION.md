@@ -12,9 +12,6 @@ This crate is atomos's own (Apache-2.0). One file in it is another's:
   Moving to a later CLDR is replacing the file with that release's and
   this paragraph's tag and digest.
 
-The integer samples for Occitan, which CLDR 48 has no rule for, are
-atomos's (`OWN_SAMPLES` in `src/translations/catalogues.rs`), not CLDR's.
-
 ## Licence
 
 CLDR's data is licensed under the Unicode License v3 (SPDX `Unicode-3.0`).

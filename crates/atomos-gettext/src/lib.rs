@@ -5,8 +5,10 @@
 //! translation up in, written and read; the directories the C library looks
 //! a locale's catalogue up in ([`lookup_order`]); a catalogue's plural rule
 //! read and evaluated as the C library does ([`plural`]); the apps' lists of
-//! messages not translated yet read ([`pending`]); and the one [`Message`]
-//! type the desktop's code names its messages by, the template's source.
+//! messages not translated yet read ([`pending`]); the desktop's one list of
+//! languages, which every program's `po/LINGUAS` names, and the reader of
+//! such a list ([`languages`]); and the one [`Message`] type the desktop's
+//! code names its messages by, the template's source.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -53,6 +55,7 @@
 
 mod ellipsis;
 mod filling;
+pub mod languages;
 mod locale;
 mod message;
 pub mod mo;
