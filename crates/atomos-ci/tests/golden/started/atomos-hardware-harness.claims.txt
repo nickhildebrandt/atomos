@@ -45,5 +45,7 @@ seal-opening
 restore-rate
 undriven-graphics
 dmabuf
+typing
+scrolling
 rollback-trial
 script	--seconds	60

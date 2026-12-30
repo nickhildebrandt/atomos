@@ -2665,6 +2665,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-uefi-variables",
+ "atomos-varlink",
  "atomos-version",
  "atomos-yaml",
  "memchr",

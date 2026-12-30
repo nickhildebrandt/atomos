@@ -150,7 +150,10 @@ pub static MACHINE_VERIFY: Command = Command {
                   cut from its power. dmabuf reads the Calculator as the person opened it, \
                   drawing on the GPU into buffers it shares as DMA-BUFs: it starts nothing. \
                   boot-authority, unlock-policy and tpm-parameters are \
-                  the firmware's and the TPM's. The claim rollback judges a trial machine restart --rollback left on the machine and \
+                  the firmware's and the TPM's. typing and scrolling measure the desktop's \
+                  energy while prose is typed into the text editor, or a folder of Files is \
+                  scrolled with two fingers, for --seconds, 300 unless said. The claim \
+                  rollback judges a trial machine restart --rollback left on the machine and \
                   takes it away.",
     flags: &[
         &HOST,
@@ -254,7 +257,7 @@ pub static MACHINE: Command = Command {
 };
 
 /// The claims the harness asks, by the words it takes them by.
-pub const CLAIMS: [&str; 43] = [
+pub const CLAIMS: [&str; 45] = [
     "suspend",
     "power",
     "thermal",
@@ -298,6 +301,8 @@ pub const CLAIMS: [&str; 43] = [
     "restore-rate",
     "undriven-graphics",
     "dmabuf",
+    "typing",
+    "scrolling",
 ];
 
 /// The apps the at-once claims open (the driver's `AT_ONCE`), by the words

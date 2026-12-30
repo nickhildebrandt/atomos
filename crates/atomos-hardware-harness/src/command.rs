@@ -176,11 +176,17 @@ pub enum Claim {
     /// reads as having run no work on a GPU's render engine
     /// ([`crate::claims::dmabuf`]).
     Dmabuf,
+    /// What the desktop spends while a person types prose into the text
+    /// editor ([`crate::claims::typing`]).
+    Typing,
+    /// What the desktop spends while a person scrolls a folder in Files
+    /// with a touchpad's two fingers ([`crate::claims::scrolling`]).
+    Scrolling,
 }
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 46] = [
+    pub const ALL: [Self; 48] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -227,6 +233,8 @@ impl Claim {
         Self::RestoreRate,
         Self::UndrivenGraphics,
         Self::Dmabuf,
+        Self::Typing,
+        Self::Scrolling,
     ];
 
     /// The word the claim is asked by.
@@ -279,6 +287,8 @@ impl Claim {
             Self::RestoreRate => crate::claims::restore::CLAIM,
             Self::UndrivenGraphics => "undriven-graphics",
             Self::Dmabuf => crate::claims::dmabuf::CLAIM,
+            Self::Typing => crate::claims::typing::CLAIM,
+            Self::Scrolling => crate::claims::scrolling::CLAIM,
         }
     }
 }
@@ -335,7 +345,9 @@ impl Claim {
     pub const fn headline(self) -> &'static [&'static str] {
         match self {
             Self::Suspend => &["resume-max"],
-            Self::Power | Self::IdleLit | Self::IdleBlanked => &["package-power"],
+            Self::Power | Self::IdleLit | Self::IdleBlanked | Self::Typing | Self::Scrolling => {
+                &["package-power"]
+            }
             Self::Thermal => &["hottest"],
             Self::Gpu => &["render-engine-grown", "render-cycles-grown"],
             Self::Renderer => &["shader-cache-lines"],
@@ -949,6 +961,10 @@ mod tests {
         assert_eq!(bound("most-samples"), Some(super::MOST_SAMPLES));
         assert_eq!(bound("least-sleep"), Some(super::LEAST_SLEEP));
         assert_eq!(bound("idle-seconds"), Some(crate::claims::idle::SECONDS));
+        assert_eq!(
+            bound("workload-seconds"),
+            Some(crate::claims::workload::SECONDS)
+        );
         let seconds = |duration: std::time::Duration| u32::try_from(duration.as_secs()).ok();
         assert_eq!(
             bound("idle-blanking"),
