@@ -216,7 +216,7 @@ mod tests {
     use jiff::civil::{Date, date};
 
     use super::{CRATES_IO, Entry, UNLISTED, behind, pinned, reached, unlisted};
-    use crate::watch::items::Urgency;
+    use crate::items::Urgency;
 
     const TODAY: Date = date(2026, 12, 26);
 

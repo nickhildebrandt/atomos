@@ -286,7 +286,7 @@ pub fn dispatch(arguments: Vec<OsString>, output: &Output) -> ExitCode {
         crate::verdict::program::TASK => crate::verdict::program::main(rest, output),
         "recipes" => crate::recipes::main(rest, output),
         crate::pdf_corpus::NAME => crate::pdf_corpus::main(rest, &Program::cargo(), output),
-        "claims" => crate::claims::main(rest, output),
+        "claims" => claims(rest, output),
         JOB => job(rest, output),
         "gating" => gating(rest, output),
         "deadlines" => deadlines(rest, output),
@@ -2490,6 +2490,40 @@ fn outcome_said(
             output,
             &other.failure().unwrap_or_else(|| other.word().to_owned()),
         ),
+    }
+}
+
+/// `cargo xtask claims ...`: the claims a run's machine tests judged, by
+/// the program of their own that reads them (`atomos-claims`), built and
+/// started here with `arguments`, its status the task's. Apart, since the
+/// records keep each transcript gzip-compressed, read through Debian's
+/// zlib: the build program links no C library but OpenSSL (decision 0200),
+/// and builds the program only where a run's records are read.
+fn claims(arguments: &[String], output: &Output) -> ExitCode {
+    let started = std::env::current_dir()
+        .map_err(Error::Unplaced)
+        .and_then(|here| crate::repository::root(&here).map_err(Error::from))
+        .and_then(|root| {
+            Program::cargo()
+                .args([
+                    "run",
+                    "--quiet",
+                    "--locked",
+                    "--package",
+                    "atomos-claims",
+                    "--",
+                ])
+                .args(arguments)
+                .current_dir(&root)
+                .run_in_place()
+                .map_err(Error::from)
+        });
+    match started {
+        Ok(exit) => ExitCode::from(u8::try_from(exit.status()).unwrap_or(u8::MAX)),
+        Err(error) => {
+            output.error(&atomos_error::said(&error));
+            ExitCode::FAILURE
+        }
     }
 }
 

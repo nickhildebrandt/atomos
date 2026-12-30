@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A repository's tags and commits as Git lists them in the forms the
-//! upstream watch asks for (`atomos_ci::watch::feeds::tags` and `commits`;
+//! upstream watch asks for (`atomos_watch::feeds::tags` and `commits`;
 //! roadmap M24.9; §7: every parser boundary): what a repository the watch
 //! fetched says of itself.
 //!
@@ -13,7 +13,7 @@
 //!
 //! Checksums: none.
 
-use atomos_ci::watch::feeds::{commits, is_commit, tags};
+use atomos_watch::feeds::{commits, is_commit, tags};
 
 fn exercise(data: &[u8]) {
     if let Ok(read) = tags(data) {

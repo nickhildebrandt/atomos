@@ -15,25 +15,6 @@ domain = "tools"
 kind = "own"
 
 [dependencies]
-# An upstream's archive -- a crate's `.crate`, a Git revision's -- read in
-# memory within the watch's bounds, never unpacked by a program (decision
-# 0135; roadmap M24.101): a tar member's kind and the one checked name of
-# an archive's member, from the formats' writers' crate, on the one CRC-32
-# and the one encoder, by which it writes Deflate.
-atomos-archive = { workspace = true }
-# The records' consoles, kept gzip-compressed, read back within their
-# bounds by the workspace's one bounded decoder (decision 0114) to hold
-# a test's claims to what its machines said, and a `.crate`'s gzip, which
-# the upstream watch reads within its bounds: a leaf on nothing of this
-# project.
-atomos-archive-decoder = { features = ["deflate"], workspace = true }
-# The compression methods' names, the one type of each, which the encoder
-# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
-atomos-archive-methods = { workspace = true }
-# atomos's own tar reader, by which the watch reads an upstream's archive:
-# on the writers' crate, the one bounded decoder, the CRC-32 and the one
-# reader of ELF.
-atomos-archive-read = { workspace = true }
 # Cargo's files a shipped program reads too, a leaf (R9-4): the resolved
 # features' writer and inputs, which `cargo xtask features` writes the
 # cache epochs' file with, and the one reader of Cargo's configuration,
@@ -47,8 +28,7 @@ atomos-cargo = { workspace = true }
 # member (decision 0125): a leaf of the development tools.
 atomos-cargo-workspace = { workspace = true }
 # The workspace's one FNV-1a (roadmap M0.296), a leaf on nothing: the seed
-# the search for unsteady tests draws by, and the digest a test's file
-# stands for in the watch's survey.
+# the search for unsteady tests draws by.
 atomos-checksum = { workspace = true }
 # One build in every image (decision 0318): the images every part of a
 # stage's run entered, read back and held to one concordance by the
@@ -141,15 +121,9 @@ atomos-synthetic = { workspace = true }
 # (decisions 0059 and 0200); and the machine's memory, read by the one
 # parser of /proc/meminfo (§5d rule 28).
 atomos-syscall-process = { workspace = true }
-# What an upstream wrote, kept in the watch's files and said as one quoted
-# value on a line -- the one form of another's text (§6b) -- and read back:
-# a pure leaf, so that the driver still builds while the product does not.
-atomos-terminal-text = { workspace = true }
-# The answer line every test daemon says of a claim, read by its one
-# definition: the claims a run's machine tests kept in their records,
-# counted and held to their consoles (`cargo xtask claims`, roadmap
-# M0.268). A leaf on the one bounded decoder alone, so that the driver
-# still builds while the product does not.
+# A test daemon's transcript, read by its one definition: the bench's
+# readings. A leaf on nothing of this workspace, so that the driver still
+# builds while the product does not, and links no C library for it.
 atomos-test-world = { workspace = true }
 # The toolchain's pin, `rust-toolchain.toml`: held by the deps stage before
 # any job starts a program, and read for the release every job's cargo and
@@ -187,9 +161,6 @@ thiserror = { workspace = true }
 toml = { workspace = true }
 
 [dev-dependencies]
-# A record's console packed as the test kit packs it, and a `.crate` as
-# Cargo packs one, by the workspace's one encoder.
-atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # The machine's side of the run's memory broker, `atomos_qemu::reservation`,
 # asked of the driver's broker end to end (tests/admission.rs): the two
 # sides of one protocol held to each other. A test's alone, so that the

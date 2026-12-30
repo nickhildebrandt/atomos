@@ -136,11 +136,16 @@ atomos-instance-listener = { path = "../crates/atomos-instance-listener" }
 # job's log read for its tests (`read_ci_test_log`, decision 0259 §9), the
 # sanitizers' reports, their runs' record and their finds
 # (`read_sanitizer_report`, `read_sanitizer_finds`, decision 0259 §10),
-# what the coverage stage's settlement reads (`read_coverage`,
-# measurement 0243), and an upstream's archive, a crate's `.crate` or a
-# Git revision's, as the upstream watch reads it in memory
-# (`read_upstream_archive`, roadmap M24.101).
+# and what the coverage stage's settlement reads (`read_coverage`,
+# measurement 0243).
 atomos-ci = { path = "../crates/atomos-ci" }
+# The upstream watch, a program of its own beside the driver (decision
+# 0200, amended 2026-12-30): an upstream's archive, a crate's `.crate` or
+# a Git revision's, as it reads one in memory (`read_upstream_archive`,
+# roadmap M24.101), crates.io's index and a repository's listing
+# (`read_crates_index`, `read_git_listing`) and its own state
+# (`read_watch_state`), each read by its library.
+atomos-watch = { path = "../crates/atomos-watch" }
 # A person's software's coverage, LCOV's tracefile and V8's JSON, as the
 # coverage run of `atomos test` reads them (`read_lcov`, `read_v8_coverage`;
 # roadmap M3.155).

@@ -138,7 +138,9 @@ fi
 # alone). The advisories' refresh needs the person's cargo-deny and
 # cargo-audit, which `cargo xtask setup` installs after this script: where
 # they are not there yet, the timers are installed and refresh it once they
-# are.
+# are. Rust's release is believed by the verifier the install lays beside
+# the timers' program (`~/.local/libexec/atomos`), so the jobs are installed
+# before it is refreshed: on a new machine there is no verifier before.
 runuser -l "$who" -c \
     "export XDG_RUNTIME_DIR=/run/user/$(id -u "$who") \
      && cd $(printf '%q' "$checkout") \
@@ -147,8 +149,8 @@ runuser -l "$who" -c \
         else \
             echo 'host-setup: the advisory snapshot is not refreshed now: cargo-deny or cargo-audit is not installed yet (cargo xtask setup installs them); its timer refreshes it'; \
         fi \
-     && cargo xtask schedule run toolchain-snapshot \
-     && cargo xtask schedule install"
+     && cargo xtask schedule install \
+     && cargo xtask schedule run toolchain-snapshot"
 
 # Vale, which Debian does not package, at the version and hash the manual's
 # style check is pinned to (decision 0073).

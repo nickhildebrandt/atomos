@@ -333,6 +333,26 @@ fn a_setup_s_scope_is_read_from_stages_and_groups() {
     assert!(super::scope("").is_err());
 }
 
+/// The formal models are proven by `ProVerif` and compile nothing: a row
+/// of the models stage alone -- `OCaml`, `ProVerif` -- is not asked for by a
+/// setup for the stages that compile, and is by one for the models (the
+/// coordinator's finding of 2026-12-31: `setup --for compile` asked a
+/// build machine for both and ended unset).
+#[test]
+fn a_row_of_the_models_stage_alone_is_not_asked_for_by_a_setup_to_compile() {
+    let tools = super::read(
+        "# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\twhy\n\
+         package\tocaml\t-\tmodels\tci/host-setup.sh (ocamlopt)\tProVerif is built with it\n",
+    )
+    .expect("read");
+    let host = super::Host::default();
+    let compile = super::scope("compile").expect("a group");
+    assert!(!compile.contains(&Stage::Models));
+    assert!(compile.contains(&Stage::Clippy));
+    assert_eq!(super::lacking(&tools, &compile, &host), []);
+    assert_eq!(super::lacking(&tools, &[Stage::Models], &host).len(), 1);
+}
+
 /// The mutation stage runs the crates' tests -- cargo-mutants'
 /// baseline and every mutant -- and the sanitizers' stage those its
 /// decision table chooses, so the `tests` group holds them.
@@ -1165,6 +1185,7 @@ fn the_preflight_names_what_the_stages_need_and_the_machine_lacks() {
         version: None,
         stages: vec![Stage::Effect],
         written: "effect".to_owned(),
+        used_by: String::new(),
         why: "machines".to_owned(),
     };
     let lacked = lacking(&[device], &[Stage::Effect], &bare);

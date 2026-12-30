@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! An upstream's archive, read in memory by atomos's own tar reader
-//! ([decision 0135](../../../../docs/decisions/0135-tar-and-zip-are-atomos-s-own.md)):
+//! ([decision 0135](../../../docs/decisions/0135-tar-and-zip-are-atomos-s-own.md)):
 //! a crate's `.crate`, as crates.io serves it -- a gzip of a tar of the
 //! crate's files below its one directory, `<name>-<version>/` -- and an
 //! archive `git archive` writes of a revision, a tar of the files asked at
@@ -10,7 +10,7 @@
 //! it; the watch takes the files it reads by their paths and bytes alone.
 //!
 //! The bytes are a foreign party's, so the reading is bounded and fenced
-//! ([decision 0114](../../../../docs/decisions/0114-the-archive-manager-reads-archives-in-rust.md),
+//! ([decision 0114](../../../docs/decisions/0114-the-archive-manager-reads-archives-in-rust.md),
 //! roadmap M24.101):
 //!
 //! - **by construction**, within [`LIMITS`]: the count of members, a
@@ -393,7 +393,7 @@ pub(super) mod tests {
 
     /// A tar of `members`, each a header and its data, as the workspace's
     /// writer writes it.
-    pub(in crate::watch) fn tar(members: &[(Header<'_>, &[u8])]) -> Vec<u8> {
+    pub(crate) fn tar(members: &[(Header<'_>, &[u8])]) -> Vec<u8> {
         let mut writer = Writer::new(Vec::new(), Format::Pax);
         for (header, data) in members {
             let mut data = *data;
@@ -404,14 +404,14 @@ pub(super) mod tests {
 
     /// `bytes` compressed by gzip by the workspace's one encoder, as
     /// crates.io serves a `.crate`.
-    pub(in crate::watch) fn gzip(bytes: &[u8]) -> Vec<u8> {
+    pub(crate) fn gzip(bytes: &[u8]) -> Vec<u8> {
         let mut encoder = Encoder::new(Encoding::Gzip(Gzip(6)), Vec::new()).expect("an encoder");
         encoder.write_all(bytes).expect("written");
         encoder.finish().expect("compressed")
     }
 
     /// A regular file named `name` holding `data`.
-    pub(in crate::watch) fn file<'a>(name: &'a str, data: &'a [u8]) -> (Header<'a>, &'a [u8]) {
+    pub(crate) fn file<'a>(name: &'a str, data: &'a [u8]) -> (Header<'a>, &'a [u8]) {
         (Header::file(name.as_bytes(), data.len() as u64), data)
     }
 

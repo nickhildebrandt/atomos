@@ -31,6 +31,17 @@
 //! A release's `.crate` and a revision's files are read from their
 //! archives in memory, within bounds, by atomos's own tar reader
 //! ([`archive`]): no member of a foreign archive is ever laid on disk.
+//!
+//! The watch is a program of its own, `atomos-watch` ([`main`]), which
+//! the job builds from the checkout and starts there with `cargo run`: a
+//! `.crate`'s gzip is read through Debian's zlib, and apart, the build
+//! program links no C library but OpenSSL (decision 0200, amended
+//! 2026-12-30). What it shares with the driver -- the supervised start of
+//! a program, the one digest of a file's bytes, the manifests of adopted
+//! code -- it takes from the driver's library, `atomos-ci`, which links no
+//! C library of its own.
+
+#![forbid(unsafe_code)]
 
 pub mod archive;
 pub mod dependencies;
@@ -42,9 +53,11 @@ pub mod upstreams;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 
 use atomos_cargo_workspace::origin::{self, Kind, Source};
 use atomos_conformance::origin::{KEPT, Mapped, sums, units};
+use atomos_output::Output;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use jiff::civil::Date;
 
@@ -79,7 +92,7 @@ pub enum Error {
     },
     /// The checkout's manifests could not be read.
     #[error("the checkout's crates could not be read")]
-    Manifests(#[source] crate::adopted::Error),
+    Manifests(#[source] atomos_ci::adopted::Error),
     /// A manifest declares no origin that can be read.
     #[error("the origin {manifest} declares could not be read")]
     Undeclared {
@@ -191,7 +204,7 @@ fn read_if_there(root: &Path, path: &str) -> Result<Option<String>, Error> {
 ///
 /// [`Error`]: a manifest or a record of `ci/adopted/` that cannot be read.
 pub fn watched(root: &Path) -> Result<Vec<Watched>, Error> {
-    let manifests = crate::adopted::manifests(root).map_err(Error::Manifests)?;
+    let manifests = atomos_ci::adopted::manifests(root).map_err(Error::Manifests)?;
     let mut grouped: BTreeMap<Group, Vec<String>> = BTreeMap::new();
     for (manifest, text) in &manifests {
         let origin = origin::read(text).map_err(|error| Error::Undeclared {
@@ -460,6 +473,81 @@ pub fn run(root: &Path, home: &Path, today: Date) -> Result<Report, Error> {
     watch(root, &state, &network, today)
 }
 
+/// The usage `main` says of a command line it cannot read.
+pub const USAGE: &str = "usage: atomos-watch <home>: the person's home, beneath which the watch keeps its state; started by `cargo xtask schedule run upstream-watch` in the checkout it watches";
+
+/// Why the program's run failed.
+#[derive(Debug, thiserror::Error)]
+enum Failed {
+    /// The command line was not one home.
+    #[error("{USAGE}")]
+    Misused,
+    /// The watch could not run.
+    #[error("the upstream watch could not run")]
+    Unwatched(#[source] Error),
+    /// Sources of the watch could not be read.
+    #[error(
+        "{count} source(s) of the upstream watch could not be read, each said above with the day it was last read (decision 0147)"
+    )]
+    SourcesUnread {
+        /// How many.
+        count: usize,
+    },
+}
+
+/// The program `atomos-watch`, which `cargo xtask schedule run
+/// upstream-watch` starts in the checkout at `root` with the person's home
+/// as its one argument: the watch run as [`run`] runs it, `today`, each
+/// change of an item and each source not read said, a line each, and how
+/// many are open. Fails where the watch could not run or a source was not
+/// read (decision 0147: never a silent pass), and with the driver's status
+/// of a misused command line ([`atomos_ci::task::USAGE`]) where it is not
+/// one path.
+pub fn main(arguments: &[String], root: &Path, today: Date, output: &Output) -> ExitCode {
+    match program(arguments, root, today, output) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(failed) => {
+            output.error(&atomos_error::said(&failed));
+            match failed {
+                Failed::Misused => ExitCode::from(atomos_ci::task::USAGE),
+                Failed::Unwatched(_) | Failed::SourcesUnread { .. } => ExitCode::FAILURE,
+            }
+        }
+    }
+}
+
+/// The watch over the checkout at `root`, its state beneath the home
+/// `arguments` name, `today`: each change of an item said, and each source
+/// not read; failed where one was not.
+fn program(arguments: &[String], root: &Path, today: Date, output: &Output) -> Result<(), Failed> {
+    let [home] = arguments else {
+        return Err(Failed::Misused);
+    };
+    let report = run(root, Path::new(home), today).map_err(Failed::Unwatched)?;
+    told(&report, output)
+}
+
+/// What a run of the upstream watch said, said: each change of an item and
+/// each source not read, a line each, and how many are open; failed where
+/// a source was not read.
+fn told(report: &Report, output: &Output) -> Result<(), Failed> {
+    for line in report.lines() {
+        output.note(&line);
+    }
+    output.note(&format!(
+        "{} change(s) of the upstream watch's items said, {} open",
+        report.said.len(),
+        report.open
+    ));
+    if report.whole() {
+        Ok(())
+    } else {
+        Err(Failed::SourcesUnread {
+            count: report.readings.len(),
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     //! The watch over a checkout of the test's own, read through a stand-in
@@ -469,7 +557,9 @@ mod tests {
 
     use std::fmt::Write as _;
     use std::path::Path;
+    use std::process::ExitCode;
 
+    use atomos_output::Output;
     use jiff::civil::{Date, date};
 
     use super::feeds::{Commit, Entry, Tag};
@@ -909,6 +999,57 @@ mod tests {
         assert!(matches!(
             run(&root, &directory.path().join("plain"), TODAY),
             Err(Error::Unprepared(_))
+        ));
+    }
+
+    /// Verifies: REQ-DEP-274.
+    /// Technique: scenario -- the program as the scheduled job starts it:
+    /// over a checkout that follows nothing it reads nothing and passes; a
+    /// command line that is not one home is misused; a checkout that cannot
+    /// be read fails; a report with a source not read fails.
+    /// Oracle: specification (decision 0125 section 6; decision 0147: never
+    /// a silent pass on a source not read).
+    #[test]
+    fn the_program_fails_on_a_source_not_read_and_on_a_misused_line() {
+        let (output, _kept) = Output::kept(false);
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path().join("checkout");
+        written(
+            &root,
+            &[
+                ("crates/.keep", ""),
+                ("ci/generated.tsv", ""),
+                ("Cargo.lock", "version = 4\n"),
+                ("fuzz/Cargo.lock", "version = 4\n"),
+            ],
+        );
+        let home = directory.path().join("home");
+        let named = vec![home.to_str().expect("a path in UTF-8").to_owned()];
+        assert_eq!(
+            super::main(&[], &root, TODAY, &output),
+            ExitCode::from(atomos_ci::task::USAGE)
+        );
+        assert_eq!(
+            super::main(&named, &root, TODAY, &output),
+            ExitCode::SUCCESS
+        );
+        assert!(home.join(super::STATE).join(ITEMS).exists());
+        assert_eq!(
+            super::main(&named, &directory.path().join("none"), TODAY, &output),
+            ExitCode::FAILURE
+        );
+        let unread = super::Report {
+            said: Vec::new(),
+            readings: vec![super::items::Reading::Unread {
+                source: "crates.io lib".to_owned(),
+                why: "lib could not be read: timed out".to_owned(),
+                last: None,
+            }],
+            open: 0,
+        };
+        assert!(matches!(
+            super::told(&unread, &output),
+            Err(super::Failed::SourcesUnread { count: 1 })
         ));
     }
 }

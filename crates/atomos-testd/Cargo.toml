@@ -216,6 +216,9 @@ atomos-systemd-client = { workspace = true }
 # value, its tabs and controls escaped and read back whole, by the one form
 # of another's text (§6b).
 atomos-terminal-text = { workspace = true }
+# What a test hands a machine, packed on the host and unpacked in it,
+# its name and its bounds read by both sides from one place.
+atomos-test-handed = { workspace = true }
 # The world file the prober is handed and the line the claims are written
 # in: each kind of line and its fields, and a field's escaping, one
 # definition with the build that writes them; and the slice the test's own

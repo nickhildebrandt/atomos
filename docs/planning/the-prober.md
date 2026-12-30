@@ -61,7 +61,7 @@ it expects, as the build writes them into a test image ([the networks beside
 the claims](../boot/testd.md#the-networks-beside-it)), and the wires — which of the
 prober's cards is on which network, by its hardware address, tagged or not.
 Each is handed packed by Zstandard and unpacked by the prober, by one function
-each (`atomos_test_world::handed`), and one that does not unpack whole is the
+each (`atomos_test_handed`), and one that does not unpack whole is the
 prober's failure, by its name; the world's zone, which the resolvers it starts
 serve from a file, it writes unpacked under `/run/atomos-probe`. Linux reads a file of that device a page at a
 time, skipping what it read before a port read a byte, so a file of `k` pages
