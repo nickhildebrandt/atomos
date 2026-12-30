@@ -1590,9 +1590,10 @@ atomos-kea@private.service 14680064`, a oneshot's among them, whose peak
 systemd keeps while the unit stays loaded, and none for a unit with no peak;
 each with what it holds now, `TESTD memory now unbound.service 20971520`;
 each whose control group holds anything with what of it the kernel cannot
-take back -- its processes' memory, shared memory and the kernel's objects
-but the caches the kernel reclaims, read from its group's `memory.stat`
-(`anon`, `shmem` and `kernel` less `slab_reclaimable`) --, `TESTD memory
+take back -- what it is charged, `memory.current`, less the file pages on
+its reclaim lists and its reclaimable slab of its `memory.stat`
+(`active_file`, `inactive_file` and `slab_reclaimable`), by the one reader
+of a group's memory (`control_group::Group::memory_held`) --, `TESTD memory
 used unbound.service 18874368`; each counter of OpenZFS's ARC, `TESTD
 memory arc c_min 67108864`, on a machine that loaded ZFS; each line of the
 kernel's `/proc/meminfo`, in bytes where it says kB, `TESTD memory meminfo

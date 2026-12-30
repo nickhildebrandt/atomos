@@ -647,7 +647,11 @@ pub fn sandbox_ready(probed: &Probed) -> Option<String> {
 pub fn at_the_build_start(cache: &Path) -> Found {
     Found {
         space: free(cache).map(|free| (cache.display().to_string(), free)),
-        memory: available_memory(Path::new("/")),
+        // The machine's, or its control groups' room where that is less, by
+        // the one reader of both; none where either cannot be read, and the
+        // row not asked: a bound there and unread refuses the build's first
+        // step by name (`sandbox::room::Free::now`), which reads it again.
+        memory: atomos_hardware::free::memory(Path::new("/")).ok(),
         clock: atomos_syscall::system::clock_synchronised().ok(),
         ..Found::default()
     }
@@ -704,33 +708,6 @@ pub fn build_start(found: &Found) -> Result<Vec<String>, Short> {
 pub fn free(path: &Path) -> Option<u64> {
     let room = atomos_syscall::fs::statvfs(path).ok()?;
     room.f_bavail.checked_mul(room.f_frsize)
-}
-
-/// The memory available to a build on the machine whose root is `root`:
-/// what the kernel says is available (`MemAvailable`, proc(5), read by the
-/// one parser of `/proc/meminfo`), or what this process's control group,
-/// or one it is in, may still take below its `memory.max` (cgroups(7),
-/// version 2), whichever is less -- read as a run's room is held to it
-/// ([`crate::sandbox::room::Free`]), without the swap. None where the
-/// kernel says nothing.
-#[must_use]
-pub fn available_memory(root: &Path) -> Option<u64> {
-    let read = |path: &str| std::fs::read_to_string(root.join(path)).ok();
-    let meminfo = read("proc/meminfo")?;
-    // The kernel says it by `MemAvailable`, read by the one parser of the
-    // file (`atomos_syscall_process::meminfo`).
-    atomos_syscall_process::meminfo::read(meminfo.as_bytes())
-        .ok()?
-        .bytes("MemAvailable")?;
-    let free = crate::sandbox::room::Free::of(
-        &meminfo,
-        &root.join("sys/fs/cgroup"),
-        &read("proc/self/cgroup").unwrap_or_default(),
-    );
-    Some(
-        free.group
-            .map_or(free.memory, |group| group.left.min(free.memory)),
-    )
 }
 
 /// How KVM opens on the machine whose root is `root`: for reading and
@@ -935,7 +912,6 @@ fn lacking(error: memory::Error) -> Unfit {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
     use std::time::Duration;
 
     use atomos_syscall_process::Errno;
@@ -943,9 +919,8 @@ mod tests {
 
     use super::{
         BUILD_MEMORY, Check, FIRST_BUILD, Failing, Found, Kvm, LEAST_SPACE, MEMORY_LOCK, Outcome,
-        REQUIREMENTS, Reached, Refused, Role, Runs, Unfit, available_memory, build_start, checked,
-        documented, judged, lacking, limited, page, refused, released, requirement, role,
-        sandbox_ready,
+        REQUIREMENTS, Reached, Refused, Role, Runs, Unfit, build_start, checked, documented,
+        judged, lacking, limited, page, refused, released, requirement, role, sandbox_ready,
     };
     use crate::sandbox::{Failed, Probed, Step};
 
@@ -1406,55 +1381,6 @@ mod tests {
         assert_eq!(role(Role::Test, &Found::default()).len(), 2);
     }
 
-    /// Requirement: the memory available to a build is the machine's or
-    /// its control group's room, the less (build-host #24). Technique:
-    /// partition -- no group limit, a limit below the machine's, no
-    /// meminfo. Oracle: proc(5) `MemAvailable`, cgroups(7) `memory.max`
-    /// and `memory.current`.
-    #[test]
-    fn the_memory_available_is_the_machine_s_or_its_group_s_whichever_is_less() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let root = directory.path();
-        let put = |path: &str, text: &str| {
-            let at = root.join(path);
-            std::fs::create_dir_all(at.parent().expect("a parent")).expect("made");
-            std::fs::write(at, text).expect("written");
-        };
-        assert_eq!(available_memory(root), None);
-        put(
-            "proc/meminfo",
-            "MemTotal: 8000 kB\nMemAvailable:    4000 kB\n",
-        );
-        assert_eq!(available_memory(root), Some(4_096_000));
-        put("proc/self/cgroup", "0::/user.slice/build\n");
-        put("sys/fs/cgroup/user.slice/build/memory.max", "max\n");
-        assert_eq!(available_memory(root), Some(4_096_000));
-        put("sys/fs/cgroup/user.slice/build/memory.max", "3000000\n");
-        put("sys/fs/cgroup/user.slice/build/memory.current", "1000000\n");
-        assert_eq!(available_memory(root), Some(2_000_000));
-        put("sys/fs/cgroup/user.slice/build/memory.current", "5000000\n");
-        assert_eq!(available_memory(root), Some(0));
-        // A parent's limit holds the group too: the least room of any.
-        put("sys/fs/cgroup/user.slice/build/memory.current", "1000000\n");
-        put("sys/fs/cgroup/user.slice/memory.max", "2500000\n");
-        put("sys/fs/cgroup/user.slice/memory.current", "1500000\n");
-        assert_eq!(available_memory(root), Some(1_000_000));
-        put("sys/fs/cgroup/user.slice/memory.max", "max\n");
-        assert_eq!(available_memory(root), Some(2_000_000));
-        // A group whose use cannot be read is held to its whole limit,
-        // here more than the group below it lets it take.
-        put("sys/fs/cgroup/user.slice/memory.max", "2500000\n");
-        put("sys/fs/cgroup/user.slice/memory.current", "unknown\n");
-        assert_eq!(available_memory(root), Some(2_000_000));
-        // Nothing above the hierarchy's root is read.
-        put("sys/fs/memory.max", "1\n");
-        put("sys/fs/memory.current", "0\n");
-        assert_eq!(available_memory(root), Some(2_000_000));
-        // This machine says something, and no more than it has.
-        let here = available_memory(Path::new("/")).expect("this machine's");
-        assert!(here > 0);
-    }
-
     /// Requirement: `test.kvm` says why KVM does not open, with the hints
     /// the research's row adds -- a virtual machine (nested), the group
     /// kvm (B3). Technique: partition over the machine's files. Oracle:
@@ -1563,6 +1489,21 @@ mod tests {
     #[test]
     fn this_host_is_fit_to_build() {
         checked().expect("fit");
+    }
+
+    /// The host the test runs on, as a build's start finds it: its memory
+    /// available read through the one reader of the machine's and its
+    /// groups' room, and the room of the cache's file system.
+    #[test]
+    fn a_build_s_start_finds_this_host_s_memory_and_room() {
+        let cache = tempfile::tempdir().expect("a directory of the test's own");
+        let found = super::at_the_build_start(cache.path());
+        assert!(
+            found.memory.is_some_and(|memory| memory > 0),
+            "{:?}",
+            found.memory
+        );
+        assert!(found.space.is_some(), "{:?}", found.space);
     }
 
     /// Secret memory refused is said with what to change: the kernel or the

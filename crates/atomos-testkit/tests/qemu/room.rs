@@ -96,8 +96,8 @@ fn a_run_s_room_is_held_to_what_its_control_group_lets_it_take() {
     );
     assert!(
         refused.contains(
-            " of swap free, under its control group /build, whose memory.max of 96MiB lets it \
-             take "
+            " of swap free, under its control group /sys/fs/cgroup/build, whose memory.max of 96MiB \
+             lets it take "
         ),
         "{refused}\n{console}"
     );
@@ -165,8 +165,12 @@ fn rooms_found_in_the_guest() -> Vec<(String, String)> {
     }
     let asked = || {
         atomos_engine::sandbox::room::Free::now()
-            .holds(atomos_modules::rooms::INSTALLS)
-            .map_or_else(|crowded| said(&crowded), |()| "held".to_owned())
+            .map_err(|unread| said(&unread))
+            .and_then(|free| {
+                free.holds(atomos_modules::rooms::INSTALLS)
+                    .map_err(|crowded| said(&crowded))
+            })
+            .map_or_else(|why| why, |()| "held".to_owned())
     };
     let mut found = vec![("under 96MiB".to_owned(), asked())];
     let raised = format!("{GROUPS}/{GROUP}/memory.max");

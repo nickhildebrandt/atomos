@@ -74,7 +74,11 @@ fn host_with(directory: &Path, mebibytes: u64) -> super::room::Host {
     .expect("written");
     std::fs::write(group.join("cgroup.controllers"), "cpu memory pids\n").expect("written");
     std::fs::write(group.join("memory.max"), "max\n").expect("written");
-    std::fs::write(group.join("memory.events"), "oom 0\noom_kill 0\n").expect("written");
+    std::fs::write(
+        group.join("memory.events"),
+        "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+    )
+    .expect("written");
     super::room::Host::of(&kernel).expect("this process's group read")
 }
 
@@ -130,7 +134,7 @@ fn emptied(scope: &Path, test: &str, killed: u64) {
         .expect("written");
         std::fs::write(
             at.join("memory.events"),
-            format!("oom {killed}\noom_kill {killed}\n"),
+            format!("low 0\nhigh 0\nmax 0\noom {killed}\noom_kill {killed}\noom_group_kill 0\n"),
         )
         .expect("written");
         std::fs::write(at.join("cgroup.events"), "populated 0\n").expect("written");
@@ -510,7 +514,7 @@ fn held(scope: &Path, test: &str, killed: (u64, u64)) {
         std::fs::write(at.join("memory.stat"), stat).expect("written");
         std::fs::write(
             at.join("memory.events"),
-            format!("oom {killed}\noom_kill {killed}\n"),
+            format!("low 0\nhigh 0\nmax 0\noom {killed}\noom_kill {killed}\noom_group_kill 0\n"),
         )
         .expect("written");
         std::fs::write(at.join("cgroup.events"), "populated 0\n").expect("written");
@@ -644,7 +648,7 @@ fn a_kill_in_the_run_s_own_group_while_a_test_ran_keeps_none_of_its_peak() {
         &binary,
         format!(
             "#!/bin/sh\necho \"$@\"\ncase \"$2\" in\n\
-             windowed) printf 'oom 3\\noom_kill 3\\n' >'{0}'; exit 1 ;;\n\
+             windowed) printf 'low 0\\nhigh 0\\nmax 0\\noom 3\\noom_kill 3\\noom_group_kill 0\\n' >'{0}'; exit 1 ;;\n\
              unread) rm '{0}' ;;\nesac\n",
             events.display()
         ),

@@ -33,7 +33,9 @@ display adapter (`atomos_qemu::reservation::needed`); its run admits it against
 what the host has free and what every bounded group above the run has
 left, beside what granted machines' QEMUs do not yet hold
 (`atomos_ci::admission::room`); the stage's scope is created in the run's
-own slice (`ci/legacy.sh`'s `delegated_scope`). No share of a machine's
+own slice (`ci/legacy.sh`'s `delegated_scope` then; the driver's
+`control-groups scope`, `atomos_ci::control_groups::scope_asked`, since
+2026-12-30). No share of a machine's
 memory is left uncounted on the grounds that a guest touches it later:
 it touches it first. **Keeping a tenth of the host free is not met by this,
 nor by any fixed bound tried** (M4, M5 below, both run without the

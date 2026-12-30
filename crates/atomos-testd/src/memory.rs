@@ -32,6 +32,8 @@
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_syscall_process::control_group::{self, Group};
+
 use crate::answer::{Answer, output_within};
 
 /// How long systemd is given to say every unit's peak.
@@ -131,31 +133,32 @@ fn peak(showing: &[&str], groups: &Path, unit: &str, subgroup: Option<&str>, mos
 }
 
 /// The peak of `subgroup` of `unit`'s control group, as systemd says it in
-/// `shown`, below `groups`: the kernel's `memory.peak` of it; or why it
-/// was not read.
+/// `shown`, below `groups`: the kernel's `memory.peak` of it, read by the
+/// one reader of a group's memory ([`Group::memory_peak`]); or why it was
+/// not read.
 fn subgroup_peak(shown: &str, groups: &Path, unit: &str, subgroup: &str) -> Result<u64, String> {
     let group = said_of_each(shown, "ControlGroup")
         .find_map(|(id, group)| (id == unit).then_some(group))
         .filter(|group| !group.is_empty())
         .ok_or_else(|| format!("systemd places {unit} in no control group: it is not running"))?;
-    let file = groups
-        .join(group.trim_start_matches('/'))
-        .join(subgroup)
-        .join("memory.peak");
-    let read = std::fs::read_to_string(&file).map_err(|why| {
-        format!(
-            "{unit}'s {subgroup}'s peak was not read from {}: {why} -- it has not started, or \
-             the kernel keeps no peak",
-            file.display()
-        )
-    })?;
-    read.trim().parse::<u64>().map_err(|_| {
-        format!(
-            "{} says {:?}, which is no number of bytes",
-            file.display(),
-            read.trim()
-        )
-    })
+    Group::at(groups.join(group.trim_start_matches('/')).join(subgroup))
+        .memory_peak()
+        .map_err(|error| {
+            // Only a file that is not there says why it is not: a subgroup
+            // not yet made, or a kernel before 5.19 that writes no peak.
+            let why = match &error {
+                control_group::Error::Io { source, .. }
+                    if source.kind() == std::io::ErrorKind::NotFound =>
+                {
+                    " -- it has not started, or the kernel keeps no peak"
+                }
+                _ => "",
+            };
+            format!(
+                "{unit}'s {subgroup}'s peak was not read: {}{why}",
+                atomos_error::said(&error)
+            )
+        })
 }
 
 /// Every unit of `shown` -- what `systemctl show
@@ -183,27 +186,6 @@ fn said_of_each<'a>(
         };
         Some((field("Id")?, field(property)?))
     })
-}
-
-/// What a control group's `memory.stat`, `stat`, says it holds that the
-/// kernel does not count as available (`MemAvailable`): its anonymous and
-/// its shared memory, and what the kernel keeps for it but the slabs it
-/// may take back -- `anon + shmem + kernel - slab_reclaimable`, in bytes;
-/// nothing where one of them is not said. Its cache of files, which the
-/// kernel takes back as it needs, is not in it.
-pub(crate) fn used(stat: &str) -> Option<u64> {
-    let of = |name: &str| {
-        stat.lines().find_map(|line| {
-            let (key, value) = line.split_once(' ')?;
-            (key == name).then(|| value.trim().parse::<u64>().ok())?
-        })
-    };
-    Some(
-        of("anon")?
-            .saturating_add(of("shmem")?)
-            .saturating_add(of("kernel")?)
-            .saturating_sub(of("slab_reclaimable")?),
-    )
 }
 
 /// Every counter of `arcstats` -- OpenZFS's kstat of its ARC: a header,
@@ -362,12 +344,27 @@ pub(crate) fn told(machine: &Machine<'_>) -> Vec<String> {
     let arcstats = read(machine.arcstats, true).map_or_else(Vec::new, |read| arc(&read));
     let kernel = read(machine.meminfo, false).map_or_else(Vec::new, |read| meminfo(&read));
     let caches = read(machine.slabinfo, false).map_or_else(Vec::new, |read| slabs(&read));
-    // A unit whose group is gone since systemd said it holds nothing.
+    // What each unit's group holds that the kernel cannot take back at once,
+    // by the one reader of it ([`Group::memory_held`]): its anonymous and
+    // shared memory and the kernel's for it, not its cache. A unit whose
+    // group is gone since systemd said it, and the root, which counts no
+    // `memory.current`, hold nothing to say.
+    let groups = Path::new(machine.groups);
     let unavailable: Vec<(String, u64)> = said_of_each(&shown, "ControlGroup")
         .filter(|(_, group)| !group.is_empty())
         .filter_map(|(unit, group)| {
-            let stat = read(&format!("{}{group}/memory.stat", machine.groups), true)?;
-            Some((unit.to_owned(), used(&stat)?))
+            match Group::at(groups.join(group.trim_start_matches('/'))).memory_held() {
+                Ok(held) => Some((unit.to_owned(), held)),
+                Err(control_group::Error::Io { source, .. })
+                    if source.kind() == std::io::ErrorKind::NotFound =>
+                {
+                    None
+                }
+                Err(error) => {
+                    failed.push(atomos_error::said(&error));
+                    None
+                }
+            }
         })
         .collect();
     failed
@@ -388,7 +385,7 @@ pub(crate) fn told(machine: &Machine<'_>) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{KIND, Machine, about, arc, meminfo, peak, said, slabs, told, units, used};
+    use super::{KIND, Machine, about, arc, meminfo, peak, said, slabs, told, units};
     use crate::answer::Answer;
 
     /// A stand-in for systemd that says the unit asked of had `bytes` at its
@@ -542,7 +539,8 @@ mod tests {
             panic!("a subgroup the kernel keeps no peak of");
         };
         assert!(
-            why.starts_with("k3s.service's absent's peak was not read from "),
+            why.starts_with("k3s.service's absent's peak was not read: ")
+                && why.ends_with(" -- it has not started, or the kernel keeps no peak"),
             "{why}"
         );
         let ended = showing("5");
@@ -570,7 +568,10 @@ mod tests {
             panic!("no number");
         };
         assert!(
-            why.ends_with("says \"a lot\", which is no number of bytes"),
+            why.contains(
+                "says no peak its reader can take: `a lot\\n` is no count of bytes on a line of \
+                 its own"
+            ) && !why.contains("it has not started"),
             "{why}"
         );
     }
@@ -618,27 +619,6 @@ mod tests {
         assert_eq!(
             units("Id=lonely.service\n\nMemoryPeak=1\n", "MemoryPeak"),
             []
-        );
-    }
-
-    #[test]
-    fn a_group_holds_what_is_not_available_of_it_and_nothing_where_a_field_is_unsaid() {
-        // Technique: oracle -- the sum by hand; boundary: each field left
-        // out once.
-        let stat = "anon 1000\nfile 9999\nkernel 300\nshmem 20\nslab_reclaimable 100\n\
-                    slab_unreclaimable 150\n";
-        assert_eq!(used(stat), Some(1000 + 20 + 300 - 100));
-        for unsaid in ["anon", "shmem", "kernel", "slab_reclaimable"] {
-            let without: String = stat
-                .lines()
-                .filter(|line| !line.starts_with(&format!("{unsaid} ")))
-                .flat_map(|line| [line, "\n"])
-                .collect();
-            assert_eq!(used(&without), None, "{unsaid}");
-        }
-        assert_eq!(
-            used("anon many\nshmem 0\nkernel 0\nslab_reclaimable 0\n"),
-            None
         );
     }
 
@@ -730,9 +710,13 @@ mod tests {
         // named it.
         let group = directory.path().join("groups/system.slice/unbound.service");
         std::fs::create_dir_all(&group).expect("a group");
+        // What it holds the kernel cannot take back at once: 14 charged,
+        // less the 8 of files on its lists and its 1 of reclaimable slab.
+        std::fs::write(group.join("memory.current"), "14\n").expect("written");
         std::fs::write(
             group.join("memory.stat"),
-            "anon 4\nfile 8\nkernel 2\nshmem 0\nslab_reclaimable 1\n",
+            "anon 4\nfile 8\nkernel 2\nshmem 0\nactive_file 5\ninactive_file 3\n\
+             slab_reclaimable 1\n",
         )
         .expect("written");
         let groups = at("groups");
@@ -811,5 +795,43 @@ mod tests {
             }
             assert_eq!(said[4], "TESTD memory done");
         }
+    }
+
+    /// Technique: error guessing (a group whose `memory.stat` says none of
+    /// what the kernel takes back). Oracle: specification -- a group whose use cannot be read is said as failed,
+    /// never taken for one that holds nothing nor skipped as gone.
+    #[test]
+    fn a_group_whose_use_cannot_be_read_is_said_failed() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let at = |name: &str| directory.path().join(name).to_string_lossy().into_owned();
+        let half = directory.path().join("groups/system.slice/half.service");
+        std::fs::create_dir_all(&half).expect("a group");
+        std::fs::write(half.join("memory.current"), "14\n").expect("written");
+        std::fs::write(half.join("memory.stat"), "anon 4\nactive_file 5\n").expect("written");
+        let missing = at("missing");
+        let said = told(&Machine {
+            showing: &[
+                "printf",
+                "Id=half.service\nControlGroup=/system.slice/half.service\n",
+            ],
+            arcstats: &missing,
+            meminfo: &missing,
+            slabinfo: &missing,
+            root: &missing,
+            groups: &at("groups"),
+        });
+        assert!(
+            said.iter()
+                .any(|line| line.starts_with("TESTD memory failed\t")
+                    && line.contains("half.service/memory.stat")),
+            "{said:?}"
+        );
+        assert!(
+            !said
+                .iter()
+                .any(|line| line.starts_with("TESTD memory used")),
+            "{said:?}"
+        );
+        assert_eq!(said.last().map(String::as_str), Some("TESTD memory done"));
     }
 }

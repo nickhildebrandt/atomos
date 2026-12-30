@@ -259,16 +259,19 @@ None.
 - `rustix:src/termios/types.rs` -> `src/termios.rs` -- `Termios` holding the C library's `struct termios` whole, read and changed through `local_modes` and `input_modes` alone, `LocalModes` of `ECHO`, `InputModes` of `IXON` and `IXOFF`, `OptionalActions` of `Flush`, `Winsize` of rows and columns; the output and control modes, speeds, special codes, `QueueSelector` and `Action` not taken: what a caller does not change is set back as it was read, so atomos names only what it changes (decision 0125)
 - `rustix:src/thread/setns.rs` -> `src/thread.rs` -- `UnshareFlags` of the six `CLONE_NEW*` namespaces atomos asks for, without `FILES`, `FS`, `SYSVSEM`, `NEWCGROUP` and `NEWTIME`, and `unshare` safe, refusing any other bit with `EINVAL` before the kernel is asked, where rustix deprecates its safe `unshare` and offers `unshare_unsafe`; `setns` and its namespace types not taken: no flag unshares the descriptor table, so the call cannot leave another thread with a descriptor no longer its own, and is safe by what it can be told (decision 0125); not-needed: rustix itself deprecated its safe `unshare` for that unsoundness
 - own -> `src/control_group/cpu_stat.rs` -- a control group's `cpu.stat`, read by atomos's own reader
+- own -> `src/control_group/memory_events.rs` -- a control group's `memory.events`, its six counts, read by atomos's own reader
 - own -> `src/control_group/memory_peak.rs` -- a control group's `memory.peak`, read by atomos's own reader
 - own -> `src/control_group/memory_stat.rs` -- a control group's `memory.stat`, what of it the kernel takes back, read by atomos's own reader
 - own -> `src/control_group/mod.rs` -- the kernel's control groups, version 2, each file read or written whole through the standard library
+- own -> `src/control_group/tightest.rs` -- the one rule of a group's room, the bounded group along a process's path that leaves it least, read by atomos's own readers
 - own -> `src/lib.rs`
 - own -> `src/locked.rs` -- a lock on a file by `flock(2)`, let go by `LOCK_UN`; the standard library's calls
 - own -> `src/memory/mod.rs` -- the size of a process's pages, and its secret memory, `memfd_secret(2)`'s, held in guarded regions and wiped as it goes; the page size a `sysconf` call, as `rustix:src/param/` gives it, which atomos-syscall lists as not taken
 - own -> `src/memory/tests.rs`
 - own -> `src/meminfo.rs` -- the kernel's `/proc/meminfo`, read by its one parser; rustix reads no such file
 - own -> `src/proc_pid.rs` -- a process group's processes, a process's threads and what each thread is doing, read from `/proc` as proc(5) gives it; the standard library's reads
-- own -> `src/processor_time.rs` -- the processors' time of `/proc/stat` and a process's of `/proc/<pid>/stat`, as proc(5) gives them; the standard library's parsing, moved from the CI's driver
+- own -> `src/processor_ticks.rs` -- the processors' ticks of the kernel's `/proc/stat`, read by its one parser; rustix reads no such file
+- own -> `src/processor_time.rs` -- a process's processor time of `/proc/<pid>/stat`, as proc(5) gives it; the standard library's parsing, moved from the CI's driver
 - own -> `src/raw/memory.rs` -- `memfd_secret(2)`, its mappings, advice and unmapping, written from their manual pages and Linux 6.12's mm/secretmem.c; the page size by `sysconf(_SC_PAGESIZE)`, moved here from atomos-syscall's `raw/system.rs`
 - own -> `src/replacement/mod.rs` -- a file's content replaced whole and a name moved, the one way (CONTRIBUTING §5d rule 52)
 - own -> `src/replacement/tests.rs`

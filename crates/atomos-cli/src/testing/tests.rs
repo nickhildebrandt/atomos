@@ -189,12 +189,14 @@ fn a_machine_tested_alone_depends_on_the_world_on_each_network_it_is_wired_to() 
 /// Verifies: REQ-TEST-852. Technique: partition. Oracle: specification
 /// -- the image in its memory or the one the command line names, each
 /// machine beside it in its own, the prober where the image has a wire,
-/// each with what QEMU takes beside it; its claims asked once, twice
+/// each at what its boot reserves it at (`atomos_qemu::reservation::needed`:
+/// the prober shows on no screen); its claims asked once, twice
 /// again for each disturbance, once more where it is broken.
 #[test]
 fn a_test_needs_its_image_the_machines_beside_it_and_the_prober_at_once() {
+    use atomos_qemu::reservation::{OWN, OWN_SHOWN};
+
     use crate::command_line::arguments::LeftOut;
-    use crate::testing::concurrency::HYPERVISOR;
 
     let directory = a_project_s_directory(&["desk"]);
     let at = directory.path();
@@ -214,7 +216,7 @@ fn a_test_needs_its_image_the_machines_beside_it_and_the_prober_at_once() {
     let need = super::needed(&alone, beside, &asked).expect("its networks read");
     assert_eq!(
         need.memory,
-        mebibytes(2048 + desk.carried.memory.get()) + 2 * HYPERVISOR
+        mebibytes(2048 + desk.carried.memory.get() + 2 * (OWN + OWN_SHOWN))
     );
     assert_eq!(
         need.processors,
@@ -232,14 +234,65 @@ fn a_test_needs_its_image_the_machines_beside_it_and_the_prober_at_once() {
     let need = super::needed(&on_a_wire, beside, &asked).expect("its networks read");
     assert_eq!(
         need.memory,
-        mebibytes(on_a_wire.memory.get() + desk.carried.memory.get() + super::PROBER_MEMORY.get())
-            + 3 * HYPERVISOR
+        mebibytes(
+            on_a_wire.memory.get()
+                + desk.carried.memory.get()
+                + super::PROBER_MEMORY.get()
+                + 3 * OWN
+                + 2 * OWN_SHOWN
+        )
     );
     assert_eq!(
         need.processors,
         2 + u64::from(desk.carried.processors.get())
     );
     assert_eq!(need.asks, 1);
+}
+
+/// Verifies: REQ-TEST-852. Technique: differential (the plan against the
+/// boot's reservation, `atomos_qemu::reservation::needed` over the one
+/// list of machines a boot starts), partition (with and without the
+/// prober). Oracle: specification -- a test is planned at exactly what
+/// its boot reserves, the prober on no screen.
+#[test]
+fn a_test_is_planned_at_what_its_boot_reserves() {
+    use atomos_qemu::machine::Display;
+
+    let directory = a_project_s_directory(&["desk"]);
+    let at = directory.path();
+    let desk = a_machine_beside(&at.join("desk"), &at.join("keys"), "desk");
+    let beside = std::slice::from_ref(&desk);
+    let asking = crate::vault::Asking::new(true);
+    let asked = asked_plainly(&asking);
+    for (image, prober) in [
+        (wired("", "a:1\n", Vec::new()), false),
+        (
+            wired("", "a:1\n", vec![wire("52:54:00:00:00:02", "lan")]),
+            true,
+        ),
+    ] {
+        let machines = super::started(
+            ("the image", image.memory, image.processors),
+            prober,
+            beside,
+        );
+        let reserved: u64 = (machines.iter())
+            .map(|(_, memory, _, display)| atomos_qemu::reservation::needed(*memory, *display))
+            .sum();
+        let need = super::needed(&image, beside, &asked).expect("its networks read");
+        assert_eq!(need.memory, reserved << 20, "prober {prober}");
+        let shown: Vec<(&str, Display)> = (machines.iter())
+            .map(|(name, _, _, display)| (*name, *display))
+            .collect();
+        let mut expected = vec![
+            ("desk", Display::OF_A_MACHINE),
+            ("the image", Display::OF_A_MACHINE),
+        ];
+        if prober {
+            expected.push(("the prober", Display::None));
+        }
+        assert_eq!(shown, expected);
+    }
 }
 
 /// The machine `name` of a project as one booted beside the machine

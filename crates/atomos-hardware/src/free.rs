@@ -7,11 +7,13 @@
 //! of 2026-12-26 asks for, which the CI's driver reads it by too:
 //! `/proc/meminfo` by `atomos_syscall_process::meminfo`, the process's
 //! group, the bounds along its path and what each bounded group holds by
-//! `atomos_syscall_process::control_group`. The processors' ticks of
-//! `/proc/stat` are read here, the one reader of them: their states added
-//! up for how many are idle ([`ticks`]), and each processor's whole
-//! account and the steal for what a virtual machine's host took
-//! ([`accounted`], [`crate::taken`]).
+//! `atomos_syscall_process::control_group`; the processors' ticks of
+//! `/proc/stat` and what it accounts them to by
+//! `atomos_syscall_process::processor_ticks`, the CI's driver's reader of
+//! them too: their states added up for how many are idle
+//! ([`processor_ticks()`]), and each processor's whole account and the steal
+//! for what a virtual machine's host took ([`processors_accounted`],
+//! [`crate::taken`]).
 //!
 //! | What | Where the kernel says it | Why that and not another |
 //! | --- | --- | --- |
@@ -26,11 +28,27 @@
 //! path climbs, `..`) and a machine of cgroup v1 alone bound nothing: the
 //! machine's then holds. A bound that is there and cannot be read is an
 //! error, never "no bound". What is read is read under a root the caller
-//! hands, as [`crate::inventory`] reads.
+//! hands, as [`crate::inventory`] reads. The group's side,
+//! `control_group::tightest`, is the one rule of a group's room, which the
+//! engine holds a build's room to and the CI's driver admits a run's
+//! machines by as well.
+//!
+//! **One reader in the workspace.** What a process has free is read here
+//! and nowhere else -- `atomos test`'s plan, the engine's build room and
+//! its host check, and a run of several builds read it here --, the files
+//! beneath it by their one readers alone and a group's room by the one
+//! rule of it (`control_group::tightest`), which the CI's driver, which
+//! links no atomos-hardware (decision 0200), admits a run's machines by
+//! too. What holds it: the `lint` stage's C-FORMATS-4, under which only
+//! the owners it lists name `memory.current`, `memory.stat`, `/proc/stat`
+//! and `/proc/meminfo`; and a property test below, which takes a group's
+//! room as the one reader of a group's memory says it, whatever its bound,
+//! use and cache (`a_group_s_room_is_its_bound_less_what_it_holds`).
 
 use std::path::Path;
 
-use atomos_syscall_process::control_group;
+use atomos_syscall_process::control_group::{self, tightest::tightest};
+use atomos_syscall_process::processor_ticks::{self, Accounted, Ticks};
 
 use crate::inventory::{Unread, malformed, text};
 
@@ -79,72 +97,7 @@ pub fn memory(root: &Path) -> Result<u64, Error> {
         .ok_or_else(|| malformed(&path, &said))?;
     // No such file: no hierarchy, so no group's bound.
     let own = text(&root.join(OWN_GROUPS)).unwrap_or_default();
-    let Some(group) = control_group::listed_group(&own) else {
-        return Ok(machine);
-    };
-    let groups = root.join(GROUPS);
-    // A group the file system does not show -- a process in a container
-    // without cgroupfs -- bounds nothing.
-    if !groups.join(group.trim_start_matches('/')).is_dir() {
-        return Ok(machine);
-    }
-    let bounded = match control_group::bounded(&groups, group) {
-        Ok(bounded) => bounded,
-        // A group outside the process's control-group namespace, which no
-        // file beneath the mount is of.
-        Err(control_group::Error::Climbs { .. }) => return Ok(machine),
-        Err(error) => return Err(error.into()),
-    };
-    let mut least = machine;
-    for (group, bound) in bounded {
-        least = least.min(bound.saturating_sub(group.memory_held()?));
-    }
-    Ok(least)
-}
-
-/// The ticks the processors spent, as `/proc/stat` counts them since the
-/// machine's start.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Ticks {
-    /// Every processor's ticks in every state but idle and the wait for
-    /// input and output, added up.
-    pub busy: u64,
-    /// Every processor's ticks in every state, added up.
-    pub all: u64,
-    /// The processors counted: the lines `cpu<N>`.
-    pub processors: u64,
-}
-
-/// The ticks the text of `/proc/stat` says: its first line, `cpu`, and its
-/// user, nice, system, idle, input and output, interrupt, soft interrupt
-/// and stolen time -- a guest's time is within the user's already -- and
-/// a processor a line `cpu<N>`. None where the first line is not of that
-/// form or names no processor.
-#[must_use]
-pub fn ticks(stat: &str) -> Option<Ticks> {
-    let mut lines = stat.lines();
-    let ("cpu", [user, nice, system, idle, waiting, interrupt, soft, stolen]) =
-        states(lines.next()?)?
-    else {
-        return None;
-    };
-    let busy = [nice, system, interrupt, soft, stolen]
-        .into_iter()
-        .try_fold(user, u64::checked_add)?;
-    let all = busy.checked_add(idle)?.checked_add(waiting)?;
-    let processors = lines
-        .filter(|line| {
-            line.strip_prefix("cpu")
-                .and_then(|rest| rest.split(' ').next())
-                .is_some_and(|number| decimal(number).is_some())
-        })
-        .count();
-    let processors = u64::try_from(processors).ok().filter(|count| *count > 0)?;
-    Some(Ticks {
-        busy,
-        all,
-        processors,
-    })
+    Ok(tightest(&root.join(GROUPS), &own)?.map_or(machine, |group| group.left.min(machine)))
 }
 
 /// The ticks the processors of the machine under `root` spent until now.
@@ -156,7 +109,7 @@ pub fn ticks(stat: &str) -> Option<Ticks> {
 pub fn processor_ticks(root: &Path) -> Result<Ticks, Unread> {
     let path = root.join(STAT);
     let said = text(&path)?;
-    ticks(&said).ok_or_else(|| malformed(&path, &said))
+    processor_ticks::read(&said).ok_or_else(|| malformed(&path, &said))
 }
 
 /// How many processors were idle between `before` and `after`, two
@@ -198,55 +151,8 @@ pub fn idle_over(root: &Path, wait: impl FnOnce()) -> Result<Option<u64>, Unread
 /// kernel's own `HZ` (`proc_stat(5)`, `times(2)`).
 pub const TICK: std::time::Duration = std::time::Duration::from_millis(10);
 
-/// What `/proc/stat` accounts the processors' time to: their steal
-/// together, and each processor's whole account.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Accounted {
-    /// The time a hypervisor kept a runnable processor of the machine from
-    /// running, every processor's together -- the first line's eighth
-    /// count, `steal` -- in ticks ([`TICK`]).
-    pub steal: u64,
-    /// Each processor by its number, the line `cpu<N>`, with every tick the
-    /// kernel accounted it in any state: user, nice, system, idle, the wait
-    /// for input and output, interrupt, soft interrupt and steal -- a
-    /// guest's time is within the user's already, and is not counted twice.
-    /// What the clock advanced by and this did not is time the processor
-    /// was accounted to nothing: it did not run.
-    pub each: Vec<(usize, u64)>,
-}
-
-/// What the text of `/proc/stat` accounts ([`Accounted`]): its first line,
-/// `cpu`, and every line `cpu<N>`, each of eight counts or more. None where
-/// the first line is not of that form, a processor's line is not, two
-/// lines name one processor, or no line names one.
-#[must_use]
-pub fn accounted(stat: &str) -> Option<Accounted> {
-    let mut lines = stat.lines();
-    let ("cpu", [.., steal]) = states(lines.next()?)? else {
-        return None;
-    };
-    let mut each: Vec<(usize, u64)> = Vec::new();
-    for line in lines {
-        let Some(number) = line
-            .strip_prefix("cpu")
-            .and_then(|rest| rest.split(' ').next())
-            .and_then(decimal)
-        else {
-            continue;
-        };
-        let (_, counts) = states(line)?;
-        let number = usize::try_from(number).ok()?;
-        if each.iter().any(|(known, _)| *known == number) {
-            return None;
-        }
-        let all = counts.into_iter().try_fold(0_u64, u64::checked_add)?;
-        each.push((number, all));
-    }
-    (!each.is_empty()).then_some(Accounted { steal, each })
-}
-
 /// The ticks the processors of the machine under `root` were accounted
-/// until now ([`accounted`]).
+/// until now (`atomos_syscall_process::processor_ticks::accounted`).
 ///
 /// # Errors
 ///
@@ -255,28 +161,23 @@ pub fn accounted(stat: &str) -> Option<Accounted> {
 pub fn processors_accounted(root: &Path) -> Result<Accounted, Unread> {
     let path = root.join(STAT);
     let said = text(&path)?;
-    accounted(&said).ok_or_else(|| malformed(&path, &said))
+    processor_ticks::accounted(&said).ok_or_else(|| malformed(&path, &said))
 }
 
-/// A line of `/proc/stat`'s processors, its name and its first eight
-/// counts -- user, nice, system, idle, the wait for input and output,
-/// interrupt, soft interrupt and steal -- where it has them: the kernel
-/// writes `guest` and `guest_nice` after them, which are within `user` and
-/// `nice`.
-fn states(line: &str) -> Option<(&str, [u64; 8])> {
-    let mut fields = line.split(' ').filter(|field| !field.is_empty());
-    let name = fields.next()?;
-    let numbers: Vec<u64> = fields.take(8).map(decimal).collect::<Option<_>>()?;
-    Some((name, numbers.try_into().ok()?))
-}
-
-/// A decimal number as the kernel writes one: digits alone, without a
-/// sign, a leading zero only for zero itself.
-fn decimal(text: &str) -> Option<u64> {
-    let plain = !text.is_empty()
-        && text.bytes().all(|byte| byte.is_ascii_digit())
-        && (text == "0" || !text.starts_with('0'));
-    plain.then(|| text.parse().ok()).flatten()
+/// The ticks the processors of the machine under `root` spent and what
+/// they were accounted, both of one reading of `/proc/stat`: one moment
+/// ([`processor_ticks()`], [`processors_accounted`]).
+///
+/// # Errors
+///
+/// [`Unread`] where `/proc/stat` cannot be read, or its first line or a
+/// processor's is not of its form.
+pub fn processors_read(root: &Path) -> Result<(Ticks, Accounted), Unread> {
+    let path = root.join(STAT);
+    let said = text(&path)?;
+    processor_ticks::read(&said)
+        .zip(processor_ticks::accounted(&said))
+        .ok_or_else(|| malformed(&path, &said))
 }
 
 #[cfg(test)]
@@ -284,9 +185,7 @@ mod tests {
     use atomos_syscall_process::control_group;
     use proptest::prelude::*;
 
-    use super::{
-        Accounted, Error, Ticks, accounted, idle, idle_over, memory, processor_ticks, ticks,
-    };
+    use super::{Error, Ticks, idle, idle_over, memory, processor_ticks, processors_read};
     use crate::inventory::Unread;
 
     /// `/proc/stat` as a kernel of 6.12 writes it on a machine of two
@@ -559,33 +458,24 @@ mod tests {
         assert_eq!(memory(with("9999999999", "0").path()).ok(), Some(8 << 30));
     }
 
-    /// Verifies: REQ-TEST-852. Technique: syntax. Oracle: specification.
+    /// Verifies: REQ-TEST-852. Technique: partition (a machine's file, none,
+    /// one out of the kernel's form). Oracle: specification -- the file
+    /// read whole by its one reader
+    /// (`atomos_syscall_process::processor_ticks`), whose own tests hold
+    /// its syntax.
     #[test]
-    fn the_processors_ticks_are_read_as_the_kernel_writes_them() {
+    fn the_processors_ticks_are_read_under_the_root() {
+        let machine = tempfile::tempdir().expect("a directory of the test's own");
+        std::fs::create_dir_all(machine.path().join("proc")).expect("made");
+        std::fs::write(machine.path().join(super::STAT), STAT).expect("written");
         assert_eq!(
-            ticks(STAT),
+            processor_ticks(machine.path()).ok(),
             Some(Ticks {
                 busy: 4705 + 356 + 584 + 23,
                 all: 4705 + 356 + 584 + 3699 + 23 + 23,
                 processors: 2,
             })
         );
-        for written in [
-            "",
-            "cpu0 1 2 3 4 5 6 7 8\n",
-            "cpu  1 2 3\ncpu0 1 2 3\n",
-            "cpu  1 2 3 4 5 6 7 x\ncpu0 1\n",
-            "cpu  1 2 3 4 5 6 7 01\ncpu0 1\n",
-            // No processor named.
-            "cpu  1 2 3 4 5 6 7 8\nintr 1\n",
-            "cpu  1 2 3 4 5 6 7 8\ncpux 1\n",
-            // More than a count holds.
-            "cpu  18446744073709551615 1 0 0 0 0 0 0\ncpu0 1\n",
-            "cpu  18446744073709551615 0 0 1 0 0 0 0\ncpu0 1\n",
-            "cpu  18446744073709551614 0 0 1 1 0 0 0\ncpu0 1\n",
-        ] {
-            assert_eq!(ticks(written), None, "{written:?}");
-        }
         let gone = tempfile::tempdir().expect("a directory of the test's own");
         assert!(matches!(
             processor_ticks(gone.path()),
@@ -681,56 +571,73 @@ mod tests {
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
 
-        /// Verifies: REQ-TEST-852. Technique: property. Oracle: relation.
+        /// Verifies: REQ-TEST-852. Technique: property. Oracle: relation and
+        /// differential (the one reader of a group's memory,
+        /// `control_group::Group::memory_left`).
         ///
-        /// Whatever a group's bound and use, its room is never more than
-        /// its bound nor less than none, and the memory free never more
-        /// than the machine's.
+        /// Whatever a group's bound, use and page cache, its room is never
+        /// more than its bound nor less than none, the memory free never
+        /// more than the machine's, and the room the one reader of a
+        /// group's memory says: no second reckoning of it here.
         #[test]
         fn a_group_s_room_is_its_bound_less_what_it_holds(
             bound in any::<u64>(),
             using in any::<u64>(),
+            cached in 0..=u64::MAX / 4,
         ) {
             let root = rooted(
                 MEMINFO,
                 Some("0::/g\n"),
                 &[
+                    (
+                        "g/memory.stat",
+                        &format!(
+                            "anon 0\nactive_file {cached}\ninactive_file {cached}\n\
+                             slab_reclaimable {cached}\n"
+                        ),
+                    ),
                     ("g/memory.max", &format!("{bound}\n")),
                     ("g/memory.current", &format!("{using}\n")),
                 ],
             );
             let free = memory(root.path()).expect("read");
-            prop_assert_eq!(free, bound.saturating_sub(using).min(AVAILABLE));
+            let held = using.saturating_sub(cached * 3);
+            prop_assert_eq!(free, bound.saturating_sub(held).min(AVAILABLE));
+            let left = control_group::Group::at(root.path().join(super::GROUPS).join("g"))
+                .memory_left()
+                .expect("read")
+                .expect("bounded");
+            prop_assert_eq!(free, left.min(AVAILABLE));
         }
     }
-    /// Requirement: REQ-TEST-894 -- what the host took is read from the
-    /// steal and from each processor's whole account, or not at all.
-    /// Technique: partition of `/proc/stat`'s text -- as a kernel writes
-    /// it; its first line no `cpu` line, or cut; a processor's line cut;
-    /// one processor named twice; counts past what a sum holds; no
-    /// processor. Oracle: `proc_stat(5)`.
+
+    /// Verifies: REQ-TEST-894, REQ-TEST-852. Technique: partition (a
+    /// machine's file, none, one whose processors' lines are cut).
+    /// Oracle: specification -- the file read once under the root by its
+    /// one reader (`atomos_syscall_process::processor_ticks`), whose own
+    /// tests hold its syntax: both figures of one reading, or neither.
     #[test]
-    fn the_processors_are_accounted_whole_or_not_at_all() {
-        assert_eq!(
-            accounted(STAT),
-            Some(Accounted {
-                steal: 0,
-                each: vec![(0, 3868), (1, 5522)],
-            })
-        );
-        let cut = "cpu0 1 2 3\n";
-        let twice = "cpu0 1 1 1 1 1 1 1 1\ncpu0 1 1 1 1 1 1 1 1\n";
-        let past = "cpu0 18446744073709551615 1 0 0 0 0 0 0\n";
-        for refused in [
-            format!("intr 1\n{STAT}"),
-            "cpu  1 2\ncpu0 1 1 1 1 1 1 1 1\n".to_owned(),
-            format!("cpu  0 0 0 0 0 0 0 0\n{cut}"),
-            format!("cpu  0 0 0 0 0 0 0 0\n{twice}"),
-            format!("cpu  0 0 0 0 0 0 0 0\n{past}"),
-            "cpu  0 0 0 0 0 0 0 9\nintr 1\n".to_owned(),
-            String::new(),
-        ] {
-            assert_eq!(accounted(&refused), None, "{refused:?}");
-        }
+    fn the_processors_ticks_and_account_are_one_reading_under_the_root() {
+        let machine = tempfile::tempdir().expect("a directory of the test's own");
+        std::fs::create_dir_all(machine.path().join("proc")).expect("made");
+        std::fs::write(machine.path().join(super::STAT), STAT).expect("written");
+        let (ticks, accounted) = processors_read(machine.path()).expect("read");
+        assert_eq!(processor_ticks(machine.path()).ok(), Some(ticks));
+        assert_eq!(accounted.steal, 0);
+        assert_eq!(accounted.each, vec![(0, 3868), (1, 5522)]);
+        std::fs::write(
+            machine.path().join(super::STAT),
+            "cpu  1 2 3 4 5 6 7 8\ncpu0 1 2 3\n",
+        )
+        .expect("written");
+        assert!(matches!(
+            processors_read(machine.path()),
+            Err(Unread::Malformed { .. })
+        ));
+        let gone = tempfile::tempdir().expect("a directory of the test's own");
+        assert!(matches!(
+            processors_read(gone.path()),
+            Err(Unread::File { .. })
+        ));
     }
 }

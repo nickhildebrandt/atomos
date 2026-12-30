@@ -7,7 +7,7 @@
 //!
 //! | Figure | Read from | What it shows, and what not |
 //! | --- | --- | --- |
-//! | Steal | `/proc/stat`'s first line, its eighth count, every processor's together ([`crate::free::accounted`]) | The time the host's scheduler kept a runnable processor of the machine waiting: a host whose processors were busy with other work. Not a machine the host did not run at all -- a QEMU stopped, a host that itself stood still -- which keeps no processor waiting: a QEMU stopped 25 seconds left at most 1.2 s of it |
+//! | Steal | `/proc/stat`'s first line, its eighth count, every processor's together ([`crate::free::processors_accounted`]) | The time the host's scheduler kept a runnable processor of the machine waiting: a host whose processors were busy with other work. Not a machine the host did not run at all -- a QEMU stopped, a host that itself stood still -- which keeps no processor waiting: a QEMU stopped 25 seconds left at most 1.2 s of it |
 //! | Unaccounted | the clock against each processor's whole account of `/proc/stat` (`cpu<N>`: every state, steal among it), the least of the processors | The time every processor of the machine was accounted to nothing while the clock went on: a busy processor is accounted a tick for each timer interrupt it takes, and a stopped one takes none. A processor idle when its host stopped it is accounted idle for the time, so the machine's figure is the least of its processors': only where every one of them lacked the time. Steal is accounted, so the two never count the same time |
 //!
 //! The clock is the caller's: the monotonic one, which a machine's own
@@ -24,7 +24,9 @@
 use std::path::Path;
 use std::time::Duration;
 
-use crate::free::{Accounted, TICK, processors_accounted};
+use atomos_syscall_process::processor_ticks::Accounted;
+
+use crate::free::{TICK, processors_accounted};
 use crate::inventory::Unread;
 
 /// The machine's clock and its kernel's accounting of its processors at
@@ -106,10 +108,11 @@ pub fn taken(before: &Reading, after: &Reading) -> Option<Taken> {
 mod tests {
     use std::time::Duration;
 
+    use atomos_syscall_process::processor_ticks::Accounted;
     use proptest::prelude::*;
 
     use super::{Reading, Taken, reading, taken};
-    use crate::free::{Accounted, TICK};
+    use crate::free::TICK;
     use crate::inventory::Unread;
 
     /// A reading at `seconds` on the clock, the steal `steal` ticks and the

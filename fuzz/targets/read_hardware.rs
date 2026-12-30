@@ -23,16 +23,18 @@
 //! Checksums: none.
 
 use atomos_hardware::{cpulist, disk, free, inventory, sysfs};
+use atomos_syscall_process::processor_ticks;
 
-/// What `free` reads of a text: the processors' ticks of `/proc/stat`,
+/// What `free` reads of a text: the processors' ticks of `/proc/stat`, by
+/// their one reader (`atomos_syscall_process::processor_ticks`),
 /// never more busy than all, a processor at least, and no more idle
 /// between a reading and itself or a later one than there are.
 fn free_said(text: &str) {
-    if let Some(ticks) = free::ticks(text) {
+    if let Some(ticks) = processor_ticks::read(text) {
         assert!(ticks.busy <= ticks.all);
         assert!(ticks.processors >= 1);
         assert_eq!(free::idle(ticks, ticks), None);
-        let later = free::Ticks {
+        let later = processor_ticks::Ticks {
             busy: ticks.busy,
             all: ticks.all.saturating_add(1),
             processors: ticks.processors,
