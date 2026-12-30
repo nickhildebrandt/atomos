@@ -1,0 +1,951 @@
+== target=vm networks:uplink=none networks:served=one networks:wifi=none dyndns=none vault=passphrase pools=none retention=recommended time=recommended dns=default users and ssh=none services=none kiosk=none hardware=none proprietary=recommended wireguard=none firewall=closed identity=recommended packages=none tests=none
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+== target=vm networks:uplink=dhcp networks:served=none networks:wifi=joined dyndns=kept vault=hypervisor pools=one disk retention=kept time=servers dns=upstream users and ssh=a user services=a service kiosk=console hardware=audio proprietary=left out wireguard=a network of its own firewall=out identity=written packages=two tests=a port
+account ada 36398 36398 /home/ada /usr/bin/bash
+account atomos-feeds 449 449 /nonexistent /usr/sbin/nologin
+account atomos-feeds-sets 215 215 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+account atomos-wpa-supplicant 843 843 /nonexistent /usr/sbin/nologin
+account echo 846 846 /nonexistent /usr/sbin/nologin
+account kiosk 763 763 /nonexistent /usr/sbin/nologin
+group sudo 27 ada
+group ada 36398 
+group atomos-feeds 449 
+group atomos-feeds-sets 215 
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+group atomos-wpa-supplicant 843 
+group echo 846 
+group kiosk 763 
+== target=vm networks:uplink=pppoe networks:served=two networks:wifi=none dyndns=kept vault=tpm pools=none retention=kept time=recommended dns=unchecked users and ssh=ssh services=a service kiosk=none hardware=graphics proprietary=left out wireguard=none firewall=out identity=recommended packages=two tests=none
+account ada 36398 36398 /home/ada /usr/bin/bash
+account atomos-feeds 449 449 /nonexistent /usr/sbin/nologin
+account atomos-feeds-sets 215 215 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+account echo 846 846 /nonexistent /usr/sbin/nologin
+group ada 36398 
+group atomos-feeds 449 
+group atomos-feeds-sets 215 
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+group echo 846 
+== target=installation networks:uplink=none networks:served=none networks:wifi=none dyndns=none vault=tpm pools=two disks retention=recommended time=servers dns=default users and ssh=a user services=none kiosk=console hardware=graphics proprietary=recommended wireguard=a network of its own firewall=closed identity=written packages=none tests=a port
+account ada 36398 36398 /home/ada /usr/bin/bash
+account atomos-feeds 449 449 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+account kiosk 763 763 /nonexistent /usr/sbin/nologin
+group sudo 27 ada
+group ada 36398 
+group atomos-feeds 449 
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+group kiosk 763 
+== target=installation networks:uplink=dhcp networks:served=one networks:wifi=joined dyndns=none vault=passphrase pools=one disk retention=kept time=recommended dns=unchecked users and ssh=ssh services=none kiosk=console hardware=none proprietary=recommended wireguard=a network of its own firewall=out identity=recommended packages=none tests=a port
+account ada 36398 36398 /home/ada /usr/bin/bash
+account atomos-feeds 449 449 /nonexistent /usr/sbin/nologin
+account atomos-feeds-sets 215 215 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+account atomos-wpa-supplicant 843 843 /nonexistent /usr/sbin/nologin
+account kiosk 763 763 /nonexistent /usr/sbin/nologin
+group ada 36398 
+group atomos-feeds 449 
+group atomos-feeds-sets 215 
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+group atomos-wpa-supplicant 843 
+group kiosk 763 
+== target=installation networks:uplink=pppoe networks:served=one networks:wifi=joined dyndns=kept vault=passphrase pools=two disks retention=recommended time=servers dns=upstream users and ssh=none services=a service kiosk=none hardware=audio proprietary=left out wireguard=none firewall=closed identity=written packages=two tests=none
+account atomos-feeds 449 449 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+account atomos-wpa-supplicant 843 843 /nonexistent /usr/sbin/nologin
+account echo 846 846 /nonexistent /usr/sbin/nologin
+group atomos-feeds 449 
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+group atomos-wpa-supplicant 843 
+group echo 846 
+== target=installation networks:uplink=none networks:served=two networks:wifi=joined dyndns=none vault=passphrase pools=none retention=recommended time=servers dns=default users and ssh=ssh services=a service kiosk=console hardware=audio proprietary=recommended wireguard=a network of its own firewall=out identity=written packages=two tests=none
+account ada 36398 36398 /home/ada /usr/bin/bash
+account atomos-feeds 449 449 /nonexistent /usr/sbin/nologin
+account atomos-feeds-sets 215 215 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+account atomos-wpa-supplicant 843 843 /nonexistent /usr/sbin/nologin
+account echo 846 846 /nonexistent /usr/sbin/nologin
+account kiosk 763 763 /nonexistent /usr/sbin/nologin
+group ada 36398 
+group atomos-feeds 449 
+group atomos-feeds-sets 215 
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+group atomos-wpa-supplicant 843 
+group echo 846 
+group kiosk 763 
+== target=vm networks:uplink=dhcp networks:served=two networks:wifi=none dyndns=none vault=hypervisor pools=none retention=recommended time=recommended dns=upstream users and ssh=none services=none kiosk=none hardware=graphics proprietary=recommended wireguard=none firewall=closed identity=recommended packages=none tests=a port
+account atomos-feeds 449 449 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-feeds 449 
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+== target=vm networks:uplink=pppoe networks:served=none networks:wifi=none dyndns=none vault=passphrase pools=one disk retention=recommended time=recommended dns=default users and ssh=a user services=none kiosk=none hardware=none proprietary=left out wireguard=none firewall=closed identity=recommended packages=none tests=none
+account ada 36398 36398 /home/ada /usr/bin/bash
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group sudo 27 ada
+group ada 36398 
+group atomos-time 823 
+group atomos-time-steer 469 
+== target=vm networks:uplink=none networks:served=one networks:wifi=none dyndns=kept vault=hypervisor pools=one disk retention=kept time=recommended dns=default users and ssh=none services=none kiosk=console hardware=none proprietary=recommended wireguard=none firewall=closed identity=written packages=two tests=none
+account atomos-feeds 449 449 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+account kiosk 763 763 /nonexistent /usr/sbin/nologin
+group atomos-feeds 449 
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+group kiosk 763 
+== target=vm networks:uplink=dhcp networks:served=one networks:wifi=joined dyndns=kept vault=tpm pools=one disk retention=recommended time=recommended dns=default users and ssh=none services=none kiosk=none hardware=audio proprietary=recommended wireguard=a network of its own firewall=out identity=recommended packages=none tests=none
+account atomos-feeds 449 449 /nonexistent /usr/sbin/nologin
+account atomos-feeds-sets 215 215 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+account atomos-wpa-supplicant 843 843 /nonexistent /usr/sbin/nologin
+group atomos-feeds 449 
+group atomos-feeds-sets 215 
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+group atomos-wpa-supplicant 843 
+== target=vm networks:uplink=pppoe networks:served=none networks:wifi=none dyndns=none vault=hypervisor pools=none retention=recommended time=recommended dns=unchecked users and ssh=none services=none kiosk=console hardware=audio proprietary=recommended wireguard=a network of its own firewall=closed identity=written packages=none tests=a port
+account atomos-feeds 449 449 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+account kiosk 763 763 /nonexistent /usr/sbin/nologin
+group atomos-feeds 449 
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+group kiosk 763 
+== target=installation networks:uplink=dhcp networks:served=two networks:wifi=none dyndns=none vault=passphrase pools=two disks retention=kept time=recommended dns=unchecked users and ssh=a user services=none kiosk=none hardware=none proprietary=recommended wireguard=none firewall=out identity=recommended packages=none tests=none
+account ada 36398 36398 /home/ada /usr/bin/bash
+account atomos-feeds 449 449 /nonexistent /usr/sbin/nologin
+account atomos-feeds-sets 215 215 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group sudo 27 ada
+group ada 36398 
+group atomos-feeds 449 
+group atomos-feeds-sets 215 
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+== target=vm networks:uplink=none networks:served=two networks:wifi=joined dyndns=none vault=passphrase pools=one disk retention=recommended time=recommended dns=default users and ssh=none services=none kiosk=none hardware=graphics proprietary=recommended wireguard=none firewall=closed identity=recommended packages=none tests=none
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+account atomos-wpa-supplicant 843 843 /nonexistent /usr/sbin/nologin
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+group atomos-wpa-supplicant 843 
+== target=installation networks:uplink=dhcp networks:served=none networks:wifi=none dyndns=none vault=tpm pools=two disks retention=recommended time=recommended dns=upstream users and ssh=ssh services=none kiosk=none hardware=none proprietary=recommended wireguard=none firewall=closed identity=recommended packages=none tests=none
+account ada 36398 36398 /home/ada /usr/bin/bash
+account atomos-feeds 449 449 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group ada 36398 
+group atomos-feeds 449 
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+== target=vm networks:uplink=dhcp networks:served=one networks:wifi=none dyndns=none vault=passphrase pools=none retention=recommended time=servers dns=unchecked users and ssh=none services=none kiosk=none hardware=none proprietary=recommended wireguard=none firewall=closed identity=recommended packages=none tests=none
+account atomos-feeds 449 449 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-feeds 449 
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+== target=vm networks:uplink=none networks:served=one networks:wifi=none dyndns=none vault=passphrase pools=none retention=recommended time=recommended dns=default users and ssh=a user services=none kiosk=none hardware=graphics proprietary=recommended wireguard=none firewall=closed identity=recommended packages=none tests=none
+account ada 36398 36398 /home/ada /usr/bin/bash
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group sudo 27 ada
+group ada 36398 
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+== target=vm networks:uplink=none networks:served=one networks:wifi=none dyndns=none vault=hypervisor pools=none retention=recommended time=recommended dns=default users and ssh=ssh services=none kiosk=none hardware=none proprietary=recommended wireguard=none firewall=closed identity=recommended packages=none tests=none
+account ada 36398 36398 /home/ada /usr/bin/bash
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group ada 36398 
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+== target=vm networks:uplink=none networks:served=one networks:wifi=none dyndns=none vault=passphrase pools=none retention=recommended time=recommended dns=default users and ssh=none services=a service kiosk=none hardware=none proprietary=recommended wireguard=none firewall=closed identity=recommended packages=none tests=none
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+account echo 846 846 /nonexistent /usr/sbin/nologin
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+group echo 846 
+== target=vm networks:uplink=none networks:served=one networks:wifi=none dyndns=none vault=passphrase pools=none retention=recommended time=recommended dns=default users and ssh=none services=none kiosk=none hardware=none proprietary=left out wireguard=none firewall=closed identity=recommended packages=none tests=none
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+== target=vm networks:uplink=none networks:served=none networks:wifi=none dyndns=none vault=passphrase pools=none retention=recommended time=recommended dns=default users and ssh=none services=none kiosk=none hardware=none proprietary=recommended wireguard=none firewall=closed identity=written packages=none tests=none
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-time 823 
+group atomos-time-steer 469 
+== examples/ci/runner.atomos.yaml
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-time 823 
+group atomos-time-steer 469 
+== examples/company/gw-berlin.atomos.yaml
+account atomos-feeds 449 449 /nonexistent /usr/sbin/nologin
+account atomos-feeds-sets 215 215 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-feeds 449 
+group atomos-feeds-sets 215 
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+== examples/company/gw-vienna.atomos.yaml
+account atomos-feeds 449 449 /nonexistent /usr/sbin/nologin
+account atomos-feeds-sets 215 215 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-feeds 449 
+group atomos-feeds-sets 215 
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+== examples/company/gw-zurich.atomos.yaml
+account atomos-feeds 449 449 /nonexistent /usr/sbin/nologin
+account atomos-feeds-sets 215 215 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-feeds 449 
+group atomos-feeds-sets 215 
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+== examples/company/files.atomos.yaml
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-steer 469 
+== examples/company/laptop.atomos.yaml
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-steer 469 
+== examples/laptop-desktop/kq7zvx.atomos.yaml
+account atomos-drawing 702 702 /nonexistent /usr/sbin/nologin
+account atomos-greeter 566 566 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-realtime 513 513 /nonexistent /usr/sbin/nologin
+account atomos-search-feed 646 646 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+account atomos-wpa-supplicant 843 843 /nonexistent /usr/sbin/nologin
+account nick 40907 40907 /home/nick /usr/bin/bash
+group kvm 993 nick
+group atomos-drawing 702 
+group atomos-greeter 566 
+group atomos-ingress 487 
+group atomos-realtime 513 
+group atomos-search-feed 646 
+group atomos-time 823 
+group atomos-time-steer 469 
+group atomos-wpa-supplicant 843 
+group nick 40907 
+== examples/lobby/kiosk01.atomos.yaml
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-kiosk-screen 298 298 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+account kiosk 763 763 /nonexistent /usr/sbin/nologin
+group atomos-ingress 487 
+group atomos-kiosk-screen 298 
+group atomos-time 823 
+group atomos-time-steer 469 
+group kiosk 763 
+== examples/office/gw01.atomos.yaml
+account atomos-feeds 449 449 /nonexistent /usr/sbin/nologin
+account atomos-feeds-sets 215 215 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+account nick 40907 40907 /home/nick /usr/bin/bash
+group atomos-feeds 449 
+group atomos-feeds-sets 215 
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+group nick 40907 
+== examples/office/files.atomos.yaml
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-steer 469 
+== examples/studio/router.atomos.yaml
+account atomos-backup 578 578 /nonexistent /usr/lib/atomos/send-a-backup
+account atomos-feeds 449 449 /nonexistent /usr/sbin/nologin
+account atomos-feeds-sets 215 215 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-restore 944 944 /nonexistent /usr/sbin/nologin
+account atomos-snapshot 893 893 /nonexistent /usr/sbin/nologin
+account atomos-thin 580 580 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+account lena 18153 18153 /home/lena /usr/bin/bash
+group atomos-backup 578 
+group atomos-feeds 449 
+group atomos-feeds-sets 215 
+group atomos-ingress 487 
+group atomos-restore 944 
+group atomos-snapshot 893 
+group atomos-thin 580 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+group lena 18153 
+== examples/studio/files.atomos.yaml
+account atomos-backup 578 578 /nonexistent /usr/lib/atomos/send-a-backup
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-restore 944 944 /nonexistent /usr/sbin/nologin
+account atomos-snapshot 893 893 /nonexistent /usr/sbin/nologin
+account atomos-thin 580 580 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+account lena 18153 18153 /home/lena /usr/bin/bash
+group atomos-backup 578 
+group atomos-ingress 487 
+group atomos-restore 944 
+group atomos-snapshot 893 
+group atomos-thin 580 
+group atomos-time 823 
+group atomos-time-steer 469 
+group lena 18153 
+== examples/studio/intranet.atomos.yaml
+account atomos-backup 578 578 /nonexistent /usr/lib/atomos/send-a-backup
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-receive-1 921 921 /nonexistent /usr/sbin/nologin
+account atomos-receive-2 967 967 /nonexistent /usr/sbin/nologin
+account atomos-restore 944 944 /nonexistent /usr/sbin/nologin
+account atomos-snapshot 893 893 /nonexistent /usr/sbin/nologin
+account atomos-thin 580 580 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+account intranet 585 585 /nonexistent /usr/sbin/nologin
+group atomos-backup 578 
+group atomos-ingress 487 
+group atomos-receive-1 921 
+group atomos-receive-2 967 
+group atomos-restore 944 
+group atomos-snapshot 893 
+group atomos-thin 580 
+group atomos-time 823 
+group atomos-time-steer 469 
+group intranet 585 
+== examples/studio/desk.atomos.yaml
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/apart/router.atomos.yaml
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-receive 345 345 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-ingress 487 
+group atomos-receive 345 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/apart/files.atomos.yaml
+account ada 36398 36398 /home/ada /usr/bin/bash
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group ada 36398 
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/applied/router.atomos.yaml
+account atomos-feeds 449 449 /nonexistent /usr/sbin/nologin
+account atomos-feeds-sets 215 215 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-receive 345 345 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+account sensor 849 849 /nonexistent /usr/sbin/nologin
+group atomos-feeds 449 
+group atomos-feeds-sets 215 
+group atomos-ingress 487 
+group atomos-receive 345 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+group sensor 849 
+== atomos-cli/data/machines/applied/desk.atomos.yaml
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/backup/keeper.atomos.yaml
+account atomos-backup 578 578 /nonexistent /usr/lib/atomos/send-a-backup
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-receive 345 345 /nonexistent /usr/sbin/nologin
+account atomos-receive-1 921 921 /nonexistent /usr/sbin/nologin
+account atomos-restore 944 944 /nonexistent /usr/sbin/nologin
+account atomos-snapshot 893 893 /nonexistent /usr/sbin/nologin
+account atomos-thin 580 580 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-backup 578 
+group atomos-ingress 487 
+group atomos-receive 345 
+group atomos-receive-1 921 
+group atomos-restore 944 
+group atomos-snapshot 893 
+group atomos-thin 580 
+group atomos-time 823 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/backup/files.atomos.yaml
+account atomos-backup 578 578 /nonexistent /usr/lib/atomos/send-a-backup
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-receive 345 345 /nonexistent /usr/sbin/nologin
+account atomos-restore 944 944 /nonexistent /usr/sbin/nologin
+account atomos-snapshot 893 893 /nonexistent /usr/sbin/nologin
+account atomos-thin 580 580 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-backup 578 
+group atomos-ingress 487 
+group atomos-receive 345 
+group atomos-restore 944 
+group atomos-snapshot 893 
+group atomos-thin 580 
+group atomos-time 823 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/behind/router.atomos.yaml
+account atomos-feeds 449 449 /nonexistent /usr/sbin/nologin
+account atomos-feeds-sets 215 215 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-receive 345 345 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-feeds 449 
+group atomos-feeds-sets 215 
+group atomos-ingress 487 
+group atomos-receive 345 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/behind/desk.atomos.yaml
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/beside/beside.atomos.yaml
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-time 823 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/bounded/bounded.atomos.yaml
+account ada 36398 36398 /home/ada /usr/bin/bash
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group ada 36398 
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/cluster/node1.atomos.yaml
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-quorum 909 909 /nonexistent /usr/sbin/nologin
+account atomos-receive 345 345 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-ingress 487 
+group atomos-quorum 909 
+group atomos-receive 345 
+group atomos-time 823 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/cluster/node2.atomos.yaml
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-quorum 909 909 /nonexistent /usr/sbin/nologin
+account atomos-receive 345 345 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-ingress 487 
+group atomos-quorum 909 
+group atomos-receive 345 
+group atomos-time 823 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/cluster/node3.atomos.yaml
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-quorum 909 909 /nonexistent /usr/sbin/nologin
+account atomos-receive 345 345 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-ingress 487 
+group atomos-quorum 909 
+group atomos-receive 345 
+group atomos-time 823 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/dialing/dialing.atomos.yaml
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-time 823 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/flipped/flipped.atomos.yaml
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-time 823 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/gateway/gateway.atomos.yaml
+account ada 36398 36398 /home/ada /usr/bin/bash
+account atomos-feeds 449 449 /nonexistent /usr/sbin/nologin
+account atomos-feeds-sets 215 215 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-receive 345 345 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+account tidy 433 433 /nonexistent /usr/sbin/nologin
+group ada 36398 
+group atomos-feeds 449 
+group atomos-feeds-sets 215 
+group atomos-ingress 487 
+group atomos-receive 345 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+group tidy 433 
+== atomos-cli/data/machines/installed/box.atomos.yaml
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/kept/kept.atomos.yaml
+account ada 36398 36398 /home/ada /usr/bin/bash
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-receive 345 345 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group ada 36398 
+group atomos-ingress 487 
+group atomos-receive 345 
+group atomos-time 823 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/linked/gw-berlin.atomos.yaml
+account atomos-feeds 449 449 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-receive 345 345 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-feeds 449 
+group atomos-ingress 487 
+group atomos-receive 345 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/linked/gw-hamburg.atomos.yaml
+account atomos-feeds 449 449 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-receive 345 345 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-feeds 449 
+group atomos-ingress 487 
+group atomos-receive 345 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/linked/gw-munich.atomos.yaml
+account atomos-feeds 449 449 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-receive 345 345 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-feeds 449 
+group atomos-ingress 487 
+group atomos-receive 345 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/linked-uplinks/gw-berlin.atomos.yaml
+account atomos-feeds 449 449 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-receive 345 345 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-feeds 449 
+group atomos-ingress 487 
+group atomos-receive 345 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/linked-uplinks/gw-hamburg.atomos.yaml
+account atomos-feeds 449 449 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-receive 345 345 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-feeds 449 
+group atomos-ingress 487 
+group atomos-receive 345 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/measured/measured.atomos.yaml
+account answers 491 491 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+account greeter 479 479 /nonexistent /usr/sbin/nologin
+account stubborn 564 564 /nonexistent /usr/sbin/nologin
+group answers 491 
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-steer 469 
+group greeter 479 
+group stubborn 564 
+== atomos-cli/data/machines/member/member.atomos.yaml
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-quorum 909 909 /nonexistent /usr/sbin/nologin
+account atomos-receive 345 345 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-ingress 487 
+group atomos-quorum 909 
+group atomos-receive 345 
+group atomos-time 823 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/mirrored/mirrored.atomos.yaml
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-receive 345 345 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-ingress 487 
+group atomos-receive 345 
+group atomos-time 823 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/neighbours/router.atomos.yaml
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-receive 345 345 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-ingress 487 
+group atomos-receive 345 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/neighbours/desk.atomos.yaml
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/placed/placed.atomos.yaml
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+account readings 734 734 /nonexistent /usr/sbin/nologin
+group atomos-time 823 
+group atomos-time-steer 469 
+group readings 734 
+== atomos-cli/data/machines/pooled/pooled.atomos.yaml
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-receive 345 345 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-ingress 487 
+group atomos-receive 345 
+group atomos-time 823 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/radio/radio.atomos.yaml
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-receive 345 345 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+account atomos-wpa-supplicant 843 843 /nonexistent /usr/sbin/nologin
+group atomos-ingress 487 
+group atomos-receive 345 
+group atomos-time 823 
+group atomos-time-steer 469 
+group atomos-wpa-supplicant 843 
+== atomos-cli/data/machines/resolving/server.atomos.yaml
+account atomos-feeds 449 449 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-receive 345 345 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-feeds 449 
+group atomos-ingress 487 
+group atomos-receive 345 
+group atomos-time 823 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/resolving-member/node1.atomos.yaml
+account atomos-feeds 449 449 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-quorum 909 909 /nonexistent /usr/sbin/nologin
+account atomos-receive 345 345 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-feeds 449 
+group atomos-ingress 487 
+group atomos-quorum 909 
+group atomos-receive 345 
+group atomos-time 823 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/sampled/router.atomos.yaml
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-receive 345 345 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-ingress 487 
+group atomos-receive 345 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/sampled/desk.atomos.yaml
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/saved/saved.atomos.yaml
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-receive 345 345 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-ingress 487 
+group atomos-receive 345 
+group atomos-time 823 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/served/served.atomos.yaml
+account answers 491 491 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+account spare 975 975 /nonexistent /usr/sbin/nologin
+group answers 491 
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-steer 469 
+group spare 975 
+== atomos-cli/data/machines/shipped/shipped.atomos.yaml
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-node 294 294 /nonexistent /usr/sbin/nologin
+account atomos-receive 345 345 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-ingress 487 
+group atomos-node 294 
+group atomos-receive 345 
+group atomos-time 823 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/signed/signed.atomos.yaml
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-time 823 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/skewed/skewed.atomos.yaml
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/stepped/stepped.atomos.yaml
+account answers 491 491 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+account spare 975 975 /nonexistent /usr/sbin/nologin
+group answers 491 
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-steer 469 
+group spare 975 
+== atomos-cli/data/machines/tested/tested.atomos.yaml
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-time 823 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/uplinks/router.atomos.yaml
+account ada 36398 36398 /home/ada /usr/bin/bash
+account atomos-feeds 449 449 /nonexistent /usr/sbin/nologin
+account atomos-feeds-sets 215 215 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-receive 345 345 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group ada 36398 
+group atomos-feeds 449 
+group atomos-feeds-sets 215 
+group atomos-ingress 487 
+group atomos-receive 345 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/vaulted/vaulted.atomos.yaml
+account atomos-feeds 449 449 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-receive 345 345 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+account nick 40907 40907 /home/nick /usr/bin/bash
+group atomos-feeds 449 
+group atomos-ingress 487 
+group atomos-receive 345 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+group nick 40907 
+== atomos-cli/data/machines/wired/router.atomos.yaml
+account atomos-feeds 449 449 /nonexistent /usr/sbin/nologin
+account atomos-feeds-sets 215 215 /nonexistent /usr/sbin/nologin
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-receive 345 345 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-serve 382 382 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-feeds 449 
+group atomos-feeds-sets 215 
+group atomos-ingress 487 
+group atomos-receive 345 
+group atomos-time 823 
+group atomos-time-serve 382 
+group atomos-time-steer 469 
+== atomos-cli/data/machines/wired/client.atomos.yaml
+account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-time 823 823 /nonexistent /usr/sbin/nologin
+account atomos-time-steer 469 469 /nonexistent /usr/sbin/nologin
+group atomos-ingress 487 
+group atomos-time 823 
+group atomos-time-steer 469 

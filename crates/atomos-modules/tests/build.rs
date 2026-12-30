@@ -136,7 +136,7 @@ fn a_system_file_has_the_one_mode_a_system_file_has() {
 fn building_twice_gives_the_same_tree_or_is_refused() {
     // Nothing accumulates: a second run over the same tree writes the same
     // bytes rather than appending to what is there -- or, where a step makes
-    // an account, is refused by the account module, which takes an account
+    // an account, is refused by the accounts' owner, which takes an account
     // already there for another's rather than merging the two (§12b): the
     // time service's, which every machine that serves no time is given
     // (decision 0207). Every build starts from the base image's layers.
@@ -157,7 +157,7 @@ fn building_twice_gives_the_same_tree_or_is_refused() {
     .expect_err("an account is never made twice");
     let said = format!("{refused:?}");
     assert!(
-        said.contains("the image already has an account called") && said.contains("atomos-time"),
+        said.contains("the image already has an account or a group called atomos-time"),
         "{said}"
     );
     assert_eq!(workspace.read("etc/hostname"), hostname);
@@ -276,22 +276,32 @@ fn the_base_module_contributes_nothing_on_its_own() {
         plan::steps_of(&plan, atomos_modules::systemfile::ID),
         Vec::<&atomos_engine::plan::Planned>::new()
     );
-    assert_eq!(
-        plan::steps_of(&plan, atomos_modules::account::ID),
-        Vec::<&atomos_engine::plan::Planned>::new()
+    // The account module's one action: the owner of the accounts'
+    // databases, which composes what the other modules declare -- every
+    // machine has it, and it declares no account of its own.
+    let account = plan::steps_of(&plan, atomos_modules::account::ID);
+    assert_eq!(account.len(), 1, "{account:?}");
+    assert!(account[0].step.is_declared(), "{account:?}");
+    assert!(
+        matches!(
+            account[0].step.realises(),
+            [atomos_composition::Resource::Owns(_)]
+        ),
+        "{account:?}"
     );
     // What a configuration with nothing in it still asks for: the four
     // settings every machine has, each defaulted and each from its own module,
     // plus the hardening no configuration asks for and every image gets.
     assert_eq!(
         plan.len(),
-        22,
+        25,
         "the root laid, hostname, identity, the kernel, keyboard, locale, \
          timezone, hardening, the firewall, the clock, the journal, the manual pages, the \
          system bus, the machine's OpenSSL configuration, compressed memory, the layers' \
          slices, the made-up accounts' names, the disks' health, the power service, a new \
          version's boots counted, and atomos Setup: its install program's libraries and its \
-         target"
+         target; the accounts' owner; the clock's accounts and the place of its last known \
+         time"
     );
 }
 
@@ -1164,7 +1174,9 @@ ssh:
     let mut workspace = Tree::new();
     let report = build_onto(&mut workspace, &common::on(project, source));
     assert!(
-        report.ran.contains(&"Create user account: ada".to_owned()),
+        report
+            .ran
+            .contains(&"Realise the 1 resource(s) users declares".to_owned()),
         "{report:?}"
     );
 
@@ -1175,7 +1187,10 @@ ssh:
         .unwrap_or_else(|| panic!("no account in:\n{passwd}"));
     let fields: Vec<&str> = account.split(':').collect();
     assert_eq!(fields[5], "/home/ada");
-    assert_eq!(fields[6], "/bin/bash", "the shell the schema defaults to");
+    assert_eq!(
+        fields[6], "/usr/bin/bash",
+        "the shell the schema defaults to, as the vocabulary writes a path: merged /usr's"
+    );
 
     assert!(
         workspace
@@ -1236,25 +1251,16 @@ fn a_user_step_without_what_it_needs_is_refused() {
     use atomos_modulekit::step::Step;
 
     let mut workspace = Tree::new();
-    // An account's step without its name, its shell or its id, and a keys
-    // step -- one that says no kind -- without its keys.
-    for (missing, kind) in [
-        ("name", Some("person")),
-        ("shell", Some("person")),
-        ("id", Some("person")),
-        ("keys", None),
-    ] {
+    // A keys step -- the one step the module plans, its accounts declared
+    // (roadmap M3.207) -- without the account's name or its keys.
+    for missing in ["name", "keys"] {
         let mut step = Step::new(
             atomos_modules::users::ID,
-            "create the account ada",
+            "let keys in as ada",
             atomos_modulekit::limit::Limit::minutes(1),
         )
         .with("name", "ada")
-        .with("shell", "/bin/bash")
-        .with("id", "36398");
-        if let Some(kind) = kind {
-            step = step.with("kind", kind);
-        }
+        .with("keys", "ssh-ed25519 AAAA ada");
         step.inputs.remove(missing);
 
         let Err(error) = atomos_modules::users::Users.run(
@@ -1368,31 +1374,6 @@ fn a_receiver_s_key_table_that_cannot_be_written_stops_the_step_and_says_which()
     };
     assert!(
         atomos_error::said(&error).contains("the table of the receiver's key"),
-        "{}",
-        atomos_error::said(&error)
-    );
-    // And an account of the receiver's name the image has already: never
-    // taken for the receiver's own.
-    let mut workspace = Tree::new();
-    let mut passwd = workspace
-        .rootfs()
-        .read("/etc/passwd")
-        .expect("the image's accounts")
-        .to_vec();
-    passwd.extend_from_slice(b"atomos-receive:x:999:999::/nonexistent:/usr/sbin/nologin\n");
-    workspace
-        .rootfs()
-        .write("/etc/passwd", &passwd, 0o644)
-        .expect("an account of that name");
-    let Err(error) = run_alone(
-        &atomos_modules::updates::Updates,
-        &steps[0],
-        workspace.rootfs(),
-    ) else {
-        panic!("a second account of the receiver's name");
-    };
-    assert!(
-        atomos_error::said(&error).contains("already has an account called \"atomos-receive\""),
         "{}",
         atomos_error::said(&error)
     );

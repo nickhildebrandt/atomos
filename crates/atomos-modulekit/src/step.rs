@@ -14,7 +14,7 @@ use std::fmt;
 
 use atomos_composition::{Read, Resource};
 use atomos_config::error::Location;
-use atomos_objects::Object;
+use atomos_objects::{Name, Object};
 
 use crate::download::{Download, Pin, Wanted};
 use crate::effects::{Place, Places};
@@ -203,8 +203,9 @@ impl Step {
     /// footprints, derived and never written by hand -- each path claimed a
     /// write, a directory claimed whole a write of all below it, each path,
     /// listing or absence read a read, an account's or a group's resolved
-    /// identifiers a read of the accounts' databases (`/etc/passwd`,
-    /// `/etc/group`), whose owner writes them -- and each project's file it
+    /// identifiers a read of the four accounts' databases, which their one
+    /// reader reads whole and whose owner writes them -- and each project's
+    /// file it
     /// reads one of its needs. It only writes files, so the order puts it
     /// after every step that runs a program (decision 0022).
     #[must_use]
@@ -358,12 +359,13 @@ impl Step {
         match read {
             Read::Path(path) | Read::Absence(path) => self.reads(Place::path(path.text())),
             Read::Listing(path) => self.reads(Place::under(path.text())),
-            Read::Object(Object::Account(_) | Object::Uid(_)) => {
-                self.reads(Place::path("/etc/passwd"))
-            }
-            Read::Object(Object::Group(_) | Object::Gid(_)) => {
-                self.reads(Place::path("/etc/group"))
-            }
+            // The four databases, as their one reader reads them whole
+            // (`Rootfs::accounts`).
+            Read::Object(
+                Object::Account(_) | Object::Uid(_) | Object::Group(_) | Object::Gid(_),
+            ) => atomos_accounts::tables::FILES
+                .iter()
+                .fold(self, |step, file| step.reads(Place::path(file))),
             Read::Project(path) => self.reading(Need::file(path.text())),
             Read::Tree => {
                 self.reads = Some(Places::Everything);
@@ -375,6 +377,23 @@ impl Step {
             | Read::Closure(_)
             | Read::SourceDate => self,
         }
+    }
+
+    /// The same step, reading the account `name`'s identifiers in the
+    /// image: what a legacy step that names an account by its number
+    /// reads, the same place a declared action's read of it is
+    /// ([`Read::Object`]) -- so that it comes after the accounts' composer
+    /// that gives them, and no step names the account databases by hand.
+    #[must_use]
+    pub fn reading_account(self, name: &Name) -> Self {
+        self.reading_resource(&Read::Object(Object::Account(name.clone())))
+    }
+
+    /// The same step, reading the group `name`'s identifier in the image
+    /// ([`Step::reading_account`]'s, for a group).
+    #[must_use]
+    pub fn reading_group(self, name: &Name) -> Self {
+        self.reading_resource(&Read::Object(Object::Group(name.clone())))
     }
 
     /// The resources it realises, where it is a module's declared action,
@@ -784,6 +803,8 @@ mod tests {
             &Places::nothing()
                 .and(Place::path("/etc/passwd"))
                 .and(Place::path("/etc/group"))
+                .and(Place::path("/etc/shadow"))
+                .and(Place::path("/etc/gshadow"))
         );
         assert_eq!(step.needs, [crate::sources::Need::file("files/issue")]);
         assert_eq!(
@@ -928,11 +949,21 @@ mod tests {
             read(Read::Listing(path.clone())),
             at(Place::under("/srv/www"))
         );
-        for object in [Object::Account(name.clone()), Object::Uid(100)] {
-            assert_eq!(read(Read::Object(object)), at(Place::path("/etc/passwd")));
-        }
-        for object in [Object::Group(name.clone()), Object::Gid(101)] {
-            assert_eq!(read(Read::Object(object)), at(Place::path("/etc/group")));
+        let databases = (
+            Places::nothing()
+                .and(Place::path("/etc/passwd"))
+                .and(Place::path("/etc/group"))
+                .and(Place::path("/etc/shadow"))
+                .and(Place::path("/etc/gshadow")),
+            Vec::new(),
+        );
+        for object in [
+            Object::Account(name.clone()),
+            Object::Uid(100),
+            Object::Group(name.clone()),
+            Object::Gid(101),
+        ] {
+            assert_eq!(read(Read::Object(object)), databases);
         }
         assert_eq!(
             read(Read::Project(ProjectPath::read("files/a").unwrap_or_else(

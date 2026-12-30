@@ -11,8 +11,9 @@
 //!   in the order the resolver asks them; the resolvers the machine asks;
 //!   and the names it never refuses, whose addresses a feed of addresses
 //!   may not list ([`atomos_feeds::settings`]).
-//! - **An account of its own**, `atomos-feeds`, which owns the zones it
-//!   keeps in `/var/lib/atomos-feeds`: they outlive each run (§12b).
+//! - **An account of its own**, `atomos-feeds`, which the module declares
+//!   and the accounts' composer makes, and which owns the zones it keeps in
+//!   `/var/lib/atomos-feeds`: they outlive each run (§12b).
 //! - **Its units**, through the unit module and so under the baseline: the
 //!   fetcher, with the internet and nothing it may write but its zones and
 //!   its requests, started as the machine's timers start -- once its clock
@@ -57,6 +58,7 @@ use atomos_feeds::program::{
 };
 use atomos_feeds::settings::{FILE, Needed, Settings};
 use atomos_modulekit::build::Build;
+use atomos_modulekit::declare::Accounts;
 use atomos_modulekit::download::Wanted;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
@@ -64,7 +66,7 @@ use atomos_modulekit::step::Step;
 use atomos_program_manifest::{Backoff, Capability, Kind, Network, ProgramManifest, Restart, User};
 use atomos_vault::CREDENTIAL_TABLES;
 
-use crate::account::{self, Account};
+use crate::account;
 use crate::apt::{self, Request};
 use crate::systemd::{self, Service};
 use crate::systemfile::{self, SystemFile};
@@ -134,13 +136,7 @@ impl Module for Threats {
     }
 
     fn after(&self) -> &'static [ModuleId] {
-        &[
-            systemfile::ID,
-            systemd::ID,
-            apt::ID,
-            account::ID,
-            unbound::ID,
-        ]
+        &[systemfile::ID, systemd::ID, apt::ID, unbound::ID]
     }
 
     /// `atomos-feeds`, everyone's to run.
@@ -257,16 +253,28 @@ impl Legacy for Threats {
         Ok(vec![step])
     }
 
+    /// The fetcher's account, where the machine fetches feeds -- the
+    /// condition its step is planned on; and the account that fills the
+    /// firewall's sets, where the firewall drops by a feed's list or a
+    /// service is narrowed to countries -- the condition its unit is
+    /// written on ([`fills_the_sets`], roadmap M3.207).
+    fn declare(&self, config: &Config, out: &mut Accounts<'_, '_>) -> Result<(), Error> {
+        let Some(fetched) = atomos_config::threats::fetched(config) else {
+            return Ok(());
+        };
+        account::service(out, &atomos_config::accounts::FEEDS_FETCHER)?;
+        if fills_the_sets(&fetched.blocked, &fetched.countries) {
+            account::service(out, &atomos_config::accounts::FEEDS_SETS)?;
+        }
+        Ok(())
+    }
+
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         let feeds = feeds_of(step, "feeds")?;
         let resolved = feeds_of(step, "resolved")?;
         let protected = protected_of(step, &resolved)?;
         let settings = settings_of(step, feeds, &protected)?;
         apt::install(build, &Request::declared(step)?)?;
-        account::install(
-            build.image,
-            &Account::service(&atomos_config::accounts::FEEDS_FETCHER),
-        )?;
         let written = settings.written().map_err(systemfile::unwritable(ID))?;
         systemfile::install(
             build.image,
@@ -287,7 +295,7 @@ impl Legacy for Threats {
         .filter_map(|(credential, entry)| entry.map(|entry| (credential, entry)))
         .collect();
         fetcher(build, &given, !resolved.is_empty())?;
-        if !settings.blocked.is_empty() || !settings.countries.is_empty() {
+        if fills_the_sets(&settings.blocked, &settings.countries) {
             let carried = if settings.countries.is_empty() {
                 None
             } else {
@@ -309,6 +317,14 @@ impl Legacy for Threats {
         loader(build, &resolved)?;
         unbound::protect(build, &protected)
     }
+}
+
+/// Whether the firewall's sets are filled from the feeds (decision 0092):
+/// where the firewall drops by the lists of `blocked`, or a service is
+/// narrowed to one of `countries`. The one condition of the sets' unit and
+/// of its account, asked of the configuration and of the step alike.
+fn fills_the_sets<C>(blocked: &[Feed], countries: &[Vec<C>]) -> bool {
+    !blocked.is_empty() || countries.iter().any(|set| !set.is_empty())
 }
 
 /// `step` with what the resolver is held to (decision 0089), each layer of
@@ -675,12 +691,10 @@ fn loader(build: &mut Build<'_>, feeds: &[Feed]) -> Result<(), Error> {
 /// named one and no user of the moment (§12b). Started by a path unit while
 /// the fetcher's request [`LISTED`] is there, which it takes first
 /// ([`systemd::Watch`]), each time Debian's unit loads the ruleset, which
-/// empties the sets, and each time it reloads it, by [`reloaded`].
+/// empties the sets, and each time it reloads it, by [`reloaded`]. The
+/// account is the module's declaration ([`fills_the_sets`]), which the
+/// accounts' composer makes.
 fn sets(build: &mut Build<'_>) -> Result<(), Error> {
-    account::install(
-        build.image,
-        &Account::service(&atomos_config::accounts::FEEDS_SETS),
-    )?;
     let (groups, writable) = taking();
     let mut service = Service::declared(ProgramManifest {
         kind: Kind::Oneshot,

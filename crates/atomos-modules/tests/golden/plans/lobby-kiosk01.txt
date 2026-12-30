@@ -15,13 +15,18 @@ memory	Swap to compressed memory (zRAM, zstd), and bound every login
 kiosk	Configure kiosk session: https://intranet.example.com/lobby as kiosk
 networks	Install NetworkManager to manage the interfaces
 packages	Install packages: chromium
+account	Realise the 1 resource(s) account declares
 hostname	Set hostname: kiosk01
 ingress	Compile the XDP ingress program and attach it: 1:office=early
+ingress	Realise the 1 resource(s) ingress declares
 journal	Configure the journal: in memory, 90 days
+kiosk	Realise the 1 resource(s) kiosk declares
 setup	Write atomos Setup's target, its install program's service and what the image declares its installation lays out
+time	Realise the 2 resource(s) time declares
+time	Lay the place the clock's last known time is kept, the synchronising account's
+users	Realise the 1 resource(s) users declares
 identity	Write OS identification: kiosk01
 timezone	Set timezone: Europe/Berlin
-users	Create service account: kiosk
 kiosk	Lay the faces of every script the translations and the web need
 kiosk	Hold kiosk's account to what the logins of a seat session may hold
 layers	Place the base and the workload in slices, PID 1 beside the base
