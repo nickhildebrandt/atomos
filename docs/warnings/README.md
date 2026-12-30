@@ -557,6 +557,7 @@ space of the identifiers here.
 | [`hardware-unread`](hardware-unread.md) | the hardware | A fact of the machine's hardware could not be read | operational | -- |
 | [`hardware-selection-not-detected`](hardware-selection-not-detected.md) | the hardware | The hardware selection was not detected on the machine that installs it | operational | -- |
 | [`not-tested`](not-tested.md) | the test | The image was built and not tested | operational | -- |
+| [`field-version-not-kept`](field-version-not-kept.md) | the test | The version a machine runs in the field is not kept whole here | operational | -- |
 | [`prober-doubts-itself`](prober-doubts-itself.md) | the test | The prober's claims about itself did not all hold | operational | -- |
 | [`not-assessed`](not-assessed.md) | the scan | Part of an image could not be assessed for vulnerabilities | operational | -- |
 | [`feeds-out-of-date`](feeds-out-of-date.md) | the scan | The scan's feeds are not current | operational | -- |

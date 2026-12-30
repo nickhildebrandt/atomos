@@ -1165,6 +1165,35 @@ fn kept_in(
     }
 }
 
+/// The machine `name`'s own vault as its compartment of the vault of
+/// `project` keeps it -- written as its images carry it -- and the
+/// passphrase it opens with, read with the administrator's key
+/// ([`opened_as_read`]): what a test of an image built already that carries
+/// the machine's vault -- a version it runs in the field -- opens a copy of
+/// it by, as a build hands its test the vault and the passphrase it had.
+///
+/// # Errors
+///
+/// A project vault that does not open, a compartment that keeps no vault,
+/// or one that keeps its vault or its passphrase without the other.
+pub(crate) fn machine_own(
+    project: &crate::reading::Resolution,
+    asking: &Asking,
+    name: &str,
+) -> Result<(String, SecretBox<str>), Error> {
+    let vault_path = beside(project.file());
+    let compartment = Compartment::machine(name)?;
+    let body = opened_as_read(project, asking)?.compartment(&compartment)?;
+    anyhow::ensure!(
+        !body.is_empty(),
+        "{} keeps no vault of {name}'s, in {compartment}, though the version it runs carries \
+         one: the project's vault is not the one its build kept it in",
+        vault_path.display()
+    );
+    let (own, _, written) = kept_in(&body, &compartment, &vault_path)?;
+    Ok((written, own))
+}
+
 /// A machine's vault for the compartment `compartment` of the vault of the
 /// project whose file is `project`, which keeps none: made under a
 /// passphrase made for it -- where no build here kept one

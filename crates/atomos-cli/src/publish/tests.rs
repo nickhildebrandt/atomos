@@ -63,9 +63,11 @@ struct State {
     approvals: Vec<Option<Vec<u8>>>,
     /// The store the publication keeps the versions in, where the
     /// test asks whether its lock is held while each version is pushed;
-    /// and for each push, whether it was.
+    /// and for each push, whether it was, and whether the store kept a
+    /// report of the machine then.
     store: Option<PathBuf>,
     held: Vec<bool>,
+    reported: Vec<bool>,
     /// A server of a cluster: what it says of its admission while it
     /// lingers after each push, one each question; and of its rejoin
     /// once it runs a version pushed marked good, one each question,
@@ -118,6 +120,7 @@ impl Machine {
                 approvals: Vec::new(),
                 store: None,
                 held: Vec::new(),
+                reported: Vec::new(),
                 admitting: Vec::new(),
                 rejoining: Vec::new(),
                 missing: 0,
@@ -204,8 +207,10 @@ impl Link for Machine {
     fn push(&self, files: &dyn Files) -> Result<Verdict, Error> {
         let mut state = self.state.borrow_mut();
         if let Some(store) = state.store.clone() {
+            let reported = store.join(super::store::REPORT).exists();
             let held = Store::at(store, Duration::ZERO, &Moved::new()).is_err();
             state.held.push(held);
+            state.reported.push(reported);
         }
         let statement = atomos_cryptography::digest::content(files.manifest());
         state.approvals.push(files.approval(&statement));
@@ -1102,8 +1107,9 @@ fn a_version_is_pushed_and_waited_for_until_the_machine_runs_it_and_it_is_marked
     names.sort();
     // Beside it, the manifest pushed: what the next publication's
     // velocity brake counts against, and an approval names.
-    // Beside them, the lock a publication holds the store by.
-    assert_eq!(names, ["20240101t0000z", "lock", "manifest"]);
+    // Beside them, the lock a publication holds the store by, and the
+    // machine's report as it said it settled on the version.
+    assert_eq!(names, ["20240101t0000z", "lock", "manifest", "report"]);
     drop(store);
     // Published again -- a run cut off after its last hop, run again --:
     // done, and nothing pushed.
@@ -1147,6 +1153,87 @@ fn a_version_is_pushed_and_waited_for_until_the_machine_runs_it_and_it_is_marked
         "{refused}"
     );
     assert_eq!(machine.written().len(), 1);
+}
+
+/// Verifies: REQ-UPDATE-264, REQ-UPDATE-265, REQ-UPDATE-267,
+/// REQ-UPDATE-278. Technique: state-transition -- published, published
+/// again, a version that falls back, the same published once more.
+/// Oracle: specification -- decision 0098: the manifest each publication
+/// signed names the root hash the machine is pushed, the store keeps each
+/// barrier and the newest whole, and no report is kept while a version
+/// is pushed.
+#[test]
+fn what_a_machine_runs_in_the_field_follows_each_publication_it_settled_on_and_no_other() {
+    use super::field::{self, Field, Unasked};
+    let project = Project::new();
+    let field = || field::of("office", "gw", &project.keys()).expect("asked");
+    let machine = Machine::running(project.administrators.clone(), "20230101t0000z");
+    machine.state.borrow_mut().store = Some(project.store());
+    assert_eq!(field(), Field::NotAsked(Unasked::Unpublished));
+    // Each version kept as published: its root hash the one the
+    // manifest signed for it named, which the machine was pushed.
+    let kept = |version: &str| {
+        let Field::Kept(former) = field() else {
+            panic!("{version} is not what the field says: {:?}", field());
+        };
+        assert_eq!(former.version, version);
+        assert_eq!(former.root_hash, machine.state.borrow().root_hash);
+        assert_eq!(
+            former.uki,
+            project.store().join(version).join(format!("{version}.efi"))
+        );
+        former
+    };
+    let first = project.built("20240101t0000z", "13.1", 1);
+    project.published(&first, &machine).expect("published");
+    let barrier = kept("20240101t0000z");
+    // Kept as the finished build it is, under the version's name.
+    let mut files: Vec<String> = std::fs::read_dir(project.store().join("20240101t0000z"))
+        .expect("listed")
+        .map(|entry| {
+            entry
+                .expect("an entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    files.sort();
+    assert_eq!(
+        files,
+        [
+            "efi",
+            "loader.efi",
+            "manifest.json",
+            "root-verity.raw",
+            "root.raw"
+        ]
+        .map(|ending| format!("20240101t0000z.{ending}"))
+    );
+    let second = project.built("20240201t0000z", "13.1", 2);
+    project.published(&second, &machine).expect("published");
+    let newest = kept("20240201t0000z");
+    assert_ne!(newest.root_hash, barrier.root_hash);
+    // The first, its release's barrier, is kept whole as it was
+    // published, its UKI naming the root hash the machine ran it by.
+    let image = std::fs::read(&barrier.uki).expect("the barrier kept");
+    assert_eq!(
+        atomos_update::release::root_hash(&image),
+        Some(barrier.root_hash)
+    );
+    // A version that does not start: the machine falls back, and what
+    // it runs is not known here until a publication reads it settled.
+    machine.state.borrow_mut().fails = true;
+    let third = project.built("20240301t0000z", "13.1", 3);
+    project.published(&third, &machine).expect_err("fell back");
+    assert_eq!(field(), Field::NotAsked(Unasked::Unsettled));
+    machine.state.borrow_mut().fails = false;
+    project.published(&third, &machine).expect("published");
+    kept("20240301t0000z");
+    // Every push found the report taken away first, though each
+    // publication kept one before it pushed.
+    let pushes = machine.state.borrow().reported.clone();
+    assert_eq!(pushes, [false; 4], "{pushes:?}");
 }
 
 /// What a project changes between a barrier's build and the next
@@ -1525,7 +1612,9 @@ fn a_kept_version_whose_generation_does_not_read_is_passed_over_by_a_publication
     let image = project.built("20240101t0000z", "13.1", 1);
     project.published(&image, &first).expect("published");
     // Its record kept without the base-files its generation is read from.
-    let kept = project.store().join("20240101t0000z/record.json");
+    let kept = project
+        .store()
+        .join("20240101t0000z/20240101t0000z.manifest.json");
     let mut recorded: atomos_json::Value =
         atomos_json::from_str(&std::fs::read_to_string(&kept).expect("kept")).expect("json");
     recorded["packages"] = atomos_json::Value::Array(Vec::new());
