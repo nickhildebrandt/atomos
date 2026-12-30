@@ -11,7 +11,7 @@
 
 use atomos_arguments::{Argument, Arity, Command, Example, Flag, Kind, Operand, Order, Relation};
 
-use crate::grammar::{COMMIT, INTO, OUTPUT, RELEASE, TASK_EXITS, TIER, WITHIN};
+use crate::grammar::{COMMIT, INTO, OUTPUT, RELEASE, SEED, TASK_EXITS, TIER, WITHIN};
 
 /// `build manual`: the manual's pages, with their search.
 pub static BUILD_MANUAL: Command = Command {
@@ -387,9 +387,32 @@ pub static INTRUSION_RULES_UPDATE: Command = Command {
     )
 };
 
+/// `intrusion-rules traffic`: the corpus of atomos's own traffic generator
+/// written for the pinned set (roadmap M5.255).
+pub static INTRUSION_RULES_TRAFFIC: Command = Command {
+    description: "Writes the corpus of atomos's own traffic generator for the pinned ET Open set \
+                  into the directory --into names, made where it is not there: for each rule it \
+                  satisfies a flow that must raise it and near misses that must not, the \
+                  evasions, the manifest, the rules not satisfied and the evasions' probe rules. \
+                  A directory that holds anything is refused, so that no capture of an earlier \
+                  corpus is left among the new one's. Every flow's numbers are drawn from \
+                  --seed, 1 where it is not named.",
+    flags: &[&INTO, &SEED],
+    relations: &[Relation::AtLeastOne(&[&INTO])],
+    examples: &[Example {
+        line: "cargo xtask intrusion-rules traffic --into target/traffic",
+        says: "the corpus for the pinned set, in target/traffic",
+    }],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "traffic",
+        "Write the corpus of traffic with known answers for the pinned set",
+    )
+};
+
 /// The noun `intrusion-rules`.
 pub static INTRUSION_RULES: Command = Command {
-    commands: &[&INTRUSION_RULES_UPDATE],
+    commands: &[&INTRUSION_RULES_UPDATE, &INTRUSION_RULES_TRAFFIC],
     ..Command::named(
         "intrusion-rules",
         "The pinned rule set the intrusion detection's tests read",

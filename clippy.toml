@@ -804,7 +804,7 @@ disallowed-types = [
     # file of the engine's that names the type is refused at compile time (the
     # enginesigning review's finding 5, its second review's finding 5, and the
     # review of its third interdiff's finding 2).
-    { path = "atomos_cryptography::key::PrivateKey", reason = "a private key is made, read or held by a signer, a key command or the cryptography's own code, never by the build engine's signing, which asks the signer beside the build (decision 0056 as amended 2026-12-30, roadmap M15.155)", allow-invalid = true },
+    { path = "atomos_cryptography::key::PrivateKey", reason = "a private key is made, read or held by a signer, a key command or the cryptography's own code, never by the build engine's signing, which asks the signer beside the build (decision 0056 as amended 2026-12-30, roadmap M15.155) The known-answer traffic's one test certificate, made from a fixed seed, in crates/atomos-traffic-synthesis/src/tls.rs: a crate no shipped program links (its users: atomos-intrusion-rules' tests, fuzz and atomos-manual-build, a build tool), granted by path alone (D-20270101-2116).", allow-invalid = true },
 ]
 
 disallowed-macros = [
