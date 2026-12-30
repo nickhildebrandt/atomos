@@ -116,6 +116,24 @@ pub const ANIMATION_US: i64 = atomos_motion::MICROSECONDS;
 /// `#222226` ([`atomos_palette::BACKDROP`]).
 pub const BACKDROP: Colour = Colour::opaque(atomos_palette::BACKDROP);
 
+/// The top bar's colour at `progress` of the overview's passage, the one
+/// value its animation is drawn by ([`Desktop::overview_progress`]): on the
+/// desktop, at 0, black, gnome-shell's `$panel_bg_color`; in the overview,
+/// at 1, the overview's own [`BACKDROP`] exactly, so that the bar and the
+/// overview are one colour, as gnome-shell's panel turns transparent over
+/// `#overviewGroup` (`_panel.scss:98-102`); between, the backdrop at
+/// `progress` over black, as the overview's own fades in, so that the bar
+/// follows the fingers and turns where the passage turns (the owner,
+/// 2026-12-30 00:55). Opaque at every step: nothing beneath the bar shows
+/// through it, and the bar's text keeps its contrast.
+#[must_use]
+pub fn bar_colour(progress: f64) -> Colour {
+    Colour {
+        alpha: 1.0,
+        ..super::translucent(BACKDROP, progress)
+    }
+}
+
 /// GNOME's default accent colour, `#3584e4`
 /// ([`atomos_palette::Accent::DEFAULT`]): the border of the workspace shown
 /// in the strip, and of a window dragged to an edge's place.
@@ -681,11 +699,15 @@ impl Desktop {
         )
     }
 
-    /// The workspace shown, as the overview draws it: the output's shape
-    /// fitted into the overview's area. The windows are laid out inside it,
-    /// as gnome-shell lays them out inside the workspace's background.
+    /// The workspace shown, as the overview draws it: the work area's shape
+    /// fitted into the overview's area, as tall as the area where the area
+    /// is wide enough -- gnome-shell's workspace, whose width is its height
+    /// times the work area's (`WorkspaceLayout.vfunc_get_preferred_width`,
+    /// `workspace.js:607-616`, 51.0), centred (`WorkspacesView`'s
+    /// `_getFirstFitSingleWorkspaceBox`). The windows are laid out inside
+    /// it, as gnome-shell lays them out inside the workspace's background.
     pub(super) fn overview_card(&self) -> Rectangle<Logical> {
-        fitted(self.output_rect().size, self.overview_area())
+        fitted(self.work_area().size, self.overview_area())
     }
 
     /// Whether the overview is shown, or being opened.
@@ -1568,11 +1590,12 @@ fn whole(coordinate: f64) -> i32 {
 
 #[cfg(test)]
 mod tests {
+    use atomos_graphics::Colour;
     use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 
     use super::{
-        Direction, between, close_place, distance_towards, fitted, lifted, on_close_button,
-        reading_order, scaled,
+        BACKDROP, Direction, bar_colour, between, close_place, distance_towards, fitted, lifted,
+        on_close_button, reading_order, scaled,
     };
 
     /// A rectangle at `x`, `y` of `width` by `height`.
@@ -1719,5 +1742,55 @@ mod tests {
         assert_eq!(distance_towards(from, at(100, 95), Direction::Up), None);
         assert_eq!(distance_towards(from, at(0, 0), Direction::Next), None);
         assert_eq!(distance_towards(from, at(0, 0), Direction::Previous), None);
+    }
+
+    /// The bytes a screen holds of `colour`, opaque: each channel times 255,
+    /// rounded, as the renderer writes it.
+    fn bytes(colour: Colour) -> [u8; 3] {
+        [colour.red, colour.green, colour.blue].map(|channel| {
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "a channel from 0 to 1, as a byte"
+            )]
+            let byte = (f64::from(channel) * 255.0).round() as u8;
+            byte
+        })
+    }
+
+    /// Verifies: R21.7. Technique: boundary and partition over the
+    /// overview's progress, every hundredth. Oracle: specification (the
+    /// owner, 2026-12-30 00:55: black on the desktop, the overview's grey
+    /// in it, one colour with it; gnome-shell's `$panel_bg_color` and
+    /// `#overviewGroup`'s `$system_base_color`) and invariant (opaque at
+    /// every step, growing towards the grey, the bar's white text at 15:1
+    /// or more, WCAG 2.2's enhanced contrast being 7:1).
+    #[test]
+    fn the_bar_goes_from_black_to_the_overview_s_grey_with_its_progress() {
+        assert_eq!(bar_colour(0.0), Colour::BLACK);
+        assert_eq!(bytes(bar_colour(1.0)), atomos_palette::BACKDROP);
+        assert_eq!(bar_colour(1.0), BACKDROP);
+        // Beyond either end, held to it.
+        assert_eq!(bar_colour(-0.5), Colour::BLACK);
+        assert_eq!(bar_colour(1.5), BACKDROP);
+        let mut before = [0_u8; 3];
+        for step in 0_u8..=100 {
+            let colour = bar_colour(f64::from(step) / 100.0);
+            assert!(
+                (colour.alpha - 1.0).abs() < f32::EPSILON,
+                "{step}: {colour:?}"
+            );
+            let drawn = bytes(colour);
+            assert!(
+                drawn.iter().zip(before).all(|(now, then)| *now >= then),
+                "{step}: {drawn:?} after {before:?}"
+            );
+            before = drawn;
+            let contrast =
+                atomos_desktop_testkit::colour::contrast([255.0; 3], drawn.map(f64::from));
+            assert!(contrast >= 15.0, "{step}: {contrast}");
+        }
+        // Half way, half of the grey over black.
+        assert_eq!(bytes(bar_colour(0.5)), [0x11, 0x11, 0x13]);
     }
 }

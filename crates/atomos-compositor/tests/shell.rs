@@ -6,12 +6,15 @@
 //! output, shown and given the keyboard only while the overview is; the
 //! switcher's list, drawn only while a switch shows it and faded out with
 //! it, and a notification's banner, never focused -- and none of them in
-//! the focus, the switcher, moving or the overview's windows.
+//! the focus, the switcher, moving or the overview's windows; the top
+//! bar's colour, the compositor's beneath it, following the overview.
 //!
 //! The components are guests of the test's world, each served in its role
 //! as the compositor serves a component: its part is its role's, read from
 //! how its connection was inserted.
 
+#[path = "shell/bar.rs"]
+mod bar;
 mod common;
 #[path = "shell/ready.rs"]
 mod ready;

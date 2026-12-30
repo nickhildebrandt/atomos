@@ -163,7 +163,7 @@ pub use input_method::{INPUT_METHOD_ANSWER_BOUND_US, INPUT_METHOD_MISSES_PASSED_
 pub use liveness::{ANSWER_BOUND_US, DIMMED, dimming};
 pub use occlusion::{SUSPEND_AFTER_US, ShownAgain, Suspension};
 pub use outputs::RETIRED_FOR;
-pub use overview::{ACCENT, ANIMATION_US, BACKDROP, Caption, Direction};
+pub use overview::{ACCENT, ANIMATION_US, BACKDROP, Caption, Direction, bar_colour};
 pub use pointer::Cursor;
 pub use popup::Popup;
 pub use ready::OVERVIEW_AWAITED_US;
@@ -1613,6 +1613,14 @@ impl Desktop {
                 .iter()
                 .filter(|window| window.part == Some(part))
             {
+                if part == ShellSurface::Panel {
+                    // The bar's colour beneath its text, by the overview's
+                    // progress: the bar draws none of its own.
+                    placed.extend(window.location.map(|at| Placed::Fill {
+                        rect: Rectangle::new(at, self.geometry(window.toplevel.wl_surface()).size),
+                        colour: overview::bar_colour(progress),
+                    }));
+                }
                 self.place_with_popups(window, opacity, &mut placed);
             }
         }
@@ -1706,7 +1714,9 @@ impl Desktop {
             rect: output,
             colour: translucent(BACKDROP, progress),
         });
-        let card = between(output, self.overview_card(), progress);
+        // The workspace grows from the work area, as gnome-shell's from its
+        // box in the hidden state (`_computeWorkspacesBoxForState`).
+        let card = between(self.work_area(), self.overview_card(), progress);
         placed.push(Placed::Fill {
             rect: card,
             colour: crate::paint::BACKGROUND,

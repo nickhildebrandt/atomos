@@ -26,8 +26,15 @@ window.panel-window {
 }
 
 .panel {
-  /* #panel: _panel.scss:14-16 */
-  background-color: #000000;
+  /* #panel: _panel.scss:14-16, but its background: the compositor draws
+     the bar's colour beneath it, $panel_bg_color #000000 on the desktop
+     and the overview's $system_base_color #222226 in the overview, as
+     gnome-shell's panel turns transparent over #overviewGroup there
+     (&:overview, _panel.scss:98-102) -- each frame by the overview's
+     progress, so that it follows the fingers and turns where the overview
+     turns (the owner, 2026-12-30 00:55). The text keeps #ffffff on both:
+     its contrast falls from 21:1 to 15.9:1 at the most. */
+  background: none;
   color: #ffffff;
   font-weight: bold;
   min-height: 2.2em;
@@ -477,11 +484,13 @@ window.overview-window {
 }
 
 .overview {
-  /* Below the top bar, which stays over the overview: gnome-shell lays the
-     overview's controls in the monitor's work area, which the panel's
-     strut leaves (ControlsManagerLayout.vfunc_allocate in
-     js/ui/overviewControls.js: startY = workArea.y - monitor.y). The
-     bar's height is .panel's min-height, in the same font. */
+  /* The area the overview's parts are laid in, below the top bar, which
+     stays over the overview: gnome-shell lays the overview's controls in
+     the monitor's work area, which the panel's strut leaves
+     (ControlsManagerLayout.vfunc_allocate in js/ui/overviewControls.js:
+     startY = workArea.y - monitor.y). The bar's height is .panel's
+     min-height, in the same font. Every distance below it is a share of
+     this area's height (atomos_shell_model::overview). */
   margin-top: 2.2em;
 }
 
@@ -554,8 +563,11 @@ window.overview-window {
 }
 
 .workspace-strip {
+  /* .workspace-thumbnails: padding $base_padding, _workspace-thumbnails.scss:
+     4-7 -- 6 pixels from the strip's edge to a placeholder's picture,
+     which lies inside its own transparent border of 2. */
   background: none;
-  margin-bottom: 6px;
+  margin: 4px 0;
 }
 
 .workspace-strip > row {
@@ -728,6 +740,34 @@ window.overview-window {
   margin: 0 2px;
 }
 
+.dash .dash-icon {
+  /* Dash.iconSize, 64 at first (dash.js:321); then the largest of
+     baseIconSizes that fits the dash's share of the overview
+     (_adjustIconSize, dash.js:587-628), set as the dock's icons-* class
+     (atomos_shell_model::overview::dash_icon_size). */
+  -gtk-icon-size: 64px;
+}
+
+.dash.icons-48 .dash-icon {
+  -gtk-icon-size: 48px;
+}
+
+.dash.icons-32 .dash-icon {
+  -gtk-icon-size: 32px;
+}
+
+.dash.icons-24 .dash-icon {
+  -gtk-icon-size: 24px;
+}
+
+.dash.icons-22 .dash-icon {
+  -gtk-icon-size: 22px;
+}
+
+.dash.icons-16 .dash-icon {
+  -gtk-icon-size: 16px;
+}
+
 .dash .overview-icon {
   /* %tile: radius $base_border_radius * 2, padding $base_padding,
      _common.scss:84-90 */
@@ -745,7 +785,11 @@ window.overview-window {
 }
 
 progressbar.dash-progress {
-  margin: 0 4px;
+  /* Over the icon's foot, inside the tile's padding (6px) and 4px more at
+     the sides, 2px above the running dot (5px): the dash is as tall with
+     it as without, so its icons' size does not change with an app's
+     progress (dash.js _adjustIconSize). */
+  margin: 0 10px 7px;
 }
 
 progressbar.dash-progress > trough {

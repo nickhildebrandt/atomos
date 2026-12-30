@@ -22,7 +22,7 @@ pictures:
     caption: "In the dark style the window and its content turn dark, and the lines of the graphs keep their colours."
   - id: shell-overview
     source: crates/atomos-shell/tests/golden/overview/window.png
-    alt: "The shell's layer of the overview: a search entry at the top, the titles Home and World Clocks with app icons, and a dock of six apps at the bottom."
+    alt: "The shell's layer of the overview: a search entry at the top, the three faint places of the workspace strip below it, and a dock of six apps at the bottom."
     caption: "The shell draws each window's icon and title, the compositor the window beneath them, so this layer alone shows no window; in the dock a dot marks each running app, and Music shows a count of 3 and a progress bar."
   - id: shell-top-bar
     source: crates/atomos-shell/tests/golden/panel/window.png

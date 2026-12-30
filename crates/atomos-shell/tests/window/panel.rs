@@ -49,6 +49,10 @@ pub(crate) fn panel_tests() -> Vec<Test> {
             "panel::a_cell_of_another_type_is_empty",
             a_cell_of_another_type_is_empty,
         ),
+        test(
+            "panel::the_bar_draws_no_background_of_its_own",
+            the_bar_draws_no_background_of_its_own,
+        ),
     ]
 }
 
@@ -83,12 +87,38 @@ pub(crate) fn calendar(clock: &WallClock) -> Calendar {
 
 /// The top bar of `state`, on the fixed clock, 800 pixels wide.
 pub(crate) fn panel(state: &State) -> (Panel, WallClock, Calendar) {
+    beneath();
     let clock = clock();
     let calendar = calendar(&clock);
     let panel = Panel::new(&registered(), state, &clock, &calendar);
     panel.set_default_size(800, -1);
     panel.present();
     (panel, clock, calendar)
+}
+
+thread_local! {
+    /// The bar's colour as the compositor fills it beneath the bar on the
+    /// desktop -- black, `atomos_compositor::desktop::bar_colour` at 0 --
+    /// laid once for the display while the tests live: a picture of the
+    /// bar as a person sees it.
+    static BENEATH: gtk::CssProvider = {
+        let provider = gtk::CssProvider::new();
+        provider.load_from_string("window.panel-window { background-color: #000000; }");
+        if let Some(display) = gtk::gdk::Display::default() {
+            gtk::style_context_add_provider_for_display(
+                &display,
+                &provider,
+                gtk::STYLE_PROVIDER_PRIORITY_USER,
+            );
+        }
+        provider
+    };
+}
+
+/// Lays the compositor's colour beneath the bars of the tests' display
+/// ([`BENEATH`]).
+fn beneath() {
+    BENEATH.with(|_| ());
 }
 
 /// The date menu of `panel`, made by its first opening.
@@ -561,4 +591,50 @@ fn a_refused_clock_ends_the_panel() {
 fn a_cell_of_another_type_is_empty() {
     let cell = atomos_shell::date_menu::cell(&glib::Object::with_type(glib::Object::static_type()));
     assert!(cell.first_child().is_none());
+}
+
+/// Verifies: R21.7, R21.1. Technique: example. Oracle: specification (the
+/// owner, 2026-12-30 00:55: the bar one colour with the overview; the
+/// compositor fills the bar's colour beneath it by the overview's progress,
+/// so the bar's own widgets draw none: where no button is, nothing of the
+/// bar's own is drawn, and its text is drawn white).
+fn the_bar_draws_no_background_of_its_own() {
+    let (state, _) = state();
+    let (panel, _, _) = panel(&state);
+    picture::presented(&panel).unwrap_or_else(|error| panic!("{}", crate::said(&error)));
+    let bar = panel
+        .child()
+        .unwrap_or_else(|| panic!("the bar's window holds no bar"));
+    assert!(bar.has_css_class("panel"));
+    let drawn = picture::rendered(&bar).unwrap_or_else(|error| panic!("{}", crate::said(&error)));
+    let (pixels, width, height) = rgba(&drawn);
+    let at = |x: usize, y: usize| &pixels[(y * width + x) * 4..][..4];
+    // Between the Activities button and the clock, and right of the clock
+    // before the system area: nothing of the bar's own.
+    let activities = panel.activities();
+    let clock = panel
+        .clock_button()
+        .compute_bounds(&bar)
+        .unwrap_or_else(|| panic!("the clock not laid out"));
+    let after_activities = activities.compute_bounds(&bar).map_or_else(
+        || panic!("Activities not laid out"),
+        |rect| rect.x() + rect.width(),
+    );
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a place on the bar's picture, from nought to its width"
+    )]
+    let between = f32::midpoint(after_activities, clock.x()) as usize;
+    for y in 0..height {
+        assert_eq!(at(between, y)[3], 0, "({between}, {y}) drawn by the bar");
+    }
+    // Its text is drawn, white, over whatever lies beneath.
+    assert!(
+        pixels
+            .chunks(4)
+            .any(|pixel| pixel[3] > 200 && pixel[..3].iter().all(|channel| *channel >= 250)),
+        "no white text"
+    );
+    panel.destroy();
 }

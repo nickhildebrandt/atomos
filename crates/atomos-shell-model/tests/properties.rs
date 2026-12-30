@@ -16,17 +16,20 @@
 //! the shell's search with over any commands lists only those that run and
 //! match, and describes and runs exactly those; and the overview's search
 //! asks a provider within its own last results alone, and takes no answer
-//! of a text typed over.
+//! of a text typed over; the overview's parts keep their order and
+//! gnome-shell's spaces at any size, and the dash draws the largest icons
+//! that fit.
 
 use atomos_matching::{Candidate, Pattern};
 use atomos_settingsd::backlight::{Backlight, Kind, STEPS, Scale};
 use atomos_shell_model::calendar;
 use atomos_shell_model::commands::{self, Command};
-use atomos_shell_model::desktop::{APP_ID_BYTES, Client, Event, TITLE_BYTES, WINDOWS};
+use atomos_shell_model::desktop::{APP_ID_BYTES, Area, Client, Event, TITLE_BYTES, WINDOWS};
 use atomos_shell_model::file_action::{
     self, ANY_FILE, Declared, FOLDER, FileAction, MOST_FILES, NAME_CHARACTERS, SHOWN, TYPES,
 };
 use atomos_shell_model::launcher::{COUNT, Entry, Heard, Identity, Launchers, Refused, Value};
+use atomos_shell_model::overview;
 use atomos_shell_model::provided::{self, Action, ITEMS, Item, Time};
 use atomos_shell_model::quick_settings::{self, COLUMNS, Direction, Span, level_icon};
 use atomos_shell_model::search::{Question, Search};
@@ -641,5 +644,123 @@ proptest! {
         };
         prop_assert_eq!(search.question(&files, &next), expected);
         prop_assert_eq!(search.question(&commands, &next), Question::Initial { terms });
+    }
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: R21.7. Technique: property, any output below the top bar
+    /// from a phone's to an 8K display's, logically, and any heights the
+    /// parts ask for. Oracle: invariant (every part within the area, none
+    /// overlapping another, in their order from the top: search, strip,
+    /// workspace, dash) and specification (gnome-shell 51.0's
+    /// `ControlsManagerLayout`: where the area has room, the space between
+    /// the parts is two hundredths of its height, shared 0.6 and 0.4 around
+    /// the strip, a whole one above the dash; the dash at most 16 % of it,
+    /// the strip at most 5 %; the results a whole space under the search
+    /// and above the dash).
+    #[test]
+    fn the_overview_s_parts_keep_their_order_and_gnome_s_spaces_at_any_size(
+        width in 0_i32..8_000,
+        height in 0_i32..5_000,
+        search in 0_i32..120,
+        strip in proptest::option::of((0_i32..200, 0_i32..200)),
+        dash in (0_i32..250, 0_i32..250),
+    ) {
+        let asked = |(one, other): (i32, i32)| overview::Asked {
+            least: one.min(other),
+            natural: one.max(other),
+        };
+        let (strip, dash) = (strip.map(asked), asked(dash));
+        let laid = overview::layout(width, height, overview::Wanted { search, strip, dash });
+        let bottom = |area: Area| area.y + area.height;
+        let mut parts = vec![laid.search];
+        if strip.is_some() {
+            parts.push(laid.strip);
+        } else {
+            prop_assert_eq!(laid.strip, Area::default());
+        }
+        parts.extend([laid.workspace, laid.dash]);
+        for part in parts.iter().chain([&laid.results]) {
+            prop_assert!(part.height >= 0 && part.y >= 0 && bottom(*part) <= height, "{:?}", laid);
+            prop_assert_eq!((part.x, part.width), (0, width));
+        }
+        for pair in parts.windows(2) {
+            prop_assert!(bottom(pair[0]) <= pair[1].y, "{:?}", laid);
+        }
+        prop_assert!(bottom(laid.search) <= laid.results.y && bottom(laid.results) <= laid.dash.y);
+        let share = |ratio: f64| f64::from(height) * ratio;
+        let dash_max = overview::dash_max_height(height);
+        prop_assert!((f64::from(dash_max) - share(overview::DASH_MAX_HEIGHT_RATIO)).abs() <= 0.5);
+        prop_assert!((f64::from(laid.spacing) - share(overview::VERTICAL_SPACING_RATIO)).abs() <= 0.5);
+        // Upstream's `Math.min(natural, cap)`, never below the least.
+        let held = |asked: overview::Asked, cap: i32| asked.natural.min(cap).max(asked.least);
+        prop_assert!(laid.dash.height <= held(dash, dash_max));
+        let space = laid.spacing;
+        let room = height
+            - search
+            - held(dash, dash_max)
+            - 2 * space
+            - strip.map_or(0, |strip| strip.natural.max(strip.least));
+        if room >= 0 {
+            // Room for every part: the distances are the rule's.
+            prop_assert_eq!(laid.search.height, search);
+            prop_assert_eq!(laid.dash.height, held(dash, dash_max));
+            prop_assert_eq!(laid.dash.y - bottom(laid.workspace), space);
+            prop_assert_eq!(laid.dash.y - bottom(laid.results), space);
+            prop_assert_eq!(laid.results.y - bottom(laid.search), space);
+            let near = |length: i32, ratio: f64| {
+                (f64::from(length) - f64::from(space) * ratio).abs() <= 0.5
+            };
+            if let Some(asked) = strip {
+                    let above = laid.strip.y - bottom(laid.search);
+                    let below = laid.workspace.y - bottom(laid.strip);
+                    prop_assert!(near(above, overview::THUMBNAILS_SPACING_ADJUSTMENT_TOP), "{:?}", laid);
+                    prop_assert!(near(below, overview::THUMBNAILS_SPACING_ADJUSTMENT_BOTTOM), "{:?}", laid);
+                    prop_assert_eq!(above + below, space);
+                    // As tall as it asks, or capped at its share, but never
+                    // below its least.
+                    let capped = (f64::from(laid.strip.height) - share(overview::MAX_THUMBNAIL_SCALE)).abs() <= 0.5;
+                    let tall = laid.strip.height;
+                    prop_assert!(
+                        tall == asked.natural || tall == asked.least || (tall < asked.natural && capped),
+                        "{:?}", laid
+                    );
+                    prop_assert!(tall >= asked.least && tall <= asked.natural.max(asked.least), "{:?}", laid);
+            } else {
+                    let above = laid.workspace.y - bottom(laid.search);
+                    prop_assert!(near(above, overview::THUMBNAILS_SPACING_ADJUSTMENT_TOP), "{:?}", laid);
+            }
+        }
+    }
+
+    /// Verifies: R21.7. Technique: property, any room for the dash and any
+    /// count of apps. Oracle: specification (`Dash._adjustIconSize`: the
+    /// largest of the dash's sizes that fits the height and an app's share
+    /// of the width, the smallest where none fits) and relation (more
+    /// height never shrinks the icons, more apps never grow them).
+    #[test]
+    fn the_dash_s_icons_are_the_largest_that_fit_and_follow_the_room(
+        width in 0_i32..8_000,
+        max_height in 0_i32..400,
+        items in 0_u32..200,
+        room_height in 0_i32..80,
+        room_width in 0_i32..200,
+    ) {
+        let room = overview::DashRoom { height: room_height, width: room_width };
+        let size = overview::dash_icon_size(width, max_height, items, room);
+        prop_assert!(overview::DASH_ICON_SIZES.contains(&size));
+        let fits = |size: i32| {
+            size + room_height <= max_height
+                && (items == 0 || i64::from(size) * i64::from(items) + i64::from(room_width) <= i64::from(width))
+        };
+        if size > overview::DASH_ICON_SIZES[0] {
+            prop_assert!(fits(size));
+        }
+        for larger in overview::DASH_ICON_SIZES.into_iter().filter(|larger| *larger > size) {
+            prop_assert!(!fits(larger));
+        }
+        prop_assert!(overview::dash_icon_size(width, max_height + 1, items, room) >= size);
+        prop_assert!(overview::dash_icon_size(width, max_height, items + 1, room) <= size);
     }
 }
