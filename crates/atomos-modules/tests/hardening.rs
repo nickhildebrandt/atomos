@@ -1373,6 +1373,85 @@ fn ceilinged(image: &Rootfs) -> BTreeMap<String, Vec<String>> {
     out
 }
 
+/// Every service of a package's that `image` lays its hardening drop-in
+/// over -- a system unit or a person's -- by its name: the units whose
+/// package's own text decides, with the drop-in, what systemd scores. A
+/// socket's drop-in is none of them: systemd's assessment of a unit's
+/// exposure is of services alone (systemd-analyze(1), `security`).
+fn hardened_packaged(image: &Rootfs) -> BTreeSet<String> {
+    image
+        .entries()
+        .keys()
+        .filter_map(|path| {
+            let (directory, file) = path.rsplit_once('/')?;
+            let unit = directory.rsplit('/').next()?.strip_suffix(".d")?;
+            (file == expectations::HARDENING_DROP_IN && unit.ends_with(".service"))
+                .then(|| unit.to_owned())
+        })
+        .collect()
+}
+
+/// Where Debian's own texts of the packages' units lie, each as its package
+/// ships it, which `hardened.rs`'s oracle scores under atomos's drop-in.
+fn debian_s_units() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/units")
+}
+
+/// Those of `units` whose package's own text is not in `fixtures`.
+fn without_debian_s_text(units: &BTreeSet<String>, fixtures: &std::path::Path) -> Vec<String> {
+    units
+        .iter()
+        .filter(|unit| !fixtures.join(unit).is_file())
+        .cloned()
+        .collect()
+}
+
+/// Requirement: every service of a package's that an image of the
+/// examples lays its hardening drop-in over has its package's own text among the
+/// fixtures, so that `hardened.rs`'s oracle can score it as the machine
+/// reads it: the images here are built on a stand-in whose packages' units
+/// say nothing of their walls (the coordinator's word on M4.116,
+/// 2026-12-30). Technique: every example's every machine, the set taken
+/// from their images, never kept by hand. Oracle: the fixtures' directory.
+#[test]
+fn every_package_service_an_example_hardens_has_debian_s_text_among_the_fixtures() {
+    let mut hardened = BTreeSet::new();
+    for machine in &common::every_example_machine() {
+        let (_, image) = common::example_in(machine, with_the_packages_groups());
+        hardened.extend(hardened_packaged(&image));
+    }
+    // Not vacuous: the examples harden packages' daemons.
+    assert!(!hardened.is_empty());
+    assert_eq!(
+        without_debian_s_text(&hardened, &debian_s_units()),
+        Vec::<String>::new(),
+        "of {hardened:?}"
+    );
+}
+
+/// The breaker of the test above: a fixture taken away is named by its
+/// unit, and the units whose text is there are not.
+#[test]
+fn a_package_service_whose_text_is_not_among_the_fixtures_is_named() {
+    let units: BTreeSet<String> = ["NetworkManager.service", "zfs-zed.service"]
+        .map(str::to_owned)
+        .into();
+    assert_eq!(
+        without_debian_s_text(&units, &debian_s_units()),
+        Vec::<String>::new()
+    );
+    let temporary = common::directory("fixtures");
+    std::fs::copy(
+        debian_s_units().join("NetworkManager.service"),
+        temporary.path().join("NetworkManager.service"),
+    )
+    .expect("copied");
+    assert_eq!(
+        without_debian_s_text(&units, temporary.path()),
+        ["zfs-zed.service"]
+    );
+}
+
 /// The checks of systemd's the texts systemd reads for a unit leave more
 /// open than a unit granted nothing does -- the one the unit builder writes
 /// for a program that asks for nothing, the baseline and a user of the
