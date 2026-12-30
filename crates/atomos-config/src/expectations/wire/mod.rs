@@ -945,6 +945,7 @@ fn check(check: &Check) -> Vec<String> {
         }
         Check::ArtefactExists { kind } => vec!["artefact".to_owned(), kind.clone()],
         Check::ClockAnswers { address } => vec!["ntp-answers".to_owned(), address.clone()],
+        Check::AnswersAnew { name, answer } => two("answers-anew", name, answer),
         Check::NtsServed {
             network,
             name,

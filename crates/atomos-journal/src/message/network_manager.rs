@@ -530,4 +530,49 @@ messages! {
                  fault of the version to report.",
         finding: None,
     };
+
+    /// The resolver forgot what it learnt while a way out was gone.
+    NETWORK_MANAGER_RESOLVER_TOLD = Message {
+        id: 0x76a6_0af6_3f55_4034_988d_53a5_0587_f684,
+        name: "network-manager-resolver-told",
+        subject: "The resolver forgot what it learnt while a way out was gone",
+        explanation: "A way out came up again -- its network configured once more, or given \
+                      another network's lease -- and the Network Manager told the machine's \
+                      resolver, over atomos's own client of Unbound's control socket, to forget \
+                      what it learnt while the way was gone: the servers it counted out of \
+                      reach, the requests still waiting, the failed and the unvalidated answers \
+                      (decision 0313, roadmap M5.248). Unbound took every command. The entry's \
+                      text names the ways out.",
+        remedy: "Nothing: names are answered again as soon as the world answers.",
+        finding: None,
+    };
+
+    /// The resolver refused, or did not answer, what a way out's return told it.
+    NETWORK_MANAGER_RESOLVER_REFUSED = Message {
+        id: 0xec71_5488_b11c_4a95_8e94_5a84_5389_9e63,
+        name: "network-manager-resolver-refused",
+        subject: "The resolver refused, or did not answer, what a way out's return told it",
+        explanation: "A way out came up again and the Network Manager told the machine's \
+                      resolver to forget what it learnt while the way was gone, but Unbound \
+                      refused one command -- the entry names it and Unbound's words -- or did not \
+                      answer one within its bound, after which nothing more was told. What it \
+                      kept, it forgets by its own timers: names may fail for up to the time \
+                      REQ-UNBOUND-19 bounds.",
+        remedy: "Where it refused a command, the resolver and the Network Manager disagree on \
+                 Unbound's control protocol: a fault of the version to report. Where it did not \
+                 answer, see whether Unbound runs and answers on its control socket.",
+        finding: None,
+    };
+
+    /// No resolver listened when a way out's return was to be told.
+    NETWORK_MANAGER_RESOLVER_ABSENT = Message {
+        id: 0xd18d_29bd_413a_4ab1_a99b_c5cb_e8c6_86e5,
+        name: "network-manager-resolver-absent",
+        subject: "No resolver listened when a way out's return was to be told",
+        explanation: "A way out came up again, and nothing listened on Unbound's control socket: \
+                      the machine runs no resolver of its own, so there was nothing to tell. \
+                      Said once each time, at the debug priority.",
+        remedy: "Nothing on a machine without a resolver.",
+        finding: None,
+    };
 }

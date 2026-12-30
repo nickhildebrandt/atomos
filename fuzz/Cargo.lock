@@ -2292,6 +2292,7 @@ dependencies = [
  "atomos-status",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-unbound-control",
  "atomos-uri",
  "atomos-varlink",
  "atomos-version",

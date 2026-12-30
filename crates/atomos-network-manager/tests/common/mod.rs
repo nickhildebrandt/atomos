@@ -55,6 +55,7 @@ use atomos_network_manager::profile::layer::Layer;
 use atomos_network_manager::profile::store::Profiles;
 use atomos_network_manager::program::{FIELDS, Keeper, Surroundings, Waiting, run};
 use atomos_network_manager::reconciler::Reconciler;
+use atomos_network_manager::resolver::{self, Resolver};
 use atomos_network_manager::scope::{ANYONE, Scope, Scopes};
 use atomos_network_manager::server::{Asked, Asking, Server};
 use atomos_network_manager::transaction::{Layers, Transactions};
@@ -68,6 +69,8 @@ use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_testkit::timeout::Timeout;
+use atomos_unbound_control::command::Command;
+use atomos_unbound_control::reply::Reply;
 use atomos_varlink::client::Client;
 use atomos_varlink::message::Call;
 
@@ -1573,6 +1576,59 @@ pub(crate) fn switch_port_gone(chassis: u8) -> Value {
     }})
 }
 
+/// The resolver as a test makes it: every command it was told, in order;
+/// how it answers each, as the test sets it; and, where a test hands it a
+/// caller's client, whether that caller had its answer when the first
+/// command was told.
+#[derive(Default)]
+pub(crate) struct Resolved {
+    pub(crate) told: Vec<Command>,
+    pub(crate) answer: Answering,
+    pub(crate) watched: Option<Client>,
+    pub(crate) answered_first: Option<bool>,
+}
+
+/// How [`Resolved`] answers.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum Answering {
+    /// Each command done.
+    #[default]
+    Done,
+    /// The flush of failed answers refused, the rest done.
+    RefusingNegative,
+    /// Not reached at all.
+    Unreached,
+    /// No resolver on the machine.
+    Absent,
+}
+
+impl Resolver for Resolved {
+    fn tell(&mut self, command: &Command) -> Result<Reply, resolver::Error> {
+        if self.answered_first.is_none()
+            && let Some(client) = self.watched.as_mut()
+        {
+            // Read without waiting: what the service sent before this
+            // command is there already, or it was not sent.
+            self.answered_first = Some(client.receive(Duration::ZERO).is_ok());
+        }
+        self.told.push(command.clone());
+        match self.answer {
+            Answering::RefusingNegative if *command == Command::FlushNegative => Ok(
+                Reply::Refused("error unknown command 'flush_negative'\n".to_owned()),
+            ),
+            Answering::Done | Answering::RefusingNegative => Ok(Reply::Done),
+            Answering::Unreached => Err(resolver::Error::Unanswered(
+                atomos_unbound_control::Error::Unanswered {
+                    within: resolver::WITHIN,
+                },
+            )),
+            Answering::Absent => Err(resolver::Error::Absent {
+                socket: "/run/unbound/control".into(),
+            }),
+        }
+    }
+}
+
 /// What a test runs the loop with, besides the kernel.
 pub(crate) struct Around {
     pub(crate) heard: Heard,
@@ -1584,6 +1640,7 @@ pub(crate) struct Around {
     pub(crate) profiles: Option<Profiles>,
     pub(crate) engines: Engines,
     pub(crate) hardware: Enumerated,
+    pub(crate) resolved: Resolved,
     pub(crate) _directory: tempfile::TempDir,
     pub(crate) socket: std::path::PathBuf,
     /// Every entry the loop said, by its message, since the start.
@@ -1610,6 +1667,7 @@ impl Around {
             // No link hears neighbours, but where a test says one does.
             engines: Engines::new(Box::new(Hosting::default()), []),
             hardware: Enumerated::default(),
+            resolved: Resolved::default(),
             _directory: directory,
             socket,
             recorded: Recording::default(),
@@ -1639,6 +1697,7 @@ impl Around {
             profiles: self.profiles.as_ref(),
             engines: &mut self.engines,
             hardware: &mut self.hardware,
+            resolver: &mut self.resolved,
         };
         assert_eq!(format!("{around:?}"), "Surroundings { .. }");
         let code = run(

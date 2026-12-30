@@ -608,6 +608,9 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`network-manager-connection-ended`](#network-manager-connection-ended) | `atomos-network-manager` | A connection to the Network Manager was ended |
 | [`network-manager-wifi`](#network-manager-wifi) | `atomos-network-manager` | The Network Manager's Wi-Fi driver could not do what it was asked |
 | [`network-manager-start-refused`](#network-manager-start-refused) | `atomos-network-manager` | The Network Manager was started wrongly or cannot start |
+| [`network-manager-resolver-told`](#network-manager-resolver-told) | `atomos-network-manager` | The resolver forgot what it learnt while a way out was gone |
+| [`network-manager-resolver-refused`](#network-manager-resolver-refused) | `atomos-network-manager` | The resolver refused, or did not answer, what a way out's return told it |
+| [`network-manager-resolver-absent`](#network-manager-resolver-absent) | `atomos-network-manager` | No resolver listened when a way out's return was to be told |
 | [`isolation-leak`](#isolation-leak) | `atomos-node` | A device reaches this machine directly on a network kept apart |
 | [`isolation-leak-cleared`](#isolation-leak-cleared) | `atomos-node` | No device reaches this machine directly on a network kept apart |
 | [`tunnel-overlap`](#tunnel-overlap) | `atomos-node` | A way out's network overlaps what a tunnel carries |
@@ -8318,6 +8321,42 @@ The program was started with words none of its units starts it with, and ends; o
 ### What to do
 
 Where a unit of the image started it so, the units and the program disagree: a fault of the version to report.
+
+## network-manager-resolver-told
+
+**The resolver forgot what it learnt while a way out was gone.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=76a60af63f554034988d53a50587f684`
+
+### What it says
+
+A way out came up again -- its network configured once more, or given another network's lease -- and the Network Manager told the machine's resolver, over atomos's own client of Unbound's control socket, to forget what it learnt while the way was gone: the servers it counted out of reach, the requests still waiting, the failed and the unvalidated answers (decision 0313, roadmap M5.248). Unbound took every command. The entry's text names the ways out.
+
+### What to do
+
+Nothing: names are answered again as soon as the world answers.
+
+## network-manager-resolver-refused
+
+**The resolver refused, or did not answer, what a way out's return told it.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ec715488b11c4a958e945a8453899e63`
+
+### What it says
+
+A way out came up again and the Network Manager told the machine's resolver to forget what it learnt while the way was gone, but Unbound refused one command -- the entry names it and Unbound's words -- or did not answer one within its bound, after which nothing more was told. What it kept, it forgets by its own timers: names may fail for up to the time REQ-UNBOUND-19 bounds.
+
+### What to do
+
+Where it refused a command, the resolver and the Network Manager disagree on Unbound's control protocol: a fault of the version to report. Where it did not answer, see whether Unbound runs and answers on its control socket.
+
+## network-manager-resolver-absent
+
+**No resolver listened when a way out's return was to be told.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d18d29bd413a4ab1a99bc5cbe8c686e5`
+
+### What it says
+
+A way out came up again, and nothing listened on Unbound's control socket: the machine runs no resolver of its own, so there was nothing to tell. Said once each time, at the debug priority.
+
+### What to do
+
+Nothing on a machine without a resolver.
 
 ## isolation-leak
 
