@@ -180,7 +180,7 @@ machine.
   kernel's documentation of `/dev/kvm`
 - [QEMU documentation](https://www.qemu.org/docs/master/), the machine and
   device emulator
-- [Virtual I/O Device (VIRTIO) Version 1.2](https://docs.oasis-open.org/virtio/virtio/v1.2/virtio-v1.2.html),
+- [Virtual I/O Device (VIRTIO) Version 1.4](https://docs.oasis-open.org/virtio/virtio/v1.4/virtio-v1.4.html),
   the OASIS standard for virtio devices
 - [TPM 2.0 Library](https://trustedcomputinggroup.org/resource/tpm-library-specification/),
   the Trusted Computing Group's specification a virtual TPM implements

@@ -17,7 +17,7 @@
 //! apart), at least half of them RTP's, from at most [`STREAMS`] sources
 //! each way -- one for a voice call, a few where
 //! a browser bundles its tone, its picture and their repairs on one
-//! transport (RFC 8843) -- the oracle, read from the packets and not from
+//! transport (RFC 9143) -- the oracle, read from the packets and not from
 //! their rates -- and is found where any sample counts it a media flow.
 //!
 //! Besides the recordings, R5 measures calls this test makes itself: a

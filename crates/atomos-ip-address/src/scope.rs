@@ -196,10 +196,11 @@ pub fn assignable(address: IpAddr) -> bool {
 }
 
 /// Whether `address` is reached only with its zone named, the interface
-/// its link is on (RFC 4007 section 6): an IPv6 link-local address, which
-/// a URI's host cannot carry without RFC 6874's zone identifier. An IPv4
-/// link-local address has no zone in the address architecture, and is
-/// reached as any other.
+/// its link is on (RFC 4007 section 6): an IPv6 link-local address, whose
+/// zone no URI's host can carry -- RFC 9844 section 3 obsoletes RFC 6874
+/// and so takes the zone identifier out of RFC 3986's URI syntax again. An
+/// IPv4 link-local address has no zone in the address architecture, and
+/// is reached as any other.
 #[must_use]
 pub fn zoned(address: IpAddr) -> bool {
     address.is_ipv6() && scope(address) == Scope::LinkLocal

@@ -6,7 +6,7 @@
 //!
 //! The bound on how many are found is quirc's, which rqrr dropped.
 //!
-//! The finder patterns of an image (ISO/IEC 18004:2015 section 6.3.3):
+//! The finder patterns of an image (ISO/IEC 18004:2024 section 5.3.3):
 //! the three squares in a symbol's corners, a dark ring around a dark
 //! stone, which a row crosses as dark, light, dark, light, dark in the
 //! ratio 1:1:3:1:1 at any angle.

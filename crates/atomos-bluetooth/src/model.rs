@@ -200,7 +200,7 @@ fn shown_of(text: &str) -> String {
 /// characters (`Cc`), format characters (`Cf`: the bidirectional marks,
 /// embeddings, overrides and isolates of UAX #9 among them, and the
 /// zero-width and invisible ones that make two names look alike), or line
-/// and paragraph separators (`Zl`, `Zp`), as Unicode 16 assigns them.
+/// and paragraph separators (`Zl`, `Zp`), as Unicode 18.0 assigns them.
 #[must_use]
 pub const fn shown(character: char) -> bool {
     !character.is_control()

@@ -69,7 +69,7 @@ pub enum Failed {
 impl Failed {
     /// The TLS alert to send the peer, where there is one: OpenSSL's, or
     /// `handshake_failure` (40) for a handshake outside the profile, or
-    /// `internal_error` (80) for what OpenSSL refused to make (RFC 8446
+    /// `internal_error` (80) for what OpenSSL refused to make (RFC 9846
     /// section 6.2); none for a handshake that had failed before, whose
     /// alert went with its failure.
     #[must_use]
@@ -317,7 +317,7 @@ impl Handshake {
     }
 
     /// `out` filled with keying material exported under `label` and
-    /// `context` (RFC 8446 section 7.5): what the link's evidence is bound
+    /// `context` (RFC 9846 section 7.5): what the link's evidence is bound
     /// to the session by -- only once the handshake is complete and held to
     /// the profile ([`Self::is_complete`]): a server's OpenSSL would export
     /// as soon as its own Finished is written, before the client's Finished

@@ -3,7 +3,7 @@
 //! Follows `qrcodegen`: `src/lib.rs`; the lines cut into runs first, rather
 //! than a history of seven runs kept while scanning, are atomos's own.
 //!
-//! The penalty of a masked symbol (ISO/IEC 18004:2015 section 7.8.3): the
+//! The penalty of a masked symbol (ISO/IEC 18004:2024 section 7.8.3): the
 //! mask a writer chooses is the one whose symbol scores least on four
 //! rules -- runs of one colour in a line, blocks of two by two of one
 //! colour, patterns along a line that look like a finder pattern, and an

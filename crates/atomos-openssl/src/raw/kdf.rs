@@ -6,7 +6,7 @@
 //! Key derivation functions of OpenSSL 3's providers (`EVP_KDF`): HKDF
 //! (RFC 5869), which stretches a secret into keys, its extraction alone
 //! and its expansion alone (HPKE's labelled steps, RFC 9180 section 4),
-//! TLS 1.3's expansion of a secret under a label (RFC 8446 section 7.1),
+//! TLS 1.3's expansion of a secret under a label (RFC 9846 section 7.1),
 //! which QUIC's packet keys are made by (RFC 9001 section 5.1), and
 //! Argon2id (RFC 9106), which makes a key of a password at a cost in memory
 //! and time.
@@ -48,7 +48,7 @@ impl Drop for Fetched {
 enum Kdf {
     /// HKDF (RFC 5869, EVP_KDF-HKDF(7)).
     Hkdf,
-    /// TLS 1.3's `HKDF-Expand-Label` (RFC 8446 section 7.1,
+    /// TLS 1.3's `HKDF-Expand-Label` (RFC 9846 section 7.1,
     /// EVP_KDF-TLS13_KDF(7)).
     Tls13,
     /// Argon2id (RFC 9106, EVP_KDF-ARGON2(7)).
@@ -127,7 +127,7 @@ const OSSL_KDF_PARAM_PREFIX: &CStr = c"prefix";
 const OSSL_KDF_PARAM_LABEL: &CStr = c"label";
 const OSSL_KDF_PARAM_DATA: &CStr = c"data";
 
-/// The prefix of every label of TLS 1.3's key schedule (RFC 8446 section
+/// The prefix of every label of TLS 1.3's key schedule (RFC 9846 section
 /// 7.1, `HkdfLabel`).
 const TLS13_LABEL_PREFIX: &[u8] = b"tls13 ";
 
@@ -239,7 +239,7 @@ pub fn hkdf_expand(
 
 /// `EVP_KDF_fetch()`, `EVP_KDF_CTX_new()` and `EVP_KDF_derive()`
 /// (`openssl/kdf.h`): fills `out` with TLS 1.3's `HKDF-Expand-Label(secret,
-/// label, context, out.len())` over `digest` (RFC 8446 section 7.1; OpenSSL's
+/// label, context, out.len())` over `digest` (RFC 9846 section 7.1; OpenSSL's
 /// `TLS13-KDF`, expansion alone): the label after the prefix "tls13 ", and the
 /// context as given -- empty where QUIC derives its packet keys (RFC 9001
 /// section 5.1), a transcript's hash where `Derive-Secret` asks for one.

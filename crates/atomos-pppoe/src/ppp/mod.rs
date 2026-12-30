@@ -29,7 +29,7 @@ pub mod protocol {
     pub const CCP: u16 = 0x80fd;
     /// The Link Control Protocol (RFC 1661).
     pub const LCP: u16 = 0xc021;
-    /// The Password Authentication Protocol (RFC 1334).
+    /// The Password Authentication Protocol (RFC 1334, still its one definition).
     pub const PAP: u16 = 0xc023;
     /// The Challenge Handshake Authentication Protocol (RFC 1994).
     pub const CHAP: u16 = 0xc223;

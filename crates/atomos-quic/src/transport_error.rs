@@ -91,7 +91,7 @@ impl coding::Codec for Code {
 }
 
 /// A code shows as its name: RFC 9000 section 20.1's, `CRYPTO_ERROR` and
-/// the TLS alert's name (RFC 8446 section 6) or number, or the number of a
+/// the TLS alert's name (RFC 9846 section 6) or number, or the number of a
 /// code neither defines.
 impl fmt::Debug for Code {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -108,7 +108,7 @@ impl fmt::Debug for Code {
 
 /// A code reads as its name, its value and its meaning; a failed
 /// handshake's as the TLS alert it carries, by its name and its meaning
-/// where RFC 8446 section 6 defines it.
+/// where RFC 9846 section 6 defines it.
 impl fmt::Display for Code {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match (self.word().zip(self.description()), self.alert()) {
@@ -123,7 +123,7 @@ impl fmt::Display for Code {
                 ),
                 None => write!(
                     f,
-                    "CRYPTO_ERROR ({:#x}, the TLS handshake failed with alert {alert}, which RFC 8446 does not define)",
+                    "CRYPTO_ERROR ({:#x}, the TLS handshake failed with alert {alert}, which RFC 9846 does not define)",
                     self.0
                 ),
             },
@@ -136,7 +136,7 @@ impl fmt::Display for Code {
     }
 }
 
-/// The name and the meaning of the TLS alert `alert`, where RFC 8446
+/// The name and the meaning of the TLS alert `alert`, where RFC 9846
 /// section 6 defines it: the alerts a TLS 1.3 handshake sends.
 fn alert_named(alert: u8) -> Option<(&'static str, &'static str)> {
     Some(match alert {

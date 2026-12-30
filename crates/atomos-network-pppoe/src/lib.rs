@@ -112,7 +112,7 @@ pub trait Randomness {
 
 /// A PPP packet for the session: its protocol field and what follows,
 /// wiped when it goes, and printed by its protocol and length alone -- a
-/// PAP request carries the password itself (RFC 1334 section 2.2.1), and
+/// PAP request carries the password itself (RFC 1334 section 2.2.1, PAP's one definition), and
 /// an action is printed where a test fails or a driver logs.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Packet(Vec<u8>);

@@ -1209,7 +1209,7 @@ fn captured(file: &Path) -> Capture {
     }
 }
 
-/// PPP's protocols, as a capture reads them (RFC 1661 section 2; RFC 1334,
+/// PPP's protocols, as a capture reads them (RFC 1661 section 2; RFC 1334 (PAP's one definition),
 /// RFC 1332, RFC 5072).
 const PAP: u16 = 0xc023;
 const IPCP: u16 = 0x8021;

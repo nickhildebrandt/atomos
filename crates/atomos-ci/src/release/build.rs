@@ -924,7 +924,7 @@ mod tests {
     /// Oracle: specification -- FIPS 180-4's SHA-256.
     ///
     /// Two artefacts written out of their names' order, listed in it, each
-    /// beside FIPS 180-4's SHA-256 of its bytes ("abc", example B.1, and the
+    /// beside FIPS 180-2's SHA-256 of its bytes ("abc", example B.1, and the
     /// empty file); an artefact this account may not read, refused by its
     /// path.
     #[test]

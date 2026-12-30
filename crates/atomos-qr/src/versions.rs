@@ -4,7 +4,7 @@
 //! in the standard's order, the alignment centres without their padding and the
 //! accessors are atomos's own.
 //!
-//! The forty versions of a QR code (ISO/IEC 18004:2015 tables 1 and 9,
+//! The forty versions of a QR code (ISO/IEC 18004:2024 tables 1 and 9,
 //! annex E): how many codewords each holds, how they are cut into blocks at
 //! each error correction level, and where its alignment patterns are.
 
@@ -628,7 +628,7 @@ mod tests {
     /// Verifies: REQ-QR-3. Technique: exhaustive. Oracle: specification.
     #[test]
     fn the_data_codewords_are_those_of_the_standard_s_table_seven() {
-        // ISO/IEC 18004:2015 table 7, the number of data codewords.
+        // ISO/IEC 18004:2024 table 7, the number of data codewords.
         let table = [
             (1, [19, 16, 13, 9]),
             (2, [34, 28, 22, 16]),

@@ -17,7 +17,8 @@
 //! - `release request [--keys <directory>] <revision> <build> <exchange>`
 //!   -- the lane on the signing machine: the release build checked, held to
 //!   the publication's precondition ([`held`]), handed to the signer, its
-//!   answer verified ([`sign::request`]);
+//!   answer verified ([`sign::request`]), what the commit cites of a
+//!   standard replaced or not checked for long named ([`cited`]);
 //! - `release sign <exchange>` -- the signer, the one program the release
 //!   key is opened for ([`sign::sign`]);
 //! - `release programs [--measured] [--unchanged] [--tested] [--target-dir
@@ -39,6 +40,7 @@
 
 pub mod build;
 pub mod checks;
+pub mod cited;
 pub mod compare;
 pub mod evidence;
 pub mod held;
@@ -375,6 +377,11 @@ fn requested(
     exchange: &Path,
 ) -> ExitCode {
     let keys = keys.unwrap_or_else(|| root.join("docs"));
+    // What the commit cites that a release should look at again: named,
+    // never a reason to hold it (CONTRIBUTING §7a rule 2).
+    for line in cited::named(root, revision, crate::rules::today()) {
+        output.note(&line);
+    }
     let asked = Asked {
         root,
         keys: &keys,

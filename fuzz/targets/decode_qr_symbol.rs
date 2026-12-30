@@ -17,7 +17,7 @@
 //! - Otherwise they are the symbol's data codewords themselves, padded to
 //!   the version's count with the standard's pad codewords, 0xEC and 0x11
 //!   in turn, at the level and the mask asked. The target reads the
-//!   codewords itself, by ISO/IEC 18004:2015 section 7.4 written out here
+//!   codewords itself, by ISO/IEC 18004:2024 section 7.4 written out here
 //!   and not taken from the reader (`standard`), to a payload's runs and
 //!   part or a refusal, and the reader's verdict on the symbol drawn must
 //!   be that one: the same runs, bytes and part, or the same refusal.
@@ -43,7 +43,7 @@
 //! - the character set an ECI names is that of every numeric,
 //!   alphanumeric and byte segment after it; a kanji segment's bytes are
 //!   Shift JIS whatever came before;
-//! - a kanji value is turned back by section 7.4.6's arithmetic -- the
+//! - a kanji value is turned back by section 7.4.7's arithmetic -- the
 //!   quotient by 0xC0 the high byte, the remainder the low, plus 0x8140
 //!   where that is at most 0x9FFC and 0xC140 otherwise -- and never
 //!   refused, also where no encoder would write it;

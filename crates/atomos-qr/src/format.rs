@@ -5,10 +5,10 @@
 //! over GF(16), and the version information, which neither reads, are atomos's
 //! own.
 //!
-//! The format and version information of a symbol (ISO/IEC 18004:2015
+//! The format and version information of a symbol (ISO/IEC 18004:2024
 //! sections 7.9 and 7.10, annexes C and D): five bits -- the error
 //! correction level and the data mask -- in a BCH (15, 5) code, and from
-//! version 7 the version's six bits in a BCH (18, 6) code, each written
+//! version 7 the version's six bits in an (18, 6) Golay code, each written
 //! twice. A word read is taken as the codeword nearest it, where one lies
 //! within three bits: both codes are at least seven bits apart, so no word
 //! is within three of two codewords.
@@ -25,7 +25,7 @@ const FORMAT_GENERATOR: u32 = 0b101_0011_0111;
 /// is all light (section 7.9.1).
 const FORMAT_MASK: u32 = 0b101_0100_0001_0010;
 
-/// The generator of the version information's BCH code,
+/// The generator of the version information's Golay code,
 /// x^12 + x^11 + x^10 + x^9 + x^8 + x^5 + x^2 + 1.
 const VERSION_GENERATOR: u32 = 0b1_1111_0010_0101;
 
@@ -180,7 +180,7 @@ mod tests {
     /// Verifies: REQ-QR-3. Technique: partition, exhaustive. Oracle: specification.
     #[test]
     fn the_format_codewords_are_those_of_annex_c() {
-        // ISO/IEC 18004:2015 annex C: L with mask 0 is 111011111000100,
+        // ISO/IEC 18004:2024 annex C: L with mask 0 is 111011111000100,
         // and M with mask 0, whose five bits are all nought, the mask
         // itself.
         let low = Format {
@@ -307,7 +307,7 @@ mod tests {
     }
 
     /// Verifies: REQ-QR-3, REQ-QR-4. Technique: partition. Oracle:
-    /// specification (ISO/IEC 18004:2015 7.9.2: the codeword nearest the
+    /// specification (ISO/IEC 18004:2024 annex C.3: the codeword nearest the
     /// bits read).
     #[test]
     fn of_two_copies_the_one_nearer_a_codeword_is_tried_first() {

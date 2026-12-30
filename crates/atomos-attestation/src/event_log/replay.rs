@@ -5,16 +5,16 @@
 //!
 //! **The fold.** A PCR is reset when the platform starts, and changes only
 //! by an extend, `PCRnew = H(PCRold || digest)` ([`atomos_image::pcr::extend`],
-//! TPM 2.0 Library Specification Part 1, clause 17.2). The firmware extends
+//! TPM 2.0 Library Specification Part 1, version 185, clause 14.2). The firmware extends
 //! each event's digest of each bank into its PCR and records the event in
 //! the same order (PFP section 10.3, step 3), so the log's events of one
 //! PCR, folded from its reset value, give the value the TPM holds -- as
 //! long as nothing extended the PCR without recording it. An
 //! `EV_NO_ACTION` event extends nothing (PFP section 10.4.5).
 //!
-//! **The reset values.** TPM 2.0 Part 1, clause 17.1, leaves them to the
-//! platform; the PC Client Platform TPM Profile (version 1.05, revision
-//! 14, table 7) sets them, and PFP sections 3.3.4 and 10.4.5.3 say how a
+//! **The reset values.** TPM 2.0 Part 1, clause 14.1, leaves them to the
+//! platform; the PC Client Platform TPM Profile (version 1.07, section
+//! 4.7.2, table 15) sets them, and PFP sections 3.3.4 and 10.4.5.3 say how a
 //! log shows PCR 0's: every PCR the PFP allots in its table 1 -- 0 to 16,
 //! and 23 -- starts as noughts, but PCR 0, which starts as the locality the
 //! TPM was started from, its last byte that number, where the log carries a

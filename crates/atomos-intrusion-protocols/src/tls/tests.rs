@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The TLS observer held to RFC 8446's and RFC 5246's records and
+//! The TLS observer held to RFC 9846's and RFC 5246's records and
 //! handshake: hellos and certificates read however records and segments
 //! split them, and every record or message it cannot read said.
 

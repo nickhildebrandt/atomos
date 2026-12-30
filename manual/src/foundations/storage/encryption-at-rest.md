@@ -170,7 +170,7 @@ complete as the certainty that no other copy of the key exists.
 - [IEEE 1619-2018](https://standards.ieee.org/standard/1619-2018.html),
   *Cryptographic Protection of Data on Block-Oriented Storage Devices* (XTS)
 - [The Linux kernel's dm-crypt documentation](https://docs.kernel.org/admin-guide/device-mapper/dm-crypt.html)
-- [NIST SP 800-88 Rev. 1](https://csrc.nist.gov/pubs/sp/800/88/r1/final),
+- [NIST SP 800-88 Rev. 2](https://doi.org/10.6028/NIST.SP.800-88r2),
   *Guidelines for Media Sanitization*, cryptographic erase among them
 - [C. Meijer and B. van Gastel, *Self-encrypting deception*](https://doi.org/10.1109/SP.2019.00088),
   IEEE Symposium on Security and Privacy 2019
