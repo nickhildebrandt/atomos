@@ -608,8 +608,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Boot, Cause, Checkpoint, Error, Identities, Identity, Journal, Outcome, Owner,
-        RECORD, Record, TooLarge, read,
+        Boot, Cause, Checkpoint, Error, Identities, Identity, Journal, Outcome, Owner, RECORD,
+        Record, TooLarge, read,
     };
     use crate::work::{Conflict, Copy, Kind, Words, Work};
 

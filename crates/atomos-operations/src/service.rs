@@ -534,8 +534,10 @@ impl<R: Runner> Service<R> {
     }
 
     /// What work `id`'s journal says, its torn tail cut off; none where it
-    /// says no work, which is removed: such a journal's app was never
-    /// answered.
+    /// says no work, which is removed -- such a journal's app was never
+    /// answered --, or holds a record no crash leaves, which is kept as it
+    /// is: its work is not run, nor anything of it begun again from a
+    /// guess.
     fn read(&mut self, id: &str) -> Option<recovery::State> {
         let path = self.journals.path(id);
         let bytes = match self.journals.read(id) {
@@ -549,20 +551,35 @@ impl<R: Runner> Service<R> {
                 return None;
             }
         };
-        let Ok(journal) = journal::read(&bytes) else {
-            self.say(
-                Priority::Warning,
-                &OPERATIONS_JOURNAL_FAULT,
-                format!("{} records no work, and is removed", path.display()),
-            );
-            if let Err(error) = self.journals.remove(id) {
+        let journal = match journal::read(&bytes) {
+            Ok(journal) => journal,
+            Err(journal::Error::Unbegun) => {
+                self.say(
+                    Priority::Warning,
+                    &OPERATIONS_JOURNAL_FAULT,
+                    format!("{} records no work, and is removed", path.display()),
+                );
+                if let Err(error) = self.journals.remove(id) {
+                    self.say(
+                        Priority::Error,
+                        &OPERATIONS_JOURNAL_FAULT,
+                        said("removing", &path, &error),
+                    );
+                }
+                return None;
+            }
+            Err(damaged) => {
                 self.say(
                     Priority::Error,
                     &OPERATIONS_JOURNAL_FAULT,
-                    said("removing", &path, &error),
+                    format!(
+                        "{} is kept as it is, and its work is not run: {}",
+                        path.display(),
+                        atomos_error::said(&damaged)
+                    ),
                 );
+                return None;
             }
-            return None;
         };
         if journal.length < bytes.len() {
             let length = u64::try_from(journal.length).unwrap_or(u64::MAX);

@@ -1594,6 +1594,54 @@ fn at_its_start_the_service_removes_journals_of_no_work_cuts_torn_ends_and_leave
     );
 }
 
+/// Verifies: REQ-OPS-2, REQ-OPS-15. Technique: error guessing (a record
+/// no crash leaves in the middle of a journal, beside a torn one).
+/// Oracle: specification (§5d rule 52: a torn tail is cut, and nothing
+/// else): the damaged journal is kept as it is and its work neither run
+/// nor begun again -- its damaged record is the claim of a step --, while
+/// the torn one heals by itself.
+#[test]
+fn a_journal_with_a_record_no_crash_leaves_is_kept_and_its_work_not_run() {
+    let place = Place::new(HOST);
+    let torn = place.journal(6, &[begun(&place, EARLIER, 6, files())]);
+    let torn_path = place.journals().join(format!("{torn}.journal"));
+    let whole = fs::metadata(&torn_path).expect("there").len();
+    let mut tail = Record::Published.framed().expect("framed");
+    tail.truncate(5);
+    fs::OpenOptions::new()
+        .append(true)
+        .open(&torn_path)
+        .and_then(|mut file| io::Write::write_all(&mut file, &tail))
+        .expect("torn");
+    let first = begun(&place, EARLIER, 8, files());
+    let claim = first.framed().expect("framed").len();
+    let damaged = place.journal(8, &[first, Record::Claiming(1), Record::Published]);
+    let damaged_path = place.journals().join(format!("{damaged}.journal"));
+    let mut bytes = fs::read(&damaged_path).expect("read");
+    // A bit of the claim's payload flipped, with a whole record behind it.
+    bytes[claim + 8] ^= 1;
+    fs::write(&damaged_path, &bytes).expect("written");
+    let runner = Arc::new(Gated::default());
+    let mut service = service(&place, &runner, BOOT);
+    assert_eq!(service.recover(Vec::new()).len(), 1);
+    let lines = said(&mut service);
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert_eq!(lines[0], format!("{torn}: waits for the person: restart"));
+    assert!(
+        lines[1].starts_with(&format!(
+            "{} is kept as it is, and its work is not run: the journal holds a record no crash leaves",
+            damaged_path.display()
+        )),
+        "{lines:?}"
+    );
+    assert_eq!(fs::metadata(&torn_path).expect("there").len(), whole);
+    assert_eq!(fs::read(&damaged_path).expect("read"), bytes);
+    assert_eq!(
+        place.journal_names(),
+        ["0000000000000006.journal", "0000000000000008.journal"]
+    );
+}
+
 /// Verifies: REQ-OPS-14, REQ-OPS-15. Technique: error guessing (the
 /// journals' folder a file). Oracle: specification (said whole, and the
 /// call refused).
