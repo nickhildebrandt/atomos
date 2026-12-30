@@ -68,7 +68,19 @@ pub const LONGEST: usize = 256 << 20;
 
 /// The most filters a list holds: a full filter and a 45-day cycle's
 /// deltas at two a day, ten times over.
-const MOST_FILTERS: usize = 1_024;
+pub(crate) const MOST_FILTERS: usize = 1_024;
+
+/// The most a list may have its reader hold, one bound over the whole
+/// list: its filters times the issuers of all of them -- each filter
+/// holds a place for every issuer ([`Layout::indexed`]), four bytes
+/// each -- and the exceptions of all its filters' blocks, each one a read
+/// a question of its block may make. Mozilla's channel of 2026-12-30 held
+/// 57 filters over about 1,000 issuers, some 57,000 places, and blocks of
+/// at most 25 exceptions (revocationturned's measurement): the bound is
+/// about eighteen times that, so that a list holds a program's memory to
+/// 4 MiB of places and a handshake's reads of exceptions to a million at
+/// the very most (review R2, 2026-12-30).
+pub(crate) const MOST_HELD: u64 = 1 << 20;
 
 /// How long after its signed moment a list is late: three of Mozilla's
 /// publications missed (decision 0415 item 7).
@@ -153,6 +165,14 @@ impl<P: Place> List<P> {
         let mut issuers: Vec<Digest> = owned.iter().flatten().copied().collect();
         issuers.sort_unstable();
         issuers.dedup();
+        let places = u64::try_from(filters.len().saturating_mul(issuers.len())).unwrap_or(u64::MAX);
+        let held = filters
+            .iter()
+            .map(|(_, layout)| layout.excepted())
+            .fold(places, u64::saturating_add);
+        if held > MOST_HELD {
+            return Err(Unread::Held { at, held });
+        }
         for ((_, layout), own) in filters.iter_mut().zip(&owned) {
             layout.indexed(own, &issuers);
         }
@@ -285,6 +305,14 @@ pub struct Contents<'a> {
 ///
 /// [`Unread`]: a filter that does not read, or a list past its bounds.
 pub fn write(contents: &Contents<'_>) -> Result<Vec<u8>, Unread> {
+    let bytes = laid(contents);
+    List::read(bytes.as_slice())?;
+    Ok(bytes)
+}
+
+/// `contents` laid out as a list, read by nothing: what [`write`] checks
+/// by reading it, and what a test hands a reader to refuse.
+pub(crate) fn laid(contents: &Contents<'_>) -> Vec<u8> {
     let mut bytes = NAME.to_vec();
     bytes.extend_from_slice(&contents.crlite_moment.0.to_le_bytes());
     bytes.extend_from_slice(&contents.onecrl_moment.0.to_le_bytes());
@@ -310,6 +338,5 @@ pub fn write(contents: &Contents<'_>) -> Result<Vec<u8>, Unread> {
         );
         bytes.extend_from_slice(filter);
     }
-    List::read(bytes.as_slice())?;
-    Ok(bytes)
+    bytes
 }
