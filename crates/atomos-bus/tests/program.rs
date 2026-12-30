@@ -1166,7 +1166,7 @@ impl Played {
     /// `journal` where one is given.
     #[expect(
         clippy::disallowed_methods,
-        reason = "the test's own standard error, handed to the broker as its journal's stream where no file is given: a channel handed to a child (CONTRIBUTING.md §6b)"
+        reason = "the test's own standard error, handed to the broker as its journal's stream where no file is given: a channel handed to a child (CONTRIBUTING.md §6b); the test starts the broker, the bus's supervised child and no helper, by the launcher as the bus does (decision 0350)"
     )]
     fn launched(run: Run, policy: Configuration, journal: Option<&std::fs::File>) -> Self {
         let directory = atomos_testkit::shallow::directory("played").expect("a directory");
@@ -2020,6 +2020,10 @@ fn still_open(client: &mut UnixStream) -> Result<(), Failed> {
     clippy::too_many_lines,
     reason = "one partition of the controller's faults, a broker started for each"
 )]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test starts the broker, the bus's supervised child and no helper, by the launcher as the bus does (decision 0350)"
+)]
 fn a_broker_not_told_its_bus_ends_and_says_why() -> Result<(), Failed> {
     let unstarted = atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-bus"))
         .timeout(Timeout::Start)
@@ -2134,6 +2138,10 @@ fn a_broker_not_told_its_bus_ends_and_says_why() -> Result<(), Failed> {
 
 /// The broker's program started with its controller and `journal`, the
 /// test its launcher, authenticated and told nothing yet.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test starts the broker, the bus's supervised child and no helper, by the launcher as the bus does (decision 0350)"
+)]
 fn untold(journal: &std::fs::File) -> (Helper, PeerConnection) {
     let (ours, theirs) = UnixStream::pair().expect("a pair");
     // Not blocking, as the launcher makes the broker's end.
@@ -2334,6 +2342,10 @@ fn a_launcher_from_whom_the_machine_s_processes_are_hidden_refuses_to_start() ->
 /// run as root would start it. Oracle: the kernel's
 /// `/proc/<pid>/status` (proc(5)), each of `CapInh`, `CapPrm`, `CapEff`,
 /// `CapBnd` and `CapAmb` nought.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test starts the broker, the bus's supervised child and no helper, by the launcher as the bus does (decision 0350)"
+)]
 fn the_broker_drops_every_capability_it_was_started_with() -> Result<(), Failed> {
     let (ours, theirs) = UnixStream::pair().expect("a pair");
     // Not blocking, as the launcher makes the broker's end.

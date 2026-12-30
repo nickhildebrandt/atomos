@@ -532,7 +532,8 @@ fn what_an_ended_work_staged_is_removed_in_its_own_folder_alone() {
 /// journal of no work, a program that cannot start, a helper that ends
 /// unasked, one that panics, one that says nothing) and a cancel handed
 /// on to the helper. Oracle: specification -- broken, saying why, a
-/// panic by its place alone; or cancelled, nothing of it left.
+/// panic by the helper's end as any other end (coretech-r67); or
+/// cancelled, nothing of it left.
 #[test]
 fn a_job_with_no_journal_or_no_helper_is_broken_and_a_helper_is_handed_the_cancel() {
     let place = directory();
@@ -562,37 +563,38 @@ fn a_job_with_no_journal_or_no_helper_is_broken_and_a_helper_is_handed_the_cance
         "{why}"
     );
     // A helper that reads its request and ends, and one that says
-    // nothing until it ends unread: each broken, saying how.
+    // nothing until it ends unread: each broken, saying how. Its request
+    // comes on its channel, descriptor 1, one message.
     let script = |name: &str, text: &str| {
         let path = place.path().join(name);
         write(&path, format!("#!/bin/sh\n{text}\n").as_bytes(), 0o755);
         Helpers { program: path }
     };
-    let ends = script("ends", "/usr/bin/head -c 29 <&3 >/dev/null; exit 3");
+    let ends = script("ends", "/usr/bin/head -c 29 <&1 >/dev/null; exit 3");
     let Ran::Broken(why) = journal.ran(&Control::default(), None, Some(&ends)) else {
         panic!("not broken");
     };
-    assert_eq!(why, "the copy's helper ended unasked: it exited with 3");
-    // One that panics: its hook sends the place alone, never what the
-    // panic said, and the run is broken naming the place. What it says
-    // beside, on its standard error, reaches no one.
-    let panics = script(
-        "panics",
-        "/usr/bin/head -c 29 <&3 >/dev/null; \
-         printf 'a\\052\\000\\000\\000\\013\\000src/main.rs' >&3; \
-         echo 'reading a-person-s-secret-file.txt' >&2; exit 101",
+    assert_eq!(
+        why,
+        "the copy's helper ended before it answered: it exited with 3"
     );
+    // One that panics: nothing on its channel, its end said as any
+    // other's -- the crash is the crash handler's to take.
+    let panics = script("panics", "/usr/bin/head -c 29 <&1 >/dev/null; exit 101");
     let Ran::Broken(why) = journal.ran(&Control::default(), None, Some(&panics)) else {
         panic!("not broken");
     };
-    assert_eq!(why, "the copy's helper panicked at src/main.rs:42");
+    assert_eq!(
+        why,
+        "the copy's helper ended before it answered: it exited with 101"
+    );
     let silent = script("silent", "/usr/bin/sleep 0.3");
     let Ran::Broken(why) = journal.ran(&Control::default(), None, Some(&silent)) else {
         panic!("not broken");
     };
-    assert!(
-        why.starts_with("the copy's helper could not be talked to: "),
-        "{why}"
+    assert_eq!(
+        why,
+        "the copy's helper ended before it answered: it exited with 0"
     );
     fs::write(&journal.path, b"").expect("emptied");
     assert_eq!(
