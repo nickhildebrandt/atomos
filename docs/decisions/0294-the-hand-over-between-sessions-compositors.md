@@ -1,13 +1,16 @@
 # 0294 -- The hand-over between sessions' compositors
 
-**Date:** 2026-12-22 · **Status:** accepted (the owner, 2026-12-22,
+**Date:** 2026-12-22 · **Status:** amended; accepted (the owner, 2026-12-22,
 22:16, through the coordinator: one compositor per session, decision
 0269's direction, with the corrections of the examination he ordered --
 the exact hand-over with `DRM_IOCTL_MODE_CLOSEFB`, the greeter's calm last
 frame handed over and cross-faded into the desktop, display settings that
 only change by blanking the machine's, the CVEs and the switch by key
 corrected; built in part as roadmap M22.166, the rest in M22.9, M22.16,
-M22.17 and M22.76) · **Measurements:**
+M22.17 and M22.76; point 5 amended by the owner's D-20261224-1344, below)
+· **Amended by:** D-20261224-1344 (the owner, 2026-12-24 13:44: monitor
+arrangements, rotation included, kept per person), carried by the block
+displayperson on 2026-12-30 · **Measurements:**
 [0143](../measurements/0143-kernel-mode-setting-on-vkms.md),
 [0187](../measurements/0187-the-firmware-s-logo-through-debian-s-kernel.md)
 
@@ -193,3 +196,24 @@ nobody's content.
   baton and a cross-fade, as the owner decided.
 - From per-person refresh rates on panels that can only blank to change
   them: the machine's, as the owner decided.
+
+## Amendment (2026-12-30, block displayperson): point 5's arrangement each person's
+
+The owner's D-20261224-1344 (2026-12-24 13:44; decision 0341's
+amendment of the same day, which holds it): monitor arrangements,
+rotation included, are kept per person; who is new at a device, and the
+greeter, start with the one last used there. Point 5 holds so: of what
+it gave the machine, the resolution, the enabled outputs and their
+arrangement -- with each output's rotation and scale, and the primary --
+are each person's now, for every set of monitors they met; bits per
+colour, output format, HDR and a refresh rate the panel changes only by
+blanking that no person chose stay as point 5 says. The cost point 5
+avoided, a mode set at a switch of person, is paid only where it must
+be: a mode is set for an output whose mode really differs between the
+two persons, or that one of them alone shows; an output whose mode is
+the same stays lit, its next frame drawn at the other person's scale,
+rotation and place (`atomos_monitor::handover`, REQ-DISPLAY-15). The
+machine keeps only the layout last shown at it per set, naming no
+person, for the greeter and for a set a person never arranged
+(REQ-DISPLAY-16); the Displays page (M22.76) shows each person's
+arrangement as their own, not as the machine's.

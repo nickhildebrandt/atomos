@@ -4,45 +4,41 @@
 
 mod common;
 
-use atomos_monitor::configuration::Parted;
-use atomos_monitor::layout::Layouts;
-use atomos_monitor::preference::Preferences;
+use atomos_monitor::layout::{Layout, Layouts, Source, Whose};
 use atomos_monitor::trial::{CONFIRMATION, Ending, Then, Trial};
 
-use common::{desk, panel, recognised, scale};
+use common::{desk, own, panel, recognised, scale};
 
-/// A change asked for the laptop at the desk: its own layout, the panel at
-/// 1.5 and the monitor the primary.
-fn asked() -> (atomos_monitor::set::Set, Parted) {
+/// A change asked for the laptop at the desk: the panel at 1.5 and the
+/// monitor the primary.
+fn asked() -> (atomos_monitor::set::Set, Layout) {
     let (at_desk, facts) = recognised(&[panel(), desk("DP-1", 1, Some("A"))]);
-    let layout = Layouts::default()
+    let layout = own(&Layouts::default())
         .choose(&at_desk.set, &facts, &[])
         .expect("a layout")
         .layout;
-    let laptop = at_desk.set.position(&at_desk.keys[0]).expect("in the set");
     let monitor = at_desk.set.position(&at_desk.keys[1]).expect("in the set");
-    (
-        at_desk.set,
-        Parted {
-            layout,
-            scales: vec![(laptop, scale(180)), (monitor, scale(120))],
-            primary: monitor,
-        },
-    )
+    let mut shown = layout.shown().to_vec();
+    shown[0].scale = scale(180);
+    let asked = Layout::of(shown, layout.arrangement().clone())
+        .expect("a layout")
+        .with_primary(monitor)
+        .expect("shown");
+    (at_desk.set, asked)
 }
 
 /// Verifies: REQ-DISPLAY-8. Technique: state-transition. Oracle: specification.
 #[test]
 fn a_change_by_hand_is_kept_only_once_confirmed() {
-    let (set, parted) = asked();
+    let (set, asked_for) = asked();
     let trial = Trial::begin(
         set.clone(),
-        parted.clone(),
+        asked_for.clone(),
         "the configuration before",
         1_000,
     );
     assert_eq!(trial.set(), &set);
-    assert_eq!(trial.asked(), &parted);
+    assert_eq!(trial.asked(), &asked_for);
     assert_eq!(trial.previous(), &"the configuration before");
     assert_eq!(trial.deadline(), 1_000 + CONFIRMATION);
     assert!(!trial.expired(CONFIRMATION));
@@ -51,7 +47,7 @@ fn a_change_by_hand_is_kept_only_once_confirmed() {
         trial.clone().end(Ending::Confirmed),
         Then::Keep {
             set: set.clone(),
-            asked: parted
+            asked: asked_for
         }
     );
     // No other ending hands back what was asked: nothing of it can be
@@ -69,44 +65,52 @@ fn a_change_by_hand_is_kept_only_once_confirmed() {
 
 /// Verifies: REQ-DISPLAY-8, REQ-DISPLAY-3. Technique: state-transition. Oracle: specification.
 #[test]
-fn what_a_confirmed_change_keeps_is_the_machine_s_layout_and_the_person_s_scales_and_primary() {
-    let (set, parted) = asked();
-    let (mut layouts, mut preferences) = (Layouts::default(), Preferences::default());
+fn a_confirmed_change_is_the_person_s_own_and_the_machine_s_last() {
+    let (set, asked_for) = asked();
+    let (at_desk, facts) = recognised(&[panel(), desk("DP-1", 1, Some("A"))]);
+    // The person met the set as the machine last showed it: the machine's,
+    // not yet theirs.
+    let mut machine = Layouts::default();
+    let mut person = Layouts::default();
+    machine.remember(set.clone(), asked_for.clone());
+    let known = atomos_monitor::layout::Known {
+        person: &person,
+        machine: &machine,
+    };
+    let met = known.choose(&at_desk.set, &facts, &[]).expect("a layout");
+    assert_eq!(met.source, Source::Remembered(Whose::Machine));
+    // Confirmed -- unchanged, as here --, it is kept as theirs, and as the
+    // machine's last.
     let Then::Keep { set: kept, asked } =
-        Trial::begin(set.clone(), parted.clone(), (), 0).end(Ending::Confirmed)
+        Trial::begin(set.clone(), met.layout, (), 0).end(Ending::Confirmed)
     else {
         panic!("a confirmed trial is kept");
     };
-    asked.remember(&kept, &mut layouts, &mut preferences);
-    assert_eq!(layouts.remembered().len(), 1);
+    person.remember(kept.clone(), asked.clone());
+    machine.remember(kept, asked);
+    assert_eq!(person.remembered().len(), 1);
     assert_eq!(
-        (
-            &layouts.remembered()[0].set,
-            &layouts.remembered()[0].layout
-        ),
-        (&set, &parted.layout)
+        (&person.remembered()[0].set, &person.remembered()[0].layout),
+        (&set, &asked_for)
     );
-    for (place, chosen) in &parted.scales {
-        assert_eq!(preferences.scale_of(&set.keys()[*place]), Some(*chosen));
-    }
-    assert_eq!(preferences.primary_of(&set), Some(parted.primary));
-    // A scale for a place the set does not have is passed over.
-    let primary = parted.primary;
-    let stray = Parted {
-        scales: vec![(7, scale(150))],
-        ..parted
+    assert_eq!(machine.remembered().len(), 1);
+    let known = atomos_monitor::layout::Known {
+        person: &person,
+        machine: &machine,
     };
-    let mut others = Preferences::default();
-    stray.remember(&set, &mut layouts, &mut others);
-    assert!(set.keys().iter().all(|key| others.scale_of(key).is_none()));
-    assert_eq!(others.primary_of(&set), Some(primary));
+    assert_eq!(
+        known
+            .choose(&at_desk.set, &facts, &[])
+            .map(|chosen| chosen.source),
+        Some(Source::Remembered(Whose::Person))
+    );
 }
 
 /// Verifies: REQ-DISPLAY-8. Technique: boundary. Oracle: specification.
 #[test]
 fn a_trial_begun_at_the_clock_s_end_never_wraps_into_the_past() {
-    let (set, parted) = asked();
-    let trial = Trial::begin(set, parted, (), i64::MAX - 5);
+    let (set, asked_for) = asked();
+    let trial = Trial::begin(set, asked_for, (), i64::MAX - 5);
     assert_eq!(trial.deadline(), i64::MAX);
     assert!(!trial.expired(i64::MAX - 1));
 }

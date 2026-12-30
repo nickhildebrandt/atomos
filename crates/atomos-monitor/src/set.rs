@@ -99,9 +99,9 @@ impl Key {
 
     /// The monitor wherever it is plugged: the key without its connector,
     /// where its EDID says who it is; the key as it is for a monitor
-    /// without EDID, which its connector alone names. What a monitor's
-    /// own settings -- a person's scale, the mode it was last shown in --
-    /// are remembered by, in every set it is part of.
+    /// without EDID, which its connector alone names. What a monitor
+    /// keeps where it joins a set no one arranged -- the mode, rotation and
+    /// scale it was last shown in -- is found by.
     #[must_use]
     pub fn monitor(&self) -> Self {
         Self {

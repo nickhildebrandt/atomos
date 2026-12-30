@@ -3,8 +3,9 @@
 //! The monitors of a machine as the compositor configures them, without a
 //! device: who each is, which of its modes is shown, at which scale, which
 //! monitor the desktop is shown on, and -- decision 0341 -- every set of
-//! monitors remembered with its arrangement and the places of its windows,
-//! so that a dock, a lid or a monitor waking restores everything. The
+//! monitors remembered with its arrangement, each person's own and the
+//! machine's last used, and the places of its windows, so that a dock, a
+//! lid or a monitor waking restores everything. The
 //! decisions of Mutter's `MetaMonitor`, `MetaMonitorConfigManager` and
 //! `MetaMonitorConfigStore`, and of `KWin`'s `OutputConfigurationStore`,
 //! that need no kernel, kept pure so that every one of them is tested here;
@@ -16,13 +17,15 @@
 //!   only between monitors alike in every other word.
 //! - [`arrangement`]: where the monitors stand beside one another, written
 //!   without a scale, and laid out in logical pixels for a person's scales.
-//! - [`layout`]: the machine's part of a set's configuration -- the monitors
-//!   shown, their modes, rotations and arrangement -- remembered per set
-//!   (decision 0294 point 5).
-//! - [`preference`]: each person's part -- each monitor's scale, and each
-//!   set's primary monitor.
-//! - [`configuration`]: the two joined into what is shown, and a
-//!   configuration asked for parted into them again.
+//! - [`layout`]: a set's layout -- the monitors shown, their modes,
+//!   rotations, scales and arrangement, and the primary --, each person's
+//!   own for every set they arranged, and the machine's last used for the
+//!   greeter and for a set a person never arranged (decision 0341 as the
+//!   owner's D-20261224-1344 amends it).
+//! - [`configuration`]: a layout laid out into what is shown, and a
+//!   configuration asked for made into a layout again.
+//! - [`handover`]: what each monitor goes through where the screen passes
+//!   from one session to the next: a mode set only where it differs.
 //! - [`settling`]: arrivals and departures settled before anything moves.
 //! - [`places`]: which window was on which monitor and workspace, kept per
 //!   set and returned when the set returns.
@@ -79,9 +82,9 @@ pub mod arrangement;
 pub mod configuration;
 pub mod edid;
 mod file;
+pub mod handover;
 pub mod layout;
 pub mod places;
-pub mod preference;
 pub mod set;
 pub mod settling;
 pub mod trial;
