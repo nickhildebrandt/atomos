@@ -15,12 +15,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::quic::{ContactKey, Link};
-use atomos_cryptography::random::Seeded;
 use atomos_quic::crypto::Cryptography;
 use atomos_quic::link::{Received, Transport};
 use atomos_quic::prefilter::{Budgets, Dropped, Rate};
 use atomos_quic::{Connection, ConnectionHandle, Event};
 use atomos_secret::SecretBox;
+use atomos_syscall_process::random::Seeded;
 use bytes::BytesMut;
 
 /// The cryptography of the project whose contact key is 32 times `byte`.

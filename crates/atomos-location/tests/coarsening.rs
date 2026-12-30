@@ -5,9 +5,9 @@
 //! given over a day -- or across every restart of the service -- comes no
 //! closer than a single answer does.
 
-use atomos_cryptography::random::Seeded;
 use atomos_location::coarsening::{CITY_GRID, COUNTRY_GRID, DEVIATION_PER_GRID, Offset, coarsened};
 use atomos_location::position::{LARGEST_RADIUS, Position};
+use atomos_syscall_process::random::Seeded;
 use atomos_testkit::floats;
 use proptest::prelude::{Strategy, prop_assert, prop_assume, proptest};
 

@@ -63,6 +63,9 @@ atomos-pools-model = { workspace = true }
 # setxattr(2), as setfattr and getfattr do: the attributes the reference
 # squashfs is made of and both trees are unpacked with.
 atomos-syscall = { workspace = true }
+# The workspace's one seeded stream, which the verity tests' images are
+# drawn from (CONTRIBUTING.md §5d rule 28).
+atomos-syscall-process = { workspace = true }
 # The one way a test starts a program, atomos_testkit::run::command: no
 # bus of the machine's reaches it (CONTRIBUTING.md §7).
 atomos-testkit = { workspace = true }

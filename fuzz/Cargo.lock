@@ -744,12 +744,12 @@ dependencies = [
 name = "atomos-dhcp"
 version = "0.1.0"
 dependencies = [
- "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
  "atomos-ip-address",
  "atomos-packet",
  "atomos-publicsuffix",
+ "atomos-syscall-process",
  "atomos-uri",
  "thiserror",
 ]
@@ -2670,6 +2670,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-secret",
+ "atomos-syscall-process",
  "bytes",
  "hex",
  "slab",
