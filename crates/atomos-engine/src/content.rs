@@ -68,10 +68,10 @@
 //! [`atomos_archive_read::tar`]). What GNU tar lays of each form is
 //! `tests/release.rs`'s oracle.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::io::Read as _;
 
-use atomos_archive::name::{Name, Refusal};
+use atomos_archive::name::{Name, Paths, Refusal};
 use atomos_archive::tar::Kind;
 use atomos_archive_decoder::{Bounds, Decoder, Encoding, PRESET_MEMORY};
 use atomos_archive_read::tar::{self, Reader};
@@ -79,10 +79,6 @@ use atomos_cryptography::digest::{Framed, git_object_name};
 
 /// The domain of the canonical SHA-256.
 pub const DOMAIN: &str = "atomos release content";
-
-/// The one record of a global pax header `git archive` writes: the commit's
-/// name, which POSIX's `pax` says every reader ignores.
-const GLOBAL_RECORD: &str = "comment";
 
 /// The records of a member's own pax header `git archive` writes: a name or
 /// a link's target past ustar's fields, a size past its digits.
@@ -229,8 +225,8 @@ pub fn content(file: &[u8]) -> Result<Content, Error> {
     let mut reader = Reader::new(Decoder::new(encoding, file, bounds));
     let mut top: Option<Name> = None;
     let mut members: BTreeMap<Vec<u8>, Taken> = BTreeMap::new();
-    // Each directory member's path below the top.
-    let mut directories: BTreeSet<Vec<u8>> = BTreeSet::new();
+    // Each member's path below the top, as one tree takes it.
+    let mut paths = Paths::default();
     let mut whole: u64 = 0;
     while let Some(header) = reader.next_member().map_err(Error::Tar)? {
         let shown = String::from_utf8_lossy(&header.name).into_owned();
@@ -253,13 +249,12 @@ pub fn content(file: &[u8]) -> Result<Content, Error> {
             Kind::Symlink => Some(Member::Link),
             _ => return Err(Error::Kind(shown)),
         };
-        let path = path_of(&header.name, &shown, member.is_some(), &mut top)?;
+        let name = path_of(&header.name, &shown, member.is_some(), &mut top)?;
         let Some(member) = member else {
-            if !path.is_empty() {
-                directories.insert(path);
-            }
+            paths.folder(name);
             continue;
         };
+        let path = name.as_bytes().to_vec();
         let bytes = if member == Member::Link {
             if std::str::from_utf8(&header.link).is_err() {
                 return Err(Error::NotText(shown));
@@ -283,12 +278,13 @@ pub fn content(file: &[u8]) -> Result<Content, Error> {
             sha256: atomos_cryptography::digest::content(&bytes),
             blob: git_object_name(&object),
         };
-        if members.insert(path, taken).is_some() {
+        if !paths.file(name) {
             return Err(Error::Twice(shown));
         }
+        members.insert(path, taken);
     }
-    if let Some(path) = twice(&members, &directories) {
-        return Err(Error::Twice(String::from_utf8_lossy(path).into_owned()));
+    if let Some(path) = paths.clash() {
+        return Err(Error::Twice(path.to_string()));
     }
     let mut canonical = Framed::new(DOMAIN);
     for (path, taken) in &members {
@@ -305,9 +301,9 @@ pub fn content(file: &[u8]) -> Result<Content, Error> {
 
 /// The path of the member named `raw` -- `shown` as a person reads it, a
 /// file or a link where `taken` -- below the archive's one top directory
-/// `top`, read by the one checked name of an archive's member, as text:
+/// `top`, read by the one checked name of an archive's member, and text:
 /// the top directory itself, the empty path, is no file of it.
-fn path_of(raw: &[u8], shown: &str, taken: bool, top: &mut Option<Name>) -> Result<Vec<u8>, Error> {
+fn path_of(raw: &[u8], shown: &str, taken: bool, top: &mut Option<Name>) -> Result<Name, Error> {
     let path = Name::read_below_top(raw, top)
         .and_then(|path| {
             if taken && path.is_root() {
@@ -317,31 +313,10 @@ fn path_of(raw: &[u8], shown: &str, taken: bool, top: &mut Option<Name>) -> Resu
             }
         })
         .map_err(|refusal| Error::Outside(shown.to_owned(), refusal))?;
-    path.text()
-        .map(|text| text.as_bytes().to_vec())
-        .ok_or_else(|| Error::NotText(shown.to_owned()))
-}
-
-/// The first path of `members` that is a directory too, which no tree is:
-/// a directory member's, of `directories`, or one something lies below --
-/// `a` beside `a/b` or a directory `a/`.
-fn twice<'a>(
-    members: &'a BTreeMap<Vec<u8>, Taken>,
-    directories: &BTreeSet<Vec<u8>>,
-) -> Option<&'a Vec<u8>> {
-    members.keys().find(|path| {
-        let mut below = (*path).clone();
-        below.push(b'/');
-        directories.contains(*path)
-            || members
-                .range(below.clone()..)
-                .next()
-                .is_some_and(|(next, _)| next.starts_with(&below))
-            || directories
-                .range(below.clone()..)
-                .next()
-                .is_some_and(|next| next.starts_with(&below))
-    })
+    match path.text() {
+        Some(_) => Ok(path),
+        None => Err(Error::NotText(shown.to_owned())),
+    }
 }
 
 /// What of `header`, a member named `shown`, `git archive` never writes, as
@@ -353,10 +328,8 @@ fn twice<'a>(
 fn unwritten(header: &tar::Member, shown: &str) -> Option<Error> {
     if header.kind == Kind::GlobalHeader {
         return header
-            .records
-            .iter()
-            .find(|(keyword, _)| keyword != GLOBAL_RECORD)
-            .map(|(keyword, _)| Error::Global(shown.to_owned(), keyword.clone()));
+            .applied_global_record()
+            .map(|keyword| Error::Global(shown.to_owned(), keyword.to_owned()));
     }
     if let Some((keyword, _)) = header
         .records
