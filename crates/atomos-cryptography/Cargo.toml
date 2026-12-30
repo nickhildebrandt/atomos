@@ -63,18 +63,21 @@ atomos-secret = { workspace = true }
 # The place a refusal of a JOSE object's JSON names, in the one place type
 # every reader of a text format names (C-REFUSALS-1).
 atomos-text-location = { workspace = true }
+# The TPM 2.0 through Debian's TPM Software Stack, libtss2-esys, linked
+# dynamically, by atomos's own generated binding (decisions 0074 and
+# 0422): reached from this crate alone, behind the feature `tpm`; a
+# program that never calls it links none of the stack, as each program's
+# tests/linked.rs holds.
+atomos-tss2 = { optional = true, workspace = true }
 # JOSE's members, read and written through serde's derived types, the one
 # interface of serialisation the workspace shares (decision 0007).
 serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
-# The TPM 2.0 through Debian's TPM Software Stack, libtss2-esys, linked
-# dynamically (decision 0074, amended 2026-12-23): the binding, reached
-# from this crate alone, behind the feature `tpm`; a program that never
-# calls it links none of the stack, as each program's tests/linked.rs
-# holds.
-tss-esapi = { optional = true, workspace = true }
 
 [dev-dependencies]
+# A failure of tpm2-tss as the TPM binding says one, which the tests of
+# `tpm` hand its reading of response codes (decision 0422 section 5).
+atomos-foreign = { workspace = true }
 # The median a measurement's runs are said by, the one definition of a
 # quantile (decision 0343).
 atomos-statistics = { workspace = true }
@@ -120,7 +123,7 @@ network = []
 # of the register (roadmap M4.62).
 probe = []
 # The TPM (module `tpm`): asked by atomos-tpm and atomos-device-signer.
-tpm = ["dep:tss-esapi"]
+tpm = ["dep:atomos-tss2"]
 
 [lints]
 workspace = true
