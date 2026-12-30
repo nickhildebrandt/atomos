@@ -571,6 +571,7 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
             take(at(lookup), "location.lookup", "location.lookup");
         }
     }
+    written_of_the_telemetry(config, &mut take);
     if let Some(time) = &config.time {
         take(at(time), "time", "time");
         for server in &time.value.servers {
@@ -643,6 +644,26 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
     }
     written_of_the_tunnels(config, &mut take);
     owned
+}
+
+/// Where the security receiver was written in the project file, whose
+/// finding (`receiver-outside-retention`) the project's file acknowledges,
+/// as it names the receiver (roadmap M7.55): [`from_the_project`]'s.
+fn written_of_the_telemetry(
+    config: &Config,
+    take: &mut impl FnMut(Location, &'static str, &'static str),
+) {
+    if let Some(security) = config
+        .telemetry
+        .as_ref()
+        .and_then(|telemetry| telemetry.value.security())
+    {
+        take(
+            at(security.to),
+            "telemetry.security.to",
+            "telemetry.security.to",
+        );
+    }
 }
 
 /// Where the tunnels' values from the project file were written there:
