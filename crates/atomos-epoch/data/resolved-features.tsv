@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	2909a75af3260bc7
+inputs	7b09458e75c58e47
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -52,6 +52,7 @@ workspace	atomos-cargo-workspace 0.1.0	-
 workspace	atomos-catalogue 0.1.0	-
 workspace	atomos-cbor 0.1.0	-
 workspace	atomos-ccitt 0.1.0	-
+workspace	atomos-cddl 0.1.0	-
 workspace	atomos-checksum 0.1.0	-
 workspace	atomos-ci 0.1.0	-
 workspace	atomos-cli 0.1.0	-
@@ -338,6 +339,8 @@ workspace	atomos-wayland-scanner 0.1.0	-
 workspace	atomos-wayland-server 0.1.0	-
 workspace	atomos-weather 0.1.0	-
 workspace	atomos-weather-model 0.1.0	-
+workspace	atomos-web-model 0.1.0	-
+workspace	atomos-web-protocol 0.1.0	-
 workspace	atomos-xml 0.1.0	-
 workspace	atomos-xtask 0.1.0	-
 workspace	atomos-yaml 0.1.0	-
@@ -708,6 +711,7 @@ workspace-tests	atomos-cargo-workspace 0.1.0	-
 workspace-tests	atomos-catalogue 0.1.0	-
 workspace-tests	atomos-cbor 0.1.0	-
 workspace-tests	atomos-ccitt 0.1.0	-
+workspace-tests	atomos-cddl 0.1.0	-
 workspace-tests	atomos-checksum 0.1.0	-
 workspace-tests	atomos-ci 0.1.0	-
 workspace-tests	atomos-cli 0.1.0	-
@@ -994,6 +998,8 @@ workspace-tests	atomos-wayland-scanner 0.1.0	-
 workspace-tests	atomos-wayland-server 0.1.0	-
 workspace-tests	atomos-weather 0.1.0	-
 workspace-tests	atomos-weather-model 0.1.0	-
+workspace-tests	atomos-web-model 0.1.0	-
+workspace-tests	atomos-web-protocol 0.1.0	-
 workspace-tests	atomos-xml 0.1.0	-
 workspace-tests	atomos-xtask 0.1.0	-
 workspace-tests	atomos-yaml 0.1.0	-
@@ -1361,6 +1367,7 @@ release	atomos-camera-model 0.1.0	-
 release	atomos-cargo 0.1.0	-
 release	atomos-cargo-workspace 0.1.0	-
 release	atomos-catalogue 0.1.0	-
+release	atomos-cddl 0.1.0	-
 release	atomos-checksum 0.1.0	-
 release	atomos-cli 0.1.0	-
 release	atomos-clipboard-history 0.1.0	-
@@ -1512,6 +1519,7 @@ release	atomos-search 0.1.0	-
 release	atomos-search-feed 0.1.0	-
 release	atomos-search-feed-interface 0.1.0	-
 release	atomos-secret 0.1.0	-
+release	atomos-secret-patterns 0.1.0	-
 release	atomos-secret-service 0.1.0	-
 release	atomos-security-documents 0.1.0	-
 release	atomos-serving 0.1.0	-
@@ -2103,6 +2111,7 @@ atomos-manual-build	atomos-cache 0.1.0	-
 atomos-manual-build	atomos-cargo 0.1.0	-
 atomos-manual-build	atomos-cargo-workspace 0.1.0	-
 atomos-manual-build	atomos-catalogue 0.1.0	-
+atomos-manual-build	atomos-cddl 0.1.0	-
 atomos-manual-build	atomos-checksum 0.1.0	-
 atomos-manual-build	atomos-cli 0.1.0	-
 atomos-manual-build	atomos-code-coverage 0.1.0	-
@@ -2214,6 +2223,7 @@ atomos-manual-build	atomos-s3-generator 0.1.0	-
 atomos-manual-build	atomos-scan 0.1.0	-
 atomos-manual-build	atomos-scand 0.1.0	-
 atomos-manual-build	atomos-secret 0.1.0	-
+atomos-manual-build	atomos-secret-patterns 0.1.0	-
 atomos-manual-build	atomos-security-documents 0.1.0	-
 atomos-manual-build	atomos-serving 0.1.0	-
 atomos-manual-build	atomos-setting-lines 0.1.0	-
