@@ -17,13 +17,14 @@
 //!
 //! `atomos-operations copy <count> <service>` is a copy's helper, which
 //! the service starts of its own program for each run
-//! (`running::Helpers`), `<service>` its own process's ID: handed its
-//! standard streams on the null device, its channel to the service as
-//! descriptor 3, the copy's journal as 4 and `<count>` folders from 5 on
-//! -- the destination, then each folder the sources are in --, and
-//! saying what it has to say on its channel, a panic's place too, never
-//! its message, it asks the kernel
-//! to kill it when the service ends, and ends at once where the service
+//! (`running::Helpers`), `<service>` its own process's ID: handed the
+//! copy's journal as descriptor 0, its channel to the service as 1, the
+//! service's standard error as 2 and `<count>` folders from 3 on -- the
+//! destination, then each folder the sources are in -- as the service
+//! starts every helper (`atomos_confinement::parent`), and saying what it
+//! has to say on its channel -- a panic ends it as it ends any program,
+//! the crash handler's to take -- it asks the kernel to kill it when the
+//! service ends, and ends at once where the service
 //! has ended already; it takes its descriptors and confines itself before
 //! it reads a byte of them, Landlock granting it what a copy does beneath
 //! those folders and nothing else; then it reads the request, runs the
@@ -133,10 +134,6 @@ fn copy(count: &str, service: &str) -> ! {
         // Handed nothing it can take: nothing is left to do.
         std::process::exit(0)
     };
-    // A panic from here on says where on the channel, and nothing else.
-    if let Ok(channel) = given.channel.try_clone() {
-        running::hook(channel);
-    }
     running::confine(&given);
     running::serve(&mut given)
 }

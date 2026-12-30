@@ -541,6 +541,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-journal",
+ "atomos-monotonic",
  "atomos-syscall",
  "atomos-syscall-process",
  "thiserror",

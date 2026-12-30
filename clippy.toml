@@ -76,6 +76,14 @@ disallowed-methods = [
     # M4.222, decision 0263).
     { path = "atomos_syscall::process::execv", reason = "becomes another program: atomos-init's handover alone, by its absolute path (§3, decision 0009)", allow-invalid = true },
     { path = "atomos_syscall::spawn::pidfd_spawn", reason = "starts a program of the image's own: the helpers' launcher alone, the shell's and the greeter's tests as their units start them, the tests of the testkit's watched wait, the processes test program's children, each a test's process of its own, and the hardware harness's storm, never installed (§3, decisions 0139 and 0263)", allow-invalid = true },
+    # A desktop program starts a helper of its own by the parent's side alone,
+    # `atomos_confinement::parent::Started::start`: the one map of descriptors,
+    # the one wait and the one failure (decision 0350). The launcher's other
+    # caller is the bus's, which starts the broker, its supervised child and no
+    # helper; Files' thumbnail model starts its helper by the launcher until
+    # 24-picturehelper2 moves it; and tests that start a probe, or the broker,
+    # with descriptors of their choosing, each saying why.
+    { path = "atomos_confinement::launch::Helper::start", reason = "starts a helper of a desktop program: the parent's side alone, `atomos_confinement::parent::Started::start`, with the one map of descriptors, the one wait and the one failure (decision 0350); the bus's launcher starts the broker, its supervised child and no helper; Files' thumbnail starts its helper here until 24-picturehelper2; tests that start a probe or the broker directly say why", allow-invalid = true },
     # A test's directory is a tempfile::TempDir, removed when the test ends and
     # made under CARGO_TARGET_TMPDIR in an integration test (CONTRIBUTING.md §5d
     # rule 31, decision 0052). Code outside the tests that needs the system's

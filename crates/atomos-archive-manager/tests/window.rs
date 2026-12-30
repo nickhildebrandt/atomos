@@ -121,10 +121,7 @@ fn main() -> ExitCode {
 
 /// The reader's `main`, as `atomos-archive-reader` runs it.
 fn reader() -> ! {
-    let given = atomos_archive_reader::given();
-    atomos_archive_reader::confine();
-    atomos_archive_reader::work(&given);
-    std::process::exit(0);
+    atomos_archive_reader::main()
 }
 
 /// This program linked under the reader's name, in the target directory:

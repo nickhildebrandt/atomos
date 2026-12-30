@@ -10,28 +10,29 @@
 //! program of the person's may trust, and answers it by the Calculator's
 //! engine under the search's budget
 //! ([`atomos_calculator_model::answers::answered`]). Before it reads a
-//! question it has taken its channel ([`given`]) and confined itself
-//! ([`confine`]) by its [`LIMITS`] and its list of system calls,
-//! `data/system-calls`, the trace of its reference work: it creates no
-//! socket, opens no path and starts no program, and its one channel is
+//! question it has taken its channel as the desktop's helpers take it
+//! (`atomos_confinement::helper`, decision 0350: descriptor 1) and
+//! confined itself ([`confine`]) by its [`LIMITS`] and its list of system
+//! calls, `data/system-calls`, the trace of its reference work: it creates
+//! no socket, opens no path and starts no program, and its one channel is
 //! the descriptor it was handed -- beside its standard error, the
-//! Calculator's, where a helper that could not confine itself says why, as
-//! every helper of decision 0139 has it. One helper answers every question, one at
-//! a time, for as long as the Calculator keeps it.
+//! Calculator's, where a helper that could not confine itself says why, and
+//! why its work ended, as every helper of decision 0139 has it. One helper
+//! answers every question, one at a time, for as long as the Calculator
+//! keeps it.
 
 #![forbid(unsafe_code)]
 
-use std::io;
-use std::os::fd::{AsFd as _, OwnedFd};
 use std::time::Instant;
 
-use atomos_calculator_model::answers::answer::Answer;
+use atomos_calculator_model::answers::answerer::Questions;
 use atomos_calculator_model::answers::{self, BUDGET, question};
-use atomos_calculator_model::error::Kind;
+use atomos_confinement::helper::{self, Ended, Given};
 use atomos_confinement::layers::{self, Confinement, Limits};
 use atomos_confinement::system_calls::AllowList;
-use atomos_syscall::io::retry_on_intr;
-use atomos_syscall::net::{RecvFlags, SendFlags, recv, sendmsg};
+
+/// The helper, as what it says of its work names it.
+const NAME: &str = "the answers helper";
 
 /// The helper's limits: a quarter of a gibibyte, which the engine's
 /// numbers under the search's budget -- a thousand and twenty-four bits
@@ -58,19 +59,9 @@ pub fn system_calls() -> AllowList {
     AllowList::made(SYSTEM_CALLS, [])
 }
 
-/// The channel taken, descriptor 0, while a descriptor may still be
-/// copied.
-///
-/// # Errors
-///
-/// What the kernel answered where it could not be copied.
-pub fn given() -> Result<OwnedFd, io::Error> {
-    io::stdin().as_fd().try_clone_to_owned()
-}
-
 /// The helper confined by its limits and its list, for good: first thing
-/// after [`given`], while it has one thread. A layer that cannot be laid
-/// ends it (`layers::confine`).
+/// after it took its channel, while it has one thread. A layer that cannot
+/// be laid ends it (`layers::confine`).
 pub fn confine() {
     layers::confine(&Confinement {
         limits: LIMITS,
@@ -79,32 +70,26 @@ pub fn confine() {
     });
 }
 
-/// The helper's work on the channel it was handed: each question
-/// answered, until the Calculator closes its end; nothing where it was
-/// handed none. The channel is borrowed and never dropped: closing a
-/// descriptor is a call off the helper's list.
-pub fn work(channel: Option<&OwnedFd>) {
-    channel.map_or_default(answering);
+/// The helper's work on the channel it was handed: each question answered
+/// by the one engine under the search's budget, until the Calculator
+/// closes its end, a question does not read, or an answer finds the
+/// channel closed: what ended it. The channel is borrowed and never
+/// dropped: closing a descriptor is a call off the helper's list.
+#[must_use]
+pub fn work(given: &Given) -> Ended<question::Malformed> {
+    helper::serve::<Questions>(&given.channel, |received| {
+        let deadline = Instant::now() + BUDGET;
+        let answer = answers::answered(&received.message, deadline);
+        given
+            .channel
+            .send(&answer.bytes(), &[], true)
+            .map_err(std::io::Error::from)
+    })
 }
 
-/// Each question on `channel` answered, until the Calculator closes its
-/// end or an answer finds it closed.
-fn answering(channel: &OwnedFd) {
-    let mut buffer = vec![0; question::MAXIMUM_QUESTION + 1];
-    let mut sent = true;
-    while sent {
-        let came = match retry_on_intr(|| recv(channel, &mut buffer, RecvFlags::empty())) {
-            Ok((0, _)) | Err(_) => return,
-            Ok((_, came)) if came > question::MAXIMUM_QUESTION => None,
-            Ok((came, _)) => Some(came),
-        };
-        let deadline = Instant::now() + BUDGET;
-        let answer = came
-            .and_then(|came| question::read(&buffer[..came]).ok())
-            .map_or(Answer::None(Kind::Invalid), |question| {
-                answers::answered(&question, deadline)
-            });
-        sent =
-            retry_on_intr(|| sendmsg(channel, &answer.bytes(), &[], SendFlags::NOSIGNAL)).is_ok();
-    }
+/// The helper's life after its `--version`, as every helper's
+/// (`atomos_confinement::helper::main`): its channel taken, confined, its
+/// questions answered and why its work ended said.
+pub fn main() -> ! {
+    helper::main(NAME, &[], |_| confine(), |given, ()| work(given))
 }

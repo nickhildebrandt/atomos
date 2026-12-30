@@ -517,7 +517,7 @@ const CHUNK: usize = 64 << 10;
 /// [`Error::Ending`].
 #[expect(
     clippy::disallowed_methods,
-    reason = "the helper inherits the app's standard error for its journal line; nothing is written to it here (CONTRIBUTING.md §6b)"
+    reason = "the helper inherits the app's standard error for its journal line; nothing is written to it here (CONTRIBUTING.md §6b); and it is started by the launcher until 24-picturehelper2 moves it onto the parent's side (decision 0350)"
 )]
 pub fn make(helper: &Path, image: &Path, size: u32, within: Duration) -> Result<Thumbnail, Error> {
     let deadline = Instant::now().checked_add(within);

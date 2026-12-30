@@ -1,6 +1,6 @@
 # 0335 — Every app's long work runs in one operations service of the person's, each job in a helper confined to the folders the app handed over
 
-**Date:** 2026-12-24 · **Status:** accepted (the owner, D-20261224-0145-2 and Q-629; the coordinator's R45-2) · **Amends:** [decision 0140](0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md) and [decision 0209](0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md)
+**Date:** 2026-12-24 · **Status:** amended; accepted (the owner, D-20261224-0145-2 and Q-629; the coordinator's R45-2) · **Amends:** [decision 0140](0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md) and [decision 0209](0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md) · **Amended by:** [0350](0350-where-a-function-several-programs-need-lives.md) (2026-12-29: the copy's helper started as every helper)
 
 ## Context
 
@@ -206,3 +206,28 @@ stops with its window, as 0140 says.
   on ZFS it is OPS-8's.
 - Reversing it means every kind back in its app, and the crash promise
   gone with it.
+
+## Amended 2026-12-29: the copy's helper started as every helper (decision 0350)
+
+The block helperstart, on [decision
+0350](0350-where-a-function-several-programs-need-lives.md). The service
+starts each job's helper by the parent's side of `atomos-confinement`:
+its journal at descriptor 0 (open for reading and appending), its channel
+at 1, the service's standard error at 2, the destination and each source
+folder from 3 on, counted in `ATOMOS_HANDED` -- where it handed its
+channel and journal at 3 and 4 and the null device on the standard
+streams. The channel is the one framed channel: the service's orders (how
+to run, then a cancel or a stop) and the helper's reports (how far it is,
+how it ended) are one message each, read whole and held to their bound
+(`running::Orders`, `running::Reports`). The
+service's wait for the next report is the one wait, with no deadline -- a
+copy runs as long as its files take, and says how far it is ten times a
+second -- and the person's cancel and the session's stop ring it
+(`Control::wake`), so each is handed on at once rather than at the next
+tick of a poll. A helper that ends without saying how is broken as
+before, its failure the parent's side's. A helper that panics ends as a
+panic ends any program and is said by that end: the helper's own panic
+hook, which sent a panic's place on the channel, is gone with its
+record (coretech-r67, the coordinator's ruling of 2026-12-29: the crash
+handler is the one crash taker).
+

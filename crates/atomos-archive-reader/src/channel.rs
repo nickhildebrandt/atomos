@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The reader's end of its channel: a `SOCK_SEQPACKET` socket, each
-//! request read as one datagram, and the answers gathered into messages of
+//! The reader's end of its channel: the one framed channel of the
+//! desktop's helpers (`atomos_confinement::channel`, decision 0350), each
+//! request read as one message of [`Requests`] -- one that breaks the
+//! channel or does not read ends the work, as the engine never sends one
+//! --, and the answers gathered into messages of
 //! as many as fit -- written once the next would not fit, at each answer
 //! of progress, and before the reader waits for the next request -- and
 //! the archive's bytes read counted, so that a reader at work says so at
@@ -14,11 +17,9 @@
 
 use std::cell::{Cell, RefCell};
 use std::io::{self, Read, Seek, SeekFrom};
-use std::os::fd::BorrowedFd;
 
-use atomos_archive_manager_model::protocol::{Answer, DATA, MAXIMUM_MESSAGE, Malformed, Request};
-use atomos_syscall::io::retry_on_intr;
-use atomos_syscall::net::{RecvFlags, SendFlags, recv, sendmsg};
+use atomos_archive_manager_model::protocol::{Answer, DATA, MAXIMUM_MESSAGE, Request, Requests};
+use atomos_confinement::channel::{self, Fault};
 
 /// The bytes of the archive read between two answers of progress at most.
 pub const PROGRESS_EVERY: u64 = 1 << 20;
@@ -30,9 +31,10 @@ pub const PROGRESS_EVERY: u64 = 1 << 20;
 /// slowest decoder, gives this many in well under a second.
 pub(crate) const DECODED_EVERY: u64 = 8 << 20;
 
-/// The engine has closed its end, or the channel failed: there is nobody
-/// to answer. What the channel said: the kernel's error where it failed,
-/// an unexpected end of file where the engine closed it.
+/// The engine has closed its end, the channel failed, or a request broke
+/// it: there is nobody to answer, or nothing to answer. What the channel
+/// said: the kernel's error where it failed, an unexpected end of file
+/// where the engine closed it, invalid data where a request broke it.
 #[derive(Debug)]
 pub(crate) struct Gone(pub(crate) io::Error);
 
@@ -45,8 +47,8 @@ impl From<Gone> for io::Error {
 /// The reader's end of its channel.
 #[derive(Debug)]
 pub(crate) struct Channel<'a> {
-    /// The socket.
-    socket: BorrowedFd<'a>,
+    /// The channel the reader was handed.
+    socket: &'a channel::Channel,
     /// The archive's bytes read so far, as the archive's [`Counted`]
     /// reader counts them.
     read: Cell<u64>,
@@ -75,7 +77,7 @@ const SMALLEST_PIECE: usize = 4 << 10;
 impl<'a> Channel<'a> {
     /// The channel of `socket`.
     #[must_use]
-    pub(crate) fn new(socket: BorrowedFd<'a>) -> Self {
+    pub(crate) fn new(socket: &'a channel::Channel) -> Self {
         Self {
             socket,
             read: Cell::new(0),
@@ -89,23 +91,26 @@ impl<'a> Channel<'a> {
     }
 
     /// The engine's next request, read into `buffer`, which holds a
-    /// message, once the answers gathered are written: what it is, or why
-    /// it is none.
+    /// message, once the answers gathered are written.
     ///
     /// # Errors
     ///
-    /// [`Gone`] where the engine closed its end.
-    pub(crate) fn request(&self, buffer: &mut [u8]) -> Result<Result<Request, Malformed>, Gone> {
+    /// [`Gone`] where the engine closed its end, the channel failed, or the
+    /// request broke the channel or does not read.
+    pub(crate) fn request(&self, buffer: &mut [u8]) -> Result<Request, Gone> {
         self.flushed()?;
-        let (put, came) = retry_on_intr(|| recv(self.socket, buffer, RecvFlags::TRUNC))
-            .map_err(|errno| Gone(errno.into()))?;
-        if came == 0 {
-            return Err(Gone(io::ErrorKind::UnexpectedEof.into()));
-        }
-        if came > put {
-            return Ok(Err(Malformed::Length { length: came }));
-        }
-        Ok(Request::read(&buffer[..put]))
+        let frame = match self.socket.frame(buffer, true) {
+            Ok(Some(frame)) => frame,
+            Ok(None) => return Err(Gone(io::ErrorKind::UnexpectedEof.into())),
+            Err(errno) => return Err(Gone(errno.into())),
+        };
+        frame
+            .read::<Requests>(buffer)
+            .map(|received| received.message)
+            .map_err(|fault| match fault {
+                Fault::Channel(errno) => Gone(errno.into()),
+                refused => Gone(io::Error::new(io::ErrorKind::InvalidData, refused)),
+            })
     }
 
     /// `answer` gathered into the message being made: that message
@@ -182,8 +187,8 @@ impl<'a> Channel<'a> {
 
     /// One message written.
     fn sent(&self, message: &[u8]) -> Result<(), Gone> {
-        retry_on_intr(|| sendmsg(self.socket, message, &[], SendFlags::NOSIGNAL))
-            .map(drop)
+        self.socket
+            .send(message, &[], true)
             .map_err(|errno| Gone(errno.into()))
     }
 
@@ -305,7 +310,13 @@ mod tests {
         let (file, length, zeros) = zeros();
         let (ours, theirs) =
             socketpair(AddressFamily::UNIX, SocketType::SEQPACKET, None).expect("a channel");
-        let serving = std::thread::spawn(move || crate::serve(&file, length, &theirs));
+        let serving = std::thread::spawn(move || {
+            crate::serve(
+                &file,
+                length,
+                &atomos_confinement::channel::Channel::handed(theirs),
+            )
+        });
         let list = Request::List {
             entries: 8,
             named: None,
@@ -329,7 +340,13 @@ mod tests {
         let (file, length, zeros) = zeros();
         let (ours, theirs) =
             socketpair(AddressFamily::UNIX, SocketType::SEQPACKET, None).expect("a channel");
-        let serving = std::thread::spawn(move || crate::serve(&file, length, &theirs));
+        let serving = std::thread::spawn(move || {
+            crate::serve(
+                &file,
+                length,
+                &atomos_confinement::channel::Channel::handed(theirs),
+            )
+        });
         let list = Request::List {
             entries: 8,
             named: None,

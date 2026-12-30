@@ -756,9 +756,15 @@ mod tests {
             source: system(io::ErrorKind::InvalidData),
         });
         for source in [
-            reading::Failure::Deadline { quiet: QUIET },
-            reading::Failure::OutOfTurn {
-                said: "a listing before the format",
+            reading::Failure::Deadline {
+                helper: reading::NAME,
+                within: QUIET,
+            },
+            reading::Failure::Breach {
+                helper: reading::NAME,
+                breach: reading::Breach::OutOfTurn {
+                    said: "a listing before the format",
+                },
             },
         ] {
             let error = Error::Reader {

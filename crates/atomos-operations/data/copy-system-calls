@@ -27,7 +27,7 @@ openat2
 pread64
 pwrite64
 readlinkat
-recvfrom
+recvmsg
 renameat
 renameat2
 rseq
