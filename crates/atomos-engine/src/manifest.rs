@@ -308,6 +308,20 @@ pub struct Warning {
     pub said_alone: bool,
 }
 
+impl Warning {
+    /// The finding `said`, as the record keeps it.
+    #[must_use]
+    pub fn of(said: &atomos_config::warnings::Said) -> Self {
+        Self {
+            id: said.warning.id(),
+            text: said.warning.text.clone(),
+            subject: said.warning.subject.clone(),
+            acknowledged: said.because.clone(),
+            said_alone: said.warning.said_alone,
+        }
+    }
+}
+
 /// The file a machine boots.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Image {
@@ -1149,13 +1163,24 @@ pub fn digest_of(read: &mut dyn std::io::Read) -> Result<String, std::io::Error>
 }
 
 /// What a finished build is held to before it is installed from (`atomos
-/// install --image`): whose build its record is, and every file it names.
+/// install --image`, `atomos installer write`): whose build its record is,
+/// every file it names, and the findings it keeps.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Finished {
     /// The configuration's `name`.
     pub configuration: String,
     /// Every file the build wrote, each by its format and SHA-256.
     pub outputs: Vec<Named>,
+    /// Every finding the record keeps ([`Manifest::warnings`]).
+    pub warnings: Vec<Finding>,
+}
+
+/// A finding a record keeps, as [`Warning`] writes it: by its identifier in
+/// the catalogue.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Finding {
+    /// Its identifier in the catalogue.
+    pub id: String,
 }
 
 /// A file a record names, as [`Output`] writes it.
@@ -1198,6 +1223,13 @@ impl Finished {
             .filter(|output| wanted(&output.format))
             .map(|output| output.sha256.as_str())
             .collect()
+    }
+
+    /// Whether the record keeps a finding of `entry`: whether its build said
+    /// it.
+    #[must_use]
+    pub fn keeps(&self, entry: &atomos_catalogue::Entry) -> bool {
+        self.warnings.iter().any(|finding| finding.id == entry.id)
     }
 }
 
@@ -1700,12 +1732,52 @@ pub(crate) mod tests {
         assert_eq!(super::declaration("no record"), None);
     }
 
+    /// Verifies: REQ-INSTALL-176. Technique: partition. Oracle: specification.
+    ///
+    /// What a finished build is held to carries the findings its build said,
+    /// by their identifiers, each as the record keeps it ([`super::Warning::of`]):
+    /// a record that keeps none, one that keeps a finding, asked for it and
+    /// for another entry.
+    #[test]
+    fn a_finished_build_is_read_for_the_findings_its_record_keeps() {
+        let sockets = &atomos_config::warnings::UNBUILT_NETWORK_SOCKETS;
+        let begun = a_record();
+        let finished = Finished::read(&begun.json()).expect("a record");
+        assert!(!finished.keeps(sockets), "nothing said");
+        let said = atomos_config::warnings::Said {
+            warning: atomos_config::warnings::Warning::new(sockets, "networks is not built yet"),
+            because: None,
+            lapsed: None,
+        };
+        let kept = super::Warning::of(&said);
+        assert_eq!(
+            (
+                kept.id,
+                kept.text.as_str(),
+                &kept.subject,
+                &kept.acknowledged
+            ),
+            (sockets.id, "networks is not built yet", &None, &None)
+        );
+        assert!(!kept.said_alone);
+        let said = super::Manifest {
+            warnings: vec![kept],
+            ..begun
+        };
+        let finished = Finished::read(&said.json()).expect("a record");
+        assert!(finished.keeps(sockets), "{:?}", finished.warnings);
+        assert!(
+            !finished.keeps(&atomos_config::warnings::UNBUILT_TPM_STAGING),
+            "another entry's"
+        );
+    }
+
     #[test]
     fn a_finished_build_is_read_for_its_files_and_hashed_a_stretch_at_a_time() {
         let record = Finished::read(
             "{\"configuration\": \"gw\", \"outputs\": [{\"format\": \"uki\", \"bytes\": 3, \
              \"sha256\": \"aa\"}, {\"format\": \"root\", \"bytes\": 4, \"sha256\": \"bb\"}], \
-             \"packages\": []}",
+             \"warnings\": [], \"packages\": []}",
         )
         .expect("a record");
         assert_eq!(record.configuration, "gw");
