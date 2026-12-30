@@ -5,12 +5,12 @@
 //! rule, the second which file of that rule's first passing case the rest
 //! of the input replaces -- a manifest, a lock, the contribution guide's
 //! table, `deny.toml` or a decision record. Whoever changes the checkout
-//! writes them. Whatever they are, the rules answer with findings, each in
-//! a file of the tree or at one of the rule's places, and never stop.
+//! writes them. Whatever they are, the rules answer with findings, each where
+//! `atomos_conformance::placed` says a finding lies, and never stop.
 //!
 //! Checksums: none.
 
-use atomos_conformance::{Scope, Set, Tree, check, of};
+use atomos_conformance::{Scope, Set, Tree, check, of, placed};
 
 /// One run: the rule's passing tree, one file of it the input.
 fn exercise(data: &[u8]) {
@@ -32,11 +32,7 @@ fn exercise(data: &[u8]) {
         }
     }
     for finding in check(std::slice::from_ref(rule), &tree, Scope::Whole) {
-        assert!(
-            case.files.iter().any(|(path, _)| *path == finding.path)
-                || rule.places.contains(&finding.path.as_str()),
-            "{finding}"
-        );
+        assert!(placed(rule, &tree, &finding), "{finding}");
     }
 }
 

@@ -45,7 +45,7 @@ use std::collections::{BTreeMap, HashSet};
 use pulldown_cmark::LinkType;
 
 use super::links::{dead, existing};
-use super::{missing, read};
+use super::{none_to_read, read};
 use crate::flat::{Delimiter, Stream, Token};
 use crate::syntax::{self, is_punct, is_rust, lexed, place};
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
@@ -381,7 +381,11 @@ fn check(tree: &Tree) -> Vec<Finding> {
     }
     // A tree without Rust holds no comment the rule could read (D8).
     if files == 0 {
-        findings.push(missing("crates/**/*.rs", "the comments' links check", ID));
+        findings.push(none_to_read(
+            "Rust file beneath crates/",
+            "the comments' links check",
+            ID,
+        ));
     }
     findings
 }
@@ -415,8 +419,8 @@ mod tests {
             found,
             [
                 vec![
-                    "crates/**/*.rs:0 is not there, and the comments' links check reads it: a \
-                     check with nothing to read holds nothing"
+                    ":0 the tree holds no Rust file beneath crates/, which the comments' links \
+                     check reads: a check with nothing to read holds nothing"
                 ],
                 vec![
                     "crates/atomos-a/src/lib.rs:1 links to \"../docs/x.md\": no such file, from \

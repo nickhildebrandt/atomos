@@ -186,6 +186,23 @@ fn calls_harden(tokens: Stream<'_>) -> bool {
     })
 }
 
+/// The finding that the tree holds no `what` -- files of a kind, read
+/// wherever they are --, which `reader` reads: said at the rule's place,
+/// the tree's root, as a pattern names no path a person could open; a
+/// check with nothing to read holds nothing (D8).
+pub(crate) fn none_to_read(what: &str, reader: &str, rule: &'static str) -> Finding {
+    Finding {
+        path: String::new(),
+        line: 0,
+        column: 0,
+        rule,
+        message: format!(
+            "the tree holds no {what}, which {reader} reads: a check with nothing to read holds \
+             nothing"
+        ),
+    }
+}
+
 /// The finding that `place`, which `reader` reads, is not in the tree: a
 /// check with nothing to read holds nothing (D8).
 pub(crate) fn missing(place: &str, reader: &str, rule: &'static str) -> Finding {

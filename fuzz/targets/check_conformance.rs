@@ -31,10 +31,11 @@
 //! rules of decision 0286 read them too: the manifests' keys, a root's
 //! attributes, a precondition's definition and its `SAFETY:` comments.
 //! Whoever changes the checkout writes them.
-//! Whatever they are, the rules answer with findings, each in a file of the
-//! tree or the absence, at no line, of a path under the finding rule's own
-//! places that the tree does not hold (D8) -- a docs rule's page, a deps
-//! rule's manifest or `CONTRIBUTING.md` -- and never stop: read whole, and
+//! Whatever they are, the rules answer with findings, each where
+//! `atomos_conformance::placed` says a finding lies -- in a file of the
+//! tree, at a place of its rule, or the absence, at no line, of a path
+//! under its rule's places that the tree does not hold (D8): a docs rule's
+//! page, a deps rule's manifest or `CONTRIBUTING.md` -- and never stop: read whole, and
 //! read as stage 1 reads a change that touched the crate's source alone
 //! (roadmap M0.213).
 //!
@@ -48,7 +49,7 @@
 
 use std::collections::BTreeSet;
 
-use atomos_conformance::{Day, RULES, Scope, Tree, check, technology_register};
+use atomos_conformance::{Day, RULES, Scope, Tree, check, placed, technology_register};
 
 /// The files the input is: each one the rules read.
 const PATHS: [&str; 47] = [
@@ -113,22 +114,14 @@ fn exercise(data: &[u8]) {
         .into_iter()
         .chain(check(RULES, &tree, Scope::Touched(&touched)))
     {
-        // Every finding is in a file of the input, or says the absence of
-        // what its own rule reads (D8): at no line, of a path the tree does
-        // not hold, at or under one of that rule's places.
-        let absent = finding.line == 0
-            && tree.file(&finding.path).is_none()
-            && RULES
+        // Every finding lies where its rule may say it (`placed`): in a
+        // file of the input, at a place of its rule, or the absence of
+        // what its rule reads (D8).
+        assert!(
+            RULES
                 .iter()
                 .filter(|rule| rule.id == finding.rule)
-                .any(|rule| {
-                    rule.places.iter().any(|place| {
-                        finding.path == *place
-                            || (!place.is_empty() && finding.path.starts_with(place))
-                    })
-                });
-        assert!(
-            PATHS.contains(&finding.path.as_str()) || absent,
+                .any(|rule| placed(rule, &tree, &finding)),
             "{finding}"
         );
     }

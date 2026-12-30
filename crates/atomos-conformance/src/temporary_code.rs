@@ -36,7 +36,9 @@ pub(crate) const RULE: Rule = Rule {
     class: Class::Positive,
     set: Set::Lint,
     reach: Reach::Tree,
-    places: &[""],
+    // Every file, and the list by name, where its absence is said
+    // ([`crate::placed`]).
+    places: &["", LIST],
     reads: Reads::Text,
     check,
     breakers: &[

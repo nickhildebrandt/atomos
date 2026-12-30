@@ -46,8 +46,10 @@ const CLIMB: &str = "../";
 /// The fuzzing corpora: inputs made to be refused, no YAML of the project.
 const FUZZING: &str = "fuzz/";
 
-/// Every file of the tree: the YAML may lie anywhere.
-const PLACES: &[&str] = &[""];
+/// Every file of the tree: the YAML may lie anywhere; and the
+/// differential's test by name, where its absence is said
+/// ([`crate::placed`]).
+const PLACES: &[&str] = &["", LIST];
 
 /// Whether `path` is a YAML file the differential freezes: one whose name
 /// ends in `.yaml` or `.yml`, outside the fuzzing corpora, as the script's
