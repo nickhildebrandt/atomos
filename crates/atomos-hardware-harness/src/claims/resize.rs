@@ -218,7 +218,7 @@ pub const LEAD_NS: i64 = 2_000_000;
 pub const PEOPLE: std::ops::RangeInclusive<u32> = 1_000..=60_513;
 
 /// A key pressed, or let go.
-type Stroke = (u16, bool);
+pub type Stroke = (u16, bool);
 
 /// The resize asked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -382,7 +382,7 @@ pub enum Fault {
 impl Fault {
     /// [`Fault::Folder`] for `path`, which could not be `what`, as the
     /// kernel answered.
-    fn folder<'a>(path: &'a Path, what: &'static str) -> impl Fn(Errno) -> Self + 'a {
+    pub(super) fn folder<'a>(path: &'a Path, what: &'static str) -> impl Fn(Errno) -> Self + 'a {
         move |source| Self::Folder {
             path: path.to_path_buf(),
             what,
@@ -441,7 +441,7 @@ pub fn run(resize: Resize, machine: &Machine, settings: &Settings) -> Record {
 
 /// The claim's `record`, once the `removal` of its folder ended: as it is
 /// where the folder went, invalid and saying so where it stays.
-fn taken_away(record: Record, removal: Result<(), Fault>) -> Record {
+pub(super) fn taken_away(record: Record, removal: Result<(), Fault>) -> Record {
     match removal {
         Ok(()) => record,
         Err(fault) => Record {
@@ -875,13 +875,13 @@ fn session_of(reply: &Message) -> Result<String, connection::Error> {
 
 /// Where the session of the process `pid` stands on `machine`, asked of
 /// logind each time it is called, each answer waited for [`ANSWER`].
-fn standing_of(machine: &Machine, pid: u32) -> impl FnMut() -> Front + '_ {
+pub(super) fn standing_of(machine: &Machine, pid: u32) -> impl FnMut() -> Front + '_ {
     move || standing(machine, pid, ANSWER)
 }
 
 /// Nothing where `front` says the person's session is in front and
 /// unlocked; [`Fault::Session`] saying where it stands otherwise.
-fn in_front(front: &mut impl FnMut() -> Front) -> Result<(), Fault> {
+pub(super) fn in_front(front: &mut impl FnMut() -> Front) -> Result<(), Fault> {
     match front() {
         Front::Open => Ok(()),
         other => Err(Fault::Session(other)),
@@ -890,7 +890,7 @@ fn in_front(front: &mut impl FnMut() -> Front) -> Result<(), Fault> {
 
 /// The keys `held` held while `key` is pressed and let go, then let go in
 /// the other order.
-fn tapped(held: &[u16], key: u16) -> Vec<Stroke> {
+pub(super) fn tapped(held: &[u16], key: u16) -> Vec<Stroke> {
     let mut strokes: Vec<Stroke> = held.iter().map(|&code| (code, true)).collect();
     strokes.extend([(key, true), (key, false)]);
     strokes.extend(held.iter().rev().map(|&code| (code, false)));
@@ -899,7 +899,7 @@ fn tapped(held: &[u16], key: u16) -> Vec<Stroke> {
 
 /// `strokes` pressed in order, a [`STROKE`] after each, up to the first
 /// refused.
-fn pressed(drive: &mut impl Typing, strokes: &[Stroke]) -> Result<(), injection::Error> {
+pub(super) fn pressed(drive: &mut impl Typing, strokes: &[Stroke]) -> Result<(), injection::Error> {
     for &(code, down) in strokes {
         drive.press(code, down)?;
         drive.pause(STROKE);
@@ -1287,23 +1287,42 @@ fn measures(steps: usize, period_ns: i64, judgement: &Judgement) -> Vec<Measure>
 /// where the home is not the person's, [`Fault::Folder`] for the home not
 /// reached or the first file not made or given.
 pub fn laid_out(machine: &Machine, person: &Person) -> Result<(), Fault> {
-    let folder = person.home.join(FOLDER);
+    folder_laid_out(machine, person, FOLDER, FILES)
+}
+
+/// The folder `folder_name` laid out in `person`'s home with `files` empty files,
+/// [`name`]d `file 00000.txt` on, each the person's: what [`laid_out`]
+/// does for this claim's folder, for any claim's.
+///
+/// # Errors
+///
+/// As [`laid_out`].
+pub fn folder_laid_out(
+    machine: &Machine,
+    person: &Person,
+    folder_name: &str,
+    files: u32,
+) -> Result<(), Fault> {
+    let folder = person.home.join(folder_name);
     let home = home(machine, person)?;
-    match fs::mkdirat(&home, FOLDER, Mode::from_bits_truncate(0o755)) {
+    match fs::mkdirat(&home, folder_name, Mode::from_bits_truncate(0o755)) {
         Ok(()) => {}
         Err(Errno::EXIST) => return Err(Fault::There(folder)),
         Err(source) => return Err(Fault::folder(&folder, "made")(source)),
     }
-    let Err(fault) = filled(&home, person, &folder) else {
+    let Err(fault) = filled(&home, person, (folder_name, &folder), files) else {
         return Ok(());
     };
-    Err(unfilled(fault, removed(machine, person)))
+    Err(unfilled(
+        fault,
+        folder_removed(machine, person, folder_name, files),
+    ))
 }
 
 /// What a folder whose filling failed with `fault` says, once `removal`
 /// of what was made of it ended: the fault, and what stays where the
 /// removal failed too.
-fn unfilled(fault: Fault, removal: Result<(), Fault>) -> Fault {
+pub(super) fn unfilled(fault: Fault, removal: Result<(), Fault>) -> Fault {
     match removal {
         Ok(()) => fault,
         Err(left) => Fault::Left {
@@ -1315,20 +1334,16 @@ fn unfilled(fault: Fault, removal: Result<(), Fault>) -> Fault {
 
 /// The folder just made in `home` opened and given to `person`, and its
 /// files made in it, each given too.
-fn filled(home: &OwnedFd, person: &Person, folder: &Path) -> Result<(), Fault> {
-    let given = |file: &OwnedFd, path: &Path| {
-        std::os::unix::fs::fchown(file, Some(person.uid), Some(person.gid)).map_err(|source| {
-            Fault::Folder {
-                path: path.to_path_buf(),
-                what: "given to the person",
-                source,
-            }
-        })
-    };
-    let inside = fs::openat(home, FOLDER, opened_folder(), Mode::empty())
+fn filled(
+    home: &OwnedFd,
+    person: &Person,
+    (folder_name, folder): (&str, &Path),
+    files: u32,
+) -> Result<(), Fault> {
+    let inside = fs::openat(home, folder_name, opened_folder(), Mode::empty())
         .map_err(Fault::folder(folder, "opened without a symbolic link"))?;
-    given(&inside, folder)?;
-    (0..FILES).try_for_each(|index| {
+    given(&inside, person, folder)?;
+    (0..files).try_for_each(|index| {
         let name = name(index);
         let path = folder.join(&name);
         let file = fs::openat(
@@ -1338,13 +1353,24 @@ fn filled(home: &OwnedFd, person: &Person, folder: &Path) -> Result<(), Fault> {
             Mode::from_bits_truncate(0o644),
         )
         .map_err(Fault::folder(&path, "made"))?;
-        given(&file, &path)
+        given(&file, person, &path)
+    })
+}
+
+/// `file`, at `path`, given to `person`: its owner and group theirs.
+pub(super) fn given(file: &OwnedFd, person: &Person, path: &Path) -> Result<(), Fault> {
+    std::os::unix::fs::fchown(file, Some(person.uid), Some(person.gid)).map_err(|source| {
+        Fault::Folder {
+            path: path.to_path_buf(),
+            what: "given to the person",
+            source,
+        }
     })
 }
 
 /// The flags a folder is opened by: for reading names in, and never
 /// through a symbolic link.
-fn opened_folder() -> OFlags {
+pub(super) fn opened_folder() -> OFlags {
     OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW
 }
 
@@ -1401,11 +1427,26 @@ pub fn name(index: u32) -> String {
 /// [`Fault::Folder`] for the folder not opened, the first file not taken
 /// away, or the folder, which is left where something else is in it.
 pub fn removed(machine: &Machine, person: &Person) -> Result<(), Fault> {
-    let folder = person.home.join(FOLDER);
+    folder_removed(machine, person, FOLDER, FILES)
+}
+
+/// The folder `folder_name` [`folder_laid_out`] made with `files` files taken
+/// away from `person`'s home, as [`removed`] takes this claim's.
+///
+/// # Errors
+///
+/// As [`removed`].
+pub fn folder_removed(
+    machine: &Machine,
+    person: &Person,
+    folder_name: &str,
+    files: u32,
+) -> Result<(), Fault> {
+    let folder = person.home.join(folder_name);
     let home = home(machine, person)?;
-    let inside = fs::openat(&home, FOLDER, opened_folder(), Mode::empty())
+    let inside = fs::openat(&home, folder_name, opened_folder(), Mode::empty())
         .map_err(Fault::folder(&folder, "opened without a symbolic link"))?;
-    for index in 0..FILES {
+    for index in 0..files {
         let name = name(index);
         match fs::unlinkat(&inside, &name, AtFlags::empty()) {
             Ok(()) | Err(Errno::NOENT) => {}
@@ -1415,11 +1456,12 @@ pub fn removed(machine: &Machine, person: &Person) -> Result<(), Fault> {
         }
     }
     drop(inside);
-    fs::unlinkat(&home, FOLDER, AtFlags::REMOVEDIR).map_err(Fault::folder(&folder, "taken away"))
+    fs::unlinkat(&home, folder_name, AtFlags::REMOVEDIR)
+        .map_err(Fault::folder(&folder, "taken away"))
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};
     use std::time::Duration;
@@ -2520,7 +2562,7 @@ mod tests {
 
     /// A machine whose compositor runs as `uid` with `home`, its process
     /// 2999, and a greeter's as a system user, 314.
-    fn session(uid: u32, home: &str) -> (tempfile::TempDir, Machine) {
+    pub(crate) fn session(uid: u32, home: &str) -> (tempfile::TempDir, Machine) {
         let directory = tempfile::tempdir().expect("a directory");
         let machine = Machine::under(directory.path());
         for (pid, user, environment) in [
@@ -2575,7 +2617,7 @@ mod tests {
     /// A machine whose compositor runs as process `pid` of the person ada,
     /// at home in `/home/ada`, its journal the file `written` journald
     /// wrote, which says `message`: the process and boot are that entry's.
-    fn journalled(written: &[u8], message: &str) -> (tempfile::TempDir, Machine) {
+    pub(crate) fn journalled(written: &[u8], message: &str) -> (tempfile::TempDir, Machine) {
         let mut file = File::open(written).expect("a journal file");
         let (pid, boot) = (0..file.entries())
             .map(|index| file.entry(index).expect("an entry"))
@@ -2841,7 +2883,7 @@ mod tests {
     }
 
     /// The person of `root`'s own user, with `home`.
-    fn ours(root: &Path, home: &str) -> Person {
+    pub(crate) fn ours(root: &Path, home: &str) -> Person {
         let metadata = std::fs::metadata(root).expect("read");
         Person {
             pid: 2999,

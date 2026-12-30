@@ -57,6 +57,9 @@ pub const KEY_S: u16 = 31;
 pub const KEY_2: u16 = 3;
 /// `KEY_TAB`.
 pub const KEY_TAB: u16 = 15;
+/// `KEY_Q`, the first letter of the upper row of letters, which runs to
+/// `KEY_P` in the order of its keys.
+pub const KEY_Q: u16 = 16;
 /// `KEY_W`.
 pub const KEY_W: u16 = 17;
 /// `KEY_E`.
@@ -65,10 +68,15 @@ pub const KEY_E: u16 = 18;
 pub const KEY_R: u16 = 19;
 /// `KEY_I`.
 pub const KEY_I: u16 = 23;
+/// `KEY_P`, the last letter of the upper row of letters.
+pub const KEY_P: u16 = 25;
 /// `KEY_ENTER`: the Return key.
 pub const KEY_ENTER: u16 = 28;
 /// `KEY_LEFTCTRL`.
 pub const KEY_LEFT_CTRL: u16 = 29;
+/// `KEY_A`, the first letter of the middle row of letters, which runs to
+/// `KEY_L` in the order of its keys.
+pub const KEY_A: u16 = 30;
 /// `KEY_D`.
 pub const KEY_D: u16 = 32;
 /// `KEY_F`.
@@ -79,8 +87,19 @@ pub const KEY_G: u16 = 34;
 pub const KEY_L: u16 = 38;
 /// `KEY_LEFTSHIFT`.
 pub const KEY_LEFT_SHIFT: u16 = 42;
+/// `KEY_Z`, the first letter of the lower row of letters, which runs to
+/// `KEY_M` in the order of its keys.
+pub const KEY_Z: u16 = 44;
+/// `KEY_M`, the last letter of the lower row of letters.
+pub const KEY_M: u16 = 50;
+/// `KEY_COMMA`.
+pub const KEY_COMMA: u16 = 51;
+/// `KEY_DOT`: the full stop.
+pub const KEY_DOT: u16 = 52;
 /// `KEY_LEFTALT`.
 pub const KEY_LEFT_ALT: u16 = 56;
+/// `KEY_SPACE`.
+pub const KEY_SPACE: u16 = 57;
 /// `KEY_HOME`.
 pub const KEY_HOME: u16 = 102;
 /// `KEY_LEFT`: the arrow.

@@ -574,7 +574,8 @@ atomos-compositor-interface = { path = "../crates/atomos-compositor-interface" }
 # What the hardware test harness reads of a machine under test (decision
 # 0263): a DRM descriptor's fdinfo (`read_drm_fdinfo`), a process's
 # `smaps_rollup` (`read_smaps_rollup`, measurement 0389), the kernel's
-# interrupt counts (`read_hardware_interrupts`), ALSA's list of sound cards
+# interrupt counts (`read_hardware_interrupts`), the PMC's labelled counts
+# (`label_pmc_counts`), ALSA's list of sound cards
 # (`read_sound_cards`), a process's files as its accounting reads them
 # (`account_processes`), the sockets' tables and the DRM core's atomic
 # state (`survey_kernel_tables`), a process's and a control group's memory
@@ -2776,6 +2777,10 @@ path = "targets/read_smaps_rollup.rs"
 [[bin]]
 name = "read_hardware_interrupts"
 path = "targets/read_hardware_interrupts.rs"
+
+[[bin]]
+name = "label_pmc_counts"
+path = "targets/label_pmc_counts.rs"
 
 [[bin]]
 name = "account_processes"

@@ -33,7 +33,11 @@
 //! memory alone on the GPU against its budget -- the apps started by the
 //! person's own service manager, asked on its private socket ([`manager`]),
 //! and their memory read from the kernel's files ([`memory`]); and what the
-//! desktop holds in memory at rest (measurement 0389). Each reads
+//! desktop holds in memory at rest (measurement 0389); and the desktop's
+//! energy under a person's work -- typing into the text editor, scrolling
+//! Files with a touchpad's two fingers ([`claims::workload`]) -- with
+//! every power counter the machine keeps ([`power_counters`]) and a
+//! person's own input told apart ([`seat`]). Each reads
 //! the kernel's files -- and the journal's -- through [`machine`], under a
 //! root a test lays out, and acts on the machine through a seam its tests
 //! replace. The claims that sleep the machine split each resume into its
@@ -70,8 +74,10 @@ pub mod machine;
 pub mod manager;
 pub mod memory;
 pub mod pace;
+pub mod power_counters;
 pub mod record;
 pub mod resume;
+pub mod seat;
 pub mod session;
 pub mod sleep;
 pub mod tpm;

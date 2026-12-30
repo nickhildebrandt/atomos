@@ -98,6 +98,26 @@ pub const POLL: Duration = Duration::from_millis(20);
 /// display's events -- a run of the latency claims takes seconds.
 pub const BUFFER_KIB: u32 = 8_192;
 
+/// The most a recording's buffer is given a CPU, in KiB: 40 MiB, five
+/// minutes of the display's events ([`BUFFER_KIB`] a minute). Every CPU
+/// has its buffer, so that a longer recording would hold a laptop's
+/// memory by the gigabyte; one longer than its buffer holds says so, by
+/// the events its trace lost.
+pub const LONGEST_BUFFER_KIB: u32 = 5 * BUFFER_KIB;
+
+/// The buffer a CPU, in KiB, a recording of `seconds` is given:
+/// [`BUFFER_KIB`] for each minute begun, at most [`LONGEST_BUFFER_KIB`].
+#[must_use]
+pub const fn buffer_for(seconds: u32) -> u32 {
+    let minutes = seconds.div_ceil(60);
+    let kib = BUFFER_KIB.saturating_mul(if minutes == 0 { 1 } else { minutes });
+    if kib > LONGEST_BUFFER_KIB {
+        LONGEST_BUFFER_KIB
+    } else {
+        kib
+    }
+}
+
 /// DRM's delay before an unused vblank interrupt goes off, in ms: 0
 /// keeps it on, a negative one takes it off at once.
 pub const VBLANK_OFF_DELAY: &str = "/sys/module/drm/parameters/vblankoffdelay";
@@ -438,6 +458,17 @@ pub trait Recording: Drive {
     /// or [`Error::LeftOn`] where the recorder failed and the delay
     /// could not be written back either.
     fn record(&mut self, blanks: Blanks) -> Result<(), Error>;
+
+    /// The frame recorder started as [`Self::record`] starts it, its
+    /// buffer `_kib` a CPU where the recorder has one to size: a recording
+    /// of minutes outgrows [`BUFFER_KIB`] ([`buffer_for`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::record`].
+    fn record_for(&mut self, blanks: Blanks, _kib: u32) -> Result<(), Error> {
+        self.record(blanks)
+    }
 
     /// `marker` written into the recording.
     ///
@@ -1037,11 +1068,15 @@ impl<M: Maker, P: Pace, T: Told> Watching for Hardware<'_, M, P, T> {
 
 impl<M: Maker, P: Pace, T: Told> Recording for Hardware<'_, M, P, T> {
     fn record(&mut self, blanks: Blanks) -> Result<(), Error> {
+        self.record_for(blanks, BUFFER_KIB)
+    }
+
+    fn record_for(&mut self, blanks: Blanks, kib: u32) -> Result<(), Error> {
         let kept = match blanks {
             Blanks::Found => Ok(()),
             Blanks::Every => self.blanks_kept(),
         };
-        let started = kept.and_then(|()| self.tracefs.start(BUFFER_KIB).map_err(Error::from));
+        let started = kept.and_then(|()| self.tracefs.start(kib).map_err(Error::from));
         // The failure answered is the first, unless the delay could not be
         // written back after it: a machine left changed is the graver.
         started.map_err(|failed| self.blanks_let_go().err().unwrap_or(failed))
@@ -1087,9 +1122,10 @@ mod tests {
     use atomos_syscall_process::Errno;
 
     use super::{
-        ATTACHING, Blanks, Device, Drive, Error, Hardware, Heard, POINTER_STEP, Placing, Pointing,
-        Recording, Session, Source, Timing, Told, Touching, Typing, VBLANK_OFF_DELAY, Watching,
-        compositor_reads, event_node, motion, offset, says_taken,
+        ATTACHING, BUFFER_KIB, Blanks, Device, Drive, Error, Hardware, Heard, LONGEST_BUFFER_KIB,
+        POINTER_STEP, Placing, Pointing, Recording, Session, Source, Timing, Told, Touching,
+        Typing, VBLANK_OFF_DELAY, Watching, buffer_for, compositor_reads, event_node, motion,
+        offset, says_taken,
     };
     use crate::input::{self, Emitter, Maker};
     use crate::journal_reader::{self, JOURNALS, MACHINE_ID};
@@ -1668,6 +1704,20 @@ mod tests {
         assert!(!Error::Detached.absent());
     }
 
+    /// Verifies: M22.750's recordings of minutes. Technique: boundary
+    /// values of the seconds. Oracle: [`BUFFER_KIB`] a minute begun, at
+    /// most [`LONGEST_BUFFER_KIB`].
+    #[test]
+    fn a_recording_is_given_a_buffer_for_each_minute_begun_up_to_five() {
+        assert_eq!(buffer_for(0), BUFFER_KIB);
+        assert_eq!(buffer_for(1), BUFFER_KIB);
+        assert_eq!(buffer_for(60), BUFFER_KIB);
+        assert_eq!(buffer_for(61), 2 * BUFFER_KIB);
+        assert_eq!(buffer_for(300), LONGEST_BUFFER_KIB);
+        assert_eq!(buffer_for(301), LONGEST_BUFFER_KIB);
+        assert_eq!(buffer_for(u32::MAX), LONGEST_BUFFER_KIB);
+    }
+
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
@@ -1730,10 +1780,25 @@ mod tests {
         assert_eq!(hardware.recorded().expect("read"), "the trace");
         // And as it was found once it is done.
         assert_eq!(std::fs::read_to_string(&delay).expect("read"), "5000");
-        // A recording of the blanks as found leaves the delay alone.
+        assert_eq!(
+            std::fs::read_to_string(root.join("buffer_size_kb"))
+                .expect("read")
+                .trim(),
+            BUFFER_KIB.to_string()
+        );
+        // A recording of the blanks as found leaves the delay alone; one
+        // sized is given its buffer.
         std::fs::write(&delay, "5000\n").expect("written");
-        hardware.record(Blanks::Found).expect("started");
+        hardware
+            .record_for(Blanks::Found, LONGEST_BUFFER_KIB)
+            .expect("started");
         assert_eq!(std::fs::read_to_string(&delay).expect("read"), "5000\n");
+        assert_eq!(
+            std::fs::read_to_string(root.join("buffer_size_kb"))
+                .expect("read")
+                .trim(),
+            LONGEST_BUFFER_KIB.to_string()
+        );
         std::fs::write(root.join("trace"), "the trace").expect("written");
         assert_eq!(hardware.recorded().expect("read"), "the trace");
         assert_eq!(std::fs::read_to_string(&delay).expect("read"), "5000\n");

@@ -16,9 +16,11 @@
 //! - a **keyboard**, the key codes from Escape to L -- the first 32,
 //!   Escape to S, Tab among them, which udev's `input_id` reads a full
 //!   keyboard by, so that libinput takes it as one, and Return, the left
-//!   Ctrl and the letters D, F, G and L above them -- the left Shift, Alt
-//!   and Super keys, Home and the left and right arrows; it has no
-//!   autorepeat (`EV_REP`), so that a key held is pressed once;
+//!   Ctrl and the letters D, F, G and L above them -- the lower row of
+//!   letters, Z to M, the comma, the full stop and the space bar, so that
+//!   every letter of prose is typed ([`crate::claims::typing`]), the left
+//!   Shift, Alt and Super keys, Home and the left and right arrows; it has
+//!   no autorepeat (`EV_REP`), so that a key held is pressed once;
 //! - a **placing pointer**, a mouse whose two axes are absolute and span
 //!   the screen's logical space unit by unit, and a left button: libinput
 //!   maps an absolute pointer's axis onto the space it is given --
@@ -40,10 +42,10 @@ use std::path::PathBuf;
 use atomos_syscall::uinput::{
     ABSOLUTE_X, ABSOLUTE_Y, Axis, BUS_VIRTUAL, BUTTON_LEFT, BUTTON_TOOL_DOUBLETAP,
     BUTTON_TOOL_FINGER, BUTTON_TOOL_QUADTAP, BUTTON_TOOL_TRIPLETAP, BUTTON_TOUCH, Description,
-    Device, Event, KEY_ESCAPE, KEY_HOME, KEY_L, KEY_LEFT, KEY_LEFT_ALT, KEY_LEFT_META,
-    KEY_LEFT_SHIFT, KEY_RIGHT, Kind, MULTITOUCH_POSITION_X, MULTITOUCH_POSITION_Y, MULTITOUCH_SLOT,
-    MULTITOUCH_TRACKING_ID, PROPERTY_BUTTONPAD, PROPERTY_POINTER, RELATIVE_X, RELATIVE_Y,
-    SWITCH_LID,
+    Device, Event, KEY_COMMA, KEY_DOT, KEY_ESCAPE, KEY_HOME, KEY_L, KEY_LEFT, KEY_LEFT_ALT,
+    KEY_LEFT_META, KEY_LEFT_SHIFT, KEY_M, KEY_RIGHT, KEY_SPACE, KEY_Z, Kind, MULTITOUCH_POSITION_X,
+    MULTITOUCH_POSITION_Y, MULTITOUCH_SLOT, MULTITOUCH_TRACKING_ID, PROPERTY_BUTTONPAD,
+    PROPERTY_POINTER, RELATIVE_X, RELATIVE_Y, SWITCH_LID,
 };
 use atomos_syscall_process::Errno;
 
@@ -256,7 +258,11 @@ pub fn lid_description() -> Description {
 #[must_use]
 pub fn keyboard_description() -> Description {
     let mut keys: Vec<u16> = (KEY_ESCAPE..=KEY_L).collect();
+    keys.extend(KEY_Z..=KEY_M);
     keys.extend([
+        KEY_COMMA,
+        KEY_DOT,
+        KEY_SPACE,
         KEY_LEFT_SHIFT,
         KEY_LEFT_ALT,
         KEY_HOME,

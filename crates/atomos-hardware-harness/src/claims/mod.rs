@@ -25,14 +25,17 @@ pub mod renderer;
 pub mod resize;
 pub mod restore;
 pub mod rollback;
+pub mod scrolling;
 pub mod sound;
 pub mod storm;
 pub mod surface;
 pub mod suspend;
 pub mod thermal;
 pub mod tpm_parameters;
+pub mod typing;
 pub mod unlock_policy;
 pub mod wifi;
+pub mod workload;
 
 use crate::command::{Claim, Settings};
 use crate::machine::Machine;
@@ -84,6 +87,8 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
         Claim::Storm => storm::run(machine, settings),
         Claim::SealOpening => opening::run(machine, settings),
         Claim::RestoreRate => restore::run(machine, settings),
+        Claim::Typing => typing::run(machine, settings),
+        Claim::Scrolling => scrolling::run(machine, settings),
     }
 }
 
@@ -130,6 +135,8 @@ mod tests {
             (Claim::Storm, include_str!("storm.rs")),
             (Claim::SealOpening, include_str!("opening.rs")),
             (Claim::RestoreRate, include_str!("restore.rs")),
+            (Claim::Typing, include_str!("power.rs")),
+            (Claim::Scrolling, include_str!("power.rs")),
         ];
         assert_eq!(sources.map(|(claim, _)| claim), Claim::ALL);
         for (claim, source) in sources {

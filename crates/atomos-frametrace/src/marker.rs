@@ -8,8 +8,10 @@
 //!
 //! A mark is a line beginning `frametrace `: `start` and `stop` bound the
 //! recording, `trigger <name>` is the moment a reference animation was
-//! asked for, and `input key` or `input motion` the moment an input was
-//! injected, written just before it.
+//! asked for, `input key` or `input motion` the moment an input was
+//! injected, written just before it, and `span open` and `span close` the
+//! ends of a span the machine's readings measure, so that what the trace
+//! counts is counted over that span alone.
 
 use std::str::FromStr;
 
@@ -30,6 +32,41 @@ pub enum Marker {
     Trigger(String),
     /// An input was injected.
     Input(Input),
+    /// A measured span opened or closed: the readings at its start were
+    /// taken, or those at its end are about to be.
+    Span(Edge),
+}
+
+/// An end of a measured span.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Edge {
+    /// The span opened.
+    Open,
+    /// The span closed.
+    Close,
+}
+
+impl Edge {
+    /// The word the edge is written with.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Close => "close",
+        }
+    }
+}
+
+impl FromStr for Edge {
+    type Err = Error;
+
+    fn from_str(word: &str) -> Result<Self, Error> {
+        match word {
+            "open" => Ok(Self::Open),
+            "close" => Ok(Self::Close),
+            other => Err(Error::Unknown(format!("span {other}"))),
+        }
+    }
 }
 
 /// The kind of an injected input.
@@ -49,7 +86,9 @@ pub enum Error {
     #[error("a mark of the harness begins with \"{PREFIX}\"")]
     Foreign,
     /// It begins so, but says nothing the harness writes.
-    #[error("\"{0}\" is no mark of the harness: start, stop, trigger <name> or input key|motion")]
+    #[error(
+        "\"{0}\" is no mark of the harness: start, stop, trigger <name>, input key|motion or span open|close"
+    )]
     Unknown(String),
     /// A trigger's name is empty, too long, or holds more than lower-case
     /// letters, digits and hyphens.
@@ -110,6 +149,7 @@ impl Marker {
             Self::Stop => format!("{PREFIX}stop"),
             Self::Trigger(name) => format!("{PREFIX}trigger {name}"),
             Self::Input(input) => format!("{PREFIX}input {}", input.word()),
+            Self::Span(edge) => format!("{PREFIX}span {}", edge.word()),
         }
     }
 }
@@ -124,6 +164,7 @@ impl FromStr for Marker {
             None if said == "stop" => Ok(Self::Stop),
             Some(("trigger", name)) => Self::trigger(name),
             Some(("input", word)) => word.parse().map(Self::Input),
+            Some(("span", word)) => word.parse().map(Self::Span),
             _ => Err(Error::Unknown(said.to_owned())),
         }
     }
@@ -133,7 +174,7 @@ impl FromStr for Marker {
 mod tests {
     use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
-    use super::{Error, Input, Marker};
+    use super::{Edge, Error, Input, Marker};
 
     #[test]
     fn every_mark_reads_back_as_itself() {
@@ -143,9 +184,12 @@ mod tests {
             Marker::Trigger("workspace-switch-2".to_owned()),
             Marker::Input(Input::Key),
             Marker::Input(Input::Motion),
+            Marker::Span(Edge::Open),
+            Marker::Span(Edge::Close),
         ] {
             assert_eq!(marker.line().parse::<Marker>(), Ok(marker.clone()));
         }
+        assert_eq!(Marker::Span(Edge::Open).line(), "frametrace span open");
         assert_eq!(Marker::Start.line(), "frametrace start");
         assert_eq!(
             Marker::Input(Input::Motion).line(),
@@ -165,12 +209,13 @@ mod tests {
             ("frametrace begin", "begin"),
             ("frametrace start now", "start now"),
             ("frametrace input wheel", "input wheel"),
+            ("frametrace span half", "span half"),
         ] {
             assert_eq!(line.parse::<Marker>(), Err(Error::Unknown(said.to_owned())));
         }
         assert_eq!(
             Error::Unknown("begin".to_owned()).to_string(),
-            "\"begin\" is no mark of the harness: start, stop, trigger <name> or input key|motion"
+            "\"begin\" is no mark of the harness: start, stop, trigger <name>, input key|motion or span open|close"
         );
     }
 

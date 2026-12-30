@@ -43,7 +43,8 @@
 //! **A run the machine slept in is `invalid`**: the kernel's count of
 //! suspends that succeeded (`/sys/power/suspend_stats/success`) is the same
 //! at both ends, so that a desktop that suspended the machine at idle is
-//! never measured as one that drew little.
+//! never measured as one that drew little; and so is a run where the count
+//! could not be read, which may have slept.
 //!
 //! The record names the desktop by the compositor running
 //! ([`session::COMPOSITORS`]) and the largest processes by memory,
@@ -53,7 +54,7 @@
 
 use std::time::Duration;
 
-use super::power::Start;
+use super::power::{Counted, Start, stated};
 use crate::accounting::{self, Partition, Snapshot, Spent};
 use crate::command::Settings;
 use crate::injection::{self, Device, Hardware, Pointing};
@@ -242,27 +243,38 @@ pub fn measured(
     let prepared = match panel {
         Panel::Lit => {
             let written = brightened(machine, light.as_deref(), &mut record);
-            pace.pause(SETTLING);
+            // The counters read before the settling, which outlasts what
+            // their reading woke ([`Counted`]).
+            let counted = Counted::of(machine, pace);
+            pace.pause(counted.settling(SETTLING));
             if shown_lit(machine, &mut record) {
-                Prepared::Ready(written)
+                Prepared::Ready(written, counted)
             } else {
                 Prepared::Refused
             }
         }
-        Panel::Blanked if blanked(machine, pace, &mut record) => Prepared::Ready(None),
+        Panel::Blanked if blanked(machine, pace, &mut record) => {
+            let counted = Counted::of(machine, pace);
+            let settling = counted.settling(Duration::ZERO);
+            if !settling.is_zero() {
+                pace.pause(settling);
+            }
+            Prepared::Ready(None, counted)
+        }
         Panel::Blanked => Prepared::Refused,
     };
-    let Prepared::Ready(written) = prepared else {
+    let Prepared::Ready(written, counted) = prepared else {
         return record;
     };
     let excluded = accounting::own_group(machine);
     let slept = machine.integer(SUSPENDS).ok();
     let read_from = pace.now();
     let before = Snapshot::of(machine, &excluded);
-    let start = Start::of(machine, pace);
+    let start = Start::of(machine, pace, counted);
     let looks = watched(panel, machine, settings, pace, &mut record);
     start.ended(machine, pace, &mut record);
     let after = Snapshot::of(machine, &excluded);
+    stated(machine, &mut record);
     let milliseconds = (pace.now() - read_from) / 1_000_000;
     let spent = accounting::spent(&before, &after);
     accounted(
@@ -274,21 +286,31 @@ pub fn measured(
     record.evidence.push(format!(
         "the display was looked at {looks} times during the run"
     ));
+    awake(machine, slept, &mut record);
+    held_to_its_backlight(machine, light.as_deref().zip(written), &mut record);
+    record
+}
+
+/// The run held to `machine`'s count of suspends, `slept` at its start,
+/// into `record`: invalid where the machine slept, or where the count was
+/// not read at either end, which leaves it unknown.
+pub(super) fn awake(machine: &Machine, slept: Option<i64>, record: &mut Record) {
     match (slept, machine.integer(SUSPENDS).ok()) {
-        (Some(before), Some(after)) if before != after => {
+        (Some(before), Some(after)) if before == after => {}
+        (Some(before), Some(after)) => {
             record.verdict = Verdict::Invalid;
             record.evidence.push(format!(
                 "the machine slept during the run: {} suspend(s)",
                 after - before
             ));
         }
-        (Some(_), Some(_)) => {}
-        _ => record.evidence.push(format!(
-            "{SUSPENDS} could not be read: whether the machine slept is not known"
-        )),
+        _ => {
+            record.verdict = Verdict::Invalid;
+            record.evidence.push(format!(
+                "{SUSPENDS} could not be read: whether the machine slept is not known"
+            ));
+        }
     }
-    held_to_its_backlight(machine, light.as_deref().zip(written), &mut record);
-    record
 }
 
 /// The run's `seconds` waited out, the display looked at every
@@ -326,7 +348,7 @@ fn watched(
 }
 
 /// Which desktop runs on `machine`, said by its compositor's program.
-fn desktop(machine: &Machine) -> String {
+pub(super) fn desktop(machine: &Machine) -> String {
     let found: Vec<String> = session::COMPOSITORS
         .iter()
         .filter_map(|(program, name)| {
@@ -345,13 +367,14 @@ fn desktop(machine: &Machine) -> String {
 enum Prepared {
     /// It could not: the record says why.
     Refused,
-    /// It is, with the backlight's raw value written where one was.
-    Ready(Option<i64>),
+    /// It is, with the backlight's raw value written where one was, and
+    /// the power counters read before its settling.
+    Ready(Option<i64>, Counted),
 }
 
 /// Whether the display is lit as a lit run begins; the record said and
 /// judged where it is not, or cannot be known.
-fn shown_lit(machine: &Machine, record: &mut Record) -> bool {
+pub(super) fn shown_lit(machine: &Machine, record: &mut Record) -> bool {
     match lit(machine) {
         Some(true) => true,
         Some(false) => {
@@ -373,7 +396,11 @@ fn shown_lit(machine: &Machine, record: &mut Record) -> bool {
 
 /// The backlight `light`, where the machine has one, set for a lit run and
 /// said into `record`: the raw value written, where it could be.
-fn brightened(machine: &Machine, light: Option<&str>, record: &mut Record) -> Option<i64> {
+pub(super) fn brightened(
+    machine: &Machine,
+    light: Option<&str>,
+    record: &mut Record,
+) -> Option<i64> {
     match light.map(|name| (name, brighten(machine, name))) {
         Some((name, Ok(raw))) => {
             record.evidence.push(format!(
@@ -436,7 +463,11 @@ fn blanked(machine: &Machine, pace: &mut impl Pace, record: &mut Record) -> bool
 /// within one of its steps: invalid where the desktop changed it, and
 /// where it could not be read, as nobody then knows. (The display itself
 /// was looked at last at the run's end.)
-fn held_to_its_backlight(machine: &Machine, light: Option<(&str, i64)>, record: &mut Record) {
+pub(super) fn held_to_its_backlight(
+    machine: &Machine,
+    light: Option<(&str, i64)>,
+    record: &mut Record,
+) {
     let Some((name, written)) = light else {
         return;
     };
@@ -473,7 +504,7 @@ fn hourly(count: u64, milliseconds: i64) -> i64 {
 /// What the processes spent, `(before, after, spent)`, measured into
 /// `record`: each partition's processor time and wakeups an hour and its
 /// memory, and the largest processes named.
-fn accounted(
+pub(super) fn accounted(
     record: &mut Record,
     (before, after, spent): (&Snapshot, &Snapshot, &[Spent]),
     excluded: &str,
@@ -1140,6 +1171,9 @@ mod tests {
         );
     }
 
+    /// Verifies: M22.33's idle runs, said where unmeasured; one that may
+    /// have slept invalid. Technique: error guessing. Oracle: decision
+    /// 0263's verdicts.
     #[test]
     fn a_machine_without_control_groups_or_a_suspend_count_says_what_it_did_not_measure() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -1147,7 +1181,7 @@ mod tests {
         std::fs::remove_dir_all(machine.path("/sys/fs/cgroup")).expect("removed");
         std::fs::remove_dir_all(machine.path("/sys/power")).expect("removed");
         let record = asked(Panel::Lit, &machine, &mut Rest::new(&machine));
-        assert_eq!(record.verdict, Verdict::Recorded);
+        assert_eq!(record.verdict, Verdict::Invalid);
         assert_eq!(value(&record, "session-processor-time-per-hour"), None);
         assert_eq!(
             value(&record, "kernel-processor-time-per-hour"),

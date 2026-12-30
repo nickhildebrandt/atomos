@@ -19,7 +19,7 @@ use std::time::Duration;
 use atomos_syscall::uinput::Event;
 
 use crate::command::Settings;
-use crate::injection::{Hardware, Touching};
+use crate::injection::{self, Hardware, Touching};
 use crate::input::{Uinput, fingers_down, fingers_moved, fingers_up};
 use crate::machine::Machine;
 use crate::pace::Wall;
@@ -127,6 +127,35 @@ pub fn run(machine: &Machine, _settings: &Settings) -> Record {
     played(&mut drive, &gestures())
 }
 
+/// `gesture`'s steps played through `drive`'s touchpad, each frame sent
+/// counted into `frames`.
+///
+/// # Errors
+///
+/// The frame refused; its fingers are then lifted as far as the touchpad
+/// still takes it, so that none is left down on it.
+pub fn gesture_played(
+    drive: &mut impl Touching,
+    gesture: &Gesture,
+    frames: &mut i64,
+) -> Result<(), injection::Error> {
+    for step in &gesture.steps {
+        match step {
+            Step::Frame(events) => {
+                if let Err(error) = drive.touch(events) {
+                    // The refusal is the one said; a lift the touchpad
+                    // refuses too leaves the fingers to its detaching.
+                    let _lifted = drive.touch(&fingers_up(gesture.fingers));
+                    return Err(error);
+                }
+                *frames += 1;
+            }
+            Step::Pause(duration) => drive.pause(*duration),
+        }
+    }
+    Ok(())
+}
+
 /// `gestures` played through `drive`'s touchpad.
 pub fn played(drive: &mut impl Touching, gestures: &[Gesture]) -> Record {
     let mut evidence = Vec::new();
@@ -149,18 +178,10 @@ pub fn played(drive: &mut impl Touching, gestures: &[Gesture]) -> Record {
                 "the touchpad of up to four fingers is taken by the compositor at {node}"
             ));
             let mut failed = None;
-            'gestures: for gesture in gestures {
-                for step in &gesture.steps {
-                    match step {
-                        Step::Frame(events) => {
-                            if let Err(error) = drive.touch(events) {
-                                failed = Some(error);
-                                break 'gestures;
-                            }
-                            frames += 1;
-                        }
-                        Step::Pause(duration) => drive.pause(*duration),
-                    }
+            for gesture in gestures {
+                if let Err(error) = gesture_played(drive, gesture, &mut frames) {
+                    failed = Some(error);
+                    break;
                 }
                 done += 1;
                 evidence.push(format!(

@@ -15,6 +15,15 @@ by their median's confidence sequence in place of rule 45's sign test;
 answered by atomos-testd, the program's copy onto a machine of atomos's and
 its SSH controller gone with the block labagent
 
+> **Amended 2026-12-30** (block energyworkloads, roadmap M22.750): the
+> claims `typing` and `scrolling`, the desktop's energy while a person
+> types and scrolls, every power counter the machine keeps read in one
+> place for every claim that measures a span, and a person's own input
+> told apart -- "Amended 2026-12-30" below. They write only a scratch of
+> their own in the person's home, which they take away, and the backlight
+> a lit rest sets; the text editor keeps the scratch file among its
+> recent documents, as it keeps every file opened in it.
+
 > **Amended 2026-12-29** (block laptopzfs): the claims `seal-opening`
 > and `restore-rate`, what only the test laptop can show of its TPM's
 > opening and its disk's rate before it leaves on 2027-01-02.
@@ -1274,3 +1283,58 @@ to libinput.
 
 Like `gestures`, the claim judges nothing of what the session did: the
 client's side is the test's, which asked it.
+
+## Amended 2026-12-30: the desktop's energy under a person's work
+
+The study energywhole (2026-12-29, the owner's one energy management
+across kernel, power service, compositor, toolkit and apps) measured the
+laptop at rest and found what the claims did not read; its brief
+energyworkloads (roadmap M22.750) adds two claims and one reader:
+
+- **Every power counter the machine keeps, read in one place**
+  (`power_counters`), at the start and the end of every claim that
+  measures a span of the machine's time -- `power`, `idle-lit`,
+  `idle-blanked`, `typing`, `scrolling` -- outside the package's span at
+  both ends: every RAPL zone's power but the package's own, which
+  `package-power` says (the package's parts, `psys`; a zone wraps once at
+  most between two readings, some 262 kJ, more than an hour of a laptop's
+  platform at 50 W), each processor idle state's residency and entries,
+  the firmware's low-power idle, S0ix and its substates and the package
+  C-states' residency as Intel's PMC counts them (debugfs `pmc_core`, in
+  microseconds), each PCI and USB device's runtime suspend, the GPU's RC6
+  (each GT's where the card has them, else the card's). Each is a counter
+  the kernel keeps without waking anything to read it but the GPU's RC6:
+  i915 reads it with the GPU awake, which then stays up for its device's
+  autosuspend delay. So the counters are read before the settling that
+  opens the span, and that settling outlasts the longest delay of a card
+  whose RC6 is read, as its device's `power/autosuspend_delay_ms` says it
+  (a second more); where that file cannot be read, the run is `invalid`
+  and says which. The display engine's own files hold the GPU awake to
+  answer them too, and what they say -- PSR's, FBC's, the DMC's state and
+  DC counts -- is read once, after the run's last figure and the frame
+  recorder's stop, and said as text. A counter read at one end only, or
+  one that went back, is named and never said as a figure.
+- **A person's own input told apart** (`seat`): the virtual devices raise
+  no interrupt, a hand on the machine does -- the PS/2 controller's lines,
+  an I2C HID device's line, the requests of a USB device with a boot
+  keyboard's or mouse's interface (not a UPS's or a sensor hub's, whose
+  reports come by themselves) -- so a workload run in which one moved, or
+  whose sources could not be counted, is `invalid`, the source named.
+- **A run that may have slept is `invalid`** -- `idle-lit` and
+  `idle-blanked` as well as the workloads: where the kernel's count of
+  suspends cannot be read at either end, whether the machine slept is
+  not known, and a run that may have slept says nothing of the machine
+  awake. Before, such a run was `recorded` with the gap said. The
+  coordinator kept this on 2026-12-30, on the block's review: every
+  claim that measures a span judges sleep one way.
+
+| Claim | What it asks | For |
+| --- | --- | --- |
+| `typing`, `scrolling` | the desktop's energy under a person's work, measured as a lit rest is (the backlight at 500 per mille, the same readings and accounts) with the frames the display latched new between the span's two marks in the kernel's frame recorder (`frametrace span open` and `close`, the blanks as delivered), a minute's worth of them: `typing` plays prose into the text editor on an empty scratch file of the person's home, a key every 300 +- 120 ms and 1.5 to 3 s after a sentence, the rhythm drawn from a fixed seed, through the virtual keyboard, the session's standing asked before each sentence and each Return; `scrolling` plays a scroll of two fingers every 3 s on the virtual touchpad -- down, 40 frames of 1 mm at 100 Hz, lifted while moving, so that the kinetic tail runs -- in Files over a scratch folder of 5,000 files, the pointer on the window's middle, the folder in the view the person last chose (no setting of the person's changed), the session's standing asked every five scrolls; each scratch opened by the overview's search as `files-resize`'s folder is (Escape closing the overview where nothing opened), closed (the file saved first) and taken away; the frame recorder started before the readings and stopped after them, its buffer sized to the run; `--seconds` (300); the conditions recorded at both ends -- the power profile atomos-power says in force with what it says degraded and each of its settings that did not take (its `GetState`; the settings are atomos-power's alone to read, decision 0202), the kernel's release, each mains supply's `online`; `invalid` where a person's own input came or could not be counted (the PS/2 controller's and an I2C HID device's interrupts, a boot keyboard's or mouse's USB requests), the display was dark at the end or its backlight changed, the machine slept or its suspends could not be counted, a condition changed or the power profile in force was not known at either end, the session was locked or left, the workload stopped short or played nothing, or `typing`'s saved file holds another count of characters than the keys typed; `recorded`, with no bound: steps of the CI on any machine of the lab, their function tested in QEMU, an absolute figure counted only once kernel, base and toolkit have landed (the coordinator's measuring order of 2026-12-30, on the owner's words), a bound from then on the trend store's (decision 0343) (added 2026-12-30, energyworkloads) | SP-20, SP-11, M22.33, M22.750 |
+
+The study's probe, which played typing by evdev writes into the built-in
+keyboard's node and scrolling as Down-key bursts, was a throw-away and is
+not shipped: these claims play through the harness's own virtual devices,
+whose keys and fingers are let go on every way out, and scroll as a
+touchpad does. Until labagent moves them with the rest into atomos-testd
+(decision 0414), they stand here.

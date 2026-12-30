@@ -1,0 +1,2 @@
+Substate   Residency      
+S0i2.0     0
