@@ -83,6 +83,13 @@ pub fn ledger(run: &Path) -> PathBuf {
 /// what the gate brings home of a run that passed.
 pub const RUN: u64 = 64 << 20;
 
+/// The first transcript that does not read, and how ([`Kept::torn`]).
+type TornAt = Option<(PathBuf, atomos_test_world::transcript::Torn)>;
+
+/// The first transcript that does not end whole, and why
+/// ([`Kept::unended`]).
+type UnendedAt = Option<(PathBuf, String)>;
+
 /// What was kept of a test's claims.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Kept {
@@ -97,7 +104,11 @@ pub(crate) struct Kept {
     pub(crate) unanswered: Option<PathBuf>,
     /// The first transcript that does not read, and how: claims that keep
     /// none of what it said, which the record refuses once it is kept.
-    pub(crate) torn: Option<(PathBuf, atomos_test_world::transcript::Torn)>,
+    pub(crate) torn: TornAt,
+    /// The first transcript that does not end whole, and why
+    /// ([`Transcribed::Unended`]): claims that keep fewer answers than its
+    /// round's, which the record refuses once it is kept.
+    pub(crate) unended: UnendedAt,
 }
 
 /// Every answer the consoles `consoles` say -- each numbered as the record
@@ -133,9 +144,9 @@ pub(crate) fn kept(
     let room = usize::try_from(room).unwrap_or(usize::MAX);
     let mut said = String::new();
     let (mut answers, mut cut) = (0_usize, false);
-    let (mut summed, mut torn) = (None, None);
+    let (mut summed, mut torn, mut unended) = (None, None, None);
     for (number, console) in consoles {
-        let summary = answered(console, typed, &mut torn, |line| {
+        let summary = answered(console, typed, (&mut torn, &mut unended), |line| {
             answers += 1;
             let entry = format!("{number}\t{line}\n");
             cut = cut || said.len() + entry.len() > room;
@@ -159,6 +170,7 @@ pub(crate) fn kept(
         left_out: left_out(&said, (kept_answers, answers), &cut_by),
         unanswered: summed.filter(|_| answers == 0),
         torn,
+        unended,
     })
 }
 
@@ -213,18 +225,23 @@ pub(crate) fn given_back(record: &Path, run: Option<&Path>) -> Result<(), Unkept
 /// withheld --, each as its writer writes it, handed to `each` in order: a
 /// line that holds [`PREFIX`] and reads as an answer. Whether it holds a
 /// test daemon's summary ([`SUMMARY`]). A transcript that is not there
-/// says none; one cut, what its whole records do -- the record says it in
-/// `left-out` as it keeps the transcript -- and one torn none, its path and
-/// how it is torn given to `torn` where none was before.
+/// says none; one that does not end whole -- a record cut, a round left
+/// open -- what its whole records do, its path and why given to `unended`
+/// where none was before; and one torn none, its path and how it is torn
+/// given to `torn` where none was before.
 fn answered(
     path: &Path,
     typed: &[String],
-    torn: &mut Option<(PathBuf, atomos_test_world::transcript::Torn)>,
+    (torn, unended): (&mut TornAt, &mut UnendedAt),
     mut each: impl FnMut(String),
 ) -> Result<bool, Unkept> {
     let text = match transcribed(path, typed, &mut Vec::new())? {
         None => return Ok(false),
         Some(Transcribed::Read(text)) => text,
+        Some(Transcribed::Unended(text, transcript, why)) => {
+            unended.get_or_insert((transcript, why));
+            text
+        }
         Some(Transcribed::Torn(_, transcript, how)) => {
             torn.get_or_insert((transcript, how));
             return Ok(false);
@@ -374,7 +391,10 @@ mod tests {
                 "[    3.1] atomos-testd[431]: {first}\r\nTESTD summary 2 answered, 0 failed\n\
                  Welcome to gw!\n{second}\n"
             ),
-            &format!("TESTD probing: on every wire\n{probed}\n"),
+            &format!(
+                "TESTD summary 0 answered, 0 failed, 0 elsewhere, 0 unbuilt, 0 unjudged\n\
+                 TESTD probing: on every wire\n{probed}\n"
+            ),
         ]);
         let record = directory.path().join("record");
         let came = kept(&numbered(&paths), &record, 1 << 20, None, &[]).expect("kept");
@@ -387,6 +407,7 @@ mod tests {
                 left_out: None,
                 unanswered: None,
                 torn: None,
+                unended: None,
             }
         );
     }
@@ -485,6 +506,59 @@ mod tests {
         let came = kept(&numbered(&paths), &record, 1 << 20, None, &[]).expect("kept");
         assert_eq!(read(&record), format!("1\t{first}\n"));
         assert_eq!(came.left_out, None);
+        // Kept, and refused: a record cut is a transcript that does not end
+        // whole.
+        let (transcript, why) = came.unended.expect("refused");
+        assert_eq!(transcript, directory.path().join("0.transcript"));
+        assert!(why.contains("the record is cut"), "{why}");
+    }
+
+    #[test]
+    fn a_transcript_that_stops_within_its_round_is_refused_unless_the_test_ended_it_there() {
+        // Technique: decision table -- a daemon whose start stops before its
+        // summary, without a word, with the test's word that it ended the
+        // machine there, and with a word the daemon said more after; and
+        // one ended whole. Oracle: atomos_test_world::lost's rule: red
+        // without the summary unless a word says the very lines and round.
+        let first = held("hostname", "gw");
+        let (directory, paths) = consoles(&[&format!("{first}\n")]);
+        let record = directory.path().join("record");
+        let came = kept(&numbered(&paths), &record, 1 << 20, None, &[]).expect("kept");
+        assert_eq!(read(&record), format!("1\t{first}\n"));
+        let (transcript, why) = came.unended.expect("refused without the word");
+        assert_eq!(transcript, directory.path().join("0.transcript"));
+        assert!(why.contains("no summary"), "{why}");
+
+        atomos_test_world::lost::ended_by_the_test(&transcript).expect("the word written");
+        let came = kept(&numbered(&paths), &record, 1 << 20, None, &[]).expect("kept");
+        assert_eq!(came.unended, None, "accepted with the word");
+
+        // The word taken away: refused again.
+        let word = atomos_test_world::lost::ended_beside(&transcript);
+        std::fs::remove_file(&word).expect("removed");
+        let came = kept(&numbered(&paths), &record, 1 << 20, None, &[]).expect("kept");
+        assert!(
+            came.unended.is_some(),
+            "refused once the word is taken away"
+        );
+
+        // The daemon said a line after the word: it went on, and stopped by
+        // itself.
+        atomos_test_world::lost::ended_by_the_test(&transcript).expect("the word written");
+        let mut more = std::fs::read(&transcript).expect("read");
+        more.extend_from_slice(atomos_test_world::transcript::record(2, &first).as_bytes());
+        std::fs::write(&transcript, more).expect("written");
+        let came = kept(&numbered(&paths), &record, 1 << 20, None, &[]).expect("kept");
+        assert!(came.unended.is_some(), "a word of fewer lines");
+
+        let (directory, paths) = consoles(&[&format!(
+            "{first}\nTESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt, 0 unjudged\n\
+             TESTD round 2\n"
+        )]);
+        let record = directory.path().join("record");
+        let came = kept(&numbered(&paths), &record, 1 << 20, None, &[]).expect("kept");
+        let (_, why) = came.unended.expect("refused within its second round");
+        assert!(why.contains("\"TESTD round 2\""), "{why}");
     }
 
     #[test]

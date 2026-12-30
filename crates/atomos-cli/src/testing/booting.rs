@@ -534,7 +534,12 @@ impl Boot<'_> {
             let alongside: Alongside<'_> = (&dialled, &conditions, members);
             waited(&image, prober.as_ref(), alongside, begun)
         };
-        let waited = self.pulled_meanwhile(neighbours, super::pulling::LINE, wait);
+        let waited = self.pulled_meanwhile(
+            neighbours,
+            super::pulling::LINE,
+            wait,
+            qemu::Running::ended_by_the_run,
+        );
         drop(besides);
         drop(own);
         // What each provider saw, beside what both machines said: why a

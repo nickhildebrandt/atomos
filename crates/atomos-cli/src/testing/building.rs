@@ -502,7 +502,8 @@ pub(super) const CONSOLES: &str = "ATOMOS_TEST_CONSOLES";
 /// The machines' consoles of the run in `run` -- every `*.serial.log` in
 /// it, its neighbours' in `beside/` with them, and beside each its journal
 /// as it was written, `*.journal.export`, and its test daemon's
-/// transcript, `*.transcript` -- copied into `<into>/<run>` at
+/// transcript, `*.transcript`, with the run's words that it ended the
+/// machine, `*.transcript.ended` -- copied into `<into>/<run>` at
 /// their paths in the run, where the caller named a directory `into`;
 /// passed or failed, before a pass takes the run away. A link is not
 /// followed, and a directory that cannot be read is passed over.
@@ -547,6 +548,7 @@ fn consoles_copied(from: &Path, to: &Path) -> Result<(), Error> {
                 b".serial.log".as_slice(),
                 b".journal.export",
                 b".transcript",
+                b".transcript.ended",
             ]
             .iter()
             .any(|kept| name.as_encoded_bytes().ends_with(kept))
@@ -919,6 +921,8 @@ pub(super) mod tests {
         std::fs::write(run.join("gw01.journal.export"), journal).expect("written");
         // Its daemon's transcript, a record.
         std::fs::write(run.join("gw01.transcript"), "1 7 TESTD a\n").expect("written");
+        // The run's word that it ended the machine.
+        std::fs::write(run.join("gw01.transcript.ended"), "1\t1\n").expect("written");
         std::fs::write(run.join("beside/prober.serial.log"), "prober\n").expect("written");
         std::fs::write(run.join("gw01.efi"), "an image").expect("written");
         std::os::unix::fs::symlink(run.join("gw01.serial.log"), run.join("link.serial.log"))
@@ -955,7 +959,8 @@ pub(super) mod tests {
                 "beside",
                 "gw01.journal.export",
                 "gw01.serial.log",
-                "gw01.transcript"
+                "gw01.transcript",
+                "gw01.transcript.ended"
             ]
         );
         consoles_kept(&directory.path().join("gone"), Some(&into)).expect("no run, no console");

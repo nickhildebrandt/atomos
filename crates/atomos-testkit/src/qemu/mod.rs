@@ -913,14 +913,43 @@ impl Machine {
     }
 
     /// Press its reset button: started again at once, nothing shut down.
+    /// The test ended its daemon's start so, and says it beside its
+    /// transcript ([`atomos_test_world::lost::ended_by_the_test`]).
     ///
     /// # Errors
     ///
     /// When QEMU cannot be asked.
+    ///
+    /// # Panics
+    ///
+    /// Where the word beside its transcript cannot be written.
     pub fn reset(&self) -> Result<(), monitor::Error> {
         monitor::reset(&self.qmp)?;
+        self.ended_by_the_test();
         crate::evidence::reset(&self.serial);
         Ok(())
+    }
+
+    /// The test ended the machine itself -- its reset or power button
+    /// pressed, its QEMU told to quit, its power cut --, said beside its
+    /// daemon's transcript (`atomos_test_world::lost`): where its daemon
+    /// stopped within a round, a judge counts it the test's end rather
+    /// than red, the transcript holding nothing said after.
+    ///
+    /// # Panics
+    ///
+    /// Where the word cannot be written, unless the thread panics already:
+    /// a second panic while one unwinds aborts the run.
+    fn ended_by_the_test(&self) {
+        if let Err(error) = atomos_test_world::lost::ended_by_the_test(&self.transcript.file)
+            && !std::thread::panicking()
+        {
+            panic!(
+                "{}: the word that the test ended its machine is not written: {}",
+                atomos_test_world::lost::ended_beside(&self.transcript.file).display(),
+                atomos_error::said(&error)
+            );
+        }
     }
 
     /// What its screen shows now.
@@ -977,14 +1006,38 @@ impl Machine {
     /// # Errors
     ///
     /// When QEMU cannot be asked, or the machine has not stopped in time.
+    ///
+    /// # Panics
+    ///
+    /// Where the word that the test ended it cannot be written
+    /// ([`atomos_test_world::lost::ended_by_the_test`]).
     pub fn power_off(&mut self, patience: Duration) -> Result<Said, Unstopped> {
         let _shutting_down = crate::evidence::shutting_down(&self.serial);
         monitor::power_button(&self.qmp)?;
         let said = self.ended_within(patience);
         match self.guest.try_wait() {
-            Ok(Some(_)) => Ok(said),
+            Ok(Some(_)) => {
+                self.ended_by_the_test();
+                Ok(said)
+            }
             _ => Err(Unstopped::Running { patience }),
         }
+    }
+
+    /// Cut its power: QEMU killed where it stands, nothing shut down,
+    /// nothing exported -- what a machine whose power goes leaves on its
+    /// disks -- and said beside its daemon's transcript as the test's own
+    /// end ([`atomos_test_world::lost::ended_by_the_test`]), once QEMU is
+    /// gone and the transcript holds all it will: a round its daemon was
+    /// within is the test's end, never a daemon that stopped by itself. A
+    /// machine merely dropped gets no such word.
+    ///
+    /// # Panics
+    ///
+    /// Where the word cannot be written.
+    pub fn cut_power(mut self) {
+        stopped(&mut self.guest);
+        self.ended_by_the_test();
     }
 
     /// Tell QEMU to quit ([`monitor::Qmp::quit`]), and wait until it has
@@ -1001,9 +1054,17 @@ impl Machine {
     ///
     /// When QEMU cannot be told, has not ended within `patience`, or ended
     /// otherwise than with its status 0.
+    ///
+    /// # Panics
+    ///
+    /// Where the word that the test ended it cannot be written
+    /// ([`atomos_test_world::lost::ended_by_the_test`]).
     pub fn quit(&mut self, patience: Duration) -> Result<Said, Unstopped> {
         monitor::Qmp::connect(&self.qmp)?.quit()?;
         let said = self.finished(patience);
+        if matches!(self.guest.try_wait(), Ok(Some(_))) {
+            self.ended_by_the_test();
+        }
         match self.guest.try_wait() {
             Ok(Some(status)) if status.success() => Ok(said),
             Ok(Some(status)) => Err(Unstopped::Failed { status }),
@@ -1404,7 +1465,11 @@ impl Machine {
 impl Drop for Machine {
     fn drop(&mut self) {
         // Including through a panic in an assertion: a guest left running
-        // holds a gigabyte of somebody's memory until they notice.
+        // holds a gigabyte of somebody's memory until they notice. No word
+        // that the test ended it (`atomos_test_world::lost`): a drop is no
+        // end anybody meant, and a word written here would hide a daemon
+        // that died within its round. A test that ends a machine on purpose
+        // says how -- `cut_power`, `power_off`, `quit`, `reset`.
         stopped(&mut self.guest);
         self.tpm.iter_mut().for_each(stopped);
         // Judged once it said all it will -- its whole lines: one cut where

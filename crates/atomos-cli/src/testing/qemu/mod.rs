@@ -737,13 +737,21 @@ impl Running {
         self.hypervisor(|qmp| monitor::cable(qmp, &format!("card{index}"), plugged))
     }
 
-    /// Press its reset button: started again at once, nothing shut down.
+    /// Press its reset button: started again at once, nothing shut down --
+    /// and said beside its daemon's transcript, the test's end of its start
+    /// (`atomos_test_world::lost`).
     ///
     /// # Errors
     ///
-    /// When its hypervisor cannot be asked.
+    /// When its hypervisor cannot be asked, or the word cannot be written.
     pub(crate) fn reset(&self) -> Result<(), Error> {
-        self.hypervisor(monitor::reset)
+        self.hypervisor(monitor::reset)?;
+        atomos_test_world::lost::ended_by_the_test(&self.transcript.0).with_context(|| {
+            format!(
+                "writing {}",
+                atomos_test_world::lost::ended_beside(&self.transcript.0).display()
+            )
+        })
     }
 
     /// Stop it where it is, or let it run on from there: to the machines
@@ -1353,9 +1361,33 @@ impl Watched {
     }
 }
 
+impl Running {
+    /// The run ended the machine on purpose, at its normal end: QEMU
+    /// stopped, and then the run's word that it ended the machine written
+    /// beside its daemon's transcript (`atomos_test_world::lost`), the
+    /// transcript whole. A machine a failed run drops gets no word.
+    ///
+    /// # Errors
+    ///
+    /// Where the word cannot be written.
+    pub(crate) fn ended_by_the_run(&mut self) -> Result<(), Error> {
+        let _ = self.guest.kill();
+        let _ = self.guest.wait();
+        atomos_test_world::lost::ended_by_the_test(&self.transcript.0).with_context(|| {
+            format!(
+                "writing {}",
+                atomos_test_world::lost::ended_beside(&self.transcript.0).display()
+            )
+        })
+    }
+}
+
 impl Drop for Running {
     /// The machine stopped, then its TPM: no machine runs on without it.
     fn drop(&mut self) {
+        // No word that the run ended it (`atomos_test_world::lost`): a drop
+        // is no end anybody meant, and a word written here would hide a
+        // daemon that died within its round.
         let _ = self.guest.kill();
         let _ = self.guest.wait();
         self.tpm.stopped();

@@ -2082,7 +2082,7 @@ pub(crate) fn fell_back_below_the_minimum(started: &Lowered) -> Said {
 /// after: a stable state, never a loop of restarts (decision 0067).
 pub(crate) fn stayed_once_both_versions_failed(at: &Path) {
     let Lowered {
-        machine,
+        mut machine,
         version,
         verified,
     } = on_trial_below_the_minimum_and_the_version_before(at);
@@ -2141,6 +2141,13 @@ pub(crate) fn stayed_once_both_versions_failed(at: &Path) {
         "started again after the version before's start, or said again:\n{}",
         tail(&after)
     );
+    // Done with the machine, its last start's daemon still within its
+    // round -- the start was watched for a restart only, never for its
+    // summary: ended as the test means it, QEMU told to quit, rather than
+    // dropped (`atomos_test_world::lost`).
+    machine
+        .quit(Timeout::Start.duration())
+        .unwrap_or_else(|why| panic!("QEMU told to quit: {why}"));
 }
 
 /// A machine of `at` an administrator pushes a version to, as [`updated`]

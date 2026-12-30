@@ -893,6 +893,38 @@ pub(in crate::qemu) fn transcribed(file: &Path, text: &str) {
         .expect("transcribed");
 }
 
+/// Verifies: REQ-TEST-3. Technique: state transitions -- a running
+/// machine whose daemon is within its first round, dropped, and one whose
+/// power the test cut. Oracle: `atomos_test_world::lost`'s strict rule: only
+/// what a test does on purpose writes the word -- a drop none, so that the
+/// round left open is red; a cut of the power the word that accounts for
+/// it.
+#[test]
+fn a_dropped_machine_leaves_its_open_round_red_and_one_whose_power_was_cut_does_not() {
+    use atomos_test_world::{lost, transcript};
+    let judged = |at: &std::path::Path| {
+        let file = at.join(super::TRANSCRIPT);
+        let read = transcript::read(&std::fs::read(&file).expect("its transcript")).expect("whole");
+        let words = lost::words_beside(&file).expect("its words");
+        lost::stopped(
+            transcript::lines(read.said()).count(),
+            transcript::lines(read.last_start()),
+            words.iter(),
+        )
+    };
+    let answer = "TESTD ok a:b [x:1]\n";
+    let dropped = tempfile::tempdir().expect("a directory of the test's own");
+    drop(running_having_said(dropped.path(), answer));
+    assert!(
+        !lost::ended_beside(&dropped.path().join(super::TRANSCRIPT)).exists(),
+        "a drop writes no word"
+    );
+    assert_eq!(judged(dropped.path()), Err(lost::Unended::Unsummed));
+    let cut = tempfile::tempdir().expect("a directory of the test's own");
+    running_having_said(cut.path(), answer).cut_power();
+    assert_eq!(judged(cut.path()), Ok(()));
+}
+
 /// A machine whose QEMU still runs -- a process of the test's own that
 /// sleeps, stopped as the machine is dropped -- that said `said`.
 pub(in crate::qemu) fn running_having_said(workspace: &std::path::Path, said: &str) -> Machine {

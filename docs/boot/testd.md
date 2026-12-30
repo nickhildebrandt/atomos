@@ -1065,6 +1065,25 @@ doubled in or lost from, as a serial line doubled the `r` of
 than its length is torn, and a fault in a record's number that still
 numbers it alters no line (the reader's property tests).
 
+**Ended whole, or by the test.** Every start of the daemon answers a round
+and sums it up, a round of nothing too (`TESTD summary 0 answered, ...`),
+and each round asked on its line again begins with `TESTD round <n>`. A
+transcript whose daemon's last start stops before the summary of its round
+-- its first, or one asked again -- holds fewer answers than the round's,
+and none says which are missing: a test's record and the claims job count
+it red, as they count a record cut. Unless the test ended the machine
+there: a harness that presses a machine's reset or power button, tells
+its QEMU to quit or cuts its power writes a word into `<transcript>.ended`
+as it does -- only what a test does on purpose; a machine merely dropped
+gets none, as a word nobody meant would hide a daemon that died -- the
+transcript's whole lines then, a tab, and the round then open (its line,
+`1` for a start's first round, `-` for none) -- and a transcript that
+stops within the very round of a word, holding the very lines it says, is
+the test's end. One the daemon said more in after the word, or that no
+word is beside, stopped by itself and stays red. The record keeps every
+word in its `ended` file, a line each after the transcript's number and a
+tab (`atomos_test_world::lost`, the one writer, reader and judge).
+
 **What stays on the console.** What is not the daemon's: the kernel's and
 `atomos-init`'s lines (that the initramfs handed over, the verity driver,
 the measured run's counters), systemd's (that the system came up, a unit

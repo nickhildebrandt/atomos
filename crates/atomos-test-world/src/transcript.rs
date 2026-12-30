@@ -120,6 +120,16 @@ impl Transcript {
             .collect()
     }
 
+    /// The lines of the daemon's last start among [`Self::said`]: from its
+    /// record numbered 1 on, or all of them where none is -- what a judge
+    /// of how the daemon's last start ended reads, an earlier start's
+    /// summary none of its.
+    #[must_use]
+    pub fn last_start(&self) -> &str {
+        let from = self.started.last().copied().unwrap_or_default();
+        self.said.get(from..).unwrap_or_default()
+    }
+
     /// The record begun and not yet whole, where one is: on a machine that
     /// runs, the one QEMU is writing.
     #[must_use]
@@ -426,6 +436,13 @@ mod tests {
                 "TESTD rebooted\n"
             ]
         );
+        // Its last start's lines, from its record numbered 1: the summary
+        // an earlier start said is none of them.
+        assert_eq!(read.last_start(), "TESTD rebooted\n");
+        // One start: all of it.
+        let one = super::read(transcribed(1, &["TESTD round 1", SUMMARY]).as_bytes())
+            .expect("whole");
+        assert_eq!(one.last_start(), one.said());
     }
 
     #[test]

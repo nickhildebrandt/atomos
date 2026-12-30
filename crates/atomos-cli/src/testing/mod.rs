@@ -1470,12 +1470,17 @@ impl Boot<'_> {
     /// neighbours stopped once it ran. `during` is handed the other members
     /// of the machine's cluster among them, none where there are none
     /// ([`booting::members_of`]), which a disturbance stops a while (decision
-    /// 0148): set apart from the hub's line, which is asked meanwhile.
+    /// 0148): set apart from the hub's line, which is asked meanwhile. At
+    /// the run's normal end -- `during` and the hub's asking came to an end
+    /// that is no error -- each neighbour is `ended` on purpose, the run's
+    /// own end of it declared (`atomos_test_world::lost`), before it is
+    /// dropped; a run that failed drops them with no word.
     fn pulled_meanwhile<L: Send, T>(
         &self,
         running: Vec<L>,
         line: pulling::Line<L>,
         during: impl FnOnce(&[L]) -> Result<T, Error>,
+        ended: impl Fn(&mut L) -> Result<(), Error>,
     ) -> Result<T, Error> {
         let hub = self.carried.hub.as_ref();
         let names: Vec<&str> = self
@@ -1502,7 +1507,11 @@ impl Boot<'_> {
             }
         }
         let hub = pulling::hub(hub, kept, &mut others);
-        pulling::pulled(hub, line, || during(&set_apart))
+        let came = pulling::pulled(hub, line, || during(&set_apart))?;
+        for machine in others.iter_mut().chain(set_apart.iter_mut()) {
+            ended(machine)?;
+        }
+        Ok(came)
     }
 }
 
