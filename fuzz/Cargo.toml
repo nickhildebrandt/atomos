@@ -854,6 +854,9 @@ atomos-revocation = { path = "../crates/atomos-revocation" }
 # The admission register's acts, its log's entries and its checkpoints
 # (`read_register_act`, `read_register_checkpoint`, decision 0379).
 atomos-register = { path = "../crates/atomos-register" }
+# The image's secret bundle and its contents, as atomos Setup reads them
+# (`read_secret_bundle`, roadmap M8.14).
+atomos-secret-bundle = { path = "../crates/atomos-secret-bundle" }
 # The release index and its timestamp, each note's text read
 # (`read_release_index`, roadmap M24.7).
 atomos-release-index = { path = "../crates/atomos-release-index" }
@@ -3420,6 +3423,10 @@ path = "targets/read_register_act.rs"
 [[bin]]
 name = "read_register_checkpoint"
 path = "targets/read_register_checkpoint.rs"
+
+[[bin]]
+name = "read_secret_bundle"
+path = "targets/read_secret_bundle.rs"
 
 [[bin]]
 name = "read_generic_netlink"

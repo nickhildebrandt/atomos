@@ -32,7 +32,7 @@
 //!
 //! | Kind | Its fields |
 //! | --- | --- |
-//! | `admit` | the admission: `identity`, then `name`, `site`, `class` and `owner` where it has them, `role`, and a `key` line for each key bound to it |
+//! | `admit` | the admission: `identity`, then `name`, `site`, `class` and `owner` where it has them, `role`; where atomos Setup made it, `checkpoint` -- the register's checkpoint it was made against, its size and root (decision 0379 item 16) -- and the device's lines up to its quote ([`crate::device`]); a `key` line for each key bound to it; and last, where Setup made it, its quote's two lines |
 //! | `supersede` | `supersedes` and the identity id it replaces, then the admission |
 //! | `lock`, `unlock`, `revoke`, `lift`, `wipe`, `suspend`, `release`, `removal` | none: the subject is the whole of it |
 //! | `grant` | `person` and the person's opaque id, `key` and the administrator's key, `expires` and the day the key expires on (Q-389), and a `right` line for each right granted |
@@ -51,6 +51,8 @@ use atomos_cryptography::base64;
 use atomos_vault::administrator::rights::{Grant, Grants, Right, Scope};
 use atomos_vault::administrator::{self, Day, Malformed, PrivateKey, PublicKey, Schemed};
 
+use crate::checkpoint::Head;
+use crate::device::{self, Device, Endorsement};
 use crate::identity::{Id, Subject, hexadecimal};
 
 /// Its first line: the format's name alone, as no number of a form is
@@ -85,6 +87,15 @@ const RIGHTS: usize = Right::ALL.len();
 
 /// The most machines or sites one right names.
 pub const PLACES: usize = 256;
+
+/// The domain the digest an admission's quote is over is named in
+/// ([`Act::quoted`]).
+pub const QUOTED: &str = "atomos register admission quote";
+
+/// What an admission's `checkpoint` line is, as a refusal names it: the
+/// line an admission made in Setup has before its device's part.
+const CHECKPOINT: &str = "the register's checkpoint it was made against, `checkpoint <size> <64 \
+                          hexadecimal digits>`";
 
 /// The namespace every signature over an act of `kind` is made in.
 #[must_use]
@@ -301,6 +312,14 @@ pub struct Admission {
     pub owner: Option<PublicKey>,
     /// What it serves.
     pub role: Role,
+    /// The register's checkpoint it was made against: where atomos Setup
+    /// made it, the newest certified one the installation's bundle carried
+    /// (decision 0379 item 16), which the writer holds to its own log.
+    pub checkpoint: Option<Head>,
+    /// What atomos Setup read of the machine it admits, and proved by its
+    /// TPM's quote (roadmap M8.14): only an admission made at
+    /// installation carries it.
+    pub device: Option<Device>,
     /// The SHA-256 of each key bound to it -- its TPM's usage keys, its
     /// `WireGuard` key -- in the order written, none twice.
     pub keys: Vec<[u8; 32]>,
@@ -375,19 +394,34 @@ impl Act {
     /// Its lines, as they are signed.
     #[must_use]
     pub fn statement(&self) -> String {
+        self.written(Quote::Written)
+    }
+
+    /// What the quote of an admission made in atomos Setup is over, its
+    /// `qualifyingData`: the digest of its statement written without its
+    /// quote's two lines (roadmap M8.14) -- every other line of the act. Of
+    /// an act that carries no device's part, which nothing quotes, the
+    /// digest of its whole statement.
+    #[must_use]
+    pub fn quoted(&self) -> [u8; 32] {
+        atomos_cryptography::digest::framed(QUOTED, &[self.written(Quote::Left).as_bytes()])
+    }
+
+    /// Its lines, its admission's quote written or left out.
+    fn written(&self, quote: Quote) -> String {
         let mut text = format!(
             "{FIRST_LINE}\nproject {}\nkind {}\nid {}\nsubject {} {}\n",
             self.project, self.kind, self.id, self.subject, self.about
         );
         match &self.body {
             Body::Bare => {}
-            Body::Admission(admission) => admitted(&mut text, admission),
+            Body::Admission(admission) => admitted(&mut text, admission, quote),
             Body::Supersession {
                 supersedes,
                 admission,
             } => {
                 let _ = writeln!(text, "supersedes {supersedes}");
-                admitted(&mut text, admission);
+                admitted(&mut text, admission, quote);
             }
             Body::Grant {
                 person,
@@ -439,8 +473,18 @@ impl Act {
     }
 }
 
+/// Whether an admission's quote is written: what is signed has it, and
+/// what the quote itself covers ([`Act::quoted`]) does not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Quote {
+    /// Its quote's lines written.
+    Written,
+    /// Its quote's lines left out.
+    Left,
+}
+
 /// An admission's lines.
-fn admitted(text: &mut String, admission: &Admission) {
+fn admitted(text: &mut String, admission: &Admission, quote: Quote) {
     let _ = writeln!(text, "identity {}", base64::encode(&admission.identity));
     for (word, value) in [
         ("name", &admission.name),
@@ -455,8 +499,17 @@ fn admitted(text: &mut String, admission: &Admission) {
         let _ = writeln!(text, "owner {owner}");
     }
     let _ = writeln!(text, "role {}", admission.role.word());
+    if let Some(head) = &admission.checkpoint {
+        let _ = writeln!(text, "checkpoint {head}");
+    }
+    if let Some(device) = &admission.device {
+        device.unquoted(text);
+    }
     for key in &admission.keys {
         let _ = writeln!(text, "key {}", hex::encode(key));
+    }
+    if let (Some(device), Quote::Written) = (&admission.device, quote) {
+        device.quoted(text);
     }
 }
 
@@ -647,6 +700,25 @@ fn admission(lines: &mut Lines<'_>) -> Result<Admission, Error> {
         "what it serves, `role infrastructure` or `role endpoint`",
         Role::read,
     )?;
+    let at = lines.next + 1;
+    let checkpoint = lines.optional("checkpoint", CHECKPOINT, Head::read)?;
+    let device = lines
+        .optional(
+            "machine-id",
+            "the machine's ID, `machine-id <32 hexadecimal digits>`",
+            device::machine_id,
+        )?
+        .map(|machine| unquoted(lines, machine))
+        .transpose()?;
+    // An admission made in Setup is bound to the register's state it was
+    // made against: its device's part never stands without the checkpoint
+    // (decision 0379 item 16), which the writer then holds to its log.
+    if device.is_some() && checkpoint.is_none() {
+        return Err(Error::Line {
+            line: at,
+            expected: CHECKPOINT,
+        });
+    }
     let mut keys: Vec<[u8; 32]> = Vec::new();
     let expected = "a key bound to it, `key <64 hexadecimal digits>`, none twice";
     while let Some(key) = lines.optional("key", expected, hexadecimal)? {
@@ -658,6 +730,7 @@ fn admission(lines: &mut Lines<'_>) -> Result<Admission, Error> {
         }
         keys.push(key);
     }
+    let device = device.map(|device| quote(lines, device)).transpose()?;
     Ok(Admission {
         identity,
         name: named,
@@ -665,7 +738,90 @@ fn admission(lines: &mut Lines<'_>) -> Result<Admission, Error> {
         class,
         owner,
         role,
+        checkpoint,
+        device,
         keys,
+    })
+}
+
+/// A device's lines after its `machine-id`, up to its quote's.
+fn unquoted(lines: &mut Lines<'_>, machine: [u8; 16]) -> Result<Device, Error> {
+    let certified = lines.required(
+        "endorsement",
+        "how its endorsement key was read, `endorsement certified` or `endorsement unverified`",
+        |written| match written {
+            "certified" => Some(true),
+            "unverified" => Some(false),
+            _ => None,
+        },
+    )?;
+    let endorsement = if certified {
+        let expected = "a certificate of its endorsement key's chain, `certificate <base64>`, \
+                        one to four";
+        let mut chain = Vec::new();
+        while let Some(certificate) = lines.optional("certificate", expected, device::part)? {
+            if chain.len() == device::CHAIN {
+                return Err(Error::Line {
+                    line: lines.next,
+                    expected,
+                });
+            }
+            chain.push(certificate);
+        }
+        if chain.is_empty() {
+            return Err(lines.here(expected));
+        }
+        Endorsement::Certified(chain)
+    } else {
+        Endorsement::Unverified
+    };
+    let (handle, storage) = lines.required(
+        "srk",
+        "its storage root key, `srk <8 hexadecimal digits> <base64>`",
+        device::storage,
+    )?;
+    let attestation = lines.required("lak", "its attestation key, `lak <base64>`", device::part)?;
+    let under = lines.required(
+        "under",
+        "the administrator's key it is signed under, `under <64 hexadecimal digits>`",
+        Id::read,
+    )?;
+    let escrow = lines.required(
+        "escrow",
+        "its escrow's digest, `escrow <64 hexadecimal digits>`",
+        device::digest,
+    )?;
+    let unlock = lines.required(
+        "unlock",
+        "its unlock key's fingerprint, `unlock <64 hexadecimal digits>`",
+        device::digest,
+    )?;
+    Ok(Device {
+        machine,
+        endorsement,
+        handle,
+        storage,
+        attestation,
+        under,
+        escrow,
+        unlock,
+        quote: Vec::new(),
+        signature: Vec::new(),
+    })
+}
+
+/// A device's quote's lines, after the keys bound to it.
+fn quote(lines: &mut Lines<'_>, device: Device) -> Result<Device, Error> {
+    let quote = lines.required("quote", "Setup's quote, `quote <base64>`", device::part)?;
+    let signature = lines.required(
+        "quote-signature",
+        "its signature, `quote-signature <base64>`",
+        device::part,
+    )?;
+    Ok(Device {
+        quote,
+        signature,
+        ..device
     })
 }
 

@@ -708,6 +708,8 @@ fn registered(project: &Project, kinds: &[atomos_register::act::Kind]) {
                 class: None,
                 owner: None,
                 role: Role::Endpoint,
+                checkpoint: None,
+                device: None,
                 keys: Vec::new(),
             }),
         },

@@ -575,3 +575,160 @@ fn where_no_log_is_nothing_is_read_and_a_reopening_begins_none() {
         Err(Error::Log(_))
     ));
 }
+
+#[test]
+fn an_admission_made_against_a_checkpoint_the_register_never_certified_is_refused() {
+    // Requirement: an admission atomos Setup makes names the register's
+    // checkpoint its bundle carried, and the writer logs it only where its
+    // own log certified that checkpoint (decision 0379 item 16: the state
+    // Setup acted on is bound into the `enrol`-signed act). Technique:
+    // partition of the named head -- none, one of the log's own heads, a
+    // root changed, a size past the log's, a size of the log's with
+    // another size's root. Oracle: the log's own tree (`Reader::root`).
+    let directory = tempfile::tempdir().expect("a directory");
+    let (anna, recovery) = (key(), key());
+    let mut kept = begun(directory.path(), &anna, &recovery);
+    let admitted = |name: &str, head: Option<checkpoint::Head>| {
+        let (id, mut admitted) =
+            admission(Subject::Device, name, Some("berlin"), Role::Endpoint, None);
+        admitted.checkpoint = head;
+        signed(
+            act(Kind::Admit, Subject::Device, id, Body::Admission(admitted)),
+            &[&anna],
+        )
+    };
+    // A head the log certified, then one entry more.
+    let earlier = checkpoint::Head::of(&kept.read().checkpoint);
+    kept.offer(admitted("first", None), NOW, &Limits::default())
+        .expect("an admission");
+    let held = kept.read().checkpoint.clone();
+    // The head as its writer signed it, which a bundle carries: the note
+    // the store keeps, verified by the writer's key.
+    assert_eq!(
+        kept.read().note,
+        std::fs::read_to_string(directory.path().join(atomos_ledger::store::HEAD))
+            .expect("the store's head")
+    );
+    assert_eq!(
+        checkpoint::verified(&kept.read().note, PROJECT, &[verifier(1)]).expect("verified"),
+        held
+    );
+    let mut changed = checkpoint::Head::of(&held);
+    changed.root[0] ^= 1;
+    let past = checkpoint::Head {
+        size: held.size + 1,
+        root: held.root,
+    };
+    let mixed = checkpoint::Head {
+        size: held.size,
+        root: earlier.root,
+    };
+    for (name, head, says) in [
+        (
+            "changed",
+            changed,
+            format!("its log's tree has another root at {} entries", held.size),
+        ),
+        ("past", past, format!("its log holds {} entries", held.size)),
+        (
+            "mixed",
+            mixed,
+            format!("its log's tree has another root at {} entries", held.size),
+        ),
+    ] {
+        let size = kept.read().checkpoint.size;
+        let refused = kept
+            .offer(admitted(name, Some(head)), NOW, &Limits::default())
+            .expect_err("never certified");
+        let said = atomos_error::said(&refused);
+        assert!(
+            matches!(refused, Error::Uncertified { head: named, .. } if named == head)
+                && said.contains("which this register never certified")
+                && said.contains(&says),
+            "{name}: {said}"
+        );
+        assert_eq!(
+            kept.read().checkpoint.size,
+            size,
+            "{name}: nothing appended"
+        );
+    }
+    // The newest head, an earlier one and none: each logged.
+    for (name, head) in [
+        ("newest", Some(checkpoint::Head::of(&held))),
+        ("earlier", Some(earlier)),
+        ("none", None),
+    ] {
+        let logged = kept
+            .offer(admitted(name, head), NOW, &Limits::default())
+            .expect(name);
+        let Body::Admission(written) = &kept.read().entries
+            [usize::try_from(logged.index).expect("small")]
+        .act
+        .act
+        .body
+        else {
+            panic!("{name}: an admission");
+        };
+        assert_eq!(written.checkpoint, head, "{name}: logged as it was named");
+    }
+}
+
+#[test]
+fn an_admission_names_the_list_entry_of_the_key_that_signed_it() {
+    // Requirement: the device part of an admission made in Setup names the
+    // administrator list's entry of the key that made it (roadmap M8.14),
+    // and the writer holds it to the act's first signature. Technique: the
+    // signer's entry, another listed key's, and an act without a device
+    // part. Oracle: the register's `key_id` of the signer.
+    use atomos_register::device::{Device, Endorsement};
+    let directory = tempfile::tempdir().expect("a directory");
+    let (anna, recovery) = (key(), key());
+    let mut kept = begun(directory.path(), &anna, &recovery);
+    // Made against the register's newest checkpoint, as Setup makes it.
+    let head = checkpoint::Head::of(&kept.read().checkpoint);
+    let admitted = |name: &str, under: atomos_register::identity::Id| {
+        let (id, mut admitted) =
+            admission(Subject::Device, name, Some("berlin"), Role::Endpoint, None);
+        admitted.checkpoint = Some(head);
+        admitted.device = Some(Device {
+            machine: [0x11; 16],
+            endorsement: Endorsement::Unverified,
+            handle: 0x8100_0001,
+            storage: vec![6; 3],
+            attestation: vec![7; 3],
+            under,
+            escrow: [9; 32],
+            unlock: [10; 32],
+            quote: vec![11; 3],
+            signature: vec![12; 3],
+        });
+        signed(
+            act(Kind::Admit, Subject::Device, id, Body::Admission(admitted)),
+            &[&anna],
+        )
+    };
+    let annas = kept.register().key_id(&public(&anna));
+    let recoverys = kept.register().key_id(&public(&recovery));
+    let size = kept.read().checkpoint.size;
+    let refused = kept
+        .offer(admitted("other", recoverys), NOW, &Limits::default())
+        .expect_err("another entry");
+    assert!(
+        matches!(&refused, Error::Under { under, signer, .. } if *under == recoverys && *signer == annas),
+        "{}",
+        atomos_error::said(&refused)
+    );
+    let said = refused.to_string();
+    assert!(
+        said.starts_with(&format!(
+            "the admission names the list entry {recoverys} as the key that made it, and it was \
+             made by {}",
+            public(&anna).fingerprint()
+        )),
+        "{said}"
+    );
+    assert_eq!(kept.read().checkpoint.size, size, "nothing appended");
+    kept.offer(admitted("own", annas), NOW, &Limits::default())
+        .expect("its signer's entry");
+}

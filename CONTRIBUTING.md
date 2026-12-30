@@ -2405,6 +2405,7 @@ can test.
 | `atomos-brake` | The velocity brake (decision 0097): security-critical acts counted per actor and class over an hour and a day from the executor's chained ledger, alerted at half a limit and blocked at it, and released or planned by approvals administrators sign |
 | `atomos-ledger` | The one append-only log engine (decision 0307): entries and their Merkle tree as C2SP tiles under write-once keys, the head a C2SP checkpoint signed by RFC 10073's composite and moved by compare and swap, RFC 9162's inclusion and consistency proofs, and a log's anchor in the TPM |
 | `atomos-register` | The admission register (decision 0379): one append-only log of signed acts per project -- admit, supersede, lock, unlock, revoke, lift, wipe, suspend, release and the administrator list's grants, renewals, scopes and removals and the recovery key it names -- judged by one rule of who signs, which reads the register alone, braked by its writer, and kept on the one log engine |
+| `atomos-secret-bundle` | The image's secret bundle (roadmap M8.14, Q-484): what atomos Setup needs of the project's secrets and register to install one machine -- the contact key, the register's newest certified checkpoint, the administrator list's acts and the restrictions in force -- its key wrapped to each administrator by HPKE, its contents sealed and signed by the administrator who wrote it, to be written by `atomos installer write` and opened by Setup; read strictly, its state's age judged, and the key that signs an admission held to `enrol` alone (M8.14) |
 | `atomos-revocation` | The one reader of the machine's revocation list (decision 0415): Mozilla's CRLite filters in Mozilla's encoding 3 and OneCRL's tables in one file, written by its one writer, read once and asked where they lie; the admission register's table of standing, read, written and followed from table to table, a carried table told from a connected one by its moment; and the one call that answers a verified chain with one typed verdict -- revoked, not revoked as of a moment, or not known and why. Pure: it computes no hash and reads no file |
 | `atomos-clubcard` | The clubcard's query as CRLite asks it (decision 0415), adopted from Mozilla's clubcard and clubcard-crlite and kept under their licence, MPL-2.0, which is copyleft of the file: whether a key is in the set a filter encodes, its issuer's block asked through the approximate columns and the exact column, its exceptions and its inversion, over a filter its reader lays out in place |
 | `atomos-machine-ledger` | The ledger per machine (roadmap M16.2, update-compatibility §2.5): the path a machine took -- each version written with its manifest's digest, its leaving service, its trial, its blessing or fallback, each conversion with its snapshot and result -- one line an event in one form, appended to a log of the one engine (decision 0307) only where the path takes it, read back by the planner and the plane; nothing from the build side, so that the machine's updater writes it |
@@ -2817,7 +2818,19 @@ inherited from the workspace, each by the crate it is:
   whose SHA-256 makes an identity id (decision 0379). Its rule of who
   signs reads no clock and no state but the register's, so that the
   writer and every acceptor judge an act alike; `atomos-cli` writes and
-  reads the register of a project without a plane (item 15).
+  reads the register of a project without a plane (item 15), and a
+  machine reads it -- atomos Setup makes its admission as one of its acts
+  -- so it lies in the foundation, beneath both.
+- `atomos-secret-bundle` depends on `atomos-cryptography`, whose HPKE
+  suite wraps the bundle's key to each administrator and whose seal and
+  randomness make it, on `atomos-register`, whose acts and checkpoint the
+  bundle carries and whose rule replays its administrator list, on
+  `atomos-vault`, whose administrators' keys and rights the key that signs
+  an admission is held to and whose signature the bundle's writer signs
+  it with, on `atomos-secret` and on `atomos-error`, and on nothing from
+  the build side. It is a crate of its own, beside the installer's core,
+  so that no secret passes through the installer: `atomos installer
+  write` is to write a bundle and atomos Setup to open one.
 - `atomos-machine-ledger` depends on `atomos-ledger`, whose log the ledger
   per machine is (decision 0307; R8-5: one engine, no chain of its own),
   and on nothing from the build side, so that the machine's updater writes

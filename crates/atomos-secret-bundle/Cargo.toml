@@ -1,0 +1,51 @@
+[package]
+name = "atomos-secret-bundle"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The image's secret bundle (roadmap M8.14, Q-484): what atomos Setup needs of the project's secrets and register to install one machine -- the contact key, the register's newest certified checkpoint, the administrator list's acts and the restrictions in force -- its key wrapped to each administrator by HPKE, its contents sealed and signed by the administrator who wrote it, to be written by `atomos installer write` and opened by Setup; read strictly, its state's age judged, and the key that signs an admission held to `enrol` alone (M8.14)"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The bundle's key wrapped to each administrator by the policy's one
+# key-wrapping suite, HPKE (roadmap M4.92), and its contents sealed under
+# that key by atomos's one seal; the bundle's key drawn from the machine's
+# randomness (decision 0074).
+atomos-cryptography = { workspace = true }
+# A refusal of the register's said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The register's acts and checkpoint the bundle carries, and its rule, by
+# which the administrator list is replayed (decision 0379 item 16).
+atomos-register = { workspace = true }
+# The bundle's key and the contact key, wiped when they go.
+atomos-secret = { workspace = true }
+# The administrators' keys and their rights, which the key that signs an
+# admission in Setup is held to (roadmap M8.14), and the signature of the
+# administrator who writes a bundle.
+atomos-vault = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The velocity brake's limits a register's writer logs a test's act by.
+atomos-brake = { workspace = true }
+# A register's checkpoint, signed as its writer signs one.
+atomos-ledger = { workspace = true }
+# The configuration every property test runs by (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Its reader held to any input (§7); the afl target is
+# fuzz/targets/read_secret_bundle.rs.
+proptest = { workspace = true }
+# A register's directory, removed when the test ends (§5d rule 31,
+# decision 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

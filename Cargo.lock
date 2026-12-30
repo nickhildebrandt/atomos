@@ -4642,6 +4642,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-secret-bundle"
+version = "0.1.0"
+dependencies = [
+ "atomos-brake",
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-ledger",
+ "atomos-register",
+ "atomos-secret",
+ "atomos-testkit",
+ "atomos-vault",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-secret-patterns"
 version = "0.1.0"
 dependencies = [

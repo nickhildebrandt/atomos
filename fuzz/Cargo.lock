@@ -1363,6 +1363,7 @@ dependencies = [
  "atomos-search",
  "atomos-search-feed-interface",
  "atomos-secret",
+ "atomos-secret-bundle",
  "atomos-secret-patterns",
  "atomos-secret-service",
  "atomos-security-documents",
@@ -3036,6 +3037,18 @@ dependencies = [
  "atomos-syscall-process",
  "thiserror",
  "zeroize",
+]
+
+[[package]]
+name = "atomos-secret-bundle"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-register",
+ "atomos-secret",
+ "atomos-vault",
+ "thiserror",
 ]
 
 [[package]]
