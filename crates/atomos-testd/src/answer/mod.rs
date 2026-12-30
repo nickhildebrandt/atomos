@@ -461,7 +461,7 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
         ("file-mode", [path, bits]) => match mode(path) {
             None => missing(path),
             Some(found) if format!("{found:o}") == *bits => Answer::Ok(value(format!("{found:o}"))),
-            Some(found) => Answer::Failed(format!("{path} is {found:o}")),
+            Some(found) => Answer::Failed(format!("{path} is {found:o}, not {bits}")),
         },
 
         ("file-owner", [path, owner]) => match owner_of(path) {
@@ -1076,9 +1076,9 @@ impl Owner<'_> {
         };
         match name_among(database, contents, id) {
             Some(name) if name == wanted => Answer::Ok(value(format!("{name} ({id})"))),
-            Some(name) => Answer::Failed(format!("{path} is {relation} {name:?}")),
+            Some(name) => Answer::Failed(format!("{path} is {relation} {name:?}, not {wanted:?}")),
             None => Answer::Failed(format!(
-                "{path} is {relation} {id}, which {file} does not name"
+                "{path} is {relation} {id}, not {wanted:?}: {file} does not name {id}"
             )),
         }
     }

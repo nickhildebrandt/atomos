@@ -2202,7 +2202,7 @@ mod tests {
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).expect("a mode");
         assert_eq!(
             quick(&claim("file-mode", &[&path, "644"]), None),
-            Broken::Failed(format!("{path} is 645"))
+            Broken::Failed(format!("{path} is 645, not 644"))
         );
         assert_eq!(
             std::fs::metadata(&path)

@@ -97,13 +97,16 @@
 //!
 //! **And each person's home a pool's dataset holds**, at the home or above
 //! it ([`Config::held_homes`]): the home the image makes, the person's, is
-//! hidden under it, and the dataset's top is root's, as the pools' units
-//! make every dataset. So the home is given to its person, `0700`, at every
-//! start once the local filesystems are mounted ([`HOMES_OWNED`]) -- made
-//! there where it is not there yet -- whether the dataset was made at the
-//! machine's first start, received from a backup, or declared since:
-//! without it the person's session writes nothing of its own, its secrets
-//! and alarms among it.
+//! hidden under it, and the person's, `0700`, by one rule for each kind
+//! ([`HOMES_MADE`]). A home below a dataset's top, as a dataset at `/home`
+//! holds every home: made by the start that finds it not there yet --
+//! received from a backup, or the person declared since -- and left as it
+//! is found where it is (D-20261223-0423-2). A dataset at the home, root's
+//! as the pools' units make every dataset: given to its person at every
+//! start once the local filesystems are mounted, until roadmap M6.39's
+//! dataset homes are made the measured way -- without it the person's
+//! session writes nothing of its own, its secrets and alarms among it. The
+//! claims of each home say a departure by name.
 //!
 //! **And `mounts`** (Q-114): a filesystem that exists already, found by its
 //! UUID or its label -- a subvolume of it, for btrfs -- mounted the same way, on
@@ -125,7 +128,7 @@ use atomos_config::schema::desktop::places_unit;
 use atomos_config::schema::journal::{ROOM_LEAST, ROOM_MOST, ROOM_SHARE, rotated};
 use atomos_config::schema::mounts::escaped_path;
 use atomos_config::schema::storage::{
-    ARC_UNIT, CHECKER, EARLY_KEY_UNIT, ENCRYPTION, HOMES_OWNED, JOURNAL_RESERVATION_MOST, Key,
+    ARC_UNIT, CHECKER, EARLY_KEY_UNIT, ENCRYPTION, HOMES_MADE, JOURNAL_RESERVATION_MOST, Key,
     Owner, POOL_PROPERTIES, Pool, RECORD, ROOT_PROPERTIES, ZED, ZED_RUNTIME, create_unit, dataset,
     import_unit, key_unit, lost_unit, reserve_unit,
 };
@@ -168,10 +171,18 @@ const KEPT: &str = "kept:";
 /// `key` the word of its [`Key`] -- or `plain`.
 const MOUNT: &str = "mount:";
 
-/// The input a person's home a filesystem other than the image's holds is
-/// under: `home:<path>`, saying `<user> <group> <mode>` as [`OWNED`] says
-/// them -- the person's, `0700` ([`Owner::person`]).
+/// The input a person's home below the top of a filesystem other than the
+/// image's is under: `home:<path>`, saying `<user> <group> <mode>` as
+/// [`OWNED`] says them -- the person's, `0700` ([`Owner::person`]) -- which
+/// the start gives it only as it makes it, where it is not there yet.
 const HELD: &str = "home:";
+
+/// The input a dataset whose top is a person's home is under:
+/// `given:<path>`, saying `<user> <group> <mode>` as [`OWNED`] says them --
+/// the person's, `0700` ([`Owner::person`]) -- which the start gives it at
+/// every start, until roadmap M6.39's dataset homes are made the measured
+/// way.
+const GIVEN: &str = "given:";
 
 /// The input a kept place's owner is under (decision 0094): `owned:<path>`,
 /// saying `<user> <group> <mode>`, the mode in octal -- what its unit's
@@ -465,8 +476,12 @@ impl Legacy for Storage {
         if step.inputs.keys().any(|key| key.starts_with(FOUND)) {
             return mount_what_is_found(step, build);
         }
-        if step.inputs.keys().any(|key| key.starts_with(HELD)) {
-            return give_the_homes(step, build);
+        if step
+            .inputs
+            .keys()
+            .any(|key| key.starts_with(HELD) || key.starts_with(GIVEN))
+        {
+            return make_the_homes(step, build);
         }
         if step.inputs.keys().any(|key| key.starts_with(PLACE)) {
             return make_the_places(step, build);
@@ -841,43 +856,50 @@ fn found(config: &Config) -> Option<Step> {
     Some(step)
 }
 
-/// The step that gives each person's home a pool's dataset holds -- at the
-/// home or above it -- to its person at every start ([`HOMES_OWNED`]): one
-/// rule for each, from the one list ([`Config::held_homes`]), whenever the
-/// dataset was made -- at the machine's first start, from a backup, or
-/// declared since. No program runs.
+/// The step that writes the rules of each person's home a pool's dataset
+/// holds ([`HOMES_MADE`]): a home below a dataset's top made where the start
+/// finds it not there yet ([`Config::homes_below`]), and a dataset's top
+/// that is the home given to its person at every start
+/// ([`Config::dataset_homes`]). No program runs.
 fn homes(config: &Config) -> Option<Step> {
-    let held = config.held_homes();
-    let first = held.first()?;
+    let below = config.homes_below();
+    let datasets = config.dataset_homes();
+    let first = below.first().or(datasets.first())?;
     let mut step = Step::new(
         ID,
-        "Give each person's home a dataset holds to its person at every start",
+        "Make each person's home below a dataset's top, and give a dataset at a home to its \
+         person",
         crate::limits::WRITES,
     )
     .reads_nothing()
     .declared("users.name", at(&first.name))
-    .writes(Place::path(HOMES_OWNED));
-    for person in held {
+    .writes(Place::path(HOMES_MADE));
+    for (prefix, person) in below
+        .into_iter()
+        .map(|person| (HELD, person))
+        .chain(datasets.into_iter().map(|person| (GIVEN, person)))
+    {
         let name = &person.name.value;
         let owner = Owner::person(name);
         step = step.with(
-            format!("{HELD}{}", home_of(name)),
+            format!("{prefix}{}", home_of(name)),
             format!("{} {} {:o}", owner.user, owner.group, owner.mode),
         );
     }
     Some(step)
 }
 
-/// Write the rules of [`HOMES_OWNED`]: each home its person's, made where
-/// it is not there.
-fn give_the_homes(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+/// Write the rules of [`HOMES_MADE`]: each home below a dataset's top
+/// made its person's where it is not there, and left as it is found where
+/// it is; each dataset's top that is a home given to its person.
+fn make_the_homes(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
     owned(
         step,
-        HELD,
+        &[(HELD, ":"), (GIVEN, "")],
         build.image,
-        HOMES_OWNED,
-        "each person's home a dataset holds the person's, whoever made the dataset (users, \
-         pools.datasets)",
+        HOMES_MADE,
+        "each person's home below a dataset's top made the person's where it is not there yet, \
+         and each dataset at a home given to its person (users, pools.datasets)",
     )
 }
 
@@ -1135,7 +1157,7 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         .map_or(Ok(()), |kept| device_vault_mounted(build.image, kept))?;
     owned(
         step,
-        OWNED,
+        &[(OWNED, "")],
         build.image,
         OWNERS,
         "each place a service keeps state in its owner's, though the service has not started \
@@ -1167,21 +1189,26 @@ fn planned(step: &Step, pool: &str) -> Vec<String> {
         .collect()
 }
 
-/// The rules of `file`, [`OWNERS`] or [`HOMES_OWNED`]: each place the
-/// step says is owned under the inputs' `prefix`, [`OWNED`] or [`HELD`], a
-/// directory of its owner, group and mode -- made where it is not there,
-/// and given them where it is, as `tmpfiles.d(5)` reads `d` -- or nothing
-/// where the step says none.
+/// The rules of `file`, [`OWNERS`] or [`HOMES_MADE`]: each place the step
+/// says is owned under one of the inputs' `prefixes` -- [`OWNED`], or
+/// [`HELD`] and [`GIVEN`] -- a directory of its owner, group and mode, as
+/// `tmpfiles.d(5)` reads `d`: made where it is not there, and given them
+/// where it is, or, where its prefix's mark is `:`, given them only as it is
+/// made and left as it is found where it is there -- or nothing where the
+/// step says none.
 fn owned(
     step: &Step,
-    prefix: &str,
+    prefixes: &[(&str, &str)],
     image: &mut Rootfs,
     file: &str,
     because: &str,
 ) -> Result<(), Error> {
     let mut rules = String::new();
     for (key, value) in &step.inputs {
-        let Some(path) = key.strip_prefix(prefix) else {
+        let Some((path, mark)) = prefixes
+            .iter()
+            .find_map(|(prefix, mark)| Some((key.strip_prefix(prefix)?, *mark)))
+        else {
             continue;
         };
         let parts: Vec<&str> = value.split(' ').collect();
@@ -1194,7 +1221,10 @@ fn owned(
         else {
             return Err(unplanned(&format!("the place {path} owned as {value:?}")));
         };
-        let _ = writeln!(rules, "d {path} {mode:04o} {user} {group} -");
+        let _ = writeln!(
+            rules,
+            "d {path} {mark}{mode:04o} {mark}{user} {mark}{group} -"
+        );
     }
     if rules.is_empty() {
         return Ok(());
