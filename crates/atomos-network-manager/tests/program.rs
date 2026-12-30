@@ -47,21 +47,23 @@ use atomos_network_manager::program::{
     CardEvents, Hardware, Keeper, NET, Places, Surroundings, congestion_controls, is_card_change,
     run, serve,
 };
+use atomos_network_manager::resolver::TOLD;
 use atomos_network_manager::server::{Asked, Asking};
 use atomos_network_manager::snapshot::{self, Store, layers};
-use atomos_network_manager::transaction::{BARRIER, Layers, Transactions};
+use atomos_network_manager::transaction::{self, BARRIER, Layers, Transactions};
 use atomos_network_manager::wifi::security::Proven;
 use atomos_network_manager::wifi::station;
 use atomos_syscall::event::PollFlags;
 use atomos_syscall::net::RecvFlags;
 use atomos_syscall::net::netlink::udev::{self, Event, Refusal};
 use atomos_testkit::timeout::Timeout;
+use atomos_unbound_control::command::{Command, Servers};
 use atomos_varlink::message::Call;
 
 use common::persons::wireless_home;
 use common::{
-    Around, CARDS, Fake, Heard, Hosting, Keeping, call, called, engine_reply, features, gateway,
-    lineage, name, switch_port,
+    Answering, Around, CARDS, Fake, Heard, Hosting, Keeping, call, called, engine_reply, features,
+    gateway, lineage, name, switch_port,
 };
 
 /// `rounds` of the loop on `fake`, with `heard` and `told`, and what was
@@ -454,6 +456,7 @@ fn ran_on(
             profiles: around.profiles.as_ref(),
             engines: &mut around.engines,
             hardware,
+            resolver: &mut around.resolved,
         },
         &mut journal,
         Some(rounds),
@@ -2009,4 +2012,216 @@ fn the_kernel_s_congestion_controls_are_read_at_the_start_and_a_missing_bbr_said
         "<5>[network-manager-congestion] the kernel's TCP congestion controls <path> cannot be read: \
          No such file or directory (os error 2); no way out would name one\n"
     );
+}
+
+/// The uplink's lease, as `Ingest` carries it, or its loss.
+fn uplink_lease(there: bool) -> Value {
+    if there {
+        json!({ "lease": {
+            "network": "uplink",
+            "address": "203.0.113.7/24",
+            "router": "203.0.113.1",
+            "routes": [],
+        } })
+    } else {
+        json!({ "leaseGone": { "network": "uplink" } })
+    }
+}
+
+/// Another network's lease for the uplink, as a laptop that joined it is
+/// given one: another address and another router.
+fn uplink_lease_elsewhere() -> Value {
+    json!({ "lease": {
+        "network": "uplink",
+        "address": "198.51.100.9/24",
+        "router": "198.51.100.1",
+        "routes": [],
+    } })
+}
+
+impl Around {
+    /// `fact` told the service and a round run on `fake`: what was said.
+    fn learnt(&mut self, fake: &mut Fake, fact: &Value) -> String {
+        let mut client = self.client();
+        client
+            .send(
+                &call(
+                    "de.ts13.atomos.NetworkManager.Ingest",
+                    json!({ "facts": [fact] }),
+                ),
+                Vec::new(),
+                Timeout::Answer.duration(),
+            )
+            .expect("sent");
+        let (code, journal) = self.ran(fake, 1);
+        assert_eq!(code, 0, "{journal}");
+        let answer = client
+            .receive(Timeout::Answer.duration())
+            .expect("an answer");
+        assert_eq!(answer.reply.error, None, "{:?}", answer.reply);
+        journal
+    }
+}
+
+/// Verifies: REQ-UNBOUND-19. Technique: state transition. Oracle:
+/// specification.
+///
+/// The way out up -- its lease told, its network configured -- tells the
+/// resolver the four commands once, in their order, and says so; rounds in
+/// which it stays up tell nothing; its lease gone tells nothing; and up
+/// again after the hold-down, the resolver is told once more.
+#[test]
+fn a_way_out_that_comes_up_tells_the_resolver_once_and_again_each_time_it_comes_back() {
+    let mut fake = Fake::with_cards(&CARDS);
+    let mut around = Around::default();
+    around.ran(&mut fake, 1);
+    // The fixed networks up are no ways out: nothing told.
+    assert_eq!(around.resolved.told, Vec::<Command>::new());
+    let journal = around.learnt(&mut fake, &uplink_lease(true));
+    assert_eq!(around.resolved.told, TOLD);
+    assert!(
+        journal.contains(
+            "<5>[network-manager-resolver-told] uplink up again; the resolver forgot what it \
+             learnt while the way was gone\n"
+        ),
+        "{journal}"
+    );
+    around.ran(&mut fake, 3);
+    assert_eq!(around.resolved.told, TOLD, "told once while it stays up");
+    let journal = around.learnt(&mut fake, &uplink_lease(false));
+    assert_eq!(around.resolved.told, TOLD, "nothing told of a way gone");
+    assert!(!journal.contains("up again"), "{journal}");
+    // Back after the hold-down: told again, the same four.
+    around.heard.clock.advance(transaction::HOLD_DOWN);
+    around.learnt(&mut fake, &uplink_lease(true));
+    around.ran(&mut fake, 2);
+    assert_eq!(around.resolved.told, [TOLD, TOLD].concat());
+}
+
+/// Verifies: REQ-UNBOUND-19. Technique: partition. Oracle: specification.
+///
+/// A resolver that refuses one command is told the rest all the same, and
+/// the refusal said at warning; one not reached, each command's failure
+/// said; a machine with no resolver, that said once at debug and nothing
+/// told after it.
+#[test]
+fn a_resolver_that_refuses_or_is_not_reached_is_said_and_a_machine_without_one_is_told_nothing() {
+    // Not reached: said once, and nothing told after it -- the loop waits
+    // on a resolver that does not answer once, not once a command.
+    let unreached = vec![
+        "<4>[network-manager-resolver-refused] uplink up again; the resolver could not be \
+         told flush_infra all, nor what follows it: Unbound did not answer within 500 ms"
+            .to_owned(),
+    ];
+    for (answer, told, said) in [
+        (
+            Answering::RefusingNegative,
+            TOLD.to_vec(),
+            vec![
+                "<4>[network-manager-resolver-refused] uplink up again; the resolver refused \
+                 flush_negative: error unknown command 'flush_negative'"
+                    .to_owned(),
+            ],
+        ),
+        (
+            Answering::Unreached,
+            vec![Command::FlushInfra(Servers::All)],
+            unreached,
+        ),
+        (
+            Answering::Absent,
+            vec![Command::FlushInfra(Servers::All)],
+            vec![
+                "<7>[network-manager-resolver-absent] uplink up again; no resolver to tell, \
+                 nothing listens on /run/unbound/control"
+                    .to_owned(),
+            ],
+        ),
+    ] {
+        let mut fake = Fake::with_cards(&CARDS);
+        let mut around = Around::default();
+        around.resolved.answer = answer;
+        around.ran(&mut fake, 1);
+        let journal = around.learnt(&mut fake, &uplink_lease(true));
+        assert_eq!(around.resolved.told, told);
+        let lines: Vec<String> = journal
+            .lines()
+            .filter(|line| line.contains("up again"))
+            .map(str::to_owned)
+            .collect();
+        assert_eq!(lines, said, "{journal}");
+    }
+}
+
+/// Verifies: REQ-UNBOUND-19. Technique: scenario. Oracle: specification.
+///
+/// The caller that brought the lease is answered before the resolver is
+/// told: the answer is on its socket when the first command is told, so
+/// that a resolver that hangs holds no caller.
+#[test]
+fn the_caller_that_brought_the_way_out_back_is_answered_before_the_resolver_is_told() {
+    let mut fake = Fake::with_cards(&CARDS);
+    let mut around = Around::default();
+    around.ran(&mut fake, 1);
+    let mut client = around.client();
+    client
+        .send(
+            &call(
+                "de.ts13.atomos.NetworkManager.Ingest",
+                json!({ "facts": [uplink_lease(true)] }),
+            ),
+            Vec::new(),
+            Timeout::Answer.duration(),
+        )
+        .expect("sent");
+    around.resolved.watched = Some(client);
+    let (code, journal) = around.ran(&mut fake, 1);
+    assert_eq!(code, 0, "{journal}");
+    assert_eq!(around.resolved.told, TOLD);
+    assert_eq!(around.resolved.answered_first, Some(true));
+}
+
+/// Verifies: REQ-UNBOUND-19. Technique: state transition. Oracle:
+/// specification.
+///
+/// A laptop's way out: another network's lease in place of the one it
+/// held, with no loss of the first said between them, tells the resolver
+/// again; the same lease renewed tells nothing; and the uplink's link
+/// taken down and brought up again -- a wake -- tells it once it is
+/// configured again.
+#[test]
+fn a_way_out_given_another_network_s_lease_or_its_link_back_tells_the_resolver_again() {
+    let mut fake = Fake::with_cards(&CARDS);
+    let mut around = Around::default();
+    around.ran(&mut fake, 1);
+    around.learnt(&mut fake, &uplink_lease(true));
+    around.ran(&mut fake, 2);
+    assert_eq!(around.resolved.told, TOLD);
+    // Renewed as it was: nothing new.
+    around.learnt(&mut fake, &uplink_lease(true));
+    around.ran(&mut fake, 2);
+    assert_eq!(around.resolved.told, TOLD, "a renewal tells nothing");
+    // Another network's lease, the first never said gone: told again.
+    around.learnt(&mut fake, &uplink_lease_elsewhere());
+    around.ran(&mut fake, 2);
+    assert_eq!(around.resolved.told, [TOLD, TOLD].concat());
+    // The link down, and up again.
+    let uplink = fake.held.link("uplink").expect("the uplink").index;
+    let set = |fake: &mut Fake, up: bool| {
+        for link in &mut fake.held.links {
+            if link.index == uplink {
+                link.up = up;
+            }
+        }
+    };
+    set(&mut fake, false);
+    around.ran(&mut fake, 2);
+    assert_eq!(
+        around.resolved.told,
+        [TOLD, TOLD].concat(),
+        "nothing told of a way gone"
+    );
+    set(&mut fake, true);
+    around.ran(&mut fake, 2);
+    assert_eq!(around.resolved.told, [TOLD, TOLD, TOLD].concat());
 }

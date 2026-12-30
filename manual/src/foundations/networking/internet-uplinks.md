@@ -141,6 +141,12 @@ Clients notice a short interruption, never nothing.
 - **Forced reconnections break connections.** A session ended by the
   provider takes the address with it; long downloads, calls and VPN
   tunnels have to start again.
+- **A line that drops leaves a resolver doubting.** A resolver whose
+  servers did not answer while the line was down learns that they are
+  gone, and may go on believing it once the line is back. By default
+  Unbound asks them nothing for up to fifteen minutes and fails every
+  name meanwhile. A modem that keeps its link while the line behind it is
+  dead says nothing of either moment.
 - **The MTU of the line is smaller than Ethernet's** on PPPoE and DS-Lite.
   Where path MTU discovery fails, large packets disappear, see
   [TCP, UDP and ports](tcp-and-udp.md).
@@ -178,6 +184,15 @@ Clients notice a short interruption, never nothing.
   own, and the machine fails over and back by itself.
   [Use several uplinks](../../guides/networking/use-several-uplinks.md), a
   guide still planned, is to show how.
+- A line that drops and returns leaves the machine's resolver answering
+  within seconds, as Unbound keeps asking a server it counts out of
+  reach, one question every 13 seconds at most. Measured, the first right
+  answer came within a second of a minute's outage, and within 16 seconds
+  where the resolvers themselves had refused every connection all along.
+  atomos's
+  own Network Manager, once it runs the machine's uplinks, is to tell
+  Unbound the moment one is up again, or is handed another network's
+  address, to forget what it learnt while it was gone; NetworkManager, which runs them today, tells it nothing.
 - `atomos-dyndns` keeps the project's domain pointing at the line's
   address, by dyndns2 or RFC 2136 with TSIG, never more than once a minute.
   [Keep a dynamic DNS name](../../guides/networking/keep-a-dynamic-dns-name.md),
