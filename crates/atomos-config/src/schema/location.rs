@@ -197,6 +197,22 @@ impl Lookup {
         }
     }
 
+    /// The host its URL names, read from [`Lookup::url`] once for every
+    /// check that asks.
+    #[must_use]
+    pub fn host(self) -> Option<&'static str> {
+        static BEACONDB: std::sync::LazyLock<Option<String>> = std::sync::LazyLock::new(|| {
+            super::url_host(&atomos_uri::Written::read(Lookup::Beacondb.url()))
+        });
+        static GOOGLE: std::sync::LazyLock<Option<String>> = std::sync::LazyLock::new(|| {
+            super::url_host(&atomos_uri::Written::read(Lookup::Google.url()))
+        });
+        match self {
+            Self::Beacondb => BEACONDB.as_deref(),
+            Self::Google => GOOGLE.as_deref(),
+        }
+    }
+
     /// Whether it is asked with a key.
     #[must_use]
     pub fn keyed(self) -> bool {
