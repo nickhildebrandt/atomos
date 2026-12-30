@@ -2207,7 +2207,7 @@ pub enum LeftOut {
 
 /// The words that leave out the breaking run or a disturbance, and what
 /// each leaves out.
-const DISTURBANCES: [(&str, LeftOut); 16] = [
+const DISTURBANCES: [(&str, LeftOut); 17] = [
     ("breaking", LeftOut::Breaking),
     ("disturbing", LeftOut::Disturbing),
     ("time", LeftOut::Time),
