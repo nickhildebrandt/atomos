@@ -467,7 +467,7 @@ pub fn concluded(
 /// The daily check: every absolute budget of the table of the repository
 /// at `root` found judged in the record this machine's history keeps --
 /// in the directory `ATOMOS_CI_HISTORY` names, or the one the driver keeps
-/// for the machine's name ([`crate::history::Places`]), as its runs of
+/// for the machine's kind ([`crate::history::Places`]), as its runs of
 /// stage 3 kept it -- at `now`.
 ///
 /// # Errors
@@ -476,7 +476,7 @@ pub fn concluded(
 pub fn daily(root: &Path, now: SystemTime) -> Result<Last, Vec<Unfound>> {
     recorded(
         root,
-        crate::machine::key_of(&crate::machine::Kernel::this()),
+        crate::machine::kind(&crate::machine::Kernel::this()).map(|kind| kind.key()),
         &history::Places::from_environment(),
         now,
     )
@@ -1058,6 +1058,7 @@ mod tests {
         let key = || Ok("atomos-build4".to_owned());
         let nowhere = Places {
             named: None,
+            store: None,
             directories: Directories::of(|_| None),
         };
         let reds = |found: Result<Last, Vec<Unfound>>| {
@@ -1078,15 +1079,14 @@ mod tests {
             Some([Unfound::Unlisted(_)])
         ));
         listed(root.path(), &listed_as("one"));
-        let unnamed = Err(crate::machine::Error::NoHostname {
-            path: "/proc/sys/kernel/hostname".to_owned(),
-            name: "-".to_owned(),
+        let unnamed = Err(crate::machine::Error::Unnamed {
+            path: "/proc/cpuinfo".to_owned(),
         });
         assert_eq!(
             reds(recorded(root.path(), unnamed, &nowhere, now)),
             Err(vec![
-                "the machine's history cannot be found: /proc/sys/kernel/hostname says \"-\", \
-                 which is no host name (RFC 1123) to keep the machine's times under"
+                "the machine's history cannot be found: /proc/cpuinfo names no processor's \
+                 model, or counts no processor, to keep the times under"
                     .to_owned()
             ])
         );
@@ -1100,6 +1100,7 @@ mod tests {
         let history = root.path().join("history");
         let named = Places {
             named: Some(history.clone()),
+            store: None,
             directories: Directories::of(|_| None),
         };
         let budgets = [Judgement {

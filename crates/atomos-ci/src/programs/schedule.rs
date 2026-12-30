@@ -893,15 +893,20 @@ fn kept_times(setting: &Setting, programs: &[Planned]) -> Vec<String> {
     [&setting.history, &setting.times]
         .into_iter()
         .filter_map(|path| {
-            kept::kept_in(path, &lines, kept::KEPT_LINES, kept::KEPT_RUNS)
-                .err()
-                .map(|error| {
-                    format!(
-                        "programs: the programs' times could not be kept in {}: {}",
-                        path.display(),
-                        atomos_error::said(&error)
-                    )
-                })
+            kept::kept_in(
+                path,
+                &lines,
+                (kept::KEPT_LINES, kept::KEPT_RUNS),
+                crate::history::store::record_of(path).as_deref(),
+            )
+            .err()
+            .map(|error| {
+                format!(
+                    "programs: the programs' times could not be kept in {}: {}",
+                    path.display(),
+                    atomos_error::said(&error)
+                )
+            })
         })
         .collect()
 }

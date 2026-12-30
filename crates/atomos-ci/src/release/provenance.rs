@@ -591,7 +591,7 @@ fn held(
     if statement.kind != STATEMENT
         || statement.predicate_type != PREDICATE
         || definition.build_type != BUILD_TYPE
-        || machine::key(statement.host()).as_deref() != Some(statement.host())
+        || machine::host_name(statement.host()).as_deref() != Some(statement.host())
         || !valid_name(&definition.external_parameters.version)
     {
         return Err(Unattested::Form { side });

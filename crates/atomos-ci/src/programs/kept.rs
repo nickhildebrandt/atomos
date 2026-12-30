@@ -3,18 +3,21 @@
 //! The test programs' times (decision 0144, points 3 and 4): one line a
 //! run, tab-separated -- when, the tier, the commit, the seconds, `ok`,
 //! `failed` or `hung`, the cores it kept busy, the program's key
-//! ([`key_of`]) -- kept in two histories. The machine's, in the driver's
-//! history of the machine, which every tree gated there reads and adds to,
-//! orders the programs and says what each needs of the machine
-//! ([`Measured::median`], [`Measured::need`]); the tree's own decides each
-//! program's deadline ([`Measured::deadline`]), which no other tree's runs
-//! shorten: a program's runs kept elsewhere -- the machine's, in any tree
-//! and tier, and the tree's own in other tiers and of other machines --
-//! only lengthen the half hour of one the tree never ran in the tier
-//! ([`elsewhere`], roadmap M0.465). Each is written under an exclusive
-//! lock of `<file>.lock` ([`kept_in`]): runs in other trees write the
-//! machine's at the same time, and no line may be split by another's, nor
-//! a compaction drop another's runs.
+//! ([`key_of`]) -- kept in two histories. The kind's, in the driver's
+//! history of the kind of machine (roadmap M0.235), which every tree gated
+//! on a machine of the kind reads and adds to, orders the programs and
+//! says what each needs of the machine ([`Measured::median`],
+//! [`Measured::need`]); the tree's own decides each program's deadline
+//! ([`Measured::deadline`]), which no other tree's runs shorten: a
+//! program's runs kept elsewhere -- the kind's, in any tree and tier, and
+//! the tree's own in other tiers and of other machines -- only lengthen
+//! the half hour of one the tree never ran in the tier ([`elsewhere`],
+//! roadmap M0.465). Each is written under an exclusive lock of
+//! `<file>.lock` ([`kept_in`]): runs in other trees write the kind's at the
+//! same time, and no line may be split by another's, nor a compaction drop
+//! another's runs; what a compaction takes out of a history in the shared
+//! store it names in a record beside it ([`taken_out`]), for the store's
+//! merge to take out alone (`crate::history::store`).
 
 use std::collections::HashMap;
 use std::io::Write as _;
@@ -321,14 +324,22 @@ pub fn compacted(text: &str, lines: usize, runs: usize) -> Option<String> {
 /// `lines` appended to the history at `history`, and it compacted past
 /// `most` lines to each program's last `runs` in each tier ([`compacted`],
 /// written beside it and renamed over it, so that a reader finds the one or
-/// the other whole), under an exclusive lock of `<history>.lock`. The
-/// runner keeps [`KEPT_LINES`] and [`KEPT_RUNS`].
+/// the other whole), under an exclusive lock of `<history>.lock`; the lines
+/// a compaction took out appended to `taken`, where it names a record --
+/// the history lies in a shared store, whose merge takes out of the store
+/// what a run names alone (`crate::history::store`). The runner keeps
+/// [`KEPT_LINES`] and [`KEPT_RUNS`].
 ///
 /// # Errors
 ///
-/// [`Error`] where the history or its lock could not be made, taken or
-/// written.
-pub fn kept_in(history: &Path, lines: &str, most: usize, runs: usize) -> Result<(), Error> {
+/// [`Error`] where the history, its record or its lock could not be made,
+/// taken or written.
+pub fn kept_in(
+    history: &Path,
+    lines: &str,
+    (most, runs): (usize, usize),
+    taken: Option<&Path>,
+) -> Result<(), Error> {
     let failed = |what: &'static str, path: &Path| {
         let path = path.to_owned();
         move |source| Error { path, what, source }
@@ -347,7 +358,8 @@ pub fn kept_in(history: &Path, lines: &str, most: usize, runs: usize) -> Result<
         .open(history)
         .and_then(|mut file| file.write_all(lines.as_bytes()))
         .map_err(failed("written", history))?;
-    if let Some(compacted) = compacted(&read(history)?, most, runs) {
+    let before = read(history)?;
+    if let Some(compacted) = compacted(&before, most, runs) {
         replace(
             history,
             Attributes::masked(0o666),
@@ -355,8 +367,40 @@ pub fn kept_in(history: &Path, lines: &str, most: usize, runs: usize) -> Result<
             |mut file| file.write_all(compacted.as_bytes()),
         )
         .map_err(failed("written", history))?;
+        // Named after the history is replaced: a writer cut off between
+        // the two leaves the store its lines, never takes out one the run
+        // still holds.
+        if let Some(record) = taken {
+            std::fs::OpenOptions::new()
+                .append(true)
+                .create(true)
+                .open(record)
+                .and_then(|mut file| file.write_all(taken_out(&before, &compacted).as_bytes()))
+                .map_err(failed("written", record))?;
+        }
     }
     Ok(())
+}
+
+/// The lines of `before` that `after` does not hold, each counted, in
+/// their order: what a compaction took out.
+#[must_use]
+pub fn taken_out(before: &str, after: &str) -> String {
+    let mut left: HashMap<&str, usize> = HashMap::new();
+    for line in after.lines() {
+        *left.entry(line).or_default() += 1;
+    }
+    let mut taken = String::new();
+    for line in before.lines() {
+        match left.get_mut(line) {
+            Some(count) if *count > 0 => *count -= 1,
+            _ => {
+                taken.push_str(line);
+                taken.push('\n');
+            }
+        }
+    }
+    taken
 }
 
 #[cfg(test)]
@@ -615,7 +659,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let history = directory.path().join("state/programs.tsv");
         assert_eq!(read(&history).expect("none yet"), "");
-        let kept = |line: &str| kept_in(&history, line, 3, 1);
+        let kept = |line: &str| kept_in(&history, line, (3, 1), None);
         kept("1\tfeature\tc\t1.0\tok\t0.10\tkey\n").expect("kept");
         kept("2\tfeature\tc\t1.0\tok\t0.10\tkey\n").expect("kept");
         assert_eq!(read(&history).expect("read").lines().count(), 2);
@@ -629,7 +673,7 @@ mod tests {
         );
         let blocked = directory.path().join("a-file");
         std::fs::write(&blocked, "").expect("a file");
-        let error = kept_in(&blocked.join("history"), "x\n", 3, 1)
+        let error = kept_in(&blocked.join("history"), "x\n", (3, 1), None)
             .err()
             .map(|error| error.to_string());
         assert_eq!(
@@ -638,6 +682,48 @@ mod tests {
         );
         let error = read(directory.path()).err().map(|error| error.what);
         assert_eq!(error, Some("read"));
+    }
+
+    /// Verifies: REQ-CI-387. Technique: state transition -- a history in a
+    /// store compacted twice, its record made, then added to; and a record
+    /// that cannot be written. Oracle: specification ([`kept_in`]: what a
+    /// compaction takes out is named in the record, each line once, and a
+    /// history of no store names nothing).
+    #[test]
+    fn what_a_compaction_takes_out_of_a_stored_history_is_named() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let history = directory.path().join("programs.tsv");
+        let record = directory.path().join("programs.tsv.taken-out");
+        let run = |when: u32, key: &str| format!("{when}\tfeature\tc\t1.0\tok\t0.10\t{key}\n");
+        let kept = |lines: &str| kept_in(&history, lines, (2, 1), Some(&record));
+        kept(&format!("{}{}", run(1, "a"), run(1, "a"))).expect("kept");
+        assert!(!record.exists(), "nothing taken out, nothing named");
+        kept(&run(2, "a")).expect("kept");
+        assert_eq!(read(&history).expect("read"), run(2, "a"));
+        assert_eq!(
+            read(&record).expect("read"),
+            format!("{}{}", run(1, "a"), run(1, "a")),
+            "two lines of the same bytes, each named"
+        );
+        kept(&format!("{}{}", run(3, "a"), run(3, "b"))).expect("kept");
+        assert_eq!(
+            read(&record).expect("read"),
+            format!("{}{}{}", run(1, "a"), run(1, "a"), run(2, "a")),
+            "added to"
+        );
+        // A record in the way of its file: said by its path.
+        let blocked = directory.path().join("blocked.tsv");
+        let in_the_way = directory.path().join("blocked.tsv.taken-out");
+        std::fs::create_dir(&in_the_way).expect("in the record's way");
+        let error = kept_in(
+            &blocked,
+            &format!("{}{}{}", run(1, "a"), run(2, "a"), run(3, "a")),
+            (2, 1),
+            Some(&in_the_way),
+        )
+        .expect_err("refused");
+        assert_eq!((error.path, error.what), (in_the_way, "written"));
+        assert_eq!(super::taken_out("a\nb\na\n", "a\n"), "b\na\n");
     }
 
     /// Verifies: REQ-CI-614. Technique: fault-injection. Oracle: specification.
@@ -650,7 +736,7 @@ mod tests {
 
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let failed = |history: &std::path::Path, lines: &str| {
-            kept_in(history, lines, 1, 1)
+            kept_in(history, lines, (1, 1), None)
                 .err()
                 .map(|error| (error.path, error.what))
         };

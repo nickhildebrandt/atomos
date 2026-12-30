@@ -843,7 +843,7 @@ fn written(path: &Path, bytes: &[u8]) -> Result<(), Error> {
 fn host(hostname: &Path) -> String {
     fs::read_to_string(hostname)
         .ok()
-        .and_then(|name| machine::key(&name))
+        .and_then(|name| machine::host_name(&name))
         .unwrap_or_else(|| "unnamed".to_owned())
 }
 

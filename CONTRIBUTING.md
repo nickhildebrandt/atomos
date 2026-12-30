@@ -11071,11 +11071,11 @@ held in every run's log (Q-188,
 [0066](docs/measurements/0066-acceptance-tests-four-at-a-time.md),
 [0076](docs/measurements/0076-acceptance-tests-five-at-a-time.md) and
 [0070](docs/measurements/0070-the-slowest-first-by-the-runs-that-passed.md)),
-and each is held to what it took before on the machine it runs on, in the
-tier (Q-269): no fixed limit and no line beside a test, but the driver's
+and each is held to what it took before on the kind of machine it runs on
+(roadmap M0.235), in the tier (Q-269): no fixed limit and no line beside a test, but the driver's
 judge (`atomos_ci::judge`, `cargo xtask judge`) over the runs it passed there -- its level the median of its last twenty since
 its level last moved, in the logarithm of its time, its spread a robust one and
-never below the machine's own. A run more than twice its level is said --
+never below the kind's own. A run more than twice its level is said --
 below a second only where it is also more than its margin above it,
 three of its runs' spreads in seconds, at least three tenths and at most
 a second; a stage whose work is the change's size (the commit stage's
@@ -11094,7 +11094,11 @@ working tree the run gated, which the driver gives the stages
 (`ATOMOS_CI_TREE`) and the history keeps; one more than three spreads above
 its level is said; three in a row above it that agree with each other move
 its level, and are said ([Q-286](docs/QUESTIONS.md#settled)). A level is
-the host's, the tier's and, since each test program is built with one set
+the kind of machine's, of `develop`'s trees alone -- a test with fewer
+than five such runs is `unjudged`, said at the stage's end and never
+failed (decision 0358 as amended 2026-12-30); a slow or unjudged time, and
+one on a level younger than the change's base, is said with its A/B
+against the base's runs on the kind, never failed -- the tier's and, since each test program is built with one set
 of features, theirs. An absolute deadline a test claims of a security or
 real-time property is that test's assertion, not a time the judge reads,
 and stays as it is.
@@ -11166,11 +11170,21 @@ lands on that one exit code, never on a part's
 ([docs/ci.md](docs/ci.md#the-effect-stage-in-parts)).
 Every stage says what it took, and a whole run too — a merge that took longer
 than the hour the suite is given fails; each run's times are kept outside
-the build directory, which a sweep or `cargo clean` empties, under
-`$XDG_STATE_HOME/atomos-ci/<machine>/` (`~/.local/state` where it is not
-set, `ATOMOS_CI_HISTORY` where named), a line a run, by a key of the
-machine's host name (a host renamed starts afresh), in a directory of the
-CI's own, made at `0700` before any job runs, as the XDG specification
+the build directory, which a sweep or `cargo clean` empties, in the history
+of the run's **kind of machine** -- its processor's model, how many
+processors the kernel brought up and its memory rounded up to 8 GiB steps
+(`cargo xtask history kind`), so that every machine of a kind keeps one
+history and is judged by it, and none by another kind's (roadmap M0.235)
+-- under `ATOMOS_CI_HISTORY_STORE/<kind>/` on a gate machine, the shared
+store its carrier hands each run from the machine that starts the gates
+and merges what the run kept back into (`cargo xtask history copy` and
+`history merge`: taken only as the manifest the run wrote at its end
+says, every line of the store kept, what the run added put in the order
+the runs ended, and a line taken out only where the run names it within
+its compaction's rule), and under
+`$XDG_STATE_HOME/atomos-ci/<kind>/` elsewhere (`~/.local/state` where it is
+not set, `ATOMOS_CI_HISTORY` where named), a line a run, in a directory of
+the CI's own, made at `0700` before any job runs, as the XDG specification
 asks, beside atomos's `$XDG_STATE_HOME/atomos/` and never in it, since two
 programs whose state asks different protection share no directory (roadmap
 M0.125); and
@@ -11250,11 +11264,13 @@ after another -- and is kept in `steps.tsv`, under the name of what it
 runs: an affected run under its crates, and coverage's breaker apart from
 coverage's run. Each program's, with the cores it kept busy and how it
 came out, is kept twice: in the tree's `programs.tsv` beside it, which its
-deadlines are drawn from, and in the machine's own history,
-`$XDG_STATE_HOME/atomos-ci/<machine>/programs.tsv`, beside the stages'
-times the CI's driver keeps there (the XDG base directories' state
-directory, `~/.local/state` by default; decision 0200), which every tree
-gated on the machine reads and adds to, under a lock, and which orders the
+deadlines are drawn from, and in the history of the machine's kind,
+`<kind>/programs.tsv`, beside the stages' times the CI's driver keeps
+there (the shared store a gate's carrier brings, or the XDG base
+directories' state directory, `~/.local/state` by default; decision 0200,
+roadmap M0.235), which every tree gated on a machine of the kind reads
+and adds to -- what a compaction takes out named in
+`programs.tsv.taken-out` beside it, for the store's merge -- under a lock, and which orders the
 programs and gives each its cores, and lengthens the half hour of a
 program the tree never ran. Only the tree's own runs shorten a deadline:
 another tree's runs of a program of the same name -- a test split, or hung,
@@ -11384,7 +11400,7 @@ twice; a step whose binary another step's build replaced run first, built
 again; a test that fails, one that hangs and a runner that says nothing each
 failing its step; an interrupt ending the programs; a batch begun inside an
 open one refused; a count that is none failing its steps; two trees'
-programs kept in the machine's history and each in its own.
+programs kept in the kind's history and each in its own.
 `check_side_by_side` holds the checks' own: said in order, one at a time
 where so asked, counted even where a check assigns, undeclared, a name the
 runner holds, an interrupt ending them, and the skip list's breaker asked

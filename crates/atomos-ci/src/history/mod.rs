@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The times a machine's runs took: a line a run of a stage, a step, a test
+//! The times a kind of machine's runs took: a line a run of a stage, a step, a test
 //! program or an acceptance test, tab-separated, as the pipeline has always
 //! kept them (round 14, A1). Every line has the same ten fields, which the
 //! file's first line names, its header ([`HEADER`]), as the repository's
@@ -56,14 +56,18 @@
 //! before it starts.
 //!
 //! They are kept outside the build directory (decision 0200, defect D10 of
-//! the CI research): `$XDG_STATE_HOME/atomos-ci/<machine>/`, the state the
-//! XDG Base Directory Specification gives a user's programs -- a build
-//! VM's disk of its own, which outlives the eviction that empties its work
-//! directory, and a `cargo clean` that empties `target/`. Every worktree of
-//! a machine adds to the same files, so that a test is judged by every run
-//! it had there. A line is appended whole in one write, as `O_APPEND`
-//! keeps it whole beside another run's; the shell script's are kept by the
-//! driver too (`cargo xtask keep`), so that every row is written here.
+//! the CI research), one history a **kind of machine**
+//! ([`crate::machine::Kind`], roadmap M0.235): `<store>/<kind>/`, where
+//! `<store>` is the shared store a gate's carrier brought to the machine
+//! ([`store`], `ATOMOS_CI_HISTORY_STORE`), or else
+//! `$XDG_STATE_HOME/atomos-ci/<kind>/`, the state the XDG Base Directory
+//! Specification gives a user's programs on a machine no carrier serves --
+//! a person's own -- which a `cargo clean` that empties `target/` leaves.
+//! Every worktree and every machine of the kind adds to the same files, so
+//! that a test is judged by every run its kind had. A line is appended
+//! whole in one write, as `O_APPEND` keeps it whole beside another run's;
+//! the shell script's are kept by the driver too (`cargo xtask keep`), so
+//! that every row is written here.
 //!
 //! The directory is the CI's own, beside atomos's and never in it:
 //! `$XDG_STATE_HOME/atomos/` is the state of `atomos` itself, which holds
@@ -73,6 +77,8 @@
 //! (roadmap M0.125). Two programs whose state asks different protection
 //! share no directory, and a directory the CI makes is made at `0700`, as
 //! the specification asks of one made under the state directory.
+
+pub mod store;
 
 use std::io::{Read as _, Write as _};
 use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _};
@@ -538,7 +544,7 @@ pub fn append(path: &Path, row: &Row) -> Result<(), Error> {
 /// # Errors
 ///
 /// What the kernel said where the file's inode could not be read.
-fn left_behind_as(path: &Path, file: &std::fs::File) -> Result<PathBuf, std::io::Error> {
+pub(super) fn left_behind_as(path: &Path, file: &std::fs::File) -> Result<PathBuf, std::io::Error> {
     let inode = file.metadata()?.ino();
     let mut name = path.file_name().unwrap_or_default().to_owned();
     name.push(format!("{LEFT_BEHIND}{inode}"));
@@ -551,6 +557,10 @@ pub struct Places {
     /// `ATOMOS_CI_HISTORY`: the directory itself, as a test or a person
     /// names it.
     pub named: Option<PathBuf>,
+    /// `ATOMOS_CI_HISTORY_STORE`: the shared store of every kind's
+    /// history, as a gate's carrier brought it to the machine
+    /// ([`store::VARIABLE`]).
+    pub store: Option<PathBuf>,
     /// The user's directories, the state directory among them, by the one
     /// reading of them (`atomos_directories`).
     pub directories: Directories,
@@ -560,15 +570,21 @@ impl Places {
     /// What the environment says.
     #[must_use]
     pub fn from_environment() -> Self {
-        Self {
-            named: std::env::var_os("ATOMOS_CI_HISTORY")
+        let path = |name| {
+            std::env::var_os(name)
                 .filter(|value| !value.is_empty())
-                .map(PathBuf::from),
+                .map(PathBuf::from)
+        };
+        Self {
+            named: path("ATOMOS_CI_HISTORY"),
+            store: path(store::VARIABLE),
             directories: Directories::of_this_process(),
         }
     }
 
-    /// The directory of the machine keyed `key`'s history.
+    /// The directory of the history of the kind of machine keyed `key`
+    /// ([`crate::machine::Kind::key`]): the one named, or the kind's in the
+    /// shared store, or else in the user's state.
     ///
     /// # Errors
     ///
@@ -576,6 +592,9 @@ impl Places {
     pub fn directory(&self, key: &str) -> Result<PathBuf, Error> {
         if let Some(named) = &self.named {
             return Ok(named.clone());
+        }
+        if let Some(store) = &self.store {
+            return Ok(store.join(key));
         }
         let state = self
             .directories
@@ -608,7 +627,9 @@ pub enum Error {
     },
     /// `ATOMOS_CI_HISTORY` is not set, and no state directory of the
     /// user's is known.
-    #[error("no place for the history: ATOMOS_CI_HISTORY is not set")]
+    #[error(
+        "no place for the history: neither ATOMOS_CI_HISTORY nor ATOMOS_CI_HISTORY_STORE is set"
+    )]
     Homeless(#[source] atomos_directories::Error),
 }
 
@@ -653,6 +674,7 @@ mod tests {
     fn places(named: Option<&str>, state: Option<&str>, home: Option<&Path>) -> Places {
         Places {
             named: named.map(PathBuf::from),
+            store: None,
             directories: Directories::of(|variable| match variable {
                 Variable::StateHome => state.map(Into::into),
                 Variable::Home => home.map(|home| home.as_os_str().to_owned()),
@@ -1142,7 +1164,7 @@ mod tests {
     // module's constant.
     #[test]
     fn the_shell_script_reads_a_history_by_the_one_header() {
-        let script = include_str!("../../../ci/legacy.sh");
+        let script = include_str!("../../../../ci/legacy.sh");
         let said = format!("HISTORY_HEADER=$'{}'", HEADER.replace('\t', "\\t"));
         assert_eq!(script.matches(&said).count(), 1, "{said}");
     }
@@ -1187,9 +1209,30 @@ mod tests {
         assert_eq!(mode(&open.join("machine")), 0o700);
     }
 
+    /// Verifies: REQ-CI-389. Technique: partition -- named, a store, the
+    /// user's state, nothing. Oracle: specification ([`Places::directory`]:
+    /// the one named, else the kind's in the store, else the user's state).
     #[test]
     fn the_history_is_the_user_s_state_unless_named() {
         let home = Some(Path::new("/home/u"));
+        let stored = Places {
+            store: Some(PathBuf::from("/store")),
+            ..places(None, Some("/var/state"), home)
+        };
+        assert_eq!(
+            stored.directory("abc").ok(),
+            Some(PathBuf::from("/store/abc")),
+            "the kind's directory in the store"
+        );
+        let named_and_stored = Places {
+            store: Some(PathBuf::from("/store")),
+            ..places(Some("/h"), None, None)
+        };
+        assert_eq!(
+            named_and_stored.directory("abc").ok(),
+            Some(PathBuf::from("/h")),
+            "the one named first"
+        );
         assert_eq!(
             places(None, Some("/var/state"), home).directory("abc").ok(),
             Some(PathBuf::from("/var/state/atomos-ci/abc"))
@@ -1207,8 +1250,8 @@ mod tests {
                 .directory("abc")
                 .map_err(|error| atomos_error::said(&error)),
             Err(
-                "no place for the history: ATOMOS_CI_HISTORY is not set: neither XDG_STATE_HOME \
-                 nor HOME names an absolute path"
+                "no place for the history: neither ATOMOS_CI_HISTORY nor ATOMOS_CI_HISTORY_STORE \
+                 is set: neither XDG_STATE_HOME nor HOME names an absolute path"
                     .to_owned()
             )
         );

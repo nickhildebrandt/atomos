@@ -1239,6 +1239,113 @@ fn compared(release: &str, places: &Places, output: &Output) -> Result<(), Faile
     Ok(())
 }
 
+/// The variable `variable` of a person's directories as this process's
+/// environment holds it.
+#[must_use]
+pub fn environment(variable: Variable) -> Option<std::ffi::OsString> {
+    std::env::var_os(variable.word())
+}
+
+/// Where the person's units are written, beneath the configuration home
+/// by the one reading of a person's directories under `home`, the other
+/// variables as `environment` holds them.
+fn units_of(
+    home: &Path,
+    environment: impl Fn(Variable) -> Option<std::ffi::OsString>,
+) -> Result<PathBuf, Failed> {
+    let directories = Directories::of(|variable| match variable {
+        Variable::Home => Some(home.as_os_str().to_owned()),
+        other => environment(other),
+    });
+    Ok(directories
+        .base(Base::Config)
+        .map_err(Failed::Unconfigured)?
+        .join("systemd/user"))
+}
+
+/// Each tool this machine's jobs installed for the person under `home`
+/// that lags this program -- the tree a gate judges, which built it --
+/// said by a line: the program the timers run, where the record of the
+/// schedule's code it was built from ([`RECORD`]) is missing or differs
+/// ([`diverging`]), and each unit of [`installed`] in `units` that is
+/// missing or differs from the one this program writes. None where no
+/// program is installed there: a machine that runs no job lags nothing.
+/// Said, never failed: the gate judges the tree, not the machine
+/// (`cargo xtask schedule install` renews them).
+#[must_use]
+pub fn lagging(home: &Path, units: &Path) -> Vec<String> {
+    let libexec = home.join(LIBEXEC);
+    let program = libexec.join(INSTALLED);
+    let said = |path: &Path, error: &std::io::Error| {
+        format!(
+            "{} could not be read: {}",
+            path.display(),
+            atomos_error::said(error)
+        )
+    };
+    match std::fs::metadata(&program) {
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
+        Err(error) => return vec![said(&program, &error)],
+    }
+    let mut lines = Vec::new();
+    let record = libexec.join(RECORD);
+    match std::fs::metadata(&record) {
+        Ok(_) => {
+            let diverging = diverging(&record);
+            if !diverging.is_empty() {
+                lines.push(format!(
+                    "{} is built from other schedule code than this tree's: {}",
+                    program.display(),
+                    diverging.join(", ")
+                ));
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => lines.push(format!(
+            "{} keeps no record of the schedule code it was built from beside it",
+            program.display()
+        )),
+        Err(error) => lines.push(said(&record, &error)),
+    }
+    for (path, ours) in installed(&libexec, units) {
+        match std::fs::read_to_string(&path) {
+            Ok(theirs) if theirs == ours => {}
+            Ok(_) => lines.push(format!(
+                "{} differs from the unit this tree writes",
+                path.display()
+            )),
+            Err(error) => lines.push(said(&path, &error)),
+        }
+    }
+    lines
+}
+
+/// What a note of a run says before each line of [`lagging`].
+pub const LAGGING: &str = "installed here and lagging the tree the run judges";
+
+/// [`lagging`] for the person `places` name a home of, their units where
+/// `environment` puts their configuration, each line a note of a run
+/// ([`LAGGING`]): none without a home, and a line where no configuration
+/// home is found.
+pub fn lagging_here(
+    places: &Places,
+    environment: impl Fn(Variable) -> Option<std::ffi::OsString>,
+) -> Vec<String> {
+    let Some(home) = places.home.as_ref() else {
+        return Vec::new();
+    };
+    match units_of(home, environment) {
+        Ok(units) => lagging(home, &units)
+            .into_iter()
+            .map(|line| format!("{LAGGING}: {line}"))
+            .collect(),
+        Err(error) => vec![format!(
+            "the tools installed here could not be compared with this tree: {}",
+            atomos_error::said(&error)
+        )],
+    }
+}
+
 /// This machine's jobs installed for the person: the running task program
 /// and the toolchain snapshot's verifier copied to `~/.local/libexec/atomos`,
 /// the schedule's code the program was built from recorded beside them
@@ -1248,16 +1355,7 @@ fn compared(release: &str, places: &Places, output: &Output) -> Result<(), Faile
 fn install(places: &Places, output: &Output) -> Result<(), Failed> {
     let home = places.home.as_ref().ok_or(Failed::Homeless)?;
     let libexec = home.join(LIBEXEC);
-    // The configuration home by the one reading of a person's directories,
-    // beneath the home the places name.
-    let directories = Directories::of(|variable| match variable {
-        Variable::Home => Some(home.as_os_str().to_owned()),
-        other => std::env::var_os(other.word()),
-    });
-    let units = directories
-        .base(Base::Config)
-        .map_err(Failed::Unconfigured)?
-        .join("systemd/user");
+    let units = units_of(home, environment)?;
     let written = |path: &Path| {
         let path = path.to_owned();
         move |source| Failed::Written { path, source }
@@ -2295,6 +2393,117 @@ mod tests {
             super::told(&unread, &output),
             Err(super::Failed::SourcesUnread { count: 1 })
         ));
+    }
+
+    /// Verifies: REQ-CI-760. Technique: equivalence partition of what is
+    /// installed -- nothing, the program alone with no record, a record and
+    /// units of this tree, a record of another line, a unit missing and
+    /// one rewritten, a program that cannot be read -- and of the places:
+    /// no home, no configuration home. Oracle: specification
+    /// ([`super::lagging`]: each lagging tool named, nothing where nothing
+    /// lags or nothing is installed).
+    #[test]
+    fn the_gate_names_each_installed_tool_that_lags_the_tree() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let home = directory.path().join("home");
+        let units = home.join("units");
+        let libexec = home.join(super::LIBEXEC);
+        assert_eq!(super::lagging(&home, &units), Vec::<String>::new());
+        std::fs::create_dir_all(&libexec).expect("made");
+        std::fs::create_dir_all(&units).expect("made");
+        let program = libexec.join(super::INSTALLED);
+        std::fs::write(&program, "").expect("written");
+        let lagging = super::lagging(&home, &units);
+        assert_eq!(
+            lagging[0],
+            format!(
+                "{} keeps no record of the schedule code it was built from beside it",
+                program.display()
+            )
+        );
+        let files = installed(&libexec, &units);
+        assert_eq!(lagging.len(), 1 + files.len(), "{lagging:?}");
+        super::record(&libexec).expect("laid");
+        for (path, text) in &files {
+            std::fs::write(path, text).expect("written");
+        }
+        assert_eq!(super::lagging(&home, &units), Vec::<String>::new());
+        // A record of another line, a unit gone, one rewritten.
+        std::fs::write(
+            libexec.join(super::RECORD).join(super::CODE[0].0),
+            "// another line\n",
+        )
+        .expect("written");
+        std::fs::remove_file(&files[0].0).expect("removed");
+        std::fs::write(&files[1].0, "[Unit]\n").expect("written");
+        assert_eq!(
+            super::lagging(&home, &units),
+            [
+                format!(
+                    "{} is built from other schedule code than this tree's: {}",
+                    program.display(),
+                    super::CODE[0].0
+                ),
+                format!(
+                    "{} could not be read: No such file or directory (os error 2)",
+                    files[0].0.display()
+                ),
+                format!(
+                    "{} differs from the unit this tree writes",
+                    files[1].0.display()
+                ),
+            ]
+        );
+        // A record that cannot be read: said with its error.
+        let record = libexec.join(super::RECORD);
+        std::fs::remove_dir_all(&record).expect("removed");
+        std::os::unix::fs::symlink(&record, &record).expect("linked");
+        assert_eq!(
+            super::lagging(&home, &units)[0],
+            format!(
+                "{} could not be read: Too many levels of symbolic links (os error 40)",
+                record.display()
+            )
+        );
+        // A program beneath a file: unread, said.
+        std::fs::write(home.join("file"), "").expect("written");
+        assert_eq!(
+            super::lagging(&home.join("file"), &units),
+            [format!(
+                "{} could not be read: Not a directory (os error 20)",
+                home.join("file")
+                    .join(super::LIBEXEC)
+                    .join(super::INSTALLED)
+                    .display()
+            )]
+        );
+        // The places: no home, none absolute, and the home's own units.
+        let at = |home: Option<std::path::PathBuf>| Places {
+            cargo_home: None,
+            rustup_home: None,
+            home,
+        };
+        assert_eq!(
+            super::environment(atomos_directories::Variable::Home),
+            std::env::var_os("HOME")
+        );
+        let none = |_| None;
+        assert_eq!(super::lagging_here(&at(None), none), Vec::<String>::new());
+        let relative = super::lagging_here(&at(Some("home".into())), none);
+        assert!(
+            relative[0]
+                .starts_with("the tools installed here could not be compared with this tree: "),
+            "{relative:?}"
+        );
+        let own = super::lagging_here(&at(Some(home.clone())), none);
+        let config = home.join(".config/systemd/user");
+        assert!(
+            own.iter().all(|line| line.starts_with(super::LAGGING))
+                && own
+                    .iter()
+                    .any(|line| line.contains(&config.display().to_string())),
+            "{own:?}"
+        );
     }
 
     #[test]

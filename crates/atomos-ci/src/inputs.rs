@@ -178,8 +178,15 @@ pub const DRIVER_INPUTS: &[Input] = &[
     Input {
         name: "ATOMOS_CI_HISTORY",
         reason: "a test or a machine that keeps its times apart",
-        effect: "where the times are kept, which the jobs' deadlines are drawn from (default: \
-                 $XDG_STATE_HOME/atomos-ci/<machine>)",
+        effect: "where the times are kept, which the jobs' deadlines are drawn from and the \
+                 judge holds them to (default: the kind's in ATOMOS_CI_HISTORY_STORE, else \
+                 $XDG_STATE_HOME/atomos-ci/<kind>)",
+    },
+    Input {
+        name: crate::history::store::VARIABLE,
+        reason: "a gate machine its carrier brought the shared store of histories to",
+        effect: "the store, a directory of each kind of machine's history, whose kind's the run \
+                 keeps its times in and is judged by",
     },
 ];
 
@@ -225,9 +232,10 @@ pub const REVISION: [&str; 2] = ["ATOMOS_COMMIT", "ATOMOS_COMMIT_DATE"];
 /// the revision's ([`REVISION`]). A
 /// driver a job started finds them set by the one that started it, so
 /// that a plan does not say them as the caller's.
-pub const OF_THE_DRIVER: [&str; 18] = [
+pub const OF_THE_DRIVER: [&str; 19] = [
     "ATOMOS_CI_CORES",
     "ATOMOS_CI_HISTORY",
+    crate::history::store::VARIABLE,
     TIER,
     KEPT,
     STRICT,

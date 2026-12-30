@@ -3,7 +3,9 @@
 //! What the CI's driver reads of the machine before a run (decision 0200):
 //! dpkg's status file, the packages installed; `/proc/zoneinfo`, the
 //! pages the kernel keeps free; `/proc/sys/vm`'s bound of the data waiting
-//! to be written; `/proc/self/cgroup`, the control group whose limits
+//! to be written; `/proc/cpuinfo`, the processors whose kind of machine
+//! keeps the run's history (roadmap M0.235); `/proc/self/cgroup`, the
+//! control group whose limits
 //! bound it -- `/proc/meminfo`, its total and what the kernel holds of it,
 //! by the one parser of it, which `read_meminfo` feeds --; and a program
 //! that must be linked statically, read for its ELF
@@ -19,7 +21,9 @@
 //! program put in another's place -- can be anything. Whatever the bytes, a
 //! package is named installed only where a paragraph of it says so -- its
 //! `Package` field, the name in any case Debian Policy 5.1 allows --, the
-//! pages kept free no more than the zones manage, the ceiling of data
+//! pages kept free no more than the zones manage, a kind counts as many
+//! processors as the text has lines of one and its key names one
+//! directory, the ceiling of data
 //! waiting no more than what may hold it under a ratio below a whole, a
 //! group's limit is read under the root alone -- one that does not exist
 //! here, so that none can be read, and an unread limit is never taken for
@@ -34,7 +38,7 @@
 use std::path::{Path, PathBuf};
 
 use atomos_ci::bench::host::{busy_of, load_of, own_of};
-use atomos_ci::machine::{Kernel, Writeback, placement, reserved_pages};
+use atomos_ci::machine::{Kernel, Kind, Writeback, is_key, placement, reserved_pages};
 use atomos_ci::model::Stage;
 use atomos_ci::oracle_tools::{Look, undeclared};
 use atomos_ci::tools::{Linked, installed, linking};
@@ -72,6 +76,7 @@ fn unrooted() -> Kernel {
         cgroup: at.join("cgroup"),
         groups: at.to_path_buf(),
         hostname: at.join("hostname"),
+        cpuinfo: at.join("cpuinfo"),
         processes: at.join("processes"),
         zoneinfo: at.join("zoneinfo"),
         settings: at.join("settings"),
@@ -126,6 +131,26 @@ fn exercise(data: &[u8]) {
             placement(&unrooted(), listed).is_err(),
             "a bound that cannot be read is never none"
         );
+    }
+    let memory = data
+        .iter()
+        .take(8)
+        .fold(0, |memory, byte| memory << 8 | u64::from(*byte));
+    if let Some(kind) = Kind::of(&text, memory) {
+        let counted = text
+            .lines()
+            .filter(|line| {
+                line.split_once(':')
+                    .is_some_and(|(key, _)| key.trim() == "processor")
+            })
+            .count();
+        assert_eq!(kind.processors, counted, "a processor a line of one");
+        assert_eq!(kind.gibibytes % 8, 0, "memory in whole steps of 8 GiB");
+        assert!(
+            u128::from(kind.gibibytes) << 30 >= u128::from(memory),
+            "memory rounded up, never down"
+        );
+        assert!(is_key(&kind.key()), "{:?} names one directory", kind.key());
     }
     for read in [own_of(&text), busy_of(&text)].into_iter().flatten() {
         assert!(read.is_finite() && read >= 0.0, "a count of ticks: {read}");

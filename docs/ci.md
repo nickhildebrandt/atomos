@@ -29,6 +29,9 @@ cargo xtask judge --replay <history> <tier>   # the judge of times over a histor
 cargo xtask coverage <exports> <host|machines>  # a coverage run's exports judged against the lists
 cargo xtask job lint/rules       # a job of the driver's own, as a run starts it
 cargo xtask judge <history> <tier> <records> <phases>   # a run's times judged, the phase that grew named
+cargo xtask history kind         # this machine's kind, whose history it keeps and is judged by
+cargo xtask history copy <store> <copy>   # the shared store of histories handed to a run, its bytes copied
+cargo xtask history merge <store> <copy> <returned>   # what the run kept, as its manifest says, merged back into the store
 cargo xtask claims counted <records> <ran>   # the claims a run's machine tests judged, by kind
 cargo xtask fold rows docs/QUESTIONS.md        # a conflicted index merged row by row
 cargo xtask fold check --onto HEAD~1 <commit>  # the stack after a block's commit was picked
@@ -231,7 +234,7 @@ for its compilers; two builds side by side therefore share the cores rather
 than each taking all of them -- the protocol make and cargo have used for
 decades. The runner of the test programs (`cargo xtask programs run`) draws
 on the same pool: it starts a program only once it holds tokens for the
-cores the machine's history measured that program to keep busy, and those
+cores the kind of machine's history measured that program to keep busy, and those
 of every program of it still running, rounded up, beside the job's own
 token -- as well as where the machine's runnable threads leave room for it
 -- and gives back what it no longer needs (`atomos_ci::programs::pool`).
@@ -295,7 +298,7 @@ R93-8, REQ-CI-6111): it holds one core of the plan, and its rounds start a
 program by the one admission the runner of the test steps starts its
 programs by -- only where the machine's room, its runnable threads
 counted, admits it, and once they hold the run's jobserver's tokens for
-the cores the machine's history measured that program to keep busy;
+the cores the kind of machine's history measured that program to keep busy;
 before, it waited for affected to end, reserved the whole machine and kept
 6.5 of its cores busy. The driver tells every job it draws on the run's
 jobserver (`ATOMOS_CI_JOBSERVER`), and a flakes job so told that finds none
@@ -350,7 +353,7 @@ whatever the driver waits for before its first job, the sweep or the hold.
 
 **Every job has a deadline.** It is drawn as the job starts, by the CI's
 one rule ([decision 0144](decisions/0144-test-programs-side-by-side.md),
-point 4, `atomos_ci::deadline`) over its stage's times on this machine in
+point 4, `atomos_ci::deadline`) over its stage's times on this kind of machine in
 the run's tier: three times the most its last five runs took, the
 stage's floor at the least, the stage's bound of the never measured where
 it has no run yet; a run that hung raises it no further than that bound,
@@ -842,7 +845,7 @@ machine the stage-3 loop runs it as it runs every stage, by its name,
 after the others.
 
 Each run of the stage keeps what became of every absolute budget it was to
-judge in the machine's history, `budgets-judged.tsv` beside its stages'
+judge in the kind of machine's history, `budgets-judged.tsv` beside its stages'
 times, through the driver's one writer and reader of a history
 (`atomos_ci::history`; the record and its check `atomos_ci::budgets::record`,
 roadmap M0.503): a row a budget, named by its scope and written `ok` -- its
@@ -1031,7 +1034,7 @@ said instead, for what
 it spends is what its build directory left it to compile, all of it on a
 build VM that was evicted, which is no work of the change it gates. That is
 provisional: roadmap M0.213 ends it (the coordinator's ruling of
-2026-12-23). The machine's own spread a stage is held to is pooled over
+2026-12-23). The kind's own spread a stage is held to is pooled over
 stages alike -- those that compile, or those that do not -- so that a cold
 build's several-fold swing widens no floor of a stage whose time is its own.
 **Stage 1 is bounded**: a whole run of the commit tier whose jobs spent more
@@ -1067,17 +1070,51 @@ run's own jobs too: below 0.5, 0.5 to 1, above 1, and the runs kept before
 the load was.
 
 Each stage's time, each acceptance test's and each test step's are kept
-under `$XDG_STATE_HOME/atomos-ci/<machine>/` (`~/.local/state` where it is
-unset), outside the build directory that a sweep or `cargo clean` empties,
-under the machine's host name -- a host renamed starts afresh -- and under
-the tier that ran. The directory is the CI's own, made at `0700` before
-any job runs; it is never in atomos's `$XDG_STATE_HOME/atomos/`, whose
-key directory atomos refuses at any other mode (decision 0101, roadmap
-M0.125). A time -- a stage's of the processor, an acceptance test's still
-of the clock -- is held to what it took
-before on the same machine in the same tier, in its logarithm: its level
+in the history of the **kind of machine** the run is on -- its processor's
+model, how many processors the kernel brought up, its memory rounded up to
+a whole multiple of 8 GiB, `cargo xtask history kind` (roadmap M0.235) -- and under
+the tier that ran: one history a kind, which every machine of the kind
+keeps and is judged by, so that a gate VM new to the pool is judged by its
+siblings' runs from its first, and never by another kind's. On a gate VM
+the history is the kind's in the shared store
+(`ATOMOS_CI_HISTORY_STORE/<kind>/`), which the machine that starts the
+gates keeps -- no Spot VM's eviction reaches it. Its carrier, the
+program there that hands a gate machine its run (`vm-gate.sh`), hands each
+run a copy of the store's bytes (`cargo xtask history copy <store>
+<copy>`), never linked, so that no writer of the one reaches the other,
+takes it to the VM, and merges what comes back into the store (`cargo
+xtask history merge <store> <copy> <returned>`). A run handed the store
+writes, last, a manifest of each file it kept with its lines and its
+SHA-256 (`.manifest`, under a temporary name given its name whole); the
+merge takes a return only where every file is what the manifest says --
+one cut short on its way back, or another run's, it takes nothing of,
+leaves the store byte for byte as it was and says which file and why --
+that run's own lines lost to the store, no other's, and the store going
+on with the next run's return. What it takes is every line the
+store held, with what the run added, each line counted; a line leaves the
+store only where the run names it -- the test programs' runner, which
+keeps `programs.tsv` short, names what its compaction took out in
+`programs.tsv.taken-out` -- and only where the compaction's rule lets it
+go; the store's lines of no run are kept and counted. The runs are put in
+the order they ended, the same whichever comes back first, and what came
+back is merged once. The copy is held to a manifest of its own, written
+as it is made, so that a return is merged only against the copy it was
+handed; a last line the store's writer cut off is ended in the copy; a
+header is held once; and a run that found the store's history of a form
+its driver does not read began it anew, as the merge does, the store's
+left behind beside it under a name of its own. Elsewhere it is `$XDG_STATE_HOME/atomos-ci/<kind>/`
+(`~/.local/state` where it is unset), outside the build directory that a
+sweep or `cargo clean` empties. The directory is the CI's own, made at
+`0700` before any job runs; it is never in atomos's
+`$XDG_STATE_HOME/atomos/`, whose key directory atomos refuses at any other
+mode (decision 0101, roadmap M0.125). A time -- a stage's of the
+processor, an acceptance test's still of the clock -- is held to what it
+took before on the same kind of machine in the same tier, in its
+logarithm: its level
 the median of its last twenty passing runs, its spread a robust one never
-below the machine's own; three spreads above is said, three runs in a row
+below the kind's own -- of `develop`'s trees alone, a test with fewer than
+five such runs `unjudged`, said at the stage's end and never failed
+(decision 0358 as amended 2026-12-30); three spreads above is said, three runs in a row
 that agree move the level (Q-269, Q-286), and more than twice the level --
 its logarithm above the level's by more than ln 2, never at it -- is said
 as `slow` once and fails as `slow-again` where a run before **of the same
@@ -1093,10 +1130,30 @@ than twice a level of a second or more is more than a second above it,
 so the margin decides only below a second: a job of half a second that
 takes five is slow whatever its spread, and one of a fifth of a second
 whose runs agree is slow only past half a second. A job with fewer than
-five passing runs on the machine since its level was set -- a fresh
-machine, or a level just moved -- is held to none: the run is kept, said
-`new` -- a test beside its time, the stages together in one note of the
-run's summary -- and fails nothing.
+five passing runs of `develop`'s trees on its kind of machine since its
+level was set -- a kind new to the gates, a test new on `develop`, or a
+level just moved -- is held to none: the run is kept, said `unjudged` --
+a test beside its time and named again at its stage's end, the stages
+together in one note of the run's summary -- and fails nothing (decision
+0358 as amended 2026-12-30, the owner's ruling of 2026-12-26).
+A `slow`, `slow-again` or `unjudged` time, and one whose level is held by
+runs of a tree of `develop` younger than the change's base, is said with
+its **A/B against the base** (`atomos_ci::judge::against_base`): this run
+and the tree's earlier ones against the runs of the base's tree on the kind
+of machine that passed or were slow, as `atomos_statistics::compared`
+gives it -- the factor, its interval at 99 % and the confidence it
+attains, and `slower`, `faster`, `same` or `undecided` beside one of the
+kind's spreads where the interval attains 99 %, else that the runs are too
+few to decide -- or that the base's tree has no run of it there. It is
+said, never failed.
+At a run's end the driver holds the tools this machine's jobs installed
+for the person to the tree it judges (`atomos_ci::schedule::lagging`): the
+program the timers run in `~/.local/libexec/atomos`, by the record of the
+schedule's code beside it, and each job's service and timer in
+`$XDG_CONFIG_HOME/systemd/user`, each that lags named in a note
+"installed here and lagging the tree the run judges"; nothing where no
+program is installed. Said, never failed: `cargo xtask schedule install`
+renews them.
 
 **A stage whose work is the change's size is held to its time for that
 work** (roadmap M0.440, decision 0358 as amended on 2026-12-26). The commit
@@ -1121,14 +1178,14 @@ work than its level's runs did is held to the fewest's level, and one of
 more to the line through its lowest and its highest level, never below the
 highest, up to `judge::REACH` (five) spans of its held counts -- the most
 less the fewest -- above the most; beyond
-that the line is extrapolated too far, and the run is kept and said `new`,
+that the line is extrapolated too far, and the run is kept and said `unjudged`,
 judged by nothing, the run kept giving the next one a level there -- and so
 is one whose job said no count. Replayed over the gates' logs of
 2026-12-22 to 26 ([measurement
 0437](measurements/0437-a-stage-s-time-for-its-work.md), its histories
 beside it, which a test of the judge replays), one level said 257 of the
 commit stage's 1,475 runs of commits slow and this judgement 7; of the
-secrets stage's 5,188, 343 and 98. The machine's own spread is pooled
+secrets stage's 5,188, 343 and 98. The kind's own spread is pooled
 without these stages, whose spread about one median is their work's. Two
 stages that compile have work of the change's size too, `affected` and
 `flakes`, the tests the change adds or edits: their time is said and
@@ -1931,15 +1988,17 @@ list it judges by, and either would pass. Writing them is a person's
 command of its own: `cargo xtask bless <package> <test>` for a test's
 goldens (below), and `cargo xtask ci coverage --write-gaps` for the list
 of coverage gaps, which hands its one job the writer's mode itself and is
-refused with a tier or another stage. The driver reads `ATOMOS_CI_CORES`
-and `ATOMOS_CI_HISTORY` itself, and hands its jobs the tier, the run's
-directory and the revision under names of its own.
+refused with a tier or another stage. The driver reads `ATOMOS_CI_CORES`,
+`ATOMOS_CI_HISTORY` and `ATOMOS_CI_HISTORY_STORE` itself, and hands its
+jobs the tier, the run's directory and the revision under names of its own.
 
 ```text
 ATOMOS_CI_CORES: the cores the run is planned on, exactly (default: the machine's, at most CARGO_BUILD_JOBS)
   set for a machine shared with other runs
-ATOMOS_CI_HISTORY: where the times are kept, which the jobs' deadlines are drawn from (default: $XDG_STATE_HOME/atomos-ci/<machine>)
+ATOMOS_CI_HISTORY: where the times are kept, which the jobs' deadlines are drawn from and the judge holds them to (default: the kind's in ATOMOS_CI_HISTORY_STORE, else $XDG_STATE_HOME/atomos-ci/<kind>)
   set for a test or a machine that keeps its times apart
+ATOMOS_CI_HISTORY_STORE: the store, a directory of each kind of machine's history, whose kind's the run keeps its times in and is judged by
+  set for a gate machine its carrier brought the shared store of histories to
 ATOMOS_ACCEPTANCE_JOBS: how many acceptance tests run at once at most, their machines' memory counted all the same
   set for a machine whose processors the acceptance stage cannot weigh by itself
 ATOMOS_AFFECTED_BASE: the change's base, a commit HEAD is built on, which every job that compares with it is handed as the driver resolved it, and which sets the crates the commit and feature tiers take as affected (default: where HEAD parts from develop, or on develop its last commit's parent)

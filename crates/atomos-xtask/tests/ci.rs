@@ -1194,7 +1194,8 @@ fn a_stage_slow_once_is_run_again_at_once_on_the_same_tree() {
             ("CARGO", fixture_cargo.as_str()),
         ];
         // Its level here: what a run of it spends, kept five times more
-        // on another tree.
+        // on a tree of develop's.
+        let develop = judging::develop_trees(&fixture, 1);
         let said = fixture.xtask(&["ci", "format"], &environment);
         assert_eq!(said.code, Some(0), "{said:?}");
         let stages = fixture.history().join("stages.tsv");
@@ -1202,7 +1203,7 @@ fn a_stage_slow_once_is_run_again_at_once_on_the_same_tree() {
         // Its first row, after the header.
         let first = kept.lines().nth(1).expect("a row").to_owned();
         let mut fields: Vec<&str> = first.split('\t').collect();
-        fields[2] = "another";
+        fields[2] = &develop[0];
         let level = fields.join("\t");
         std::fs::write(
             &stages,
@@ -1251,7 +1252,7 @@ fn a_stage_slow_once_is_run_again_at_once_on_the_same_tree() {
             assert_eq!(said.code, Some(1), "{said:?}");
             assert_eq!(kept[7], row("commit", "slow-again", "format"));
             assert!(
-                all.contains("in two runs of this tree on this machine"),
+                all.contains("in two runs of this tree on this kind of machine"),
                 "{all}"
             );
         }

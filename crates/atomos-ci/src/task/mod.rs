@@ -27,6 +27,11 @@
 //!   ([`crate::judge`]), on the clock, of a run on a tree, with a run's
 //!   records of its QEMU tests the phase that grew named and each test's
 //!   phases kept in the history `phases`;
+//! - `cargo xtask history kind`, `history copy <store> <copy>` and
+//!   `history merge <store> <copy> <returned>` -- this machine's kind, the
+//!   key its times are kept under; the shared store of histories handed to
+//!   a run; and what a run kept merged back into the store, by the manifest
+//!   its run wrote at its end ([`crate::history::store`]);
 //! - `cargo xtask job <stage>/<name> [<argument>...]` -- the driver's own
 //!   work of a job of a run's plan ([`crate::plan::own`]), which the run
 //!   starts as a program of its own: a stage's set of the repository's
@@ -276,6 +281,7 @@ pub fn dispatch(arguments: Vec<OsString>, output: &Output) -> ExitCode {
         base::TASK => base::main(rest, output),
         crate::fix::TASK => crate::fix::main(rest, output),
         "judge" => judge(rest, output),
+        crate::history::store::TASK => crate::history::store::main(rest, output),
         "rerun" => crate::verdict::rerun::main(rest, output),
         crate::first_answer::TASK => crate::first_answer::main(rest, output),
         crate::verdict::program::TASK => crate::verdict::program::main(rest, output),
@@ -354,6 +360,10 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20 judge <history> <tier> <tree> [<records> <phases>], judge --replay <history> <tier>\n\
     \x20                    a run's times on a tree judged against a machine's history, and\n\
     \x20                    with its QEMU tests' records the phase that grew named\n\
+    \x20 history kind, history copy <store> <copy>, history merge <store> <copy> <returned>\n\
+    \x20                    this machine's kind, whose history its runs keep and are judged\n\
+    \x20                    by; the shared store of histories handed to a run; and what the\n\
+    \x20                    run kept merged back into it, as its manifest says it\n\
     \x20 recipes warm <atomos> <examples> <shared> <history> <tier>, recipes held <shared>\n\
     \x20                    the acceptance tests' recipes built before them, and held after\n\
     \x20 claims counted <records> <ran>\n\
@@ -966,8 +976,10 @@ fn planned(planning: impl FnOnce(&Machine, Inputs) -> Plan) -> Result<(Plan, Pat
 /// again.
 type Retimed = (run::Ran, Vec<times::Timed>, Vec<String>);
 
-/// Each stage of a run of `plan`, what it did `ran`, judged by the machine's
-/// `history` of stages before it and kept in its history `directory`; one
+/// Each stage of a run of `plan`, what it did `ran`, judged by its kind of
+/// machine's `history` of stages before it -- the runs of `develop`'s
+/// `trees` alone making a level ([`crate::judge::levelled`]) -- and kept in
+/// its history `directory`; one
 /// that compiles nothing and was more than twice its level run again at
 /// once, on the same tree, and judged again by the first run kept
 /// (decision 0358) -- but where the run was interrupted.
@@ -976,15 +988,17 @@ fn timed_and_kept(
     ran: run::Ran,
     history: &[history::Row],
     setting: &Setting<'_>,
-    (directory, tree): (&Path, &str),
+    (directory, tree, trees): (&Path, &str, &crate::judge::Trees),
 ) -> Result<Retimed, Error> {
-    let timed = times::timed(plan, &ran.done, history, tree);
+    let levelled = crate::judge::levelled(history, trees, tree);
+    let mut timed = times::timed(plan, &ran.done, &levelled, tree);
+    times::compared_with_base(plan, &mut timed, (history, trees), &levelled, tree);
     let slow = times::again(&timed, &ran.done, tree);
     if slow.is_empty() || setting.interrupted.load(Ordering::SeqCst) != 0 {
         times::kept_stages(plan, &timed, directory, tree)?;
         return Ok((ran, timed, Vec::new()));
     }
-    ran_again(plan, &slow, (ran, timed), setting, (directory, tree))
+    ran_again(plan, &slow, (ran, timed), setting, (directory, tree, trees))
 }
 
 /// The stages `slow` of a run of `plan` -- what it did `ran`, its stages'
@@ -999,7 +1013,7 @@ fn ran_again(
     slow: &[Stage],
     (ran, timed): (run::Ran, Vec<times::Timed>),
     setting: &Setting<'_>,
-    (directory, tree): (&Path, &str),
+    (directory, tree, trees): (&Path, &str, &crate::judge::Trees),
 ) -> Result<Retimed, Error> {
     times::kept_stages(plan, &timed, directory, tree)?;
     let again = times::planned_again(plan, slow);
@@ -1024,7 +1038,9 @@ fn ran_again(
     // Read after the first run's rows were kept, of the one form: what was
     // left behind was said as the run started.
     let stages = history::read_file(&directory.join(STAGES))?.kept;
-    let retimed = times::timed(&again, &redone.done, &stages, tree);
+    let levelled = crate::judge::levelled(&stages, trees, tree);
+    let mut retimed = times::timed(&again, &redone.done, &levelled, tree);
+    times::compared_with_base(&again, &mut retimed, (&stages, trees), &levelled, tree);
     times::kept_stages(&again, &retimed, directory, tree)?;
     let said = times::said_again(&timed, &retimed);
     let unread = unread_by_either(ran.unread, redone.unread);
@@ -1092,6 +1108,24 @@ fn ready(plan: &Plan, root: &Path, output: &Output) -> Result<bool, Error> {
     }
     Ok(true)
 }
+/// What every job of the run `plan` is handed of it: its tier, what it
+/// keeps, the history its times are kept in, `history`, and whether it is
+/// strict.
+fn planned_environment(plan: &Plan, history: &Path) -> Vec<(String, String)> {
+    vec![
+        (inputs::TIER.to_owned(), plan.tier.word().to_owned()),
+        (inputs::KEPT.to_owned(), kept_word(plan.kept).to_owned()),
+        (
+            "ATOMOS_CI_HISTORY".to_owned(),
+            history.display().to_string(),
+        ),
+        (
+            inputs::STRICT.to_owned(),
+            if plan.strict { "1" } else { "0" }.to_owned(),
+        ),
+    ]
+}
+
 /// A run of the pipeline, `plan` in the repository at `root` -- the commit
 /// hook's where `hook`: its status.
 fn pipeline(
@@ -1124,7 +1158,8 @@ fn pipeline(
         return Ok(ExitCode::FAILURE);
     }
     let snapshots = Snapshots::found(&places, jiff::Timestamp::now());
-    let history = Places::from_environment().directory(&plan.machine.key)?;
+    let kept_in = Places::from_environment();
+    let history = kept_in.directory(&plan.machine.key)?;
     history::made(&history)?;
     // Each job's deadline, drawn as it starts from its stage's runs here in
     // the run's tier (decision 0144, point 4, and decision 0200).
@@ -1147,18 +1182,7 @@ fn pipeline(
     // Let go of when it is dropped, however the run ends: the lock is the
     // driver's own, and the kernel lets it go with the driver.
     let holder = held(root)?;
-    let mut environment = vec![
-        (inputs::TIER.to_owned(), plan.tier.word().to_owned()),
-        (inputs::KEPT.to_owned(), kept_word(plan.kept).to_owned()),
-        (
-            "ATOMOS_CI_HISTORY".to_owned(),
-            history.display().to_string(),
-        ),
-        (
-            inputs::STRICT.to_owned(),
-            if plan.strict { "1" } else { "0" }.to_owned(),
-        ),
-    ];
+    let mut environment = planned_environment(plan, &history);
     environment.extend(kept_from_the_machine());
     environment.extend(placing(&directory));
     // The run's temporary directory, said once with its file system and
@@ -1209,12 +1233,20 @@ fn pipeline(
     // Its end's read as its jobs ended, with its time: before a stage of
     // it is run again.
     let (took, ran_under) = (began.elapsed(), times::load_since(opened_under));
-    let (ran, timed, again) = timed_and_kept(plan, ran, &stages, &setting, (&history, &tree))?;
+    let trees = crate::judging::develop_trees(Ok(root.to_owned()), opening.base.as_deref(), output);
+    let (ran, timed, again) =
+        timed_and_kept(plan, ran, &stages, &setting, (&history, &tree, &trees))?;
     drop(holder);
     let mut said = times::said(plan, &timed, &ran.done, took, bound.as_ref());
     said.notes.extend(anew);
     said.notes.extend(again);
+    // The tools installed here held to the tree judged: said, never failed.
+    said.notes.extend(crate::schedule::lagging_here(
+        &places,
+        crate::schedule::environment,
+    ));
     times::kept_whole(plan, &ran.done, &history, &tree, (took, &said, ran_under))?;
+    manifested(kept_in.store.as_deref(), output);
     let signal = interrupted.load(Ordering::SeqCst);
     let status = summarised(
         plan,
@@ -1227,6 +1259,30 @@ fn pipeline(
     // more than its jobs (decision 0424 point 1).
     crate::evidence::exited(&directory, status).map_err(Error::Run)?;
     Ok(ExitCode::from(status))
+}
+
+/// What a run kept written down at its end into the shared store `store`
+/// a gate's carrier brought it, where it brought one: each file, its lines
+/// and its SHA-256 ([`history::store::manifested`]), so that its merge
+/// takes the run's lines only where they came back whole. A manifest that
+/// could not be written is said: the run's lines are then not merged, and
+/// nothing the run judged changes.
+fn manifested(store: Option<&Path>, output: &Output) {
+    let Some(store) = store else {
+        return;
+    };
+    match history::store::manifested(store) {
+        Ok(files) => output.note(&format!(
+            "the store of histories {}: {files} file(s) written down for its merge",
+            store.display()
+        )),
+        Err(error) => output.error(&format!(
+            "the store of histories {}: what the run kept could not be written down, and will \
+             not be merged: {}",
+            store.display(),
+            atomos_error::said(&error)
+        )),
+    }
 }
 
 /// The change's base in the repository at `root` -- the caller's

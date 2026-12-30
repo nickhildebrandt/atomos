@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The times of a run: what each stage took of the clock and spent of the
-//! processor, kept in the machine's history, judged on the processor, and
+//! processor, kept in the kind of machine's history, judged on the processor, and
 //! stage 1 held to its bound.
 //!
 //! - **A stage's time** is its jobs' together: the clock's from its first
@@ -43,12 +43,12 @@ use atomos_statistics::Sample;
 
 use crate::deadline;
 use crate::history::{self, Load, Row};
-use crate::judge::{self, NEW, SLOW, SLOW_AGAIN, Time, Verdict};
+use crate::judge::{self, SLOW, SLOW_AGAIN, Time, Trees, UNJUDGED, Verdict};
 use crate::model::{Stage, Tier, kept_word};
 use crate::plan::Plan;
 use crate::run::{Done, Outcome};
 
-/// The file of a machine's history its stages' times are kept in, and each
+/// The file of a kind of machine's history its stages' times are kept in, and each
 /// job's deadline drawn from.
 pub const STAGES: &str = "stages.tsv";
 
@@ -267,6 +267,43 @@ pub fn timed(plan: &Plan, done: &[Done], history: &[Row], tree: &str) -> Vec<Tim
     timed
 }
 
+/// Each stage of `timed`, of a run of `plan` on the tree `tree`, the judge
+/// found slow or unjudged, or held to a level younger than the change's
+/// base, said with its A/B against the base's runs on the processor
+/// ([`judge::compared_with_base`]): the base's in `history`, the kind's
+/// whole, which `trees` names it in, and the level's of `levelled`, the
+/// rows it was judged by. A stage that counts its work is compared whole,
+/// its work aside.
+pub fn compared_with_base(
+    plan: &Plan,
+    timed: &mut [Timed],
+    (history, trees): (&[Row], &Trees),
+    levelled: &[Row],
+    tree: &str,
+) {
+    if trees.base().is_none() {
+        return;
+    }
+    let tier = kept_word(plan.kept);
+    let floors = [false, true].map(|compiles| floor(levelled, tier, compiles));
+    for stage in timed.iter_mut() {
+        let (Some(verdict), Some(spent)) = (stage.verdict.as_mut(), stage.processor) else {
+            continue;
+        };
+        let name = plan.timed_as(stage.stage);
+        let runs = judge::runs_of(levelled, tier, &name, Time::Processor);
+        if let Some(said) = judge::compared_with_base(
+            (history, trees),
+            (tier, &name, Time::Processor),
+            (tree, spent.as_secs_f64()),
+            (&*verdict, runs.as_slice()),
+            floors[usize::from(stage.stage.compiles())],
+        ) {
+            verdict.words = format!("{}; {said}", verdict.words);
+        }
+    }
+}
+
 /// The judge's floor for the stages that compile, or for those that do
 /// not, as `compiles` says: pooled over the `history`'s rows of stages
 /// alike in the `tier`, since a compiling stage's processor time swings
@@ -404,7 +441,7 @@ pub fn said_again(first: &[Timed], second: &[Timed]) -> Vec<String> {
         .collect()
 }
 
-/// The run's times kept in the machine's history `directory`: each stage
+/// The run's times kept in the kind of machine's history `directory`: each stage
 /// of `timed` -- `hung` where a job of it ran past its deadline, as the
 /// deadline rule counts it, `failed` where one failed otherwise, else the
 /// judge's word on its time -- and a whole run's own, of `took` on the
@@ -429,7 +466,7 @@ pub fn kept(
 }
 
 /// The times of the stages `timed` of a run of `plan` kept in the
-/// machine's history `directory`, as [`kept`] keeps them.
+/// kind of machine's history `directory`, as [`kept`] keeps them.
 ///
 /// # Errors
 ///
@@ -461,7 +498,7 @@ pub fn kept_stages(
     Ok(())
 }
 
-/// A whole run's own time kept in the machine's history `directory`, as
+/// A whole run's own time kept in the kind of machine's history `directory`, as
 /// [`kept`] keeps it.
 ///
 /// # Errors
@@ -521,7 +558,7 @@ pub fn load_since(opened_under: Option<f64>) -> Option<Load> {
         .map(|(start, end)| Load { start, end })
 }
 
-/// The name a machine's history keeps a whole run of the tier its word
+/// The name a kind of machine's history keeps a whole run of the tier its word
 /// `tier` names under ([`kept`]): of the commit tier's, stage 1, whose
 /// processor time its bound holds.
 #[must_use]
@@ -717,8 +754,8 @@ pub fn own(took: Duration, done: &[Done]) -> String {
 }
 
 /// How the note of the stages a level held nothing to judge by begins.
-pub const UNLEVELLED: &str = "kept and not judged, as their level on this machine holds nothing \
-                              to judge them by";
+pub const UNLEVELLED: &str = "unjudged, said and never failed, as their level of develop's trees on \
+                              this kind of machine holds nothing to judge them by";
 
 /// Whether `spent` is within `bound`: at the bound is within it.
 #[must_use]
@@ -728,9 +765,9 @@ pub fn within(spent: Duration, bound: Duration) -> bool {
 
 /// What a run's times say: a line for each stage the judge found above its
 /// level or whose level moved, one line naming the stages whose level on
-/// the machine holds nothing to judge them by -- too few runs since it was
+/// the kind of machine holds nothing to judge them by -- too few runs since it was
 /// set, or none of so much work ([`judge::counted`]) -- each said why
-/// (`judge::NEW`, kept and failing nothing), and stage 1's processor time against its
+/// ([`judge::UNJUDGED`], kept and never failed), and stage 1's processor time against its
 /// bound, the clock's beside it, for a whole run of the commit tier whose
 /// jobs all ran to their end and passed; and the failures among them, each
 /// a line.
@@ -759,7 +796,7 @@ pub fn said(
         let Some(verdict) = &stage.verdict else {
             continue;
         };
-        if verdict.verdict == NEW {
+        if verdict.verdict == UNJUDGED {
             unlevelled.push(format!("{} ({})", stage.stage, verdict.words));
             continue;
         }
@@ -778,10 +815,11 @@ pub fn said(
             _ => {}
         }
     }
-    // A stage whose level on this machine holds nothing to judge it by --
-    // a fresh machine, a level just moved, work of a count its runs never
-    // did -- keeps its time, and says that it judged none and why
-    // (decision 0358): never a red, never silent.
+    // A stage whose level of develop's trees on this kind of machine holds
+    // nothing to judge it by -- a kind new to the gates, a level just
+    // moved, work of a count its runs never did -- keeps its time, and says
+    // that it judged none and why (decision 0358): never a red, never
+    // silent.
     if !unlevelled.is_empty() {
         said.notes.push(format!(
             "{UNLEVELLED} (decision 0358): {}",
@@ -819,11 +857,12 @@ mod tests {
     use std::time::{Duration, SystemTime};
 
     use super::{
-        Band, Bound, STAGE_ONE_GOAL, UNLEVELLED, Unbounded, again, kept, merged, planned_again,
-        said, said_again, spent, stage_one, timed, whole_run, within,
+        Band, Bound, STAGE_ONE_GOAL, UNLEVELLED, Unbounded, again, compared_with_base, kept,
+        merged, planned_again, said, said_again, spent, stage_one, timed, whole_run, within,
     };
     use crate::deadline::{Basis, Deadline};
     use crate::history::{Load, Row};
+    use crate::judge::Trees;
     use crate::machine::Machine;
     use crate::model::Stage;
     use crate::plan::{self, Asked, GIB};
@@ -1095,7 +1134,7 @@ mod tests {
         assert_eq!(
             lint_said.notes,
             [format!(
-                "{UNLEVELLED} (decision 0358): lint (0 runs before, too few to judge by)"
+                "{UNLEVELLED} (decision 0358): lint (0 runs of develop's trees before, too few to judge by: said, never failed)"
             )]
         );
         // A job that failed, or that the run ended: the rest spent part of
@@ -1198,7 +1237,7 @@ mod tests {
                 said.failures,
                 [
                     "format: 105.0 s of the processor, its level 15.0 s of 6, +19.5 spreads: more \
-                     than twice its level in two runs of this tree on this machine (decision 0358)"
+                     than twice its level in two runs of this tree on this kind of machine (decision 0358)"
                 ]
             );
         }
@@ -1324,8 +1363,8 @@ mod tests {
             assert_eq!(
                 said(&named, &stages, &ran, Duration::ZERO, None).notes,
                 [format!(
-                    "{UNLEVELLED} (decision 0358): commit ({why}), format (0 runs before, too few \
-                     to judge by)"
+                    "{UNLEVELLED} (decision 0358): commit ({why}), format (0 runs of develop's \
+                     trees before, too few to judge by: said, never failed)"
                 )]
             );
         }
@@ -1359,7 +1398,7 @@ mod tests {
             said(&named, &fresh, &ten_times, Duration::ZERO, None),
             super::Said {
                 notes: vec![format!(
-                    "{UNLEVELLED} (decision 0358): format (4 runs before, too few to judge by)"
+                    "{UNLEVELLED} (decision 0358): format (4 runs of develop's trees before, too few to judge by: said, never failed)"
                 )],
                 failures: Vec::new(),
             }
@@ -1370,6 +1409,47 @@ mod tests {
         let held = timed(&named, &ten_times, &five, "t");
         assert_eq!(held[0].kept, "slow");
         assert_eq!(again(&held, &ten_times, "t"), [Stage::Format]);
+    }
+
+    /// Verifies: REQ-CI-389 (the lane's brief: a slow verdict carries the
+    /// A/B against its base). Technique: equivalence partition -- a slow
+    /// stage and one at its level, the base known or not. Oracle:
+    /// specification ([`compared_with_base`]: the slow stage's words carry
+    /// the A/B on the processor, the one at its level's nothing).
+    #[test]
+    fn a_slow_stage_is_said_with_its_a_b_against_the_base() {
+        let named = planned(&Asked {
+            stages: vec![Stage::Format, Stage::Clippy],
+            ..Asked::default()
+        });
+        let history: Vec<Row> = (0..6)
+            .flat_map(|when| [before(when, "format", 15.0), before(when, "clippy", 200.0)])
+            .collect();
+        let slow = vec![
+            done(Outcome::Passed, 20.0, 105.0),
+            done(Outcome::Passed, 100.0, 200.0),
+        ];
+        let words = |trees: &Trees| -> Vec<String> {
+            let levelled = crate::judge::levelled(&history, trees, "t");
+            let mut judged = timed(&named, &slow, &levelled, "t");
+            compared_with_base(&named, &mut judged, (&history, trees), &levelled, "t");
+            judged
+                .into_iter()
+                .map(|stage| stage.verdict.expect("judged").words)
+                .collect()
+        };
+        let develop = Trees::of(["abc1234".to_owned()]);
+        let based = words(&develop.clone().based_on(Some("abc1234".to_owned())));
+        assert!(
+            based[0].ends_with(
+                "; against its base's tree abc1234, 6 run(s) to 1: 7.00 times (7.00 to 7.00, 71 % \
+                 sure), too few runs to decide at 99 %"
+            ),
+            "{}",
+            based[0]
+        );
+        assert!(!based[1].contains("against"), "{}", based[1]);
+        assert!(words(&develop).iter().all(|said| !said.contains("against")));
     }
 
     /// Verifies: REQ-CI-780. Technique: decision table of what is run

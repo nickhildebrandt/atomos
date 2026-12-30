@@ -2848,7 +2848,7 @@ test_step_said() {
 # Every step that runs cargo's tests is built first, bounded by nothing but
 # the run, and its tests are then run to a deadline of their own: the effect
 # stage's rule (deadlines_of) -- three times the most they took in their
-# last five runs in the tier on this machine (Q-269), STEP_FLOOR at the
+# last five runs in the tier on this kind of machine (Q-269), STEP_FLOOR at the
 # least, STEP_UNMEASURED where they were never measured here. A test that
 # hangs fails its step past that, named, rather than holding the tier for
 # hours: an oracle that walked the machine's /run into a FUSE mount of a
@@ -2883,8 +2883,8 @@ test_step_said() {
 # what they took one after another, as cargo ran them, so that the times
 # kept before still measure it.
 STEP_TIMES="$TIMES/steps.tsv"
-# The tree's own, under the machine's key, the last name of the driver's
-# history of the machine (decision 0200), as the machine's is beside it.
+# The tree's own, under the kind's key, the last name of the driver's
+# history of the kind (decision 0200), as the kind's is beside it.
 PROGRAM_TIMES="$REPO_ROOT/target/test-times/${TIMES##*/}/programs.tsv"
 STEP_FLOOR=300
 STEP_UNMEASURED=1800
@@ -2939,10 +2939,10 @@ test_steps_end() {
 
 # Where the machine keeps each test program's times, for the order the
 # programs start in and the cores each is given: one history for the
-# machine, kept beside the stages' times in the driver's history of the
-# machine (ATOMOS_CI_HISTORY: under its key, Q-269, in the XDG base
-# directories' state directory, decision 0200), which every tree gated on
-# the machine reads and adds to. A program is
+# kind of machine, kept beside the stages' times in the driver's history of
+# the kind (ATOMOS_CI_HISTORY: under its kind's key, Q-269, roadmap M0.235,
+# decision 0200), which every tree gated on a machine of the kind reads and
+# adds to. A program is
 # known in it by what it runs, not by the tree it was built in
 # (atomos_ci::programs::kept::key_of), so a tree's first gate -- a new
 # worktree's, QA's clean tree, a build VM's after an eviction emptied its
@@ -6558,9 +6558,11 @@ acceptance_tests() {
             failed=$((failed + 1))
         fi
     fi
-    # Each time held to the test's own on this machine (Q-269, Q-286):
-    # judged by the driver's judge (`cargo xtask judge`, decision 0200)
-    # before the run is kept, which says how it is kept. A test more than
+    # Each time held to the test's own on this kind of machine, of
+    # develop's trees (Q-269, Q-286, roadmap M0.235): judged by the
+    # driver's judge (`cargo xtask judge`, decision 0200) before the run is
+    # kept, which says how it is kept; a test with no such level is
+    # unjudged, named at the end, never failed. A test more than
     # twice its level is run again at once, on the same tree, and fails
     # where it is so again (acceptance_again); above its level, or with its
     # level moved, it is said (decision 0358) -- each with the phase of it
@@ -6581,7 +6583,7 @@ acceptance_tests() {
             verdicts=""
         fi
     fi
-    local line verdict kept words
+    local line verdict kept words unjudged=()
     for line in "${asked[@]}"; do
         read -r test seconds status <<<"$line"
         verdict="" kept="$status" words=""
@@ -6600,6 +6602,7 @@ acceptance_tests() {
                 first[${test%%\[*}]="$seconds"
                 ;;
             high | moved) grew+=("$test took $seconds s, $words") ;;
+            unjudged) unjudged+=("$test") ;;
         esac
         # In awk, which writes a point whatever the locale: the shell's printf
         # reads 12.3 as no number at all under a German one.
@@ -6626,6 +6629,10 @@ with the most it held or reserved:"
     if [ -n "$shared" ]; then
         printf '        %sshared: machines another run started were booted beside these tests, \
 in %s half-minute looks%s\n' "$YELLOW" "$shared" "$OFF"
+    fi
+    if [ ${#unjudged[@]} -gt 0 ]; then
+        note "$what: unjudged, said and never failed -- no level of develop's trees on this \
+kind of machine to hold them to: ${unjudged[*]}"
     fi
     local line
     for line in "${grew[@]}"; do

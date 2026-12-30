@@ -3,8 +3,9 @@
 //! Whether a run's time is one of its own (Q-269, Q-286; decision 0358).
 //!
 //! No fixed limit and no line beside a test: each is held to what it took
-//! before on this machine, in this tier -- the more runs, the better the
-//! measure. Which time is held is the caller's ([`Time`]): a stage's is the
+//! before on this kind of machine ([`crate::machine::Kind`], roadmap
+//! M0.235), in this tier, in runs of `develop`'s trees -- the more runs,
+//! the better the measure. Which time is held is the caller's ([`Time`]): a stage's is the
 //! processor time its jobs spent, which the machine's load does not decide
 //! (CONTRIBUTING §5d rule 45, decision 0279 section 4's cpu gate); an
 //! acceptance test's, which the shell script keeps, is still the clock's.
@@ -17,7 +18,8 @@
 //!   level last moved;
 //! - its spread: the median of how far those lie from it, as a standard
 //!   deviation would be had they been normal (1.4826 times it) -- never
-//!   below this machine's own, pooled across every test, so that a test
+//!   below its kind of machine's own, pooled across every test's runs of
+//!   the same trees, so that a test
 //!   that happened to take the same time five times is not said for a
 //!   second more; each as every measure is said
 //!   ([`atomos_statistics::Sample`], decision 0343);
@@ -30,8 +32,8 @@
 //!   it [`SLOW_AGAIN`], which fails -- the owner's rule of 2026-12-25
 //!   (decision 0358): a slower test stops a landing only where it took
 //!   more than twice as long in two runs of one tree, both measured on
-//!   this machine, so that one run on a loaded machine stops nothing and a
-//!   tree that is slower is still stopped;
+//!   this kind of machine, so that one run on a loaded machine stops
+//!   nothing and a tree that is slower is still stopped;
 //! - any other run more than [`SAID`] spreads above its level is said.
 //!
 //! **A margin in seconds** (`margin`; decision 0358 as amended on
@@ -47,13 +49,26 @@
 //! longer test is held to twice its level whatever its spread, as the
 //! decision holds it.
 //!
+//! **A level is made of `develop`'s trees alone** (archreview-r57 R57-6.1;
+//! [`levelled`]): a run of a tree `develop` holds -- a commit's own, or a
+//! landing gate's base -- is what the tree before a change took, and only
+//! such runs set a level, and the spread it is held to; a block's runs of
+//! its own trees, faster or slower, never move the level its next tree is
+//! judged by. A run of the tree judged that was slow is still seen, so that
+//! a second is [`SLOW_AGAIN`].
+//!
 //! A run is never judged for being quick, and fewer than [`FEWEST`] runs
-//! since its level was set -- on a fresh machine, or just after its level
-//! moved -- judge nothing: such a run is kept and said [`NEW`], and fails
-//! nothing. A time the history wrote
+//! of `develop`'s trees since its level was set -- a kind of machine new
+//! to the gates, a test new to `develop`, or one just after its level
+//! moved -- judge nothing: such a run is kept and said [`UNJUDGED`], a
+//! state of its own, never a pass and never failed (the coordinator's
+//! ruling of 2026-12-26 23:23 on D-20261225-0439-2: "a test without a
+//! level on develop is said and measured, never failed"), and every stage
+//! names its tests so at its end. A time the history wrote
 //! as `0.0` -- under its [`TENTH`] -- is taken as [`SHORTEST`], half that
-//! tenth: a logarithm of nought is none. The levels are a machine's -- each history is kept
-//! under its host's name -- and a tier's; a test program is built with the
+//! tenth: a logarithm of nought is none. The levels are a kind of
+//! machine's -- each history is kept under its kind's key -- and a tier's;
+//! a test program is built with the
 //! one set of features its gate names (`crate::suites`), so a test's level
 //! is its features' too. An absolute bound -- stage 1's processor time
 //! (the row `stage-one` of `ci/budgets.tsv`), a deadline a test holds of
@@ -76,9 +91,10 @@
 //! than [`FEWEST`] runs is held to nothing. Each test's phases are kept with the result the test's time
 //! is kept with ([`Phases::rows`]), so that a failed run sets no level.
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
 
-use atomos_statistics::Sample;
+use atomos_statistics::{Level, Sample, compared};
 
 use crate::history::{Row, UNSAID};
 use crate::model::{Stage, Unit};
@@ -120,7 +136,7 @@ const AT_TWICE: f64 = 1e-9;
 pub const SAID: f64 = 3.0;
 /// Spreads within which three runs in a row agree.
 pub const AGREED: f64 = 3.0;
-/// The spread where a machine has too few runs to say its own: about a
+/// The spread where a kind of machine has too few runs to say its own: about a
 /// tenth.
 pub const UNSAID_SPREAD: f64 = 0.1;
 
@@ -152,10 +168,168 @@ fn logarithm(seconds: f64) -> f64 {
 /// The results a level is made of; [`SLOW`] and [`SLOW_AGAIN`] are none.
 pub const PASSING: [&str; 3] = ["ok", "high", "moved"];
 
-/// The verdict on a run of a test with fewer than [`FEWEST`] runs before
-/// it on this machine: no level of its own to be held to, kept `ok`, and
-/// failing nothing.
-pub const NEW: &str = "new";
+/// The verdict on a run of a test with fewer than [`FEWEST`] runs of
+/// `develop`'s trees before it on its kind of machine: no level to be held
+/// to -- said, kept `ok`, and never failed.
+pub const UNJUDGED: &str = "unjudged";
+
+/// The trees whose runs a level is made of: `develop`'s, newest first
+/// ([`crate::repository::develop_trees`]) -- and the tree of the change's
+/// base, where it is known, which a slow or unjudged run is compared with
+/// ([`against_base`]).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Trees {
+    /// Each tree of `develop` by its place, the newest's nought: where a
+    /// tree came twice, its newest place.
+    places: HashMap<String, usize>,
+    /// The tree of the change's base.
+    base: Option<String>,
+}
+
+impl Trees {
+    /// The trees `trees` names, newest first.
+    #[must_use]
+    pub fn of(trees: impl IntoIterator<Item = String>) -> Self {
+        let mut places = HashMap::new();
+        for (place, tree) in trees.into_iter().enumerate() {
+            places.entry(tree).or_insert(place);
+        }
+        Self { places, base: None }
+    }
+
+    /// The same, the change's base the tree `base`.
+    #[must_use]
+    pub fn based_on(self, base: Option<String>) -> Self {
+        Self { base, ..self }
+    }
+
+    /// Whether `tree` is one of them.
+    #[must_use]
+    pub fn holds(&self, tree: &str) -> bool {
+        self.places.contains_key(tree)
+    }
+
+    /// The tree of the change's base, where it is known.
+    #[must_use]
+    pub fn base(&self) -> Option<&str> {
+        self.base.as_deref()
+    }
+
+    /// Whether `tree` is of `develop` after the change's base: a level of
+    /// its runs is younger than the base (archreview-r57 R57-6.2), and may
+    /// hold what landed after it.
+    #[must_use]
+    pub fn younger_than_base(&self, tree: &str) -> bool {
+        let base = self.base().and_then(|base| self.places.get(base));
+        matches!((self.places.get(tree), base), (Some(at), Some(base)) if at < base)
+    }
+}
+
+/// The A/B against the base ([`against_base`]) a verdict carries: every
+/// slow or unjudged one, and every one whose level `runs` hold is younger
+/// than the change's base (archreview-r57 R57-6.2) -- none otherwise.
+#[must_use]
+pub fn compared_with_base(
+    (history, trees): (&[Row], &Trees),
+    asked: (&str, &str, Time),
+    ran: (&str, f64),
+    (verdict, runs): (&Verdict, &[Run<'_>]),
+    floor: f64,
+) -> Option<String> {
+    if [SLOW, SLOW_AGAIN, UNJUDGED].contains(&verdict.verdict) {
+        against_base(history, asked, ran, trees, floor)
+    } else if held(runs)
+        .into_iter()
+        .filter_map(|place| runs.get(place))
+        .any(|run| trees.younger_than_base(run.tree))
+    {
+        let said = against_base(history, asked, ran, trees, floor)?;
+        Some(format!("its level younger than its base: {said}"))
+    } else {
+        None
+    }
+}
+
+/// The confidence the A/B against the base is held to: decision 0279
+/// section 4's, the benchmarks'.
+pub const AGAINST_BASE: Level = Level::percent::<99>();
+
+/// What the run of `test` on the tree `tree` that took `seconds` says
+/// against the runs of the change's base in `history` (the base [`Trees`]
+/// names): the A/B of decision 0279 section 4, by
+/// [`atomos_statistics::compared`] -- this run and the tree's earlier ones of
+/// it against every run of the base's tree that passed or was slow, in
+/// `tier` and in the `time` judged, the least change that counts one of
+/// the kind's spreads, `floor` -- or that the base has no run of it here.
+/// Its verdict is said only where the interval attains [`AGAINST_BASE`]'s
+/// confidence; fewer runs say so. None where no base is known, or the run
+/// is the base's own tree.
+#[must_use]
+pub fn against_base(
+    history: &[Row],
+    (tier, test, time): (&str, &str, Time),
+    (tree, seconds): (&str, f64),
+    trees: &Trees,
+    floor: f64,
+) -> Option<String> {
+    let base = trees.base().filter(|base| *base != tree)?;
+    let runs = runs_of(history, tier, test, time);
+    let times = |of: &str| -> Vec<f64> {
+        runs.iter()
+            .filter(|run| run.tree == of && (passing(run.result) || slow(run.result)))
+            .map(|run| run.seconds.max(SHORTEST))
+            .collect()
+    };
+    let before = times(base);
+    let short = base.get(..12).unwrap_or(base);
+    if before.is_empty() {
+        return Some(format!(
+            "its base's tree {short} has no run of it on this kind of machine to compare with"
+        ));
+    }
+    // A run of no tree read has no runs before of its own: the unread
+    // trees' are none of its.
+    let mut candidate = if tree == UNSAID || tree.is_empty() {
+        Vec::new()
+    } else {
+        times(tree)
+    };
+    candidate.push(seconds.max(SHORTEST));
+    Some(match compared(&before, &candidate, AGAINST_BASE) {
+        Ok(shift) => format!(
+            "against its base's tree {short}, {} run(s) to {}: {:.2} times ({:.2} to {:.2}, {:.0} % sure), {}",
+            before.len(),
+            candidate.len(),
+            shift.factor,
+            shift.low,
+            shift.high,
+            shift.confidence * 100.0,
+            if shift.confidence >= AGAINST_BASE.get() {
+                shift.verdict(floor.exp_m1()).word()
+            } else {
+                "too few runs to decide at 99 %"
+            }
+        ),
+        Err(refused) => format!(
+            "its base's runs could not be compared with it: {}",
+            atomos_error::said(&refused)
+        ),
+    })
+}
+
+/// The rows of `history` a run of the tree `tree` is judged by: those of
+/// `trees` -- `develop`'s, which alone make a level -- and the slow ones of
+/// `tree` itself, which make a second slow run [`SLOW_AGAIN`] and no level.
+#[must_use]
+pub fn levelled(history: &[Row], trees: &Trees, tree: &str) -> Vec<Row> {
+    history
+        .iter()
+        .filter(|row| {
+            trees.holds(&row.tree) || (row.tree == tree && tree != UNSAID && slow(&row.result))
+        })
+        .cloned()
+        .collect()
+}
 
 /// The verdict on a run more than [`TWICE`] its level: said, and failing
 /// nothing alone.
@@ -199,10 +373,10 @@ fn at_least(logs: &[f64], fewest: usize) -> Option<Sample> {
         .filter(|sample| sample.count() >= fewest)
 }
 
-/// This machine's own spread in the tier, in the logarithm: of every
+/// This kind of machine's own spread in the tier, in the logarithm: of every
 /// passing run of every test from its test's median, in the `time` judged
 /// -- but a stage whose work is the change's size ([`counted`]), whose
-/// spread about one median is its work's, never the machine's.
+/// spread about one median is its work's, never the kind's.
 #[must_use]
 pub fn pooled(history: &[Row], tier: &str, time: Time) -> f64 {
     let counted: Vec<&str> = Stage::ALL
@@ -299,7 +473,7 @@ fn margin(logs: &[f64]) -> f64 {
 /// The verdict on one run.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Verdict {
-    /// `new`, `ok`, `high`, `moved`, `slow` or `slow-again`.
+    /// `unjudged`, `ok`, `high`, `moved`, `slow` or `slow-again`.
     pub verdict: &'static str,
     /// The result kept for the run.
     pub kept: &'static str,
@@ -318,29 +492,37 @@ impl Verdict {
 }
 
 /// The verdict on a run of `seconds` on the tree `tree` after `runs`, this
-/// machine's spread `floor`.
+/// kind of machine's spread `floor`.
 #[must_use]
 pub fn judged(runs: &[Run<'_>], seconds: f64, floor: f64, tree: &str) -> Verdict {
     judged_for(runs, seconds, floor, tree, "")
+}
+
+/// A run with `count` runs of `develop`'s trees before it, too few to make
+/// a level: [`UNJUDGED`].
+fn too_few(count: usize) -> Verdict {
+    unjudged(format!(
+        "{count} runs of develop's trees before, too few to judge by: said, never failed"
+    ))
 }
 
 /// A run kept and judged by nothing, `words` saying why: its level holds
 /// nothing to judge it by.
 fn unjudged(words: String) -> Verdict {
     Verdict {
-        verdict: NEW,
+        verdict: UNJUDGED,
         kept: "ok",
         words,
     }
 }
 
 /// The verdict on a run of `seconds` on the tree `tree` after `runs`, this
-/// machine's spread `floor`, its level said `held_for` what it is a level
+/// kind of machine's spread `floor`, its level said `held_for` what it is a level
 /// of, where that is not the test's whole: the work of a [`counted`] run.
 fn judged_for(runs: &[Run<'_>], seconds: f64, floor: f64, tree: &str, held_for: &str) -> Verdict {
     let logs = level_of(runs);
     let Some(sample) = at_least(&logs, FEWEST) else {
-        return unjudged(format!("{} runs before, too few to judge by", logs.len()));
+        return too_few(logs.len());
     };
     let middle = sample.median();
     let spread = sample.spread().max(floor);
@@ -368,7 +550,7 @@ fn judged_for(runs: &[Run<'_>], seconds: f64, floor: f64, tree: &str, held_for: 
             SLOW_AGAIN,
             format!(
                 "{words}: more than twice its level{beyond} in two runs of this tree on this \
-                 machine (decision 0358)"
+                 kind of machine (decision 0358)"
             ),
         );
     }
@@ -574,7 +756,7 @@ enum Place {
 
 /// The verdict on a run of a stage whose work has a count, in `unit`
 /// ([`crate::model::Stage::counted`]; roadmap M0.440): `seconds` that did
-/// `work` units, on the tree `tree`, after `runs`, this machine's spread
+/// `work` units, on the tree `tree`, after `runs`, its kind of machine's spread
 /// `floor`. Its level is what its runs held (`held`) took for that much
 /// work (`Levels`), so that a train of a hundred commits is held to a
 /// hundred commits' time and a lane's one commit to one's: each run before
@@ -609,7 +791,7 @@ pub fn counted(
         .collect();
     let levels = match Levels::of(&pairs) {
         Some(levels) if pairs.len() >= FEWEST => levels,
-        _ => return unjudged(format!("{} runs before, too few to judge by", pairs.len())),
+        _ => return too_few(pairs.len()),
     };
     let ((fewest, _), (most, _)) = levels.range();
     if work.saturating_sub(most) > (most - fewest).saturating_mul(REACH) {
@@ -753,7 +935,8 @@ pub fn phases_of(
 
 /// What is said of the phase of `phases` -- a run of `test`, each phase's
 /// seconds -- that is the most seconds above its own level in `history`,
-/// the history of phases in `tier`.
+/// the history of phases in `tier`: words beside a verdict, never one, so
+/// every tree's runs of a phase make its level.
 #[must_use]
 pub fn grown(history: &[Row], tier: &str, test: &str, phases: &[(String, f64)]) -> String {
     let mut most: Option<(&str, f64, f64)> = None;
@@ -782,24 +965,30 @@ pub fn grown(history: &[Row], tier: &str, test: &str, phases: &[(String, f64)]) 
 }
 
 /// A run's results on the tree `tree` judged against `history` in `tier`,
-/// on the clock: `results` a line a test -- the test, its seconds, `ok` or
-/// another result -- and the answer a line a test: the test, the verdict,
-/// the result to keep, the words. A test that did not pass judges no time.
+/// on the clock, by the runs of `develop`'s trees `trees` it holds
+/// ([`levelled`]): `results` a line a test -- the test, its seconds, `ok`
+/// or another result -- and the answer a line a test: the test, the
+/// verdict, the result to keep, the words. A test that did not pass judges
+/// no time.
 /// With `phases`, a test judged `slow`, `slow-again`, `high` or `moved` is
 /// said with the phase that grew the most ([`grown`]), or that its record
-/// says no phases.
+/// says no phases; and where `trees` name the change's base, a slow or
+/// unjudged test, and one held to a level younger than the base, with its
+/// A/B against the base's runs ([`compared_with_base`]).
 ///
 /// # Errors
 ///
 /// [`Unjudged`]: a line that is not a test, its seconds and its result,
 /// named; a test whose verdict is no line of the answer (`ANSWER_FORM`).
 pub fn judge(
-    history: &[Row],
+    (history, trees): (&[Row], &Trees),
     tier: &str,
     tree: &str,
     results: &str,
     phases: Option<&Phases>,
 ) -> Result<String, Unjudged> {
+    let whole = history;
+    let history = &levelled(history, trees, tree);
     let floor = pooled(history, tier, Time::Wall);
     let mut answer = String::new();
     for line in results.lines() {
@@ -812,12 +1001,17 @@ pub fn judge(
         };
         let verdict = if *result == "ok" {
             let seconds: f64 = seconds.parse().map_err(|_| malformed())?;
-            let mut verdict = judged(
-                &runs_of(history, tier, test, Time::Wall),
-                seconds,
+            let runs = runs_of(history, tier, test, Time::Wall);
+            let mut verdict = judged(&runs, seconds, floor, tree);
+            if let Some(said) = compared_with_base(
+                (whole, trees),
+                (tier, test, Time::Wall),
+                (tree, seconds),
+                (&verdict, &runs),
                 floor,
-                tree,
-            );
+            ) {
+                verdict.words = format!("{}; {said}", verdict.words);
+            }
             if let Some(phases) =
                 phases.filter(|_| matches!(verdict.verdict, SLOW | SLOW_AGAIN | "high" | "moved"))
             {
@@ -873,7 +1067,10 @@ pub enum Unjudged {
 /// the `time` judged -- a row that says none passed over --, what each that
 /// was slow, slow again or moved a level said, and how many runs would
 /// have failed: the form of the Python judge's `--replay`, its rule
-/// decision 0358's.
+/// decision 0358's. Every tree's runs make its levels, not `develop`'s
+/// alone ([`levelled`]): a replay measures a history as it was kept -- a
+/// gate machine's, of every block's trees (measurement 0437) -- and judges
+/// no run that lands.
 #[must_use]
 pub fn replay(history: &[Row], tier: &str, time: Time) -> String {
     let mut seen: Vec<Row> = Vec::new();
@@ -941,9 +1138,10 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        FEWEST, Levels, MARGIN_MOST, NEW, Phases, REACH, Recorded, Run, SLOW, SLOW_AGAIN, Time,
-        UNRECORDED, Unjudged, at_least, counted, grown, judge, judged, judged_work, level_of,
-        phase_named, phases_of, pooled, replay, runs_of,
+        FEWEST, Levels, MARGIN_MOST, Phases, REACH, Recorded, Run, SLOW, SLOW_AGAIN, Time, Trees,
+        UNJUDGED, UNRECORDED, Unjudged, Verdict, against_base, at_least, compared_with_base,
+        counted, grown, judge, judged, judged_work, level_of, levelled, phase_named, phases_of,
+        pooled, replay, runs_of,
     };
     use crate::history::{Row, UNSAID};
     use crate::model::{Stage, Unit};
@@ -960,6 +1158,257 @@ mod tests {
             work: None,
             load: None,
         }
+    }
+
+    /// Every tree `history` names: each a tree of `develop`'s.
+    fn every(history: &[Row]) -> Trees {
+        Trees::of(history.iter().map(|row| row.tree.clone()))
+    }
+
+    /// Verifies: REQ-CI-389 (archreview-r57 R57-6.2). Technique:
+    /// equivalence partition of a tree against the base -- newer, the
+    /// base, older, none of `develop`'s, no base known -- and a tree named
+    /// twice. Oracle: specification ([`Trees::younger_than_base`]: of
+    /// `develop` after the base).
+    #[test]
+    fn a_tree_of_develop_after_the_base_is_younger_than_it() {
+        let names = ["d2", "d1", "d0", "d1"].map(str::to_owned);
+        let unbased = Trees::of(names.clone());
+        assert_eq!(unbased.base(), None);
+        assert!(!unbased.younger_than_base("d2"));
+        let based = unbased.based_on(Some("d1".to_owned()));
+        assert_eq!(based.base(), Some("d1"));
+        assert!(based.younger_than_base("d2"));
+        for older in ["d1", "d0", "x"] {
+            assert!(!based.younger_than_base(older), "{older}");
+        }
+        assert!(
+            !Trees::of(names)
+                .based_on(Some("x".to_owned()))
+                .younger_than_base("d2")
+        );
+    }
+
+    /// Verifies: REQ-CI-389 (the lane's brief: a slow verdict carries the
+    /// A/B against its base, by 02-statistics' estimators). Technique:
+    /// equivalence partition -- no base, the base's own tree, a base with
+    /// no run, one slower, one the same, a time that is not finite -- and
+    /// a base's name cut to twelve. Oracle: specification
+    /// ([`against_base`]) and [`atomos_statistics::compared`]'s own words.
+    #[test]
+    fn a_time_is_compared_with_its_base_s_runs_that_did_not_fail() {
+        let long = "77bead0f5e1c2d3a";
+        let mut history: Vec<Row> = (0..6)
+            .map(|when| Row {
+                tree: long.to_owned(),
+                ..row(when, "t", 10.0, "ok")
+            })
+            .collect();
+        history.push(Row {
+            tree: long.to_owned(),
+            ..row(6, "t", 100.0, "failed")
+        });
+        for (when, tree, seconds, result) in [
+            (7, "c", 30.0, "slow"),
+            (8, "c", 30.0, "slow-again"),
+            (9, "c", 30.0, "hung"),
+            (10, "c", 30.0, "slow"),
+            (11, "e", 10.0, "ok"),
+            (12, "e", 10.0, "ok"),
+            (13, "e", 10.0, "ok"),
+            (14, UNSAID, 10.0, "ok"),
+        ] {
+            history.push(Row {
+                tree: tree.to_owned(),
+                ..row(when, "t", seconds, result)
+            });
+        }
+        let base = |base: &str| Trees::of([long.to_owned()]).based_on(Some(base.to_owned()));
+        let asked = ("release", "t", Time::Wall);
+        let floor = 0.1;
+        assert_eq!(
+            against_base(
+                &history,
+                asked,
+                ("c", 31.0),
+                &Trees::of([long.to_owned()]),
+                floor
+            ),
+            None
+        );
+        assert_eq!(
+            against_base(&history, asked, (long, 10.0), &base(long), floor),
+            None
+        );
+        assert_eq!(
+            against_base(&history, asked, ("c", 31.0), &base("z"), floor).as_deref(),
+            Some("its base's tree z has no run of it on this kind of machine to compare with")
+        );
+        // Six runs to four attain 99 %: the verdict is said.
+        assert_eq!(
+            against_base(&history, asked, ("c", 31.0), &base(long), floor).as_deref(),
+            Some(
+                "against its base's tree 77bead0f5e1c, 6 run(s) to 4: 3.00 times (3.00 to 3.10, \
+                 99 % sure), slower"
+            )
+        );
+        assert_eq!(
+            against_base(&history, asked, ("e", 10.0), &base(long), floor).as_deref(),
+            Some(
+                "against its base's tree 77bead0f5e1c, 6 run(s) to 4: 1.00 times (1.00 to 1.00, \
+                 99 % sure), same"
+            )
+        );
+        // Fewer do not; a run of no tree read counts no unread tree's.
+        assert_eq!(
+            against_base(&history, asked, (UNSAID, 31.0), &base(long), floor).as_deref(),
+            Some(
+                "against its base's tree 77bead0f5e1c, 6 run(s) to 1: 3.10 times (3.10 to 3.10, \
+                 71 % sure), too few runs to decide at 99 %"
+            )
+        );
+        assert_eq!(
+            against_base(&history, asked, ("f", f64::INFINITY), &base(long), floor).as_deref(),
+            Some("its base's runs could not be compared with it: value 6 is not a finite number")
+        );
+    }
+
+    /// Verifies: REQ-CI-389 (archreview-r57 R57-6.2; the lane's brief:
+    /// every slow verdict carries the A/B). Technique: decision table of
+    /// the verdict -- slow, slow again, unjudged, ok -- by the level's
+    /// trees, younger than the base or not, and a judge's answer whose
+    /// slow line carries it. Oracle: specification
+    /// ([`compared_with_base`]; [`judge`]).
+    #[test]
+    fn a_slow_or_unjudged_verdict_and_a_level_younger_than_the_base_carry_the_a_b() {
+        let history: Vec<Row> = (0..6)
+            .map(|when| Row {
+                tree: format!("d{when}"),
+                ..row(when, "t", 100.0, "ok")
+            })
+            .collect();
+        // d0 is the newest of develop, d5 the base.
+        let trees =
+            Trees::of((0..6).map(|when| format!("d{when}"))).based_on(Some("d5".to_owned()));
+        let asked = ("release", "t", Time::Wall);
+        let verdict = |verdict: &'static str| Verdict {
+            verdict,
+            kept: "ok",
+            words: String::new(),
+        };
+        let run = |tree: &'static str| Run {
+            seconds: 100.0,
+            result: "ok",
+            tree,
+            work: None,
+        };
+        let carried = |said: &Verdict, runs: &[Run<'_>]| {
+            compared_with_base((&history, &trees), asked, ("x", 300.0), (said, runs), 0.1)
+        };
+        for slow in [SLOW, SLOW_AGAIN, UNJUDGED] {
+            let said = carried(&verdict(slow), &[run("d5")]).expect("carried");
+            assert!(
+                said.starts_with("against its base's tree d5, 1 run(s) to 1: 3.00"),
+                "{said}"
+            );
+        }
+        let younger = carried(&verdict("ok"), &[run("d5"), run("d1")]).expect("carried");
+        assert!(
+            younger.starts_with("its level younger than its base: against"),
+            "{younger}"
+        );
+        assert_eq!(carried(&verdict("ok"), &[run("d5")]), None);
+        assert_eq!(carried(&verdict("high"), &[run("x")]), None);
+        // The judge's answer: the slow line carries it.
+        let answer = judge((&history, &trees), "release", "x", "t 300 ok\n", None).expect("judged");
+        assert!(
+            answer.contains("; against its base's tree d5, 1 run(s) to 1: 3.00 times"),
+            "{answer}"
+        );
+    }
+
+    /// Verifies: REQ-CI-389 (archreview-r57 R57-6.1; the coordinator's
+    /// ruling of 2026-12-26 23:23). Technique: equivalence partition -- a
+    /// history of six runs of `develop`'s trees and six of a block's own,
+    /// judged by `develop`'s; by none; a block's tree slow once before.
+    /// Oracle: specification ([`levelled`]: a level of `develop`'s trees
+    /// alone, a second slow run of the tree judged seen; [`UNJUDGED`]: said
+    /// and kept `ok`, never failed).
+    #[test]
+    fn a_level_is_made_of_develop_s_trees_alone() {
+        let mut history: Vec<Row> = (0..6)
+            .map(|when| Row {
+                tree: format!("d{when}"),
+                ..row(
+                    when,
+                    "t",
+                    100.0 + f64::from(u32::try_from(when).expect("small")),
+                    "ok",
+                )
+            })
+            .collect();
+        history.extend((10..16).map(|when| Row {
+            tree: format!("b{when}"),
+            ..row(when, "t", 300.0, "ok")
+        }));
+        let develop = Trees::of((0..6).map(|when| format!("d{when}")));
+        assert!(develop.holds("d0") && !develop.holds("b10"));
+        let verdict = |history: &[Row], trees: &Trees, tree: &str, seconds: f64| {
+            let answer = judge(
+                (history, trees),
+                "release",
+                tree,
+                &format!("t {seconds} ok\n"),
+                None,
+            )
+            .expect("judged");
+            let [_, verdict, kept, words] = super::ANSWER_FORM
+                .row(answer.trim_end())
+                .expect("a line")
+                .map(str::to_owned);
+            (verdict, kept, words)
+        };
+        // The block's own 300 s runs make no level: 300 s is slow against
+        // develop's 102.5 s, and 160 s is said high, a run 60 % slower.
+        assert_eq!(verdict(&history, &develop, "x", 300.0).0, SLOW);
+        assert_eq!(verdict(&history, &develop, "x", 164.0).0, "high");
+        // Every tree taken for develop's: the block's runs lift the level,
+        // and the same run passes -- what R57-6.1 forbids.
+        assert_eq!(verdict(&history, &every(&history), "x", 164.0).0, "ok");
+        // No run of develop's trees: unjudged, kept ok, never failed --
+        // however slow.
+        assert_eq!(
+            verdict(&history, &Trees::default(), "x", 10_000.0),
+            (
+                UNJUDGED.to_owned(),
+                "ok".to_owned(),
+                "0 runs of develop's trees before, too few to judge by: said, never failed"
+                    .to_owned()
+            )
+        );
+        // The tree judged, slow once before: seen, so that a second is
+        // slow-again, and no level.
+        history.push(Row {
+            tree: "x".to_owned(),
+            ..row(20, "t", 300.0, SLOW)
+        });
+        history.push(Row {
+            tree: "x".to_owned(),
+            ..row(21, "t", 1.0, "ok")
+        });
+        let rows = levelled(&history, &develop, "x");
+        assert_eq!(rows.len(), 7, "develop's six and the tree's slow run");
+        assert_eq!(verdict(&history, &develop, "x", 300.0).0, SLOW_AGAIN);
+        assert_eq!(
+            verdict(&history, &develop, "y", 300.0).0,
+            SLOW,
+            "another tree's"
+        );
+        assert_eq!(
+            levelled(&history, &develop, crate::history::UNSAID).len(),
+            6,
+            "no tree named is no tree's"
+        );
     }
 
     /// Runs of `seconds`, each kept `ok` on a tree of its own.
@@ -1015,8 +1464,11 @@ mod tests {
             },
         ];
         let verdict = judged(&runs, 100.0, 0.1, "a");
-        assert_eq!((verdict.verdict, verdict.kept), ("new", "ok"));
-        assert_eq!(verdict.words, "1 runs before, too few to judge by");
+        assert_eq!((verdict.verdict, verdict.kept), ("unjudged", "ok"));
+        assert_eq!(
+            verdict.words,
+            "1 runs of develop's trees before, too few to judge by: said, never failed"
+        );
     }
 
     /// Verifies: REQ-CI-780. Technique: boundary value analysis at twice
@@ -1076,7 +1528,7 @@ mod tests {
         assert_eq!((second.verdict, second.kept), (SLOW_AGAIN, SLOW_AGAIN));
         assert!(
             second.words.ends_with(
-                ": more than twice its level in two runs of this tree on this machine (decision \
+                ": more than twice its level in two runs of this tree on this kind of machine (decision \
                  0358)"
             ),
             "{}",
@@ -1176,7 +1628,7 @@ mod tests {
         assert!(
             again.words.ends_with(
                 ": more than twice its level and 0.67 s above it in two runs of this tree on \
-                 this machine (decision 0358)"
+                 this kind of machine (decision 0358)"
             ),
             "{}",
             again.words
@@ -1308,7 +1760,10 @@ mod tests {
         let early = judged(&runs, 201.0, 0.1, "d");
         assert_eq!(
             (early.verdict, early.words.as_str()),
-            ("new", "4 runs before, too few to judge by")
+            (
+                "unjudged",
+                "4 runs of develop's trees before, too few to judge by: said, never failed"
+            )
         );
         runs.extend(passed(&[204.0]));
         let after = judged(&runs, 201.0, 0.1, "d");
@@ -1347,8 +1802,12 @@ mod tests {
         assert_eq!(judged(&agreeing, 400.0, 0.1, "b").verdict, SLOW_AGAIN);
     }
 
+    /// Verifies: REQ-CI-780. Technique: boundary -- no runs, then the runs
+    /// of six tests about their medians. Oracle: specification -- a kind of
+    /// machine's spread is pooled over every test's runs, never below its
+    /// floor where too few say it.
     #[test]
-    fn the_machine_s_spread_is_pooled_across_its_tests() {
+    fn the_kind_s_spread_is_pooled_across_its_tests() {
         let mut history = Vec::new();
         assert!(
             (pooled(&history, "release", Time::Wall) - 0.1).abs() < f64::EPSILON,
@@ -1372,6 +1831,31 @@ mod tests {
         assert!(
             (pooled(&same, "release", Time::Wall) - 0.1).abs() < f64::EPSILON,
             "no spread at all"
+        );
+    }
+
+    /// Verifies: REQ-CI-780. Technique: boundary -- every phase below its
+    /// level, and too few runs of any phase. Oracle: specification (roadmap
+    /// M0.268: a phase is named only above a level of [`FEWEST`] runs).
+    #[test]
+    fn no_phase_is_named_below_its_level_or_without_one() {
+        let mut kept = Vec::new();
+        for index in 0..6 {
+            kept.push(row(index, &phase_named("t", "build"), 60.0, "ok"));
+            kept.push(row(index, &phase_named("t", "start"), 30.0, "ok"));
+        }
+        assert_eq!(
+            grown(
+                &kept,
+                "release",
+                "t",
+                &[("build".to_owned(), 55.0), ("start".to_owned(), 20.0)]
+            ),
+            "no phase of it is above its level"
+        );
+        assert_eq!(
+            grown(&[], "release", "t", &[("build".to_owned(), 300.0)]),
+            format!("no phase of it has {FEWEST} runs to be held to")
         );
     }
 
@@ -1419,7 +1903,7 @@ mod tests {
             ],
         };
         let answer = judge(
-            &history,
+            (&history, &every(&history)),
             "release",
             "x",
             "t 300 ok\nu 101 ok\n",
@@ -1435,7 +1919,8 @@ mod tests {
             "{answer}"
         );
         assert_eq!(
-            lines[1], "u\tnew\tok\t1 runs before, too few to judge by",
+            lines[1],
+            "u\tunjudged\tok\t1 runs of develop's trees before, too few to judge by: said, never failed",
             "a verdict that is no slowdown names no phase"
         );
         let rows = phases.rows(&answer, "release", ("7", "c7"));
@@ -1457,29 +1942,28 @@ mod tests {
             phases.rows("not a judged line\n", "release", ("7", "c7")),
             Vec::new()
         );
-        // Every phase below its level: none grew.
-        assert_eq!(
-            grown(
-                &phases.history,
-                "release",
-                "t",
-                &[("build".to_owned(), 55.0), ("start".to_owned(), 20.0)]
-            ),
-            "no phase of it is above its level"
-        );
-        // Too few runs of any phase, and no record at all.
-        assert_eq!(
-            grown(&[], "release", "t", &[("build".to_owned(), 300.0)]),
-            format!("no phase of it has {FEWEST} runs to be held to")
-        );
+        // No record at all.
         let unrecorded = Phases::default();
-        let answer =
-            judge(&history, "release", "x", "t 300 ok\n", Some(&unrecorded)).expect("judged");
+        let answer = judge(
+            (&history, &every(&history)),
+            "release",
+            "x",
+            "t 300 ok\n",
+            Some(&unrecorded),
+        )
+        .expect("judged");
         assert!(answer.ends_with("; it kept no record\n"), "{answer}");
         // A record that could not be read is said beside the test it is
         // the record of, and keeps no phase.
         let torn: Vec<Row> = (0..6).map(|index| row(index, "v", 100.0, "ok")).collect();
-        let answer = judge(&torn, "release", "x", "v 300 ok\n", Some(&phases)).expect("judged");
+        let answer = judge(
+            (&torn, &every(&torn)),
+            "release",
+            "x",
+            "v 300 ok\n",
+            Some(&phases),
+        )
+        .expect("judged");
         assert!(
             answer.ends_with("; its record could not be read: torn\n"),
             "{answer}"
@@ -1529,7 +2013,7 @@ mod tests {
     fn a_run_s_results_are_judged_line_by_line() {
         let mut history: Vec<Row> = (0..6).map(|index| row(index, "t", 100.0, "ok")).collect();
         let answer = judge(
-            &history,
+            (&history, &every(&history)),
             "release",
             "x",
             "t 101 ok\nu 5 ok\nt 300 failed\n",
@@ -1539,25 +2023,54 @@ mod tests {
         assert_eq!(
             answer,
             "t\tok\tok\tits level 100.0 s of 6, +0.1 spreads\n\
-             u\tnew\tok\t0 runs before, too few to judge by\n\
+             u\tunjudged\tok\t0 runs of develop's trees before, too few to judge by: said, never failed\n\
              t\tfailed\tfailed\tfailed, which judges no time\n"
         );
-        let first = judge(&history, "release", "x", "t 300 ok\n", None).expect("judged");
+        let first = judge(
+            (&history, &every(&history)),
+            "release",
+            "x",
+            "t 300 ok\n",
+            None,
+        )
+        .expect("judged");
         assert!(first.starts_with("t\tslow\tslow\t"), "{first}");
         history.push(Row {
             tree: "x".to_owned(),
             result: SLOW.to_owned(),
             ..row(6, "t", 300.0, "ok")
         });
-        let again = judge(&history, "release", "x", "t 300 ok\n", None).expect("judged");
+        let again = judge(
+            (&history, &every(&history)),
+            "release",
+            "x",
+            "t 300 ok\n",
+            None,
+        )
+        .expect("judged");
         assert!(again.starts_with("t\tslow-again\tslow-again\t"), "{again}");
         assert_eq!(
-            judge(&history, "release", "x", "t 101\n", None),
+            judge(
+                (&history, &every(&history)),
+                "release",
+                "x",
+                "t 101\n",
+                None
+            ),
             Err(Unjudged::Malformed {
                 line: "t 101".to_owned()
             })
         );
-        assert!(judge(&history, "release", "x", "t many ok\n", None).is_err());
+        assert!(
+            judge(
+                (&history, &every(&history)),
+                "release",
+                "x",
+                "t many ok\n",
+                None
+            )
+            .is_err()
+        );
     }
 
     /// Verifies: REQ-CI-6087. Technique: partition (a verdict written as a
@@ -1567,7 +2080,14 @@ mod tests {
     /// written).
     #[test]
     fn the_answer_is_rows_of_its_form_and_a_test_no_row_may_name_is_refused() {
-        let answer = judge(&[], "release", "x", "t 1 ok\nu 1 failed\n", None).expect("judged");
+        let answer = judge(
+            (&[], &Trees::default()),
+            "release",
+            "x",
+            "t 1 ok\nu 1 failed\n",
+            None,
+        )
+        .expect("judged");
         let phases = Phases {
             history: Vec::new(),
             of: vec![(
@@ -1583,7 +2103,13 @@ mod tests {
             [("u/build", "failed")]
         );
         assert_eq!(
-            judge(&[], "release", "x", "#t 1 failed\n", None),
+            judge(
+                (&[], &Trees::default()),
+                "release",
+                "x",
+                "#t 1 failed\n",
+                None
+            ),
             Err(Unjudged::Unwritten {
                 test: "#t".to_owned(),
                 source: atomos_tsv::Unwritable::Prose("test")
@@ -1604,7 +2130,7 @@ mod tests {
             .collect();
         // The rows of before, without a case, judge none.
         history.extend((6..12).map(|index| row(index, test, 177.5, "ok")));
-        // The machine's other tests, which say its own spread.
+        // The kind's other tests, which say its own spread.
         for other in ["a", "b", "c", "d", "e"] {
             history.extend(
                 [100.0, 101.0, 99.0, 100.5, 99.5, 100.0]
@@ -1613,7 +2139,7 @@ mod tests {
             );
         }
         let answer = judge(
-            &history,
+            (&history, &every(&history)),
             "release",
             "x",
             &format!("{test}[v2] 400.0 ok\n{test}[v1] 400.0 ok\n{test}[v1] 178.0 ok\n"),
@@ -1629,9 +2155,9 @@ mod tests {
             verdicts[0],
             [
                 &format!("{test}[v2]")[..],
-                "new",
+                "unjudged",
                 "ok",
-                "0 runs before, too few to judge by"
+                "0 runs of develop's trees before, too few to judge by: said, never failed"
             ]
         );
         // The same case more than twice its own level: still a finding.
@@ -1664,9 +2190,9 @@ mod tests {
         assert_eq!(
             replay(&history, "release", Time::Wall),
             "slow\tt6\tt\t400 s\tits level 100.0 s of 6, +13.9 spreads: more than twice its level, said -- a second run of the same tree as slow fails (decision 0358)\n\
-             slow-again\tt6\tt\t410 s\tits level 100.0 s of 6, +14.1 spreads: more than twice its level in two runs of this tree on this machine (decision 0358)\n\
+             slow-again\tt6\tt\t410 s\tits level 100.0 s of 6, +14.1 spreads: more than twice its level in two runs of this tree on this kind of machine (decision 0358)\n\
              moved\tt10\tt\t405 s\tits level 100.0 s of 6, +14.0 spreads: its level moved to 405.0 s, as its last three runs agree\n\
-             judged 9: {'new': 5, 'ok': 1, 'slow': 1, 'slow-again': 1, 'moved': 1}; 1 of 10 runs would have failed\n"
+             judged 9: {'unjudged': 5, 'ok': 1, 'slow': 1, 'slow-again': 1, 'moved': 1}; 1 of 10 runs would have failed\n"
         );
     }
 
@@ -1690,7 +2216,7 @@ mod tests {
         let replayed = replay(&history, "release", Time::Wall);
         assert!(
             replayed.ends_with(
-                "judged 16: {'new': 10, 'ok': 2, 'slow': 2, 'slow-again': 2}; 1 of 8 runs would \
+                "judged 16: {'unjudged': 10, 'ok': 2, 'slow': 2, 'slow-again': 2}; 1 of 8 runs would \
                  have failed\n"
             ),
             "{replayed}"
@@ -1741,7 +2267,7 @@ mod tests {
         // none.
         assert!(
             replay(&history, "release", Time::Processor)
-                .ends_with("judged 6: {'new': 5, 'ok': 1}; 0 of 6 runs would have failed\n"),
+                .ends_with("judged 6: {'unjudged': 5, 'ok': 1}; 0 of 6 runs would have failed\n"),
             "{}",
             replay(&history, "release", Time::Processor)
         );
@@ -1751,10 +2277,10 @@ mod tests {
 
     /// Verifies: REQ-CI-780. Technique: partition of a history's rows (a
     /// stage that counts its work, one that does not). Oracle: roadmap
-    /// M0.440 -- the machine's own spread is pooled without the stages
+    /// M0.440 -- the kind's own spread is pooled without the stages
     /// whose spread about one median is their work's.
     #[test]
-    fn the_machine_s_spread_leaves_out_a_stage_whose_work_is_counted() {
+    fn the_kind_s_spread_leaves_out_a_stage_whose_work_is_counted() {
         let steady: Vec<Row> = (0..40)
             .zip([10.0, 11.0, 9.0, 10.5].iter().cycle())
             .map(|(when, seconds)| row(when, "lint", *seconds, "ok"))
@@ -1904,7 +2430,7 @@ mod tests {
         assert_eq!(
             (forty.verdict, forty.kept, forty.words.as_str()),
             (
-                NEW,
+                UNJUDGED,
                 "ok",
                 "40 commits, more than 5 times the span of its level's runs, 1 to 2, above the \
                  most, so its line extrapolated that far judges nothing"
@@ -1912,7 +2438,10 @@ mod tests {
         );
         // At the reach, judged; a unit beyond it, not.
         assert_eq!(counted(&ones, (0.2, 7), commits(), 0.1, "a").verdict, "ok");
-        assert_eq!(counted(&ones, (0.2, 8), commits(), 0.1, "a").verdict, NEW);
+        assert_eq!(
+            counted(&ones, (0.2, 8), commits(), 0.1, "a").verdict,
+            UNJUDGED
+        );
         // One level judged the forty slow.
         assert_eq!(judged(&ones, 4.1, 0.1, "a").verdict, SLOW);
         // Runs of one count only span nothing: no count above it is judged,
@@ -1924,7 +2453,7 @@ mod tests {
         );
         assert_eq!(
             counted(&one_count, (0.2, 2), commits(), 0.1, "a").verdict,
-            NEW
+            UNJUDGED
         );
         let none = counted(&ones, (0.1, 0), commits(), 0.1, "a");
         assert_eq!(
@@ -1940,7 +2469,7 @@ mod tests {
         unsaid.extend(worked(&[(1, 0.2); 3]));
         assert_eq!(
             counted(&unsaid, (0.2, 1), commits(), 0.1, "a").words,
-            "3 runs before, too few to judge by"
+            "3 runs of develop's trees before, too few to judge by: said, never failed"
         );
         let not_counted = judged_work(&ones, (0.2, None), Some(commits()), 0.1, "a");
         assert_eq!(
@@ -1950,7 +2479,7 @@ mod tests {
                 not_counted.words.as_str()
             ),
             (
-                NEW,
+                UNJUDGED,
                 "ok",
                 "its commits were not counted, so none to judge by"
             )
@@ -2178,9 +2707,9 @@ mod tests {
             [
                 ("high".to_owned(), 492),
                 ("moved".to_owned(), 3),
-                ("new".to_owned(), 360),
                 ("ok".to_owned(), 5_703),
                 ("slow".to_owned(), 105),
+                ("unjudged".to_owned(), 360),
             ]
         );
     }
@@ -2195,7 +2724,7 @@ mod tests {
     /// Verifies: REQ-CI-780. Technique: replay of a real history, the
     /// commit stage's 90 runs of 1 to 237 commits on one build VM, judged
     /// per commit and by one level -- as the judge held them before roadmap
-    /// M0.440, the machine's spread pooled over them too. Oracle: a
+    /// M0.440, the kind's spread pooled over them too. Oracle: a
     /// characterization of the measured replay -- measurement 0437 replays
     /// these rows among the 1,475 such runs on sixteen build VMs, with a
     /// replica of the judge in Python the record describes, which gave
@@ -2230,7 +2759,7 @@ mod tests {
         assert_eq!(
             summary(&history, "commit"),
             (
-                "judged 69: {'new': 5, 'ok': 50, 'slow': 3, 'high': 11}; 0 of 69 runs would have \
+                "judged 69: {'unjudged': 5, 'ok': 50, 'slow': 3, 'high': 11}; 0 of 69 runs would have \
                  failed"
                     .to_owned(),
                 3
@@ -2239,7 +2768,7 @@ mod tests {
         assert_eq!(
             summary(&one_level, "commit"),
             (
-                "judged 69: {'new': 9, 'ok': 50, 'slow': 8, 'high': 1, 'moved': 1}; 0 of 69 runs \
+                "judged 69: {'unjudged': 9, 'ok': 50, 'slow': 8, 'high': 1, 'moved': 1}; 0 of 69 runs \
                  would have failed"
                     .to_owned(),
                 8
@@ -2248,7 +2777,7 @@ mod tests {
         assert_eq!(
             summary(&history, "feature"),
             (
-                "judged 21: {'new': 5, 'ok': 13, 'high': 3}; 0 of 21 runs would have failed"
+                "judged 21: {'unjudged': 5, 'ok': 13, 'high': 3}; 0 of 21 runs would have failed"
                     .to_owned(),
                 0
             )
@@ -2256,7 +2785,7 @@ mod tests {
         assert_eq!(
             summary(&one_level, "feature"),
             (
-                "judged 21: {'new': 9, 'high': 4, 'slow': 4, 'ok': 3, 'moved': 1}; 0 of 21 runs \
+                "judged 21: {'unjudged': 9, 'high': 4, 'slow': 4, 'ok': 3, 'moved': 1}; 0 of 21 runs \
                  would have failed"
                     .to_owned(),
                 4

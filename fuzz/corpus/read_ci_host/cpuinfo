@@ -1,0 +1,9 @@
+processor	: 0
+vendor_id	: AuthenticAMD
+model name	: AMD EPYC 9V45 96-Core Processor
+
+processor	: 1
+vendor_id	: AuthenticAMD
+model name	: AMD EPYC 9V45 96-Core Processor
+
+MemTotal:       263914192 kB

@@ -215,6 +215,7 @@ fn run_admitted(
         meminfo: directory.join("meminfo"),
         cgroup: directory.join("cgroup"),
         groups: directory.join("groups"),
+        cpuinfo: directory.join("cpuinfo"),
         hostname: directory.join("hostname"),
         processes: directory.join("processes"),
         zoneinfo: directory.join("zoneinfo"),

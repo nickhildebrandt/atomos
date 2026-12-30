@@ -17,7 +17,39 @@ proof and its bound) · **Paragraphs:** §7, §7a rule 15, §10 ·
 to REQ-CI-781 · **Amended by:** [0424](0424-how-a-change-lands.md), 2026-12-28 (rule 3's
 consequence, rule 4's past-day stop narrowed, the list honoured through
 the landing's verdict, point 2's daily coverage in the tier after the
-landing)
+landing); durationhistory, 2026-12-30 (rule 3's level per kind of
+machine, of `develop`'s trees alone; `unjudged`)
+
+> **Amended 2026-12-30** (durationhistory, roadmap M0.235; archreview-r57
+> R57-6; the coordinator's ruling of 2026-12-26 23:23 on D-20261225-0439-2):
+> **a level is a kind of machine's, made of `develop`'s trees alone.**
+> Rule 3's "a level stays per host -- each machine keeps its own history"
+> is ended: a history is a kind of machine's -- its processor's model, how
+> many processors, its memory rounded up to 8 GiB (`atomos_ci::machine::
+> Kind`) -- kept for every machine of the kind in one store the machine
+> that starts the gates keeps, where no build VM's eviction reaches it
+> (decision 0200 as amended the same day), so that a gate VM new to the
+> pool is held to its siblings' runs and never to another kind's. Only
+> runs of trees `develop` holds -- a commit's own, or a landing gate's base
+> -- make a level and the spread it is held to; a block's runs of its own
+> trees never move the level its next tree is judged by, and a run of the
+> tree judged that was slow still makes a second one `slow-again`. A test
+> or a stage with fewer than five such runs is **`unjudged`**, a state of
+> its own: kept, said, named at its stage's end, never failed ("a test
+> without a level on develop is said and measured, never failed"), in the
+> words "N runs of develop's trees before, too few to judge by: said,
+> never failed", where it was said `new` before. Every `slow`, `slow-again`
+> and `unjudged` verdict, and every one whose level is held by runs of a
+> tree of `develop` younger than the change's base (archreview-r57
+> R57-6.2), carries its **A/B against the base**: this run and the tree's
+> earlier ones against the base tree's runs on the kind of machine that
+> passed or were slow, by `atomos_statistics::compared` (decision 0279
+> section 4's Hodges-Lehmann shift and its interval at 99 %), the least
+> change that counts one of the kind's spreads, its verdict said only where
+> the interval attains 99 % -- or that the base has none there.
+> Words, never a failure. The base's test run anew beside it where the
+> kind has no run of the base waits for a run of the base's tests by name
+> (roadmap M0.235, open).
 
 > **Amended 2026-12-28** ([decision 0424](0424-how-a-change-lands.md),
 > the coordinator's under the owner's D-20261227-1953-6; the coordinator's
@@ -184,7 +216,8 @@ do:
    index with every file added), which the driver gives the stages as
    `ATOMOS_CI_TREE` and the history keeps in its third column; a run
    outside the driver keeps `-`, which never counts as the same tree. A
-   level stays per host -- each machine keeps its own history -- and per
+   level stays ~~per host -- each machine keeps its own history --~~ per
+   kind of machine, of `develop`'s trees (amended 2026-12-30, above), and per
    tier; per features too, since a test program is built with one
    feature set (`atomos_ci::suites`). A level moved by three runs that
    agree is said as before. An absolute deadline of a security or

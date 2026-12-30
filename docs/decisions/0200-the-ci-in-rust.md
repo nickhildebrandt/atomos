@@ -1078,3 +1078,74 @@ the modules write every unit from, in one fixed order. It owns the format
 (`ci/formats.tsv`, C-FORMATS-1); its fuzz target is `read_unit_file`. A
 Desktop Entry's key file stays `atomos-desktop-entry`'s (decision 0342):
 another dialect, with no continued line and a key's locale.
+
+## Amendment of 2026-12-30: a history a kind of machine's, in a store no eviction reaches (M0.235, block durationhistory)
+
+The history is no longer one host's (the brief durationhistory of QA and
+the coordinator, 2026-12-23): `atomos_test_boots_a_project_s_machines_beside_each_other`
+took 891 s on build11 (its level 886 s), then 1480 s on build10, which
+passed it with "too few runs to judge by", and 1535 s on build11 a line
+later -- the slowdown landed unjudged, because build10's own history had
+never seen the test. A history is now its **kind of machine's**: the
+processor's model as `/proc/cpuinfo` names it, the processors it counts,
+and `MemTotal` rounded up to a whole multiple of 8 GiB, the size a machine
+is sold with (`atomos_ci::machine::Kind`; the build VMs of 256 GiB read
+251.7 GiB and differ by kibibytes, read on six of them). Every machine of
+a kind keeps one history and is judged by it, a VM new to the pool from
+its first run, and none by another kind's. The key is a directory's name
+(`amd-epyc-9v45-96-core-processor-64-processors-256-gib`), which replaces
+the host's name of the amendment of 2026-12-22 above; no history is moved
+(decision 0082), each kind's starts empty.
+
+The reason given above for the user's state directory -- "a Spot VM's
+`/srv/work` does not survive an eviction where its system disk does" --
+holds for one VM, not for a kind's history: an eviction leaves the system
+disk, but a deletion takes it, and each slot user of a VM keeps a state
+directory of its own. So the store is kept by the machine that starts the
+gates, which no eviction reaches: the **shared store**
+(`ATOMOS_CI_HISTORY_STORE`, a directory of the kinds' histories,
+`atomos_ci::history::store`). Its carrier, the coordination's gate tools,
+sends a snapshot of it with each run and brings the run's back; the copy
+and the merge are the driver's own, run where the carrier runs them:
+
+- **A copy of the bytes** (`cargo xtask history copy <store> <copy>`): a
+  run is handed the store's files copied, never linked, so that no writer
+  of either reaches the other; a last line its writer cut off is ended in
+  the copy, so that the run's first line is one of its own.
+- **A manifest at the run's end.** A run handed a store writes into it,
+  last, each file it kept with its lines and its SHA-256 (coreutils'
+  `sha256sum`, as the driver takes every digest above), under a temporary
+  name given its name whole. `cargo xtask history merge <store> <copy>
+  <returned>` takes a return only where every file of it is what its
+  manifest says: a return cut short on its way back -- at a line's end or
+  within one -- or another run's manifest takes nothing, leaves the store
+  byte for byte as it was and is said: that run's own lines are lost to
+  the store, no other's, and the store goes on with the next run's return
+  (the coordinator's ruling Q15, 2026-12-30). The copy is held to a
+  manifest of its own, written as it is made, so that a return is merged
+  only against the copy it was handed.
+- **A line leaves the store only where a run names it.** What a run added
+  is what its return holds beyond its copy, each line counted. A line its
+  return lacks is never taken for one taken out: the test programs'
+  runner, which compacts `programs.tsv`, names what it took out in a
+  record beside it (`programs.tsv.taken-out`), and the merge takes out
+  those lines alone, and of them only those the compaction's rule lets go
+  -- a program's line with ten of its runs in its tier after it. A union,
+  as the VM tools' own sharing of 2026-12-22 made, brought every compacted
+  line back (622,841 lines of programs on atomos-build12 on 2026-12-25, its
+  writer's bound 250,000).
+- The store's own lines, those of no run among them, are kept and
+  counted, never repaired; the runs are ordered by when they ended, so
+  that the merge is the same whichever of two runs side by side comes back
+  first; what came back is merged once, marked before the store is
+  written. A header is held once; a run that found the store's history of
+  a form its driver does not read began it anew, and the merge does the
+  same, the store's left behind beside it under a name of its own, as the
+  driver leaves one behind.
+
+Until the carrier carries the store, a gate VM keeps its kind's history
+in each user's state directory, by kind; this part lands only with the
+carrier (roadmap M0.235). Elsewhere -- a person's machine -- the history
+is `$XDG_STATE_HOME/atomos-ci/<kind>/`, and `ATOMOS_CI_HISTORY` still
+names the directory itself. Only runs of `develop`'s trees make a level
+([decision 0358](0358-what-stops-a-landing.md) as amended the same day).

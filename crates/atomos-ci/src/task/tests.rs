@@ -1869,3 +1869,32 @@ fn the_paths_named_are_read_from_the_working_directory() {
         ))
     );
 }
+
+/// Verifies: REQ-CI-387. Technique: partition -- a run with no store, one
+/// with a store it wrote its manifest into, one whose store takes no
+/// manifest. Oracle: specification (`manifested`: written down where a
+/// carrier brought a store, said where it could not be, nothing else).
+#[test]
+fn a_run_writes_down_what_it_kept_in_the_store_it_was_brought() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let (output, kept) = Output::kept(false);
+    super::manifested(None, &output);
+    assert_eq!(kept.status(), "");
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let store = directory.path().join("store");
+    std::fs::create_dir(&store).expect("made");
+    super::manifested(Some(&store), &output);
+    assert!(store.join(crate::history::store::MANIFEST).is_file());
+    assert!(kept.status().contains(&format!(
+        "the store of histories {}: 0 file(s) written down for its merge",
+        store.display()
+    )));
+    std::fs::set_permissions(&store, std::fs::Permissions::from_mode(0o500)).expect("closed");
+    super::manifested(Some(&store), &output);
+    std::fs::set_permissions(&store, std::fs::Permissions::from_mode(0o700)).expect("opened");
+    assert!(kept.status().contains(&format!(
+        "the store of histories {}: what the run kept could not be written down, and will not \
+         be merged: ",
+        store.display()
+    )));
+}

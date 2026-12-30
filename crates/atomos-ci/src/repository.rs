@@ -886,6 +886,26 @@ pub fn is_ancestor(root: &Path, ancestor: &str, commit: &str) -> bool {
     .is_ok()
 }
 
+/// The name of the tree the commit `commit` of the repository at `root`
+/// holds.
+///
+/// # Errors
+///
+/// Git could not be asked, or refused: `commit` names no commit.
+pub fn commit_tree(root: &Path, commit: &str) -> Result<String, Error> {
+    let said = asked(
+        root,
+        &[
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("{commit}^{{tree}}"),
+        ],
+        None,
+    )?;
+    Ok(String::from_utf8_lossy(&said).trim().to_owned())
+}
+
 /// The name of the tree the working directory at `root` holds: the object
 /// name Git gives the tree of every file it tracks or would track, each as
 /// the directory holds it now -- what `git add --all` and `git write-tree`
@@ -909,6 +929,25 @@ pub fn working_tree(
 ) -> Result<String, Error> {
     scratch(directories.base(atomos_directories::Base::Cache))
         .and_then(|within| tree_name(root, &within))
+}
+
+/// The trees of every commit `develop` holds in the repository at `root`
+/// -- each a clean checkout's name ([`working_tree`]) -- which alone make a
+/// level of a test's times (archreview-r57 R57-6.1, `crate::judge`).
+///
+/// # Errors
+///
+/// Git could not be asked, or refused: no repository, or no `develop`.
+pub fn develop_trees(root: &Path) -> Result<Vec<String>, Error> {
+    let said = asked(
+        root,
+        &["log", "--format=%T", "refs/heads/develop", "--"],
+        None,
+    )?;
+    Ok(String::from_utf8_lossy(&said)
+        .lines()
+        .map(str::to_owned)
+        .collect())
 }
 
 /// The name of the tree the working directory at `root` holds, its objects

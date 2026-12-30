@@ -1080,7 +1080,7 @@ crates/atomos-ci/src/budgets/record.rs	Duration::from_secs(3)	how long a budget'
 crates/atomos-ci/src/budgets/record.rs	Duration::from_secs(60)	how long before the check a run of the budgets step ended, as its record keeps it
 crates/atomos-ci/src/schedule.rs	Duration::from_hours(1)	how long before the check the last run of the budgets step ended, as the daily job says it
 crates/atomos-xtask/tests/schedule.rs	Duration::from_secs(1)	a second: the step's runs in the record each end at a second of their own, and a run takes it
-crates/atomos-ci/src/history.rs	Duration::from_secs(1)	a second, the unit a row's end is written in, either side of the epoch
+crates/atomos-ci/src/history/mod.rs	Duration::from_secs(1)	a second, the unit a row's end is written in, either side of the epoch
 crates/atomos-kubernetes/src/status.rs	Duration::from_secs(3)	the wait a Status's retryAfterSeconds asks for, read as it is written
 crates/atomos-kubernetes/src/status.rs	Duration::from_secs(7)	the wait a Retry-After header of seven seconds asks for, read as it is written
 crates/atomos-kubernetes/tests/client.rs	Duration::from_secs(2)	the wait a refusal's Retry-After header asks for, said with the refusal

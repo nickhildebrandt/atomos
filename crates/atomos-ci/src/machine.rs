@@ -2,9 +2,22 @@
 
 //! The machine a run is on: the cores and the memory it may use, as the
 //! kernel says them -- the processors this process may run on and the
-//! limits of its control group included -- and the key its times are kept
-//! under. Nothing here assumes a machine: the same run fits a laptop of 8
-//! cores and a build VM of 64, only slower (the owner, 2026-12-20).
+//! limits of its control group included -- and the kind of machine it is,
+//! whose history its times are kept in and judged by ([`Kind`]). Nothing
+//! here assumes a machine: the same run fits a laptop of 8 cores and a
+//! build VM of 64, only slower (the owner, 2026-12-20).
+//!
+//! **A history belongs to a kind of machine, not to one host** (roadmap
+//! M0.235). The same work takes as long on two machines of one kind --
+//! the same processor, as many of them, as much memory -- whichever of them
+//! a gate was given, and so it is judged by every run of that kind: a gate
+//! VM with no run of its own is judged by its kind's history, which its
+//! siblings kept, and never by another kind's, whose times say nothing of
+//! it. A host's name kept the history before: twenty gate VMs of three
+//! kinds kept twenty, a VM new to the pool judged nothing at its first
+//! five runs, and one VM's history learned what that VM's runs alone had
+//! taken (QA, 2026-12-23: a test 60 % slower passed on build10 with "too
+//! few runs to judge by" and failed on build11 a line later).
 
 use std::path::{Path, PathBuf};
 
@@ -20,12 +33,8 @@ pub struct Machine {
     /// The memory, in bytes: the machine's, or its control group's limit
     /// where that is less.
     pub memory: u64,
-    /// The key its times are kept under: its host name, as the kernel
-    /// says it (decision 0200). The state directory it names a directory
-    /// of is the machine's own (the XDG Base Directory specification's
-    /// `XDG_STATE_HOME`, not portable between machines), and a name is no
-    /// secret, as its ID is (machine-id(5)); a host renamed starts a history
-    /// afresh.
+    /// The key its times are kept under: its kind's ([`Kind::key`]), so
+    /// that every machine of the kind keeps and reads one history.
     pub key: String,
 }
 
@@ -93,25 +102,21 @@ pub enum Error {
     /// bound unread is never taken for none.
     #[error("the memory bounds of the run's control group could not be read")]
     Bounds(#[source] control_group::Error),
-    /// The machine's host name could not be read.
-    #[error("the machine's host name could not be read from {path}")]
-    Hostname {
+    /// The kernel's account of the processors could not be read.
+    #[error("the machine's processors could not be read from {path}")]
+    Processors {
         /// The file.
         path: String,
         /// Why.
         #[source]
         source: std::io::Error,
     },
-    /// The machine's host name is none a directory may be named: its
-    /// times are kept under it.
-    #[error(
-        "{path} says {name:?}, which is no host name (RFC 1123) to keep the machine's times under"
-    )]
-    NoHostname {
+    /// The kernel's account of the processors names no model, or counts
+    /// none: no kind of machine to keep the times under.
+    #[error("{path} names no processor's model, or counts no processor, to keep the times under")]
+    Unnamed {
         /// The file.
         path: String,
-        /// What it says.
-        name: String,
     },
 }
 
@@ -371,37 +376,143 @@ impl Writeback {
     }
 }
 
-/// The key of the machine the kernel names `name`: the name, in lower case
-/// as host names compare, where it is one RFC 1123 allows -- labels of
-/// letters, digits and hyphens, none empty, none beginning or ending with a
-/// hyphen, separated by dots, 253 characters at most -- and so one
-/// directory's name, never `.`, `..` or a path.
+/// The host name the kernel says `name` is, in lower case as host names
+/// compare, where it is one RFC 1123 allows -- labels of letters, digits
+/// and hyphens, none empty, none beginning or ending with a hyphen,
+/// separated by dots, 253 characters at most -- and so never `.`, `..` or a
+/// path: the builder a release's statement names, the machine a test's
+/// room is said on.
 #[must_use]
-pub fn key(name: &str) -> Option<String> {
+pub fn host_name(name: &str) -> Option<String> {
     let name = name.trim_end_matches('\n');
     atomos_dns::name::host(name)
         .is_ok()
         .then(|| name.to_ascii_lowercase())
 }
 
-/// The key of the machine whose host name `kernel`'s files say ([`key`]):
-/// what its times are kept under, read alone where nothing else of the
+/// A kind of machine: what decides how long the same work takes on it.
+/// Two machines of one kind are interchangeable to the judge of times, and
+/// keep one history ([`Machine::key`]).
+///
+/// What it is made of is what the kernel says of the hardware, never of a
+/// run: the processor's model, as `/proc/cpuinfo` names it (`model name`,
+/// or on Arm, which names none, the implementer and part the processor
+/// reports), how many processors the kernel brought up, and the memory the
+/// kernel has, `MemTotal`, rounded up to a whole multiple of 8 GiB -- the
+/// size a machine is sold with, of which every kernel keeps back a part
+/// that differs from kernel to kernel: build VMs of 256 GiB read 251.7 GiB
+/// and differ among themselves by kibibytes (263,914,184 to 263,914,200
+/// kB, read on six of them on 2026-12-25), the first build VM of 128 GiB
+/// 125.8 GiB, so that a kernel keeping back a few gibibytes more or less
+/// changes no kind. Not the processors a run may use or its control
+/// group's limit, which say how a run is planned on the machine, not what
+/// the machine is. The model is the hardware a hypervisor shows its guest:
+/// a VM's size moved to another processor is another kind, and starts a
+/// history of its own. The disk is not in it: every gate machine builds on
+/// local solid-state disks of its own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Kind {
+    /// The processor's model, as the kernel names it.
+    pub model: String,
+    /// How many processors the kernel brought up.
+    pub processors: usize,
+    /// The memory the kernel has, rounded up to a whole multiple of 8 GiB.
+    pub gibibytes: u64,
+}
+
+/// The step the memory of a [`Kind`] is rounded up to, in gibibytes.
+const MEMORY_STEP: u64 = 8;
+
+impl Kind {
+    /// The kind `cpuinfo` -- the kernel's `/proc/cpuinfo` -- and `memory`,
+    /// the bytes `/proc/meminfo` says the machine has, say: none where it
+    /// names no model, counts no processor, or no memory is said.
+    #[must_use]
+    pub fn of(cpuinfo: &str, memory: u64) -> Option<Self> {
+        let first = |name: &str| {
+            cpuinfo.lines().find_map(|line| {
+                let (key, value) = line.split_once(':')?;
+                (key.trim() == name)
+                    .then(|| value.trim().to_owned())
+                    .filter(|value| !value.is_empty())
+            })
+        };
+        let model = first("model name").or_else(|| {
+            Some(format!(
+                "arm implementer {} part {}",
+                first("CPU implementer")?,
+                first("CPU part")?
+            ))
+        })?;
+        let processors = cpuinfo
+            .lines()
+            .filter(|line| {
+                line.split_once(':')
+                    .is_some_and(|(key, _)| key.trim() == "processor")
+            })
+            .count();
+        let gibibytes = memory.div_ceil(MEMORY_STEP << 30) * MEMORY_STEP;
+        (processors > 0 && memory > 0).then_some(Self {
+            model,
+            processors,
+            gibibytes,
+        })
+    }
+
+    /// Its key: a directory's name, its processor's model in lower case,
+    /// each run of anything but a letter or a digit one hyphen, then its
+    /// processors and its memory -- `amd-epyc-9v45-96-core-processor-64-
+    /// processors-256-gib` -- so that a person reads what it is, and never
+    /// `.`, `..` or a path.
+    #[must_use]
+    pub fn key(&self) -> String {
+        let mut model = String::new();
+        for character in self.model.chars() {
+            if character.is_ascii_alphanumeric() {
+                model.push(character.to_ascii_lowercase());
+            } else if !model.is_empty() && !model.ends_with('-') {
+                model.push('-');
+            }
+        }
+        let model = model.trim_end_matches('-');
+        let model = if model.is_empty() { "processor" } else { model };
+        format!(
+            "{model}-{}-processors-{}-gib",
+            self.processors, self.gibibytes
+        )
+    }
+}
+
+/// Whether `name` is a kind's key ([`Kind::key`]): letters in lower case,
+/// digits and single hyphens, neither first nor last -- a directory's name,
+/// never `.`, `..` or a path.
+#[must_use]
+pub fn is_key(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('-')
+        && !name.ends_with('-')
+        && !name.contains("--")
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+}
+
+/// The kind of machine `kernel`'s files say ([`Kind::of`]): what its times
+/// are kept under ([`Kind::key`]), read alone where nothing else of the
 /// machine is asked -- the daily check of the absolute budgets' record
-/// (`crate::budgets::record`).
+/// (`crate::budgets::record`), `cargo xtask history kind`.
 ///
 /// # Errors
 ///
-/// A host name that cannot be read, or is none a directory may be named.
-pub fn key_of(kernel: &Kernel) -> Result<String, Error> {
-    let path = kernel.hostname.display().to_string();
-    let name = std::fs::read_to_string(&kernel.hostname).map_err(|source| Error::Hostname {
+/// Memory or processors the files do not say.
+pub fn kind(kernel: &Kernel) -> Result<Kind, Error> {
+    let memory = total_memory(&kernel.meminfo)?;
+    let path = kernel.cpuinfo.display().to_string();
+    let cpuinfo = std::fs::read_to_string(&kernel.cpuinfo).map_err(|source| Error::Processors {
         path: path.clone(),
         source,
     })?;
-    key(&name).ok_or_else(|| Error::NoHostname {
-        path,
-        name: name.trim_end_matches('\n').to_owned(),
-    })
+    Kind::of(&cpuinfo, memory).ok_or(Error::Unnamed { path })
 }
 
 /// Where the kernel says what a machine has: its files.
@@ -413,6 +524,8 @@ pub struct Kernel {
     pub cgroup: PathBuf,
     /// The root of the control groups, `/sys/fs/cgroup`.
     pub groups: PathBuf,
+    /// `/proc/cpuinfo`, the machine's processors.
+    pub cpuinfo: PathBuf,
     /// `/proc/sys/kernel/hostname`, the machine's name.
     pub hostname: PathBuf,
     /// `/proc`, where each process's files are.
@@ -432,6 +545,7 @@ impl Kernel {
             meminfo: PathBuf::from("/proc/meminfo"),
             cgroup: PathBuf::from("/proc/self/cgroup"),
             groups: PathBuf::from("/sys/fs/cgroup"),
+            cpuinfo: PathBuf::from("/proc/cpuinfo"),
             hostname: PathBuf::from("/proc/sys/kernel/hostname"),
             processes: PathBuf::from("/proc"),
             zoneinfo: PathBuf::from("/proc/zoneinfo"),
@@ -452,19 +566,19 @@ pub fn measured(told: &Told) -> Result<Machine, Error> {
 }
 
 /// The machine `kernel`'s files say, `available` cores to this process,
-/// as `told` amends it.
+/// as `told` amends it, keyed by its [`Kind`].
 ///
 /// # Errors
 ///
-/// A count told that is no number, memory the files do not say, or a
-/// memory bound of its control groups that cannot be read.
+/// A count told that is no number, memory or processors the files do not
+/// say, or a memory bound of its control groups that cannot be read.
 pub fn measured_by(told: &Told, available: usize, kernel: &Kernel) -> Result<Machine, Error> {
     let total = total_memory(&kernel.meminfo)?;
     let memory = placed(kernel)
         .map_err(Error::Bounds)?
         .limit()
         .map_or(total, |limit| limit.min(total));
-    let key = key_of(kernel)?;
+    let key = kind(kernel)?.key();
     Ok(Machine {
         cores: cores(told, available)?,
         memory,
@@ -474,10 +588,31 @@ pub fn measured_by(told: &Told, available: usize, kernel: &Kernel) -> Result<Mac
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::{
-        Kernel, Told, Writeback, cores, kernel_memory, key, measured, measured_by, placed,
-        placement, reserved_pages,
+        Kernel, Kind, Told, Writeback, cores, host_name, is_key, kernel_memory, measured,
+        measured_by, placed, placement, reserved_pages,
     };
+
+    /// `/proc/cpuinfo` of a machine of `processors` processors of `model`,
+    /// as an x86 kernel writes it: a block a processor.
+    fn cpuinfo(model: &str, processors: usize) -> String {
+        use std::fmt::Write as _;
+        let mut text = String::new();
+        for number in 0..processors {
+            let _ = write!(
+                text,
+                "processor\t: {number}\nvendor_id\t: AuthenticAMD\nmodel name\t: {model}\n\
+                 cpu MHz\t\t: {}.000\n\n",
+                2_400 + number
+            );
+        }
+        text
+    }
+
+    /// The model build VMs of 2026-12 have, as their kernel names it.
+    const EPYC: &str = "AMD EPYC 9V45 96-Core Processor";
 
     fn told(cores: Option<&str>, cargo_jobs: Option<&str>) -> Told {
         Told {
@@ -523,6 +658,7 @@ mod tests {
             meminfo: at.join("meminfo"),
             cgroup: at.join("cgroup"),
             groups,
+            cpuinfo: at.join("cpuinfo"),
             hostname: at.join("hostname"),
             processes: at.join("processes"),
             zoneinfo: at.join("zoneinfo"),
@@ -769,8 +905,122 @@ mod tests {
         assert_eq!(Writeback::Ratio(250).ceiling(0), u64::MAX, "every page");
     }
 
+    /// Verifies: REQ-CI-389. Technique: equivalence partitions -- machines
+    /// of one hardware that differ in what the kernel keeps back, in each
+    /// processor's clock and in their host's name; one of half the memory;
+    /// one of fewer processors; another model. Oracle: specification (roadmap
+    /// M0.235: a history belongs to the processor's model, how many there
+    /// are and the memory), on the kernels' own words read on build VMs on
+    /// 2026-12-25 (build2 263,914,200 kB, build13 263,914,192 kB, build22
+    /// 263,914,184 kB, the first build VM 131,891,988 kB).
     #[test]
-    fn the_key_is_the_host_name_and_never_a_path() {
+    fn machines_of_one_hardware_are_one_kind_and_others_are_not() {
+        let kind = |model: &str, processors, kibibytes: u64| {
+            Kind::of(&cpuinfo(model, processors), kibibytes << 10).map(|kind| kind.key())
+        };
+        let build2 = kind(EPYC, 64, 263_914_200);
+        assert_eq!(
+            build2.as_deref(),
+            Some("amd-epyc-9v45-96-core-processor-64-processors-256-gib")
+        );
+        assert_eq!(kind(EPYC, 64, 263_914_192), build2, "build13");
+        assert_eq!(kind(EPYC, 64, 263_914_184), build2, "build22");
+        let halved = kind(EPYC, 64, 131_891_988);
+        assert_eq!(
+            halved.as_deref(),
+            Some("amd-epyc-9v45-96-core-processor-64-processors-128-gib")
+        );
+        assert_ne!(kind(EPYC, 16, 263_914_200), build2, "fewer processors");
+        assert_ne!(
+            kind("AMD EPYC 9V74 80-Core Processor", 64, 263_914_200),
+            build2,
+            "another model"
+        );
+        // Rounded up to a whole multiple of 8 GiB: 8 GiB is 8, a kibibyte
+        // more is 16, one kibibyte is 8; the most a kernel can say is no
+        // overflow; none at all is no machine.
+        let gib = |kibibytes: u64| kind(EPYC, 1, kibibytes);
+        assert!(gib(8 << 20).is_some_and(|key| key.ends_with("-1-processors-8-gib")));
+        assert!(gib((8 << 20) + 1).is_some_and(|key| key.ends_with("-16-gib")));
+        assert!(gib(1).is_some_and(|key| key.ends_with("-8-gib")));
+        assert!(
+            Kind::of(&cpuinfo(EPYC, 1), u64::MAX)
+                .is_some_and(|kind| kind.key().ends_with("-17179869184-gib")),
+            "no overflow"
+        );
+        assert_eq!(gib(0), None);
+    }
+
+    /// Verifies: REQ-CI-389. Technique: partition -- an x86 kernel's
+    /// words, an Arm kernel's (no model name, its implementer and part),
+    /// one of neither, none counted, no memory said, and a model of nothing
+    /// but signs. Oracle: specification ([`Kind::of`], [`Kind::key`]).
+    #[test]
+    fn a_kind_is_what_the_kernel_names_or_none() {
+        let memory = 8 << 30;
+        let arm = "processor\t: 0\nBogoMIPS\t: 50.00\nCPU implementer\t: 0x41\nCPU part\t: 0xd0c\n\n\
+                   processor\t: 1\nCPU implementer\t: 0x41\nCPU part\t: 0xd0c\n";
+        assert_eq!(
+            Kind::of(arm, memory),
+            Some(Kind {
+                model: "arm implementer 0x41 part 0xd0c".to_owned(),
+                processors: 2,
+                gibibytes: 8,
+            })
+        );
+        assert_eq!(
+            Kind::of(arm, memory).map(|kind| kind.key()).as_deref(),
+            Some("arm-implementer-0x41-part-0xd0c-2-processors-8-gib")
+        );
+        assert_eq!(Kind::of("processor\t: 0\nflags\t: fpu\n", memory), None);
+        assert_eq!(Kind::of("processor\t: 0\nmodel name\t:\n", memory), None);
+        assert_eq!(Kind::of("model name\t: X\n", memory), None, "none counted");
+        assert_eq!(Kind::of(&cpuinfo(EPYC, 2), 0), None, "no memory");
+        assert_eq!(
+            Kind::of(&cpuinfo("(R) -- (TM)", 4), memory)
+                .map(|kind| kind.key())
+                .as_deref(),
+            Some("r-tm-4-processors-8-gib")
+        );
+        assert_eq!(
+            Kind::of(&cpuinfo("\u{e9}\u{e9}", 4), memory)
+                .map(|kind| kind.key())
+                .as_deref(),
+            Some("processor-4-processors-8-gib"),
+            "a model of no letter of the key's"
+        );
+    }
+
+    /// Verifies: REQ-CI-389. Technique: partition. Oracle: specification
+    /// ([`is_key`]: a directory's name, never a path).
+    #[test]
+    fn a_key_names_one_directory() {
+        assert!(is_key(
+            "amd-epyc-9v45-96-core-processor-64-processors-256-gib"
+        ));
+        for wrong in ["", ".", "..", "a/b", "-a", "a-", "a--b", "A", "a_b", "a b"] {
+            assert!(!is_key(wrong), "{wrong:?}");
+        }
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-CI-389. Technique: property. Oracle: invariant --
+        /// whatever the kernel names the model, its kind's key is one.
+        #[test]
+        fn every_kind_s_key_is_a_key(model in "\\PC{1,60}", processors in 1usize..512, gib in 1u64..4096) {
+            let kind = Kind { model, processors, gibibytes: gib };
+            prop_assert!(is_key(&kind.key()), "{}", kind.key());
+        }
+    }
+
+    /// Verifies: REQ-CI-389. Technique: partition of host names (one with
+    /// its line's end, one in capitals, one that is a path or no name).
+    /// Oracle: RFC 1123 -- a host name names the machine in its notes, never
+    /// its history, and never a path.
+    #[test]
+    fn a_host_name_is_rfc_1123_s_and_never_a_path() {
+        let key = host_name;
         assert_eq!(key("atomos-build5\n").as_deref(), Some("atomos-build5"));
         assert_eq!(
             key("Builder.Example.Org").as_deref(),
@@ -859,36 +1109,58 @@ mod tests {
             "{:?}",
             measured(&told(None, None))
         );
-        // Unbounded, and no name: none to keep its times under.
+        // Unbounded, and no processors said: no kind to keep its times
+        // under.
         laid(&kernel, "ci", "max");
-        let hostname = at("hostname").display().to_string();
+        let processors = at("cpuinfo").display().to_string();
         assert!(
             measured(&told(None, None)).is_err_and(|error| error.starts_with(&format!(
-                "the machine's host name could not be read from {hostname}: "
+                "the machine's processors could not be read from {processors}: "
             )))
         );
-        std::fs::write(at("hostname"), "../elsewhere\n").expect("written");
+        std::fs::write(at("cpuinfo"), "processor\t: 0\n").expect("written");
         assert_eq!(
             measured(&told(None, None)),
             Err(format!(
-                "{hostname} says \"../elsewhere\", which is no host name (RFC 1123) to keep the machine's times under"
+                "{processors} names no processor's model, or counts no processor, to keep the \
+                 times under"
             ))
         );
-        // Its name keys it.
-        std::fs::write(at("hostname"), "builder\n").expect("written");
+        // Its kind keys it, whatever its host is named.
+        std::fs::write(at("cpuinfo"), cpuinfo(EPYC, 16)).expect("written");
+        std::fs::write(at("hostname"), "../elsewhere\n").expect("written");
         let machine = measured_by(&told(None, None), 8, &kernel).expect("measured");
         assert_eq!(
             (machine.cores, machine.memory, machine.key.as_str()),
-            (8, 16 << 30, "builder")
+            (
+                8,
+                16 << 30,
+                "amd-epyc-9v45-96-core-processor-16-processors-16-gib"
+            )
         );
-        // A group's limit bounds it.
+        // A group's limit bounds it; the kind is the machine's, not the
+        // group's.
         laid(&kernel, "ci", "8589934592");
         let machine = measured_by(&told(None, Some("4")), 8, &kernel).expect("measured");
         assert_eq!(
             (machine.cores, machine.memory, machine.key.as_str()),
-            (4, 8 << 30, "builder")
+            (
+                4,
+                8 << 30,
+                "amd-epyc-9v45-96-core-processor-16-processors-16-gib"
+            )
         );
         assert!(measured(&told(Some("x"), None)).is_err());
+        // Its kind alone, as `cargo xtask history kind` says it.
+        assert_eq!(
+            super::kind(&kernel).map(|kind| kind.key()).ok().as_deref(),
+            Some("amd-epyc-9v45-96-core-processor-16-processors-16-gib")
+        );
+        std::fs::write(at("meminfo"), "MemFree: 1 kB\n").expect("written");
+        assert_eq!(
+            super::kind(&kernel).map_err(|error| atomos_error::said(&error)),
+            Err(format!("{path} says no MemTotal"))
+        );
     }
 
     #[test]
@@ -908,7 +1180,15 @@ mod tests {
         let machine = measured(&told(Some("3"), None)).expect("measured");
         assert_eq!(machine.cores, 3);
         assert!(machine.memory > 0);
-        let name = std::fs::read_to_string("/proc/sys/kernel/hostname").expect("named");
-        assert_eq!(Some(machine.key), key(&name));
+        let kind = super::kind(&Kernel::this()).expect("its kind");
+        assert_eq!(machine.key, kind.key());
+        let cpuinfo = std::fs::read_to_string("/proc/cpuinfo").expect("read");
+        assert_eq!(
+            Kind::of(
+                &cpuinfo,
+                super::total_memory(&Kernel::this().meminfo).expect("read")
+            ),
+            Some(kind)
+        );
     }
 }

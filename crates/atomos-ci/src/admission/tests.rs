@@ -29,6 +29,7 @@ fn kernel_in(directory: &Path) -> crate::machine::Kernel {
         meminfo: directory.join("meminfo"),
         cgroup: directory.join("cgroup"),
         groups: directory.join("groups"),
+        cpuinfo: directory.join("cpuinfo"),
         hostname: directory.join("hostname"),
         processes: directory.join("processes"),
         zoneinfo: directory.join("zoneinfo"),

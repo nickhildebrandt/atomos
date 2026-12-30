@@ -466,7 +466,7 @@ impl Host {
     /// The machine's name, as its kernel says it; none where it says none.
     #[must_use]
     pub fn name(&self) -> Option<String> {
-        crate::machine::key(&std::fs::read_to_string(&self.hostname).ok()?)
+        crate::machine::host_name(&std::fs::read_to_string(&self.hostname).ok()?)
     }
 
     /// What the machines among `processes` hold, in mebibytes: the resident
@@ -630,6 +630,7 @@ mod tests {
             meminfo: at.join("meminfo"),
             cgroup: at.join("cgroup"),
             groups: at.join("groups"),
+            cpuinfo: at.join("cpuinfo"),
             hostname: at.join("hostname"),
             processes: at.join("processes"),
             zoneinfo: at.join("zoneinfo"),
@@ -790,6 +791,7 @@ mod tests {
             meminfo: at.path().join("meminfo"),
             cgroup: at.path().join("cgroup"),
             groups,
+            cpuinfo: at.path().join("cpuinfo"),
             hostname: at.path().join("hostname"),
             processes: at.path().join("processes"),
             zoneinfo: at.path().join("zoneinfo"),

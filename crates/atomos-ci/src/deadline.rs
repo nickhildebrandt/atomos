@@ -3,7 +3,7 @@
 //! The one deadline rule of the CI (decision 0144, point 4; decision 0051's
 //! "every step has a time limit"; decision 0200's supervision): how long
 //! something timed may run before it is taken for hung and ended, from the
-//! times its own runs took on the same machine in the same tier.
+//! times its own runs took on the same kind of machine in the same tier.
 //!
 //! **The rule.** Three times the most it took in its last five runs counted,
 //! the bound's floor at the least, and the bound of the never measured where

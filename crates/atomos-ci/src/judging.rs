@@ -87,10 +87,15 @@ pub(crate) fn judge(arguments: &[String], output: &Output) -> ExitCode {
             output.note(&format!("{test}: {why}"));
         }
     }
-    let answer = match crate::judge::judge(&history, tier, tree, &results, phases.as_ref()) {
-        Ok(answer) => answer,
-        Err(error) => return failed(output, &atomos_error::said(&error)),
-    };
+    let here = std::env::current_dir();
+    let named = std::env::var(crate::base::VARIABLE).ok();
+    let base = based_at(here.as_deref().ok(), named.as_deref(), output);
+    let trees = develop_trees(here, base.as_deref(), output);
+    let answer =
+        match crate::judge::judge((&history, &trees), tier, tree, &results, phases.as_ref()) {
+            Ok(answer) => answer,
+            Err(error) => return failed(output, &atomos_error::said(&error)),
+        };
     if let (Some(phases), Some((_, file))) = (&phases, recorded) {
         let when = history::when(std::time::SystemTime::now());
         for row in phases.rows(&answer, tier, (&when, tree)) {
@@ -101,6 +106,67 @@ pub(crate) fn judge(arguments: &[String], output: &Output) -> ExitCode {
     }
     output.answer(&answer);
     ExitCode::SUCCESS
+}
+
+/// The trees of `develop` in the repository at `here` -- where this
+/// process runs -- which alone make a level ([`crate::judge::levelled`]),
+/// and the tree of the change's base commit `base`, which a slow or
+/// unjudged time is compared with ([`crate::judge::against_base`]); none,
+/// said on `output`, where there is no `develop` to read: every test is
+/// then unjudged, said and never failed. A base whose tree cannot be read
+/// is said, and nothing is compared with it.
+pub(crate) fn develop_trees(
+    here: Result<std::path::PathBuf, std::io::Error>,
+    base: Option<&str>,
+    output: &Output,
+) -> crate::judge::Trees {
+    let read = here
+        .map_err(|error| atomos_error::said(&error))
+        .and_then(|here| {
+            crate::repository::develop_trees(&here)
+                .map(|trees| (trees, here))
+                .map_err(|error| atomos_error::said(&error))
+        });
+    let (trees, here) = match read {
+        Ok(read) => read,
+        Err(why) => {
+            output.note(&format!(
+                "no tree of develop could be read, and every time is unjudged: {why}"
+            ));
+            return crate::judge::Trees::default();
+        }
+    };
+    let base = base.and_then(
+        |commit| match crate::repository::commit_tree(&here, commit) {
+            Ok(tree) => Some(tree),
+            Err(error) => {
+                output.note(&format!(
+                    "the tree of the change's base {commit} could not be read, and no time is \
+                 compared with it: {}",
+                    atomos_error::said(&error)
+                ));
+                None
+            }
+        },
+    );
+    crate::judge::Trees::of(trees).based_on(base)
+}
+
+/// The commit the change at `here` begins at ([`crate::base::resolved`]:
+/// the one `named` names, as [`crate::base::VARIABLE`] holds it, or the
+/// one found): none where nothing is before, or `here` could not be read,
+/// and none, said on `output`, where no base is found.
+fn based_at(here: Option<&Path>, named: Option<&str>, output: &Output) -> Option<String> {
+    match crate::base::resolved(here?, named) {
+        Ok(base) => base.commit().map(str::to_owned),
+        Err(baseless) => {
+            output.note(&format!(
+                "no base of the change, and no time is compared with one: {}",
+                baseless.reported()
+            ));
+            None
+        }
+    }
 }
 
 /// The history `path` in a list of those left behind, where `left` says it
@@ -486,5 +552,108 @@ fn unread_record(path: &Path, error: &dyn std::error::Error) -> crate::judge::Re
             path.display(),
             atomos_error::said(error)
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_output::Output;
+
+    use super::{based_at, develop_trees};
+
+    /// Git asked in `directory`, which must agree: what it said.
+    fn git(directory: &std::path::Path, arguments: &[&str]) -> String {
+        let said = crate::process::Program::new("git")
+            .args(arguments)
+            .current_dir(directory)
+            .output(atomos_testkit::timeout::Timeout::Answer.duration())
+            .expect("git ran");
+        assert!(said.exit.success(), "git {arguments:?}: {said:?}");
+        String::from_utf8_lossy(&said.output).trim().to_owned()
+    }
+
+    /// Verifies: REQ-CI-389 (archreview-r57 R57-6.1). Technique:
+    /// partition -- a repository with `develop` of two commits, one
+    /// without it, a place that is none. Oracle: Git's own name of each
+    /// commit's tree; none where there is no `develop`, said.
+    #[test]
+    fn the_trees_of_develop_make_a_level_and_none_are_said() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        git(root, &["init", "-q", "-b", "develop"]);
+        let commit = |message: &str| {
+            git(
+                root,
+                &[
+                    "-c",
+                    "user.name=the test",
+                    "-c",
+                    "user.email=",
+                    "-c",
+                    "commit.gpgsign=false",
+                    "commit",
+                    "-q",
+                    "--no-verify",
+                    "--allow-empty",
+                    "-m",
+                    message,
+                ],
+            );
+        };
+        commit("first");
+        std::fs::write(root.join("a"), "a\n").expect("written");
+        git(root, &["add", "a"]);
+        commit("second");
+        let (output, kept) = Output::kept(false);
+        let tree = |commit: &str| git(root, &["rev-parse", &format!("{commit}^{{tree}}")]);
+        let trees = develop_trees(Ok(root.to_owned()), Some("develop~1"), &output);
+        for commit in ["develop", "develop~1"] {
+            assert!(trees.holds(&tree(commit)));
+        }
+        assert_eq!(trees.base(), Some(tree("develop~1").as_str()));
+        assert!(trees.younger_than_base(&tree("develop")));
+        assert!(!trees.younger_than_base(&tree("develop~1")));
+        assert_eq!(kept.status(), "");
+        // HEAD a commit of develop and nothing changed: its parent.
+        assert_eq!(
+            based_at(Some(root), None, &output),
+            Some(git(root, &["rev-parse", "develop~1"]))
+        );
+        assert_eq!(based_at(None, None, &output), None);
+        assert_eq!(kept.status(), "");
+        assert_eq!(based_at(Some(root), Some("no-such-commit"), &output), None);
+        assert!(
+            kept.status()
+                .contains("no base of the change, and no time is compared with one: "),
+            "{}",
+            kept.status()
+        );
+        let unbased = develop_trees(Ok(root.to_owned()), Some("no-such-commit"), &output);
+        assert_eq!(unbased.base(), None);
+        assert!(unbased.holds(&tree("develop")));
+        assert!(
+            kept.status()
+                .contains("the tree of the change's base no-such-commit could not be read"),
+            "{}",
+            kept.status()
+        );
+        git(root, &["branch", "-q", "-m", "develop", "main"]);
+        assert_eq!(
+            develop_trees(Ok(root.to_owned()), None, &output),
+            crate::judge::Trees::default()
+        );
+        assert!(
+            kept.status()
+                .contains("no tree of develop could be read, and every time is unjudged: ")
+        );
+        assert_eq!(
+            develop_trees(Err(std::io::Error::other("gone")), None, &output),
+            crate::judge::Trees::default()
+        );
+        assert!(
+            kept.status().contains("every time is unjudged: gone"),
+            "{}",
+            kept.status()
+        );
     }
 }

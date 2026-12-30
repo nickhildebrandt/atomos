@@ -486,3 +486,16 @@ grace counted after the record however long it took.
   every tree gated on it, which orders and admits; and in the tree's
   `target/test-times/<machine>/programs.tsv`, beside the steps' and
   stages' times, which gives the deadlines.
+
+## Amendment of 2026-12-25: the kind's history (M0.235)
+
+The machine's history this decision keeps `programs.tsv` in is its kind
+of machine's since roadmap M0.235 (decision 0200, its amendment of
+2026-12-25): `<store>/<kind>/programs.tsv` on a gate VM whose carrier
+brings the shared store, `$XDG_STATE_HOME/atomos-ci/<kind>/programs.tsv`
+elsewhere, and the tree's own under `target/test-times/<kind>/`. Every
+machine of a kind -- and every user of it, once the store is carried --
+orders and admits its programs by one history, which is what M0.181 asked
+of the VM tools for one VM's users: a VM new to the pool, or one whose
+user had none, runs its programs side by side from its first gate. The
+share of a program never measured stays for what the kind has never run.

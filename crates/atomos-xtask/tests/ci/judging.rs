@@ -17,16 +17,22 @@ use crate::{Fixture, TOOLS};
 fn the_judge_says_a_run_s_verdicts_and_replays_a_history() {
     let fixture = Fixture::new(TOOLS);
     let history = fixture.directory.path().join("times.tsv");
+    let trees = develop_trees(&fixture, 7);
     let rows = (0..6).fold(format!("{HEADER}\n"), |mut rows, when| {
-        let _ = writeln!(rows, "{when}\trelease\tc{when}\t100.0\tok\tt\t-\t-\t-\t-");
+        let tree = &trees[when];
+        let _ = writeln!(rows, "{when}\trelease\t{tree}\t100.0\tok\tt\t-\t-\t-\t-");
         rows
-    }) + "6\trelease\tc6\t400.0\tok\tt\t-\t-\t-\t-\n";
+    }) + &format!("6\trelease\t{}\t400.0\tok\tt\t-\t-\t-\t-\n", trees[6]);
     std::fs::write(&history, rows).expect("written");
     let path = history.display().to_string();
     let said = fixture.xtask(&["judge", "--replay", &path, "release"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     // More than twice its level once: said, no run failed (decision 0358).
-    assert!(said.output.contains("slow\tc6\tt\t400 s"), "{said:?}");
+    assert!(
+        said.output
+            .contains(&format!("slow\t{}\tt\t400 s", trees[6])),
+        "{said:?}"
+    );
     assert!(
         said.output.ends_with("0 of 7 runs would have failed\n"),
         "{said:?}"
@@ -73,23 +79,24 @@ fn judged_run(fixture: &Fixture) -> (String, PathBuf, String) {
     let phases = fixture.directory.path().join("phases.tsv");
     let mut times = format!("{HEADER}\n");
     let mut kept = format!("{HEADER}\n");
-    for when in 0..6 {
-        let _ = writeln!(times, "{when}\trelease\tc{when}\t100.0\tok\tt\t-\t-\t-\t-");
+    let trees = develop_trees(fixture, 6);
+    for (when, tree) in trees.iter().enumerate() {
+        let _ = writeln!(times, "{when}\trelease\t{tree}\t100.0\tok\tt\t-\t-\t-\t-");
         let _ = writeln!(
             times,
-            "{when}\trelease\tc{when}\t100.0\tok\tmissing\t-\t-\t-\t-"
+            "{when}\trelease\t{tree}\t100.0\tok\tmissing\t-\t-\t-\t-"
         );
         let _ = writeln!(
             kept,
-            "{when}\trelease\tc{when}\t50.0\tok\tt/build\t-\t-\t-\t-"
+            "{when}\trelease\t{tree}\t50.0\tok\tt/build\t-\t-\t-\t-"
         );
         let _ = writeln!(
             kept,
-            "{when}\trelease\tc{when}\t40.0\tok\tt/start\t-\t-\t-\t-"
+            "{when}\trelease\t{tree}\t40.0\tok\tt/start\t-\t-\t-\t-"
         );
         let _ = writeln!(
             kept,
-            "{when}\trelease\tc{when}\t10.0\tok\tt/other\t-\t-\t-\t-"
+            "{when}\trelease\t{tree}\t10.0\tok\tt/other\t-\t-\t-\t-"
         );
     }
     std::fs::write(&history, &times).expect("written");
@@ -113,6 +120,42 @@ fn judged_run(fixture: &Fixture) -> (String, PathBuf, String) {
         phases,
         records.display().to_string(),
     )
+}
+
+/// `develop` given `count` commits more, each a tree of its own: their
+/// trees, oldest first -- the trees whose runs alone make a level
+/// (decision 0358 as amended 2026-12-30).
+pub(super) fn develop_trees(fixture: &Fixture, count: usize) -> Vec<String> {
+    for index in 0..count {
+        fixture.write("level.txt", &index.to_string());
+        fixture.git(&["add", "."]);
+        fixture.git(&[
+            "-c",
+            "user.name=fixture",
+            "-c",
+            "user.email=",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-q",
+            "--no-verify",
+            "-m",
+            "chore: a level",
+        ]);
+    }
+    let said = Run::new("git")
+        .args(["log", "--format=%T", "develop"])
+        .current_dir(fixture.root())
+        .output()
+        .expect("git ran");
+    assert!(said.status.success(), "{said:?}");
+    let mut trees: Vec<String> = String::from_utf8_lossy(&said.stdout)
+        .lines()
+        .take(count)
+        .map(str::to_owned)
+        .collect();
+    trees.reverse();
+    trees
 }
 
 /// What the judge said, asked with `arguments` and the results `input`.
@@ -199,7 +242,10 @@ fn a_record_that_cannot_be_read_is_said_and_unkept_phases_fail_the_judge() {
                 .contains("unread/timeline.json could not be read"),
         "{said:?}"
     );
-    assert!(said.output.starts_with("unread\tnew\tok\t"), "{said:?}");
+    assert!(
+        said.output.starts_with("unread\tunjudged\tok\t"),
+        "{said:?}"
+    );
     // A record that is no file: said as well, by what the system said.
     let said = judged_by(&fixture, &asked, b"directory 100 ok\n");
     assert_eq!(said.code, Some(0), "{said:?}");
@@ -250,6 +296,7 @@ fn a_record_that_cannot_be_read_is_said_and_unkept_phases_fail_the_judge() {
 fn a_slower_test_fails_its_second_run_and_a_short_one_only_beyond_its_margin() {
     let fixture = Fixture::new(TOOLS);
     let history = fixture.directory.path().join("acceptance.tsv");
+    let trees = develop_trees(&fixture, 6);
     let mut rows = format!("{HEADER}\n");
     for (when, (long, short, shortest)) in [
         (30.0, 0.5, 0.2),
@@ -265,7 +312,8 @@ fn a_slower_test_fails_its_second_run_and_a_short_one_only_beyond_its_margin() {
         for (test, seconds) in [("long", long), ("short", short), ("shortest", shortest)] {
             let _ = writeln!(
                 rows,
-                "{when}\trelease\tc{when}\t{seconds:.1}\tok\t{test}\t-\t-\t-\t-"
+                "{when}\trelease\t{}\t{seconds:.1}\tok\t{test}\t-\t-\t-\t-",
+                trees[when]
             );
         }
     }
@@ -371,7 +419,7 @@ fn a_replay_holds_a_stage_to_its_level_for_the_work_it_did() {
     );
     assert_eq!(
         lines[2],
-        "judged 14: {'new': 6, 'ok': 6, 'slow': 1, 'slow-again': 1}; 1 of 14 runs would have \
+        "judged 14: {'unjudged': 6, 'ok': 6, 'slow': 1, 'slow-again': 1}; 1 of 14 runs would have \
          failed",
         "{said:?}"
     );
@@ -509,7 +557,7 @@ fn a_judge_over_a_history_of_an_older_form_says_its_level_begins_anew_once() {
         said.errors.contains(&path) && said.errors.contains(&phases_file),
         "{said:?}"
     );
-    assert!(said.output.starts_with("t\tnew\t"), "{said:?}");
+    assert!(said.output.starts_with("t\tunjudged\t"), "{said:?}");
     // The deadlines over the tests' history, still of the older form.
     let said = judged_by(
         &fixture,
