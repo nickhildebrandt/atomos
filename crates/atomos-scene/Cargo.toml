@@ -19,6 +19,10 @@ kind = "own"
 # one type of a scale in atomos, an Apache leaf on nothing (decision 0341;
 # D-20261226-2153).
 atomos-display-scale = { workspace = true }
+# The plane geometry a renderer draws a group's paths in, which a group's
+# fixed-point transform is converted to and from exactly (decision 0423
+# point 5; 01-geometryadopt).
+atomos-geometry = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

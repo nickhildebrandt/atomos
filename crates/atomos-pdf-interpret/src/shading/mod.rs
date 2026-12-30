@@ -48,7 +48,7 @@ mod surface;
 use std::sync::Arc;
 
 use atomos_budget::{Budget, Exhausted, Reservation, Stop};
-use atomos_paint::kurbo::{Affine, Point, Rect};
+use atomos_geometry::{Affine, Point, Rect};
 use atomos_paint::list::colour::{Colour, ColourSpace};
 use atomos_paint::list::paint::Paint;
 use atomos_pdf_syntax::context::Context;
@@ -399,7 +399,7 @@ fn bytes(count: usize) -> u64 {
 #[cfg(test)]
 mod tests {
     use atomos_budget::{Budget, Limits};
-    use atomos_paint::kurbo::Affine;
+    use atomos_geometry::Affine;
     use atomos_pdf_syntax::context::{self, Context};
     use atomos_pdf_syntax::object;
 

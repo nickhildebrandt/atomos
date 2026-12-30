@@ -25,7 +25,7 @@ use std::sync::Arc;
 
 use atomos_budget::{EntryKind, Key, Stored};
 use atomos_checksum::fnv;
-use atomos_paint::kurbo::{Affine, Point, Rect};
+use atomos_geometry::{Affine, Point, Rect, Shape as _};
 use atomos_paint::list::colour::{Colour, ColourSpace, Mapping};
 use atomos_paint::list::glyph::{Glyph, GlyphRun, Rendering};
 use atomos_paint::list::paint::{Paint, Pattern, Shading};
