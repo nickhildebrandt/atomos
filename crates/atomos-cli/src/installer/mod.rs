@@ -1864,7 +1864,7 @@ mod tests {
     /// installer write` reads them.
     fn medium_machines(at: &Path) -> Vec<super::Installed> {
         use super::Delivered::Medium;
-        let got = super::delivered(Some(&at.join("atomos.project.yaml")));
+        let got = super::delivered(Some(&at.join("atomos.project.yaml")), &Output::new(false));
         let Ok(Medium(_, all)) = got else { panic!() };
         all
     }
