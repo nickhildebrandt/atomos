@@ -22,6 +22,12 @@ atomos-dbus = { workspace = true }
 # The manager's interface, a standard's name, as a message names its
 # interface (decision 0319).
 atomos-namespace = { workspace = true }
+# The person's manager on her session bus told from a program that took
+# systemd's name there: the process the bus hands a pidfd of compared with
+# the one PID 1 names, by pidfs's identity of a process, the asking
+# program's own user, and the process still there after (`anchor`).
+atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
 # An escaped byte of a unit's object path, in the lower-case hexadecimal
 # systemd writes it in (decision 0053).
 hex = { workspace = true }
@@ -30,9 +36,6 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
-# A pidfd of a process the tests start.
-atomos-syscall = { workspace = true }
-atomos-syscall-process = { workspace = true }
 # A bus of the test's own, and the timeouts a test waits by (§5d rules 31
 # and 35).
 atomos-testkit = { workspace = true }

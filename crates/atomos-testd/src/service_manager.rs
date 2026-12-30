@@ -29,7 +29,7 @@ use atomos_dbus::connection::{self, Connection};
 use atomos_syscall::process::{PidfdFlags, pidfd_open};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Pid;
-use atomos_systemd_client::manager::{self, Mode};
+use atomos_systemd_client::manager::{self, Instance, Mode};
 use atomos_systemd_client::unit::{self, ActiveState, UnitPath};
 use atomos_systemd_client::{Error, Property, service, timer};
 
@@ -132,24 +132,29 @@ fn answered(address: &str, arguments: &[String]) -> Result<Vec<String>, Failed> 
     let mut bus = Connection::open(address, PATIENCE).map_err(Failed::Bus)?;
     match question {
         Question::Unit(name) => described(&mut bus, name),
-        Question::List(state, pattern) => Ok(manager::units_by_patterns(&[state], &[pattern])?
-            .on(&mut bus, PATIENCE)?
-            .into_iter()
-            .map(|listed| listed.name)
-            .collect()),
+        Question::List(state, pattern) => {
+            Ok(
+                manager::units_by_patterns(Instance::System, &[state], &[pattern])?
+                    .on(&mut bus, PATIENCE)?
+                    .into_iter()
+                    .map(|listed| listed.name)
+                    .collect(),
+            )
+        }
         Question::Start(name) => started(&mut bus, name),
         Question::Freeze(name) => {
-            manager::freeze_unit(name)?.on(&mut bus, PATIENCE)?;
+            manager::freeze_unit(Instance::System, name)?.on(&mut bus, PATIENCE)?;
             Ok(vec![freezer(&mut bus, name)?])
         }
         Question::Thaw(name) => {
-            manager::thaw_unit(name)?.on(&mut bus, PATIENCE)?;
+            manager::thaw_unit(Instance::System, name)?.on(&mut bus, PATIENCE)?;
             Ok(vec![freezer(&mut bus, name)?])
         }
         Question::UnitOf(process) => {
             let pidfd = pidfd_open(process, PidfdFlags::empty())
                 .map_err(|errno| Failed::Process(process.as_raw_nonzero().get(), errno))?;
-            let placed = manager::unit_of_process(pidfd)?.on(&mut bus, PATIENCE)?;
+            let placed =
+                manager::unit_of_process(Instance::System, pidfd)?.on(&mut bus, PATIENCE)?;
             Ok(vec![
                 format!("Id={}", placed.id),
                 format!("InvocationID={}", hex::encode(&placed.invocation)),
@@ -162,8 +167,8 @@ fn answered(address: &str, arguments: &[String]) -> Result<Vec<String>, Failed> 
 /// The unit `name`'s object and properties, and a service's or a timer's
 /// own.
 fn described(bus: &mut Connection, name: &str) -> Result<Vec<String>, Failed> {
-    let path = manager::unit(name)?.on(bus, PATIENCE)?;
-    let unit = unit::described(&path)?.on(bus, PATIENCE)?;
+    let path = manager::unit(Instance::System, name)?.on(bus, PATIENCE)?;
+    let unit = unit::described(Instance::System, &path)?.on(bus, PATIENCE)?;
     let mut lines = vec![
         format!("Object={path}"),
         format!("Escaped={}", UnitPath::of(name)),
@@ -199,7 +204,7 @@ fn shown<T: Display>(
     path: &UnitPath,
     property: &Property<T>,
 ) -> Result<String, Failed> {
-    let value = property.of(path)?.on(bus, PATIENCE)?;
+    let value = property.of(Instance::System, path)?.on(bus, PATIENCE)?;
     Ok(format!("{}={value}", property.name()))
 }
 
@@ -221,11 +226,11 @@ fn start_ended(
     name: &str,
     patience: Duration,
 ) -> Result<manager::JobRemoved, Failed> {
-    bus.add_match(&manager::jobs_removed()?, PATIENCE)
+    bus.add_match(&manager::jobs_removed(Instance::System)?, PATIENCE)
         .map_err(Failed::Bus)?;
-    manager::subscribe()?.on(bus, PATIENCE)?;
+    manager::subscribe(Instance::System)?.on(bus, PATIENCE)?;
     let owner = manager::owner()?.on(bus, PATIENCE)?.to_string();
-    let job = manager::start_unit(name, Mode::Replace)?.on(bus, PATIENCE)?;
+    let job = manager::start_unit(Instance::System, name, Mode::Replace)?.on(bus, PATIENCE)?;
     manager::ended(bus, &job, &owner, patience, &mut VecDeque::new())?
         .ok_or(Failed::Unended(patience))
 }
@@ -259,19 +264,21 @@ impl Run {
 pub(crate) fn run(address: &str, name: &str, patience: Duration) -> Result<Run, Failed> {
     let mut bus = Connection::open(address, PATIENCE).map_err(Failed::Bus)?;
     let removed = start_ended(&mut bus, name, patience)?;
-    let path = manager::unit(name)?.on(&mut bus, PATIENCE)?;
+    let path = manager::unit(Instance::System, name)?.on(&mut bus, PATIENCE)?;
     Ok(Run {
         job: removed.result,
-        result: service::RESULT.of(&path)?.on(&mut bus, PATIENCE)?,
+        result: service::RESULT
+            .of(Instance::System, &path)?
+            .on(&mut bus, PATIENCE)?,
         status: service::EXEC_MAIN_STATUS
-            .of(&path)?
+            .of(Instance::System, &path)?
             .on(&mut bus, PATIENCE)?,
     })
 }
 
 /// The unit `name`'s freezer state, `FreezerState=`.
 fn freezer(bus: &mut Connection, name: &str) -> Result<String, Failed> {
-    let path = manager::unit(name)?.on(bus, PATIENCE)?;
+    let path = manager::unit(Instance::System, name)?.on(bus, PATIENCE)?;
     shown(bus, &path, &unit::FREEZER_STATE)
 }
 

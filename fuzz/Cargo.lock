@@ -3273,6 +3273,8 @@ version = "0.1.0"
 dependencies = [
  "atomos-dbus",
  "atomos-namespace",
+ "atomos-syscall",
+ "atomos-syscall-process",
  "hex",
  "thiserror",
 ]
@@ -3413,6 +3415,7 @@ dependencies = [
  "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-systemd-client",
  "atomos-terminal-text",
  "atomos-test-harness",
  "atomos-test-world",

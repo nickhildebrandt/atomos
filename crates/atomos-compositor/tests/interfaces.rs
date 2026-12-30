@@ -6,11 +6,14 @@
 //! allowed and its flash shown, every refusal -- a caller outside the
 //! units, a unit transient or read from outside `/usr`, no manager, a
 //! judgment late, an area off the screen, a capture too soon, a sender with
-//! a call already judged, the bound of judgments -- and the standard
-//! answers of a D-Bus object. The caller is the test's own process, which
-//! the files under the test's roots place in a unit, or out of it; the
-//! person's service manager is a connection of the test's own, which holds
-//! its name and says what the unit is.
+//! a call already judged, the bound of judgments, a holder of systemd's
+//! name that the system's manager does not name the person's manager -- and
+//! the standard answers of a D-Bus object. The caller is the test's own
+//! process, which the files under the test's roots place in a unit, or out
+//! of it; the person's service manager is a connection of the test's own,
+//! which holds its name and says what the unit is, and which the system's
+//! manager of the test's own, on a system bus of its own, names as hers --
+//! the test's process -- or not.
 
 mod common;
 
@@ -54,6 +57,7 @@ use atomos_syscall_process::Errno;
 use atomos_systemd_client::unit::UnitPath;
 use atomos_testkit::peers::{own_uid, written};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit::user_manager::SystemManager;
 use atomos_wayland_protocols::role::ShellRole;
 
 use common::logind::Bus;
@@ -200,6 +204,8 @@ struct Place {
     client: Connection,
     manager: Option<Manager>,
     bus: Bus,
+    /// The system's manager, which anchors the person's.
+    system: SystemManager,
     directory: tempfile::TempDir,
 }
 
@@ -230,8 +236,13 @@ impl Place {
             sessions: written.sessions,
         };
         let bus = Bus::start("compositor-interfaces");
-        let interfaces = Interfaces::open(bus.address(), Callers::new(uid, roots, ALLOWED))
-            .unwrap_or_else(|error| panic!("served: {}", atomos_error::said(&error)));
+        let system = SystemManager::played("compositor-system");
+        let interfaces = Interfaces::open(
+            bus.address(),
+            system.address(),
+            Callers::new(uid, roots, ALLOWED),
+        )
+        .unwrap_or_else(|error| panic!("served: {}", atomos_error::said(&error)));
         let client = Connection::open(bus.address(), PATIENCE).expect("a client");
         let manager = said.map(|unit| Manager::start(&bus, unit));
         Self {
@@ -240,6 +251,7 @@ impl Place {
             client,
             manager,
             bus,
+            system,
             directory,
         }
     }
@@ -283,7 +295,14 @@ impl Place {
             assert!(start.elapsed() < PATIENCE, "the manager was not asked");
             let left = PATIENCE.saturating_sub(start.elapsed());
             let manager = &self.manager.as_ref().expect("a manager").connection;
-            readable(&[self.interfaces.as_fd(), manager.as_fd()], left);
+            readable(
+                &[
+                    self.interfaces.as_fd(),
+                    self.interfaces.system(),
+                    manager.as_fd(),
+                ],
+                left,
+            );
         }
     }
 
@@ -325,6 +344,7 @@ impl Place {
             // session's descriptor says has taken a step.
             let mut sockets = vec![
                 self.interfaces.as_fd(),
+                self.interfaces.system(),
                 self.client.as_fd(),
                 self.world.session.readbacks(),
             ];
@@ -719,7 +739,7 @@ fn a_picture_delivered_before_the_lock_and_answered_after_it_is_denied_and_said_
     while place.interfaces.judging() > 0 {
         let left = PATIENCE.saturating_sub(start.elapsed());
         assert!(!left.is_zero(), "the call was not judged");
-        readable(&[place.interfaces.as_fd()], left);
+        readable(&[place.interfaces.as_fd(), place.interfaces.system()], left);
         place
             .interfaces
             .serve(&mut place.world.session, started_us)
@@ -812,7 +832,14 @@ fn a_capture_that_fails_is_answered_as_failed() {
         assert!(start.elapsed() < PATIENCE, "the call was not judged");
         let left = PATIENCE.saturating_sub(start.elapsed());
         let manager = &place.manager.as_ref().expect("a manager").connection;
-        readable(&[place.interfaces.as_fd(), manager.as_fd()], left);
+        readable(
+            &[
+                place.interfaces.as_fd(),
+                place.interfaces.system(),
+                manager.as_fd(),
+            ],
+            left,
+        );
     };
     assert_eq!(served.call.serial(), Some(serial));
     place
@@ -990,6 +1017,7 @@ fn the_name_is_held_once_and_a_bus_that_ends_ends_the_interfaces_in_the_loop() {
     let place = Place::in_unit(&ASKING);
     let refused = Interfaces::open(
         place.bus.address(),
+        place.system.address(),
         Callers::new(own_uid(), Roots::machine(), ALLOWED),
     )
     .expect_err("the name is held");
@@ -1008,6 +1036,7 @@ fn the_name_is_held_once_and_a_bus_that_ends_ends_the_interfaces_in_the_loop() {
         mut client,
         manager: _manager,
         mut bus,
+        system: _system,
         directory: _directory,
     } = place;
     let mut event_loop = EventLoop::<Session<Headless>>::new().expect("a loop");
@@ -1132,8 +1161,10 @@ fn a_bus_that_refuses_the_name_is_said_as_it_refused_it() {
             &mut |_, _| {},
         ))
     });
+    // The session's bus refuses first: the system bus is never asked.
     let refused = Interfaces::open(
         &format!("unix:path={address}"),
+        &format!("unix:path={address}.system"),
         Callers::new(own_uid(), Roots::machine(), ALLOWED),
     )
     .expect_err("the name is refused");
@@ -1169,6 +1200,7 @@ fn in_the_session_s_loop_a_capture_is_answered_at_the_turn_its_read_back_brings(
         mut client,
         manager,
         bus: _bus,
+        system: _system,
         directory: _directory,
     } = Place::in_unit(&ASKING);
     let manager = Rc::new(RefCell::new(manager.expect("a manager")));
@@ -1244,7 +1276,7 @@ fn a_picture_s_line_says_how_long_its_read_back_took_from_the_turn_that_started_
     while place.interfaces.judging() > 0 {
         let left = PATIENCE.saturating_sub(start.elapsed());
         assert!(!left.is_zero(), "the call was not judged");
-        readable(&[place.interfaces.as_fd()], left);
+        readable(&[place.interfaces.as_fd(), place.interfaces.system()], left);
         place
             .interfaces
             .serve(&mut place.world.session, started_us)
@@ -1275,6 +1307,7 @@ fn a_bus_that_ends_while_a_capture_is_read_back_leaves_nothing_of_the_interfaces
         mut client,
         manager,
         mut bus,
+        system: _system,
         directory: _directory,
     } = Place::in_unit(&ASKING);
     let manager = Rc::new(RefCell::new(manager.expect("a manager")));
@@ -1445,10 +1478,109 @@ fn with_no_manager_on_the_bus_every_privileged_call_is_denied() {
     assert_eq!(name, "org.freedesktop.DBus.Error.AccessDenied");
     assert!(
         text.starts_with(&format!(
-            "the bus named no manager of {sender}'s unit atomos-asking.service: the call was refused as org.freedesktop.DBus.Error.NameHasNoOwner: "
+            "the person's manager of {sender}'s unit atomos-asking.service was not anchored: the \
+             session's bus named no holder of systemd's name: the call was refused as \
+             org.freedesktop.DBus.Error.NameHasNoOwner: "
         )),
         "{text}"
     );
+    let noted = place.said_with_fields();
+    assert_eq!(
+        noted.first().map(|(_, fields)| fields[1].clone()),
+        Some((REFUSAL.word().to_owned(), "manager-unheld".to_owned()))
+    );
+}
+
+/// Requirement: the unit is asked only of the holder of systemd's name
+/// that the system's manager names the person's manager, every other
+/// holder refused with its word (attack-r19-1; decisions 0216 and 0219;
+/// REQ-PERM-98; R22.35). Technique: decision table at the compositor's
+/// seam -- the holder (the person's manager; a program of hers, which the
+/// system's manager does not name) by the manager's state (running,
+/// `MainPID` 0, no unit loaded). Nobody holding the name, and a manager
+/// executed anew, are the tests beside it; another user's holder and a
+/// number reused reach the seam as this table's program of hers -- a
+/// process other than the one PID 1 names, by its pidfs identity -- and
+/// are the anchoring's own rows (`atomos_systemd_client::anchor`).
+/// Oracle: the brief's verdicts
+/// -- a picture for the manager running, a refusal said with its word for
+/// each other row, and the holder never asked of the unit then.
+#[test]
+fn the_unit_is_asked_only_of_the_holder_the_system_s_manager_names_hers() {
+    let other = atomos_testkit::run::command("sleep")
+        .arg("60")
+        .spawn()
+        .expect("another program");
+    // The holder is the test's process: named, it is the person's manager;
+    // another process named, it is a program of hers that took the name.
+    let rows = [
+        (std::process::id(), true, None),
+        (other.id(), true, Some("impostor")),
+        (0, true, Some("manager-stopped")),
+        (std::process::id(), false, Some("manager-unloaded")),
+    ];
+    for (main, loaded, word) in rows {
+        let mut place = Place::in_unit(&ASKING);
+        place.system.names(main);
+        place.system.loads(loaded);
+        let sender = place.client.unique_name().to_string();
+        let answer = place.asked(&screen(false));
+        let noted = place.said_with_fields();
+        let Some(word) = word else {
+            assert_eq!(answer.kind(), Kind::MethodReturn, "{noted:?}");
+            assert_eq!(noted[0].0.1, COMPOSITOR_SCREENSHOT_TAKEN.name);
+            continue;
+        };
+        let (name, text) = refusal(&answer);
+        assert_eq!(name, "org.freedesktop.DBus.Error.AccessDenied", "{word}");
+        assert!(
+            text.starts_with(&format!(
+                "the person's manager of {sender}'s unit atomos-asking.service was not anchored: "
+            )),
+            "{text}"
+        );
+        assert_eq!(
+            noted.first().map(|(_, fields)| fields[1].clone()),
+            Some((REFUSAL.word().to_owned(), word.to_owned())),
+            "{noted:?}"
+        );
+        // The holder was never asked what the unit is.
+        assert_eq!(place.manager().asked.len(), 0, "{word}");
+        assert_eq!(place.interfaces.judging(), 0);
+    }
+    let mut other = other;
+    other.kill().expect("killed");
+    other.wait().expect("reaped");
+}
+
+/// Requirement: a manager executed anew -- the same process, under another
+/// unique name -- is anchored anew and asked by its new name: nothing of an
+/// earlier anchoring is kept (attack-r19-1; decision 0216). Technique: the
+/// decision table's row of a re-executed manager at the compositor's seam.
+/// Oracle: the brief -- each call anchors the holder PID 1 names now.
+#[test]
+fn a_manager_executed_anew_is_anchored_anew_and_asked_by_its_new_name() {
+    let mut place = Place::in_unit(&ASKING);
+    let answer = place.asked(&screen(false));
+    assert_eq!(answer.kind(), Kind::MethodReturn, "{:?}", place.said());
+    let before = place.manager().connection.unique_name().to_string();
+    place.manager = None;
+    let start = Instant::now();
+    while place
+        .client
+        .name_owner("org.freedesktop.systemd1", PATIENCE)
+        .expect("the bus answered")
+        .is_some()
+    {
+        // Each question is a round trip of the bus's: no spin.
+        assert!(start.elapsed() < PATIENCE, "systemd's name was not let go");
+    }
+    place.manager = Some(Manager::start(&place.bus, INSTALLED));
+    assert_ne!(place.manager().connection.unique_name().to_string(), before);
+    flash_waited_out(&mut place.world);
+    let answer = place.asked(&screen(false));
+    assert_eq!(answer.kind(), Kind::MethodReturn, "{:?}", place.said());
+    assert_eq!(place.manager().asked.len(), 1, "the new name was asked");
 }
 
 #[test]
@@ -1812,6 +1944,7 @@ fn ended_the_interfaces_let_go_of_their_name_whoever_holds_their_socket() {
         interfaces,
         mut client,
         bus: _bus,
+        system: _system,
         ..
     } = place;
     // The bus says when the name's owner changes: to none.
@@ -1893,13 +2026,14 @@ fn started_on_their_own_thread_the_interfaces_leave_nothing_in_the_loop_once_don
     // their sources are gone, and the closure that says their lines with
     // them.
     let mut bus = Bus::start("compositor-interfaces");
+    let system = SystemManager::played("compositor-system");
     let mut world = World::new(60_000);
     let mut event_loop = EventLoop::<Session<Headless>>::new().expect("a loop");
     let lines = Rc::new(RefCell::new(Vec::new()));
     let heard = Rc::clone(&lines);
     interfaces::start(
         &event_loop.handle(),
-        bus.address().to_owned(),
+        (bus.address().to_owned(), system.address().to_owned()),
         Callers::new(own_uid(), Roots::machine(), ALLOWED),
         move |entry: &Entry<'_>| {
             heard.borrow_mut().push(common::entry_named(entry));
@@ -1926,7 +2060,7 @@ fn started_on_their_own_thread_the_interfaces_leave_nothing_in_the_loop_once_don
     let heard = Rc::clone(&lines);
     interfaces::start(
         &event_loop.handle(),
-        bus.address().to_owned(),
+        (bus.address().to_owned(), system.address().to_owned()),
         Callers::new(own_uid(), Roots::machine(), ALLOWED),
         move |entry: &Entry<'_>| {
             heard.borrow_mut().push(common::entry_named(entry));

@@ -4592,11 +4592,11 @@ Nothing, where it happens once as the service is started again. Otherwise find t
 
 ### What it says
 
-The Console asks atomos-console-host to start each tab's shell on the host, and the shell could not be started, for the reason the entry says: the service could not be reached or refused, or its terminal could not be taken. The tab stays open and says why, and runs nothing.
+The Console asks atomos-console-host to start each tab's shell on the host, and the shell could not be started, for the reason the entry says: the service could not be reached or refused, or its terminal could not be taken, or the person's service manager, which places the service in its unit, was not anchored, or an answer came from another connection than the one asked -- its word in the entry's field ATOMOS_CONSOLE_REFUSAL. The tab stays open and says why, and runs nothing.
 
 ### What to do
 
-Read the reason; where the service refused, its own entry (console-host-call-refused) says why. Open a new tab to try again.
+Read the reason; where the service refused, its own entry (console-host-call-refused) says why. Where the word is impostor, another program of the person's holds systemd's name: find it as the name's owner on the person's session bus; where it is forged, a program of the person's answered in another's place. Open a new tab to try again.
 
 ## console-shell-not-inspected
 
@@ -4700,11 +4700,11 @@ Nothing.
 
 ### What it says
 
-The service refused the call the entry names, and answered it with the reason the entry says: a caller that is not the Console's own app unit as the image installs it, a call of a form the interface does not take, a method the service does not have, or a shell that could not be started -- its terminal not opened or its unit's start refused or not done in time. Nothing was started for it.
+The service refused the call the entry names, and answered it with the reason the entry says: a caller that is not the Console's own app unit as the image installs it, a call of a form the interface does not take, a method the service does not have, or a shell that could not be started -- its terminal not opened or its unit's start refused or not done in time, or the person's service manager not anchored: no holder of systemd's name on the session bus, or one whose process the system's manager does not run as user@<uid>.service's main process, its word in the entry's field ATOMOS_CONSOLE_HOST_REFUSAL. Nothing was started for it.
 
 ### What to do
 
-Where the caller is no Console, find the program the caller's unit names: only the Console may start a shell. Where a start was refused, read the person's systemd entries just before this one.
+Where the caller is no Console, find the program the caller's unit names: only the Console may start a shell. Where a start was refused, read the person's systemd entries just before this one. Where the word is impostor, another program of the person's holds systemd's name: find it as the name's owner on the person's session bus.
 
 ## console-host-shell-state-unknown
 

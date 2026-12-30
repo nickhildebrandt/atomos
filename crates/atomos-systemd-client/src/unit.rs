@@ -12,7 +12,8 @@ use atomos_dbus::specified::PROPERTIES;
 use atomos_dbus::value::Value;
 
 use crate::call::{Call, Error, Property};
-use crate::interface::{NAME, UNIT, UNITS};
+use crate::interface::{UNIT, UNITS};
+use crate::manager::Instance;
 
 /// The object of a unit at its manager:
 /// `/org/freedesktop/systemd1/unit/<its name escaped>`.
@@ -277,17 +278,17 @@ fn the_image_s(path: &str) -> bool {
     })
 }
 
-/// The call that asks the unit at `unit` for what it is: every property of
-/// its unit interface (`org.freedesktop.DBus.Properties.GetAll`), read
-/// into a [`Unit`].
+/// The call that asks the unit at `unit` of the manager `to` for what it
+/// is: every property of its unit interface
+/// (`org.freedesktop.DBus.Properties.GetAll`), read into a [`Unit`].
 ///
 /// # Errors
 ///
 /// [`Error::Message`] where the message cannot be made.
-pub fn described(unit: &UnitPath) -> Result<Call<Unit>, Error> {
+pub fn described(to: Instance<'_>, unit: &UnitPath) -> Result<Call<Unit>, Error> {
     let message = Message::method_call(unit.as_ref(), "GetAll")?
         .with_interface(PROPERTIES)?
-        .with_destination(NAME)?
+        .with_destination(to.name())?
         .with_body(vec![UNIT.into()])?;
     Ok(Call::new(message, "GetAll", |body| {
         let [properties] = body else {

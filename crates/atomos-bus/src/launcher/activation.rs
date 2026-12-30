@@ -65,7 +65,7 @@ use atomos_dbus::specified::{BUS, SERVICE_UNKNOWN, SPAWN_FAILED, TIMED_OUT};
 use atomos_monotonic::{Monotonic, Now};
 use atomos_namespace::ReverseDomainName;
 use atomos_systemd_client::Answer;
-use atomos_systemd_client::manager::{self, Job, JobRemoved, Mode};
+use atomos_systemd_client::manager::{self, Instance, Job, JobRemoved, Mode};
 
 use crate::broker::Failed;
 use crate::controller::LONGEST_TEXT;
@@ -455,9 +455,9 @@ impl Manager {
         let left = || deadline.saturating_duration_since(Instant::now());
         let mut connection = Connection::open(address, left())?;
         connection.add_match(&manager::owner_changed()?, left())?;
-        connection.add_match(&manager::jobs_removed()?, left())?;
+        connection.add_match(&manager::jobs_removed(Instance::System)?, left())?;
         let owner = manager::owner()?.on(&mut connection, left())?;
-        manager::subscribe()?.on(&mut connection, left())?;
+        manager::subscribe(Instance::System)?.on(&mut connection, left())?;
         Ok(Self {
             connection: Rc::new(RefCell::new(connection)),
             starts: Starts::new(owner.to_string()),
@@ -591,7 +591,7 @@ impl Activator {
                 }
             },
         };
-        let sent = manager::start_unit(unit, Mode::Replace).and_then(|call| {
+        let sent = manager::start_unit(Instance::System, unit, Mode::Replace).and_then(|call| {
             let (message, answer) = call.into_parts();
             let serial = manager.connection.borrow_mut().send(&message, REACH)?;
             Ok((serial, answer))
@@ -658,7 +658,7 @@ pub(in crate::launcher) mod tests {
     use atomos_event_loop::{EventLoop, PostAction};
     use atomos_monotonic::{Moved, Now};
     use atomos_namespace::{ReverseDomainName, Standard};
-    use atomos_systemd_client::manager::{self, Mode};
+    use atomos_systemd_client::manager::{self, Instance, Mode};
     use atomos_testkit::bus::{Client, Scripted};
     use atomos_testkit::timeout::Timeout;
 
@@ -1130,7 +1130,7 @@ pub(in crate::launcher) mod tests {
     /// call as it went.
     fn ask(starts: &mut Starts, name: &str, unit: &str, serial: u32) -> Message {
         let serial = NonZeroU32::new(serial).expect("a serial");
-        let (call, answer) = manager::start_unit(unit, Mode::Replace)
+        let (call, answer) = manager::start_unit(Instance::System, unit, Mode::Replace)
             .expect("a call")
             .into_parts();
         let starting = Starting {

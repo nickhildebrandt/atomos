@@ -117,6 +117,7 @@ use atomos_journal::message::compositor::{
 use atomos_journal::{record, say};
 use atomos_kiosk_options::Chord;
 use atomos_monotonic::Monotonic;
+use atomos_wayland::clients::machine::Machine;
 use atomos_wayland::socket::ListeningSocketSource;
 
 /// The screen the command line asked for.
@@ -616,16 +617,7 @@ fn serve<S: session::Screen + 'static>(
         None
     });
     serve_interfaces(&event_loop.handle(), bus.clone(), &profile)?;
-    let machine = session.machine();
-    let steal = machine.steal_from().map(|path| path.display().to_string());
-    let stalls = machine.stalls_from().map(|path| path.display().to_string());
-    let charging: Vec<(FieldName, &str)> = [(STEAL_FROM, &steal), (STALLS_FROM, &stalls)]
-        .into_iter()
-        .filter_map(|(name, path)| Some((name, path.as_deref()?)))
-        .collect();
-    record(
-        &Entry::new(Priority::Info, &COMPOSITOR_CLIENT_CHARGING, &machine.said()).with(&charging),
-    );
+    say_charging(session.machine());
     // Said at once: what starts the compositor waits for this entry, or
     // for systemd to be told.
     say_serving(&serving, Some(&socket_name), &outputs);
@@ -634,8 +626,14 @@ fn serve<S: session::Screen + 'static>(
     // target starts connect to it, and take no processor from that frame.
     // Its end closes the start before it asks for the session's end.
     let start = starting::Interlock::new();
+    let system = logind::system_bus();
     if let (Some(address), Some(target)) = (bus.clone(), session_target) {
-        starting::begin(&mut session, (address, target), start.clone(), record);
+        starting::begin(
+            &mut session,
+            (address, system.clone(), target),
+            start.clone(),
+            record,
+        );
     }
     session::serve(
         &mut session,
@@ -653,11 +651,25 @@ fn serve<S: session::Screen + 'static>(
         &mut session,
         &mut event_loop,
         listening,
-        (bus.as_deref(), &start),
+        (bus.as_deref(), &system, &start),
         record,
         &mut atomos_journal::Process,
     )?;
     Ok(())
+}
+
+/// Where what the machine took of the dispatching thread's clock is read,
+/// said at the start with the files as the entry's fields.
+fn say_charging(machine: &Machine) {
+    let steal = machine.steal_from().map(|path| path.display().to_string());
+    let stalls = machine.stalls_from().map(|path| path.display().to_string());
+    let charging: Vec<(FieldName, &str)> = [(STEAL_FROM, &steal), (STALLS_FROM, &stalls)]
+        .into_iter()
+        .filter_map(|(name, path)| Some((name, path.as_deref()?)))
+        .collect();
+    record(
+        &Entry::new(Priority::Info, &COMPOSITOR_CLIENT_CHARGING, &machine.said()).with(&charging),
+    );
 }
 
 /// Says that the compositor serves, `serving` its words, with its socket,
@@ -870,7 +882,8 @@ fn serve_interfaces<S: session::Screen + 'static>(
         );
         return Ok(());
     };
-    interfaces::start(handle, address, Callers::machine(), record)?;
+    let system = logind::system_bus();
+    interfaces::start(handle, (address, system), Callers::machine(), record)?;
     Ok(())
 }
 

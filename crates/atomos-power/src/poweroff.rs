@@ -42,7 +42,7 @@
 use std::time::{Duration, Instant};
 
 use atomos_dbus::connection::{self, Connection};
-use atomos_systemd_client::manager::{self, Mode};
+use atomos_systemd_client::manager::{self, Instance, Mode};
 
 /// The system bus, on which systemd's manager is asked, as a D-Bus
 /// address.
@@ -127,7 +127,9 @@ pub fn power_off(address: &str, within: Duration) -> Result<String, Error> {
     let left = deadline.map_or(within, |deadline| {
         deadline.saturating_duration_since(Instant::now())
     });
-    match manager::start_unit(TARGET, MODE).and_then(|call| call.on(&mut connection, left)) {
+    match manager::start_unit(Instance::System, TARGET, MODE)
+        .and_then(|call| call.on(&mut connection, left))
+    {
         Ok(job) => Ok(job.path().to_string()),
         Err(atomos_systemd_client::Error::Bus(connection::Error::TimedOut(left))) => {
             Err(unanswered(left))

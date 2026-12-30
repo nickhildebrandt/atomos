@@ -7,6 +7,16 @@
 //! its start job waited for, and the end of a unit's main process, which
 //! it announces once the service subscribed.
 //!
+//! The manager is anchored, never named (attack-r19-1, 2026-12-30): the
+//! session bus lets any program of the person's take systemd's name, so
+//! the service asks the connection whose process PID 1 names as the main
+//! process of `user@<uid>.service` on the system bus
+//! ([`atomos_systemd_client::anchor`]) -- anew for every call it judges
+//! ([`anchored`]) -- by its unique name, which no other connection can
+//! take, and believes answers and signals from that name alone. A holder
+//! of the name PID 1 does not name is refused with the anchoring's word
+//! ([`anchor::Refusal::word`]).
+//!
 //! Every call is bounded ([`PATIENCE`]). While the service waits for a
 //! start job, what else arrives -- another caller's call -- is kept in
 //! order and answered after ([`start`]'s `deferred`).
@@ -16,7 +26,8 @@ use std::time::{Duration, Instant};
 
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::Message;
-use atomos_systemd_client::manager::{self, Job};
+use atomos_systemd_client::anchor::{self, UserInstance};
+use atomos_systemd_client::manager::{self, Instance, Job};
 use atomos_systemd_client::unit::UnitPath;
 use atomos_systemd_client::{Call, Property, service};
 
@@ -34,10 +45,10 @@ pub enum Error {
     /// The bus refused a match rule, or failed.
     #[error("the session bus failed")]
     Bus(#[from] connection::Error),
-    /// An answer that names no sender, which a bus names on every message
-    /// it routes.
-    #[error("the service manager's answer to {0} names no sender")]
-    Unsent(&'static str),
+    /// The person's manager was not anchored: no holder of systemd's name,
+    /// or one PID 1 does not name as hers.
+    #[error("the person's service manager was not anchored")]
+    Unanchored(#[from] anchor::Refusal),
     /// The start job ended otherwise than `done`.
     #[error("the shell's unit did not start: its job ended as {0}")]
     Job(String),
@@ -55,8 +66,30 @@ impl Error {
             self,
             Self::Bus(connection::Error::Closed)
                 | Self::Manager(atomos_systemd_client::Error::Bus(connection::Error::Closed))
+                | Self::Unanchored(
+                    anchor::Refusal::Unheld(atomos_systemd_client::Error::Bus(
+                        connection::Error::Closed
+                    )) | anchor::Refusal::Untold {
+                        source: connection::Error::Closed,
+                        ..
+                    }
+                )
         )
     }
+}
+
+/// The person's service manager, anchored: the holder of systemd's name on
+/// `session`, where PID 1, asked on `system`, names its process as the
+/// main process of the person's `user@<uid>.service`.
+///
+/// # Errors
+///
+/// [`anchor::Refusal`] where it is not.
+pub fn anchored(
+    session: &mut Connection,
+    system: &mut Connection,
+) -> Result<UserInstance, anchor::Refusal> {
+    anchor::anchored(session, system, PATIENCE)
 }
 
 /// The object of the unit `name`, where the manager has it loaded.
@@ -64,8 +97,12 @@ impl Error {
 /// # Errors
 ///
 /// [`Error`] where the manager could not be asked.
-pub fn unit(connection: &mut Connection, name: &str) -> Result<Option<UnitPath>, Error> {
-    match manager::unit(name).and_then(|call| call.on(connection, PATIENCE)) {
+pub fn unit(
+    connection: &mut Connection,
+    to: &UserInstance,
+    name: &str,
+) -> Result<Option<UnitPath>, Error> {
+    match manager::unit(Instance::User(to), name).and_then(|call| call.on(connection, PATIENCE)) {
         Ok(path) => Ok(Some(path)),
         Err(atomos_systemd_client::Error::NoSuchUnit { .. }) => Ok(None),
         Err(error) => Err(error.into()),
@@ -80,59 +117,84 @@ pub fn unit(connection: &mut Connection, name: &str) -> Result<Option<UnitPath>,
 /// of another type.
 pub fn property<T>(
     connection: &mut Connection,
+    to: &UserInstance,
     path: &UnitPath,
     property: &Property<T>,
 ) -> Result<T, Error> {
-    Ok(property.of(path)?.on(connection, PATIENCE)?)
+    Ok(property
+        .of(Instance::User(to), path)?
+        .on(connection, PATIENCE)?)
 }
 
 /// Asks the manager for the end of every job (`JobRemoved`), and to send
 /// the changes of units' properties (`PropertiesChanged`, among them the
 /// end of a service's main process), which it sends only while a client
-/// is subscribed -- a shell's are listened for by [`watch`]; and answers
-/// the manager's unique name, by which its signals are told.
-///
-/// The name is the sender of the answer to `Subscribe`, which the bus
-/// writes into every message it routes (the D-Bus specification,
-/// "Message Bus Specification"): the connection that holds the
-/// subscription, named in the same message that grants it. A second
-/// question -- `GetNameOwner` -- would ask after a manager that may have
-/// left the bus since, and name another, or nobody.
+/// is subscribed -- a shell's are listened for by [`watch`]. `to` is the
+/// anchored manager, by whose unique name its signals are told.
 ///
 /// # Errors
 ///
 /// [`Error`] where the manager could not be asked.
-pub fn subscribe(connection: &mut Connection) -> Result<String, Error> {
-    connection.add_match(&manager::jobs_removed()?, PATIENCE)?;
-    let (message, answer) = manager::subscribe()?.into_parts();
-    let reply = connection
-        .call(&message, PATIENCE)
-        .map_err(atomos_systemd_client::Error::from)?;
-    answer.read(&reply)?;
-    // A match rule filters what is broadcast; a signal sent to this
-    // connection by name reaches it whatever the rules say, so the
-    // manager's own unique name is what its signals are told by.
-    let manager = reply.sender().ok_or(Error::Unsent("Subscribe"))?;
-    Ok(manager.to_string())
+pub fn subscribe(connection: &mut Connection, to: &UserInstance) -> Result<(), Error> {
+    connection.add_match(&manager::jobs_removed(Instance::User(to))?, PATIENCE)?;
+    Ok(manager::subscribe(Instance::User(to))?.on(connection, PATIENCE)?)
 }
 
-/// Has the bus send `connection` the changes to the unit at `object`'s
-/// service: a shell's alone, so that no other unit's wakes the service.
+/// Has the bus send `connection` its word of each change of the owner of
+/// systemd's name: the manager re-executed comes back under a new unique
+/// name, which the service follows once it is anchored ([`name_taken`]).
 ///
 /// # Errors
 ///
 /// [`Error`] where the bus could not be asked.
-pub fn watch(connection: &mut Connection, object: &UnitPath) -> Result<(), Error> {
-    Ok(connection.add_match(&service::changes(object)?, PATIENCE)?)
+pub fn listen_for_the_name(connection: &mut Connection) -> Result<(), Error> {
+    Ok(connection.add_match(&manager::owner_changed()?, PATIENCE)?)
 }
 
-/// Has the bus send `connection` no more changes to the unit at `object`.
+/// Whether `message` is the bus's word that somebody holds systemd's name
+/// now ([`listen_for_the_name`]).
+#[must_use]
+pub fn name_taken(message: &Message) -> bool {
+    manager::came(message)
+}
+
+/// Has the bus send `connection` no more of the end of `from`'s jobs, the
+/// manager the service followed before it anchored another.
 ///
 /// # Errors
 ///
 /// [`Error`] where the bus could not be asked.
-pub fn unwatch(connection: &mut Connection, object: &UnitPath) -> Result<(), Error> {
-    Ok(connection.remove_match(&service::changes(object)?, PATIENCE)?)
+pub fn unsubscribe(connection: &mut Connection, from: &UserInstance) -> Result<(), Error> {
+    Ok(connection.remove_match(&manager::jobs_removed(Instance::User(from))?, PATIENCE)?)
+}
+
+/// Has the bus send `connection` the changes `from`, the anchored manager,
+/// sends of the unit at `object`'s service: a shell's alone, so that no
+/// other unit's wakes the service.
+///
+/// # Errors
+///
+/// [`Error`] where the bus could not be asked.
+pub fn watch(
+    connection: &mut Connection,
+    from: &UserInstance,
+    object: &UnitPath,
+) -> Result<(), Error> {
+    Ok(connection.add_match(&service::changes(Instance::User(from), object)?, PATIENCE)?)
+}
+
+/// Has the bus send `connection` no more changes `from` sends of the unit
+/// at `object`.
+///
+/// # Errors
+///
+/// [`Error`] where the bus could not be asked.
+pub fn unwatch(
+    connection: &mut Connection,
+    from: &UserInstance,
+    object: &UnitPath,
+) -> Result<(), Error> {
+    Ok(connection.remove_match(&service::changes(Instance::User(from), object)?, PATIENCE)?)
 }
 
 /// The shells' units the manager has loaded, by their name: those a
@@ -142,19 +204,22 @@ pub fn unwatch(connection: &mut Connection, object: &UnitPath) -> Result<(), Err
 ///
 /// [`Error`] where the manager could not be asked, or answered in another
 /// shape.
-pub fn shells(connection: &mut Connection) -> Result<Vec<String>, Error> {
+pub fn shells(connection: &mut Connection, to: &UserInstance) -> Result<Vec<String>, Error> {
     let pattern = format!("{}*", atomos_peer::unit::TERMINAL_PREFIX);
-    Ok(manager::units_by_patterns(&[], &[&pattern])?
-        .on(connection, PATIENCE)?
-        .into_iter()
-        .map(|unit| unit.name)
-        .filter(|name| atomos_peer::unit::is_terminal(name))
-        .collect())
+    Ok(
+        manager::units_by_patterns(Instance::User(to), &[], &[&pattern])?
+            .on(connection, PATIENCE)?
+            .into_iter()
+            .map(|unit| unit.name)
+            .filter(|name| atomos_peer::unit::is_terminal(name))
+            .collect(),
+    )
 }
 
-/// Makes `start`, a call that queues a start job, and waits until its job
-/// ended `done`, told by `manager`, the manager's unique name; what else
-/// arrives meanwhile is put on `deferred`, in order.
+/// Makes `start`, a call that queues a start job of `manager`, the
+/// anchored manager, and waits until its job ended `done`, told by the
+/// manager's unique name; what else arrives meanwhile is put on
+/// `deferred`, in order.
 ///
 /// # Errors
 ///
@@ -165,12 +230,12 @@ pub fn start(
     connection: &mut Connection,
     start: Call<Job>,
     deferred: &mut VecDeque<Message>,
-    manager: &str,
+    manager: &UserInstance,
 ) -> Result<(), Error> {
     let deadline = Instant::now() + PATIENCE;
     let job = start.on(connection, PATIENCE)?;
     let left = deadline.saturating_duration_since(Instant::now());
-    match manager::ended(connection, &job, manager, left, deferred)? {
+    match manager::ended(connection, &job, manager.name(), left, deferred)? {
         Some(removed) if removed.done() => Ok(()),
         Some(removed) => Err(Error::Job(removed.result)),
         None => Err(Error::TimedOut),

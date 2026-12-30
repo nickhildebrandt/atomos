@@ -172,6 +172,41 @@ pub fn pidfd_ended(process: impl AsFd) -> Result<bool, Errno> {
     crate::event::poll(&mut asked, Some(&now)).map(|ready| ready > 0)
 }
 
+/// The magic number of pidfs, the file system every pidfd is a file of
+/// since Linux 6.9 (`PIDFS_MAGIC`, `include/uapi/linux/magic.h`).
+const PIDFS_MAGIC: i64 = 0x5049_4446;
+
+/// Which process a pidfd names, as the kernel tells processes apart: pidfs
+/// gives each process one inode for its life, never handed to another
+/// (Linux 6.9, `fs/pidfs.c`), so two pidfds name the same process exactly
+/// where their identities are equal -- whatever process took either's
+/// number since, which a comparison of numbers could not tell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ProcessIdentity {
+    device: u64,
+    inode: u64,
+}
+
+/// The identity of the process `process`, a pidfd, names
+/// ([`ProcessIdentity`]).
+///
+/// # Errors
+///
+/// [`Errno::OPNOTSUPP`] for a descriptor that is no file of pidfs -- no
+/// pidfd, or a pidfd of a kernel before 6.9, whose pidfds share one
+/// anonymous inode and so tell no process from another --, and what the
+/// kernel answered to `fstatfs(2)` and `fstat(2)`.
+pub fn pidfd_identity(process: impl AsFd) -> Result<ProcessIdentity, Errno> {
+    if crate::fs::fstatfs(&process)?.f_type != PIDFS_MAGIC {
+        return Err(Errno::OPNOTSUPP);
+    }
+    let status = crate::fs::fstat(&process)?;
+    Ok(ProcessIdentity {
+        device: status.st_dev,
+        inode: status.st_ino,
+    })
+}
+
 /// `getpid(2)`: this process's ID.
 ///
 /// # Errors
@@ -818,6 +853,37 @@ mod tests {
         assert_eq!(pidfd_ended(&process), Ok(true), "an ended process");
         child.wait().expect("reaped");
         assert_eq!(pidfd_ended(&process), Ok(true), "a reaped process");
+    }
+
+    /// Verifies: one process, one identity, by pidfs's inode (Linux 6.9).
+    /// Technique: equivalence classes -- two pidfds of one process, of two
+    /// processes, of one that ended and was reaped, and a descriptor that
+    /// is no pidfd. Oracle: `pidfd_open(2)`'s NOTES and `fs/pidfs.c`: an
+    /// inode per process for its life.
+    #[test]
+    fn two_pidfds_of_one_process_are_one_identity_and_of_two_are_two() {
+        let ours = || super::pidfd_open(super::getpid().expect("ours"), PidfdFlags::empty());
+        let (first, second) = (ours().expect("a pidfd"), ours().expect("another"));
+        assert_eq!(
+            super::pidfd_identity(&first),
+            super::pidfd_identity(&second)
+        );
+        let mut child = atomos_testkit::run::command("sleep")
+            .arg("30")
+            .spawn()
+            .expect("a child");
+        let pid = Pid::from_child(child.id()).expect("a child's ID");
+        let theirs = super::pidfd_open(pid, PidfdFlags::empty()).expect("its pidfd");
+        let identity = super::pidfd_identity(&theirs).expect("its identity");
+        assert_ne!(Ok(identity), super::pidfd_identity(&first));
+        child.kill().expect("killed");
+        child.wait().expect("reaped");
+        // Reaped, its number free for another: the pidfd still names it,
+        // and only it.
+        assert_eq!(super::pidfd_identity(&theirs), Ok(identity));
+        // A file of another file system is no pidfd.
+        let file = tempfile::tempfile().expect("a file");
+        assert_eq!(super::pidfd_identity(&file), Err(Errno::OPNOTSUPP));
     }
 
     /// What `asked` answers on a thread of its own, handed that thread's

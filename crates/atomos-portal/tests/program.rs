@@ -102,8 +102,7 @@ fn nobody_holds_dconf(peer: &mut Client) {
         holder.body().expect("a body")[0],
         Value::from("ca.desrt.dconf")
     );
-    let nobody = Message::error(&holder, NAME_HAS_NO_OWNER, "nobody holds it").expect("a refusal");
-    peer.send(&nobody);
+    peer.refuse(&holder, NAME_HAS_NO_OWNER, "nobody holds it");
 }
 
 #[test]
@@ -193,8 +192,7 @@ fn the_program_whose_name_another_holds_or_is_refused_ends() {
     );
     let refused = welcomed(|peer| {
         let name = asked_for_its_name(peer);
-        let refusal = Message::error(&name, ACCESS_DENIED, "no").expect("a refusal");
-        peer.send(&refusal);
+        peer.refuse(&name, ACCESS_DENIED, "no");
     });
     let (code, said) = ended(program(refused.address()));
     refused.ended();
@@ -214,8 +212,7 @@ fn the_program_whose_name_another_holds_or_is_refused_ends() {
 fn the_program_refused_dconf_s_notices_ends() {
     let refused = welcomed(|peer| {
         let rule = peer.message();
-        let refusal = Message::error(&rule, ACCESS_DENIED, "no").expect("a refusal");
-        peer.send(&refusal);
+        peer.refuse(&rule, ACCESS_DENIED, "no");
     });
     let (code, said) = ended(program(refused.address()));
     refused.ended();
@@ -291,8 +288,7 @@ fn a_call_without_answer_is_not_answered_and_one_that_does_not_read_is_refused()
         peer.answer(&name, vec![Value::Uint32(1)]);
         // A second answer to the portal's question, which nothing waits
         // for: passed over, nothing said back.
-        let late = Message::error(&name, FAILED, "late").expect("an error");
-        peer.send(&late);
+        peer.refuse(&name, FAILED, "late");
         let call = |member: &str, body: Vec<Value>| {
             Message::method_call("/org/freedesktop/portal/desktop", member)
                 .and_then(|call| {

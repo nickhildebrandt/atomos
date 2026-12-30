@@ -227,6 +227,7 @@ pub mod tpm;
 pub mod transcript;
 pub mod udev;
 pub mod uki;
+pub mod user_manager;
 pub mod variants;
 pub mod vbe;
 pub mod watched;

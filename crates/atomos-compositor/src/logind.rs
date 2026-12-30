@@ -380,6 +380,21 @@ impl std::fmt::Debug for Logind {
     }
 }
 
+/// The system bus's address: the one `DBUS_SYSTEM_BUS_ADDRESS` names -- the
+/// D-Bus specification's word for the system bus elsewhere, which
+/// `atomos-dbus` leaves to its caller -- or else the system bus. Where
+/// logind is asked, and the system's manager, which names the person's
+/// own manager ([`atomos_systemd_client::anchor`]).
+#[must_use]
+pub fn system_bus() -> String {
+    system_bus_named(std::env::var("DBUS_SYSTEM_BUS_ADDRESS").ok())
+}
+
+/// The system bus's address where the environment names `named`, if any.
+fn system_bus_named(named: Option<String>) -> String {
+    named.unwrap_or_else(|| atomos_dbus::address::SYSTEM_BUS.to_owned())
+}
+
 impl Logind {
     /// The session of this process, controlled: on the bus at `address`,
     /// or else at the one `DBUS_SYSTEM_BUS_ADDRESS` names -- the D-Bus
@@ -394,8 +409,8 @@ impl Logind {
     /// refuses its control, or the session is on no seat.
     pub fn connect(address: Option<&str>) -> Result<Self, Error> {
         let named = std::env::var("XDG_SESSION_ID").ok();
-        let system = std::env::var("DBUS_SYSTEM_BUS_ADDRESS").ok();
-        Self::connect_to_session(address.or(system.as_deref()), named.as_deref())
+        let system = system_bus();
+        Self::connect_to_session(Some(address.unwrap_or(&system)), named.as_deref())
     }
 
     /// The session named `session`, or, where none is named, the one logind
@@ -978,7 +993,22 @@ fn is_active(connection: &mut Connection, session: &str) -> Result<bool, Error> 
 mod tests {
     use std::path::Path;
 
-    use super::{DeviceNumber, Error};
+    use super::{DeviceNumber, Error, system_bus_named};
+
+    /// Verifies: the system bus is the one the environment names, or else
+    /// the D-Bus specification's. Technique: partition (named, not).
+    /// Oracle: the D-Bus Specification's system bus address.
+    #[test]
+    fn the_system_bus_is_the_one_named_or_else_the_specification_s() {
+        assert_eq!(
+            system_bus_named(None),
+            "unix:path=/run/dbus/system_bus_socket"
+        );
+        assert_eq!(
+            system_bus_named(Some("unix:path=/run/a/bus".to_owned())),
+            "unix:path=/run/a/bus"
+        );
+    }
 
     /// A sysfs of the test's own: `class/<class>/<name>` with its `uevent`
     /// and `dev`, and the character devices linked by their numbers.

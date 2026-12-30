@@ -29,12 +29,14 @@ use atomos_dbus::specified::{BUS, PROPERTIES};
 use atomos_dbus::value::{Array, Value};
 use atomos_error::said;
 use atomos_namespace::{ReverseDomainName, Standard};
-use atomos_systemd_client::manager::{self, JobRemoved, Mode};
+use atomos_systemd_client::anchor;
+use atomos_systemd_client::manager::{self, Instance, JobRemoved, Mode};
 use atomos_systemd_client::service::{self, MainEnded};
 use atomos_systemd_client::unit::{self, ActiveState, Listed, LoadState, UnitPath};
 use atomos_systemd_client::{Call, Error, timer};
 use atomos_testkit::bus::{Bus, Configuration};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit::user_manager::SystemManager;
 
 /// The manager's name, as the specification gives it: the test's own
 /// oracle, not the client's constant.
@@ -124,27 +126,27 @@ fn over_the_bus_each_answer_is_read_and_each_refusal_is_its_error() {
     let bus = Bus::configured("systemd-client", Configuration::system().owning(SYSTEMD));
     played_on(&bus);
     let mut connection = bus.connect();
-    let job = manager::start_unit("a.service", Mode::Replace)
+    let job = manager::start_unit(Instance::System, "a.service", Mode::Replace)
         .expect("a call")
         .on(&mut connection, Timeout::Answer.duration())
         .expect("a job");
     assert_eq!(job.path().to_string(), JOB);
     assert!(matches!(
-        manager::unit("absent.service")
+        manager::unit(Instance::System, "absent.service")
             .expect("a call")
             .on(&mut connection, Timeout::Answer.duration()),
         Err(Error::NoSuchUnit { text }) if text == "Unit absent.service not loaded."
     ));
     assert_eq!(
         made(
-            manager::freeze_unit("a.service").expect("a call"),
+            manager::freeze_unit(Instance::System, "a.service").expect("a call"),
             &mut connection
         ),
         Err("the call was denied to its caller: Access denied".to_owned())
     );
     assert_eq!(
         made(
-            manager::thaw_unit("a.service").expect("a call"),
+            manager::thaw_unit(Instance::System, "a.service").expect("a call"),
             &mut connection
         ),
         Err(
@@ -155,7 +157,8 @@ fn over_the_bus_each_answer_is_read_and_each_refusal_is_its_error() {
     );
     assert_eq!(
         made(
-            manager::restart_unit("masked.service", Mode::Replace).expect("a call"),
+            manager::restart_unit(Instance::System, "masked.service", Mode::Replace)
+                .expect("a call"),
             &mut connection
         ),
         Err(
@@ -166,13 +169,13 @@ fn over_the_bus_each_answer_is_read_and_each_refusal_is_its_error() {
     );
     assert_eq!(
         made(
-            manager::stop_unit("a.service", Mode::Replace).expect("a call"),
+            manager::stop_unit(Instance::System, "a.service", Mode::Replace).expect("a call"),
             &mut connection
         ),
         Err("systemd's manager's answer to StopUnit is not of its method's shape".to_owned())
     );
     // No answer within the caller's bound: the transport's own error.
-    let unanswered = manager::subscribe()
+    let unanswered = manager::subscribe(Instance::System)
         .expect("a call")
         .on(&mut connection, Duration::from_millis(50))
         .expect_err("unanswered");
@@ -215,10 +218,14 @@ fn over_the_private_socket_the_call_is_made_without_a_bus() {
         Timeout::Answer.duration(),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let job = manager::start_unit("poweroff.target", Mode::ReplaceIrreversibly)
-        .expect("a call")
-        .on(&mut connection, Timeout::Answer.duration())
-        .expect("a job");
+    let job = manager::start_unit(
+        Instance::System,
+        "poweroff.target",
+        Mode::ReplaceIrreversibly,
+    )
+    .expect("a call")
+    .on(&mut connection, Timeout::Answer.duration())
+    .expect("a job");
     assert_eq!(job.path().to_string(), JOB);
     assert_eq!(
         called.recv_timeout(Timeout::Answer.duration()),
@@ -240,7 +247,7 @@ fn every_mode_of_a_job_is_sent_as_systemd_spells_it() {
         (Mode::ReplaceIrreversibly, "replace-irreversibly"),
         (Mode::Isolate, "isolate"),
     ] {
-        let call = manager::start_unit("default.target", mode).expect("a call");
+        let call = manager::start_unit(Instance::System, "default.target", mode).expect("a call");
         assert_eq!(
             call.message().body().expect("its body"),
             &["default.target".into(), word.into()][..],
@@ -287,7 +294,9 @@ fn the_properties_of_a_service_are_asked_of_its_unit_and_read_typed() {
             call.body().map_or_default(<[Value]>::to_vec),
         )
     };
-    let call = service::MAIN_PID.of(&path).expect("a call");
+    let call = service::MAIN_PID
+        .of(Instance::System, &path)
+        .expect("a call");
     assert_eq!(
         asked(call.message()),
         (
@@ -299,35 +308,43 @@ fn the_properties_of_a_service_are_asked_of_its_unit_and_read_typed() {
     assert_eq!(read_as(call, variant(Value::Uint32(42))), Ok(42));
     assert_eq!(
         read_as(
-            service::CONTROL_GROUP.of(&path).expect("a call"),
+            service::CONTROL_GROUP
+                .of(Instance::System, &path)
+                .expect("a call"),
             variant("/system.slice/a.service".into())
         ),
         Ok("/system.slice/a.service".to_owned())
     );
     assert_eq!(
         read_as(
-            service::RESULT.of(&path).expect("a call"),
+            service::RESULT.of(Instance::System, &path).expect("a call"),
             variant("success".into())
         ),
         Ok("success".to_owned())
     );
     assert_eq!(
         read_as(
-            service::EXEC_MAIN_CODE.of(&path).expect("a call"),
+            service::EXEC_MAIN_CODE
+                .of(Instance::System, &path)
+                .expect("a call"),
             variant(Value::Int32(1))
         ),
         Ok(1)
     );
     assert_eq!(
         read_as(
-            service::EXEC_MAIN_STATUS.of(&path).expect("a call"),
+            service::EXEC_MAIN_STATUS
+                .of(Instance::System, &path)
+                .expect("a call"),
             variant(Value::Int32(3))
         ),
         Ok(3)
     );
     // Oracle: org.freedesktop.systemd1(5), `RuntimeMaxUSec` a `t`, infinity
     // `UINT64_MAX`.
-    let runtime = service::RUNTIME_MAX.of(&path).expect("a call");
+    let runtime = service::RUNTIME_MAX
+        .of(Instance::System, &path)
+        .expect("a call");
     assert_eq!(
         asked(runtime.message()).2,
         vec![
@@ -344,7 +361,9 @@ fn the_properties_of_a_service_are_asked_of_its_unit_and_read_typed() {
 #[test]
 fn the_properties_of_a_timer_and_a_unit_are_read_typed_and_another_type_is_none() {
     let path = UnitPath::of("a.timer");
-    let call = timer::NEXT_ELAPSE_REALTIME.of(&path).expect("a call");
+    let call = timer::NEXT_ELAPSE_REALTIME
+        .of(Instance::System, &path)
+        .expect("a call");
     assert_eq!(
         call.message().body().expect("its body"),
         &[
@@ -358,33 +377,39 @@ fn the_properties_of_a_timer_and_a_unit_are_read_typed_and_another_type_is_none(
     );
     assert_eq!(
         read_as(
-            timer::LAST_TRIGGER.of(&path).expect("a call"),
+            timer::LAST_TRIGGER
+                .of(Instance::System, &path)
+                .expect("a call"),
             variant(Value::Uint64(0))
         ),
         Ok(0)
     );
     assert_eq!(
         read_as(
-            timer::RESULT.of(&path).expect("a call"),
+            timer::RESULT.of(Instance::System, &path).expect("a call"),
             variant("success".into())
         ),
         Ok("success".to_owned())
     );
     assert_eq!(
         read_as(
-            unit::SUB_STATE.of(&path).expect("a call"),
+            unit::SUB_STATE.of(Instance::System, &path).expect("a call"),
             variant("waiting".into())
         ),
         Ok("waiting".to_owned())
     );
     assert_eq!(
         read_as(
-            unit::FREEZER_STATE.of(&path).expect("a call"),
+            unit::FREEZER_STATE
+                .of(Instance::System, &path)
+                .expect("a call"),
             variant("frozen".into())
         ),
         Ok("frozen".to_owned())
     );
-    let success = unit::SUCCESS_ACTION.of(&path).expect("a call");
+    let success = unit::SUCCESS_ACTION
+        .of(Instance::System, &path)
+        .expect("a call");
     assert_eq!(
         success.message().body().expect("its body"),
         &[
@@ -410,13 +435,20 @@ fn the_properties_of_a_timer_and_a_unit_are_read_typed_and_another_type_is_none(
         vec![Value::Uint64(0), Value::Uint64(0)],
     ] {
         assert_eq!(
-            read_as(timer::LAST_TRIGGER.of(&path).expect("a call"), body),
+            read_as(
+                timer::LAST_TRIGGER
+                    .of(Instance::System, &path)
+                    .expect("a call"),
+                body
+            ),
             Err(shapeless.clone())
         );
     }
     assert_eq!(
         read_as(
-            unit::ACTIVE_STATE.of(&path).expect("a call"),
+            unit::ACTIVE_STATE
+                .of(Instance::System, &path)
+                .expect("a call"),
             variant("sleeping".into())
         ),
         Err(shapeless)
@@ -480,7 +512,9 @@ fn listed(job: (u32, &str, &str)) -> Value {
 
 #[test]
 fn a_unit_listed_with_its_job_has_it_and_a_list_of_another_shape_is_none() {
-    let call = || manager::units_by_patterns(&[ActiveState::Failed], &[]).expect("a call");
+    let call = || {
+        manager::units_by_patterns(Instance::System, &[ActiveState::Failed], &[]).expect("a call")
+    };
     assert_eq!(
         call().message().body().expect("its body"),
         &[
@@ -536,7 +570,7 @@ fn an_answer_of_another_kind_or_shape_is_none_of_its_method_s() {
     // well-known name, `GetUnit` with an object not a unit's, a method that
     // answers nothing answered with something.
     let pidfd = std::fs::File::open("/dev/null").expect("a descriptor");
-    let placed = manager::unit_of_process(pidfd.into()).expect("a call");
+    let placed = manager::unit_of_process(Instance::System, pidfd.into()).expect("a call");
     assert_eq!(placed.message().unix_fds(), 1);
     let unit_path = Value::ObjectPath(
         ObjectPath::read("/org/freedesktop/systemd1/unit/a_2eservice").expect("a path"),
@@ -557,14 +591,14 @@ fn an_answer_of_another_kind_or_shape_is_none_of_its_method_s() {
     let pidfd = std::fs::File::open("/dev/null").expect("a descriptor");
     assert_eq!(
         read_as(
-            manager::unit_of_process(pidfd.into()).expect("a call"),
+            manager::unit_of_process(Instance::System, pidfd.into()).expect("a call"),
             vec![unit_path.clone(), "a.service".into()]
         ),
         Err("systemd's manager's answer to GetUnitByPIDFD is not of its method's shape".to_owned())
     );
     assert_eq!(
         read_as(
-            unit::described(&UnitPath::of("a.service")).expect("a call"),
+            unit::described(Instance::System, &UnitPath::of("a.service")).expect("a call"),
             Vec::new()
         ),
         Err("systemd's manager's answer to GetAll is not of its method's shape".to_owned())
@@ -575,7 +609,7 @@ fn an_answer_of_another_kind_or_shape_is_none_of_its_method_s() {
     );
     assert_eq!(
         read_as(
-            manager::unit("a.service").expect("a call"),
+            manager::unit(Instance::System, "a.service").expect("a call"),
             vec![Value::ObjectPath(
                 ObjectPath::read("/org/freedesktop/systemd1").expect("a path")
             )]
@@ -584,13 +618,13 @@ fn an_answer_of_another_kind_or_shape_is_none_of_its_method_s() {
     );
     assert_eq!(
         read_as(
-            manager::freeze_unit("a.service").expect("a call"),
+            manager::freeze_unit(Instance::System, "a.service").expect("a call"),
             vec![unit_path]
         ),
         Err("systemd's manager's answer to FreezeUnit is not of its method's shape".to_owned())
     );
     // A call or a signal handed in as an answer.
-    let call = manager::subscribe().expect("a call");
+    let call = manager::subscribe(Instance::System).expect("a call");
     let signal =
         Message::signal("/org/freedesktop/systemd1", MANAGER, "Reloading").expect("a signal");
     let (message, reading) = call.into_parts();
@@ -633,7 +667,7 @@ fn job_removed_of(job: &str, sender: &str, result: &str) -> Message {
 
 #[test]
 fn a_job_s_end_is_heard_from_the_manager_alone() {
-    let rule: MatchRule = manager::jobs_removed().expect("a rule");
+    let rule: MatchRule = manager::jobs_removed(Instance::System).expect("a rule");
     let done = job_removed(":1.1", "done");
     assert_eq!(
         rule.to_string(),
@@ -693,7 +727,7 @@ fn the_manager_came_where_the_bus_says_its_name_is_held() {
     let other = owner_changed("org.freedesktop.DBus", "org.example.Other", ":1.7");
     assert!(!rule.matches(&other));
     assert!(!manager::came(
-        manager::start_unit("a.target", Mode::Replace)
+        manager::start_unit(Instance::System, "a.target", Mode::Replace)
             .expect("a call")
             .message()
     ));
@@ -755,11 +789,14 @@ fn a_job_s_end_is_waited_for_and_what_came_before_it_is_kept_in_order() {
     });
     let mut connection = bus.connect();
     connection
-        .add_match(&manager::jobs_removed().expect("a rule"), patience)
+        .add_match(
+            &manager::jobs_removed(Instance::System).expect("a rule"),
+            patience,
+        )
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let mut deferred = VecDeque::new();
     let job = made(
-        manager::start_unit("a.service", Mode::Replace).expect("a call"),
+        manager::start_unit(Instance::System, "a.service", Mode::Replace).expect("a call"),
         &mut connection,
     )
     .expect("a job");
@@ -775,7 +812,7 @@ fn a_job_s_end_is_waited_for_and_what_came_before_it_is_kept_in_order() {
         .collect();
     assert_eq!(before, ["/org/freedesktop/systemd1/job/41"]);
     let silent = made(
-        manager::start_unit("silent.service", Mode::Replace).expect("a call"),
+        manager::start_unit(Instance::System, "silent.service", Mode::Replace).expect("a call"),
         &mut connection,
     )
     .expect("a job");
@@ -828,7 +865,9 @@ fn changed(sender: &str, interface: &str, main: u32, code: i32) -> Message {
 fn a_service_s_main_process_ended_is_heard_from_the_manager_alone() {
     let path = UnitPath::of("a.service");
     assert_eq!(
-        service::changes(&path).expect("a rule").to_string(),
+        service::changes(Instance::System, &path)
+            .expect("a rule")
+            .to_string(),
         "type='signal',sender='org.freedesktop.systemd1',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged',path='/org/freedesktop/systemd1/unit/a_2eservice',arg0='org.freedesktop.systemd1.Service'"
     );
     let service = "org.freedesktop.systemd1.Service";
@@ -931,4 +970,45 @@ fn every_error_says_what_failed() {
         said(&Error::Rule(rule))
             .starts_with("a match rule of systemd's manager's signals could not be made: ")
     );
+}
+
+/// Verifies: REQ-PERM-98. Technique: example, over two buses of the
+/// test's own -- a session's, where the test holds systemd's name, and a
+/// system bus where the system's manager is played. Oracle: specification
+/// -- decision 0216, amended 2026-12-30: the holder is the person's
+/// manager, by its unique name, where PID 1 names its process; where PID 1
+/// names no main process, it is refused with the anchoring's word.
+#[test]
+fn over_two_buses_the_holder_pid_1_names_is_anchored_and_no_other() {
+    let session = Bus::start("anchored-session");
+    let within = Timeout::Answer.duration();
+    let mut holder =
+        atomos_dbus::connection::Connection::open(session.address(), within).expect("a holder");
+    let taken = holder
+        .request_name(
+            const { ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.systemd1") },
+            4,
+            within,
+        )
+        .expect("asked for the name");
+    assert_eq!(taken, 1, "systemd's name taken");
+    let system = SystemManager::played("anchored-system");
+    let mut asking =
+        atomos_dbus::connection::Connection::open(session.address(), within).expect("an asker");
+    let mut system_bus = atomos_dbus::connection::Connection::open(system.address(), within)
+        .expect("the system bus");
+    let manager = anchor::anchored(&mut asking, &mut system_bus, within).expect("anchored");
+    assert_eq!(manager.name(), holder.unique_name().to_string());
+    // Asked by that name alone, never by systemd's.
+    let (subscribe, _) = manager::subscribe(Instance::User(&manager))
+        .expect("a call")
+        .into_parts();
+    assert_eq!(
+        subscribe.destination().map(ToString::to_string),
+        Some(holder.unique_name().to_string())
+    );
+    system.names(0);
+    let refused =
+        anchor::anchored(&mut asking, &mut system_bus, within).expect_err("no main process");
+    assert_eq!(refused.word(), "manager-stopped", "{}", said(&refused));
 }

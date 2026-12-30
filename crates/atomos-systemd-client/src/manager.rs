@@ -20,6 +20,7 @@ use atomos_dbus::signature::Type;
 use atomos_dbus::specified::{BUS, BUS_PATH};
 use atomos_dbus::value::{Array, Value};
 
+use crate::anchor::UserInstance;
 use crate::call::{self, Call, Error};
 use crate::interface::{MANAGER, NAME, PATH};
 use crate::unit::{self, ActiveState, Listed, UnitPath};
@@ -29,6 +30,34 @@ use crate::unit::{self, ActiveState, Listed, UnitPath};
 /// -- emergency and rescue mode start none. Who may reach it, and why:
 /// decision 0327's table.
 pub const PRIVATE_SOCKET: &str = "unix:path=/run/systemd/private";
+
+/// The service manager a call is addressed to: the bus a call goes on
+/// does not say whose manager holds systemd's name there, so every call
+/// names it.
+#[derive(Debug, Clone, Copy)]
+pub enum Instance<'a> {
+    /// The system's manager, PID 1, by systemd's well-known name: on the
+    /// system bus, whose policy lets root alone hold it, or on its private
+    /// socket ([`PRIVATE_SOCKET`]), where no name is read.
+    System,
+    /// A person's user instance on her session bus, by the unique name its
+    /// anchoring proved ([`crate::anchor`]) -- never by the well-known
+    /// name, which any program of hers may take there.
+    User(&'a UserInstance),
+}
+
+impl<'a> Instance<'a> {
+    /// The name a call to it is addressed to, and a match rule of its
+    /// signals names: systemd's well-known name for the system's manager,
+    /// the anchored unique name for a person's.
+    #[must_use]
+    pub fn name(self) -> &'a str {
+        match self {
+            Self::System => NAME,
+            Self::User(manager) => manager.name(),
+        }
+    }
+}
 
 /// How a job is queued beside those already queued (`systemctl
 /// --job-mode=`).
@@ -91,16 +120,17 @@ pub struct Placed {
     pub invocation: Vec<u8>,
 }
 
-/// A call of the manager's method `member` with `body`, its answer read by
-/// `read`.
+/// A call of the manager `to`'s method `member` with `body`, its answer
+/// read by `read`.
 fn manager_call<A>(
+    to: Instance<'_>,
     member: &'static str,
     body: Vec<Value>,
     read: fn(&[Value]) -> Option<A>,
 ) -> Result<Call<A>, Error> {
     let message = Message::method_call(PATH, member)?
         .with_interface(MANAGER)?
-        .with_destination(NAME)?
+        .with_destination(to.name())?
         .with_body(body)?;
     Ok(Call::new(message, member, read))
 }
@@ -113,28 +143,29 @@ const fn nothing(body: &[Value]) -> Option<()> {
     }
 }
 
-/// `GetUnit`: the object of the unit `name`, where the manager has it
-/// loaded.
+/// `GetUnit`: the object of the unit `name`, where the manager `to` has
+/// it loaded.
 ///
 /// # Errors
 ///
 /// [`Error::Message`] where the message cannot be made; the call's answer
 /// is [`Error::NoSuchUnit`] where the unit is not loaded.
-pub fn unit(name: &str) -> Result<Call<UnitPath>, Error> {
-    manager_call("GetUnit", vec![name.into()], |body| match body {
+pub fn unit(to: Instance<'_>, name: &str) -> Result<Call<UnitPath>, Error> {
+    manager_call(to, "GetUnit", vec![name.into()], |body| match body {
         [Value::ObjectPath(path)] => UnitPath::read(path),
         _ => None,
     })
 }
 
-/// `GetUnitByPIDFD`: the unit the process of `pidfd` runs in. The
-/// descriptor goes with the call; whoever must keep it passes a copy.
+/// `GetUnitByPIDFD`: the unit of the manager `to` the process of `pidfd`
+/// runs in. The descriptor goes with the call; whoever must keep it passes
+/// a copy.
 ///
 /// # Errors
 ///
 /// [`Error::Message`] where the message cannot be made.
-pub fn unit_of_process(pidfd: OwnedFd) -> Result<Call<Placed>, Error> {
-    let call = manager_call("GetUnitByPIDFD", vec![Value::UnixFd(0)], |body| {
+pub fn unit_of_process(to: Instance<'_>, pidfd: OwnedFd) -> Result<Call<Placed>, Error> {
+    let call = manager_call(to, "GetUnitByPIDFD", vec![Value::UnixFd(0)], |body| {
         let [Value::ObjectPath(path), Value::String(id), invocation] = body else {
             return None;
         };
@@ -154,9 +185,15 @@ pub fn unit_of_process(pidfd: OwnedFd) -> Result<Call<Placed>, Error> {
     Ok(call.carrying(vec![pidfd]))
 }
 
-/// A method that queues a job for the unit `name` in `mode`.
-fn queued(member: &'static str, name: &str, mode: Mode) -> Result<Call<Job>, Error> {
-    manager_call(member, vec![name.into(), mode.word().into()], Job::read)
+/// A method of the manager `to` that queues a job for the unit `name` in
+/// `mode`.
+fn queued(
+    to: Instance<'_>,
+    member: &'static str,
+    name: &str,
+    mode: Mode,
+) -> Result<Call<Job>, Error> {
+    manager_call(to, member, vec![name.into(), mode.word().into()], Job::read)
 }
 
 /// `StartUnit`: the unit `name` started.
@@ -164,8 +201,8 @@ fn queued(member: &'static str, name: &str, mode: Mode) -> Result<Call<Job>, Err
 /// # Errors
 ///
 /// [`Error::Message`] where the message cannot be made.
-pub fn start_unit(name: &str, mode: Mode) -> Result<Call<Job>, Error> {
-    queued("StartUnit", name, mode)
+pub fn start_unit(to: Instance<'_>, name: &str, mode: Mode) -> Result<Call<Job>, Error> {
+    queued(to, "StartUnit", name, mode)
 }
 
 /// `StopUnit`: the unit `name` stopped.
@@ -173,8 +210,8 @@ pub fn start_unit(name: &str, mode: Mode) -> Result<Call<Job>, Error> {
 /// # Errors
 ///
 /// [`Error::Message`] where the message cannot be made.
-pub fn stop_unit(name: &str, mode: Mode) -> Result<Call<Job>, Error> {
-    queued("StopUnit", name, mode)
+pub fn stop_unit(to: Instance<'_>, name: &str, mode: Mode) -> Result<Call<Job>, Error> {
+    queued(to, "StopUnit", name, mode)
 }
 
 /// `RestartUnit`: the unit `name` restarted, or started where it does not
@@ -183,8 +220,8 @@ pub fn stop_unit(name: &str, mode: Mode) -> Result<Call<Job>, Error> {
 /// # Errors
 ///
 /// [`Error::Message`] where the message cannot be made.
-pub fn restart_unit(name: &str, mode: Mode) -> Result<Call<Job>, Error> {
-    queued("RestartUnit", name, mode)
+pub fn restart_unit(to: Instance<'_>, name: &str, mode: Mode) -> Result<Call<Job>, Error> {
+    queued(to, "RestartUnit", name, mode)
 }
 
 /// `TryRestartUnit`: the unit `name` restarted where it runs, and left as
@@ -193,8 +230,8 @@ pub fn restart_unit(name: &str, mode: Mode) -> Result<Call<Job>, Error> {
 /// # Errors
 ///
 /// [`Error::Message`] where the message cannot be made.
-pub fn try_restart_unit(name: &str, mode: Mode) -> Result<Call<Job>, Error> {
-    queued("TryRestartUnit", name, mode)
+pub fn try_restart_unit(to: Instance<'_>, name: &str, mode: Mode) -> Result<Call<Job>, Error> {
+    queued(to, "TryRestartUnit", name, mode)
 }
 
 /// `FreezeUnit`: every process of the unit `name` frozen by its control
@@ -203,8 +240,8 @@ pub fn try_restart_unit(name: &str, mode: Mode) -> Result<Call<Job>, Error> {
 /// # Errors
 ///
 /// [`Error::Message`] where the message cannot be made.
-pub fn freeze_unit(name: &str) -> Result<Call<()>, Error> {
-    manager_call("FreezeUnit", vec![name.into()], nothing)
+pub fn freeze_unit(to: Instance<'_>, name: &str) -> Result<Call<()>, Error> {
+    manager_call(to, "FreezeUnit", vec![name.into()], nothing)
 }
 
 /// `ThawUnit`: the processes of the unit `name` thawed.
@@ -212,8 +249,8 @@ pub fn freeze_unit(name: &str) -> Result<Call<()>, Error> {
 /// # Errors
 ///
 /// [`Error::Message`] where the message cannot be made.
-pub fn thaw_unit(name: &str) -> Result<Call<()>, Error> {
-    manager_call("ThawUnit", vec![name.into()], nothing)
+pub fn thaw_unit(to: Instance<'_>, name: &str) -> Result<Call<()>, Error> {
+    manager_call(to, "ThawUnit", vec![name.into()], nothing)
 }
 
 /// `ListUnitsByPatterns`: the units loaded whose state of activation is
@@ -225,6 +262,7 @@ pub fn thaw_unit(name: &str) -> Result<Call<()>, Error> {
 /// [`Error::Value`] or [`Error::Message`] where the message cannot be
 /// made.
 pub fn units_by_patterns(
+    to: Instance<'_>,
     states: &[ActiveState],
     patterns: &[&str],
 ) -> Result<Call<Vec<Listed>>, Error> {
@@ -233,6 +271,7 @@ pub fn units_by_patterns(
     let globs = patterns.iter().map(|&pattern| pattern.into()).collect();
     let patterns = Array::new(Type::String, globs)?;
     manager_call(
+        to,
         "ListUnitsByPatterns",
         vec![Value::Array(states), Value::Array(patterns)],
         |body| match body {
@@ -249,8 +288,8 @@ pub fn units_by_patterns(
 /// # Errors
 ///
 /// [`Error::Message`] where the message cannot be made.
-pub fn subscribe() -> Result<Call<()>, Error> {
-    manager_call("Subscribe", Vec::new(), nothing)
+pub fn subscribe(to: Instance<'_>) -> Result<Call<()>, Error> {
+    manager_call(to, "Subscribe", Vec::new(), nothing)
 }
 
 /// `StartTransientUnit`: the unit `name` made of `properties` -- each a
@@ -264,6 +303,7 @@ pub fn subscribe() -> Result<Call<()>, Error> {
 ///
 /// [`Error::Message`] where the message cannot be made.
 pub fn start_transient_unit(
+    to: Instance<'_>,
     name: &str,
     mode: Mode,
     properties: Vec<(&str, Value)>,
@@ -280,7 +320,7 @@ pub fn start_transient_unit(
         Value::Array(Array::new(property, properties)?),
         Value::Array(Array::new(auxiliary, Vec::new())?),
     ];
-    manager_call("StartTransientUnit", body, Job::read)
+    manager_call(to, "StartTransientUnit", body, Job::read)
 }
 
 /// The question to the bus of who holds the manager's name now
@@ -351,19 +391,19 @@ pub fn owner_now(message: &Message) -> Option<String> {
 /// # Errors
 ///
 /// [`Error::Message`] where the message cannot be made.
-pub fn virtualisation() -> Result<Call<String>, Error> {
-    call::get(PATH, MANAGER.word(), "Virtualization", unit::text)
+pub fn virtualisation(to: Instance<'_>) -> Result<Call<String>, Error> {
+    call::get(to, PATH, MANAGER.word(), "Virtualization", unit::text)
 }
 
-/// The rule of every `JobRemoved` the manager broadcasts.
+/// The rule of every `JobRemoved` the manager `from` broadcasts.
 ///
 /// # Errors
 ///
-/// [`Error::Rule`]: never, for its fixed names.
-pub fn jobs_removed() -> Result<MatchRule, Error> {
+/// [`Error::Rule`]: never, for the names an [`Instance`] has.
+pub fn jobs_removed(from: Instance<'_>) -> Result<MatchRule, Error> {
     Ok(MatchRule::new()
         .kind(Kind::Signal)
-        .sender(NAME)
+        .sender(from.name())
         .and_then(|rule| rule.interface(MANAGER.word()))
         .and_then(|rule| rule.member("JobRemoved"))?)
 }

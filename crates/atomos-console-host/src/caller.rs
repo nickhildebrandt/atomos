@@ -31,6 +31,14 @@
 //! refused --, and describes it by its name ([`manager::unit`],
 //! [`atomos_systemd_client::unit::described`]): whether it is transient,
 //! its file and its drop-ins, which only the manager knows.
+//!
+//! The manager asked is the person's as PID 1 names it, anchored anew for
+//! every caller ([`manager::anchored`], attack-r19-1, 2026-12-30): the
+//! connection holding systemd's name on the session bus whose process is
+//! the main process of `user@<uid>.service`, asked by its unique name. A
+//! program of the person's that took systemd's name answers nothing here:
+//! the caller is refused with the anchoring's word ([`Refusal::word`]), and
+//! nothing is started.
 
 use std::path::Path;
 
@@ -38,6 +46,8 @@ use atomos_console_model::unit;
 use atomos_dbus::connection::{self, Connection, Credentials};
 use atomos_dbus::message::Message;
 use atomos_peer::{PersonService, Roots, Rule};
+use atomos_systemd_client::anchor::{self, UserInstance};
+use atomos_systemd_client::manager::Instance;
 use atomos_systemd_client::service;
 use atomos_systemd_client::unit::Unit;
 
@@ -52,6 +62,9 @@ pub const CALLERS: [Rule<'static>; 1] = [Rule::AnyUser];
 pub struct Caller {
     /// The unit its process runs in.
     pub unit: Unit,
+    /// The person's manager, anchored as the caller was identified: the
+    /// one asked for what the call needs.
+    pub manager: UserInstance,
 }
 
 /// Why a caller is refused.
@@ -78,6 +91,10 @@ pub enum Refusal {
     /// The caller's process runs in no unit of the person's manager.
     #[error("the caller runs in no unit of the person's service manager")]
     Outside,
+    /// The person's service manager was not anchored: nobody holds
+    /// systemd's name, or a program PID 1 does not name as hers.
+    #[error("the person's service manager was not anchored")]
+    Unanchored(#[from] anchor::Refusal),
     /// The service manager could not say what the caller's unit is.
     #[error("the service manager could not say what the caller's unit is")]
     Manager(#[from] manager::Error),
@@ -99,14 +116,29 @@ pub enum Refusal {
     Ended,
 }
 
-/// The caller of `call`, identified, where it is the Console: its process's
-/// group read under `processes` (`/proc` on a machine).
+impl Refusal {
+    /// The word of a refusal for a manager that was not anchored, the
+    /// anchoring's own ([`anchor::Refusal::word`]); none for any other.
+    #[must_use]
+    pub const fn word(&self) -> Option<&'static str> {
+        match self {
+            Self::Unanchored(refusal) => Some(refusal.word()),
+            _ => None,
+        }
+    }
+}
+
+/// The caller of `call` on `connection`, the session bus, identified, where
+/// it is the Console: its process's group read under `processes` (`/proc`
+/// on a machine), its unit asked of the person's manager as anchored by
+/// `system`, the system bus.
 ///
 /// # Errors
 ///
-/// [`Refusal`] where it cannot be identified or is not the Console.
+/// [`Refusal`] where it cannot be identified or is not the Console, or the
+/// manager was not anchored.
 pub fn identify(
-    connection: &mut Connection,
+    (connection, system): (&mut Connection, &mut Connection),
     call: &Message,
     processes: &Path,
 ) -> Result<Caller, Refusal> {
@@ -115,16 +147,17 @@ pub fn identify(
     admitted(&told, atomos_syscall::process::getuid().as_raw())?;
     let Credentials { uid: user, process } = told;
     let placed = atomos_peer::unit::placed(&process, user, processes)?.ok_or(Refusal::Outside)?;
-    let object = manager::unit(connection, &placed.unit)?
+    let manager = manager::anchored(connection, system)?;
+    let object = manager::unit(connection, &manager, &placed.unit)?
         .ok_or_else(|| Refusal::Unloaded(placed.unit.clone()))?;
     // The manager's own word on where it runs that unit: the caller's group
     // is that unit's -- the manager's slices and the unit -- never a group
     // of the same name the caller made elsewhere in the person's tree.
-    let group = manager::property(connection, &object, &service::CONTROL_GROUP)?;
+    let group = manager::property(connection, &manager, &object, &service::CONTROL_GROUP)?;
     if group != in_the_manager(user, &placed) {
         return Err(Refusal::Elsewhere { unit: placed.unit });
     }
-    let unit = atomos_systemd_client::unit::described(&object)
+    let unit = atomos_systemd_client::unit::described(Instance::User(&manager), &object)
         .and_then(|call| call.on(connection, manager::PATIENCE))
         .map_err(manager::Error::from)?;
     unit::console(&unit, &atomos_peer::unit::app_unit(unit::CONSOLE_ID))?;
@@ -132,7 +165,7 @@ pub fn identify(
     if atomos_syscall::process::pidfd_ended(&process) != Ok(false) {
         return Err(Refusal::Ended);
     }
-    Ok(Caller { unit })
+    Ok(Caller { unit, manager })
 }
 
 /// The group of user `user`'s manager that `placed` names: the manager's
