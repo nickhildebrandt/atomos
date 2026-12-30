@@ -13,8 +13,10 @@
 //! (`ProcessFD`, which `dbus-daemon` 1.16 and atomos's broker give): the
 //! process that connected, whatever since took its number. That process is
 //! judged by `atomos-peer` -- in one of the units allowed of the person's
-//! own service manager, the person logged in, and still there once judged
-//! -- and only then is the method run.
+//! own service manager, the person logged in, and still there once judged,
+//! the user the bus names the compositor's own person's
+//! ([`atomos_peer::PersonService`], the person's-user bound) -- and only
+//! then is the method run.
 //!
 //! The judgment holds what decision 0216 says it holds: within one user,
 //! the unit's group is a hurdle, not a boundary -- an unconfined process
@@ -41,7 +43,6 @@
 //! still in the unit asked about -- not one that left a transient unit of
 //! the name while the image's was started in its place.
 
-use std::os::fd::OwnedFd;
 use std::path::{Component, Path};
 
 use atomos_dbus::connection::{self, Credentials};
@@ -93,15 +94,8 @@ pub enum Error {
         /// The sender.
         sender: String,
     },
-    /// The sender runs as another user than the compositor's person.
-    #[error("{sender} runs as user {uid}, not as the session's person")]
-    OtherUser {
-        /// The sender.
-        sender: String,
-        /// Its user.
-        uid: u32,
-    },
-    /// The sender's process is not one that may call.
+    /// The sender's process is not one that may call: in no unit allowed,
+    /// or of another user than the session's person.
     #[error("{sender} may not call")]
     Refused {
         /// The sender.
@@ -179,7 +173,10 @@ impl Error {
             Self::Untold { .. } => "untold",
             Self::Unexpected { .. } => "unexpected",
             Self::NoProcessFd { .. } => "no-process-fd",
-            Self::OtherUser { .. } => "other-user",
+            Self::Refused {
+                source: atomos_peer::Refusal::Unserved { .. },
+                ..
+            } => "other-user",
             Self::Refused { .. } => "outside-the-units",
             Self::NoManager { .. } => "no-manager",
             Self::Unsaid { .. } => "unsaid",
@@ -192,14 +189,14 @@ impl Error {
 }
 
 /// A sender judged by its pidfd: the unit allowed it is in, by its index,
-/// and the pidfd, which it is judged by again once the unit was asked
-/// about.
+/// and the process as the bus named it, which it is judged by again once
+/// the unit was asked about.
 #[derive(Debug)]
 pub struct Judged {
     /// The unit's index among those allowed.
     pub unit: usize,
-    /// The sender's process.
-    pub pidfd: OwnedFd,
+    /// The sender's user and process, as the bus named them.
+    pub credentials: Credentials,
 }
 
 /// Who may call: the person's user, where the files that say who a process
@@ -258,17 +255,8 @@ impl Callers {
     /// [`Error`] for an answer that names nobody who may.
     pub fn judged(&self, sender: &str, answer: Message) -> Result<Judged, Error> {
         let credentials = Credentials::told(answer).map_err(|error| untold(sender, error))?;
-        if credentials.uid != self.uid {
-            return Err(Error::OtherUser {
-                sender: sender.to_owned(),
-                uid: credentials.uid,
-            });
-        }
-        let unit = self.unit_of(sender, &credentials.process)?;
-        Ok(Judged {
-            unit,
-            pidfd: credentials.process,
-        })
+        let unit = self.unit_of(sender, &credentials)?;
+        Ok(Judged { unit, credentials })
     }
 
     /// Whether `sender`, `judged` before, is still there and in the same
@@ -279,7 +267,7 @@ impl Callers {
     /// [`Error::Refused`] for a process gone or in no unit allowed,
     /// [`Error::Moved`] for one in another.
     pub fn still(&self, sender: &str, judged: &Judged) -> Result<(), Error> {
-        let unit = self.unit_of(sender, &judged.pidfd)?;
+        let unit = self.unit_of(sender, &judged.credentials)?;
         if unit == judged.unit {
             Ok(())
         } else {
@@ -290,15 +278,16 @@ impl Callers {
         }
     }
 
-    /// The index of the unit allowed `pidfd`, of `sender`, is in: the
-    /// first of [`Callers::rules`] that admits it.
-    fn unit_of(&self, sender: &str, pidfd: &OwnedFd) -> Result<usize, Error> {
-        atomos_peer::admitted_pidfd(pidfd, self.uid, &self.roots, &self.rules).map_err(|source| {
-            Error::Refused {
+    /// The index of the unit allowed the process `credentials` name, of
+    /// `sender`, is in: the first of [`Callers::rules`] that admits it, the
+    /// user the bus named it the person's.
+    fn unit_of(&self, sender: &str, credentials: &Credentials) -> Result<usize, Error> {
+        atomos_peer::PersonService::new(self.uid, &self.rules)
+            .admitted_pidfd(&credentials.process, credentials.uid, &self.roots)
+            .map_err(|source| Error::Refused {
                 sender: sender.to_owned(),
                 source,
-            }
-        })
+            })
     }
 
     /// The name of the unit allowed at `index`.
@@ -599,7 +588,10 @@ mod tests {
         let callers = Callers::new(uid, place(0, &ASKING), BOTH);
         let judged = super::Judged {
             unit: 0,
-            pidfd: own_pidfd(),
+            credentials: Credentials {
+                uid,
+                process: own_pidfd(),
+            },
         };
         assert_eq!(
             callers.still(SENDER, &judged).map_err(|error| said(&error)),
@@ -654,26 +646,60 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-PERM-290. Technique: partition -- a sender of another user
+    /// in a unit allowed of that user's own manager, that user logged in;
+    /// one of the person's outside the units. Oracle: specification -- the
+    /// person's-user bound (coretech-r46 B1): the compositor serves its
+    /// person alone, by the user the bus names the sender's, never its own,
+    /// whichever rule admits that user's process; the refusal says the
+    /// rule and the kind of user, as the word `other-user`.
     #[test]
     fn a_sender_of_another_user_or_outside_the_units_is_refused() {
-        let (callers, _directory) = callers();
+        let directory = tempfile::tempdir().expect("a directory");
         let other = own_uid().wrapping_add(1);
-        let answer = credentials(
-            vec![
-                ("UnixUserID", Value::Uint32(other)),
-                ("ProcessFD", Value::UnixFd(0)),
-            ],
-            vec![own_pidfd()],
+        // The process in the unit allowed of the other user's manager, that
+        // user logged in: their rule admits it.
+        let written = written(
+            directory.path(),
+            (other, std::process::id()),
+            &[&group_of(other, &ASKING)],
+            Some("active"),
         );
+        let roots = Roots {
+            groups: written.groups,
+            users: written.users,
+            sessions: written.sessions,
+        };
+        let answer = |uid: u32| {
+            credentials(
+                vec![
+                    ("UnixUserID", Value::Uint32(uid)),
+                    ("ProcessFD", Value::UnixFd(0)),
+                ],
+                vec![own_pidfd()],
+            )
+        };
+        let stranger = Callers::new(own_uid(), roots.clone(), &[ASKING])
+            .judged(SENDER, answer(other))
+            .expect_err("another user's");
+        assert_eq!(stranger.word(), "other-user");
+        let kind = atomos_peer::Stranger::of(other);
         assert_eq!(
-            callers
-                .judged(SENDER, answer)
+            said(&stranger),
+            format!(
+                "{SENDER} may not call: the caller rule 0 admits runs as {kind}, not as the person \
+                 the service serves"
+            )
+        );
+        // The control: the other user's own compositor admits it.
+        assert_eq!(
+            Callers::new(other, roots, &[ASKING])
+                .judged(SENDER, answer(other))
                 .map(|judged| judged.unit)
                 .map_err(|error| said(&error)),
-            Err(format!(
-                "{SENDER} runs as user {other}, not as the session's person"
-            ))
+            Ok(0)
         );
+        let (callers, _directory) = callers();
         // The machine's own units: this test runs in none of them.
         let outside = Callers::new(own_uid(), callers.roots.clone(), ALLOWED);
         let answer = credentials(
@@ -949,9 +975,12 @@ mod tests {
             },
             Error::Unexpected { sender: sender() },
             Error::NoProcessFd { sender: sender() },
-            Error::OtherUser {
+            Error::Refused {
                 sender: sender(),
-                uid: 0,
+                source: atomos_peer::Refusal::Unserved {
+                    rule: 0,
+                    user: atomos_peer::Stranger::Root,
+                },
             },
             Error::Refused {
                 sender: sender(),
