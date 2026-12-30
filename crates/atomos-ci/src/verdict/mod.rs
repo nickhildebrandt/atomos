@@ -314,6 +314,10 @@ pub struct Verdict {
     /// The failed tests that are the base's red ([`Class::Foreign`]), each
     /// said with its evidence and its two captures.
     pub foreign: Vec<String>,
+    /// Each program the run never started -- ended first, at a red or
+    /// past a bound, while it waited behind others -- by its names, its
+    /// test none: none of its tests ran, so none passed or failed.
+    pub not_started: Vec<program::Failed>,
 }
 
 impl Verdict {
@@ -716,7 +720,25 @@ fn judge(
         quarantined: (!quarantined.is_empty() && !other).then_some(quarantined),
         found: said.found,
         foreign,
+        not_started: not_started(read, starts),
     }
+}
+
+/// Each program `read` says the run never started, by its names as its
+/// start of `starts` gives them, its test none.
+fn not_started(read: &Read, starts: &BTreeMap<String, Recorded>) -> Vec<program::Failed> {
+    read.not_started
+        .iter()
+        .map(|&at| {
+            let program = &read.programs[at];
+            let judged = Judged::first(program, starts.get(&program.path), None);
+            program::Failed {
+                program: judged.program(),
+                krate: judged.krate,
+                test: None,
+            }
+        })
+        .collect()
 }
 
 /// Each broken or flaky test of `tests` judged on the base, as `asking`
@@ -1030,6 +1052,7 @@ mod tests {
             quarantined: None,
             found: true,
             foreign: Vec::new(),
+            not_started: Vec::new(),
         };
         let named: Vec<(Option<String>, String, Option<String>)> = verdict
             .failed()
