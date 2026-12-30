@@ -170,7 +170,8 @@ name, in the project's `cryptographic_exceptions`
 which atomos's own clients read and apply to that server alone. A program
 that is not atomos's reads no exception: one that must reach such a
 server says its version or groups in its own configuration, for that
-server, as the exception names it.
+server, as the exception names it -- and the machine's resolvers can have
+none (the [unbound](unbound.md#over-tls) module).
 
 ## Example
 
