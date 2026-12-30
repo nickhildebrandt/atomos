@@ -11,9 +11,13 @@
 //! one, made by its first watch and closed with its last, and every
 //! directory watched on the thread is a watch of it: a loop's sources live
 //! on its thread, so a loop never holds more than one. Two watches of one
-//! directory are the kernel's one watch of it, with the one mask every
-//! watch asks for; the watch is taken away (`inotify_rm_watch(2)`) as the
-//! last that holds it goes.
+//! directory are the kernel's one watch of it, which tells what either
+//! asks for (`IN_MASK_ADD`) and each watch tells only what it asked for
+//! of it; the watch is taken away (`inotify_rm_watch(2)`) as the last that
+//! holds it goes. What one watch asked for alone is read by the others as
+//! long as the kernel's watch lasts, and they tell nothing of it: the
+//! kernel's watch is never narrowed, since its path may name another
+//! directory by then.
 //!
 //! Each watch waits on a descriptor of its own for the instance (a
 //! duplicate, which the loop's epoll set holds apart), so that each is a
@@ -144,7 +148,8 @@ impl Instance {
 
 impl Subscription {
     /// The directory at `path` watched for `flags` through the thread's
-    /// instance, `wake` sent where another watch reads events for it.
+    /// instance -- added to what the kernel's watch of it tells already --,
+    /// `wake` sent where another watch reads events for it.
     ///
     /// # Errors
     ///
@@ -154,7 +159,7 @@ impl Subscription {
     /// allows.
     pub(super) fn of(path: &Path, flags: WatchFlags, wake: Ping) -> Result<Self, Error> {
         let instance = Instance::of_this_thread()?;
-        let watch = inotify::add_watch(&instance.inotify, path, flags)
+        let watch = inotify::add_watch(&instance.inotify, path, flags | WatchFlags::MASK_ADD)
             .map_err(Error::kernel("inotify_add_watch"))?;
         let id = {
             let mut routes = instance.routes.borrow_mut();
