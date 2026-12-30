@@ -707,6 +707,7 @@ fn the_host_is_read_from_its_files_and_its_environment() {
         "/proc/sys/kernel/perf_event_paranoid" => b"2\n".to_vec(),
         "/proc/sys/vm/dirty_bytes" => b"4294967296\n".to_vec(),
         "/proc/sys/vm/dirty_background_bytes" => b"1073741824\n".to_vec(),
+        "/proc/sys/kernel/yama/ptrace_scope" => b"1\n".to_vec(),
         "/usr/bin/busybox" => linked(None),
         "/etc/group" => b"root:x:0:\nlanes:x:999:lane01\n".to_vec(),
         "/usr/lib/systemd/user/pipewire.socket" => b"[Socket]\n".to_vec(),
@@ -738,6 +739,7 @@ fn the_host_is_read_from_its_files_and_its_environment() {
     assert_eq!(host.writeback, ["4294967296", "1073741824"]);
     assert_eq!(host.nsswitch, "subid: sss\n");
     assert_eq!(host.passwd, "ada:x:1:1::/:/bin/sh\n");
+    assert_eq!(host.ptrace_scope, "1");
     assert_eq!(
         host.linked.get(std::path::Path::new("/usr/bin/busybox")),
         Some(&Linked::Statically)
@@ -766,7 +768,7 @@ fn the_host_is_read_from_its_files_and_its_environment() {
     );
     assert_eq!(half.session_daemon_masked, Some(false));
     let bare = Host::read(&|_| Vec::new(), &|_| None, &|_| None);
-    assert!(bare.path.is_empty() && bare.user.is_empty());
+    assert!(bare.path.is_empty() && bare.user.is_empty() && bare.ptrace_scope.is_empty());
     assert_eq!(
         (
             bare.gate_host,
@@ -849,6 +851,66 @@ fn a_gate_host_lacks_its_state_while_pipewire_s_session_units_are_not_masked() {
     ] {
         assert_eq!(found(gate_host, masked, served), Vec::<String>::new());
     }
+}
+
+/// Verifies: REQ-CI-379. Technique: decision-table (a gate host or not;
+/// Yama's scope 0, 1, 2, 3, no Yama, or no number). Oracle:
+/// specification: Yama's `ptrace_scope` (the kernel's
+/// `Documentation/admin-guide/LSM/Yama.rst`) -- from 1 on, a process
+/// traces its own descendants alone, so that no process of a run steers
+/// the runner whose exit is the run's verdict (attack-r14-1); a person's
+/// own machine keeps its debugger.
+#[test]
+fn a_gate_host_whose_runs_may_trace_beyond_their_descendants_lacks_the_ptrace_scope() {
+    let tools = read("setting\tptrace-scope\t-\tall\tci/host-setup.sh\tthe runner out of reach\n")
+        .expect("read");
+    let found = |gate_host: bool, scope: &str| {
+        let host = Host {
+            gate_host,
+            ptrace_scope: scope.to_owned(),
+            ..Host::default()
+        };
+        lacking(&tools, &[Stage::Clippy], &host)
+            .into_iter()
+            .map(|missing| missing.found)
+            .collect::<Vec<_>>()
+    };
+    let gate_host = "this machine is a gate host (its group lanes), and a process of a run may \
+                     trace another than its own descendants: ";
+    assert_eq!(
+        found(true, "0"),
+        [format!(
+            "{gate_host}/proc/sys/kernel/yama/ptrace_scope says \"0\""
+        )]
+    );
+    assert_eq!(
+        found(true, "all"),
+        [format!(
+            "{gate_host}/proc/sys/kernel/yama/ptrace_scope says \"all\""
+        )]
+    );
+    assert_eq!(
+        found(true, ""),
+        [format!(
+            "{gate_host}/proc/sys/kernel/yama/ptrace_scope cannot be read: the kernel has no Yama"
+        )]
+    );
+    for (gate_host, scope) in [
+        (true, "1"),
+        (true, "2"),
+        (true, "3"),
+        (false, "0"),
+        (false, ""),
+    ] {
+        assert_eq!(found(gate_host, scope), Vec::<String>::new());
+    }
+    // Every stage asks for it: the driver itself is compiled before any
+    // stage, its dependencies' build-time code with it.
+    let host = Host {
+        gate_host: true,
+        ..Host::default()
+    };
+    assert_eq!(lacking(&tools, &[Stage::Format], &host).len(), 1);
 }
 
 /// Verifies: REQ-CI-379. Technique: partition (both bounds in bytes;
