@@ -23,6 +23,15 @@
 //! - [`run`]: one run for one program: each list asked where it is due, of
 //!   the project's router where the machine has one and of its publisher
 //!   where it has none, then compiled, gated and swapped.
+//! - [`signed`]: the run of a program whose lists are signed collections
+//!   of Remote Settings ([`catalogue::Kind::Changeset`]) -- the machine's
+//!   revocation list, written of Mozilla's OneCRL and CRLite (decision
+//!   0415) -- through the same origin, directory and set: each changeset
+//!   taken where its publisher's signature holds, its attachments held to
+//!   their signed digests, and the list compiled of them.
+//! - [`mozilla`]: what the machine takes of Mozilla's two collections and
+//!   the list it writes of them; where each file is at Mozilla, and the
+//!   name the set keeps it under.
 //!
 //! **Where a list comes from.** Behind a project's router no machine is to
 //! ask a publisher: the router fetches every list the catalogue takes and
@@ -45,6 +54,8 @@
 
 pub mod catalogue;
 pub mod expires;
+pub mod mozilla;
 pub mod run;
 pub mod set;
+pub mod signed;
 pub mod step;
