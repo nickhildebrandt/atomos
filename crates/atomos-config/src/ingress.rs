@@ -140,8 +140,9 @@ pub fn cards(config: &Config) -> Vec<String> {
             continue;
         };
         for socket in &bond.sockets {
-            if atomos_network_plan::is_socket(socket) && !out.contains(socket) {
-                out.push(socket.clone());
+            let written = socket.written();
+            if socket.is_socket() && !out.iter().any(|kept| kept == written) {
+                out.push(written.to_owned());
             }
         }
     }
@@ -254,6 +255,7 @@ pub(crate) fn port_of<'a>(config: &'a Config, network: &'a Network) -> Option<&'
         .machine
         .as_ref()
         .and_then(|machine| machine.socket_of(&network.name.value))
+        .map(atomos_network_plan::Socket::written)
         .or_else(|| network.socket.as_ref().map(|socket| socket.value.as_str()))
 }
 
@@ -292,9 +294,10 @@ pub fn attached(config: &Config) -> Vec<(&Network, Attachment)> {
                 sockets: config
                     .machine
                     .as_ref()
-                    .map_or_default(|machine| machine.hardware_of(&network.name.value))
+                    .map_or_default(|machine| machine.arrives_on(&network.name.value))
                     .into_iter()
-                    .filter(|socket| atomos_network_plan::is_socket(socket))
+                    .filter(|socket| socket.is_socket())
+                    .map(|socket| socket.written().to_owned())
                     .collect(),
                 protections,
                 subnet,
