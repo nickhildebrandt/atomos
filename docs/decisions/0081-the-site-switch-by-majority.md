@@ -1,7 +1,7 @@
 # 0081 -- The site switch by majority, and the restore key held in parts
 
 **Date:** 2026-12-14 · **Status:** amended; accepted 2026-12-14, by the
-owner's voice (Q-440), on Q-361 of 2026-12-12; amended 2026-12-25 and 2026-12-26 (below);
+owner's voice (Q-440), on Q-361 of 2026-12-12; amended 2026-12-25, 2026-12-26 and 2026-12-28 (below);
 not built (roadmap M5.30) · **Amends:** Q-361 and
 [0058](0058-the-backup-role.md) (who may open a failed site's backups) ·
 **Research:** atomos-coordination `research/cluster-secrets.md` §4.10,
@@ -10,7 +10,42 @@ not built (roadmap M5.30) · **Amends:** Q-361 and
 [0376](0376-high-availability-in-the-application-one-replication-path-per-data-class.md)
 (2026-12-25: Ceph struck, D-20261218-1800; two servers at one site,
 D-20261222-2056-5, item 6.3 (a)); Q-610 (2026-12-20: a small third site
-an ordinary site)
+an ordinary site);
+[0420](0420-losing-sites-the-majority-heals-a-cut-site-writes-what-it-owns-one-person-decides-the-rest.md)
+(2026-12-28: the switch by itself where a majority remains, by one
+person's declaration where none does; the restore material opened by the
+backup key)
+
+> **Amended 2026-12-28** by
+> [decision 0420](0420-losing-sites-the-majority-heals-a-cut-site-writes-what-it-owns-one-person-decides-the-rest.md)
+> (the owner, D-20261227-1930, -1930-2, -1930-3, -1912, -1912-9 and
+> -2253). **The switch:** where a majority of the sites remains, the
+> standing moves to it by itself, and with it the writers of the global
+> records, every workload without data of its own and every workload of
+> the project whose data are in atomos's PostgreSQL or S3; a workload on a
+> volume, or on a key-value store that keeps its keys without copies of
+> its own, starts there from its copy only by one person's act, who sees
+> the copy's age and the loss first (D-20261227-2253). Where no
+> majority remains, one person with `full` declares the gone sites out of
+> service, countersigned by every remaining site's acceptor that has heard
+> none of them for the standing's bound -- no second administrator
+> (D-20261227-1912). D-20261226-1658-2, quoted in the note of 2026-12-25
+> below, is replaced by D-20261227-1930 where a majority remains and stands
+> where none does (the coordinator's reading, D-20261227-2119-2). **The
+> cut-off site** no longer stops its own services:
+> it writes nothing that touches other sites and runs and writes what it
+> alone owns, with a warning (D-20261227-1930-2); only the project's
+> workloads stop writing there, before the majority may start them, and
+> only with three or more sites: with two sites there is no majority
+> without the other site, so nothing is taken over by itself across sites, the
+> site that holds a workload's writer runs it on through a cut, and the
+> other site starts it only after a person's declaration (D-20261227-2253;
+> the coordinator's ruling of 2026-12-29, R7-1).
+> **The restore material** is opened by the project's backup key (Q-397),
+> by one person with `full`, as with backups (D-20261227-1912-9: "Also nur
+> die Administratoren wie bei Sicherungen"): the Decision's (b), its
+> threshold and the Consequences' note on how to split the key no longer
+> hold, and nothing of a site's key is held by the other sites.
 
 > **Amended 2026-12-25** (roadmap M5.121; the owner's addendum to the
 > replication review of 2026-12-20, Q-610, D-20261225-0425, decisions

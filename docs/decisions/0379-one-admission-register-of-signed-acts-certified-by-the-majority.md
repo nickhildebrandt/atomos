@@ -1,6 +1,6 @@
 # 0379 -- One admission register of signed acts: kept by the certificate authority, certified by the majority, applied at once wherever it arrives
 
-**Date:** 2026-12-25 · **Status:** amended; accepted; the coordinator's ruling of
+**Date:** 2026-12-25 · **Status:** amended (2026-12-28 by 0420 among others; below); accepted; the coordinator's ruling of
 2026-12-25 13:25 (D-20261225-1325) under the owner's delegation of
 2026-12-24 about 01:23 (D-20261224-0123: admission and revocation
 "designed afresh for all of atomos ... the coordinator decides on the
@@ -26,10 +26,45 @@ logged), [0161](0161-graded-containment.md) (containment stays outside the
 register) · **Amended by:**
 [0418](0418-every-act-on-its-actor-s-permission-alone.md), 2026-12-27
 (item 3's four eyes, item 11's co-signature, the recovery key's act and a
-renewal beyond its days each one holder's of `full`) · **Research:** the coordination's study reports
+renewal beyond its days each one holder's of `full`);
+[0420](0420-losing-sites-the-majority-heals-a-cut-site-writes-what-it-owns-one-person-decides-the-rest.md)
+(2026-12-28: item 4, the acceptor on the site's router; item 12, a
+declaration against a continued line, and two declarations; item 13, the
+owner's answer where the majority is lost for good) · **Research:** the coordination's study reports
 `revocationway-report.md` (sections 3 to 9; its lab runs in section 5) and
 `siteconcept2-report.md` (section 1.2, the one mechanism of every global
 record)
+
+> **Amended 2026-12-28** by
+> [decision 0420](0420-losing-sites-the-majority-heals-a-cut-site-writes-what-it-owns-one-person-decides-the-rest.md)
+> (the owner, D-20261227-1930, -1930-3 and -1912; the coordinator's rulings
+> SC-3 and SC-5 at the intake of the study siteconcept3). **Item 4:** each
+> site's acceptor sits on the site's router (SC-5); the takeover by the
+> majority's standing is the one 0420 makes for every global record.
+> **Item 12:** besides a theft, two lines can part by a person's declaration.
+> *A declaration against a continued line:* at contact the fork rule
+> compares the lines at their last common voter set; a line its majority
+> certified after the closing point is kept and the declaration's is set
+> aside (SC-3); where the named sites certified nothing after it, the
+> declaration's line is kept. The losing line is set aside whole, never
+> merged; its restrictions stay in force -- every party that holds one, an
+> administrator's command line or a relying party that applied it, offers
+> it to the kept line's writer, which logs it on its own signatures -- and
+> its growths are listed, never taken over. *Two declarations*
+> (D-20261227-1930-3): one person with `full` chooses the line that is
+> kept, whole, as one decision
+> of the acceptors by ballots; nothing is taken over from the other line;
+> a relying party keeps applying a restriction it applied, and the choice
+> lists the other line's restrictions, which the choosing person re-signs
+> as new acts on the kept line where they are to stay. **Item 13:** the
+> owner's open question is answered: where the majority is lost for good,
+> one person with `full` declares the gone sites out of service
+> (D-20261227-1930, -1912) -- where no administrator is left, the one the
+> emergency sheet or a gone administrator's recovery key entered first
+> (D-20261229-2152-17, -18; a recovery key itself gives no power in the
+> register, D-20261229-2334-2) -- and every remaining site's acceptor countersigns only
+> while it has heard none of them for the standing's bound; the remaining
+> sites are then the voter set and the register's writer continues there.
 
 > **Amended 2026-12-27** by [decision
 > 0418](0418-every-act-on-its-actor-s-permission-alone.md) (the owner,
