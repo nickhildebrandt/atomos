@@ -150,6 +150,10 @@ pub enum Work {
     /// Every formal model run by `ProVerif` as written and without each of
     /// its guards, by the driver's own program ([`crate::protocol_models`]).
     Models,
+    /// Every fuzz target built instrumented, its seeds measured, fuzzed by
+    /// AFL for the campaign and its runs judged, by the driver's own
+    /// program ([`crate::fuzzing`]).
+    Fuzz,
     /// A job of the deps stage's own: the graph, cargo-deny, cargo-audit or
     /// cargo-machete, started by the driver's own program ([`crate::deps`]).
     Deps(crate::deps::Job),
@@ -457,6 +461,9 @@ impl Job {
             Work::Models => "every formal model proven by ProVerif as written and without each \
                              of its guards"
                 .to_owned(),
+            Work::Fuzz => "every fuzz target built instrumented, its seeds measured, fuzzed by \
+                           AFL for the campaign and each run judged"
+                .to_owned(),
             Work::Deps(job) => job.does().to_owned(),
             Work::Binding => {
                 "the C libraries' bindings generated again and compared byte for byte".to_owned()
@@ -686,7 +693,7 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
         // once, each with its threads, the machine loaded by the others
         // (crate::flakes), as the hunt ran them; fuzzing
         // takes what it is given, building in its own directory, the fuzz
-        // workspace's, instrumented by AFL (stage_fuzz).
+        // workspace's, instrumented by AFL (crate::fuzzing).
         //
         // The bench's measurement takes the machine alone, as far as the
         // run is concerned: no job of its own beside it to move its times.
@@ -704,7 +711,18 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
         },
         Stage::Mutation => mutation_need(tier, machine),
         // The machine's, each into a directory of its own ([`whole_build`]).
-        Stage::Fuzz | Stage::Candidate | Stage::Sanitizers => Need {
+        // AFL's runs are no test programs of the workspace: the fuzz stage
+        // runs in the run's home, not in places of its own (run.rs's
+        // `places`), as cargo-afl finds the runtime it built for the
+        // toolchain in the home's data (`XDG_DATA_HOME/afl.rs`) -- in a
+        // home of the job's own, every build of the stage failed, "AFL LLVM
+        // runtime was not built for Rust" (atomos-build13, 2026-12-29).
+        Stage::Fuzz => Need {
+            build: whole_build(stage),
+            tests: Tests::None,
+            ..whole
+        },
+        Stage::Candidate | Stage::Sanitizers => Need {
             build: whole_build(stage),
             ..whole
         },
@@ -739,14 +757,15 @@ fn mutation_need(tier: Tier, machine: &Machine) -> Need {
 }
 
 /// Where a stage that takes the whole machine builds into a directory of
-/// its own ([`need_of`]): fuzzing, instrumented by AFL (`stage_fuzz`); the
-/// feature tier whole under another compiler ([`crate::candidate`]), the machine's, as a whole run of the
-/// tier takes it; both sanitizers' builds in one directory, so that what
+/// its own ([`need_of`]): fuzzing, instrumented by AFL
+/// ([`crate::fuzzing`]); the feature tier whole under another compiler
+/// ([`crate::candidate`]), the machine's, as a whole run of the tier takes
+/// it; both sanitizers' builds in one directory, so that what
 /// the host runs is built once ([`crate::sanitizers`]), one job at a time.
 /// None for any other stage.
 const fn whole_build(stage: Stage) -> Option<&'static str> {
     match stage {
-        Stage::Fuzz => Some("fuzz/target-afl"),
+        Stage::Fuzz => Some(crate::fuzzing::BUILD),
         Stage::Candidate => Some(crate::candidate::HOME),
         Stage::Sanitizers => Some(crate::sanitizers::BUILD),
         _ => None,
@@ -984,6 +1003,9 @@ fn jobs_of(
         // The driver's alone: every model and each of its breakers, one
         // run of ProVerif at a time (crate::protocol_models).
         Stage::Models => vec![job("proverif", Work::Models, needed)],
+        // The driver's alone: every target built instrumented, fuzzed side
+        // by side for the campaign, and judged (crate::fuzzing).
+        Stage::Fuzz => vec![job("campaign", Work::Fuzz, needed)],
         // The router's VM's alone, a job a sanitizer, one after the other
         // in the one build directory (crate::sanitizers).
         Stage::Sanitizers => crate::sanitizers::selection::Sanitizer::ALL
@@ -1996,7 +2018,13 @@ mod tests {
         );
         assert_eq!(build(Stage::Coverage), Some(COVERAGE));
         assert_eq!(build(Stage::Replay), Some("fuzz/target"));
-        assert_eq!(build(Stage::Fuzz), Some("fuzz/target-afl"));
+        assert_eq!(build(Stage::Fuzz), Some(crate::fuzzing::BUILD));
+        // AFL's runs, no test programs: the run's home, where cargo-afl's
+        // runtime is, not places of the job's own.
+        assert_eq!(
+            need_of(Stage::Fuzz, Tier::Feature, &large).tests,
+            Tests::None
+        );
         // The mutants' copies, each its own clone with its own build under
         // the stage's own directory: no directory of the run's is held.
         assert_eq!(build(Stage::Mutation), None, "copies of their own");

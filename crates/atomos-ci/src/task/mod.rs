@@ -2258,6 +2258,19 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
         // ProVerif's models handed to it in a path of the run's own,
         // removed after.
         Work::Models => crate::protocol_models::run(root, &within.run.join("models"), log),
+        // Into its own directory below the checkout's root, for the
+        // campaign the run was asked for.
+        Work::Fuzz => crate::fuzzing::run(
+            &crate::replay::Setting {
+                root: root.to_owned(),
+                build: root.join(crate::fuzzing::BUILD),
+                environment: Vec::new(),
+                jobserver: None,
+                stop: unset(),
+            },
+            log,
+            std::env::var(crate::fuzzing::SECONDS).ok().as_deref(),
+        ),
         Work::Deps(job) => crate::deps::run(
             *job,
             root,

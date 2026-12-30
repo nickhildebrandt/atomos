@@ -43,8 +43,9 @@
 //! -- the commit messages ([`commits`]), rustfmt, the repository's rules, a
 //! stage's set each, their skips judged by the list ([`rules`], [`skips`]),
 //! the secrets scan ([`secrets`]), the manual's style by Vale ([`style`]),
-//! the doc tests, the fuzz targets' corpora replayed ([`replay`]), the
-//! mutants of the commits' changes of the core ([`mutation`]), the
+//! the doc tests, the fuzz targets' corpora replayed ([`replay`]) and
+//! fuzzed by AFL for a campaign ([`fuzzing`]), the mutants of the
+//! commits' changes of the core ([`mutation`]), the
 //! formal models of the protocols proven by `ProVerif` with their breakers
 //! ([`protocol_models`]), the
 //! generated bindings to C libraries held to their generator ([`binding`]),
@@ -154,6 +155,7 @@ pub mod flakes;
 pub mod fold;
 pub mod format;
 pub mod frametrace;
+pub mod fuzzing;
 pub mod generate;
 pub mod hardware;
 pub mod history;
