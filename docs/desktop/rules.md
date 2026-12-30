@@ -2175,7 +2175,7 @@ way to move.
   | **Reload**: the same view with new data (another folder), as the data arrives | fade in from nothing | 200 ms, libadwaita's `ease` | `motion::Reload` | the library's reload |
   | **Fade out**: what goes (a passing label, a flash's white, a capture's flash in the compositor) | fade out from whole | 200 ms, libadwaita's `ease` | `motion::FadeOut`; the compositor by `atomos_motion` | the library's fade-out; the compositor by `atomos_motion` |
   | **Flash**: a surface lit (a console's bell on its header) | lit at once, faded back | 200 ms, CSS's `ease`, which is libadwaita's | the kit's stylesheet, by the class `motion::FLASH` | the library's flash, by `atomos-style`'s value |
-  | **Move**: a thing to another place (a view paged, a marker to the item chosen, the overview's windows to their slots) | move | 200 ms, ease-out cubic | `motion::Move`; the compositor by `atomos_motion` | the library's move; the compositor by `atomos_motion` |
+  | **Move**: a thing to another place (a view paged, a marker to the item chosen, the overview's windows to their slots, the overview's dock in from below and out below) | move | 200 ms, ease-out cubic | `motion::Move`; the compositor by `atomos_motion` | the library's move; the compositor by `atomos_motion` |
   | **Pulse**: a state that asks to be seen (a paused time) | dimmed to 55 % and back, until it stops | a second each way, libadwaita's `ease` | `motion::Pulse` | the library's pulse |
   | **A control's state** (hovered, pressed, checked) | libadwaita's stylesheet's | libadwaita's | libadwaita; no stylesheet of atomos's sets a transition | each component, by `atomos-style`'s values, libadwaita's carried over |
   | **A control's face** (Start becomes Pause, a status icon), or a size a breakpoint chooses | none | none | `gtk::Stack` given `motion::instant` | none, as a value changes at once |
@@ -2606,6 +2606,14 @@ the desktop shell's or Settings' block before it lands, in the kind named.)*
     the results and again for their descriptions, the overview showing it
     waits where gnome-shell says "Searching…"; words typed after it, or
     the overview left, take it back.
+  - **The dock** (the owner, 2026-12-29 20:49; decision 0257 amended,
+    M22.748) comes in from below with the windows' move as the overview
+    opens and goes out below with it as the overview is left, by the
+    passage itself; it goes out below at the first character of a search
+    and comes back when the search is emptied. Out of sight it is drawn
+    nowhere and takes neither the pointer nor the keyboard's focus.
+    Moving, a press on it coming in is its own where it comes to rest,
+    and a press on it going out reaches no one.
   - **Alt+Tab** shows the applications' icons, an application of several
     windows with a list of them, always of every workspace, with no
     setting. An application chosen stands for its most recently used
@@ -2634,7 +2642,7 @@ the desktop shell's or Settings' block before it lands, in the kind named.)*
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | [0232](../decisions/0232-the-compositor-draws-the-overview.md); M22.152; M22.153; M22.738; M22.758 | in force; not met until M22.153 | interaction.operability | major | test: state-transition, scenario, property |
+  | [0232](../decisions/0232-the-compositor-draws-the-overview.md); [0257](../decisions/0257-the-desktop-s-one-motion.md), amended 2026-12-29; M22.152; M22.153; M22.738; M22.748; M22.758 | in force; not met until M22.153 | interaction.operability | major | test: state-transition, scenario, property |
 - **R21.8 The search ranks from use** (roadmap M22.49, research
   central-search §4.1 and §4.2; the owner's central search of 2026-12-20,
   [decision 0205](../decisions/0205-the-central-search-s-names-index.md)).
