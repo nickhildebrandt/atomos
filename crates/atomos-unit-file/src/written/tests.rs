@@ -3,7 +3,9 @@
 //! The typed form's one rendering, what it refuses to say, and the words a
 //! value says, read back by the reader.
 
-use super::{Line, Part, Unit, Unsaid, Unsayable, command_line, listed, literal, quoted};
+use super::{
+    Line, Part, Unit, Unsaid, Unsayable, command_line, listed, literal, quoted, unsayable,
+};
 use crate::command::word;
 use crate::{LONGEST_LINE, UnitFile};
 
@@ -86,7 +88,15 @@ fn what_its_text_cannot_carry_is_refused() {
     let with = |name: &str, value: &str| {
         let mut part = Part::new("S");
         part.directive(name, value);
-        refused(part)
+        let said = refused(part);
+        // The one check of a directive, asked alone, answers as the text
+        // does.
+        assert_eq!(
+            unsayable(name, value),
+            said.clone().err(),
+            "{name:?}={value:?}"
+        );
+        said
     };
     for name in [
         "",
