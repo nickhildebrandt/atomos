@@ -513,7 +513,7 @@ pub(in crate::qemu) fn kernel_started(found: &str) -> String {
 /// injection -- a machine whose serial line holds what `AppArmor` refused,
 /// ended and dropped. Oracle: the refusal named where the test ends.
 #[test]
-#[should_panic(expected = "AppArmor refused, on the serial line:")]
+#[should_panic(expected = "refused, on the serial line:")]
 fn a_machine_whose_line_holds_a_refusal_fails_its_test_at_its_end() {
     let workspace = tempfile::tempdir().expect("a directory of the test's own");
     let said = format!(
@@ -545,7 +545,7 @@ fn a_machine_judged_by_its_journal_fails_its_test_at_its_end_on_a_refusal_or_a_g
     );
     let gap = entry("audit: type=1400 audit(1.000:4): apparmor=\"STATUS\"");
     for (planted, expected) in [
-        (refused, "AppArmor refused"),
+        (refused, "refused, on the serial line"),
         (
             gap,
             "the kernel's audit records 2 to 3 are not on the console: lost",

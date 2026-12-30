@@ -1,0 +1,17 @@
+         Starting [0;1;39matomos-time-steer.service[0m… asks, within the image's bounds...
+[[0;32m  OK  [0m] Finished [0;1;39matomos-ingress.service[0m - …gram in front of the network stack.
+         Starting [0;1;39matomos-ingress@lan.servic…[0mt lan by the XDP ingress program...
+[    4.668143] atomos-power[429]: atomos-power: 0 frequency policies (no driver), 0 processors with a bias, a platform profile none; it offers no profile
+[    4.708571] systemd[1]: Listening on atomos-time-steer.socket - The socket of: Set the clock as the time service asks, within the image's bounds.[    5.077108] virtio_net virtio1 lan: XDP request 2 queues but max is 1. XDP_TX and XDP_REDIRECT will operate in a slower locked tx mode.
+[    5.095299] audit: type=1326 audit(1798510507.472:4): auid=4294967295 uid=0 gid=0 ses=4294967295 subj=unconfined pid=456 comm="systemd-creds" exe="/usr/bin/systemd-creds" sig=0 arch=c000003e syscall=41 compat=0 ip=0x7f17d4252137 code=0x50000
+
+[[0;32m  OK  [0m] Started [0;1;39matomos-time-steer.service[0m …ce asks, within the image's bounds.
+[[0;32m  OK  [0m] Started [0;1;39mdbus.service[0m - D-Bus System Message Bus.
+[[0;32m  OK  [0m] Finished [0;1;39matomos-ingress@lan.servic…[0mect lan by the XDP ingress program.
+[    4.789856] systemd[1]: Reached target sockets.target - Socket Units.
+         Starting [0;1;39mNetworkManager.service[0m - Network Manager...
+         Starting [0;1;39matomos-ingress-assessment…[0mthe XDP ingress program protects...
+[[0;32m  OK  [0m] Started [0;1;39matomos-ssh-host-key-agent.…[0mch sshd signs with and never holds.
+[[0;32m  OK  [0m] Finished [0;1;39matomos-ingress-assessment…[0ms the XDP ingress program protects.
+[    4.996904] systemd-pcrextend[417]: Extended PCR index 11 with 'sysinit' (banks sha256, sha384).
+[    5.011824] systemd[1]: Finished systemd-pcrphase-sysinit.service - TPM PCR Barrier (Initialization).[    5.384924] audit: type=1326 audit(1798510507.760:5): auid=4294967295 uid=0 gid=0 ses=4294967295 subj=unconfined pid=463 comm="NetworkManager" exe="/usr/sbin/NetworkManager" sig=0 arch=c000003e syscall=435 compat=0 ip=0x7fc516e314e9 code=0x50000

@@ -990,10 +990,12 @@ fn a_machine_whose_vault_keeps_no_key_seals_it_to_its_tpm() {
     let seal = text(&image, SEAL);
     // Both as root, for the key and its sealed copy are root's, with the TPM
     // alone of the devices, no socket and no capability, each said on the
-    // console where it fails.
+    // console where it fails -- `systemd-creds` told to log there, never to
+    // try the journal's socket its filter refuses.
     for unit in [&open, &seal] {
         for line in [
             "\nUser=root\n",
+            "\nEnvironment=SYSTEMD_LOG_TARGET=console\n",
             "\nPrivatePIDs=yes\n",
             "\nDeviceAllow=/dev/tpmrm0 rw\n",
             "\nSupplementaryGroups=tss\n",

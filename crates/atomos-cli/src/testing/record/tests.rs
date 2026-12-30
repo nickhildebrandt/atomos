@@ -238,19 +238,22 @@ mod outcomes {
 
     #[test]
     fn a_claim_s_kind_is_its_own_or_the_one_inside_what_is_not_built() {
-        // Technique: partition -- a kind, an unbuilt claim's, a line too
-        // short to name one. Oracle: the claims file's columns
-        // (`docs/boot/testd.md`).
+        // Technique: partition -- a kind, an unbuilt claim's, a provoking
+        // claim's, a line too short to name one. Oracle: the claims file's
+        // columns (`docs/boot/testd.md`).
         let kinds = kinds(
             "a:b\t4\tx:1\tfile-equals\t/x\t1\n\
                                c:d\t4\tx:2\tunbuilt\twhy\tunit-active\tx\n\
-                               e:f\t4\tx:3\n",
+                               e:f\t4\tx:3\n\
+                               g:h\t2\tx:4\tprovoking\tseccomp\terrno\tsocket\t\
+                               command-succeeds\tbash\n",
         );
         assert_eq!(
             kinds.into_iter().collect::<Vec<_>>(),
             [
                 ("a:b".to_owned(), "file-equals".to_owned()),
-                ("c:d".to_owned(), "unit-active".to_owned())
+                ("c:d".to_owned(), "unit-active".to_owned()),
+                ("g:h".to_owned(), "command-succeeds".to_owned())
             ]
         );
     }

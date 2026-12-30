@@ -19,7 +19,7 @@
 //! and one whose kernel found it otherwise, or went on without saying, is
 //! refused at the first reading of its serial line that shows it
 //! ([`Machine::said`], decisions 0063 and 0102). And every boot proves,
-//! whatever its caller asks, that `AppArmor` refused the machine nothing
+//! whatever its caller asks, that no enforcer refused the machine anything
 //! (the owner, 2026-12-06: any refusal in a VM test fails the test; roadmap
 //! M4.97): a machine whose serial line shows a refusal fails its test as it
 //! is stopped ([`refused_nothing`]) -- or, where a test names it, whose
@@ -1382,10 +1382,11 @@ impl Machine {
     }
 
     /// The refusal `provoked` declares, which the test may provoke and need
-    /// not -- the kernel's record of a start systemd refuses for want of
-    /// its profile, which it does not make every time: excused at the
-    /// machine's end where it came. Every other refusal fails the test as
-    /// ever.
+    /// not -- a refusal the test makes on purpose, or the kernel's record
+    /// of a start systemd refuses for want of its profile, which it does
+    /// not make every time: every refusal of that enforcer, wall and object
+    /// excused at the machine's end where it came, and no other
+    /// (D-20261227-1526-6, roadmap M4.283).
     pub fn excusing(&mut self, provoked: atomos_test_world::refusal::Provoked) {
         self.excused.push(provoked);
     }
@@ -1401,11 +1402,17 @@ impl Drop for Machine {
         // the machine was stopped is no record -- and only where the test
         // has not failed already: a second panic while one unwinds aborts
         // the run. Read as heard, not through `said`, whose Secure Boot
-        // verdict a test that provokes a breach has already read and caught.
+        // verdict a test that provokes a breach has already read and caught;
+        // beside it the daemon's transcript, which says the records it
+        // passed over: its whole records, as a running machine's are read
+        // -- a record the stop cut short is no line of the daemon's.
         if !std::thread::panicking()
             && let Err(error) = judged_provoking(
                 self.records,
-                whole_lines(&heard(&self.serial)),
+                (
+                    whole_lines(&heard(&self.serial)),
+                    self.transcript.read(false).as_str(),
+                ),
                 &self.journal,
                 (self.provoked, &self.excused),
             )

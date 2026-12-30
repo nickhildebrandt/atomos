@@ -391,7 +391,11 @@ fn systemd_analyze_scores_the_sound_stack_s_services_under_their_ceilings() {
     // their drop-ins -- each over its ceiling as Debian ships it, so that a
     // drop-in that did not apply fails. A user unit is scored as its file
     // merged with the drop-in, which is how systemd reads the two: `--root`
-    // reads no user units.
+    // reads no user units. And the realtime limit of 0 in place of
+    // `RestrictRealtime=yes` (the coordinator's ruling of 2026-12-30) moves
+    // the score by that one check and no other: scored again with the
+    // filter in the limit's place, every line of the assessment is the same
+    // but that check's and the sum's.
     use atomos_config::media::{SOUND_EXPOSURE, SOUND_UNITS};
 
     let image = common::build("hardware: [audio]\n", &Nothing);
@@ -428,6 +432,24 @@ fn systemd_analyze_scores_the_sound_stack_s_services_under_their_ceilings() {
         };
         let (bare_passes, bare_score, _) = scored(&shipped);
         let (passes, score, said) = scored(&format!("{shipped}\n{drop_in}"));
+        assert!(drop_in.contains("\nLimitRTPRIO=0\n"), "{drop_in}");
+        let filtered = drop_in.replace("\nLimitRTPRIO=0\n", "\nRestrictRealtime=yes\n");
+        let (_, filtered_score, filtered_said) = scored(&format!("{shipped}\n{filtered}"));
+        // The assessment's lines are sorted by what each check adds, so
+        // they are compared as sets: the lines of the one not in the other.
+        let lines = |text: &str| -> std::collections::BTreeSet<String> {
+            text.lines().map(str::to_owned).collect()
+        };
+        let (limited, with_filter) = (lines(&said), lines(&filtered_said));
+        let moved: Vec<&String> = limited.symmetric_difference(&with_filter).collect();
+        assert!(
+            moved.len() == 4
+                && moved.iter().all(|line| {
+                    line.contains("RestrictRealtime=") || line.contains("Overall exposure level")
+                }),
+            "{unit}: the limit in the filter's place moved more than its check: {moved:?}"
+        );
+        eprintln!("{unit}: with RestrictRealtime=yes {filtered_score}; with LimitRTPRIO=0 {score}");
         assert!(
             !said.contains("System call deny list defined"),
             "{unit} runs on a deny list:\n{said}"

@@ -243,6 +243,16 @@ pub(crate) fn about(claim: &Claim) -> Answer {
     asked(claim, &Asking::default())
 }
 
+/// [`about`], each line its answer has the daemon say said by `say`.
+pub(crate) fn about_saying(claim: &Claim, say: &dyn Fn(&str)) -> Answer {
+    let asking = Asking::default();
+    let answer = asked(claim, &asking);
+    for line in asking.told() {
+        say(&line);
+    }
+    answer
+}
+
 /// How long an ask took, and what the machine's host took meanwhile.
 pub(crate) type Timing = (std::time::Duration, crate::taken::Hosted);
 
@@ -260,7 +270,10 @@ type Kept = (Answer, usize, Option<Timing>);
 /// new asking runs it again. An ask its run answers is said with the time
 /// that run took and what the machine's host took from it, never the
 /// moment's re-ask's (roadmap M0.649): a run that failed while QEMU stood
-/// still is said with the standstill.
+/// still is said with the standstill. What a claim's answer has the daemon
+/// say on its line besides the answer -- a provoking claim's excused
+/// refusals -- waits in the asking for whoever holds the line's transcript
+/// ([`Self::told`]).
 #[derive(Debug, Default)]
 pub(crate) struct Asking {
     /// Each unit run, by its name: the answer its run gave, how much the
@@ -270,6 +283,8 @@ pub(crate) struct Asking {
     ran: std::cell::RefCell<std::collections::BTreeMap<String, Kept>>,
     /// The unit the last ask ran, or whose kept run answered it.
     last: std::cell::RefCell<Option<(String, bool)>>,
+    /// The lines the claims asked want said, in the order they came.
+    said: std::cell::RefCell<Vec<String>>,
 }
 
 impl Asking {
@@ -313,6 +328,37 @@ impl Asking {
             _ => measured,
         }
     }
+
+    /// `line`, which a claim's answer has the daemon say on its line, kept
+    /// until [`Self::told`] hands it on.
+    pub(crate) fn tell(&self, line: &str) {
+        self.said.borrow_mut().push(line.to_owned());
+    }
+
+    /// The lines told since the last call, in their order, handed on once.
+    pub(crate) fn told(&self) -> Vec<String> {
+        self.said.take()
+    }
+}
+
+/// A claim about something not built yet, asked all the same within
+/// `asking`: where the claim inside it holds it holds, and where it does
+/// not it is not built, not failed.
+fn unbuilt(claim: &Claim, asking: &Asking) -> Answer {
+    let [why, inner, rest @ ..] = &claim.fields[..] else {
+        return Answer::Failed("an unbuilt claim with no claim inside it".to_owned());
+    };
+    let inside = Claim {
+        kind: inner.clone(),
+        fields: rest.to_vec(),
+        ..claim.clone()
+    };
+    let answer = asked(&inside, asking);
+    if answer.holds() {
+        answer
+    } else {
+        Answer::Unbuilt(why.clone())
+    }
 }
 
 /// [`about`], within `asking`: a claim that runs a unit answered by its run
@@ -321,23 +367,19 @@ pub(crate) fn asked(claim: &Claim, asking: &Asking) -> Answer {
     let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
     let kind = claim.kind.as_str();
 
-    // A claim about something not built yet is asked all the same: where it
-    // holds it holds, and where it does not it is not built, not failed.
     if kind == "unbuilt" {
-        let [why, inner, rest @ ..] = &claim.fields[..] else {
-            return Answer::Failed("an unbuilt claim with no claim inside it".to_owned());
-        };
-        let inside = Claim {
-            kind: inner.clone(),
-            fields: rest.to_vec(),
-            ..claim.clone()
-        };
-        let answer = asked(&inside, asking);
-        return if answer.holds() {
-            answer
-        } else {
-            Answer::Unbuilt(why.clone())
-        };
+        return unbuilt(claim, asking);
+    }
+
+    // A claim whose probe an enforcer refuses on purpose: asked like the
+    // claim inside it, the refusal it says excused where it holds.
+    if kind == crate::refusals::PROVOKING {
+        return crate::refusals::provoking_claim(
+            claim,
+            crate::journal::JOURNALCTL,
+            about,
+            |line: &str| asking.tell(line),
+        );
     }
 
     if kind == crate::claim::ATTACK {
@@ -397,8 +439,8 @@ pub(crate) fn asked(claim: &Claim, asking: &Asking) -> Answer {
     if let Some(answer) = crate::written::about(kind, &fields) {
         return answer;
     }
-    if kind == crate::denials::KIND
-        && let Some(answer) = crate::denials::about(&fields)
+    if kind == crate::refusals::KIND
+        && let Some(answer) = crate::refusals::about(&fields)
     {
         return answer;
     }

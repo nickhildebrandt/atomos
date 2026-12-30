@@ -18,8 +18,10 @@ const DESKTOP: &str = "users:\n  - name: ada\n    service: false\n    shell: /bi
 
 /// How many claims the sound stack makes wherever it is: its start, its
 /// three services' confinement, the two kinds of account it is not for, the
-/// graph's clock's three settings and its silence.
-const SOUND: usize = 10;
+/// graph's clock's three settings, its silence, realtime asked and no raised
+/// nice level by each of PipeWire's three configurations that load its
+/// `module-rt`, and its units' realtime limit.
+const SOUND: usize = 17;
 
 /// The ids of the media stack's claims.
 fn media(claims: &[atomos_config::expectations::Expectation]) -> Vec<&str> {
@@ -54,6 +56,13 @@ fn a_sound_card_claims_the_sound_server_and_its_confinement_and_no_plugin() {
             "media:sound/clock/rate",
             "media:sound/clock/allowed_rates",
             "media:sound/clock/quantum",
+            "media:sound/realtime_asked/pipewire",
+            "media:sound/nice_unasked/pipewire",
+            "media:sound/realtime_asked/pipewire-pulse",
+            "media:sound/nice_unasked/pipewire-pulse",
+            "media:sound/realtime_asked/client",
+            "media:sound/nice_unasked/client",
+            "media:sound/realtime_limited",
             "media:sound/suspended_after_silence",
         ]
     );
@@ -101,6 +110,122 @@ fn a_sound_card_claims_the_sound_server_and_its_confinement_and_no_plugin() {
             }
         );
     }
+}
+
+/// Verifies: REQ-SEC-255 (nothing a sound unit's filter refuses is asked).
+/// Technique: partition over PipeWire's configurations that load
+/// `module-rt` (the server's, its PulseAudio server's and its clients', as
+/// `pw-config` merges them; WirePlumber's, none) and over the settings
+/// (realtime asked, the nice level left). Oracle: PipeWire 1.4.2's
+/// `module-rt.c` (`module.rt.args`, `rlimits.enabled`, `nice.level`'s 20,
+/// "don't change") and the coordinator's rulings of 2026-12-29 and
+/// 2026-12-30.
+#[test]
+fn realtime_is_claimed_asked_by_every_configuration_that_loads_module_rt() {
+    let claimed = claims("hardware: [audio]\n");
+    for (configuration, drop_in) in [
+        (
+            "pipewire",
+            "/etc/pipewire/pipewire.conf.d/62-atomos-realtime.conf",
+        ),
+        (
+            "pipewire-pulse",
+            "/etc/pipewire/pipewire-pulse.conf.d/62-atomos-realtime.conf",
+        ),
+        (
+            "client",
+            "/etc/pipewire/client.conf.d/62-atomos-realtime.conf",
+        ),
+    ] {
+        for (setting, needle) in [
+            ("realtime_asked", "\"rlimits.enabled\": false"),
+            ("nice_unasked", "\"nice.level\": 20"),
+        ] {
+            let asked = claim(&claimed, &format!("media:sound/{setting}/{configuration}"));
+            assert_eq!(
+                (asked.origin.field.as_str(), asked.origin.line),
+                ("hardware", Some(1))
+            );
+            let aside = format!("/run/atomos-broken-{configuration}-62-atomos-realtime.conf");
+            assert_eq!(
+                asked.breaker,
+                Breaker::Commands {
+                    breaks: format!("mv {drop_in} {aside}"),
+                    mends: format!("mv {aside} {drop_in}"),
+                }
+            );
+            assert_eq!(asked.level, Level::Three);
+            assert_eq!(
+                asked.check,
+                Check::CommandOutputContains {
+                    argv: [
+                        "pw-config",
+                        "--no-colors",
+                        "--name",
+                        &format!("{configuration}.conf"),
+                        "merge",
+                        "module.rt.args"
+                    ]
+                    .map(str::to_owned)
+                    .to_vec(),
+                    needle: needle.to_owned(),
+                }
+            );
+        }
+    }
+    // WirePlumber loads `module-rt` through its own reader, which a section
+    // of `wireplumber.conf.d` did not reach on a desktop boot: no claim of
+    // it, and no drop-in.
+    assert!(
+        !claimed
+            .iter()
+            .any(|claim| claim.id == "media:sound/realtime_asked/wireplumber")
+    );
+}
+
+/// Verifies: decision 0253 (the sound units' realtime refused by their
+/// limit, granted from outside alone). Technique: example, and the breaker
+/// against the check. Oracle: the coordinator's ruling of 2026-12-30 --
+/// one claim of level 3, with its breaker; `systemctl show`'s
+/// `LimitRTPRIO=` and `LimitRTPRIOSoft=`.
+#[test]
+fn the_sound_units_realtime_limit_is_claimed_as_a_person_s_manager_reads_it() {
+    let claimed = claims("hardware: [audio]\n");
+    let limited = claim(&claimed, "media:sound/realtime_limited");
+    assert_eq!(limited.level, Level::Three);
+    assert_eq!(
+        (limited.origin.field.as_str(), limited.origin.line),
+        ("hardware", Some(1))
+    );
+    let Check::CommandSucceeds { argv } = &limited.check else {
+        panic!("{:?}", limited.check);
+    };
+    assert_eq!(argv[..5], ["runuser", "-l", "-s", "/bin/sh", "-c"]);
+    assert_eq!(argv[6], "nobody");
+    for said in [
+        "for unit in pipewire.service wireplumber.service pipewire-pulse.service;",
+        "-p LimitRTPRIO -p LimitRTPRIOSoft",
+        "for limit in LimitRTPRIO=0 LimitRTPRIOSoft=0;",
+        "grep -qx \"$limit\"",
+    ] {
+        assert!(argv[5].contains(said), "{said} in {}", argv[5]);
+    }
+    let drop_in = "/usr/lib/systemd/user/pipewire.service.d/90-atomos-hardening.conf";
+    let Breaker::Commands { breaks, mends } = &limited.breaker else {
+        panic!("{:?}", limited.breaker);
+    };
+    assert!(
+        breaks.contains(&format!(
+            "sed -i 's/^LimitRTPRIO=0$/LimitRTPRIO=1/' {drop_in}"
+        )) && breaks.ends_with("systemctl stop user@$(id -u nobody).service"),
+        "{breaks}"
+    );
+    assert!(
+        mends.contains(&format!(
+            "mv /run/atomos-broken-realtime-limited.conf {drop_in}"
+        )),
+        "{mends}"
+    );
 }
 
 /// Verifies: REQ-SOUND-1, REQ-SOUND-3. Technique: partition. Oracle: specification.

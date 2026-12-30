@@ -67,7 +67,6 @@ mod breaking;
 mod claim;
 mod confinement;
 mod coverage;
-mod denials;
 mod desktop;
 mod devices;
 mod dhcp;
@@ -102,6 +101,7 @@ mod provider;
 mod quorum;
 mod radios;
 mod read_cost;
+mod refusals;
 mod rest_trace;
 mod restricted;
 mod routes;
@@ -913,6 +913,9 @@ fn round(
         let took_now = clock.now().saturating_duration_since(started);
         let said = asking.timed((took_now, watch.ended(begun)));
         took.borrow_mut().insert(index, said);
+        for line in asking.told() {
+            say(&line);
+        }
         answer
     };
     let told = |index: usize, claim: &claim::Claim, answer: &answer::Answer| {
@@ -1024,7 +1027,9 @@ fn asked_once(
 ) {
     match claim::by_id(claims, id) {
         Some(claim) => {
-            let (answer, timed) = taken::timed(|| fixtures::ask_since(claim, marked));
+            let (answer, timed) = taken::timed(|| {
+                fixtures::ask_since(claim, marked, &|line: &str| transcript.say(line))
+            });
             transcript.say(&told(claim, &answer, (timed.took, &timed.hosted)));
         }
         None => transcript.say(

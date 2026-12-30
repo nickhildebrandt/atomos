@@ -18,7 +18,11 @@
 //! reach, System V's IPC of its own, the socket families it speaks and
 //! nothing else -- and, for a service that speaks unix sockets alone, a
 //! network of its own with nothing in it, the sockets being files --, no
-//! realtime scheduling, and the privileged system calls refused.
+//! realtime scheduling, and the privileged system calls refused. Realtime is
+//! refused by `RestrictRealtime=yes`, or, for a unit whose threads
+//! `atomos-realtime` grants it from outside ([`REALTIME_LIMITED`]), by its
+//! realtime limit at 0 in its place, the reason said beside it -- the one
+//! or the other, never neither.
 //! What it cannot lay is what needs a privilege the manager lacks: a device
 //! list (a BPF program on the control group) and IP filters. Nor does it
 //! close the session bus, whose socket is in the runtime directory too:
@@ -38,6 +42,7 @@
 
 use atomos_config::accounts::NO_PERSON;
 use atomos_config::expectations::HARDENING_DROP_IN;
+use atomos_config::media::{REALTIME_LIMITED, REALTIME_LIMITED_BECAUSE};
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_program_manifest::AddressFamily;
@@ -64,7 +69,9 @@ const USER_DAEMON_BASELINE: &[(&str, &str)] = &[
     // Realtime scheduling, which a service would otherwise take for itself
     // up to the person's limit, is refused: it is `atomos-realtime`'s to
     // grant a thread, within R22.47's bounds (decision 0253), which this
-    // filter on the service's own calls does not stop.
+    // filter on the service's own calls does not stop. For a unit of
+    // `REALTIME_LIMITED`, its realtime limit at 0 in its place
+    // ([`realtime_refused`]).
     ("RestrictRealtime", "yes"),
     ("PrivateIPC", "yes"),
     ("RestrictNamespaces", "yes"),
@@ -191,7 +198,11 @@ fn hardening(daemon: &UserDaemon<'_>) -> Unit {
         .comment("The unit is a package's, run by the person's own service manager; this is")
         .comment("what such a manager can lay on it that the service lives with (decision 0220).");
     for (directive, value) in USER_DAEMON_BASELINE {
-        part.directive(*directive, *value);
+        if *directive == "RestrictRealtime" {
+            realtime_refused(&mut part, daemon.unit);
+        } else {
+            part.directive(*directive, *value);
+        }
     }
     // Where in the person's runtime directory the service writes; the rest
     // of it -- the session bus's socket and every other service's -- stays
@@ -222,6 +233,20 @@ fn hardening(daemon: &UserDaemon<'_>) -> Unit {
     let mut drop_in = Unit::new();
     drop_in.push(people_only(daemon.unit)).push(part);
     drop_in
+}
+
+/// Realtime scheduling refused to `unit`, into `part`: by
+/// `RestrictRealtime=yes`, or, for a unit of [`REALTIME_LIMITED`], by its
+/// realtime limit at 0, soft and hard, with [`REALTIME_LIMITED_BECAUSE`].
+fn realtime_refused(part: &mut Part, unit: &str) {
+    if REALTIME_LIMITED.contains(&unit) {
+        for line in REALTIME_LIMITED_BECAUSE {
+            part.comment(line);
+        }
+        part.directive("LimitRTPRIO", "0");
+    } else {
+        part.directive("RestrictRealtime", "yes");
+    }
 }
 
 /// Lay the drop-in over a package's user unit.
@@ -348,7 +373,7 @@ mod tests {
             "PrivateUsers=yes\n",
             "ProtectSystem=strict\n",
             "ProtectHome=read-only\n",
-            "RestrictRealtime=yes\n",
+            "LimitRTPRIO=0\n",
             "PrivateIPC=yes\n",
             "CapabilityBoundingSet=\n",
             "InaccessiblePaths=-%t/systemd\n",
@@ -382,6 +407,41 @@ mod tests {
             local.ends_with("RestrictAddressFamilies=AF_UNIX\nPrivateNetwork=yes\n"),
             "{local}"
         );
+    }
+
+    /// Verifies: decision 0253 (realtime refused to every confined user
+    /// daemon, by its realtime limit where it is granted from outside).
+    /// Technique: partition (each unit of `REALTIME_LIMITED`; a unit of no
+    /// such list). Oracle: the coordinator's ruling of 2026-12-30 -- the
+    /// one form or the other, never both, never neither.
+    #[test]
+    fn realtime_is_refused_by_the_limit_where_it_is_granted_from_outside_and_else_by_the_filter() {
+        use atomos_config::media::{REALTIME_LIMITED, REALTIME_LIMITED_BECAUSE};
+        for unit in REALTIME_LIMITED {
+            let text = rendered(&UserDaemon { unit, ..PLAIN });
+            assert!(text.contains("\nLimitRTPRIO=0\n"), "{text}");
+            // Said in the reason, never as a directive.
+            assert!(
+                !text
+                    .lines()
+                    .any(|line| line.starts_with("RestrictRealtime=")),
+                "{text}"
+            );
+            let because: Vec<String> = REALTIME_LIMITED_BECAUSE
+                .iter()
+                .map(|line| format!("# {line}\n"))
+                .collect();
+            assert!(
+                text.contains(&format!("{}LimitRTPRIO=0\n", because.concat())),
+                "{text}"
+            );
+        }
+        let other = rendered(&UserDaemon {
+            unit: "speech-dispatcher.service",
+            ..PLAIN
+        });
+        assert!(other.contains("\nRestrictRealtime=yes\n"), "{other}");
+        assert!(!other.contains("LimitRTPRIO="), "{other}");
     }
 
     #[test]

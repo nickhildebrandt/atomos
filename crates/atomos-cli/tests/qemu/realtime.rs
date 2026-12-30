@@ -7,7 +7,8 @@
 use atomos_testkit::qemu::{plain, workspace};
 
 use crate::acceptance::realtime::{
-    a_person_at_no_screen_is_granted_nothing, a_seated_desktop, the_grant_holds_one_capability,
+    a_person_at_no_screen_is_granted_nothing, a_seated_desktop,
+    a_sound_unit_s_own_process_is_refused_every_realtime_policy, the_grant_holds_one_capability,
     the_sound_server_s_data_thread_runs_realtime, whoever_else_asks_is_refused,
 };
 use crate::nothing_failed_to_start;
@@ -22,7 +23,11 @@ fn a_desktop_session_s_sound_server_is_granted_realtime_and_nobody_else() {
     // their own realtime time and ask for their data threads -- one each,
     // as measurement 0188 found -- which run SCHED_RR within the bounds
     // with SCHED_RESET_ON_FORK, as the grant says of those very threads.
-    // Then the breakers: WirePlumber, and busctl run by ada's shell over
+    // Before that, each sound unit's own process, a probe the unit runs as
+    // it starts, is refused SCHED_FIFO, SCHED_RR and SCHED_DEADLINE, with
+    // the reset flag and without, by its realtime limit of 0, and cannot
+    // raise the limit; WirePlumber alone asks a raised nice level, once a
+    // start (the coordinator's ruling of 2026-12-30). Then the breakers: WirePlumber, and busctl run by ada's shell over
     // SSH and by root's, ask and are refused, said in the grant's journal;
     // and with ada's desktop session ended, ada logged in over SSH alone
     // in a session held open, ada's sound server started again is refused
@@ -31,6 +36,7 @@ fn a_desktop_session_s_sound_server_is_granted_realtime_and_nobody_else() {
     let at = workspace();
     let seated = a_seated_desktop(&at);
     the_grant_holds_one_capability(&seated);
+    a_sound_unit_s_own_process_is_refused_every_realtime_policy(&seated);
     the_sound_server_s_data_thread_runs_realtime(&seated);
     whoever_else_asks_is_refused(&seated);
     a_person_at_no_screen_is_granted_nothing(&seated);

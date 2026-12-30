@@ -322,15 +322,20 @@ static MACHINE: std::sync::LazyLock<Placing> = std::sync::LazyLock::new(Placing:
 /// [`asked`] in an asking of its own, and of a step's `journal` among a test's steps (decision 0277
 /// §3) the unit's lines since the journal's end was `marked`, just before
 /// the act the step follows -- where it was marked at all.
-pub(crate) fn ask_since(claim: &Claim, marked: Option<&str>) -> Answer {
+pub(crate) fn ask_since(claim: &Claim, marked: Option<&str>, say: &dyn Fn(&str)) -> Answer {
     MACHINE.about(claim, |claim| {
-        asked_since(claim, marked, crate::journal::Asking::machine())
+        asked_since(claim, marked, crate::journal::Asking::machine(), say)
     })
 }
 
 /// What [`ask_since`] asks of `claim`, a step's `journal` read as
 /// `asking` says.
-fn asked_since(claim: &Claim, marked: Option<&str>, asking: crate::journal::Asking<'_>) -> Answer {
+fn asked_since(
+    claim: &Claim,
+    marked: Option<&str>,
+    asking: crate::journal::Asking<'_>,
+    say: &dyn Fn(&str),
+) -> Answer {
     let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
     marked
         .filter(|_| claim.a_step())
@@ -342,7 +347,7 @@ fn asked_since(claim: &Claim, marked: Option<&str>, asking: crate::journal::Aski
                 crate::journal::Since::Marked(cursor),
             )
         })
-        .unwrap_or_else(|| crate::answer::about(claim))
+        .unwrap_or_else(|| crate::answer::about_saying(claim, say))
 }
 
 /// `claim` asked on the machine as [`crate::answer::asked`] asks it within
@@ -1094,13 +1099,16 @@ pub(crate) mod tests {
              tests:t/1\t3\ttests.steps.file:4\tfile-exists\t/\n",
         );
         let (own, step) = (&claims[0], &claims[1]);
-        assert_eq!(super::ask_since(own, None), crate::answer::about(own));
         assert_eq!(
-            super::ask_since(own, Some("s=1")),
+            super::ask_since(own, None, &|_| {}),
             crate::answer::about(own)
         );
         assert_eq!(
-            super::ask_since(step, Some("s=1")),
+            super::ask_since(own, Some("s=1"), &|_| {}),
+            crate::answer::about(own)
+        );
+        assert_eq!(
+            super::ask_since(step, Some("s=1"), &|_| {}),
             crate::answer::about(step)
         );
         // A step's journal after the mark: the unit's lines after that
@@ -1124,12 +1132,18 @@ pub(crate) mod tests {
             super::asked_since(
                 &claims[0],
                 Some("s=1"),
-                crate::journal::tests::asking(&journalctl)
+                crate::journal::tests::asking(&journalctl),
+                &|_| {}
             ),
             Answer::Ok(crate::answer::content("readings: calibrated"))
         );
         assert!(matches!(
-            super::asked_since(&claims[1], Some("s=1"), crate::journal::tests::asking(&journalctl)),
+            super::asked_since(
+                &claims[1],
+                Some("s=1"),
+                crate::journal::tests::asking(&journalctl),
+                &|_| {}
+            ),
             Answer::Failed(why) if why.contains("since the act before it")
         ));
     }

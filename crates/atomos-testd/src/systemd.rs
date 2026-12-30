@@ -150,7 +150,7 @@ pub(crate) fn restarted(manager: Machine<'_>, systemctl: &str, unit: &str) -> Re
 /// forget its units' starts ([`forget_starts`]), what a mend waits for
 /// ([`finished_starting`]) and what holds the units a breaker stops
 /// ([`crate::held`]); and the journal a breaker's declared refusal is read
-/// in ([`crate::denials::excuse`]).
+/// in ([`crate::refusals::excuse`]).
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Machine<'a> {
     /// A script `sh -c` runs: [`FORGET`] on the machine.

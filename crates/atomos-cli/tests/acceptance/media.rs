@@ -32,6 +32,7 @@
 
 use std::time::{Duration, Instant};
 
+use atomos_config::expectations::REALTIME_UNIT;
 use atomos_config::media::{DEFAULT_QUANTUM, GRAPH_RATE, SOUND_EXPOSURE, SOUND_UNITS};
 use atomos_modules::media::NEVER_PLAYED_BY;
 use atomos_statistics::Sample;
@@ -881,7 +882,9 @@ impl std::fmt::Display for Milliseconds {
 /// call filter, no capability, a user namespace that maps nobody but the
 /// person, a read-only root and runtime directory but for the PulseAudio
 /// server's own, the person's service manager's socket hidden, System V's
-/// IPC of its own and, but for WirePlumber, a network of its own, and no
+/// IPC of its own and, but for WirePlumber, a network of its own, a realtime
+/// limit of 0, soft and hard, in place of `RestrictRealtime=` (the
+/// coordinator's ruling of 2026-12-30), and no
 /// thread at a realtime policy but what the grant gives (none takes one;
 /// `atomos-realtime` grants PipeWire's and its PulseAudio server's data
 /// loops `SCHED_RR`, decision 0253, and WirePlumber nothing); PipeWire's
@@ -891,7 +894,8 @@ pub(crate) fn the_sound_services_run_confined(desktop: &Desktop) {
     let units = SOUND_UNITS.join(" ");
     let shown = desktop.as_ada(&format!(
         "systemctl --user show {units} -p Id -p ActiveState -p MainPID -p PrivateUsers \
-         -p ProtectSystem -p ProtectHome -p RestrictRealtime -p PrivateIPC -p PrivateNetwork"
+         -p ProtectSystem -p ProtectHome -p RestrictRealtime -p LimitRTPRIO -p LimitRTPRIOSoft \
+         -p PrivateIPC -p PrivateNetwork"
     ));
     println!("{MEASURED} applied\n{shown}");
     for (property, units) in [
@@ -899,7 +903,9 @@ pub(crate) fn the_sound_services_run_confined(desktop: &Desktop) {
         ("PrivateUsers=yes", 3),
         ("ProtectSystem=strict", 3),
         ("ProtectHome=read-only", 3),
-        ("RestrictRealtime=yes", 3),
+        ("RestrictRealtime=no", 3),
+        ("LimitRTPRIO=0", 3),
+        ("LimitRTPRIOSoft=0", 3),
         ("PrivateIPC=yes", 3),
         ("PrivateNetwork=yes", 2),
     ] {
@@ -933,6 +939,7 @@ pub(crate) fn the_sound_services_run_confined(desktop: &Desktop) {
          \x20   \"manager=$(awk '$5 == \"/run/user/{person}/systemd\"' /proc/$pid/mountinfo | grep -q . && echo hidden || echo open)\" \\\n\
          \x20   \"ipc=$(test \"$(readlink /proc/$pid/ns/ipc)\" = \"$(readlink /proc/1/ns/ipc)\" && echo host || echo own)\" \\\n\
          \x20   \"net=$(test \"$(readlink /proc/$pid/ns/net)\" = \"$(readlink /proc/1/ns/net)\" && echo host || echo own)\" \\\n\
+         \x20   \"rtprio=$(awk '/^Max realtime priority/ {{print $4 \"-\" $5}}' /proc/$pid/limits)\" \\\n\
          \x20   \"policies=$(for task in /proc/$pid/task/*; do sed 's/.*) //' $task/stat | cut -d ' ' -f 39; done | sort -u | paste -sd ,)\"\n\
          done"
     ));
@@ -965,6 +972,7 @@ pub(crate) fn the_sound_services_run_confined(desktop: &Desktop) {
             "runtime=ro",
             pulse,
             "manager=hidden",
+            "rtprio=0-0",
         ] {
             assert!(
                 line.split(' ').any(|word| word == said),
@@ -1071,6 +1079,64 @@ pub(crate) fn a_killed_sound_server_comes_back(desktop: &Desktop) {
     );
     a_tone_plays_through_the_card(desktop);
 }
+
+/// Where no grant answers RealtimeKit's interface -- `atomos-realtime`
+/// masked and stopped, as on a machine that has none -- PipeWire and its
+/// PulseAudio server, started again, ask it and are answered by nobody:
+/// they say so, run every thread at an ordinary priority, and the tone
+/// plays through the card all the same. Nothing is tried by itself, so
+/// nothing is refused: the serial line's judge says so as the machine
+/// stops. The grant unmasked after, for what follows.
+///
+/// Masked in `/run/systemd/system.control`, the one directory of the
+/// runtime's that ranks above `/etc/systemd/system`, where the image lays
+/// its units: `systemctl mask --runtime` links in `/run/systemd/system`,
+/// below it, and leaves the unit as it was -- the bus started it again at
+/// PipeWire's first question.
+pub(crate) fn without_a_grant_the_sound_plays_at_an_ordinary_priority(desktop: &Desktop) {
+    desktop.as_root(&format!(
+        "mkdir -p {MASKS} && ln -s /dev/null {MASKS}/{REALTIME_UNIT} && \
+         systemctl daemon-reload && systemctl stop {REALTIME_UNIT} && \
+         systemctl show -p LoadState --value {REALTIME_UNIT} | grep -qx masked"
+    ));
+    let since = desktop.as_root("date +%s.%N");
+    for unit in ["pipewire.service", "pipewire-pulse.service"] {
+        desktop.as_ada(&format!("systemctl --user restart {unit}"));
+    }
+    the_card_is_the_default(desktop);
+    a_tone_plays_through_the_card(desktop);
+    for unit in ["pipewire.service", "pipewire-pulse.service"] {
+        let pid = desktop.as_ada(&format!("systemctl --user show -p MainPID --value {unit}"));
+        let readout = desktop.as_root(&format!(
+            "pid={}; for t in /proc/$pid/task/*; do \
+             printf '%s %s %s\\n' \"${{t##*/}}\" \"$(tr ' ' _ < $t/comm)\" \
+             \"$(sed 's/^.*) //' $t/stat | cut -d' ' -f38,39)\"; done",
+            pid.trim()
+        ));
+        println!(
+            "{MEASURED} without a grant, the threads of {unit}: tid name rt_priority policy\n{readout}"
+        );
+        let threads = super::realtime::threads(&readout);
+        assert!(
+            !threads.is_empty() && threads.iter().all(|thread| thread.policy == 0),
+            "{unit} runs a thread at realtime with no grant:\n{readout}"
+        );
+    }
+    let said = desktop.as_root(&format!(
+        "uid=$(id -u ada); journalctl -q --no-pager --since=@{} \
+         _UID=$uid _SYSTEMD_USER_UNIT=pipewire.service + \
+         _UID=$uid _SYSTEMD_USER_UNIT=pipewire-pulse.service || true",
+        since.trim()
+    ));
+    println!("{MEASURED} without a grant, the sound server said\n{said}");
+    desktop.as_root(&format!(
+        "rm {MASKS}/{REALTIME_UNIT} && systemctl daemon-reload"
+    ));
+}
+
+/// The runtime's directory of units that ranks above the image's own in
+/// `/etc/systemd/system` (`systemd.unit(5)`'s search path).
+const MASKS: &str = "/run/systemd/system.control";
 
 /// The decoders R22.18 never lets play ranked NONE in the environment the
 /// person's service manager hands every app of her session, so that no

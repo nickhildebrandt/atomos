@@ -26,6 +26,23 @@
 //! says the graph's rate, its one allowed rate and its default quantum; and
 //! WirePlumber's drop-in gives every card's node its seconds of silence.
 //!
+//! **Realtime is asked, never tried by itself** (decision 0253; the
+//! coordinator's rulings of 2026-12-29 and 2026-12-30 on denialsall's
+//! review): each configuration of PipeWire's that loads its `module-rt` has
+//! its `rlimits.enabled` off, and its nice level left as it is -- the
+//! server's, its PulseAudio server's and its clients', as `pw-config` merges
+//! their drop-ins, as the server does, a claim for each setting of each.
+//!
+//! **The sound units' realtime limit is 0** ([`REALTIME_LIMITED`]): asked,
+//! as the memory module's login claims ask theirs, of `nobody`'s own service
+//! manager, which reads the image's units of every person's as a person's
+//! does and sets their limits on the process it starts; the realtime
+//! limit of each, soft and hard, is 0. That a desktop session's sound
+//! server is granted its threads by `atomos-realtime`, that its units'
+//! processes are refused every realtime policy, and that nothing is refused
+//! a record of, is asked of a booted desktop by the QEMU test of realtime
+//! scheduling.
+//!
 //! **GStreamer has what plays**: the plugins a desktop session's apps play
 //! through -- and, where the project consents to codecs under patent pools,
 //! the graphics card's decoders and FFmpeg's
@@ -43,9 +60,9 @@ use super::{
 };
 use crate::accounts::NO_PERSON;
 use crate::media::{
-    Brought, CLOCK_DROP_IN, CONSENTED_PLUGINS, FREE_PLUGINS, PLUGINS, SILENCE_DROP_IN,
-    SOUND_EXPOSURE, SOUND_SOCKETS, SOUND_UNITS, SUSPENDED_AFTER, clock_as_merged, consented_codecs,
-    framework, sound,
+    Brought, CLOCK_DROP_IN, CONSENTED_PLUGINS, FREE_PLUGINS, PLUGINS, REALTIME_ASKED_AS_MERGED,
+    REALTIME_ASKED_BY, REALTIME_LIMITED, SILENCE_DROP_IN, SOUND_EXPOSURE, SOUND_SOCKETS,
+    SOUND_UNITS, SUSPENDED_AFTER, clock_as_merged, consented_codecs, framework, sound,
 };
 use crate::schema::Config;
 
@@ -75,16 +92,66 @@ fn for_people_only() -> String {
         .collect::<Vec<_>>()
         .join(" ");
     format!(
-        "export XDG_RUNTIME_DIR=/run/user/$(id -u); asked=0; \
-         until state=$(systemctl --user is-system-running --wait 2>/dev/null); \
-         [ \"$state\" = running ] || [ \"$state\" = degraded ] || [ $asked -ge 100 ]; \
-         do asked=$((asked + 1)); sleep 0.2; done; \
-         if [ \"$state\" != running ]; then echo \"the service manager of $(id -un) is \
-         ${{state:-unreachable}}\"; systemctl --user --failed --no-legend --plain; exit 1; fi; \
-         for unit in {units}; do active=$(systemctl --user show -P ActiveState \"$unit\"); \
-         [ \"$active\" = inactive ] || {{ echo \"$unit is ${{active:-unknown}} for $(id -un)\"; \
-         exit 1; }}; done"
+        "{MANAGER_UP}for unit in {units}; do active=$(systemctl --user show -P ActiveState \
+         \"$unit\"); [ \"$active\" = inactive ] || {{ echo \"$unit is ${{active:-unknown}} for \
+         $(id -un)\"; exit 1; }}; done"
     )
+}
+
+/// What a session `runuser -l` opens asks first of its own service manager:
+/// that it came up -- `is-system-running --wait` answers once it is past
+/// starting, and nothing on its standard output before its socket is there,
+/// asked again for up to 20 s -- with no unit failed. The runtime directory
+/// named, as `pam_systemd` names none for a session root opens for another
+/// account.
+const MANAGER_UP: &str = "export XDG_RUNTIME_DIR=/run/user/$(id -u); asked=0; \
+     until state=$(systemctl --user is-system-running --wait 2>/dev/null); \
+     [ \"$state\" = running ] || [ \"$state\" = degraded ] || [ $asked -ge 100 ]; \
+     do asked=$((asked + 1)); sleep 0.2; done; \
+     if [ \"$state\" != running ]; then echo \"the service manager of $(id -un) is \
+     ${state:-unreachable}\"; systemctl --user --failed --no-legend --plain; exit 1; fi; ";
+
+/// The account whose login asks a person's service manager's reading of
+/// the sound units ([`realtime_limited`]): every image has it, and nobody
+/// logs in as it.
+const READER: &str = "nobody";
+
+/// That each unit of [`REALTIME_LIMITED`] runs under a realtime limit of 0,
+/// soft and hard (`LimitRTPRIO=0`), claimed at `origin`: as `nobody`'s own
+/// service manager reads it in a session `runuser -l` opens -- a manager
+/// reads the image's units of every person's as a person's does, starts
+/// none of the sound stack's for a system account ([`for_people_only`]),
+/// and sets a unit's limits on the process it starts, which, holding no
+/// `CAP_SYS_RESOURCE`, never raises them. Broken by `PipeWire`'s drop-in
+/// saying 1, the manager stopped so that the next login's reads it anew.
+fn realtime_limited(origin: &Origin) -> Expectation {
+    let drop_in = format!("{PERSON_UNITS}/{}.d/{HARDENING_DROP_IN}", SOUND_UNITS[0]);
+    let aside = "/run/atomos-broken-realtime-limited.conf";
+    let stopped = format!("systemctl stop user@$(id -u {READER}).service");
+    let units = REALTIME_LIMITED.join(" ");
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "cp {drop_in} {aside} && sed -i 's/^LimitRTPRIO=0$/LimitRTPRIO=1/' {drop_in} \
+                 && {stopped}"
+            ),
+            mends: format!("{{ test ! -e {aside} || mv {aside} {drop_in}; }} && {stopped}"),
+        },
+        id: "media:sound/realtime_limited".to_owned(),
+        level: Level::Three,
+        origin: origin.clone(),
+        check: Check::CommandSucceeds {
+            argv: super::memory::in_a_login(
+                READER,
+                format!(
+                    "{MANAGER_UP}for unit in {units}; do limits=$(systemctl --user show \
+                     -p LimitRTPRIO -p LimitRTPRIOSoft \"$unit\"); for limit in LimitRTPRIO=0 \
+                     LimitRTPRIOSoft=0; do printf '%s\\n' \"$limits\" | grep -qx \"$limit\" || \
+                     {{ echo \"$unit's realtime limit is not 0:\" $limits; exit 1; }}; done; done"
+                ),
+            ),
+        },
+    }
 }
 
 /// The breaker of [`for_people_only`] for the accounts `condition` names,
@@ -146,6 +213,8 @@ fn clock_and_silence(origin: &Origin) -> Vec<Expectation> {
             },
         })
         .collect();
+    out.extend(realtime_asked(origin));
+    out.push(realtime_limited(origin));
     let silence_aside = "/run/atomos-broken-61-atomos-silence.conf";
     out.push(Expectation {
         breaker: Breaker::Commands {
@@ -161,6 +230,46 @@ fn clock_and_silence(origin: &Origin) -> Vec<Expectation> {
         },
     });
     out
+}
+
+/// Realtime scheduling asked, and no raised nice level, by each
+/// configuration of [`REALTIME_ASKED_BY`], each setting claimed at `origin`
+/// as `pw-config` merges its drop-ins, as the program that reads it does.
+/// Broken by the drop-in moved aside: the configuration's own setting.
+fn realtime_asked(origin: &Origin) -> Vec<Expectation> {
+    REALTIME_ASKED_BY
+        .into_iter()
+        .flat_map(|asked| REALTIME_ASKED_AS_MERGED.map(|merged| (asked, merged)))
+        .map(|((name, drop_in), (setting, merged))| {
+            let aside = format!(
+                "/run/atomos-broken-{}",
+                name.replace(".conf", "-62-atomos-realtime.conf")
+            );
+            let configuration = name.trim_end_matches(".conf");
+            Expectation {
+                breaker: Breaker::Commands {
+                    breaks: format!("mv {drop_in} {aside}"),
+                    mends: format!("mv {aside} {drop_in}"),
+                },
+                id: format!("media:sound/{setting}/{configuration}"),
+                level: Level::Three,
+                origin: origin.clone(),
+                check: Check::CommandOutputContains {
+                    argv: [
+                        "pw-config",
+                        "--no-colors",
+                        "--name",
+                        name,
+                        "merge",
+                        "module.rt.args",
+                    ]
+                    .map(str::to_owned)
+                    .to_vec(),
+                    needle: merged.to_owned(),
+                },
+            }
+        })
+        .collect()
 }
 
 /// What the media stack claims, where the machine carries it.

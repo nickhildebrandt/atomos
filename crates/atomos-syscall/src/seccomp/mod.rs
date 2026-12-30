@@ -125,6 +125,18 @@ impl fmt::Display for SystemCall {
     }
 }
 
+/// The name of the call a filter was asked of, as the kernel's audit record
+/// of a filter's decision says it -- its architecture (`AUDIT_ARCH_*`) and
+/// its number: none for a call of another architecture, of the x32 ABI, or
+/// a number Linux 6.12 knows none by.
+#[must_use]
+pub fn name_of(architecture: u32, number: u32) -> Option<&'static str> {
+    (architecture == AUDIT_ARCH_X86_64 && number & X32_SYSTEM_CALL_BIT == 0)
+        .then(|| SystemCall::from_number(number))
+        .flatten()
+        .map(SystemCall::word)
+}
+
 /// A name no system call of x86-64 that Linux 6.12 knows has.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{name:?} is no system call that Linux 6.12 knows on x86-64")]
@@ -493,6 +505,30 @@ mod tests {
     };
     use crate::event::{PollFd, PollFlags, poll};
     use crate::time::Timespec;
+
+    /// Verifies: roadmap M4.283 (a filter's refusal named by its call).
+    /// Technique: partition over the record's architecture and number
+    /// (x86-64's, a number of none, the x32 ABI's, another architecture's).
+    /// Oracle: the kernel's headers' numbers (`linux-raw-sys`).
+    #[test]
+    fn a_recorded_call_is_named_by_its_architecture_and_number() {
+        use linux_raw_sys::general as kernel;
+        assert_eq!(
+            super::name_of(AUDIT_ARCH_X86_64, kernel::__NR_uname),
+            Some("uname")
+        );
+        assert_eq!(
+            super::name_of(AUDIT_ARCH_X86_64, kernel::__NR_clone3),
+            Some("clone3")
+        );
+        assert_eq!(super::name_of(AUDIT_ARCH_X86_64, 9999), None);
+        assert_eq!(
+            super::name_of(AUDIT_ARCH_X86_64, kernel::__NR_uname | X32_SYSTEM_CALL_BIT),
+            None
+        );
+        // AUDIT_ARCH_AARCH64, whose numbers are another table's.
+        assert_eq!(super::name_of(0xc000_00b7, kernel::__NR_uname), None);
+    }
 
     #[test]
     fn every_call_is_the_kernel_s_number_by_its_name_and_none_is_missing() {

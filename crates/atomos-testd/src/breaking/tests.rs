@@ -20,6 +20,12 @@ use crate::held::{self, Stop, Stopped};
 use crate::systemd;
 use crate::systemd::tests::stand_in::Manager;
 
+/// The refusal `AppArmor`'s profile of unbound declares, of reading
+/// `/etc/shadow`.
+fn unbound_s() -> Provoked {
+    Provoked::of("apparmor", "/usr/sbin/unbound", "open /etc/shadow").expect("declared")
+}
+
 fn claim(kind: &str, fields: &[&str]) -> Claim {
     Claim {
         id: "a:b".to_owned(),
@@ -357,7 +363,7 @@ fn a_breaker_that_breaks_nothing_fails_the_run_and_its_kind_s_passes_it() {
 /// mend may provoke refusals of its own, which are no break).
 #[test]
 fn a_refusal_its_mend_provoked_is_not_excused_and_the_breaker_is_wrong() {
-    use crate::denials::tests::{DENIED, excused_at, journalctl, kernel, quiet};
+    use crate::refusals::tests::{DENIED, excused_at, journalctl, kernel, quiet};
     let temporary = scratch("mend-refusing");
     let at = temporary.path();
     let path = at.join("hostname");
@@ -379,7 +385,7 @@ fn a_refusal_its_mend_provoked_is_not_excused_and_the_breaker_is_wrong() {
             late.display(),
             journal.path().join("printed").display()
         ),
-        provoked: Provoked::of("/usr/sbin/unbound", "open", "/etc/shadow"),
+        provoked: unbound_s(),
     };
     let manager = Manager::forgetting();
     let machine = systemd::Machine {
@@ -393,7 +399,7 @@ fn a_refusal_its_mend_provoked_is_not_excused_and_the_breaker_is_wrong() {
         &answer::asked,
     );
     assert!(
-        matches!(&came, Broken::Held(why) if why.starts_with("AppArmor never refused")),
+        matches!(&came, Broken::Held(why) if why.starts_with("no enforcer refused")),
         "{came:?}"
     );
     assert!(!excused_at(1_798_123_998, 4));
@@ -407,7 +413,7 @@ fn a_refusal_its_mend_provoked_is_not_excused_and_the_breaker_is_wrong() {
 /// never `held`.
 #[test]
 fn a_window_whose_journal_cannot_be_read_is_unmended_never_held() {
-    use crate::denials::tests::quiet;
+    use crate::refusals::tests::quiet;
     let temporary = scratch("window-unread");
     let at = temporary.path();
     let path = at.join("hostname");
@@ -425,7 +431,7 @@ fn a_window_whose_journal_cannot_be_read_is_unmended_never_held() {
     let declared = Declared::Refusing {
         breaks: format!("echo broken > {}", path.display()),
         mends: format!("echo gw > {}", path.display()),
-        provoked: Provoked::of("/usr/sbin/unbound", "open", "/etc/shadow"),
+        provoked: unbound_s(),
     };
     let manager = Manager::forgetting();
     let machine = systemd::Machine {
@@ -449,7 +455,7 @@ fn a_window_whose_journal_cannot_be_read_is_unmended_never_held() {
     // begins as the command line tells it apart.
     std::fs::remove_file(journal.path().join("runs")).expect("counted afresh");
     let line = format!(
-        "{}\trefusing\techo broken > {}\techo gw > {}\t/usr/sbin/unbound\topen\t/etc/shadow\n",
+        "{}\trefusing\techo broken > {}\techo gw > {}\tapparmor\t/usr/sbin/unbound\topen /etc/shadow\n",
         held.id,
         path.display(),
         path.display()
@@ -474,7 +480,7 @@ fn a_window_whose_journal_cannot_be_read_is_unmended_never_held() {
     reason = "one breaking run, read top to bottom: refused, silent, unread, one at a time"
 )]
 fn a_refusing_breaker_is_right_where_its_refusal_came_while_broken_and_wrong_where_none_did() {
-    use crate::denials::tests::{DENIED, journalctl, kernel, quiet};
+    use crate::refusals::tests::{DENIED, journalctl, kernel, quiet};
     let temporary = scratch("refusing");
     let at = temporary.path();
     let path = at.join("hostname");
@@ -487,7 +493,7 @@ fn a_refusing_breaker_is_right_where_its_refusal_came_while_broken_and_wrong_whe
         kernel(&DENIED.replace("1798123974.596", "1798123999.001")) + "\n",
     )
     .expect("written");
-    let provoked = Provoked::of("/usr/sbin/unbound", "open", "/etc/shadow");
+    let provoked = unbound_s();
     let (journal, read) = journalctl(&quiet());
     let printed = journal.path().join("printed");
     // The break changes the file, and the profile refuses as declared:
@@ -514,7 +520,7 @@ fn a_refusing_breaker_is_right_where_its_refusal_came_while_broken_and_wrong_whe
         &answer::asked,
     );
     assert!(matches!(came, Broken::Failed(_)), "{came:?}");
-    assert!(crate::denials::tests::excused_at(1_798_123_999, 4));
+    assert!(crate::refusals::tests::excused_at(1_798_123_999, 4));
     // Broken again, its refusal is no longer new: it did not break as it
     // says, and is wrong.
     let silent = Declared::Refusing {
@@ -530,8 +536,8 @@ fn a_refusing_breaker_is_right_where_its_refusal_came_while_broken_and_wrong_whe
             &answer::asked
         ),
         Broken::Held(
-            "AppArmor never refused what the breaker declares: /usr/sbin/unbound refusing \
-             open /etc/shadow: it did not break as it says"
+            "no enforcer refused what the breaker declares: apparmor profile \
+             /usr/sbin/unbound refusing open /etc/shadow: it did not break as it says"
                 .to_owned()
         )
     );
@@ -548,7 +554,7 @@ fn a_refusing_breaker_is_right_where_its_refusal_came_while_broken_and_wrong_whe
     // One at a time, as the line tells it: the same.
     let line = |breaks: &str| {
         format!(
-            "{}\trefusing\t{breaks}\techo gw > {}\t/usr/sbin/unbound\topen\t/etc/shadow\n",
+            "{}\trefusing\t{breaks}\techo gw > {}\tapparmor\t/usr/sbin/unbound\topen /etc/shadow\n",
             held.id,
             path.display()
         )
@@ -570,7 +576,7 @@ fn a_refusing_breaker_is_right_where_its_refusal_came_while_broken_and_wrong_whe
     let mut one = OneByOne::keeping(&line(&appended), machine, unasked);
     assert_eq!(one.broke(claims, &held.id), Ok(()));
     assert_eq!(one.mended(&held.id), Ok(()));
-    assert!(crate::denials::tests::excused_at(1_798_123_999, 5));
+    assert!(crate::refusals::tests::excused_at(1_798_123_999, 5));
     let mut quiet_one = OneByOne::keeping(
         &line(&format!("echo broken > {}", path.display())),
         machine,
@@ -580,7 +586,7 @@ fn a_refusing_breaker_is_right_where_its_refusal_came_while_broken_and_wrong_whe
     assert!(
         quiet_one
             .mended(&held.id)
-            .is_err_and(|why| why.starts_with("AppArmor never"))
+            .is_err_and(|why| why.starts_with("no enforcer refused"))
     );
     let mut unread_one = OneByOne::keeping(&line("true"), unread, unasked);
     assert!(
@@ -597,7 +603,7 @@ fn a_refusing_breaker_is_right_where_its_refusal_came_while_broken_and_wrong_whe
 /// nothing left broken one at a time; what it did mended all the same.
 #[test]
 fn a_refusing_breaker_that_cannot_break_is_wrong_and_what_it_did_is_mended() {
-    use crate::denials::tests::{journalctl, quiet};
+    use crate::refusals::tests::{journalctl, quiet};
     let temporary = scratch("refusing-unbroken");
     let path = temporary.path().join("hostname");
     std::fs::write(&path, "gw\n").expect("written");
@@ -610,7 +616,7 @@ fn a_refusing_breaker_that_cannot_break_is_wrong_and_what_it_did_is_mended() {
     let declared = Declared::Refusing {
         breaks: breaks.clone(),
         mends: mends.clone(),
-        provoked: Provoked::of("/usr/sbin/unbound", "open", "/etc/shadow"),
+        provoked: unbound_s(),
     };
     let manager = Manager::forgetting();
     let machine = systemd::Machine {
@@ -634,7 +640,7 @@ fn a_refusing_breaker_that_cannot_break_is_wrong_and_what_it_did_is_mended() {
     // One at a time, as the line tells it: not broken, so nothing to
     // mend.
     let line = format!(
-        "{}\trefusing\t{breaks}\t{mends}\t/usr/sbin/unbound\topen\t/etc/shadow\n",
+        "{}\trefusing\t{breaks}\t{mends}\tapparmor\t/usr/sbin/unbound\topen /etc/shadow\n",
         held.id
     );
     let mut one = OneByOne::keeping(&line, machine, unasked);
@@ -703,7 +709,8 @@ fn the_breakers_file_is_read_as_the_document_writes_it() {
          a:c\tstopped\t \tx\t\n\
          a:d\tcommands\tonly a break\n\
          a:e\tstopped\ta.service\tx\n\
-         hardening:x\trefusing\tdeny\tallow\t/usr/sbin/unbound\tcapable\t-\n\
+         hardening:x\trefusing\tdeny\tallow\tapparmor\t/usr/sbin/unbound\tcapable\n\
+         hardening:y\trefusing\tdeny\tallow\tselinux\tx\ty\n\
          wireguard:joined/vpn/camera\twireguard-peer-removed\tvpn\tAAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n\
          wireguard:joined/vpn/phone\twireguard-peer-removed\tvpn\n\
          not a line the build writes\n",
@@ -713,9 +720,12 @@ fn the_breakers_file_is_read_as_the_document_writes_it() {
         Declared::Refusing {
             breaks: "deny".to_owned(),
             mends: "allow".to_owned(),
-            provoked: Provoked::of("/usr/sbin/unbound", "capable", "-"),
+            provoked: Provoked::of("apparmor", "/usr/sbin/unbound", "capable").expect("declared"),
         }
     );
+    // A refusal of an enforcer atomos has none of is no line the build
+    // writes.
+    assert!(!read.contains_key("hardening:y"));
     // A device's joining is broken by its peer taken away: the device
     // first, the peer's key after it; a line without the key is none
     // the build writes.
@@ -1373,6 +1383,22 @@ fn not_broken_at_all() -> Vec<&'static str> {
     quoted(&SPECIFIED[from..to])
 }
 
+/// Verifies: M4.283 (a claim whose probe an enforcer refuses on
+/// purpose is broken as the claim inside it). Technique: example, and
+/// one too short to hold a claim. Oracle: docs/boot/testd.md's
+/// `provoking`.
+#[test]
+fn a_provoking_claim_is_broken_as_the_claim_inside_it() {
+    assert_eq!(
+        super::by_its_kind(
+            "provoking",
+            &["seccomp", "errno", "socket", "file-equals", "/x", "1"]
+        ),
+        super::by_its_kind("file-equals", &["/x", "1"])
+    );
+    assert!(super::by_its_kind("provoking", &["seccomp", "errno", "socket"]).is_err());
+}
+
 #[test]
 fn a_kind_is_broken_as_it_is_where_the_specification_says_and_nowhere_else() {
     let broken = tabled("| Kind | Broken by |");
@@ -1407,7 +1433,11 @@ fn a_kind_is_broken_as_it_is_where_the_specification_says_and_nowhere_else() {
         ],
         &["private", "private", "tcp/443", "5"],
     ];
-    for kind in every.iter().filter(|kind| **kind != "unbuilt") {
+    // The two that wrap another claim are broken as the claim inside.
+    for kind in every
+        .iter()
+        .filter(|kind| !["unbuilt", crate::refusals::PROVOKING].contains(kind))
+    {
         // Planned for, as many fields as a claim of any kind has: what
         // would be done, and nothing is.
         let planned = shapes

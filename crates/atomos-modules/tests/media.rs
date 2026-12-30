@@ -324,7 +324,7 @@ fn each_sound_service_is_confined_with_what_it_needs() {
     let pulse = text(&image, &SOUND_SERVICES[2].drop_in());
     for line in [
         "ProtectHome=read-only\n",
-        "RestrictRealtime=yes\n",
+        "LimitRTPRIO=0\n",
         "PrivateIPC=yes\n",
         "InaccessiblePaths=-%t/systemd\n",
         "ReadWritePaths=%t/pulse\n",
@@ -376,6 +376,70 @@ fn no_system_account_starts_a_sound_service_nor_its_socket() {
             let laid = text(&image, &socket);
             assert!(laid.contains(".\n[Unit]\n# "), "{laid}");
             assert!(laid.contains(held), "{laid}");
+        }
+    }
+}
+
+/// Verifies: REQ-SEC-255 (nothing a sound unit's filter refuses is asked).
+/// Technique: partition over PipeWire's configurations that load
+/// `module-rt` (the server's, its PulseAudio server's, its clients'), each
+/// with the drop-in and without. Oracle: reference -- PipeWire's own reader.
+#[test]
+#[ignore = "an oracle: needs pw-config, and the mechanism stage runs it"]
+fn pw_config_merges_realtime_asked_into_each_configuration_s_module_rt_args() {
+    // The coordinator's ruling of 2026-12-29 on denialsall's review:
+    // PipeWire's own reader of its configuration, given the host's file and
+    // the module's drop-in beside it, merges `rlimits.enabled` off and
+    // `nice.level` at 20 into `module.rt.args` -- the section `module-rt`
+    // merges over its arguments -- the very lines the claims look for
+    // (and the ruling of 2026-12-30); and without the drop-in, not.
+    use atomos_config::media::{REALTIME_ASKED_AS_MERGED, REALTIME_ASKED_BY};
+
+    let (image, _) = asked_and_written("", "hardware: [audio]\n");
+    for (name, drop_in) in REALTIME_ASKED_BY {
+        let merged = |with_drop_in: bool| {
+            let directory = tempfile::Builder::new()
+                .prefix("atomos-media-realtime-")
+                .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own");
+            // The server's own file under each name: the section is laid
+            // by the drop-in alone -- Debian's files of PipeWire 1.4.2 name
+            // `module.rt.args` in a comment and nowhere else -- and the
+            // build machine carries the server's file, not the others'.
+            std::fs::copy(
+                "/usr/share/pipewire/pipewire.conf",
+                directory.path().join(name),
+            )
+            .expect("PipeWire's own configuration");
+            if with_drop_in {
+                let drop_ins = directory.path().join(format!("{name}.d"));
+                std::fs::create_dir(&drop_ins).expect("made");
+                std::fs::write(
+                    drop_ins.join("62-atomos-realtime.conf"),
+                    text(&image, drop_in),
+                )
+                .expect("written");
+            }
+            let out = atomos_testkit::run::command("pw-config")
+                .env("PIPEWIRE_CONFIG_DIR", directory.path())
+                .args(["--no-colors", "--name", name, "merge", "module.rt.args"])
+                .output()
+                .expect("pw-config runs");
+            assert!(
+                out.status.success(),
+                "{name}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            String::from_utf8_lossy(&out.stdout).into_owned()
+        };
+        let with = merged(true);
+        let without = merged(false);
+        for (_, line) in REALTIME_ASKED_AS_MERGED {
+            assert!(with.contains(line), "{name}: {line} in:\n{with}");
+            assert!(
+                !without.contains(line),
+                "{name} without the drop-in:\n{without}"
+            );
         }
     }
 }

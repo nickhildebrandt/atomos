@@ -117,7 +117,9 @@ pub(crate) fn answers(
             let fields: Vec<&str> = line.split('\t').collect();
             let (id, origin) = (*fields.first()?, *fields.get(2)?);
             let kind = match fields.get(3..) {
-                Some(["unbuilt", _, inner, ..]) => Some((*inner).to_owned()),
+                Some(["unbuilt", _, inner, ..] | ["provoking", _, _, _, inner, ..]) => {
+                    Some((*inner).to_owned())
+                }
                 Some([kind, ..]) => Some((*kind).to_owned()),
                 _ => None,
             };
