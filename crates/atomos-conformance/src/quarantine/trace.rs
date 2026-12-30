@@ -105,7 +105,7 @@ impl<'t> Reading<'t> {
 /// of landuntilone).
 pub(super) fn traced_in(change: &Reading<'_>, base: &Reading<'_>, test: &TestIdentity) -> Traced {
     let now = traced(change.tree, test, &change.requirements);
-    if traces(base.tree, &test.crate_name, &test.target, &test.test).is_empty() {
+    if !found(base.tree, test) {
         return now;
     }
     let was = traced(base.tree, test, &base.requirements);
@@ -114,6 +114,30 @@ pub(super) fn traced_in(change: &Reading<'_>, base: &Reading<'_>, test: &TestIde
     } else {
         now
     }
+}
+
+/// Whether `tree` holds a function of the test `test`: one of its
+/// program's files by its path, as libtest names it.
+pub(super) fn found(tree: &Tree, test: &TestIdentity) -> bool {
+    !traces(tree, &test.crate_name, &test.target, &test.test).is_empty()
+}
+
+/// Every id of security the trace of the test `test` names in the tree of
+/// `reading` -- an id of security's, or a requirement its specification
+/// holds of the quality security -- each once, in the order its functions
+/// name them.
+pub(super) fn secured(reading: &Reading<'_>, test: &TestIdentity) -> Vec<String> {
+    let mut ids: Vec<String> = Vec::new();
+    for id in traces(reading.tree, &test.crate_name, &test.target, &test.test)
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        if reading.is_security(&id) == Some(true) && !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    ids
 }
 
 /// What the trace of the test `test` says of security, read in `tree`
