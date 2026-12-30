@@ -43,11 +43,10 @@
 //! held 17 tests no stage ran).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::rc::Rc;
-
-use proc_macro2::{Delimiter, TokenStream, TokenTree};
+use std::sync::Arc;
 
 use crate::Tree;
+use crate::flat::{Delimiter, Stream, Token};
 use crate::syntax::{self, is_punct, within_crate};
 use crate::unsafety::attribute;
 
@@ -69,7 +68,7 @@ pub(crate) struct TestCode {
 impl TestCode {
     /// The test code of the crates `tree` holds, read once in a run of the
     /// rules however many of them ask ([`syntax::derived`]).
-    pub(crate) fn of(tree: &Tree) -> Rc<Self> {
+    pub(crate) fn of(tree: &Tree) -> Arc<Self> {
         syntax::derived(tree, Self::read)
     }
 
@@ -96,7 +95,7 @@ impl TestCode {
             let Ok((_, tokens)) = syntax::lexed(path, bytes, "") else {
                 continue;
             };
-            let found = Read::of(tokens);
+            let found = Read::of(tokens.stream());
             if found.whole {
                 test.insert(path.to_owned());
             }
@@ -351,11 +350,12 @@ fn joined(directory: &str, target: &str) -> Option<String> {
 }
 
 impl Read {
-    /// What the tokens of a file say of its modules, read without
-    /// recursing into anything but inline modules, and those from a stack.
-    fn of(tokens: TokenStream) -> Self {
+    /// What the tokens of a file, read flat, say of its modules, read
+    /// without recursing into anything but inline modules, and those from a
+    /// stack.
+    fn of(tokens: Stream<'_>) -> Self {
         let mut read = Self::default();
-        let file: Vec<TokenTree> = tokens.into_iter().collect();
+        let file: Vec<Token<'_>> = tokens.into_iter().collect();
         // Its inner attributes, before its first item.
         let mut at = 0;
         while let Some((true, body)) = attribute(&file, at) {
@@ -363,9 +363,9 @@ impl Read {
             read.own.extend(syntax::required_features(&body));
             at += 3;
         }
-        let mut open: Vec<Open> = vec![(file, Vec::new(), false, BTreeSet::new())];
+        let mut open: Vec<Open<'_>> = vec![(file, Vec::new(), false, BTreeSet::new())];
         while let Some((stream, within, gated, features)) = open.pop() {
-            let mut pending: Vec<Vec<TokenTree>> = Vec::new();
+            let mut pending: Vec<Vec<Token<'_>>> = Vec::new();
             let mut at = 0;
             while at < stream.len() {
                 if let Some((inner, body)) = attribute(&stream, at) {
@@ -376,30 +376,28 @@ impl Read {
                     continue;
                 }
                 match &stream[at] {
-                    TokenTree::Ident(word) if word == "pub" => {
+                    Token::Ident(word) if word == "pub" => {
                         at += 1;
-                        if matches!(stream.get(at), Some(TokenTree::Group(group)) if group.delimiter() == Delimiter::Parenthesis)
+                        if matches!(stream.get(at), Some(Token::Group(group)) if group.delimiter() == Delimiter::Parenthesis)
                         {
                             at += 1;
                         }
                     }
-                    TokenTree::Ident(word) if word == "mod" => {
-                        let Some(TokenTree::Ident(name)) = stream.get(at + 1) else {
+                    Token::Ident(word) if word == "mod" => {
+                        let Some(Token::Ident(name)) = stream.get(at + 1) else {
                             pending.clear();
                             at += 1;
                             continue;
                         };
-                        let name = name.to_string();
-                        let name = name.strip_prefix("r#").unwrap_or(&name).to_owned();
+                        let name = name.as_str();
+                        let name = name.strip_prefix("r#").unwrap_or(name).to_owned();
                         let here = gated
                             || pending
                                 .iter()
                                 .any(|body| syntax::is_test_condition_attribute(body));
                         let needs = required(&features, &pending);
                         match stream.get(at + 2) {
-                            Some(TokenTree::Group(group))
-                                if group.delimiter() == Delimiter::Brace =>
-                            {
+                            Some(Token::Group(group)) if group.delimiter() == Delimiter::Brace => {
                                 let mut inner = within.clone();
                                 inner.push(name);
                                 open.push((
@@ -443,10 +441,10 @@ impl Read {
 /// A token stream still to read: its tokens, the inline modules it is
 /// within, whether a test's `cfg` was passed on the way, and the features
 /// the way requires.
-type Open = (Vec<TokenTree>, Vec<String>, bool, BTreeSet<String>);
+type Open<'a> = (Vec<Token<'a>>, Vec<String>, bool, BTreeSet<String>);
 
 /// `features`, and those the `cfg`s among the attributes `pending` require.
-fn required(features: &BTreeSet<String>, pending: &[Vec<TokenTree>]) -> BTreeSet<String> {
+fn required(features: &BTreeSet<String>, pending: &[Vec<Token<'_>>]) -> BTreeSet<String> {
     let mut needs = features.clone();
     for body in pending {
         needs.extend(syntax::required_features(body));
@@ -454,20 +452,17 @@ fn required(features: &BTreeSet<String>, pending: &[Vec<TokenTree>]) -> BTreeSet
     needs
 }
 
-/// The path `body`, an attribute's tokens, names, where it is `path = "..."`.
-fn path_named(body: &[TokenTree]) -> Option<String> {
-    // Only `path = ...` is parsed: not the other attributes, every line of
-    // a documentation comment among them.
-    if !matches!(body, [TokenTree::Ident(name), TokenTree::Punct(equals), ..] if name == "path" && equals.as_char() == '=')
-    {
-        return None;
-    }
-    let stream: TokenStream = body.iter().cloned().collect();
-    match syn::parse2::<syn::MetaNameValue>(stream).ok()?.value {
-        syn::Expr::Lit(syn::ExprLit {
-            lit: syn::Lit::Str(text),
-            ..
-        }) => Some(text.value()),
+/// The path `body`, an attribute's tokens, names, where it is `path = "..."`:
+/// the word, `=` and one string literal, what syn reads as a name and its
+/// value that is a string -- any other value is an expression of more
+/// tokens than the literal, or none.
+fn path_named(body: &[Token<'_>]) -> Option<String> {
+    match body {
+        [
+            Token::Ident(name),
+            Token::Punct(equals),
+            Token::Literal(text),
+        ] if name == "path" && equals.as_char() == '=' => text.value().map(str::to_owned),
         _ => None,
     }
 }

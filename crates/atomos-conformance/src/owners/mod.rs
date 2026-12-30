@@ -82,9 +82,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use atomos_tsv::Form;
-use proc_macro2::{Delimiter, Ident, TokenStream, TokenTree};
-use syn::ext::IdentExt as _;
 
+use crate::flat::{Delimiter, Ident, Stream, Token};
 use crate::syntax::{self, is_rust};
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
@@ -803,17 +802,18 @@ fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
         if !is_rust(path) {
             continue;
         }
-        let tokens = match syntax::lexed(path, bytes, ID) {
-            Ok((_, tokens)) => tokens,
+        let reading = match syntax::lexed(path, bytes, ID) {
+            Ok((_, reading)) => reading,
             Err(unread) => {
                 findings.push(unread);
                 continue;
             }
         };
+        let tokens = reading.stream();
         let evaded = if path == THIS_FILE {
             Vec::new()
         } else {
-            evasions(tokens.clone())
+            evasions(tokens)
         };
         for (said, line, column) in evaded {
             findings.push(Finding {
@@ -978,22 +978,23 @@ fn unnamed(
 
 /// Whether `word`, read as the compiler reads it -- a raw identifier
 /// `r#x` as `x` -- is `name`.
-fn is(word: &Ident, name: &str) -> bool {
-    word.unraw() == name
+fn is(word: &Ident<'_>, name: &str) -> bool {
+    let word = word.as_str();
+    word.strip_prefix("r#").unwrap_or(word) == name
 }
 
 /// The lints of the table's kinds `tokens` name, `clippy::disallowed_*`,
 /// each with its line and column: in an attribute, a `cfg_attr`, or a
 /// macro's tokens alike.
-fn lints(tokens: TokenStream) -> Vec<(&'static str, usize, usize)> {
+fn lints(tokens: Stream<'_>) -> Vec<(&'static str, usize, usize)> {
     let mut found = Vec::new();
-    let trees: Vec<TokenTree> = tokens.into_iter().collect();
+    let trees: Vec<Token<'_>> = tokens.into_iter().collect();
     for (index, tree) in trees.iter().enumerate() {
-        if let TokenTree::Group(group) = tree {
+        if let Token::Group(group) = tree {
             found.extend(lints(group.stream()));
             continue;
         }
-        let Some((first, TokenTree::Ident(name))) = clippy_path(&trees, index) else {
+        let Some((first, Token::Ident(name))) = clippy_path(&trees, index) else {
             continue;
         };
         if let Some(lint) = [Kind::Method, Kind::Type, Kind::Macro]
@@ -1010,8 +1011,11 @@ fn lints(tokens: TokenStream) -> Vec<(&'static str, usize, usize)> {
 
 /// The word `clippy` at `trees`' token `index` and the token after its
 /// `::`, where a path of Clippy's begins there.
-fn clippy_path(trees: &[TokenTree], index: usize) -> Option<(&Ident, &TokenTree)> {
-    let Some(TokenTree::Ident(first)) = trees.get(index) else {
+fn clippy_path<'t, 'a>(
+    trees: &'t [Token<'a>],
+    index: usize,
+) -> Option<(&'t Ident<'a>, &'t Token<'a>)> {
+    let Some(Token::Ident(first)) = trees.get(index) else {
         return None;
     };
     if !is(first, "clippy")
@@ -1030,16 +1034,16 @@ fn clippy_path(trees: &[TokenTree], index: usize) -> Option<(&Ident, &TokenTree)
 /// macro's variable, which no row can read, and the variable that points
 /// Clippy at another configuration, written for a build script to set. In
 /// an attribute, a `cfg_attr` or a macro's tokens alike.
-fn evasions(tokens: TokenStream) -> Vec<(String, usize, usize)> {
+fn evasions(tokens: Stream<'_>) -> Vec<(String, usize, usize)> {
     let mut found = Vec::new();
-    let trees: Vec<TokenTree> = tokens.into_iter().collect();
+    let trees: Vec<Token<'_>> = tokens.into_iter().collect();
     for (index, tree) in trees.iter().enumerate() {
         match tree {
-            TokenTree::Group(group) => {
+            Token::Group(group) => {
                 let lowering = group.delimiter() == Delimiter::Parenthesis
                     && matches!(
                         index.checked_sub(1).and_then(|before| trees.get(before)),
-                        Some(TokenTree::Ident(word))
+                        Some(Token::Ident(word))
                             if ["allow", "expect", "warn"].iter().any(|level| is(word, level))
                     );
                 if lowering {
@@ -1047,7 +1051,7 @@ fn evasions(tokens: TokenStream) -> Vec<(String, usize, usize)> {
                 }
                 found.extend(evasions(group.stream()));
             }
-            TokenTree::Literal(literal) if literal.to_string().contains(CONFIGURATION_VARIABLE) => {
+            Token::Literal(literal) if literal.as_str().contains(CONFIGURATION_VARIABLE) => {
                 let (line, column) = syntax::place(literal.span());
                 found.push((
                     format!(
@@ -1066,16 +1070,16 @@ fn evasions(tokens: TokenStream) -> Vec<(String, usize, usize)> {
 
 /// The groups among one `allow`'s, `expect`'s or `warn`'s lints, `tokens`,
 /// and a lint named by a macro's variable there.
-fn lowered(tokens: TokenStream) -> Vec<(String, usize, usize)> {
-    let trees: Vec<TokenTree> = tokens.into_iter().collect();
+fn lowered(tokens: Stream<'_>) -> Vec<(String, usize, usize)> {
+    let trees: Vec<Token<'_>> = tokens.into_iter().collect();
     let mut found = Vec::new();
     for (index, tree) in trees.iter().enumerate() {
         let said = match tree {
-            TokenTree::Ident(word) => {
+            Token::Ident(word) => {
                 let pathed = index > 0 && syntax::is_punct(trees.get(index - 1), ':');
                 let group = if is(word, WARNINGS) && !pathed {
                     WARNINGS.to_owned()
-                } else if let Some((_, TokenTree::Ident(name))) = clippy_path(&trees, index)
+                } else if let Some((_, Token::Ident(name))) = clippy_path(&trees, index)
                     && let Some(group) = CLIPPY_GROUPS.into_iter().find(|group| is(name, group))
                 {
                     format!("clippy::{group}")
@@ -1090,7 +1094,7 @@ fn lowered(tokens: TokenStream) -> Vec<(String, usize, usize)> {
                     ),
                 )
             }
-            TokenTree::Punct(dollar) if dollar.as_char() == '$' => (
+            Token::Punct(dollar) if dollar.as_char() == '$' => (
                 dollar.span(),
                 "names a lint by a macro's variable, which no row can read: name the one lint \
                  a row grants this file"

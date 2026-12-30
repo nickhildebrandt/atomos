@@ -22,9 +22,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use proc_macro2::{Delimiter, TokenStream, TokenTree};
-
 use super::{crate_of, sources};
+use crate::flat::{Delimiter, Stream, Token};
 use crate::listed::Listed;
 use crate::manifests::toml_of;
 use crate::syntax::{is_test_function_attribute, place, unraw, within_crate};
@@ -63,7 +62,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: &[CRATES, LIST],
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check,
     breakers: &[
         Case {
@@ -215,11 +214,11 @@ struct Defined {
     test: bool,
 }
 
-/// Every `fn`, `struct` and `enum` the file of `tokens` defines at its top
-/// level: after its outer attributes, a visibility and the qualifiers
-/// `const`, `async`, `unsafe` and `extern` with its ABI.
-fn defined(tokens: TokenStream) -> Vec<Defined> {
-    let stream: Vec<TokenTree> = tokens.into_iter().collect();
+/// Every `fn`, `struct` and `enum` the file of `tokens`, read flat,
+/// defines at its top level: after its outer attributes, a visibility and
+/// the qualifiers `const`, `async`, `unsafe` and `extern` with its ABI.
+fn defined(tokens: Stream<'_>) -> Vec<Defined> {
+    let stream: Vec<Token<'_>> = tokens.into_iter().collect();
     let mut found = Vec::new();
     let mut test = false;
     let mut at = 0;
@@ -229,12 +228,12 @@ fn defined(tokens: TokenStream) -> Vec<Defined> {
             at += if inner { 3 } else { 2 };
             continue;
         }
-        if let TokenTree::Ident(word) = &stream[at] {
-            let word = word.to_string();
-            match word.as_str() {
+        if let Token::Ident(word) = &stream[at] {
+            let word = word.as_str();
+            match word {
                 "pub" => {
                     at += 1;
-                    if matches!(stream.get(at), Some(TokenTree::Group(group)) if group.delimiter() == Delimiter::Parenthesis)
+                    if matches!(stream.get(at), Some(Token::Group(group)) if group.delimiter() == Delimiter::Parenthesis)
                     {
                         at += 1;
                     }
@@ -246,13 +245,13 @@ fn defined(tokens: TokenStream) -> Vec<Defined> {
                 }
                 "extern" => {
                     at += 1;
-                    if matches!(stream.get(at), Some(TokenTree::Literal(_))) {
+                    if matches!(stream.get(at), Some(Token::Literal(_))) {
                         at += 1;
                     }
                     continue;
                 }
                 "fn" | "struct" | "enum" => {
-                    if let Some(TokenTree::Ident(name)) = stream.get(at + 1) {
+                    if let Some(Token::Ident(name)) = stream.get(at + 1) {
                         found.push(Defined {
                             name: unraw(name),
                             at: place(name.span()),
@@ -313,7 +312,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
                 |manifest| unharnessed(&manifest),
             )
         });
-        for Defined { name, at, test } in defined(tokens) {
+        for Defined { name, at, test } in defined(tokens.stream()) {
             if test || (name == "main" && unharnessed.contains(&format!("tests/{inside}"))) {
                 continue;
             }
@@ -493,7 +492,7 @@ mod tests {
             "\u{a7}0",
         )
         .expect("Rust");
-        let found: Vec<(String, usize, bool)> = defined(tokens)
+        let found: Vec<(String, usize, bool)> = defined(tokens.stream())
             .into_iter()
             .map(|item| (item.name, item.at.0, item.test))
             .collect();

@@ -181,7 +181,17 @@ pub const DRIVER_INPUTS: &[Input] = &[
         effect: "where the times are kept, which the jobs' deadlines are drawn from (default: \
                  $XDG_STATE_HOME/atomos-ci/<machine>)",
     },
+    Input {
+        name: QUIET_WITHIN,
+        reason: "a test of the commit tier's bound, which waits for no machine",
+        effect: "how many minutes the driver waits for a loaded machine to be quiet, to run a \
+                 whole commit tier above stage 1's bound once more; 0, none (default: 20)",
+    },
 ];
+
+/// How many minutes the driver waits for a loaded machine to be quiet
+/// ([`crate::times::again_quiet`]), which it reads itself.
+pub const QUIET_WITHIN: &str = "ATOMOS_CI_QUIET_WITHIN";
 
 /// The tier a run behaves as, which the driver hands every job.
 pub const TIER: &str = "ATOMOS_CI_TIER";
@@ -204,6 +214,12 @@ pub const SKIPS: &str = "ATOMOS_CI_SKIPS";
 pub const WORK: &str = "ATOMOS_CI_WORK";
 /// The cores the ledger granted a legacy stage, which the driver hands it.
 pub const JOB_CORES: &str = "ATOMOS_CI_JOB_CORES";
+/// The directory of the index's files Cargo and the tools read, written
+/// out once for the run, read-only, which the driver hands the deps
+/// stage's jobs, and every other job empty: those jobs read it rather than
+/// each write the index out again ([`crate::deps::shared`]), and a test
+/// that runs them over a fixture never reads the run's tree for its own.
+pub const EXPORTED: &str = "ATOMOS_CI_EXPORTED";
 /// Whether a job draws on the run's jobserver, which the driver hands
 /// every job as [`DRAWN`]: a job told so that finds none named refuses to
 /// admit its programs around it (`crate::flakes`), as the runner of the
@@ -225,9 +241,10 @@ pub const REVISION: [&str; 2] = ["ATOMOS_COMMIT", "ATOMOS_COMMIT_DATE"];
 /// the revision's ([`REVISION`]). A
 /// driver a job started finds them set by the one that started it, so
 /// that a plan does not say them as the caller's.
-pub const OF_THE_DRIVER: [&str; 18] = [
+pub const OF_THE_DRIVER: [&str; 20] = [
     "ATOMOS_CI_CORES",
     "ATOMOS_CI_HISTORY",
+    QUIET_WITHIN,
     TIER,
     KEPT,
     STRICT,
@@ -238,6 +255,7 @@ pub const OF_THE_DRIVER: [&str; 18] = [
     SKIPS,
     WORK,
     JOB_CORES,
+    EXPORTED,
     JOBSERVER,
     crate::process::REAPER,
     crate::obsolete::VARIABLE,

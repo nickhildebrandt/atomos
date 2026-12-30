@@ -536,6 +536,18 @@ impl Program {
         self.removed.iter().any(|removed| removed == name.as_ref())
     }
 
+    /// The value the variable `name` is set to over the caller's, the last
+    /// one set ([`Self::env`]); none where it is not set.
+    #[cfg(test)]
+    #[must_use]
+    pub fn sets(&self, name: impl AsRef<OsStr>) -> Option<&OsStr> {
+        self.set
+            .iter()
+            .rev()
+            .find(|(set, _)| set == name.as_ref())
+            .map(|(_, value)| value.as_os_str())
+    }
+
     /// The program and its arguments, as a person would type them.
     #[must_use]
     pub fn said(&self) -> String {

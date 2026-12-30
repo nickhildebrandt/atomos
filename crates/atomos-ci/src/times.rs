@@ -501,6 +501,44 @@ pub fn kept_whole(
     Ok(())
 }
 
+/// A core's load above which a machine is loaded: threads wait for a core
+/// there ([`Band::Crowded`]), and a run's processor time rises with it.
+pub const LOADED: f64 = 1.0;
+
+/// Whether a whole run of the commit tier whose times are `said`, made
+/// under `load`, is run once more before its bound counts: it spent more
+/// than stage 1's bound, and the machine was loaded, above [`LOADED`] a
+/// core, as it started -- its end's load counts the run's own jobs, as
+/// [`Band`] says -- the coordinator's rule of 2026-12-29
+/// (block rulescost2): the processor time a whole run spends moves by a
+/// tenth between runs of one tree on one loaded build VM, and a reference
+/// piece timed beside it moved as much, so it weighs nothing out of it
+/// (measurement 0220, "One reading of each file's tokens, and verdicts
+/// kept"). The driver runs it once more, the machine quiet again, and that
+/// run's verdict counts.
+#[must_use]
+pub fn again_quiet(said: &Said, load: Option<Load>) -> bool {
+    said.over && load.is_some_and(|load| load.start > LOADED)
+}
+
+/// What a run's times `said` of its bound, made under `load`, as the run
+/// once more on a quiet machine says it beside its own ([`again_quiet`]).
+#[must_use]
+pub fn said_before(said: &Said, load: Option<Load>) -> String {
+    let over = said
+        .failures
+        .iter()
+        .find(|failure| failure.starts_with("the commit tier spent"))
+        .map_or("above its bound", String::as_str);
+    format!(
+        "the run before this one, on a machine loaded with {} a core as it started: {over}",
+        load.map_or_else(
+            || "an unread load".to_owned(),
+            |load| format!("{:.2}", load.start)
+        )
+    )
+}
+
 /// The machine's load a core now ([`Load::per_core`]): `/proc/loadavg`
 /// over the processors online `/proc/stat` counts -- the whole machine's,
 /// as the load average is, whatever share of it this process may use;
@@ -740,6 +778,10 @@ pub struct Said {
     pub notes: Vec<String>,
     /// What fails the run.
     pub failures: Vec<String>,
+    /// Whether the run is a whole commit tier whose jobs spent more of the
+    /// processor together than stage 1's bound, which is one of its
+    /// failures.
+    pub over: bool,
 }
 
 /// What the times of a run of `plan` say: `timed`, its stages' times; its
@@ -809,6 +851,7 @@ pub fn said(
             said.notes.push(line);
         } else {
             said.failures.push(format!("{line}: above its bound"));
+            said.over = true;
         }
     }
     said
@@ -819,8 +862,8 @@ mod tests {
     use std::time::{Duration, SystemTime};
 
     use super::{
-        Band, Bound, STAGE_ONE_GOAL, UNLEVELLED, Unbounded, again, kept, merged, planned_again,
-        said, said_again, spent, stage_one, timed, whole_run, within,
+        Band, Bound, STAGE_ONE_GOAL, UNLEVELLED, Unbounded, again, again_quiet, kept, merged,
+        planned_again, said, said_again, said_before, spent, stage_one, timed, whole_run, within,
     };
     use crate::deadline::{Basis, Deadline};
     use crate::history::{Load, Row};
@@ -1011,6 +1054,55 @@ mod tests {
             "the run itself took 12.0 s of the clock, and its jobs spent a part of the processor \
              that was not all accounted: a time measured around the run counts what was done \
              before and after it too"
+        );
+    }
+
+    // Requirement: a whole commit tier over its bound on a machine loaded
+    // above one a core as it started is run once more, quiet, before it
+    // counts, the first run's figure said beside the second's (the
+    // coordinator's rule of 2026-12-29). Technique: boundary values on the
+    // start's load, and a partition by the verdict. Oracle: the rule's
+    // words.
+    #[test]
+    fn a_run_over_its_bound_on_a_loaded_machine_is_run_again_quiet() {
+        let whole = planned(&Asked::default());
+        let jobs = whole.jobs.len();
+        let each = |total: f64| total / f64::from(u32::try_from(jobs).expect("a few jobs"));
+        let goal = bound(60);
+        let over = passed(&whole, 30.0, each(60.1));
+        let past = said(
+            &whole,
+            &timed(&whole, &over, &[], "t"),
+            &over,
+            Duration::from_secs(30),
+            Some(&goal),
+        );
+        let within = passed(&whole, 600.0, each(59.9));
+        let quick = said(
+            &whole,
+            &timed(&whole, &within, &[], "t"),
+            &within,
+            Duration::from_mins(10),
+            Some(&goal),
+        );
+        // Its end's load, the run's own jobs among it, weighs nothing.
+        let loaded = |start, end| Some(Load { start, end });
+        assert!(past.over && !quick.over);
+        assert!(again_quiet(&past, loaded(1.01, 0.2)));
+        assert!(!again_quiet(&past, loaded(1.0, 3.0)));
+        assert!(!again_quiet(&past, None));
+        assert!(!again_quiet(&quick, loaded(4.0, 4.0)));
+        assert_eq!(
+            said_before(&past, loaded(1.5, 0.2)),
+            format!(
+                "the run before this one, on a machine loaded with 1.50 a core as it started: {}",
+                past.failures[0]
+            )
+        );
+        assert_eq!(
+            said_before(&quick, None),
+            "the run before this one, on a machine loaded with an unread load a core as it \
+             started: above its bound"
         );
     }
 
@@ -1362,6 +1454,7 @@ mod tests {
                     "{UNLEVELLED} (decision 0358): format (4 runs before, too few to judge by)"
                 )],
                 failures: Vec::new(),
+                over: false,
             }
         );
         // A fifth run before: a level, and the stage held to it.
@@ -1670,6 +1763,7 @@ mod tests {
         let failing = super::Said {
             notes: Vec::new(),
             failures: vec!["above it".to_owned()],
+            over: false,
         };
         kept(
             &whole,

@@ -72,7 +72,7 @@ use syn::visit::{self, Visit};
 
 use super::{ID, Kind, Row, TABLE, Table};
 use crate::Finding;
-use crate::syntax::{self, is_punct, place};
+use crate::syntax::{self, is_punct_of, place};
 
 /// The attributes that lift a lint, by their path's word.
 const LIFTS: [&str; 3] = ["expect", "allow", "cfg_attr"];
@@ -690,10 +690,12 @@ impl Paths {
         while index < trees.len() {
             match &trees[index] {
                 TokenTree::Group(group) => self.tokens(group.stream()),
-                TokenTree::Ident(first) if !(index > 0 && is_punct(trees.get(index - 1), '.')) => {
+                TokenTree::Ident(first)
+                    if !(index > 0 && is_punct_of(trees.get(index - 1), '.')) =>
+                {
                     let mut words = vec![first.clone()];
-                    while is_punct(trees.get(index + 1), ':')
-                        && is_punct(trees.get(index + 2), ':')
+                    while is_punct_of(trees.get(index + 1), ':')
+                        && is_punct_of(trees.get(index + 2), ':')
                         && let Some(TokenTree::Ident(next)) = trees.get(index + 3)
                     {
                         words.push(next.clone());

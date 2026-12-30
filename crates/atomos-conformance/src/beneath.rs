@@ -322,7 +322,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check,
     breakers: &[
         Case {

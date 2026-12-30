@@ -21,8 +21,7 @@
 
 use std::collections::BTreeSet;
 
-use proc_macro2::{Spacing, TokenTree};
-
+use crate::flat::{Literal, Spacing, Token};
 use crate::syntax::{is_rust, lexed};
 use crate::unsafety::{attribute, links};
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
@@ -51,7 +50,7 @@ pub(crate) const BINDINGS: Rule = Rule {
         context: &[],
     },
     places: PLACES,
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check,
     breakers: &[
         Case {
@@ -109,8 +108,8 @@ fn check(tree: &Tree) -> Vec<Finding> {
             Err(finding) => findings.push(finding),
             Ok((_, tokens)) => {
                 let mut bound: BTreeSet<(usize, &'static str, usize)> = BTreeSet::new();
-                let mut open: Vec<(Vec<TokenTree>, bool)> =
-                    vec![(tokens.into_iter().collect(), false)];
+                let mut open: Vec<(Vec<Token<'_>>, bool)> =
+                    vec![(tokens.stream().into_iter().collect(), false)];
                 while let Some((stream, documentation)) = open.pop() {
                     read(&stream, documentation, &mut open, &mut bound);
                 }
@@ -140,10 +139,10 @@ fn check(tree: &Tree) -> Vec<Finding> {
 /// The bindings of one stream of tokens, `documentation` where it is a
 /// documentation's attribute, whose literals are prose; each group within
 /// it put on `open` to be read in turn, without recursing.
-fn read(
-    stream: &[TokenTree],
+fn read<'a>(
+    stream: &[Token<'a>],
     documentation: bool,
-    open: &mut Vec<(Vec<TokenTree>, bool)>,
+    open: &mut Vec<(Vec<Token<'a>>, bool)>,
     bound: &mut BTreeSet<(usize, &'static str, usize)>,
 ) {
     let mut at = 0;
@@ -151,18 +150,18 @@ fn read(
         // An attribute: its tokens read as a documentation's where it is
         // one, `doc = "..."`, which a `///` comment is.
         if let Some((inner, body)) = attribute(stream, at) {
-            let prose = matches!(body.first(), Some(TokenTree::Ident(word)) if word == "doc");
+            let prose = matches!(body.first(), Some(Token::Ident(word)) if word == "doc");
             open.push((body, prose));
             at += if inner { 3 } else { 2 };
             continue;
         }
         match &stream[at] {
-            TokenTree::Group(group) => {
+            Token::Group(group) => {
                 open.push((group.stream().into_iter().collect(), documentation));
             }
-            TokenTree::Ident(word) => {
-                let text = word.to_string();
-                let name = text.strip_prefix("r#").unwrap_or(&text);
+            Token::Ident(word) => {
+                let text = word.as_str();
+                let name = text.strip_prefix("r#").unwrap_or(text);
                 if let Some(name) = NAMES.iter().find(|bound| **bound == name)
                     && !follows_a_dot_a_path_or_a_quote(stream, at)
                 {
@@ -170,10 +169,10 @@ fn read(
                     bound.insert((start.line, name, start.column + 1));
                 }
             }
-            TokenTree::Literal(literal) if !documentation => {
+            Token::Literal(literal) if !documentation => {
                 arguments(literal, bound);
             }
-            TokenTree::Literal(_) | TokenTree::Punct(_) => {}
+            Token::Literal(_) | Token::Punct(_) => {}
         }
         at += 1;
     }
@@ -181,13 +180,13 @@ fn read(
 
 /// Whether the identifier at `at` of `stream` follows a `.` -- a field, a
 /// method or a range's end --, a path's `::`, or the quote of a lifetime.
-fn follows_a_dot_a_path_or_a_quote(stream: &[TokenTree], at: usize) -> bool {
+fn follows_a_dot_a_path_or_a_quote(stream: &[Token<'_>], at: usize) -> bool {
     let before = |back: usize| at.checked_sub(back).and_then(|index| stream.get(index));
     match before(1) {
-        Some(TokenTree::Punct(punct)) if matches!(punct.as_char(), '.' | '\'') => true,
-        Some(TokenTree::Punct(punct)) if punct.as_char() == ':' => matches!(
+        Some(Token::Punct(punct)) if matches!(punct.as_char(), '.' | '\'') => true,
+        Some(Token::Punct(punct)) if punct.as_char() == ':' => matches!(
             before(2),
-            Some(TokenTree::Punct(first)) if first.as_char() == ':' && first.spacing() == Spacing::Joint
+            Some(Token::Punct(first)) if first.as_char() == ':' && first.spacing() == Spacing::Joint
         ),
         _ => false,
     }
@@ -196,8 +195,8 @@ fn follows_a_dot_a_path_or_a_quote(stream: &[TokenTree], at: usize) -> bool {
 /// The inline arguments `{e` and `{err` of a string literal -- followed by
 /// `}` or a format's `:`, and not by an escaped brace before them -- each
 /// at its line.
-fn arguments(literal: &proc_macro2::Literal, bound: &mut BTreeSet<(usize, &'static str, usize)>) {
-    let text = literal.to_string();
+fn arguments(literal: &Literal<'_>, bound: &mut BTreeSet<(usize, &'static str, usize)>) {
+    let text = literal.as_str();
     // A string's literal: one that ends in a quote, its prefix and its
     // hashes aside; a character's or a number's holds no argument.
     let is_string = text.trim_end_matches('#').ends_with('"');

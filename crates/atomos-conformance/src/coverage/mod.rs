@@ -25,7 +25,7 @@
 //! (`atomos_ci::coverage`).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::rc::Rc;
+use std::sync::Arc;
 
 use atomos_tsv::declaration::declared;
 use atomos_tsv::list::{Row, rows};
@@ -77,7 +77,7 @@ impl TestLines {
 pub struct Marking {
     /// Every file of the crates that is test code, read once in a run of
     /// the rules however many ask (`TestCode::of`).
-    code: Rc<TestCode>,
+    code: Arc<TestCode>,
 }
 
 impl Marking {

@@ -5,7 +5,7 @@ on 64 cores and 128 GiB of memory, 4 GiB kept for the machine
    1  commit/messages        1 core, 0.50 GiB; the feature tier runs it
                              the block's commit messages, read with git, the driver's own program: cargo xtask job commit/messages
    2  format/rustfmt         1 core, 0.50 GiB; the feature tier runs it
-                             cargo fmt --all -- --check
+                             cargo fmt -- --check; the commit tier's over what a change touched, the driver's own program: cargo xtask job format/rustfmt
    3  lint/rules             2 cores, 7.25 GiB; the feature tier runs it
                              the repository's rules over the index, the driver's own program: cargo xtask job lint/rules
    4  unsafe/rules           1 core, 2 GiB; the feature tier runs it

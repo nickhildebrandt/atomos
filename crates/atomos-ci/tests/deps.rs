@@ -757,6 +757,85 @@ fn a_clean_graph_passes_every_job_and_every_tool_is_asked_locked() {
     assert_eq!(repository.locks(), locks, "a job changes no lock");
 }
 
+/// Verifies: REQ-CI-499 (cargo-machete over the crates a change touched;
+/// the rulescost2 block). Technique: state-transition over the repository:
+/// no commit, a clean tree, a staged change to one crate. Oracle:
+/// specification -- every crate where there is no ancestor on develop or
+/// the tree is clean, the touched crate alone otherwise, and the fuzz
+/// targets always, each run saying which.
+#[test]
+fn machete_in_the_commit_tier_judges_the_crates_a_change_touched() {
+    let repository = Repository::new();
+    let cargo = &Program::new(repository.cargo(&[]));
+    let run = || {
+        judged(&repository, |root, log| {
+            deps::machete_touched(root, cargo, log)
+        })
+    };
+    let last = || repository.calls("machete").pop().unwrap_or_default();
+    let baseless = run();
+    assert_eq!(baseless.outcome, Outcome::Passed, "{}", baseless.log);
+    assert!(
+        baseless.log.contains("no ancestor on develop"),
+        "{}",
+        baseless.log
+    );
+    assert!(last().contains("/crates "), "{}", last());
+    let commit = [
+        "-c",
+        "user.name=atomos",
+        "-c",
+        "user.email=",
+        "-c",
+        "commit.gpgsign=false",
+    ];
+    repository.git(&[&commit[..], &["commit", "-q", "-m", "develop"]].concat());
+    repository.git(&["branch", "develop"]);
+    let clean = run();
+    assert!(clean.log.contains("the tree is clean"), "{}", clean.log);
+    repository.write("crates/atomos-alpha/src/lib.rs", "pub fn f() {}\n");
+    repository.git(&["add", "."]);
+    let touched = run();
+    assert_eq!(touched.outcome, Outcome::Passed, "{}", touched.log);
+    assert!(
+        touched.log.contains("1 package(s) judged"),
+        "{}",
+        touched.log
+    );
+    let called = last();
+    assert!(
+        called.contains("/crates/atomos-alpha ")
+            && !called.contains("atomos-cli")
+            && called.ends_with("/fuzz"),
+        "{called}"
+    );
+    let shared = deps::shared(&repository.root()).expect("the run's files");
+    assert!(
+        shared
+            .path()
+            .join("crates/atomos-alpha/src/lib.rs")
+            .is_file()
+    );
+    drop(shared);
+    repository.git(&["rm", "-q", "-r", "--cached", "crates"]);
+    let unlisted = run();
+    assert!(
+        unlisted
+            .failed
+            .iter()
+            .any(|why| why.contains("could not be listed")),
+        "{}",
+        unlisted.log
+    );
+    repository.git(&["rm", "-q", "--cached", "rust-toolchain.toml"]);
+    let unpinned = run();
+    assert!(
+        matches!(unpinned.outcome, Outcome::Failed(_)),
+        "{}",
+        unpinned.log
+    );
+}
+
 /// Verifies: REQ-DEP-1, REQ-DEP-7. Technique: fault injection, a member
 /// added and the lock not written again. Oracle: specification -- the
 /// graph's one finding, the shipped job stopping at its first program with
@@ -1388,6 +1467,7 @@ fn a_cargo_that_cannot_be_started_or_no_repository_fails_each_job_named() {
             cargo,
             File::create(&path).expect("the log"),
             &Ok(current("/db")),
+            false,
         );
         assert!(
             matches!(&outcome, Outcome::Failed(said)

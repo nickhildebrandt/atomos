@@ -51,10 +51,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use proc_macro2::{TokenStream, TokenTree};
 use syn::visit::Visit;
 
 use crate::checksums::Functions;
+use crate::flat::{Stream, Token};
 use crate::lists::{Listed, columns_declared, listed};
 use crate::manifests::toml_of;
 use crate::syntax;
@@ -447,16 +447,16 @@ fn crate_and_function(path: &str) -> Option<(&str, &str, &str)> {
     .then_some((first, by, last))
 }
 
-/// Every name `tokens` hold, at any depth: a path's, a `use`'s and a
-/// macro's alike.
-fn names_in(tokens: TokenStream, names: &mut BTreeSet<String>) {
+/// Every name `tokens`, a file's read flat, hold, at any depth: a path's,
+/// a `use`'s and a macro's alike.
+fn names_in(tokens: Stream<'_>, names: &mut BTreeSet<String>) {
     for token in tokens {
         match token {
-            TokenTree::Ident(name) => {
-                names.insert(name.to_string());
+            Token::Ident(name) => {
+                names.insert(name.as_str().to_owned());
             }
-            TokenTree::Group(group) => names_in(group.stream(), names),
-            TokenTree::Punct(_) | TokenTree::Literal(_) => {}
+            Token::Group(group) => names_in(group.stream(), names),
+            Token::Punct(_) | Token::Literal(_) => {}
         }
     }
 }
@@ -472,10 +472,9 @@ fn feeds(reader: &Reader<'_>, path: &str, bytes: &[u8]) -> Option<Finding> {
     // A file that parses lexes: its tokens, read once in a run, are every
     // name it writes, a `use`'s and a macro's among them.
     let mut names = BTreeSet::new();
-    names_in(
-        syntax::lexed(path, bytes, ID).map_or_default(|(_, tokens)| tokens),
-        &mut names,
-    );
+    if let Ok((_, tokens)) = syntax::lexed(path, bytes, ID) {
+        names_in(tokens.stream(), &mut names);
+    }
     let mut functions = Functions::default();
     functions.visit_file(&file);
     let raw = reader.raw.unwrap_or(NONE);

@@ -25,8 +25,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use proc_macro2::{TokenStream, TokenTree};
-
+use crate::flat::{Stream, Token};
 use crate::syntax;
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
@@ -62,7 +61,7 @@ pub(crate) const RULE: Rule = Rule {
     // file rests on another.
     reach: Reach::Tree,
     places: PLACES,
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check,
     breakers: &[
         Case {
@@ -178,18 +177,19 @@ fn is_word(value: &str) -> bool {
             .all(|byte| byte.is_ascii_lowercase() || byte == b'_')
 }
 
-/// Every string literal of `tokens`, with its line and column.
-fn literals(tokens: TokenStream, into: &mut Vec<(String, usize, usize)>) {
+/// Every string literal of `tokens`, a file's read flat, with its line
+/// and column.
+fn literals(tokens: Stream<'_>, into: &mut Vec<(String, usize, usize)>) {
     for token in tokens {
         match &token {
-            TokenTree::Group(group) => literals(group.stream(), into),
-            TokenTree::Literal(literal) => {
+            Token::Group(group) => literals(group.stream(), into),
+            Token::Literal(literal) => {
                 if let Some(value) = syntax::string_value(&token) {
                     let (line, column) = syntax::place(literal.span());
                     into.push((value, line, column));
                 }
             }
-            TokenTree::Ident(_) | TokenTree::Punct(_) => {}
+            Token::Ident(_) | Token::Punct(_) => {}
         }
     }
 }
@@ -211,7 +211,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             }
         };
         let mut found = Vec::new();
-        literals(tokens, &mut found);
+        literals(tokens.stream(), &mut found);
         if path.starts_with(MATRIX) {
             for (value, line, column) in found {
                 if let Some(kind) = kind(&value) {

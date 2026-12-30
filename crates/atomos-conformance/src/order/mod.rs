@@ -33,9 +33,10 @@
 mod derives;
 mod imports;
 
-use proc_macro2::TokenStream;
+use std::sync::Arc;
 
 use crate::fix::Fixed;
+use crate::flat;
 use crate::{Finding, Rule, Tree, syntax};
 
 /// §5d rule 24: a derive lists std's traits in std's order, then serde's,
@@ -52,7 +53,7 @@ pub const IMPORTS: Rule = imports::RULE;
 const PLACES: &[&str] = &[""];
 
 /// A Rust file read: its text, its lines, where each starts, and the tokens
-/// the compiler's lexer reads in it.
+/// the compiler's lexer reads in it, read flat.
 pub(crate) struct Source<'a> {
     /// The text.
     text: &'a str,
@@ -61,8 +62,8 @@ pub(crate) struct Source<'a> {
     lines: Vec<&'a str>,
     /// The byte where each line starts.
     starts: Vec<usize>,
-    /// Its tokens.
-    tokens: TokenStream,
+    /// Its tokens, read flat.
+    tokens: Arc<flat::Tokens>,
 }
 
 impl<'a> Source<'a> {
@@ -205,12 +206,47 @@ mod tests {
             Source::read("a.rs", "\u{feff}use std::fmt;\n".as_bytes(), "\u{a7}0").expect("Rust");
         let first = source
             .tokens
-            .clone()
+            .stream()
             .into_iter()
             .next()
             .map(|token| token.span().byte_range());
         assert_eq!(first, Some(3..6));
         assert_eq!(source.place(3), (1, 2));
+    }
+
+    #[test]
+    fn a_token_s_bytes_are_those_proc_macro2_places_it_at() {
+        // Partition by what a token is and what may follow its last
+        // token within: a word, a character, a literal past a character of
+        // two bytes, a group closed after a line comment, nested block
+        // comments and a bracket in a comment, an empty group, and a
+        // documentation comment of each kind. Oracle: proc-macro2's own
+        // places of the same tokens.
+        let text = "const A: &str = \"\u{e9}\";\n#[cfg(all(\n    unix, // a ]\n    \
+                    /* b /* c */ */ test\n) /* ] */ )]\nfn f() {}\n/// Doc.\n/** Block. */\n\
+                    fn g() { h![] }\n";
+        let source = Source::read("a.rs", text.as_bytes(), "\u{a7}0").expect("Rust");
+        let mut read = Vec::new();
+        let mut open = vec![source.tokens.stream()];
+        while let Some(stream) = open.pop() {
+            for token in stream {
+                read.push(token.span().byte_range());
+                if let crate::flat::Token::Group(group) = token {
+                    open.push(group.stream());
+                }
+            }
+        }
+        let mut lexed = Vec::new();
+        let mut open = vec![text.parse::<proc_macro2::TokenStream>().expect("lexes")];
+        while let Some(stream) = open.pop() {
+            for token in stream {
+                lexed.push(token.span().byte_range());
+                if let proc_macro2::TokenTree::Group(group) = token {
+                    open.push(group.stream());
+                }
+            }
+        }
+        assert_eq!(read, lexed);
     }
 
     #[test]
@@ -221,7 +257,7 @@ mod tests {
         assert_eq!(rules, [DERIVES.id, IMPORTS.id]);
         assert_eq!(
             Some(&left.unmended[0]),
-            syntax::read("a.rs", b"fn f( {", DERIVES.id).err().as_ref()
+            syntax::lexed("a.rs", b"fn f( {", DERIVES.id).err().as_ref()
         );
     }
 

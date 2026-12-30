@@ -128,7 +128,9 @@ pub enum Work {
         /// What the stage is handed: a message's file, or a range.
         arguments: Vec<String>,
     },
-    /// rustfmt over the workspace, as `cargo fmt --all -- --check` runs it.
+    /// rustfmt over the workspace's packages, as `cargo fmt -- --check`
+    /// runs it, by the driver's own program: in the commit tier those the
+    /// change touched since develop ([`crate::format`], [`crate::touched`]).
     Format,
     /// No key, password or token in the files of the scope, nor in any
     /// version a commit of it wrote, and every vault sealed.
@@ -192,13 +194,10 @@ pub enum Work {
 impl Work {
     /// Whether it is the driver's own work, which the driver's own program
     /// runs as a job of its own, `cargo xtask job <id>` ([`own`]): all but
-    /// a stage of the shell script, cargo and rustfmt.
+    /// a stage of the shell script and cargo.
     #[must_use]
     pub fn is_own(&self) -> bool {
-        !matches!(
-            self,
-            Self::Legacy { .. } | Self::Cargo { .. } | Self::Format
-        )
+        !matches!(self, Self::Legacy { .. } | Self::Cargo { .. })
     }
 
     /// What the driver's own program is handed beside the job's id: the
@@ -422,7 +421,9 @@ impl Job {
             Work::Legacy { arguments } => {
                 return format!("bash ci/legacy.sh {} {}", self.stage, arguments.join(" "));
             }
-            Work::Format => return "cargo fmt --all -- --check".to_owned(),
+            Work::Format => {
+                "cargo fmt -- --check; the commit tier's over what a change touched".to_owned()
+            }
             Work::Cargo { arguments } => {
                 return format!("cargo {}, started by the driver", arguments.join(" "));
             }
@@ -1549,7 +1550,10 @@ mod tests {
             said,
             [
                 own("the block's commit messages, read with git", "commit"),
-                "cargo fmt --all -- --check".to_owned(),
+                own(
+                    "cargo fmt -- --check; the commit tier's over what a change touched",
+                    "format"
+                ),
                 own("the repository's rules over the index", "lint"),
                 own(
                     "the scope's files and every version its commits wrote, read with git",
@@ -2119,19 +2123,14 @@ mod tests {
             super::own("deps/deny-fuzz", &[]),
             Some(Work::Deps(deps::Job::Deny { fuzz: true }))
         );
+        assert_eq!(super::own("format/rustfmt", &[]), Some(Work::Format));
         assert_eq!(
             super::own("commit/messages", &["message".to_owned()]),
             Some(Work::Commits {
                 arguments: vec!["message".to_owned()]
             })
         );
-        for id in [
-            "deps/legacy",
-            "format/rustfmt",
-            "lint/none",
-            "nothing/rules",
-            "lint",
-        ] {
+        for id in ["deps/legacy", "lint/none", "nothing/rules", "lint"] {
             assert_eq!(super::own(id, &[]), None, "{id}");
         }
         // Every job of the driver's own of a whole release tier is found.

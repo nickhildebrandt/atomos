@@ -13,9 +13,10 @@
 //! it makes.
 //!
 //! Every Rust file under `crates/` and `fuzz/targets/` is read, its tests
-//! too, as the compiler's lexer reads it -- comments and literals are no
-//! code -- and every `fn` with one of the names the rule judges is read as
-//! a signature by `syn`: a function, a trait's method, and one written in a
+//! too, as the compiler's lexer reads it, read flat ([`crate::flat`]) --
+//! comments and literals are no code -- and every `fn` with one of the
+//! names the rule judges is read as a signature by `syn`, from its tokens
+//! made proc-macro2's anew ([`crate::flat::rebuilt`]): a function, a trait's method, and one written in a
 //! macro's tokens, a `macro_rules!` body among them, which is code of the
 //! crate as much as what is written out. A signature a macro assembles
 //! from its variables, `fn $name(self)`, is no signature until it is
@@ -33,8 +34,7 @@
 //! which every type with a word implements -- a refactoring of the whole
 //! product, not this port's.
 
-use proc_macro2::{TokenStream, TokenTree};
-
+use crate::flat::{self, Delimiter, Stream, Token};
 use crate::syntax::{self, is_punct, is_rust, lexed, place};
 use crate::unsafety::{streams, unread};
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
@@ -243,9 +243,9 @@ fn misnamed(signature: &syn::Signature) -> Option<String> {
 }
 
 /// Whether `token` starts a function: `fn`, and a name after it.
-fn starts_function(token: &TokenTree, next: Option<&TokenTree>) -> bool {
-    matches!(token, TokenTree::Ident(keyword) if keyword == "fn")
-        && matches!(next, Some(TokenTree::Ident(_)))
+fn starts_function(token: &Token<'_>, next: Option<&Token<'_>>) -> bool {
+    matches!(token, Token::Ident(keyword) if keyword == "fn")
+        && matches!(next, Some(Token::Ident(_)))
 }
 
 /// Every signature in `tokens` the rule judges -- a `fn` named one of
@@ -254,13 +254,13 @@ fn starts_function(token: &TokenTree, next: Option<&TokenTree>) -> bool {
 /// signature holds (a function pointer's `fn` is followed by its
 /// parameters). So no token is in two signatures, and the work is linear
 /// in the file's tokens, however many `fn`s it holds.
-fn signatures(tokens: TokenStream) -> Vec<((usize, usize), TokenStream)> {
+fn signatures(tokens: Stream<'_>) -> Vec<((usize, usize), Vec<Token<'_>>)> {
     let mut found = Vec::new();
     for stream in streams(tokens) {
         for (at, token) in stream.iter().enumerate() {
             let named = matches!(
                 stream.get(at + 1),
-                Some(TokenTree::Ident(name)) if WORD.iter().chain(&SAID).any(|judged| name == judged)
+                Some(Token::Ident(name)) if WORD.iter().chain(&SAID).any(|judged| name == judged)
             );
             if !named || !starts_function(token, stream.get(at + 1)) {
                 continue;
@@ -271,14 +271,11 @@ fn signatures(tokens: TokenStream) -> Vec<((usize, usize), TokenStream)> {
                 .enumerate()
                 .position(|(within, token)| {
                     is_punct(Some(token), ';')
-                        || matches!(token, TokenTree::Group(body) if body.delimiter() == proc_macro2::Delimiter::Brace)
+                        || matches!(token, Token::Group(body) if body.delimiter() == Delimiter::Brace)
                         || starts_function(token, rest.get(within + 1))
                 })
                 .unwrap_or(rest.len());
-            found.push((
-                place(token.span()),
-                stream[at..at + 2 + end].iter().cloned().collect(),
-            ));
+            found.push((place(token.span()), stream[at..at + 2 + end].to_vec()));
         }
     }
     found
@@ -286,11 +283,11 @@ fn signatures(tokens: TokenStream) -> Vec<((usize, usize), TokenStream)> {
 
 /// Every one of `signatures` ([`signatures`]) that names a word or a text
 /// under another name: the place of its `fn`, and what is wrong there.
-fn misnamed_in(signatures: Vec<((usize, usize), TokenStream)>) -> Vec<((usize, usize), String)> {
+fn misnamed_in(signatures: Vec<((usize, usize), Vec<Token<'_>>)>) -> Vec<((usize, usize), String)> {
     signatures
         .into_iter()
         .filter_map(|(at, signature)| {
-            syn::parse2::<syn::Signature>(signature)
+            syn::parse2::<syn::Signature>(flat::rebuilt(signature))
                 .ok()
                 .as_ref()
                 .and_then(misnamed)
@@ -313,7 +310,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
                 continue;
             }
         };
-        let judged = signatures(tokens);
+        let judged = signatures(tokens.stream());
         if judged.is_empty() {
             continue;
         }
@@ -346,12 +343,18 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{RULE, misnamed_in, signatures};
+    use crate::flat::Tokens;
     use crate::{Finding, Tree};
+
+    /// `source`'s tokens, read flat.
+    fn tokens(source: &str) -> Tokens {
+        Tokens::lexed(source)
+    }
 
     /// What the rule says of `source`: each finding's line and column, and
     /// its message's first five words.
     fn said(source: &str) -> Vec<(usize, usize, String)> {
-        misnamed_in(signatures(source.parse().expect("tokens")))
+        misnamed_in(signatures(tokens(source).stream()))
             .into_iter()
             .map(|((line, column), message)| {
                 let head: Vec<&str> = message.split(' ').take(5).collect();
@@ -473,14 +476,12 @@ mod tests {
             said("fn shown<F: Into<fn() -> u8>>() -> String; fn shown() -> fn() -> String {}"),
             [(1, 1, "names a value's text shown:".to_owned())]
         );
-        let lengths: Vec<usize> = signatures(
-            "fn name(self) -> X { } fn shown(); fn word(self) fn f() fn (u8) fn describe"
-                .parse()
-                .expect("tokens"),
-        )
-        .into_iter()
-        .map(|(_, tokens)| tokens.into_iter().count())
-        .collect();
+        let read =
+            tokens("fn name(self) -> X { } fn shown(); fn word(self) fn f() fn (u8) fn describe");
+        let lengths: Vec<usize> = signatures(read.stream())
+            .into_iter()
+            .map(|(_, signature)| signature.len())
+            .collect();
         assert_eq!(lengths, [6, 3, 2]);
     }
 
@@ -494,16 +495,13 @@ mod tests {
         assert_eq!(findings, []);
         assert!(took < Timeout::Answer.duration(), "{took:?}");
         let started = Instant::now();
-        let judged = signatures(
-            format!("m!({})", "fn name, ".repeat(100_000))
-                .parse()
-                .expect("tokens"),
-        );
-        let tokens: usize = judged
+        let read = tokens(&format!("m!({})", "fn name, ".repeat(100_000)));
+        let judged = signatures(read.stream());
+        let counted: usize = judged
             .into_iter()
-            .map(|(_, tokens)| tokens.into_iter().count())
+            .map(|(_, signature)| signature.len())
             .sum();
-        assert_eq!(tokens, 300_000);
+        assert_eq!(counted, 300_000);
         assert!(started.elapsed() < Timeout::Answer.duration());
     }
 

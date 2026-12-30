@@ -25,9 +25,8 @@
 
 use std::collections::BTreeSet;
 
-use proc_macro2::{Delimiter, TokenTree};
-
 use super::{MODULES, modules};
+use crate::flat::{Delimiter, Stream, Token};
 use crate::syntax::{self, is_punct};
 use crate::unsafety::streams;
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
@@ -66,7 +65,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check,
     breakers: &[
         Case {
@@ -184,7 +183,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
     // A golden test the rule cannot read lists what it cannot tell: that
     // is the one finding, not every module it may list.
     let listed = match syntax::lexed(GOLDEN_TEST, bytes, ID) {
-        Ok((_, tokens)) => write_nothing(tokens),
+        Ok((_, tokens)) => write_nothing(tokens.stream()),
         Err(unread) => return vec![unread],
     };
     let (modules, unread) = modules(tree, ID);
@@ -224,13 +223,13 @@ fn check(tree: &Tree) -> Vec<Finding> {
 /// The ids the golden test's `WRITE_NOTHING` lists: the first declaration
 /// found, the file's own items before those of any block; none where it
 /// declares none.
-fn write_nothing(tokens: proc_macro2::TokenStream) -> BTreeSet<String> {
+fn write_nothing(tokens: Stream<'_>) -> BTreeSet<String> {
     streams(tokens)
         .iter()
         .find_map(|stream| {
             let at = stream.windows(2).position(|pair| {
-                matches!(&pair[0], TokenTree::Ident(word) if word == "const")
-                    && matches!(&pair[1], TokenTree::Ident(word) if word == WRITE_NOTHING)
+                matches!(&pair[0], Token::Ident(word) if word == "const")
+                    && matches!(&pair[1], Token::Ident(word) if word == WRITE_NOTHING)
             })?;
             // The value: the first `[..]` group after the `=`, before the
             // `;`.
@@ -239,7 +238,7 @@ fn write_nothing(tokens: proc_macro2::TokenStream) -> BTreeSet<String> {
                 .skip_while(|token| !is_punct(Some(token), '='))
                 .take_while(|token| !is_punct(Some(token), ';'))
                 .find_map(|token| match token {
-                    TokenTree::Group(group) if group.delimiter() == Delimiter::Bracket => {
+                    Token::Group(group) if group.delimiter() == Delimiter::Bracket => {
                         Some(group.stream())
                     }
                     _ => None,
@@ -251,7 +250,7 @@ fn write_nothing(tokens: proc_macro2::TokenStream) -> BTreeSet<String> {
 
 /// The ids the elements of an array's `value` are: each a string literal,
 /// or a tuple whose first is one.
-fn elements(value: proc_macro2::TokenStream) -> BTreeSet<String> {
+fn elements(value: Stream<'_>) -> BTreeSet<String> {
     let mut ids = BTreeSet::new();
     let mut first = true;
     for token in value {
@@ -261,7 +260,7 @@ fn elements(value: proc_macro2::TokenStream) -> BTreeSet<String> {
         }
         if first {
             let id = match &token {
-                TokenTree::Group(tuple) if tuple.delimiter() == Delimiter::Parenthesis => tuple
+                Token::Group(tuple) if tuple.delimiter() == Delimiter::Parenthesis => tuple
                     .stream()
                     .into_iter()
                     .next()
@@ -283,10 +282,14 @@ mod tests {
     use super::{RULE, check, elements, write_nothing};
     use crate::Tree;
 
+    /// The tokens of `source`, read flat.
+    fn tokens(source: &str) -> crate::flat::Tokens {
+        crate::flat::Tokens::lexed(source)
+    }
+
     /// The ids `source`, a golden test, lists.
     fn listed(source: &str) -> Vec<String> {
-        let tokens: proc_macro2::TokenStream = source.parse().expect("tokens");
-        write_nothing(tokens).into_iter().collect()
+        write_nothing(tokens(source).stream()).into_iter().collect()
     }
 
     /// Verifies: REQ-CI-42. Technique: partition (a tuple's first, a bare
@@ -321,8 +324,11 @@ mod tests {
             ),
             ["bus"]
         );
-        let value: proc_macro2::TokenStream = "(), , \"x\"".parse().expect("tokens");
-        assert_eq!(elements(value).into_iter().collect::<Vec<_>>(), ["x"]);
+        let read = tokens("(), , \"x\"");
+        assert_eq!(
+            elements(read.stream()).into_iter().collect::<Vec<_>>(),
+            ["x"]
+        );
     }
 
     /// Verifies: REQ-CI-42. Technique: partition (each of the rule's

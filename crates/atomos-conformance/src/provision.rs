@@ -275,7 +275,7 @@ impl Spelling<'_> {
                     attribute = true;
                 }
                 TokenTree::Punct(mark) if mark.as_char() == '!' => {
-                    attribute = index > 0 && syntax::is_punct(trees.get(index - 1), '#');
+                    attribute = index > 0 && syntax::is_punct_of(trees.get(index - 1), '#');
                 }
                 TokenTree::Group(group) => self.tokens(group.stream()),
                 TokenTree::Literal(literal) => {
@@ -284,7 +284,7 @@ impl Spelling<'_> {
                     }
                 }
                 TokenTree::Ident(word) => {
-                    if syntax::is_punct(trees.get(index + 1), '!')
+                    if syntax::is_punct_of(trees.get(index + 1), '!')
                         && let Some(TokenTree::Group(arguments)) = trees.get(index + 2)
                     {
                         self.made(&syntax::unraw(word), arguments.stream(), word.span());

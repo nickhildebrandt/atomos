@@ -69,6 +69,7 @@ mod durations;
 mod errors;
 mod examples;
 pub mod fix;
+mod flat;
 mod float_ranges;
 mod form;
 pub mod formats;
@@ -412,16 +413,18 @@ pub struct Rule {
     /// reads these from the index, and no more. The empty place is every
     /// file of the tree.
     pub places: &'static [&'static str],
-    /// Whether it reads the Rust files of its places -- their tokens, or
-    /// the syntax trees parsed from them -- or none of them. A run on
-    /// several threads runs every rule that reads Rust on one of them, so
-    /// that each file is lexed and parsed once in the run
-    /// ([`check_costed`]). The conformance crate's own tests hold it: a
-    /// reading of a file's tokens or syntax tree under the id of a rule
-    /// that says it reads none, or while a run of the rules runs one, fails
-    /// whichever test reaches it, and the registry's test runs each rule
-    /// over its cases and a tree of the Rust files and lists those rules
-    /// read.
+    /// What it reads of the Rust files of its places: their syntax trees,
+    /// their tokens alone, or none of them. A run on several threads runs
+    /// every rule that parses on the first, so that each file is parsed
+    /// once in the run, and lexes each file once for all its threads; the
+    /// rules that read tokens alone, or none, are taken by whichever thread
+    /// is free ([`check_costed`]). The conformance crate's own tests hold
+    /// it: a reading of a file's syntax tree under the id of a rule that
+    /// says it reads tokens alone or none, or of its tokens under one that
+    /// says it reads none, or while a run of the rules runs such a rule,
+    /// fails whichever test reaches it, and the registry's test runs each
+    /// rule over its cases and a tree of the Rust files and lists those
+    /// rules read.
     pub reads: Reads,
     /// The rule itself: every place in the tree that breaks it.
     pub check: fn(&Tree) -> Vec<Finding>,
@@ -432,13 +435,15 @@ pub struct Rule {
 }
 
 /// What a rule reads of the Rust files of its places ([`Rule::reads`]):
-/// what a thread lexes or parses -- proc-macro2's tokens, syn's syntax
-/// trees -- stays on it, so a run on several threads runs every rule that
-/// reads Rust on one thread ([`check_costed`]).
+/// syn's syntax trees stay on the thread that parsed them, so a run on
+/// several threads runs every rule that parses on one thread; a file's
+/// tokens are read flat, once a run for every thread ([`check_costed`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reads {
-    /// Their tokens, or the syntax trees parsed from them.
+    /// Their syntax trees, and their tokens.
     Rust,
+    /// Their tokens alone, read flat: no syntax tree.
+    Tokens,
     /// No file's tokens or syntax tree: its files, Rust's too, read as
     /// text.
     Text,
@@ -890,25 +895,70 @@ type Ran = (usize, &'static str, Vec<Finding>, std::time::Duration);
 /// A rule of a run, by its index in the run's rules.
 type Indexed<'r> = (usize, &'r Rule);
 
+/// The reading of a run of `rules` over `tree`, each reading its part,
+/// `parts`: every Rust file a rule that lexes reads, read once for all
+/// threads when a rule first asks for it, and whether a rule that parses
+/// reads it -- those the first thread reads while it runs those rules.
+fn read_once(rules: &[Rule], parts: &[Option<Cow<'_, Tree>>], tree: &Tree) -> syntax::Run {
+    let mut lexed: BTreeMap<&str, bool> = BTreeMap::new();
+    for (rule, part) in rules.iter().zip(parts) {
+        let Some(part) = part.as_deref().filter(|_| rule.reads != Reads::Text) else {
+            continue;
+        };
+        for (path, _) in part.under(rule.places) {
+            if syntax::is_rust(path) {
+                *lexed.entry(path).or_default() |= rule.reads == Reads::Rust;
+            }
+        }
+    }
+    syntax::Run::new(
+        tree,
+        lexed
+            .iter()
+            .filter_map(|(path, parsed)| tree.file(path).map(|bytes| (*path, bytes, *parsed))),
+    )
+}
+
+/// `rules` by index as a run takes them: those that parse, the first
+/// thread's, and the others for whichever thread is free -- those that
+/// read no Rust first, since nothing they read waits for the first thread.
+fn ordered(rules: &[Rule]) -> (Vec<Indexed<'_>>, Vec<Indexed<'_>>) {
+    let (parsing, others): (Vec<Indexed<'_>>, Vec<Indexed<'_>>) = rules
+        .iter()
+        .enumerate()
+        .partition(|(_, rule)| rule.reads == Reads::Rust);
+    let (mut others, lexing): (Vec<Indexed<'_>>, Vec<Indexed<'_>>) = others
+        .into_iter()
+        .partition(|(_, rule)| rule.reads == Reads::Text);
+    others.extend(lexing);
+    (parsing, others)
+}
+
 /// [`check`] on as many as `threads` threads of a `stack` of bytes each --
 /// or, where the machine will not give one so large, on the caller's, as
 /// deep as that goes -- what each read let go as `ending` says, and
 /// `beside` done on the caller's thread meanwhile.
 ///
-/// What a thread reads is its own, for proc-macro2's tokens and syn's
-/// trees are made to stay on the thread that made them: a file lexed on
-/// two threads is lexed twice, which costs the processor more than the
-/// rules that read it (measurement 0220, "The rules on several threads").
-/// So the rules that read Rust ([`Reads::Rust`]) run on the first thread,
-/// in their order, each file lexed and parsed once in the run; the rules
-/// that read none ([`Reads::Text`]) are taken in their order by whichever
-/// thread is free, the first among them once its own are done. No file is
-/// lexed or parsed twice, so the threads cost the processor nothing a run
-/// on one would not; the conformance crate's tests hold that every thread
-/// but the first lexes and parses nothing, and that no rule reads what it
-/// says it does not ([`Rule::reads`]). Which thread ran a rule changes
-/// nothing it finds: a rule is a function of the tree, and a thread's
-/// reading of a file is the file's.
+/// syn's syntax trees stay on the thread that parsed them, so the rules
+/// that parse ([`Reads::Rust`]) run on the first thread, in their order,
+/// each file parsed once in the run. Each Rust file a rule of the run
+/// lexes is lexed once, when a rule first asks for it, and kept flat for
+/// every thread ([`syntax::memoised`]): a file no rule asks for is never
+/// read. A file a rule that parses may read is the first thread's to read
+/// until it has run those rules, which parse it from the same lexing; any
+/// other, whichever thread asks first reads. The rules that read tokens
+/// alone ([`Reads::Tokens`]) and those that read none ([`Reads::Text`])
+/// are taken in their order -- those that read none first -- by whichever
+/// thread is free, the first among them once its own are done, a rule that
+/// reads tokens waiting for a file another thread is reading, or for one
+/// the first thread may still parse. No
+/// file is lexed or parsed twice, so the threads cost the processor
+/// nothing a run on one would not; the conformance crate's tests hold that
+/// every file is lexed once across the threads and parsed only on the
+/// first, and that no rule reads what it says it does not
+/// ([`Rule::reads`]). Which thread ran a rule changes nothing it finds:
+/// a rule is a function of the tree, and a reading of a file is the
+/// file's.
 fn checked<T>(
     rules: &[Rule],
     tree: &Tree,
@@ -924,29 +974,35 @@ fn checked<T>(
         Scope::Whole => BTreeSet::new(),
         Scope::Touched(_) => tree.files.keys().cloned().collect(),
     });
-    let (reading, others): (Vec<Indexed<'_>>, Vec<Indexed<'_>>) = rules
+    // What each rule reads of the tree: all of it, its part of a change,
+    // or nothing.
+    let parts: Vec<Option<Cow<'_, Tree>>> = rules
         .iter()
-        .enumerate()
-        .partition(|(_, rule)| rule.reads == Reads::Rust);
+        .map(|rule| read_by(rule, tree, scope, &whole))
+        .collect();
+    let reading = Arc::new(read_once(rules, &parts, tree));
+    let (parsing, others) = ordered(rules);
     let next = AtomicUsize::new(0);
     // No more threads than rules: a thread with no rule to take reads nothing.
     let threads = threads.get().min(rules.len().max(1));
     let share = |first: bool| -> Share {
-        let ran = syntax::memoised(tree, ending, || {
+        let ran = syntax::memoised(&reading, first, ending, || {
             let mut ran: Vec<Ran> = Vec::new();
             let mut run = |&(index, rule): &Indexed<'_>| {
                 let began = std::time::Instant::now();
-                let found = read_by(rule, tree, scope, &whole).map_or_else(Vec::new, |read| {
+                let read = parts.get(index).and_then(Option::as_deref);
+                let found = read.map_or_else(Vec::new, |read| {
                     // What the rule reads held to its word, whatever id it
                     // reads under.
                     #[cfg(test)]
                     let _running = syntax::Running::rule(rule.reads);
-                    (rule.check)(&read)
+                    (rule.check)(read)
                 });
                 ran.push((index, rule.id, found, began.elapsed()));
             };
             if first {
-                reading.iter().for_each(&mut run);
+                parsing.iter().for_each(&mut run);
+                syntax::parsed_all();
             }
             while let Some(taken) = others.get(next.fetch_add(1, Ordering::Relaxed)) {
                 run(taken);
@@ -956,12 +1012,12 @@ fn checked<T>(
         let ended = std::time::Instant::now();
         #[cfg(test)]
         let readings = syntax::readings();
-        // Every thread but the first reads no Rust: a rule that says it
-        // reads none and does would read its files again there.
+        // No thread but the first parses: a rule that says it parses
+        // nothing and does would parse its files again there.
         #[cfg(test)]
         assert!(
-            first || readings.is_empty(),
-            "a rule that reads no Rust, by its word, read {readings:?}"
+            first || !syntax::parsed_any(&readings),
+            "a rule that parses no Rust, by its word, parsed: {readings:?}"
         );
         Share {
             ran,
@@ -1060,8 +1116,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        CHANGE_RULES, Case, Class, Finding, RULES, Reach, Reads, Rule, Scope, Set, Tree, owners,
-        syntax,
+        CHANGE_RULES, Case, Class, Finding, RULES, Reach, Reads, Rule, Scope, Set, Tree, flat,
+        owners, syntax,
     };
     use crate::syntax::Ending;
 
@@ -1922,11 +1978,121 @@ mod tests {
         assert_eq!(checked.threads, 2);
     }
 
-    /// What `rule` reads of the Rust of its cases and of the tree every
-    /// rule reads, each case run alone, by the test build's count of the
-    /// readings: Rust where it lexed or parsed a file, else none.
-    fn read_of_its_cases(rule: &Rule, every: &Tree) -> Reads {
+    /// The thread [`TOKENS_SAY`] ran on, once it has run, and the waits for
+    /// it.
+    static LEXED_ON: (std::sync::Mutex<Option<String>>, std::sync::Condvar) =
+        (std::sync::Mutex::new(None), std::sync::Condvar::new());
+
+    /// A rule that parses every Rust file it reads, by its word, then
+    /// waits, within an answer's time, for [`TOKENS_SAY`] to have run: what
+    /// it finds says on which thread each of them ran.
+    const PARSING_WAITS: Rule = Rule {
+        id: "C-OURS-6",
+        reads: Reads::Rust,
+        check: |tree| {
+            let mut found: Vec<Finding> = tree
+                .under(&[""])
+                .filter_map(|(path, bytes)| syntax::read(path, bytes, "C-OURS-6").err())
+                .collect();
+            let (said, ran) = &LEXED_ON;
+            let (said, _) = ran
+                .wait_timeout_while(
+                    said.lock().expect("the lock"),
+                    atomos_testkit::timeout::Timeout::Answer.duration(),
+                    |said| said.is_none(),
+                )
+                .expect("the lock");
+            let other = said.clone().unwrap_or_default();
+            found.extend(saying(
+                "C-OURS-6",
+                format!("{} after {other}", this_thread()),
+            ));
+            found
+        },
+        places: &["crates/"],
+        ..EVERY_FILE
+    };
+
+    /// A rule that reads the tokens of every Rust file it reads, by its
+    /// word: it says on which thread it ran, and what it read of each.
+    const TOKENS_SAY: Rule = Rule {
+        id: "C-OURS-7",
+        reads: Reads::Tokens,
+        check: |tree| {
+            let words: usize = tree
+                .under(&[""])
+                .filter_map(|(path, bytes)| syntax::lexed(path, bytes, "C-OURS-7").ok())
+                .map(|(_, tokens)| tokens.stream().into_iter().count())
+                .sum();
+            let (said, ran) = &LEXED_ON;
+            *said.lock().expect("the lock") = Some(this_thread());
+            ran.notify_all();
+            saying("C-OURS-7", format!("{} read {words}", this_thread()))
+        },
+        places: &["crates/"],
+        ..EVERY_FILE
+    };
+
+    /// Verifies: REQ-CI-42 (the rulescost2 block, roadmap M0.524: one
+    /// flat reading of each file's tokens for every thread). Technique:
+    /// state-based, two rules that meet across threads, and the test
+    /// build's count of the readings. Oracle: the schedule and the
+    /// invariant -- a rule that reads tokens alone is taken by another
+    /// thread while the first runs the rules that parse, so that the
+    /// first, waiting for it, sees it run on the second; and each file is
+    /// lexed and parsed once in the run, the second thread reading the
+    /// first's reading.
+    #[test]
+    fn a_rule_that_reads_tokens_runs_beside_those_that_parse_on_one_reading() {
+        *LEXED_ON.0.lock().expect("the lock") = None;
+        let mut tree = Tree::new();
+        tree.insert(
+            "crates/a/src/lib.rs",
+            "fn f() {}
+",
+        );
+        tree.insert(
+            "crates/a/src/b.rs",
+            "pub(crate) struct B;
+",
+        );
         let _ = syntax::readings();
+        let (checked, ()) = super::checked(
+            &[PARSING_WAITS, TOKENS_SAY],
+            &tree,
+            Scope::Whole,
+            syntax::STACK,
+            Ending::Freed,
+            NonZeroUsize::new(2).expect("two"),
+            || (),
+        );
+        let said: Vec<String> = checked.findings.iter().map(ToString::to_string).collect();
+        assert_eq!(
+            said,
+            [
+                "ours/a:0:0: atomos-conformance-0 after atomos-conformance-1 (C-OURS-6)",
+                "ours/a:0:0: atomos-conformance-1 read 9 (C-OURS-7)"
+            ]
+        );
+        let readings = syntax::readings();
+        let flat = std::any::type_name::<flat::Tokens>();
+        for path in ["crates/a/src/lib.rs", "crates/a/src/b.rs"] {
+            for kind in [flat, parsed()] {
+                assert_eq!(
+                    readings.get(&(path.to_owned(), kind)),
+                    Some(&1),
+                    "{path} {kind}: {readings:?}"
+                );
+            }
+        }
+    }
+
+    /// What `rule` reads of the Rust of its cases and of the tree every
+    /// rule reads, each case checked alone outside a run -- where every
+    /// file a rule asks for is read anew -- by the test build's count of the readings: Rust where it parsed a
+    /// file, tokens where it lexed one and parsed none, else none.
+    fn read_of_its_cases(rule: &Rule, every: &Tree) -> Reads {
+        let mut readings = std::collections::BTreeMap::new();
         for tree in rule
             .breakers
             .iter()
@@ -1934,20 +2100,26 @@ mod tests {
             .map(Case::tree)
             .chain([every.clone()])
         {
-            let _ = super::checked(
-                &[*rule],
-                &tree,
-                Scope::Whole,
-                1 << 60,
-                Ending::Freed,
-                NonZeroUsize::MIN,
-                || (),
-            );
+            // On a thread of the run's stack, whose count is its own.
+            let read = std::thread::scope(|scope| {
+                std::thread::Builder::new()
+                    .stack_size(syntax::STACK)
+                    .spawn_scoped(scope, || {
+                        let _ = (rule.check)(&tree);
+                        syntax::readings()
+                    })
+                    .expect("a thread")
+                    .join()
+                    .expect("the rule's check")
+            });
+            readings.extend(read);
         }
-        if syntax::readings().is_empty() {
+        if readings.keys().any(|(_, kind)| *kind == parsed()) {
+            Reads::Rust
+        } else if readings.is_empty() {
             Reads::Text
         } else {
-            Reads::Rust
+            Reads::Tokens
         }
     }
 

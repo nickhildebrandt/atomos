@@ -32,10 +32,9 @@
 //! ([`READINGS`]) -- and why. A row whose file reads none, or declares an
 //! `Absolute`, is taken off.
 
-use proc_macro2::{Delimiter, TokenStream, TokenTree};
-
 use super::{crate_of, sources};
 use crate::budgets::{ABSOLUTE, Tested};
+use crate::flat::{Delimiter, Stream, Token};
 use crate::listed::Listed;
 use crate::syntax::{is_punct, is_test_attribute, place, string_value};
 use crate::test_code::{CRATES, TestCode};
@@ -84,18 +83,18 @@ const MARKERS: [&str; 3] = ["ProcessCpuTime", "ThreadCpuTime", "thread_time"];
 /// stream is test code already: an attribute a test's makes the item after
 /// it, or an inner one the rest of its module, test code. Attributes,
 /// documentation among them, are read for that alone.
-fn reads_processor_time(stream: TokenStream, mut testing: bool) -> Option<(usize, usize)> {
-    let tokens: Vec<TokenTree> = stream.into_iter().collect();
+fn reads_processor_time(stream: Stream<'_>, mut testing: bool) -> Option<(usize, usize)> {
+    let tokens: Vec<Token<'_>> = stream.into_iter().collect();
     // Whether the item to come is a test's, by an attribute before it.
     let mut item = false;
     let mut at = 0;
     while at < tokens.len() {
         let inner = is_punct(tokens.get(at + 1), '!');
         if is_punct(tokens.get(at), '#')
-            && let Some(TokenTree::Group(body)) = tokens.get(at + 1 + usize::from(inner))
+            && let Some(Token::Group(body)) = tokens.get(at + 1 + usize::from(inner))
             && body.delimiter() == Delimiter::Bracket
         {
-            let words: Vec<TokenTree> = body.stream().into_iter().collect();
+            let words: Vec<Token<'_>> = body.stream().into_iter().collect();
             if is_test_attribute(&words) {
                 testing |= inner;
                 item |= !inner;
@@ -105,20 +104,20 @@ fn reads_processor_time(stream: TokenStream, mut testing: bool) -> Option<(usize
         }
         let tested = testing || item;
         match &tokens[at] {
-            TokenTree::Group(group) => {
+            Token::Group(group) => {
                 if let Some(found) = reads_processor_time(group.stream(), tested) {
                     return Some(found);
                 }
                 item &= group.delimiter() != Delimiter::Brace;
             }
-            TokenTree::Ident(word) if tested && MARKERS.iter().any(|marker| word == marker) => {
+            Token::Ident(word) if tested && MARKERS.iter().any(|marker| word == marker) => {
                 return Some(place(word.span()));
             }
-            TokenTree::Literal(literal) if tested && literal.to_string().contains("schedstat") => {
+            Token::Literal(literal) if tested && literal.as_str().contains("schedstat") => {
                 return Some(place(literal.span()));
             }
-            TokenTree::Punct(punct) => item &= punct.as_char() != ';',
-            TokenTree::Ident(_) | TokenTree::Literal(_) => {}
+            Token::Punct(punct) => item &= punct.as_char() != ';',
+            Token::Ident(_) | Token::Literal(_) => {}
         }
         at += 1;
     }
@@ -131,26 +130,26 @@ type Declared = ((usize, usize), Option<String>);
 
 /// The absolute budgets `tokens` declare, read into `declared`, the tokens
 /// inside each group as any others.
-fn declared_in(tokens: TokenStream, declared: &mut Vec<Declared>) {
-    let tokens: Vec<TokenTree> = tokens.into_iter().collect();
+fn declared_in(tokens: Stream<'_>, declared: &mut Vec<Declared>) {
+    let tokens: Vec<Token<'_>> = tokens.into_iter().collect();
     for (at, token) in tokens.iter().enumerate() {
         match token {
-            TokenTree::Ident(word) if word == "Absolute" => {
-                if let Some(TokenTree::Group(fields)) = tokens.get(at + 1)
+            Token::Ident(word) if word == "Absolute" => {
+                if let Some(Token::Group(fields)) = tokens.get(at + 1)
                     && fields.delimiter() == Delimiter::Brace
                 {
                     declared.push((place(word.span()), test_named(fields.stream())));
                 }
             }
-            TokenTree::Group(group) => declared_in(group.stream(), declared),
-            TokenTree::Ident(_) | TokenTree::Punct(_) | TokenTree::Literal(_) => {}
+            Token::Group(group) => declared_in(group.stream(), declared),
+            Token::Ident(_) | Token::Punct(_) | Token::Literal(_) => {}
         }
     }
 }
 
 /// Whether `tokens` name the testkit's budgets, `atomos_testkit::budget`,
 /// whose `Absolute` alone is an absolute budget.
-fn names_the_judgement(tokens: TokenStream) -> bool {
+fn names_the_judgement(tokens: Stream<'_>) -> bool {
     let mut words = Vec::new();
     words_in(tokens, &mut words);
     words
@@ -160,22 +159,22 @@ fn names_the_judgement(tokens: TokenStream) -> bool {
 
 /// The identifiers of `tokens`, in order, those inside each group with
 /// them.
-fn words_in(tokens: TokenStream, words: &mut Vec<String>) {
+fn words_in<'a>(tokens: Stream<'a>, words: &mut Vec<&'a str>) {
     for token in tokens {
         match token {
-            TokenTree::Ident(word) => words.push(word.to_string()),
-            TokenTree::Group(group) => words_in(group.stream(), words),
-            TokenTree::Punct(_) | TokenTree::Literal(_) => {}
+            Token::Ident(word) => words.push(word.as_str()),
+            Token::Group(group) => words_in(group.stream(), words),
+            Token::Punct(_) | Token::Literal(_) => {}
         }
     }
 }
 
 /// The test the fields of an `Absolute`'s literal name: the string after
 /// `test:`.
-fn test_named(fields: TokenStream) -> Option<String> {
-    let fields: Vec<TokenTree> = fields.into_iter().collect();
+fn test_named(fields: Stream<'_>) -> Option<String> {
+    let fields: Vec<Token<'_>> = fields.into_iter().collect();
     fields.iter().enumerate().find_map(|(at, token)| {
-        let named = matches!(token, TokenTree::Ident(word) if word == "test")
+        let named = matches!(token, Token::Ident(word) if word == "test")
             && is_punct(fields.get(at + 1), ':');
         named
             .then(|| fields.get(at + 2).and_then(string_value))
@@ -315,11 +314,11 @@ fn check(tree: &Tree) -> Vec<Finding> {
         // Only the testkit's judgement is an absolute budget: another
         // crate's type of the name -- atomos-http's absolute form of a
         // request's target -- is none.
-        if names_the_judgement(tokens.clone()) {
-            declared_in(tokens.clone(), &mut declared);
+        if names_the_judgement(tokens.stream()) {
+            declared_in(tokens.stream(), &mut declared);
         }
         if declared.is_empty()
-            && let Some(at) = reads_processor_time(tokens, code.is_test_code(path))
+            && let Some(at) = reads_processor_time(tokens.stream(), code.is_test_code(path))
         {
             reading.push((path, at));
         }
@@ -417,7 +416,7 @@ pub(crate) const RULE: Rule = Rule {
     // file a test of its name could be in.
     reach: Reach::Tree,
     places: &[CRATES, LIST, READERS],
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check,
     breakers: &[
         Case {

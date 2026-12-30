@@ -582,6 +582,7 @@ mod tests {
         Window {
             busy: 500,
             busiest: vec![(40, "rustc".to_owned(), 900)],
+            most: quiet::MOST_BUSY,
         }
     }
 
@@ -589,6 +590,7 @@ mod tests {
         Window {
             busy: 2,
             busiest: Vec::new(),
+            most: quiet::MOST_BUSY,
         }
     }
 

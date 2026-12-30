@@ -22,8 +22,7 @@
 //! grants no exception outside the tests. What is the product's code and
 //! what a test's is the one reading of the module graph ([`TestCode`]).
 
-use proc_macro2::{Delimiter, TokenStream, TokenTree};
-
+use crate::flat::{self, Delimiter, Stream, Token};
 use crate::syntax::{is_test_attribute, lexed};
 use crate::test_code::{CRATES, TestCode};
 use crate::unsafety::{attribute, links};
@@ -59,7 +58,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: &[CRATES],
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check,
     breakers: &[
         Case {
@@ -171,17 +170,17 @@ pub(crate) const RULE: Rule = Rule {
     ],
 };
 
-/// The lint attribute `body` is -- its level and the paths of the lints it
-/// names, a `reason = "..."` beside them aside -- where it is one.
-fn levels(body: &[TokenTree]) -> Option<(String, Vec<String>)> {
+/// The lint attribute `body`, of a file's tokens read flat, is -- its level
+/// and the paths of the lints it names, a `reason = "..."` beside them
+/// aside -- where it is one.
+fn levels(body: &[Token<'_>]) -> Option<(String, Vec<String>)> {
     // A level is a word and its list, `allow(...)`: any other attribute --
     // every line of a documentation comment, `doc = "..."` -- is none, and
     // is not parsed.
-    if !matches!(body, [TokenTree::Ident(_), TokenTree::Group(_)]) {
+    if !matches!(body, [Token::Ident(_), Token::Group(_)]) {
         return None;
     }
-    let stream: TokenStream = body.iter().cloned().collect();
-    let list = syn::parse2::<syn::MetaList>(stream).ok()?;
+    let list = syn::parse2::<syn::MetaList>(flat::rebuilt(body.iter().copied())).ok()?;
     let level = list.path.get_ident()?.to_string();
     let lints = list
         .parse_args_with(syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated)
@@ -205,21 +204,19 @@ fn levels(body: &[TokenTree]) -> Option<(String, Vec<String>)> {
 /// The lints of `LINTS`, their `FORMER` names and the group an attribute's
 /// tokens, `body`, lift
 /// -- `allow`, `expect` or `warn` of them -- at any depth of `cfg_attr`s.
-fn lifted(body: &[TokenTree]) -> Vec<String> {
+fn lifted(body: &[Token<'_>]) -> Vec<String> {
     let mut lifted = Vec::new();
     let mut open = vec![body.to_vec()];
     while let Some(body) = open.pop() {
         match body.as_slice() {
-            [TokenTree::Ident(word), TokenTree::Group(group)]
+            [Token::Ident(word), Token::Group(group)]
                 if word == "cfg_attr" && group.delimiter() == Delimiter::Parenthesis =>
             {
                 // `cfg_attr(predicate, attribute, ...)`: each attribute
                 // after the first comma, its tokens up to the next.
-                let tokens: Vec<TokenTree> = group.stream().into_iter().collect();
+                let tokens: Vec<Token<'_>> = group.stream().into_iter().collect();
                 for part in tokens
-                    .split(
-                        |token| matches!(token, TokenTree::Punct(punct) if punct.as_char() == ','),
-                    )
+                    .split(|token| matches!(token, Token::Punct(punct) if punct.as_char() == ','))
                     .skip(1)
                 {
                     open.push(part.to_vec());
@@ -251,7 +248,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             continue;
         }
         match lexed(path, bytes, ID) {
-            Ok((_, tokens)) => findings.extend(lifts(path, tokens)),
+            Ok((_, tokens)) => findings.extend(lifts(path, tokens.stream())),
             Err(finding) => findings.push(finding),
         }
     }
@@ -260,10 +257,11 @@ fn check(tree: &Tree) -> Vec<Finding> {
 
 /// Every attribute of a product's file, at any depth, that lifts one of the
 /// lints or their group -- outside the items a test's `cfg` or `#[test]`
-/// makes a test's, and the modules a test's inner `cfg` does.
-fn lifts(path: &str, tokens: TokenStream) -> Vec<Finding> {
+/// makes a test's, and the modules a test's inner `cfg` does. `tokens` are
+/// the file's, read flat.
+fn lifts(path: &str, tokens: Stream<'_>) -> Vec<Finding> {
     let mut findings = Vec::new();
-    let mut open: Vec<(Vec<TokenTree>, bool)> = vec![(tokens.into_iter().collect(), false)];
+    let mut open: Vec<(Vec<Token<'_>>, bool)> = vec![(tokens.into_iter().collect(), false)];
     while let Some((stream, mut tested)) = open.pop() {
         // Whether the item to come is a test's, by the run of attributes
         // before it.
@@ -302,14 +300,14 @@ fn lifts(path: &str, tokens: TokenStream) -> Vec<Finding> {
                 continue;
             }
             match &stream[at] {
-                TokenTree::Group(group) => {
+                Token::Group(group) => {
                     open.push((group.stream().into_iter().collect(), tested || testing));
                     if group.delimiter() == Delimiter::Brace {
                         testing = false;
                     }
                 }
-                TokenTree::Punct(punct) if punct.as_char() == ';' => testing = false,
-                TokenTree::Punct(_) | TokenTree::Ident(_) | TokenTree::Literal(_) => {}
+                Token::Punct(punct) if punct.as_char() == ';' => testing = false,
+                Token::Punct(_) | Token::Ident(_) | Token::Literal(_) => {}
             }
             at += 1;
         }

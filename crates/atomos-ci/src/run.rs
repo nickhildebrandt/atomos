@@ -199,6 +199,11 @@ impl std::fmt::Display for Name {
 /// (`note: `, [`atomos_output::Output::note`]), before any job's line.
 pub const SAID: &str = "the run's directory: ";
 
+/// What the run the driver makes once more on a quiet machine says before
+/// its directory, in place of [`SAID`]: its verdict is the one that counts
+/// ([`crate::times::again_quiet`]).
+pub const SAID_AGAIN: &str = "the run's directory, once more on the machine quiet: ";
+
 /// The note a run whose directory is `directory` says of it as it starts.
 /// The output escapes what would move a terminal's cursor
 /// (`atomos_terminal_text::Foreign::escaped`), so that a directory whose
@@ -250,7 +255,9 @@ pub enum Unreadable {
 /// The directory of the run whose output is `output`, as it said it
 /// ([`said`]): the first line that is that note -- the run says it before
 /// any job's line, and a job's own lines, relayed after it, may hold
-/// another run's. Its output read as a program reads it, not a terminal's,
+/// another run's -- or, where the driver ran it once more on a quiet
+/// machine, the first line that is the note of that run ([`SAID_AGAIN`]),
+/// whose verdict counts. Its output read as a program reads it, not a terminal's,
 /// which breaks a long line to its width.
 ///
 /// # Errors
@@ -259,9 +266,13 @@ pub enum Unreadable {
 /// path said holds what the output or the path's display stands in for,
 /// so that it is not the directory's.
 pub fn found(output: &str) -> Result<PathBuf, Unfound> {
-    let said = output
-        .lines()
-        .find_map(|line| line.strip_prefix("note: ")?.strip_prefix(SAID))
+    let note = |said: &str| {
+        output
+            .lines()
+            .find_map(|line| line.strip_prefix("note: ")?.strip_prefix(said))
+    };
+    let said = note(SAID_AGAIN)
+        .or_else(|| note(SAID))
         .ok_or(Unfound::Unsaid)?;
     match unreadable(said) {
         Some(holds) => Err(Unfound::Unreadable {
@@ -808,8 +819,6 @@ fn program(job: &Job, slot: &Slot, setting: &Setting<'_>, cores: usize) -> Progr
             // checks run side by side runs them on (decision 0144).
             .env(crate::inputs::JOB_CORES, job.need.cores.to_string()),
         Work::Cargo { arguments } => Program::cargo().args(arguments),
-        // rustfmt, as cargo runs it over the workspace.
-        Work::Format => Program::cargo().args(["fmt", "--all", "--", "--check"]),
         // In a delegated scope of its own (plan::FLAKES_SCOPE), which
         // becomes the job's program.
         Work::Flakes => Program::new(crate::plan::FLAKES_SCOPE[0])
@@ -837,6 +846,14 @@ fn program(job: &Job, slot: &Slot, setting: &Setting<'_>, cores: usize) -> Progr
                 .env(crate::inputs::JOBSERVER, crate::inputs::DRAWN),
             |program, (name, value)| program.env(name, value),
         );
+    // The run's one copy of the index's files is the deps stage's alone: a
+    // test job whose tests run the deps jobs over a fixture would hand its
+    // tools the run's tree in place of the fixture's.
+    let program = if matches!(job.work, Work::Deps(_)) {
+        program
+    } else {
+        program.env(crate::inputs::EXPORTED, "")
+    };
     let program = if job.need.tests == Tests::Threaded {
         program.env("RUST_TEST_THREADS", cores.to_string())
     } else {
@@ -2358,6 +2375,60 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-DEP-1 (the index written out once for the deps jobs).
+    /// Technique: partition, a deps job and a test job of one run. Oracle:
+    /// specification -- the run's copy of the index's files named to the
+    /// deps stage's job alone, every other job handed it empty.
+    #[test]
+    fn the_index_s_files_written_once_are_handed_to_the_deps_jobs_alone() {
+        let jobserver = jobserver::Client::new(1).expect("a jobserver");
+        let (output, _kept) = Output::kept(false);
+        let environment = [(crate::inputs::EXPORTED.to_owned(), "/shared".to_owned())];
+        let setting = Setting {
+            root: Path::new("/repository"),
+            driver: Path::new("/bin/atomos-xtask"),
+            directory: Path::new("/run"),
+            environment: &environment,
+            jobserver: &jobserver,
+            output: &output,
+            interrupted: &Arc::new(AtomicI32::new(0)),
+            keep_going: false,
+            deadline: &|_| Deadline {
+                within: Duration::ZERO,
+                basis: Basis::Floor,
+            },
+            opening: &opening(),
+        };
+        let job = |stage, name, work| Job {
+            stage,
+            name,
+            work,
+            need: crate::plan::OWN,
+            why: String::new(),
+            handed: &[],
+        };
+        let slot = finished(Path::new("/run/a.log"));
+        let deps = job(
+            Stage::Deps,
+            "machete",
+            Work::Deps(crate::deps::Job::Machete),
+        );
+        let tests = job(
+            Stage::Affected,
+            "tests",
+            Work::Cargo {
+                arguments: Vec::new(),
+            },
+        );
+        let handed = |job: &Job| {
+            program(job, &slot, &setting, 1)
+                .sets(crate::inputs::EXPORTED)
+                .map(std::ffi::OsStr::to_os_string)
+        };
+        assert_eq!(handed(&deps), Some("/shared".into()));
+        assert_eq!(handed(&tests), Some("".into()));
+    }
+
     /// The slot of a job that ended, its log `log`.
     fn finished(log: &Path) -> Slot {
         Slot {
@@ -2571,7 +2642,8 @@ mod tests {
     /// A run's directory is found by the note the run said of it before
     /// any job's line: none said; another note; the run's own; a job's
     /// relayed line after it holding another run's note, and the same
-    /// words inside a line that is no note, neither taken.
+    /// words inside a line that is no note, neither taken; a run made once
+    /// more on a quiet machine after it.
     #[test]
     fn a_run_s_directory_is_found_by_what_it_said() {
         use super::{Unfound, found, said};
@@ -2593,6 +2665,15 @@ mod tests {
         );
         assert_eq!(found(&output).as_deref(), Ok(own));
         assert_eq!(found(&format!("note: {}", said(own))).as_deref(), Ok(own));
+        // A run once more on a quiet machine: its directory, whose verdict
+        // counts, over the first's.
+        let again = Path::new("/w/target/ci/1797800000.000000300-7");
+        let repeated = format!(
+            "{output}note: {}{}\nevery job ran and passed\n",
+            super::SAID_AGAIN,
+            again.display()
+        );
+        assert_eq!(found(&repeated).as_deref(), Ok(again));
         assert!(
             Unfound::Unsaid
                 .to_string()

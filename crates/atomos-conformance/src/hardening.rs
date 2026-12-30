@@ -778,7 +778,7 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
         context: EXCEPTED,
     },
     places: CRATES,
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check: unit_writers,
     breakers: &[
         Case {
@@ -937,7 +937,7 @@ pub(crate) const SWITCHES: Rule = Rule {
         context: &[],
     },
     places: CRATES,
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check: switches,
     breakers: &[
         Case {

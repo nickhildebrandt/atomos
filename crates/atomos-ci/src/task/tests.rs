@@ -265,12 +265,14 @@ fn a_run_s_status_is_its_signal_s_its_failure_s_its_time_s_or_its_skips() {
     let said = Said {
         notes: vec!["the commit tier spent 80.0 s of the processor: a debt".to_owned()],
         failures: Vec::new(),
+        over: false,
     };
     assert_eq!(status(&whole, &passed, &said, 0), code(0));
     // A time that fails the run fails a run whose every job passed.
     let failing = Said {
         notes: Vec::new(),
         failures: vec!["format: 105.0 s of the processor".to_owned()],
+        over: false,
     };
     assert_eq!(status(&whole, &passed, &failing, 0), code(1));
     assert_eq!(status(&whole, &passed, &quiet, 15), code(143));
@@ -694,9 +696,16 @@ fn a_job_of_the_driver_s_own_is_told_its_run_by_the_run_s_environment() {
     let log = std::fs::File::create(directory.path().join("log")).expect("made");
     let within = run("commit", Some("0")).expect("within a run");
     assert_eq!(
-        super::ran(&plan::Work::Format, directory.path(), log, &within),
+        super::ran(
+            &plan::Work::Cargo {
+                arguments: Vec::new()
+            },
+            directory.path(),
+            log,
+            &within
+        ),
         (
-            Outcome::Failed("Format is no job of the driver's own".to_owned()),
+            Outcome::Failed("Cargo { arguments: [] } is no job of the driver's own".to_owned()),
             None
         )
     );
@@ -1868,4 +1877,208 @@ fn the_paths_named_are_read_from_the_working_directory() {
             root.display()
         ))
     );
+}
+
+// Requirement: a whole commit tier over its bound on a machine loaded
+// above one a core counts by its run once more on the machine quiet, the
+// first's figure handed to it to say (decision 0279 as amended
+// 2026-12-30, the coordinator's ruling 2). Technique: partition -- under
+// the bound, over it on a quiet machine, over it on a loaded one that came
+// to be quiet, and on one that did not. Oracle: the rule's words.
+#[test]
+fn a_run_over_its_bound_on_a_loaded_machine_counts_by_its_run_once_more() {
+    use std::process::ExitCode;
+
+    use crate::history::Load;
+    let over = Said {
+        notes: Vec::new(),
+        failures: vec![
+            "the commit tier spent 240.0 s of the processor, its bound 230 s".to_owned(),
+        ],
+        over: true,
+    };
+    let under = Said {
+        over: false,
+        ..over.clone()
+    };
+    let loaded = Some(Load {
+        start: 2.5,
+        end: 2.0,
+    });
+    let quiet = Some(Load {
+        start: 0.5,
+        end: 0.5,
+    });
+    let first = |said: &Said, load| (ExitCode::FAILURE, Some((said.clone(), load)));
+    let handed = std::cell::RefCell::new(Vec::new());
+    let mut again = |before: &str| {
+        handed.borrow_mut().push(before.to_owned());
+        Ok(ExitCode::SUCCESS)
+    };
+    let ran = |first, quieted: bool, again: &mut dyn FnMut(&str) -> Result<ExitCode, Error>| {
+        super::repeated(first, || quieted, again).expect("a status")
+    };
+    assert_eq!(
+        ran(first(&under, loaded), true, &mut again),
+        ExitCode::FAILURE
+    );
+    assert_eq!(
+        ran(first(&over, quiet), true, &mut again),
+        ExitCode::FAILURE
+    );
+    assert_eq!(
+        ran(first(&over, loaded), false, &mut again),
+        ExitCode::FAILURE
+    );
+    assert_eq!(
+        ran((ExitCode::FAILURE, None), true, &mut again),
+        ExitCode::FAILURE
+    );
+    assert!(handed.borrow().is_empty(), "{handed:?}");
+    assert_eq!(
+        ran(first(&over, loaded), true, &mut again),
+        ExitCode::SUCCESS
+    );
+    assert_eq!(
+        *handed.borrow(),
+        [
+            "the run before this one, on a machine loaded with 2.50 a core as it started: the commit \
+          tier spent 240.0 s of the processor, its bound 230 s"
+        ]
+    );
+}
+
+// Requirement: a wait for a quiet machine the caller names in no whole
+// minutes is refused and said, never a default in its place (the review's
+// finding 6). Technique: partition -- the minutes unset, named, zero and
+// unreadable. Oracle: the review's words.
+#[test]
+fn the_minutes_to_wait_for_a_quiet_machine_are_read_or_refused() {
+    use std::ffi::OsString;
+
+    assert_eq!(super::quiet_within(None), Ok(super::QUIET_WITHIN));
+    assert_eq!(
+        super::quiet_within(Some(OsString::from(" 5 "))).map(|within| within.as_secs()),
+        Ok(300)
+    );
+    assert_eq!(
+        super::quiet_within(Some(OsString::from("0"))),
+        Ok(Duration::ZERO)
+    );
+    for unread in ["5m", "-1", ""] {
+        assert_eq!(
+            super::quiet_within(Some(OsString::from(unread))),
+            Err(super::Unwaitable(unread.to_owned()))
+        );
+    }
+}
+
+// Requirement: the machine is quiet enough for the run once more below
+// 60 % of its processors' time busy over a window (the coordinator's
+// ruling 4 of 2026-12-30), and a wait that cannot be made -- no minutes,
+// unreadable minutes, an unreadable machine, a run interrupted -- leaves
+// the first verdict standing, said. Technique: partition -- a machine
+// quiet after a busy window, one that stays busy, one unreadable, the
+// minutes zero and unreadable, a run interrupted. Oracle: the rulings'
+// words.
+#[test]
+fn the_wait_for_a_quiet_machine_is_judged_by_its_busy_share() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicI32, Ordering};
+
+    use crate::budgets::quiet::{Error as Unmeasured, MOST_BUSY, Window};
+    let window = |busy| Window {
+        busy,
+        busiest: Vec::new(),
+        most: MOST_BUSY,
+    };
+    let interrupted = Arc::new(AtomicI32::new(0));
+    let long = Ok(super::QUIET_WITHIN);
+    let (output, kept) = Output::kept(false);
+    let mut windows = vec![window(599), window(600)];
+    assert!(super::quieted(
+        &output,
+        &interrupted,
+        long.clone(),
+        &mut || { windows.pop().ok_or(Unmeasured::Ended) }
+    ));
+    let said = kept.status();
+    assert!(said.contains("not quiet yet: 60.0 %"), "{said}");
+    assert!(
+        said.contains("quiet: 59.9 % of the processors' time busy, 59.9 % at the most"),
+        "{said}"
+    );
+    let (output, kept) = Output::kept(false);
+    assert!(!super::quieted(
+        &output,
+        &interrupted,
+        Ok(Duration::ZERO),
+        &mut || Ok(window(0))
+    ));
+    assert!(
+        kept.status().contains("ATOMOS_CI_QUIET_WITHIN=0"),
+        "{}",
+        kept.status()
+    );
+    let (output, kept) = Output::kept(false);
+    assert!(!super::quieted(
+        &output,
+        &interrupted,
+        Err(super::Unwaitable("5m".to_owned())),
+        &mut || Ok(window(0))
+    ));
+    assert!(
+        kept.status()
+            .contains("ATOMOS_CI_QUIET_WITHIN=5m names no whole number of minutes"),
+        "{}",
+        kept.status()
+    );
+    let (output, kept) = Output::kept(false);
+    assert!(!super::quieted(
+        &output,
+        &interrupted,
+        Ok(crate::budgets::quiet::WINDOW / 2),
+        &mut || Ok(window(900))
+    ));
+    assert!(
+        kept.status().contains("was not quiet within"),
+        "{}",
+        kept.status()
+    );
+    let (output, kept) = Output::kept(false);
+    assert!(!super::quieted(
+        &output,
+        &interrupted,
+        long.clone(),
+        &mut || {
+            Err(Unmeasured::Unformed {
+                path: "/proc/stat".into(),
+            })
+        }
+    ));
+    assert!(
+        kept.status().contains("this run's verdict stands"),
+        "{}",
+        kept.status()
+    );
+    let (output, kept) = Output::kept(false);
+    let signalled = Arc::clone(&interrupted);
+    let mut busy = move || {
+        signalled.store(15, Ordering::SeqCst);
+        Ok(window(900))
+    };
+    assert!(!super::quieted(
+        &output,
+        &interrupted,
+        long.clone(),
+        &mut busy
+    ));
+    assert!(
+        kept.status().contains("ended by a signal"),
+        "{}",
+        kept.status()
+    );
+    assert!(!super::quieted(&output, &interrupted, long, &mut || Ok(
+        window(0)
+    )));
 }

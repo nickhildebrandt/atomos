@@ -50,6 +50,10 @@ pub struct Window {
     /// The processes that ran the most meanwhile, the most first: each
     /// process's ID, its name and its ticks in the window.
     pub busiest: Vec<(u32, String, u64)>,
+    /// The most of the processors' time, in thousandths, that may have run
+    /// anything while the machine is quiet: [`MOST_BUSY`] unless the wait
+    /// names its own ([`waited_below`]).
+    pub most: u64,
 }
 
 impl Window {
@@ -74,13 +78,18 @@ impl Window {
             .collect();
         busiest.sort_by(|a, b| b.2.cmp(&a.2).then(a.0.cmp(&b.0)));
         busiest.truncate(NAMED);
-        Self { busy, busiest }
+        Self {
+            busy,
+            busiest,
+            most: MOST_BUSY,
+        }
     }
 
-    /// Whether the machine was quiet in it: [`MOST_BUSY`] at the most.
+    /// Whether the machine was quiet in it: [`Window::most`] busy at the
+    /// most.
     #[must_use]
     pub fn quiet(&self) -> bool {
-        self.busy <= MOST_BUSY
+        self.busy <= self.most
     }
 }
 
@@ -101,8 +110,8 @@ impl fmt::Display for Window {
             "{}.{} % of the processors' time busy, {}.{} % at the most; {busiest}",
             self.busy / 10,
             self.busy % 10,
-            MOST_BUSY / 10,
-            MOST_BUSY % 10
+            self.most / 10,
+            self.most % 10
         )
     }
 }
@@ -138,6 +147,10 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
+    /// The wait was ended by a signal to the process before a window was
+    /// quiet.
+    #[error("the wait for a quiet machine was ended by a signal")]
+    Ended,
     /// No window before the wait's end was quiet.
     #[error(
         "the machine was not quiet within {} s: in the last {} s, {last}",
@@ -217,9 +230,26 @@ pub fn waited(
     say: &mut dyn FnMut(&str),
     measure: &mut dyn FnMut() -> Result<Window, Error>,
 ) -> Result<Window, Error> {
+    waited_below(until, MOST_BUSY, say, measure)
+}
+
+/// The first window of those `measure` measures one after another, each
+/// said to `say`, until `until`, in which the machine was busy `most`
+/// thousandths of its processors' time at the most ([`waited`]).
+///
+/// # Errors
+///
+/// [`Error::Busy`] where no window before `until` was busy so little, with
+/// the last; what `measure` met.
+pub fn waited_below(
+    until: Instant,
+    most: u64,
+    say: &mut dyn FnMut(&str),
+    measure: &mut dyn FnMut() -> Result<Window, Error>,
+) -> Result<Window, Error> {
     let began = Instant::now();
     loop {
-        let window = measure()?;
+        let window = Window { most, ..measure()? };
         if window.quiet() {
             say(&format!("quiet: {window}"));
             return Ok(window);
@@ -366,6 +396,7 @@ mod tests {
         Window {
             busy,
             busiest: vec![(40, "cargo".to_owned(), 600)],
+            most: MOST_BUSY,
         }
     }
 

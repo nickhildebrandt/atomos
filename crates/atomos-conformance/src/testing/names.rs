@@ -43,7 +43,7 @@ pub(crate) const RULE: Rule = Rule {
         context: &[],
     },
     places: &[CRATES],
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check,
     breakers: &[
         Case {
@@ -100,7 +100,7 @@ pub(crate) const RULE: Rule = Rule {
 fn check(tree: &Tree) -> Vec<Finding> {
     let (files, mut findings) = sources(tree, ID, |_| true);
     for (path, tokens) in files {
-        for stream in streams(tokens) {
+        for stream in streams(tokens.stream()) {
             for at in 0..stream.len() {
                 let Some((false, body)) = attribute(&stream, at) else {
                     continue;

@@ -197,7 +197,8 @@ impl Reader {
                     }
                 }
                 proc_macro2::TokenTree::Literal(literal) => {
-                    if let Some(said) = syntax::string_value(&token).as_deref().and_then(naming) {
+                    if let Some(said) = syntax::string_value_of(&token).as_deref().and_then(naming)
+                    {
                         self.found(literal.span(), said);
                     }
                 }

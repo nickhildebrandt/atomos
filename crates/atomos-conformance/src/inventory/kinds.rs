@@ -42,8 +42,7 @@
 
 use std::collections::BTreeMap;
 
-use proc_macro2::{TokenStream, TokenTree};
-
+use crate::flat::{Spacing, Stream, Token};
 use crate::syntax::{self, is_punct, is_test_function_attribute, unraw};
 use crate::test_code::CRATES;
 use crate::unsafety::{attribute, is_separator, streams};
@@ -137,7 +136,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check,
     breakers: &[
         Case {
@@ -296,7 +295,7 @@ fn inventory(tree: &Tree) -> (Inventory, Vec<Finding>) {
         if syntax::holds(bytes, b"test") {
             match syntax::lexed(path, bytes, ID) {
                 Ok((_, tokens)) => {
-                    let (unit, property) = tested(tokens);
+                    let (unit, property) = tested(tokens.stream());
                     found[0] = unit && within.starts_with("src/");
                     found[2] = property;
                 }
@@ -323,7 +322,7 @@ fn inventory(tree: &Tree) -> (Inventory, Vec<Finding>) {
                 continue;
             }
         };
-        let libraries = libraries(tokens);
+        let libraries = libraries(tokens.stream());
         for (name, held) in &mut crates {
             if held[3].is_none() && libraries.contains(&library(name)) {
                 held[3] = Some(path.to_owned());
@@ -346,7 +345,7 @@ fn is_test_target(within: &str) -> bool {
 
 /// Whether `tokens` hold an item under a test's attribute, and whether
 /// they invoke `proptest!`.
-fn tested(tokens: TokenStream) -> (bool, bool) {
+fn tested(tokens: Stream<'_>) -> (bool, bool) {
     let mut unit = false;
     let mut property = false;
     for stream in streams(tokens) {
@@ -360,21 +359,22 @@ fn tested(tokens: TokenStream) -> (bool, bool) {
 
 /// Whether a `proptest!` is invoked at `at` of `stream`: by that path, or by
 /// `proptest::proptest!`, a leading `::` either way.
-fn is_proptest(stream: &[TokenTree], at: usize) -> bool {
-    let is_proptest = |token: Option<&TokenTree>| matches!(token, Some(TokenTree::Ident(word)) if word == "proptest");
+fn is_proptest(stream: &[Token<'_>], at: usize) -> bool {
+    let is_proptest =
+        |token: Option<&Token<'_>>| matches!(token, Some(Token::Ident(word)) if word == "proptest");
     if !is_proptest(stream.get(at)) {
         return false;
     }
     let invoked = matches!(
         stream.get(at + 1),
-        Some(TokenTree::Punct(bang)) if bang.as_char() == '!'
-            && !(bang.spacing() == proc_macro2::Spacing::Joint && is_punct(stream.get(at + 2), '='))
+        Some(Token::Punct(bang)) if bang.as_char() == '!'
+            && !(bang.spacing() == Spacing::Joint && is_punct(stream.get(at + 2), '='))
     );
     // The segments before it: none, or `proptest` alone.
     let segment_before = |end: usize| {
         end >= 3
             && is_separator(stream, end - 2)
-            && matches!(stream.get(end - 3), Some(TokenTree::Ident(_)))
+            && matches!(stream.get(end - 3), Some(Token::Ident(_)))
     };
     let path = if segment_before(at) {
         is_proptest(stream.get(at - 3)) && !segment_before(at - 3)
@@ -386,21 +386,21 @@ fn is_proptest(stream: &[TokenTree], at: usize) -> bool {
 
 /// Every name the tokens write as a crate's: the first segment of a path,
 /// `x::..`, and what a `use` or an `extern crate` names.
-fn libraries(tokens: TokenStream) -> std::collections::BTreeSet<String> {
+fn libraries(tokens: Stream<'_>) -> std::collections::BTreeSet<String> {
     let mut names = std::collections::BTreeSet::new();
     for stream in streams(tokens) {
         for (at, token) in stream.iter().enumerate() {
-            let TokenTree::Ident(word) = token else {
+            let Token::Ident(word) = token else {
                 continue;
             };
             let after_a_segment = at >= 3
                 && is_separator(&stream, at - 2)
-                && matches!(stream.get(at - 3), Some(TokenTree::Ident(_)));
+                && matches!(stream.get(at - 3), Some(Token::Ident(_)));
             let used = at
                 .checked_sub(1)
                 .and_then(|before| stream.get(before))
                 .is_some_and(|before| {
-                    matches!(before, TokenTree::Ident(keyword) if keyword == "use" || keyword == "crate")
+                    matches!(before, Token::Ident(keyword) if keyword == "use" || keyword == "crate")
                 });
             if used || (is_separator(&stream, at + 1) && !after_a_segment) {
                 names.insert(unraw(word));
@@ -612,9 +612,9 @@ mod tests {
     use crate::Tree;
     use crate::syntax::is_test_function_attribute;
 
-    /// The tokens of `source`.
-    fn tokens(source: &str) -> proc_macro2::TokenStream {
-        source.parse().expect("tokens")
+    /// The tokens of `source`, read flat.
+    fn tokens(source: &str) -> crate::flat::Tokens {
+        crate::flat::Tokens::lexed(source)
     }
 
     /// Verifies: REQ-CI-42. Technique: partition (each form of a test's
@@ -652,7 +652,7 @@ mod tests {
             ("let b = proptest != 1;", (false, false)),
             ("// proptest! {}", (false, false)),
         ] {
-            assert_eq!(tested(tokens(source)), expected, "{source}");
+            assert_eq!(tested(tokens(source).stream()), expected, "{source}");
         }
         assert!(!is_test_function_attribute(&[]));
     }
@@ -663,12 +663,13 @@ mod tests {
     /// first segment of a path, or by what `use` and `extern crate` name.
     #[test]
     fn a_fuzz_target_names_a_library_by_a_path_s_first_segment_whole() {
-        let names = libraries(tokens(
+        let read = tokens(
             "use atomos_a::read;\nextern crate atomos_b;\nuse atomos_c as c;\n\
              fuzz_target!(|d: &[u8]| { atomos_d::read(d); ::atomos_e::f(); });\n\
              let y = atomos_g_model::read;\n// atomos_h::read\n\
              let z = atomos_i;\nlet w = m::atomos_j::k;\n",
-        ));
+        );
+        let names = libraries(read.stream());
         for name in [
             "atomos_a",
             "atomos_b",

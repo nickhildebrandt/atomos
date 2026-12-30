@@ -1077,7 +1077,13 @@ fn a_whole_tier_sweeps_first_runs_the_driver_s_own_jobs_and_keeps_its_own_time()
 fn a_whole_commit_tier_above_its_bound_fails_and_one_without_a_bound_never_starts() {
     let fixture = Fixture::new(TOOLS);
     let [path, cargo_home] = fixture.passing();
-    let environment = [("PATH", path.as_str()), ("CARGO_HOME", cargo_home.as_str())];
+    // The machine's load decides nothing here: the driver waits for no
+    // quiet machine to run it once more.
+    let environment = [
+        ("PATH", path.as_str()),
+        ("CARGO_HOME", cargo_home.as_str()),
+        ("ATOMOS_CI_QUIET_WITHIN", "0"),
+    ];
     fixture.write("ci/budgets.tsv", &budgets("0"));
     fixture.git(&["add", "."]);
     let said = fixture.xtask(&["ci"], &environment);
@@ -1425,6 +1431,7 @@ fn a_job_is_handed_the_caller_s_inputs_and_the_driver_s_own_and_nothing_else() {
         [
             "ATOMOS_CI_DIVISION",
             "ATOMOS_CI_DRIVER",
+            "ATOMOS_CI_EXPORTED",
             "ATOMOS_CI_HISTORY",
             "ATOMOS_CI_JOBSERVER",
             "ATOMOS_CI_JOB_CORES",

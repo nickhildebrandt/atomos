@@ -35,8 +35,7 @@ pub(crate) mod golden;
 pub(crate) mod kinds;
 pub(crate) mod levels;
 
-use proc_macro2::{TokenStream, TokenTree};
-
+use crate::flat::{Delimiter, Stream, Token};
 use crate::syntax::{self, is_punct, place};
 use crate::{Finding, Tree};
 
@@ -70,7 +69,7 @@ fn modules(tree: &Tree, rule: &'static str) -> (Vec<Module>, Vec<Finding>) {
         match syntax::lexed(path, bytes, rule) {
             Err(unread) => findings.push(unread),
             Ok((_, tokens)) => {
-                if let Some((id, place)) = declared_id(tokens) {
+                if let Some((id, place)) = declared_id(tokens.stream()) {
                     modules.push(Module {
                         path: path.to_owned(),
                         id,
@@ -87,12 +86,12 @@ fn modules(tree: &Tree, rule: &'static str) -> (Vec<Module>, Vec<Finding>) {
 /// The id the file's own items declare, `pub const ID: <type> =
 /// ModuleId::new("<id>");`, and the place of its `ID`; none where no item of
 /// the file's own does.
-fn declared_id(tokens: TokenStream) -> Option<(String, (usize, usize))> {
-    let items: Vec<TokenTree> = tokens.into_iter().collect();
+fn declared_id(tokens: Stream<'_>) -> Option<(String, (usize, usize))> {
+    let items: Vec<Token<'_>> = tokens.into_iter().collect();
     items.iter().enumerate().find_map(|(at, token)| {
-        let declares = matches!(token, TokenTree::Ident(word) if word == "pub")
-            && matches!(items.get(at + 1), Some(TokenTree::Ident(word)) if word == "const")
-            && matches!(items.get(at + 2), Some(TokenTree::Ident(word)) if word == "ID")
+        let declares = matches!(token, Token::Ident(word) if word == "pub")
+            && matches!(items.get(at + 1), Some(Token::Ident(word)) if word == "const")
+            && matches!(items.get(at + 2), Some(Token::Ident(word)) if word == "ID")
             && is_punct(items.get(at + 3), ':');
         if !declares {
             return None;
@@ -101,18 +100,18 @@ fn declared_id(tokens: TokenStream) -> Option<(String, (usize, usize))> {
         let assigned = (at + 4..items.len())
             .find(|&each| is_punct(items.get(each), '=') || is_punct(items.get(each), ';'))?;
         // `ModuleId::new("<id>")`, then the `;`.
-        let made = matches!(items.get(assigned + 1), Some(TokenTree::Ident(word)) if word == "ModuleId")
+        let made = matches!(items.get(assigned + 1), Some(Token::Ident(word)) if word == "ModuleId")
             && is_punct(items.get(assigned + 2), ':')
             && is_punct(items.get(assigned + 3), ':')
-            && matches!(items.get(assigned + 4), Some(TokenTree::Ident(word)) if word == "new")
+            && matches!(items.get(assigned + 4), Some(Token::Ident(word)) if word == "new")
             && is_punct(items.get(assigned + 6), ';');
         if !is_punct(items.get(assigned), '=') || !made {
             return None;
         }
-        let Some(TokenTree::Group(argument)) = items.get(assigned + 5) else {
+        let Some(Token::Group(argument)) = items.get(assigned + 5) else {
             return None;
         };
-        if argument.delimiter() != proc_macro2::Delimiter::Parenthesis {
+        if argument.delimiter() != Delimiter::Parenthesis {
             return None;
         }
         let mut inside = argument.stream().into_iter();

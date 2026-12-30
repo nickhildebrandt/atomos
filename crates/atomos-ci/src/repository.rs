@@ -30,6 +30,9 @@ pub enum Error {
         /// What Git said.
         said: String,
     },
+    /// The files written out could not be made read-only.
+    #[error("the index's files written out could not be made read-only")]
+    Unmoded(#[source] std::io::Error),
     /// No directory could be made to write the index's files into.
     #[error(
         "no directory could be made in {} to write the index's files into",
@@ -592,6 +595,83 @@ pub fn export(root: &Path, places: &[&str], within: &Path) -> Result<tempfile::T
         Some(listed),
     )
     .map(|_| into)
+}
+
+/// The index's files under some places written out once for every job of
+/// a run that hands them to a tool ([`shared`]), every file and directory
+/// in it made read-only, so that no job writes where another reads: a tool
+/// that would write there fails and says so, rather than change what the
+/// others judge. Made writable by its owner again, and removed, when
+/// dropped.
+#[derive(Debug)]
+pub struct Shared {
+    /// The directory, as [`export`] wrote it.
+    directory: tempfile::TempDir,
+}
+
+impl Shared {
+    /// Where its files are.
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        self.directory.path()
+    }
+}
+
+impl Drop for Shared {
+    fn drop(&mut self) {
+        // Its directories writable again, so that what they hold can be
+        // removed; a mode that cannot be set leaves the directory behind,
+        // in the person's own cache, which nothing else reads.
+        let _ = moded(self.directory.path(), |_| None, |_| Some(0o700));
+    }
+}
+
+/// The files of the index under `places` written to a directory of their
+/// own in `within`, as [`export`] writes them, and made read-only for the
+/// jobs of a run that read them together ([`Shared`]).
+///
+/// # Errors
+///
+/// As [`export`]'s; or a mode could not be set.
+pub fn shared(root: &Path, places: &[&str], within: &Path) -> Result<Shared, Error> {
+    let shared = Shared {
+        directory: export(root, places, within)?,
+    };
+    moded(shared.path(), |mode| Some(mode & !0o222), |_| Some(0o500)).map_err(Error::Unmoded)?;
+    Ok(shared)
+}
+
+/// Every file under `directory` given the mode `file` makes of its own, and
+/// every directory -- `directory` too -- the mode `folder` makes, where one
+/// is made: read without recursing, however deep the directories nest.
+fn moded(
+    directory: &Path,
+    file: impl Fn(u32) -> Option<u32>,
+    folder: impl Fn(u32) -> Option<u32>,
+) -> Result<(), std::io::Error> {
+    use std::os::unix::fs::PermissionsExt as _;
+    let mut open = vec![directory.to_owned()];
+    let mut found = Vec::new();
+    while let Some(directory) = open.pop() {
+        for entry in std::fs::read_dir(&directory)? {
+            let path = entry?.path();
+            let kind = std::fs::symlink_metadata(&path)?.file_type();
+            if kind.is_dir() {
+                open.push(path);
+            } else if kind.is_file() {
+                found.push((path, false));
+            }
+        }
+        found.push((directory, true));
+    }
+    for (path, is_folder) in found {
+        let mode = std::fs::symlink_metadata(&path)?.permissions().mode() & 0o7777;
+        let wanted = if is_folder { folder(mode) } else { file(mode) };
+        if let Some(wanted) = wanted {
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(wanted))?;
+        }
+    }
+    Ok(())
 }
 
 /// Why `commit` is not a commit of the history up to HEAD of the repository
@@ -1640,6 +1720,76 @@ mod tests {
             export(&nowhere, &["crates/"], &scratch),
             Err(Error::Asked(_) | Error::Refused { .. })
         ));
+    }
+
+    /// Verifies: REQ-DEP-1 (the index written out once, read-only).
+    /// Technique: partition of what a directory holds. Oracle:
+    /// specification -- a file and a directory given their modes, a
+    /// symbolic link left alone, its target not reached through it.
+    #[test]
+    fn modes_reach_files_and_directories_and_no_link() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = |path: &std::path::Path| {
+            std::fs::metadata(path).expect("there").permissions().mode() & 0o777
+        };
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let inside = directory.path().join("inside");
+        std::fs::create_dir_all(inside.join("below")).expect("made");
+        std::fs::write(inside.join("below/file"), "").expect("written");
+        let outside = directory.path().join("outside");
+        std::fs::write(&outside, "").expect("written");
+        std::fs::set_permissions(&outside, std::fs::Permissions::from_mode(0o644))
+            .expect("its mode");
+        std::os::unix::fs::symlink(&outside, inside.join("link")).expect("linked");
+        super::moded(&inside, |_| Some(0o400), |_| Some(0o700)).expect("moded");
+        assert_eq!(mode(&inside.join("below/file")), 0o400);
+        assert_eq!(mode(&inside.join("below")), 0o700);
+        assert_eq!(mode(&outside), 0o644, "no link followed");
+    }
+
+    /// Verifies: REQ-DEP-1 (the rulescost2 block: the index written out
+    /// once for a run's jobs). Technique: state-based, over a file, an
+    /// executable file and a nested directory. Oracle: specification -- the
+    /// index's bytes as [`export`] writes them; every file and directory
+    /// read-only, so that a write there fails rather than changes what
+    /// another job reads, each file's own bits else kept; all of it removed
+    /// when the answer is dropped.
+    #[test]
+    fn the_index_written_out_once_is_read_only_and_removed_with_its_answer() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = |path: &std::path::Path| {
+            std::fs::symlink_metadata(path)
+                .expect("there")
+                .permissions()
+                .mode()
+                & 0o777
+        };
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path().join("repository");
+        std::fs::create_dir_all(root.join("crates/a/src")).expect("made");
+        std::fs::write(root.join("crates/a/Cargo.toml"), "[package]").expect("written");
+        atomos_testkit::executable::write(root.join("crates/a/src/run.sh"), "true", 0o755);
+        git(&root, &["init", "-q"]);
+        git(&root, &["add", "."]);
+        let scratch = directory.path().join("scratch");
+        let shared = super::shared(&root, &["crates/"], &scratch).expect("written out");
+        let into = shared.path().to_owned();
+        assert_eq!(
+            std::fs::read_to_string(into.join("crates/a/Cargo.toml")).expect("read"),
+            "[package]"
+        );
+        assert_eq!(mode(&into.join("crates/a/Cargo.toml")), 0o444);
+        assert_eq!(mode(&into.join("crates/a/src/run.sh")), 0o555);
+        for folder in [&into, &into.join("crates"), &into.join("crates/a/src")] {
+            assert_eq!(mode(folder), 0o500, "{}", folder.display());
+        }
+        assert!(std::fs::write(into.join("crates/a/Cargo.toml"), "changed").is_err());
+        assert!(std::fs::write(into.join("crates/a/new"), "").is_err());
+        drop(shared);
+        assert!(!into.exists(), "removed with its answer");
+        // What export refuses, refused alike: no place to write in.
+        let nowhere = root.join("crates/a/Cargo.toml/below");
+        assert!(super::shared(&root, &["crates/"], &nowhere).is_err());
     }
 
     /// Verifies: REQ-DEP-1. Technique: equivalence partitioning over the

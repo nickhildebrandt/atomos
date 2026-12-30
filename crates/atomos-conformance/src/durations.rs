@@ -59,8 +59,8 @@ use std::collections::BTreeMap;
 
 use atomos_tsv::declaration::{Column, declared};
 use atomos_tsv::list::rows;
-use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
 
+use crate::flat::{self, Delimiter, Spacing, Stream, Token};
 use crate::syntax::{is_rust, is_test_attribute, lexed, place};
 use crate::test_code::{CRATES, TestCode};
 use crate::unsafety::{attribute, is_separator};
@@ -147,7 +147,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
                 continue;
             }
         };
-        for literal in literals(tokens, whole) {
+        for literal in literals(tokens.stream(), whole) {
             match listed.get_mut(&(path.to_owned(), literal.text.clone())) {
                 Some(row) => row.covers = true,
                 None => findings.push(Finding {
@@ -257,11 +257,11 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
 /// Every literal duration `tokens` write in a test's code -- all of them
 /// where the file is test code as a `whole`, else those within an item a
 /// test's attribute stands on -- but those a `sleep` is handed.
-fn literals(tokens: TokenStream, whole: bool) -> Vec<Literal> {
+fn literals(tokens: Stream<'_>, whole: bool) -> Vec<Literal> {
     let mut found = Vec::new();
     // Each group to read: its tokens, whether they are a test's, and
     // whether they are what a `sleep(...)` is handed.
-    let mut open: Vec<(Vec<TokenTree>, bool, bool)> =
+    let mut open: Vec<(Vec<Token<'_>>, bool, bool)> =
         vec![(tokens.into_iter().collect(), whole, false)];
     while let Some((stream, mut tested, paused)) = open.pop() {
         // Whether the item to come is a test's, by the run of attributes
@@ -310,13 +310,13 @@ fn literals(tokens: TokenStream, whole: bool) -> Vec<Literal> {
                 continue;
             }
             match &stream[at] {
-                TokenTree::Group(group) => {
+                Token::Group(group) => {
                     let handed_to_sleep = group.delimiter() == Delimiter::Parenthesis
                         && at
                             .checked_sub(1)
                             .and_then(|before| stream.get(before))
                             .is_some_and(
-                                |before| matches!(before, TokenTree::Ident(word) if word == "sleep"),
+                                |before| matches!(before, Token::Ident(word) if word == "sleep"),
                             );
                     open.push((
                         group.stream().into_iter().collect(),
@@ -328,7 +328,7 @@ fn literals(tokens: TokenStream, whole: bool) -> Vec<Literal> {
                         testing = false;
                     }
                 }
-                TokenTree::Punct(punct) => match punct.as_char() {
+                Token::Punct(punct) => match punct.as_char() {
                     ';' => testing = false,
                     '<' => angles += 1,
                     // An arrow's or a match arm's `>` closes no generics.
@@ -337,7 +337,7 @@ fn literals(tokens: TokenStream, whole: bool) -> Vec<Literal> {
                     }
                     _ => {}
                 },
-                TokenTree::Ident(_) | TokenTree::Literal(_) => {}
+                Token::Ident(_) | Token::Literal(_) => {}
             }
             at += 1;
         }
@@ -361,23 +361,23 @@ enum Reach {
 impl Reach {
     /// The reach of the item that starts at `at` of `stream`, its
     /// visibility read past.
-    fn of(stream: &[TokenTree], at: usize) -> Self {
+    fn of(stream: &[Token<'_>], at: usize) -> Self {
         let word = |index: usize| match stream.get(index) {
-            Some(TokenTree::Ident(word)) => Some(word.to_string()),
+            Some(Token::Ident(word)) => Some(word.as_str()),
             _ => None,
         };
         let mut start = at;
-        if word(start).as_deref() == Some("pub") {
+        if word(start) == Some("pub") {
             start += 1;
-            if matches!(stream.get(start), Some(TokenTree::Group(group)) if group.delimiter() == Delimiter::Parenthesis)
+            if matches!(stream.get(start), Some(Token::Group(group)) if group.delimiter() == Delimiter::Parenthesis)
             {
                 start += 1;
             }
         }
-        match word(start).as_deref() {
+        match word(start) {
             // `const fn`, `const unsafe fn`, `const async fn` and `const
             // extern fn` are functions.
-            Some("const") => match word(start + 1).as_deref() {
+            Some("const") => match word(start + 1) {
                 Some("fn" | "unsafe" | "async" | "extern") => Self::Body,
                 _ => Self::Semicolon,
             },
@@ -389,19 +389,19 @@ impl Reach {
 
 /// Whether the punctuation at `at` of `stream` is joined to one of
 /// `before`, the token before it: the `>` of `->` and `=>`.
-fn is_joined(stream: &[TokenTree], at: usize, before: &[char]) -> bool {
+fn is_joined(stream: &[Token<'_>], at: usize, before: &[char]) -> bool {
     at.checked_sub(1)
         .and_then(|index| stream.get(index))
         .is_some_and(|token| {
-            matches!(token, TokenTree::Punct(punct) if punct.spacing() == Spacing::Joint && before.contains(&punct.as_char()))
+            matches!(token, Token::Punct(punct) if punct.spacing() == Spacing::Joint && before.contains(&punct.as_char()))
         })
 }
 
 /// The literal duration `stream` writes from `at` on, with where its
 /// tokens end: `Duration::<constructor>(<number> [<operator> <number>]..)`,
 /// `std::time::` or `core::time::` before it or nothing.
-fn duration(stream: &[TokenTree], at: usize) -> Option<(Literal, usize)> {
-    let word = |index: usize, expected: &[&str]| matches!(stream.get(index), Some(TokenTree::Ident(word)) if expected.iter().any(|one| word == one));
+fn duration(stream: &[Token<'_>], at: usize) -> Option<(Literal, usize)> {
+    let word = |index: usize, expected: &[&str]| matches!(stream.get(index), Some(Token::Ident(word)) if expected.iter().any(|one| word == one));
     let start = if word(at, &["std", "core"])
         && is_separator(stream, at + 1)
         && word(at + 3, &["time"])
@@ -414,14 +414,14 @@ fn duration(stream: &[TokenTree], at: usize) -> Option<(Literal, usize)> {
     if !word(start, &["Duration"]) || !is_separator(stream, start + 1) {
         return None;
     }
-    let Some(TokenTree::Ident(constructor)) = stream.get(start + 3) else {
+    let Some(Token::Ident(constructor)) = stream.get(start + 3) else {
         return None;
     };
-    let constructor = constructor.to_string();
-    if !CONSTRUCTORS.contains(&constructor.as_str()) {
+    let constructor = constructor.as_str();
+    if !CONSTRUCTORS.contains(&constructor) {
         return None;
     }
-    let Some(TokenTree::Group(argument)) = stream.get(start + 4) else {
+    let Some(Token::Group(argument)) = stream.get(start + 4) else {
         return None;
     };
     if argument.delimiter() != Delimiter::Parenthesis {
@@ -441,17 +441,19 @@ fn duration(stream: &[TokenTree], at: usize) -> Option<(Literal, usize)> {
 
 /// `tokens` as rustfmt writes them, where they are numbers and the
 /// operators between them alone: `60 * 5`.
-fn arithmetic(tokens: TokenStream) -> Option<String> {
+fn arithmetic(tokens: Stream<'_>) -> Option<String> {
     let mut written = Vec::new();
     for (index, token) in tokens.into_iter().enumerate() {
         let fits = match &token {
-            TokenTree::Literal(_) if index % 2 == 0 => {
+            // A number, as syn reads the literal proc-macro2 lexes anew
+            // from its text.
+            Token::Literal(_) if index % 2 == 0 => {
                 matches!(
-                    syn::parse2::<syn::Lit>(TokenStream::from(token.clone())),
+                    syn::parse2::<syn::Lit>(flat::rebuilt([token])),
                     Ok(syn::Lit::Int(_) | syn::Lit::Float(_))
                 )
             }
-            TokenTree::Punct(punct) if index % 2 == 1 => {
+            Token::Punct(punct) if index % 2 == 1 => {
                 OPERATORS.contains(&punct.as_char()) && punct.spacing() == Spacing::Alone
             }
             _ => false,
@@ -482,7 +484,7 @@ pub(crate) const RULE: Rule = Rule {
     reach: crate::Reach::Tree,
     places: &[LIST, CRATES],
     set: Set::Lint,
-    reads: crate::Reads::Rust,
+    reads: crate::Reads::Tokens,
     check,
     breakers: &[
         Case {

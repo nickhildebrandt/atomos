@@ -17,10 +17,10 @@
 
 use std::sync::LazyLock;
 
-use proc_macro2::{TokenStream, TokenTree};
 use regex::Regex;
 
 use super::lines::Reference;
+use crate::flat::{Stream, Token};
 
 /// A citation of a tracker, as a comment writes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,7 +71,7 @@ pub(super) static CITATIONS: Pattern = LazyLock::new(|| {
 /// The comments of `text`, whose tokens are `tokens`: `text` with every
 /// byte a token of code covers, every code span's inside and every
 /// comment's leader made a space, so that a byte stays on its line.
-pub(super) fn comments(text: &str, tokens: TokenStream) -> String {
+pub(super) fn comments(text: &str, tokens: Stream<'_>) -> String {
     let mut code = vec![false; text.len()];
     let mut mark = |start: usize, end: usize| {
         if text.as_bytes().get(start) != Some(&b'/') {
@@ -87,7 +87,7 @@ pub(super) fn comments(text: &str, tokens: TokenStream) -> String {
             continue;
         };
         match token {
-            TokenTree::Group(group) => {
+            Token::Group(group) => {
                 let open = group.span_open().byte_range();
                 let close = group.span_close().byte_range();
                 mark(open.start, open.end);
@@ -242,7 +242,8 @@ mod tests {
 
     /// The citations of the Rust text `text`.
     fn of(text: &str) -> Vec<(Cited, usize)> {
-        read(&CITATIONS, &comments(text, text.parse().expect("Rust"))).expect("the expression")
+        let tokens = crate::flat::Tokens::lexed(text);
+        read(&CITATIONS, &comments(text, tokens.stream())).expect("the expression")
     }
 
     /// Verifies: REQ-CI-635. Technique: error guessing, an expression that

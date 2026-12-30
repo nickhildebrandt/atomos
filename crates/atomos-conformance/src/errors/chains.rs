@@ -80,8 +80,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use proc_macro2::{Delimiter, Span, TokenStream, TokenTree, token_stream};
-
+use crate::flat::{self, Delimiter, Span, Stream};
 use crate::manifests::{BUILT_WITH, package_name, packages, toml_of};
 use crate::syntax::{holds, is_rust, lexed};
 use crate::test_code::CRATES;
@@ -210,7 +209,7 @@ pub(crate) const RULE: Rule = Rule {
         context: &[],
     },
     places: PLACES,
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check,
     breakers: &[
         Case {
@@ -322,7 +321,7 @@ pub(crate) const SECRET_CAUSES: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: SECRET_PLACES,
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check: check_causes,
     breakers: &[
         Case {
@@ -515,7 +514,7 @@ impl Token {
 /// A stream being read into a row of tokens, and the group it is the inside
 /// of, where it is one: the index of the group's opening token, and its
 /// closing delimiter's span and character.
-type Opened = (token_stream::IntoIter, Option<(usize, Span, char)>);
+type Opened<'a> = (flat::Iter<'a>, Option<(usize, Span, char)>);
 
 /// A Rust file read as its tokens, comments left out, in the order they are
 /// written.
@@ -528,10 +527,10 @@ struct Source {
 }
 
 impl Source {
-    /// The file `text`, lexed as `stream`, as one row of tokens: a doc
-    /// comment, which the lexer hands on as an attribute, is a comment and
-    /// left out, and a group with no delimiters is its tokens.
-    fn of(text: &str, stream: TokenStream) -> Self {
+    /// The file `text`, lexed as `stream` and read flat, as one row of
+    /// tokens: a doc comment, which the lexer hands on as an attribute, is a
+    /// comment and left out, and a group with no delimiters is its tokens.
+    fn of(text: &str, stream: Stream<'_>) -> Self {
         let mut starts = vec![0];
         let mut length = 0;
         for character in text.chars() {
@@ -552,7 +551,7 @@ impl Source {
         let commented = |span: Span| text.as_bytes().get(span.byte_range().start) == Some(&b'/');
         let mut tokens: Vec<Token> = Vec::new();
         let mut braces: Vec<usize> = Vec::new();
-        let mut open: Vec<Opened> = vec![(stream.into_iter(), None)];
+        let mut open: Vec<Opened<'_>> = vec![(stream.into_iter(), None)];
         while let Some((stream, closer)) = open.last_mut() {
             let closer = *closer;
             let Some(tree) = stream.next() else {
@@ -575,12 +574,12 @@ impl Source {
                 continue;
             };
             let shape = match &tree {
-                TokenTree::Group(group)
+                flat::Token::Group(group)
                     if group.delimiter() == Delimiter::Bracket && commented(group.span_open()) =>
                 {
                     continue;
                 }
-                TokenTree::Group(group) => {
+                flat::Token::Group(group) => {
                     let (opening, closing) = match group.delimiter() {
                         Delimiter::Parenthesis => ('(', ')'),
                         Delimiter::Bracket => ('[', ']'),
@@ -609,14 +608,14 @@ impl Source {
                     ));
                     continue;
                 }
-                TokenTree::Punct(punct)
+                flat::Token::Punct(punct)
                     if matches!(punct.as_char(), '#' | '!') && commented(punct.span()) =>
                 {
                     continue;
                 }
-                TokenTree::Punct(punct) => Shape::Mark(punct.as_char()),
-                TokenTree::Ident(ident) => Shape::Word(ident.to_string()),
-                TokenTree::Literal(literal) => Shape::Literal(literal.to_string()),
+                flat::Token::Punct(punct) => Shape::Mark(punct.as_char()),
+                flat::Token::Ident(ident) => Shape::Word(ident.as_str().to_owned()),
+                flat::Token::Literal(literal) => Shape::Literal(literal.as_str().to_owned()),
             };
             let (at, line, column) = place(tree.span());
             tokens.push(Token {
@@ -1385,7 +1384,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
     for (path, bytes) in tree.under(PLACES).filter(|(path, _)| is_rust(path)) {
         match lexed(path, bytes, ID) {
             Ok((text, tokens)) => findings.extend(
-                Source::of(text, tokens)
+                Source::of(text, tokens.stream())
                     .said()
                     .into_iter()
                     .map(|said| said.finding(path)),
@@ -1757,7 +1756,7 @@ fn check_causes(tree: &Tree) -> Vec<Finding> {
                 .any(|&(file, bytes)| {
                     holds(bytes, CREDENTIALS.as_bytes())
                         && lexed(file, bytes, SECRET_ID).is_ok_and(|(text, tokens)| {
-                            Source::of(text, tokens).reads_credentials()
+                            Source::of(text, tokens.stream()).reads_credentials()
                         })
                 })
                 .then(|| format!("reads {CREDENTIALS}"))
@@ -1767,7 +1766,7 @@ fn check_causes(tree: &Tree) -> Vec<Finding> {
         let mut read = Vec::new();
         for (file, bytes) in files {
             match lexed(file, bytes, SECRET_ID) {
-                Ok((text, tokens)) => read.push((file, Source::of(text, tokens))),
+                Ok((text, tokens)) => read.push((file, Source::of(text, tokens.stream()))),
                 Err(finding) => findings.push(finding),
             }
         }
@@ -1820,7 +1819,7 @@ mod tests {
     /// The file `text`, read as the rules read one.
     fn source(text: &str) -> Source {
         let (text, tokens) = lexed("a.rs", text.as_bytes(), ID).expect("the case lexes");
-        Source::of(text, tokens)
+        Source::of(text, tokens.stream())
     }
 
     /// What the reports' rule says of `text`, as the Python said it: each
@@ -2502,7 +2501,8 @@ mod tests {
             Delimiter::None,
             TokenStream::from(TokenTree::Ident(Ident::new("error", Span::call_site()))),
         )));
-        let read = Source::of("", invisible);
+        let invisible = crate::flat::Tokens::of("", invisible).expect("counts");
+        let read = Source::of("", invisible.stream());
         assert_eq!(read.tokens.len(), 1);
         assert!(read.tokens[0].is_word("error"));
     }

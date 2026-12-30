@@ -468,6 +468,22 @@ fails it.
   the change, decides its cost. It is provisional; roadmap M0.213 ends
   it. A stage that compiles nothing fails.
 
+**Amended 2026-12-30** (block rulescost2, roadmap M0.524; the
+coordinator's ruling 2 on its review, from the coordinator's rule of
+2026-12-29): on a loaded machine the bound's measurement is one run once
+more. A whole commit tier above its bound that started on a machine
+loaded above one a core counts by its run once more, by the driver
+itself, once the machine is quiet -- below 60 % of its processors' time
+busy over a window of ten seconds, as the budgets stage measures it (the
+coordinator's ruling 4) -- within twenty minutes
+(`ATOMOS_CI_QUIET_WITHIN`). The first run's result is kept, and said
+beside the second's. That is the measurement, not a retry until green:
+one repeat, never a third, and where the machine is not quiet within the
+wait, the first run's verdict stands. Its cost is up to twenty minutes
+and a second tier where it happens ([measurement
+0220](../measurements/0220-the-processor-time-of-stage-1.md), "One reading
+of each file's tokens, and the packages a change touched").
+
 **Amended 2026-12-24** (block obsoleterule, roadmap M0.292; the
 coordinator's ruling on finding 2 of its review): `ci/obsolete.tsv`, the
 tests of what is on its way out (CONTRIBUTING §9; the owner,

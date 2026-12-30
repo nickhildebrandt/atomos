@@ -21,9 +21,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
-
 use super::{PLACES, Source, every_file};
+use crate::flat::{Delimiter, Spacing, Stream, Token};
 use crate::syntax::is_punct;
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
@@ -63,7 +62,7 @@ pub(crate) const RULE: Rule = Rule {
         context: &[],
     },
     places: PLACES,
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check,
     breakers: &[
         Case {
@@ -212,19 +211,19 @@ enum Between {
     Code,
 }
 
-/// The names `tokens` declare, anywhere: after `mod`, `enum`, `struct`,
-/// `trait`, `type` or `union`.
-fn declared(tokens: TokenStream, names: &mut BTreeSet<String>) {
-    let tokens: Vec<TokenTree> = tokens.into_iter().collect();
+/// The names `tokens`, a file's read flat, declare, anywhere: after
+/// `mod`, `enum`, `struct`, `trait`, `type` or `union`.
+fn declared(tokens: Stream<'_>, names: &mut BTreeSet<String>) {
+    let tokens: Vec<Token<'_>> = tokens.into_iter().collect();
     for pair in tokens.windows(2) {
-        if let [TokenTree::Ident(keyword), TokenTree::Ident(name)] = pair
+        if let [Token::Ident(keyword), Token::Ident(name)] = pair
             && DECLARING.iter().any(|each| keyword == each)
         {
-            names.insert(name.to_string());
+            names.insert(name.as_str().to_owned());
         }
     }
     for token in tokens {
-        if let TokenTree::Group(group) = token {
+        if let Token::Group(group) = token {
             declared(group.stream(), names);
         }
     }
@@ -234,11 +233,11 @@ fn declared(tokens: TokenStream, names: &mut BTreeSet<String>) {
 /// import with what lies between it and the one before.
 fn scopes(
     source: &Source<'_>,
-    tokens: TokenStream,
+    tokens: Stream<'_>,
     own: &BTreeSet<String>,
     found: &mut Vec<Vec<(Import, Between)>>,
 ) {
-    let tokens: Vec<TokenTree> = tokens.into_iter().collect();
+    let tokens: Vec<Token<'_>> = tokens.into_iter().collect();
     let mut imports = Vec::new();
     let mut after = 0;
     let mut at = 0;
@@ -249,7 +248,7 @@ fn scopes(
             at = next;
             continue;
         }
-        if let TokenTree::Group(group) = &tokens[at] {
+        if let Token::Group(group) = &tokens[at] {
             scopes(source, group.stream(), own, found);
         }
         at += 1;
@@ -263,7 +262,7 @@ fn scopes(
 /// start; none where no import starts there.
 fn import(
     source: &Source<'_>,
-    tokens: &[TokenTree],
+    tokens: &[Token<'_>],
     at: usize,
     own: &BTreeSet<String>,
 ) -> Option<(Import, usize)> {
@@ -272,7 +271,7 @@ fn import(
     } else if is_word(tokens.get(at), "pub") {
         let restricted = matches!(
             tokens.get(at + 1),
-            Some(TokenTree::Group(group)) if group.delimiter() == Delimiter::Parenthesis
+            Some(Token::Group(group)) if group.delimiter() == Delimiter::Parenthesis
         );
         (true, at + 1 + usize::from(restricted))
     } else {
@@ -283,22 +282,22 @@ fn import(
     }
     let rooted = matches!(
         tokens.get(keyword + 1),
-        Some(TokenTree::Punct(colon)) if colon.as_char() == ':' && colon.spacing() == Spacing::Joint
+        Some(Token::Punct(colon)) if colon.as_char() == ':' && colon.spacing() == Spacing::Joint
     ) && is_punct(tokens.get(keyword + 2), ':');
     let name = keyword + 1 + 2 * usize::from(rooted);
-    let Some(TokenTree::Ident(first)) = tokens.get(name) else {
+    let Some(Token::Ident(first)) = tokens.get(name) else {
         return None;
     };
     let semicolon = name
         + tokens[name..]
             .iter()
             .position(|token| is_punct(Some(token), ';'))?;
-    let first = first.to_string();
+    let first = first.as_str();
     let group = if visible {
         3
-    } else if !rooted && STD.contains(&first.as_str()) {
+    } else if !rooted && STD.contains(&first) {
         0
-    } else if !rooted && (LOCAL.contains(&first.as_str()) || own.contains(&first)) {
+    } else if !rooted && (LOCAL.contains(&first) || own.contains(first)) {
         2
     } else {
         1
@@ -318,24 +317,24 @@ fn import(
 }
 
 /// Whether `token` is the identifier `word`.
-fn is_word(token: Option<&TokenTree>, word: &str) -> bool {
-    matches!(token, Some(TokenTree::Ident(ident)) if ident == word)
+fn is_word(token: Option<&Token<'_>>, word: &str) -> bool {
+    matches!(token, Some(Token::Ident(ident)) if ident == word)
 }
 
 /// The attribute that starts at `tokens[at]` -- `#[...]` or `#![...]` --
 /// and where the tokens after it start; none where none starts there.
-fn attribute(tokens: &[TokenTree], at: usize) -> Option<usize> {
+fn attribute(tokens: &[Token<'_>], at: usize) -> Option<usize> {
     let rest = tokens.get(at..)?;
     match rest {
-        [TokenTree::Punct(hash), TokenTree::Group(group), ..]
+        [Token::Punct(hash), Token::Group(group), ..]
             if hash.as_char() == '#' && group.delimiter() == Delimiter::Bracket =>
         {
             Some(at + 2)
         }
         [
-            TokenTree::Punct(hash),
-            TokenTree::Punct(bang),
-            TokenTree::Group(group),
+            Token::Punct(hash),
+            Token::Punct(bang),
+            Token::Group(group),
             ..,
         ] if hash.as_char() == '#'
             && bang.as_char() == '!'
@@ -350,22 +349,22 @@ fn attribute(tokens: &[TokenTree], at: usize) -> Option<usize> {
 /// The `mod` declaration that starts at `tokens[at]` -- `mod name;`, of any
 /// visibility -- and where the tokens after it start; none where none
 /// starts there.
-fn module(tokens: &[TokenTree], at: usize) -> Option<usize> {
+fn module(tokens: &[Token<'_>], at: usize) -> Option<usize> {
     let rest = tokens.get(at..)?;
     let rest = match rest {
-        [TokenTree::Ident(public), TokenTree::Group(group), more @ ..]
+        [Token::Ident(public), Token::Group(group), more @ ..]
             if public == "pub" && group.delimiter() == Delimiter::Parenthesis =>
         {
             more
         }
-        [TokenTree::Ident(public), more @ ..] if public == "pub" => more,
+        [Token::Ident(public), more @ ..] if public == "pub" => more,
         _ => rest,
     };
     match rest {
         [
-            TokenTree::Ident(keyword),
-            TokenTree::Ident(_),
-            TokenTree::Punct(semicolon),
+            Token::Ident(keyword),
+            Token::Ident(_),
+            Token::Punct(semicolon),
             ..,
         ] if keyword == "mod" && semicolon.as_char() == ';' => Some(tokens.len() - rest.len() + 3),
         _ => None,
@@ -373,7 +372,7 @@ fn module(tokens: &[TokenTree], at: usize) -> Option<usize> {
 }
 
 /// What `tokens`, between two imports of a scope, are.
-fn between(tokens: &[TokenTree]) -> Between {
+fn between(tokens: &[Token<'_>]) -> Between {
     let mut at = 0;
     let mut modules = false;
     while at < tokens.len() {
@@ -396,9 +395,9 @@ fn between(tokens: &[TokenTree]) -> Between {
 /// Every scope of `source` with its imports.
 fn every_scope(source: &Source<'_>) -> Vec<Vec<(Import, Between)>> {
     let mut own = BTreeSet::new();
-    declared(source.tokens.clone(), &mut own);
+    declared(source.tokens.stream(), &mut own);
     let mut found = Vec::new();
-    scopes(source, source.tokens.clone(), &own, &mut found);
+    scopes(source, source.tokens.stream(), &own, &mut found);
     found
 }
 
@@ -471,11 +470,12 @@ fn check(tree: &Tree) -> Vec<Finding> {
     })
 }
 
-/// The lines an outer attribute stands on, a doc comment's not counted.
-fn attribute_lines(source: &Source<'_>, tokens: TokenStream, lines: &mut BTreeSet<usize>) {
-    let tokens: Vec<TokenTree> = tokens.into_iter().collect();
+/// The lines an outer attribute of `tokens`, those of `source` read flat,
+/// stands on, a doc comment's not counted.
+fn attribute_lines(source: &Source<'_>, tokens: Stream<'_>, lines: &mut BTreeSet<usize>) {
+    let tokens: Vec<Token<'_>> = tokens.into_iter().collect();
     for pair in tokens.windows(2) {
-        if let [TokenTree::Punct(hash), TokenTree::Group(group)] = pair
+        if let [Token::Punct(hash), Token::Group(group)] = pair
             && hash.as_char() == '#'
             && group.delimiter() == Delimiter::Bracket
         {
@@ -491,7 +491,7 @@ fn attribute_lines(source: &Source<'_>, tokens: TokenStream, lines: &mut BTreeSe
         }
     }
     for token in tokens {
-        if let TokenTree::Group(group) = token {
+        if let Token::Group(group) = token {
             attribute_lines(source, group.stream(), lines);
         }
     }
@@ -587,7 +587,7 @@ fn head(scope: &[(Import, Between)]) -> usize {
 /// it sharing its line with other code.
 pub(super) fn fixed(path: &str, source: &Source<'_>) -> (Option<String>, Vec<Finding>) {
     let mut attributed = BTreeSet::new();
-    attribute_lines(source, source.tokens.clone(), &mut attributed);
+    attribute_lines(source, source.tokens.stream(), &mut attributed);
     let mut inserted: BTreeMap<usize, Vec<String>> = BTreeMap::new();
     let mut gone = BTreeSet::new();
     let mut unmended = Vec::new();

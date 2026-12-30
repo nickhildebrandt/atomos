@@ -38,11 +38,9 @@
 //! script's.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::fmt::Write as _;
-
-use proc_macro2::{Delimiter, Ident, TokenStream, TokenTree};
 
 use super::Exceptions;
+use crate::flat::{Delimiter, Ident, Stream, Token};
 use crate::gtk::is_invoked;
 use crate::syntax::{is_punct, is_rust, lexed, place};
 use crate::unsafety::{attribute, unread};
@@ -143,7 +141,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check,
     breakers: &[
         Case {
@@ -350,19 +348,20 @@ fn offence(word: &str) -> Option<&'static str> {
 /// Whether the identifier at `at` of `stream` is one the rule reads: not
 /// a lifetime's or a label's, not a macro's invoked, and not a method's
 /// called on a value.
-fn is_read(stream: &[TokenTree], at: usize) -> bool {
+fn is_read(stream: &[Token<'_>], at: usize) -> bool {
     let before = at.checked_sub(1).and_then(|before| stream.get(before));
     let called = is_punct(before, '.')
-        && matches!(stream.get(at + 1), Some(TokenTree::Group(arguments)) if arguments.delimiter() == Delimiter::Parenthesis);
+        && matches!(stream.get(at + 1), Some(Token::Group(arguments)) if arguments.delimiter() == Delimiter::Parenthesis);
     !is_punct(before, '\'') && !is_invoked(stream, at + 1) && !called
 }
 
-/// Every identifier of `tokens` the rule reads: none within an attribute.
-fn identifiers(tokens: TokenStream) -> Vec<Ident> {
+/// Every identifier of `tokens`, a file's read flat, the rule reads: none
+/// within an attribute.
+fn identifiers(tokens: Stream<'_>) -> Vec<Ident<'_>> {
     let mut open = vec![tokens];
     let mut read = Vec::new();
     while let Some(stream) = open.pop() {
-        let stream: Vec<TokenTree> = stream.into_iter().collect();
+        let stream: Vec<Token<'_>> = stream.into_iter().collect();
         let mut at = 0;
         while at < stream.len() {
             if let Some((inner, _)) = attribute(&stream, at) {
@@ -370,8 +369,8 @@ fn identifiers(tokens: TokenStream) -> Vec<Ident> {
                 continue;
             }
             match &stream[at] {
-                TokenTree::Group(group) => open.push(group.stream()),
-                TokenTree::Ident(name) if is_read(&stream, at) => read.push(name.clone()),
+                Token::Group(group) => open.push(group.stream()),
+                Token::Ident(name) if is_read(&stream, at) => read.push(*name),
                 _ => {}
             }
             at += 1;
@@ -512,7 +511,6 @@ fn check(tree: &Tree) -> Vec<Finding> {
     let mut used = BTreeSet::new();
     // The judgements under every file's runs, by the identifier's text.
     let mut everywhere: HashMap<String, Judgement<'_>> = HashMap::new();
-    let mut written = String::new();
     for (path, bytes) in tree.under(SOURCES) {
         if !is_rust(path) {
             continue;
@@ -530,16 +528,15 @@ fn check(tree: &Tree) -> Vec<Finding> {
         };
         let runs = rows.of(path);
         let own = rows.scoped.contains_key(path);
-        for identifier in identifiers(tokens) {
-            written.clear();
-            write!(written, "{identifier}").unwrap_or_default();
+        for identifier in identifiers(tokens.stream()) {
+            let written = identifier.as_str();
             let judged = if own {
-                judgement(&written, &runs)
-            } else if let Some(judged) = everywhere.get(&written) {
+                judgement(written, &runs)
+            } else if let Some(judged) = everywhere.get(written) {
                 judged.clone()
             } else {
-                let judged = judgement(&written, &runs);
-                everywhere.insert(written.clone(), judged.clone());
+                let judged = judgement(written, &runs);
+                everywhere.insert(written.to_owned(), judged.clone());
                 judged
             };
             used.extend(judged.used);
@@ -657,7 +654,8 @@ mod tests {
 
     /// The identifiers of `source` the rule reads, as written.
     fn read(source: &str) -> Vec<String> {
-        let mut read: Vec<String> = identifiers(source.parse().expect("tokens"))
+        let tokens = crate::flat::Tokens::lexed(source);
+        let mut read: Vec<String> = identifiers(tokens.stream())
             .iter()
             .map(ToString::to_string)
             .collect();

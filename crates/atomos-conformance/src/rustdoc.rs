@@ -29,9 +29,9 @@
 //! name;` is [`MODULE_DOCS`]'s, and the tests -- an item under `#[test]` or
 //! `#[cfg(test)]`, and all it holds -- are none of it.
 //!
-//! [`MODULE_DOCS`] reads a file's tokens, as the compiler lexes them, with
-//! its text; [`ITEM_DOCS`] its syntax tree. The ported shell checks read the
-//! text with its comments and literals blanked by regular expressions, and
+//! [`MODULE_DOCS`] reads a file's tokens, as the compiler lexes them, read
+//! flat ([`crate::flat`]), with its text; [`ITEM_DOCS`] its syntax tree.
+//! The ported shell checks read the text with its comments and literals blanked by regular expressions, and
 //! the rules differ where the text was not the code: `check_module_docs`
 //! took a block comment above the `//!` for code, read only an `include!`
 //! that began its line, and skipped the first line whatever it held, where
@@ -47,9 +47,9 @@
 
 use std::collections::BTreeSet;
 
-use proc_macro2::{TokenStream, TokenTree};
 use syn::visit::Visit;
 
+use crate::flat::{Stream, Token};
 use crate::secrets::is_tests;
 use crate::syntax::{self, is_punct, is_rust, is_test, lexed, place, within_crate};
 use crate::unsafety::{links, streams, unread};
@@ -85,7 +85,7 @@ pub(crate) const MODULE_DOCS: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check: module_docs,
     breakers: &[
         Case {
@@ -384,22 +384,23 @@ fn resolved(path: &str, included: &str) -> String {
 
 /// The paths `tokens`, a file's, include with `include!("..")`: each a
 /// literal text, read from the file's directory.
-fn includes(path: &str, tokens: TokenStream, into: &mut BTreeSet<String>) {
+fn includes(path: &str, tokens: Stream<'_>, into: &mut BTreeSet<String>) {
     for stream in streams(tokens) {
         for at in 0..stream.len() {
-            if let TokenTree::Ident(word) = &stream[at]
+            if let Token::Ident(word) = &stream[at]
                 && word == "include"
                 && is_punct(stream.get(at + 1), '!')
-                && let Some(TokenTree::Group(arguments)) = stream.get(at + 2)
-                && let Ok(included) = syn::parse2::<syn::LitStr>(
-                    arguments
-                        .stream()
-                        .into_iter()
-                        .take_while(|token| !is_punct(Some(token), ','))
-                        .collect(),
-                )
+                && let Some(Token::Group(arguments)) = stream.get(at + 2)
+                // Its first argument, one string literal and nothing else.
+                && let [Token::Literal(included)] = arguments
+                    .stream()
+                    .into_iter()
+                    .take_while(|token| !is_punct(Some(token), ','))
+                    .collect::<Vec<_>>()
+                    .as_slice()
+                && let Some(included) = included.value()
             {
-                into.insert(resolved(path, &included.value()));
+                into.insert(resolved(path, included));
             }
         }
     }
@@ -407,7 +408,7 @@ fn includes(path: &str, tokens: TokenStream, into: &mut BTreeSet<String>) {
 
 /// What a file of `src/`, of `text` and `tokens`, breaks of §5d rule 5,
 /// where it is `included` or not.
-fn opened(text: &str, tokens: TokenStream, included: bool) -> Option<&'static str> {
+fn opened(text: &str, tokens: Stream<'_>, included: bool) -> Option<&'static str> {
     let first = tokens.into_iter().next();
     let inner = first.as_ref().is_some_and(|token| {
         is_punct(Some(token), '#')
@@ -444,7 +445,7 @@ fn module_docs(tree: &Tree) -> Vec<Finding> {
         match lexed(path, bytes, MODULE_ID) {
             Err(unlexed) => findings.push(unlexed),
             Ok((text, tokens)) => {
-                includes(path, tokens.clone(), &mut included);
+                includes(path, tokens.stream(), &mut included);
                 read.push((path, text, tokens));
             }
         }
@@ -453,7 +454,7 @@ fn module_docs(tree: &Tree) -> Vec<Finding> {
         if !within_crate(path).starts_with("src/") {
             continue;
         }
-        if let Some(message) = opened(text, tokens, included.contains(path)) {
+        if let Some(message) = opened(text, tokens.stream(), included.contains(path)) {
             findings.push(Finding {
                 path: path.to_owned(),
                 line: 0,

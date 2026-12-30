@@ -7,10 +7,11 @@ use std::any::{Any, TypeId};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use proc_macro2::{Delimiter, Span, TokenStream, TokenTree};
 
-use crate::{Finding, Tree};
+use crate::{Finding, Tree, flat};
 
 /// The deepest the groups of a file a rule reads nest: `(`, `[` and `{`.
 pub const DEEPEST: usize = 64;
@@ -36,19 +37,21 @@ pub const LONGEST: usize = 512;
 /// only the pages used are the machine's.
 pub const STACK: usize = 512 << 20;
 
-/// The file at `path`, read as its tokens -- its comments and the insides
-/// of its literals gone, the bodies of its macros kept -- with its text; or
-/// the finding that it is no Rust a rule can read, which the compiler
-/// refuses too, so that a rule fails closed rather than pass what it could
-/// not read. A byte-order mark is the lexer's to pass over, as the
-/// compiler's does, so that every token's byte offset is one in the text.
+/// The file at `path`, read as its tokens, flat ([`flat::Tokens`]) -- its
+/// comments and the insides of its literals gone, the bodies of its macros
+/// kept -- with its text; or the finding that it is no Rust a rule can
+/// read, which the compiler refuses too, so that a rule fails closed rather
+/// than pass what it could not read. A byte-order mark is the lexer's to
+/// pass over, as the compiler's does. Read once in a run of [`memoised`]
+/// for every rule on every thread that hands in the same bytes, anew
+/// otherwise.
 pub(crate) fn lexed<'a>(
     path: &str,
     bytes: &'a [u8],
     rule: &'static str,
-) -> Result<(&'a str, TokenStream), Finding> {
+) -> Result<(&'a str, Arc<flat::Tokens>), Finding> {
     #[cfg(test)]
-    held_to_its_word(rule);
+    held_to_its_word(rule, false);
     let unread = |why: String| Finding {
         path: path.to_owned(),
         line: 0,
@@ -56,26 +59,138 @@ pub(crate) fn lexed<'a>(
         rule,
         message: format!("is no Rust the rule can read ({why}; the compiler refuses it too)"),
     };
-    let tokens = tokens(path, bytes).map_err(|Unreadable(why)| unread(why))?;
+    let tokens = flat_tokens(path, bytes).map_err(|Unreadable(why)| unread(why))?;
     let text = std::str::from_utf8(bytes).map_err(|why| unread(why.to_string()))?;
     Ok((text, tokens))
 }
 
-/// The tokens of the file at `path`, read once in a run ([`memoised`]):
-/// what [`lexed`] hands a rule, and what [`read`] parses.
-fn tokens(path: &str, bytes: &[u8]) -> Result<TokenStream, Unreadable> {
-    remembered(&LEXED, path, bytes, || {
-        let text = std::str::from_utf8(bytes).map_err(|why| Unreadable(why.to_string()))?;
-        text.parse().map_err(|why: proc_macro2::LexError| {
-            let (line, column) = place(why.span());
-            Unreadable(format!("line {line}, column {column}: {why}"))
+/// The file at `path` of `bytes`, its tokens flat: the run's reading where
+/// it reads the same bytes at `path` ([`Run`]), read once by whichever
+/// thread first asks for it, every other waiting -- but a file a rule that
+/// parses may read, which no thread but the first reads while the first
+/// runs those rules: it lexes the file for the parse too ([`tokens`]), and
+/// the parse takes those tokens ([`taken`]). Lexed anew where the run reads
+/// no such file. So a file no rule asks for is never read, and none is
+/// lexed twice.
+fn flat_tokens(path: &str, bytes: &[u8]) -> Result<Arc<flat::Tokens>, Unreadable> {
+    let run = RUN.with(|run| run.borrow().clone());
+    let Some((run, slot)) = run.as_deref().and_then(|run| {
+        run.files
+            .get(path)
+            .filter(|slot| *slot.bytes == *bytes)
+            .map(|slot| (run, slot))
+    }) else {
+        return flattened(path, bytes, tokens(path, bytes));
+    };
+    let parses = PARSES.with(std::cell::Cell::get);
+    if slot.parsed && !parses {
+        run.parsed_or_parsing(slot);
+    }
+    let mut read_here = false;
+    let read = slot
+        .read
+        .get_or_init(|| {
+            read_here = true;
+            let lexed = if slot.parsed && parses {
+                tokens(path, &slot.bytes)
+            } else {
+                lexed_anew(path, &slot.bytes)
+            };
+            flattened(path, &slot.bytes, lexed)
         })
+        .clone();
+    if read_here && slot.parsed {
+        run.read_one();
+    }
+    read
+}
+
+/// Whether the run on this thread reads the file at `path` of `bytes`
+/// ([`flat_tokens`]).
+fn run_reads(path: &str, bytes: &[u8]) -> bool {
+    RUN.with(|run| {
+        run.borrow()
+            .as_deref()
+            .and_then(|run| run.files.get(path))
+            .is_some_and(|slot| *slot.bytes == *bytes)
     })
 }
 
-/// What one run of the rules over a tree has read ([`memoised`]): each
-/// file by its path, with the bytes it was read from and what reading them
-/// gave.
+/// The file at `path` of `bytes`, `lexed` by proc-macro2, kept flat.
+fn flattened(
+    path: &str,
+    bytes: &[u8],
+    lexed: Result<TokenStream, Unreadable>,
+) -> Result<Arc<flat::Tokens>, Unreadable> {
+    let tokens = lexed?;
+    let text = std::str::from_utf8(bytes).map_err(|why| Unreadable(why.to_string()))?;
+    counted(path, std::any::type_name::<flat::Tokens>());
+    let read = flat::Tokens::of(text, tokens).map_err(|_| Unreadable(TOO_LARGE.into()))?;
+    Ok(Arc::new(read))
+}
+
+/// A reading of the file at `path` into the type named `kind` counted, in
+/// the test build alone ([`READINGS`]), so that a test can see that a run
+/// reads each file once.
+fn counted(path: &str, kind: &'static str) {
+    #[cfg(not(test))]
+    let _ = (path, kind);
+    #[cfg(test)]
+    READINGS.with(|readings| {
+        *readings
+            .borrow_mut()
+            .entry((path.to_owned(), kind))
+            .or_default() += 1;
+    });
+}
+
+/// Why a file is no Rust a flat reading holds: more tokens or text than
+/// its counts of 32 bits count.
+const TOO_LARGE: &str = "more tokens or text than a reading counts, four thousand million";
+
+/// The tokens of the file at `path`, as proc-macro2 lexes them, once on
+/// a thread in a run ([`memoised`]): what [`read`] parses, and what
+/// [`flattened`] keeps flat.
+fn tokens(path: &str, bytes: &[u8]) -> Result<TokenStream, Unreadable> {
+    remembered(&LEXED, path, bytes, || lex(bytes))
+}
+
+/// The tokens of the file at `path` of `bytes` for its parse: those the run
+/// kept ([`tokens`]), taken from it -- the parse is kept instead -- so that
+/// syn reads tokens no other holds, which it moves rather than copies; or
+/// lexed anew.
+fn taken(path: &str, bytes: &[u8]) -> Result<TokenStream, Unreadable> {
+    let kept = LEXED.with(|memory| {
+        let mut memory = memory.borrow_mut();
+        let kept = memory.as_mut()?;
+        if kept.get(path).is_some_and(|kept| *kept.bytes == *bytes) {
+            kept.remove(path).map(|kept| kept.read)
+        } else {
+            None
+        }
+    });
+    kept.unwrap_or_else(|| lexed_anew(path, bytes))
+}
+
+/// The file at `path` of `bytes` lexed by proc-macro2, kept by none
+/// ([`lex`]); the test build counts it.
+fn lexed_anew(path: &str, bytes: &[u8]) -> Result<TokenStream, Unreadable> {
+    counted(path, std::any::type_name::<TokenStream>());
+    lex(bytes)
+}
+
+/// `bytes` lexed by proc-macro2, as the compiler lexes them.
+fn lex(bytes: &[u8]) -> Result<TokenStream, Unreadable> {
+    let text = std::str::from_utf8(bytes).map_err(|why| Unreadable(why.to_string()))?;
+    text.parse().map_err(|why: proc_macro2::LexError| {
+        let (line, column) = place(why.span());
+        Unreadable(format!("line {line}, column {column}: {why}"))
+    })
+}
+
+/// What one run of the rules over a tree has read on one thread
+/// ([`memoised`]): each file by its path, with the bytes it was read from
+/// and what reading them gave.
 type Read<T> = RefCell<Option<HashMap<String, Kept<T>>>>;
 
 /// A file a run has read: its bytes, compared whole with those a rule
@@ -92,32 +207,16 @@ struct Kept<T> {
 struct Unreadable(String);
 
 thread_local! {
-    /// The files lexed in the run, each once ([`lexed`]).
+    /// The files lexed by proc-macro2 on this thread in the run, each once
+    /// ([`tokens`]): the first thread's, which parses.
     static LEXED: Read<TokenStream> = const { RefCell::new(None) };
     /// The files parsed in the run, each once ([`read`]).
     static PARSED: Read<Rc<syn::File>> = const { RefCell::new(None) };
-    /// What the run derived once from the tree it reads whole
-    /// ([`derived`]).
-    static DERIVED: RefCell<Option<Derived>> = const { RefCell::new(None) };
-    /// What the run derived from each file's tokens, once a file and kind
-    /// ([`from_tokens`]).
-    static FROM_TOKENS: RefCell<Option<FromTokens>> = const { RefCell::new(None) };
-}
-
-/// What a run derived from each file's tokens ([`from_tokens`]): by the
-/// kind derived and the file's path, with the bytes it was read from.
-type FromTokens = HashMap<(TypeId, String), Kept<Rc<dyn Any>>>;
-
-/// What a run has derived from the tree it reads whole ([`derived`]): the
-/// tree, by its address alone -- never read through it -- and each index
-/// by its type.
-struct Derived {
-    /// The tree the run reads whole: borrowed for the whole run, so that
-    /// no other tree can stand at its address while the run lasts, and
-    /// what it holds cannot change.
-    whole: *const Tree,
-    /// Each index derived from it, by its type.
-    kept: HashMap<TypeId, Rc<dyn Any>>,
+    /// The run this thread reads for ([`memoised`]).
+    static RUN: RefCell<Option<Arc<Run>>> = const { RefCell::new(None) };
+    /// Whether this thread is the run's first, which runs the rules that
+    /// parse ([`memoised`]).
+    static PARSES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[cfg(test)]
@@ -169,27 +268,44 @@ impl Drop for Running {
     }
 }
 
-/// Fails a reading of a file's tokens or syntax tree ([`lexed`],
-/// [`read`], [`from_tokens`]), read anew or kept from an earlier reading,
-/// where a rule that says it reads no Rust ([`crate::Reads::Text`]) asks
-/// it: the rule a run of the rules is running ([`Running`]), whatever id
-/// the reading is for -- a shared helper reads under an id of its own --
-/// or, outside a run, as a rule's own tests call it, the rule whose id
-/// `rule` is. The conformance crate's tests hold each rule to its word so
-/// in every test that reaches its reading, not over its cases alone; an id
-/// of no rule (a test's own) is held to nothing outside a run.
+/// Fails a reading of a file's tokens ([`lexed`], [`from_tokens`]) or
+/// its syntax tree ([`read`]) -- `parses` -- read anew or kept from an
+/// earlier reading, where a rule that says it reads less asks it: no Rust
+/// at all ([`crate::Reads::Text`]), or a syntax tree where it says it reads
+/// tokens alone ([`crate::Reads::Tokens`]). Held for the rule a run of the
+/// rules is running ([`Running`]), whatever id the reading is for -- a
+/// shared helper reads under an id of its own -- or, outside a run, as a
+/// rule's own tests call it, for the rule whose id `rule` is. The
+/// conformance crate's tests hold each rule to its word so in every test
+/// that reaches its reading, not over its cases alone; an id of no rule (a
+/// test's own) is held to nothing outside a run.
 #[cfg(test)]
-fn held_to_its_word(rule: &'static str) {
+fn held_to_its_word(rule: &'static str, parses: bool) {
     let running = RUNNING.with(std::cell::Cell::get);
     let said = crate::RULES
         .iter()
         .find(|each| each.id == rule)
         .map(|each| each.reads);
+    let refused = |reads: Option<crate::Reads>| match reads {
+        Some(crate::Reads::Text) => true,
+        Some(crate::Reads::Tokens) => parses,
+        Some(crate::Reads::Rust) | None => false,
+    };
     assert!(
-        running != Some(crate::Reads::Text) && said != Some(crate::Reads::Text),
-        "a file's tokens or syntax tree read for {rule} while a rule that says it reads no \
-         Rust asks it (the rule running: {running:?}; {rule}: {said:?})"
+        !refused(running) && !refused(said),
+        "a file's {} read for {rule} while a rule that says it reads less asks it (the rule \
+         running: {running:?}; {rule}: {said:?})",
+        if parses { "syntax tree" } else { "tokens" }
     );
+}
+
+/// Whether `readings` count a parse of any file.
+#[cfg(test)]
+pub(crate) fn parsed_any(
+    readings: &std::collections::BTreeMap<(String, &'static str), usize>,
+) -> bool {
+    let parsed = std::any::type_name::<Rc<syn::File>>();
+    readings.keys().any(|(_, kind)| *kind == parsed)
 }
 
 /// Another thread's `readings` counted as this thread's: a run on several
@@ -205,40 +321,174 @@ pub(crate) fn count(readings: std::collections::BTreeMap<(String, &'static str),
     });
 }
 
-/// `run`, every file a rule of it lexes or parses read once, however many
-/// rules read it: the rules of one stage read the same files, and each
-/// read them all anew (a third of a second for the parse alone, the CI
-/// research measured, for every rule that reads every file). What is
-/// read is kept by the file's path with its bytes, and handed only to a
-/// rule that hands in the same bytes, compared whole -- so that a rule
-/// that reads a text of its own making is never handed another's, and a
-/// rule's part of the tree ([`crate::Scope`]) is handed the whole tree's
-/// reading -- and it is let go when `run` ends, however it ends, as
-/// `ending` says. What the rules derive from `whole`, the tree the run reads
-/// whole, is derived once too ([`derived`]).
-pub(crate) fn memoised<T>(whole: &Tree, ending: Ending, run: impl FnOnce() -> T) -> T {
-    /// Lets the run's files go when dropped.
+/// What one run of the rules reads, shared by all its threads
+/// ([`crate::check_costed`]): each Rust file its rules may lex, read once
+/// when a rule first asks for it and kept flat for every thread
+/// ([`flat_tokens`]); what its rules derive from a file's tokens, and from
+/// the tree it reads whole, derived once by whichever thread first asks
+/// ([`made_once`]).
+pub(crate) struct Run {
+    /// The tree the run reads whole, by its address alone -- never read
+    /// through it: the run borrows it to its end, so that no other tree
+    /// can stand at its address while the run lasts.
+    whole: usize,
+    /// The files its rules may lex, by path.
+    files: HashMap<String, Slot>,
+    /// Whether the first thread still runs the rules that parse: while it
+    /// does, no other thread reads a file they may parse.
+    parsing: Mutex<bool>,
+    /// Woken when the first thread has read such a file, and when it has
+    /// run those rules.
+    read: std::sync::Condvar,
+    /// What was derived from a file's tokens, by the kind and the path.
+    from_tokens: Mutex<HashMap<(TypeId, String), Making>>,
+    /// What was derived from the tree read whole, by its kind.
+    derived: Mutex<HashMap<TypeId, Making>>,
+    /// Woken when a derivation is made, or its maker let it go unmade.
+    made: std::sync::Condvar,
+}
+
+/// A derivation of a run: being made by one of its threads, or made.
+enum Making {
+    /// Being made by a thread.
+    Being,
+    /// Made: a value of the kind its key names.
+    Made(Shared),
+}
+
+/// Something derived once and shared by the threads of a run, of a kind
+/// its key names.
+type Shared = Arc<dyn Any + Send + Sync>;
+
+/// A file a run may lex: its bytes, compared whole with those a rule hands
+/// in, and its tokens flat, once read.
+struct Slot {
+    /// The bytes read.
+    bytes: Box<[u8]>,
+    /// Whether a rule that parses may read it: the first thread keeps its
+    /// proc-macro2 tokens for the parse ([`tokens`]), and no other reads it
+    /// while that thread runs those rules; any other file, the thread that
+    /// reads it lets them go as soon as they are flat.
+    parsed: bool,
+    /// Its tokens, flat, or why it is no Rust a rule can read.
+    read: OnceLock<Result<Arc<flat::Tokens>, Unreadable>>,
+}
+
+impl Run {
+    /// A run over `whole` that may lex the files `lexed`, by path with
+    /// their bytes and whether a rule that parses may read it.
+    pub(crate) fn new<'t>(
+        whole: &Tree,
+        lexed: impl IntoIterator<Item = (&'t str, &'t [u8], bool)>,
+    ) -> Self {
+        let mut files = HashMap::new();
+        for (path, bytes, parsed) in lexed {
+            files.entry(path.to_owned()).or_insert_with(|| Slot {
+                bytes: bytes.into(),
+                parsed,
+                read: OnceLock::new(),
+            });
+        }
+        Self {
+            whole: std::ptr::from_ref(whole).addr(),
+            files,
+            parsing: Mutex::new(true),
+            read: std::sync::Condvar::new(),
+            from_tokens: Mutex::new(HashMap::new()),
+            derived: Mutex::new(HashMap::new()),
+            made: std::sync::Condvar::new(),
+        }
+    }
+
+    /// Waits, on a thread but the first, until `slot` -- a file a rule that
+    /// parses may read -- is read, or the first thread has run those rules.
+    fn parsed_or_parsing(&self, slot: &Slot) {
+        let mut parsing = self
+            .parsing
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        while *parsing && slot.read.get().is_none() {
+            parsing = self
+                .read
+                .wait(parsing)
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+        }
+    }
+
+    /// Wakes the threads waiting for a file the first thread read.
+    fn read_one(&self) {
+        let _parsing = self
+            .parsing
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.read.notify_all();
+    }
+
+    /// The first thread has run the rules that parse, or ended: every
+    /// thread may read any file from now on, and those waiting are woken.
+    fn parsed_all(&self) {
+        let mut parsing = self
+            .parsing
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *parsing = false;
+        self.read.notify_all();
+    }
+}
+
+/// The first thread of the run on this thread has run the rules that parse
+/// ([`Run`]): the files they may parse are any thread's to read now.
+pub(crate) fn parsed_all() {
+    if let Some(run) = RUN.with(|run| run.borrow().clone()) {
+        run.parsed_all();
+    }
+    // This thread parses no more: what it lexes from now on is let go as
+    // soon as it is flat, and it waits for others as any thread does.
+    PARSES.with(|parses| parses.set(false));
+}
+
+/// `run`, on this thread, in `reading` -- what this run of the rules reads,
+/// shared by its threads ([`Run`]) -- every file a rule of it lexes or
+/// parses read once, however many rules read it: the rules of one stage
+/// read the same files, and each read them all anew (a third of a second
+/// for the parse alone, the CI research measured, for every rule that
+/// reads every file). The thread that `parses` -- the first, which runs
+/// the rules that parse -- reads the files they may parse, and no other
+/// does until it says it has run them ([`parsed_all`]), or ends however it
+/// ends ([`flat_tokens`]). What is read is kept by the file's path
+/// with its bytes, and handed only to a rule that hands in the same bytes,
+/// compared whole -- so that a rule that reads a text of its own making is
+/// never handed another's, and a rule's part of the tree
+/// ([`crate::Scope`]) is handed the whole tree's reading -- and this
+/// thread's part of it is let go when `run` ends, however it ends, as
+/// `ending` says. What the rules derive from the tree the run reads whole
+/// is derived once too ([`derived`]).
+pub(crate) fn memoised<T>(
+    reading: &Arc<Run>,
+    parses: bool,
+    ending: Ending,
+    run: impl FnOnce() -> T,
+) -> T {
+    /// Lets this thread's part of the run go when dropped, and says the
+    /// rules that parse are run where this thread ran them.
     struct Forget(Ending);
     impl Drop for Forget {
         fn drop(&mut self) {
+            if PARSES.with(|parses| parses.replace(false)) {
+                parsed_all();
+            }
             let lexed = LEXED.with(|read| read.borrow_mut().take());
             let parsed = PARSED.with(|read| read.borrow_mut().take());
-            let derived = DERIVED.with(|derived| derived.borrow_mut().take());
-            let from_tokens = FROM_TOKENS.with(|kept| kept.borrow_mut().take());
+            let shared = RUN.with(|run| run.borrow_mut().take());
             if self.0 == Ending::WithTheProcess {
-                std::mem::forget((lexed, parsed, derived, from_tokens));
+                std::mem::forget((lexed, parsed, shared));
             }
         }
     }
     LEXED.with(|read| *read.borrow_mut() = Some(HashMap::new()));
     PARSED.with(|read| *read.borrow_mut() = Some(HashMap::new()));
-    FROM_TOKENS.with(|kept| *kept.borrow_mut() = Some(HashMap::new()));
-    DERIVED.with(|derived| {
-        *derived.borrow_mut() = Some(Derived {
-            whole: std::ptr::from_ref(whole),
-            kept: HashMap::new(),
-        });
-    });
+    RUN.with(|run| *run.borrow_mut() = Some(Arc::clone(reading)));
+    PARSES.with(|first| first.set(parses));
     let _forget = Forget(ending);
     run()
 }
@@ -258,101 +508,143 @@ pub enum Ending {
 
 /// What `derive` gives of `tree`, an index of the whole tree that more
 /// than one rule asks for (the crates' test code, [`crate::test_code`]):
-/// derived once in a run of [`memoised`], where `tree` is the very tree the
-/// run reads whole -- the one at its address, which the run borrows to its
-/// end -- and anew for any other tree: a rule's part of it
-/// ([`crate::Scope`]), a tree of a rule's own making, or outside a run.
-/// One index a type: `derive` must say all of what `T` is of the tree.
-pub(crate) fn derived<T: 'static>(tree: &Tree, derive: impl FnOnce(&Tree) -> T) -> Rc<T> {
-    let kept = DERIVED.with(|derived| {
-        derived
-            .borrow()
-            .as_ref()
-            .filter(|derived| std::ptr::eq(derived.whole, tree))
-            .map(|derived| {
-                derived
-                    .kept
-                    .get(&TypeId::of::<T>())
-                    .and_then(|kept| Rc::clone(kept).downcast::<T>().ok())
-            })
-    });
-    match kept {
-        // The run's whole tree, the index derived before.
-        Some(Some(index)) => index,
-        // The run's whole tree, the index not yet derived.
-        Some(None) => {
-            let index = Rc::new(derive(tree));
-            let kept: Rc<T> = Rc::clone(&index);
-            let kept: Rc<dyn Any> = kept;
-            // Kept where the lookup found the run's whole tree, which the
-            // run keeps to its end.
-            DERIVED.with(|derived| {
-                derived
-                    .borrow_mut()
-                    .as_mut()
-                    .map(|derived| derived.kept.insert(TypeId::of::<T>(), kept))
-            });
-            index
-        }
-        None => Rc::new(derive(tree)),
+/// derived once in a run of [`memoised`], by whichever thread first asks,
+/// where `tree` is the very tree the run reads whole -- the one at its
+/// address, which the run borrows to its end -- and anew for any other
+/// tree: a rule's part of it ([`crate::Scope`]), a tree of a rule's own
+/// making, or outside a run. One index a type: `derive` must say all of
+/// what `T` is of the tree.
+pub(crate) fn derived<T: Send + Sync + 'static>(
+    tree: &Tree,
+    derive: impl FnOnce(&Tree) -> T,
+) -> Arc<T> {
+    let run = RUN.with(|run| run.borrow().clone());
+    let Some(run) = run.filter(|run| run.whole == std::ptr::from_ref(tree).addr()) else {
+        return Arc::new(derive(tree));
+    };
+    made_once(&run.derived, &run.made, TypeId::of::<T>(), || {
+        Arc::new(derive(tree))
+    })
+}
+
+/// What `make` makes, made once in a run whose derivations of a kind are
+/// `kept` by `key`, `woken` as each is made: by whichever thread asks
+/// first, every other thread waiting for it -- but the first, which runs
+/// the rules that parse ([`memoised`]) and makes its own where another is
+/// making it: that other may be waiting for a file the first thread is to
+/// parse ([`Run::parsed_or_parsing`]), so the first thread waits for no
+/// other, and the run cannot deadlock. A maker that ends unwinding lets
+/// the derivation go unmade, and the next to ask makes it. One kind a
+/// key: a value kept under it of another kind is made anew.
+fn made_once<K, V>(
+    kept: &Mutex<HashMap<K, Making>>,
+    woken: &std::sync::Condvar,
+    key: K,
+    make: impl FnOnce() -> V,
+) -> V
+where
+    K: Eq + std::hash::Hash + Clone,
+    V: Clone + Send + Sync + 'static,
+{
+    /// A derivation being made, let go unmade where its maker unwinds.
+    struct Unmade<'k, K: Eq + std::hash::Hash> {
+        /// The run's derivations.
+        kept: &'k Mutex<HashMap<K, Making>>,
+        /// Woken as a derivation is made or let go.
+        made: &'k std::sync::Condvar,
+        /// The derivation's key, until it is made.
+        key: Option<K>,
     }
+    impl<K: Eq + std::hash::Hash> Drop for Unmade<'_, K> {
+        fn drop(&mut self) {
+            if let Some(key) = self.key.take() {
+                self.kept
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .remove(&key);
+                self.made.notify_all();
+            }
+        }
+    }
+    let first = PARSES.with(std::cell::Cell::get);
+    let mut held = kept
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    loop {
+        match held.get(&key) {
+            Some(Making::Made(value)) => {
+                let value = value.downcast_ref::<V>().cloned();
+                drop(held);
+                return value.unwrap_or_else(make);
+            }
+            Some(Making::Being) if first => {
+                drop(held);
+                return make();
+            }
+            Some(Making::Being) => {
+                held = woken
+                    .wait(held)
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+            }
+            None => break,
+        }
+    }
+    held.insert(key.clone(), Making::Being);
+    drop(held);
+    let mut unmade = Unmade {
+        kept,
+        made: woken,
+        key: Some(key.clone()),
+    };
+    let value = make();
+    // Made: kept for every thread, never let go.
+    unmade.key = None;
+    kept.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(key, Making::Made(Arc::new(value.clone())));
+    woken.notify_all();
+    value
 }
 
 /// What `derive` makes of the tokens of the file at `path` of `bytes`
 /// ([`lexed`]), a `T`, or why it cannot -- a group nested past what it
 /// reads, said as [`Past`] says it: derived once in a run of [`memoised`]
-/// for every rule that asks it of the same bytes, as a file is lexed once,
-/// and anew outside a run; or the finding of `rule` that the file is no
-/// Rust the rule can read, said as [`lexed`] says it. One derivation a
-/// type: `derive` must say all of what `T` is of the tokens.
-pub(crate) fn from_tokens<T: 'static>(
+/// for every rule on every thread that asks it of the same bytes the run
+/// reads ([`Run`]), by whichever thread first asks, and anew otherwise; or the
+/// finding of `rule` that the file is no Rust the rule can read, said as
+/// [`lexed`] says it. One derivation a type: `derive` must say all of what
+/// `T` is of the tokens.
+pub(crate) fn from_tokens<T: Send + Sync + 'static>(
     path: &str,
     bytes: &[u8],
     rule: &'static str,
-    derive: impl FnOnce(TokenStream) -> Result<T, String>,
-) -> Result<Rc<T>, Finding> {
+    derive: impl FnOnce(flat::Stream<'_>) -> Result<T, String>,
+) -> Result<Arc<T>, Finding> {
     #[cfg(test)]
-    held_to_its_word(rule);
-    let key = (TypeId::of::<T>(), path.to_owned());
-    let kept = FROM_TOKENS.with(|kept| {
-        kept.borrow()
-            .as_ref()
-            .and_then(|kept| kept.get(&key))
-            .filter(|kept| *kept.bytes == *bytes)
-            .map(|kept| kept.read.clone())
-    });
-    let found = match kept.map(|read| read.map(Rc::downcast::<T>)) {
-        Some(Ok(Ok(derived))) => Ok(derived),
-        Some(Err(unread)) => Err(unread),
-        // Not derived yet in the run, or outside one.
-        Some(Ok(Err(_))) | None => {
-            let found = tokens(path, bytes)
-                .map_err(|Unreadable(why)| {
-                    Unreadable(format!("{why}; the compiler refuses it too"))
-                })
-                .and_then(|tokens| derive(tokens).map_err(Unreadable))
-                .map(Rc::new);
-            let read = found.clone().map(|derived| -> Rc<dyn Any> { derived });
-            // The first bytes read at a path the ones kept, as [`remembered`]
-            // keeps them.
-            FROM_TOKENS.with(|kept| {
-                if let Some(kept) = kept.borrow_mut().as_mut() {
-                    kept.entry(key).or_insert_with(|| Kept {
-                        bytes: bytes.into(),
-                        read,
-                    });
-                }
-            });
-            found
-        }
-    };
-    found.map_err(|Unreadable(why)| Finding {
+    held_to_its_word(rule, false);
+    let unread = |Unreadable(why)| Finding {
         path: path.to_owned(),
         line: 0,
         column: 0,
         rule,
         message: format!("is no Rust the rule can read ({why})"),
-    })
+    };
+    let fresh = || -> Result<Arc<T>, Unreadable> {
+        let tokens = flat_tokens(path, bytes)
+            .map_err(|Unreadable(why)| Unreadable(format!("{why}; the compiler refuses it too")))?;
+        derive(tokens.stream()).map(Arc::new).map_err(Unreadable)
+    };
+    let run = RUN.with(|run| run.borrow().clone());
+    let Some(run) = run.filter(|_| run_reads(path, bytes)) else {
+        return fresh().map_err(unread);
+    };
+    made_once(
+        &run.from_tokens,
+        &run.made,
+        (TypeId::of::<T>(), path.to_owned()),
+        fresh,
+    )
+    .map_err(unread)
 }
 
 /// What `read` gives for the file at `path` of `bytes`: kept in `memory`
@@ -408,8 +700,15 @@ pub(crate) fn is_rust(path: &str) -> bool {
     has_extension(path, "rs")
 }
 
-/// Whether `token` is the punctuation `character`.
-pub(crate) fn is_punct(token: Option<&TokenTree>, character: char) -> bool {
+/// Whether `token`, of a file's tokens read flat, is the punctuation
+/// `character`.
+pub(crate) fn is_punct(token: Option<&flat::Token<'_>>, character: char) -> bool {
+    matches!(token, Some(flat::Token::Punct(punct)) if punct.as_char() == character)
+}
+
+/// Whether `token`, of proc-macro2's -- syn's, within a syntax tree -- is
+/// the punctuation `character`.
+pub(crate) fn is_punct_of(token: Option<&TokenTree>, character: char) -> bool {
     matches!(token, Some(TokenTree::Punct(punct)) if punct.as_char() == character)
 }
 
@@ -441,7 +740,7 @@ pub(crate) fn parsed<'t>(
 /// it could not read.
 pub(crate) fn read(path: &str, bytes: &[u8], rule: &'static str) -> Result<Rc<syn::File>, Finding> {
     #[cfg(test)]
-    held_to_its_word(rule);
+    held_to_its_word(rule, true);
     remembered(&PARSED, path, bytes, || {
         syntax_tree(path, bytes).map(Rc::new)
     })
@@ -455,15 +754,26 @@ pub(crate) fn read(path: &str, bytes: &[u8], rule: &'static str) -> Result<Rc<sy
 }
 
 /// The file at `path` of `bytes` parsed as a file of Rust, from its tokens
-/// as the run read them ([`tokens`]), or why it is none a rule reads.
+/// as the run read them ([`taken`]), or why it is none a rule reads.
 fn syntax_tree(path: &str, bytes: &[u8]) -> Result<syn::File, Unreadable> {
     let text = std::str::from_utf8(bytes).map_err(|why| Unreadable(why.to_string()))?;
     let refused = |why: String| Unreadable(format!("{why}; the compiler refuses it too"));
     // The tokens first, which proc-macro2 reads without recursing: how
     // deep the file goes is known before syn's parser, which recurses, is
-    // given them.
-    let tokens = tokens(path, bytes).map_err(|Unreadable(why)| refused(why))?;
-    if let Some(past) = past_the_bounds(tokens.clone()) {
+    // given them -- from the file's tokens read flat, the run's where it
+    // read them ahead.
+    // The run's reading first, which keeps the tokens it lexed on this
+    // thread for the parse to take; then the tokens, those or lexed anew.
+    let (flat, tokens) = if run_reads(path, bytes) {
+        let flat = flat_tokens(path, bytes);
+        (flat, taken(path, bytes))
+    } else {
+        let tokens = taken(path, bytes);
+        (flattened(path, bytes, tokens.clone()), tokens)
+    };
+    let tokens = tokens.map_err(|Unreadable(why)| refused(why))?;
+    let flat = flat.map_err(|Unreadable(why)| refused(why))?;
+    if let Some(past) = past_the_bounds(flat.stream()) {
         return Err(Unreadable(past.said()));
     }
     // A script's first line, `#!` but no inner attribute's `#![`, is
@@ -511,9 +821,9 @@ impl Past {
 }
 
 /// A group of tokens being read for [`past_the_bounds`].
-struct Open {
+struct Open<'a> {
     /// Its tokens still to read.
-    tokens: proc_macro2::token_stream::IntoIter,
+    tokens: flat::Iter<'a>,
     /// How many in a row.
     run: usize,
     /// Whether the last was a `{..}` group.
@@ -525,7 +835,7 @@ struct Open {
 
 /// Where `tokens` first nest deeper than [`DEEPEST`] or run longer than
 /// [`LONGEST`]; none where they never do.
-fn past_the_bounds(tokens: proc_macro2::TokenStream) -> Option<Past> {
+fn past_the_bounds(tokens: flat::Stream<'_>) -> Option<Past> {
     let mut open = vec![Open {
         tokens: tokens.into_iter(),
         run: 0,
@@ -541,18 +851,18 @@ fn past_the_bounds(tokens: proc_macro2::TokenStream) -> Option<Past> {
             group.run = 0;
         }
         group.braced =
-            matches!(&token, TokenTree::Group(inner) if inner.delimiter() == Delimiter::Brace);
+            matches!(&token, flat::Token::Group(inner) if inner.delimiter() == Delimiter::Brace);
         // An attribute -- its `#`, an inner one's `!` and its `[..]` --
         // counts nothing toward the run: syn reads attributes in a loop.
         let begun = group.attribute;
         match &token {
-            TokenTree::Group(inner) if begun > 0 && inner.delimiter() == Delimiter::Bracket => {
+            flat::Token::Group(inner) if begun > 0 && inner.delimiter() == Delimiter::Bracket => {
                 group.attribute = 0;
             }
-            TokenTree::Punct(punct) if begun == 1 && punct.as_char() == '!' => {
+            flat::Token::Punct(punct) if begun == 1 && punct.as_char() == '!' => {
                 group.attribute = 2;
             }
-            TokenTree::Punct(punct) if punct.as_char() == '#' => {
+            flat::Token::Punct(punct) if punct.as_char() == '#' => {
                 group.run += begun;
                 group.attribute = 1;
             }
@@ -571,10 +881,10 @@ fn past_the_bounds(tokens: proc_macro2::TokenStream) -> Option<Past> {
             return Some(past(false));
         }
         match &token {
-            TokenTree::Punct(punct) if matches!(punct.as_char(), ',' | ';') => {
+            flat::Token::Punct(punct) if matches!(punct.as_char(), ',' | ';') => {
                 group.run = 0;
             }
-            TokenTree::Group(inner) => {
+            flat::Token::Group(inner) => {
                 if open.len() >= DEEPEST {
                     return Some(past(true));
                 }
@@ -594,20 +904,39 @@ fn past_the_bounds(tokens: proc_macro2::TokenStream) -> Option<Past> {
 /// Whether `token`, after a `{..}` group, starts an item, a statement or
 /// an arm anew ([`LONGEST`]): an attribute's `#`, or a word but `else`,
 /// `as` and `in`.
-fn starts_anew(token: &proc_macro2::TokenTree) -> bool {
+fn starts_anew(token: &flat::Token<'_>) -> bool {
     match token {
-        proc_macro2::TokenTree::Ident(word) => {
-            !["else", "as", "in"].iter().any(|going_on| word == going_on)
-        }
-        proc_macro2::TokenTree::Punct(punct) => punct.as_char() == '#',
+        flat::Token::Ident(word) => !["else", "as", "in"].iter().any(|going_on| word == going_on),
+        flat::Token::Punct(punct) => punct.as_char() == '#',
         _ => false,
     }
 }
 
-/// The line and column, from one, where `span` starts.
-pub(crate) fn place(span: Span) -> (usize, usize) {
-    let start = span.start();
-    (start.line, start.column + 1)
+/// The line and column, from one, where `span` starts: proc-macro2's
+/// place of a token, or a token's of a file read flat.
+pub(crate) fn place(span: impl Placed) -> (usize, usize) {
+    let (line, column) = span.started();
+    (line, column + 1)
+}
+
+/// Where a token starts: its line from one, and its column from zero.
+pub(crate) trait Placed: Copy {
+    /// Its line, from one, and column, from zero.
+    fn started(&self) -> (usize, usize);
+}
+
+impl Placed for Span {
+    fn started(&self) -> (usize, usize) {
+        let start = self.start();
+        (start.line, start.column)
+    }
+}
+
+impl Placed for flat::Span {
+    fn started(&self) -> (usize, usize) {
+        let start = self.start();
+        (start.line, start.column)
+    }
 }
 
 /// Whether `attributes` make what they are on a test's: `#[test]`, or
@@ -667,23 +996,23 @@ fn is_test_meta(meta: &syn::Meta) -> bool {
 /// path, a `cfg`'s list. A name and its value, `name = ...`, is neither,
 /// and is not parsed: every line of a documentation comment is one,
 /// `doc = "..."`, most of the attributes a file holds.
-fn meta(body: &[TokenTree]) -> Option<syn::Meta> {
-    if matches!(body, [_, TokenTree::Punct(equals), ..] if equals.as_char() == '=') {
+fn meta(body: &[flat::Token<'_>]) -> Option<syn::Meta> {
+    if matches!(body, [_, flat::Token::Punct(equals), ..] if equals.as_char() == '=') {
         return None;
     }
-    syn::parse2(body.iter().cloned().collect()).ok()
+    syn::parse2(flat::rebuilt(body.iter().copied())).ok()
 }
 
 /// Whether an attribute's tokens within its brackets, `body`, make what it
 /// is on a test function ([`is_test`] of a rule that reads tokens, without
 /// the `cfg`).
-pub(crate) fn is_test_function_attribute(body: &[TokenTree]) -> bool {
+pub(crate) fn is_test_function_attribute(body: &[flat::Token<'_>]) -> bool {
     meta(body).is_some_and(|meta| is_test_function_meta(&meta))
 }
 
 /// Whether an attribute's tokens within its brackets, `body`, are a `cfg`
 /// whose predicate holds only in a test build.
-pub(crate) fn is_test_condition_attribute(body: &[TokenTree]) -> bool {
+pub(crate) fn is_test_condition_attribute(body: &[flat::Token<'_>]) -> bool {
     meta(body).is_some_and(|meta| is_test_condition_meta(&meta))
 }
 
@@ -691,7 +1020,7 @@ pub(crate) fn is_test_condition_attribute(body: &[TokenTree]) -> bool {
 /// of what it is on, where it is a `cfg`: each its predicate names as
 /// `feature = "..."`, alone or among `all(...)`'s. `any(...)` and
 /// `not(...)` require none, as no other attribute does.
-pub(crate) fn required_features(body: &[TokenTree]) -> std::collections::BTreeSet<String> {
+pub(crate) fn required_features(body: &[flat::Token<'_>]) -> std::collections::BTreeSet<String> {
     let mut features = std::collections::BTreeSet::new();
     if let Some(syn::Meta::List(list)) = meta(body)
         && list.path.is_ident("cfg")
@@ -729,13 +1058,13 @@ fn conjoined(predicate: &syn::Meta, features: &mut std::collections::BTreeSet<St
 
 /// Whether an attribute's tokens within its brackets, `body`, make what it
 /// is on test code: [`is_test`] of a rule that reads tokens.
-pub(crate) fn is_test_attribute(body: &[TokenTree]) -> bool {
+pub(crate) fn is_test_attribute(body: &[flat::Token<'_>]) -> bool {
     meta(body).is_some_and(|meta| is_test_meta(&meta))
 }
 
 /// `name` as it is spelt, without a raw identifier's `r#`: `r#loop` is
 /// `loop`.
-pub(crate) fn unraw(name: &proc_macro2::Ident) -> String {
+pub(crate) fn unraw(name: &impl std::fmt::Display) -> String {
     let name = name.to_string();
     match name.strip_prefix("r#") {
         Some(word) => word.to_owned(),
@@ -743,8 +1072,18 @@ pub(crate) fn unraw(name: &proc_macro2::Ident) -> String {
     }
 }
 
-/// The value of `token`, where it is a string literal: `"x"`, `r#"x"#`.
-pub(crate) fn string_value(token: &TokenTree) -> Option<String> {
+/// The value of `token`, of a file's tokens read flat, where it is a
+/// string literal: `"x"`, `r#"x"#`.
+pub(crate) fn string_value(token: &flat::Token<'_>) -> Option<String> {
+    match token {
+        flat::Token::Literal(literal) => literal.value().map(str::to_owned),
+        _ => None,
+    }
+}
+
+/// The value of `token`, of proc-macro2's -- syn's, within a syntax tree --
+/// where it is a string literal: `"x"`, `r#"x"#`.
+pub(crate) fn string_value_of(token: &TokenTree) -> Option<String> {
     syn::parse2::<syn::LitStr>(TokenStream::from(token.clone()))
         .ok()
         .map(|literal| literal.value())
@@ -866,12 +1205,66 @@ pub(crate) fn within_crate(path: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use std::rc::Rc;
+    use std::sync::Arc;
 
     use super::{
-        DEEPEST, Ending, LONGEST, Running, derived, from_tokens, holds, is_production, is_rust,
-        is_test, lexed, memoised, read, required_features,
+        DEEPEST, Ending, LONGEST, Making, PARSES, Run, Running, derived, from_tokens, holds,
+        is_production, is_rust, is_test, lexed, made_once, memoised, read, required_features,
     };
-    use crate::{Scope, Set, Tree, check, of, owners};
+    use crate::{Scope, Set, Tree, check, flat, of, owners};
+
+    /// Verifies: REQ-CI-42 (one reading shared by the threads of a run).
+    /// Technique: state-transition over a derivation's states -- absent,
+    /// being made by another thread, made, its maker unwound. Oracle:
+    /// specification -- the first thread never waits for a derivation
+    /// another thread is making, which may wait for a file the first
+    /// thread is to parse; a made one is handed to every thread; one whose
+    /// maker unwound is made by the next to ask.
+    #[test]
+    fn the_first_thread_never_waits_for_a_derivation_another_is_making() {
+        let kept = std::sync::Mutex::new(std::collections::HashMap::new());
+        let made = std::sync::Condvar::new();
+        kept.lock().expect("held").insert(1, Making::Being);
+        PARSES.with(|parses| parses.set(true));
+        assert_eq!(made_once(&kept, &made, 1, || 7), 7);
+        PARSES.with(|parses| parses.set(false));
+        assert!(matches!(
+            kept.lock().expect("held").get(&1),
+            Some(Making::Being)
+        ));
+        assert_eq!(made_once(&kept, &made, 2, || 8), 8);
+        assert_eq!(made_once(&kept, &made, 2, || 9), 8);
+        let unwound = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            made_once(&kept, &made, 3, || -> u32 { panic!("the maker unwinds") })
+        }));
+        assert!(unwound.is_err());
+        assert!(kept.lock().expect("held").get(&3).is_none());
+        assert_eq!(made_once(&kept, &made, 3, || 10), 10);
+        // Outside a run, the first thread's end of its parsing is its own.
+        PARSES.with(|parses| parses.set(true));
+        super::parsed_all();
+        assert!(!PARSES.with(std::cell::Cell::get));
+    }
+
+    /// `run` within a run of the rules over `whole` on this thread, the
+    /// first, which may lex and parse the files `ahead`, its reading let go
+    /// as `ending` says.
+    fn within<T>(
+        whole: &Tree,
+        ahead: &[(&str, &[u8])],
+        ending: Ending,
+        run: impl FnOnce() -> T,
+    ) -> T {
+        memoised(
+            &Arc::new(Run::new(
+                whole,
+                ahead.iter().map(|&(path, bytes)| (path, bytes, true)),
+            )),
+            true,
+            ending,
+            run,
+        )
+    }
 
     /// Verifies: REQ-CI-668. Technique: partition over a `cfg`'s predicate
     /// -- a feature alone, among `all(...)`'s, under `any(...)` or
@@ -882,8 +1275,8 @@ mod tests {
     #[test]
     fn a_condition_requires_the_features_its_predicate_holds_only_with() {
         let required = |body: &str| -> Vec<String> {
-            let tokens: proc_macro2::TokenStream = body.parse().unwrap_or_default();
-            let body: Vec<proc_macro2::TokenTree> = tokens.into_iter().collect();
+            let tokens = flat::Tokens::of(body, body.parse().unwrap_or_default()).expect("counted");
+            let body: Vec<flat::Token<'_>> = tokens.stream().into_iter().collect();
             required_features(&body).into_iter().collect()
         };
         assert_eq!(required("cfg(feature = \"a\")"), ["a"]);
@@ -938,7 +1331,11 @@ mod tests {
                 .find(|rule| rule.reads == reads)
                 .map_or("", |rule| rule.id)
         };
-        let (rust, text) = (said(crate::Reads::Rust), said(crate::Reads::Text));
+        let (rust, tokens, text) = (
+            said(crate::Reads::Rust),
+            said(crate::Reads::Tokens),
+            said(crate::Reads::Text),
+        );
         let file = b"fn f() {}\n";
         let readings = |rule: &'static str| -> [bool; 3] {
             [
@@ -954,15 +1351,23 @@ mod tests {
         };
         assert_eq!(readings(rust), [true; 3]);
         assert_eq!(readings("\u{a7}0"), [true; 3]);
+        assert_eq!(readings(tokens), [true, true, false]);
         assert_eq!(readings(text), [false; 3]);
         assert_eq!(running(crate::Reads::Rust, "\u{a7}0"), [true; 3]);
+        assert_eq!(
+            running(crate::Reads::Tokens, "\u{a7}0"),
+            [true, true, false]
+        );
+        assert_eq!(running(crate::Reads::Tokens, rust), [true, true, false]);
         assert_eq!(running(crate::Reads::Text, "\u{a7}0"), [false; 3]);
         assert_eq!(running(crate::Reads::Text, rust), [false; 3]);
         // Said again as before once the rule has run.
         assert_eq!(readings("\u{a7}0"), [true; 3]);
-        // Kept from the reading a rule that reads Rust asked: held all the same.
-        memoised(&Tree::new(), Ending::Freed, || {
+        // Kept from the reading a rule that reads Rust asked, or read
+        // ahead: held all the same.
+        within(&Tree::new(), &[("a.rs", file)], Ending::Freed, || {
             assert_eq!(readings(rust), [true; 3]);
+            assert_eq!(readings(tokens), [true, true, false]);
             assert_eq!(readings(text), [false; 3]);
             assert_eq!(running(crate::Reads::Text, "\u{a7}0"), [false; 3]);
         });
@@ -979,7 +1384,7 @@ mod tests {
         let first = read("a.rs", file, "\u{a7}0").expect("Rust");
         let second = read("a.rs", file, "\u{a7}0").expect("Rust");
         assert!(!Rc::ptr_eq(&first, &second));
-        memoised(&Tree::new(), Ending::Freed, || {
+        within(&Tree::new(), &[("a.rs", file)], Ending::Freed, || {
             let first = read("a.rs", file, "\u{a7}0").expect("Rust");
             let again = read("a.rs", file, "\u{a7}1").expect("Rust");
             assert!(Rc::ptr_eq(&first, &again));
@@ -998,15 +1403,20 @@ mod tests {
             };
             assert_eq!((unread.rule, again.rule), ("\u{a7}0", "\u{a7}1"));
             assert_eq!(unread.message, again.message);
+            // The run's reading of the tokens, one for every rule; other
+            // bytes at the path are read anew.
             let (_, tokens) = lexed("a.rs", file, "\u{a7}0").expect("Rust");
-            let (_, kept) = lexed("a.rs", file, "\u{a7}0").expect("Rust");
-            assert_eq!(tokens.to_string(), kept.to_string());
+            let (_, kept) = lexed("a.rs", file, "\u{a7}1").expect("Rust");
+            assert!(Arc::ptr_eq(&tokens, &kept));
+            assert_eq!(kept.stream().to_string(), "fn f () { }");
+            let (_, other) = lexed("a.rs", b"fn g() {}\n", "\u{a7}0").expect("Rust");
+            assert_eq!(other.stream().to_string(), "fn g () { }");
             let unlexed = lexed("d.rs", &[0xff], "\u{a7}0").expect_err("no text");
             assert!(unlexed.message.starts_with("is no Rust the rule can read"));
         });
         // A run that panics keeps nothing either.
         let panicked = std::panic::catch_unwind(|| {
-            memoised(&Tree::new(), Ending::Freed, || {
+            within(&Tree::new(), &[], Ending::Freed, || {
                 let _ = read("a.rs", file, "\u{a7}0");
                 panic!("the run's own");
             })
@@ -1017,14 +1427,19 @@ mod tests {
         assert!(!Rc::ptr_eq(&after, &again));
         // A run whose reading is left to the process keeps it within the
         // run alone too.
-        let within = memoised(&Tree::new(), Ending::WithTheProcess, || {
-            let first = read("a.rs", file, "\u{a7}0").expect("Rust");
-            let again = read("a.rs", file, "\u{a7}1").expect("Rust");
-            assert!(Rc::ptr_eq(&first, &again));
-            first
-        });
+        let kept = within(
+            &Tree::new(),
+            &[("a.rs", file)],
+            Ending::WithTheProcess,
+            || {
+                let first = read("a.rs", file, "\u{a7}0").expect("Rust");
+                let again = read("a.rs", file, "\u{a7}1").expect("Rust");
+                assert!(Rc::ptr_eq(&first, &again));
+                first
+            },
+        );
         let after = read("a.rs", file, "\u{a7}0").expect("Rust");
-        assert!(!Rc::ptr_eq(&within, &after));
+        assert!(!Rc::ptr_eq(&kept, &after));
         let again = read("a.rs", file, "\u{a7}0").expect("Rust");
         assert!(!Rc::ptr_eq(&after, &again));
     }
@@ -1047,28 +1462,28 @@ mod tests {
         // Outside a run, each asking derives.
         let first = derived(&whole, count);
         let second = derived(&whole, count);
-        assert!(!Rc::ptr_eq(&first, &second));
+        assert!(!Arc::ptr_eq(&first, &second));
         assert_eq!(derivations.get(), 2);
-        memoised(&whole, Ending::Freed, || {
+        within(&whole, &[], Ending::Freed, || {
             let first = derived(&whole, count);
             let again = derived(&whole, count);
-            assert!(Rc::ptr_eq(&first, &again));
+            assert!(Arc::ptr_eq(&first, &again));
             assert_eq!(derivations.get(), 3);
             // Another tree, though it holds the same, is derived anew, and
             // kept nowhere.
             let other = derived(&part, count);
             let other_again = derived(&part, count);
-            assert!(!Rc::ptr_eq(&other, &other_again));
+            assert!(!Arc::ptr_eq(&other, &other_again));
             assert_eq!((*other, derivations.get()), (1, 5));
             // An index of another type is one of its own.
             let named = derived(&whole, |tree: &Tree| tree.holds("crates/"));
             assert!(*named);
-            assert!(Rc::ptr_eq(&first, &derived(&whole, count)));
+            assert!(Arc::ptr_eq(&first, &derived(&whole, count)));
             assert_eq!(derivations.get(), 5);
         });
         // After it, nothing is kept.
         let after = derived(&whole, count);
-        assert!(!Rc::ptr_eq(&first, &after));
+        assert!(!Arc::ptr_eq(&first, &after));
         assert_eq!(derivations.get(), 6);
     }
 
@@ -1082,30 +1497,33 @@ mod tests {
     #[test]
     fn what_a_file_s_tokens_give_is_derived_once_a_run() {
         let derivations = std::cell::Cell::new(0);
-        let count = |tokens: proc_macro2::TokenStream| {
+        let count = |tokens: flat::Stream<'_>| {
             derivations.set(derivations.get() + 1);
             Ok::<usize, String>(tokens.into_iter().count())
         };
         let file = b"fn f() {}\n";
         let first = from_tokens("a.rs", file, "\u{a7}0", count).expect("Rust");
         let second = from_tokens("a.rs", file, "\u{a7}0", count).expect("Rust");
-        assert!(!Rc::ptr_eq(&first, &second));
+        assert!(!Arc::ptr_eq(&first, &second));
         assert_eq!((*first, derivations.get()), (4, 2));
-        memoised(&Tree::new(), Ending::Freed, || {
+        let ahead: [(&str, &[u8]); 3] = [("a.rs", file), ("b.rs", b"fn f( {"), ("c.rs", file)];
+        within(&Tree::new(), &ahead, Ending::Freed, || {
             let first = from_tokens("a.rs", file, "\u{a7}0", count).expect("Rust");
             let again = from_tokens("a.rs", file, "\u{a7}1", count).expect("Rust");
-            assert!(Rc::ptr_eq(&first, &again));
+            assert!(Arc::ptr_eq(&first, &again));
             assert_eq!(derivations.get(), 3);
             // Other bytes at the path are read anew and kept nowhere.
             let other = from_tokens("a.rs", b"fn g() {}\n", "\u{a7}0", count).expect("Rust");
             assert_eq!((*other, derivations.get()), (4, 4));
-            assert!(Rc::ptr_eq(
+            assert!(Arc::ptr_eq(
                 &first,
                 &from_tokens("a.rs", file, "\u{a7}0", count).expect("Rust")
             ));
             // Another type is a derivation of its own.
-            let named = from_tokens("a.rs", file, "\u{a7}0", |tokens| Ok(tokens.to_string()))
-                .expect("Rust");
+            let named = from_tokens("a.rs", file, "\u{a7}0", |tokens: flat::Stream<'_>| {
+                Ok(tokens.to_string())
+            })
+            .expect("Rust");
             assert_eq!(named.as_str(), "fn f () { }");
             // Refused by the lexer, or by the derivation: each rule's
             // finding, the refusal kept.
@@ -1134,7 +1552,7 @@ mod tests {
             assert_eq!(derivations.get(), 4);
         });
         let after = from_tokens("a.rs", file, "\u{a7}0", count).expect("Rust");
-        assert!(!Rc::ptr_eq(&first, &after));
+        assert!(!Arc::ptr_eq(&first, &after));
         assert_eq!(derivations.get(), 5);
     }
 
@@ -1147,11 +1565,11 @@ mod tests {
     fn a_file_is_parsed_from_the_tokens_the_run_lexed() {
         let file = b"fn f() {}\n";
         let _ = super::readings();
-        memoised(&Tree::new(), Ending::Freed, || {
+        within(&Tree::new(), &[("a.rs", file)], Ending::Freed, || {
             let (_, tokens) = lexed("a.rs", file, "\u{a7}0").expect("Rust");
             let parsed = read("a.rs", file, "\u{a7}0").expect("Rust");
             assert_eq!(parsed.items.len(), 1);
-            assert_eq!(tokens.to_string(), "fn f () { }");
+            assert_eq!(tokens.stream().to_string(), "fn f () { }");
         });
         let kinds: Vec<(String, &str, usize)> = super::readings()
             .into_iter()
@@ -1161,6 +1579,7 @@ mod tests {
             kinds,
             [
                 ("a.rs".to_owned(), "File>", 1),
+                ("a.rs".to_owned(), "Tokens", 1),
                 ("a.rs".to_owned(), "TokenStream", 1)
             ]
         );

@@ -22,9 +22,10 @@
 //! only a `#[macro_use] extern crate` whose macros a crate of the
 //! workspace uses; the rest no lint holds.
 //!
-//! Both read a file's tokens, as the compiler lexes them, under `crates/`
-//! and `fuzz/targets/` -- where all of the repository's Rust is today; the
-//! shell read every `.rs` of the index, so a Rust file put elsewhere is a
+//! Both read a file's tokens, as the compiler lexes them, read flat
+//! ([`crate::flat`]), under `crates/` and `fuzz/targets/` -- where all of
+//! the repository's Rust is today; the shell read every `.rs` of the
+//! index, so a Rust file put elsewhere is a
 //! narrowing this rule does not see, and the places to widen: an attribute
 //! is read wherever it stands -- outer or inner, on an item, a field, a
 //! statement or an expression, inside a macro's body, and as each attribute
@@ -42,8 +43,7 @@
 //! file that does not lex, a symbolic link among the crates' files, and a
 //! tree with no Rust of the crates at all, which is no pass.
 
-use proc_macro2::{Delimiter, Ident, TokenStream, TokenTree};
-
+use crate::flat::{Delimiter, Ident, Stream, Token};
 use crate::syntax::{is_punct, is_rust, lexed, place};
 use crate::unsafety::{attribute, is_separator, links, streams, unread};
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
@@ -100,7 +100,7 @@ pub(crate) const SUPPRESSIONS: Rule = Rule {
         context: &[],
     },
     places: PLACES,
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check: suppressions,
     breakers: &[
         Case {
@@ -253,7 +253,7 @@ pub(crate) const EXPLICIT: Rule = Rule {
         context: &[],
     },
     places: PLACES,
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check: explicit,
     breakers: &[
         Case {
@@ -365,11 +365,11 @@ type Said = ((usize, usize), &'static str);
 /// One attribute an attribute's tokens apply: its name, a single word,
 /// and the tokens of its list -- `allow(..)` -- where it has one, and
 /// whether a `cfg_attr` applies it.
-struct Applied {
+struct Applied<'a> {
     /// Its name.
-    name: Ident,
+    name: Ident<'a>,
     /// The tokens within its parentheses; none where it is no list.
-    list: Option<Vec<TokenTree>>,
+    list: Option<Vec<Token<'a>>>,
     /// Whether a `cfg_attr` applies it, rather than the attribute itself.
     conditional: bool,
 }
@@ -378,15 +378,15 @@ struct Applied {
 /// `cfg_attr`'s part, applies, into `applied`: the body itself, or, for a
 /// `cfg_attr`, each attribute after its predicate, at any depth. A path of
 /// more than one segment, `rustfmt::skip`, names none of the rules'.
-fn apply(body: &[TokenTree], conditional: bool, applied: &mut Vec<Applied>) {
-    let Some(TokenTree::Ident(name)) = body.first() else {
+fn apply<'a>(body: &[Token<'a>], conditional: bool, applied: &mut Vec<Applied<'a>>) {
+    let Some(Token::Ident(name)) = body.first() else {
         return;
     };
     if is_separator(body, 1) {
         return;
     }
     let list = match body.get(1) {
-        Some(TokenTree::Group(group)) if group.delimiter() == Delimiter::Parenthesis => {
+        Some(Token::Group(group)) if group.delimiter() == Delimiter::Parenthesis => {
             Some(group.stream().into_iter().collect::<Vec<_>>())
         }
         _ => None,
@@ -400,7 +400,7 @@ fn apply(body: &[TokenTree], conditional: bool, applied: &mut Vec<Applied>) {
         return;
     }
     applied.push(Applied {
-        name: name.clone(),
+        name: *name,
         list,
         conditional,
     });
@@ -409,7 +409,7 @@ fn apply(body: &[TokenTree], conditional: bool, applied: &mut Vec<Applied>) {
 /// Every attribute `streams`, a file's of `text`, apply, each with the
 /// text that follows the attribute on its line: the place of a `//`
 /// comment beside it.
-fn applied<'a>(text: &'a str, streams: &[Vec<TokenTree>]) -> Vec<(Applied, &'a str)> {
+fn applied<'a, 't>(text: &'t str, streams: &[Vec<Token<'a>>]) -> Vec<(Applied<'a>, &'t str)> {
     let mut found = Vec::new();
     for stream in streams {
         for at in 0..stream.len() {
@@ -431,15 +431,14 @@ fn applied<'a>(text: &'a str, streams: &[Vec<TokenTree>]) -> Vec<(Applied, &'a s
 /// What `list`, a suppression's, says of its reason: `Some(true)` where it
 /// is a text that says something, `Some(false)` where it is a blank text or
 /// no text, and `None` where the list has none.
-fn reason(list: &[TokenTree]) -> Option<bool> {
+fn reason(list: &[Token<'_>]) -> Option<bool> {
     let at = (0..list.len()).find(|&at| {
-        matches!(&list[at], TokenTree::Ident(word) if word == "reason")
+        matches!(&list[at], Token::Ident(word) if word == "reason")
             && is_punct(list.get(at + 1), '=')
     })?;
     let said = match list.get(at + 2) {
-        Some(TokenTree::Literal(literal)) => {
-            syn::parse2::<syn::LitStr>(TokenTree::Literal(literal.clone()).into())
-                .is_ok_and(|text| !text.value().trim().is_empty())
+        Some(Token::Literal(literal)) => {
+            literal.value().is_some_and(|text| !text.trim().is_empty())
         }
         _ => false,
     };
@@ -448,18 +447,18 @@ fn reason(list: &[TokenTree]) -> Option<bool> {
 
 /// Whether `applied` is §3's lift as §3 words it: an attribute of
 /// its own, `allow(unsafe_code)` and nothing else in its list.
-fn is_section_3_lift(applied: &Applied) -> bool {
+fn is_section_3_lift(applied: &Applied<'_>) -> bool {
     !applied.conditional
         && applied.name == "allow"
         && matches!(
             applied.list.as_deref(),
-            Some([TokenTree::Ident(lint)]) if lint == "unsafe_code"
+            Some([Token::Ident(lint)]) if lint == "unsafe_code"
         )
 }
 
 /// What each suppression of a file, read from `text` and its `tokens`,
 /// breaks of §5d rule 23: its place, and what it is told.
-fn unreasoned(text: &str, tokens: TokenStream) -> Vec<Said> {
+fn unreasoned(text: &str, tokens: Stream<'_>) -> Vec<Said> {
     let mut found = Vec::new();
     for (applied, after) in applied(text, &streams(tokens)) {
         let Some(list) = &applied.list else {
@@ -487,7 +486,7 @@ fn unreasoned(text: &str, tokens: TokenStream) -> Vec<Said> {
 /// What `tokens`, a file's, break of §5d rule 26: each
 /// `#[non_exhaustive]`, each `#[macro_use]` and each `unreachable!` without
 /// its message, by its place.
-fn hidden(text: &str, tokens: TokenStream) -> Vec<Said> {
+fn hidden(text: &str, tokens: Stream<'_>) -> Vec<Said> {
     let streams = streams(tokens);
     let mut found: Vec<Said> = applied(text, &streams)
         .into_iter()
@@ -504,10 +503,10 @@ fn hidden(text: &str, tokens: TokenStream) -> Vec<Said> {
         .collect();
     for stream in &streams {
         for at in 0..stream.len() {
-            if let TokenTree::Ident(word) = &stream[at]
+            if let Token::Ident(word) = &stream[at]
                 && word == "unreachable"
                 && is_punct(stream.get(at + 1), '!')
-                && let Some(TokenTree::Group(message)) = stream.get(at + 2)
+                && let Some(Token::Group(message)) = stream.get(at + 2)
                 && is_silent(message.stream())
             {
                 found.push((place(word.span()), SILENT));
@@ -519,14 +518,11 @@ fn hidden(text: &str, tokens: TokenStream) -> Vec<Said> {
 
 /// Whether `message`, an `unreachable!`'s, says nothing: no tokens, or one
 /// text that is blank.
-fn is_silent(message: TokenStream) -> bool {
-    let tokens: Vec<TokenTree> = message.into_iter().collect();
+fn is_silent(message: Stream<'_>) -> bool {
+    let tokens: Vec<Token<'_>> = message.into_iter().collect();
     match tokens.as_slice() {
         [] => true,
-        [TokenTree::Literal(literal)] => {
-            syn::parse2::<syn::LitStr>(TokenTree::Literal(literal.clone()).into())
-                .is_ok_and(|text| text.value().trim().is_empty())
-        }
+        [Token::Literal(literal)] => literal.value().is_some_and(|text| text.trim().is_empty()),
         _ => false,
     }
 }
@@ -537,7 +533,7 @@ fn is_silent(message: TokenStream) -> bool {
 fn judged(
     tree: &Tree,
     paragraph: &'static str,
-    judge: fn(&str, TokenStream) -> Vec<Said>,
+    judge: fn(&str, Stream<'_>) -> Vec<Said>,
 ) -> Vec<Finding> {
     let mut findings = links(tree, PLACES, paragraph);
     findings.extend(unread(tree, paragraph));
@@ -548,7 +544,7 @@ fn judged(
         match lexed(path, bytes, paragraph) {
             Err(unlexed) => findings.push(unlexed),
             Ok((text, tokens)) => {
-                findings.extend(judge(text, tokens).into_iter().map(
+                findings.extend(judge(text, tokens.stream()).into_iter().map(
                     |((line, column), message)| Finding {
                         path: path.to_owned(),
                         line,
@@ -728,7 +724,7 @@ mod tests {
         // next line, which is not beside it.
         let lifted = |text: &str| {
             let (text, tokens) = lexed("a.rs", text.as_bytes(), "\u{a7}0").expect("lexed");
-            unreasoned(text, tokens)
+            unreasoned(text, tokens.stream())
                 .into_iter()
                 .map(|(place, _)| place)
                 .collect::<Vec<_>>()
@@ -789,7 +785,7 @@ mod tests {
         );
         let hides = |text: &str| {
             let (text, tokens) = lexed("a.rs", text.as_bytes(), "\u{a7}0").expect("lexed");
-            hidden(text, tokens).len()
+            hidden(text, tokens.stream()).len()
         };
         // A message that is no literal text, or more than one token, says
         // something the reading does not judge.

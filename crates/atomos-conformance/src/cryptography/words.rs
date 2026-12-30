@@ -14,12 +14,11 @@
 use std::collections::BTreeSet;
 use std::iter::Peekable;
 
-use proc_macro2::token_stream::IntoIter;
-use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
+use crate::flat::{Delimiter, Iter, Spacing, Stream, Token};
 
 /// A group still open in the walk of [`Words::flatten`]: its tokens still to
 /// read, and its closing with its line -- none for the file's own.
-type Open = (Peekable<IntoIter>, Option<(&'static str, usize)>);
+type Open<'a> = (Peekable<Iter<'a>>, Option<(&'static str, usize)>);
 
 /// The words of a Rust source, and the line of each, from one.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -32,7 +31,7 @@ pub(crate) struct Words {
 
 impl Words {
     /// The words of `tokens`, as the compiler's lexer reads them.
-    pub(crate) fn of(tokens: TokenStream) -> Self {
+    pub(crate) fn of(tokens: Stream<'_>) -> Self {
         let mut words = Self::default();
         words.flatten(tokens);
         words
@@ -42,8 +41,8 @@ impl Words {
     /// closing; two `:` that touch as one `::`. The groups still open are a
     /// stack of the walk's own, not calls: no depth of nesting a file has
     /// overflows the thread's stack.
-    fn flatten(&mut self, tokens: TokenStream) {
-        let mut open: Vec<Open> = vec![(tokens.into_iter().peekable(), None)];
+    fn flatten(&mut self, tokens: Stream<'_>) {
+        let mut open: Vec<Open<'_>> = vec![(tokens.into_iter().peekable(), None)];
         while let Some((tokens, _)) = open.last_mut() {
             let Some(token) = tokens.next() else {
                 if let Some((_, Some((close, line)))) = open.pop() {
@@ -53,7 +52,7 @@ impl Words {
             };
             let line = token.span().start().line;
             match token {
-                TokenTree::Group(group) => {
+                Token::Group(group) => {
                     let (opening, closing) = match group.delimiter() {
                         Delimiter::Parenthesis => ("(", ")"),
                         Delimiter::Bracket => ("[", "]"),
@@ -67,22 +66,22 @@ impl Words {
                         (!closing.is_empty()).then(|| (closing, group.span_close().start().line));
                     open.push((group.stream().into_iter().peekable(), closed));
                 }
-                TokenTree::Ident(ident) => {
-                    let text = ident.to_string();
-                    self.push(text.strip_prefix("r#").unwrap_or(&text), line);
+                Token::Ident(ident) => {
+                    let text = ident.as_str();
+                    self.push(text.strip_prefix("r#").unwrap_or(text), line);
                 }
-                TokenTree::Punct(punct) => match punct.as_char() {
+                Token::Punct(punct) => match punct.as_char() {
                     // A lifetime's quote: its name follows as a word.
                     '\'' => {}
                     ':' if punct.spacing() == Spacing::Joint
-                        && matches!(tokens.peek(), Some(TokenTree::Punct(next)) if next.as_char() == ':') =>
+                        && matches!(tokens.peek(), Some(Token::Punct(next)) if next.as_char() == ':') =>
                     {
                         tokens.next();
                         self.push("::", line);
                     }
                     mark => self.push(&mark.to_string(), line),
                 },
-                TokenTree::Literal(_) => {}
+                Token::Literal(_) => {}
             }
         }
     }
@@ -415,7 +414,8 @@ mod tests {
 
     /// The words of `text`, which lexes.
     fn words(text: &str) -> Words {
-        Words::of(text.parse().expect("lexes"))
+        let read = crate::flat::Tokens::lexed(text);
+        Words::of(read.stream())
     }
 
     /// The set of `names`.
@@ -761,6 +761,7 @@ mod tests {
             proc_macro2::Delimiter::None,
             "x".parse().expect("lexes"),
         ))]);
-        assert_eq!(Words::of(stream).words, ["x"]);
+        let read = crate::flat::Tokens::of("x", stream).expect("counted");
+        assert_eq!(Words::of(read.stream()).words, ["x"]);
     }
 }

@@ -42,11 +42,11 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use pulldown_cmark::LinkType;
 
 use super::links::{dead, existing};
 use super::{missing, read};
+use crate::flat::{Delimiter, Stream, Token};
 use crate::syntax::{self, is_punct, is_rust, lexed, place};
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
@@ -72,7 +72,7 @@ pub(crate) const RULE: Rule = Rule {
     // A link holds by the file it names, anywhere in the tree.
     reach: Reach::Tree,
     places: &[""],
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check,
     breakers: &[
         Case {
@@ -282,28 +282,28 @@ impl Documentation {
     }
 }
 
-/// The documentations `tokens` hold, each the doc attributes of one item
-/// or one module -- `//!` and `///` lexed as `#![doc = ..]` and `#[doc =
-/// ..]` -- with the other attributes of the same kind between them passed
-/// over, and those of the groups within. Where the kind changes, from a
-/// module's own attributes to an item's, a documentation ends, as rustdoc
-/// ends it: a code block the module's leaves open hides none of the
-/// item's links.
-fn documentations(tokens: TokenStream, into: &mut Vec<Documentation>) {
-    let trees: Vec<TokenTree> = tokens.into_iter().collect();
+/// The documentations `tokens`, a file's read flat, hold, each the doc
+/// attributes of one item or one module -- `//!` and `///` lexed as
+/// `#![doc = ..]` and `#[doc = ..]` -- with the other attributes of the
+/// same kind between them passed over, and those of the groups within.
+/// Where the kind changes, from a module's own attributes to an item's, a
+/// documentation ends, as rustdoc ends it: a code block the module's leaves
+/// open hides none of the item's links.
+fn documentations(tokens: Stream<'_>, into: &mut Vec<Documentation>) {
+    let trees: Vec<Token<'_>> = tokens.into_iter().collect();
     let mut current = Documentation::default();
     let mut at = 0;
     while at < trees.len() {
         let inner = is_punct(trees.get(at + 1), '!');
         if is_punct(trees.get(at), '#')
-            && let Some(TokenTree::Group(group)) = trees.get(at + 1 + usize::from(inner))
+            && let Some(Token::Group(group)) = trees.get(at + 1 + usize::from(inner))
             && group.delimiter() == Delimiter::Bracket
         {
             if !current.lines.is_empty() && current.inner != inner {
                 into.push(std::mem::take(&mut current));
             }
-            let body: Vec<TokenTree> = group.stream().into_iter().collect();
-            if let [TokenTree::Ident(word), equals, value] = body.as_slice()
+            let body: Vec<Token<'_>> = group.stream().into_iter().collect();
+            if let [Token::Ident(word), equals, value] = body.as_slice()
                 && word == "doc"
                 && is_punct(Some(equals), '=')
                 && let Some(text) = syntax::string_value(value)
@@ -321,7 +321,7 @@ fn documentations(tokens: TokenStream, into: &mut Vec<Documentation>) {
         if !current.lines.is_empty() {
             into.push(std::mem::take(&mut current));
         }
-        if let TokenTree::Group(group) = &trees[at] {
+        if let Token::Group(group) = &trees[at] {
             documentations(group.stream(), into);
         }
         at += 1;
@@ -350,7 +350,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             }
         };
         let mut documented = Vec::new();
-        documentations(tokens, &mut documented);
+        documentations(tokens.stream(), &mut documented);
         for documentation in &documented {
             let page = read(&documentation.text);
             let targets = page

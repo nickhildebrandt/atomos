@@ -100,7 +100,7 @@ use syn::visit::{self, Visit};
 use super::TABLE;
 use crate::secrets::is_tests;
 use crate::syntax::{self, is_production, is_test, place, unraw};
-use crate::unsafety::streams;
+use crate::unsafety::streams_of as streams;
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
@@ -586,20 +586,21 @@ impl Reader {
         }
     }
 
-    /// The members of the `json!` document `tokens` given a fixed value.
+    /// The members of the `json!` document `tokens`, syn's tokens of the
+    /// macro, given a fixed value.
     fn stamps(&mut self, tokens: TokenStream) {
         for stream in streams(tokens) {
             for (at, token) in stream.iter().enumerate() {
-                let Some(member) = syntax::string_value(token) else {
+                let Some(member) = syntax::string_value_of(token) else {
                     continue;
                 };
-                if !names_version(&member) || !syntax::is_punct(stream.get(at + 1), ':') {
+                if !names_version(&member) || !syntax::is_punct_of(stream.get(at + 1), ':') {
                     continue;
                 }
                 let value: TokenStream = stream
                     .iter()
                     .skip(at + 2)
-                    .take_while(|token| !syntax::is_punct(Some(token), ','))
+                    .take_while(|token| !syntax::is_punct_of(Some(token), ','))
                     .cloned()
                     .collect();
                 if let Ok(value) = syn::parse2::<syn::Expr>(value)

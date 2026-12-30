@@ -45,8 +45,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use proc_macro2::{Delimiter, Span, TokenStream, TokenTree};
-
+use crate::flat::{Delimiter, Span, Stream, Token};
 use crate::manifests;
 use crate::syntax::{self, is_punct};
 use crate::unsafety::streams;
@@ -108,38 +107,38 @@ enum Named {
 }
 
 /// Whether `token` is the identifier `word` or its raw form.
-fn is_word(token: Option<&TokenTree>, (word, raw): (&str, &str)) -> bool {
-    matches!(token, Some(TokenTree::Ident(ident)) if ident == word || ident == raw)
+fn is_word(token: Option<&Token<'_>>, (word, raw): (&str, &str)) -> bool {
+    matches!(token, Some(Token::Ident(ident)) if *ident == word || *ident == raw)
 }
 
 /// Whether `token` is the keyword `keyword`, which no raw identifier is.
-fn is_keyword(token: Option<&TokenTree>, keyword: &str) -> bool {
-    matches!(token, Some(TokenTree::Ident(ident)) if ident == keyword)
+fn is_keyword(token: Option<&Token<'_>>, keyword: &str) -> bool {
+    matches!(token, Some(Token::Ident(ident)) if *ident == keyword)
 }
 
 /// What the element of a path under `wayland_backend::` that begins with
 /// `first`, `second` after it, names; a group's elements read as one more
 /// group, through `groups`.
-fn element(
-    first: &TokenTree,
-    second: Option<&TokenTree>,
-    groups: &mut Vec<TokenStream>,
+fn element<'a>(
+    first: &Token<'a>,
+    second: Option<&Token<'a>>,
+    groups: &mut Vec<Stream<'a>>,
     named: &mut Vec<Named>,
 ) {
     match first {
-        TokenTree::Group(group) if group.delimiter() == Delimiter::Brace => {
+        Token::Group(group) if group.delimiter() == Delimiter::Brace => {
             groups.push(group.stream());
         }
-        TokenTree::Ident(ident) if ident == "self" => {
+        Token::Ident(ident) if *ident == "self" => {
             if is_keyword(second, "as") {
                 named.push(Named::Hidden("an alias", ident.span()));
             }
         }
-        TokenTree::Ident(ident) => named.push(Named::Module(syntax::unraw(ident), ident.span())),
-        TokenTree::Punct(punct) if punct.as_char() == '*' => {
+        Token::Ident(ident) => named.push(Named::Module(syntax::unraw(ident), ident.span())),
+        Token::Punct(punct) if punct.as_char() == '*' => {
             named.push(Named::Hidden("a glob", punct.span()));
         }
-        TokenTree::Punct(punct) if punct.as_char() == '$' => {
+        Token::Punct(punct) if punct.as_char() == '$' => {
             named.push(Named::Hidden("a macro's metavariable", punct.span()));
         }
         other => named.push(Named::Hidden(
@@ -152,10 +151,10 @@ fn element(
 /// What a group under `wayland_backend::` names: each element at its own
 /// depth, a group within it read as one more -- without recursion, however
 /// deep they nest.
-fn grouped(group: TokenStream, named: &mut Vec<Named>) {
+fn grouped(group: Stream<'_>, named: &mut Vec<Named>) {
     let mut groups = vec![group];
     while let Some(stream) = groups.pop() {
-        let tokens: Vec<TokenTree> = stream.into_iter().collect();
+        let tokens: Vec<Token<'_>> = stream.into_iter().collect();
         for (index, token) in tokens.iter().enumerate() {
             let begins = index == 0 || is_punct(tokens.get(index - 1), ',');
             if begins && !is_punct(Some(token), ',') {
@@ -167,7 +166,7 @@ fn grouped(group: TokenStream, named: &mut Vec<Named>) {
 
 /// What `tokens` name of [`PACKAGE`], every group read, a macro's body
 /// among them.
-fn named(tokens: TokenStream) -> Vec<Named> {
+fn named(tokens: Stream<'_>) -> Vec<Named> {
     let mut named = Vec::new();
     for stream in streams(tokens) {
         for (index, token) in stream.iter().enumerate() {
@@ -179,7 +178,7 @@ fn named(tokens: TokenStream) -> Vec<Named> {
                 named.push(Named::Hidden("an alias", token.span()));
             } else if is_punct(next, ':') && is_punct(stream.get(index + 2), ':') {
                 match stream.get(index + 3) {
-                    Some(TokenTree::Group(group)) if group.delimiter() == Delimiter::Brace => {
+                    Some(Token::Group(group)) if group.delimiter() == Delimiter::Brace => {
                         grouped(group.stream(), &mut named);
                     }
                     Some(after) => {
@@ -264,7 +263,7 @@ fn matched(tree: &Tree) -> Vec<Finding> {
                 continue;
             }
         };
-        for place in named(tokens) {
+        for place in named(tokens.stream()) {
             match place {
                 Named::Module(module, _) if NAMED.contains(&module.as_str()) => {
                     seen.insert(module);
@@ -338,7 +337,7 @@ pub(crate) const WAYLAND_BACKEND: Rule = Rule {
     // A row no Rust names any longer is a finding of the tree as a whole.
     reach: Reach::Tree,
     places: &[ROOT, "crates/", FUZZ, "fuzz/targets/"],
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check: matched,
     breakers: &[
         Case {
@@ -625,7 +624,7 @@ mod tests {
             if crate::syntax::is_rust(path) {
                 let (_, tokens) = crate::syntax::lexed(path, bytes, super::ID).expect("lexed");
                 named.extend(
-                    super::named(tokens)
+                    super::named(tokens.stream())
                         .into_iter()
                         .filter_map(|place| match place {
                             super::Named::Module(module, _) => Some(module),

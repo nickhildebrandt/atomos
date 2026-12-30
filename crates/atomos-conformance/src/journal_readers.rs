@@ -631,7 +631,7 @@ impl Reader<'_, '_> {
             match &token {
                 TokenTree::Group(group) => self.literals(group.stream()),
                 TokenTree::Literal(literal) => {
-                    let text = syntax::string_value(&token).or_else(|| {
+                    let text = syntax::string_value_of(&token).or_else(|| {
                         syn::parse2::<syn::LitByteStr>(TokenStream::from(token.clone()))
                             .ok()
                             .map(|bytes| String::from_utf8_lossy(&bytes.value()).into_owned())

@@ -63,8 +63,7 @@ pub(crate) mod versions;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
-use proc_macro2::{TokenStream, TokenTree};
-
+use crate::flat::{Stream, Token};
 use crate::lists::finding as at;
 use crate::manifests;
 use crate::owners::{self, Kind, Row, is_crate};
@@ -752,7 +751,7 @@ fn uses(tree: &Tree, project: &Project, target: &str, library: &str) -> bool {
     let path = format!("fuzz/{source}");
     tree.file(&path)
         .and_then(|bytes| syntax::lexed(&path, bytes, OWNERSHIP).ok())
-        .is_some_and(|(_, tokens)| names_identifier(tokens, &library.replace('-', "_")))
+        .is_some_and(|(_, tokens)| names_identifier(tokens.stream(), &library.replace('-', "_")))
 }
 
 /// Every library of `formats` the fuzz project `project` depends on and no
@@ -1005,12 +1004,13 @@ fn bins(manifest: &toml::Table) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// Whether `tokens` hold the identifier `name`, at any depth.
-fn names_identifier(tokens: TokenStream, name: &str) -> bool {
+/// Whether `tokens`, of a file read flat, hold the identifier `name`, at
+/// any depth.
+fn names_identifier(tokens: Stream<'_>, name: &str) -> bool {
     tokens.into_iter().any(|token| match token {
-        TokenTree::Ident(identifier) => identifier == name,
-        TokenTree::Group(group) => names_identifier(group.stream(), name),
-        TokenTree::Punct(_) | TokenTree::Literal(_) => false,
+        Token::Ident(identifier) => identifier == name,
+        Token::Group(group) => names_identifier(group.stream(), name),
+        Token::Punct(_) | Token::Literal(_) => false,
     })
 }
 
@@ -1069,7 +1069,7 @@ fn fuzzed(tree: &Tree) -> Vec<Finding> {
             match syntax::lexed(&path, bytes, FUZZING) {
                 Err(unlexed) => findings.push(unlexed),
                 Ok((_, tokens)) => {
-                    if !names_identifier(tokens, &crate_identifier) {
+                    if !names_identifier(tokens.stream(), &crate_identifier) {
                         findings.push(refused(format!(
                             "names the fuzz target {target}, whose source {path} names no \
                              {crate_identifier}: a format's target reads it through its owner"
@@ -1101,7 +1101,7 @@ pub(crate) const OWNERS: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: OWNERSHIP_PLACES,
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check: owned,
     breakers: cases::OWNERS_BREAKERS,
     passers: cases::OWNERS_PASSERS,
@@ -1120,7 +1120,7 @@ pub(crate) const FUZZ: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: FUZZING_PLACES,
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check: fuzzed,
     breakers: cases::FUZZ_BREAKERS,
     passers: cases::FUZZ_PASSERS,

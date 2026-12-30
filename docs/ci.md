@@ -169,18 +169,46 @@ before the script's part is deleted. Beside them run the driver's own jobs.
 Stage 1's are the driver's own since CI-3 (M0.82): `commit/messages` judges
 the commit messages and the languages a change drops
 (`atomos_conformance::commits`, read with git), `format/rustfmt` is
-`cargo fmt --all -- --check`, `lint/rules`, `unsafe/rules` and `docs/rules`
+`cargo fmt -- --check` -- in the commit tier over the packages the
+change touched since `develop` (below), elsewhere `--all` -- `lint/rules`, `unsafe/rules` and `docs/rules`
 hold the index to the repository's rules, each stage its own set of them
 -- `lint`'s and `deps`' since CI-5c (M0.86) also the rules of the
 `contract` stage that read only the tree, the manifests read from the index
 rather than by `cargo metadata` over the working tree --
 `secrets/scan` reads the scope's files and every version its commits wrote,
 and `docs/style` runs Vale over the manual. `lint/rules` runs its rules
-on two threads, a core each: the rules that read Rust on one, each file
-lexed and parsed once, and those that read their files as text, Rust's
-too, on whichever is free; beside them it reads and judges the
-change, and says what the rules took together and on the clock (roadmap
-M0.576). Every other set's job runs on one. Since CI-5a (M0.84) the
+on two threads, a core each: the rules that parse Rust on one, and those
+that read a file's tokens or its text on whichever is free. Each file is
+read once a run, when a rule first asks for it: its tokens lexed once,
+into one flat reading every thread shares (`atomos_conformance::flat`),
+and parsed once, from those same tokens, for the rules that parse; until
+the parsing thread has run its rules, a file such a rule may read is its
+own, so that it is never lexed twice (roadmap M0.524). Beside them it
+reads and judges the change, and says what the rules took together and on
+the clock (roadmap M0.576). Every other set's job runs on one, and reads
+the same way.
+
+**The packages a change touched.** In the commit tier `format/rustfmt`
+and `deps/machete` judge only the packages the change touched since its
+base, the newest of the tree's ancestors that is a commit of `develop`
+(`git merge-base HEAD develop`), for a stacked line too, so that no line
+below has to be known green; the others stand on `develop`'s verdict, which
+nothing lands on but through stage 1 (`atomos_ci::touched`, measurement
+0220). A package is touched where a file under its directory differs from
+the base -- added, changed, removed or renamed -- or where a `#[path]` of
+its Rust reaches a file out of its directory that differs, which rustfmt
+follows. Only a tree with a staged or changed file is judged so -- a
+block's. A clean tree, HEAD as it stands, is a commit judged -- a train's,
+a landing's tip, a contributor's -- and is judged whole, by itself, with
+no variable a caller must remember. Every package is judged too where the
+change touches a file the job reads for every package -- for rustfmt the
+toolchain's pin, the workspace's manifest, which may give every package
+its edition, and a configuration of rustfmt's out of every package; for
+cargo-machete the workspace's manifest and its version in `ci/tools.tsv`;
+for both the job's own code -- and where there is no such base. The job's
+log says first which of the two it was and against which ancestor, then
+how many packages it judged and how many stand on `develop`'s verdict. Stages 2 and 3, and every
+tier but the commit tier, judge the whole tree. Since CI-5a (M0.84) the
 `lint` stage's set holds the contract stage's rules of errors and tests
 too, each read from the index: the owner's answer Q1 of decision 0200 moves
 every rule that only reads the tree into stage 1, where a violation is
@@ -1054,9 +1082,21 @@ it. Its
 goal is 60 s. It was set
 at the level stage 1 was measured at on the build VMs, idle and with every
 sibling thread busy, above the most that load alone made it spend
-([measurement 0220](measurements/0220-the-processor-time-of-stage-1.md)): a
-red is the work's, never the machine's, by that measurement and not by a
-retry. Roadmap M0.213 steps it down to the goal, the owner's grant of
+([measurement 0220](measurements/0220-the-processor-time-of-stage-1.md)).
+One run above the bound on a machine loaded above one a core as it
+started counts only once the driver ran it again, the machine quiet --
+below 60 % of its processors' time busy over a window of ten seconds, as
+the budgets stage measures it -- within twenty minutes
+(`atomos_ci::times::again_quiet`, the coordinator's rule of 2026-12-29 and
+ruling 4 of 2026-12-30; decision 0279 as amended 2026-12-30): the second
+run's verdict counts, and it says the first's figure beside its own, so
+that a slowdown never hides behind a busy machine. A wait in
+`ATOMOS_CI_QUIET_WITHIN` that names no whole number of minutes is refused
+and said, and the first run's verdict stands. No processor of the build VMs counts the
+instructions a program retires, and a reference piece timed beside the run
+moved by a tenth as the run did, so neither weighs the load out of it
+(measurement 0220, "One reading of each file's tokens, and the packages a
+change touched"). Roadmap M0.213 steps it down to the goal, the owner's grant of
 2026-12-23 ("the bound first at today's value and then step by step to 60
 seconds, but mind the VMs' load"). A step is written with one figure,
 never one run's: `cargo xtask stage-one <stages.tsv>...` reads the build
@@ -1953,6 +1993,8 @@ ATOMOS_CI_CORES: the cores the run is planned on, exactly (default: the machine'
   set for a machine shared with other runs
 ATOMOS_CI_HISTORY: where the times are kept, which the jobs' deadlines are drawn from (default: $XDG_STATE_HOME/atomos-ci/<machine>)
   set for a test or a machine that keeps its times apart
+ATOMOS_CI_QUIET_WITHIN: how many minutes the driver waits for a loaded machine to be quiet, to run a whole commit tier above stage 1's bound once more; 0, none (default: 20)
+  set for a test of the commit tier's bound, which waits for no machine
 ATOMOS_ACCEPTANCE_JOBS: how many acceptance tests run at once at most, their machines' memory counted all the same
   set for a machine whose processors the acceptance stage cannot weigh by itself
 ATOMOS_AFFECTED_BASE: the change's base, a commit HEAD is built on, which every job that compares with it is handed as the driver resolved it, and which sets the crates the commit and feature tiers take as affected (default: where HEAD parts from develop, or on develop its last commit's parent)

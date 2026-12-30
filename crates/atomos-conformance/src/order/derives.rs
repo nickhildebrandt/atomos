@@ -17,9 +17,8 @@
 
 use std::ops::Range;
 
-use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
-
 use super::{PLACES, Source, every_file};
+use crate::flat::{Delimiter, Spacing, Stream, Token};
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
@@ -56,7 +55,7 @@ pub(crate) const RULE: Rule = Rule {
         context: &[],
     },
     places: PLACES,
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check,
     breakers: &[
         Case {
@@ -201,12 +200,12 @@ struct Name {
     path: String,
 }
 
-/// Each derive list of `tokens`, in the order written, outside and inside
-/// a macro's body alike.
-fn lists(tokens: TokenStream, found: &mut Vec<Vec<Name>>) {
-    let tokens: Vec<TokenTree> = tokens.into_iter().collect();
+/// Each derive list of `tokens`, a file's read flat, in the order
+/// written, outside and inside a macro's body alike.
+fn lists(tokens: Stream<'_>, found: &mut Vec<Vec<Name>>) {
+    let tokens: Vec<Token<'_>> = tokens.into_iter().collect();
     for (at, token) in tokens.iter().enumerate() {
-        let TokenTree::Group(group) = token else {
+        let Token::Group(group) = token else {
             continue;
         };
         if group.delimiter() == Delimiter::Bracket && is_attribute(&tokens[..at]) {
@@ -217,23 +216,23 @@ fn lists(tokens: TokenStream, found: &mut Vec<Vec<Name>>) {
 }
 
 /// Whether a bracket after `before` is an attribute's: after `#`, or `#!`.
-fn is_attribute(before: &[TokenTree]) -> bool {
-    matches!(before, [.., TokenTree::Punct(hash)] if hash.as_char() == '#')
+fn is_attribute(before: &[Token<'_>]) -> bool {
+    matches!(before, [.., Token::Punct(hash)] if hash.as_char() == '#')
         || matches!(
             before,
-            [.., TokenTree::Punct(hash), TokenTree::Punct(bang)]
+            [.., Token::Punct(hash), Token::Punct(bang)]
                 if hash.as_char() == '#' && bang.as_char() == '!'
         )
 }
 
 /// The derive lists of an attribute's `tokens`: a `derive`'s, or each
 /// `derive` a `cfg_attr` sets.
-fn attribute(tokens: TokenStream, found: &mut Vec<Vec<Name>>) {
-    let tokens: Vec<TokenTree> = tokens.into_iter().collect();
+fn attribute(tokens: Stream<'_>, found: &mut Vec<Vec<Name>>) {
+    let tokens: Vec<Token<'_>> = tokens.into_iter().collect();
     let Some(inner) = called(&tokens, "derive")
         .map(|list| vec![list])
         .or_else(|| {
-            let arguments: Vec<TokenTree> = called(&tokens, "cfg_attr")?.into_iter().collect();
+            let arguments: Vec<Token<'_>> = called(&tokens, "cfg_attr")?.into_iter().collect();
             Some(
                 arguments
                     .split(is_comma)
@@ -249,9 +248,9 @@ fn attribute(tokens: TokenStream, found: &mut Vec<Vec<Name>>) {
 }
 
 /// What `tokens` pass to `name` where they start with its call: `name(...)`.
-fn called(tokens: &[TokenTree], name: &str) -> Option<TokenStream> {
+fn called<'a>(tokens: &[Token<'a>], name: &str) -> Option<Stream<'a>> {
     match tokens {
-        [TokenTree::Ident(ident), TokenTree::Group(group), ..]
+        [Token::Ident(ident), Token::Group(group), ..]
             if ident == name && group.delimiter() == Delimiter::Parenthesis =>
         {
             Some(group.stream())
@@ -261,14 +260,14 @@ fn called(tokens: &[TokenTree], name: &str) -> Option<TokenStream> {
 }
 
 /// Whether `token` is a `,`.
-fn is_comma(token: &TokenTree) -> bool {
-    matches!(token, TokenTree::Punct(punct) if punct.as_char() == ',')
+fn is_comma(token: &Token<'_>) -> bool {
+    matches!(token, Token::Punct(punct) if punct.as_char() == ',')
 }
 
 /// The names of a derive's `list`, each a path; `None` where one is not,
 /// or where there is none.
-fn names(list: TokenStream) -> Option<Vec<Name>> {
-    let tokens: Vec<TokenTree> = list.into_iter().collect();
+fn names(list: Stream<'_>) -> Option<Vec<Name>> {
+    let tokens: Vec<Token<'_>> = list.into_iter().collect();
     let names: Vec<Name> = tokens
         .split(is_comma)
         .filter(|name| !name.is_empty())
@@ -278,7 +277,7 @@ fn names(list: TokenStream) -> Option<Vec<Name>> {
 }
 
 /// The path `tokens` spell -- `a::b`, `::a::b` -- where they spell one.
-fn path(tokens: &[TokenTree]) -> Option<Name> {
+fn path(tokens: &[Token<'_>]) -> Option<Name> {
     let mut path = String::new();
     let mut rest = tokens;
     if let Some(more) = colons(rest) {
@@ -286,14 +285,14 @@ fn path(tokens: &[TokenTree]) -> Option<Name> {
         rest = more;
     }
     loop {
-        let [TokenTree::Ident(ident), more @ ..] = rest else {
+        let [Token::Ident(ident), more @ ..] = rest else {
             return None;
         };
-        let word = ident.to_string();
-        if !is_word(&word) {
+        let word = ident.as_str();
+        if !is_word(word) {
             return None;
         }
-        path.push_str(&word);
+        path.push_str(word);
         if more.is_empty() {
             break;
         }
@@ -309,9 +308,9 @@ fn path(tokens: &[TokenTree]) -> Option<Name> {
 }
 
 /// What follows the `::` that `tokens` start with, where they do.
-fn colons(tokens: &[TokenTree]) -> Option<&[TokenTree]> {
+fn colons<'t, 'a>(tokens: &'t [Token<'a>]) -> Option<&'t [Token<'a>]> {
     match tokens {
-        [TokenTree::Punct(first), TokenTree::Punct(second), more @ ..]
+        [Token::Punct(first), Token::Punct(second), more @ ..]
             if first.as_char() == ':'
                 && first.spacing() == Spacing::Joint
                 && second.as_char() == ':' =>
@@ -335,7 +334,7 @@ fn is_word(word: &str) -> bool {
 /// order.
 fn disordered(source: &Source<'_>) -> Vec<(Vec<Name>, Vec<String>)> {
     let mut found = Vec::new();
-    lists(source.tokens.clone(), &mut found);
+    lists(source.tokens.stream(), &mut found);
     found
         .into_iter()
         .filter_map(|names| {

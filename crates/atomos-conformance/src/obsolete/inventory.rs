@@ -44,12 +44,14 @@
 //! a test calls is not part of it: a helper the change edits makes none
 //! of its callers edited, and stage 3 is where they are repeated.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 
-use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
+use proc_macro2::{TokenStream, TokenTree};
 
 use crate::Tree;
+use crate::flat::{Delimiter, Spacing, Stream, Token};
 use crate::lists::identity::{Target, TargetKind};
 use crate::syntax::unraw;
 
@@ -184,39 +186,113 @@ pub fn edited(tree: &Inventory, base: &Inventory) -> BTreeMap<(String, Target), 
 /// every other comment. A number compared within one run, never kept: the
 /// standard library's hasher is the same within a run, not across its
 /// releases.
+///
+/// These are proc-macro2's tokens -- of a syntax tree's macro, or of a
+/// test's text lexed anew; the tokens of a file read flat are
+/// fingerprinted alike, the same tokens the same number either way.
 #[must_use]
 pub fn fingerprint(tokens: impl IntoIterator<Item = TokenTree>) -> u64 {
+    fingerprinted(tokens)
+}
+
+/// The [`fingerprint`] of `tokens`, proc-macro2's or a file's read flat.
+fn fingerprinted<T: Fingerprinted>(tokens: impl IntoIterator<Item = T>) -> u64 {
     let mut hasher = DefaultHasher::new();
     fed(&mut hasher, tokens);
     hasher.finish()
 }
 
+/// A token as [`fingerprint`] reads it: proc-macro2's, or one of a file
+/// read flat ([`crate::flat`]), each read alike.
+trait Fingerprinted: Sized {
+    /// What a group holds.
+    type Within: IntoIterator<Item = Self>;
+
+    /// What it is.
+    fn shape(&self) -> Shape<'_, Self::Within>;
+
+    /// Its character, where it is a mark.
+    fn mark(&self) -> Option<char>;
+}
+
+/// What a token is, as [`fingerprint`] reads it.
+enum Shape<'t, W> {
+    /// A group: its delimiter, and what it holds.
+    Group(Delimiter, W),
+    /// A word, as written.
+    Word(Cow<'t, str>),
+    /// A mark, and whether the next is joined to it.
+    Mark(char, Spacing),
+    /// A literal, as written.
+    Literal(Cow<'t, str>),
+}
+
+impl Fingerprinted for TokenTree {
+    type Within = TokenStream;
+
+    fn shape(&self) -> Shape<'_, TokenStream> {
+        match self {
+            Self::Group(group) => Shape::Group(group.delimiter(), group.stream()),
+            Self::Ident(word) => Shape::Word(Cow::Owned(word.to_string())),
+            Self::Punct(mark) => Shape::Mark(mark.as_char(), mark.spacing()),
+            Self::Literal(literal) => Shape::Literal(Cow::Owned(literal.to_string())),
+        }
+    }
+
+    fn mark(&self) -> Option<char> {
+        match self {
+            Self::Punct(mark) => Some(mark.as_char()),
+            _ => None,
+        }
+    }
+}
+
+impl<'a> Fingerprinted for Token<'a> {
+    type Within = Stream<'a>;
+
+    fn shape(&self) -> Shape<'_, Stream<'a>> {
+        match self {
+            Self::Group(group) => Shape::Group(group.delimiter(), group.stream()),
+            Self::Ident(word) => Shape::Word(Cow::Borrowed(word.as_str())),
+            Self::Punct(mark) => Shape::Mark(mark.as_char(), mark.spacing()),
+            Self::Literal(literal) => Shape::Literal(Cow::Borrowed(literal.as_str())),
+        }
+    }
+
+    fn mark(&self) -> Option<char> {
+        match self {
+            Self::Punct(mark) => Some(mark.as_char()),
+            _ => None,
+        }
+    }
+}
+
 /// `tokens` fed to `hasher`, as [`fingerprint`] reads them.
-fn fed(hasher: &mut DefaultHasher, tokens: impl IntoIterator<Item = TokenTree>) {
-    let tokens: Vec<TokenTree> = tokens.into_iter().collect();
+fn fed<T: Fingerprinted>(hasher: &mut DefaultHasher, tokens: impl IntoIterator<Item = T>) {
+    let tokens: Vec<T> = tokens.into_iter().collect();
     let mut at = 0;
     while at < tokens.len() {
         if let Some(after) = documentation_end(&tokens, at) {
             at = after;
             continue;
         }
-        match &tokens[at] {
-            TokenTree::Group(group) => {
-                let delimiter: u8 = match group.delimiter() {
+        match tokens[at].shape() {
+            Shape::Group(delimiter, within) => {
+                let delimiter: u8 = match delimiter {
                     Delimiter::Parenthesis => 0,
                     Delimiter::Brace => 1,
                     Delimiter::Bracket => 2,
                     Delimiter::None => 3,
                 };
                 (0_u8, delimiter).hash(hasher);
-                fed(hasher, group.stream());
+                fed(hasher, within);
                 1_u8.hash(hasher);
             }
-            TokenTree::Ident(word) => (2_u8, word.to_string()).hash(hasher),
-            TokenTree::Punct(mark) => {
-                (3_u8, mark.as_char(), mark.spacing() == Spacing::Joint).hash(hasher);
+            Shape::Word(word) => (2_u8, word).hash(hasher),
+            Shape::Mark(mark, spacing) => {
+                (3_u8, mark, spacing == Spacing::Joint).hash(hasher);
             }
-            TokenTree::Literal(literal) => (4_u8, literal.to_string()).hash(hasher),
+            Shape::Literal(literal) => (4_u8, literal).hash(hasher),
         }
         at += 1;
     }
@@ -225,26 +301,19 @@ fn fed(hasher: &mut DefaultHasher, tokens: impl IntoIterator<Item = TokenTree>) 
 /// Where the documentation that begins at `at` of `tokens` ends, where
 /// some does: a `#`, an inner attribute's `!`, and a `[..]` whose first
 /// word is `doc`.
-fn documentation_end(tokens: &[TokenTree], at: usize) -> Option<usize> {
-    if !matches!(tokens.get(at), Some(TokenTree::Punct(hash)) if hash.as_char() == '#') {
+fn documentation_end<T: Fingerprinted>(tokens: &[T], at: usize) -> Option<usize> {
+    if tokens.get(at)?.mark() != Some('#') {
         return None;
     }
     let mut next = at + 1;
-    if matches!(tokens.get(next), Some(TokenTree::Punct(bang)) if bang.as_char() == '!') {
+    if tokens.get(next).and_then(T::mark) == Some('!') {
         next += 1;
     }
-    match tokens.get(next) {
-        Some(TokenTree::Group(group))
-            if group.delimiter() == Delimiter::Bracket
-                && matches!(
-                    group.stream().into_iter().next(),
-                    Some(TokenTree::Ident(word)) if word == "doc"
-                ) =>
-        {
-            Some(next + 1)
-        }
-        _ => None,
-    }
+    let Shape::Group(Delimiter::Bracket, within) = tokens.get(next)?.shape() else {
+        return None;
+    };
+    let first = within.into_iter().next()?;
+    matches!(first.shape(), Shape::Word(word) if word == "doc").then_some(next + 1)
 }
 
 /// What reading a program's modules found: its tests, and the files its
@@ -652,7 +721,7 @@ fn in_tokens(tokens: TokenStream) -> Vec<(String, String, u64)> {
                         [TokenTree::Ident(word), TokenTree::Punct(equals), value]
                             if word == "doc" && equals.as_char() == '=' =>
                         {
-                            documentation.extend(crate::syntax::string_value(value));
+                            documentation.extend(crate::syntax::string_value_of(value));
                         }
                         _ => {}
                     }
@@ -747,8 +816,8 @@ fn trials(tree: &Tree, files: &BTreeSet<String>, kind: TargetKind) -> Trials {
         path.hash(&mut whole);
         match crate::syntax::lexed(path, bytes, READER) {
             Ok((_, tokens)) => {
-                fingerprint(tokens.clone()).hash(&mut whole);
-                scanned(tokens.clone(), None, &mut scan);
+                fingerprinted(tokens.stream()).hash(&mut whole);
+                scanned(tokens.stream(), None, &mut scan);
                 lexed.push(tokens);
             }
             Err(_) => bytes.hash(&mut whole),
@@ -777,7 +846,7 @@ fn trials(tree: &Tree, files: &BTreeSet<String>, kind: TargetKind) -> Trials {
     }
     if !forwarders.is_empty() {
         for tokens in lexed {
-            forwarded(tokens, &forwarders, &mut calls);
+            forwarded(tokens.stream(), &forwarders, &mut calls);
         }
     }
     for call in calls {
@@ -832,37 +901,37 @@ fn forwarder(call: &Call, (function, parameters): Signature) -> Option<(String, 
 /// function of `tokens` does -- and each function's [`fingerprint`], from
 /// its `fn` to the end of its body or of its declaration, by its name:
 /// added to `scan`.
-fn scanned(tokens: TokenStream, within: Option<&Signature>, scan: &mut Scan) {
-    let tokens: Vec<TokenTree> = tokens.into_iter().collect();
+fn scanned(tokens: Stream<'_>, within: Option<&Signature>, scan: &mut Scan) {
+    let tokens: Vec<Token<'_>> = tokens.into_iter().collect();
     // The bodies of the functions of `tokens`, by their places.
     let mut bodies: BTreeMap<usize, Signature> = BTreeMap::new();
     for (at, token) in tokens.iter().enumerate() {
         match token {
-            TokenTree::Group(group) => scanned(group.stream(), bodies.get(&at).or(within), scan),
-            TokenTree::Ident(word) if word == "fn" => {
-                let Some(TokenTree::Ident(name)) = tokens.get(at + 1) else {
+            Token::Group(group) => scanned(group.stream(), bodies.get(&at).or(within), scan),
+            Token::Ident(word) if word == "fn" => {
+                let Some(Token::Ident(name)) = tokens.get(at + 1) else {
                     continue;
                 };
                 let end = tokens[at..]
                     .iter()
                     .position(|token| match token {
-                        TokenTree::Group(group) => group.delimiter() == Delimiter::Brace,
-                        TokenTree::Punct(punct) => punct.as_char() == ';',
+                        Token::Group(group) => group.delimiter() == Delimiter::Brace,
+                        Token::Punct(punct) => punct.as_char() == ';',
                         _ => false,
                     })
                     .map_or(tokens.len(), |last| at + last + 1);
                 scan.functions
                     .entry(unraw(name))
                     .or_default()
-                    .push(fingerprint(tokens[at..end].iter().cloned()));
-                if let Some(TokenTree::Group(body)) = tokens.get(end - 1)
+                    .push(fingerprinted(tokens[at..end].iter().copied()));
+                if let Some(Token::Group(body)) = tokens.get(end - 1)
                     && body.delimiter() == Delimiter::Brace
                 {
                     let parameters = parameters(&tokens[at + 2..end - 1]);
                     bodies.insert(end - 1, (unraw(name), parameters));
                 }
             }
-            TokenTree::Ident(_) => scan.calls.extend(
+            Token::Ident(_) => scan.calls.extend(
                 trial_call(&tokens[at..])
                     .or_else(|| trial_value(&tokens, at))
                     .map(|call| (call, within.cloned())),
@@ -874,36 +943,33 @@ fn scanned(tokens: TokenStream, within: Option<&Signature>, scan: &mut Scan) {
 
 /// The names of the parameters a function's tokens `between` its name and
 /// its body declare: those of its first `(..)` outside its generics.
-fn parameters(between: &[TokenTree]) -> Vec<Option<String>> {
+fn parameters(between: &[Token<'_>]) -> Vec<Option<String>> {
     let mut depth = 0_usize;
     let mut arrow = false;
     for token in between {
         match token {
-            TokenTree::Punct(punct) if punct.as_char() == '<' => depth += 1,
+            Token::Punct(punct) if punct.as_char() == '<' => depth += 1,
             // The `>` of an `->` closes no generics.
-            TokenTree::Punct(punct) if punct.as_char() == '>' && !arrow => {
+            Token::Punct(punct) if punct.as_char() == '>' && !arrow => {
                 depth = depth.saturating_sub(1);
             }
-            TokenTree::Group(group)
-                if depth == 0 && group.delimiter() == Delimiter::Parenthesis =>
-            {
+            Token::Group(group) if depth == 0 && group.delimiter() == Delimiter::Parenthesis => {
                 return given(group.stream())
                     .iter()
                     .map(|parameter| match parameter.as_slice() {
-                        [TokenTree::Ident(word), TokenTree::Punct(colon), ..]
-                        | [
-                            TokenTree::Ident(_),
-                            TokenTree::Ident(word),
-                            TokenTree::Punct(colon),
-                            ..,
-                        ] if colon.as_char() == ':' => Some(unraw(word)),
+                        [Token::Ident(word), Token::Punct(colon), ..]
+                        | [Token::Ident(_), Token::Ident(word), Token::Punct(colon), ..]
+                            if colon.as_char() == ':' =>
+                        {
+                            Some(unraw(word))
+                        }
                         _ => None,
                     })
                     .collect();
             }
             _ => {}
         }
-        arrow = matches!(token, TokenTree::Punct(punct) if punct.as_char() == '-' && punct.spacing() == Spacing::Joint);
+        arrow = matches!(token, Token::Punct(punct) if punct.as_char() == '-' && punct.spacing() == Spacing::Joint);
     }
     Vec::new()
 }
@@ -912,24 +978,24 @@ fn parameters(between: &[TokenTree]) -> Vec<Option<String>> {
 /// each as the call it holds names its trial ([`Forwarder`]), added to
 /// `calls`. A function's definition, `fn test(..)`, and a method's call,
 /// `.test(..)`, are none.
-fn forwarded(tokens: TokenStream, forwarders: &BTreeMap<String, Forwarder>, calls: &mut Vec<Call>) {
-    let tokens: Vec<TokenTree> = tokens.into_iter().collect();
+fn forwarded(tokens: Stream<'_>, forwarders: &BTreeMap<String, Forwarder>, calls: &mut Vec<Call>) {
+    let tokens: Vec<Token<'_>> = tokens.into_iter().collect();
     for (at, token) in tokens.iter().enumerate() {
         match token {
-            TokenTree::Group(group) => forwarded(group.stream(), forwarders, calls),
-            TokenTree::Ident(word) => {
+            Token::Group(group) => forwarded(group.stream(), forwarders, calls),
+            Token::Ident(word) => {
                 let Some(forwarder) = forwarders.get(&unraw(word)) else {
                     continue;
                 };
-                let Some(TokenTree::Group(arguments)) = tokens.get(at + 1) else {
+                let Some(Token::Group(arguments)) = tokens.get(at + 1) else {
                     continue;
                 };
                 let defined = at
                     .checked_sub(1)
                     .and_then(|before| tokens.get(before))
                     .is_some_and(|before| match before {
-                        TokenTree::Ident(word) => word == "fn",
-                        TokenTree::Punct(dot) => dot.as_char() == '.',
+                        Token::Ident(word) => word == "fn",
+                        Token::Punct(dot) => dot.as_char() == '.',
                         _ => false,
                     });
                 if defined || arguments.delimiter() != Delimiter::Parenthesis {
@@ -940,7 +1006,7 @@ fn forwarded(tokens: TokenStream, forwarders: &BTreeMap<String, Forwarder>, call
                     name: given.get(forwarder.name).and_then(|value| literal(value)),
                     named_by: None,
                     ignored: forwarder.ignored,
-                    tokens: fingerprint(tokens[at..at + 2].iter().cloned()),
+                    tokens: fingerprinted(tokens[at..at + 2].iter().copied()),
                     body: forwarder.body.and_then(|body| path_end(given.get(body)?)),
                 });
             }
@@ -952,13 +1018,13 @@ fn forwarded(tokens: TokenStream, forwarders: &BTreeMap<String, Forwarder>, call
 /// The call `tokens` begin with, where it names a trial:
 /// `Trial::test(<name>, <body>)`, `Test::new(<name>, <body>)` or
 /// `Test::ignored(<name>, <reason>, <body>)`, whatever path is before.
-fn trial_call(tokens: &[TokenTree]) -> Option<Call> {
+fn trial_call(tokens: &[Token<'_>]) -> Option<Call> {
     let [
-        TokenTree::Ident(kind),
-        TokenTree::Punct(first),
-        TokenTree::Punct(second),
-        TokenTree::Ident(function),
-        TokenTree::Group(arguments),
+        Token::Ident(kind),
+        Token::Punct(first),
+        Token::Punct(second),
+        Token::Ident(function),
+        Token::Group(arguments),
         ..,
     ] = tokens
     else {
@@ -970,7 +1036,7 @@ fn trial_call(tokens: &[TokenTree]) -> Option<Call> {
     {
         return None;
     }
-    let (body, ignored) = match (kind.to_string().as_str(), function.to_string().as_str()) {
+    let (body, ignored) = match (kind.as_str(), function.as_str()) {
         ("Trial", "test") | ("Test", "new") => (1, false),
         ("Test", "ignored") => (2, true),
         _ => return None,
@@ -981,7 +1047,7 @@ fn trial_call(tokens: &[TokenTree]) -> Option<Call> {
         name: literal(name),
         named_by: one_word(name),
         ignored,
-        tokens: fingerprint(tokens[..5].iter().cloned()),
+        tokens: fingerprinted(tokens[..5].iter().copied()),
         body: given.get(body).and_then(|path| path_end(path)),
     })
 }
@@ -989,15 +1055,15 @@ fn trial_call(tokens: &[TokenTree]) -> Option<Call> {
 /// The trial the value at `at` of `tokens` names, where it is one: `Test
 /// { name: <name>, body: <body> }` (`atomos_testkit::network_namespace`'s)
 /// -- not a type's definition or implementation of that name.
-fn trial_value(tokens: &[TokenTree], at: usize) -> Option<Call> {
-    let [TokenTree::Ident(kind), TokenTree::Group(fields), ..] = &tokens[at..] else {
+fn trial_value(tokens: &[Token<'_>], at: usize) -> Option<Call> {
+    let [Token::Ident(kind), Token::Group(fields), ..] = &tokens[at..] else {
         return None;
     };
     let defined = at
         .checked_sub(1)
         .and_then(|before| tokens.get(before))
         .is_some_and(|before| {
-            matches!(before, TokenTree::Ident(word)
+            matches!(before, Token::Ident(word)
                 if ["struct", "enum", "union", "impl", "for", "trait"].iter().any(|kind| word == kind))
         });
     if kind != "Test" || fields.delimiter() != Delimiter::Brace || defined {
@@ -1007,16 +1073,14 @@ fn trial_value(tokens: &[TokenTree], at: usize) -> Option<Call> {
         name: None,
         named_by: None,
         ignored: false,
-        tokens: fingerprint(tokens[at..at + 2].iter().cloned()),
+        tokens: fingerprinted(tokens[at..at + 2].iter().copied()),
         body: None,
     };
     let mut named = false;
     for field in given(fields.stream()) {
         let (word, value) = match field.as_slice() {
-            [TokenTree::Ident(word)] => (unraw(word), field.as_slice()),
-            [TokenTree::Ident(word), TokenTree::Punct(colon), value @ ..]
-                if colon.as_char() == ':' =>
-            {
+            [Token::Ident(word)] => (unraw(word), field.as_slice()),
+            [Token::Ident(word), Token::Punct(colon), value @ ..] if colon.as_char() == ':' => {
                 (unraw(word), value)
             }
             _ => continue,
@@ -1036,12 +1100,12 @@ fn trial_value(tokens: &[TokenTree], at: usize) -> Option<Call> {
 
 /// The arguments, or fields, `tokens` give: the tokens between their
 /// commas.
-fn given(tokens: TokenStream) -> Vec<Vec<TokenTree>> {
+fn given(tokens: Stream<'_>) -> Vec<Vec<Token<'_>>> {
     let mut given = Vec::new();
     let mut one = Vec::new();
     for token in tokens {
         match &token {
-            TokenTree::Punct(comma) if comma.as_char() == ',' => {
+            Token::Punct(comma) if comma.as_char() == ',' => {
                 given.push(std::mem::take(&mut one));
             }
             _ => one.push(token),
@@ -1052,30 +1116,30 @@ fn given(tokens: TokenStream) -> Vec<Vec<TokenTree>> {
 }
 
 /// The string `value` is, where it is one literal.
-fn literal(value: &[TokenTree]) -> Option<String> {
+fn literal(value: &[Token<'_>]) -> Option<String> {
     match value {
-        [literal @ TokenTree::Literal(_)] => crate::syntax::string_value(literal),
+        [literal @ Token::Literal(_)] => crate::syntax::string_value(literal),
         _ => None,
     }
 }
 
 /// The word `value` is, where it is one.
-fn one_word(value: &[TokenTree]) -> Option<String> {
+fn one_word(value: &[Token<'_>]) -> Option<String> {
     match value {
-        [TokenTree::Ident(word)] => Some(unraw(word)),
+        [Token::Ident(word)] => Some(unraw(word)),
         _ => None,
     }
 }
 
 /// The last segment of the path `value` is, where it is one.
-fn path_end(value: &[TokenTree]) -> Option<String> {
+fn path_end(value: &[Token<'_>]) -> Option<String> {
     let is_path = value.iter().all(|token| match token {
-        TokenTree::Ident(_) => true,
-        TokenTree::Punct(colon) => colon.as_char() == ':',
+        Token::Ident(_) => true,
+        Token::Punct(colon) => colon.as_char() == ':',
         _ => false,
     });
     match value.last() {
-        Some(TokenTree::Ident(last)) if is_path => Some(unraw(last)),
+        Some(Token::Ident(last)) if is_path => Some(unraw(last)),
         _ => None,
     }
 }
@@ -1118,8 +1182,8 @@ mod tests {
     use proc_macro2::{Delimiter, Group, TokenStream, TokenTree};
 
     use super::{
-        Edited, Inventory, Scan, edited, fingerprint, parameters, path_end, scanned, trials,
-        verified,
+        Edited, Inventory, Scan, edited, fingerprint, fingerprinted, parameters, path_end, scanned,
+        trials, verified,
     };
     use crate::Tree;
     use crate::lists::identity::{Target, TargetKind};
@@ -1471,7 +1535,8 @@ mod tests {
     /// documentation inner and outer, a mark joined or apart, a literal.
     /// Oracle: specification -- the Rust Reference's tokens: whitespace,
     /// comments and documentation count for nothing, every token and
-    /// whether a mark is joined to the next do (`a && b` is no `a & &b`).
+    /// whether a mark is joined to the next do (`a && b` is no `a & &b`);
+    /// and a file's tokens read flat are the number proc-macro2's are.
     #[test]
     fn a_fingerprint_counts_the_tokens_and_nothing_else() {
         let of =
@@ -1488,6 +1553,9 @@ mod tests {
         assert_ne!(of("fn a() { (b && c) }"), plain);
         assert_ne!(of("fn a() { \"b\" }"), of("fn a() { \"b \" }"));
         assert_ne!(of("#[ignore]\nfn a() { b && c }"), plain);
+        let documented = "//! Inner.\n/// Said.\n#[ignore]\nfn a() { b && (c) [\"d\"] r#e }";
+        let read = crate::flat::Tokens::lexed(documented);
+        assert_eq!(fingerprinted(read.stream()), of(documented));
     }
 
     /// The inventories of a base and of a change of programs of
@@ -1679,22 +1747,32 @@ mod tests {
     #[test]
     fn the_scanner_reads_each_shape_by_its_grammar() {
         let lexed = |text: &str| text.parse::<TokenStream>().expect("tokens");
-        let tokens = |text: &str| lexed(text).into_iter().collect::<Vec<TokenTree>>();
+        let read = |text: &str| crate::flat::Tokens::of(text, lexed(text)).expect("counts");
+        let (generic, call, path) = (
+            read("<F: Fn() -> u8, T: Into<String>>(name: T, mut body: F)"),
+            read("run()"),
+            read("tests::run"),
+        );
         assert_eq!(
-            parameters(&tokens(
-                "<F: Fn() -> u8, T: Into<String>>(name: T, mut body: F)"
-            )),
+            parameters(&generic.stream().into_iter().collect::<Vec<_>>()),
             [Some("name".to_owned()), Some("body".to_owned())]
         );
         assert_eq!(parameters(&[]), Vec::<Option<String>>::new());
-        assert_eq!(path_end(&tokens("run()")), None);
-        assert_eq!(path_end(&tokens("tests::run")), Some("run".to_owned()));
+        assert_eq!(
+            path_end(&call.stream().into_iter().collect::<Vec<_>>()),
+            None
+        );
+        assert_eq!(
+            path_end(&path.stream().into_iter().collect::<Vec<_>>()),
+            Some("run".to_owned())
+        );
         let mut scan = Scan::default();
         scanned(
-            lexed(
+            read(
                 "type F = fn(u8);\ntrait T { fn declared(); }\nconst C: u8 = Test::new[0];\n\
                  fn make(name: &str) -> Test { Test { name, body: run, ..Test::default() } }",
-            ),
+            )
+            .stream(),
             None,
             &mut scan,
         );

@@ -44,9 +44,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use proc_macro2::{Delimiter, Ident, Span, TokenStream, TokenTree};
-
 use super::{crate_of, function_at, sources};
+use crate::flat::{Delimiter, Ident, Span, Stream, Token};
 use crate::listed::Listed;
 use crate::oracles::groups::{Group, ORACLES, Row, rows};
 use crate::syntax::{is_punct, place, string_value, unraw, within_crate};
@@ -113,7 +112,7 @@ pub(crate) const RULE: Rule = Rule {
         context: &[LIST, ORACLES],
     },
     places: &[CRATES, LIST, ORACLES],
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check,
     breakers: &[
         Case {
@@ -476,7 +475,7 @@ impl Ignored {
 /// every build or inside a `cfg_attr` where its condition holds, and,
 /// where the file is `harnessed`, by the Desktop harness's
 /// `Test::ignored("<name>", "<reason>", ...)`.
-fn ignored(tokens: TokenStream, harnessed: bool) -> Vec<Ignored> {
+fn ignored(tokens: Stream<'_>, harnessed: bool) -> Vec<Ignored> {
     let mut found = Vec::new();
     for stream in streams(tokens) {
         for at in 0..stream.len() {
@@ -493,7 +492,7 @@ fn ignored(tokens: TokenStream, harnessed: bool) -> Vec<Ignored> {
 /// `#[ignore = "..."]` with a string's reason, in every build, or each such
 /// part of a `cfg_attr`, at any depth, in the builds its condition holds
 /// in.
-fn ignore_at(stream: &[TokenTree], at: usize) -> Vec<Ignored> {
+fn ignore_at(stream: &[Token<'_>], at: usize) -> Vec<Ignored> {
     let Some((false, body)) = attribute(stream, at) else {
         return Vec::new();
     };
@@ -517,23 +516,23 @@ fn ignore_at(stream: &[TokenTree], at: usize) -> Vec<Ignored> {
 /// reason: the body itself, or a `cfg_attr`'s every part after its
 /// condition, under the narrower builds of the two. A reason that is no
 /// string is no ignore the rule reads, as the compiler refuses it.
-fn ignores_in(body: &[TokenTree], builds: Builds, found: &mut Vec<(Builds, Option<String>)>) {
+fn ignores_in(body: &[Token<'_>], builds: Builds, found: &mut Vec<(Builds, Option<String>)>) {
     match body {
-        [TokenTree::Ident(word)] if word == "ignore" => found.push((builds, None)),
-        [TokenTree::Ident(word), equals, literal]
+        [Token::Ident(word)] if word == "ignore" => found.push((builds, None)),
+        [Token::Ident(word), equals, literal]
             if word == "ignore" && is_punct(Some(equals), '=') =>
         {
             if let Some(reason) = string_value(literal) {
                 found.push((builds, Some(reason)));
             }
         }
-        [TokenTree::Ident(word), TokenTree::Group(group)]
+        [Token::Ident(word), Token::Group(group)]
             if word == "cfg_attr" && group.delimiter() == Delimiter::Parenthesis =>
         {
-            let inner: Vec<TokenTree> = group.stream().into_iter().collect();
+            let inner: Vec<Token<'_>> = group.stream().into_iter().collect();
             let mut parts = inner.split(|token| is_punct(Some(token), ','));
             let condition = match parts.next() {
-                Some([TokenTree::Ident(word)]) if word == "coverage" => Builds::Coverage,
+                Some([Token::Ident(word)]) if word == "coverage" => Builds::Coverage,
                 Some(predicate) if names_a_feature(predicate) => Builds::Feature,
                 _ => Builds::Other,
             };
@@ -552,18 +551,18 @@ fn ignores_in(body: &[TokenTree], builds: Builds, found: &mut Vec<(Builds, Optio
 
 /// The test the call `Test::ignored("<name>", "<reason>", ...)` at `at` of
 /// `stream` ignores, where one starts there and names its test by a word.
-fn harness_call(stream: &[TokenTree], at: usize) -> Option<Ignored> {
-    let is_word = |token: Option<&TokenTree>, word: &str| matches!(token, Some(TokenTree::Ident(ident)) if ident == word);
+fn harness_call(stream: &[Token<'_>], at: usize) -> Option<Ignored> {
+    let is_word = |token: Option<&Token<'_>>, word: &str| matches!(token, Some(Token::Ident(ident)) if ident == word);
     if !(is_word(stream.get(at), "Test")
         && is_separator(stream, at + 1)
         && is_word(stream.get(at + 3), "ignored"))
     {
         return None;
     }
-    let Some(TokenTree::Group(arguments)) = stream.get(at + 4) else {
+    let Some(Token::Group(arguments)) = stream.get(at + 4) else {
         return None;
     };
-    let arguments: Vec<TokenTree> = arguments.stream().into_iter().collect();
+    let arguments: Vec<Token<'_>> = arguments.stream().into_iter().collect();
     let name = string_value(arguments.first()?)?;
     let reason = string_value(arguments.get(2)?)?;
     let word = !name.is_empty()
@@ -579,35 +578,42 @@ fn harness_call(stream: &[TokenTree], at: usize) -> Option<Ignored> {
 }
 
 /// Whether `predicate`, a `cfg`'s, names a feature anywhere in it.
-fn names_a_feature(predicate: &[TokenTree]) -> bool {
+fn names_a_feature(predicate: &[Token<'_>]) -> bool {
     predicate.iter().any(|token| match token {
-        TokenTree::Ident(word) => word == "feature",
-        TokenTree::Group(group) => names_a_feature(&group.stream().into_iter().collect::<Vec<_>>()),
+        Token::Ident(word) => word == "feature",
+        Token::Group(group) => names_a_feature(&group.stream().into_iter().collect::<Vec<_>>()),
         _ => false,
     })
 }
 
 /// Every `cfg` and `cfg_attr` below the first item of the file of `tokens`
 /// -- past its inner attributes -- whose predicate names a feature.
-fn feature_gates(tokens: TokenStream) -> Vec<Ident> {
-    let file: Vec<TokenTree> = tokens.into_iter().collect();
+fn feature_gates(tokens: Stream<'_>) -> Vec<Ident<'_>> {
+    let file: Vec<Token<'_>> = tokens.into_iter().collect();
     let mut head = 0;
     while let Some((true, _)) = attribute(&file, head) {
         head += 3;
     }
-    let below: TokenStream = file.into_iter().skip(head).collect();
+    // The tokens below the head, then each group's within them at any
+    // depth, in the order `streams` reads a stream of them.
+    let below = file.get(head..).unwrap_or_default();
+    let mut read = vec![below.to_vec()];
+    for token in below.iter().rev() {
+        if let Token::Group(group) = token {
+            read.extend(streams(group.stream()));
+        }
+    }
     let mut found = Vec::new();
-    for stream in streams(below) {
+    for stream in read {
         for (at, token) in stream.iter().enumerate() {
-            let (TokenTree::Ident(word), Some(TokenTree::Group(group))) =
-                (token, stream.get(at + 1))
+            let (Token::Ident(word), Some(Token::Group(group))) = (token, stream.get(at + 1))
             else {
                 continue;
             };
             if group.delimiter() != Delimiter::Parenthesis {
                 continue;
             }
-            let arguments: Vec<TokenTree> = group.stream().into_iter().collect();
+            let arguments: Vec<Token<'_>> = group.stream().into_iter().collect();
             let predicate = if word == "cfg" {
                 arguments.as_slice()
             } else if word == "cfg_attr" {
@@ -620,7 +626,7 @@ fn feature_gates(tokens: TokenStream) -> Vec<Ident> {
                 continue;
             };
             if names_a_feature(predicate) {
-                found.push(word.clone());
+                found.push(*word);
             }
         }
     }
@@ -674,7 +680,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         // A feature's condition is the feature rule's below, which reads
         // the tests outside the goldens alone; elsewhere it is another.
         let gated = tests && !inside.starts_with("tests/golden/");
-        for ignore in ignored(tokens.clone(), tests) {
+        for ignore in ignored(tokens.stream(), tests) {
             let found = ignore.reason.as_deref().and_then(form);
             let Ignored { name, at, .. } = &ignore;
             let key = vec![path.to_owned(), name.clone()];
@@ -729,7 +735,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
                     .to_owned(),
             ));
         }
-        for gate in feature_gates(tokens) {
+        for gate in feature_gates(tokens.stream()) {
             findings.push(finding(
                 path,
                 place(gate.span()),
@@ -754,11 +760,11 @@ fn check(tree: &Tree) -> Vec<Finding> {
 
 #[cfg(test)]
 mod tests {
-    use proc_macro2::TokenTree;
     use proptest::prelude::*;
 
     use super::{BUDGET_FORM, FORMS, Form, RULE, check, form, harness_call};
     use crate::Tree;
+    use crate::flat::Token;
     use crate::syntax::lexed;
 
     /// Each finding of `tree`, as it is said, in order.
@@ -1081,7 +1087,7 @@ mod tests {
             ("Test::ignored(\"a_b\"; \"why\")", None),
         ] {
             let (_, tokens) = lexed("a.rs", source.as_bytes(), "\u{a7}0").expect("Rust");
-            let stream: Vec<TokenTree> = tokens.into_iter().collect();
+            let stream: Vec<Token<'_>> = tokens.stream().into_iter().collect();
             let found = harness_call(&stream, 0);
             assert_eq!(
                 found.as_ref().map(|called| (

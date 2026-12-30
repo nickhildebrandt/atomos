@@ -59,7 +59,7 @@ use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use syn::parse::Parser as _;
 use syn::visit::{self, Visit};
 
-use crate::syntax::{self, is_punct, is_rust, within_crate};
+use crate::syntax::{self, is_punct_of, is_rust, within_crate};
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The id of the rule (decision 0279).
@@ -360,7 +360,7 @@ impl Reader {
         for part in parts(tokens) {
             let weighed = part
                 .windows(2)
-                .position(|two| is_punct(Some(&two[0]), '=') && is_punct(Some(&two[1]), '>'));
+                .position(|two| is_punct_of(Some(&two[0]), '=') && is_punct_of(Some(&two[1]), '>'));
             let start = weighed.map_or(0, |at| at + 2);
             // A part holds a token: an empty one is dropped.
             self.parsed(part[start..].iter().cloned().collect(), &part[0]);
@@ -393,7 +393,7 @@ impl Reader {
 fn parts(tokens: TokenStream) -> Vec<Vec<TokenTree>> {
     let tokens: Vec<TokenTree> = tokens.into_iter().collect();
     tokens
-        .split(|token| is_punct(Some(token), ','))
+        .split(|token| is_punct_of(Some(token), ','))
         .filter(|part| !part.is_empty())
         .map(<[TokenTree]>::to_vec)
         .collect()

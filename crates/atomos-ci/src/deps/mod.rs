@@ -6,9 +6,11 @@
 //! The stage is jobs side by side, each judging the tree a commit holds --
 //! the index -- never the working tree beside it, and never the network.
 //! The rules read the index through Git; Cargo and the tools read files,
-//! so each job writes the index's files they read ([`EXPORTED`]) to a
-//! directory of its own out of the repository, in the person's own cache
-//! ([`crate::repository::scratch`]), and hands them that: a manifest, a
+//! so the index's files they read ([`EXPORTED`]) are written to a
+//! directory out of the repository, in the person's own cache
+//! ([`crate::repository::scratch`]) -- once for every job of a run, before
+//! any starts, read-only ([`shared`]), or by a job run alone for itself --
+//! and the tools are handed that: a manifest, a
 //! lock or `deny.toml` changed and not staged, a file not tracked, or a
 //! configuration of Cargo's in the working tree -- or one another user
 //! wrote above the shared `/tmp` -- reaches no job, and what is staged is
@@ -49,7 +51,7 @@ pub mod sources;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_conformance::Tree;
@@ -60,6 +62,7 @@ use self::metadata::Metadata;
 use crate::process::Program;
 use crate::run::Outcome;
 use crate::snapshot::{Current, NotCurrent};
+use crate::touched;
 
 /// The cargo the jobs ask, found along `PATH` as every program of a job
 /// is; the driver hands it its job's end ([`Program::until`]), a test its
@@ -137,7 +140,9 @@ impl Job {
 
 /// `job` over the repository at `root`, `cargo` the program it starts
 /// Cargo and its tools as, `advisories` the snapshot the run found: what
-/// it found written to `log`, and how it came out.
+/// it found written to `log`, and how it came out; where `narrow`, the
+/// commit tier's run, cargo-machete judges the crates the change touched
+/// ([`machete_touched`]).
 #[must_use]
 pub fn run(
     job: Job,
@@ -145,12 +150,14 @@ pub fn run(
     cargo: &Program,
     log: File,
     advisories: &Result<Current, NotCurrent>,
+    narrow: bool,
 ) -> Outcome {
     match job {
         Job::Graph => graph(root, cargo, log),
         Job::Shipped => shipped(root, cargo, log),
         Job::Deny { fuzz } => deny(root, cargo, log, fuzz, advisories.is_ok()),
         Job::Audit => audit(root, cargo, log, advisories),
+        Job::Machete if narrow => machete_touched(root, cargo, log),
         Job::Machete => machete(root, cargo, log),
         Job::Derived => derived(root, cargo, log),
     }
@@ -305,14 +312,54 @@ fn pinned(tree: &Tree) -> Result<String, Vec<String>> {
 /// them.
 struct Exported {
     /// The index's files Cargo and the tools read, written out.
-    files: tempfile::TempDir,
+    files: Files,
     /// The job's cargo, run under the release the pin names alone.
     cargo: Program,
 }
 
-/// The index's files Cargo and the tools read, written out of the
-/// repository at `root` for a job ([`crate::repository::export`]), in the
-/// person's own cache ([`crate::repository::scratch`]), and `cargo` held to
+/// The index's files Cargo and the tools read, written out: once for every
+/// job of the run, read-only ([`crate::repository::Shared`]), or for this
+/// job alone.
+enum Files {
+    /// The run's, where its driver wrote them ([`shared`]).
+    Run(PathBuf),
+    /// The job's own, removed when it is dropped.
+    Own(tempfile::TempDir),
+}
+
+impl Files {
+    /// Where they are.
+    fn path(&self) -> &Path {
+        match self {
+            Self::Run(path) => path,
+            Self::Own(directory) => directory.path(),
+        }
+    }
+}
+
+/// The index's files Cargo and the tools read ([`EXPORTED`]) written out of
+/// the repository at `root` once for every job of a run that hands them to
+/// a tool, before any of them starts, in the person's own cache, and made
+/// read-only so that no job writes where another reads
+/// ([`crate::repository::shared`]): a run of the commit tier wrote them
+/// eight times, once a job, which cost each job 0.9 s to 1.3 s of the
+/// processor of Git's reading the index's objects (measurement 0220). The
+/// driver hands the jobs where they are ([`crate::inputs::EXPORTED`]).
+///
+/// # Errors
+///
+/// As [`crate::repository::shared`]'s.
+pub fn shared(root: &Path) -> Result<crate::repository::Shared, crate::repository::Error> {
+    let directories = atomos_directories::Directories::of_this_process();
+    let within = crate::repository::scratch(directories.base(atomos_directories::Base::Cache))?;
+    crate::repository::shared(root, EXPORTED, &within)
+}
+
+/// The index's files Cargo and the tools read, as the job is handed them:
+/// those its run wrote out once for its jobs, where the driver names a
+/// directory of them ([`shared`]); else written out of the repository at
+/// `root` for the job alone ([`crate::repository::export`]), in the
+/// person's own cache ([`crate::repository::scratch`]). And `cargo` held to
 /// the release the toolchain's pin names -- unless a configuration of
 /// Cargo's among them is refused, under which Cargo and the tools would
 /// run, or the toolchain's pin, which names their release ([`pinned`]).
@@ -326,12 +373,29 @@ fn exported(root: &Path, cargo: &Program) -> Result<Exported, Unexported> {
         return Err(Unexported::Configured(refused));
     }
     let release = pinned(&held).map_err(Unexported::Unpinned)?;
-    let directories = atomos_directories::Directories::of_this_process();
-    let within = crate::repository::scratch(directories.base(atomos_directories::Base::Cache))?;
+    let files = handed(root, std::env::var_os(crate::inputs::EXPORTED))?;
     Ok(Exported {
-        files: crate::repository::export(root, EXPORTED, &within)?,
+        files,
         cargo: cargo.clone().under_release(&release),
     })
+}
+
+/// The files a job hands its tool: those of its run, where the driver
+/// names a directory of them, `named` ([`shared`]); else the index's
+/// files of the repository at `root` written out for the job alone.
+fn handed(root: &Path, named: Option<std::ffi::OsString>) -> Result<Files, Unexported> {
+    if let Some(written) = named
+        .filter(|named| !named.is_empty())
+        .map(PathBuf::from)
+        .filter(|named| named.is_dir())
+    {
+        return Ok(Files::Run(written));
+    }
+    let directories = atomos_directories::Directories::of_this_process();
+    let within = crate::repository::scratch(directories.base(atomos_directories::Base::Cache))?;
+    Ok(Files::Own(crate::repository::export(
+        root, EXPORTED, &within,
+    )?))
 }
 
 /// The graph job's reading of the repository at `root`: the index under
@@ -977,6 +1041,81 @@ pub fn machete(root: &Path, cargo: &Program, log: File) -> Outcome {
     )
 }
 
+/// What cargo-machete reads for every crate: the workspace's manifest,
+/// whose dependencies a crate's may name, and its configuration there; its
+/// version, in the list of tools; and this job's own code.
+const MACHETE_READS: touched::Reads = touched::Reads {
+    files: &[
+        "Cargo.toml",
+        "ci/tools.tsv",
+        "crates/atomos-ci/src/deps/mod.rs",
+        "crates/atomos-ci/src/touched.rs",
+    ],
+    named: &[],
+    follows_paths: false,
+};
+
+/// cargo-machete as [`machete`] runs it, but over the crates of `crates/`
+/// the change in the index touched since `develop` ([`crate::touched`]),
+/// the others standing on `develop`'s verdict -- where the index differs
+/// from HEAD; a clean index, a commit judged, judges every crate.
+/// cargo-machete reads the
+/// Rust and the manifest under the directory it is given and no file out
+/// of it. The fuzz targets are judged in every run.
+#[must_use]
+pub fn machete_touched(root: &Path, cargo: &Program, mut log: File) -> Outcome {
+    let Exported { files, cargo } = match exported(root, cargo) {
+        Ok(files) => files,
+        Err(error) => return unexported(log, &error),
+    };
+    let exported = files.path();
+    let crates = match crates_in(&exported.join("crates")) {
+        Ok(crates) => crates,
+        Err(error) => {
+            let why = format!(
+                "the crates written out could not be listed: {}",
+                atomos_error::said(&error)
+            );
+            let _ = writeln!(log, "  FAIL  {why}");
+            return Outcome::Failed(why);
+        }
+    };
+    let judged = touched::judged(root, &crates, &MACHETE_READS, touched::Reading::Index);
+    let _ = writeln!(log, "{}", judged.said());
+    let mut program = cargo.clone().arg("machete");
+    match &judged {
+        touched::Judged::Whole(_) => program = program.arg(exported.join("crates")),
+        touched::Judged::Packages { judged, .. } => {
+            for krate in judged {
+                program = program.arg(exported.join(&krate.directory));
+            }
+        }
+    }
+    tool(
+        &program.arg(exported.join("fuzz")).current_dir(exported),
+        log,
+        "cargo machete",
+    )
+}
+
+/// Each directory of `crates`, `crates/` written out, that holds a
+/// manifest: a crate, named by its directory, in their names' order.
+fn crates_in(crates: &Path) -> Result<Vec<touched::Package>, std::io::Error> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(crates)? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if entry.path().join("Cargo.toml").is_file() {
+            found.push(touched::Package {
+                directory: format!("crates/{name}"),
+                name,
+            });
+        }
+    }
+    found.sort_by(|one, other| one.name.cmp(&other.name));
+    Ok(found)
+}
+
 /// The derived files' job, over the repository at `root`: each file
 /// `ci/generated.tsv` marks `derived:`, derived from the index's files
 /// written out, `cargo` asked, and held to it byte for byte -- a stale copy
@@ -1014,6 +1153,20 @@ mod tests {
 
     use super::{Said, debian, last_error, metadata};
     use crate::run::Outcome;
+
+    #[test]
+    fn a_job_takes_its_run_s_files_where_the_driver_names_them() {
+        // Partition: a directory named; a name of none or of no directory,
+        // the job's own written out -- here of no repository, refused.
+        let written = tempfile::tempdir().expect("a directory");
+        let nowhere = std::path::Path::new("/nonexistent/atomos");
+        let files = super::handed(nowhere, Some(written.path().into())).expect("the run's");
+        assert!(matches!(files, super::Files::Run(_)));
+        assert_eq!(files.path(), written.path());
+        for named in [None, Some("".into()), Some(nowhere.join("x").into())] {
+            assert!(super::handed(nowhere, named).is_err());
+        }
+    }
 
     #[test]
     fn a_c_library_compiled_of_its_own_is_found() {

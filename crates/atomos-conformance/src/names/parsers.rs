@@ -50,8 +50,8 @@ use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use syn::visit::{self, Visit};
 
 use super::Exceptions;
-use crate::syntax::{self, is_punct, is_rust, is_test};
-use crate::unsafety::{streams, unread};
+use crate::syntax::{self, is_punct_of, is_rust, is_test};
+use crate::unsafety::{streams_of, unread};
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
@@ -417,10 +417,10 @@ fn written_in(tokens: TokenStream) -> Vec<(String, (usize, usize))> {
     found
 }
 
-/// Whether `tokens`, a macro's, call `read`: the name followed by its
-/// arguments, not after `fn`.
+/// Whether `tokens`, a macro's -- syn's -- call `read`: the name followed
+/// by its arguments, not after `fn`.
 fn calls_in(tokens: TokenStream) -> bool {
-    streams(tokens).iter().any(|stream| {
+    streams_of(tokens).iter().any(|stream| {
         stream.iter().enumerate().any(|(at, token)| {
             let before = at.checked_sub(1).and_then(|before| stream.get(before));
             matches!(token, TokenTree::Ident(name) if name == "read")
@@ -429,7 +429,7 @@ fn calls_in(tokens: TokenStream) -> bool {
                     Some(TokenTree::Group(arguments)) if arguments.delimiter() == Delimiter::Parenthesis
                 )
                 && !matches!(before, Some(TokenTree::Ident(word)) if word == "fn")
-                && !is_punct(before, '\'')
+                && !is_punct_of(before, '\'')
         })
     })
 }

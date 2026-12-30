@@ -41,8 +41,7 @@
 
 use std::collections::BTreeMap;
 
-use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
-
+use crate::flat::{Delimiter, Spacing, Stream, Token};
 use crate::syntax::{is_punct, is_rust, lexed, place};
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
@@ -185,7 +184,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Unsafe,
     reach: Reach::Tree,
     places: PLACES,
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check,
     breakers: &[
         Case {
@@ -397,16 +396,33 @@ pub(crate) const RULE: Rule = Rule {
     ],
 };
 
-/// Every stream of `tokens`, each as its tokens in order: the file's own
-/// first, then each group's within it, at any depth -- read without
-/// recursing, however deep the groups nest.
-pub(crate) fn streams(tokens: TokenStream) -> Vec<Vec<TokenTree>> {
+/// Every stream of `tokens`, a file's read flat, each as its tokens in
+/// order: the file's own first, then each group's within it, at any depth
+/// -- read without recursing, however deep the groups nest.
+pub(crate) fn streams(tokens: Stream<'_>) -> Vec<Vec<Token<'_>>> {
     let mut open = vec![tokens];
     let mut streams = Vec::new();
     while let Some(stream) = open.pop() {
-        let tokens: Vec<TokenTree> = stream.into_iter().collect();
+        let tokens: Vec<Token<'_>> = stream.into_iter().collect();
         for token in &tokens {
-            if let TokenTree::Group(group) = token {
+            if let Token::Group(group) = token {
+                open.push(group.stream());
+            }
+        }
+        streams.push(tokens);
+    }
+    streams
+}
+
+/// Every stream of `tokens`, syn's of a macro or an attribute within a
+/// syntax tree, as [`streams`] reads a file's flat tokens.
+pub(crate) fn streams_of(tokens: proc_macro2::TokenStream) -> Vec<Vec<proc_macro2::TokenTree>> {
+    let mut open = vec![tokens];
+    let mut streams = Vec::new();
+    while let Some(stream) = open.pop() {
+        let tokens: Vec<proc_macro2::TokenTree> = stream.into_iter().collect();
+        for token in &tokens {
+            if let proc_macro2::TokenTree::Group(group) = token {
                 open.push(group.stream());
             }
         }
@@ -417,9 +433,9 @@ pub(crate) fn streams(tokens: TokenStream) -> Vec<Vec<TokenTree>> {
 
 /// The attribute that starts at `at` of `stream`, if one does: whether it
 /// is an inner one, `#![...]`, and the tokens within its brackets.
-pub(crate) fn attribute(stream: &[TokenTree], at: usize) -> Option<(bool, Vec<TokenTree>)> {
-    let bracketed = |token: Option<&TokenTree>| match token {
-        Some(TokenTree::Group(group)) if group.delimiter() == Delimiter::Bracket => {
+pub(crate) fn attribute<'a>(stream: &[Token<'a>], at: usize) -> Option<(bool, Vec<Token<'a>>)> {
+    let bracketed = |token: Option<&Token<'a>>| match token {
+        Some(Token::Group(group)) if group.delimiter() == Delimiter::Bracket => {
             Some(group.stream().into_iter().collect())
         }
         _ => None,
@@ -434,25 +450,25 @@ pub(crate) fn attribute(stream: &[TokenTree], at: usize) -> Option<(bool, Vec<To
 }
 
 /// Whether `stream` holds a path's separator, `::`, at `at`.
-pub(crate) fn is_separator(stream: &[TokenTree], at: usize) -> bool {
+pub(crate) fn is_separator(stream: &[Token<'_>], at: usize) -> bool {
     matches!(
         stream.get(at),
-        Some(TokenTree::Punct(punct)) if punct.as_char() == ':' && punct.spacing() == Spacing::Joint
+        Some(Token::Punct(punct)) if punct.as_char() == ':' && punct.spacing() == Spacing::Joint
     ) && is_punct(stream.get(at + 1), ':')
 }
 
 /// Whether `body`, an attribute's or a `cfg_attr`'s part, sets the lint
 /// `unsafe_code` at one of `levels`: `forbid(unsafe_code)`,
 /// `allow(missing_docs, unsafe_code)`.
-fn sets(body: &[TokenTree], levels: &[&str]) -> bool {
+fn sets(body: &[Token<'_>], levels: &[&str]) -> bool {
     match body {
-        [TokenTree::Ident(level), TokenTree::Group(lints), ..] => {
+        [Token::Ident(level), Token::Group(lints), ..] => {
             levels.iter().any(|name| level == name)
                 && lints.delimiter() == Delimiter::Parenthesis
                 && lints
                     .stream()
                     .into_iter()
-                    .any(|lint| matches!(&lint, TokenTree::Ident(name) if name == "unsafe_code"))
+                    .any(|lint| matches!(&lint, Token::Ident(name) if name == "unsafe_code"))
         }
         _ => false,
     }
@@ -460,9 +476,9 @@ fn sets(body: &[TokenTree], levels: &[&str]) -> bool {
 
 /// Whether `body`, an attribute's, lifts the lint: `allow` or `expect` of
 /// `unsafe_code`, or a `cfg_attr` that holds one at any depth.
-fn lifts(body: &[TokenTree]) -> bool {
+fn lifts(body: &[Token<'_>]) -> bool {
     match body {
-        [TokenTree::Ident(name), TokenTree::Group(parts), ..]
+        [Token::Ident(name), Token::Group(parts), ..]
             if name == "cfg_attr" && parts.delimiter() == Delimiter::Parenthesis =>
         {
             streams(parts.stream())
@@ -487,11 +503,11 @@ struct Counted {
 }
 
 /// What `tokens`, a file's, hold that the rule counts.
-fn counted(tokens: TokenStream) -> Counted {
+fn counted(tokens: Stream<'_>) -> Counted {
     let mut counted = Counted::default();
     for (index, stream) in streams(tokens).iter().enumerate() {
         for (at, token) in stream.iter().enumerate() {
-            if let TokenTree::Ident(ident) = token
+            if let Token::Ident(ident) = token
                 && ident == "unsafe"
             {
                 let (line, column) = place(ident.span());
@@ -698,7 +714,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
                 continue;
             }
         };
-        let counted = counted(tokens);
+        let counted = counted(tokens.stream());
         findings.extend(file(path, text, &counted));
         if first_use.is_none() {
             first_use = counted
@@ -755,7 +771,7 @@ mod tests {
     /// how many lifts, and whether it forbids and denies the lint.
     fn read(source: &str) -> (Vec<usize>, usize, bool, bool) {
         let (_, tokens) = lexed("a.rs", source.as_bytes(), "\u{a7}3").expect("Rust");
-        let counted = counted(tokens);
+        let counted = counted(tokens.stream());
         (
             counted.uses.keys().copied().collect(),
             counted.lifts.len(),

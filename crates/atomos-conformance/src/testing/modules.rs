@@ -35,9 +35,8 @@
 
 use std::collections::BTreeSet;
 
-use proc_macro2::{Delimiter, TokenStream, TokenTree};
-
 use super::sources;
+use crate::flat::{Delimiter, Stream, Token};
 use crate::syntax::{is_punct, is_test_function_attribute, place, unraw, within_crate};
 use crate::test_code::CRATES;
 use crate::unsafety::{attribute, is_separator};
@@ -64,7 +63,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: &[CRATES],
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check,
     breakers: &[
         Case {
@@ -197,32 +196,32 @@ struct Read {
 }
 
 /// Whether `body`, an attribute's tokens, is `cfg(test)`, word for word.
-fn is_the_test_gate(body: &[TokenTree]) -> bool {
+fn is_the_test_gate(body: &[Token<'_>]) -> bool {
     match body {
-        [TokenTree::Ident(name), TokenTree::Group(predicate)]
+        [Token::Ident(name), Token::Group(predicate)]
             if name == "cfg" && predicate.delimiter() == Delimiter::Parenthesis =>
         {
-            let predicate: Vec<TokenTree> = predicate.stream().into_iter().collect();
-            matches!(predicate.as_slice(), [TokenTree::Ident(test)] if test == "test")
+            let predicate: Vec<Token<'_>> = predicate.stream().into_iter().collect();
+            matches!(predicate.as_slice(), [Token::Ident(test)] if test == "test")
         }
         _ => false,
     }
 }
 
 /// Whether `use super::*` starts at `at` of `stream`.
-fn is_glob(stream: &[TokenTree], at: usize) -> bool {
-    matches!(stream.get(at), Some(TokenTree::Ident(word)) if word == "use")
-        && matches!(stream.get(at + 1), Some(TokenTree::Ident(word)) if word == "super")
+fn is_glob(stream: &[Token<'_>], at: usize) -> bool {
+    matches!(stream.get(at), Some(Token::Ident(word)) if word == "use")
+        && matches!(stream.get(at + 1), Some(Token::Ident(word)) if word == "super")
         && is_separator(stream, at + 2)
         && is_punct(stream.get(at + 4), '*')
 }
 
 impl Read {
-    /// What the tokens of a file say of its test modules, read from a
-    /// stack, however deep its groups nest.
-    fn of(tokens: TokenStream) -> Self {
+    /// What the tokens of a file, read flat, say of its test modules,
+    /// read from a stack, however deep its groups nest.
+    fn of(tokens: Stream<'_>) -> Self {
         let mut read = Self::default();
-        let file: Vec<TokenTree> = tokens.into_iter().collect();
+        let file: Vec<Token<'_>> = tokens.into_iter().collect();
         let mut at = 0;
         while let Some((true, body)) = attribute(&file, at) {
             if is_the_test_gate(&body) && read.whole.is_none() {
@@ -233,10 +232,10 @@ impl Read {
         // Each stream to read: its tokens, whether it is within a test
         // module's body, whether it is the file's own, and the inline
         // modules it is within.
-        let mut open: Vec<(Vec<TokenTree>, bool, bool, Vec<String>)> =
+        let mut open: Vec<(Vec<Token<'_>>, bool, bool, Vec<String>)> =
             vec![(file, false, true, Vec::new())];
         while let Some((stream, inside, top, within)) = open.pop() {
-            let mut pending: Vec<Vec<TokenTree>> = Vec::new();
+            let mut pending: Vec<Vec<Token<'_>>> = Vec::new();
             let mut at = 0;
             while at < stream.len() {
                 if let Some((inner, body)) = attribute(&stream, at) {
@@ -252,18 +251,18 @@ impl Read {
                     continue;
                 }
                 match &stream[at] {
-                    TokenTree::Ident(word) if word == "pub" => {
+                    Token::Ident(word) if word == "pub" => {
                         at += 1;
-                        if matches!(stream.get(at), Some(TokenTree::Group(group)) if group.delimiter() == Delimiter::Parenthesis)
+                        if matches!(stream.get(at), Some(Token::Group(group)) if group.delimiter() == Delimiter::Parenthesis)
                         {
                             at += 1;
                         }
                         continue;
                     }
-                    TokenTree::Ident(word) if word == "mod" => {
-                        if let Some(TokenTree::Ident(name)) = stream.get(at + 1) {
+                    Token::Ident(word) if word == "mod" => {
+                        if let Some(Token::Ident(name)) = stream.get(at + 1) {
                             let braced = match stream.get(at + 2) {
-                                Some(TokenTree::Group(body))
+                                Some(Token::Group(body))
                                     if body.delimiter() == Delimiter::Brace =>
                                 {
                                     Some(body)
@@ -300,10 +299,10 @@ impl Read {
                             continue;
                         }
                     }
-                    TokenTree::Ident(_) if is_glob(&stream, at) => {
+                    Token::Ident(_) if is_glob(&stream, at) => {
                         read.globs.push((place(stream[at].span()), inside));
                     }
-                    TokenTree::Group(group) => {
+                    Token::Group(group) => {
                         open.push((
                             group.stream().into_iter().collect(),
                             inside,
@@ -390,7 +389,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
     let (files, mut findings) = sources(tree, ID, is_source);
     let read: Vec<(&str, Read)> = files
         .into_iter()
-        .map(|(path, tokens)| (path, Read::of(tokens)))
+        .map(|(path, tokens)| (path, Read::of(tokens.stream())))
         .collect();
     let declared: BTreeSet<String> = read
         .iter()
@@ -699,7 +698,7 @@ mod tests {
             "\u{a7}0",
         )
         .expect("Rust");
-        let read = Read::of(tokens);
+        let read = Read::of(tokens.stream());
         let modules: Vec<(&str, bool, bool)> = read
             .modules
             .iter()

@@ -1212,7 +1212,7 @@ fn read(sources: &Tree, directory: &str, crate_name: &str) -> Vec<Result<File, S
                 continue;
             }
         };
-        let words = Words::of(tokens);
+        let words = Words::of(tokens.stream());
         let scoped = scopes(&words.words);
         let here = declaring(relative, false);
         for (name, test) in &scoped.declared {

@@ -30,9 +30,8 @@
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 
-use proc_macro2::{Delimiter, TokenTree};
-
 use super::{named_at, sources};
+use crate::flat::{Delimiter, Token};
 use crate::listed::Listed;
 use crate::syntax::{is_test_function_attribute, place, unraw};
 use crate::test_code::CRATES;
@@ -66,7 +65,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: &[CRATES, LIST],
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check,
     breakers: &[
         Case {
@@ -201,7 +200,7 @@ struct Test<'a> {
 /// The words of `stream` as the rule compares them -- each token as it is
 /// written, a group by its delimiters around its own, and an attribute of
 /// documentation left out -- and how many characters they are.
-fn words(stream: &[TokenTree], into: &mut Vec<String>) -> usize {
+fn words(stream: &[Token<'_>], into: &mut Vec<String>) -> usize {
     let mut length = 0;
     let mut at = 0;
     while at < stream.len() {
@@ -210,7 +209,7 @@ fn words(stream: &[TokenTree], into: &mut Vec<String>) -> usize {
             continue;
         }
         let word = match &stream[at] {
-            TokenTree::Group(group) => {
+            Token::Group(group) => {
                 let (open, close) = match group.delimiter() {
                     Delimiter::Parenthesis => ("(", ")"),
                     Delimiter::Brace => ("{", "}"),
@@ -218,7 +217,7 @@ fn words(stream: &[TokenTree], into: &mut Vec<String>) -> usize {
                     Delimiter::None => ("", ""),
                 };
                 into.push(open.to_owned());
-                let inner: Vec<TokenTree> = group.stream().into_iter().collect();
+                let inner: Vec<Token<'_>> = group.stream().into_iter().collect();
                 length += open.chars().count() + words(&inner, into);
                 close.to_owned()
             }
@@ -234,17 +233,17 @@ fn words(stream: &[TokenTree], into: &mut Vec<String>) -> usize {
 /// How many tokens the attribute of documentation at `at` of `stream`
 /// takes, where one starts there: `#[doc ...]` or `#![doc ...]`, which
 /// the lexer makes of a documentation comment.
-fn documentation(stream: &[TokenTree], at: usize) -> Option<usize> {
+fn documentation(stream: &[Token<'_>], at: usize) -> Option<usize> {
     let (inner, body) = attribute(stream, at)?;
     // `#`, then `!` where the attribute is an inner one, then its brackets.
     let tokens = if inner { 3 } else { 2 };
-    matches!(body.first(), Some(TokenTree::Ident(word)) if word == "doc").then_some(tokens)
+    matches!(body.first(), Some(Token::Ident(word)) if word == "doc").then_some(tokens)
 }
 
 /// Every test of `stream` whose block is longer than [`LONGEST_UNREAD`]
 /// characters, each with its body's words: what follows its name to the
 /// end of its block.
-fn tests_of<'a>(path: &'a str, stream: &[TokenTree]) -> Vec<(Test<'a>, Vec<String>)> {
+fn tests_of<'a>(path: &'a str, stream: &[Token<'_>]) -> Vec<(Test<'a>, Vec<String>)> {
     let mut found = Vec::new();
     for at in 0..stream.len() {
         let Some((false, attribute)) = attribute(stream, at) else {
@@ -256,13 +255,12 @@ fn tests_of<'a>(path: &'a str, stream: &[TokenTree]) -> Vec<(Test<'a>, Vec<Strin
         let Some((named, name)) = named_at(stream, at + 2) else {
             continue;
         };
-        let is_block = |token: &TokenTree| matches!(token, TokenTree::Group(group) if group.delimiter() == Delimiter::Brace);
+        let is_block = |token: &Token<'_>| matches!(token, Token::Group(group) if group.delimiter() == Delimiter::Brace);
         // The block, or a declaration's end, which has none.
         let Some(end) = stream[named..]
             .iter()
             .position(|token| {
-                is_block(token)
-                    || matches!(token, TokenTree::Punct(punct) if punct.as_char() == ';')
+                is_block(token) || matches!(token, Token::Punct(punct) if punct.as_char() == ';')
             })
             .map(|end| named + end)
             .filter(|end| is_block(&stream[*end]))
@@ -296,7 +294,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
     // the order of their files and their places.
     let mut bodies: BTreeMap<Vec<String>, (Test<'_>, Vec<Test<'_>>)> = BTreeMap::new();
     for (path, tokens) in files {
-        let mut tests: Vec<(Test<'_>, Vec<String>)> = streams(tokens)
+        let mut tests: Vec<(Test<'_>, Vec<String>)> = streams(tokens.stream())
             .iter()
             .flat_map(|stream| tests_of(path, stream))
             .collect();
@@ -386,9 +384,9 @@ mod tests {
     /// The words of `source` and how many characters they are.
     fn read(source: &str) -> (Vec<String>, usize) {
         let (_, tokens) = lexed("a.rs", source.as_bytes(), "\u{a7}0").expect("Rust");
-        let tokens: Vec<_> = tokens.into_iter().collect();
+        let file: Vec<_> = tokens.stream().into_iter().collect();
         let mut said = Vec::new();
-        let length = words(&tokens, &mut said);
+        let length = words(&file, &mut said);
         (said, length)
     }
 
@@ -497,9 +495,13 @@ mod tests {
         );
         let (_, wide) = read("\"\u{d6}\"");
         assert_eq!(wide, 3, "a character, not its bytes");
-        let tokens: Vec<proc_macro2::TokenTree> = vec![proc_macro2::TokenTree::Group(
+        let group: proc_macro2::TokenStream = [proc_macro2::TokenTree::Group(
             proc_macro2::Group::new(proc_macro2::Delimiter::None, "a b".parse().expect("Rust")),
-        )];
+        )]
+        .into_iter()
+        .collect();
+        let read = crate::flat::Tokens::of("a b", group).expect("counts");
+        let tokens: Vec<_> = read.stream().into_iter().collect();
         let mut said = Vec::new();
         assert_eq!(words(&tokens, &mut said), 2);
         assert_eq!(said, ["", "a", "b", ""]);

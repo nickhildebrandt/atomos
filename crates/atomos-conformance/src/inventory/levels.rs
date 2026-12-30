@@ -27,9 +27,8 @@
 
 use std::collections::BTreeSet;
 
-use proc_macro2::{Delimiter, TokenStream, TokenTree};
-
 use super::{MODULES, modules};
+use crate::flat::{Delimiter, Stream, Token};
 use crate::syntax::{self, is_punct, string_value, unraw};
 use crate::unsafety::{is_separator, streams};
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
@@ -57,7 +56,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check,
     breakers: &[
         Case {
@@ -192,10 +191,10 @@ fn check(tree: &Tree) -> Vec<Finding> {
                 continue;
             }
         };
-        for stream in streams(tokens) {
+        for stream in streams(tokens.stream()) {
             texts.extend(stream.iter().filter_map(string_value));
             for (at, token) in stream.iter().enumerate() {
-                if matches!(token, TokenTree::Ident(word) if word == LIBRARY)
+                if matches!(token, Token::Ident(word) if word == LIBRARY)
                     && is_separator(&stream, at + 1)
                 {
                     paths.extend(named(&stream[at + 3..]));
@@ -234,9 +233,9 @@ fn check(tree: &Tree) -> Vec<Finding> {
 /// The paths of the crate the tokens after `atomos_modules::` name, each
 /// as its segments: one for a path, one for each leaf of a `use`'s groups.
 /// Read from a stack, however deep the groups nest.
-fn named(after: &[TokenTree]) -> Vec<Vec<String>> {
+fn named(after: &[Token<'_>]) -> Vec<Vec<String>> {
     let mut named = Vec::new();
-    let mut groups: Vec<(Vec<String>, Vec<TokenTree>)> = Vec::new();
+    let mut groups: Vec<(Vec<String>, Vec<Token<'_>>)> = Vec::new();
     walk(Vec::new(), after, &mut named, &mut groups);
     while let Some((prefix, piece)) = groups.pop() {
         walk(prefix, &piece, &mut named, &mut groups);
@@ -247,14 +246,14 @@ fn named(after: &[TokenTree]) -> Vec<Vec<String>> {
 /// The path that `tokens` go on with after `prefix`: to its end, which is
 /// a path named, or to a `{..}` group, each of whose comma-separated pieces
 /// goes on from it.
-fn walk(
+fn walk<'a>(
     mut prefix: Vec<String>,
-    tokens: &[TokenTree],
+    tokens: &[Token<'a>],
     named: &mut Vec<Vec<String>>,
-    groups: &mut Vec<(Vec<String>, Vec<TokenTree>)>,
+    groups: &mut Vec<(Vec<String>, Vec<Token<'a>>)>,
 ) {
     let mut at = 0;
-    while let Some(TokenTree::Ident(segment)) = tokens.get(at) {
+    while let Some(Token::Ident(segment)) = tokens.get(at) {
         prefix.push(unraw(segment));
         if !is_separator(tokens, at + 1) {
             break;
@@ -262,7 +261,7 @@ fn walk(
         at += 3;
     }
     match tokens.get(at) {
-        Some(TokenTree::Group(group)) if group.delimiter() == Delimiter::Brace => {
+        Some(Token::Group(group)) if group.delimiter() == Delimiter::Brace => {
             groups.extend(
                 pieces(group.stream())
                     .into_iter()
@@ -274,7 +273,7 @@ fn walk(
 }
 
 /// The comma-separated pieces of a `use`'s group.
-fn pieces(stream: TokenStream) -> Vec<Vec<TokenTree>> {
+fn pieces(stream: Stream<'_>) -> Vec<Vec<Token<'_>>> {
     let mut pieces = Vec::new();
     let mut piece = Vec::new();
     for token in stream {
@@ -297,11 +296,8 @@ mod tests {
 
     /// The paths `source`, the tokens after `atomos_modules::`, names.
     fn paths(source: &str) -> Vec<String> {
-        let tokens: Vec<proc_macro2::TokenTree> = source
-            .parse::<proc_macro2::TokenStream>()
-            .expect("tokens")
-            .into_iter()
-            .collect();
+        let read = crate::flat::Tokens::lexed(source);
+        let tokens: Vec<crate::flat::Token<'_>> = read.stream().into_iter().collect();
         let mut said: Vec<String> = named(&tokens).iter().map(|path| path.join("::")).collect();
         said.sort();
         said

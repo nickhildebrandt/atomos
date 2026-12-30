@@ -32,8 +32,7 @@
 //! testkit locator over `CARGO_BIN_EXE_*` (measurement 0182), the one way a
 //! test finds a binary; this rule stands until it does.
 
-use proc_macro2::{Delimiter, TokenStream, TokenTree};
-
+use crate::flat::{Delimiter, Group, Literal, Stream, Token};
 use crate::listed::Listed;
 use crate::syntax::{is_punct, is_rust, lexed, place};
 use crate::unsafety::{links, unread};
@@ -83,7 +82,7 @@ pub(crate) const RULE: Rule = Rule {
         context: &[LIST],
     },
     places: PLACES,
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check,
     breakers: &[
         Case {
@@ -216,20 +215,16 @@ pub(crate) const RULE: Rule = Rule {
 };
 
 /// The value of the string literal `literal` -- plain, raw, byte or C --
-/// as the compiler reads it; none for a literal of another kind.
-fn value(literal: proc_macro2::Literal) -> Option<String> {
-    match syn::Lit::new(literal) {
-        syn::Lit::Str(text) => Some(text.value()),
-        syn::Lit::ByteStr(bytes) => Some(String::from_utf8_lossy(&bytes.value()).into_owned()),
-        syn::Lit::CStr(text) => Some(text.value().to_string_lossy().into_owned()),
-        _ => None,
-    }
+/// as the compiler reads it, a byte string's and a C string's as UTF-8,
+/// lossily; none for a literal of another kind.
+fn value<'a>(literal: &Literal<'a>) -> Option<&'a str> {
+    literal.text_value().map(|(value, _)| value)
 }
 
 /// Whether `group`, after the tokens `before` it, is a doc comment's
 /// attribute: `[doc ...]` after a `#`, or after the `#!` of an inner one --
 /// an array or a macro's brackets that begin with a word `doc` are code.
-fn is_doc(group: &proc_macro2::Group, before: &[TokenTree]) -> bool {
+fn is_doc(group: &Group<'_>, before: &[Token<'_>]) -> bool {
     let attribute = match before {
         [.., hash, bang] if is_punct(Some(bang), '!') => is_punct(Some(hash), '#'),
         [.., hash] => is_punct(Some(hash), '#'),
@@ -237,25 +232,25 @@ fn is_doc(group: &proc_macro2::Group, before: &[TokenTree]) -> bool {
     };
     attribute
         && group.delimiter() == Delimiter::Bracket
-        && matches!(group.stream().into_iter().next(), Some(TokenTree::Ident(word)) if word == "doc")
+        && matches!(group.stream().into_iter().next(), Some(Token::Ident(word)) if word == "doc")
 }
 
-/// Every string literal of `tokens` whose value names a path of the test
-/// build's directory, outside doc comments: its place, and the directory
-/// it names.
-fn named(tokens: TokenStream) -> Vec<((usize, usize), &'static str)> {
+/// Every string literal of `tokens`, a file's read flat, whose value names
+/// a path of the test build's directory, outside doc comments: its place,
+/// and the directory it names.
+fn named(tokens: Stream<'_>) -> Vec<((usize, usize), &'static str)> {
     let mut found = Vec::new();
     let mut open = vec![tokens];
     while let Some(stream) = open.pop() {
-        let tokens: Vec<TokenTree> = stream.into_iter().collect();
+        let tokens: Vec<Token<'_>> = stream.into_iter().collect();
         for (at, token) in tokens.iter().enumerate() {
             match token {
-                TokenTree::Group(group) if !is_doc(group, &tokens[..at]) => {
+                Token::Group(group) if !is_doc(group, &tokens[..at]) => {
                     open.push(group.stream());
                 }
-                TokenTree::Literal(literal) => {
+                Token::Literal(literal) => {
                     let at = place(literal.span());
-                    if let Some(text) = value(literal.clone())
+                    if let Some(text) = value(literal)
                         && let Some(directory) = BUILD_DIRECTORIES
                             .into_iter()
                             .find(|directory| text.contains(directory))
@@ -287,7 +282,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
                 continue;
             }
         };
-        let found = named(tokens);
+        let found = named(tokens.stream());
         if found.is_empty() {
             continue;
         }
@@ -320,6 +315,12 @@ fn check(tree: &Tree) -> Vec<Finding> {
 #[cfg(test)]
 mod tests {
     use super::{RULE, named, value};
+    use crate::flat::{Token, Tokens};
+
+    /// `text`, lexed and read flat.
+    fn read(text: &str) -> Tokens {
+        Tokens::lexed(text)
+    }
 
     /// The findings of the breaker `case`, as they are said.
     fn said(case: usize) -> Vec<String> {
@@ -334,18 +335,19 @@ mod tests {
     /// no string has none.
     #[test]
     fn a_literal_is_read_by_its_value() {
-        let literal = |text: &str| -> proc_macro2::Literal {
-            syn::parse_str::<proc_macro2::Literal>(text).expect("a literal")
+        let valued = |text: &str| -> Option<String> {
+            let tokens = read(text);
+            let Some(Token::Literal(literal)) = tokens.stream().into_iter().next() else {
+                panic!("{text} is a literal");
+            };
+            value(&literal).map(str::to_owned)
         };
-        assert_eq!(value(literal("\"a\\x2fb\"")), Some("a/b".to_owned()));
-        assert_eq!(value(literal("r#\"a\"b\"#")), Some("a\"b".to_owned()));
-        assert_eq!(
-            value(literal("b\"a\\xffb\"")),
-            Some("a\u{fffd}b".to_owned())
-        );
-        assert_eq!(value(literal("c\"a/b\"")), Some("a/b".to_owned()));
-        assert_eq!(value(literal("'a'")), None);
-        assert_eq!(value(literal("3")), None);
+        assert_eq!(valued("\"a\\x2fb\""), Some("a/b".to_owned()));
+        assert_eq!(valued("r#\"a\"b\"#"), Some("a\"b".to_owned()));
+        assert_eq!(valued("b\"a\\xffb\""), Some("a\u{fffd}b".to_owned()));
+        assert_eq!(valued("c\"a/b\""), Some("a/b".to_owned()));
+        assert_eq!(valued("'a'"), None);
+        assert_eq!(valued("3"), None);
     }
 
     /// Verifies: REQ-CI-52. Technique: partition. Oracle: specification.
@@ -353,11 +355,11 @@ mod tests {
     /// read; a doc comment's, written either way, is not.
     #[test]
     fn literals_are_read_in_code_and_macros_but_not_in_doc_comments() {
-        let tokens = "/// target/debug/a\n#[doc = \"target/debug/b\"]\n\
-                      #[cfg(feature = \"target/debug/c\")]\nfn f() { m!(\"x\", \"llvm-cov-continuous\"); }"
-            .parse()
-            .expect("tokens");
-        let mut found = named(tokens);
+        let tokens = read(
+            "/// target/debug/a\n#[doc = \"target/debug/b\"]\n\
+             #[cfg(feature = \"target/debug/c\")]\nfn f() { m!(\"x\", \"llvm-cov-continuous\"); }",
+        );
+        let mut found = named(tokens.stream());
         found.sort_unstable();
         assert_eq!(
             found,
@@ -418,12 +420,12 @@ mod tests {
     /// macro's, a stream's first token, after a `!` alone -- are code.
     #[test]
     fn only_a_doc_attribute_is_passed_over() {
-        let tokens = "#![doc = \"target/debug/a\"]\n\
-                      fn f() { x.args([doc, \"target/debug/b\"]); v![doc, \"llvm-cov-continuous\"]; }\n\
-                      [doc, \"target/debug/c\"] ! [doc, \"target/debug/d\"]"
-            .parse()
-            .expect("tokens");
-        let mut found = named(tokens);
+        let tokens = read(
+            "#![doc = \"target/debug/a\"]\n\
+             fn f() { x.args([doc, \"target/debug/b\"]); v![doc, \"llvm-cov-continuous\"]; }\n\
+             [doc, \"target/debug/c\"] ! [doc, \"target/debug/d\"]",
+        );
+        let mut found = named(tokens.stream());
         found.sort_unstable();
         assert_eq!(
             found,

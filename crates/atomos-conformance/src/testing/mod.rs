@@ -13,7 +13,8 @@
 //! [`BUDGETS`]).
 //!
 //! Each reads the crates' Rust as the compiler's lexer reads it: its
-//! tokens, its comments gone and a literal one token, so that a test, a
+//! tokens, read flat ([`crate::flat`]), its comments gone and a literal one
+//! token, so that a test, a
 //! module or an `#[ignore]` written in a comment or a string is none; the
 //! tokens inside a macro's body -- a `proptest!` block's tests -- are read
 //! as any code. All but [`BODIES`], which is new, port the contract
@@ -37,8 +38,9 @@ mod helpers;
 mod modules;
 mod names;
 
-use proc_macro2::{Delimiter, Ident, TokenStream, TokenTree};
+use std::sync::Arc;
 
+use crate::flat::{Delimiter, Ident, Token, Tokens};
 use crate::syntax::{is_rust, lexed};
 use crate::test_code::CRATES;
 use crate::unsafety::{attribute, links, unread};
@@ -72,15 +74,15 @@ pub(crate) const GATES: Rule = gates::RULE;
 /// that the judgement measures, which the `budgets` stage runs.
 pub(crate) const BUDGETS: Rule = budgets::RULE;
 
-/// Every Rust file of the crates that `wanted` takes, as its tokens; and
-/// the findings of `rule` for what it cannot read: a file the lexer
-/// refuses, a symbolic link to a Rust file it would take, and a tree with
-/// no Rust of the crates at all.
+/// Every Rust file of the crates that `wanted` takes, as its tokens, read
+/// flat; and the findings of `rule` for what it cannot read: a file the
+/// lexer refuses, a symbolic link to a Rust file it would take, and a tree
+/// with no Rust of the crates at all.
 fn sources<'a>(
     tree: &'a Tree,
     rule: &'static str,
     wanted: impl Fn(&str) -> bool,
-) -> (Vec<(&'a str, TokenStream)>, Vec<Finding>) {
+) -> (Vec<(&'a str, Arc<Tokens>)>, Vec<Finding>) {
     let mut findings: Vec<Finding> = links(tree, &[CRATES], rule)
         .into_iter()
         .filter(|finding| wanted(&finding.path))
@@ -107,29 +109,29 @@ fn crate_of(path: &str) -> (&str, &str) {
 
 /// The name of the function whose item starts at `at` of `stream` -- after
 /// any outer attributes, a visibility and `async` -- where one does.
-fn function_at(stream: &[TokenTree], at: usize) -> Option<Ident> {
+fn function_at<'a>(stream: &[Token<'a>], at: usize) -> Option<Ident<'a>> {
     named_at(stream, at).map(|(_, name)| name)
 }
 
 /// The name of the function whose item starts at `at` of `stream`, as
 /// [`function_at`] reads the item, and where in `stream` it stands.
-fn named_at(stream: &[TokenTree], mut at: usize) -> Option<(usize, Ident)> {
+fn named_at<'a>(stream: &[Token<'a>], mut at: usize) -> Option<(usize, Ident<'a>)> {
     while let Some((false, _)) = attribute(stream, at) {
         at += 2;
     }
-    if matches!(stream.get(at), Some(TokenTree::Ident(word)) if word == "pub") {
+    if matches!(stream.get(at), Some(Token::Ident(word)) if word == "pub") {
         at += 1;
-        if matches!(stream.get(at), Some(TokenTree::Group(group)) if group.delimiter() == Delimiter::Parenthesis)
+        if matches!(stream.get(at), Some(Token::Group(group)) if group.delimiter() == Delimiter::Parenthesis)
         {
             at += 1;
         }
     }
-    if matches!(stream.get(at), Some(TokenTree::Ident(word)) if word == "async") {
+    if matches!(stream.get(at), Some(Token::Ident(word)) if word == "async") {
         at += 1;
     }
     match (stream.get(at), stream.get(at + 1)) {
-        (Some(TokenTree::Ident(word)), Some(TokenTree::Ident(name))) if word == "fn" => {
-            Some((at + 1, name.clone()))
+        (Some(Token::Ident(word)), Some(Token::Ident(name))) if word == "fn" => {
+            Some((at + 1, *name))
         }
         _ => None,
     }
@@ -137,10 +139,10 @@ fn named_at(stream: &[TokenTree], mut at: usize) -> Option<(usize, Ident)> {
 
 #[cfg(test)]
 mod tests {
-    use proc_macro2::TokenTree;
     use proptest::prelude::*;
 
     use super::function_at;
+    use crate::flat::Token;
     use crate::syntax::{is_test_function_attribute, lexed, unraw};
     use crate::unsafety::attribute;
     use crate::{Finding, Tree};
@@ -161,13 +163,11 @@ mod tests {
         Ok(())
     }
 
-    /// The tokens of `source`.
-    fn tokens(source: &str) -> Vec<TokenTree> {
-        lexed("a.rs", source.as_bytes(), "\u{a7}0")
-            .expect("Rust")
-            .1
-            .into_iter()
-            .collect()
+    /// What `read` makes of the tokens of `source`, read flat.
+    fn on_tokens<T>(source: &str, read: impl FnOnce(&[Token<'_>]) -> T) -> T {
+        let (_, tokens) = lexed("a.rs", source.as_bytes(), "\u{a7}0").expect("Rust");
+        let file: Vec<Token<'_>> = tokens.stream().into_iter().collect();
+        read(&file)
     }
 
     /// Verifies: REQ-CI-42. Technique: partition (a test's path alone, with
@@ -192,8 +192,11 @@ mod tests {
             ("#[cfg(test)]", false),
             ("#[]", false),
         ] {
-            let (_, body) = attribute(&tokens(source), 0).expect("an attribute");
-            assert_eq!(is_test_function_attribute(&body), test, "{source}");
+            let tested = on_tokens(source, |file| {
+                let (_, body) = attribute(file, 0).expect("an attribute");
+                is_test_function_attribute(&body)
+            });
+            assert_eq!(tested, test, "{source}");
         }
     }
 
@@ -214,12 +217,17 @@ mod tests {
             ("struct S;", None),
             ("fn", None),
         ] {
-            let found = function_at(&tokens(source), 0).map(|ident| ident.to_string());
+            let found = on_tokens(source, |file| {
+                function_at(file, 0).map(|ident| ident.to_string())
+            });
             assert_eq!(found.as_deref(), name, "{source}");
         }
-        let raw = function_at(&tokens("fn r#loop() {}"), 0).expect("a function");
-        assert_eq!(unraw(&raw), "loop");
-        let plain = function_at(&tokens("fn plain() {}"), 0).expect("a function");
-        assert_eq!(unraw(&plain), "plain");
+        let spelt = |source: &str| {
+            on_tokens(source, |file| {
+                unraw(&function_at(file, 0).expect("a function"))
+            })
+        };
+        assert_eq!(spelt("fn r#loop() {}"), "loop");
+        assert_eq!(spelt("fn plain() {}"), "plain");
     }
 }

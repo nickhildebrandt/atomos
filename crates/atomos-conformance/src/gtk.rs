@@ -40,8 +40,8 @@
 use std::collections::BTreeSet;
 
 use atomos_tsv::{Fields, Form, Refused};
-use proc_macro2::{Delimiter, Group, Ident, Spacing, Span, TokenStream, TokenTree};
 
+use crate::flat::{Delimiter, Group, Ident, Spacing, Span, Stream, Token};
 use crate::syntax::{is_punct, is_rust, lexed, place};
 use crate::unsafety::{attribute, is_separator, links, streams, unread};
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
@@ -92,7 +92,7 @@ pub(crate) const RULE: Rule = Rule {
         context: &[LIST],
     },
     places: PLACES,
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check,
     breakers: &[
         Case {
@@ -267,19 +267,19 @@ fn is_lower(name: &str) -> bool {
 }
 
 /// Whether `segment` is one of [`CRATES`].
-fn is_crate(segment: &Ident) -> bool {
+fn is_crate(segment: &Ident<'_>) -> bool {
     CRATES.iter().any(|name| segment == name)
 }
 
 /// The path that starts at `at` of `stream`, an identifier: its segments,
 /// and where the tokens after it start.
-fn path(stream: &[TokenTree], at: usize) -> (Vec<&Ident>, usize) {
+fn path<'a>(stream: &[Token<'a>], at: usize) -> (Vec<Ident<'a>>, usize) {
     let mut segments = Vec::new();
     let mut end = at;
-    while let Some(TokenTree::Ident(segment)) = stream.get(end) {
-        segments.push(segment);
+    while let Some(Token::Ident(segment)) = stream.get(end) {
+        segments.push(*segment);
         end += 1;
-        if !is_separator(stream, end) || !matches!(stream.get(end + 2), Some(TokenTree::Ident(_))) {
+        if !is_separator(stream, end) || !matches!(stream.get(end + 2), Some(Token::Ident(_))) {
             break;
         }
         end += 2;
@@ -289,10 +289,10 @@ fn path(stream: &[TokenTree], at: usize) -> (Vec<&Ident>, usize) {
 
 /// Whether a `!` that invokes a macro starts at `at` of `stream`: not the
 /// `!=` of a comparison.
-pub(crate) fn is_invoked(stream: &[TokenTree], at: usize) -> bool {
+pub(crate) fn is_invoked(stream: &[Token<'_>], at: usize) -> bool {
     matches!(
         stream.get(at),
-        Some(TokenTree::Punct(bang)) if bang.as_char() == '!'
+        Some(Token::Punct(bang)) if bang.as_char() == '!'
             && !(bang.spacing() == Spacing::Joint && is_punct(stream.get(at + 1), '='))
     )
 }
@@ -300,24 +300,24 @@ pub(crate) fn is_invoked(stream: &[TokenTree], at: usize) -> bool {
 /// The macro a function-like invocation of the path `segments` is, as the
 /// Python matched it: a crate's segment, then lower-case ones to the last,
 /// the macro's name; with the segment of the crate.
-fn invoked<'a>(segments: &[&'a Ident]) -> Option<(&'a Ident, &'a Ident)> {
+fn invoked<'a>(segments: &[Ident<'a>]) -> Option<(Ident<'a>, Ident<'a>)> {
     let (&name, before) = segments.split_last()?;
-    if !is_lower(&name.to_string()) {
+    if !is_lower(name.as_str()) {
         return None;
     }
     let lower = before
         .iter()
-        .rposition(|segment| !is_lower(&segment.to_string()))
+        .rposition(|segment| !is_lower(segment.as_str()))
         .map_or(0, |upper| upper + 1);
     let crate_segment = before[lower..].iter().find(|segment| is_crate(segment))?;
-    Some((crate_segment, name))
+    Some((*crate_segment, name))
 }
 
 /// The macro an attribute of the path `segments` is, as the Python
 /// matched it: the crate's segment first, then the first segment that is
 /// not a lower-case one before another -- or, where that does not start
 /// lower-case, the one before it.
-fn attributed<'a>(segments: &[&'a Ident]) -> Option<&'a Ident> {
+fn attributed<'a>(segments: &[Ident<'a>]) -> Option<Ident<'a>> {
     let (first, rest) = segments.split_first()?;
     if !is_crate(first) {
         return None;
@@ -325,10 +325,10 @@ fn attributed<'a>(segments: &[&'a Ident]) -> Option<&'a Ident> {
     let last = rest.len().checked_sub(1)?;
     let at = rest[..last]
         .iter()
-        .position(|segment| !is_lower(&segment.to_string()))
+        .position(|segment| !is_lower(segment.as_str()))
         .unwrap_or(last);
     if rest[at]
-        .to_string()
+        .as_str()
         .starts_with(|first: char| first.is_ascii_lowercase() || first == '_')
     {
         return Some(rest[at]);
@@ -339,13 +339,13 @@ fn attributed<'a>(segments: &[&'a Ident]) -> Option<&'a Ident> {
 /// The macros a derive of the path `segments` names, as the Python
 /// matched them: after each crate's segment, the first segment that is not
 /// a lower-case one before another.
-fn derived_names<'a>(segments: &[&'a Ident]) -> Vec<&'a Ident> {
+fn derived_names<'a>(segments: &[Ident<'a>]) -> Vec<Ident<'a>> {
     let mut names = Vec::new();
     let mut from = 0;
     let last = segments.len().saturating_sub(1);
-    while let Some(crate_segment) = (from..last).find(|&at| is_crate(segments[at])) {
+    while let Some(crate_segment) = (from..last).find(|&at| is_crate(&segments[at])) {
         let name = (crate_segment + 1..last)
-            .find(|&at| !is_lower(&segments[at].to_string()))
+            .find(|&at| !is_lower(segments[at].as_str()))
             .unwrap_or(last);
         names.push(segments[name]);
         from = name + 1;
@@ -356,16 +356,16 @@ fn derived_names<'a>(segments: &[&'a Ident]) -> Vec<&'a Ident> {
 /// The names a `use` that starts at `at` of `stream` imports from one of
 /// the crates, as the Python read them: every identifier after the leading
 /// lower-case segments, to the `;`.
-fn imported(stream: &[TokenTree], at: usize) -> Vec<Ident> {
-    let Some(TokenTree::Ident(first)) = stream.get(at + 1) else {
+fn imported<'a>(stream: &[Token<'a>], at: usize) -> Vec<Ident<'a>> {
+    let Some(Token::Ident(first)) = stream.get(at + 1) else {
         return Vec::new();
     };
     if !is_crate(first) || !is_separator(stream, at + 2) {
         return Vec::new();
     }
     let mut rest = at + 4;
-    while let Some(TokenTree::Ident(segment)) = stream.get(rest)
-        && is_lower(&segment.to_string())
+    while let Some(Token::Ident(segment)) = stream.get(rest)
+        && is_lower(segment.as_str())
         && is_separator(stream, rest + 1)
     {
         rest += 3;
@@ -376,13 +376,13 @@ fn imported(stream: &[TokenTree], at: usize) -> Vec<Ident> {
         .take_while(|token| !is_punct(Some(token), ';'))
     {
         match token {
-            TokenTree::Ident(name) => names.push(name.clone()),
-            TokenTree::Group(group) => names.extend(
+            Token::Ident(name) => names.push(*name),
+            Token::Group(group) => names.extend(
                 streams(group.stream())
                     .into_iter()
                     .flatten()
                     .filter_map(|token| match token {
-                        TokenTree::Ident(name) => Some(name),
+                        Token::Ident(name) => Some(name),
                         _ => None,
                     }),
             ),
@@ -394,24 +394,24 @@ fn imported(stream: &[TokenTree], at: usize) -> Vec<Ident> {
 
 /// A gtk-rs macro some tokens name.
 #[derive(Debug)]
-struct Named {
+struct Named<'a> {
     /// Where the finding about it is: the import's `use`, the attribute's
     /// `#`, or the crate's segment of an invocation's path.
     span: Span,
     /// The macro's name, as written after the crate's path.
-    name: Ident,
+    name: Ident<'a>,
     /// Whether an import names it under a bare name.
     imported: bool,
 }
 
 /// The macros a derive's `list` names.
-fn derive_list(list: &Group) -> Vec<Ident> {
-    let list: Vec<TokenTree> = list.stream().into_iter().collect();
+fn derive_list<'a>(list: &Group<'a>) -> Vec<Ident<'a>> {
+    let list: Vec<Token<'a>> = list.stream().into_iter().collect();
     let mut names = Vec::new();
     let mut from = 0;
     while from < list.len() {
         let (segments, end) = path(&list, from);
-        names.extend(derived_names(&segments).into_iter().cloned());
+        names.extend(derived_names(&segments));
         from = end.max(from + 1);
     }
     names
@@ -419,8 +419,8 @@ fn derive_list(list: &Group) -> Vec<Ident> {
 
 /// The gtk-rs macros the tokens at `at` of `stream` name, and where the
 /// tokens to read after them start.
-fn named(stream: &[TokenTree], at: usize) -> (Vec<Named>, usize) {
-    let each_at = |names: Vec<Ident>, span: Span, imported: bool| -> Vec<Named> {
+fn named<'a>(stream: &[Token<'a>], at: usize) -> (Vec<Named<'a>>, usize) {
+    let each_at = |names: Vec<Ident<'a>>, span: Span, imported: bool| -> Vec<Named<'a>> {
         names
             .into_iter()
             .map(|name| Named {
@@ -431,16 +431,16 @@ fn named(stream: &[TokenTree], at: usize) -> (Vec<Named>, usize) {
             .collect()
     };
     match &stream[at] {
-        TokenTree::Ident(word) if word == "use" => {
+        Token::Ident(word) if word == "use" => {
             (each_at(imported(stream, at), word.span(), true), at + 1)
         }
-        TokenTree::Ident(_) => {
+        Token::Ident(_) => {
             let (segments, end) = path(stream, at);
             let names = if is_invoked(stream, end) {
                 invoked(&segments)
                     .map(|(crate_segment, name)| Named {
                         span: crate_segment.span(),
-                        name: name.clone(),
+                        name,
                         imported: false,
                     })
                     .into_iter()
@@ -453,12 +453,12 @@ fn named(stream: &[TokenTree], at: usize) -> (Vec<Named>, usize) {
         token => {
             let names = match attribute(stream, at) {
                 Some((false, body)) => match body.as_slice() {
-                    [TokenTree::Ident(derive), TokenTree::Group(list), ..]
+                    [Token::Ident(derive), Token::Group(list), ..]
                         if derive == "derive" && list.delimiter() == Delimiter::Parenthesis =>
                     {
                         derive_list(list)
                     }
-                    _ => attributed(&path(&body, 0).0).into_iter().cloned().collect(),
+                    _ => attributed(&path(&body, 0).0).into_iter().collect(),
                 },
                 _ => Vec::new(),
             };
@@ -469,7 +469,7 @@ fn named(stream: &[TokenTree], at: usize) -> (Vec<Named>, usize) {
 
 /// Every gtk-rs macro `tokens` use that `allowed` does not hold, and every
 /// import of one under a bare name: each place, and what is wrong there.
-fn used(tokens: TokenStream, allowed: &BTreeSet<&str>) -> Vec<((usize, usize), String)> {
+fn used(tokens: Stream<'_>, allowed: &BTreeSet<&str>) -> Vec<((usize, usize), String)> {
     let mut found = Vec::new();
     for stream in streams(tokens) {
         let mut at = 0;
@@ -481,9 +481,9 @@ fn used(tokens: TokenStream, allowed: &BTreeSet<&str>) -> Vec<((usize, usize), S
                 imported,
             } in names
             {
-                let name = name.to_string();
-                let listed = allowed.contains(name.as_str());
-                if imported && (listed || CLOSURES.contains(&name.as_str())) {
+                let name = name.as_str();
+                let listed = allowed.contains(name);
+                if imported && (listed || CLOSURES.contains(&name)) {
                     found.push((
                         place(span),
                         format!(
@@ -562,7 +562,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         match lexed(path, bytes, ID) {
             Err(unread) => findings.push(unread),
             Ok((_, tokens)) => {
-                findings.extend(used(tokens, &allowed).into_iter().map(
+                findings.extend(used(tokens.stream(), &allowed).into_iter().map(
                     |((line, column), message)| Finding {
                         path: path.to_owned(),
                         line,
@@ -600,7 +600,7 @@ mod tests {
     fn said(source: &str) -> Vec<String> {
         let (_, tokens) = lexed("a.rs", source.as_bytes(), "R6.5").expect("Rust");
         let allowed: BTreeSet<&str> = ALLOWED.iter().copied().collect();
-        let mut said: Vec<String> = used(tokens, &allowed)
+        let mut said: Vec<String> = used(tokens.stream(), &allowed)
             .into_iter()
             .map(|((line, _), message)| {
                 let mut words = message.split(' ');

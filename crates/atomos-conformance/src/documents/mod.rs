@@ -27,6 +27,7 @@ mod technology;
 
 use unicode_normalization::UnicodeNormalization;
 
+use crate::flat::{Delimiter, Stream, Token};
 use crate::markdown::read;
 use crate::syntax;
 use crate::{Finding, Rule};
@@ -159,16 +160,17 @@ pub(crate) fn module(path: &str, bytes: &[u8], rule: &'static str) -> Result<Mod
     let (_, tokens) = syntax::lexed(path, bytes, rule)?;
     Ok(Module {
         id,
-        hardens: calls_harden(tokens),
+        hardens: calls_harden(tokens.stream()),
     })
 }
 
-/// Whether `tokens` hold `systemd::harden(`, at any depth.
-fn calls_harden(tokens: proc_macro2::TokenStream) -> bool {
-    let tokens: Vec<proc_macro2::TokenTree> = tokens.into_iter().collect();
+/// Whether `tokens`, a file's read flat, hold `systemd::harden(`, at any
+/// depth.
+fn calls_harden(tokens: Stream<'_>) -> bool {
+    let tokens: Vec<Token<'_>> = tokens.into_iter().collect();
     tokens.iter().enumerate().any(|(at, token)| match token {
-        proc_macro2::TokenTree::Group(group) => calls_harden(group.stream()),
-        proc_macro2::TokenTree::Ident(ident) if ident == "systemd" => {
+        Token::Group(group) => calls_harden(group.stream()),
+        Token::Ident(ident) if ident == "systemd" => {
             let said: Vec<String> = tokens
                 .iter()
                 .skip(at + 1)
@@ -177,8 +179,8 @@ fn calls_harden(tokens: proc_macro2::TokenStream) -> bool {
                 .collect();
             said.len() == 4
                 && said[..3] == [":", ":", "harden"]
-                && matches!(&tokens[at + 4], proc_macro2::TokenTree::Group(group)
-                    if group.delimiter() == proc_macro2::Delimiter::Parenthesis)
+                && matches!(&tokens[at + 4], Token::Group(group)
+                    if group.delimiter() == Delimiter::Parenthesis)
         }
         _ => false,
     })

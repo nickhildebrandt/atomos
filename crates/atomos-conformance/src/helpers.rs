@@ -54,11 +54,11 @@
 //! `ci/journal-unidentified.tsv` (`ci/owners.tsv`, §7a rule 17).
 
 use std::collections::BTreeMap;
-use std::rc::Rc;
+use std::sync::Arc;
 
-use proc_macro2::{Delimiter, Group, Punct, Spacing, TokenStream, TokenTree};
 use syn::parse::Parser;
 
+use crate::flat::{self, Delimiter, Group, Spacing, Stream, Token};
 use crate::syntax::{self, DEEPEST, LONGEST, is_rust, is_test, within_crate};
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
@@ -152,27 +152,22 @@ const ITEM_KEYWORDS: &[&str] = &[
 
 /// The value of `literal`, where it is a string, a byte string or a C
 /// string; none for a number or a character.
-fn value(literal: &proc_macro2::Literal) -> Option<String> {
-    match syn::Lit::new(literal.clone()) {
-        syn::Lit::Str(string) => Some(string.value()),
-        syn::Lit::ByteStr(bytes) => Some(String::from_utf8_lossy(&bytes.value()).into_owned()),
-        syn::Lit::CStr(string) => Some(string.value().to_string_lossy().into_owned()),
-        _ => None,
-    }
+fn value(literal: &flat::Literal<'_>) -> Option<String> {
+    literal.text_value().map(|(value, _)| value.to_owned())
 }
 
 /// Whether `group` is a documentation comment's attribute, `[doc = ..]`,
 /// which is a comment: it may name what the rules find.
-fn is_documentation(group: &Group) -> bool {
+fn is_documentation(group: &Group<'_>) -> bool {
     let mut tokens = group.stream().into_iter();
     group.delimiter() == Delimiter::Bracket
-        && matches!(tokens.next(), Some(TokenTree::Ident(word)) if word == "doc")
+        && matches!(tokens.next(), Some(Token::Ident(word)) if word == "doc")
         && syntax::is_punct(tokens.next().as_ref(), '=')
 }
 
 /// Whether `group` holds more than [`LONGEST`] tokens, at any depth:
 /// counted without recursing, and no further than past the bound.
-fn is_past_longest(group: &Group) -> bool {
+fn is_past_longest(group: &Group<'_>) -> bool {
     let mut open = vec![group.stream().into_iter()];
     let mut counted = 0;
     while let Some(tokens) = open.last_mut() {
@@ -184,7 +179,7 @@ fn is_past_longest(group: &Group) -> bool {
         if counted > LONGEST {
             return true;
         }
-        if let TokenTree::Group(inner) = token {
+        if let Token::Group(inner) = token {
             open.push(inner.stream().into_iter());
         }
     }
@@ -197,17 +192,20 @@ fn is_past_longest(group: &Group) -> bool {
 /// and prefix within: an attribute of more than [`LONGEST`] tokens -- no
 /// `cfg` the code writes -- is read as none, and what it is on as the
 /// product's code (fail closed).
-fn is_test_attribute(group: &Group) -> bool {
+fn is_test_attribute(group: &Group<'_>) -> bool {
     let named = matches!(
         group.stream().into_iter().next(),
-        Some(TokenTree::Ident(word)) if word == "test" || word == "cfg"
+        Some(Token::Ident(word)) if word == "test" || word == "cfg"
     );
     if !named || is_past_longest(group) {
         return false;
     }
-    let attribute: TokenStream = [
-        TokenTree::Punct(Punct::new('#', Spacing::Alone)),
-        TokenTree::Group(group.clone()),
+    let attribute: proc_macro2::TokenStream = [
+        proc_macro2::TokenTree::Punct(proc_macro2::Punct::new('#', proc_macro2::Spacing::Alone)),
+        proc_macro2::TokenTree::Group(proc_macro2::Group::new(
+            Delimiter::Bracket,
+            flat::rebuilt(group.stream()),
+        )),
     ]
     .into_iter()
     .collect();
@@ -228,13 +226,13 @@ enum Tested {
 
 /// What the attribute that begins at `tokens[index]`, where one does, makes
 /// a test's.
-fn tested(tokens: &[TokenTree], index: usize) -> Option<Tested> {
+fn tested(tokens: &[Token<'_>], index: usize) -> Option<Tested> {
     if !syntax::is_punct(tokens.get(index), '#') {
         return None;
     }
     let inner = syntax::is_punct(tokens.get(index + 1), '!');
     match tokens.get(index + 1 + usize::from(inner)) {
-        Some(TokenTree::Group(group))
+        Some(Token::Group(group))
             if group.delimiter() == Delimiter::Bracket && is_test_attribute(group) =>
         {
             Some(if inner { Tested::Module } else { Tested::Item })
@@ -246,17 +244,15 @@ fn tested(tokens: &[TokenTree], index: usize) -> Option<Tested> {
 /// Where the item that begins at `tokens[start]` ends, the index after its
 /// last token: its braces, its `;`, or a `,` before any item's keyword --
 /// a field's, a variant's, an arm's or an element's -- or the group's end.
-fn after_item(tokens: &[TokenTree], start: usize) -> usize {
+fn after_item(tokens: &[Token<'_>], start: usize) -> usize {
     let mut item = false;
     for (index, token) in tokens.iter().enumerate().skip(start) {
         match token {
-            TokenTree::Group(group) if group.delimiter() == Delimiter::Brace => return index + 1,
-            TokenTree::Punct(punct)
-                if punct.as_char() == ';' || (punct.as_char() == ',' && !item) =>
-            {
+            Token::Group(group) if group.delimiter() == Delimiter::Brace => return index + 1,
+            Token::Punct(punct) if punct.as_char() == ';' || (punct.as_char() == ',' && !item) => {
                 return index + 1;
             }
-            TokenTree::Ident(word) => item |= ITEM_KEYWORDS.iter().any(|keyword| word == keyword),
+            Token::Ident(word) => item |= ITEM_KEYWORDS.iter().any(|keyword| word == keyword),
             _ => {}
         }
     }
@@ -270,12 +266,12 @@ fn after_item(tokens: &[TokenTree], start: usize) -> usize {
 /// line and column are the error, so that the reading recurses no deeper
 /// than that.
 fn flatten(
-    stream: TokenStream,
+    stream: Stream<'_>,
     production: bool,
     depth: usize,
     lexemes: &mut Vec<Lexeme>,
 ) -> Result<(), (usize, usize)> {
-    let tokens: Vec<TokenTree> = stream.into_iter().collect();
+    let tokens: Vec<Token<'_>> = stream.into_iter().collect();
     let mut index = 0;
     while let Some(token) = tokens.get(index) {
         let test = if production {
@@ -294,7 +290,7 @@ fn flatten(
         let (line, column) = syntax::place(token.span());
         let at = |kind| Lexeme { kind, line, column };
         match token {
-            TokenTree::Group(group) => {
+            Token::Group(group) => {
                 if is_documentation(group) {
                     continue;
                 }
@@ -305,16 +301,16 @@ fn flatten(
                 flatten(group.stream(), production, depth + 1, lexemes)?;
                 lexemes.push(at(Kind::Edge));
             }
-            TokenTree::Ident(word) => {
+            Token::Ident(word) => {
                 lexemes.push(at(Kind::Name(word.to_string())));
             }
-            TokenTree::Punct(punct) => {
+            Token::Punct(punct) => {
                 lexemes.push(at(Kind::Punct(
                     punct.as_char(),
                     punct.spacing() == Spacing::Joint,
                 )));
             }
-            TokenTree::Literal(literal) => {
+            Token::Literal(literal) => {
                 if let Some(text) = value(literal) {
                     lexemes.push(at(Kind::Text(text)));
                 }
@@ -328,7 +324,7 @@ fn flatten(
 /// tests where `production` says so; or the line and column where its
 /// groups nest deeper than [`DEEPEST`], as `syntax::read` bounds every file
 /// a rule reads ([`nested`]).
-fn lexemes(tokens: TokenStream, production: bool) -> Result<Vec<Lexeme>, (usize, usize)> {
+fn lexemes(tokens: Stream<'_>, production: bool) -> Result<Vec<Lexeme>, (usize, usize)> {
     let mut lexemes = Vec::new();
     flatten(tokens, production, 0, &mut lexemes)?;
     Ok(lexemes)
@@ -341,10 +337,10 @@ fn nested((line, column): (usize, usize)) -> String {
 }
 
 /// Every lexeme of a file, its tests' too ([`every_lexeme`]).
-struct Every(Rc<[Lexeme]>);
+struct Every(Arc<[Lexeme]>);
 
 /// The lexemes of a file's code outside its tests ([`production_lexemes`]).
-struct Production(Rc<[Lexeme]>);
+struct Production(Arc<[Lexeme]>);
 
 /// Every lexeme of the file at `path`, its tests' too; or the finding of
 /// `rule` that it is no Rust the rule can read. Read once a run, for every
@@ -353,13 +349,13 @@ pub(crate) fn every_lexeme(
     path: &str,
     bytes: &[u8],
     rule: &'static str,
-) -> Result<Rc<[Lexeme]>, Finding> {
+) -> Result<Arc<[Lexeme]>, Finding> {
     syntax::from_tokens(path, bytes, rule, |tokens| {
         lexemes(tokens, false)
             .map(|lexemes| Every(lexemes.into()))
             .map_err(nested)
     })
-    .map(|every| Rc::clone(&every.0))
+    .map(|every| Arc::clone(&every.0))
 }
 
 /// The lexemes of the code of the file at `path` outside its tests -- an
@@ -375,13 +371,13 @@ pub(crate) fn production_lexemes(
     path: &str,
     bytes: &[u8],
     rule: &'static str,
-) -> Result<Rc<[Lexeme]>, Finding> {
+) -> Result<Arc<[Lexeme]>, Finding> {
     syntax::from_tokens(path, bytes, rule, |tokens| {
         lexemes(tokens, true)
             .map(|lexemes| Production(lexemes.into()))
             .map_err(nested)
     })
-    .map(|production| Rc::clone(&production.0))
+    .map(|production| Arc::clone(&production.0))
 }
 
 /// A finding of `rule` at `lexeme` of `path`, saying `message`.
@@ -815,7 +811,7 @@ pub(crate) const WRITTEN_ONCE: Rule = Rule {
         context: &[],
     },
     places: SOURCES,
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check: written_once,
     breakers: &[
         Case {
@@ -925,7 +921,7 @@ pub(crate) const RECORD: Rule = Rule {
         context: &[],
     },
     places: SOURCES,
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check: record,
     breakers: &[
         Case {
@@ -993,7 +989,7 @@ pub(crate) const VERIFIER: Rule = Rule {
         context: &[],
     },
     places: SOURCES,
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check: verifier,
     breakers: &[
         Case {

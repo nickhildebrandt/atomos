@@ -151,6 +151,7 @@ use std::time::Duration;
 use atomos_output::{Output, Summary};
 
 use crate::base;
+use crate::budgets::quiet;
 use crate::deadline;
 use crate::history::{self, Places};
 use crate::inputs::{self, Inputs};
@@ -1094,7 +1095,10 @@ fn ready(plan: &Plan, root: &Path, output: &Output) -> Result<bool, Error> {
     Ok(true)
 }
 /// A run of the pipeline, `plan` in the repository at `root` -- the commit
-/// hook's where `hook`: its status.
+/// hook's where `hook`: its status. A whole commit tier over stage 1's
+/// bound on a loaded machine counts only once the driver ran it again on
+/// the machine quiet ([`times::again_quiet`]): that run's status is the
+/// one it exits with, the first's figure said beside its own.
 fn pipeline(
     plan: &Plan,
     root: &Path,
@@ -1102,6 +1106,54 @@ fn pipeline(
     output: &Output,
     interrupted: &Arc<AtomicI32>,
 ) -> Result<ExitCode, Error> {
+    let first = once(plan, root, hook, output, interrupted, None)?;
+    let proc = Path::new(quiet::PROC);
+    repeated(
+        first,
+        || {
+            let within = quiet_within(std::env::var_os(inputs::QUIET_WITHIN));
+            quieted(output, interrupted, within, &mut || {
+                quiet::measured(proc, quiet::WINDOW)
+            })
+        },
+        |before| Ok(once(plan, root, hook, output, interrupted, Some(before))?.0),
+    )
+}
+
+/// The status of a run, `first` with what its times said and the load it
+/// ran under -- or, where that was a whole commit tier over stage 1's bound
+/// on a loaded machine ([`times::again_quiet`]) and the machine came to be
+/// quiet (`quiet`), the status of the run once more (`again`), handed what
+/// the first said of its bound to say beside its own.
+fn repeated(
+    (status, said): (ExitCode, Option<Weighed>),
+    quiet: impl FnOnce() -> bool,
+    again: impl FnOnce(&str) -> Result<ExitCode, Error>,
+) -> Result<ExitCode, Error> {
+    let Some((said, under)) = said.filter(|(said, under)| times::again_quiet(said, *under)) else {
+        return Ok(status);
+    };
+    if !quiet() {
+        return Ok(status);
+    }
+    again(&times::said_before(&said, under))
+}
+
+/// What a run's times said, and the machine's load a core it ran under.
+type Weighed = (times::Said, Option<history::Load>);
+
+/// One run of the pipeline, as [`pipeline`] makes it; `before`, where it
+/// is the run once more on a quiet machine, what the run before it said
+/// of its bound: its status, and, where its jobs ran, what its times said
+/// and the machine's load it ran under.
+fn once(
+    plan: &Plan,
+    root: &Path,
+    hook: bool,
+    output: &Output,
+    interrupted: &Arc<AtomicI32>,
+    before: Option<&str>,
+) -> Result<(ExitCode, Option<Weighed>), Error> {
     // Stage 1's bound, read before any job where a whole commit tier is
     // held to it: never a run found unweighable at its end.
     let bound = if plan.whole && plan.tier == Tier::Commit {
@@ -1110,7 +1162,7 @@ fn pipeline(
         None
     };
     if !ready(plan, root, output)? {
-        return Ok(ExitCode::FAILURE);
+        return Ok((ExitCode::FAILURE, None));
     }
     // The snapshots the planned stages judge against, refreshed first in
     // the release tier (decision 0200, Q3), then found as they are.
@@ -1122,7 +1174,7 @@ fn pipeline(
             "the release tier refreshes its snapshots first: {}",
             atomos_error::said(&error)
         ));
-        return Ok(ExitCode::FAILURE);
+        return Ok((ExitCode::FAILURE, None));
     }
     let snapshots = Snapshots::found(&places, jiff::Timestamp::now());
     let history = Places::from_environment().directory(&plan.machine.key)?;
@@ -1144,24 +1196,15 @@ fn pipeline(
     std::fs::create_dir_all(&directory).map_err(unmade(&directory))?;
     // Said before any job, so that whatever reads the run takes its
     // directory by what it said, never by the runs' names' order.
-    output.note(&run::said(&directory));
+    output.note(&if before.is_some() {
+        format!("{}{}", run::SAID_AGAIN, directory.display())
+    } else {
+        run::said(&directory)
+    });
     // Let go of when it is dropped, however the run ends: the lock is the
     // driver's own, and the kernel lets it go with the driver.
     let holder = held(root)?;
-    let mut environment = vec![
-        (inputs::TIER.to_owned(), plan.tier.word().to_owned()),
-        (inputs::KEPT.to_owned(), kept_word(plan.kept).to_owned()),
-        (
-            "ATOMOS_CI_HISTORY".to_owned(),
-            history.display().to_string(),
-        ),
-        (
-            inputs::STRICT.to_owned(),
-            if plan.strict { "1" } else { "0" }.to_owned(),
-        ),
-    ];
-    environment.extend(kept_from_the_machine());
-    environment.extend(placing(&directory));
+    let mut environment = environment_of(plan, &history, &directory);
     // The run's temporary directory, said once with its file system and
     // handed to every job ([`process::temporary`]).
     let (temporary, said) = process::temporary();
@@ -1189,6 +1232,18 @@ fn pipeline(
     let (left, base) = based(root, plan, output, &mut environment)?;
     let opening = opened(plan, &tree, &mut environment).based(base);
     environment.extend(snapshots.environment());
+    // The index's files Cargo and the tools read, written out once for the
+    // deps stage's jobs and kept until the run, and any stage it runs
+    // again, has ended.
+    // Said empty where none was written, so that no driver a job starts
+    // reads the one its caller's run wrote.
+    let exported = exported_once(root, plan, output);
+    environment.push((
+        inputs::EXPORTED.to_owned(),
+        exported.as_ref().map_or_else(String::new, |exported| {
+            exported.path().display().to_string()
+        }),
+    ));
     let jobserver = jobserver::Client::new(plan.machine.cores).map_err(Error::Jobserver)?;
     // The machine's load a core as the run starts, kept with its end's
     // beside a whole run's processor time, which rises with it.
@@ -1213,6 +1268,9 @@ fn pipeline(
     let (ran, timed, again) = timed_and_kept(plan, ran, &stages, &setting, (&history, &tree))?;
     drop(holder);
     let mut said = times::said(plan, &timed, &ran.done, took, bound.as_ref());
+    // The run before, over its bound on a loaded machine, said beside this
+    // one's: a slowdown never hides behind a busy machine.
+    said.notes.extend(before.map(str::to_owned));
     said.notes.extend(anew);
     said.notes.extend(again);
     times::kept_whole(plan, &ran.done, &history, &tree, (took, &said, ran_under))?;
@@ -1227,7 +1285,135 @@ fn pipeline(
     // The run's events end with the status it exits with, which weighs
     // more than its jobs (decision 0424 point 1).
     crate::evidence::exited(&directory, status).map_err(Error::Run)?;
-    Ok(ExitCode::from(status))
+    Ok((ExitCode::from(status), Some((said, ran_under))))
+}
+
+/// What the driver hands every job of a run of `plan` before any other:
+/// its tier, the tier its times are kept under, the machine's history
+/// `history`, whether a skip fails, what the machine keeps, and the run's
+/// own directory `directory`.
+fn environment_of(plan: &Plan, history: &Path, directory: &Path) -> Vec<(String, String)> {
+    let mut environment = vec![
+        (inputs::TIER.to_owned(), plan.tier.word().to_owned()),
+        (inputs::KEPT.to_owned(), kept_word(plan.kept).to_owned()),
+        (
+            "ATOMOS_CI_HISTORY".to_owned(),
+            history.display().to_string(),
+        ),
+        (
+            inputs::STRICT.to_owned(),
+            if plan.strict { "1" } else { "0" }.to_owned(),
+        ),
+    ];
+    environment.extend(kept_from_the_machine());
+    environment.extend(placing(directory));
+    environment
+}
+
+/// How long the driver waits for a loaded machine to be quiet, to run a
+/// whole commit tier over stage 1's bound again ([`times::again_quiet`]),
+/// unless the caller says otherwise ([`inputs::QUIET_WITHIN`]): twenty
+/// minutes, a run's six times over, long enough for the queue runs of a
+/// build VM to move on.
+const QUIET_WITHIN: Duration = Duration::from_mins(20);
+
+/// The most of the processors' time, in thousandths, that may run anything
+/// while a machine is quiet enough to run a whole commit tier once more:
+/// below 60 %, over a window as the budgets stage measures it (the
+/// coordinator's ruling 4 of 2026-12-30).
+const AGAIN_MOST_BUSY: u64 = 599;
+
+/// Why the driver waits for no quiet machine: the caller named the wait in
+/// no whole number of minutes.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "{variable}={0} names no whole number of minutes to wait for a quiet machine",
+    variable = inputs::QUIET_WITHIN
+)]
+struct Unwaitable(String);
+
+/// How long the driver waits for a loaded machine to be quiet: the whole
+/// minutes `named` ([`inputs::QUIET_WITHIN`]) says, [`QUIET_WITHIN`] where
+/// it is not set.
+///
+/// # Errors
+///
+/// [`Unwaitable`], with what it says, where it names no whole number of
+/// minutes.
+fn quiet_within(named: Option<OsString>) -> Result<Duration, Unwaitable> {
+    let Some(named) = named else {
+        return Ok(QUIET_WITHIN);
+    };
+    named
+        .to_str()
+        .and_then(|minutes| minutes.trim().parse::<u64>().ok())
+        .map(|minutes| Duration::from_secs(minutes.saturating_mul(60)))
+        .ok_or_else(|| Unwaitable(named.to_string_lossy().into_owned()))
+}
+
+/// Whether the machine came to be quiet -- busy below 60 % of its
+/// processors' time over a window ([`AGAIN_MOST_BUSY`]), measured by
+/// `measure` as the budgets stage measures it ([`quiet::waited_below`]) --
+/// within `within`, said to `output`; not where the run was interrupted,
+/// the wait's minutes named none ([`quiet_within`]), or the machine's time
+/// could not be read: no event says that a machine is quiet, and the
+/// window is the measurement's own span.
+fn quieted(
+    output: &Output,
+    interrupted: &Arc<AtomicI32>,
+    within: Result<Duration, Unwaitable>,
+    measure: &mut dyn FnMut() -> Result<quiet::Window, quiet::Error>,
+) -> bool {
+    if interrupted.load(Ordering::SeqCst) != 0 {
+        return false;
+    }
+    let within = match within {
+        Ok(within) => within,
+        Err(unwaitable) => {
+            output.error(&format!(
+                "{}: this run's verdict stands",
+                atomos_error::said(&unwaitable)
+            ));
+            return false;
+        }
+    };
+    if within.is_zero() {
+        output.error(&format!(
+            "the commit tier spent more than its bound on a machine loaded above {} a core, \
+             and the driver is to wait for no quiet machine ({}=0): this run's verdict stands",
+            times::LOADED,
+            inputs::QUIET_WITHIN
+        ));
+        return false;
+    }
+    output.note(&format!(
+        "the commit tier spent more than its bound on a machine loaded above {} a core: \
+         run once more as the machine is quiet, before it counts (decision 0279)",
+        times::LOADED
+    ));
+    let mut measured = || {
+        if interrupted.load(Ordering::SeqCst) == 0 {
+            measure()
+        } else {
+            Err(quiet::Error::Ended)
+        }
+    };
+    let until = std::time::Instant::now() + within;
+    match quiet::waited_below(
+        until,
+        AGAIN_MOST_BUSY,
+        &mut |said| output.note(said),
+        &mut measured,
+    ) {
+        Ok(_) => true,
+        Err(error) => {
+            output.error(&format!(
+                "{}: this run's verdict stands",
+                atomos_error::said(&error)
+            ));
+            false
+        }
+    }
 }
 
 /// The change's base in the repository at `root` -- the caller's
@@ -1329,6 +1515,30 @@ fn held(root: &Path) -> Result<atomos_syscall_process::locked::Locked, Error> {
         crate::sweep::Unheld::Interrupted(signal) => Error::Interrupted(signal),
         other => Error::Unheld(other),
     })
+}
+
+/// The index's files Cargo and the tools read, written out of the
+/// repository at `root` once for the jobs of `plan` that hand them to a
+/// tool, the deps stage's ([`crate::deps::shared`]), where it runs any;
+/// where they cannot be, each job writes its own, as it did before, and
+/// the run says why to `output`.
+fn exported_once(root: &Path, plan: &Plan, output: &Output) -> Option<crate::repository::Shared> {
+    if !plan
+        .jobs
+        .iter()
+        .any(|job| matches!(job.work, plan::Work::Deps(_)))
+    {
+        return None;
+    }
+    crate::deps::shared(root)
+        .inspect_err(|error| {
+            output.note(&format!(
+                "the index's files are written out by each job of the deps stage that reads \
+                 them, not once for the run: {}",
+                atomos_error::said(error)
+            ));
+        })
+        .ok()
 }
 
 /// What every run of `plan` opens its events with, which every verdict
@@ -1814,6 +2024,8 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
     match work {
         Work::Rules(set) => crate::rules::run(root, log, *set, within.tier, within.strict, base),
         Work::Style => crate::style::run(root, log, unset()),
+        // rustfmt over the packages the change touched, in the commit tier.
+        Work::Format => crate::format::run(root, log, within.tier == Tier::Commit),
         // Its builds below the candidate's home in a run under one, below
         // the checkout's root otherwise.
         Work::Replay => crate::replay::run(
@@ -1837,6 +2049,8 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
             &Program::new(crate::deps::CARGO).until(unset()),
             log,
             &snapshots().advisories,
+            // The commit tier's judges the crates the change touched.
+            within.tier == Tier::Commit,
         ),
         // The generator writes into a path of the run's own, removed after.
         Work::Binding => crate::binding::run(root, &within.run.join("binding"), log, base),

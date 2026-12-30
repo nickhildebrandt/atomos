@@ -45,6 +45,13 @@ threads halves the job's clock, to about 21 s, but every thread lexes
 every file again, 4 to 12 s more of the processor a run. That split
 waits for one reading that every thread can share ("The rules on several
 threads").
+Since block rulescost2 (2026-12-29), over a change that touches four
+crates, the commit tier spends 145.2 to 150.4 s where the base spent
+199.3 to 224.9 s, paired on one build VM loaded 1.6 to 2.7 a core: rustfmt
+and cargo-machete judge the packages the change touched, the deps jobs
+share one copy of the index's files, and each file's tokens are read once
+into one flat reading every thread shares ("One reading of each file's
+tokens, and the packages a change touched").
 On line J (dc72c38ca), before
 those rules joined, stage 1 spent 55.6 to 86.9 s and the bound was 115 s
 ("On the driver's own jobs"). Before the stages became the driver's
@@ -919,6 +926,185 @@ about 21 s on a quiet VM, at no further processor time. That is the brief
 onewalk, carried as roadmap M0.524 (the coordinator's ruling of
 2026-12-28).
 
+## One reading of each file's tokens, and the packages a change touched
+
+Block rulescost2 (2026-12-29; roadmap M0.524, the brief onewalk; the
+coordinator's rulings of 2026-12-29). The commit tier was measured at 230
+to 236 s over trains' changes against its bound of 230 s. The brief: find
+what costs most, mend it at its cause, and bring the tier under 160 s on
+the machine where it spends 230 s. No bound is moved, and no rule is
+thinned, dropped or moved.
+
+**What it spent.** On develop 0812144e646 (atomos-build10 at a load of
+1.2 to 1.4 a core and atomos-build7 at 1.5 to 1.9, three runs each over a
+small change and a train's), the medians of the jobs' processor time
+were `lint/rules` 62 s, `format/rustfmt` 31 s,
+`deps/shipped` 22 s, `deps/machete` 22 s, `docs/rules` 11.7 s and
+`unsafe/rules` 9.1 s; the rest took 1 to 5 s each. The dearest rules of
+the lint set are in the table below. The repository had grown from
+3,844 Rust files when the bound was set to 7,563. Git took 29 s of a 210 s
+tier (atomos-build16, every git the tier started, timed):
+- each of the eight deps jobs wrote the index out for itself, 0.9 to
+  1.3 s each;
+- reads of the index's objects took 8.5 s;
+- about 10 s were diffs and `add --all` over an index whose stat data the
+  VM's copy had left stale. That is shared, and the coordinator gave it
+  out as its own brief (00-indexrefresh).
+
+The lint set's ten dearest rules, one run on stage1clock's tree
+de62c0cb586 (atomos-build7, a load of 1.5 to 1.6 a core, the rules on two
+threads, 75.0 s of the processor together). Every one of them reaches
+the whole tree, its 7,563 Rust files, whatever the change: none is a rule
+of a file's reach. The runs counted no file a rule read nor tree it
+walked, only its time; what each reads is its `reads` word.
+
+| Rule | Processor | Reads | Why it costs |
+|---|---|---|---|
+| C-OWNERS-1 | 14.4 s | syntax trees | every place in every file that lifts a refusal of Clippy's, in an attribute or a macro's tokens, held to `ci/owners.tsv`'s grants, and what each lift names |
+| the rule on the Wayland dispatch (since taken out, 20eef637946) | 9.6 s | syntax trees | walked every file of the server it judged |
+| C-DATA-1 | 5.1 s | text | every file of every crate placed, and every literal of each crate's Rust read for a path into another crate's `src/` or `tests/` |
+| C-TESTCODE-19 | 5.0 s | tokens | every test body of the workspace read without its comments and compared with every other |
+| C-INVENTORY-3 | 4.2 s | tokens | the inventory of test kinds, read from every file's tokens |
+| C-ORACLES-2 | 4.1 s | syntax trees | the call graph of the crates' syntax trees, from each oracle test to the pinned environment |
+| C-NAMES-1 | 3.4 s | tokens | every identifier split into its words and each word judged |
+| C-BUDGETS-3 | 2.8 s | tokens | every absolute budget of the crates held to `ci/budgets.tsv` |
+| C-JOURNAL-1 | 2.7 s | syntax trees | every literal, format string and array of the crates read for a journal read that selects a short-lived unit by its unit |
+| C-RUSTDOC-1 | 2.5 s | tokens | every file's first token and every `include!` of the crates |
+
+**What changed.**
+- **One reading of each file's tokens.** Each Rust file a rule asks for is
+  lexed once a run, into a flat reading of its tokens that every thread
+  shares (`atomos_conformance::flat`). A rule that reads tokens alone says
+  so (`Reads::Tokens`) and runs on any thread. A file a parsing rule may
+  read belongs to the first thread until it has run those rules, and the
+  parse takes the same lexing. A token's place comes from the file's own
+  lines: proc-macro2's own way kept a map entry per token, and perf
+  (measure5) put a quarter of the reading's processor time there.
+- **The index written out once a run.** It is made read-only and handed
+  to the deps jobs (`atomos_ci::repository::shared`,
+  `ATOMOS_CI_EXPORTED`).
+- **rustfmt and cargo-machete judge the packages the change touched** since
+  its newest ancestor on `develop`, where the tree has a staged or changed
+  file, as a block's has. A clean tree, HEAD as it stands, is a commit
+  judged, as a train's or a landing's tip is; it is judged whole by
+  itself, so no caller has to remember a variable for it. So is a change
+  that touches a file the job reads for every package
+  (`atomos_ci::touched`, CONTRIBUTING's stage table).
+
+**Verdicts kept on the machine, measured and dropped.** The first way built
+kept each package's verdict in the lane's history on the machine. A
+package then stood while every input of its verdict was unchanged: its
+files, the toolchain's pin, the workspace's manifest and lock, and the
+driver's own code. The build VMs' histories say how often that would
+have held. They held 5,573 whole runs of the commit tier, counted once
+each, since every slot's history on a machine holds a copy of each run;
+510 of them fell in the last day and 1,681 in the last three. Each run's
+tree was read from Git and compared with the machine's run before it.
+
+| | Last day | Last three days |
+|---|---:|---:|
+| Runs, both trees known | 448 | 1,590 |
+| A slot's first run on its machine | 0.7 % | 0.5 % |
+| The workspace's manifest or lock, or the driver's code, changed since the machine's run before | 93.5 % | 90.0 % |
+| The same, kept on every slot of the machine, every key | 76 % | 59 % |
+| The same, shared by every build VM | 42 % | 30 % |
+
+So "later runs" were the rare case, and first runs were not the cause:
+the inputs every package shares move with nearly every run. The
+coordinator ruled the base's verdict instead. `develop` passes stage 1
+before anything lands on it, so only the packages the change touched
+need judging. The kept verdicts were removed.
+
+**What it spends now.** Below, the whole commit tier with the base's
+driver (de62c0cb586) and the block's, in turn, ABBA twice, `--tier
+commit`. The processor time is that of all jobs together; the load is
+per core at each run's start.
+
+Over a change of the shape a block gates (atomos-build3, load 1.6 to 2.7
+a core): HEAD on develop e0e9fcec1cc, with the change of aacf6bf6804
+staged on it (43 paths over four crates and two pages):
+
+| Run | Driver | Load | Processor | Peak memory |
+|---:|---|---:|---:|---:|
+| 1 | base | 2.30 | 224.9 s | 6.80 GiB |
+| 2 | block | 2.55 | 149.4 s | 6.43 GiB |
+| 3 | block | 1.92 | 150.2 s | 6.43 GiB |
+| 4 | base | 2.22 | 210.5 s | 6.79 GiB |
+| 5 | base | 2.24 | 214.1 s | 6.79 GiB |
+| 6 | block | 2.67 | 150.4 s | 6.43 GiB |
+| 7 | block | 2.35 | 145.2 s | 6.42 GiB |
+| 8 | base | 1.97 | 199.3 s | 6.80 GiB |
+| 9 | block, every package | 1.59 | 201.7 s | 6.43 GiB |
+| 10 | block, every package | 2.08 | 152.5 s | 6.43 GiB |
+
+By job, the block's runs against the base's (processor):
+
+| Job | Base | Block |
+|---|---:|---:|
+| format/rustfmt | 39.8, 42.1 s | 7.4, 7.4 s |
+| deps/machete | 23.0, 22.6 s | 5.0, 5.1 s |
+| lint/rules | 77, 81 s | 65, 66 s |
+| deps/graph, deny, deny-fuzz, audit, derived | 18.2, 18.1 s | 9.4, 9.6 s |
+| deps/shipped | 23.8, 26.0 s | 22.8, 23.3 s |
+| docs/rules | 13.3, 14.4 s | 16.9, 16.7 s |
+| unsafe/rules | 9.9, 11.2 s | 14.6, 14.4 s |
+
+Over the block's own tree, which touches the driver's code and so judges
+every package as before (atomos-build10, load 1.1 to 4.6 a core), the
+block spent 158.6, 167.1, 195.1 and 196.7 s against the base's 178.7,
+191.3, 200.9 and 217.2 s:
+- `lint/rules` 52.8 to 65 s against 59.4 to 79 s;
+- the deps jobs that read the shared copy 7.8 to 9.1 s against 15.8 to
+  17.6 s;
+- `unsafe/rules` 10.7 to 13.7 s against 9.0 to 10.4 s;
+- `docs/rules` 12.4 to 16.0 s against 11.4 to 13.3 s.
+
+The one reading costs the sets that run on one thread 1.5 to 4.5 s each.
+Each of them read the base's way through one token rule, where it now
+reads through the flat reading. It gives `lint/rules` 7 to 14 s. So it
+stays, by the coordinator's condition: its loss is less than its gain in
+every tier it runs in, and memory peaked lower, at 6.42 to 6.58 GiB
+against 6.79 to 6.86 GiB.
+
+**The findings are the same.** Every rule's findings were dumped over its
+cases, whole and as touched, and each set's over the repository with
+every breaker planted, whole and touched, on one thread and on three. The
+dump was the base's line for line (atomos-build15, 267,731 lines; lint
+62,385, unsafe 786, docs 2,660, deps 303 findings).
+
+**Weighing the load: no reference piece, a run again.** No build VM's
+processor counts the instructions a program retires: no `cpu` event
+source on atomos-build2 to atomos-build21, AMD EPYC under Azure. The
+coordinator's reference piece was tried: lexing, parsing and walking a
+frozen copy of the conformance crate's sources, on one thread, timed by
+that thread's processor time, median of three, before and after each
+whole run (atomos-build17). It moved from 268 to 470 ms within one run.
+The tier divided by it spread by plus or minus 9 %, no narrower than the
+tier itself at plus or minus 9.5 % (157.5 to 194.3 s over seven runs of
+one tree, atomos-build3). So it weighs nothing out of the load. By the
+coordinator's rule, a whole commit tier above its bound that started on a
+machine loaded above one a core is run once more by the driver, once the
+machine's load is at most one a core within twenty minutes. The second
+run's verdict counts, with the first's figure said beside it
+(`atomos_ci::times::again_quiet`).
+
+**What is left to 160 s.** Nothing, for a change of a block's shape: 145
+to 150 s at loads where the base spent 199 to 225 s. A run that judges
+every package is a clean tree -- a train's, a landing's tip -- or a
+change to the workspace's manifest or the driver's code; runs 9 and 10
+were asked so by the driver's own switch while it was built, since
+removed.
+It spent 152.5 and 201.7 s in two runs (load 2.08 and 1.59 a core),
+`lint/rules` 49.8 and 66 s and rustfmt 29.5 and 41.6 s in them. So it
+stays up to 40 s above 160 s on a loaded VM, and the next largest costs
+are:
+- `lint/rules`, 65 s;
+- rustfmt over every package, 40 s;
+- `deps/shipped`, 23 s;
+- `deps/machete` over every crate, 21 s;
+- `docs/rules`, 17 s;
+- `unsafe/rules`, 14.5 s.
+
 ## Limitations
 
 - One run of each stage, on one VM, a measuring process's account of its
@@ -931,4 +1117,6 @@ onewalk, carried as roadmap M0.524 (the coordinator's ruling of
   to 159 s on the rules of cirust5a to 5c. The bound sits three robust
   spreads above their level; the gates' runs, kept in each machine's
   `stages.tsv` from now on, say whether that holds, and a bound crossed by load alone is a defect of this measurement,
-  answered by measuring again, never by a retry.
+  answered by measuring again -- and, since block rulescost2, by the
+  driver's one run again on the machine quiet, the first's figure said
+  beside the second's, where the machine was loaded above one a core.

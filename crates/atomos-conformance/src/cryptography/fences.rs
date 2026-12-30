@@ -51,8 +51,7 @@
 
 use std::collections::BTreeMap;
 
-use proc_macro2::{Delimiter, Span, TokenStream, TokenTree};
-
+use crate::flat::{Delimiter, Span, Stream, Token};
 use crate::manifests::{self, Declared};
 use crate::syntax::{self, is_punct};
 use crate::unsafety::streams;
@@ -283,26 +282,26 @@ const TLS: Word = ("tls", "r#tls");
 const MODULE: Word = ("audit", "r#audit");
 
 /// Whether `token` is the identifier `word`, written raw or not: compared
-/// as proc-macro2 compares, with no string made for it.
-fn is_word(token: Option<&TokenTree>, (word, raw): Word) -> bool {
-    matches!(token, Some(TokenTree::Ident(ident)) if ident == word || ident == raw)
+/// by its text, with no string made for it.
+fn is_word(token: Option<&Token<'_>>, (word, raw): Word) -> bool {
+    matches!(token, Some(Token::Ident(ident)) if ident == word || ident == raw)
 }
 
 /// Whether `token` is the keyword `keyword`, which no raw identifier is.
-fn is_keyword(token: Option<&TokenTree>, keyword: &str) -> bool {
-    matches!(token, Some(TokenTree::Ident(ident)) if ident == keyword)
+fn is_keyword(token: Option<&Token<'_>>, keyword: &str) -> bool {
+    matches!(token, Some(Token::Ident(ident)) if ident == keyword)
 }
 
 /// Whether `token` could stand for any name of a path: a glob, `*`, or the
 /// `$` of a macro's metavariable.
-fn is_any(token: Option<&TokenTree>) -> bool {
+fn is_any(token: Option<&Token<'_>>) -> bool {
     is_punct(token, '*') || is_punct(token, '$')
 }
 
 /// Where `tokens` name `tls::audit`, or name `tls` so that a path of it
 /// would not be seen: each place's span, every group read, a macro's body
 /// among them.
-fn named(tokens: TokenStream) -> Vec<Span> {
+fn named(tokens: Stream<'_>) -> Vec<Span> {
     let mut at = Vec::new();
     for stream in streams(tokens) {
         for (index, token) in stream.iter().enumerate() {
@@ -317,7 +316,7 @@ fn named(tokens: TokenStream) -> Vec<Span> {
                     Some(after) if is_word(Some(after), MODULE) || is_any(Some(after)) => {
                         at.push(after.span());
                     }
-                    Some(TokenTree::Group(group))
+                    Some(Token::Group(group))
                         if group.delimiter() == Delimiter::Brace && grouped(group.stream()) =>
                     {
                         at.push(group.span());
@@ -333,7 +332,7 @@ fn named(tokens: TokenStream) -> Vec<Span> {
 /// Whether a group of a `use` under `tls::` names the module, at any depth
 /// of it: an element that begins with `audit`, `*` or a macro's
 /// metavariable, or `self` imported under another name.
-fn grouped(group: TokenStream) -> bool {
+fn grouped(group: Stream<'_>) -> bool {
     streams(group).iter().any(|tokens| {
         tokens.iter().enumerate().any(|(index, token)| {
             let begins = index == 0 || is_punct(tokens.get(index - 1), ',');
@@ -407,7 +406,7 @@ fn audited(tree: &Tree) -> Vec<Finding> {
         }
         match syntax::lexed(path, bytes, AUDITED) {
             Ok((_, tokens)) => {
-                found.extend(named(tokens).into_iter().map(|span| {
+                found.extend(named(tokens.stream()).into_iter().map(|span| {
                     finding(
                         path,
                         syntax::place(span),
@@ -650,7 +649,7 @@ pub(crate) const AUDIT: Rule = Rule {
     // tree: an absence across every manifest and source.
     reach: Reach::Tree,
     places: &[ROOT, "crates/", FUZZ, "fuzz/targets/"],
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check: audited,
     breakers: &[
         Case {

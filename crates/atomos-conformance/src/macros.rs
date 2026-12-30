@@ -16,7 +16,8 @@
 //! outright: the workspace writes none. Whether a repetition is one, and
 //! that no macro is a language of its own, review holds.
 //!
-//! A definition is read from a file's tokens, as the compiler lexes them:
+//! A definition is read from a file's tokens, as the compiler lexes them,
+//! read flat ([`crate::flat`]):
 //! `macro_rules`, `!`, a name and a group, at any depth -- inside another
 //! macro's body too -- and never in a comment or a literal. It ports
 //! `ci/macros.py`, which matched the text with its comments and literals
@@ -34,8 +35,8 @@
 use std::collections::BTreeMap;
 
 use atomos_tsv::list;
-use proc_macro2::{Ident, TokenStream, TokenTree};
 
+use crate::flat::{Ident, Stream, Token};
 use crate::syntax::{is_punct, is_rust, lexed, place};
 use crate::unsafety::{links, streams, unread};
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
@@ -82,7 +83,7 @@ pub(crate) const RULE: Rule = Rule {
         context: &[LIST],
     },
     places: PLACES,
-    reads: Reads::Rust,
+    reads: Reads::Tokens,
     check,
     breakers: &[
         Case {
@@ -306,22 +307,22 @@ pub(crate) const RULE: Rule = Rule {
 };
 
 /// Whether `word` is `macro_rules`, as written or as a raw identifier.
-fn is_macro_rules(word: &Ident) -> bool {
-    let word = word.to_string();
-    word.strip_prefix("r#").unwrap_or(&word) == "macro_rules"
+fn is_macro_rules(word: &Ident<'_>) -> bool {
+    let word = word.as_str();
+    word.strip_prefix("r#").unwrap_or(word) == "macro_rules"
 }
 
 /// Where each `macro_rules!` that `tokens` define starts, in order: the
 /// word, `!`, the macro's name and its group of rules.
-fn defined(tokens: TokenStream) -> Vec<(usize, usize)> {
+fn defined(tokens: Stream<'_>) -> Vec<(usize, usize)> {
     let mut found = Vec::new();
     for stream in streams(tokens) {
         for (at, token) in stream.iter().enumerate() {
-            if let TokenTree::Ident(word) = token
+            if let Token::Ident(word) = token
                 && is_macro_rules(word)
                 && is_punct(stream.get(at + 1), '!')
-                && matches!(stream.get(at + 2), Some(TokenTree::Ident(_)))
-                && matches!(stream.get(at + 3), Some(TokenTree::Group(_)))
+                && matches!(stream.get(at + 2), Some(Token::Ident(_)))
+                && matches!(stream.get(at + 3), Some(Token::Group(_)))
             {
                 found.push(place(word.span()));
             }
@@ -482,7 +483,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             match lexed(path, bytes, ID) {
                 Err(unread) => findings.push(unread),
                 Ok((_, tokens)) => {
-                    let places = defined(tokens);
+                    let places = defined(tokens.stream());
                     if !places.is_empty() {
                         found.insert(path, places);
                     }
@@ -559,7 +560,7 @@ mod tests {
     /// How many macros `source` defines.
     fn count(source: &str) -> usize {
         let (_, tokens) = lexed("a.rs", source.as_bytes(), "\u{a7}0").expect("Rust");
-        defined(tokens).len()
+        defined(tokens.stream()).len()
     }
 
     /// Verifies: REQ-CI-53. Technique: partition. Oracle: specification.
@@ -598,7 +599,7 @@ mod tests {
             "\u{a7}0",
         )
         .expect("Rust");
-        assert_eq!(defined(tokens), [(2, 5), (4, 1), (5, 6)]);
+        assert_eq!(defined(tokens.stream()), [(2, 5), (4, 1), (5, 6)]);
         // Each part missing: no name, a name's place held by a variable of
         // a macro, no group, no `!`.
         assert_eq!(count("macro_rules! { () => {} }"), 0);

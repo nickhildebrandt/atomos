@@ -132,7 +132,8 @@ fn held_citations(
             continue;
         };
         let file = &path[crate_.directory.len() + 1..];
-        let citations = match citations::read(pattern, &citations::comments(text, tokens)) {
+        let citations = match citations::read(pattern, &citations::comments(text, tokens.stream()))
+        {
             Ok(citations) => citations,
             Err(refused) => {
                 found.push(finding(
