@@ -90,6 +90,7 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     // After the vault, so that what the block refers to is held to the
     // vault's rules before the block is refused as not built.
     dyndns::validate(path, config)?;
+    crate::schema::cryptography::for_a_resolver(path, config)?;
 
     // Last, because it is the one a file gets to only after everything else
     // about it holds: a configuration whose networks contradict each other has
