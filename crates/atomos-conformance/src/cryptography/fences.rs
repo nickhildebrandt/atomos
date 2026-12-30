@@ -132,14 +132,6 @@ impl Manifest {
     }
 }
 
-/// The `[workspace.dependencies]` of a manifest, if it has them.
-fn workspace_dependencies(manifest: &toml::Table) -> Option<&toml::Table> {
-    manifest
-        .get("workspace")
-        .and_then(|workspace| workspace.get("dependencies"))
-        .and_then(toml::Value::as_table)
-}
-
 /// The manifest at `path`, where the tree has one, read for `rule`; what
 /// cannot be read pushed to `found`.
 fn read(
@@ -161,7 +153,7 @@ fn read(
 /// pushed to `found`.
 fn read_manifests(tree: &Tree, rule: &'static str, found: &mut Vec<Finding>) -> Vec<Manifest> {
     let root = read(tree, ROOT, rule, found);
-    let inherited = root.as_ref().and_then(workspace_dependencies);
+    let inherited = root.as_ref().and_then(manifests::workspace_dependencies);
     let mut read_all: Vec<Manifest> = manifests::crate_manifests(tree)
         .into_iter()
         .filter_map(|path| {
@@ -172,7 +164,7 @@ fn read_manifests(tree: &Tree, rule: &'static str, found: &mut Vec<Finding>) -> 
         read_all.push(Manifest::of(ROOT, root.clone(), inherited));
     }
     if let Some(fuzz) = read(tree, FUZZ, rule, found) {
-        let own = workspace_dependencies(&fuzz).cloned();
+        let own = manifests::workspace_dependencies(&fuzz).cloned();
         read_all.push(Manifest::of(FUZZ, fuzz, own.as_ref()));
     }
     read_all
