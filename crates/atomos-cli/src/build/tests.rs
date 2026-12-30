@@ -1082,7 +1082,7 @@ fn on_cards(sockets: &[(&str, &str)]) -> atomos_config::machine::Machine {
         bonds: Vec::new(),
         sockets: sockets
             .iter()
-            .map(|(network, socket)| ((*network).to_owned(), (*socket).to_owned()))
+            .map(|(network, socket)| ((*network).to_owned(), (*socket).into()))
             .collect(),
     }
 }

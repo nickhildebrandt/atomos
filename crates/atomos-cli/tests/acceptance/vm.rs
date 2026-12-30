@@ -163,7 +163,7 @@ pub(crate) fn bound_as_built(
             bonds: Vec::new(),
             sockets: socketed
                 .into_iter()
-                .map(|(name, socket, _)| (name, socket))
+                .map(|(name, socket, _)| (name, socket.into()))
                 .collect(),
         })
         .expect("the machine's own name");
