@@ -399,7 +399,10 @@ pub(crate) fn tested_elsewhere_it_places_nothing(at: &Path, configuration: &Path
     // the run, as `atomos_test` makes them for every machine of a project.
     // The run added nothing to them and changed none: its machine's
     // directory holds the keys the test made, each as it was, and no key of
-    // the run's.
+    // the run's. Beside the db key and its certificate lies the lock the pair
+    // was laid under, `secure-boot-db.lock`, which `atomos init` leaves there
+    // as the test did: the pair is two files, and two commands at once that
+    // each found neither would otherwise each lay one half of its own.
     let lock = "atomos.project.lock";
     let keys = Path::new(atomos_config::project::FILE).with_extension("keys");
     let keys = keys.to_str().expect("a name");
@@ -415,7 +418,12 @@ pub(crate) fn tested_elsewhere_it_places_nothing(at: &Path, configuration: &Path
     );
     assert_eq!(
         names_in(&elsewhere.join(keys)),
-        ["secure-boot-db.crt", "secure-boot-db.key", "tested"],
+        [
+            "secure-boot-db.crt",
+            "secure-boot-db.key",
+            "secure-boot-db.lock",
+            "tested"
+        ],
         "the project's db key in its keys, above its machine's own (Q-405)"
     );
     assert_eq!(
@@ -425,7 +433,11 @@ pub(crate) fn tested_elsewhere_it_places_nothing(at: &Path, configuration: &Path
         ),
         (
             vec!["pcr-policy.key"],
-            vec!["secure-boot-db.crt", "secure-boot-db.key"]
+            vec![
+                "secure-boot-db.crt",
+                "secure-boot-db.key",
+                "secure-boot-db.lock"
+            ]
         ),
         "the test made the operator's keys"
     );
