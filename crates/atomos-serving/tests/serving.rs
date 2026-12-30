@@ -366,7 +366,7 @@ fn a_flood_past_the_caps_is_closed_as_it_comes_and_the_held_are_answered() {
                 .and_then(|rest| rest.split_once(" time(s) in a row: "))
                 .unwrap_or_else(|| panic!("{line}"));
             assert!(
-                why.starts_with("the user holds the most connections allowed, 2 (user "),
+                why.starts_with("the user is counted at the most connections allowed, 2 (user "),
                 "{line}"
             );
             count.to_owned()

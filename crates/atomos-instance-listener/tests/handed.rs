@@ -3,8 +3,8 @@
 //! The program as systemd starts it (`sd_listen_fds(3)`): its one listening
 //! socket handed at descriptor 3, `LISTEN_PID` its own process and
 //! `LISTEN_FDS` one -- the socket it then serves, each connection accepted
-//! and acted on, until the socket fails; and two sockets handed, which it
-//! refuses.
+//! and acted on, until systemd's stop signal ends it in order or the
+//! socket is shut; and two sockets handed, which it refuses.
 //!
 //! A test binary of its own: the sockets are handed by being inherited,
 //! not close-on-exec, and a program another test of the same binary
@@ -13,12 +13,13 @@
 use std::io::{Read, Write as _};
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::process::Stdio;
+use std::process::{Child, Stdio};
 
 use atomos_syscall::event::{self, PollFd, PollFlags};
 use atomos_syscall::io::{FdFlags, fcntl_setfd};
 use atomos_syscall::net::{self, Shutdown};
 use atomos_syscall::time::Timespec;
+use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_testkit::run::{self, Run};
 use atomos_testkit::timeout::Timeout;
 
@@ -52,25 +53,23 @@ fn as_systemd(handed: &[&OwnedFd]) -> Vec<String> {
     words
 }
 
-/// Verifies: REQ-IDENTITY-311. Technique: scenario, partition. Oracle:
-/// observation.
-#[test]
-fn the_program_serves_the_one_socket_systemd_hands_it_and_refuses_two() {
-    // The test's caller connects to the program's socket by its path
-    // (§5d rule 31).
-    let directory = atomos_testkit::shallow::directory("instance-handed").expect("a directory");
-    let socket = listening(directory.path(), "listening");
-    let mut started = run::command("sh")
-        .args(as_systemd(&[&socket]))
+/// The program started on `socket`, as systemd starts it, its lines kept.
+fn started(socket: &OwnedFd) -> Child {
+    run::command("sh")
+        .args(as_systemd(&[socket]))
         .env("LISTEN_FDS", "1")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
-        .expect("the program started");
-    // A connection on the socket the program was handed, accepted and
-    // acted on: a peer of no vsock address, closed unread.
-    let mut caller = UnixStream::connect(directory.path().join("listening")).expect("connected");
+        .expect("the program started")
+}
+
+/// A connection on the socket at `path`, which the program accepts and
+/// acts on: a peer of no vsock address, closed unread -- once the program
+/// has closed it.
+fn refused(path: &std::path::Path) {
+    let mut caller = UnixStream::connect(path).expect("connected");
     caller.write_all(b"atomos-instance").expect("sent");
     // Its close waited for within a bound, then read.
     let mut closed = [PollFd::new(&caller, PollFlags::IN)];
@@ -87,24 +86,58 @@ fn the_program_serves_the_one_socket_systemd_hands_it_and_refuses_two() {
         Err(std::io::ErrorKind::ConnectionReset)
     );
     assert_eq!(heard, Vec::<u8>::new());
-    // The socket failed: the program ends, and says why.
-    net::shutdown(&socket, Shutdown::Read).expect("shut");
-    assert!(run::ended(&started, Timeout::Answer).expect("its end waited for"));
-    let status = started.wait().expect("its status");
+}
+
+/// The program's end, waited for within a bound: its status and its
+/// lines.
+fn ended(mut program: Child) -> (Option<i32>, String) {
+    assert!(run::ended(&program, Timeout::Answer).expect("its end waited for"));
+    let status = program.wait().expect("its status");
     let mut said = String::new();
-    started
+    program
         .stderr
         .take()
         .expect("its lines")
         .read_to_string(&mut said)
         .expect("read");
-    assert_eq!(status.code(), Some(1), "{said}");
-    for line in [
-        "[instance-connection-refused] a connection is refused: the peer has no vsock address\n",
-        "[instance-socket-failed] its socket takes no connection: ",
-    ] {
-        assert!(said.contains(line), "{line}: {said}");
-    }
+    (status.code(), said)
+}
+
+/// Verifies: REQ-IDENTITY-311, REQ-IDENTITY-330. Technique: scenario,
+/// partition. Oracle: observation.
+#[test]
+fn the_program_serves_the_one_socket_systemd_hands_it_and_refuses_two() {
+    // The test's caller connects to the program's socket by its path
+    // (§5d rule 31).
+    let directory = atomos_testkit::shallow::directory("instance-handed").expect("a directory");
+    let path = directory.path().join("listening");
+    let socket = listening(directory.path(), "listening");
+    // systemd's stop: the program ends in order, with status 0.
+    let program = started(&socket);
+    refused(&path);
+    let pid = Pid::from_child(program.id()).expect("its process");
+    kill_process(pid, Signal::TERM).expect("stopped");
+    let (status, said) = ended(program);
+    assert_eq!(status, Some(0), "{said}");
+    assert!(
+        said.contains(
+            "[instance-connection-refused] a connection is refused: the peer has no vsock address\n"
+        ),
+        "{said}"
+    );
+    // The socket shut: the program ends, and says why.
+    let program = started(&socket);
+    refused(&path);
+    net::shutdown(&socket, Shutdown::Read).expect("shut");
+    let (status, said) = ended(program);
+    assert_eq!(status, Some(1), "{said}");
+    assert!(
+        said.contains(
+            "[instance-socket-failed] the listener ends: the instance channel's socket: the \
+             socket was shut for reading"
+        ),
+        "{said}"
+    );
     // Two sockets handed: the program takes neither, and says so.
     let second = listening(directory.path(), "second");
     assert!(
