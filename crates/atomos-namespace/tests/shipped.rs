@@ -534,7 +534,7 @@ fn every_file_a_crate_ships_names_what_atomos_coins_within_the_namespace() {
         "crates/atomos-forecasts/data/atomos-forecasts.socket",
         "crates/atomos-forecasts-interface/data/de.ts13.atomos.Forecasts.varlink",
         "crates/atomos-login/data/de.ts13.atomos.Login.varlink",
-        "crates/atomos-power/data/de.ts13.atomos.Power.varlink",
+        "crates/atomos-power-interface/data/de.ts13.atomos.Power.varlink",
         "crates/atomos-varlink/data/org.varlink.service.varlink",
         "crates/atomos-calculator/data/de.ts13.atomos.Calculator.desktop.in",
         "crates/atomos-calculator/data/de.ts13.atomos.Calculator.metainfo.xml.in",

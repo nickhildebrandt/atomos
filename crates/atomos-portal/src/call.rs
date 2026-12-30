@@ -24,7 +24,7 @@ use atomos_dbus::specified::{
 use atomos_dbus::value::Value;
 use atomos_namespace::{ReverseDomainName, Standard};
 
-use crate::{request, session, settings, trash};
+use crate::{memory, network, power, proxy, request, session, settings, trash};
 
 /// The portal's one object.
 pub const PATH: &str = "/org/freedesktop/portal/desktop";
@@ -38,9 +38,16 @@ pub const EXISTS: ReverseDomainName =
 pub const FAILED: ReverseDomainName =
     ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.portal.Error.Failed");
 
+/// `org.freedesktop.portal.Error.InvalidArgument`: the portal
+/// specification's error for an argument the call cannot take.
+pub const INVALID_ARGUMENT: ReverseDomainName = ReverseDomainName::standard(
+    Standard::FreeDesktop,
+    "org.freedesktop.portal.Error.InvalidArgument",
+);
+
 /// The interfaces' names as texts, for a call's to be matched against.
 mod named {
-    use crate::{request, session, settings, trash};
+    use crate::{network, proxy, request, session, settings, trash};
 
     /// Introspection's.
     pub(super) const INTROSPECTABLE: &str = atomos_dbus::specified::INTROSPECTABLE.word();
@@ -50,6 +57,10 @@ mod named {
     pub(super) const SETTINGS: &str = settings::INTERFACE.word();
     /// The trash's.
     pub(super) const TRASH: &str = trash::INTERFACE.word();
+    /// The network monitor's.
+    pub(super) const NETWORK: &str = network::INTERFACE.word();
+    /// The proxy resolver's.
+    pub(super) const PROXY: &str = proxy::INTERFACE.word();
     /// A request's.
     pub(super) const REQUEST: &str = request::INTERFACE.word();
     /// A session's.
@@ -62,6 +73,20 @@ const PORTAL: &[(ReverseDomainName, &[&str])] = &[
     (PROPERTIES, &["Get", "GetAll", "Set"]),
     (settings::INTERFACE, &["ReadAll", "Read", "ReadOne"]),
     (trash::INTERFACE, &["TrashFile"]),
+    (
+        network::INTERFACE,
+        &[
+            "GetAvailable",
+            "GetMetered",
+            "GetConnectivity",
+            "GetStatus",
+            "CanReach",
+        ],
+    ),
+    (proxy::INTERFACE, &["Lookup"]),
+    // A signal alone, and a property alone.
+    (memory::INTERFACE, &[]),
+    (power::INTERFACE, &[]),
 ];
 
 /// The methods of each interface of a request's object: the Request
@@ -129,6 +154,33 @@ pub enum Method {
     TrashFile {
         /// The index.
         descriptor: u32,
+    },
+    /// A question of `NetworkMonitor`'s.
+    Network(Question),
+    /// `ProxyResolver.Lookup` of the proxies to reach `uri` through.
+    Lookup {
+        /// The URI.
+        uri: String,
+    },
+}
+
+/// What `NetworkMonitor` is asked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Question {
+    /// `GetAvailable`.
+    Available,
+    /// `GetMetered`.
+    Metered,
+    /// `GetConnectivity`.
+    Connectivity,
+    /// `GetStatus`.
+    Status,
+    /// `CanReach` of `host` at `port`.
+    CanReach {
+        /// The host, as the caller names it.
+        host: String,
+        /// The port.
+        port: u32,
     },
 }
 
@@ -278,6 +330,17 @@ fn portal(interface: &str, member: &str, body: &[Value]) -> Option<Method> {
         (named::TRASH, "TrashFile", [Value::UnixFd(descriptor)]) => Method::TrashFile {
             descriptor: *descriptor,
         },
+        (named::NETWORK, "GetAvailable", []) => Method::Network(Question::Available),
+        (named::NETWORK, "GetMetered", []) => Method::Network(Question::Metered),
+        (named::NETWORK, "GetConnectivity", []) => Method::Network(Question::Connectivity),
+        (named::NETWORK, "GetStatus", []) => Method::Network(Question::Status),
+        (named::NETWORK, "CanReach", [Value::String(host), Value::Uint32(port)]) => {
+            Method::Network(Question::CanReach {
+                host: host.clone(),
+                port: *port,
+            })
+        }
+        (named::PROXY, "Lookup", [Value::String(uri)]) => Method::Lookup { uri: uri.clone() },
         _ => return None,
     })
 }
@@ -360,8 +423,8 @@ mod tests {
     use atomos_namespace::{ReverseDomainName, Standard};
     use proptest::prelude::*;
 
-    use super::{Call, Method, PATH, RequestMethod, SessionMethod, read};
-    use crate::{request, session, settings, trash};
+    use super::{Call, Method, PATH, Question, RequestMethod, SessionMethod, read};
+    use crate::{memory, network, power, proxy, request, session, settings, trash};
 
     /// A request's path, and a session's.
     const REQUEST: &str = "/org/freedesktop/portal/desktop/request/1_7/t1";
@@ -393,6 +456,83 @@ mod tests {
         match call {
             Call::Refused(name, _) => name.word(),
             _ => "no refusal",
+        }
+    }
+
+    /// Verifies: REQ-ENV-39. Technique: partition -- each method of the
+    /// Network Monitor and the Proxy Resolver, each with arguments of
+    /// another signature, a method the interface has not, and the two
+    /// interfaces that have no method. Oracle: specification -- the
+    /// portal's `NetworkMonitor` (version 3) and `ProxyResolver` (version
+    /// 1), and the D-Bus specification's errors.
+    #[test]
+    fn the_network_s_and_the_proxies_methods_are_read_with_their_arguments() {
+        let network = Some(network::INTERFACE);
+        for (member, question) in [
+            ("GetAvailable", Question::Available),
+            ("GetMetered", Question::Metered),
+            ("GetConnectivity", Question::Connectivity),
+            ("GetStatus", Question::Status),
+        ] {
+            assert_eq!(
+                read(&call(network, member, Vec::new())),
+                Call::Portal(Method::Network(question.clone()))
+            );
+            // Named without its interface, as the D-Bus specification lets
+            // a call be.
+            assert_eq!(
+                read(&call(None, member, Vec::new())),
+                Call::Portal(Method::Network(question))
+            );
+            assert_eq!(
+                refusal(&read(&call(network, member, vec![1_u32.into()]))),
+                INVALID_ARGS.word()
+            );
+        }
+        assert_eq!(
+            read(&call(
+                network,
+                "CanReach",
+                vec!["example.org".into(), 443_u32.into()]
+            )),
+            Call::Portal(Method::Network(Question::CanReach {
+                host: "example.org".to_owned(),
+                port: 443
+            }))
+        );
+        assert_eq!(
+            refusal(&read(&call(
+                network,
+                "CanReach",
+                vec!["example.org".into()]
+            ))),
+            INVALID_ARGS.word()
+        );
+        assert_eq!(
+            read(&call(
+                Some(proxy::INTERFACE),
+                "Lookup",
+                vec!["https://example.org/".into()]
+            )),
+            Call::Portal(Method::Lookup {
+                uri: "https://example.org/".to_owned()
+            })
+        );
+        assert_eq!(
+            refusal(&read(&call(Some(proxy::INTERFACE), "Lookup", Vec::new()))),
+            INVALID_ARGS.word()
+        );
+        for interface in [
+            network::INTERFACE,
+            proxy::INTERFACE,
+            memory::INTERFACE,
+            power::INTERFACE,
+        ] {
+            assert_eq!(
+                refusal(&read(&call(Some(interface), "Watch", Vec::new()))),
+                UNKNOWN_METHOD.word(),
+                "{interface}"
+            );
         }
     }
 

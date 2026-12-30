@@ -2,9 +2,10 @@
  "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
 <!-- The portal's one object, /org/freedesktop/portal/desktop, as atomos-portal
      serves it: exactly the interfaces it answers, so that a toolkit that asks
-     which portals there are is told the truth. This file and the two after it,
-     settings.xml and trash.xml, are one description: the Settings portal's
-     part is left out where its schemas could not be read. -->
+     which portals there are is told the truth. This file and those after it --
+     settings.xml, network.xml, proxy.xml, memory.xml, power.xml and trash.xml,
+     in that order -- are one description: the Settings portal's part is left
+     out where its schemas could not be read. -->
 <node>
   <interface name="org.freedesktop.DBus.Introspectable">
     <method name="Introspect">
