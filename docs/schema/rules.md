@@ -929,9 +929,11 @@ acknowledge:
 - **S-ACK-3. The risk analysis decides whether a finding exists, never
   whether it holds** (Q-338). The same setting is harmless on one machine
   and matters on another, by the services it runs, the networks it serves,
-  how it is reached, who may log in, the physical-access protection
-  declared for it (once `physical_access` is read, M8.21) and the data it
-  holds. The analysis (M5.16) gives each machine a
+  how it is reached, who may log in and the data it holds; how physically
+  a machine is protected is no fact of it, as no field says it
+  ([decision 0080](../decisions/0080-physical-access-and-the-pin.md),
+  amended 2026-12-30: `physical_access` went with the start PIN,
+  D-20261230-0026). The analysis (M5.16) gives each machine a
   level -- low, elevated, high, critical, never a number that would claim a
   precision nobody has -- from three factors, each said with its reason:
   how it is reached (a service the internet reaches weighs two, WireGuard
@@ -1056,9 +1058,12 @@ acknowledge:
   0282 named the blocks in design then that it holds to it first: people's
   resources (decision 0275), people's test steps and kinds (decision 0277),
   the host keys of SSH certificates, the password policy's `passwords`, a
-  service's health endpoint, `physical_access` and `vault.pin` (Q-585), the
-  continuity fields (decision 0084), the retention classes (decision 0160)
-  and the roles of people (M3.34).
+  service's health endpoint, the continuity fields (decision 0084), the
+  retention classes (decision 0160) and the roles of people (M3.34);
+  `physical_access` and `vault.pin`, which it named beside them (Q-585),
+  went with the start PIN and are refused as removed fields
+  ([decision 0080](../decisions/0080-physical-access-and-the-pin.md),
+  amended 2026-12-30; D-20261230-0009, D-20261230-0026).
 
 ## The documentation
 

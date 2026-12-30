@@ -14,7 +14,9 @@ desktop's pages show the tests' reference pictures);
 the owner's D-20261226-1638 (2026-12-27: no text equivalent for screen
 readers, no contrast held);
 the coordinator's ruling C19-d (1) of 2026-12-27 (a transcript shown to
-its reader as the terminal showed it)
+its reader as the terminal showed it); D-20261230-0009 and D-20261230-0026
+(2026-12-30: no start PIN and no field of physical access, two of the
+Context's examples)
 
 > **Amended 2026-12-21** (the owner, voice, 2026-12-16, Q-502; roadmap
 > M14.38, M14.39): **one diagram tool, Graphviz, with a house theme, and
@@ -125,10 +127,9 @@ its reader as the terminal showed it)
 
 The manual (decision 0070, CONTRIBUTING §8a) is organised by the Diataxis
 framework: tutorials, how-to guides, reference and explanation. atomos asks
-its users to decide things -- replication between sites, a PIN, how
-physically secured a device is, parity -- that only make sense once the
-principle behind them is understood, and its users are not specialists in
-every area.
+its users to decide things -- replication between sites, parity -- that
+only make sense once the principle behind them is understood, and its
+users are not specialists in every area.
 
 ## Decision
 

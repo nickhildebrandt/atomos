@@ -154,8 +154,6 @@ contains, and the hardware that is really there:
 - the networks it serves and the networks it joins;
 - the services that listen on it, and from where each is reached;
 - who may log in: persons' accounts and service accounts;
-- the protection against physical access declared for it, which is still
-  to come;
 - whether it may sleep, `sleep`;
 - the hardware really present, for that hardware's own rules alone: a
   battery's charge limit, a lid.

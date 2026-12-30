@@ -18,7 +18,8 @@ voice 2026-12-17; W-3, the night of 2026-12-18): the build VM rejected
 below is reversed for people's project builds, as that row bounds it --
 **superseded 2026-12-30** for the VM by the owner's D-20261230-0015 and
 D-20261230-0055-4 (decision 0056 as amended 2026-12-30): no build runs
-in a virtual machine, and the rejection stands again ·
+in a virtual machine, and the rejection stands again;
+D-20261230-0009 (the owner, 2026-12-30: no machine has a start PIN) ·
 **Paragraphs:** §3, §12a, §12c, §13, §15
 
 **Superseded 2026-12-16 (owner, voice), in what it says of PostgreSQL:** the native PostgreSQL module is removed; PostgreSQL runs only through CloudNativePG in k3s (Q-362, roadmap M5.9).
@@ -44,10 +45,12 @@ in a virtual machine, and the rejection stands again ·
 >   volumes decided on 2026-12-18 (LUKS2 at the client) went with Ceph.
 > - **The early key's halt**: a key that does not open no longer halts the
 >   machine; it keeps running without secrets and raises an alarm (Q-499,
->   owner, voice 2026-12-16), for machines whose declared protection needs
->   no PIN. Under the PIN (Q-585) the early key opens with the TPM and the
->   PIN where `physical_access` is `open`; the passphrase and the hypervisor's credential named
->   below went already with 0063.
+>   owner, voice 2026-12-16). The early key opens with the TPM, on every
+>   machine: the PIN where `physical_access` was `open` (Q-585) is struck
+>   (**amended 2026-12-30**: D-20261230-0009, the owner: no machine has a
+>   start PIN; D-20261230-0026, the coordinator: no field of physical
+>   access); the passphrase and the hypervisor's credential named below
+>   went already with 0063.
 > - **"The schema's `pools` and `mirrored` stay"** (amended 2026-12-23,
 >   roadmap M19.19, Q-509, Q-331): `mirrored` is gone; how many disks a
 >   pool survives is `survives`, atomos's standard from the decision table
@@ -102,7 +105,9 @@ in a virtual machine, and the rejection stands again ·
 > asks for a pool's redundancy by what the machine runs and how it is
 > reached, no longer "where the machine's role asks for it"; raidz2 is for
 > pools of many disks, not "for larger servers"; and the amendment of
-> 2026-12-20 names the declared `physical_access`, not the machine's place.
+> 2026-12-20 named the declared `physical_access`, not the machine's place
+> -- a clause struck with the PIN and the field on 2026-12-30
+> (D-20261230-0009, D-20261230-0026).
 
 > **Amended 2026-12-23** (the owner's of 2026-12-22, evening item 6.1, and
 > the brief's addenda r19 and r21; roadmap block 03-zfslibrary). atomos asks

@@ -284,11 +284,10 @@ and `release-key` (`/srv/release-key`, the release test key's two sealed
 files), the vault opened by the TPM, the two system slots, and neither
 `atomos-work` nor btrfs-progs. It validates whole, six findings
 acknowledged; the six and the run are in the block's report
-(laptopzfs, roadmap M0.617). The TPM alone is not a laptop's default: a
-laptop's standard asks a PIN beside it (decision 0080 as amended, Q-585),
-and a test machine started again from afar is to state the TPM alone as
-`vault.pin: false`, acknowledged as `vault-opens-without-pin` -- a field
-and a finding M8.21 brings, neither built yet.
+(laptopzfs, roadmap M0.617). The TPM alone opens the vault, as on every
+machine: no machine has a start PIN, and a person's data stays closed
+until that person signs in (decision 0080, amended 2026-12-30; roadmap
+M8.66).
 
 No installer writes it yet, and nothing is written by hand in its place
 (D-20261226-1701):

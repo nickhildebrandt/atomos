@@ -72,11 +72,12 @@ to provide, and they matter most for a machine others depend on.
 - **Physical security.** A server relies on physical security: a locked
   rack and room, and access control. Whoever can open the machine can
   take its disks, its TPM and its time.
-- **A PIN is for client devices used with someone present.** A device with
-  a PIN keeps its network links down after a power cut, until someone
-  types the PIN on site. That suits a laptop or a desktop with its person
-  at it. A server that must come back by itself after a power cut relies on
-  its physical security instead.
+- **No machine has a start PIN.** No machine asks for a PIN when it
+  starts, and no setting makes it ask. After a power cut every machine
+  starts by itself, its vault opened by its TPM, and the data of its
+  persons stays closed until each of them signs in (roadmap M6.27). What
+  atomos claims against a stolen machine, and nothing beyond it, is said in
+  [Encryption at rest](../foundations/storage/encryption-at-rest.md).
 - **Power.** Give a machine others depend on two power supplies on two
   separate feeds, two switches, and an uninterruptible power supply (UPS).
 - **A network that blocks UDP.** A machine of atomos reaches its project

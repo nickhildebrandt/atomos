@@ -424,9 +424,20 @@ next build on, with no transition. Either way, the summary tells you to run
   history is the record of which copy is current.
 - **Every image signed for a machine opens its seals**, an older one too,
   until atomos keeps the lowest version a machine accepts in the TPM itself.
-- **The TPM alone does not protect a machine stolen whole**: it starts, and
-  opens its vault, wherever it is plugged in. Where a machine is not physically
-  secured, a PIN at start closes that gap; it is planned.
+- **A stolen machine starts.** A whole stolen machine opens what its TPM
+  opens -- the measured start holding out anything changed -- and a
+  person's data stays closed until that person signs in; a reset-and-replay
+  attack on a discrete TPM is not held out. Where a machine's desktop signs
+  a person in at boot, the claim does not hold for that person's data:
+  whoever starts the stolen machine finds that person's session open, and
+  such a session is a finding on every machine. No machine's start asks for
+  a PIN, and no setting makes it ask for one. The data that matters is the
+  persons' and the services' datasets: a person's opens only with that
+  person's login (roadmap M6.27), and the services' open by the TPM, so
+  that a machine starts again by itself after a power cut. The system itself is public, signed and checked, and is not
+  encrypted.
+  [Encryption at rest](../foundations/storage/encryption-at-rest.md#where-atomos-uses-it)
+  says all that atomos claims against theft.
 - **Sealed at installation, kept by the machine**: atomos Setup seals the
   vault's passphrase to the image's signed policy and the Secure Boot state
   (PCR 11 and PCR 7) when it installs the machine; the machine's first start

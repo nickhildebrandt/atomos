@@ -2289,6 +2289,78 @@ fn unordered_after_the_keymap(image: &Rootfs) -> (Vec<String>, Vec<String>) {
     (unordered, found)
 }
 
+/// The units that may take what is typed at a machine's console, each with
+/// why: what asks a person for the vault's passphrase, where a machine's
+/// vault opens by it (`vault.unlock: passphrase`, until roadmap M20.4 takes
+/// that way away), the two agents that show the questions others ask and
+/// ask none of their own, and a kiosk's text program, which is the
+/// session the image shows and no question of its start. No machine's start
+/// asks for anything else -- a PIN least of all (D-20261230-0009).
+fn may_ask_at_a_console(unit: &str) -> bool {
+    [
+        "atomos-keyring.service",
+        atomos_config::schema::vault::EARLY_UNIT,
+        "atomos-ask-password-serial.service",
+        atomos_modules::systemd::CONSOLE_AGENT,
+    ]
+    .contains(&unit)
+        || unit.strip_suffix(".service") == Some(atomos_config::schema::kiosk::PROGRAM_UNIT)
+}
+
+/// Verifies: REQ-VAULT-357. Technique: exhaustive over every example's
+/// every machine, and a breaker. Oracle: D-20261230-0009 (the owner,
+/// 2026-12-30: no machine's start asks for a PIN, and no setting makes it
+/// ask), read through systemd.unit(5) and systemd.exec(5) as
+/// [`unordered_after_the_keymap`] reads a unit. Every unit of an example's
+/// image that takes what is typed at a console is one
+/// [`may_ask_at_a_console`] names: the vault's passphrase's, the agents'
+/// and a kiosk's text program. The initramfs holds `atomos-init` and the
+/// kernel modules alone (atomos-engine's `initrd` tests), so no question is
+/// asked before these units start. A unit planted to ask the password agents
+/// for a start PIN is found by the same reading and is no unit that may
+/// ask.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
+fn no_unit_of_an_example_asks_at_a_console_but_for_the_vault_s_passphrase() {
+    for machine in &common::every_example_machine() {
+        let (_, image) = common::example_in(machine, with_the_packages_groups());
+        let (_, found) = unordered_after_the_keymap(&image);
+        let others: Vec<&String> = found
+            .iter()
+            .filter(|unit| !may_ask_at_a_console(unit))
+            .collect();
+        assert_eq!(others, Vec::<&String>::new(), "{machine}");
+    }
+    // The breaker: a unit that asks the password agents for a start PIN,
+    // laid past the tree's writers as a hand would lay it, is found and is
+    // none that may ask.
+    let (_, image) = common::example_in("studio/intranet.atomos.yaml", with_the_packages_groups());
+    let planted = "atomos-start-pin.service";
+    let mut entries = image.entries().clone();
+    entries.insert(
+        format!("etc/systemd/system/{planted}"),
+        atomos_modulekit::rootfs::Entry::file(
+            format!(
+                "[Unit]\nDescription=Asks for the start PIN\nAfter={}\n\n[Service]\n\
+                 ReadWritePaths={}\n",
+                atomos_modules::systemd::KEYMAP_LOADED,
+                atomos_program_manifest::PASSWORD_QUESTIONS
+            ),
+            0o644,
+        ),
+    );
+    let broken = Rootfs::seeded(entries).expect("the image's tree");
+    let (_, found) = unordered_after_the_keymap(&broken);
+    let others: Vec<&String> = found
+        .iter()
+        .filter(|unit| !may_ask_at_a_console(unit))
+        .collect();
+    assert_eq!(others, [planted]);
+}
+
 /// Verifies: REQ-VAULT-352. Technique: exhaustive. Oracle: relation.
 /// S9 of the clarity review's fifth round: every unit of an
 /// example's image that asks a person at a console, or reads what is
