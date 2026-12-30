@@ -5,7 +5,10 @@
 //!
 //! Message digests of OpenSSL's digest interface (`EVP_MD`): the algorithm
 //! as a value, the digest of bytes in one call, and a digest fed piece by
-//! piece ([`Hasher`]) for bytes that are never in memory at once.
+//! piece ([`Hasher`]) for bytes that are never in memory at once. Each
+//! initialises libcrypto alone (`init_crypto`),
+//! as `md` and `sha` do, so that a program that only digests links no
+//! libssl (OS-2).
 //!
 //! ```
 //! use atomos_openssl::hash::{MessageDigest, hash};
@@ -127,7 +130,7 @@ impl MessageDigest {
     pub(crate) fn as_ptr(self) -> Result<*const ffi::EVP_MD, ErrorStack> {
         match self.0 {
             Digest::Null => {
-                ffi::init();
+                crate::raw::init_crypto();
                 // SAFETY: OS-1, OS-2: initialised above; the call takes
                 // nothing and answers a static object.
                 Ok(unsafe { ffi::EVP_md_null() })
@@ -243,7 +246,7 @@ pub fn hash(algorithm: MessageDigest, data: &[u8]) -> Result<DigestBytes, ErrorS
     if algorithm.extendable() {
         return Err(ErrorStack::refused(FIXED_OF_EXTENDABLE));
     }
-    ffi::init();
+    crate::raw::init_crypto();
     let algorithm = algorithm.as_ptr()?;
     DigestBytes::written(|buffer, length| {
         // SAFETY: OS-2: initialised above. OS-6: OpenSSL reads `data` as
@@ -303,7 +306,7 @@ impl Hasher {
     #[doc(alias = "EVP_MD_CTX_new")]
     #[doc(alias = "EVP_DigestInit_ex")]
     pub fn new(algorithm: MessageDigest) -> Result<Hasher, ErrorStack> {
-        ffi::init();
+        crate::raw::init_crypto();
         let fetched = algorithm.as_ptr()?;
         // SAFETY: OS-2: initialised above. OS-4: the pointer is checked for
         // null, and `new` hands its one reference to the hasher at once,

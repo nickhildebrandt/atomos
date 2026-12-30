@@ -13,13 +13,15 @@ use std::time::Duration;
 
 use atomos_network_plan::Authentication;
 use atomos_network_pppoe::{
-    Action, Client, Event, Fact, Failure, LeftBehind, Randomness, Settings, Timer, Watch,
+    Action, Client, Established, Event, Fact, Failure, LeftBehind, Randomness, Settings, Timer,
+    Watch,
 };
 use atomos_packet::ethernet::{self, Address};
 use atomos_pppoe::discovery::{self, Code, Tag, tag};
-use atomos_pppoe::ppp::control::code;
+use atomos_pppoe::ppp::control::{Code as ControlCode, code};
 use atomos_pppoe::ppp::protocol::{CHAP, IPCP};
-use atomos_pppoe::ppp::{self, chap, control, options};
+use atomos_pppoe::ppp::{self, Protocol, chap, control, options};
+use atomos_pppoe::session;
 use atomos_syscall_process::random::Seeded;
 
 /// The client's card.
@@ -36,7 +38,7 @@ pub(crate) const ACCOUNT: &[u8] = b"atomos";
 pub(crate) const PASSWORD: &[u8] = b"the ISP's password";
 
 /// The session the concentrator confirms.
-pub(crate) const SESSION: u16 = 0x0042;
+pub(crate) const SESSION: session::Id = session::Id::fixed::<0x0042>();
 
 /// How long the watch waits for traffic before an Echo-Request.
 pub(crate) fn interval() -> Duration {
@@ -87,7 +89,7 @@ pub(crate) fn settings() -> Settings {
 /// A session left behind, for settings that end one.
 pub(crate) fn left_behind() -> LeftBehind {
     LeftBehind {
-        session: 0x77,
+        session: session::Id::fixed::<0x77>(),
         concentrator: AC,
     }
 }
@@ -137,6 +139,18 @@ impl Harness {
     /// `event`, fed: what it did kept, and the actions returned.
     pub(crate) fn feed(&mut self, event: Event<'_>) -> Vec<Action> {
         let actions = self.client.step(self.now, event, &mut self.random);
+        self.record(actions)
+    }
+
+    /// The session `established` resumed: what it did kept, and the
+    /// actions returned.
+    pub(crate) fn resume(&mut self, established: Established) -> Vec<Action> {
+        let actions = self.client.resume(self.now, established, &mut self.random);
+        self.record(actions)
+    }
+
+    /// What `actions` did, kept; and they, returned.
+    fn record(&mut self, actions: Vec<Action>) -> Vec<Action> {
         write!(self.printed, "{actions:?}").expect("a string takes what is written");
         for action in &actions {
             match action {
@@ -185,8 +199,8 @@ impl Harness {
     /// A PPP control packet of `protocol` from the concentrator.
     pub(crate) fn control(
         &mut self,
-        protocol: u16,
-        code: u8,
+        protocol: Protocol,
+        code: ControlCode,
         identifier: u8,
         data: &[u8],
     ) -> Vec<Action> {
@@ -196,7 +210,7 @@ impl Harness {
 
     /// The control packets of `protocol` the client sent since `from`:
     /// code, identifier, data.
-    pub(crate) fn sent(&self, protocol: u16, from: usize) -> Vec<(u8, u8, Vec<u8>)> {
+    pub(crate) fn sent(&self, protocol: Protocol, from: usize) -> Vec<(ControlCode, u8, Vec<u8>)> {
         self.ppp[from..]
             .iter()
             .filter_map(|packet| {
@@ -209,7 +223,7 @@ impl Harness {
     }
 
     /// The last control packet of `protocol` the client sent.
-    pub(crate) fn last(&self, protocol: u16) -> (u8, u8, Vec<u8>) {
+    pub(crate) fn last(&self, protocol: Protocol) -> (ControlCode, u8, Vec<u8>) {
         self.sent(protocol, 0)
             .pop()
             .expect("a packet of the protocol")
@@ -270,7 +284,7 @@ impl Harness {
         harness.discovered(&offer(AC, &uniq, &[]));
         assert!(harness.fire(Timer::Offers));
         let uniq = harness.host_uniq();
-        harness.discovered(&confirmation(AC, SESSION, &uniq, &[]));
+        harness.discovered(&confirmation(AC, SESSION.get(), &uniq, &[]));
         harness
     }
 
@@ -419,6 +433,6 @@ pub(crate) fn ipv4_up(harness: &mut Harness) {
 }
 
 /// A control packet's bytes: code, identifier, length and `data`.
-pub(crate) fn control_write(code: u8, identifier: u8, data: &[u8]) -> Vec<u8> {
+pub(crate) fn control_write(code: ControlCode, identifier: u8, data: &[u8]) -> Vec<u8> {
     atomos_pppoe::ppp::control::write(code, identifier, data)
 }
