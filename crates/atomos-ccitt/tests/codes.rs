@@ -15,7 +15,7 @@
 mod common;
 
 use atomos_budget::{Budget, Exhausted, Limits, Resource, Stop};
-use atomos_ccitt::{Coding, Decoded, Error, decode};
+use atomos_ccitt::{Coding, Error, Extent, decode};
 
 use common::{Bitmap, Collector, bits, check, decoded, parameters, pixels};
 
@@ -202,9 +202,10 @@ fn columns_at_a_word_edge_decode_to_the_rows_written() {
         let (result, rows) = decoded(&data, &parameters);
         assert_eq!(
             result,
-            Ok(Decoded {
+            Ok(Extent {
                 consumed: data.len(),
-                rows: 4
+                rows: 4,
+                truncated: false,
             }),
             "{columns}"
         );

@@ -154,9 +154,27 @@ fn an_embedded_page_with_its_globals_decodes_to_its_picture() {
     }
 }
 
+/// Verifies: REQ-PDF-18, REQ-PDF-20. Technique: boundary value analysis
+/// (archreview r82's sixth stream: a halftone grid of 1,179,682 by 18
+/// cells, every one off its region, on a page of 155 by 101). Oracle:
+/// the other decoders (jbig2dec 0.20 draws it in 0.52 s; `atomos-jbig2`'s
+/// own test measures 125,078 units of its priced work). Through the
+/// interpreter's codec the page is decoded whole within the fuel its size
+/// buys -- [`FUEL_FLOOR`] of 2^17 beyond its samples, rows and bytes --,
+/// never refused as the budget's end.
+#[test]
+fn a_halftone_grid_of_21_million_cells_decodes_within_its_fuel() {
+    let name = "halftone_grid_of_21_million_cells_off_its_region";
+    let document = open(document(name, 155, 101, true));
+    let (decoded, codes) = decode_object(&document, 5);
+    assert_eq!(codes, []);
+    assert!(decoded.is_complete());
+    assert_eq!(image(decoded).description.layout, bilevel(155, 101));
+}
+
 /// Verifies: REQ-PDF-20. Technique: partition. Oracle: specification.
 /// Without the globals it draws on, a page's text region places no
-/// symbol: the page is white.
+/// symbol and is left out: the page is white, and said incomplete.
 #[test]
 fn without_its_globals_a_page_places_none_of_their_symbols() {
     let picture = Picture::read("honeycomb");
@@ -167,7 +185,8 @@ fn without_its_globals_a_page_places_none_of_their_symbols() {
         false,
     ));
     let (decoded, codes) = decode_object(&document, 5);
-    assert_eq!(codes, []);
+    assert_eq!(codes, [Code::ImageIncomplete]);
+    assert!(!decoded.is_complete());
     let blank = Picture {
         black: Vec::new(),
         ..picture
@@ -181,7 +200,7 @@ fn without_its_globals_a_page_places_none_of_their_symbols() {
 /// Verifies: REQ-PDF-20. Technique: fault-injection. Oracle: specification.
 /// Globals cut inside their first segment's header hold no segment, as a
 /// cut stream ends (T.88 Annex D.3 read leniently): the page decodes as
-/// without them.
+/// without them, white and said incomplete.
 #[test]
 fn globals_cut_short_are_none() {
     let picture = Picture::read("honeycomb");
@@ -194,7 +213,8 @@ fn globals_cut_short_are_none() {
         ),
     ]));
     let (decoded, codes) = decode_object(&document, 5);
-    assert_eq!(codes, []);
+    assert_eq!(codes, [Code::ImageIncomplete]);
+    assert!(!decoded.is_complete());
     let blank = Picture {
         black: Vec::new(),
         ..picture
@@ -244,7 +264,9 @@ fn a_page_is_decoded_at_the_size_its_image_states() {
 }
 
 /// The decode of `symbol_global.page` alone, an inline image of 163 by
-/// 109, under a budget of `bytes` and `work`.
+/// 109, under a budget of `bytes` and `work`: without the globals its
+/// text region draws on, the region is left out and the page said
+/// incomplete.
 fn page_alone(bytes: u64, work: u64) -> (bool, Vec<Code>) {
     let context = context_with(BudgetLimits { bytes, work });
     let attributes = ImageAttributes {
@@ -289,7 +311,10 @@ fn a_page_reserves_its_bitmap_before_it_makes_it() {
 /// refused, said as the budget's end; a stale request stops it.
 #[test]
 fn a_page_spends_its_fuel_and_stops_at_a_stale_request() {
-    assert_eq!(page_alone(u64::MAX, FUEL_FLOOR), (true, vec![]));
+    assert_eq!(
+        page_alone(u64::MAX, FUEL_FLOOR),
+        (true, vec![Code::ImageIncomplete])
+    );
     assert_eq!(
         page_alone(u64::MAX, 0),
         (false, vec![Code::BudgetExhausted])
@@ -312,9 +337,10 @@ fn a_page_spends_its_fuel_and_stops_at_a_stale_request() {
 }
 
 /// Verifies: REQ-PDF-20, REQ-PDF-25. Technique: fault-injection. Oracle: specification.
-/// Data that is no page, and globals whose first segment's header is
-/// refused -- a count of five referred segments, which T.88 7.2.4 does not
-/// allow -- give no image, said as a broken filter.
+/// Data too short for a segment's header give no image, said truncated;
+/// globals whose first segment's header is refused -- a count of five
+/// referred segments, which T.88 7.2.4 does not allow -- give none, said
+/// as malformed data.
 #[test]
 fn data_that_is_no_page_gives_no_image() {
     let (decoded, codes) = decode_inline(
@@ -324,7 +350,7 @@ fn data_that_is_no_page_gives_no_image() {
         ImageAttributes::default(),
         None,
     );
-    assert_eq!(codes, [Code::FilterBroken]);
+    assert_eq!(codes, [Code::ImageTruncated]);
     assert!(decoded.into_image().is_err());
 
     let document = open(file(&[
@@ -336,8 +362,66 @@ fn data_that_is_no_page_gives_no_image() {
         ),
     ]));
     let (decoded, codes) = decode_object(&document, 5);
-    assert_eq!(codes, [Code::FilterBroken]);
+    assert_eq!(codes, [Code::ImageMalformed]);
     assert!(decoded.into_image().is_err());
+}
+
+/// Verifies: REQ-PDF-20, REQ-PDF-25. Technique: fault-injection (a
+/// generic region's coded data cut in its middle). Oracle: the whole
+/// stream's decode. Whole, the page is complete and nothing is said; cut,
+/// it is incomplete, said once, and the rows decoded before the cut equal
+/// the whole decode's -- at least a quarter of them where half the coded
+/// data stands -- the rest white.
+#[test]
+fn a_page_cut_inside_its_region_keeps_the_rows_before_and_is_incomplete() {
+    let data = fixture("jbig2/generic_template0.page");
+    let (whole, codes) = decode_inline(
+        &context(),
+        "/F /JBIG2Decode",
+        &data,
+        ImageAttributes::default(),
+        None,
+    );
+    assert_eq!(codes, []);
+    assert!(whole.is_complete());
+    let whole = image(whole);
+
+    // The page information (30 bytes) and the region's header (11): its
+    // data from 41 on, the first 26 its fields, then half its coded data.
+    let (decoded, codes) = decode_inline(
+        &context(),
+        "/F /JBIG2Decode",
+        &data[..41 + 26 + 226],
+        ImageAttributes::default(),
+        None,
+    );
+    assert_eq!(codes, [Code::ImageIncomplete]);
+    assert!(!decoded.is_complete());
+    let cut = image(decoded);
+    assert_eq!(cut.description.layout, whole.description.layout);
+    let layout = whole.description.layout;
+    let row_bytes = usize::try_from(layout.width.div_ceil(8)).expect("small");
+    let rows = usize::try_from(layout.height).expect("small");
+    let equal = cut
+        .samples
+        .chunks_exact(row_bytes)
+        .zip(whole.samples.chunks_exact(row_bytes))
+        .take_while(|(cut, whole)| cut == whole)
+        .count();
+    assert!(equal >= rows / 4 && equal < rows, "{equal} rows equal");
+    let tail = layout.width % 8;
+    let last = if tail == 0 {
+        0xFF
+    } else {
+        0xFF_u8 << (8 - tail)
+    };
+    for (y, row) in cut.samples.chunks_exact(row_bytes).enumerate().skip(equal) {
+        let (end, body) = row.split_last().expect("a byte");
+        assert!(
+            body.iter().all(|&byte| byte == 0xFF) && *end == last,
+            "row {y} after the cut is white"
+        );
+    }
 }
 
 /// Verifies: REQ-PDF-17, REQ-PDF-18. Technique: boundary. Oracle: specification.
@@ -386,6 +470,6 @@ impl ImageCodec for Refusing {
         _: &Dictionary<'_>,
         _: &Budget,
     ) -> Result<atomos_pdf_syntax::filter::DecodedImage, ImageRefusal> {
-        Err(ImageRefusal::Broken)
+        Err(ImageRefusal::Malformed("no image"))
     }
 }

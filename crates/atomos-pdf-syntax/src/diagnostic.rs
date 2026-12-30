@@ -158,6 +158,24 @@ pub enum Code {
     /// An image filter's stream was handed on as it is encoded, since the
     /// reader asked for its bytes without a codec.
     ImageLeftEncoded,
+    /// An image's data end, or break its format, part of the way; it was
+    /// decoded as far as they go -- the rows before the end stand where its
+    /// codec decodes row by row -- and the rest filled as the image's
+    /// format fills a missing row, or with samples of nought where no codec
+    /// decoded it.
+    ImageIncomplete,
+    /// An image's data end before any of its rows; the image was refused,
+    /// no row of it decoded.
+    ImageTruncated,
+    /// An image's data break its format before any of its rows; the image
+    /// was refused, no row of it decoded.
+    ImageMalformed,
+    /// An image's data use a part of their format the codec does not
+    /// decode; the image was refused, no row of it decoded.
+    ImageUnsupported,
+    /// An image's data state a size or a count past its codec's bound; the
+    /// image was refused, no row of it decoded.
+    ImageTooLarge,
     /// A stream's data lives in an external file (`/F`), which is never
     /// read.
     ExternalStream,
@@ -253,10 +271,6 @@ pub enum Code {
     /// An image could not be decoded at all -- its codec refused it, its
     /// colour space or its size could not be read; it was not drawn.
     ImageRefused,
-    /// An image's data ended or broke before its last sample; the samples
-    /// decoded stand, the rest filled as its codec fills a missing row, or
-    /// with samples of nought where no codec decoded it.
-    ImageIncomplete,
     /// A shading -- of `sh` or of a shading pattern -- cannot be read as its
     /// type says: its dictionary, its function or its data; it was not
     /// drawn.
@@ -268,7 +282,7 @@ pub enum Code {
 
 impl Code {
     /// Every code, in the catalogue's order.
-    pub const ALL: [Self; 60] = [
+    pub const ALL: [Self; 64] = [
         Self::HeaderMissing,
         Self::VersionUnknown,
         Self::SectionMissing,
@@ -299,6 +313,11 @@ impl Code {
         Self::PredictorRowShort,
         Self::PredictorRowTypeUnknown,
         Self::ImageLeftEncoded,
+        Self::ImageIncomplete,
+        Self::ImageTruncated,
+        Self::ImageMalformed,
+        Self::ImageUnsupported,
+        Self::ImageTooLarge,
         Self::ExternalStream,
         Self::StreamFileIgnored,
         Self::BudgetExhausted,
@@ -326,7 +345,6 @@ impl Code {
         Self::DrawingTooDeep,
         Self::InterpretationExhausted,
         Self::ImageRefused,
-        Self::ImageIncomplete,
         Self::ShadingUnreadable,
         Self::PatternUnreadable,
     ];
@@ -365,6 +383,11 @@ impl Code {
             Self::PredictorRowShort => "pdf-predictor-row-short",
             Self::PredictorRowTypeUnknown => "pdf-predictor-row-type-unknown",
             Self::ImageLeftEncoded => "pdf-image-left-encoded",
+            Self::ImageIncomplete => "pdf-image-incomplete",
+            Self::ImageTruncated => "pdf-image-truncated",
+            Self::ImageMalformed => "pdf-image-malformed",
+            Self::ImageUnsupported => "pdf-image-unsupported",
+            Self::ImageTooLarge => "pdf-image-too-large",
             Self::ExternalStream => "pdf-external-stream",
             Self::StreamFileIgnored => "pdf-stream-file-ignored",
             Self::BudgetExhausted => "pdf-budget-exhausted",
@@ -392,7 +415,6 @@ impl Code {
             Self::DrawingTooDeep => "pdf-drawing-too-deep",
             Self::InterpretationExhausted => "pdf-interpretation-exhausted",
             Self::ImageRefused => "pdf-image-refused",
-            Self::ImageIncomplete => "pdf-image-incomplete",
             Self::ShadingUnreadable => "pdf-shading-unreadable",
             Self::PatternUnreadable => "pdf-pattern-unreadable",
         }
@@ -434,6 +456,9 @@ impl Code {
             | Self::ObjectStreamBroken
             | Self::PageTreeCycle
             | Self::FilterBroken
+            | Self::ImageTruncated
+            | Self::ImageMalformed
+            | Self::ImageTooLarge
             | Self::PredictorBroken
             | Self::StreamFileIgnored
             | Self::FontTypeUnknown
@@ -459,9 +484,10 @@ impl Code {
             | Self::FormTooDeep
             | Self::DrawingTooDeep
             | Self::InterpretationExhausted => Class::Exhausted,
-            Self::FilterUnknown | Self::ImageLeftEncoded | Self::ExternalStream => {
-                Class::Unsupported
-            }
+            Self::FilterUnknown
+            | Self::ImageLeftEncoded
+            | Self::ImageUnsupported
+            | Self::ExternalStream => Class::Unsupported,
         }
     }
 
@@ -469,7 +495,7 @@ impl Code {
     #[must_use]
     #[expect(
         clippy::too_many_lines,
-        reason = "a table of the 60 codes, one sentence each"
+        reason = "a table of the 64 codes, one sentence each"
     )]
     pub const fn words(self) -> &'static str {
         match self {
@@ -538,6 +564,21 @@ impl Code {
             }
             Self::ImageLeftEncoded => {
                 "an image stream was handed on encoded, as no codec was given"
+            }
+            Self::ImageIncomplete => {
+                "an image's data end or break part of the way; it was decoded as far as they go, the rest filled"
+            }
+            Self::ImageTruncated => {
+                "an image's data end before any of its rows; the image was refused, no row decoded"
+            }
+            Self::ImageMalformed => {
+                "an image's data break their format before any of its rows; the image was refused, no row decoded"
+            }
+            Self::ImageUnsupported => {
+                "an image's data use a part of their format that is not decoded; the image was refused, no row decoded"
+            }
+            Self::ImageTooLarge => {
+                "an image's data state a size or a count past its decoder's bound; the image was refused, no row decoded"
             }
             Self::ExternalStream => "a stream's data lives in an external file, which is not read",
             Self::StreamFileIgnored => {
@@ -615,9 +656,6 @@ impl Code {
             }
             Self::PatternUnreadable => {
                 "a pattern could not be read, or has more cells than are drawn; it was left out"
-            }
-            Self::ImageIncomplete => {
-                "an image's data ended before its last sample; the rest was filled"
             }
         }
     }

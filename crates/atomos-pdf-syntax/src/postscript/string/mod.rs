@@ -20,10 +20,10 @@ mod ascii_85;
 mod ascii_hex;
 mod literal;
 
-use atomos_budget::{Budget, Exhausted, Held};
+use atomos_budget::{Budget, Exhausted, Stored};
 
 use crate::postscript::error::Error;
-use crate::postscript::reader::{Reader, is_white_space};
+use crate::postscript::reader::{ProgramReader, is_white_space};
 
 /// A PostScript string, as written: decoded by [`String::decode`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,12 +53,12 @@ impl String<'_> {
     ///
     /// [`Exhausted`] when the budget refuses the bytes; nothing is decoded
     /// then.
-    pub fn decode(&self, budget: &Budget) -> Result<Held<Vec<u8>>, Exhausted> {
+    pub fn decode(&self, budget: &Budget) -> Result<Stored<Vec<u8>>, Exhausted> {
         let length = self.decoded_length();
         let reservation = budget.reserve(u64::try_from(length).unwrap_or(u64::MAX))?;
         let mut out = Vec::with_capacity(length);
         self.decode_into(&mut out);
-        Ok(Held::new(out, reservation))
+        Ok(Stored::new(out, reservation))
     }
 
     /// The most bytes the string decodes to: a byte of the body at most for
@@ -90,7 +90,7 @@ enum Form {
 
 /// Reads a literal string; `reader` is at its `(`, at `offset`.
 pub(crate) fn read_literal<'a>(
-    reader: &mut Reader<'a>,
+    reader: &mut ProgramReader<'a>,
     offset: usize,
 ) -> Result<String<'a>, Error> {
     reader.skip(1);
@@ -117,7 +117,10 @@ pub(crate) fn read_literal<'a>(
 
 /// Reads a hexadecimal or ASCII base-85 string; `reader` is at its `<`,
 /// at `offset`, which no second `<` follows.
-pub(crate) fn read_angled<'a>(reader: &mut Reader<'a>, offset: usize) -> Result<String<'a>, Error> {
+pub(crate) fn read_angled<'a>(
+    reader: &mut ProgramReader<'a>,
+    offset: usize,
+) -> Result<String<'a>, Error> {
     if reader.starts_with(b"<~") {
         reader.skip(2);
         read_ascii_85(reader, offset)
@@ -128,7 +131,7 @@ pub(crate) fn read_angled<'a>(reader: &mut Reader<'a>, offset: usize) -> Result<
 }
 
 /// Reads a hexadecimal string's body and its `>`.
-fn read_hex<'a>(reader: &mut Reader<'a>, offset: usize) -> Result<String<'a>, Error> {
+fn read_hex<'a>(reader: &mut ProgramReader<'a>, offset: usize) -> Result<String<'a>, Error> {
     let start = reader.offset();
     reader.skip_while(|byte| ascii_hex::value(byte).is_some() || is_white_space(byte));
     let body = reader.since(start);
@@ -143,7 +146,7 @@ fn read_hex<'a>(reader: &mut Reader<'a>, offset: usize) -> Result<String<'a>, Er
 }
 
 /// Reads an ASCII base-85 string's body and its `~>`.
-fn read_ascii_85<'a>(reader: &mut Reader<'a>, offset: usize) -> Result<String<'a>, Error> {
+fn read_ascii_85<'a>(reader: &mut ProgramReader<'a>, offset: usize) -> Result<String<'a>, Error> {
     let start = reader.offset();
     reader.skip_while(|byte| byte != b'~');
     let body = reader.since(start);
