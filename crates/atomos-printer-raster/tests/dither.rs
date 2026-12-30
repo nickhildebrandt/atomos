@@ -23,6 +23,7 @@
 mod common;
 
 use atomos_printer_raster::{Encoding, Format, Halftone, PERIOD, inked};
+use atomos_syscall_process::random::Seeded;
 
 /// The cells of the array.
 const CELLS: usize = PERIOD * PERIOD;
@@ -128,16 +129,13 @@ impl Pattern {
 /// The rank of each cell, 0 to 4095, by the void-and-cluster method.
 fn ranks() -> Vec<u16> {
     let mut prototype = Pattern::empty();
-    // A fixed seed: the first cells of a xorshift sequence, a tenth of
-    // them, set.
-    let mut state: u64 = 0x9E37_79B9_7F4A_7C15;
-    let cells = u64::try_from(CELLS).expect("a count of cells");
+    // A fixed seed: the first cells the workspace's one seeded stream
+    // draws, a tenth of them, set.
+    let mut stream = Seeded::new(0x9E37_79B9_7F4A_7C15);
+    let last = u64::try_from(CELLS - 1).expect("a count of cells");
     let mut ones = 0;
     while ones < CELLS / 10 {
-        state ^= state << 13;
-        state ^= state >> 7;
-        state ^= state << 17;
-        let cell = usize::try_from(state % cells).expect("a cell");
+        let cell = usize::try_from(stream.up_to(last)).expect("a cell");
         if !prototype.set[cell] {
             prototype.flipped(cell, true);
             ones += 1;
