@@ -34,7 +34,7 @@ fn the_program_answers_its_command_line_as_its_tree_says() {
 
 #[test]
 fn a_shipper_its_unit_gave_nothing_does_not_start_and_says_why() {
-    for command in ["ship-journal", "ship-metrics"] {
+    for command in ["ship-journal", "ship-security", "ship-metrics"] {
         let out = run(&[command]);
         assert_eq!(out.status.code(), Some(1), "{out:?}");
         let said = String::from_utf8_lossy(&out.stderr);
