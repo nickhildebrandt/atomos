@@ -772,6 +772,7 @@ pub const RULES: &[Rule] = &[
     cryptography::fences::OPENSSL,
     cryptography::fences::AUDIT,
     cryptography::weakening::WEAKENING,
+    cryptography::revocation::REVOCATION,
     technologies::versions::RULE,
     character_database::libraries::RULE,
     upstreams::WAYLAND_BACKEND,
@@ -1372,6 +1373,7 @@ mod tests {
                 "C-CRYPTO-1",
                 "C-CRYPTO-2",
                 "C-CRYPTO-3",
+                "C-CRYPTO-4",
                 "C-UNICODE-2",
                 "C-ADOPTED-1",
             ]

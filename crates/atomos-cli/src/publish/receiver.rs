@@ -87,7 +87,8 @@ impl Receiver<'_> {
             },
         )
         .context("issuing the connection's certificate")?;
-        let client = Pinned::new(self.pin, &credential).context("making the TLS client")?;
+        let client = Pinned::new(self.pin, &credential, crate::revocation::checked()?)
+            .context("making the TLS client")?;
         let reached = || -> Result<TcpStream, std::io::Error> {
             let mut last = None;
             for address in atomos_https::socket_addresses(host, port, Some(REACHED_WITHIN))? {
@@ -217,6 +218,7 @@ mod tests {
     use std::net::{TcpListener, TcpStream};
 
     use atomos_cryptography::tls::admission::Admitted;
+    use atomos_cryptography::tls::revocation::{Checked, Unchecked};
     use atomos_cryptography::tls::{self, Identity, Pin};
     use atomos_update::manifest::Part;
     use atomos_update::push::{Files, OnQuorum, Verdict};
@@ -274,6 +276,7 @@ mod tests {
                 until: super::now() + 86_400,
             }],
             vec!["update:gw".to_owned(), "report:gw".to_owned()],
+            Checked::Not(Unchecked::TestAuthority),
         )
         .expect("a receiver");
         let pin = receiver.pin().clone();

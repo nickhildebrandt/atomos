@@ -75,7 +75,9 @@ atomos-netlink = { workspace = true }
 # (`atomos_output::span`).
 atomos-output = { workspace = true }
 # The machine's revocation list written by its one writer, at the place
-# every program reads it (decision 0415).
+# every program reads it, and the machine's revocation source, made once in
+# its `main` and renewed on a thread of its own, which its publishers'
+# chains are judged by (decision 0415).
 atomos-revocation = { workspace = true }
 # A feed's key, read as systemd hands it (the one credential reader) and
 # held wiped and never printed (decision 0156).

@@ -8,7 +8,7 @@
 mod common;
 
 use atomos_clubcard::Status;
-use atomos_revocation::Moment;
+use atomos_cryptography::tls::revocation::Moment;
 use atomos_revocation::crlite::Filter;
 use atomos_revocation::list::{self, Contents, List};
 use proptest::prelude::*;
@@ -44,7 +44,7 @@ fn set(
 
 /// The status of `item` logged at 1,500 in `filter`.
 fn answer(filter: &Filter<'_>, item: &Item) -> Status {
-    filter.status(&item.leaf(&[(LOG, 1_500)]))
+    filter.status(&item.leaf(&[(LOG, 1_500)])).unwrap()
 }
 
 proptest! {
@@ -149,7 +149,7 @@ proptest! {
         let revoked: Vec<&Item> = slices.iter().flatten().collect();
         for key in &keys {
             let expected = if revoked.contains(&key) { Status::Revoked } else { Status::Good };
-            prop_assert_eq!(list.crlite(&key.leaf(&[(LOG, 1_500)])), Some(expected));
+            prop_assert_eq!(list.crlite(&key.leaf(&[(LOG, 1_500)])).unwrap(), Some(expected));
         }
     }
 
@@ -176,9 +176,9 @@ proptest! {
             (high, Status::Revoked),
             (high + 1, Status::NotCovered),
         ] {
-            prop_assert_eq!(filter.status(&item.leaf(&[(LOG, timestamp)])), status, "{}", timestamp);
+            prop_assert_eq!(filter.status(&item.leaf(&[(LOG, timestamp)])).unwrap(), status, "{}", timestamp);
         }
-        prop_assert_eq!(filter.status(&item.leaf(&[([1; 32], low)])), Status::NotCovered);
-        prop_assert_eq!(filter.status(&item.leaf(&[([1; 32], low), (LOG, high)])), Status::Revoked);
+        prop_assert_eq!(filter.status(&item.leaf(&[([1; 32], low)])).unwrap(), Status::NotCovered);
+        prop_assert_eq!(filter.status(&item.leaf(&[([1; 32], low), (LOG, high)])).unwrap(), Status::Revoked);
     }
 }

@@ -304,6 +304,10 @@ atomos-register = { workspace = true }
 # A directory taken away whole -- a kept version, a test's run -- as `cargo
 # xtask` takes the oracles' tree away (CONTRIBUTING.md §5d rule 41).
 atomos-removal = { workspace = true }
+# The machine's revocation source (decision 0415), made once in a process
+# by the first of its commands that verifies a TLS peer, and judged by every
+# client of the invocation after.
+atomos-revocation = { workspace = true }
 # `atomos scan`: the feeds, the matching and the report (round 16, M4.3).
 atomos-scan = { workspace = true }
 # Every secret the command line reads, makes or hands on -- a private key, a

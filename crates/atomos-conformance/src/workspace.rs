@@ -61,6 +61,12 @@ impl Member {
             .get("atomos")?
             .as_table()
     }
+
+    /// Whether its manifest declares a binary target of its own, a
+    /// `[[bin]]`, beside those Cargo finds by their files.
+    pub(crate) fn declares_binaries(&self) -> bool {
+        self.manifest.contains_key("bin")
+    }
 }
 
 /// The workspace: its root manifest and its members, in the order of

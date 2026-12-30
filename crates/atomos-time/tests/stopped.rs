@@ -14,6 +14,7 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_cryptography::tls::{NtsClient, Server};
 use atomos_syscall_process::process::{Signal, kill_process};
 use atomos_test_harness::{Failed, Threads, Trial};
@@ -55,7 +56,10 @@ fn a_sigterm_ends_the_round_s_long_wait_at_once() -> Result<(), Failed> {
     };
     std::fs::write(&context.configuration, configuration.written())?;
     let server = Server::self_certified("localhost")?;
-    let client = NtsClient::trusting_only(server.certificate().as_bytes())?;
+    let client = NtsClient::trusting_only(
+        server.certificate().as_bytes(),
+        Checked::Not(Unchecked::TestAuthority),
+    )?;
     let started = Instant::now();
     let sender = std::thread::spawn(|| {
         #[expect(
@@ -68,7 +72,7 @@ fn a_sigterm_ends_the_round_s_long_wait_at_once() -> Result<(), Failed> {
     let mut journal = atomos_journal::Recording::default();
     let code = synchronise(
         &context,
-        (Ok(client), stop_signal(), routes::announcements()),
+        (Ok(client), None, stop_signal(), routes::announcements()),
         &mut Device::at(
             Path::new("/nonexistent/ptp_kvm"),
             Path::new("/nonexistent/ptp"),

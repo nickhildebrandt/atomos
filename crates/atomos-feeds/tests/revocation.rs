@@ -21,6 +21,7 @@ use std::time::{Duration, SystemTime};
 
 use atomos_cryptography::content_signature::Root;
 use atomos_cryptography::key::PrivateKey;
+use atomos_cryptography::tls::revocation::{Certificate, Checked, Moment, Unchecked};
 use atomos_feeds::data::catalogue::{self, Kind, Program, Row, Taken};
 use atomos_feeds::data::mozilla::{self, Unchained, Uncompiled};
 use atomos_feeds::data::run::{self, Context, Origin};
@@ -32,7 +33,6 @@ use atomos_feeds::remote_settings::{
 use atomos_https::Client;
 use atomos_json::{Value, json};
 use atomos_revocation::list::List;
-use atomos_revocation::{Certificate, Moment};
 use atomos_testkit::published::{Document, Published};
 
 /// The moment the tests' own changesets are judged at: 2026-12-29 12:00
@@ -615,7 +615,7 @@ fn mozilla_s_collections_are_rows_withheld_until_mozilla_states_its_terms() {
     let directory = tempfile::tempdir().expect("a directory");
     let context = Context {
         directory: directory.path().join("data"),
-        ..Context::of_the_machine(NOW)
+        ..Context::of_the_machine(NOW, Checked::Not(Unchecked::TestAuthority))
     };
     let mut journal = Vec::new();
     let status = run::run(&[OsString::from("revocation")], &context, &mut journal);
@@ -683,16 +683,20 @@ impl World {
             directory: self.directory.path().join("data"),
             baseline: self.directory.path().join("baseline"),
             client: Box::new(move |origin| match origin {
-                Origin::Publishers => {
-                    Client::trusting_only(atomos_http_agent::policy::PROGRAM_DATA, &mozilla)
-                        .expect("a client")
-                        .reaching(&here)
-                }
-                Origin::Router(address) => {
-                    Client::trusting_only(atomos_http_agent::policy::ROUTED_DATA, &router)
-                        .expect("a client")
-                        .reaching(address)
-                }
+                Origin::Publishers => Client::trusting_only(
+                    atomos_http_agent::policy::PROGRAM_DATA,
+                    &mozilla,
+                    Checked::Not(Unchecked::TestAuthority),
+                )
+                .expect("a client")
+                .reaching(&here),
+                Origin::Router(address) => Client::trusting_only(
+                    atomos_http_agent::policy::ROUTED_DATA,
+                    &router,
+                    Checked::Not(Unchecked::TestAuthority),
+                )
+                .expect("a client")
+                .reaching(address),
             }),
             source: Box::new(move |row| {
                 format!("{source}/{}", row.source.trim_start_matches("https://"))
@@ -1199,12 +1203,17 @@ fn machine_run(machine: &World, router: &World, from: &str, now: u64) -> (u8, St
     let mut context = machine.context(now);
     let pem = router.router.pem().to_owned();
     context.client = Box::new(move |origin| match origin {
-        Origin::Router(address) => {
-            Client::trusting_only(atomos_http_agent::policy::ROUTED_DATA, &pem)
-                .expect("a client")
-                .reaching(address)
-        }
-        Origin::Publishers => Client::new(atomos_http_agent::policy::PROGRAM_DATA),
+        Origin::Router(address) => Client::trusting_only(
+            atomos_http_agent::policy::ROUTED_DATA,
+            &pem,
+            Checked::Not(Unchecked::TestAuthority),
+        )
+        .expect("a client")
+        .reaching(address),
+        Origin::Publishers => Client::new(
+            atomos_http_agent::policy::PROGRAM_DATA,
+            Checked::Not(Unchecked::TestAuthority),
+        ),
     });
     World::ran(&["revocation", "--from", from], &context)
 }
@@ -1524,7 +1533,7 @@ fn what_does_not_arrive_is_said_and_takes_nothing() {
 /// the context's description names the places.
 #[test]
 fn the_machine_s_context_is_the_machine_s_places() {
-    let context = Context::of_the_machine(NOW);
+    let context = Context::of_the_machine(NOW, Checked::Not(Unchecked::TestAuthority));
     let signed = &context.signed;
     assert_eq!(signed.list, PathBuf::from(atomos_revocation::list::PATH));
     assert_eq!(signed.floor, PathBuf::from(atomos_revocation::list::FLOOR));

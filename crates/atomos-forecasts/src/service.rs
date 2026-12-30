@@ -819,6 +819,7 @@ mod tests {
     use std::cell::RefCell;
     use std::sync::{Arc, mpsc};
 
+    use atomos_cryptography::tls::revocation::{Checked, Unchecked};
     use atomos_forecasts_interface::forecast::Forecast;
     use atomos_forecasts_interface::reply::Cause;
     use atomos_journal::message::Message;
@@ -920,9 +921,15 @@ mod tests {
     /// forecasts' policy reaches.
     fn nowhere() -> Fetcher {
         Fetcher::new(
-            atomos_https::Client::new(atomos_http_agent::policy::FORECASTS),
+            atomos_https::Client::new(atomos_http_agent::policy::FORECASTS, unchecked()),
             "https://localhost:1",
         )
+    }
+
+    /// Nothing judged by revocation: every server of these tests is the
+    /// test's own.
+    fn unchecked() -> Checked {
+        Checked::Not(Unchecked::TestAuthority)
     }
 
     fn oslo() -> Cell {
@@ -1206,6 +1213,7 @@ mod tests {
             atomos_https::Client::trusting_only(
                 atomos_http_agent::policy::FORECASTS,
                 published.pem(),
+                unchecked(),
             )
             .expect("a client")
             .reaching(&url),
