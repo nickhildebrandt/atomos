@@ -780,9 +780,9 @@ atomos-wayland = { path = "../crates/atomos-wayland", features = ["harness"] }
 # requests (`drive_compositor`); and the login daemon's events on the
 # compositor's connection as the session's leader (`read_leader_event`).
 atomos-compositor = { path = "../crates/atomos-compositor" }
-# A monitor's EDID, the machine's monitor layouts and a person's monitor
-# preferences, as the compositor reads them (`read_edid`,
-# `read_monitor_layouts`, `read_monitor_preferences`; decision 0341).
+# A monitor's EDID, and a person's monitor layouts or the machine's last
+# used, as the compositor reads them (`read_edid`, `read_monitor_layouts`;
+# decision 0341).
 atomos-monitor = { path = "../crates/atomos-monitor" }
 # A monitor's scale, as an output and the theme's pointer take it
 # (`read_cursor`, `drive_compositor`).
@@ -2202,10 +2202,6 @@ path = "targets/read_edid.rs"
 [[bin]]
 name = "read_monitor_layouts"
 path = "targets/read_monitor_layouts.rs"
-
-[[bin]]
-name = "read_monitor_preferences"
-path = "targets/read_monitor_preferences.rs"
 
 [[bin]]
 name = "read_udev_event"

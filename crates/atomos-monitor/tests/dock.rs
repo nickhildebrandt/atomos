@@ -6,8 +6,9 @@
 //! two monitors of one model and no serials, a projector, and the laptop's
 //! panel. A change by hand goes as the Displays page's will: a monitor's
 //! scale and the primary asked for whole (`configuration::requested`),
-//! shown on trial, and confirmed, left to expire, or departed from by a
-//! change of the set.
+//! shown on trial, and confirmed -- kept as the person's own and the
+//! machine's last --, left to expire, or departed from by a change of the
+//! set.
 //!
 //! What must hold after every step: the set applied once the monitors
 //! settle is the set connected; every configuration shown is one piece
@@ -15,25 +16,24 @@
 //! window is off every screen; a set shown again -- on the same connectors
 //! or the dock's twins on others -- with nothing changed by hand meanwhile
 //! shows exactly what it showed before (each monitor's mode, rotation, scale
-//! and area, and the primary); every window that was there when it was
-//! left is back in the area it had; a confirmed change is shown again as
-//! it was tried; and a change that expired or was departed from leaves
-//! nothing remembered.
+//! and area, and the primary), whichever sets were shown since; every
+//! window that was there when it was left is back in the area it had; a
+//! confirmed change is shown again as it was tried; and a change that
+//! expired or was departed from leaves nothing remembered.
 
 mod common;
 
 use std::collections::HashMap;
 
 use atomos_display_scale::Scale;
-use atomos_monitor::Identity;
 use atomos_monitor::arrangement::{Rectangle, arrange};
 use atomos_monitor::configuration::{Configuration, Output, configure, requested};
-use atomos_monitor::layout::{Facts, Layouts};
+use atomos_monitor::layout::{Facts, Known, Layout, Layouts};
 use atomos_monitor::places::{Place, Places, Screen};
-use atomos_monitor::preference::Preferences;
 use atomos_monitor::set::{Set, correspondence, counted, recognise};
 use atomos_monitor::settling::{LONGEST, QUIET_UNKNOWN, Settling};
 use atomos_monitor::trial::{Ending, Then, Trial};
+use atomos_monitor::{Identity, offered_scales};
 use proptest::prelude::{Just, Strategy, prop, prop_oneof, proptest};
 
 use common::{Plugged, desk, panel};
@@ -100,8 +100,10 @@ struct Desk {
     awake: bool,
     now: i64,
     settling: Settling,
+    /// The person's own layouts.
     layouts: Layouts,
-    preferences: Preferences,
+    /// The machine's last used.
+    machine: Layouts,
     places: Places<usize>,
     applied: Set,
     facts: Vec<Facts>,
@@ -117,7 +119,7 @@ struct Desk {
     left: HashMap<Set, Left>,
     /// The change by hand on trial: what was shown before it.
     trial: Option<Trial<Shown>>,
-    /// What was shown on trial, and the machine's and the person's files
+    /// What was shown on trial, and the person's and the machine's files
     /// as they were when it began.
     trying: Option<(Configuration, Vec<u8>, Vec<u8>)>,
 }
@@ -161,10 +163,18 @@ impl Desk {
         (recognised.set, facts)
     }
 
+    /// What is known: the person's own layouts and the machine's.
+    const fn known(&self) -> Known<'_> {
+        Known {
+            person: &self.layouts,
+            machine: &self.machine,
+        }
+    }
+
     /// The configuration `set` is shown in now, and its screens.
     fn configured(&self, set: &Set, facts: &[Facts]) -> Option<(Configuration, Vec<Screen>)> {
-        let chosen = self.layouts.choose(set, facts, &[])?;
-        let configuration = configure(set, &chosen.layout, &self.preferences, facts)?;
+        let chosen = self.known().choose(set, facts, &[])?;
+        let configuration = configure(set, &chosen.layout, facts)?;
         let screens = configuration
             .outputs()
             .iter()
@@ -191,16 +201,15 @@ impl Desk {
             .collect()
     }
 
-    /// The files as they are: the machine's layouts and the person's
-    /// preferences.
+    /// The files as they are: the person's layouts and the machine's.
     fn files(&self) -> (Vec<u8>, Vec<u8>) {
-        (self.layouts.write(), self.preferences.write())
+        (self.layouts.write(), self.machine.write())
     }
 
     /// The trial ended by `ending`: kept and remembered, or what was shown
     /// before it shown again with nothing remembered.
     fn end_trial(&mut self, ending: Ending) {
-        let (Some(trial), Some((tried, layouts, preferences))) =
+        let (Some(trial), Some((tried, layouts, machine))) =
             (self.trial.take(), self.trying.take())
         else {
             return;
@@ -208,7 +217,9 @@ impl Desk {
         match trial.end(ending) {
             Then::Keep { set, asked } => {
                 assert_eq!(set, self.applied);
-                asked.remember(&set, &mut self.layouts, &mut self.preferences);
+                // The person's own, and the machine's last.
+                self.layouts.remember(set.clone(), asked.clone());
+                self.machine.remember(set, asked);
                 self.changes += 1;
                 self.show_again();
                 // Shown from what was remembered, as it was tried.
@@ -217,7 +228,7 @@ impl Desk {
             Then::Restore((configuration, screens)) => {
                 assert_eq!(
                     self.files(),
-                    (layouts, preferences),
+                    (layouts, machine),
                     "a change taken back is remembered"
                 );
                 self.show(configuration, screens);
@@ -225,7 +236,7 @@ impl Desk {
             Then::Abandon => {
                 assert_eq!(
                     self.files(),
-                    (layouts, preferences),
+                    (layouts, machine),
                     "a change departed from is remembered"
                 );
             }
@@ -298,7 +309,9 @@ impl Desk {
         }
         // A set shown again with nothing changed by hand -- the same, or
         // the same monitors on other connectors: as before, and every
-        // window that was there back in its area.
+        // window that was there back in its area, the sets shown meanwhile
+        // never mind -- a set no one arranged too, whose fallback takes the
+        // layouts in the order they were arranged in.
         if let Some((
             Left {
                 configuration: before,
@@ -329,7 +342,7 @@ impl Desk {
             .collect();
         self.settling.applied(set.clone(), shown);
         self.layouts.used(&set);
-        self.preferences.used(&set);
+        self.machine.used(&set);
         self.applied = set;
         self.facts = facts;
         self.configuration = configuration;
@@ -381,7 +394,7 @@ impl Desk {
     fn report(&mut self) {
         let (set, _) = self.counted();
         let (_, facts) = self.counted();
-        let known = self.layouts.knows(&set, &facts) || set == self.applied;
+        let known = self.known().knows(&set, &facts) || set == self.applied;
         self.settling.observe(self.now, set, known);
         self.settle();
     }
@@ -407,22 +420,37 @@ impl Desk {
         else {
             return;
         };
-        let (place, key) = (output.monitor, self.applied.keys()[output.monitor].clone());
-        // What the page shows for it: the layout, the person's scale and
-        // primary changed.
-        let mut asking = self.preferences.clone();
-        if let Some(scale) = Scale::from_120ths(scale) {
-            asking.remember_scale(&key, scale);
-        }
-        asking.remember_primary(self.applied.clone(), place);
-        let Some(chosen) = self.layouts.choose(&self.applied, &self.facts, &[]) else {
+        let place = output.monitor;
+        // What the page shows for it: the layout shown, the monitor's scale
+        // and the primary changed.
+        let Some(chosen) = self.known().choose(&self.applied, &self.facts, &[]) else {
             return;
         };
-        let Some(asked) = configure(&self.applied, &chosen.layout, &asking, &self.facts) else {
+        let shown = chosen
+            .layout
+            .shown()
+            .iter()
+            .map(|shown| {
+                let mut shown = *shown;
+                if let Some(scale) = Scale::from_120ths(scale)
+                    && shown.monitor == place
+                    && offered_scales(shown.mode.turned(shown.rotation)).contains(&scale)
+                {
+                    shown.scale = scale;
+                }
+                shown
+            })
+            .collect();
+        let Ok(layout) = Layout::of(shown, chosen.layout.arrangement().clone())
+            .and_then(|layout| layout.with_primary(place))
+        else {
+            return;
+        };
+        let Some(asked) = configure(&self.applied, &layout, &self.facts) else {
             return;
         };
         let primary = asked.outputs()[asked.primary()].monitor;
-        let parted = requested(&self.applied, asked.outputs(), primary, &self.facts)
+        let asked_for = requested(&self.applied, asked.outputs(), primary, &self.facts)
             .expect("what the page shows is asked for whole");
         let screens: Vec<Screen> = asked
             .outputs()
@@ -432,10 +460,15 @@ impl Desk {
                 area: output.area,
             })
             .collect();
-        let (layouts, preferences) = self.files();
+        let (layouts, machine) = self.files();
         let before = (self.configuration.clone(), self.screens.clone());
-        self.trial = Some(Trial::begin(self.applied.clone(), parted, before, self.now));
-        self.trying = Some((asked.clone(), layouts, preferences));
+        self.trial = Some(Trial::begin(
+            self.applied.clone(),
+            asked_for,
+            before,
+            self.now,
+        ));
+        self.trying = Some((asked.clone(), layouts, machine));
         self.show(asked, screens);
     }
 
@@ -512,11 +545,15 @@ fn played(steps: &[Step]) {
     let pool = pool();
     let identities = vec![pool[0].identity.clone()];
     let start = recognise(&identities).expect("connectors apart").set;
-    let layouts = Layouts::default();
-    let preferences = Preferences::default();
+    let (layouts, machine) = (Layouts::default(), Layouts::default());
     let facts = vec![pool[0].facts.clone()];
-    let chosen = layouts.choose(&start, &facts, &[]).expect("the panel");
-    let configuration = configure(&start, &chosen.layout, &preferences, &facts).expect("shown");
+    let chosen = Known {
+        person: &layouts,
+        machine: &machine,
+    }
+    .choose(&start, &facts, &[])
+    .expect("the panel");
+    let configuration = configure(&start, &chosen.layout, &facts).expect("shown");
     let screens = vec![Screen {
         monitor: start.keys()[0].clone(),
         area: configuration.outputs()[0].area,
@@ -530,7 +567,7 @@ fn played(steps: &[Step]) {
         now: 0,
         settling: Settling::new(start.clone(), start.keys().to_vec()),
         layouts,
-        preferences,
+        machine,
         places: Places::default(),
         applied: start,
         facts,

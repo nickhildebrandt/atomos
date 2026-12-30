@@ -2402,7 +2402,7 @@ can test.
 | `atomos-semantics` | What tests find an element by: its role, name, states and value, with strict queries and a text golden |
 | `atomos-layout` | Layout: constraints down, sizes up, in one pass |
 | `atomos-view` | The view runtime: models, view functions, the element tree and its keyed diff |
-| `atomos-monitor` | The monitors of a machine without a device (decision 0341): a monitor's EDID read, its mode and scale chosen, a set of monitors recognised by who they are, each set's arrangement the machine's and its scales and primary each person's, remembered and read back, arrivals settled before anything moves, every window's place kept per set, and a change by hand taken back unless confirmed -- pure, no input or output |
+| `atomos-monitor` | The monitors of a machine without a device (decision 0341): a monitor's EDID read, its mode and scale chosen, a set of monitors recognised by who they are, each set's layout -- modes, rotations, scales, arrangement and primary -- each person's own and the machine's last used, remembered and read back, what a switch of person costs each monitor, arrivals settled before anything moves, every window's place kept per set, and a change by hand taken back unless confirmed -- pure, no input or output |
 | `atomos-display-scale` | The scale a monitor is shown at, in 120ths from 1 to 4 as wp_fractional_scale_v1 says a scale (decision 0341): the one type of it, from the monitor's choice through an output's state to every client, and the integer arithmetic it is drawn by -- an Apache leaf on nothing, which atomos-monitor decides by, atomos-wayland tells clients and the compositor draws at |
 | `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, a label colour measured as drawn and by its contrast, an app's translations compiled for a test and held to the template its sources make, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, a test world a component of the shell is served on -- a compositor of the server library, listening under a name --, and an app held to the rulebook's interaction patterns |
 | `atomos-multiprecision` | GNU GMP, MPFR and MPC, Debian's, behind a safe interface: exact integers and fractions, and floating-point and complex numbers of any precision, correctly rounded, as the Calculator counts with them (adopted from rug) |
@@ -3069,8 +3069,8 @@ inherited from the workspace, each by the crate it is:
   kit and the compositor both reach.
 - `atomos-monitor` depends on `atomos-display-scale` alone of this
   project: the monitors' decisions without a device -- a monitor's EDID,
-  its mode and scale, the set it makes, the machine's layouts and each
-  person's preferences, read and written -- in the one place the
+  its mode and scale, the set it makes, each person's layouts and the
+  machine's last used, read and written -- in the one place the
   compositor applies them from and the Settings' Displays page shows them
   from, so that the two never decide apart (decision 0341). GPL, as the
   Mutter it follows (§11).

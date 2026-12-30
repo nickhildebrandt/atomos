@@ -1,10 +1,13 @@
 # 0341 -- Every set of monitors remembered: a dock restores everything
 
-**Date:** 2026-12-24 · **Status:** accepted (the owner, 2026-12-24 05:50,
+**Date:** 2026-12-24 · **Status:** amended; accepted (the owner, 2026-12-24 05:50,
 voice, on a call with QA; D-20261224-0550-2), its design the lane
 displaylayouts' within his words -- but for point 3's rotation, a named
 amendment of 0294 point 5 that waits for the owner's word (the
-coordinator, 2026-12-24 09:30, puts it to him) · **Amends:** the desktop rulebook's
+coordinator, 2026-12-24 09:30, puts it to him); points 2, 3, 7 and 8
+and the owner's question amended by the owner's D-20261224-1344 (each
+person's own arrangement; below, block displayperson, 2026-12-30) ·
+**Amends:** the desktop rulebook's
 R22.41 (a monitor known by its EDID, its connector only between twins);
 roadmap M22.9 (its monitor configuration store), M22.76 and M22.82
 (what the Displays page and `DisplayConfig` decide by) · **Builds on:**
@@ -12,8 +15,12 @@ roadmap M22.9 (its monitor configuration store), M22.76 and M22.82
 is the machine's and what each person's),
 [0219](0219-the-compositor-s-privileged-interfaces.md) (the interface's
 callers judged) · **Specification:**
-[displays](../specification/displays.md), REQ-DISPLAY-1 to 12 ·
-**Roadmap:** M22.354
+[displays](../specification/displays.md), REQ-DISPLAY-1 to 12, 15
+and 16 · **Roadmap:** M22.354, M22.757 · **Amended by:**
+D-20261224-1344 (the owner, 2026-12-24 13:44: monitor arrangements,
+rotation included, kept per person; who is new at a device and the
+greeter start with the one last used there), carried by the block
+displayperson on 2026-12-30
 
 ## The owner's words
 
@@ -80,15 +87,15 @@ Each class of failure the trackers show, and what holds it here:
 | Partial sets of a dock bringing its monitors up applied one by one, windows moved each time | Mutter 549, 2742; KDE 479694 | point 4; `a_hub_bringing_its_monitors_up_one_by_one_is_applied_once_whole` |
 | Two monitors of one model without serials swapped or stacked | Mutter 3201; KDE 452614, 466136, 530732 | point 1; `two_monitors_alike_in_all_else_are_told_apart_by_their_connectors` |
 | A dock numbering its connectors anew: the set's configuration lost | Mutter 932, 3762, 4036, 5258 | points 1, 2; `the_same_monitors_behind_a_dock_on_other_connectors_take_their_layout` |
-| The lid closed or opened while docked: wrong primary, the panel's state lost | KDE 528875, 528936, 523355; Mutter 5205, 2268 | points 1, 2, 3; `a_closed_lid_leaves_the_desk_where_it_stood`, `each_set_keeps_its_own_primary` |
+| The lid closed or opened while docked: wrong primary, the panel's state lost | KDE 528875, 528936, 523355; Mutter 5205, 2268 | points 1, 2, 3; `a_closed_lid_leaves_the_desk_where_it_stood`, `the_primary_follows_its_monitor_to_other_connectors_and_into_a_smaller_set` |
 | Resumed with another set: stale configuration, windows misplaced | Mutter 438, 2963; KDE 528916, 467230 | points 4, 5; `nothing_moves_while_the_screens_sleep_and_the_quiet_starts_when_they_wake` |
 | A monitor in deep sleep leaves the link: windows piled onto one screen | Mutter 1703, 1419; KDE 482361, 528196 | point 4; `the_closed_lid_desk_of_one_monitor_never_falls_to_the_panel_for_a_bounce_or_a_sleep` |
-| The scale lost in a new set or on replugging | Mutter 347, 2589; KDE 485353, 479952 | point 3; `a_scale_set_for_a_monitor_holds_in_every_set_and_on_every_connector` |
+| The scale lost in a new set or on replugging | Mutter 347, 2589; KDE 485353, 479952 | point 3; `a_monitor_joining_a_new_set_keeps_the_scale_it_was_last_shown_at`, `a_set_no_one_arranged_is_shown_the_same_whichever_set_was_shown_since` |
 | A configuration the kernel refuses: a loop, a black screen | Mutter 4538, 4928; KDE 529700, 521411 | point 6; `a_layout_the_kernel_refused_falls_back_to_the_next_in_order` |
 | Windows not returned when the set returns | Mutter 3692, 4463, 5263; KDE 502806, 521983 | point 5; `undocked_and_docked_again_every_window_returns_to_its_monitor_workspace_and_area` |
 | Flicker through intermediate configurations, a bouncing link | Mutter 420; KDE 478994 | point 4; `a_link_that_bounces_back_moves_nothing` |
 | Gaps or overlaps after a scale changed | KDE 479952 | point 3; `any_arrangement_at_any_sizes_is_one_piece_without_overlaps` |
-| A primary lost or doubled after docking | KDE 521211; Mutter 5258 | point 3; `each_monitor_is_shown_at_its_person_s_scale_and_the_panel_is_primary_by_default` |
+| A primary lost or doubled after docking | KDE 521211; Mutter 5258 | point 3; `each_monitor_is_shown_at_its_layout_s_scale_and_the_panel_is_primary_by_default`, `the_primary_follows_its_monitor_to_other_connectors_and_into_a_smaller_set` |
 
 The whole is driven as the compositor drives it, over any sequence of
 plugging, lids, sleep, changes by hand and windows opened and closed, by
@@ -290,7 +297,103 @@ a scale into atomos yet; `DisplayConfig` (M22.82), the first, takes a
 number through the same constructor and refuses a configuration with a
 scale its mode does not allow (REQ-DISPLAY-7).
 
+## Amendment (2026-12-30, block displayperson): each person's own arrangement
+
+**The owner's words** (D-20261224-1344, 2026-12-24 13:44, voice, passed
+on into the chat; register `decided.tsv`): monitor arrangements, rotation
+included, are kept per person; who is new at a device, and the greeter,
+start with the one last used there. It answers this record's question
+(below) by its option (c), for the modes too, and the rotation's
+amendment of 0294 point 5 that waited for his word: the rotation is each
+person's.
+
+**Decision, in place of points 2, 3, 7 and 8 where they differ.**
+
+1. *Each person has their own layout of every set they met* -- which
+   monitors are shown, each one's mode, rotation and scale, where they
+   stand, and which is the primary --, the most recently used first, 64
+   sets at most: one record a set (`layout::Layout`, its scale and its
+   primary in it). The person's scale is the set's now, as Windows keeps
+   its scaling in each topology's entry: the brief that carries the
+   owner's words names the scale among what each person keeps for each
+   set, and a desk and a train are two sets. What Mutter's issues 347 and
+   2589 lost stays held: a monitor joining a set the person never
+   arranged keeps the mode, rotation and scale of the layout most
+   recently arranged or confirmed that shows it, in any set (point 2's
+   last clause, the scale added). Never of the one merely shown last: a
+   set no one arranged, and what is left of a larger set, are shown the
+   same whichever sets were shown between, as point 5's dock promises --
+   only a change by hand moves them
+   (`a_set_no_one_arranged_is_shown_the_same_whichever_set_was_shown_since`,
+   and the dock's whole without conditions). The file keeps each set's
+   rank in the order of arrangement beside the order of use, which alone
+   decides what is let go past 64.
+2. *The machine keeps only the last used here*, per set: the same
+   record, of the layout last shown at the machine, written at a log
+   out, a switch of person at the lock and a change by hand; no field of
+   the file holds a person's name, and its bytes are the same whichever
+   person left the layout (REQ-DISPLAY-16). It is what the greeter shows,
+   and what a person meets in a set they never arranged, before what is
+   left of a larger set of their own: the order is the person's own for
+   the set's monitors (on any connectors), the machine's last for them,
+   what is left of a larger set's -- the person's, then the machine's,
+   each the most recently arranged first --, and the row; the machine's
+   order of arrangement is the order the layouts were left at it. A layout met as the machine's becomes the person's once
+   they change it or confirm it: a configuration asked for (point 7) is
+   made whole into the person's layout of the set
+   (`configuration::requested`, no longer parted), and a confirmed trial
+   hands it back to be kept as theirs and as the machine's last
+   (`trial::Then::Keep`); shown alone, it is never written into their
+   file. The journal says whose a layout was, never
+   whose name (`layout::Source::said`).
+3. *A switch of person sets a mode only where one differs*
+   (REQ-DISPLAY-15, `handover::handed`): a monitor whose mode is the same
+   in both sessions stays lit, its next frame drawn at the other scale,
+   rotation or place; one whose mode differs, or that one session alone
+   shows, is set -- the only dark screen two persons' arrangements cost.
+4. *Where each part is kept* (point 8): the person's file in their own
+   state, the compositor's state directory the session's unit binds into
+   its confinement (`$XDG_STATE_HOME/atomos-compositor/monitors`, beside
+   the windows' record of `restoration::keeper`, written as it is written,
+   off the compositor's thread, by `atomos_syscall_process::replacement`),
+   so encrypted with their home where the home is. The machine's last
+   used in the login daemon's state (`/var/lib/atomos-login/monitors`):
+   the login daemon already stands
+   between the sessions' compositors (0294 point 4's baton) and hears each
+   compositor in front as its session's leader (R22.34), so it takes the
+   layout from that compositor alone, at a log out, a switch at the lock
+   and a change, and hands the machine's layouts to each compositor as it
+   starts -- the greeter's and each person's; a compositor never writes the
+   machine's state. Both files are of one form (`layout::read`,
+   `Layouts::write`), read by one fuzzed reader (`read_monitor_layouts`);
+   the preferences file and its reader are gone. A store that is full or
+   read-only shall keep the session's layouts in memory and lose only what
+   it could not write, the reader meeting the last write whole: the model
+   of it is driven here
+   (`every_person_meets_their_own_else_the_machine_s_last_whatever_the_stores_do`);
+   the stores' own writing, and its test on a full and a read-only file
+   system, come with the code that writes them (01-monitorslice for the
+   person's, through the keeper's tested way, with the two-person QEMU
+   claim; M22.757 for the machine's, before it -- both briefs queued).
+5. *Who may change*: each person for themselves, so the question of an
+   administrator's word (option (b), and the owner's question 10 of
+   2026-12-24) falls. A kiosk's layout stays the project's: a kiosk has no
+   person's file, and no person at it changes its layout.
+
+**Built** (M22.354's amendment): `layout` holds both stores and the
+order (`Known`, `Whose`, `Source`), `configuration::configure` lays a
+layout out alone and `requested` answers the person's layout, `handover`
+the switch, `preference` and the fuzz target `read_monitor_preferences`
+deleted; a model-based property test drives persons, sets and machines,
+their stores full or read-only, held to a model of what each remembers.
+**Waits:** the login daemon's part (M22.757), the compositor reading and
+writing both files and applying the layouts (01-monitorslice, M22.9's
+slice), and the Displays page.
+
 ## The owner's question
+
+*Answered* by the owner's D-20261224-1344 (the amendment above): option
+(c), the modes too; option (b) falls.
 
 **Who writes the machine's layouts, and who may change them?** Point 3
 makes the arrangement and the modes the machine's, alike for every person,
@@ -317,8 +420,9 @@ write the machine's.
 - From every reference's immediate configuration: nothing is applied
   before the monitors settle, and nothing while the screens sleep (point
   4).
-- *Waiting for the owner's word* -- from 0294 point 5, which makes
-  each person's what costs no mode set: the rotation is the machine's,
-  as the arrangement is, since a monitor turned on the desk is turned for
-  everyone (point 3). The other way, each person's rotation per monitor,
-  the arrangement without a scale holds as well; the owner decides.
+- *Answered* (D-20261224-1344, the amendment above): the rotation, the
+  modes and the arrangement are each person's, an amendment of 0294
+  point 5 that a switch of person pays for only where a mode differs.
+- From this record's own point 3, a scale per monitor: a scale per set,
+  each monitor keeping its last in a set not arranged (the amendment's
+  point 1).

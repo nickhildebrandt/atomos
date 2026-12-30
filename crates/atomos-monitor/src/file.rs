@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The one form the monitors' files are written in, the machine's layouts
-//! ([`crate::layout`]) and a person's preferences ([`crate::preference`]):
+//! The one form the monitors' files are written in, a person's layouts and
+//! the machine's last used ([`crate::layout`]):
 //! lines of fields apart by a tab, each line ended by a line feed, its
 //! first field the word of what it records. A text field is printable ASCII
 //! and spaces, trimmed, as a [`Key`] keeps its texts, so that no field can

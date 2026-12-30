@@ -1,50 +1,79 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The machine's part of a set's configuration, remembered per set
-//! (decisions 0294 point 5 and 0341).
+//! A set's layout -- the monitors shown, each one's mode, rotation and
+//! scale, their arrangement and the primary -- remembered per set, each
+//! person's own and the machine's last used (decision 0341, as the owner's
+//! D-20261224-1344 amends it and 0294 point 5).
 //!
-//! What the hardware changes only by blanking -- which monitors are shown,
-//! each one's mode -- and where the monitors stand -- their arrangement and
-//! rotation, a fact of the desk -- are the machine's, alike for every
-//! person, so that a switch of person never sets a mode. A [`Layout`] holds
-//! them for one [`Set`]; [`Layouts`] holds one for every set the machine
-//! was arranged for by hand, the most recently used first, and is the file
-//! [`read`] reads and [`Layouts::write`] writes.
+//! **Each person has their own.** Who arranged the desk -- which monitors
+//! are shown, in which mode, turned how, at which scale, standing where,
+//! and which is the primary -- is each person's, for every set they met: a
+//! [`Layout`] holds it for one [`Set`], and a person's [`Layouts`] holds
+//! one for every set they arranged by hand or confirmed, the most recently
+//! used first, in a file of their own state (encrypted with their home
+//! where the home is).
 //!
-//! [`Layouts::choose`] answers the layout a set is shown in, in the order a
+//! **The machine keeps only the last one used here.** The machine's
+//! [`Layouts`], of the same form and in a file of the same form, hold for
+//! each set the layout last shown at this machine -- written at a log out,
+//! a switch of person at the lock and a change by hand, and naming no
+//! person: no field of the file can hold a name. It is what the greeter
+//! shows, and what a person meets in a set they never arranged
+//! themselves; that layout becomes theirs only once they change it or
+//! confirm it ([`Source::Remembered`] of [`Whose::Machine`]).
+//!
+//! [`Known::choose`] answers the layout a set is shown in, in the order a
 //! refusal falls back through:
 //!
-//! 1. the layout remembered for the set's monitors: on these connectors
+//! 1. the person's own layout for the set's monitors: on these connectors
 //!    ([`Source::Remembered`]), or on others -- a dock on another port, or
 //!    numbering its connectors anew ([`Source::Renumbered`],
 //!    [`crate::set::correspondence`]). The same monitors are one desk
 //!    whatever their connectors, with one layout, the newer replacing the
 //!    older;
-//! 2. what is left of a larger set's layout, its other monitors taken away,
-//!    where that is still one piece ([`Source::Reduced`]): the desk with
-//!    the lid closed, one monitor of three unplugged;
-//! 3. the layout no one made ([`Source::Automatic`]): every monitor with a
+//! 2. the machine's last for the set's monitors, alike: a set the person
+//!    never arranged, but the machine knows;
+//! 3. what is left of a larger set's layout -- the person's, then the
+//!    machine's --, its other monitors taken away, where that is still one
+//!    piece ([`Source::Reduced`]): the desk with the lid closed, one
+//!    monitor of three unplugged;
+//! 4. the layout no one made ([`Source::Automatic`]): every monitor with a
 //!    mode shown, the built-in panel first and the others to its right in
 //!    their connectors' order, as Mutter's linear configuration lays them
-//!    -- each in the mode and rotation it was last shown in, in any set,
-//!    where it still offers that mode, and in the one
-//!    [`crate::choose_mode`] chooses otherwise: a monitor joining a new set
-//!    keeps what it was set to (Mutter's scale and mode jump, issues 347
-//!    and 2589, came from keeping them only per set).
+//!    -- each in the mode, rotation and scale of the layout most recently
+//!    arranged or confirmed that shows it, the person's, else the
+//!    machine's, where it still offers that mode and allows that scale,
+//!    and in the mode [`crate::choose_mode`] and at the scale
+//!    [`crate::choose_scale`] chooses otherwise: a monitor joining a new
+//!    set keeps what it was set to (Mutter's scale and mode jump, issues
+//!    347 and 2589, came from keeping them only per set).
+//!
+//! **The same set is shown the same, always.** Of several larger sets
+//! that reduce to a set, and of several layouts that show a monitor, the
+//! one taken is the most recently arranged or confirmed, never the most
+//! recently used: which sets were merely shown since never changes how a
+//! set is shown, only a change by hand does. [`Layouts`] keeps both
+//! orders: the most recently used first, which decides what is let go past
+//! [`MOST_SETS`], and each layout's rank in the order of arrangement -- a
+//! person's in the order they arranged or confirmed them, the machine's in
+//! the order they were left at it.
 //!
 //! A remembered mode a monitor no longer offers -- the dock's link carries
 //! less than the cable did -- is replaced by the one chosen for it, and
-//! said ([`Adjusted`]). A layout the kernel refused is passed to the next
-//! call as refused, and the next in the order is answered.
+//! said ([`Adjusted`]); its scale is kept where the new mode allows it. A
+//! layout the kernel refused is passed to the next call as refused, and
+//! the next in the order is answered.
+
+use atomos_display_scale::Scale;
 
 use crate::arrangement::{Alignment, Arrangement, Attachment, Side, Unarranged};
 use crate::file::{self, Line, Unread};
 use crate::set::{Key, Set, correspondence, natural};
-use crate::{Candidate, choose_mode, edid};
+use crate::{Candidate, choose_mode, choose_scale, edid, offered_scales};
 
-/// The most sets the machine's layouts remember; the least recently used
-/// goes first. Mutter keeps every set for ever: a machine that met a
-/// hundred projectors keeps a hundred configurations it will not need.
+/// The most sets one [`Layouts`] remembers; the least recently used goes
+/// first. Mutter keeps every set for ever: a machine that met a hundred
+/// projectors keeps a hundred configurations it will not need.
 pub const MOST_SETS: usize = 64;
 
 /// A monitor's rotation, counter-clockwise, as `wl_output.transform` says
@@ -71,7 +100,7 @@ impl Rotation {
         Self::Rotated270,
     ];
 
-    /// The word it is written with in the machine's layouts.
+    /// The word it is written with in the layouts' file.
     #[must_use]
     pub const fn word(self) -> &'static str {
         match self {
@@ -125,7 +154,14 @@ impl Mode {
         Self::of(candidate) == self
     }
 
-    /// The word its scan is written with in the machine's layouts.
+    /// The size a monitor shown in it turned by `rotation` shows, in
+    /// pixels.
+    #[must_use]
+    pub fn turned(self, rotation: Rotation) -> (u32, u32) {
+        rotation.turned((u32::from(self.width), u32::from(self.height)))
+    }
+
+    /// The word its scan is written with in the layouts' file.
     const fn scan(self) -> &'static str {
         if self.interlaced {
             "interlaced"
@@ -136,7 +172,7 @@ impl Mode {
 
     /// Whether it is of nought pixels or nought hertz, which no layout
     /// shows.
-    const fn is_nought(self) -> bool {
+    pub(crate) const fn is_nought(self) -> bool {
         self.width == 0 || self.height == 0 || self.refresh_millihertz == 0
     }
 }
@@ -161,7 +197,7 @@ impl std::fmt::Display for Mode {
     }
 }
 
-/// A monitor shown, as the machine shows it.
+/// A monitor shown: its mode, its rotation and its scale.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Shown {
     /// The monitor, by its place in its set.
@@ -170,22 +206,47 @@ pub struct Shown {
     pub mode: Mode,
     /// Its rotation.
     pub rotation: Rotation,
+    /// Its scale: one [`crate::offered_scales`] offers for its mode turned
+    /// so.
+    pub scale: Scale,
 }
 
-/// What the machine shows of a set: the monitors shown, each with its mode
-/// and rotation, and their arrangement in the same order; a monitor of the
-/// set that is not among them is off.
+impl Shown {
+    /// Its logical size: its mode turned, at its scale; none where the
+    /// scale leaves it no whole size, which no layout shows.
+    #[must_use]
+    pub fn logical(&self) -> Option<(u32, u32)> {
+        self.scale.logical(self.mode.turned(self.rotation))
+    }
+}
+
+/// How a monitor was last shown, in any set: what it keeps where it joins
+/// a set no one arranged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Last {
+    /// Its mode.
+    pub mode: Mode,
+    /// Its rotation.
+    pub rotation: Rotation,
+    /// Its scale.
+    pub scale: Scale,
+}
+
+/// What a set is shown as: the monitors shown, each with its mode, rotation
+/// and scale, their arrangement in the same order, and the primary where
+/// one was chosen; a monitor of the set that is not among them is off.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Layout {
     shown: Vec<Shown>,
     arrangement: Arrangement,
+    primary: Option<usize>,
 }
 
-/// Why a layout or the machine's layouts were refused.
+/// Why a layout or a file of layouts was refused.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// A line that does not read.
-    #[error("line {line} of the machine's monitor layouts: {why}")]
+    #[error("line {line} of the monitor layouts: {why}")]
     Unread {
         /// The line's number, from 1.
         line: usize,
@@ -218,12 +279,26 @@ pub enum Error {
     /// A mode of nought pixels or nought hertz.
     #[error("a layout shows monitor {0} in a mode of nought")]
     Nought(usize),
+    /// A scale the monitor's mode does not allow.
+    #[error("a layout shows monitor {monitor} at {scale}, which its mode does not allow")]
+    Scale {
+        /// The monitor's place.
+        monitor: usize,
+        /// The scale.
+        scale: Scale,
+    },
+    /// A primary that is not shown.
+    #[error("a layout's primary, monitor {0}, is not shown")]
+    Primary(usize),
     /// A set remembered twice.
     #[error("the layouts remember {0} twice")]
     Repeated(Set),
     /// More sets than [`MOST_SETS`].
     #[error("the layouts remember {0} sets, more than {MOST_SETS}")]
     Many(usize),
+    /// Ranks of arrangement that are not each of 0 to the last once.
+    #[error("the layouts' ranks of arrangement are not each of 0 to {0} once")]
+    Ranks(usize),
     /// The arrangement does not hold.
     #[error(transparent)]
     Unarranged(#[from] Unarranged),
@@ -231,13 +306,16 @@ pub enum Error {
 
 impl Layout {
     /// The layout that shows `shown`, arranged by `arrangement` in the same
-    /// order.
+    /// order, with no primary chosen: the built-in panel is, else the first
+    /// monitor shown in the order of who they are
+    /// ([`crate::configuration::configure`]).
     ///
     /// # Errors
     ///
     /// [`Error::Unmatched`] where the arrangement places another number of
     /// monitors, [`Error::Twice`] for a monitor shown twice,
-    /// [`Error::Nought`] for a mode of nought.
+    /// [`Error::Nought`] for a mode of nought, [`Error::Scale`] for a scale
+    /// its mode turned so does not allow.
     pub fn of(shown: Vec<Shown>, arrangement: Arrangement) -> Result<Self, Error> {
         if shown.len() != arrangement.len() {
             return Err(Error::Unmatched {
@@ -255,14 +333,48 @@ impl Layout {
             if one.mode.is_nought() {
                 return Err(Error::Nought(one.monitor));
             }
+            if !offered_scales(one.mode.turned(one.rotation)).contains(&one.scale) {
+                return Err(Error::Scale {
+                    monitor: one.monitor,
+                    scale: one.scale,
+                });
+            }
         }
-        Ok(Self { shown, arrangement })
+        Ok(Self {
+            shown,
+            arrangement,
+            primary: None,
+        })
     }
 
-    /// The layout that shows `shown`, arranged by `arrangement`, which its
-    /// caller has held to every rule [`Layout::of`] checks.
-    pub(crate) const fn arranged(shown: Vec<Shown>, arrangement: Arrangement) -> Self {
-        Self { shown, arrangement }
+    /// The layout with the monitor at `monitor` of its set as its primary.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Primary`] where it does not show that monitor.
+    pub fn with_primary(self, monitor: usize) -> Result<Self, Error> {
+        if self.shown.iter().all(|shown| shown.monitor != monitor) {
+            return Err(Error::Primary(monitor));
+        }
+        Ok(Self {
+            primary: Some(monitor),
+            ..self
+        })
+    }
+
+    /// The layout that shows `shown`, arranged by `arrangement`, its primary
+    /// `primary`, which its caller has held to every rule [`Layout::of`]
+    /// and [`Layout::with_primary`] check.
+    pub(crate) const fn arranged(
+        shown: Vec<Shown>,
+        arrangement: Arrangement,
+        primary: Option<usize>,
+    ) -> Self {
+        Self {
+            shown,
+            arrangement,
+            primary,
+        }
     }
 
     /// The monitors shown, in the arrangement's order.
@@ -277,14 +389,22 @@ impl Layout {
         &self.arrangement
     }
 
+    /// The primary chosen, by its place in the set; none where none was
+    /// chosen.
+    #[must_use]
+    pub const fn primary(&self) -> Option<usize> {
+        self.primary
+    }
+
     /// The layout no one made for monitors of `facts`, in their set's
     /// order: every monitor with a mode shown, the built-in panel first and
     /// the others to its right in their connectors' natural order -- each in
     /// the mode and rotation `known` gives for it where its monitor offers
-    /// that mode, in the one chosen for it and upright otherwise. None
-    /// where no monitor has a mode.
+    /// that mode, in the one chosen for it and upright otherwise, and at the
+    /// scale `known` gives where that mode allows it, at the one chosen for
+    /// it otherwise; no primary chosen. None where no monitor has a mode.
     #[must_use]
-    pub fn automatic(facts: &[Facts], known: &[Option<(Mode, Rotation)>]) -> Option<Self> {
+    pub fn automatic(facts: &[Facts], known: &[Option<Last>]) -> Option<Self> {
         let mut order: Vec<usize> = (0..facts.len())
             .filter(|&place| !facts[place].modes.is_empty())
             .collect();
@@ -297,19 +417,16 @@ impl Layout {
             .take(crate::arrangement::MOST_MONITORS)
             .filter_map(|place| {
                 let found = &facts[place];
-                let kept = known
-                    .get(place)
-                    .copied()
-                    .flatten()
-                    .filter(|(mode, _)| found.modes.iter().any(|candidate| mode.is(candidate)));
-                let (mode, rotation) = match kept {
-                    Some(kept) => kept,
+                let last = known.get(place).copied().flatten();
+                let (mode, rotation) = match last.filter(|last| found.offers(last.mode)) {
+                    Some(last) => (last.mode, last.rotation),
                     None => (found.chosen()?, Rotation::Normal),
                 };
                 Some(Shown {
                     monitor: place,
                     mode,
                     rotation,
+                    scale: found.scale_in(mode, rotation, last.map(|last| last.scale)),
                 })
             })
             .collect();
@@ -317,34 +434,41 @@ impl Layout {
             return None;
         }
         let arrangement = Arrangement::in_a_row(shown.len());
-        Some(Self { shown, arrangement })
+        Some(Self {
+            shown,
+            arrangement,
+            primary: None,
+        })
     }
 
     /// The layout with its monitors renamed by `places`: the monitor at
     /// place `p` of its set becomes the one at `places[p]`.
     fn renumbered(&self, places: &[usize]) -> Self {
+        let renamed = |monitor: usize| places.get(monitor).copied().unwrap_or(monitor);
         Self {
             shown: self
                 .shown
                 .iter()
                 .map(|shown| Shown {
-                    monitor: places.get(shown.monitor).copied().unwrap_or(shown.monitor),
+                    monitor: renamed(shown.monitor),
                     ..*shown
                 })
                 .collect(),
             arrangement: self.arrangement.clone(),
+            primary: self.primary.map(renamed),
         }
     }
 
     /// The layout held to what the monitors of `facts` offer now: a mode
-    /// one no longer offers replaced by the one chosen for it, and said.
-    /// None where a monitor shown is not in `facts` or offers no mode.
+    /// one no longer offers replaced by the one chosen for it, and said,
+    /// its scale kept where the new mode allows it. None where a monitor
+    /// shown is not in `facts` or offers no mode.
     fn fitted(&self, set: &Set, facts: &[Facts]) -> Option<(Self, Vec<Adjusted>)> {
         let mut adjusted = Vec::new();
         let mut shown = Vec::with_capacity(self.shown.len());
         for one in &self.shown {
             let found = facts.get(one.monitor)?;
-            if found.modes.iter().any(|candidate| one.mode.is(candidate)) {
+            if found.offers(one.mode) {
                 shown.push(*one);
                 continue;
             }
@@ -356,6 +480,7 @@ impl Layout {
             });
             shown.push(Shown {
                 mode: chosen,
+                scale: found.scale_in(chosen, one.rotation, Some(one.scale)),
                 ..*one
             });
         }
@@ -363,6 +488,7 @@ impl Layout {
             Self {
                 shown,
                 arrangement: self.arrangement.clone(),
+                primary: self.primary,
             },
             adjusted,
         ))
@@ -394,6 +520,26 @@ impl Facts {
         );
         (!mode.is_nought()).then_some(mode)
     }
+
+    /// Whether it offers `mode`.
+    pub(crate) fn offers(&self, mode: Mode) -> bool {
+        self.modes.iter().any(|candidate| mode.is(candidate))
+    }
+
+    /// The scale it is shown at in `mode` turned by `rotation`: `wanted`
+    /// where that mode allows it, the one [`choose_scale`] chooses
+    /// otherwise.
+    fn scale_in(&self, mode: Mode, rotation: Rotation, wanted: Option<Scale>) -> Scale {
+        wanted
+            .filter(|scale| offered_scales(mode.turned(rotation)).contains(scale))
+            .unwrap_or_else(|| {
+                choose_scale(
+                    (mode.width, mode.height),
+                    self.size_millimetres,
+                    self.built_in,
+                )
+            })
+    }
 }
 
 /// A remembered mode a monitor no longer offers, and the one shown in its
@@ -419,31 +565,52 @@ impl Adjusted {
     }
 }
 
+/// Whose layouts a layout chosen comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Whose {
+    /// The person's own.
+    Person,
+    /// The machine's, the last shown at it: the person's only once they
+    /// change it or confirm it.
+    Machine,
+}
+
 /// Where a layout chosen comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
     /// The set's own, remembered.
-    Remembered,
+    Remembered(Whose),
     /// The same monitors', remembered under other connectors.
-    Renumbered,
+    Renumbered(Whose),
     /// What is left of a larger set's, its other monitors taken away.
-    Reduced,
+    Reduced(Whose),
     /// The layout no one made.
     Automatic,
 }
 
 impl Source {
-    /// The sentence the journal is given for a layout of `set` from here.
+    /// The sentence the journal is given for a layout of `set` from here,
+    /// which names no person.
     #[must_use]
     pub fn said(self, set: &Set) -> String {
+        let how = |whose| match whose {
+            Whose::Person => "arranged",
+            Whose::Machine => "last shown at this machine",
+        };
         match self {
-            Self::Remembered => format!("{set} is shown as it was arranged"),
-            Self::Renumbered => {
-                format!("{set} is shown as it was arranged on other connectors")
+            Self::Remembered(whose) => format!("{set} is shown as it was {}", how(whose)),
+            Self::Renumbered(whose) => {
+                format!(
+                    "{set} is shown as it was {} on other connectors",
+                    how(whose)
+                )
             }
-            Self::Reduced => {
+            Self::Reduced(Whose::Person) => {
                 format!("{set} is shown as its monitors stood in a larger set arranged before")
             }
+            Self::Reduced(Whose::Machine) => format!(
+                "{set} is shown as its monitors stood in a larger set last shown at this machine"
+            ),
             Self::Automatic => format!("{set} was never arranged; its monitors stand in a row"),
         }
     }
@@ -467,16 +634,20 @@ pub struct Remembered {
     pub set: Set,
     /// Its layout.
     pub layout: Layout,
+    /// Its rank in the order of arrangement: 0 for the layout most recently
+    /// arranged or confirmed, one more for each before it.
+    pub arranged: usize,
 }
 
 impl Remembered {
     /// Its layout with only the monitors of `smaller` -- a set of fewer
     /// monitors, all of them this one's, on these connectors or others --
-    /// each where it stood, at scale 1, arranged again; none where `smaller`
-    /// is no such set, none of its monitors was shown, or what is left is
-    /// not one piece. A closed lid takes the panel out of the set of the
-    /// desk (`KWin`'s lid-closed configuration, made the same way), a
-    /// monitor unplugged of three leaves the other two where they stood,
+    /// each where it stood at its scale, arranged again, the primary kept
+    /// where it is left and no built-in panel is shown; none where
+    /// `smaller` is no such set, none of its monitors was shown, or what is
+    /// left is not one piece. A closed lid takes the panel out of the set
+    /// of the desk (`KWin`'s lid-closed configuration, made the same way),
+    /// a monitor unplugged of three leaves the other two where they stood,
     /// and either of them with the dock on another port is the same desk
     /// (decision 0341 point 2).
     fn reduced_to(&self, smaller: &Set, facts: &[Facts]) -> Option<Layout> {
@@ -534,12 +705,8 @@ impl Remembered {
             .layout
             .shown
             .iter()
-            .map(|shown| {
-                shown
-                    .rotation
-                    .turned((u32::from(shown.mode.width), u32::from(shown.mode.height)))
-            })
-            .collect();
+            .map(Shown::logical)
+            .collect::<Option<_>>()?;
         let areas = self.layout.arrangement.lay_out(&sizes)?;
         let (kept, kept_areas): (Vec<Shown>, Vec<_>) = self
             .layout
@@ -552,17 +719,39 @@ impl Remembered {
             })
             .unzip();
         let (order, arrangement) = crate::arrangement::arrange(&kept_areas, 0).ok()?;
-        let shown = order.into_iter().map(|place| kept[place]).collect();
-        Some(Layout { shown, arrangement })
+        let shown: Vec<Shown> = order.into_iter().map(|place| kept[place]).collect();
+        // The larger set's primary where its monitor is still shown and no
+        // built-in panel is: beside the panel no one chose a primary for
+        // this set, and the panel is the primary (REQ-DISPLAY-3).
+        let panel = shown
+            .iter()
+            .any(|kept| facts.get(kept.monitor).is_some_and(|found| found.built_in));
+        let primary = self
+            .layout
+            .primary
+            .and_then(|primary| places.get(primary).copied().flatten())
+            .filter(|_| !panel);
+        Some(Layout {
+            shown,
+            arrangement,
+            primary,
+        })
     }
 }
 
-/// The machine's layouts: one for every set it was arranged for, the most
-/// recently used first, at most [`MOST_SETS`].
+/// A person's layouts, or the machine's last used: one for every set, the
+/// most recently used first, at most [`MOST_SETS`], each with its rank in
+/// the order of arrangement.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Layouts {
     remembered: Vec<Remembered>,
 }
+
+/// The layouts of none: what a greeter, which no person is in front of,
+/// has of its own.
+static NONE: Layouts = Layouts {
+    remembered: Vec::new(),
+};
 
 impl Layouts {
     /// The layouts remembered, the most recently used first.
@@ -571,25 +760,57 @@ impl Layouts {
         &self.remembered
     }
 
-    /// Remembers `layout` for `set`, as the most recently used: in place of
-    /// the one remembered for its monitors, on these connectors or others --
-    /// one desk, one layout --, the least recently used of others let go
-    /// past [`MOST_SETS`]. Nothing where the layout shows a monitor the set
-    /// does not have, which the file could not be read back with.
+    /// Remembers `layout` for `set`, as the most recently used and the most
+    /// recently arranged: in place of the one remembered for its monitors,
+    /// on these connectors or others -- one desk, one layout --, the least
+    /// recently used of others let go past [`MOST_SETS`]. Nothing where the
+    /// layout shows a monitor the set does not have, which the file could
+    /// not be read back with.
     pub fn remember(&mut self, set: Set, layout: Layout) {
         if layout.shown.iter().any(|shown| shown.monitor >= set.len()) {
             return;
         }
         self.remembered
             .retain(|remembered| correspondence(&remembered.set, &set).is_none());
-        self.remembered.insert(0, Remembered { set, layout });
+        for remembered in &mut self.remembered {
+            remembered.arranged += 1;
+        }
+        self.remembered.insert(
+            0,
+            Remembered {
+                set,
+                layout,
+                arranged: 0,
+            },
+        );
         self.remembered.truncate(MOST_SETS);
+        self.ranked();
+    }
+
+    /// The ranks of arrangement made one each from 0 again, in their order,
+    /// after layouts were replaced or let go: each the number of the ranks
+    /// before it, which are each once.
+    fn ranked(&mut self) {
+        let mut ranks: Vec<usize> = self.remembered.iter().map(|one| one.arranged).collect();
+        ranks.sort_unstable();
+        for one in &mut self.remembered {
+            one.arranged = ranks.partition_point(|&rank| rank < one.arranged);
+        }
+    }
+
+    /// The layouts remembered, the most recently arranged or confirmed
+    /// first: the order a fallback takes them in, which a set merely shown
+    /// never changes.
+    fn by_arrangement(&self) -> Vec<&Remembered> {
+        let mut order: Vec<&Remembered> = self.remembered.iter().collect();
+        order.sort_by_key(|remembered| remembered.arranged);
+        order
     }
 
     /// `set` shown: the layout remembered for its monitors, on these
     /// connectors or others, becomes the most recently used, so that the
-    /// sets a machine is used in are the last let go, however long ago
-    /// they were arranged.
+    /// sets a person or a machine is used in are the last let go, however
+    /// long ago they were arranged; the order of arrangement stays.
     pub fn used(&mut self, set: &Set) {
         let at = self
             .remembered
@@ -598,10 +819,9 @@ impl Layouts {
         crate::to_front(&mut self.remembered, at);
     }
 
-    /// Whether the machine knows `set`, of monitors of `facts` in its order:
-    /// a layout is remembered for its monitors, on these connectors or
-    /// others, or a larger set remembered reduces to it -- what the
-    /// settling waits the short quiet for.
+    /// Whether these layouts know `set`, of monitors of `facts` in its
+    /// order: a layout is remembered for its monitors, on these connectors
+    /// or others, or a larger set remembered reduces to it.
     #[must_use]
     pub fn knows(&self, set: &Set, facts: &[Facts]) -> bool {
         self.remembered.iter().any(|remembered| {
@@ -610,82 +830,65 @@ impl Layouts {
         })
     }
 
-    /// The layout `set` is shown in, for monitors of `facts` in the set's
-    /// order, passing over each layout of `refused`: the one remembered for
-    /// its monitors -- on these connectors, or others --, else what is left
-    /// of a larger set's where that is still one piece, else the automatic
-    /// one. None where every one of them was refused or no monitor has a
-    /// mode.
-    #[must_use]
-    pub fn choose(&self, set: &Set, facts: &[Facts], refused: &[Layout]) -> Option<Chosen> {
-        let remembered = self.remembered.iter().find_map(|remembered| {
+    /// The layout remembered for `set`'s monitors, on these connectors or
+    /// on others, renumbered for `set`.
+    fn of_set(&self, set: &Set, whose: Whose) -> Option<(Layout, Source)> {
+        self.remembered.iter().find_map(|remembered| {
             let places = correspondence(&remembered.set, set)?;
             Some(if &remembered.set == set {
-                (remembered.layout.clone(), Source::Remembered)
+                (remembered.layout.clone(), Source::Remembered(whose))
             } else {
-                (remembered.layout.renumbered(&places), Source::Renumbered)
+                (
+                    remembered.layout.renumbered(&places),
+                    Source::Renumbered(whose),
+                )
             })
-        });
-        let reduced = self
-            .remembered
-            .iter()
-            .find_map(|remembered| remembered.reduced_to(set, facts))
-            .map(|layout| (layout, Source::Reduced));
-        let candidates = remembered
-            .into_iter()
-            .chain(reduced)
-            .filter_map(|(layout, source)| {
-                let (layout, adjusted) = layout.fitted(set, facts)?;
-                Some(Chosen {
-                    layout,
-                    source,
-                    adjusted,
-                })
-            });
-        // Each monitor as it was last shown, then -- a refusal of that
-        // too -- each in its own mode, upright.
-        let known: Vec<Option<(Mode, Rotation)>> =
-            set.keys().iter().map(|key| self.last_shown(key)).collect();
-        let automatic = [known.as_slice(), &[]]
-            .into_iter()
-            .filter_map(|known| Layout::automatic(facts, known))
-            .map(|layout| Chosen {
-                layout,
-                source: Source::Automatic,
-                adjusted: Vec::new(),
-            });
-        candidates
-            .chain(automatic)
-            .find(|chosen| !refused.contains(&chosen.layout))
+        })
     }
 
-    /// The mode and rotation the monitor of `key` was last shown in, in any
-    /// set: what a monitor keeps when it joins a set no one has arranged,
-    /// so that a new set takes no monitor back to its defaults.
-    fn last_shown(&self, key: &Key) -> Option<(Mode, Rotation)> {
+    /// What is left of the most recently arranged larger set's layout that
+    /// reduces to `set`.
+    fn reduced(&self, set: &Set, facts: &[Facts], whose: Whose) -> Option<(Layout, Source)> {
+        self.by_arrangement()
+            .into_iter()
+            .find_map(|remembered| remembered.reduced_to(set, facts))
+            .map(|layout| (layout, Source::Reduced(whose)))
+    }
+
+    /// How the monitor of `key` is shown in the most recently arranged
+    /// layout that shows it, in any set: what a monitor keeps when it joins
+    /// a set no one has arranged, so that a new set takes no monitor back
+    /// to its defaults.
+    fn last_shown(&self, key: &Key) -> Option<Last> {
         let monitor = key.monitor();
-        self.remembered.iter().find_map(|remembered| {
+        self.by_arrangement().into_iter().find_map(|remembered| {
             remembered.layout.shown.iter().find_map(|shown| {
                 let was = remembered.set.keys().get(shown.monitor)?;
-                (was.monitor() == monitor).then_some((shown.mode, shown.rotation))
+                (was.monitor() == monitor).then_some(Last {
+                    mode: shown.mode,
+                    rotation: shown.rotation,
+                    scale: shown.scale,
+                })
             })
         })
     }
 
     /// The layouts written, as [`read`] reads them: for each set, the
-    /// most recently used first, a line `set`, a line `monitor` for each
+    /// most recently used first, a line `set` with its rank in the order of
+    /// arrangement, a line `monitor` for each
     /// of its monitors in their order -- maker, product, serial,
-    /// connector --, and a line `shown` for each monitor shown in its
+    /// connector --, a line `shown` for each monitor shown in its
     /// layout's order -- its place, its mode's width, height, refresh in
     /// millihertz and scan, `progressive` or `interlaced`, its rotation,
-    /// and where it stands: `origin`, or a
-    /// side, the anchor's place and an alignment, an offset's two numbers
-    /// after it.
+    /// its scale in 120ths, and where it stands: `origin`, or a side, the
+    /// anchor's place and an alignment, an offset's two numbers after it
+    /// --, and a line `primary` with the primary's place where one was
+    /// chosen. No field holds a person's name.
     #[must_use]
     pub fn write(&self) -> Vec<u8> {
         let mut written = String::new();
         for remembered in &self.remembered {
-            file::write_line(&mut written, &["set"]);
+            file::write_line(&mut written, &["set", &remembered.arranged.to_string()]);
             for key in remembered.set.keys() {
                 let [manufacturer, product, serial, connector] = file::key_fields(key);
                 file::write_line(
@@ -703,6 +906,7 @@ impl Layouts {
                     shown.mode.refresh_millihertz.to_string(),
                     String::from(shown.mode.scan()),
                     String::from(shown.rotation.word()),
+                    shown.scale.in_120ths().to_string(),
                 ];
                 match *attachment {
                     Attachment::Origin => fields.push(String::from("origin")),
@@ -724,25 +928,112 @@ impl Layouts {
                 let fields: Vec<&str> = fields.iter().map(String::as_str).collect();
                 file::write_line(&mut written, &fields);
             }
+            if let Some(primary) = layout.primary {
+                file::write_line(&mut written, &["primary", &primary.to_string()]);
+            }
         }
         written.into_bytes()
     }
 }
 
-/// The machine's layouts `bytes` hold, as [`Layouts::write`] writes them.
+/// What is known of the sets of monitors where a set is shown: the
+/// person's own layouts and the machine's last used.
+#[derive(Debug, Clone, Copy)]
+pub struct Known<'a> {
+    /// The person's own layouts.
+    pub person: &'a Layouts,
+    /// The machine's: each set as it was last shown at it.
+    pub machine: &'a Layouts,
+}
+
+impl<'a> Known<'a> {
+    /// What the greeter knows, which no person is in front of: the
+    /// machine's last used alone.
+    #[must_use]
+    pub fn machine_alone(machine: &'a Layouts) -> Self {
+        Self {
+            person: &NONE,
+            machine,
+        }
+    }
+
+    /// Whether `set`, of monitors of `facts` in its order, is known -- to
+    /// the person or to the machine: what the settling waits the short
+    /// quiet for.
+    #[must_use]
+    pub fn knows(&self, set: &Set, facts: &[Facts]) -> bool {
+        self.person.knows(set, facts) || self.machine.knows(set, facts)
+    }
+
+    /// The layout `set` is shown in, for monitors of `facts` in the set's
+    /// order, passing over each layout of `refused`: the person's own for
+    /// its monitors -- on these connectors, or others --, else the
+    /// machine's last for them, else what is left of a larger set's -- the
+    /// person's, then the machine's -- where that is still one piece, else
+    /// the automatic one. None where every one of them was refused or no
+    /// monitor has a mode.
+    #[must_use]
+    pub fn choose(&self, set: &Set, facts: &[Facts], refused: &[Layout]) -> Option<Chosen> {
+        let candidates = [
+            self.person.of_set(set, Whose::Person),
+            self.machine.of_set(set, Whose::Machine),
+            self.person.reduced(set, facts, Whose::Person),
+            self.machine.reduced(set, facts, Whose::Machine),
+        ]
+        .into_iter()
+        .flatten()
+        .filter_map(|(layout, source)| {
+            let (layout, adjusted) = layout.fitted(set, facts)?;
+            Some(Chosen {
+                layout,
+                source,
+                adjusted,
+            })
+        });
+        // Each monitor as it was last shown -- by the person, else at this
+        // machine --, then -- a refusal of that too -- each in its own
+        // mode, upright, at its own scale.
+        let known: Vec<Option<Last>> = set
+            .keys()
+            .iter()
+            .map(|key| {
+                self.person
+                    .last_shown(key)
+                    .or_else(|| self.machine.last_shown(key))
+            })
+            .collect();
+        let automatic = [known.as_slice(), &[]]
+            .into_iter()
+            .filter_map(|known| Layout::automatic(facts, known))
+            .map(|layout| Chosen {
+                layout,
+                source: Source::Automatic,
+                adjusted: Vec::new(),
+            });
+        candidates
+            .chain(automatic)
+            .find(|chosen| !refused.contains(&chosen.layout))
+    }
+}
+
+/// The layouts `bytes` hold, as [`Layouts::write`] writes them: a person's
+/// or the machine's, which are of one form.
 ///
 /// # Errors
 ///
 /// [`Error`]: a line that does not read, in its place or of its form; a
 /// set out of its order; a layout out of its rules or naming a monitor its
-/// set does not have; a set remembered twice; or more than [`MOST_SETS`].
+/// set does not have; a set remembered twice; more than [`MOST_SETS`]; or
+/// ranks of arrangement that are not one each from 0.
 pub fn read(bytes: &[u8]) -> Result<Layouts, Error> {
     let mut remembered: Vec<Remembered> = Vec::new();
     let mut lines = file::lines(bytes)?.into_iter().peekable();
     while let Some(line) = lines.next() {
-        if line.fields != ["set"] {
+        if line.fields.first() != Some(&"set") {
             return Err(line.unread("a line where a set begins").into());
         }
+        line.after_its_word(1)?;
+        let arranged = line.number::<usize>(1)?;
         let mut keys = Vec::new();
         while let Some(line) = lines.next_if(|line| line.fields.first() == Some(&"monitor")) {
             line.after_its_word(4)?;
@@ -755,21 +1046,40 @@ pub fn read(bytes: &[u8]) -> Result<Layouts, Error> {
             shown.push(one);
             attachments.push(attachment);
         }
+        let primary = match lines.next_if(|line| line.fields.first() == Some(&"primary")) {
+            Some(line) => {
+                line.after_its_word(1)?;
+                Some(line.number::<usize>(1)?)
+            }
+            None => None,
+        };
         let set = Set::in_order(keys).ok_or(Error::Unordered(line.number))?;
-        let layout = Layout::of(shown, Arrangement::of(attachments)?)?;
+        let mut layout = Layout::of(shown, Arrangement::of(attachments)?)?;
         if let Some(shown) = layout.shown.iter().find(|shown| shown.monitor >= set.len()) {
             return Err(Error::Unknown {
                 set,
                 monitor: shown.monitor,
             });
         }
+        if let Some(primary) = primary {
+            layout = layout.with_primary(primary)?;
+        }
         if remembered.iter().any(|other| other.set == set) {
             return Err(Error::Repeated(set));
         }
-        remembered.push(Remembered { set, layout });
+        remembered.push(Remembered {
+            set,
+            layout,
+            arranged,
+        });
         if remembered.len() > MOST_SETS {
             return Err(Error::Many(remembered.len()));
         }
+    }
+    let mut ranks: Vec<usize> = remembered.iter().map(|one| one.arranged).collect();
+    ranks.sort_unstable();
+    if ranks.iter().enumerate().any(|(at, &rank)| at != rank) {
+        return Err(Error::Ranks(ranks.len().saturating_sub(1)));
     }
     Ok(Layouts { remembered })
 }
@@ -793,35 +1103,37 @@ fn shown_of(line: &Line<'_>) -> Result<(Shown, Attachment), Unread> {
             .into_iter()
             .find(|rotation| rotation.word() == word(6))
             .ok_or_else(|| line.unread("no rotation of that word"))?,
+        scale: Scale::from_120ths(line.number(7)?)
+            .ok_or_else(|| line.unread("a scale not from 120 to 480 120ths"))?,
     };
-    if word(7) == "origin" {
-        line.after_its_word(7)?;
+    if word(8) == "origin" {
+        line.after_its_word(8)?;
         return Ok((shown, Attachment::Origin));
     }
     let side = Side::ALL
         .into_iter()
-        .find(|side| side.word() == word(7))
+        .find(|side| side.word() == word(8))
         .ok_or_else(|| line.unread("no side or origin of that word"))?;
-    let alignment = match word(9) {
+    let alignment = match word(10) {
         "start" => Alignment::Start,
         "centre" => Alignment::Centre,
         "end" => Alignment::End,
         "offset" => Alignment::Offset {
-            along: line.number(10)?,
-            of: line.number(11)?,
+            along: line.number(11)?,
+            of: line.number(12)?,
         },
         _ => return Err(line.unread("no alignment of that word")),
     };
     let fields = if matches!(alignment, Alignment::Offset { .. }) {
-        11
+        12
     } else {
-        9
+        10
     };
     line.after_its_word(fields)?;
     Ok((
         shown,
         Attachment::Beside {
-            anchor: line.number(8)?,
+            anchor: line.number(9)?,
             side,
             alignment,
         },

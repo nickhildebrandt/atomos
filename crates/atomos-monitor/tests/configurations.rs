@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The machine's layout and a person's preferences joined into what is
-//! shown, and a configuration asked for parted into them again.
+//! A person's layout laid out into what is shown, and a configuration
+//! asked for made into a layout again.
 
 mod common;
 
@@ -11,24 +11,22 @@ use atomos_monitor::arrangement::{
 };
 use atomos_monitor::configuration::{Output, Refused, configure, requested};
 use atomos_monitor::layout::{Layout, Layouts, Mode, Rotation, Shown};
-use atomos_monitor::preference::Preferences;
+use atomos_monitor::offered_scales;
 use proptest::prelude::{prop, proptest};
 
-use common::{area, desk, panel, place_of, recognised, scale, television};
+use common::{area, desk, own, panel, place_of, recognised, scale, television};
 
 /// Verifies: REQ-DISPLAY-3, REQ-DISPLAY-11. Technique: decision-table. Oracle: specification.
 #[test]
-fn each_monitor_is_shown_at_its_person_s_scale_and_the_panel_is_primary_by_default() {
+fn each_monitor_is_shown_at_its_layout_s_scale_and_the_panel_is_primary_by_default() {
     let plugged = [panel(), desk("DP-1", 1, Some("A"))];
     let (recognised, facts) = recognised(&plugged);
-    let chosen = Layouts::default()
+    let chosen = own(&Layouts::default())
         .choose(&recognised.set, &facts, &[])
         .expect("a layout");
-    let mut preferences = Preferences::default();
     // Nobody set a scale: each chosen from its density -- the 14-inch
     // panel's 161 dpi 1.2, the 27-inch monitor's 109 dpi 1.
-    let configuration =
-        configure(&recognised.set, &chosen.layout, &preferences, &facts).expect("configured");
+    let configuration = configure(&recognised.set, &chosen.layout, &facts).expect("configured");
     let laptop = place_of(&recognised, &plugged, "eDP-1");
     assert_eq!(configuration.outputs()[0].monitor, laptop);
     assert_eq!(configuration.outputs()[0].scale, scale(144));
@@ -37,28 +35,46 @@ fn each_monitor_is_shown_at_its_person_s_scale_and_the_panel_is_primary_by_defau
     assert_eq!(configuration.outputs()[0].area, area(0, 0, 1600, 1000));
     assert_eq!(configuration.outputs()[1].area, area(1600, 0, 2560, 1440));
     // The person's: the panel at 1.25, the monitor primary.
-    preferences.remember_scale(&recognised.set.keys()[laptop], scale(150));
-    preferences.remember_primary(recognised.set.clone(), 1 - laptop);
-    let configuration =
-        configure(&recognised.set, &chosen.layout, &preferences, &facts).expect("configured");
+    let mut shown = chosen.layout.shown().to_vec();
+    shown[0].scale = scale(150);
+    let arranged = Layout::of(shown.clone(), chosen.layout.arrangement().clone())
+        .expect("a layout")
+        .with_primary(1 - laptop)
+        .expect("the monitor shown");
+    let configuration = configure(&recognised.set, &arranged, &facts).expect("configured");
     assert_eq!(configuration.outputs()[0].area, area(0, 0, 1536, 960));
     assert_eq!(configuration.primary(), 1);
     // A scale the mode does not allow -- 1.4 leaves 1920x1200 no whole
-    // logical size -- falls back to the one chosen.
-    preferences.remember_scale(&recognised.set.keys()[laptop], scale(168));
-    let configuration =
-        configure(&recognised.set, &chosen.layout, &preferences, &facts).expect("configured");
-    assert_eq!(configuration.outputs()[0].scale, scale(144));
-    // Facts that do not hold the layout's monitors: nothing.
+    // logical size -- is no layout, nor a primary that is not shown.
+    shown[0].scale = scale(168);
     assert_eq!(
-        configure(&recognised.set, &chosen.layout, &preferences, &facts[..1]),
-        None
+        Layout::of(shown, chosen.layout.arrangement().clone())
+            .expect_err("1.4")
+            .to_string(),
+        format!("a layout shows monitor {laptop} at 1.4, which its mode does not allow")
     );
+    let alone = own(&Layouts::default())
+        .choose(
+            &common::recognised(&[panel()]).0.set,
+            &facts[laptop..=laptop],
+            &[],
+        )
+        .expect("the panel alone");
+    assert_eq!(
+        alone
+            .layout
+            .with_primary(1)
+            .expect_err("not shown")
+            .to_string(),
+        "a layout's primary, monitor 1, is not shown"
+    );
+    // Facts that do not hold the layout's monitors: nothing.
+    assert_eq!(configure(&recognised.set, &arranged, &facts[..1]), None);
 }
 
 /// Verifies: REQ-DISPLAY-3, REQ-DISPLAY-7. Technique: partition. Oracle: specification, relation.
 #[test]
-fn a_configuration_asked_for_is_parted_into_the_machine_s_and_the_person_s() {
+fn a_configuration_asked_for_is_made_into_the_person_s_layout() {
     let plugged = [panel(), desk("DP-1", 1, Some("A"))];
     let (recognised, facts) = recognised(&plugged);
     let (laptop, monitor) = (
@@ -89,20 +105,19 @@ fn a_configuration_asked_for_is_parted_into_the_machine_s_and_the_person_s() {
             area: area(1440, 1760, 1280, 800),
         },
     ];
-    let parted = requested(&recognised.set, &outputs, laptop, &facts).expect("parted");
-    assert_eq!(parted.primary, laptop);
-    assert_eq!(parted.scales, [(laptop, scale(180)), (monitor, Scale::ONE)]);
-    assert_eq!(parted.layout.shown()[0].monitor, laptop);
-    // Joined again with those preferences: what was asked, the monitors
-    // listed by their places in the set -- the panel, BOE's, before
-    // DEL's -- whatever order the page asked them in, the panel primary.
-    let mut preferences = Preferences::default();
-    for (place, scale) in &parted.scales {
-        preferences.remember_scale(&recognised.set.keys()[*place], *scale);
-    }
-    preferences.remember_primary(recognised.set.clone(), parted.primary);
-    let configuration =
-        configure(&recognised.set, &parted.layout, &preferences, &facts).expect("configured");
+    let layout = requested(&recognised.set, &outputs, laptop, &facts).expect("a layout");
+    assert_eq!(layout.primary(), Some(laptop));
+    let scales: Vec<(usize, Scale)> = layout
+        .shown()
+        .iter()
+        .map(|shown| (shown.monitor, shown.scale))
+        .collect();
+    assert_eq!(scales, [(laptop, scale(180)), (monitor, Scale::ONE)]);
+    assert_eq!(layout.shown()[1].rotation, Rotation::Rotated90);
+    // Laid out again: what was asked, the monitors listed by their places
+    // in the set -- the panel, BOE's, before DEL's -- whatever order the
+    // page asked them in, the panel primary.
+    let configuration = configure(&recognised.set, &layout, &facts).expect("configured");
     assert_eq!(configuration.outputs(), [outputs[1], outputs[0]]);
     assert_eq!(configuration.primary(), 0);
 }
@@ -129,6 +144,7 @@ fn a_set_is_configured_alike_whatever_order_its_layout_arranged_and_its_first_tw
         monitor,
         mode,
         rotation: Rotation::Normal,
+        scale: Scale::ONE,
     };
     // DP-9 left of DP-10, arranged from either.
     let from_nine =
@@ -146,9 +162,8 @@ fn a_set_is_configured_alike_whatever_order_its_layout_arranged_and_its_first_tw
         .expect("an arrangement"),
     )
     .expect("a layout");
-    let preferences = Preferences::default();
-    let one = configure(&twins.set, &from_nine, &preferences, &facts).expect("configured");
-    let other = configure(&twins.set, &from_ten, &preferences, &facts).expect("configured");
+    let one = configure(&twins.set, &from_nine, &facts).expect("configured");
+    let other = configure(&twins.set, &from_ten, &facts).expect("configured");
     assert_eq!(one, other);
     // Listed by their places in the set, DP-10 first; and, no panel and
     // no one's choice, DP-9 primary, the first in their connectors'
@@ -159,18 +174,16 @@ fn a_set_is_configured_alike_whatever_order_its_layout_arranged_and_its_first_tw
     assert_eq!(one.outputs()[0].area, area(2560, 0, 2560, 1440));
     assert_eq!(one.outputs()[1].area, area(0, 0, 2560, 1440));
     // DP-10 chosen primary, whichever layout.
-    let mut chose_ten = Preferences::default();
-    chose_ten.remember_primary(twins.set.clone(), ten);
     for layout in [&from_nine, &from_ten] {
-        let chosen = configure(&twins.set, layout, &chose_ten, &facts).expect("configured");
+        let chose_ten = layout.clone().with_primary(ten).expect("shown");
+        let chosen = configure(&twins.set, &chose_ten, &facts).expect("configured");
         assert_eq!(chosen.primary(), 0);
         assert_eq!(chosen.outputs()[0].monitor, ten);
     }
-    // DP-9 chosen primary and off: DP-10 alone shown, and primary.
-    let mut chose_nine = Preferences::default();
-    chose_nine.remember_primary(twins.set.clone(), nine);
+    // DP-10 alone shown: DP-9, off, cannot be its primary, and DP-10 is.
     let ten_alone = Layout::of(vec![shown(ten)], Arrangement::in_a_row(1)).expect("a layout");
-    let alone = configure(&twins.set, &ten_alone, &chose_nine, &facts).expect("configured");
+    assert!(ten_alone.clone().with_primary(nine).is_err());
+    let alone = configure(&twins.set, &ten_alone, &facts).expect("configured");
     let places: Vec<usize> = alone
         .outputs()
         .iter()
@@ -181,10 +194,7 @@ fn a_set_is_configured_alike_whatever_order_its_layout_arranged_and_its_first_tw
     // A layout showing a monitor the set does not have: nothing, however
     // many facts are given.
     let (fewer, _) = recognised(&plugged[..1]);
-    assert_eq!(
-        configure(&fewer.set, &from_nine, &preferences, &facts),
-        None
-    );
+    assert_eq!(configure(&fewer.set, &from_nine, &facts), None);
 }
 
 /// Verifies: REQ-DISPLAY-7. Technique: partition. Oracle: specification.
@@ -296,27 +306,41 @@ proptest! {
     /// Verifies: REQ-DISPLAY-4. Technique: property. Oracle: invariant.
     #[test]
     fn whatever_the_scales_the_outputs_are_one_piece_without_overlaps(
-        scales in prop::collection::vec(120_u32..=480, 3),
+        scales in prop::collection::vec(prop::sample::select(offered_scales((1920, 1200))), 3),
     ) {
         let plugged = [panel(), desk("DP-1", 1, Some("A")), desk("DP-2", 2, Some("B"))];
         let (recognised, facts) = recognised(&plugged);
-        let mut layouts = Layouts::default();
-        let chosen = layouts.choose(&recognised.set, &facts, &[]).expect("a layout");
-        layouts.remember(recognised.set.clone(), chosen.layout.clone());
-        let mut preferences = Preferences::default();
-        for (key, &hundred_twentieths) in recognised.set.keys().iter().zip(&scales) {
-            preferences.remember_scale(key, scale(hundred_twentieths));
-        }
-        let configuration =
-            configure(&recognised.set, &chosen.layout, &preferences, &facts).expect("configured");
+        let chosen = own(&Layouts::default())
+            .choose(&recognised.set, &facts, &[])
+            .expect("a layout");
+        // Each monitor at the scale drawn where its mode allows it: the
+        // panel's 1920x1200 allows every one drawn, a monitor's 2560x1440
+        // not every one.
+        let shown = chosen
+            .layout
+            .shown()
+            .iter()
+            .zip(&scales)
+            .map(|(shown, scale)| {
+                let mut shown = *shown;
+                if offered_scales(shown.mode.turned(shown.rotation)).contains(scale) {
+                    shown.scale = *scale;
+                }
+                shown
+            })
+            .collect();
+        let layout =
+            Layout::of(shown, chosen.layout.arrangement().clone()).expect("a layout");
+        let configuration = configure(&recognised.set, &layout, &facts).expect("configured");
         let areas: Vec<Rectangle> =
             configuration.outputs().iter().map(|output| output.area).collect();
         let (_, arrangement) = atomos_monitor::arrangement::arrange(&areas, 0).expect("one piece");
         assert_eq!(arrangement.len(), 3);
         for output in configuration.outputs() {
-            let size = output.rotation.turned((u32::from(output.mode.width), u32::from(output.mode.height)));
+            let size = output.mode.turned(output.rotation);
             assert_eq!(output.scale.logical(size), Some((output.area.width, output.area.height)));
         }
+        assert_eq!(configuration.outputs()[0].scale, scales[0]);
     }
 }
 
@@ -338,8 +362,8 @@ fn a_television_s_only_mode_interlaced_can_be_asked_for() {
         scale: Scale::ONE,
         area: area(0, 0, 1920, 1080),
     };
-    let parted = requested(&recognised.set, &[output], 0, &facts).expect("parted");
-    assert_eq!(parted.layout.shown()[0].mode, interlaced);
+    let layout = requested(&recognised.set, &[output], 0, &facts).expect("a layout");
+    assert_eq!(layout.shown()[0].mode, interlaced);
     // The same size and rate progressive is not what it offers.
     let progressive = Output {
         mode: Mode {

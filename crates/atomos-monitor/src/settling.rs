@@ -12,17 +12,17 @@
 //! settled:
 //!
 //! - **Quiet first.** A set is applied once the device has said nothing new
-//!   for [`QUIET_KNOWN`] where the set is one the machine knows -- the dock
-//!   at the desk, the laptop alone -- and for [`QUIET_UNKNOWN`] where it is
-//!   not, which is where a hub that is still bringing its monitors up looks
-//!   like a new set. However long the words keep coming, a set is applied
-//!   [`LONGEST`] after the first.
+//!   for [`QUIET_KNOWN`] where the set is known -- to the person in front
+//!   or to the machine: the dock at the desk, the laptop alone -- and for
+//!   [`QUIET_UNKNOWN`] where it is not, which is where a hub that is still
+//!   bringing its monitors up looks like a new set. However long the words
+//!   keep coming, a set is applied [`LONGEST`] after the first.
 //! - **Back where it was is no change.** A set that returns to the one
 //!   applied before it settled -- a link that bounced, a monitor that
 //!   blinked -- moves nothing at all.
 //! - **Nothing on the screen, the short wait.** Where no monitor the
 //!   applied configuration shows is left, the screen is dark, and the set
-//!   waits [`QUIET_KNOWN`] whether the machine knows it or not: the
+//!   waits [`QUIET_KNOWN`] whether it is known or not: the
 //!   commonest docked desk -- the lid closed, one monitor -- goes dark
 //!   whenever that monitor's link bounces or it drops off the link in deep
 //!   sleep, and half a second of a screen already black spares every
@@ -38,13 +38,13 @@
 
 use crate::set::{Key, Set};
 
-/// How long the device must say nothing new before a set the machine knows
-/// is applied, in microseconds.
+/// How long the device must say nothing new before a known set is applied,
+/// in microseconds.
 pub const QUIET_KNOWN: i64 = 500_000;
 
-/// How long the device must say nothing new before a set the machine does
-/// not know is applied, in microseconds: long enough for a hub that brings
-/// its monitors up one by one.
+/// How long the device must say nothing new before a set not known is
+/// applied, in microseconds: long enough for a hub that brings its monitors
+/// up one by one.
 pub const QUIET_UNKNOWN: i64 = 2_000_000;
 
 /// The longest a set waits after the first word of a change, in
@@ -56,7 +56,7 @@ pub const LONGEST: i64 = 6_000_000;
 struct Pending {
     /// The set reported last.
     set: Set,
-    /// Whether the machine knows it.
+    /// Whether it is known.
     known: bool,
     /// When the change began, or the screens last woke.
     since: i64,
@@ -87,8 +87,8 @@ impl Settling {
         }
     }
 
-    /// The device reported `set` at `now`, a set the machine knows where
-    /// `known` -- as [`crate::layout::Layouts::knows`] answers.
+    /// The device reported `set` at `now`, a set known where `known` -- as
+    /// [`crate::layout::Known::knows`] answers.
     pub fn observe(&mut self, now: i64, set: Set, known: bool) {
         if set == self.applied {
             self.pending = None;
