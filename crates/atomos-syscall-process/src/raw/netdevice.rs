@@ -3,7 +3,8 @@
 //! Follows `rustix`: `src/backend/libc/net/netdevice.rs`; a card's flags, read
 //! and set, are atomos's own.
 //!
-//! A network card by its name: its index, and its flags read and set.
+//! A network card by its name: its index, and its flags and its MTU read
+//! and set.
 
 use std::os::fd::{AsRawFd as _, BorrowedFd};
 
@@ -64,5 +65,34 @@ pub(crate) fn set_interface_flags(
     // whose name the kernel reads, ended by a NUL within its field (checked
     // by `interface_request`), and whose flags it reads, written above.
     checked(unsafe { libc::ioctl(socket.as_raw_fd(), libc::SIOCSIFFLAGS, &raw mut request) })
+        .map(drop)
+}
+
+/// `ioctl(SIOCGIFMTU)`: a network card's MTU by its name.
+pub(crate) fn interface_mtu(socket: BorrowedFd<'_>, name: &[u8]) -> Result<u32, Errno> {
+    let mut request = interface_request(name)?;
+    // SAFETY: SC-2; SC-7 -- `SIOCGIFMTU` is defined with a `struct ifreq`
+    // whose name the kernel reads, ended by a NUL within its field (checked
+    // by `interface_request`), and whose MTU it writes.
+    checked(unsafe { libc::ioctl(socket.as_raw_fd(), libc::SIOCGIFMTU, &raw mut request) })?;
+    // SAFETY: SC-4 -- the call succeeded, so the union's MTU is what it
+    // wrote; an `int` is valid for any bits.
+    let mtu = unsafe { request.ifr_ifru.ifru_mtu };
+    u32::try_from(mtu).map_err(|_| Errno::INVAL)
+}
+
+/// `ioctl(SIOCSIFMTU)`: a network card's MTU set by its name, handed to the
+/// kernel as the `int` it reads.
+pub(crate) fn set_interface_mtu(
+    socket: BorrowedFd<'_>,
+    name: &[u8],
+    mtu: u32,
+) -> Result<(), Errno> {
+    let mut request = interface_request(name)?;
+    request.ifr_ifru.ifru_mtu = libc::c_int::try_from(mtu).map_err(|_| Errno::INVAL)?;
+    // SAFETY: SC-2; SC-7 -- `SIOCSIFMTU` is defined with a `struct ifreq`
+    // whose name the kernel reads, ended by a NUL within its field (checked
+    // by `interface_request`), and whose MTU it reads, written above.
+    checked(unsafe { libc::ioctl(socket.as_raw_fd(), libc::SIOCSIFMTU, &raw mut request) })
         .map(drop)
 }

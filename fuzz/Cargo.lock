@@ -2385,6 +2385,7 @@ dependencies = [
  "atomos-network-pppoe",
  "atomos-output",
  "atomos-peer",
+ "atomos-pppoe",
  "atomos-ruleset",
  "atomos-secret",
  "atomos-serving",

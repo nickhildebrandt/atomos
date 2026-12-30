@@ -28,6 +28,7 @@ use std::time::Duration;
 
 use atomos_packet::ethernet::{self, Address};
 use atomos_pppoe::discovery::{self, Code, Tag, tag};
+use atomos_pppoe::session;
 
 use crate::{Action, Fact, Failure, LeftBehind, Notice, Randomness, Timer, drawn, escaped};
 
@@ -57,7 +58,7 @@ const LARGER_PAYLOAD: u16 = 1500;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Established {
     /// The session's identifier.
-    pub session: u16,
+    pub session: session::Id,
     /// The concentrator's hardware address.
     pub concentrator: Address,
     /// Its name, as its AC-Name tag says it, made safe to print.
@@ -415,28 +416,21 @@ impl Discovery {
             (Code::Confirmation, Phase::Requesting { offer, .. })
                 if offer.concentrator == source =>
             {
-                // RFC 2516 section 4: 0 is no session, and 0xffff is
-                // reserved.
-                let reserved: Option<(u16, &[u8])> = match packet.session {
-                    0 => Some((tag::GENERIC_ERROR, b"a PADS of session 0")),
-                    u16::MAX => Some((
-                        tag::GENERIC_ERROR,
-                        b"a PADS of session 0xffff, which RFC 2516 reserves",
-                    )),
-                    _ => None,
-                };
                 actions.push(Action::Disarm(Timer::Discovery));
-                if let Some((kind, text)) = refusal.or(reserved) {
-                    let (error, text) = (error_name(kind), escaped(text));
-                    actions.push(Action::Report(Fact::Noted(Notice::Refused {
-                        concentrator: source,
-                        error,
-                        text: text.clone(),
-                    })));
-                    return Some(Outcome::Refused(Failure::SessionRefused { error, text }));
-                }
+                let session = match confirmed(packet.session, refusal) {
+                    Ok(session) => session,
+                    Err((kind, text)) => {
+                        let (error, text) = (error_name(kind), escaped(text));
+                        actions.push(Action::Report(Fact::Noted(Notice::Refused {
+                            concentrator: source,
+                            error,
+                            text: text.clone(),
+                        })));
+                        return Some(Outcome::Refused(Failure::SessionRefused { error, text }));
+                    }
+                };
                 let established = Established {
-                    session: packet.session,
+                    session,
                     concentrator: source,
                     name: escaped(&offer.name),
                     larger_payload: self.wanted.larger_payload
@@ -447,6 +441,22 @@ impl Discovery {
             }
             _ => None,
         }
+    }
+}
+
+/// The session a PADS of `session` confirms, or the refusal it is -- its
+/// error tag and words: `refusal`, where it carries one, or the words for
+/// an identifier that names no session (RFC 2516 section 5.4: a PADS of
+/// session 0 confirms none; section 4: 0xffff is reserved).
+fn confirmed(session: u16, refusal: Option<(u16, &[u8])>) -> Result<session::Id, (u16, &[u8])> {
+    match (refusal, session::Id::new(session)) {
+        (None, Some(confirmed)) => Ok(confirmed),
+        (Some(refusal), _) => Err(refusal),
+        (None, None) if session == 0 => Err((tag::GENERIC_ERROR, b"a PADS of session 0")),
+        (None, None) => Err((
+            tag::GENERIC_ERROR,
+            b"a PADS of session 0xffff, which RFC 2516 reserves",
+        )),
     }
 }
 
@@ -500,12 +510,16 @@ fn refused(concentrator: Address, kind: u16, text: &[u8]) -> Action {
 }
 
 /// The PADT that ends `session` with `concentrator`, from `hardware`.
-pub(crate) fn termination(hardware: Address, concentrator: Address, session: u16) -> Vec<u8> {
+pub(crate) fn termination(
+    hardware: Address,
+    concentrator: Address,
+    session: session::Id,
+) -> Vec<u8> {
     ethernet::write(
         concentrator,
         hardware,
         ethernet::PPPOE_DISCOVERY,
-        &discovery::write(Code::Termination, session, &[]),
+        &discovery::write(Code::Termination, session.get(), &[]),
     )
 }
 
@@ -520,6 +534,6 @@ pub(crate) fn terminates(frame: &[u8], hardware: Address, established: &Establis
         && read.destination == hardware
         && read.source == established.concentrator
         && discovery::read(read.payload).is_ok_and(|packet| {
-            packet.code == Code::Termination && packet.session == established.session
+            packet.code == Code::Termination && packet.session == established.session.get()
         })
 }

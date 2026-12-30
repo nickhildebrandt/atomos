@@ -13,14 +13,16 @@ use crate::bounded::Bounded;
 
 /// The codes (RFC 1994 section 4).
 pub mod code {
+    use crate::ppp::control::Code;
+
     /// Challenge.
-    pub const CHALLENGE: u8 = 1;
+    pub const CHALLENGE: Code = Code::new(1);
     /// Response.
-    pub const RESPONSE: u8 = 2;
+    pub const RESPONSE: Code = Code::new(2);
     /// Success.
-    pub const SUCCESS: u8 = 3;
+    pub const SUCCESS: Code = Code::new(3);
     /// Failure.
-    pub const FAILURE: u8 = 4;
+    pub const FAILURE: Code = Code::new(4);
 }
 
 /// The most bytes a Value carries: what its size byte says at the most

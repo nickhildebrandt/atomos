@@ -13,9 +13,14 @@
 //! socket is made (`packet_snd` in `net/packet/af_packet.c`; measured by
 //! this crate's `tests/engine.rs`). A compromised engine holding one could
 //! put frames onto any link of the machine, past the firewall. Its filter
-//! therefore lets it make no `bind`, `connect`, `sendto`, `sendmmsg`,
-//! `setsockopt` or `ioctl` at all, `sendmsg` on its connection alone and
-//! `write` on its journal alone -- the numbers of [`super::slot`]: the
+//! therefore lets it make no `bind`, `connect`, `sendmmsg` or `setsockopt`
+//! at all; `sendto` only on a PPPoE line's discovery and session slots and
+//! naming no address -- its fifth and sixth arguments nought, so that the
+//! frame leaves by the card the socket is bound to (`packet_snd` takes the
+//! bound card where no address is named), roadmap M21.9 --; `ioctl` only on
+//! a line's unit and only to ask how long it received nothing
+//! (`PPPIOCGIDLE`); `sendmsg` on its connection alone and `write` on its
+//! journal alone -- the numbers of [`super::slot`]: the
 //! connection and the journal where systemd hands them, the slots where the
 //! engine placed them, each holding one descriptor for the engine's whole
 //! life, as `fcntl` is allowed only to ask a descriptor's flags and no call
@@ -27,7 +32,11 @@
 //! The list is `data/engine-system-calls`, compiled in: the calls the
 //! engine's trace by `atomos_confinement::trace` shows it making once
 //! confined, and a margin, each with its reason, of calls a run may make
-//! that the trace need not show. Beside it, `data/engine-start-system-calls`
+//! that the trace need not show. An engine handed a line's three slots
+//! adds `data/engine-line-system-calls` and the line's restrictions to it;
+//! an engine of a link's neighbours may make none of a line's calls -- the
+//! list is keyed by the slots its call hands it (roadmap M21.6). Beside
+//! them, `data/engine-start-system-calls`
 //! is every call the engine makes from its start -- its program loaded, its
 //! confinement laid -- which its unit's own filter, the second wall, must
 //! allow (`atomos_modules::network_engines`).
@@ -36,7 +45,7 @@ use atomos_confinement::layers::Limits;
 use atomos_confinement::system_calls::{AllowList, Condition, Restricted, Restriction};
 use atomos_syscall::seccomp::{Argument, SystemCall};
 
-use super::slot::{CONNECTION, JOURNAL};
+use super::slot::{CONNECTION, JOURNAL, Slot};
 
 /// The engine's limits: its address space 64 MiB -- the program's own
 /// mappings, the reconciler's whole binary among them, and above them the
@@ -57,6 +66,10 @@ pub const LIMITS: Limits = Limits {
 
 /// The engine's list of system calls, compiled in.
 pub const SYSTEM_CALLS: &str = include_str!("../../data/engine-system-calls");
+
+/// The calls a line's engine makes beside [`SYSTEM_CALLS`], compiled in:
+/// its list's only where its call hands it a line's slots.
+pub const LINE_SYSTEM_CALLS: &str = include_str!("../../data/engine-line-system-calls");
 
 /// Every system call the engine makes from its start -- its program
 /// loaded, its confinement laid, and then its list's -- as its trace shows
@@ -87,44 +100,84 @@ fn descriptor(number: i32) -> u64 {
     u64::from(number.unsigned_abs())
 }
 
-/// The calls the engine makes restricted by their arguments: `sendmsg` on
-/// its connection alone, `write` on its journal alone, and `fcntl` only to
-/// ask a descriptor's flags (`F_GETFD`) -- which the standard library does
-/// before it closes one in a build with debug assertions --, never to copy
-/// one to another number.
+/// Whether `slots` are a line's: each of [`Slot::LINE`] among them.
+fn lined(slots: &[Slot]) -> bool {
+    Slot::LINE.iter().all(|slot| slots.contains(slot))
+}
+
+/// The calls an engine handed `slots` makes restricted by their arguments:
+/// `sendmsg` on its connection alone, `write` on its journal alone, `fcntl`
+/// only to ask a descriptor's flags (`F_GETFD`) -- which the standard
+/// library does before it closes one in a build with debug assertions --,
+/// never to copy one to another number; and, where `slots` are a line's,
+/// `sendto` on its discovery and session slots alone, naming no address,
+/// and `ioctl` on its unit alone, asking how long it received nothing.
 ///
 /// # Errors
 ///
 /// [`Error::Unknown`], which the tests rule out.
-pub fn restrictions() -> Result<Vec<Restriction>, Error> {
-    let on = |name: &str, argument: Argument, value: u64| -> Result<Restriction, Error> {
+pub fn restrictions(slots: &[Slot]) -> Result<Vec<Restriction>, Error> {
+    let on = |name: &str, conditions: &[(Argument, &[u64])]| -> Result<Restriction, Error> {
         Ok(Restriction {
             call: name.parse::<SystemCall>().map_err(Error::Unknown)?,
-            conditions: vec![Condition {
-                argument,
-                values: [value].into(),
-            }],
+            conditions: conditions
+                .iter()
+                .map(|(argument, values)| Condition {
+                    argument: *argument,
+                    values: values.iter().copied().collect(),
+                })
+                .collect(),
         })
     };
-    Ok(vec![
-        on("sendmsg", Argument::First, descriptor(CONNECTION))?,
-        on("write", Argument::First, descriptor(JOURNAL))?,
+    let mut restricted = vec![
+        on("sendmsg", &[(Argument::First, &[descriptor(CONNECTION)])])?,
+        on("write", &[(Argument::First, &[descriptor(JOURNAL)])])?,
         on(
             "fcntl",
-            Argument::Second,
-            descriptor(atomos_syscall::io::F_GETFD),
+            &[(Argument::Second, &[descriptor(atomos_syscall::io::F_GETFD)])],
         )?,
-    ])
+    ];
+    if lined(slots) {
+        restricted.push(on(
+            "sendto",
+            &[
+                (
+                    Argument::First,
+                    &[
+                        descriptor(Slot::Discovery.number()),
+                        descriptor(Slot::Session.number()),
+                    ],
+                ),
+                (Argument::Fifth, &[0]),
+                (Argument::Sixth, &[0]),
+            ],
+        )?);
+        restricted.push(on(
+            "ioctl",
+            &[
+                (Argument::First, &[descriptor(Slot::Unit.number())]),
+                (Argument::Second, &[atomos_syscall::ppp::GET_IDLE_REQUEST]),
+            ],
+        )?);
+    }
+    Ok(restricted)
 }
 
-/// The engine's list, [`SYSTEM_CALLS`] read and [`restrictions`] laid on it.
+/// The list of an engine handed `slots`: [`SYSTEM_CALLS`] read -- and
+/// [`LINE_SYSTEM_CALLS`] beside it, where `slots` are a line's -- and
+/// [`restrictions`] laid on it.
 ///
 /// # Errors
 ///
-/// [`Error`]; the tests read the list, so that none that fails ships.
-pub fn allow_list() -> Result<AllowList, Error> {
-    AllowList::read(SYSTEM_CALLS)
-        .map_err(Error::List)?
-        .restricted(restrictions()?)
+/// [`Error`]; the tests read the lists, so that none that fails ships.
+pub fn allow_list(slots: &[Slot]) -> Result<AllowList, Error> {
+    let list = AllowList::read(SYSTEM_CALLS).map_err(Error::List)?;
+    let list = if lined(slots) {
+        let line = AllowList::read(LINE_SYSTEM_CALLS).map_err(Error::List)?;
+        AllowList::of(list.entries().iter().chain(line.entries()).cloned())
+    } else {
+        list
+    };
+    list.restricted(restrictions(slots)?)
         .map_err(Error::Restricted)
 }

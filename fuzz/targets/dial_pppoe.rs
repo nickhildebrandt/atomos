@@ -2,7 +2,9 @@
 
 //! A PPPoE client dialling, driven by an access concentrator the input
 //! plays (M21.9): discovery's answers made to echo the client's Host-Uniq,
-//! PPP packets of any bytes, timers expiring in any order, the line idle or
+//! PPP packets of any bytes, each event's body as long as the longest
+//! frame the card hands the client, timers expiring in any order, the
+//! line idle or
 //! not, renewed, stopped and started again, on a clock that moves as the
 //! input says -- every packet lost that the input does not deliver. The
 //! client may refuse, end and dial again as it likes, and must never panic,
@@ -19,11 +21,19 @@ use atomos_network_pppoe::{
 };
 use atomos_packet::ethernet;
 use atomos_pppoe::discovery::{self, Code, Tag, tag};
+use atomos_pppoe::header;
 use atomos_syscall_process::random::Seeded;
 
 /// The client's card and the concentrator's.
 const HOST: ethernet::Address = [0x52, 0x54, 0, 0, 3, 1];
 const AC: ethernet::Address = [0x52, 0x54, 0, 0, 0x0f, 1];
+
+/// The longest frame the card hands the client: an Ethernet frame of the
+/// 1508 bytes' payload a card carries where RFC 4638's larger payload is
+/// offered, 1522 bytes -- more than any PPP packet of a session (1502) and
+/// any discovery packet the reader takes (1500), so that both limits and
+/// what lies past them are fuzzed. Each event's body is held to it.
+const LONGEST_FRAME: usize = ethernet::HEADER + header::LONGEST_LARGER;
 
 /// The password, which must never be sent while PAP is refused.
 const PASSWORD: &[u8] = b"a password never sent in the clear";
@@ -100,8 +110,8 @@ impl Seen {
     }
 }
 
-/// One run: the input as events, each its first byte's kind and what
-/// follows it.
+/// One run: the input as events, each its first byte's kind, an argument
+/// byte, its body's length in two bytes and the body.
 fn exercise(data: &[u8]) {
     let Some((seed, mut rest)) = data.split_first_chunk::<8>() else {
         return;
@@ -128,7 +138,12 @@ fn exercise(data: &[u8]) {
     seen.take(client.step(now, Event::Start, &mut random));
     while let Some((&kind, after)) = rest.split_first() {
         let (&argument, after) = after.split_first().unwrap_or((&0, after));
-        let length = usize::from(argument).min(after.len());
+        let (said, after) = after
+            .split_first_chunk::<2>()
+            .map_or((0, after), |(said, after)| {
+                (u16::from_be_bytes(*said), after)
+            });
+        let length = usize::from(said).min(LONGEST_FRAME).min(after.len());
         let (body, after) = after.split_at(length);
         rest = after;
         let mut step = |event| client.step(now, event, &mut random);
