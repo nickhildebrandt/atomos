@@ -54,6 +54,12 @@ hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# A quote the signer answered read and its signature verified by the one
+# reader of the TPM's structures (roadmap M18.4).
+atomos-attestation = { workspace = true }
+# A checkpoint the signer signed read as the brake log's reader reads it,
+# by the one log engine (decision 0307).
+atomos-ledger = { workspace = true }
 # Every wait of a test bounded by its category (§7, §5d rule 35).
 atomos-testkit = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31).

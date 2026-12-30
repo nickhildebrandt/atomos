@@ -94,8 +94,13 @@ const ROWS: &[Row] = &[
         scenario: Tests(&[
             "the_anchor_key_signs_the_boot_s_start_in_the_moment",
             "a_unit_admitted_to_nothing_is_refused_and_the_admitted_ones_answered",
+            "the_attestation_key_quotes_pcr_7_and_11_as_the_boot_measured_them",
+            "a_key_is_made_for_the_installation_alone_and_another_unit_s_asking_refused",
         ]),
-        faults: Tests(&["the_anchor_key_is_refused_once_the_moment_has_ended"]),
+        faults: Tests(&[
+            "the_anchor_key_is_refused_once_the_moment_has_ended",
+            "no_key_of_the_signer_s_can_leave_the_tpm_and_one_made_to_is_refused_at_load",
+        ]),
     },
     Row {
         id: "apt",

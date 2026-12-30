@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Verifies: REQ-TPM-7, REQ-TPM-9. Technique: property. Oracle: relation.
+//! Verifies: REQ-TPM-7, REQ-TPM-9, REQ-TPM-31, REQ-TPM-32. Technique: property. Oracle: relation.
 //! What the device signer reads (§7: every parser boundary, roadmap M4.69),
 //! the first byte choosing:
 //!
