@@ -43,23 +43,27 @@ msgstr "Slike"
 msgid "_Picture Format"
 msgstr "Za_pis slike"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Picture _Quality"
-msgstr ""
+msgstr "Kakovost sl_ike"
 
 msgid "Video Recording"
 msgstr "Snemanje videa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Video Format"
-msgstr ""
+msgstr "Zapis _videa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Video Q_uality"
-msgstr ""
+msgstr "Kakovost vi_dea"
 
 msgid "_Record Audio"
 msgstr "_Snemaj zvok"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "S_ound Quality"
-msgstr ""
+msgstr "Kakovost zv_oka"
 
 # Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "_Microphone"
@@ -159,112 +163,145 @@ msgstr "Fotografija, narejena {date}"
 msgid "Recording from {date}"
 msgstr "Posnetek, narejen {date}"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: the choice that leaves a setting to the computer.
 msgid "Automatic (recommended)"
-msgstr ""
+msgstr "Samodejno (priporočeno)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "quality step"
 msgid "Smallest"
-msgstr ""
+msgstr "Najmanjša"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "quality step"
 msgid "Small"
-msgstr ""
+msgstr "Majhna"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "quality step"
 msgid "Standard"
-msgstr ""
+msgstr "Standardna"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "quality step"
 msgid "High"
-msgstr ""
+msgstr "Visoka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "quality step"
 msgid "Best"
-msgstr ""
+msgstr "Najboljša"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Plays on every phone, computer and TV."
-msgstr ""
+msgstr "Predvaja se na vsakem telefonu, računalniku in televizorju."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Plays on most newer devices; older ones cannot play it."
-msgstr ""
+msgstr "Predvaja se na večini novejših naprav; starejše ga ne morejo predvajati."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A modern free format; older devices cannot play it."
-msgstr ""
+msgstr "Sodoben prost zapis; starejše naprave ga ne morejo predvajati."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A free format most computers and browsers play."
-msgstr ""
+msgstr "Prost zapis, ki ga predvaja večina računalnikov in brskalnikov."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The smallest files; fine detail and fast movement look blocky."
-msgstr ""
+msgstr "Najmanjše datoteke; drobne podrobnosti in hitro gibanje so videti kockasti."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Small files that still look good on a phone."
-msgstr ""
+msgstr "Majhne datoteke, ki so na telefonu še vedno videti dobro."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Good quality at a moderate size, right for most videos."
-msgstr ""
+msgstr "Dobra kakovost pri zmerni velikosti, primerna za večino videov."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Finer detail for large screens; larger files."
-msgstr ""
+msgstr "Več podrobnosti za velike zaslone; večje datoteke."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "As close to the original as the format allows; the largest files."
-msgstr ""
+msgstr "Tako blizu izvirniku, kot dopušča zapis; največje datoteke."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Enough for speech; music sounds dull."
-msgstr ""
+msgstr "Dovolj za govor; glasba zveni medlo."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Clear speech and acceptable music."
-msgstr ""
+msgstr "Jasen govor in sprejemljiva glasba."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Good for speech and music."
-msgstr ""
+msgstr "Primerno za govor in glasbo."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Music with every detail most ears hear."
-msgstr ""
+msgstr "Glasba z vsemi podrobnostmi, ki jih sliši večina ušes."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Hardly told apart from the original; the largest sound."
-msgstr ""
+msgstr "Komaj ločljivo od izvirnika; največja velikost zvoka."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The smallest files; edges and skies show blocks."
-msgstr ""
+msgstr "Najmanjše datoteke; na robovih in nebu so vidne kocke."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Small files for sending; details soften when you look closely."
-msgstr ""
+msgstr "Majhne datoteke za pošiljanje; ob natančnem ogledu so podrobnosti mehkejše."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Good quality at a moderate size, right for most pictures."
-msgstr ""
+msgstr "Dobra kakovost pri zmerni velikosti, primerna za večino slik."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Fine detail kept; larger files."
-msgstr ""
+msgstr "Ohranjene drobne podrobnosti; večje datoteke."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Hardly any loss; the largest files."
-msgstr ""
+msgstr "Skoraj brez izgub; največje datoteke."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Opens everywhere; small files with a slight loss of detail."
-msgstr ""
+msgstr "Odpre se povsod; majhne datoteke z rahlo izgubo podrobnosti."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No loss of detail at all; much larger files."
-msgstr ""
+msgstr "Brez kakršne koli izgube podrobnosti; precej večje datoteke."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a size, such as "45 MB".
 msgid "About %s a minute"
-msgstr ""
+msgstr "Približno %s na minuto"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a size, such as "2.1 MB".
 msgid "About %s a picture"
-msgstr ""
+msgstr "Približno %s na sliko"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The graphics card does the work, which saves battery"
-msgstr ""
+msgstr "Delo opravi grafična kartica, kar varčuje z baterijo"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Little work for the processor"
-msgstr ""
+msgstr "Malo dela za procesor"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The processor does the work: a moderate load"
-msgstr ""
+msgstr "Delo opravi procesor: zmerna obremenitev"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The processor does the work: a heavy load that drains the battery faster"
-msgstr ""
+msgstr "Delo opravi procesor: velika obremenitev, ki hitreje prazni baterijo"
 
 # Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
@@ -482,9 +519,10 @@ msgstr "Kopirano na odložišče"
 msgid "Could not open the link"
 msgstr "Povezave ni mogoče odpreti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: a QR code that is one of several parts of a message, such as "Part 2 of 3": %1$s is its number, %2$s how many there are.
 msgid "Part %1$s of %2$s"
-msgstr ""
+msgstr "Del %1$s od %2$s"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The camera is shown"
@@ -494,23 +532,29 @@ msgstr "Kamera je prikazana"
 msgid "A video is being recorded"
 msgstr "Poteka snemanje videa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The largest size up to Full HD at a smooth frame rate."
-msgstr ""
+msgstr "Največja velikost do Full HD pri tekoči hitrosti sličic."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The sharpest picture; the largest files."
-msgstr ""
+msgstr "Najostrejša slika; največje datoteke."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Less sharp than the largest; smaller files."
-msgstr ""
+msgstr "Manj ostra kot največja; manjše datoteke."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The fastest rate the size allows, up to 30 frames a second."
-msgstr ""
+msgstr "Najvišja hitrost, ki jo velikost dopušča, do 30 sličic na sekundo."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The smoothest movement; the largest files."
-msgstr ""
+msgstr "Najbolj tekoče gibanje; največje datoteke."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Less smooth movement; smaller files."
-msgstr ""
+msgstr "Manj tekoče gibanje; manjše datoteke."
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Default Microphone"
@@ -639,26 +683,34 @@ msgstr "Zapis slike"
 msgid "Whether to save pictures as png or jpeg"
 msgstr "Ali naj se slike shranijo v zapisu png ali jpeg"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Picture quality"
-msgstr ""
+msgstr "Kakovost slike"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The quality step a JPEG picture is saved at, or automatic for the recommended one."
-msgstr ""
+msgstr "Stopnja kakovosti, s katero se shrani slika JPEG, ali samodejno za priporočeno."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Video format"
-msgstr ""
+msgstr "Zapis videa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The video codec to record in where this computer records and plays it, or automatic for the best one it does."
-msgstr ""
+msgstr "Kodek, v katerem se snema video, če ga ta računalnik zna snemati in predvajati, ali samodejno za najboljšega, ki ga zna."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Video quality"
-msgstr ""
+msgstr "Kakovost videa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The quality step a video's picture is recorded at, or automatic for the recommended one."
-msgstr ""
+msgstr "Stopnja kakovosti, s katero se posname slika videa, ali samodejno za priporočeno."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sound quality"
-msgstr ""
+msgstr "Kakovost zvoka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The quality step a video's sound is recorded at, or automatic for the recommended one."
-msgstr ""
+msgstr "Stopnja kakovosti, s katero se posname zvok videa, ali samodejno za priporočeno."

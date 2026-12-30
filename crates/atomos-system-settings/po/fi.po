@@ -378,44 +378,57 @@ msgstr "Äänitasot"
 msgid "No Sound Playing"
 msgstr "Ääntä ei toisteta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The level meter could not start"
-msgstr ""
+msgstr "Tasomittaria ei voitu käynnistää"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The speaker test could not start"
-msgstr ""
+msgstr "Kaiutintestiä ei voitu käynnistää"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Front Left"
-msgstr ""
+msgstr "Etu vasen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Front Left-of-center"
-msgstr ""
+msgstr "Etu vasen-keski"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Front Center"
-msgstr ""
+msgstr "Etu keski"
 
+# Taken from the catalogue of atomos-sound-recorder, where GNOME's translators translate the same message so.
 msgid "Mono"
-msgstr ""
+msgstr "Mono"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Front Right-of-center"
-msgstr ""
+msgstr "Etu oikea-keski"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Front Right"
-msgstr ""
+msgstr "Etu oikea"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Side Left"
-msgstr ""
+msgstr "Sivu vasen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Side Right"
-msgstr ""
+msgstr "Sivu oikea"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Rear Left"
-msgstr ""
+msgstr "Taka vasen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Rear Center"
-msgstr ""
+msgstr "Taka keski"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Rear Right"
-msgstr ""
+msgstr "Taka oikea"
 
 msgid "_Name"
 msgstr "_Nimi"

@@ -10,8 +10,9 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n!=1);\n"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "You may choose to wait a short while for it to continue or force the app to quit entirely"
-msgstr ""
+msgstr "Võid veidi oodata, kuni see jätkab, või sundida rakenduse täielikult sulguma"
 
 msgid "Force Quit"
 msgstr "Sundsulge"
@@ -25,14 +26,16 @@ msgstr "Eelmine kuu"
 msgid "Next month"
 msgstr "Järgmine kuu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "World Clocks and Weather"
-msgstr ""
+msgstr "Maailmakellad ja ilm"
 
 msgid "Overview"
 msgstr "Ülevaade"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Type to search"
-msgstr ""
+msgstr "Kirjuta otsimiseks"
 
 msgid "Windows"
 msgstr "Aknad"
@@ -40,11 +43,13 @@ msgstr "Aknad"
 msgid "Search"
 msgstr "Otsing"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search Results of the Apps"
-msgstr ""
+msgstr "Rakenduste otsingutulemused"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No results"
-msgstr ""
+msgstr "Tulemusi pole"
 
 msgid "Dash"
 msgstr "Dokk"
@@ -57,18 +62,21 @@ msgstr "Ülemine riba"
 msgid "Activities"
 msgstr "Tegevused"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Live Items"
-msgstr ""
+msgstr "Aktiivsed näidikud"
 
 msgctxt "System menu in the top bar"
 msgid "System"
 msgstr "Süsteem"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keep Awake is on"
-msgstr ""
+msgstr "Ärkvelhoidmine on sees"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Power Off Menu"
-msgstr ""
+msgstr "Väljalülitamise menüü"
 
 msgctxt "title"
 msgid "Power Off"
@@ -77,62 +85,74 @@ msgstr "Väljalülitamine"
 msgid "Suspend"
 msgstr "Uinak"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Restart…"
-msgstr ""
+msgstr "Taaskäivita…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Power Off…"
-msgstr ""
+msgstr "Lülita välja…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Log Out…"
-msgstr ""
+msgstr "Logi välja…"
 
 msgid "Volume"
 msgstr "Helivaljus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Open menu"
-msgstr ""
+msgstr "Ava menüü"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sound Output"
-msgstr ""
+msgstr "Heliväljund"
 
 msgid "Microphone"
 msgstr "Mikrofon"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sound Input"
-msgstr ""
+msgstr "Helisisend"
 
 msgid "Brightness"
 msgstr "Heledus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Do Not Disturb"
-msgstr ""
+msgstr "Ära sega"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keep Awake"
-msgstr ""
+msgstr "Hoia ärkvel"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-
 #. score to separate the date from the time.
 msgid "%a %b %-e_%R:%S"
-msgstr ""
+msgstr "%a, %-e. %b_%R:%S"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-
 #. score to separate the date from the time.
 msgid "%a %b %-e_%R"
-msgstr ""
+msgstr "%a, %-e. %b_%R"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: This is the time format with full date
 #. used in 24-hour mode. Please keep the underscore to
 #. separate the date from the time.
 msgid "%b %-e_%R:%S"
-msgstr ""
+msgstr "%-e. %b_%R:%S"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: This is the time format with full date
 #. used in 24-hour mode. Please keep the underscore to
 #. separate the date from the time.
 msgid "%b %-e_%R"
-msgstr ""
+msgstr "%-e. %b_%R"
 
 #. Translators: This is the time format with day used
 #. in 24-hour mode.
@@ -154,29 +174,33 @@ msgstr "%R:%S"
 msgid "%R"
 msgstr "%R"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: This is a time format with full date plus day used
 #. for AM/PM. Please keep the under-score to separate the date from
 #. the time.
 msgid "%a %b %-e_%l:%M:%S %p"
-msgstr ""
+msgstr "%a, %-e. %b_%l:%M:%S %p"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: This is a time format with full date plus day used
 #. for AM/PM. Please keep the under-score to separate the date from
 #. the time.
 msgid "%a %b %-e_%l:%M %p"
-msgstr ""
+msgstr "%a, %-e. %b_%l:%M %p"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: This is a time format with full date used
 #. for AM/PM. Please keep the underscore to separate the date
 #. from the time.
 msgid "%b %-e_%l:%M:%S %p"
-msgstr ""
+msgstr "%-e. %b_%l:%M:%S %p"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: This is a time format with full date used
 #. for AM/PM. Please keep the underscore to separate the date
 #. from the time.
 msgid "%b %-e_%l:%M %p"
-msgstr ""
+msgstr "%-e. %b_%l:%M %p"
 
 #. Translators: This is a time format with day used
 #. for AM/PM.
@@ -277,35 +301,43 @@ msgctxt "date day number format"
 msgid "%d"
 msgstr "%d"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A workspace's name; %d is its number, counted from 1.
 msgid "Workspace %d"
-msgstr ""
+msgstr "Tööala %d"
 
 #. Translators: Said in the overview when an app could not be started; %s is the app's name.
 msgid "Failed to launch “%s”"
 msgstr "„%s“ käivitamine nurjus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
-msgstr ""
+msgstr "%d %%"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
-msgstr ""
+msgstr "„%s“ ei reageeri"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Mute"
-msgstr ""
+msgstr "Vaigista"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Unmute"
-msgstr ""
+msgstr "Taasta heli"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keep awake turned on in the quick settings"
-msgstr ""
+msgstr "Ärkvelhoidmine on kiirseadetes sisse lülitatud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "Not allowed on this computer"
-msgstr ""
+msgstr "Selles arvutis pole lubatud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
-msgstr ""
+msgstr "Arvuti ei vastanud"

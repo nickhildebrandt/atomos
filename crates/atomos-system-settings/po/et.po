@@ -20,20 +20,24 @@ msgstr "Sätted"
 msgid "Search"
 msgstr "Otsi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Main Menu"
-msgstr ""
+msgstr "Peamenüü"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search settings"
-msgstr ""
+msgstr "Otsi sätteid"
 
 msgid "Wi-Fi"
 msgstr "Wi-Fi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Control how you connect to Wi-Fi networks"
-msgstr ""
+msgstr "Wi-Fi-võrkudega ühendumise viisi muutmine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;"
-msgstr ""
+msgstr "Võrk;Traadita;Juhtmeta;Wi-Fi;Wifi;WLAN;IP;LAN;Lairiba;DNS;Kuumkoht;Leviala;"
 
 msgid "Network"
 msgstr "Võrk"
@@ -41,8 +45,9 @@ msgstr "Võrk"
 msgid "Control how you connect to the Internet"
 msgstr "Internetiga ühendumise viisi muutmine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr ""
+msgstr "Võrk;IP;LAN;Puhverserver;Proksi;WAN;Lairiba;Modem;Bluetooth;vpn;DNS;"
 
 msgid "Bluetooth"
 msgstr "Bluetooth"
@@ -50,8 +55,9 @@ msgstr "Bluetooth"
 msgid "Turn Bluetooth on and off and connect your devices"
 msgstr "Bluetoothi sisse- ja väljalülitamine ning seadmete ühendamine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "share;sharing;bluetooth;obex;"
-msgstr ""
+msgstr "jaga;jagamine;bluetooth;obex;"
 
 msgid "Displays"
 msgstr "Kuvad"
@@ -59,8 +65,9 @@ msgstr "Kuvad"
 msgid "Choose how to use connected monitors and projectors"
 msgstr "Kuvarite ja projektorite kasutuse muutmine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
-msgstr ""
+msgstr "Paneel;Projektor;xrandr;Ekraan;Kuvar;Eraldusvõime;Lahutusvõime;Värskendussagedus;Monitor;"
 
 msgid "Sound"
 msgstr "Heli"
@@ -68,8 +75,9 @@ msgstr "Heli"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Helivaljuse, sisendite, väljundite ja sündmuste helide muutmine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr ""
+msgstr "Kaart;Helikaart;Mikrofon;Helivaljus;Valjus;Hajutus;Tasakaal;Bluetooth;Peakomplekt;Heli;Väljund;Sisend;"
 
 msgid "Power"
 msgstr "Vooluhaldus"
@@ -77,17 +85,20 @@ msgstr "Vooluhaldus"
 msgid "View your battery status and change power saving settings"
 msgstr "Aku oleku vaatamine ja voolusäästu sätete muutmine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;"
-msgstr ""
+msgstr "Vooluhaldus;Toide;Uinak;Uinumine;Ootelolek;Talveuni;Aku;Heledus;Tumenda;Tühjenda;Monitor;DPMS;Jõude;Energia;"
 
 msgid "Keyboard"
 msgstr "Klaviatuur"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Change keyboard shortcuts and set your typing preferences, keyboard layouts and input sources"
-msgstr ""
+msgstr "Kiirklahvide muutmine ning trükkimise eelistuste, klaviatuuripaigutuste ja sisendallikate määramine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;"
-msgstr ""
+msgstr "Kiirklahv;Otseklahv;Tööala;Aken;Suuruse muutmine;Suurendus;Suum;Kontrast;Sisend;Allikas;Lukusta;Helivaljus;Kiirklahvid;Komponeerimine;Märk;Sümbol;"
 
 msgid "System"
 msgstr "Süsteem"
@@ -95,14 +106,16 @@ msgstr "Süsteem"
 msgid "View information about your system"
 msgstr "Süsteemi andmete kuvamine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
-msgstr ""
+msgstr "seade;süsteem;teave;andmed;üksikasjad;hostinimi;masinanimi;mälu;protsessor;versioon;tarkvara;operatsioonisüsteem;os;mudel;keel;regioon;piirkond;riik;vormingud;numbrid;arvud;ühikud;kell;ajavöönd;kuupäev;asukoht;kaugühendus;kaugtöölaud;töölaud;rdp;vnc;ssh;"
 
 msgid "Date & Time"
 msgstr "Kuupäev ja kellaaeg"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Time zone and clock settings"
-msgstr ""
+msgstr "Ajavööndi ja kella sätted"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Kell;Ajavöönd;Asukoht;"
@@ -110,30 +123,37 @@ msgstr "Kell;Ajavöönd;Asukoht;"
 msgid "Users"
 msgstr "Kasutajad"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Your Account"
-msgstr ""
+msgstr "Sinu konto"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
-msgstr ""
+msgstr "Sisselogimine;Nimi;Sõrmejälg;Avatar;Logo;Nägu;Parool;Salasõna;Vanemlik;Lapselukk;Piirangud;Kasutus;Laps;"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "About"
-msgstr ""
+msgstr "Teave"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Hardware details and software versions"
-msgstr ""
+msgstr "Riistvara üksikasjad ja tarkvara versioonid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
-msgstr ""
+msgstr "seade;süsteem;teave;hostinimi;mälu;protsessor;versioon;vaikimisi;vaikeväärtus;rakendus;eelistatud;cd;dvd;usb;heli;video;plaat;ketas;eemaldatav;meedia;andmekandja;autokäivitus;winver;"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Battery Level"
-msgstr ""
+msgstr "Aku tase"
 
 msgid "Battery"
 msgstr "Aku"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
 msgid "%d %%"
-msgstr ""
+msgstr "%d %%"
 
 msgid "Charging"
 msgstr "Laadimine"
@@ -144,61 +164,77 @@ msgstr "Tühjenemine"
 msgid "Fully charged"
 msgstr "Täis laetud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Not charging"
-msgstr ""
+msgstr "Ei laadi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Power Mode"
-msgstr ""
+msgstr "Toiterežiim"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Power profile"
 msgid "P_erformance"
-msgstr ""
+msgstr "_Jõudlus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "High performance and power usage"
-msgstr ""
+msgstr "Suur jõudlus ja energiakulu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Power profile"
 msgid "Ba_lanced"
-msgstr ""
+msgstr "_Tasakaalustatud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Standard performance and power usage"
-msgstr ""
+msgstr "Tavaline jõudlus ja energiakulu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Power profile"
 msgid "P_ower Saver"
-msgstr ""
+msgstr "_Voolusääst"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Reduced performance and power usage"
-msgstr ""
+msgstr "Vähendatud jõudlus ja energiakulu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Performance mode temporarily disabled due to high operating temperature"
-msgstr ""
+msgstr "Jõudlusrežiim on kõrge töötemperatuuri tõttu ajutiselt keelatud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Lap detected: performance mode temporarily unavailable. Move the device to a stable surface to restore."
-msgstr ""
+msgstr "Seade on sülel: jõudlusrežiim pole ajutiselt saadaval. Taastamiseks aseta seade stabiilsele pinnale."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Performance mode temporarily disabled"
-msgstr ""
+msgstr "Jõudlusrežiim on ajutiselt keelatud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Power saver enabled due to low battery. Previous mode will be restored when battery is charged."
-msgstr ""
+msgstr "Madala akutaseme tõttu on voolusääst lubatud. Eelmine režiim taastatakse, kui aku on laetud."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: "%s" is an application name
 msgid "Power Saver mode activated by “%s”"
-msgstr ""
+msgstr "Voolusäästurežiimi aktiveeris „%s“"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: "%s" is an application name
 msgid "Performance mode activated by “%s”"
-msgstr ""
+msgstr "Jõudlusrežiimi aktiveeris „%s“"
 
 msgid "Wired"
 msgstr "Juhtmega"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "These networks are part of the system configuration and change with a new version of it."
-msgstr ""
+msgstr "Need võrgud on osa süsteemi konfiguratsioonist ja muutuvad koos selle uue versiooniga."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No wired network is configured."
-msgstr ""
+msgstr "Ühtegi juhtmega võrku pole seadistatud."
 
 msgid "Connected"
 msgstr "Ühendatud"
@@ -224,41 +260,52 @@ msgstr "Haldamata"
 msgid "Connection failed"
 msgstr "Ühendumine nurjus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Date &amp; Time"
-msgstr ""
+msgstr "_Kuupäev ja kellaaeg"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Users"
-msgstr ""
+msgstr "K_asutajad"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_About"
-msgstr ""
+msgstr "_Teave"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Software Information"
-msgstr ""
+msgstr "Tarkvara teave"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operating System Name"
-msgstr ""
+msgstr "Operatsioonisüsteemi nimi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operating System Build"
-msgstr ""
+msgstr "Operatsioonisüsteemi järk"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Date &amp; _Time"
-msgstr ""
+msgstr "Kuupäev ja _kellaaeg"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Time Z_one"
-msgstr ""
+msgstr "_Ajavöönd"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration"
-msgstr ""
+msgstr "Määratud süsteemi konfiguratsiooniga"
 
 msgid "Time _Format"
 msgstr "Aja _vorming"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_24-hour"
-msgstr ""
+msgstr "_24-tunnine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "AM / _PM"
-msgstr ""
+msgstr "EL / _PL"
 
 #. Translators: This is the full date and time format used in 12-hour mode.
 msgid "%e %B %Y, %l:%M %p"
@@ -268,17 +315,21 @@ msgstr "%e. %B %Y, %l:%M %p"
 msgid "%e %B %Y, %R"
 msgstr "%e. %B %Y, %R"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Automatic _Date &amp; Time"
-msgstr ""
+msgstr "Aut_omaatne kuupäev ja kellaaeg"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Kept by the time service, from time servers over NTS"
-msgstr ""
+msgstr "Ajateenus sünkroniseerib ajaserveritest NTS-i kaudu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Synchronised"
-msgstr ""
+msgstr "Sünkroniseeritud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Not synchronised"
-msgstr ""
+msgstr "Pole sünkroniseeritud"
 
 msgid "Unknown"
 msgstr "Tundmatu"
@@ -286,319 +337,405 @@ msgstr "Tundmatu"
 msgid "Input Sources"
 msgstr "Sisendseadmed"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The keyboard layouts are part of the system configuration."
-msgstr ""
+msgstr "Klaviatuuripaigutused on osa süsteemi konfiguratsioonist."
 
 msgid "Output"
 msgstr "Väljund"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Output Device"
-msgstr ""
+msgstr "_Väljundseade"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Configuration"
-msgstr ""
+msgstr "_Konfiguratsioon"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "O_utput Volume"
-msgstr ""
+msgstr "Väljundi _helivaljus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Balance"
-msgstr ""
+msgstr "_Tasakaal"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Fad_e"
-msgstr ""
+msgstr "Ha_jutus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Subwoofer"
-msgstr ""
+msgstr "_Bassikõlar"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Balance"
-msgstr ""
+msgstr "Tasakaal"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Fade"
-msgstr ""
+msgstr "Hajutus"
 
 msgid "Subwoofer"
 msgstr "Bassikõlar"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Test"
-msgstr ""
+msgstr "T_esti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Test Speakers"
-msgstr ""
+msgstr "Kõlarite test"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Select a Speaker"
-msgstr ""
+msgstr "Vali kõlar"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Output Device"
-msgstr ""
+msgstr "Väljundseade"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Output Devices"
-msgstr ""
+msgstr "Väljundseadmeid pole"
 
 msgid "Input"
 msgstr "Sisend"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Input Device"
-msgstr ""
+msgstr "_Sisendseade"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Con_figuration"
-msgstr ""
+msgstr "Kon_figuratsioon"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "I_nput Volume"
-msgstr ""
+msgstr "Sisendi _helivaljus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Input Device"
-msgstr ""
+msgstr "Sisendseade"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Input Devices"
-msgstr ""
+msgstr "Sisendseadmeid pole"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Mute"
-msgstr ""
+msgstr "Vaigista"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Unmute"
-msgstr ""
+msgstr "Taasta heli"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Volume"
-msgstr ""
+msgstr "Helivaljus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Volume Levels"
-msgstr ""
+msgstr "Helivaljuse tasemed"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Sound Playing"
-msgstr ""
+msgstr "Heli ei mängi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The level meter could not start"
-msgstr ""
+msgstr "Tasememõõdikut ei saanud käivitada"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The speaker test could not start"
-msgstr ""
+msgstr "Kõlarite testi ei saanud käivitada"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Front Left"
-msgstr ""
+msgstr "Eesmine vasak"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Front Left-of-center"
-msgstr ""
+msgstr "Eesmine keskmisest vasakul"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Front Center"
-msgstr ""
+msgstr "Eesmine keskmine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Mono"
-msgstr ""
+msgstr "Mono"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Front Right-of-center"
-msgstr ""
+msgstr "Eesmine keskmisest paremal"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Front Right"
-msgstr ""
+msgstr "Eesmine parem"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Side Left"
-msgstr ""
+msgstr "Külgmine vasak"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Side Right"
-msgstr ""
+msgstr "Külgmine parem"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Rear Left"
-msgstr ""
+msgstr "Tagumine vasak"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Rear Center"
-msgstr ""
+msgstr "Tagumine keskmine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Rear Right"
-msgstr ""
+msgstr "Tagumine parem"
 
 msgid "_Name"
 msgstr "_Nimi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
+msgstr "Määratud süsteemi konfiguratsiooniga või organisatsiooni identiteediteenusega"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Bluetooth Found"
-msgstr ""
+msgstr "Bluetoothi ei leitud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Plug in a dongle to use Bluetooth"
-msgstr ""
+msgstr "Bluetoothi kasutamiseks ühenda adapter"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bluetooth Turned Off"
-msgstr ""
+msgstr "Bluetooth on välja lülitatud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Turn on to connect devices"
-msgstr ""
+msgstr "Seadmete ühendamiseks lülita sisse"
 
 msgid "Devices"
 msgstr "Seadmed"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Searching for devices…"
-msgstr ""
+msgstr "Seadmete otsimine…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Bluetooth device"
 msgid "Disconnected"
-msgstr ""
+msgstr "Pole ühendatud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
-msgstr ""
+msgstr "Seadistamata"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
-msgstr ""
+msgstr "See säte pole veel saadaval."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The service that owns this setting does not answer."
-msgstr ""
+msgstr "Selle sätte eest vastutav teenus ei vasta."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The service that owns this setting does not let this account read it."
-msgstr ""
+msgstr "Selle sätte eest vastutav teenus ei luba sellel kontol seda lugeda."
 
 msgid "Keyboard Shortcuts"
 msgstr "Kiirklahvid"
 
+# atomos names no translator here: the message itself, as the kit's translation module says, where nobody is named.
 msgid "translator-credits"
-msgstr ""
+msgstr "translator-credits"
 
 msgid "Print version information and exit"
 msgstr "Versiooniandmete printimine ja väljumine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "General"
-msgstr ""
+msgstr "Üldine"
 
 msgctxt "shortcut window"
 msgid "Keyboard Shortcuts"
 msgstr "Kiirklahvid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Show Help"
-msgstr ""
+msgstr "Näita abi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Main Menu"
-msgstr ""
+msgstr "Peamenüü"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Show Preferences"
-msgstr ""
+msgstr "Näita eelistusi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Close Window"
-msgstr ""
+msgstr "Sulge aken"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Close Tab"
-msgstr ""
+msgstr "Sulge kaart"
 
 msgctxt "shortcut window"
 msgid "Quit"
 msgstr "Lõpeta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Preferences"
-msgstr ""
+msgstr "_Eelistused"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keyboard Shortcuts"
-msgstr ""
+msgstr "_Kiirklahvid"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgid "_Help"
-msgstr ""
+msgstr "A_bi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Osa atomose töölauast."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Sellel programmil pole mingit garantiid. Seda võib jagada ja muuta litsentsi <a href=\"%1$s\">%2$s</a> tingimustel."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Litsents: <a href=\"%1$s\">%2$s</a>. atomose töölaud muutis seda aastal %3$s ja muudetud versiooni litsents on <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Selle litsentsid ja autorid on loetletud <a href=\"%s\">autoriõiguse failis</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s autorid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU üldine avalik litsents, versioon 2 või uuem"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU üldine avalik litsents, versioon 3 või uuem"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU teekide üldine avalik litsents, versioon 2 või uuem"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU vähem üldine avalik litsents, versioon 2.1 või uuem"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU vähem üldine avalik litsents, versioon 3 või uuem"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache litsents, versioon 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Juhend pole paigaldatud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Juhendit ei saanud avada"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Toimingud"
 
 msgid "Cancel"
 msgstr "Loobu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Finished"
-msgstr ""
+msgstr "Lõpetatud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Cancelled"
-msgstr ""
+msgstr "Katkestatud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d toiming on lõppenud"
+msgstr[1] "%d toimingut on lõppenud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Toimingud on käimas"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Toiming on veel käimas"
+msgstr[1] "Toimingud on veel käimas"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "See võib pärast akna sulgemist edasi töötada ja teavitus annab teada, kui see on lõppenud."
+msgstr[1] "Need võivad pärast akna sulgemist edasi töötada ja teavitus annab teada, kui need on lõppenud."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "Jäta _käima"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_Katkesta toiming"
+msgstr[1] "_Katkesta toimingud"
 
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
 msgid "_Back"
-msgstr ""
+msgstr "_Tagasi"
 
 msgid "Location"
 msgstr "Asukoht"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "View Options"
-msgstr ""
+msgstr "Vaate valikud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search Commands"
-msgstr ""
+msgstr "Käskude otsing"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Results Found"
-msgstr ""
+msgstr "Tulemusi ei leitud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Configure your system"
-msgstr ""
+msgstr "Süsteemi seadistamine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_About Settings"
-msgstr ""
+msgstr "Sätetest _lähemalt"
 
 msgid "List possible panel names and exit"
 msgstr "Võimalike paneelinimed kuvamine ja väljumine"
@@ -609,38 +746,47 @@ msgstr "Teksti otsimine"
 msgid "Panel to display"
 msgstr "Kuvatav paneel"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the panel name the command line gave.
 msgid "There is no panel named “%s”."
-msgstr ""
+msgstr "Paneeli nimega „%s“ pole."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The setting could not be changed"
-msgstr ""
+msgstr "Sätet ei saanud muuta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Panels"
-msgstr ""
+msgstr "Paneelid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Search"
-msgstr ""
+msgstr "Otsing"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
-msgstr ""
+msgstr "Mine tagasi eelmisele paneelile"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
-msgstr ""
+msgstr "Katkesta otsing"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"
 msgstr "Eelistused;Sätted;Seaded;Seadistused;"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Settings is the primary interface for configuring your system."
-msgstr ""
+msgstr "Sätted on süsteemi seadistamise peamine kasutajaliides."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The identifier for the last Settings panel to be opened"
-msgstr ""
+msgstr "Viimati avatud sätete paneeli identifikaator"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
-msgstr ""
+msgstr "Viimati avatud sätete paneeli identifikaator. Tundmatuid väärtusi eiratakse ja valitakse võrgupaneel."

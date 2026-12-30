@@ -987,10 +987,11 @@ msgstr "Uusi ajastin"
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"
 msgstr "time;timer;alarm;world clock;stopwatch;time zone;aika;ajastin;hälytys;herätys;maailmankello;aikavyöhyke;"
 
+# The English word stays: the language joins a place by a case ending, no word of its own that a search could set aside.
 #. Translators: the word that joins a time to its place in a search of the desktop, as in "time in Berlin"; one word, no spaces.
 msgctxt "search"
 msgid "in"
-msgstr ""
+msgstr "in"
 
 msgid "Keep track of time"
 msgstr "Pysy ajan tasalla"
