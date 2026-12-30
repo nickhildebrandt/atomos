@@ -40,7 +40,9 @@ upstream writes it, and the modules it became.
   Inc.) -> `listing` (a folder's entries, the hidden and backup names,
   a folder's `.hidden` file); `src/nautilus-file.c` also -> `order`
   (`nautilus_file_compare_for_sort`) and `thumbnail`
-  (`nautilus_file_should_show_thumbnail`).
+  (`nautilus_file_should_show_thumbnail`); `src/nautilus-directory.c`
+  also -> `reread` (what its `files-added` and `files-changed` tell a
+  view: a file read again stays the item shown).
 - GLib's `g_utf8_collate_key_for_filename` (`glib/gunicollate.c`) was
   ported here and moved, with the names upstream sorts last, into the
   leaf crate `atomos-name-order` (its own `ATTRIBUTION.md`), the one order
