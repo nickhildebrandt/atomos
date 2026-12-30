@@ -169,20 +169,26 @@ impl PacketBuilder {
     }
 
     /// Keeps the packets of `space_id` within their keys' confidentiality
-    /// limit (RFC 9001 section 6.6): the 1-RTT keys are updated before it,
-    /// a handshake space's connection closed gracefully at its last packet
-    /// and killed beyond it. Answers whether a packet may still be sent.
+    /// limit (RFC 9001 section 6.6): the 1-RTT keys are updated before it;
+    /// keys that are not -- a handshake space's, or 1-RTT keys whose update
+    /// is held back while the last one is not done with (section 6.5) --
+    /// have their connection closed gracefully at their last packet and
+    /// killed beyond it, as an endpoint that cannot update must stop using
+    /// the connection. Answers whether a packet may still be sent.
     fn within_key_limits(now: Instant, space_id: SpaceId, connection: &mut Connection) -> bool {
         // Initiate key update if we're approaching the confidentiality limit
-        let sent_with_keys = connection.spaces[space_id].sent_with_keys;
-        if space_id == SpaceId::Data {
-            if sent_with_keys >= connection.key_phase_size {
-                connection.force_key_update();
-            }
+        if space_id == SpaceId::Data
+            && connection.spaces[space_id].sent_with_keys >= connection.key_phase_size
+        {
+            connection.force_key_update();
             // A key update whose keys could not be made ended the
             // connection: nothing more is sent under the old keys.
-            return !connection.state.is_drained();
+            if connection.state.is_drained() {
+                return false;
+            }
         }
+        // Counted anew where the keys were just updated.
+        let sent_with_keys = connection.spaces[space_id].sent_with_keys;
         // A space is written to only with its keys (`space_can_send`).
         let confidentiality_limit = connection.spaces[space_id]
             .crypto
