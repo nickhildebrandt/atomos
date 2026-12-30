@@ -1452,6 +1452,7 @@ pub(crate) mod tests {
     use std::path::Path;
 
     use atomos_png::picture::{self, Pixels};
+    use atomos_syscall_process::random::Seeded;
 
     use super::{
         Error, MARK, PLACEHOLDER, Settings, Written, address, built, copied, destination, digested,
@@ -2496,10 +2497,9 @@ pub(crate) mod tests {
         let into = root.join("target/site");
         let manual = copied_into(root, &into);
         let mut noise = Vec::new();
-        let mut state: u32 = 1;
+        let mut stream = Seeded::new(1);
         for _ in 0..(500 * 500) {
-            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            let [red, green, blue, _] = state.to_be_bytes();
+            let [red, green, blue, ..] = stream.draw().to_be_bytes();
             noise.extend([red, green, blue, u8::MAX]);
         }
         std::fs::write(

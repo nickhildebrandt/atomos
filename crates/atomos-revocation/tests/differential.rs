@@ -169,7 +169,7 @@ proptest! {
         blocks in 0_usize..6,
         columns in 0_usize..4,
     ) {
-        let mut draws = Draws(seed);
+        let mut draws = Draws::new(seed);
         let model = drawn(&mut draws, blocks, columns);
         let (mine, theirs) = (model.encoding_3(), model.encoding_4());
         let filter = Filter::read(&mine).unwrap();
@@ -198,7 +198,7 @@ proptest! {
         rank in 0_u64..3,
         inverted in any::<bool>(),
     ) {
-        let mut draws = Draws(seed);
+        let mut draws = Draws::new(seed);
         let issuer = [5; 32];
         let set = Set {
             issuer,

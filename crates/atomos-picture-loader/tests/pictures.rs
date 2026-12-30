@@ -26,6 +26,7 @@ use atomos_picture_loader::{
 };
 use atomos_syscall::fs::{SealFlags, fcntl_add_seals};
 use atomos_syscall::net::{RecvFlags, recvmsg};
+use atomos_syscall_process::random::Seeded;
 use moxcms::{ColorProfile, DataColorSpace};
 use proptest::prelude::{Just, Strategy, TestCaseError, any, prop_assert_eq, prop_oneof, proptest};
 
@@ -823,8 +824,8 @@ proptest! {
         let (code, channels) = kind;
         let depth = if sixteen { 16 } else { 8 };
         let length = width as usize * height as usize * channels * usize::from(depth / 8);
-        let mut noise = images::Noise::new(seed);
-        let data: Vec<u8> = (0..length).map(|_| noise.byte()).collect();
+        let mut noise = Seeded::new(seed);
+        let data: Vec<u8> = (0..length).map(|_| noise.draw().to_be_bytes()[0]).collect();
         let png = images::png(width, height, code, depth, &data, &[]);
         let request = if whole {
             Request::whole(colour)

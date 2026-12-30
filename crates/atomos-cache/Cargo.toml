@@ -34,7 +34,8 @@ atomos-cryptography = { workspace = true }
 # account that builds, which a cache belongs to (decision 0091).
 atomos-syscall = { workspace = true }
 # The locks of a cache's lease, its roots and its collection, let go by
-# name the moment they are dropped (§5d rule 42).
+# name the moment they are dropped (§5d rule 42); and the workspace's one
+# seeded stream, which a test's contents are drawn from (§5d rule 28).
 atomos-syscall-process = { workspace = true }
 # A kept tree described as the workspace describes every tree of files,
 # once (ruling 10 of 2026-12-27): the store keeps no second description.

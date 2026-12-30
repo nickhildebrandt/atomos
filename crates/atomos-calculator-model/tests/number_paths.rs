@@ -331,7 +331,7 @@ fn the_system_seeds_a_stream_of_the_unit_interval() {
             .windows(2)
             .any(|pair| (pair[0] - pair[1]).abs() > f64::EPSILON)
     );
-    // Two streams seeded from the system are two: each its own 256 bits.
+    // Two streams seeded from the system are two: each its own 64 bits.
     let mut other = RandomStream::from_system().expect("the kernel's randomness");
     assert_ne!(
         (0..4)

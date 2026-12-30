@@ -45,6 +45,9 @@ atomos-error = { workspace = true }
 # A test's PNG chunks framed by the one writer of a PNG's framing, its
 # CRC-32 atomos-checksum's (decisions 0251 and 0234).
 atomos-png = { workspace = true }
+# The workspace's one seeded stream, which a test's noisy page is drawn
+# from (CONTRIBUTING.md §5d rule 28).
+atomos-syscall-process = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

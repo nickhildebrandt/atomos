@@ -19,6 +19,9 @@ kind = "own"
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The workspace's one seeded stream, which the simulations' samples are
+# drawn from (CONTRIBUTING.md §5d rule 28).
+atomos-syscall-process = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51), and its strategies of floats (§5d rule
 # 34).

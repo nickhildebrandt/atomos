@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The simulation's one source of chance: a tape of bytes read first, then
-//! a seeded generator of atomos's own (no new dependency, roadmap M16.12).
-//!
-//! The generator is `SplitMix64` (Steele, Lea and Flood, "Fast splittable
-//! pseudorandom number generators", OOPSLA 2014): one 64-bit state, the
-//! same numbers for the same seed on every machine. A fuzz target hands
-//! its input as the tape, so that a mutated byte changes one choice of the
+//! the workspace's one seeded stream
+//! ([`atomos_syscall_process::random::Seeded`], roadmap M16.12), the same
+//! numbers for the same seed on every machine. A fuzz target hands its
+//! input as the tape, so that a mutated byte changes one choice of the
 //! adversary and the rest follow from the seed.
+
+use atomos_syscall_process::random::Seeded;
 
 /// The simulation's chance.
 #[derive(Debug, Clone)]
@@ -16,8 +16,8 @@ pub struct Entropy {
     tape: Vec<u8>,
     /// Where on the tape the next choice is read.
     read: usize,
-    /// `SplitMix64`'s state.
-    state: u64,
+    /// The stream drawn from once the tape has ended.
+    stream: Seeded,
 }
 
 impl Entropy {
@@ -33,35 +33,24 @@ impl Entropy {
         Self {
             tape,
             read: 0,
-            state: seed,
+            stream: Seeded::new(seed),
         }
-    }
-
-    /// The next 64 bits of the generator.
-    pub fn next_u64(&mut self) -> u64 {
-        self.state = self.state.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut mixed = self.state;
-        mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        mixed ^ (mixed >> 31)
     }
 
     /// A number below `bound`, uniform but for a bias below 2^-32 (the
     /// high half of a 64-by-64-bit product, Lemire's reduction); zero
     /// where `bound` is zero. A byte of the tape, while it lasts, is the
-    /// number scaled onto the range.
+    /// number scaled onto the range; then the stream's draw below it.
     pub fn below(&mut self, bound: u64) -> u64 {
         if bound == 0 {
             return 0;
         }
-        let draw = match self.tape.get(self.read) {
-            Some(&byte) => {
-                self.read += 1;
-                // The byte's 256 values spread over the whole 64 bits.
-                u64::from(byte).wrapping_mul(0x0101_0101_0101_0101)
-            }
-            None => self.next_u64(),
+        let Some(&byte) = self.tape.get(self.read) else {
+            return self.stream.up_to(bound - 1);
         };
+        self.read += 1;
+        // The byte's 256 values spread over the whole 64 bits.
+        let draw = u64::from(byte).wrapping_mul(0x0101_0101_0101_0101);
         let product = u128::from(draw) * u128::from(bound);
         u64::try_from(product >> 64).unwrap_or(bound - 1)
     }
@@ -79,17 +68,20 @@ impl Entropy {
 
 #[cfg(test)]
 mod tests {
+    use atomos_syscall_process::random::Seeded;
+
     use super::Entropy;
 
-    /// Verifies: REQ-MIGRATIONS-33. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-MIGRATIONS-33. Technique: partition. Oracle: the
+    /// seeded stream of the same seed, drawn apart.
     #[test]
-    fn the_generator_gives_splitmix64_s_published_numbers() {
-        // The reference sequence of SplitMix64 for the seed 0 (as in the
-        // reference implementation by Vigna, splitmix64.c).
-        let mut entropy = Entropy::new(0);
-        assert_eq!(entropy.next_u64(), 0xe220_a839_7b1d_cdaf);
-        assert_eq!(entropy.next_u64(), 0x6e78_9e6a_a1b9_65f4);
-        assert_eq!(entropy.next_u64(), 0x06c4_5d18_8009_454f);
+    fn past_the_tape_each_draw_is_the_seeded_stream_s() {
+        let mut entropy = Entropy::with_tape(7, vec![3]);
+        assert_eq!(entropy.below(256), 3);
+        let mut stream = Seeded::new(7);
+        for bound in [1, 2, 10, 1000, u64::MAX] {
+            assert_eq!(entropy.below(bound), stream.up_to(bound - 1));
+        }
     }
 
     /// Verifies: REQ-MIGRATIONS-33. Technique: boundary. Oracle: specification.

@@ -888,9 +888,9 @@ fn a_need_across_machines_is_never_placed_and_names_the_best_suited_machine() {
 }
 
 /// A registry of up to eight modules whose needs and `after` lists point
-/// only to modules earlier in the list (so that there is an order), given
-/// in a shuffled order, and a selection.
-fn arbitrary() -> impl Strategy<Value = (Vec<Declared>, Vec<&'static str>, u64)> {
+/// only to modules earlier in the list (so that there is an order), a
+/// selection, and the same modules in a shuffled order.
+fn arbitrary() -> impl Strategy<Value = (Vec<Declared>, Vec<&'static str>, Vec<Declared>)> {
     const NAMES: [&str; 8] = ["m0", "m1", "m2", "m3", "m4", "m5", "m6", "m7"];
     (1..=NAMES.len())
         .prop_flat_map(|count| {
@@ -898,10 +898,9 @@ fn arbitrary() -> impl Strategy<Value = (Vec<Declared>, Vec<&'static str>, u64)>
                 Just(count),
                 prop::collection::vec(prop::collection::vec(0..4u8, count), count),
                 prop::collection::vec(any::<bool>(), count),
-                any::<u64>(),
             )
         })
-        .prop_map(|(count, kinds, selected, shuffle)| {
+        .prop_map(|(count, kinds, selected)| {
             let modules = (0..count)
                 .map(|at| {
                     let mut after = Vec::new();
@@ -925,7 +924,11 @@ fn arbitrary() -> impl Strategy<Value = (Vec<Declared>, Vec<&'static str>, u64)>
                 .filter(|&at| selected[at])
                 .map(|at| NAMES[at])
                 .collect();
-            (modules, chosen, shuffle)
+            (modules, chosen)
+        })
+        .prop_flat_map(|(modules, chosen): (Vec<Declared>, Vec<&'static str>)| {
+            let shuffled = Just(modules.clone()).prop_shuffle();
+            (Just(modules), Just(chosen), shuffled)
         })
 }
 
@@ -978,7 +981,7 @@ proptest! {
     /// property. Oracle: a plain fixed point and a breadth-first search.
     #[test]
     fn a_machine_s_modules_are_the_least_closed_set_and_every_chain_is_a_shortest_need_path(
-        (modules, roots, shuffle) in arbitrary(),
+        (modules, roots, shuffled) in arbitrary(),
     ) {
         let registry = registry_with(&modules);
         let machine = registry.instances(selecting(&roots));
@@ -996,13 +999,6 @@ proptest! {
         prop_assert_eq!(&again, &got);
 
         // Order-independent: the same modules given in another order.
-        let mut shuffled = modules.clone();
-        let mut seed = shuffle;
-        for at in (1..shuffled.len()).rev() {
-            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
-            let other = usize::try_from(seed >> 33).unwrap_or_default() % (at + 1);
-            shuffled.swap(at, other);
-        }
         prop_assert_eq!(&registry_with(&shuffled).instances(selecting(&roots)), &machine);
 
         let needs: BTreeMap<&str, &[&str]> =
