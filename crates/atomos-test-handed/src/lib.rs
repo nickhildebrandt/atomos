@@ -5,8 +5,16 @@
 //! and the rest -- each packed by Zstandard where the test writes it
 //! (`atomos_test_image::handed::written`, on the host), and unpacked where
 //! the machine reads it ([`unpacked`]): the name of the packed file and the
-//! bound of what it unpacks to are this module's, so that both sides read
-//! them from one place.
+//! bound of what it unpacks to are this crate's, so that both sides read
+//! them from one place:
+//!
+//! ```
+//! assert_eq!(atomos_test_handed::packed_name("claims"), "claims.zst");
+//! ```
+//!
+//! **A crate of its own**, apart from `atomos-test-world`'s line formats,
+//! which the build program reads: unpacking links Debian's libzstd, and the
+//! build program links no C library but OpenSSL (decision 0200).
 //!
 //! **Why packed.** Linux reads a file of the firmware configuration a page
 //! a `read` (kernfs), and for each read selects the file again and skips
@@ -32,6 +40,8 @@
 //! build's record does not keep it (`atomos_test_image::LINKS`). The
 //! decoder's bzip2 is a feature nobody here asks for: the test daemon links
 //! no libbz2.
+
+#![forbid(unsafe_code)]
 
 use atomos_archive_decoder::{Bounds, Zstd};
 

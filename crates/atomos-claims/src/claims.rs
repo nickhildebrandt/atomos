@@ -3,7 +3,7 @@
 //! The claims a run's machine tests judged, read back from their records
 //! (roadmap M0.268): `cargo xtask claims counted <records> <ran>`, over the
 //! run's directory of QEMU tests' records (`ATOMOS_CI_RECORDS`,
-//! [`crate::run::RECORDS`]), `<ran>` the number of acceptance test targets
+//! atomos-ci's `run::RECORDS`), `<ran>` the number of acceptance test targets
 //! the stage ran. It reads what each test daemon said from its transcript
 //! (docs/boot/testd.md, "Its transcript"), which the daemon alone writes,
 //! never from the shared serial console, where the kernel's messages tear
@@ -57,15 +57,15 @@ use atomos_test_world::answer::{Answer, PREFIX, Verdict};
 
 /// The claims, in a test's record (atomos-testkit's
 /// `claims::CLAIMS`, held equal by a test).
-pub const CLAIMS: &str = "claims";
+pub(crate) const CLAIMS: &str = "claims";
 
 /// What a record says it left out, and how a cut `claims` is said there
 /// (atomos-testkit's `evidence::LEFT_OUT`, held equal by a test).
-pub const LEFT_OUT: &str = "left-out";
+pub(crate) const LEFT_OUT: &str = "left-out";
 
 /// A record's test daemons' transcripts (atomos-testkit's
 /// `evidence::KEPT_TRANSCRIPTS`, held equal by a test).
-pub const TRANSCRIPTS: &str = "transcripts";
+pub(crate) const TRANSCRIPTS: &str = "transcripts";
 
 /// What a failed case's record set aside is named by, after its test's.
 const FAILED_ASIDE: &str = ".failed";
@@ -73,11 +73,11 @@ const FAILED_ASIDE: &str = ".failed";
 /// How the line a record puts where it cut a console or a transcript
 /// begins (atomos-testkit's `evidence::CONSOLE_CUT`, held equal by a test):
 /// what stands before it is the file's head, what after its tail.
-pub const CONSOLE_CUT: &str = "[the record leaves out ";
+pub(crate) const CONSOLE_CUT: &str = "[the record leaves out ";
 
 /// What a test daemon's summary of a round begins with (atomos-testkit's
 /// `claims::SUMMARY`, held equal by a test).
-pub const SUMMARY: &str = "TESTD summary ";
+pub(crate) const SUMMARY: &str = "TESTD summary ";
 
 /// The most held lines without their evidence a record's findings quote
 /// whole; those beyond are named by their numbers alone, so that a record
@@ -87,7 +87,7 @@ const QUOTED: usize = 5;
 
 /// What could not be read or judged.
 #[derive(Debug, thiserror::Error)]
-pub enum Error {
+pub(crate) enum Error {
     /// A directory or file could not be read.
     #[error("{} could not be read", path.display())]
     Unread {
@@ -102,18 +102,18 @@ pub enum Error {
 /// The answers of a run's records: how many of each kind came out how, and
 /// the tests whose records do not keep what their machines answered.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Judged {
+pub(crate) struct Judged {
     /// The test records read, failed cases set aside not among them.
-    pub tests: usize,
+    pub(crate) tests: usize,
     /// Each kind's answers, by verdict, in [`Verdict::ALL`]'s order: a
     /// claim without a kind under `-`.
-    pub counts: BTreeMap<String, [u64; 5]>,
+    pub(crate) counts: BTreeMap<String, [u64; 5]>,
     /// Each record that does not keep its answers, and why.
-    pub unkept: Vec<String>,
+    pub(crate) unkept: Vec<String>,
 }
 
 /// `cargo xtask claims <verb> ...`.
-pub fn main(arguments: &[String], output: &Output) -> ExitCode {
+pub(crate) fn main(arguments: &[String], output: &Output) -> ExitCode {
     let judged = match arguments {
         [verb, records, ran] if verb == "counted" && !records.is_empty() => {
             match ran.parse::<usize>() {
@@ -144,14 +144,17 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
     }
 }
 
+/// A usage error's status: the build program's (atomos-ci's
+/// `task::USAGE`), which `cargo xtask claims` hands on.
+const USAGE: u8 = 3;
+
 /// The job's use, said through `output`, and its exit.
 fn usage(output: &Output) -> ExitCode {
-    crate::task::usage_error(
-        output,
+    output.error(
         "claims takes counted, the run's directory of QEMU tests' records and the number of \
          acceptance test targets the stage ran",
     );
-    ExitCode::from(crate::task::USAGE)
+    ExitCode::from(USAGE)
 }
 
 /// `judged`, a stage that ran `ran` acceptance test targets and whose tests
@@ -182,7 +185,7 @@ fn counted(count: u64, one: &str, many: &str) -> String {
 /// # Errors
 ///
 /// A directory or file that could not be read.
-pub fn judged(records: &Path) -> Result<Judged, Error> {
+pub(crate) fn judged(records: &Path) -> Result<Judged, Error> {
     let mut judged = Judged::default();
     for program in directories(records)? {
         for test in directories(&program)? {
@@ -483,7 +486,7 @@ fn in_transcripts(test: &Path) -> Result<Vec<Kept>, Error> {
 
 /// The counts as the stage says them last: a row a kind, the answers of
 /// each verdict, and the whole.
-pub fn table(judged: &Judged) -> String {
+pub(crate) fn table(judged: &Judged) -> String {
     let total: u64 = judged.counts.values().flatten().sum();
     let mut out = format!(
         "claims judged on machines: {} in {}, by kind",
