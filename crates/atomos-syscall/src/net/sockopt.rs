@@ -356,8 +356,9 @@ pub fn set_socket_bindtodevice(socket: impl AsFd, card: Option<&str>) -> Result<
 }
 
 /// `setsockopt(SO_RCVBUF)`: the most the socket's receive queue holds,
-/// asked: the kernel keeps twice it, room for its own bookkeeping, held to
-/// `net.core.rmem_max` for a process without `CAP_NET_ADMIN`.
+/// asked: the kernel keeps twice it, room for its own bookkeeping, what is
+/// asked held to `net.core.rmem_max` whatever the process may (`sock.c`,
+/// `sk_setsockopt`); beyond it [`set_socket_recv_buffer_size_forced`].
 ///
 /// # Errors
 ///
@@ -367,10 +368,43 @@ pub fn set_socket_recv_buffer_size(socket: impl AsFd, size: usize) -> Result<(),
     raw::net::setsockopt(socket.as_fd(), libc::SOL_SOCKET, libc::SO_RCVBUF, &size)
 }
 
+/// `setsockopt(SO_RCVBUFFORCE)`: as [`set_socket_recv_buffer_size`],
+/// beyond `net.core.rmem_max`, for a process with `CAP_NET_ADMIN` in the
+/// first user namespace -- the machine's, not the socket's network
+/// namespace's (`sockopt_capable`).
+///
+/// # Errors
+///
+/// [`Errno::INVAL`] for more than an `int` holds; [`Errno::PERM`] for a
+/// process without the capability; what else the kernel answered.
+pub fn set_socket_recv_buffer_size_forced(socket: impl AsFd, size: usize) -> Result<(), Errno> {
+    let size = libc::c_int::try_from(size).map_err(|_| Errno::INVAL)?;
+    raw::net::setsockopt(
+        socket.as_fd(),
+        libc::SOL_SOCKET,
+        libc::SO_RCVBUFFORCE,
+        &size,
+    )
+}
+
+/// `getsockopt(SO_RCVBUF)`: the most the socket's receive queue holds, as
+/// the kernel keeps it -- twice what was asked, its bookkeeping counted
+/// in.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn socket_recv_buffer_size(socket: impl AsFd) -> Result<usize, Errno> {
+    let size: libc::c_int =
+        raw::net::getsockopt(socket.as_fd(), libc::SOL_SOCKET, libc::SO_RCVBUF)?;
+    usize::try_from(size).map_err(|_| Errno::INVAL)
+}
+
 /// `setsockopt(SO_SNDBUF)`: the most the socket's sent records not yet read
 /// hold, asked: the kernel keeps twice it, no less than its least
-/// (`SOCK_MIN_SNDBUF`), held to `net.core.wmem_max` for a process without
-/// `CAP_NET_ADMIN`.
+/// (`SOCK_MIN_SNDBUF`), what is asked held to `net.core.wmem_max` whatever
+/// the process may (`sock.c`, `sk_setsockopt`); beyond it
+/// [`set_socket_send_buffer_size_forced`].
 ///
 /// # Errors
 ///
@@ -378,6 +412,25 @@ pub fn set_socket_recv_buffer_size(socket: impl AsFd, size: usize) -> Result<(),
 pub fn set_socket_send_buffer_size(socket: impl AsFd, size: usize) -> Result<(), Errno> {
     let size = libc::c_int::try_from(size).map_err(|_| Errno::INVAL)?;
     raw::net::setsockopt(socket.as_fd(), libc::SOL_SOCKET, libc::SO_SNDBUF, &size)
+}
+
+/// `setsockopt(SO_SNDBUFFORCE)`: as [`set_socket_send_buffer_size`],
+/// beyond `net.core.wmem_max`, for a process with `CAP_NET_ADMIN` in the
+/// first user namespace -- the machine's, not the socket's network
+/// namespace's (`sockopt_capable`).
+///
+/// # Errors
+///
+/// [`Errno::INVAL`] for more than an `int` holds; [`Errno::PERM`] for a
+/// process without the capability; what else the kernel answered.
+pub fn set_socket_send_buffer_size_forced(socket: impl AsFd, size: usize) -> Result<(), Errno> {
+    let size = libc::c_int::try_from(size).map_err(|_| Errno::INVAL)?;
+    raw::net::setsockopt(
+        socket.as_fd(),
+        libc::SOL_SOCKET,
+        libc::SO_SNDBUFFORCE,
+        &size,
+    )
 }
 
 /// `getsockopt(SO_SNDBUF)`: the most the socket's sent records not yet read
@@ -853,6 +906,58 @@ mod tests {
         assert_eq!(kept, 8192);
         assert_eq!(
             super::set_socket_recv_buffer_size(&socket, usize::MAX),
+            Err(Errno::INVAL)
+        );
+    }
+
+    /// Whether this process holds `CAP_NET_ADMIN` (12) in the first user
+    /// namespace: effective, and in the namespace that maps every user as
+    /// itself.
+    fn administers_the_machine() -> bool {
+        let status = std::fs::read_to_string("/proc/self/status").expect("its status");
+        let effective = status
+            .lines()
+            .find_map(|line| line.strip_prefix("CapEff:"))
+            .map(|bits| u64::from_str_radix(bits.trim(), 16).expect("hexadecimal"))
+            .expect("its effective capabilities");
+        let map = std::fs::read_to_string("/proc/self/uid_map").expect("its users' map");
+        effective & 1 << 12 != 0
+            && map.split_whitespace().collect::<Vec<_>>() == ["0", "0", "4294967295"]
+    }
+
+    /// A buffer asked beyond the system's ceiling is forced only by
+    /// `CAP_NET_ADMIN` of the first user namespace -- kept at twice where
+    /// the process holds it, refused and left as it was where it does
+    /// not --; asked within it, a receive queue is kept at twice and read
+    /// back.
+    #[test]
+    fn a_buffer_is_forced_beyond_the_ceiling_only_by_the_machine_s_administrator() {
+        let socket =
+            crate::net::socket(AddressFamily::UNIX, SocketType::DGRAM, None).expect("a socket");
+        super::set_socket_recv_buffer_size(&socket, 4096).expect("set");
+        assert_eq!(super::socket_recv_buffer_size(&socket), Ok(8192));
+        super::set_socket_send_buffer_size(&socket, 4096).expect("set");
+        let forced = [
+            super::set_socket_recv_buffer_size_forced(&socket, 1 << 24),
+            super::set_socket_send_buffer_size_forced(&socket, 1 << 24),
+        ];
+        let kept = [
+            super::socket_recv_buffer_size(&socket),
+            super::socket_send_buffer_size(&socket),
+        ];
+        if administers_the_machine() {
+            assert_eq!(forced, [Ok(()), Ok(())]);
+            assert_eq!(kept, [Ok(1 << 25), Ok(1 << 25)]);
+        } else {
+            assert_eq!(forced, [Err(Errno::PERM), Err(Errno::PERM)]);
+            assert_eq!(kept, [Ok(8192), Ok(8192)]);
+        }
+        assert_eq!(
+            super::set_socket_recv_buffer_size_forced(&socket, usize::MAX),
+            Err(Errno::INVAL)
+        );
+        assert_eq!(
+            super::set_socket_send_buffer_size_forced(&socket, usize::MAX),
             Err(Errno::INVAL)
         );
     }

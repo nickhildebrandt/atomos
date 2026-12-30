@@ -6,13 +6,20 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Netlink, framed and read once (decisions 0312 and 0360): a request with its sequence number and flags, and the kernel's answer to it -- its messages in order, its acknowledgement or refusal with the errno and the kernel's words, the end of a dump and whether the kernel changed it meanwhile -- for every family, with no input or output; the route family's links, addresses, routes, rules and neighbours as the kernel says them and its announcements change them, with bridge ports' flags and VLANs, and the machine's on-link networks by one rule; the generic families by the numbers their controller says, ethtool's, nl80211's and WireGuard's messages of them, and nf_tables' tables; every socket of a network namespace as the sockets' diagnostics say it; and the connection tracker's requests and its entries as its dump gives them"
+description = "Netlink, framed and read once (decisions 0312 and 0360): a request with its sequence number and flags, and the kernel's answer to it -- its messages in order, its acknowledgement or refusal with the errno and the kernel's words, the end of a dump and whether the kernel changed it meanwhile -- for every family, with no input or output; the route family's links, addresses, routes, rules and neighbours as the kernel says them and its announcements change them, with bridge ports' flags and VLANs, and the machine's on-link networks by one rule; the generic families by the numbers their controller says, ethtool's, nl80211's and WireGuard's messages of them, and nf_tables' tables, sets and elements, read, and written as one transaction committed whole or refused at its change; every socket of a network namespace as the sockets' diagnostics say it; and the connection tracker's requests and its entries as its dump gives them"
 
 [package.metadata.atomos]
 domain = "foundation"
 
 [package.metadata.atomos.origin]
 kind = "own"
+
+[[test]]
+# Its tests administer a network of their own: a user namespace is refused
+# to a process with threads, so the harness is atomos-test-harness, started
+# after the namespace (atomos_testkit::network_namespace::administered).
+harness = false
+name = "owned"
 
 [dependencies]
 # The prefixes and families the route family's objects are said in, the

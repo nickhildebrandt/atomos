@@ -136,6 +136,19 @@ impl SocketAddrNetlink {
     pub const fn new(port: u32, groups: u32) -> Self {
         Self { port, groups }
     }
+
+    /// The port: nought for the kernel; a bound socket's own, by which the
+    /// kernel names it -- the owner of an `nf_tables` table among others.
+    #[must_use]
+    pub const fn port(&self) -> u32 {
+        self.port
+    }
+
+    /// The multicast groups, one bit each for the first 32.
+    #[must_use]
+    pub const fn groups(&self) -> u32 {
+        self.groups
+    }
 }
 
 /// `socket(2)` of a netlink socket of `protocol`: a datagram socket of the
@@ -207,6 +220,25 @@ mod tests {
             kernel::NETLINK_ADD_MEMBERSHIP
         );
         assert_eq!(libc::SOL_NETLINK, 270);
+    }
+
+    /// Verifies: REQ-SYSCALL-104. Technique: partition. Oracle: observation.
+    /// A bound socket's address, read back, is of the netlink family and
+    /// names a port the kernel chose, never its own nought, and the groups
+    /// it was bound in; an address of another family is none.
+    #[test]
+    fn a_bound_socket_s_address_reads_back_with_its_port() {
+        let socket = super::socket(ROUTE, Waiting::Blocks).expect("a route socket");
+        crate::net::bind(&socket, &SocketAddrNetlink::new(0, 1)).expect("bound");
+        let address = crate::net::getsockname(&socket).expect("its address");
+        let read = SocketAddrNetlink::try_from(address).expect("a netlink address");
+        assert_ne!(read.port(), 0);
+        assert_eq!(read.groups(), 1);
+        let other =
+            crate::net::SocketAddrAny::read(&[2, 0, 0, 22, 127, 0, 0, 1]).expect("an IPv4 address");
+        assert!(SocketAddrNetlink::try_from(other).is_err());
+        let short = crate::net::SocketAddrAny::read(&16_u16.to_ne_bytes()).expect("a family");
+        assert!(SocketAddrNetlink::try_from(short).is_err());
     }
 
     /// Verifies: REQ-SYSCALL-104. Technique: state-transition. Oracle: observation.

@@ -459,6 +459,10 @@ impl SocketAddress for SocketAddrPppoe {
 /// reserved, the port, the context ID, the flags and three of nought.
 const VSOCK: usize = 16;
 
+/// The length of `struct sockaddr_nl`: the family, a pad, the port and the
+/// groups.
+const NETLINK: usize = 12;
+
 /// A vsock address, `struct sockaddr_vm` (vsock(7)): a machine's context ID
 /// and a port on it. The host's kernel gives every virtual machine its
 /// context ID; an address the kernel wrote at a connection
@@ -514,6 +518,23 @@ impl TryFrom<SocketAddrAny> for SocketAddrVsock {
             u32::from_ne_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
         };
         Ok(Self::new(word(8), word(4)))
+    }
+}
+
+impl TryFrom<SocketAddrAny> for super::netlink::SocketAddrNetlink {
+    type Error = Errno;
+
+    /// The address, where it is a netlink address of `sockaddr_nl`'s
+    /// length: its port and groups in the machine's order.
+    fn try_from(address: SocketAddrAny) -> Result<Self, Errno> {
+        let bytes = address.bytes();
+        if address.family() != Some(AddressFamily::NETLINK) || bytes.len() < NETLINK {
+            return Err(Errno::INVAL);
+        }
+        let word = |at: usize| {
+            u32::from_ne_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
+        };
+        Ok(Self::new(word(4), word(8)))
     }
 }
 
@@ -580,6 +601,14 @@ mod tests {
         );
         assert_eq!(offset_of!(linux_raw_sys::netlink::sockaddr_nl, nl_pid), 4);
         assert_eq!(&netlink.bytes()[4..], &[5, 0, 0, 0, 9, 0, 0, 0]);
+        assert_eq!(
+            super::NETLINK,
+            size_of::<linux_raw_sys::netlink::sockaddr_nl>()
+        );
+        assert_eq!(
+            SocketAddrNetlink::try_from(SocketAddrAny::read(netlink.bytes()).expect("read")),
+            Ok(SocketAddrNetlink::new(5, 9))
+        );
         let alg = SocketAddrAlg::new("hash", "sha256")
             .expect("short")
             .encoded();
