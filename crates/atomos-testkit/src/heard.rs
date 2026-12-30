@@ -24,7 +24,10 @@
 //! and the module that said it -- and each span begun and ended there at
 //! that priority, by its name. A test asks for what was said by the
 //! message ([`Heard::of`]), never by its prose, which may be reworded
-//! (CONTRIBUTING §5d rule 27, decision 0256).
+//! (CONTRIBUTING §5d rule 27, decision 0256); for a debug line, which is
+//! an instance of no message, by its text, a constant of the code that
+//! says it, and for what it says by its fields ([`Heard::debug`],
+//! decision 0352).
 //! It is the one capture of a test: beside the command line's binding of
 //! its display (`atomos_cli::events`) and the event module's own tests,
 //! this crate alone may set a thread's listener, by `ci/owners.tsv`; the
@@ -99,7 +102,7 @@ pub struct Line {
     /// Its priority.
     pub priority: Priority,
     /// The message of the catalogue it is an instance of: every line the
-    /// build side says is one.
+    /// build side says is one, but a debug line, which is none's.
     pub identity: Option<&'static Message>,
     /// Its text.
     pub text: String,
@@ -115,6 +118,13 @@ impl Line {
     pub fn is(&self, message: &Message) -> bool {
         self.identity
             .is_some_and(|identity| identity.id == message.id)
+    }
+
+    /// Whether it is a debug line said with `text`, the constant of the
+    /// code that says it: an instance of no message, at debug.
+    #[must_use]
+    pub fn is_debug(&self, text: &str) -> bool {
+        self.identity.is_none() && matches!(self.priority, Priority::Debug(_)) && self.text == text
     }
 }
 
@@ -168,6 +178,24 @@ impl Heard {
             .collect()
     }
 
+    /// The fields of every debug line heard so far said with `text`, each
+    /// its name and its value, in the order it was said: what a test asks
+    /// of a debug line, by its text -- a constant of the code that says
+    /// it, never prose of the test's own -- and of what it says by its
+    /// fields (decision 0352).
+    ///
+    /// # Panics
+    ///
+    /// Where a thread panicked while it held what was heard.
+    #[must_use]
+    pub fn debug(&self, text: &str) -> Vec<Vec<(String, String)>> {
+        self.said()
+            .into_iter()
+            .filter(|line| line.is_debug(text))
+            .map(|line| line.fields)
+            .collect()
+    }
+
     /// Every line heard so far, whole -- its message, its text, its fields,
     /// its module -- in the order it was said, without the spans.
     ///
@@ -217,10 +245,32 @@ impl Heard {
         matching: impl Fn(&str) -> bool,
         until: Instant,
     ) -> bool {
+        self.awaited_line(|line| line.is(message) && matching(&line.text), until)
+    }
+
+    /// [`Heard::awaited`], for a debug line said with `text`, its fields
+    /// `matching`: found by its text, the constant of the code that says
+    /// it, as [`Heard::debug`] finds one; its fields tell one from another.
+    ///
+    /// # Panics
+    ///
+    /// Where a thread panicked while it held what was heard.
+    #[must_use]
+    pub fn awaited_debug(
+        &self,
+        text: &str,
+        matching: impl Fn(&[(String, String)]) -> bool,
+        until: Instant,
+    ) -> bool {
+        self.awaited_line(|line| line.is_debug(text) && matching(&line.fields), until)
+    }
+
+    /// Whether a line `is` is heard by `until`, at once where one was
+    /// heard already.
+    fn awaited_line(&self, is: impl Fn(&Line) -> bool, until: Instant) -> bool {
         let heard = |held: &Vec<Told>| {
-            held.iter().any(
-                |told| matches!(told, Told::Said(line) if line.is(message) && matching(&line.text)),
-            )
+            held.iter()
+                .any(|told| matches!(told, Told::Said(line) if is(line)))
         };
         let (held, _) = self
             .lines
@@ -369,6 +419,24 @@ mod tests {
         })
     }
 
+    /// A debug line as a capture keeps one said here: an instance of no
+    /// message, of `fields`.
+    fn debug(text: &str, fields: &[(&str, &str)]) -> Told {
+        Told::Said(Line {
+            priority: EVERY,
+            identity: None,
+            text: text.to_owned(),
+            fields: fields
+                .iter()
+                .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+                .collect(),
+            module: MODULE,
+        })
+    }
+
+    /// The field the tests' debug lines are said with.
+    const NAMED: FieldName = FieldName::new("ATOMOS_NAMED");
+
     /// Verifies: REQ-OBSERVE-380. Technique: state-transition. Oracle:
     /// specification -- the order said, and the lines alone as `heard` and
     /// the display give them. A capture keeps each line with its priority
@@ -381,7 +449,7 @@ mod tests {
             let _build = atomos_journal::span!(Info, "build");
             atomos_journal::event!(Info, &SAID, "a line from inside a span");
             let _sign = atomos_journal::span!(Info, "sign");
-            atomos_journal::event!(Debug, &SAID, "quiet, and still heard");
+            atomos_journal::event!(Debug, "quiet, and still heard");
         }
         assert_eq!(
             log.told(),
@@ -389,7 +457,7 @@ mod tests {
                 Told::Begun("build"),
                 line(Priority::Info, "a line from inside a span"),
                 Told::Begun("sign"),
-                line(EVERY, "quiet, and still heard"),
+                debug("quiet, and still heard", &[]),
                 Told::Ended("sign"),
                 Told::Ended("build"),
             ]
@@ -429,7 +497,7 @@ mod tests {
             finding: None,
         };
         let log = listen();
-        atomos_journal::event!(Debug, &SAID, "said with \x1b[2J in it");
+        atomos_journal::event!(Notice, &SAID, "said with \x1b[2J in it");
         atomos_journal::event!(Info, &OTHER, "said otherwise");
         atomos_journal::event!(Error, &SAID, "said again");
         assert_eq!(log.of(&SAID), ["said with \x1b[2J in it", "said again"]);
@@ -455,15 +523,15 @@ mod tests {
         let log = listen_at(Priority::Info);
         atomos_journal::event!(Error, &SAID, "failed");
         atomos_journal::event!(Info, &SAID, "informed");
-        atomos_journal::event!(Debug, &SAID, "too quiet to keep");
+        atomos_journal::event!(Debug, "too quiet to keep");
         drop(atomos_journal::span!(Debug, "a quiet span"));
         let every = listen();
-        atomos_journal::event!(Debug, &SAID, "kept inside alone");
+        atomos_journal::event!(Debug, "kept inside alone");
         drop(atomos_journal::span!(Debug, "a quiet span inside"));
         assert_eq!(
             every.told(),
             [
-                line(EVERY, "kept inside alone"),
+                debug("kept inside alone", &[]),
                 Told::Begun("a quiet span inside"),
                 Told::Ended("a quiet span inside"),
             ]
@@ -510,6 +578,34 @@ mod tests {
         assert!(!log.awaited(&SAID, |line| line == "never said", Instant::now()));
     }
 
+    /// Verifies: REQ-OBSERVE-380. Technique: partition. Oracle:
+    /// specification -- the fields asked for by each text, and whether
+    /// each is awaited. A debug line is kept as an instance of no message
+    /// and asked for by its text, its fields by name in their order
+    /// (decision 0352); the classes are a debug line of the text asked
+    /// for, one of another text, a line of a message with the same text,
+    /// and a text none was said with.
+    #[test]
+    fn a_debug_line_is_asked_for_by_its_text_and_its_fields() {
+        const ANOTHER: FieldName = FieldName::new("ATOMOS_ANOTHER");
+        let log = listen();
+        atomos_journal::event!(Debug, fields = &[(NAMED, "first"), (ANOTHER, "")], "a step");
+        atomos_journal::event!(Debug, "another step");
+        atomos_journal::event!(Info, &SAID, "a step");
+        atomos_journal::event!(Debug, fields = &[(NAMED, "second")], "a step");
+        let named = |value: &str| vec![("ATOMOS_NAMED".to_owned(), value.to_owned())];
+        let mut first = named("first");
+        first.push(("ATOMOS_ANOTHER".to_owned(), String::new()));
+        assert_eq!(log.debug("a step"), [first, named("second")]);
+        assert_eq!(log.debug("another step"), [Vec::<(String, String)>::new()]);
+        assert_eq!(log.debug("never said"), Vec::<Vec<(String, String)>>::new());
+        assert_eq!(log.of(&SAID), ["a step"]);
+        let second = |fields: &[(String, String)]| fields == named("second").as_slice();
+        assert!(log.awaited_debug("a step", second, Instant::now()));
+        assert!(!log.awaited_debug("another step", second, Instant::now()));
+        assert!(!log.awaited(&SAID, |line| line == "another step", Instant::now()));
+    }
+
     /// Verifies: REQ-OBSERVE-380. Technique: scenario. Oracle:
     /// specification -- each hears exactly the lines said on its thread and
     /// on the thread its listener was handed to, in their order; the line
@@ -529,13 +625,17 @@ mod tests {
             std::thread::scope(|scope| {
                 scope
                     .spawn(inherited(|| {
-                        atomos_journal::event!(Debug, &SAID, "{name}, on a thread it handed");
+                        atomos_journal::event!(
+                            Debug,
+                            fields = &[(NAMED, name)],
+                            "on a thread it handed"
+                        );
                     }))
                     .join()
                     .expect("said");
             });
             spoken.wait();
-            log.heard()
+            (log.heard(), log.debug("on a thread it handed"))
         };
         let (one, other) = std::thread::scope(|scope| {
             let one = scope.spawn(|| listener("one"));
@@ -548,14 +648,15 @@ mod tests {
                 other.join().expect("the other heard"),
             )
         });
-        for (name, heard) in [("one", one), ("other", other)] {
+        for (name, (heard, handed)) in [("one", one), ("other", other)] {
             assert_eq!(
                 heard,
                 [
                     (Priority::Info, format!("{name}, on its thread")),
-                    (EVERY, format!("{name}, on a thread it handed")),
+                    (EVERY, "on a thread it handed".to_owned()),
                 ]
             );
+            assert_eq!(handed, [[("ATOMOS_NAMED".to_owned(), name.to_owned())]]);
         }
     }
 

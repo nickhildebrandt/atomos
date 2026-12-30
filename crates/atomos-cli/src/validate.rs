@@ -672,12 +672,17 @@ mod tests {
                 &atomos_output::Output::new(false),
             )
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+            // A debug line of no catalogue's message, the machine its field
+            // (decision 0352).
             let asked = |machine: &str| {
-                let said = format!("module(s) for their steps for {machine}");
+                let named = (
+                    atomos_engine::plan::MACHINE.word().to_owned(),
+                    machine.to_owned(),
+                );
                 heard
-                    .heard()
+                    .debug(atomos_engine::plan::MODULES_ASKED)
                     .iter()
-                    .filter(|(_, line)| line.starts_with("asked ") && line.ends_with(&said))
+                    .filter(|fields| fields.contains(&named))
                     .count()
             };
             assert_eq!([asked("gw01"), asked("files")], [2, 2]);
