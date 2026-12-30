@@ -466,7 +466,8 @@ atomos-time-retain-journal.service 1.2
 atomos-time-serve.service 0.7
     RestrictAddressFamilies_AF_UNIX
     IPAddressDeny
-atomos-time-steer.service 1.1
+atomos-time-steer.service 1.4
+    SupplementaryGroups
     ProtectClock
     CapabilityBoundingSet_CAP_SYS_TIME
     RestrictAddressFamilies_AF_UNIX

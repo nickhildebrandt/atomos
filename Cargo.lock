@@ -5126,6 +5126,8 @@ dependencies = [
  "atomos-testkit",
  "atomos-time-interface",
  "atomos-time-record",
+ "atomos-tpm",
+ "atomos-tpm-model",
  "atomos-version",
  "atomos-yaml",
  "hex",
