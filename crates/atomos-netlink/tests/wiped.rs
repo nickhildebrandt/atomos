@@ -172,8 +172,9 @@ fn left_in_a_plain_vector(salt: u8) {
 }
 
 /// Verifies: REQ-NETLINK-32. Technique: scenario. Oracle: observation.
-/// A setting's requests, written and framed in one buffer that wipes what
-/// it leaves as it grows and when it goes, leave neither key in the
+/// A setting's requests, written and framed in one buffer that wipes, once
+/// a key is written into it, what it leaves as it grows and when it goes,
+/// leave neither key in the
 /// process's memory once they are dropped.
 #[test]
 fn no_key_a_request_carried_stays_in_memory_once_it_is_dropped() {

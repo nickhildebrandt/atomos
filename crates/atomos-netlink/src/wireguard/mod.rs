@@ -43,8 +43,10 @@
 //! ([`device`]) where the asker may read the keys. A request is written
 //! whole into one [`crate::Buffer`] -- the attributes by
 //! [`attributes::Writer`], nests in place, into the [`Command`] framed as
-//! it is --, which wipes what it leaves as it grows and when it goes, so
-//! no copy of a key stays in memory freed; an answer is the bytes the
+//! it is --, and a key by [`attributes::Writer::secret`] alone, which marks
+//! the buffer: from then on it wipes what it leaves as it grows and when it
+//! goes, and so does the request it is framed into, so no copy of a key
+//! stays in memory freed; an answer is the bytes the
 //! caller received, which the caller wipes (the test daemon's reader
 //! does).
 
@@ -53,7 +55,7 @@ use std::time::Duration;
 
 use atomos_secret::{KEY, Key};
 
-use crate::attributes::{self, Attribute, Malformed, Overlong, Writer};
+use crate::attributes::{self, Attribute, Keyed, Kind, Malformed, Overlong, Writer};
 use crate::generic::{Command, Family, Reader};
 
 /// `WG_CMD_GET_DEVICE` and `WG_CMD_SET_DEVICE` (`enum wg_cmd`).
@@ -591,7 +593,7 @@ pub enum Interface<'a> {
 
 impl Interface<'_> {
     /// Its attribute, written.
-    fn write(self, writer: &mut Writer) {
+    fn write<K: Kind>(self, writer: &mut Writer<K>) {
         match self {
             Self::Index(index) => writer.u32(DEVICE_INDEX, index),
             Self::Name(name) => writer.string(DEVICE_NAME, name),
@@ -861,7 +863,7 @@ impl Setting<'_> {
     /// One request: the device named, its own attributes in the first, and
     /// the peers' parts `placed`.
     fn request(&self, first: bool, placed: &[Placed<'_, '_>]) -> Result<Command, Overlong> {
-        Command::of::<Part>(SET_DEVICE, |writer| {
+        Command::keyed::<Part>(SET_DEVICE, |writer| {
             self.interface.write(writer);
             if first {
                 writer.u32(
@@ -889,11 +891,11 @@ impl Setting<'_> {
 }
 
 /// A key's change, written: the key, nought for none, nothing where kept.
-fn key_change(writer: &mut Writer, kind: u16, change: KeyChange<'_>) {
+fn key_change(writer: &mut Writer<Keyed>, kind: u16, change: KeyChange<'_>) {
     match change {
         KeyChange::Kept => {}
         KeyChange::Set(key) => {
-            writer.put(kind, key.expose_secret());
+            writer.secret(kind, key);
         }
         KeyChange::Removed => {
             writer.put(kind, &[0; KEY]);
@@ -902,7 +904,7 @@ fn key_change(writer: &mut Writer, kind: u16, change: KeyChange<'_>) {
 }
 
 /// A peer's part, written into its nest.
-fn write_peer(writer: &mut Writer, placed: Placed<'_, '_>) {
+fn write_peer(writer: &mut Writer<Keyed>, placed: Placed<'_, '_>) {
     writer.put(PEER_PUBLIC_KEY, placed.peer.public_key().bytes());
     let PeerSetting::Set(peer) = placed.peer else {
         writer.u32(PEER_FLAGS, REMOVE_ME);

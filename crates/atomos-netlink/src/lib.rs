@@ -221,24 +221,35 @@ fn framed_by(
     bytes
 }
 
-/// Bytes written for the kernel, in one buffer that leaves no copy of them
-/// behind (decision 0156): where it has no room it moves to a larger one
-/// and wipes the one it leaves -- growing in place would free that unwiped
-/// --, and it is wiped when it goes. A request is written into one whole:
-/// its header by [`Requests::framed`], its payload by [`Payload::write`],
-/// its attributes by [`attributes::Writer`], a nest in place. So a secret
-/// a request carries is in no memory freed unwiped: the messages that
-/// carry one are WireGuard's that set a device ([`wireguard`]: its private
-/// key, a peer's preshared key). Its `Debug` says how much it holds, never
-/// what.
+/// Bytes written for the kernel, in one buffer. A request is written into
+/// one whole: its header by [`Requests::framed`], its payload by
+/// [`Payload::write`], its attributes by [`attributes::Writer`], a nest in
+/// place. A buffer a key is written into leaves no copy of it behind
+/// (decision 0156): from the key on, where it has no room it moves to a
+/// larger one and wipes the one it leaves -- growing in place would free
+/// that unwiped --, and it is wiped when it goes. A key is written by a
+/// keyed writer alone ([`attributes::Keyed`], [`attributes::Writer::secret`]),
+/// which takes the secret type and marks the buffer; a buffer whose bytes
+/// carry a mark into another marks that one too, so the request a key is
+/// framed into is marked. A marked buffer is never a caller's: a keyed
+/// writer's bytes go into its command alone
+/// ([`generic::Command::keyed`]), and a request's are lent, never handed
+/// on. The messages that carry a key are WireGuard's that set a device
+/// ([`wireguard`]: its private key, a peer's preshared key). A buffer that
+/// holds none -- a link's, a route's, a rule's -- grows and goes as any
+/// vector does. Its `Debug` says how much it holds, never what.
 #[derive(Clone, PartialEq, Eq, Default)]
 pub struct Buffer {
     bytes: Vec<u8>,
+    /// Whether a secret was written into it, from then on wiped.
+    secret: bool,
 }
 
 impl Drop for Buffer {
     fn drop(&mut self) {
-        atomos_secret::Zeroize::zeroize(&mut self.bytes);
+        if self.secret {
+            atomos_secret::Zeroize::zeroize(&mut self.bytes);
+        }
     }
 }
 
@@ -247,6 +258,7 @@ impl fmt::Debug for Buffer {
         formatter
             .debug_struct("Buffer")
             .field("length", &self.bytes.len())
+            .field("secret", &self.secret)
             .finish()
     }
 }
@@ -288,22 +300,53 @@ impl Buffer {
         self.bytes.resize(padded, 0);
     }
 
-    /// Its bytes, handed on as a plain vector, which nothing wipes: for
-    /// bytes that carry no secret, a link's or a route's.
+    /// `more`'s bytes appended, and its mark with them: a buffer a key was
+    /// written into marks this one, which is wiped from then on.
+    pub(crate) fn extend_from_buffer(&mut self, more: &Self) {
+        if more.secret {
+            self.mark_secret();
+        }
+        self.extend_from_slice(more);
+    }
+
+    /// Whether a key was written into it, so that it wipes what it leaves as
+    /// it grows and when it goes.
+    #[must_use]
+    pub fn wipes(&self) -> bool {
+        self.secret
+    }
+
+    /// Its bytes, handed on as a plain vector, which nothing wipes. A buffer
+    /// a caller holds is never marked: a plain writer's or one of its own,
+    /// as a keyed writer's goes into its command alone and a request's is
+    /// lent.
     #[must_use]
     pub fn into_vec(mut self) -> Vec<u8> {
         std::mem::take(&mut self.bytes)
     }
 
-    /// Room for `more` bytes: where the buffer has none, one of twice the
-    /// size or more, the bytes written moved into it and the one left
-    /// wiped.
+    /// Marked as holding a secret: what it holds and what it will hold is
+    /// wiped as it grows and when it goes. Its bytes up to now are no secret,
+    /// so the places they were freed from hold none.
+    pub(crate) fn mark_secret(&mut self) {
+        self.secret = true;
+    }
+
+    /// Room for `more` bytes, of twice the size or more where it has none.
+    /// A buffer that holds a secret moves its bytes into the new one and
+    /// wipes the one it leaves; one that holds none grows as a vector does,
+    /// in place where the allocator can.
     fn room(&mut self, more: usize) {
         let needed = self.bytes.len() + more;
         if needed <= self.bytes.capacity() {
             return;
         }
-        let mut grown = Vec::with_capacity(needed.max(self.bytes.capacity() * 2).max(64));
+        let capacity = needed.max(self.bytes.capacity() * 2).max(64);
+        if !self.secret {
+            self.bytes.reserve_exact(capacity - self.bytes.len());
+            return;
+        }
+        let mut grown = Vec::with_capacity(capacity);
         grown.extend_from_slice(&self.bytes);
         atomos_secret::Zeroize::zeroize(&mut self.bytes);
         self.bytes = grown;
@@ -592,6 +635,13 @@ impl Request {
     #[must_use]
     pub fn sequence(&self) -> u32 {
         self.sequence
+    }
+
+    /// Whether it carries a secret, so that its buffer wipes it when it
+    /// goes ([`Buffer::wipes`]).
+    #[must_use]
+    pub fn wipes(&self) -> bool {
+        self.bytes.wipes()
     }
 
     /// Its answer, nothing of it read yet.
