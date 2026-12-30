@@ -6,11 +6,13 @@ An account from a name, its groups and its keys. This is the small face
 ([§5b](../../CONTRIBUTING.md#5b-two-levels-rich-inside-curated-outside)) of the
 [account](account.md) module: the block says who, and everything else about an
 account — no password, a group of its own, a home nobody else can read — is
-decided once, in the module this one calls. Each entry is one step, in the
-order the file lists them — except that an account joining the group of another
-declared account comes after it — and a person's keys a second step, after every
-account: a key is what an operator changes most about one, and on its own it is
-a step the plan puts at the end, where changing it runs nothing else again
+decided once, in the module this one calls. Each entry is one account the
+module declares, in the order the file lists them — except that an account
+joining the group of another declared account comes after it — and the
+accounts' composer makes it with every other module's (roadmap M3.207). A
+person's keys are a step of their own, after the composer: a key is what an
+operator changes most about an account, and on its own it is a step the plan
+puts at the end, where changing it runs nothing else again
 ([Q-106](../build/plan.md#the-order-is-worked-out)).
 
 An entry is either a **person's** account or a **service user**, and one line
@@ -47,12 +49,14 @@ What each kind of account gets:
 
 ## Prerequisites
 
-[`account`](account.md), the one place an account comes into existence. It
-writes `/etc/passwd`, `/etc/group`, `/etc/shadow` and `/etc/gshadow` itself —
-there is no `useradd` to run, because the image is assembled as data and nothing
-in it is executing ([decision 0010](../decisions/0010-the-tree-is-data.md)).
+[`account`](account.md), the one place an account comes into existence: its
+constructors declare every account, and its composer writes `/etc/passwd`,
+`/etc/group`, `/etc/shadow` and `/etc/gshadow` — there is no `useradd` to run,
+because the image is assembled as data and nothing in it is executing
+([decision 0010](../decisions/0010-the-tree-is-data.md)).
 
-Every group in `groups` has to be in the image when the step runs. Debian's
+Every group in `groups` has to be in the image when the composer adds the
+account. Debian's
 root brings the usual ones — `adm`, `audio` and their neighbours — and
 every account brings its own; `video`, which opens every graphics card's
 primary node, is refused to every account, a person's and a service's
@@ -61,8 +65,8 @@ card ([decision 0293](../decisions/0293-the-graphics-device-s-five-rules.md),
 rule 1). The same group opens every camera's V4L2 node and every
 framebuffer device; a service that records from a camera takes it from
 PipeWire, never from `/dev/video*` (Q-593). A group a package creates is
-there too: the step reads the account files a package's scripts write, so every
-step that installs packages comes before it
+there too: the composer adds to the account files a package's scripts write,
+and every step that installs packages comes before it
 ([the plan](../build/plan.md#the-order-is-worked-out)).
 
 ## Declared ports
@@ -122,8 +126,8 @@ The module's own tests are L1: `crates/atomos-modules/tests/users.rs` asserts
 that the marker decides all six things and the account shows each of them, that
 a person beside a service user stays a person, that a service runs as the user
 it names, and that two accounts differing only in the marker are two different
-steps — a cache that answered one with the other would produce an account
-somebody can log into. `crates/atomos-modules/tests/account.rs` and
+declarations, realised by actions of two different keys — a cache that
+answered one with the other would produce an account somebody can log into. `crates/atomos-modules/tests/account.rs` and
 `crates/atomos-modules/tests/build.rs` cover the files, the modes, the keys and
 the ids.
 
@@ -187,9 +191,9 @@ ones the configuration's own accounts bring, and refuses any other with the
 groups it was probably meant to be (`audoi`: `audio` is a group Debian has).
 A group a package creates, such as `docker`, passes the check; if nothing
 installed the package, the build refuses, naming it. Joining the group of an
-account declared **further down** the list is fine: an account is made after
-every declared account whose group it joins, and otherwise in the order the
-file lists them (`an_account_joins_the_group_of_one_declared_after_it`). Two
+account declared **further down** the list is fine: an account is declared
+after every declared account whose group it joins, and otherwise in the order
+the file lists them (`an_account_joins_the_group_of_one_declared_after_it`). Two
 accounts joining each other's groups are a circle, refused before the build.
 
 **The shell is not looked for.** `shell: /bin/zsh` without the `zsh` package is

@@ -42,11 +42,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::SystemTime;
 
+use atomos_composition::identifiers::Kept;
+use atomos_composition::realise::Identifiers;
 use atomos_config::warnings::{self, Warning};
 use atomos_modulekit::download::{self, Pin};
 use atomos_modulekit::packages::Built;
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::Rootfs;
+use atomos_objects::Name;
 
 use crate::index::Catalogue;
 use crate::mirror::{Mirrors, suite_of};
@@ -106,10 +109,16 @@ pub enum Error {
 pub enum Malformed {
     /// A line no lock list has.
     #[error(
-        "a line that is none of `archive`, `release`, `index`, `download`, `package` and \
-         `account`"
+        "a line that is none of `archive`, `release`, `index`, `download`, `package`, \
+         `account` and `group`"
     )]
     Unknown,
+    /// An account's or a group's name that is no name an account takes.
+    #[error("an account's or a group's name that is no name of an account")]
+    Account,
+    /// One identifier kept for two accounts or two groups of an image.
+    #[error("an identifier kept for two accounts or two groups of one image")]
+    Doubled,
     /// A field that is empty, or holds white space or a control character.
     #[error("a field that is empty, or holds white space or a control character")]
     Field,
@@ -218,10 +227,10 @@ pub struct Lock {
     releases: Vec<ReleaseFile>,
     downloads: Vec<Download>,
     packages: Vec<Pinned>,
-    /// The id each declared account of an image was given, by image and
-    /// name: kept, so that a later version that would give it another is
-    /// refused rather than moving it (REQ-PERM-185).
-    accounts: BTreeMap<String, BTreeMap<String, u32>>,
+    /// The identifiers each declared account and group of an image was
+    /// given, by image: kept, so that the accounts' owner gives them to
+    /// their names again and to no other (REQ-PERM-185, REQ-RESOURCE-60).
+    accounts: BTreeMap<String, Kept>,
 }
 
 impl Lock {
@@ -346,21 +355,22 @@ impl Lock {
             .filter(move |package| package.images.contains(image))
     }
 
-    /// The id each declared account of `image` was given, by name, as the
-    /// lock list keeps them: none for an image no build kept any of.
+    /// The identifiers each declared account and group of `image` was
+    /// given, as the lock list keeps them: none for an image no build kept
+    /// any of.
     #[must_use]
-    pub fn ids_of(&self, image: &str) -> BTreeMap<String, u32> {
+    pub fn ids_of(&self, image: &str) -> Kept {
         self.accounts.get(image).cloned().unwrap_or_default()
     }
 
-    /// The image `image` as giving its declared accounts `ids` and no
-    /// others: an account no longer declared goes, and is given what its
-    /// entry gives if it comes back.
-    pub fn keep_ids(&mut self, image: &str, ids: BTreeMap<String, u32>) {
-        if ids.is_empty() {
+    /// The image `image` as giving its declared accounts and groups the
+    /// identifiers `kept` and no others: one no longer declared goes, and
+    /// is given anew if it comes back.
+    pub fn keep_ids(&mut self, image: &str, kept: Kept) {
+        if kept.is_empty() {
             self.accounts.remove(image);
         } else {
-            self.accounts.insert(image.to_owned(), ids);
+            self.accounts.insert(image.to_owned(), kept);
         }
     }
 
@@ -481,9 +491,13 @@ impl Lock {
             words.extend(package.images.iter().map(String::as_str));
             line(&words);
         }
-        for (image, ids) in &self.accounts {
-            for (name, id) in ids {
-                line(&["account", image, name, &id.to_string()]);
+        for (image, kept) in &self.accounts {
+            for (name, identifiers) in kept.accounts() {
+                let (uid, gid) = (identifiers.uid.to_string(), identifiers.gid.to_string());
+                line(&["account", image, name.text(), &uid, &gid]);
+            }
+            for (name, gid) in kept.groups() {
+                line(&["group", image, name.text(), &gid.to_string()]);
             }
         }
         text
@@ -851,14 +865,28 @@ fn took(
             }
             lock.packages.push(package);
         }
-        ["account", image, name, id] => {
-            let id = id.parse().map_err(|_| malformed(Malformed::Number))?;
+        ["account", image, name, uid, gid] => {
+            let identifiers = Identifiers {
+                uid: uid.parse().map_err(|_| malformed(Malformed::Number))?,
+                gid: gid.parse().map_err(|_| malformed(Malformed::Number))?,
+            };
+            let name = Name::read(name).map_err(|_| malformed(Malformed::Account))?;
             // Each once, in their order: what [`Lock::text`] writes, which
             // [`as_written`] holds the whole file to.
-            lock.accounts
-                .entry((*image).to_owned())
-                .or_default()
-                .insert((*name).to_owned(), id);
+            let kept = lock.accounts.remove(*image).unwrap_or_default();
+            let kept = kept
+                .account(name, identifiers)
+                .map_err(|_| malformed(Malformed::Doubled))?;
+            lock.accounts.insert((*image).to_owned(), kept);
+        }
+        ["group", image, name, gid] => {
+            let gid = gid.parse().map_err(|_| malformed(Malformed::Number))?;
+            let name = Name::read(name).map_err(|_| malformed(Malformed::Account))?;
+            let kept = lock.accounts.remove(*image).unwrap_or_default();
+            let kept = kept
+                .group(name, gid)
+                .map_err(|_| malformed(Malformed::Doubled))?;
+            lock.accounts.insert((*image).to_owned(), kept);
         }
         _ => return Err(malformed(Malformed::Unknown)),
     }

@@ -19,10 +19,15 @@ networks	Configure DNS forwarding (Unbound) over TLS: 9.9.9.9, 149.112.112.112
 networks	Configure DHCP (Kea) on: zurich-office
 threats	Threat feeds: refuse what feodo list; drop what feodo, drop list
 wireguard	Configure WireGuard: the link berlin-zurich to gw-berlin on port 63957
+account	Realise the 1 resource(s) account declares
 hostname	Set hostname: gw-zurich
 ingress	Compile the XDP ingress program and attach it: 1:zurich-office/10=early,dhcp,storm@10.3.0.0 2:zurich-line=early
+ingress	Realise the 1 resource(s) ingress declares
 journal	Configure the journal: on the pool system, 90 days
 setup	Write atomos Setup's target, its install program's service and what the image declares its installation lays out
+threats	Realise the 2 resource(s) threats declares
+time	Realise the 3 resource(s) time declares
+time	Lay the place the clock's last known time is kept, the synchronising account's
 identity	Write OS identification: gw-zurich
 networks	Configure DHCP and DNS for network zurich-office
 networks	Observe zurich-line for a network that overlaps what a tunnel carries

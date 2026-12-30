@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The desktop's scan service (decision 0224): its account, its unit and
-//! its socket, laid by a step of their own.
+//! The desktop's scan service (decision 0224): its unit and its socket,
+//! laid by a step of their own; its account the module declares beside
+//! its others ([`super::Desktop`]'s `declare`).
 
 use atomos_config::error::Location;
 use atomos_config::schema::desktop::SCAND_SOCKET;
 use atomos_modulekit::build::Build;
-use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::Error;
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{Kind, Limits, Network, ProgramManifest, User};
 
 use super::{ID, PART, SCANS_PART};
-use crate::account::{self, Account};
 use crate::apt;
 use crate::systemd::{self, Framing, Listening, Service};
 
@@ -42,23 +41,18 @@ const SCAN_MEMORY: &str = "64M";
 /// connection.
 const SCAN_THREADS: usize = 2 * atomos_scand::serving::MOST_THREADS;
 
-/// The step that installs the scan service, its socket and its account,
-/// declared by the block at `declared`: one for the machine, carried with
-/// the session's `person`, as the alarms' broker's is.
+/// The step that installs the scan service and its socket, declared by
+/// the block at `declared`: one for the machine, carried with the
+/// session's `person`, as the alarms' broker's is.
 pub(super) fn scans_step(person: &str, declared: Location) -> Step {
-    let installing = apt::installing(
+    let step = apt::installing(
         Step::new(
             ID,
-            "Install the scan service, its socket and its account",
+            "Install the scan service and its socket",
             crate::limits::INSTALLS,
         ),
         SCAN_PACKAGES.iter().copied(),
     );
-    // The four account files it reads to choose the account's ids and
-    // writes its lines into.
-    let step = account::DATABASES.iter().fold(installing, |step, file| {
-        step.reads(Place::path(file)).writes(Place::path(file))
-    });
     systemd::written_by(&scan_service())
         .into_iter()
         .fold(step, Step::writes)
@@ -117,12 +111,8 @@ pub fn scan_service() -> Service {
     service
 }
 
-/// The scan service laid into the image: its account, then its unit and
-/// its socket.
+/// The scan service laid into the image: its unit and its socket, which
+/// run as the account the module declares.
 pub(super) fn scans_laid(build: &mut Build<'_>) -> Result<(), Error> {
-    account::install(
-        build.image,
-        &Account::service(&atomos_config::accounts::SCANNER),
-    )?;
     systemd::install(build.image, ID, &scan_service())
 }

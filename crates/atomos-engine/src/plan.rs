@@ -27,6 +27,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use atomos_composition::identifiers::Kept;
 use atomos_composition::realisers::Realisers;
 use atomos_config::schema::Config;
 use atomos_cryptography::digest::content;
@@ -198,16 +199,21 @@ pub enum Error {
         declared: Option<Declared>,
     },
 
-    /// A module that both declares resources and plans legacy steps: a
-    /// module moves to `declare` whole, its legacy part going in the same
-    /// change (decision 0275; roadmap M3.137's ratchet, M15.79).
+    /// A module whose declared action and one of its legacy steps write
+    /// one place (roadmap M3.207): the two halves of a module that declares
+    /// part of its work never write what the other writes, so that neither
+    /// overwrites the other's unseen.
     #[error(
-        "planning: {module} declares resources and plans legacy steps besides: a module is \
-         realised by its declarations or by its legacy steps, never by both"
+        "planning: {module}'s declared action and its step {step:?} both write {place}: the two \
+         halves of a module never write one place"
     )]
-    Twofold {
+    Overlap {
         /// Which module.
         module: ModuleId,
+        /// The legacy step, by its summary.
+        step: String,
+        /// Where the two meet.
+        place: String,
     },
 
     /// A module declares a resource no realiser of the build makes
@@ -318,6 +324,9 @@ pub struct Auxiliary {
     /// Each file of the project a module read as it declared, with its
     /// SHA-256 ([`Answers::gather`]); a file that is not there is not.
     project: BTreeMap<ProjectPath, [u8; 32]>,
+    /// The identifiers the lock list keeps for the image's accounts and
+    /// groups, as the build starts.
+    kept: Kept,
 }
 
 impl Auxiliary {
@@ -338,8 +347,9 @@ impl Auxiliary {
 
     /// The same, with the facts the lock list of `locking` gives a module
     /// that declares (roadmap M3.137): every download's pin, by its name,
-    /// and the identity of each package it pins for the image. Nothing for
-    /// a build that takes no lock list.
+    /// the identity of each package it pins for the image, and the
+    /// identifiers it keeps for the image's accounts and groups. Nothing
+    /// for a build that takes no lock list.
     #[must_use]
     pub fn locked(mut self, locking: Option<&crate::lock::Locking>) -> Self {
         let Some(locking) = locking else {
@@ -362,6 +372,7 @@ impl Auxiliary {
                 })
             })
             .collect();
+        self.kept = locking.lock.ids_of(&locking.image);
         self
     }
 
@@ -694,9 +705,12 @@ fn wanted_apart(
 /// What the engine knows before it plans, as a module declares from it
 /// ([`Facts`]): what the build generated, what the machine's screen shows
 /// ([`Screen::of`]), the project's files the modules read, the lock list's
-/// identities, and its pins -- each as the build resolved it, where it has.
+/// identities, the identifiers it keeps and its pins -- each as the build
+/// resolved it, where it has.
 fn facts(config: &Config, aux: &Auxiliary) -> Facts {
-    let mut facts = Facts::new(aux.generated().clone()).with_screen(Screen::of(config));
+    let mut facts = Facts::new(aux.generated().clone())
+        .with_screen(Screen::of(config))
+        .with_kept(aux.kept.clone());
     for (path, digest) in &aux.project {
         facts = facts.with_project(path.clone(), *digest);
     }
@@ -781,8 +795,7 @@ fn projected(
 ///
 /// # Errors
 ///
-/// A module's [`ModuleError`]; [`Error::Twofold`] for a module that plans
-/// legacy steps and declares; [`Error::Unrealised`] for a resource no
+/// A module's [`ModuleError`]; [`Error::Unrealised`] for a resource no
 /// realiser makes, of its kind or its form; [`Error::Download`] for a download's name
 /// declared at two addresses, or read by a file and declared nowhere.
 fn declared_actions(
@@ -792,14 +805,6 @@ fn declared_actions(
     legacy: &BTreeSet<ModuleId>,
 ) -> Result<BTreeMap<ModuleId, Step>, Error> {
     let finished = finished(config, registry, aux, legacy)?;
-    if let Some(module) = finished
-        .resources()
-        .iter()
-        .flat_map(|composed| &composed.declared_by)
-        .find(|module| legacy.contains(module))
-    {
-        return Err(Error::Twofold { module: *module });
-    }
     let realisers = Realisers::built();
     let mut actions = BTreeMap::new();
     for (module, resources) in finished.actions() {
@@ -1057,6 +1062,7 @@ impl Answers {
         // actions beside them, each its module's one (roadmap M15.79).
         let mut actions = declared_actions(&self.config, registry, aux, &self.legacy())?;
         wanted_apart(&downloads, &actions)?;
+        apart(&candidates, &actions)?;
         for (module, derived) in registry.derived() {
             if let Some(step) = actions.remove(&module.id()) {
                 candidates.push(Candidate {
@@ -1069,6 +1075,35 @@ impl Answers {
         }
         Ok(candidates)
     }
+}
+
+/// Hold each module's declared action apart from its own legacy steps
+/// (roadmap M3.207, the coordinator's ruling of 2026-12-30): a module may
+/// declare part of its work -- its legacy part its accounts and groups
+/// ([`atomos_modulekit::module::Legacy::declare`]) -- while its steps do
+/// the rest, a road that ends when it declares whole (roadmap M15.79),
+/// and the two halves never write one place.
+///
+/// # Errors
+///
+/// [`Error::Overlap`] for the first legacy step that writes what its
+/// module's declared action writes.
+fn apart(candidates: &[Candidate<'_>], actions: &BTreeMap<ModuleId, Step>) -> Result<(), Error> {
+    for candidate in candidates {
+        let module = candidate.module.id();
+        let Some(action) = actions.get(&module) else {
+            continue;
+        };
+        let (writes, declared) = (candidate.step.write_set(), action.write_set());
+        if writes.meets(declared) {
+            return Err(Error::Overlap {
+                module,
+                step: candidate.step.summary.clone(),
+                place: writes.where_it_meets(declared),
+            });
+        }
+    }
+    Ok(())
 }
 
 /// The legacy steps `module` plans for `config` ([`Legacy::steps`]): none,
