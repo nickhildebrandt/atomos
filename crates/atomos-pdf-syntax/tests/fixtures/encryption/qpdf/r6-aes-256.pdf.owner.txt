@@ -1,0 +1,17 @@
+R = 6
+P = -4
+User password = 
+Encryption key = 7014dc9d17c66b71ba054fde79d9bf860fd5fce40d1e13d7c11220d665def475
+Supplied password is owner password
+extract for accessibility: allowed
+extract for any purpose: allowed
+print low resolution: allowed
+print high resolution: allowed
+modify document assembly: allowed
+modify forms: allowed
+modify annotations: allowed
+modify other: allowed
+modify anything: allowed
+stream encryption method: AESv3
+string encryption method: AESv3
+file encryption method: AESv3
