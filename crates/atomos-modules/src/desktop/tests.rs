@@ -28,6 +28,8 @@ fn a_service_s_step_is_laid_where_the_root_takes_its_program_and_nowhere_else() 
     let scans = scans_step("ada", declared).summary;
     let summaries = |programs: &[&'static atomos_programs::Program]| -> Vec<String> {
         persons_steps("ada", declared, programs)
+            .expect("its steps")
+            .into_iter()
             .map(|step| step.summary)
             .collect()
     };
@@ -528,8 +530,9 @@ mod scanning {
         .expect("text")
     }
 
-    /// Requirement: the scan service is laid with an account of its
-    /// own, no login and no home; its unit started by its socket alone,
+    /// Requirement: the scan service is laid as an account of its own,
+    /// which the module declares and its step does not write (roadmap
+    /// M3.207); its unit started by its socket alone,
     /// as a notifying service handed the socket, under its memory and
     /// thread bounds, reaching the local networks and the multicast DNS
     /// groups alone over IP, with no capability and no device; its
@@ -539,7 +542,7 @@ mod scanning {
     /// and systemd.resource-control(5); the service's own lists
     /// (`atomos_scand::found`) and its count of its threads.
     #[test]
-    fn the_scan_service_s_step_lays_its_account_its_unit_and_its_socket() {
+    fn the_scan_service_s_step_lays_its_unit_and_its_socket_and_no_account() {
         let step = scans_step("ada", Location { line: 1, column: 1 });
         assert_eq!(step.inputs.get("person").map(String::as_str), Some("ada"));
         assert_eq!(
@@ -558,19 +561,16 @@ mod scanning {
                 },
             )
             .unwrap_or_else(|error| panic!("laid: {}", atomos_error::said(&error)));
-        // Its account, which owns the keys a person confirmed: no home
-        // and no login, a service's account (section 12b).
-        let uid = crate::account::uid(&image, SCAN_SERVICE).expect("its account");
-        let passwd = text(&image, "/etc/passwd");
-        let account = passwd
-            .lines()
-            .find(|line| line.starts_with(&format!("{SCAN_SERVICE}:x:{uid}:")))
-            .unwrap_or_else(|| panic!("{passwd}"));
-        assert!(
-            account.ends_with(":/nonexistent:/usr/sbin/nologin"),
-            "{account}"
+        // Its account, which owns the keys a person confirmed, is the
+        // accounts' composer's to make, from the module's declaration:
+        // the step writes none of the account databases.
+        for database in ["/etc/passwd", "/etc/group", "/etc/shadow", "/etc/gshadow"] {
+            assert!(!image.exists(database), "{database}");
+        }
+        let unit = text(
+            &image,
+            &format!("/etc/systemd/system/{SCAN_SERVICE}.service"),
         );
-        let unit = text(&image, "/etc/systemd/system/atomos-scand.service");
         let allowed = atomos_scand::found::LOCAL_NETWORKS
             .iter()
             .map(ToString::to_string)

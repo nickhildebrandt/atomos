@@ -148,11 +148,20 @@ type Planned = (String, BTreeMap<String, String>, Vec<String>);
 /// `AppArmor`'s parser where a unit's profile is enforced (roadmap M4.9),
 /// sorted and said as one; and every other step with those taken out.
 fn backend_apart(steps: Vec<Planned>) -> (Option<Planned>, Named, Vec<Planned>) {
-    let (backend, mut rest): (Vec<_>, Vec<_>) = steps
+    let (backend, rest): (Vec<_>, Vec<_>) = steps
         .into_iter()
         .partition(|(_, inputs, _)| inputs.contains_key("backend"));
     let backend = <[_; 1]>::try_from(backend).ok().map(|[backend]| backend);
     let mut named = BTreeMap::new();
+    // The atomos Network Manager's account, which the networks module
+    // declares where its service runs, and the accounts' owner makes
+    // (roadmap M3.207): the step that realises it, by its summary.
+    let (declared, mut rest): (Vec<_>, Vec<_>) = rest
+        .into_iter()
+        .partition(|(summary, _, _)| summary.starts_with("networks: Realise "));
+    for (summary, _, _) in declared {
+        named.insert("account", summary);
+    }
     for (summary, inputs, installs) in &mut rest {
         if summary.starts_with("hardening: ") {
             let mut packages = std::mem::take(installs);
@@ -169,6 +178,10 @@ fn backend_apart(steps: Vec<Planned>) -> (Option<Planned>, Named, Vec<Planned>) 
     }
     (backend, named, rest)
 }
+
+/// The summary of the step that realises the atomos Network Manager's
+/// account, declared by the networks module.
+const DECLARED: &str = "networks: Realise the 1 resource(s) networks declares";
 
 /// What the steps that name the service owning the links say, by module.
 type Named = BTreeMap<&'static str, String>;
@@ -218,7 +231,8 @@ fn the_subsystem_changes_the_backend_s_step_and_what_the_firewall_holds_back_and
     // back until its ruleset is loaded (O3) and the memory module keeps
     // (the review's finding 1), and AppArmor's parser the hardening module
     // installs for the atomos Network Manager's profile, enforced (roadmap
-    // M4.9). Oracle: the relation itself, and the decision's words for what
+    // M4.9), and its account, which the networks module declares under
+    // the preview alone (roadmap M3.207). Oracle: the relation itself, and the decision's words for what
     // differs.
     let (networkmanager, named, mut others) =
         backend_apart(planned_steps(&bound_for(Subsystem::NetworkManager)));
@@ -243,6 +257,7 @@ fn the_subsystem_changes_the_backend_s_step_and_what_the_firewall_holds_back_and
                 ("hardening", "procps".to_owned()),
             ]),
             BTreeMap::from([
+                ("account", DECLARED.to_owned()),
                 ("firewall", NETWORK_MANAGER_UNIT.to_owned()),
                 ("hardening", format!("{APPARMOR} procps")),
                 ("memory", NETWORK_MANAGER_UNIT.to_owned()),
@@ -343,7 +358,7 @@ fn every_configuration_planned_under_the_preview_differs_only_where_the_subsyste
             enforcing.push(APPARMOR);
             enforcing.sort_unstable();
         }
-        let wanted = (
+        let mut wanted = (
             BTreeMap::from([
                 ("firewall", held_back("NetworkManager.service")),
                 ("hardening", hardening.clone()),
@@ -354,6 +369,9 @@ fn every_configuration_planned_under_the_preview_differs_only_where_the_subsyste
                 ("memory", NETWORK_MANAGER_UNIT.to_owned()),
             ]),
         );
+        if !config.networks.is_empty() {
+            wanted.1.insert("account", DECLARED.to_owned());
+        }
         assert_eq!((named, previewed_named), wanted, "{name}");
     }
     assert!(planned > 40, "{planned} planned");

@@ -17,7 +17,9 @@
 //! amendment, the coordinator's ruling on the review of block sealerkey):
 //! it runs `atomos_modules::signer::install` itself, with its callers'
 //! admissions, on the image's own account files as the build wrote them,
-//! and lays every file that writes over the root at boot
+//! the signer's account added to them as the accounts' composer adds the
+//! one such a module declares (`atomos_modules::signer::declare`), and lays
+//! every file that writes over the root at boot
 //! ([`atomos_test_image::fitting::Laid`]) -- the signer's account among the
 //! image's, its admissions, its socket and unit, decision 0065's barrier.
 //! What the test lays of its own: the signer's program, built in the release
@@ -107,7 +109,7 @@ const EXPORTABLE_ATTRIBUTES: &str = "sensitivedataorigin|userwithauth|noda|sign"
 /// the attributes that keep an object in the TPM, with its parent.
 const FIXED: u32 = (1 << 1) | (1 << 4);
 
-/// The account files of the image a module's account is written into.
+/// The account files of the image the signer's account is added to.
 const ACCOUNTS: [(&str, u32); 4] = [
     ("/etc/passwd", 0o644),
     ("/etc/group", 0o644),
@@ -539,15 +541,16 @@ fn booted_with_the_signer() -> String {
     said
 }
 
-/// What the test lays over the root of the image built in `at`: every
-/// file `atomos_modules::signer::install` writes, run on the image's own
-/// account files with the callers' admissions; the signer's program; and
-/// its callers' units.
+/// What the test lays over the root of the image built in `at`: the
+/// image's own account files with the signer's account in them; every file
+/// `atomos_modules::signer::install` writes, run with the callers'
+/// admissions; the signer's program; and its callers' units.
 fn laid_with_the_signer(at: &Path) -> Vec<Laid> {
     let mut image = Rootfs::new();
-    for (path, mode) in ACCOUNTS {
+    let read = ACCOUNTS.map(|(path, _)| read_out_of_the_system(at, path));
+    for ((path, mode), text) in ACCOUNTS.into_iter().zip(with_the_signer_s_account(read)) {
         image
-            .write(path, &read_out_of_the_system(at, path), mode)
+            .write(path, &text, mode)
             .unwrap_or_else(|why| panic!("{path}: {}", atomos_error::said(&why)));
     }
     let step = atomos_modules::apt::installing(
@@ -594,6 +597,42 @@ fn laid_with_the_signer(at: &Path) -> Vec<Laid> {
         );
     }
     laid
+}
+
+/// The image's account files `files`, in the order of [`ACCOUNTS`], with
+/// the signer's account added as the accounts' composer adds one declared
+/// as a service's: a user id of the services' range, from the one its name
+/// leads to on, that no account of the image has nor one atomos keeps for
+/// an account of its own by its name; its own group, of the same number
+/// where that is free; no home, no shell and no password. No module of the
+/// image declares it yet: the test stands in for the one that will
+/// (`atomos_modules::signer::declare`).
+fn with_the_signer_s_account(mut files: [Vec<u8>; 4]) -> [Vec<u8>; 4] {
+    use atomos_config::accounts::{HANDED, SIGNER, first_free, kept_numbers, service_id};
+    let ids = |text: &[u8]| -> std::collections::BTreeSet<u32> {
+        String::from_utf8_lossy(text)
+            .lines()
+            .filter_map(|line| line.split(':').nth(2)?.parse().ok())
+            .collect()
+    };
+    let name = SIGNER.name;
+    let mut taken = ids(&files[0]);
+    taken.extend(kept_numbers().into_keys());
+    let uid = first_free(&taken, HANDED, service_id(name)).expect("a free user id");
+    let gid = first_free(&ids(&files[1]), HANDED, uid).expect("a free group id");
+    let lines = [
+        format!("{name}:x:{uid}:{gid}:{name}:/nonexistent:/usr/sbin/nologin\n"),
+        format!("{name}:x:{gid}:\n"),
+        format!("{name}:!:::::::\n"),
+        format!("{name}:!::\n"),
+    ];
+    for (file, line) in files.iter_mut().zip(lines) {
+        if !file.is_empty() && !file.ends_with(b"\n") {
+            file.push(b'\n');
+        }
+        file.extend_from_slice(line.as_bytes());
+    }
+    files
 }
 
 /// `path` as the system the build in `at` wrote holds it, read out of its

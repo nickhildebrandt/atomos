@@ -357,6 +357,7 @@ fn example(kind: ResourceKind) -> (Resource, [&'static [&'static str]; 3], Place
                 groups: [valid_name("video")].into_iter().collect(),
                 shell: path("/sbin/nologin"),
                 home: Some(path("/var/lib/kea")),
+                home_held: false,
             }),
             [
                 &[
@@ -479,7 +480,11 @@ fn example(kind: ResourceKind) -> (Resource, [&'static [&'static str]; 3], Place
                     "exclusive path:/etc/group",
                     "exclusive path:/etc/passwd",
                 ],
-                &["contributions accounts", "source-date"],
+                &[
+                    "contributions accounts",
+                    "path /etc/group",
+                    "path /etc/passwd",
+                ],
                 &[],
             ],
             Place::Computed,
@@ -679,7 +684,7 @@ fn a_resource_s_text_is_its_kind_s_word_and_its_fields_in_order() {
         ),
         (
             ResourceKind::Account,
-            "(account kea system (fixed 100) (video) /usr/sbin/nologin (/var/lib/kea))",
+            "(account kea system (fixed 100) (video) /usr/sbin/nologin (/var/lib/kea) no)",
         ),
         (ResourceKind::Group, "(group render allocated)"),
         (ResourceKind::Sysctl, "(sysctl net.ipv4.ip_forward 1)"),
@@ -925,6 +930,7 @@ fn what_holds_together_claims_apart_or_contributes() {
             groups: [valid_name("video")].into_iter().collect(),
             shell: path("/usr/bin/bash"),
             home: None,
+            home_held: false,
         })
         .footprint()
         .claims
@@ -983,6 +989,7 @@ fn a_contribution_beside_a_claim_is_recorded_and_two_claims_are_not() {
         groups: BTreeSet::new(),
         shell: path("/usr/sbin/nologin"),
         home: Some(home.clone()),
+        home_held: false,
     });
     assert!(
         account
@@ -1809,8 +1816,9 @@ fn drawn_resources_of(lines: &Lines) -> BoxedStrategy<Resource> {
             prop::collection::btree_set(names(), 0..=2),
             paths(),
             prop::option::of(paths()),
+            prop::bool::ANY,
         )
-            .prop_map(|(name, class, uid, groups, shell, home)| {
+            .prop_map(|(name, class, uid, groups, shell, home, home_held)| {
                 Resource::Account(Account {
                     name,
                     class,
@@ -1818,6 +1826,7 @@ fn drawn_resources_of(lines: &Lines) -> BoxedStrategy<Resource> {
                     groups,
                     shell,
                     home,
+                    home_held,
                 })
             }),
         (names(), identifiers()).prop_map(|(name, gid)| Resource::Group(Group { name, gid })),
@@ -2012,6 +2021,7 @@ fn every_variant() -> Vec<Resource> {
             groups: BTreeSet::new(),
             shell: path("/usr/bin/bash"),
             home: None,
+            home_held: false,
         }),
         Resource::Edit(Edit {
             path: path("/etc/a.json"),

@@ -245,12 +245,13 @@ one dependency model's engine
   `video`, `dialout`, `kvm`, `render` and `tss` are the distribution's,
   made from its declarations of accounts; a service granted a word whose
   group the image lacks is refused at the build, naming both. The groups
-  atomos gives devices itself are made by the module.
+  atomos gives devices itself are declared by the module and made by the
+  accounts' composer.
 - **Its account, and the groups atomos gives its devices, declared by the
   project**: each service's account and the group of its name, and
   `atomos-gpio` and `atomos-microphone` where a word needs them, are what
   the file's `services` declare (`atomos_config::accounts::of_services`),
-  as `users` declares its accounts. The module makes these and no other,
+  as `users` declares its accounts. The module declares these and no other,
   and the build holds the finished image to exactly them before anything
   is packed (C-COMPOSITION-11, [the accounts Debian
   makes](../build/accounts.md#what-the-build-holds-the-image-to)).
@@ -283,7 +284,7 @@ why:
 
 | Directive | Why |
 | --- | --- |
-| `User=<name>`, `Group=<name>` | An account of its own, named as the service, with no shell and no home, made by the module: what it keeps outlives a start, and a user of the moment would leave it to whoever is given its uid next (§12b). Files it makes readable by nobody else |
+| `User=<name>`, `Group=<name>` | An account of its own, named as the service, with no shell and no home, declared by the module: what it keeps outlives a start, and a user of the moment would leave it to whoever is given its uid next (§12b). Files it makes readable by nobody else |
 | `PrivateDevices=yes` | Where it names no device: a `/dev` of its own with the pseudo devices in it and nothing else -- device access is a positive grant (§12) |
 | `DeviceAllow=`, `SupplementaryGroups=` | Where it names devices: each word's classes or files in the unit's closed device policy, and the groups their files are of -- the machine's `/dev`, every other device closed to it ([devices](#devices)) |
 | `Requires=`, `After=` | Each service it requires: started before it, it not where one fails to start, and stopped or restarted with one that is on purpose ([requires](#requires)) |
@@ -380,7 +381,7 @@ WantedBy=multi-user.target
 
 | Assertion | Why it is there |
 | --- | --- |
-| The unit runs the program, as an account of its own the module makes, with a `/dev` of its own, its two directories, the internet's address families and the baseline; no logs directory, and no network namespace of its own | What a service is granted, and only that |
+| The unit runs the program, as an account of its own the module declares, with a `/dev` of its own, its two directories, the internet's address families and the baseline; no logs directory, and no network namespace of its own | What a service is granted, and only that |
 | A port below 1024 is the one capability granted, ambient too; above it, the bounding set is empty | The capability where it is needed, and nowhere else |
 | What it reads is in `ReadOnlyPaths=` and `RequiresMountsFor=`; nothing where it reads nothing | A path it cannot start without, waited for |
 | Its package is installed in one step however many services run it; a service of a program the image has installs nothing | One package, one install |

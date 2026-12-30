@@ -104,10 +104,13 @@ use atomos_config::schema::time::{
     STEERER_UNIT, SYNCHRONISED_TARGET, SYNCHRONISER_UNIT, WAITER_UNIT, server_table,
 };
 use atomos_modulekit::build::Build;
+use atomos_modulekit::declare::Accounts;
+use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
-use atomos_modulekit::rootfs::{Owner, Rootfs};
+use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
+use atomos_objects::Name;
 use atomos_program_manifest::{
     Capability, ClockAccess, Device, Directories, Kind, Limits, Network, ProgramManifest, Restart,
     User,
@@ -116,7 +119,7 @@ use atomos_time::configuration::{Configuration, Hypervisor, Server};
 use atomos_time::hypervisor::KVM_CLOCK;
 use atomos_time::program::Context;
 
-use crate::account::{self, Account};
+use crate::account;
 use crate::apt::{self, Request};
 use crate::systemd::{self, Framing, Listening, Service, Serving, Stage, TpmRole};
 use crate::systemfile::{self, SystemFile};
@@ -173,6 +176,10 @@ const CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
 /// The step's input that names the networks it serves, as subnets: the
 /// only addresses its sockets take packets from.
 const NETWORKS: &str = "networks";
+
+/// The step's input that names the saved time's directory: the step that
+/// lays it ([`saved_step`]).
+const SAVED: &str = "saved";
 
 /// The step's input that names what it serves NTS under, comma-separated:
 /// empty where it serves plain NTP alone.
@@ -248,7 +255,7 @@ impl Module for Time {
         // The conventions it writes through have to be registered, or the
         // declaration that this module calls them is only a comment. Where its
         // steps run is worked out from what they read and write (Q-106).
-        &[systemfile::ID, systemd::ID, apt::ID, account::ID]
+        &[systemfile::ID, systemd::ID, apt::ID]
     }
 
     fn programs(&self) -> &'static [Runs] {
@@ -297,7 +304,7 @@ impl Legacy for Time {
         };
         if !atomos_config::schema::time::serves(config) {
             let step = kept("Configure time synchronisation over NTS (atomos-time)".to_owned());
-            return Ok(vec![as_a_guest(config, step)]);
+            return Ok(vec![as_a_guest(config, step), saved_step()?]);
         }
         // The networks this machine serves, as the subnets they are: what a
         // time server opens is a range of addresses, not an interface.
@@ -315,10 +322,26 @@ impl Legacy for Time {
         )
         .with(NETWORKS, networks.join(" "))
         .with(NTS, nts.join(","));
-        Ok(vec![as_a_guest(config, step)])
+        Ok(vec![as_a_guest(config, step), saved_step()?])
+    }
+
+    /// The time service's accounts, on every machine: the synchronising
+    /// process's and the steerer's, whose number its name leads to
+    /// (decision 0295); and the server's, where the machine serves time --
+    /// the condition its step is planned on (roadmap M3.207).
+    fn declare(&self, config: &Config, out: &mut Accounts<'_, '_>) -> Result<(), Error> {
+        account::service(out, &atomos_config::accounts::TIME_SYNCHRONISER)?;
+        account::service(out, &atomos_config::accounts::TIME_STEERER)?;
+        if atomos_config::schema::time::serves(config) {
+            account::service(out, &atomos_config::accounts::TIME_SERVER)?;
+        }
+        Ok(())
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        if step.inputs.contains_key(SAVED) {
+            return saved(build.image);
+        }
         let (Some(servers), Some(routers), Some(settable)) = (
             step.inputs.get("servers"),
             step.inputs.get("routers"),
@@ -370,14 +393,6 @@ fn kept_by_the_time_service(
     settable: bool,
 ) -> Result<(), Error> {
     apt::install(build, &Request::of(packages())?)?;
-    let ids = account::install(
-        build.image,
-        &Account::service(&atomos_config::accounts::TIME_SYNCHRONISER),
-    )?;
-    account::install(
-        build.image,
-        &Account::service(&atomos_config::accounts::TIME_STEERER),
-    )?;
     let guest = step.inputs.get(HYPERVISOR).is_some_and(|word| word == KVM);
     // The routers first, asked from every sixteen seconds on; then the
     // project's servers, each once.
@@ -441,7 +456,7 @@ fn kept_by_the_time_service(
             },
         )?;
     }
-    dated(build.image, ids.into())?;
+    dated(build.image)?;
     systemd::install(build.image, ID, &steerer(&places))?;
     systemd::install(build.image, ID, &synchroniser(&places, guest))?;
     // The wait for the clock, where anything can set it: elsewhere it is a
@@ -476,14 +491,45 @@ fn kept_by_the_time_service(
 /// What the clock starts from: `/usr/lib/clock-epoch`, the file PID 1
 /// reads the image's date from as it starts and sets no earlier clock --
 /// empty, its modification time the date ([`image_date`]), which the
-/// packed image gives it -- and the directory the time service keeps the
-/// last time it knew in ([`SAVED_TIME`]), the synchronising account's: in
-/// the image, so that it is there to write where nothing is mounted over
-/// it, and the dataset of the state model where a pool keeps it.
-fn dated(image: &mut Rootfs, owner: Owner) -> Result<(), Error> {
+/// packed image gives it.
+fn dated(image: &mut Rootfs) -> Result<(), Error> {
     image
         .write(CLOCK_EPOCH, b"", 0o644)
-        .map_err(|error| Error::tree(ID, "the image's date, where PID 1 reads it", error))?;
+        .map_err(|error| Error::tree(ID, "the image's date, where PID 1 reads it", error))
+}
+
+/// The step that lays the directory the time service keeps the last time
+/// it knew in ([`saved`]): a step of its own, after the accounts' composer
+/// that gives the synchronising account its identifiers, which it reads --
+/// the step that installs the service's packages runs a program, and so
+/// comes before the composer (roadmap M3.207, the coordinator's ruling of
+/// 2026-12-30). It goes when the time module declares its work whole.
+fn saved_step() -> Result<Step, Error> {
+    let account = Name::read(atomos_config::accounts::TIME_SYNCHRONISER.name)
+        .map_err(Error::vocabulary(ID, "the synchronising account's name"))?;
+    Ok(Step::new(
+        ID,
+        "Lay the place the clock's last known time is kept, the synchronising account's",
+        crate::limits::WRITES,
+    )
+    .reading_account(&account)
+    .writes(Place::path(SAVED_TIME))
+    .with(SAVED, SAVED_TIME))
+}
+
+/// The directory the time service keeps the last time it knew in
+/// ([`SAVED_TIME`]), the synchronising account's: in the image, so that it
+/// is there to write where nothing is mounted over it, and the dataset of
+/// the state model where a pool keeps it.
+fn saved(image: &mut Rootfs) -> Result<(), Error> {
+    let synchroniser = atomos_config::accounts::TIME_SYNCHRONISER.name;
+    let owner = account::owner(image, synchroniser)?.ok_or_else(|| Error::Unsupported {
+        module: ID,
+        problem: format!(
+            "the image has no account {synchroniser:?} to keep the last time the clock knew: \
+             the accounts' composer makes it before this step"
+        ),
+    })?;
     image
         .directory(SAVED_TIME, 0o755, owner)
         .map_err(|error| Error::tree(ID, "where the last time the clock knew is kept", error))
@@ -661,10 +707,6 @@ fn waiter() -> Service {
 /// that has the keyring issue it a certificate for this machine's names
 /// `nts`, comma-separated, and its key; and its units.
 fn served(image: &mut Rootfs, addresses: &str, networks: &str, nts: &str) -> Result<(), Error> {
-    account::install(
-        image,
-        &Account::service(&atomos_config::accounts::TIME_SERVER),
-    )?;
     let certified = !nts.is_empty();
     if certified {
         let table = format!(
@@ -764,7 +806,7 @@ fn names(input: &str) -> impl Iterator<Item = &str> {
 mod tests {
     use atomos_modulekit::rootfs::{Owner, Rootfs};
 
-    use super::{CLOCK_EPOCH, SAVED_TIME, dated};
+    use super::{CLOCK_EPOCH, SAVED_TIME, dated, saved};
 
     #[test]
     fn the_image_s_date_and_the_saved_time_s_place_are_refused_where_something_else_stands() {
@@ -774,30 +816,61 @@ mod tests {
         image
             .directory(CLOCK_EPOCH, 0o755, Owner::ROOT)
             .expect("made");
-        let said = dated(&mut image, Owner::ROOT)
-            .expect_err("refused")
-            .to_string();
+        let said = dated(&mut image).expect_err("refused").to_string();
         assert!(
             said.contains("the image's date, where PID 1 reads it"),
             "{said}"
         );
         // A file where the saved time's directory goes.
-        let mut image = Rootfs::new();
+        let mut image = synchronised();
         image.write(SAVED_TIME, b"", 0o644).expect("written");
-        let said = dated(&mut image, Owner::ROOT)
-            .expect_err("refused")
-            .to_string();
+        let said = saved(&mut image).expect_err("refused").to_string();
         assert!(
             said.contains("where the last time the clock knew is kept"),
             "{said}"
         );
         // An empty tree: both made, the place the account's.
-        let mut image = Rootfs::new();
-        dated(&mut image, Owner { uid: 7, gid: 7 }).expect("made");
+        let mut image = synchronised();
+        dated(&mut image).expect("made");
+        saved(&mut image).expect("made");
         assert!(image.read(CLOCK_EPOCH).is_some_and(<[u8]>::is_empty));
         assert_eq!(
             image.entry(SAVED_TIME).map(|entry| entry.owner),
-            Some(Owner { uid: 7, gid: 7 })
+            Some(Owner { uid: 7, gid: 8 })
         );
+    }
+
+    #[test]
+    fn the_saved_time_s_place_is_refused_where_the_image_has_no_synchronising_account() {
+        // The composer has not run: no account to own the place, and the
+        // error says so rather than giving it to root.
+        let said = saved(&mut Rootfs::new()).expect_err("refused").to_string();
+        assert!(said.contains("the accounts' composer makes it"), "{said}");
+        assert!(
+            said.contains(atomos_config::accounts::TIME_SYNCHRONISER.name),
+            "{said}"
+        );
+    }
+
+    /// A tree whose databases hold the synchronising account, user id 7 and
+    /// its group 8, as the accounts' composer writes it.
+    fn synchronised() -> Rootfs {
+        let name = atomos_config::accounts::TIME_SYNCHRONISER.name;
+        let mut image = Rootfs::new();
+        image
+            .write(
+                atomos_accounts::tables::PASSWD,
+                format!("{name}:x:7:8:{name}:/nonexistent:/usr/sbin/nologin\n").as_bytes(),
+                0o644,
+            )
+            .expect("written");
+        image
+            .write(
+                atomos_accounts::tables::GROUP,
+                format!("{name}:x:8:\n").as_bytes(),
+                0o644,
+            )
+            .expect("written");
+        image
     }
 }

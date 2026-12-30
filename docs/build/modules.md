@@ -113,8 +113,13 @@ is realised before any is laid, so their order cannot change what any
 makes; two entries at one path are refused, and the entries are laid in
 the paths' order, each as the module's own write, held to every rule a
 step is (one writer of a path, what it touched against what it declared).
-A module that declares and plans legacy steps besides -- even what a
-module whose action realises it declares alike -- or declares a resource
+A module may declare and plan legacy steps besides, as a road with
+M15.79's executor at its end (the coordinator's ruling of 2026-12-30 on
+M3.207): its two halves never write one place -- a declared action and a
+legacy step of one module whose footprints meet are refused at the plan,
+naming both (`plan::Error::Overlap`) -- and the list of legacy debts only
+shrinks, a module empty of legacy leaving it in the commit that empties
+it. A module that declares a resource
 no realiser makes yet, of a kind none makes or of a form its kind's
 realiser does not make (a file of the project's, say:
 `Realisers::unmade`), is refused at the plan. An action whose resources
@@ -172,6 +177,21 @@ modules that implement the trait. A module converted to `declare` leaves it,
 and the same test holds every module that declares to the list of converted
 ones, each realised by the executor in every example and fixture that
 carries it; the trait goes when the list of debts is empty (roadmap M3.218).
+
+**Accounts, from the legacy half.** A legacy module declares the accounts
+and groups its steps need through one more method of the trait,
+`Legacy::declare(config, out)` (roadmap M3.207): `out` is
+`declare::Accounts`, a door that opens only the frame of the base module
+owning the accounts' kinds, so what passes is what the account module's
+constructors declare. It asks the condition function its steps ask, with
+the whole configuration -- a legacy module's conditions read other blocks,
+which a module's own input does not hand it --, and the ratchet's test
+holds every resource a module of the list declares to an account or a
+group, over every example and fixture. The accounts' owner's composer
+writes them into the four databases in the account module's declared
+action; a legacy step that reads an account's identifiers says so
+(`Step::reading_account`, `Step::reading_group`) and is ordered after it.
+The method goes with the trait (M3.218).
 
 ## Shared logic is one module
 

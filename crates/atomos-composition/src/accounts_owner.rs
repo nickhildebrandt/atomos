@@ -1,39 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The accounts' aggregate's owner (decision 0275 point 4; roadmap
-//! M3.140): its resource, the base's table it carries, and what it claims
-//! of the aggregate. Its composer is the realiser of its kind,
-//! `realiser_owns`; an account's own entries are `realiser_account`'s.
+//! The accounts' aggregate's owner (decision 0275 point 4; roadmap M3.140,
+//! M3.207): its resource, and the identifiers it carries. Its composer is
+//! the realiser of its kind, `realiser_owns`; an account's own home is
+//! `realiser_account`'s.
 //!
-//! **One table.** The base's fixed accounts are the sysusers.d(5)
-//! declarations its recipes install -- systemd's `basic.conf` among them
-//! (decision 0026 as amended) -- and the owner carries them as its
-//! parameters ([`owner`]), so that they stand in the catalogue as a
-//! claimant of their own: `account:root`, `uid:0`, every group's `gid:`,
-//! claimed by the owner, meet any contribution that claims them again
-//! (the judgement over claimants decides what follows). The composer
-//! writes the four databases from that table and every contribution, as
-//! `systemd-sysusers --root` writes them
-//! ([`atomos_accounts::sysusers::Accounts::databases`]): the base's
-//! declarations first, then each contribution as a declaration of the same
-//! kind with the identifiers the accounts' owner gave it
-//! ([`crate::identifiers`]), read through the view -- `account:<name>`,
-//! never the whole of passwd.
+//! **The base is the tree's.** What the composer adds to is what the four
+//! databases hold before it -- Debian's base, every account a package's
+//! maintainer script made in the install layer, or the databases layer
+//! zero wrote from its recipes' sysusers.d(5) declarations -- read once, by
+//! the one reader ([`atomos_accounts::tables`]), through the view: a
+//! machine's base is known when its packages are installed, never when its
+//! plan is made, so the owner carries no table of its own, and an image's
+//! accounts are one table whichever base it has.
+//!
+//! **What the owner carries** is what the project's lock list keeps for
+//! the machine ([`Kept`]), as one line an identifier, so that the
+//! catalogue shows it and a kept identifier is part of the owner's key:
+//! the lock list moving a number moves the composition.
 //!
 //! What the composer decides and no contribution can: no account has a
-//! password (`!*`, root's `!unprovisioned` as systemd writes it); an
-//! account without a home of its own has `/nonexistent`, a path no service
-//! can write into by accident; the shadow files are root's alone, `0000`.
+//! password (`!`), an account's comment is its name, an account without a
+//! home of its own has `/nonexistent`, a path no service can write into by
+//! accident, and every account has a group of its own, named after it.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use atomos_accounts::sysusers::{self, Declaration};
-use atomos_objects::{Aggregate, Line, Name, NormalPath, Object, TreePath};
+use atomos_objects::{Aggregate, Line, NormalPath, TreePath};
 
+use crate::identifiers::{Kept, Unkept};
 use crate::resource::{Form, Owns, Structured};
 
-/// The key of the owner's parameters that holds the base's table.
-const TABLE: &str = "table";
+/// The key of the owner's parameters that holds what the lock list keeps.
+const KEPT: &str = "kept";
 
 /// The home of an account that has none of its own: a path that does not
 /// exist, as Debian's own system accounts carry -- a service whose home is
@@ -44,53 +43,39 @@ pub(crate) const NO_HOME: &str = "/nonexistent";
 /// keeps there, and OpenSSH refuses a wider one anyway.
 pub const HOME: u16 = 0o700;
 
-/// Why a table is none the accounts' owner takes.
+/// Why the owner's parameters say no identifiers kept.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Untabled {
-    /// A line that is no fixed declaration.
-    #[error("the base's table of accounts does not read")]
-    Read(#[source] sysusers::Refused),
-    /// Declarations that do not make one set of accounts.
-    #[error("the base's table of accounts does not make one set of accounts")]
-    Resolve(#[source] sysusers::Unresolved),
-    /// A line no line of the vocabulary holds, or parameters that are no
-    /// table.
-    #[error("the accounts' owner's parameters are no table of declarations")]
+pub enum Unparameterised {
+    /// Parameters that are no list of kept identifiers.
+    #[error("the accounts' owner's parameters are no list of the identifiers the lock list keeps")]
     Parameters,
+    /// A line of the list that says no identifier kept.
+    #[error("the accounts' owner's parameters keep no identifiers")]
+    Kept(#[source] Unkept),
 }
 
-/// The owner of the accounts' aggregate, writing the four account
-/// databases from the base's fixed table `table` -- the sysusers.d(5)
-/// files of the base, read in the order of their names, one after
-/// another -- and every contribution.
-///
-/// The table is carried as its declarations' lines, a tab as the blank
-/// `systemd-sysusers` reads it as, comments and empty lines left out.
+/// The owner of the accounts' aggregate, carrying `kept`, what the
+/// project's lock list keeps for the machine: the composer adds to the four
+/// databases the tree holds every account and group contributed, each with
+/// the identifiers given around the base and `kept`.
 ///
 /// # Errors
 ///
-/// [`Untabled`] for a table that does not read, or does not make one set
-/// of accounts with fixed identifiers.
-pub fn owner(table: &str) -> Result<Owns, Untabled> {
-    let declarations = sysusers::read(table).map_err(Untabled::Read)?;
-    sysusers::Accounts::resolve(&declarations).map_err(Untabled::Resolve)?;
-    let lines = table
+/// [`Unparameterised::Parameters`] where a line of `kept` is none the vocabulary
+/// holds: a name of the vocabulary and numbers never are.
+pub fn owner(kept: &Kept) -> Result<Owns, Unparameterised> {
+    let lines = kept
         .lines()
-        .filter(|line| {
-            let line = line.trim_start_matches([' ', '\t']);
-            !line.is_empty() && !line.starts_with('#')
-        })
+        .into_iter()
         .map(|line| {
-            // A tab is a blank to `systemd-sysusers`, and no field it
-            // takes holds one.
-            let line = Line::read(&line.replace('\t', " ")).map_err(|_| Untabled::Parameters)?;
-            Structured::new(Form::Text(line)).map_err(|_| Untabled::Parameters)
+            let line = Line::read(&line).map_err(|_| Unparameterised::Parameters)?;
+            Structured::new(Form::Text(line)).map_err(|_| Unparameterised::Parameters)
         })
-        .collect::<Result<Vec<_>, _>>();
-    let list = Structured::new(Form::List(lines?)).map_err(|_| Untabled::Parameters)?;
-    let key = Line::read(TABLE).map_err(|_| Untabled::Parameters)?;
-    let map = Form::Map(BTreeMap::from([(key, list)]));
-    let parameters = Structured::new(map).map_err(|_| Untabled::Parameters)?;
+        .collect::<Result<Vec<_>, _>>()?;
+    let list = Structured::new(Form::List(lines)).map_err(|_| Unparameterised::Parameters)?;
+    let key = Line::read(KEPT).map_err(|_| Unparameterised::Parameters)?;
+    let parameters = Structured::new(Form::Map(BTreeMap::from([(key, list)])))
+        .map_err(|_| Unparameterised::Parameters)?;
     Ok(Owns {
         aggregate: Aggregate::Accounts,
         paths: databases(),
@@ -98,71 +83,38 @@ pub fn owner(table: &str) -> Result<Owns, Untabled> {
     })
 }
 
-/// The four account databases, where the owner writes them.
-pub(crate) fn databases() -> BTreeSet<NormalPath> {
-    ["/etc/passwd", "/etc/group", "/etc/shadow", "/etc/gshadow"]
-        .into_iter()
-        .map(|path| NormalPath::from(TreePath::built(path.to_owned())))
-        .collect()
-}
-
-/// The base's table `owns` carries ([`owner`]): its declarations, and the
-/// accounts they make.
+/// What `owns` carries of the lock list ([`owner`]).
 ///
 /// # Errors
 ///
-/// [`Untabled`] for parameters that hold no table, or one that does not
-/// read or resolve.
-pub fn table(owns: &Owns) -> Result<(Vec<Declaration>, sysusers::Accounts), Untabled> {
+/// [`Unparameterised`] for parameters that hold no such list, a line that
+/// is none, or one number kept for two names.
+pub fn kept(owns: &Owns) -> Result<Kept, Unparameterised> {
     let Form::Map(entries) = owns.parameters.form() else {
-        return Err(Untabled::Parameters);
+        return Err(Unparameterised::Parameters);
     };
     let Some(Form::List(lines)) = entries
         .iter()
-        .find(|(key, _)| key.text() == TABLE)
+        .find(|(key, _)| key.text() == KEPT)
         .map(|(_, value)| value.form())
     else {
-        return Err(Untabled::Parameters);
+        return Err(Unparameterised::Parameters);
     };
-    let mut text = String::new();
+    let mut kept = Kept::default();
     for line in lines {
         let Form::Text(line) = line.form() else {
-            return Err(Untabled::Parameters);
+            return Err(Unparameterised::Parameters);
         };
-        text.push_str(line.text());
-        text.push('\n');
+        kept = kept.with_line(line.text()).map_err(Unparameterised::Kept)?;
     }
-    let declarations = sysusers::read(&text).map_err(Untabled::Read)?;
-    let accounts = sysusers::Accounts::resolve(&declarations).map_err(Untabled::Resolve)?;
-    Ok((declarations, accounts))
+    Ok(kept)
 }
 
-/// The names `owns`'s table makes, with their identifiers: what the owner
-/// claims of the aggregate beside composing it -- every account and its
-/// user identifier, every group and its group identifier, every
-/// membership -- or nothing where it carries no table, which its composer
-/// refuses.
-pub(crate) fn claimed(owns: &Owns) -> Vec<Object> {
-    let Ok((declarations, accounts)) = table(owns) else {
-        return Vec::new();
-    };
-    // Every name sysusers.d(5) takes is a name of the vocabulary.
-    let named = |name: &str| Name::read(name).ok();
-    let mut objects = Vec::new();
-    for user in accounts.users() {
-        objects.extend(named(user.name).map(Object::Account));
-        objects.push(Object::Uid(user.id));
-    }
-    for group in accounts.groups() {
-        objects.extend(named(group.name).map(Object::Group));
-        objects.push(Object::Gid(group.id));
-    }
-    for declaration in &declarations {
-        if let Declaration::Member { user, group } = declaration
-            && let (Some(account), Some(group)) = (named(user), named(group))
-        {
-            objects.push(Object::Member { group, account });
-        }
-    }
-    objects
+/// The four account databases, where the owner writes them: the one
+/// reader's paths ([`atomos_accounts::tables::FILES`]).
+pub(crate) fn databases() -> BTreeSet<NormalPath> {
+    atomos_accounts::tables::FILES
+        .into_iter()
+        .map(|path| NormalPath::from(TreePath::built(path.to_owned())))
+        .collect()
 }

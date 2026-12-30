@@ -66,7 +66,10 @@ fn validating_a_configuration_leaves_no_key_behind() {
     // it cannot make a key for.
     let (ok, said) = run(&at, &[VALIDATE, &["--plan"][..]].concat(), &[]);
     assert!(ok, "{said}");
-    assert!(said.contains("Create user account: nick"), "{said}");
+    assert!(
+        said.contains("Realise the 1 resource(s) users declares"),
+        "{said}"
+    );
 }
 
 #[test]
