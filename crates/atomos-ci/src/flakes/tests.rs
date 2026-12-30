@@ -828,7 +828,7 @@ fn a_budget_spent_before_a_round_says_what_ran_and_what_waits() {
     assert_eq!(
         lines.last().map(String::as_str),
         Some(
-            "flakes: the rounds did not fit the budget of 20 min: rows 4 5 6 7 8 9 10 11 had no round"
+            "flakes: 8 of 11 rows had no round: rows 4 5 6 7 8 9 10 11; the rounds did not fit the budget of 20 min"
         )
     );
     let none = rounds::Ran {
@@ -846,14 +846,14 @@ fn a_budget_spent_before_a_round_says_what_ran_and_what_waits() {
     assert_eq!(
         lines.last().map(String::as_str),
         Some(
-            "flakes: the rounds did not fit the budget of 20 min: rows 1 2 3 4 5 6 7 8 9 10 11 had no round"
+            "flakes: 11 of 11 rows had no round: rows 1 2 3 4 5 6 7 8 9 10 11; the rounds did not fit the budget of 20 min"
         )
     );
     // Every row had its round before the budget ended the next: none is
     // said.
     assert_eq!(
         super::cut_said(&setting, 11),
-        "flakes: the rounds did not fit the budget of 20 min"
+        "the rounds did not fit the budget of 20 min, every row had its round"
     );
 }
 
