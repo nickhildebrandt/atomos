@@ -195,7 +195,7 @@
 //!   inode `fstat(2)` gave; a shared object's array is never called.
 //! - **SC-22** A function of glibc's that the `libc` crate does not declare
 //!   is declared by the generator from glibc's own header (`raw::ffi`,
-//!   `cargo xtask binding atomos-syscall`, decision 0422 §1.3), never by
+//!   `cargo xtask build binding atomos-syscall`, decision 0422 §1.3), never by
 //!   hand -- `vsnprintf(3)` --, and called with what its manual page names:
 //!   a format and, in order, an argument of the type each of its
 //!   conversions takes. Only the library that hands a log handler both can

@@ -42,9 +42,9 @@
 //! same types for Chromium's tree. Both carry the schema's FNV-1a of 128
 //! bits, the first message each side sends ([`generate`]).
 //!
-//! The crate does no input or output: `cargo xtask generate web-protocol`
-//! (`atomos-manual-build`) reads the schema and writes the files
-//! [`protocols`] names; the lint stage's rule C-GENERATED-3 generates them
+//! The crate does no input or output: `cargo xtask build generated
+//! web-protocol` (`atomos-manual-build`) reads the schema and writes the
+//! files [`protocols`] names; the lint stage's rule C-GENERATED-3 generates them
 //! again from the schema and compares, byte for byte, so that a schema
 //! changed without its code is refused before anything is built.
 //!

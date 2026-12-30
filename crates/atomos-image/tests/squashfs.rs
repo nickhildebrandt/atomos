@@ -25,7 +25,8 @@
 //! a test that fails on a machine without it would make the tools a dependency
 //! of the test suite — which is what §3 moved them out of. The pipeline runs
 //! them when the tools are there and reports a skip when they are not
-//! (`cargo xtask ci mechanism`), so the absence is visible rather than silent.
+//! (`cargo xtask test mechanism`), so the absence is visible rather than
+//! silent.
 //!
 //! §3 permits this: a test runs on our machines and may consult a reference
 //! implementation. A build runs on the operator's and may not.

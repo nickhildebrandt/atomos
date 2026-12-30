@@ -14,7 +14,7 @@ shared interface -- trimmed to what the workspace calls and held to
 atomos's rules, as decision 0007's amendment records. serde_json is named
 here as the origin only; the code is atomos's own, held to atomos's whole
 standard, and compatible with nothing upstream. Upstream is watched: the CI
-driver (`cargo xtask adopted`) fails the `deps` stage where an advisory
+driver (`cargo xtask __adopted`) fails the `deps` stage where an advisory
 names the version followed, and a newer serde_json release that changes a
 file named below is a work item. The crate's origin is declared in its
 manifest's `[package.metadata.atomos.origin]`, the upstream files it

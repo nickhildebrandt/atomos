@@ -63,6 +63,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+use atomos_arguments::{
+    Argument, Command, Exit, Flag, Invocation, Kind as Typed, Operand, Relation,
+};
 use atomos_conformance::lists::identity::TestIdentity;
 use atomos_output::Output;
 use atomos_tsv::{Fields, Form, Refused};
@@ -72,10 +75,149 @@ use self::probe::{BuildPredicate, StagePredicate, TestPredicate, UNCOMPILED, fet
 use self::record::{Record, RunRow, TestRow, UNSAID, parsed, rows_of, table_written};
 use crate::evidence::{self, Absent};
 use crate::process::Program;
+use crate::task::{Misread, grammar, operand, optional, required};
 use crate::verdict::log::Came;
 
-/// The task: `cargo xtask after-landing`.
+/// The tier's word, which names the runner's own directory beneath its
+/// target and every line it writes for the duty.
 pub const TASK: &str = "after-landing";
+
+/// `--develop`: develop's record, the directory the runs after landing
+/// keep it in.
+pub static DEVELOP: Flag = Flag::long(
+    "develop",
+    "develop's record: the directory the runs after landing keep it in",
+)
+.takes(Argument::new("DIRECTORY", Typed::Path));
+
+/// `--spool`: the spool the landing writes each move of `develop` into.
+pub static SPOOL: Flag = Flag::long(
+    "spool",
+    "the spool directory the landing writes each move of develop into",
+)
+.takes(Argument::new("DIRECTORY", Typed::Path));
+
+/// `--attention`: the file a line for the duty is appended to, beside
+/// what is said.
+pub static ATTENTION: Flag = Flag::long(
+    "attention",
+    "append each line for the duty to FILE too, beside saying it",
+)
+.takes(Argument::new("FILE", Typed::Path));
+
+/// `--good`: the revision a test passed on, where a bisect begins.
+pub static GOOD: Flag = Flag::long("good", "the revision the test passed on, as Git names it")
+    .takes(Argument::new("REVISION", Typed::Text).read_as::<String>());
+
+/// `--bad`: the revision a test failed on, where a bisect ends.
+pub static BAD: Flag = Flag::long("bad", "the revision the test failed on, as Git names it")
+    .takes(Argument::new("REVISION", Typed::Text).read_as::<String>());
+
+/// A run cut at its wall ([`Outcome::Cut`]).
+pub static CUT: Exit = Exit {
+    status: 124,
+    meaning: "if the run was cut at its wall: its ended jobs recorded, its log kept and said",
+};
+
+/// What a run of the runner, or its bisect's unit, is given: the
+/// repository, develop's record, the spool, the runner's target, and the
+/// duty's file.
+static PLACED: &[&Flag] = &[
+    &grammar::REPOSITORY,
+    &DEVELOP,
+    &SPOOL,
+    &grammar::INTO,
+    &ATTENTION,
+];
+
+/// What a run of the runner, or its bisect's unit, must be given.
+static PLACED_RELATIONS: &[Relation] = &[
+    Relation::AtLeastOne(&[&grammar::REPOSITORY]),
+    Relation::AtLeastOne(&[&DEVELOP]),
+    Relation::AtLeastOne(&[&SPOOL]),
+    Relation::AtLeastOne(&[&grammar::INTO]),
+];
+
+/// `__after-landing run`: one start of the runner.
+pub static RUN: Command = Command {
+    description: "Takes every move of develop in the spool into develop's record and judges the \
+                  newest develop by the tier after landing, in a fresh tree of it, its builds \
+                  in the target --into names, unless the record judged it already.",
+    flags: PLACED,
+    relations: PLACED_RELATIONS,
+    exits: &[
+        &grammar::DONE,
+        &grammar::FAILED,
+        &grammar::USAGE,
+        &grammar::AGAIN,
+        &CUT,
+    ],
+    ..Command::named("run", "Judge the newest develop by the tier after landing")
+};
+
+/// `__after-landing bisect`: the bisect's unit.
+pub static BISECT: Command = Command {
+    description: "Bisects each red queued in develop's record, one after another, until none is \
+                  left or a move of develop waits in the spool to be judged first.",
+    flags: PLACED,
+    relations: PLACED_RELATIONS,
+    exits: &[
+        &grammar::DONE,
+        &grammar::FAILED,
+        &grammar::USAGE,
+        &grammar::AGAIN,
+    ],
+    ..Command::named("bisect", "Bisect every red queued, one after another")
+};
+
+/// `__after-landing overdue`: a move no judging run started after in
+/// time, said.
+pub static OVERDUE_COMMAND: Command = Command {
+    description: "Says a move of develop no judging run started after within three hours.",
+    flags: &[&DEVELOP, &SPOOL, &ATTENTION],
+    relations: &[
+        Relation::AtLeastOne(&[&DEVELOP]),
+        Relation::AtLeastOne(&[&SPOOL]),
+    ],
+    exits: &[
+        &grammar::DONE,
+        &grammar::FAILED,
+        &grammar::USAGE,
+        &grammar::FOUND,
+    ],
+    ..Command::named("overdue", "Say a move of develop no run judged in time")
+};
+
+/// `__after-landing`: the runner's units' steps, which no person types.
+pub static AFTER_LANDING: Command = Command {
+    shown: false,
+    commands: &[&RUN, &BISECT, &OVERDUE_COMMAND],
+    ..Command::named("__after-landing", "The runner of the tier after landing")
+};
+
+/// `__bisect`: the one bisect engine, asked of one test by a person or a
+/// lane; what it finds is said, never written for the queue.
+pub static BISECT_TEST: Command = Command {
+    shown: false,
+    description: "Bisects the batches develop's record lists between the revision the test \
+                  passed on and the one it failed on, in fresh trees, and says the culprit; \
+                  nothing is written into the record.",
+    flags: &[&GOOD, &BAD, &grammar::REPOSITORY, &DEVELOP, &grammar::INTO],
+    operands: &[Operand::new(
+        Argument::new("TEST", Typed::Text).read_as::<String>(),
+        atomos_arguments::Arity::One,
+        "the test, by its identity: crate/kind/target/test",
+    )],
+    relations: &[
+        Relation::AtLeastOne(&[&GOOD]),
+        Relation::AtLeastOne(&[&BAD]),
+        Relation::AtLeastOne(&[&grammar::REPOSITORY]),
+        Relation::AtLeastOne(&[&DEVELOP]),
+        Relation::AtLeastOne(&[&grammar::INTO]),
+    ],
+    exits: grammar::TASK_EXITS,
+    ..Command::named("__bisect", "Find the batch that broke a test")
+};
 
 /// How long a run of the tier may take of the clock: ninety minutes
 /// (landingdesign §3.2), past which it is ended and recorded `cut`.
@@ -990,7 +1132,7 @@ fn queued_reds(
                 output,
                 &format!(
                     "{red} is red on develop {develop}, new since {before}, beyond the run's \
-                     {BISECTED_A_RUN} bisects: the duty's, by cargo xtask ci bisect; its log: \
+                     {BISECTED_A_RUN} bisects: the duty's, by cargo xtask __bisect; its log: \
                      {said_log}"
                 ),
             ),
@@ -1136,7 +1278,8 @@ fn judged(
     let runs = places.target.join("ci");
     let before: Vec<PathBuf> = listed_runs(&runs);
     let mut program = Program::new("cargo")
-        .args(["--locked", "xtask", "ci", "--tier", TASK])
+        .args(["--locked", "xtask"])
+        .args(crate::model::Tier::AfterLanding.words())
         .current_dir(tree)
         .env("CARGO_TARGET_DIR", &places.target)
         .env("CARGO_NET_OFFLINE", "true");
@@ -1561,143 +1704,125 @@ pub fn bisect_next(places: &Places, trees: &mut dyn Trees, output: &Output) -> R
     Ok(Next::Bisected)
 }
 
-/// The places `run`, `bisect` and `overdue` are named, as the words after
-/// their verb give them.
-fn places_of(words: &[String]) -> Option<Places> {
-    match words {
-        [repository, record, spool, target, rest @ ..] if rest.len() <= 1 => Some(Places {
-            repository: PathBuf::from(repository),
-            record: PathBuf::from(record),
-            spool: PathBuf::from(spool),
-            target: PathBuf::from(target),
-            attention: rest.first().map(PathBuf::from),
-            history: crate::history::Places::from_environment()
-                .directory(&host())
-                .unwrap_or_default(),
-            wall: WALL,
-        }),
-        _ => None,
-    }
-}
-
-/// `cargo xtask after-landing run <repository> <record> <spool> <target>
-/// [<attention>]`, `... bisect <repository> <record> <spool> <target>
-/// [<attention>]` -- the bisect's unit: each queued, one after another,
-/// until none is left or a move waits (exit 75) --
-/// and `... overdue <record> <spool> [<attention>]`. A run and a bisect
-/// fix the mask and the descriptors' limit every job of its driver starts
-/// with, as `cargo xtask ci` does, so that a probe judges as a stage does.
-pub fn main(arguments: &[String], output: &Output) -> ExitCode {
+/// `cargo xtask __after-landing run|bisect --repository <DIRECTORY>
+/// --develop <DIRECTORY> --spool <DIRECTORY> --into <DIRECTORY>
+/// [--attention <FILE>]` -- the bisect's unit: each queued, one after
+/// another, until none is left or a move waits (exit 75) -- and
+/// `... overdue --develop <DIRECTORY> --spool <DIRECTORY> [--attention
+/// <FILE>]`. A run and a bisect fix the mask and the descriptors' limit
+/// every job of its driver starts with, as a run of the pipeline does, so
+/// that a probe judges as a stage does.
+///
+/// # Errors
+///
+/// [`Misread`]: the tree and this reading disagree.
+pub(crate) fn commanded(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misread> {
     let failed = |error: Error| {
         output.error(&atomos_error::said(&error));
         ExitCode::FAILURE
     };
-    match arguments.split_first() {
-        Some((verb, rest)) if verb == "run" || verb == "bisect" => {
-            let Some(places) = places_of(rest) else {
-                return usage(output);
-            };
-            crate::process::fixed_mask();
-            crate::process::fixed_descriptors();
-            if verb == "run" {
-                return run(&places, output).map_or_else(failed, |outcome| {
-                    ExitCode::from(outcome.map_or(0, Outcome::exit))
-                });
+    let verb = invocation.command().name;
+    let record: PathBuf = required(invocation, &DEVELOP)?;
+    let spool: PathBuf = required(invocation, &SPOOL)?;
+    let duty: Option<PathBuf> = optional(invocation, &ATTENTION)?;
+    if verb == OVERDUE_COMMAND.name {
+        let read = record::read(&record)
+            .map_err(Error::from)
+            .and_then(|read| batches_listed(&record).map(|batches| (read, batches)));
+        return Ok(match read {
+            Ok((read, batches)) => {
+                let Some(line) = overdue(&read, &batches, &spooled(&spool), now()) else {
+                    return Ok(ExitCode::SUCCESS);
+                };
+                let places = Places {
+                    repository: PathBuf::new(),
+                    record,
+                    spool,
+                    target: PathBuf::new(),
+                    attention: duty,
+                    history: PathBuf::new(),
+                    wall: WALL,
+                };
+                attention(&places, output, &line);
+                ExitCode::from(grammar::FOUND.status)
             }
-            // Each queued, one after another, until none is left or a move
-            // waits to be judged first.
-            GitTrees::of(&places.repository, &places.target.join(TASK))
-                .and_then(|mut trees| {
-                    loop {
-                        match bisect_next(&places, &mut trees, output)? {
-                            Next::Bisected => {}
-                            next => break Ok(next),
-                        }
-                    }
-                })
-                .map_or_else(failed, |next| match next {
-                    Next::Waited => ExitCode::from(Outcome::Unjudged.exit()),
-                    Next::Idle | Next::Bisected => ExitCode::SUCCESS,
-                })
-        }
-        Some((verb, [record, spool, rest @ ..])) if verb == "overdue" && rest.len() <= 1 => {
-            let directory = PathBuf::from(record);
-            let read = record::read(&directory)
-                .map_err(Error::from)
-                .and_then(|read| batches_listed(&directory).map(|batches| (read, batches)));
-            match read {
-                Ok((read, batches)) => {
-                    let spool = PathBuf::from(spool);
-                    let Some(line) = overdue(&read, &batches, &spooled(&spool), now()) else {
-                        return ExitCode::SUCCESS;
-                    };
-                    let places = Places {
-                        repository: PathBuf::new(),
-                        record: directory,
-                        spool,
-                        target: PathBuf::new(),
-                        attention: rest.first().map(PathBuf::from),
-                        history: PathBuf::new(),
-                        wall: WALL,
-                    };
-                    attention(&places, output, &line);
-                    ExitCode::from(4)
-                }
-                Err(error) => failed(error),
-            }
-        }
-        _ => usage(output),
+            Err(error) => failed(error),
+        });
     }
+    let places = Places {
+        repository: required(invocation, &grammar::REPOSITORY)?,
+        record,
+        spool,
+        target: required(invocation, &grammar::INTO)?,
+        attention: duty,
+        history: crate::history::Places::from_environment()
+            .directory(&host())
+            .unwrap_or_default(),
+        wall: WALL,
+    };
+    crate::process::fixed_mask();
+    crate::process::fixed_descriptors();
+    if verb == RUN.name {
+        return Ok(run(&places, output).map_or_else(failed, |outcome| {
+            ExitCode::from(outcome.map_or(0, Outcome::exit))
+        }));
+    }
+    // Each queued, one after another, until none is left or a move
+    // waits to be judged first.
+    Ok(GitTrees::of(&places.repository, &places.target.join(TASK))
+        .and_then(|mut trees| {
+            loop {
+                match bisect_next(&places, &mut trees, output)? {
+                    Next::Bisected => {}
+                    next => break Ok(next),
+                }
+            }
+        })
+        .map_or_else(failed, |next| match next {
+            Next::Waited => ExitCode::from(Outcome::Unjudged.exit()),
+            Next::Idle | Next::Bisected => ExitCode::SUCCESS,
+        }))
 }
 
-/// The task's usage, said.
-fn usage(output: &Output) -> ExitCode {
-    crate::task::usage_error(
-        output,
-        "after-landing run|bisect <repository> <record> <spool> <target> [<attention>], or \
-         after-landing overdue <record> <spool> [<attention>]",
-    );
-    ExitCode::from(crate::task::USAGE)
-}
-
-/// `cargo xtask ci bisect <test> <good> <bad> <repository> <record>
-/// <target>`: the culprit of `test`, red on `bad` and green on `good`,
+/// `cargo xtask __bisect <TEST> --good <REVISION> --bad <REVISION>
+/// --repository <DIRECTORY> --develop <DIRECTORY> --into <DIRECTORY>`: the
+/// culprit of the test, red on the bad revision and green on the good,
 /// over the batches the record lists between them; said, and never
 /// written into the record's reverts nor prepared as a commit -- a
 /// person's or another lane's bisect proposes, the runner's queue alone
-/// writes for the queue.
-pub fn bisect_task(arguments: &[String], output: &Output) -> ExitCode {
-    let [test, good, bad, repository, record, target] = arguments else {
-        crate::task::usage_error(
-            output,
-            "ci bisect <crate>/<kind>/<target>/<test> <good> <bad> <repository> <record> <target>",
-        );
-        return ExitCode::from(crate::task::USAGE);
-    };
+/// writes for the queue. It fixes the mask and the descriptors' limit as
+/// a run does.
+///
+/// # Errors
+///
+/// [`Misread`]: the tree and this reading disagree.
+pub(crate) fn bisected(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misread> {
     let places = Places {
-        repository: PathBuf::from(repository),
-        record: PathBuf::from(record),
+        repository: required(invocation, &grammar::REPOSITORY)?,
+        record: required(invocation, &DEVELOP)?,
         spool: PathBuf::new(),
-        target: PathBuf::from(target),
+        target: required(invocation, &grammar::INTO)?,
         attention: None,
         history: PathBuf::new(),
         wall: WALL,
     };
     let asked = Asked {
         kind: Kind::Test,
-        red: test.clone(),
-        good: good.clone(),
-        bad: bad.clone(),
+        red: operand(invocation, 0)?,
+        good: required(invocation, &GOOD)?,
+        bad: required(invocation, &BAD)?,
     };
+    crate::process::fixed_mask();
+    crate::process::fixed_descriptors();
     let outcome = GitTrees::of(&places.repository, &places.target.join(TASK))
         .and_then(|mut trees| culprit_of(&places, &mut trees, &asked, false, output));
-    match outcome {
+    Ok(match outcome {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             output.error(&atomos_error::said(&error));
             ExitCode::FAILURE
         }
-    }
+    })
 }
 
 #[cfg(test)]

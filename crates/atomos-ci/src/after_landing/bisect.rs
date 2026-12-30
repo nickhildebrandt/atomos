@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The one bisect engine (`cargo xtask ci bisect`; the study landingdesign
+//! The one bisect engine (`cargo xtask __bisect`; the study landingdesign
 //! §3.7, decision 0059's bisect "to the block and then to the commit"):
 //! the commit that made a test fail on `develop`, found over the landed
 //! batches between the last tree it passed on and the first it failed on,

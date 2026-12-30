@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask fold check --onto <stack> <commit>`: the index, the stack
+//! `cargo xtask validate fold --onto <STACK> <COMMIT>`: the index, the stack
 //! with a block's commit picked onto it, checked before it goes on --
 //! after every pick, whether Git stopped on a conflict or not.
 //!
