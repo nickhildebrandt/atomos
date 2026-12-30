@@ -60,13 +60,14 @@ messages! {
     CLOCK_RAISED = Message {
         id: 0x8e2f_a890_f82d_4b31_9ae2_500a_c319_ea8f,
         name: "clock-raised",
-        subject: "The clock was raised to the time saved",
+        subject: "The clock was raised to the time saved or vouched for",
         explanation: "The clock was behind the time the time service saved \
-                      while it ran last (systemd-timesyncd's clock file), by a \
-                      second or more, and the steerer raised it to that time \
-                      before any server was asked, as systemd-timesyncd does \
-                      as it starts. The entry says the time and how far the \
-                      clock moved.",
+                      while it ran last (systemd-timesyncd's clock file), or \
+                      behind the latest time the machine vouches for, kept in \
+                      the TPM, by a second or more, and the steerer raised it \
+                      to the later of the two before any server was asked, as \
+                      systemd-timesyncd does as it starts. The entry says the \
+                      time and how far the clock moved.",
         remedy: "Nothing: the machine's clock did not keep time while it was \
                  off, and the next step sets it right.",
         finding: None,
@@ -494,6 +495,87 @@ messages! {
                       ATOMOS_PASSED_OVER counting those passed over since.",
         remedy: "See whether atomos-time.service runs: it writes the record \
                  as it starts and after every round.",
+        finding: None,
+    };
+
+    /// The steerer's floor as it starts: the image's date, or the latest
+    /// time the machine vouches for, read from the TPM.
+    CLOCK_FLOOR_HELD = Message {
+        id: 0x8c4e_404b_044b_4271_ae63_8cf6_5d74_cc84,
+        name: "clock-floor-held",
+        subject: "The clock's floor was taken",
+        explanation: "The time service's steerer started and took the floor \
+                      no step or raise of the clock lands below this boot: \
+                      the image's date, or the latest time the machine \
+                      vouches for -- the time its clock read once it was set \
+                      by servers that met the quorum, kept in the TPM \
+                      (decision 0207). Certificates the synchronising process \
+                      judges before the clock is set are judged by it too, so \
+                      that a key of a time server retired before it sets no \
+                      clock back.",
+        remedy: "Nothing. Where the floor lies ahead of the true time -- an \
+                 operator's fault set the clock ahead and it was kept -- \
+                 every step to the true time is refused: as root, \
+                 `atomos-time vouched forget`, and the machine started again.",
+        finding: None,
+    };
+
+    /// The steerer kept the time in the TPM as the latest the machine
+    /// vouches for.
+    TIME_VOUCHED = Message {
+        id: 0x08da_f42f_a2d5_428f_924e_80ae_d644_95e7,
+        name: "time-vouched",
+        subject: "The time was kept as the latest the machine vouches for",
+        explanation: "The clock is set by servers that met the quorum, the \
+                      kernel marks it synchronised and it stayed so an hour \
+                      without a break, and the steerer wrote the time it \
+                      reads into the TPM's record (decision 0207): no \
+                      step of an unset clock lands before it from the next \
+                      boot on. It is written once a day at most.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The latest time the machine vouches for could not be read, was not
+    /// taken, was refused, or could not be kept.
+    VOUCHED_TIME_FAILED = Message {
+        id: 0xee7a_cd85_f822_4fab_9907_4496_f560_69f1,
+        name: "vouched-time-failed",
+        subject: "The latest time the machine vouches for could not be read or kept",
+        explanation: "The time service's steerer could not read the TPM's \
+                      record of the latest time the machine vouches for as it \
+                      started -- no TPM answered, the record is missing or \
+                      another's -- so that the image's date alone bounds the \
+                      clock this boot; or the record holds a time past the \
+                      image's horizon, which is not taken; or the steerer, \
+                      asked to keep the time, refused it -- the clock not set \
+                      since the boot or not marked synchronised, its time \
+                      before the floor or past the horizon, the kernel's \
+                      clock or mark unread -- or the TPM did not keep it, which is \
+                      tried again a day later (decision 0207). The entry says \
+                      which, and why.",
+        remedy: "A record missing is laid by installing the machine with \
+                 atomos Setup. A time past the horizon, or one ahead of the \
+                 true time, is forgotten as root by `atomos-time vouched \
+                 forget`. A TPM that does not keep it: see what the entry \
+                 says it answered.",
+        finding: None,
+    };
+
+    /// Root forgot the latest time the machine vouches for.
+    VOUCHED_TIME_FORGOTTEN = Message {
+        id: 0xaf74_bca9_4f69_49cc_bee5_893f_7828_03c0,
+        name: "vouched-time-forgotten",
+        subject: "The latest time the machine vouches for was forgotten",
+        explanation: "`atomos-time vouched forget` wrote nought into the \
+                      TPM's record of the latest time the machine vouches \
+                      for: from the next boot on the image's date alone \
+                      bounds the clock, until it is set and kept anew \
+                      (decision 0207). The entry says what it held.",
+        remedy: "Nothing, where a time kept ahead of the true one was \
+                 forgotten on purpose. Otherwise see who ran it: the floor \
+                 that keeps a retired server's key from setting the clock \
+                 back is the image's date until the clock is kept again.",
         finding: None,
     };
 

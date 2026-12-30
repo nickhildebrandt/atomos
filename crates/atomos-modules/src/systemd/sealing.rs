@@ -80,6 +80,12 @@ pub enum TpmRole {
     /// atomos Setup's writer of the TPM's NV indices at installation
     /// (decision 0260).
     SetupNvWriter,
+    /// The time service's steerer, which reads and writes the record of
+    /// the latest time the machine vouches for (decision 0207, amended
+    /// 2026-12-29; roadmap M5.179) -- the one process of the time service
+    /// that reaches the TPM, so that the one that talks to the network
+    /// reaches none.
+    ClockFloor,
 }
 
 impl TpmRole {

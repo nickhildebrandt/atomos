@@ -1019,7 +1019,7 @@ mod tests {
             .expect("a client");
         let (port, serving) = serving_once(server, b"ok");
         let dates = super::super::Dates {
-            epoch: 0,
+            floor: 0,
             unsynchronised: false,
         };
         let (mut tls, validity) = client
