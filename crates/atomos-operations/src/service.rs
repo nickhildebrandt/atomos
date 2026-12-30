@@ -60,6 +60,7 @@ use atomos_journal::message::operations::{
 };
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_syscall::fs::{CWD, FileType, Mode, OFlags};
+use atomos_syscall::io::Access;
 use atomos_syscall_process::Errno;
 
 use crate::copying::{Control, End, Progress, Settings};
@@ -1311,7 +1312,8 @@ enum Unproven {
     /// A file handed as a folder.
     #[error("a file handed as a folder")]
     NoFolder,
-    /// The proof is not open for writing.
+    /// The proof is not open for writing: its access mode, read whole,
+    /// is no writing.
     #[error("the destination is not proven writable: its proof is not open for writing")]
     NotWriting,
     /// The proof is a named file, or none on the destination's file system.
@@ -1347,9 +1349,16 @@ fn readable(folder: &OwnedFd) -> Result<(), Unproven> {
 /// in the folder it was made in (`d_tmpfile`), which the service's own
 /// `/proc/self/fd` reads, as it reads the folder's name --; why not
 /// where it does not.
+///
+/// Its writing is read from its access mode whole
+/// (`atomos_syscall::io::Access::of`, `O_ACCMODE`'s two bits, never one
+/// of them alone): the mode `3`, which open(2) judges as reading and
+/// writing and which reads and writes nothing -- a domain of Landlock's
+/// judges it as asking neither --, is no proof of writing (decision 0335
+/// §3, amended 2026-12-29).
 fn writable(destination: &OwnedFd, proof: &OwnedFd) -> Result<(), Unproven> {
     let flags = atomos_syscall::fs::fcntl_getfl(proof).map_err(Unproven::Flags)?;
-    if flags.contains(OFlags::PATH) || !flags.intersects(OFlags::WRONLY | OFlags::RDWR) {
+    if !matches!(Access::of(flags), Some(Access::Write | Access::ReadWrite)) {
         return Err(Unproven::NotWriting);
     }
     let status = atomos_syscall::fs::fstat(proof).map_err(Unproven::Looked)?;

@@ -202,3 +202,72 @@ fn a_thread_granted_rights_beneath_a_folder_it_was_handed_reaches_that_folder_al
     assert_eq!(read, Ok(b"in".to_vec()));
     assert_eq!(beside, Err(ErrorKind::PermissionDenied));
 }
+
+/// Verifies: REQ-PERM-288. Technique: scenario (a folder granted for
+/// reading, one for writing, each by its rule alone, and every act of its
+/// grant done in it). Oracle: the kernel's answer to each act -- where a
+/// folder is listed its files are read, and where a file is made it is
+/// written, cut, renamed, moved between folders and removed, and folders
+/// and links are made and removed.
+#[test]
+fn a_folder_granted_by_its_rule_is_read_whole_or_written_whole() {
+    use std::fs;
+    use std::io::Write as _;
+
+    use atomos_confinement::layers::FolderGrant;
+    use atomos_syscall_process::replacement::{self, Existing, Name};
+
+    let place = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let (read, written) = (place.path().join("read"), place.path().join("written"));
+    fs::create_dir(&read).expect("made");
+    fs::create_dir_all(written.join("inner")).expect("made");
+    fs::write(read.join("file"), b"read").expect("written");
+    let (reading, writing) = (
+        fs::File::open(&read).expect("opened"),
+        fs::File::open(&written).expect("opened"),
+    );
+    let acts = std::thread::spawn(move || -> Result<(), std::io::Error> {
+        forbid_privileges().expect("laid");
+        restrict_access(&[
+            FolderGrant::Reading.rule(reading.as_fd()),
+            FolderGrant::Writing.rule(writing.as_fd()),
+        ])
+        .expect("laid");
+        // Read whole: listed, its file read, nothing made.
+        assert_eq!(fs::read_dir(&read)?.count(), 1);
+        assert_eq!(fs::read(read.join("file"))?, b"read");
+        assert_eq!(
+            fs::write(read.join("made"), b"").map_err(|error| error.kind()),
+            Err(ErrorKind::PermissionDenied)
+        );
+        // Written whole.
+        let mut file = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(written.join("inner/made"))?;
+        file.write_all(b"written")?;
+        file.set_len(3)?;
+        assert_eq!(fs::read(written.join("inner/made"))?, b"wri");
+        // Moved between folders, renamed, and removed.
+        let moved = |from: &str, to: &str| {
+            replacement::moved(
+                Name::path(&written.join(from)),
+                Name::path(&written.join(to)),
+                Existing::Refused,
+            )
+        };
+        moved("inner/made", "moved")?;
+        moved("moved", "renamed")?;
+        fs::remove_file(written.join("renamed"))?;
+        fs::create_dir(written.join("folder"))?;
+        std::os::unix::fs::symlink("folder", written.join("link"))?;
+        fs::remove_file(written.join("link"))?;
+        fs::remove_dir(written.join("folder"))?;
+        assert_eq!(fs::read_dir(&written)?.count(), 1, "the inner folder alone");
+        Ok(())
+    })
+    .join()
+    .expect("the thread ended");
+    assert!(acts.is_ok(), "{acts:?}");
+}

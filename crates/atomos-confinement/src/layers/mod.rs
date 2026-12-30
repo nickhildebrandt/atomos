@@ -240,6 +240,64 @@ pub struct Beneath<'a> {
     pub access: AccessFs,
 }
 
+/// What an app is granted of a folder of the person's: the folder read
+/// whole or written whole, never a part (decision 0335 §3, amended
+/// 2026-12-29; roadmap M22.3). An app's confinement grants a folder by
+/// [`FolderGrant::rule`] alone -- the rule the sandbox of roadmap M22.3,
+/// unbuilt, lays an app's folders by; until it does no app is confined by
+/// Landlock at all --, so that a right a process outside the app
+/// sees it use there stands for every right of its grant, where Landlock
+/// leaves nothing to show the others by: a folder opened to be listed for
+/// reading its files, which no descriptor of the folder shows, and a file
+/// moved in for writing there, which a file opened elsewhere does not
+/// show. The operations service reads those two from it
+/// (`atomos_operations::running` and `proof`), and so does no more for an
+/// app than the app may itself. A helper is granted beneath what it was
+/// handed exactly what its work takes ([`Beneath`]), but for one, the
+/// deliberate exception: the operations service's copy helper reads each
+/// source folder by [`FolderGrant::Reading`]'s rule, as it reads for the
+/// app, and only while that rule grants listing a folder and reading its
+/// files and nothing else -- held by an assertion the operations service
+/// is built with (`atomos_operations::running`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FolderGrant {
+    /// Read whole: listed, and its files read.
+    Reading,
+    /// Written whole: read whole, and its files written and cut, folders,
+    /// files and links made and removed, and moved between folders.
+    Writing,
+}
+
+impl FolderGrant {
+    /// Its rights, beneath the folder and every folder in it.
+    #[must_use]
+    pub const fn access(self) -> AccessFs {
+        let reading = AccessFs::READ_DIR.union(AccessFs::READ_FILE);
+        match self {
+            Self::Reading => reading,
+            Self::Writing => reading
+                .union(AccessFs::WRITE_FILE)
+                .union(AccessFs::TRUNCATE)
+                .union(AccessFs::MAKE_DIR)
+                .union(AccessFs::MAKE_REG)
+                .union(AccessFs::MAKE_SYM)
+                .union(AccessFs::REMOVE_DIR)
+                .union(AccessFs::REMOVE_FILE)
+                .union(AccessFs::REFER),
+        }
+    }
+
+    /// The rule that grants it beneath `folder`: the one way a folder is
+    /// granted to an app.
+    #[must_use]
+    pub const fn rule(self, folder: BorrowedFd<'_>) -> Beneath<'_> {
+        Beneath {
+            descriptor: folder,
+            access: self.access(),
+        }
+    }
+}
+
 /// The process's threads, counted by the kernel's list of them.
 ///
 /// # Errors
@@ -549,12 +607,60 @@ mod tests {
 
     use atomos_journal::message::confinement::HELPER_NOT_CONFINED;
     use atomos_journal::{Priority, Recording};
+    use atomos_syscall::landlock::AccessFs;
     use atomos_syscall_process::Errno;
 
     use super::{
-        Error, LANDLOCK_ABI, alone, bounded, restrict_system_calls, single_threaded, supported,
-        unconfined,
+        Error, FolderGrant, LANDLOCK_ABI, alone, bounded, restrict_system_calls, single_threaded,
+        supported, unconfined,
     };
+
+    /// Verifies: REQ-PERM-288. Technique: exhaustive (both grants, and
+    /// every right of a file Landlock names). Oracle: specification
+    /// (decision 0335 §3): reading whole is listing and reading files, and
+    /// nothing of it is granted without the rest; writing whole is reading
+    /// whole and every right of making, writing, cutting, removing and
+    /// moving folders, files and links; and no grant holds running a
+    /// program, a device, a pipe or a socket made, or a device's `ioctl`.
+    #[test]
+    fn a_folder_is_granted_for_reading_whole_or_for_writing_whole() {
+        const GRANTS: [FolderGrant; 2] = [FolderGrant::Reading, FolderGrant::Writing];
+        let reading = AccessFs::READ_DIR | AccessFs::READ_FILE;
+        let writing = reading
+            | AccessFs::WRITE_FILE
+            | AccessFs::TRUNCATE
+            | AccessFs::MAKE_DIR
+            | AccessFs::MAKE_REG
+            | AccessFs::MAKE_SYM
+            | AccessFs::REMOVE_DIR
+            | AccessFs::REMOVE_FILE
+            | AccessFs::REFER;
+        assert_eq!(FolderGrant::Reading.access(), reading);
+        assert_eq!(FolderGrant::Writing.access(), writing);
+        for right in AccessFs::all().iter() {
+            let granted: Vec<FolderGrant> = GRANTS
+                .into_iter()
+                .filter(|grant| grant.access().contains(right))
+                .collect();
+            let expected: &[FolderGrant] = if reading.contains(right) {
+                &GRANTS
+            } else if writing.contains(right) {
+                &[FolderGrant::Writing]
+            } else {
+                &[]
+            };
+            assert_eq!(granted, expected, "{right:?}");
+        }
+        let place = std::fs::File::open("/").expect("opened");
+        for grant in GRANTS {
+            let rule = grant.rule(std::os::fd::AsFd::as_fd(&place));
+            assert_eq!(rule.access, grant.access());
+            assert_eq!(
+                std::os::fd::AsRawFd::as_raw_fd(&rule.descriptor),
+                std::os::fd::AsRawFd::as_raw_fd(&place)
+            );
+        }
+    }
 
     #[test]
     fn a_process_with_threads_is_refused_and_one_with_one_is_not() {

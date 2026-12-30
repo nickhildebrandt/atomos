@@ -105,6 +105,19 @@ fn found_beneath(root: &Path) -> Vec<(PathBuf, String)> {
     found
 }
 
+/// A program standing in for the helper, in `place`: it writes what the
+/// service granted its run beneath the destination -- its last argument
+/// -- to `told`, and ends.
+fn telling(place: &Path, told: &Path) -> Helpers {
+    let path = place.join("telling");
+    let text = format!(
+        "#!/bin/sh\nprintf %s \"$4\" > '{}'\nexit 3\n",
+        told.display()
+    );
+    write(&path, text.as_bytes(), 0o755);
+    Helpers { program: path }
+}
+
 /// A work begun as the service begins it, its journal in `journals`.
 fn journal_begun(journals: &Path, work: &Work) -> Journal {
     let journals = Journals::new(journals.to_owned());
@@ -402,14 +415,20 @@ fn left_off(journal: &Journal, records: &[Record]) {
         .expect("appended");
 }
 
-/// Verifies: REQ-OPS-8, REQ-OPS-12. Technique: state-transition, with the
-/// partitions of the item a checkpoint passes or is in (whole, changed,
-/// gone, the file it was in the middle of written after the source last
-/// changed or before). Oracle: what the kernel says of the copy, and the
-/// inodes of what was passed over.
+/// Verifies: REQ-OPS-8, REQ-OPS-12, REQ-OPS-5. Technique: state-transition,
+/// with the partitions of the item a checkpoint passes or is in (whole,
+/// changed, gone, the file it was in the middle of written after the
+/// source last changed or before). Oracle: what the kernel says of the
+/// copy, and the inodes of what was passed over -- run by the confined
+/// helper too, which is granted cutting the file it goes on with.
 #[test]
 fn a_resumption_passes_over_what_is_whole_and_writes_again_what_is_not() {
-    for goes_on in [true, false] {
+    let helpers = Helpers {
+        program: PathBuf::from(env!("CARGO_BIN_EXE_atomos-operations")),
+    };
+    // Each case run as the helper runs it, in the test's process, and the
+    // file gone on with run once more by the confined helper itself.
+    for (goes_on, confined) in [(true, false), (false, false), (true, true)] {
         let place = directory();
         let sources = source_tree(&place.path().join("src"));
         let destination = place.path().join("Pictures");
@@ -458,9 +477,24 @@ fn a_resumption_passes_over_what_is_whole_and_writes_again_what_is_not() {
                 Record::Interrupted(Cause::SessionEnd),
             ],
         );
+        // The service grants the run cutting the file it goes on with.
+        let told = place.path().join("granted");
+        let stand_in = telling(place.path(), &told);
+        assert!(matches!(
+            journal.ran(&Control::default(), Some(false), Some(&stand_in)),
+            Ran::Broken(_)
+        ));
         assert_eq!(
-            journal.run(&Control::default(), Some(false)),
-            End::Ended(Outcome::Finished)
+            fs::read_to_string(&told).expect("told"),
+            running::DESTINATION.bits().to_string()
+        );
+        assert_eq!(
+            journal.ran(
+                &Control::default(),
+                Some(false),
+                confined.then_some(&helpers as &dyn Runner)
+            ),
+            Ran::Ended(End::Ended(Outcome::Finished))
         );
         assert_eq!(
             found_beneath(&destination.join("album")),
@@ -544,6 +578,23 @@ fn a_job_with_no_journal_or_no_helper_is_broken_and_a_helper_is_handed_the_cance
     let helpers = Helpers {
         program: PathBuf::from(env!("CARGO_BIN_EXE_atomos-operations")),
     };
+    // A run begun anew is granted no cutting.
+    let told = place.path().join("granted");
+    assert!(matches!(
+        journal.ran(
+            &Control::default(),
+            None,
+            Some(&telling(place.path(), &told))
+        ),
+        Ran::Broken(_)
+    ));
+    assert_eq!(
+        fs::read_to_string(&told).expect("told"),
+        running::DESTINATION
+            .difference(atomos_syscall::landlock::AccessFs::TRUNCATE)
+            .bits()
+            .to_string()
+    );
     let control = Control::default();
     control.cancel();
     assert_eq!(
@@ -599,6 +650,18 @@ fn a_job_with_no_journal_or_no_helper_is_broken_and_a_helper_is_handed_the_cance
         journal.ran(&Control::default(), None, None),
         Ran::Broken("its journal could not be read, or its files not held".to_owned())
     );
+    // Nor is a helper started for it: the service reads what to grant
+    // from the journal.
+    fs::remove_file(&told).expect("removed");
+    assert_eq!(
+        journal.ran(
+            &Control::default(),
+            None,
+            Some(&telling(place.path(), &told))
+        ),
+        Ran::Broken("its journal could not be read, or its files not held".to_owned())
+    );
+    assert!(!told.exists(), "no helper started");
 }
 
 /// Verifies: REQ-OPS-11. Technique: partition. Oracle: observation.

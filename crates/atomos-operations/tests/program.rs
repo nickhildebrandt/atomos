@@ -471,7 +471,8 @@ fn the_program_takes_only_the_descriptors_the_service_manager_handed_it() {
 
 /// Verifies: REQ-OPS-5. Technique: error guessing (the program started as
 /// a copy's helper, its channel closed before a request, handed a count
-/// that is none, or named a service that is not its parent). Oracle:
+/// that is none, granted what is no grant, or named a service that is
+/// not its parent). Oracle:
 /// specification -- it ends at once, having done nothing: confined, by its
 /// filter.
 #[test]
@@ -497,23 +498,29 @@ fn the_program_as_a_helper_handed_no_request_ends_at_once() {
     // Handed a count, and the folders it counts (`ATOMOS_HANDED`), it
     // confines itself, and its end is then a call off its list (decision
     // 0139); handed no count, folders its parent did not count or counted
-    // otherwise, or a service that is not the process that started it --
-    // one that ended before it began --, it ends before, having taken
-    // nothing.
+    // otherwise, a grant that is none or holds a right the kernel does not
+    // name, or a service that is not the process that started it -- one
+    // that ended before it began --, it ends before, having taken nothing.
     let parent = std::process::id().to_string();
-    for (count, handed, service, end) in [
+    let copying = running::DESTINATION.bits().to_string();
+    let unknown = (1_u64 << 63).to_string();
+    let (parent, copying, unknown) = (parent.as_str(), copying.as_str(), unknown.as_str());
+    for (count, handed, service, granted, end) in [
         (
             "1",
             Some("3"),
-            parent.as_str(),
+            parent,
+            copying,
             ChildStatus::Killed(Signal::SYS),
         ),
-        ("none", Some("3"), parent.as_str(), ChildStatus::Exited(0)),
-        ("1", None, parent.as_str(), ChildStatus::Exited(0)),
-        ("1", Some("4"), parent.as_str(), ChildStatus::Exited(0)),
-        ("2", Some("3"), parent.as_str(), ChildStatus::Exited(0)),
-        ("1", Some("all"), parent.as_str(), ChildStatus::Exited(0)),
-        ("1", Some("3"), "1", ChildStatus::Exited(0)),
+        ("none", Some("3"), parent, copying, ChildStatus::Exited(0)),
+        ("1", None, parent, copying, ChildStatus::Exited(0)),
+        ("1", Some("4"), parent, copying, ChildStatus::Exited(0)),
+        ("2", Some("3"), parent, copying, ChildStatus::Exited(0)),
+        ("1", Some("all"), parent, copying, ChildStatus::Exited(0)),
+        ("1", Some("3"), "1", copying, ChildStatus::Exited(0)),
+        ("1", Some("3"), parent, "none", ChildStatus::Exited(0)),
+        ("1", Some("3"), parent, unknown, ChildStatus::Exited(0)),
     ] {
         let mut environment = launch::environment();
         environment.extend(handed.map(|handed| OsString::from(format!("{COUNTED}={handed}"))));
@@ -527,7 +534,12 @@ fn the_program_as_a_helper_handed_no_request_ends_at_once() {
         );
         let mut helper = Helper::start(&Program {
             path: Path::new(PROGRAM),
-            arguments: &[OsStr::new("copy"), OsStr::new(count), OsStr::new(service)],
+            arguments: &[
+                OsStr::new("copy"),
+                OsStr::new(count),
+                OsStr::new(service),
+                OsStr::new(granted),
+            ],
             descriptors: &descriptors,
             // The environment a helper is given, so that a measured run
             // counts where it is read.
@@ -538,7 +550,7 @@ fn the_program_as_a_helper_handed_no_request_ends_at_once() {
         assert_eq!(
             helper.wait_within(PATIENCE).expect("waited for"),
             Some(end),
-            "{count} {handed:?} {service}"
+            "{count} {handed:?} {service} {granted}"
         );
     }
 }
@@ -608,12 +620,13 @@ fn a_helper_is_killed_as_the_service_that_started_it_ends() {
     let mut service = run::command("sh")
         .arg("-c")
         .arg(
-            "ATOMOS_HANDED=4 \"$0\" copy 2 $$ 3>&1 4<&2 5<\"$1\" 6<\"$2\" 0</dev/null 1>/dev/null 2>/dev/null & \
-             read line",
+            "ATOMOS_HANDED=4 \"$0\" copy 2 $$ \"$3\" 3>&1 4<&2 5<\"$1\" 6<\"$2\" 0</dev/null \
+             1>/dev/null 2>/dev/null & read line",
         )
         .arg(PROGRAM)
         .arg(&kept.destination)
         .arg(kept.folder.path())
+        .arg(running::DESTINATION.bits().to_string())
         .stdin(Stdio::piped())
         .stdout(Stdio::from(std::os::fd::OwnedFd::from(theirs)))
         .stderr(Stdio::from(journal))
@@ -689,9 +702,15 @@ fn a_helper_whose_channel_closes_while_it_copies_ends_at_once_and_records_nothin
     environment.push(counted);
     let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
     let service = std::process::id().to_string();
+    let granted = running::DESTINATION.bits().to_string();
     let mut helper = Helper::start(&Program {
         path: Path::new(PROGRAM),
-        arguments: &[OsStr::new("copy"), OsStr::new("2"), OsStr::new(&service)],
+        arguments: &[
+            OsStr::new("copy"),
+            OsStr::new("2"),
+            OsStr::new(&service),
+            OsStr::new(&granted),
+        ],
         descriptors: &descriptors,
         environment: &environment,
     })

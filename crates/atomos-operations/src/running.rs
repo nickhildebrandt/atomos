@@ -31,7 +31,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use atomos_confinement::launch::{self, Helper, Program};
-use atomos_confinement::layers::{self, Beneath, Confinement, Limits};
+use atomos_confinement::layers::{self, Beneath, Confinement, FolderGrant, Limits};
 use atomos_confinement::system_calls::{AllowList, Condition, Restriction};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::io::{Access, COUNTED, Kind as Handing};
@@ -41,7 +41,7 @@ use atomos_syscall::time::Timespec;
 
 use crate::copying::{self, Control, End, Progress, Settings, Task};
 use crate::journal::{self, Boot, Outcome};
-use crate::recovery::{self, State};
+use crate::recovery::{self, Phase, State};
 use crate::storage::Anchored;
 use crate::work::Kind;
 
@@ -112,7 +112,9 @@ pub const SYSTEM_CALLS: &str = include_str!("../data/copy-system-calls");
 
 /// What may be done beneath the destination: everything a copy does --
 /// folders, files and links made, written, read back to keep their
-/// permissions, cut, removed and renamed among one another.
+/// permissions, cut, removed and renamed among one another. Its run is
+/// granted cutting only where it goes on from the middle of a file
+/// ([`granted`]).
 pub const DESTINATION: AccessFs = AccessFs::READ_FILE
     .union(AccessFs::READ_DIR)
     .union(AccessFs::WRITE_FILE)
@@ -124,8 +126,50 @@ pub const DESTINATION: AccessFs = AccessFs::READ_FILE
     .union(AccessFs::TRUNCATE)
     .union(AccessFs::REFER);
 
-/// What may be done beneath a source folder: read.
+/// What a copy does beneath a source folder: lists it and reads its files.
+///
+/// The helper is granted it by the rule an app's confinement grants a
+/// folder for reading by ([`FolderGrant::Reading`]): the app shows
+/// listing a source folder by opening it for reading, and nothing shows
+/// reading the files beneath it -- Landlock judges that at each file's
+/// open, in the app's own domain, and a file the app read shows that file
+/// alone. That an app that may list a folder may read its files holds by
+/// the one rule an app's confinement grants a folder by, for reading whole
+/// or for writing whole, never a part ([`FolderGrant`]; decision 0335 §3,
+/// REQ-PERM-288, roadmap M22.3). It is the one helper granted by an app's
+/// rule, and so the one exception to a helper's being granted what its
+/// work takes alone: it holds while that rule grants what a copy does
+/// beneath a source and no more, which the build asserts.
 pub const SOURCE: AccessFs = AccessFs::READ_FILE.union(AccessFs::READ_DIR);
+
+// The copy helper reads a source by the app's rule for reading a folder:
+// only while that rule is what a copy does there, so that a right added
+// to it for apps never widens the helper unseen.
+const _: () = assert!(
+    FolderGrant::Reading.access().bits() == SOURCE.bits(),
+    "the app's rule for reading a folder grants more than a copy does beneath a source"
+);
+
+/// What the helper of a run is granted beneath the destination, its
+/// journal saying `state`: what a copy does there ([`DESTINATION`]), and
+/// cutting a file -- which a copy does only to the file it goes on with
+/// from the middle after an interruption (`storage::Anchored`'s
+/// `copy_file`) -- only where the journal says the run goes on from the
+/// middle of a file. Whether the copy there still holds what the
+/// checkpoint says the run learns only beneath the destination; where it
+/// does not, the file is written anew and the right goes unused.
+#[must_use]
+pub fn granted(state: &State) -> AccessFs {
+    let cuts = matches!(
+        &state.phase,
+        Phase::Writing(checkpoint) if checkpoint.offset > 0
+    );
+    if cuts {
+        DESTINATION
+    } else {
+        DESTINATION.difference(AccessFs::TRUNCATE)
+    }
+}
 
 /// How a run ended, as the service learns it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -388,6 +432,9 @@ pub struct Handed<'a> {
     pub folders: &'a [BorrowedFd<'a>],
 }
 
+/// Why a run is broken whose journal could not be read.
+const UNREAD: &str = "its journal could not be read, or its files not held";
+
 /// What the journal handed as `journal` says of its work: none where it
 /// cannot be read or says none.
 #[must_use]
@@ -436,7 +483,7 @@ pub fn perform(handed: &Handed<'_>, request: &Request, control: &Control) -> Ran
             .ok()
             .map(|storage| (state, storage))
     }) else {
-        return Ran::Broken("its journal could not be read, or its files not held".to_owned());
+        return Ran::Broken(UNREAD.to_owned());
     };
     Ran::Ended(copying::run(
         &Task {
@@ -469,9 +516,10 @@ pub struct Helpers {
     pub program: PathBuf,
 }
 
-/// The argument that starts the service's program as a copy's helper,
-/// the count of the folders it was handed and the service's process ID
-/// after it.
+/// The argument that starts the service's program as a copy's helper;
+/// after it the count of the folders it was handed, the service's process
+/// ID, and what it is granted beneath the destination ([`granted`]),
+/// Landlock's bits in decimal.
 pub const COPY: &str = "copy";
 
 impl Runner for Helpers {
@@ -503,12 +551,19 @@ impl Helpers {
             .map(std::ffi::OsString::as_os_str)
             .collect();
         let service = std::process::id().to_string();
+        // What its run is granted is read from the journal: a journal the
+        // service cannot read is no run's, and starts no helper.
+        let Some(state) = state_of(handed.journal) else {
+            return Ok(Ran::Broken(UNREAD.to_owned()));
+        };
+        let granted = granted(&state).bits().to_string();
         let mut helper = Helper::start(&Program {
             path: &self.program,
             arguments: &[
                 std::ffi::OsStr::new(COPY),
                 std::ffi::OsStr::new(&count),
                 std::ffi::OsStr::new(&service),
+                std::ffi::OsStr::new(&granted),
             ],
             descriptors: &descriptors,
             environment: &environment,
@@ -683,26 +738,35 @@ pub fn system_calls() -> AllowList {
 }
 
 /// The grants beneath what the helper was handed: the destination's
-/// first, and each source folder's after it.
+/// first -- what a copy does there of what the service `granted` its run
+/// ([`granted`]) --, and each source folder's after it, by the rule an
+/// app's confinement grants a folder for reading by ([`SOURCE`]).
 #[must_use]
-pub fn grants(files: &[OwnedFd]) -> Vec<Beneath<'_>> {
+pub fn grants(files: &[OwnedFd], granted: AccessFs) -> Vec<Beneath<'_>> {
     files
         .iter()
         .enumerate()
-        .map(|(index, file)| Beneath {
-            descriptor: file.as_fd(),
-            access: if index == 0 { DESTINATION } else { SOURCE },
+        .map(|(index, file)| {
+            if index == 0 {
+                Beneath {
+                    descriptor: file.as_fd(),
+                    access: DESTINATION.intersection(granted),
+                }
+            } else {
+                FolderGrant::Reading.rule(file.as_fd())
+            }
         })
         .collect()
 }
 
-/// The helper confined, for good: first thing after [`given`], while it
-/// has one thread. A layer that cannot be laid ends it.
-pub fn confine(given: &Given) {
+/// The helper confined, for good, to what a copy does of what the
+/// service `granted` its run: first thing after [`given`], while it has
+/// one thread. A layer that cannot be laid ends it.
+pub fn confine(given: &Given, granted: AccessFs) {
     layers::confine(&Confinement {
         limits: LIMITS,
         system_calls: &system_calls(),
-        beneath: &grants(&given.files),
+        beneath: &grants(&given.files, granted),
     });
 }
 
@@ -791,10 +855,108 @@ fn tell(channel: &Mutex<Option<UnixStream>>, report: &Report) {
 #[cfg(test)]
 mod tests {
     use std::num::NonZeroUsize;
+    use std::os::fd::OwnedFd;
 
-    use super::{End, FAILURE, PLACE, Ran, Report, Request};
+    use atomos_confinement::layers::FolderGrant;
+    use atomos_syscall::landlock::AccessFs;
+
+    use super::{DESTINATION, End, FAILURE, PLACE, Ran, Report, Request, SOURCE, granted, grants};
     use crate::copying::{Progress, Settings};
-    use crate::journal::{Boot, Outcome};
+    use crate::journal::{Boot, Checkpoint, Outcome};
+    use crate::recovery::{Phase, State};
+
+    /// Verifies: REQ-OPS-5. Technique: specification-based (the
+    /// destination and two source folders, and each grant beneath the
+    /// destination the service may hand). Oracle: specification -- a copy
+    /// what it does beneath the destination of what it was granted, and
+    /// beneath each source folder the rule the app's confinement grants a
+    /// folder for reading by (REQ-PERM-288).
+    #[test]
+    fn a_helper_is_granted_what_a_copy_does_and_each_source_by_the_app_s_rule() {
+        let copying = AccessFs::READ_FILE
+            | AccessFs::READ_DIR
+            | AccessFs::WRITE_FILE
+            | AccessFs::MAKE_DIR
+            | AccessFs::MAKE_REG
+            | AccessFs::MAKE_SYM
+            | AccessFs::REMOVE_DIR
+            | AccessFs::REMOVE_FILE
+            | AccessFs::TRUNCATE
+            | AccessFs::REFER;
+        assert_eq!(DESTINATION, copying);
+        assert_eq!(SOURCE, AccessFs::READ_FILE | AccessFs::READ_DIR);
+        assert_eq!(FolderGrant::Reading.access(), SOURCE);
+        let files: Vec<OwnedFd> = (0..3)
+            .map(|_| OwnedFd::from(std::fs::File::open("/").expect("opened")))
+            .collect();
+        for granted in [
+            AccessFs::all(),
+            DESTINATION,
+            DESTINATION.difference(AccessFs::TRUNCATE),
+        ] {
+            let laid: Vec<AccessFs> = grants(&files, granted)
+                .iter()
+                .map(|grant| grant.access)
+                .collect();
+            assert_eq!(
+                laid,
+                vec![DESTINATION.intersection(granted), SOURCE, SOURCE],
+                "{granted:?}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-OPS-5. Technique: decision-table (each phase a
+    /// journal says a work is in, a checkpoint in the middle of a file and
+    /// between two). Oracle: specification -- a copy cuts the one file it
+    /// goes on with from its middle and no other (`storage::Anchored`'s
+    /// `copy_file`), so its helper is granted cutting there alone, and
+    /// every other right a copy uses beneath the destination always.
+    #[test]
+    fn a_helper_may_cut_a_file_only_where_its_run_goes_on_from_the_middle_of_one() {
+        use crate::work::{Conflict, Copy, Kind, Words, Work};
+        let state = |phase| State {
+            token: 9,
+            owner: crate::journal::Owner::Person,
+            work: Work {
+                kind: Kind::Copy(Copy {
+                    sources: vec!["/from/a".into()],
+                    destination: "/to".into(),
+                    conflict: Conflict::Refuse,
+                }),
+                words: Words {
+                    title: "t".to_owned(),
+                    interrupted: "i".to_owned(),
+                    resume: "r".to_owned(),
+                    discard: "d".to_owned(),
+                },
+            },
+            identities: None,
+            phase,
+            boot: Boot([7; 16]),
+            automatic: 0,
+            interrupted: None,
+            claims: std::collections::BTreeMap::new(),
+        };
+        let checkpoint = |offset| {
+            Phase::Writing(Checkpoint {
+                items: 3,
+                offset,
+                bytes: 9,
+            })
+        };
+        let uncut = DESTINATION.difference(AccessFs::TRUNCATE);
+        let table = [
+            (state(checkpoint(5)), DESTINATION),
+            (state(checkpoint(0)), uncut),
+            (state(Phase::Staged(vec![1])), uncut),
+            (state(Phase::Published), uncut),
+            (state(Phase::Ended(Outcome::Cancelled)), uncut),
+        ];
+        for (state, expected) in table {
+            assert_eq!(granted(&state), expected, "{state:?}");
+        }
+    }
 
     /// Verifies: REQ-OPS-5. Technique: equivalence partitioning (each way
     /// a run is asked to go). Oracle: round trip.

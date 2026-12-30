@@ -1,6 +1,6 @@
 # 0335 — Every app's long work runs in one operations service of the person's, each job in a helper confined to the folders the app handed over
 
-**Date:** 2026-12-24 · **Status:** accepted (the owner, D-20261224-0145-2 and Q-629; the coordinator's R45-2) · **Amends:** [decision 0140](0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md) and [decision 0209](0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md)
+**Date:** 2026-12-24 · **Status:** accepted (the owner, D-20261224-0145-2 and Q-629; the coordinator's R45-2) · **Amends:** [decision 0140](0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md) and [decision 0209](0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md) · **Amended** 2026-12-29 (grantproofs): the rule a folder is granted to an app by is one function, the write proof's access mode read whole, cutting granted to the run that goes on within a file alone (§3, §4)
 
 ## Context
 
@@ -60,6 +60,34 @@ privilege kept by construction.
    writing (the coordinator's ruling of 2026-12-24). The service opens
    nothing of the person's. The paths name the folders for the person and
    for the app, which hands them again after a restart.
+
+   **Amended 2026-12-29 (grantproofs): the rule is one function, and
+   the proof's access mode is read whole.** That a folder opened for
+   reading stands for reading the files in it holds by the rule an app's
+   confinement grants a folder by -- for reading whole or for writing
+   whole, never a part --, which is one function:
+   `atomos_confinement::layers::FolderGrant`, `Reading` (listing, reading
+   files) or `Writing` (reading whole, and writing, cutting, making and
+   removing folders, files and links, and moving them between folders),
+   its `rule` the one function that makes a folder's rule (REQ-PERM-288);
+   the sandbox of roadmap M22.3, unbuilt, lays an app's folders by it, and
+   until it does no app is confined by Landlock at all. The copy's helper
+   reads each source folder by that very rule (§4). The proof's writing
+   is read from its access mode whole, `O_ACCMODE`'s two bits
+   (`atomos_syscall::io::Access::of`, the one reader the helpers'
+   hand-over shares): the mode `3`, which open(2) judges as reading and
+   writing and Landlock as asking neither, reads and writes nothing and
+   proves no writing. It was taken as writing before, by a test of one of
+   the two bits, so that an app whose domain grants a folder for reading
+   alone could make such an unnamed file there and hand it; a test with
+   such an app holds the refusal. The guarantee is the app's, as the
+   service judges callers by their unit, and holds for the domains atomos
+   lays: a process of an app's unit that confines itself further, or a
+   person's program confined by a tool that is not atomos's, may hold a
+   part of a folder, and the service would act for it with the rights of
+   the whole grant. This is an accepted, named residual (the coordinator,
+   2026-12-29): a boundary an app draws inside its own unit is not
+   atomos's to guard, as the app's own grant is never passed.
 4. **Each job runs in a confined helper**: the service's own program
    started again (`atomos-operations copy <count> <service>`), holding
    the job's journal, open for appending, and the folders, and nothing
@@ -76,7 +104,18 @@ privilege kept by construction.
    a folder is opened by `openat2` with `RESOLVE_BENEATH`,
    `RESOLVE_NO_SYMLINKS` and `RESOLVE_NO_MAGICLINKS`, its last name acted
    on from the folder above it. A parser or an encoder of a later kind
-   runs in such a helper too, never in the service.
+   runs in such a helper too, never in the service. **Amended
+   2026-12-29 (grantproofs):** the helper's last argument is what the
+   service grants its run beneath the destination
+   (`atomos-operations copy <count> <service> <granted>`,
+   `running::granted`): what a copy does there, cutting a file only where
+   the journal says the run goes on from the middle of one -- the one
+   file a copy cuts, back to its checkpoint; a fresh run and one that
+   goes on between two files cut nothing. A journal the service cannot
+   read starts no helper: its run is broken. Beneath each source folder
+   the helper is granted the rule an app's confinement grants a folder
+   for reading by (`FolderGrant::Reading`), which the build asserts is
+   what a copy does there and no more.
 5. **Each piece of work has a journal** in
    `$XDG_STATE_HOME/atomos/operations`, made before the app is answered:
    framed records (length, CRC-32C, payload), a torn tail cut at the last

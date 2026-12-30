@@ -932,6 +932,10 @@ struct Opened {
     shown: OwnedFd,
     /// An unnamed file made in that folder: refused by the kernel.
     shown_proof: io::ErrorKind,
+    /// An unnamed file made in that folder in the access mode `3`: made,
+    /// as Landlock judges a file opened so to ask neither reading nor
+    /// writing.
+    shown_neither: OwnedFd,
     /// An unnamed file made in the folder the app may write to.
     elsewhere_proof: OwnedFd,
 }
@@ -971,6 +975,15 @@ fn app_confined(place: &Place, shown: &Path, secret: &Path) -> Opened {
             atomos_syscall::fs::OFlags::TMPFILE | atomos_syscall::fs::OFlags::WRONLY,
             atomos_syscall::fs::Mode::from_bits_truncate(0o600),
         );
+        let shown_neither = atomos_syscall::fs::openat(
+            &shown_read,
+            ".",
+            atomos_syscall::fs::OFlags::TMPFILE
+                | atomos_syscall::fs::OFlags::WRONLY
+                | atomos_syscall::fs::OFlags::RDWR,
+            atomos_syscall::fs::Mode::from_bits_truncate(0o600),
+        )
+        .expect("made in the access mode 3, which Landlock judges as asking for neither");
         Opened {
             secret: atomos_syscall::fs::openat(
                 atomos_syscall::fs::CWD,
@@ -982,6 +995,7 @@ fn app_confined(place: &Place, shown: &Path, secret: &Path) -> Opened {
             secret_read: fs::File::open(&secret).expect_err("refused").kind(),
             shown: shown_read,
             shown_proof: io::Error::from(shown_proof.expect_err("refused")).kind(),
+            shown_neither,
             elsewhere_proof: common::places::proof(&opened(&to)),
         }
     })
@@ -1138,9 +1152,11 @@ fn a_folder_s_descriptor_from_a_confined_app_does_not_prove_it_may_read_beneath(
 /// Verifies: REQ-OPS-13, REQ-OPS-5. Technique: scenario, partition (an
 /// app whose own Landlock domain denies a folder hands it as a source and
 /// as the destination: as a path alone, with a proof made in another
-/// folder, with a proof that is no unnamed file or not open for writing).
-/// Oracle: specification (decision 0335: what is handed is what the app
-/// itself may do there; refused before anything is done).
+/// folder, with a proof that is no unnamed file or not open for writing,
+/// and with one made there in the access mode `3`, which its domain lets
+/// it make). Oracle: specification (decision 0335: what is handed is what
+/// the app itself may do there; refused before anything is done; amended
+/// 2026-12-29: a proof's access mode is read whole).
 #[test]
 fn a_folder_the_app_may_not_read_or_write_is_refused_however_it_is_handed() {
     let place = Place::new(HOST);
@@ -1191,6 +1207,16 @@ fn a_folder_the_app_may_not_read_or_write_is_refused_however_it_is_handed() {
         said.contains("its proof was made in another folder"),
         "{said}"
     );
+    // The folder it may only read as the destination, proven by a file
+    // made there in the access mode `3`: the app's domain let it make it,
+    // and it proves no writing, its access mode read whole.
+    let handed = vec![
+        opened(&shown),
+        app_opened.shown_neither,
+        opened(&place.path().join("src")),
+    ];
+    let said = refused(&mut service, interface::written(&into_shown), handed);
+    assert!(said.contains("its proof is not open for writing"), "{said}");
     // Proofs that are none: a named file open for writing, and one open
     // for reading alone.
     let named = fs::OpenOptions::new()

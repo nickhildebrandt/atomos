@@ -15,8 +15,8 @@
 //! systemd's stop, at the end of the session -- once every run has
 //! stopped in order. `--version` says its version.
 //!
-//! `atomos-operations copy <count> <service>` is a copy's helper, which
-//! the service starts of its own program for each run
+//! `atomos-operations copy <count> <service> <granted>` is a copy's
+//! helper, which the service starts of its own program for each run
 //! (`running::Helpers`), `<service>` its own process's ID: handed its
 //! standard streams on the null device, its channel to the service as
 //! descriptor 3, the copy's journal as 4 and `<count>` folders from 5 on
@@ -25,11 +25,14 @@
 //! its message, it asks the kernel
 //! to kill it when the service ends, and ends at once where the service
 //! has ended already; it takes its descriptors and confines itself before
-//! it reads a byte of them, Landlock granting it what a copy does beneath
-//! those folders and nothing else; then it reads the request, runs the
-//! copy, tells how far it is and how it ended, and waits on its channel
-//! until the service ends it -- or the channel closes, which ends it at
-//! once, whatever it was doing.
+//! it reads a byte of them, Landlock granting it beneath the destination
+//! what the service granted its run there (`<granted>`,
+//! `running::granted`: cutting a file only where the run goes on from the
+//! middle of one), beneath each source folder the rule an app's
+//! confinement grants a folder for reading by, and nothing else; then it
+//! reads the request, runs the copy, tells how far it is and how it ended,
+//! and waits on its channel until the service ends it -- or the channel
+//! closes, which ends it at once, whatever it was doing.
 
 #![forbid(unsafe_code)]
 
@@ -46,6 +49,7 @@ use atomos_operations::journal::{Boot, Unnamed};
 use atomos_operations::running::{self, COPY, Helpers};
 use atomos_operations::service::{Places, Service, Setting, Store, asks_the_service};
 use atomos_operations::serving::{self, CALL};
+use atomos_syscall::landlock::AccessFs;
 use atomos_syscall::signal::{Masking, SignalSet, pthread_sigmask};
 use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_syscall_process::process::{Signal, set_parent_process_death_signal};
@@ -78,10 +82,10 @@ fn main() -> ExitCode {
     if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
         return ExitCode::from(status);
     }
-    if let [mode, count, service] = arguments.as_slice()
+    if let [mode, count, service, granted] = arguments.as_slice()
         && mode == COPY
     {
-        copy(count, service);
+        copy(count, service, granted);
     }
     let journal: &mut dyn Journal = &mut atomos_journal::Process;
     match run(&arguments, journal) {
@@ -105,10 +109,12 @@ fn main() -> ExitCode {
 }
 
 /// A copy's helper, handed `count` folders by the service of process ID
-/// `service`: confined first thing, and then its work. It never returns:
-/// the service ends it, or its end; where it was handed nothing it can
-/// take, or the service has ended, it ends at once.
-fn copy(count: &str, service: &str) -> ! {
+/// `service`, which `granted` it what its run takes beneath the
+/// destination: confined first thing, granted what a copy does there of
+/// that and no more, and then its work. It never returns: the service
+/// ends it, or its end; where it was handed nothing it can take, or the
+/// service has ended, it ends at once.
+fn copy(count: &str, service: &str, granted: &str) -> ! {
     // Killed by the kernel as the service ends, however it ends: a helper
     // that outlived it would write on beside the run that goes on with its
     // work. A service that ended before it was asked is no longer its
@@ -129,7 +135,9 @@ fn copy(count: &str, service: &str) -> ! {
         .parse()
         .ok()
         .and_then(|count| running::given(count).ok());
-    let Some(mut given) = given else {
+    // Rights the kernel does not name are none the service grants.
+    let granted = granted.parse().ok().and_then(AccessFs::from_bits);
+    let (Some(mut given), Some(granted)) = (given, granted) else {
         // Handed nothing it can take: nothing is left to do.
         std::process::exit(0)
     };
@@ -137,7 +145,7 @@ fn copy(count: &str, service: &str) -> ! {
     if let Ok(channel) = given.channel.try_clone() {
         running::hook(channel);
     }
-    running::confine(&given);
+    running::confine(&given, granted);
     running::serve(&mut given)
 }
 

@@ -41,9 +41,10 @@ use atomos_cryptography::tls::Uninterrupted;
 use atomos_operations::copying::{End, Settings};
 use atomos_operations::journal::{Boot, Outcome, Owner, Record};
 use atomos_operations::journal_store::Journals;
-use atomos_operations::running::{self, LIMITS, Ran, Report, Request};
+use atomos_operations::running::{self, DESTINATION, LIMITS, Ran, Report, Request};
 use atomos_operations::work::{Conflict, Work};
 use atomos_syscall::fs::{Mode, OFlags};
+use atomos_syscall::landlock::AccessFs;
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall_process::process::Signal;
@@ -109,10 +110,12 @@ fn main() -> ExitCode {
 
 /// The probe's work: `arguments` are the layers -- `helper` (the helper's
 /// own), `traced` (its limits and grants, and a list of every call), or
-/// some of `limits`, `privileges`, `access` (its grants) and `calls` (its
+/// some of `limits`, `privileges`, `access` (its grants), `uncut` (its
+/// grants for a run that goes on from no file's middle) and `calls` (its
 /// list) --, what to do -- `work` (the helper's), `ready` (say so), `open`
 /// (a file outside its folders), `beneath` (read a file in the source
-/// folder it was handed), `write` (make a file there), `socket` (make
+/// folder it was handed), `write` (make a file there), `make` (make a file
+/// in the destination), `cut` (make one there and cut it), `socket` (make
 /// one) or `map` (take 2 GiB of addresses) -- and how many folders it
 /// was handed. Never returns: it waits on its channel until it is ended.
 fn probe(arguments: &[String]) -> ! {
@@ -145,6 +148,26 @@ fn probe(arguments: &[String]) -> ! {
                 )
                 .map(drop)
                 .map_err(std::io::Error::from),
+            )),
+            "make" => Some(outcome(
+                atomos_syscall::fs::openat(
+                    &given.files[0],
+                    "made",
+                    OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL,
+                    Mode::from_bits_truncate(0o600),
+                )
+                .map(drop)
+                .map_err(std::io::Error::from),
+            )),
+            "cut" => Some(outcome(
+                atomos_syscall::fs::openat(
+                    &given.files[0],
+                    "cut",
+                    OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL,
+                    Mode::from_bits_truncate(0o600),
+                )
+                .map_err(std::io::Error::from)
+                .and_then(|made| File::from(made).set_len(3)),
             )),
             "socket" => Some(outcome(
                 std::os::unix::net::UnixDatagram::unbound().map(drop),
@@ -179,14 +202,14 @@ fn outcome(done: Result<(), std::io::Error>) -> String {
 fn lay(layers: &str, given: &running::Given) -> Result<(), layers::Error> {
     match layers {
         "helper" => {
-            running::confine(given);
+            running::confine(given, DESTINATION);
             Ok(())
         }
         "traced" => {
             layers::confine(&Confinement {
                 limits: LIMITS,
                 system_calls: &AllowList::traced_run(),
-                beneath: &running::grants(&given.files),
+                beneath: &running::grants(&given.files, DESTINATION),
             });
             Ok(())
         }
@@ -199,7 +222,16 @@ fn lay(layers: &str, given: &running::Given) -> Result<(), layers::Error> {
                 forbid_privileges()?;
             }
             if named.contains(&"access") {
-                restrict_access(&running::grants(&given.files))?;
+                restrict_access(&running::grants(&given.files, DESTINATION))?;
+            }
+            if named.contains(&"uncut") {
+                // What a run is granted whose journal says no file is gone
+                // on with from its middle (`running::granted`, whose own
+                // tests hold it).
+                restrict_access(&running::grants(
+                    &given.files,
+                    DESTINATION.difference(AccessFs::TRUNCATE),
+                ))?;
             }
             if named.contains(&"calls") {
                 restrict_system_calls(&running::system_calls())?;
@@ -596,12 +628,18 @@ fn a_panic_says_its_place_alone_and_never_its_message() -> Result<(), Failed> {
 }
 
 /// Verifies: REQ-OPS-5. Technique: breaker with its control. Oracle:
-/// specification (Landlock grants beneath the folders handed alone).
+/// specification (Landlock grants beneath the folders handed alone, and
+/// cutting a file to a run that goes on from the middle of one alone).
 fn landlock_grants_the_helper_its_folders_alone_and_without_it_more_opens() -> Result<(), Failed> {
     for (layers, action, expected) in [
         ("privileges,access", "open", "refused 13"),
         ("privileges,access", "write", "refused 13"),
         ("privileges,access", "beneath", "ok"),
+        // A run cuts a file only where it goes on from the middle of one:
+        // any other makes and writes, and cuts nothing.
+        ("privileges,access", "cut", "ok"),
+        ("privileges,uncut", "cut", "refused 13"),
+        ("privileges,uncut", "make", "ok"),
         ("limits,privileges", "open", "ok"),
         ("limits,privileges", "write", "ok"),
     ] {
