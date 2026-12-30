@@ -26,7 +26,7 @@
 //! the `CMap` too, as the budget's own ([`Error::Stopped`], or the lexer's
 //! stop under [`Error::Lexed`]).
 
-use atomos_budget::{Budget, Held, Stop};
+use atomos_budget::{Budget, Stop, Stored};
 use atomos_pdf_syntax::postscript::{Lexer, Number, String as PostScriptString, Token};
 
 use crate::cmap::{
@@ -149,7 +149,7 @@ fn character_collection(
 /// A text a literal name takes: a string's bytes, decoded and held of the
 /// budget, or a name's own.
 enum Text<'a> {
-    Decoded(Held<Vec<u8>>),
+    Decoded(Stored<Vec<u8>>),
     Name(&'a [u8]),
 }
 
@@ -182,7 +182,7 @@ impl<'a> Reading<'_, 'a> {
     }
 
     /// The bytes `string` decodes to, held of the budget.
-    fn decoded(&self, string: &PostScriptString<'_>) -> Result<Held<Vec<u8>>, Error> {
+    fn decoded(&self, string: &PostScriptString<'_>) -> Result<Stored<Vec<u8>>, Error> {
         string
             .decode(self.budget)
             .map_err(|exhausted| Error::Stopped(Stop::Exhausted(exhausted)))
