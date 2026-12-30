@@ -4840,6 +4840,11 @@ inherited from the workspace, each by the crate it is:
   atomos's compositor by and its `app-motion` claim the apps' motions, and
   whose text cursor's blink its frame claims tell apart from a motion's
   frames, never a copy of either (decision 0257), on
+  `atomos-encoding`, whose one reading of the Camera's line of the encoder
+  it chose names the card's or the processor's for `camera-record` (roadmap
+  M22.299), on `atomos-directories`, whose one reader of a person's user
+  directories says where the Camera keeps the videos `camera-record` takes
+  back, on
   `atomos-syscall-process`, `atomos-version` and
   `atomos-error`, as every program does; nothing depends on it but its fuzz
   targets. It is a program of its own, not a task of `atomos-ci`, because
