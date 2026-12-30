@@ -27,9 +27,14 @@
 //! - `failures`: the TPM's count of authorization failures,
 //!   `TPM_PT_LOCKOUT_COUNTER`, asked by `TPM2_GetCapability` and printed.
 
+#[path = "../common/io_said.rs"]
+mod io_said;
+
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::os::unix::net::{UnixDatagram, UnixListener, UnixStream};
 use std::process::ExitCode;
+
+use io_said::io_said;
 
 /// What the login daemon sends beside a person's key
 /// (`atomos_login::store_key::HANDING`).
@@ -63,15 +68,6 @@ fn main() -> ExitCode {
             eprintln!("guest: {}", io_said(&error));
             ExitCode::FAILURE
         }
-    }
-}
-
-/// An error of the standard library's, said by its kind and the number the
-/// kernel gave, where it gave one.
-fn io_said(error: &std::io::Error) -> String {
-    match error.raw_os_error() {
-        Some(number) => format!("{:?} (errno {number})", error.kind()),
-        None => format!("{:?}", error.kind()),
     }
 }
 
