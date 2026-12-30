@@ -105,7 +105,7 @@ fn choices_written(variant: &Variant, configuration: &Path) -> Result<(), String
     let project = configuration.with_file_name(atomos_config::project::FILE);
     let said = atomos_config::warnings::said(
         &config,
-        atomos_config::warnings::of_the_configuration(&config),
+        atomos_config::warnings::of_the_configuration(&config.clone().into()),
         None,
     );
     for held in said

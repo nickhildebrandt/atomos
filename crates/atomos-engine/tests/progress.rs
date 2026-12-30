@@ -168,7 +168,11 @@ fn a_build_without_a_sandbox_is_not_refused_before_the_archive_is_read() {
     let config = common::config("");
     let recorded = Recorded::default();
     let refused = atomos_engine::build::assemble(
-        (&config, &registry, &Sources::new("/nonexistent")),
+        (
+            &config.clone().into(),
+            &registry,
+            &Sources::new("/nonexistent"),
+        ),
         (&atomos_modulekit::sandbox::Refusing, common::db_signer()),
         &Cache::none(),
         &atomos_engine::material::Given::new(),
@@ -233,7 +237,11 @@ fn a_build_that_signs_a_module_goes_on_as_any_other() {
     let config = common::config("");
     let recorded = Recorded::default();
     let refused = atomos_engine::build::assemble(
-        (&config, &registry, &Sources::new("/nonexistent")),
+        (
+            &config.clone().into(),
+            &registry,
+            &Sources::new("/nonexistent"),
+        ),
         (&atomos_modulekit::sandbox::Refusing, common::db_signer()),
         &Cache::none(),
         &atomos_engine::material::Given::new(),
@@ -255,13 +263,12 @@ fn every_stage_is_known_before_the_first_begins() {
     })
     .expect("registers");
     let config = common::config("target: vm\n");
-    let prepared = atomos_engine::build::prepare(
+    let prepared = common::prepared(
         &config,
         &registry,
         &Sources::new("/nonexistent"),
         atomos_engine::material::Material::default(),
-    )
-    .expect("a plan");
+    );
     let stages = prepared.stages(&config);
     assert_eq!(
         stages.names(),
@@ -336,7 +343,7 @@ fn a_vault_that_opens_at_boot_is_put_in_at_a_stage_of_its_own() {
                  username: u\n      password: vault:isp\nvault:\n  unlock: {unlock}\n"
             ),
         );
-        let prepared = atomos_engine::build::prepare(
+        let prepared = common::prepared(
             &config,
             &Registry::new(Vec::new(), |_| {
                 atomos_modulekit::registry::Derived::new([1; 32], true)
@@ -344,8 +351,7 @@ fn a_vault_that_opens_at_boot_is_put_in_at_a_stage_of_its_own() {
             .expect("no modules is a registry"),
             &Sources::new("/nonexistent"),
             atomos_engine::material::Material::default(),
-        )
-        .expect("a plan");
+        );
         let names = prepared.stages(&config).names().to_vec();
         assert_eq!(names.contains(&stage), carried, "{unlock}: {names:?}");
         if carried {
@@ -402,7 +408,7 @@ fn the_programs_the_modules_run_are_put_in_at_a_stage_that_names_them() {
         "target: vm\nnetworks:\n  - network: wan\n    pppoe:\n      username: u\n      \
          password: vault:isp\nvault:\n  unlock: passphrase\n",
     );
-    let prepared = atomos_engine::build::prepare(
+    let prepared = common::prepared(
         &config,
         &Registry::new(vec![Box::new(Running)], |_| {
             atomos_modulekit::registry::Derived::new([1; 32], true)
@@ -410,8 +416,7 @@ fn the_programs_the_modules_run_are_put_in_at_a_stage_that_names_them() {
         .expect("one module"),
         &Sources::new("/nonexistent"),
         atomos_engine::material::Material::default(),
-    )
-    .expect("a plan");
+    );
     let names = prepared.stages(&config).names().to_vec();
     let at = |name: &str| names.iter().position(|named| named == name);
     let stage = "Install atomos's programs: atomos-keyring, atomos-node";

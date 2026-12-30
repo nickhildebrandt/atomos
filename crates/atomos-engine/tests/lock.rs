@@ -1184,13 +1184,12 @@ fn a_lock_list_behind_the_archive_says_the_security_suite_loudest() {
 fn a_prepared_build_takes_its_lock_list_and_keeps_its_plan() {
     let config = common::config("");
     let sources = atomos_modulekit::sources::Sources::new("/nonexistent");
-    let prepared = atomos_engine::build::prepare(
+    let prepared = common::prepared(
         &config,
         &with_debian(),
         &sources,
         atomos_engine::material::Material::default(),
-    )
-    .expect("prepared");
+    );
     let steps = prepared.plan().len();
     let locked = prepared.locked(Some(locked("trixie.InRelease", Mode::Held)));
     assert_eq!(locked.plan().len(), steps, "the same plan");

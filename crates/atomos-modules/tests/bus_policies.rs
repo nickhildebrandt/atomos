@@ -265,7 +265,7 @@ fn built_and_compiled(example: &str, at: &Path) -> Result<Compiled, String> {
     let (config, sources) = common::assembled_as_built(example);
     let registry = atomos_modules::registry().expect("the modules");
     let assembled = atomos_engine::build::assemble(
-        (&config, &registry, &sources),
+        (&config.clone().into(), &registry, &sources),
         (
             &sandbox,
             &atomos_engine::secure_boot::Signer::of_a_test_run().expect("a key of the run's own"),

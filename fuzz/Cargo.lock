@@ -1999,6 +1999,7 @@ dependencies = [
  "atomos-ingress-definition",
  "atomos-objects",
  "atomos-programs",
+ "atomos-ruleset",
  "atomos-unit-file",
  "thiserror",
 ]

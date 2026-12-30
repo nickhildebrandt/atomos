@@ -200,6 +200,7 @@ fn a_test_needs_its_image_the_machines_beside_it_and_the_prober_at_once() {
     let desk = a_machine_beside(&at.join("desk"), &at.join("keys"), "desk");
     let beside = std::slice::from_ref(&desk);
     let asking = crate::vault::Asking::new(true);
+    let proofs = atomos_modulekit::proofs::Kept::new();
     let mebibytes = |count: u64| count << 20;
     // No wire: no prober. Every disturbance but the clock's applies to
     // a machine of no network -- its cables, its disk, a reset and a
@@ -208,7 +209,7 @@ fn a_test_needs_its_image_the_machines_beside_it_and_the_prober_at_once() {
     let asked = super::Asked {
         memory: std::num::NonZeroU64::new(2048),
         left_out: &[LeftOut::Time],
-        ..asked_plainly(&asking)
+        ..asked_plainly(&asking, &proofs)
     };
     let need = super::needed(&alone, beside, &asked).expect("its networks read");
     assert_eq!(
@@ -226,7 +227,7 @@ fn a_test_needs_its_image_the_machines_beside_it_and_the_prober_at_once() {
     let asked = super::Asked {
         breaking: false,
         left_out: &[LeftOut::Disturbing],
-        ..asked_plainly(&asking)
+        ..asked_plainly(&asking, &proofs)
     };
     let need = super::needed(&on_a_wire, beside, &asked).expect("its networks read");
     assert_eq!(
@@ -1025,14 +1026,19 @@ fn a_class_s_second_device_is_booted_only_where_a_machine_of_its_project_runs_it
 }
 
 /// What a test is asked with where the command line says nothing: no
-/// daemon, vault, keys or neighbours named, the breaking run asked for.
-pub(super) fn asked_plainly(asking: &crate::vault::Asking) -> super::Asked<'_> {
+/// daemon, vault, keys or neighbours named, the breaking run asked for,
+/// and `proofs` the store of the test's one command.
+pub(super) fn asked_plainly<'a>(
+    asking: &'a crate::vault::Asking,
+    proofs: &'a atomos_modulekit::proofs::Kept,
+) -> super::Asked<'a> {
     super::Asked {
         memory: None,
         recording: None,
         vault: None,
         opened: None,
         asking,
+        proofs,
         breaking: true,
         left_out: &[],
         unbroken: &[],
@@ -1058,12 +1064,13 @@ fn a_coverage_run_of_an_image_is_refused_before_anything_is_asked_of_this_machin
     // manual's "How a machine is tested", "A coverage run"), said
     // before QEMU is looked for.
     let asking = crate::vault::Asking::new(true);
+    let proofs = atomos_modulekit::proofs::Kept::new();
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let image = directory.path().join("gw.efi");
     std::fs::write(&image, b"MZ\0\0an image").expect("written");
     let asked = super::Asked {
         coverage: true,
-        ..asked_plainly(&asking)
+        ..asked_plainly(&asking, &proofs)
     };
     let place = crate::reading::Place::File(image.clone());
     let refused = super::test(
@@ -1089,6 +1096,7 @@ fn a_configuration_s_test_named_a_vault_is_refused_before_anything_is_built() {
     // command's own error, and the cache left as it was: no build of it
     // opened it, so none is made (decision 0091 as amended 2026-12-22).
     let asking = crate::vault::Asking::new(true);
+    let proofs = atomos_modulekit::proofs::Kept::new();
     let named = Path::new("/srv/vaults/other.vault");
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let cache = directory.path().join("cache");
@@ -1098,7 +1106,7 @@ fn a_configuration_s_test_named_a_vault_is_refused_before_anything_is_built() {
             cache: Some(&cache),
             ..crate::program::Where::default()
         },
-        ..asked_plainly(&asking)
+        ..asked_plainly(&asking, &proofs)
     };
     let place = crate::reading::Place::File(Path::new("/srv/project/gw.atomos.yaml").into());
     let refused = super::built_then_tested(
@@ -1385,9 +1393,10 @@ fn a_build_s_test_reads_its_requests_beside_the_configuration_first() {
     std::fs::write(&path, uki_of("")).expect("written");
     let configuration = directory.path().join("gw.atomos.yaml");
     let asking = crate::vault::Asking::new(true);
+    let proofs = atomos_modulekit::proofs::Kept::new();
     let asked = super::Asked {
         breaking: false,
-        ..asked_plainly(&asking)
+        ..asked_plainly(&asking, &proofs)
     };
     let Err(refused) = super::after_a_build(
         &path,

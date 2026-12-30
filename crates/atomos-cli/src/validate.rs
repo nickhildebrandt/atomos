@@ -5,6 +5,8 @@
 
 use anyhow::{Context as _, Error};
 use atomos_config::{advisories, expectations};
+use atomos_modulekit::module::Asking;
+use atomos_modulekit::proofs::Kept;
 use atomos_output::{Output, Summary};
 
 use crate::reading::{self, Place, Reading};
@@ -47,13 +49,14 @@ fn long_said(summary: &mut Summary, long: Vec<[String; 4]>) {
 /// is said valid. A machine that does not read is said by its own
 /// validation, with its file and line; what kept the project from being
 /// judged is answered, to be said after the machines given have said
-/// theirs.
+/// theirs. The firewall's proofs made of each machine here are kept in
+/// `proofs`, the command's.
 ///
 /// # Errors
 ///
 /// A need no machine meets.
-fn needs_judged(places: &[Place]) -> Result<Option<Error>, Error> {
-    match crate::module::needs_met(places) {
+fn needs_judged(places: &[Place], proofs: &Kept) -> Result<Option<Error>, Error> {
+    match crate::module::needs_met(places, proofs) {
         Ok(met) => met.map(|()| None).map_err(Error::from),
         Err(error) => Ok(Some(error)),
     }
@@ -66,12 +69,34 @@ fn needs_judged(places: &[Place]) -> Result<Option<Error>, Error> {
 /// for every machine of a project, each of the project's acknowledgements
 /// none of them answered, refused (decision 0154). A machine held by its
 /// findings goes on to the next, so that every machine's are said in one
-/// run; anything else refused ends there.
+/// run; anything else refused ends there. Each proof of a firewall's
+/// ruleset is made once in the run and kept for it, for its whole key
+/// (D-20261230-0330), and every machine's claims are derived once as it is
+/// read and once as it is bound.
 pub(crate) fn every(
     config: Option<&std::path::Path>,
-    (show_expectations, show_plan): (bool, bool),
+    shows: (bool, bool),
     settings: &[std::path::PathBuf],
     (output, findings): (&Output, Option<&crate::sarif::Findings>),
+) -> Result<(), Error> {
+    // The command's own, for each of its askings, and for no other command.
+    let proofs = Kept::new();
+    every_located(
+        crate::reading::located(config)?,
+        shows,
+        settings,
+        (output, findings, &proofs),
+    )
+}
+
+/// [`every`] of the machines `located` names, the findings of what it
+/// reads kept in `findings` where a report of them is asked for, each
+/// proof of a firewall's ruleset kept in `proofs`, the command's store.
+fn every_located(
+    located: crate::reading::Located,
+    (show_expectations, show_plan): (bool, bool),
+    settings: &[std::path::PathBuf],
+    (output, findings, proofs): (&Output, Option<&crate::sarif::Findings>, &Kept),
 ) -> Result<(), Error> {
     let crate::reading::Located {
         places,
@@ -79,10 +104,10 @@ pub(crate) fn every(
         acknowledged,
         project,
         ..
-    } = crate::reading::located(config)?;
+    } = located;
     crate::sarif::located(findings, &places);
     let assignment = crate::assignment::assigned(&places, settings)?;
-    let unread = needs_judged(&places)?;
+    let unread = needs_judged(&places, proofs)?;
     let mut public = Vec::new();
     let mut answered = std::collections::BTreeSet::new();
     let mut held = Vec::new();
@@ -91,7 +116,7 @@ pub(crate) fn every(
         match validate(
             machine,
             (show_expectations, show_plan),
-            (output, findings),
+            (output, findings, proofs),
             &mut once,
         ) {
             Ok(validated) => {
@@ -233,11 +258,10 @@ fn said(held: &[anyhow::Error], output: &Output) {
 pub(crate) struct ReadAndPlanned {
     /// The configuration's file, as the command names it.
     pub(crate) display: String,
-    /// The configuration, bound as the build binds it.
+    /// The configuration, bound as the build binds it, with its claims.
     pub(crate) read: reading::Read,
-    /// Its claims and protection matrix, derived once, of the configuration
-    /// as bound.
-    pub(crate) claimed: crate::claiming::Claimed,
+    /// Its protection matrix, read off its claims as bound.
+    pub(crate) protection: atomos_config::protection::matrix::Matrix,
     /// The steps a build would take.
     pub(crate) plan: atomos_engine::plan::Plan,
     /// The modules the plan's steps are of, each with why it is there.
@@ -250,15 +274,17 @@ pub(crate) struct ReadAndPlanned {
 /// the route before the first runs -- as a build reads, binds and plans it,
 /// and nothing built: its own keys, for `validate`; the project's, for both
 /// sides of `atomos diff`, whose baseline is a checkout, which has none.
+/// The firewall's proof is the one `proofs`, the command's, kept of the
+/// same ruleset and all it is proved with, where it kept one.
 ///
 /// # Errors
 ///
 /// What reading, binding, gathering or planning it refuses.
 pub(crate) fn read_and_planned(
     place: &Place,
-    keys: &reading::Keys,
-    settings: Option<&std::path::Path>,
+    (keys, settings): (&reading::Keys, Option<&std::path::Path>),
     route: &atomos_output::Route,
+    proofs: &Kept,
 ) -> Result<ReadAndPlanned, Error> {
     let reading = Reading::on(route);
     let gathering = route.add("Gather the files and values the build reads");
@@ -278,7 +304,7 @@ pub(crate) fn read_and_planned(
         machine_keys: keys.machine.clone(),
         settings,
     };
-    let (claimed, ()) = crate::claiming::bound(&display, &mut read, &binding, |_| Ok(()))?;
+    let (protection, ()) = crate::claiming::bound(&display, &mut read, &binding, |_| Ok(()))?;
     let config = &read.config;
 
     // Everything that can still fail comes before the summary: a source the
@@ -292,14 +318,19 @@ pub(crate) fn read_and_planned(
     // build's, which is why the modules are told which of the two they are
     // planning for (`Generated::unknown`).
     let nothing_generated = atomos_modulekit::material::Generated::unknown();
-    // Every module asked once for the configuration as bound: what the
-    // steps read, the plan and the machine's modules are read of its
-    // answers. A module that refuses the configuration is said as the
-    // build would say it, reading what it reads.
+    // Every module asked once for the configuration as bound, with its
+    // claims as bound: what the steps read, the plan and the machine's
+    // modules are read of its answers. A module that refuses the
+    // configuration is said as the build would say it, reading what it
+    // reads.
     let (asked, aux) = route.run(gathering, || {
-        atomos_engine::plan::Answers::of(config, &registry, &nothing_generated)
-            .and_then(|asked| asked.gather(&sources).map(|aux| (asked, aux)))
-            .with_context(|| format!("{display}: reading what the build would read"))
+        atomos_engine::plan::Answers::of(
+            &Asking::new(config, proofs),
+            &registry,
+            &nothing_generated,
+        )
+        .and_then(|asked| asked.gather(&sources).map(|aux| (asked, aux)))
+        .with_context(|| format!("{display}: reading what the build would read"))
     })?;
     let plan = route.run(deriving, || {
         asked
@@ -310,7 +341,7 @@ pub(crate) fn read_and_planned(
     Ok(ReadAndPlanned {
         display,
         read,
-        claimed,
+        protection,
         plan,
         modules,
     })
@@ -327,13 +358,14 @@ pub(crate) struct Validated {
 
 /// Check a configuration, and say what it is and what a build of it would
 /// do -- bound as the build binds it, by the settings file given for the
-/// machine where there is one ([`crate::claiming::bound`]).
+/// machine where there is one ([`crate::claiming::bound`]), its firewall's
+/// proof the one `proofs`, the command's, kept where it kept one.
 ///
 /// Answers what of it is said of the project ([`Validated`]).
 pub(crate) fn validate(
     machine: crate::assignment::Assigned<'_>,
     (show_expectations, show_plan): (bool, bool),
-    (output, findings): (&Output, Option<&crate::sarif::Findings>),
+    (output, findings, proofs): (&Output, Option<&crate::sarif::Findings>, &Kept),
     once: &mut Once,
 ) -> Result<Validated, Error> {
     let place = machine.place();
@@ -341,13 +373,18 @@ pub(crate) fn validate(
     let ReadAndPlanned {
         display,
         read,
-        claimed,
+        protection,
         plan,
         modules,
-    } = read_and_planned(place, &place.bound_by(), machine.settings(), &route)?;
+    } = read_and_planned(
+        place,
+        (&place.bound_by(), machine.settings()),
+        &route,
+        proofs,
+    )?;
     let config = &read.config;
 
-    let claims = &claimed.claims;
+    let claims = config.claims();
     let mut summary = Summary::new("Configuration valid");
     summary.row(["File", display.as_str()]);
     let name = config.name.value.to_string();
@@ -361,7 +398,7 @@ pub(crate) fn validate(
     // Always, rather than only on request: a configuration that plans no
     // steps builds nothing, and that is worth seeing without asking for it.
     summary.row(["Build steps", &plan.len().to_string()]);
-    read.told(&claimed, &mut summary);
+    read.told(&protection, &mut summary);
     risk(&mut summary, config);
     // What the machine's modules need on it comes with them (Q-464), and
     // is said with why, never silently: a module nothing in the file asked
@@ -637,10 +674,13 @@ mod tests {
     /// What a command asks the modules of a machine: once for each
     /// configuration of it it plans (REQ-BUILD-770).
     mod asked {
-        use std::path::Path;
+        use std::collections::BTreeMap;
+        use std::path::{Path, PathBuf};
 
         use atomos_modulekit::instances::Presence;
         use atomos_modulekit::material::Generated;
+        use atomos_modulekit::module::Asking;
+        use atomos_modulekit::proofs::Kept;
 
         use crate::claiming::{Binding, bound};
         use crate::reading::{Reading, checked, located};
@@ -681,52 +721,369 @@ mod tests {
             }
         }
 
-        /// Verifies: REQ-BUILD-770. Technique: scenario -- `atomos validate`
-        /// of a project of two machines, its own log heard. Oracle:
-        /// specification -- REQ-BUILD-770, and Q-464's judgement, which is
-        /// of each machine as its project assembles it, where every plan is
-        /// of it as bound.
+        /// The project of `named` written into `directory`: an example's
+        /// files copied, or the synthetic project's written.
+        fn laid(named: &str, written: Option<&BTreeMap<String, String>>, directory: &Path) {
+            match written {
+                None => example_copied_into(Path::new(named), directory),
+                Some(files) => {
+                    for (path, text) in files {
+                        let path = directory.join(path);
+                        std::fs::create_dir_all(path.parent().expect("a directory"))
+                            .expect("its directory");
+                        std::fs::write(path, text).expect("a file written");
+                    }
+                }
+            }
+        }
+
+        /// Every project [`examined`], and the synthetic heavy user project.
+        fn projects() -> Vec<(String, Option<BTreeMap<String, String>>)> {
+            examined()
+                .into_iter()
+                .map(|example| (example, None))
+                .chain([(
+                    "the synthetic project".to_owned(),
+                    Some(atomos_synthetic::project(1)),
+                )])
+                .collect()
+        }
+
+        /// The instance's root, and the SSH host authority, written beside
+        /// the project whose first machine is `place`, where asked.
+        fn keyed(place: &crate::reading::Place, (rooted, authorised): (bool, bool)) {
+            let keys = place.shared_keys();
+            std::fs::create_dir_all(&keys).expect("the project's keys");
+            if rooted {
+                std::fs::write(keys.join(crate::derived::CA_ROOT_FILE), ROOT).expect("its root");
+            }
+            if authorised {
+                let authority = atomos_vault::ssh::HostAuthority::made()
+                    .and_then(|authority| authority.public())
+                    .expect("an authority's public half");
+                std::fs::write(
+                    keys.join(crate::derived::SSH_HOST_AUTHORITY_FILE),
+                    format!("{authority}\n"),
+                )
+                .expect("its authority");
+            }
+        }
+
+        /// Verifies: REQ-BUILD-770, REQ-BUILD-774. Technique: scenario,
+        /// partition -- `atomos validate` of a project of two machines, its
+        /// own log heard, each machine's derivations counted by its values
+        /// and the proofs by the command's store:
+        /// as written, with a copy that replaces a file atomos writes, and
+        /// with a test that places a file, and with the instance's root and
+        /// the SSH host authority bound. Oracle: specification --
+        /// REQ-BUILD-770, and Q-464's judgement, which is of each machine as
+        /// its project assembles it, where every plan is of it as bound;
+        /// REQ-BUILD-774 and the coordinator's ruling D-20261230-0330.
         ///
         /// `atomos validate` of a project asks every module for its steps
         /// twice a machine and no more: once for the machine as its project
         /// assembles it, for what the machines need of each other, and once
         /// for it as bound, whose steps are gathered, planned and its
-        /// modules said of the one answer.
+        /// modules said of the one answer. It derives each machine's claims
+        /// twice, once for each value -- as read, for the firewall's proof
+        /// of what the machines need and the findings of the file; as
+        /// bound, for its summary, its plan's proof, its findings and its
+        /// matrix -- and proves each firewall's ruleset once, the machine as
+        /// bound writing the ruleset it writes as read and asking it what it
+        /// asks as read, its root and authority bound or not. A machine
+        /// whose copy replaces a file atomos writes, or whose test places a
+        /// file, has the claims of a third value derived besides, by the
+        /// check of what describes that file, which reads the machine
+        /// before its project introduces it to the others: a value of its
+        /// own, never the machine's (the coordinator's ruling of
+        /// 2026-12-30 14:45). The counts are the values' and the store's,
+        /// whichever thread of the command derives or proves.
         #[test]
         fn validate_asks_every_module_once_for_each_configuration_of_a_machine() {
-            let directory = tempfile::Builder::new()
-                .prefix("atomos-asked-")
-                .tempdir()
-                .expect("a directory of the test's own");
-            example_copied_into(Path::new("../../examples/office"), directory.path());
-            let heard = atomos_testkit::heard::listen();
-            super::super::every(
-                Some(directory.path()),
-                (false, true),
-                &[],
-                (&atomos_output::Output::new(false), None),
-            )
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
-            let asked = |machine: &str| {
-                let said = format!("module(s) for their steps for {machine}");
-                heard
-                    .heard()
+            let replacing = "files:\n  - from: ./sources.list\n    to: /etc/apt/sources.list\n    \
+                             replaces_atomos: true\n";
+            let placing = "tests:\n  - name: imported\n    command: [/usr/bin/cmp, \
+                           /srv/import/readings.csv, /srv/import/readings.csv]\n    files:\n      \
+                           - from: ./readings.csv\n        to: /srv/import/readings.csv\n";
+            for (case, added, keys) in [
+                ("as written", "", false),
+                ("its root and SSH host authority bound", "", true),
+                ("a copy replacing a file atomos writes", replacing, false),
+                ("a test placing a file", placing, false),
+            ] {
+                let directory = tempfile::Builder::new()
+                    .prefix("atomos-asked-")
+                    .tempdir()
+                    .expect("a directory of the test's own");
+                example_copied_into(Path::new("../../examples/office"), directory.path());
+                let file = directory.path().join("files.atomos.yaml");
+                let written = std::fs::read_to_string(&file).expect("the machine's file");
+                std::fs::write(&file, format!("{written}{added}")).expect("its addition");
+                for source in ["sources.list", "readings.csv"] {
+                    std::fs::write(directory.path().join(source), "").expect("a source");
+                }
+                let read = || {
+                    located(Some(directory.path())).unwrap_or_else(|error| {
+                        panic!("{case}: {}", atomos_error::said(error.as_ref()))
+                    })
+                };
+                keyed(read().places.first().expect("a machine"), (keys, keys));
+                let command = read();
+                let project = command.project.clone().expect("a project");
+                let heard = atomos_testkit::heard::listen();
+                let proofs = Kept::new();
+                super::super::every_located(
+                    command,
+                    (false, true),
+                    &[],
+                    (&atomos_output::Output::kept(false).0, None, &proofs),
+                )
+                .unwrap_or_else(|error| panic!("{case}: {}", atomos_error::said(error.as_ref())));
+                let asked = |machine: &str| {
+                    let said = format!("module(s) for their steps for {machine}");
+                    heard
+                        .heard()
+                        .iter()
+                        .filter(|(_, line)| line.starts_with("asked ") && line.ends_with(&said))
+                        .count()
+                };
+                assert_eq!([asked("gw01"), asked("files")], [2, 2], "{case}");
+                let derived: Vec<(&str, u64)> = project
+                    .machines()
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())))
                     .iter()
-                    .filter(|(_, line)| line.starts_with("asked ") && line.ends_with(&said))
-                    .count()
-            };
-            assert_eq!([asked("gw01"), asked("files")], [2, 2]);
+                    .map(|machine| (machine.name.as_str(), machine.config.derivations()))
+                    .collect();
+                assert_eq!(
+                    derived,
+                    [("gw01", 2), ("files", 2)],
+                    "{case}: each machine's claims derived as read and as bound"
+                );
+                assert_eq!(
+                    proofs.made(),
+                    2,
+                    "{case}: each of two machines' rulesets proved once"
+                );
+            }
         }
 
-        /// Verifies: REQ-BUILD-770. Technique: exhaustive -- every example
-        /// project the examples' directory lists, the schema's reference
-        /// and the synthetic heavy user project, each with the instance's root and the SSH host
-        /// authority beside it or not, every machine of each. Oracle:
-        /// specification -- what binding puts into a configuration
-        /// (`claiming::bound`): the root the machine trusts, which the trust
-        /// module alone plans by; the authority and the certificate, which
-        /// only the SSH module's steps carry; the sockets' profiles, which
-        /// only the steps of the modules of the networks carry.
+        /// That what every reader of `claimed` read of its claims -- the
+        /// firewall's proof among them -- is what a derivation of the value
+        /// it has now says, and its findings what a value of its own,
+        /// derived afresh, raises: a change that kept the claims of the
+        /// value before (an `&mut` past [`std::ops::DerefMut`]) shows here.
+        fn derived_afresh(case: &str, claimed: &atomos_config::expectations::Claimed) {
+            let afresh = atomos_config::expectations::Claimed::new(
+                atomos_config::schema::Config::clone(claimed),
+            );
+            assert_eq!(
+                claimed.claims(),
+                atomos_config::expectations::derive(claimed).as_slice(),
+                "{case}: its claims"
+            );
+            assert_eq!(
+                format!("{:?}", atomos_config::coverage::findings(claimed)),
+                format!("{:?}", atomos_config::coverage::findings(&afresh)),
+                "{case}: its coverage"
+            );
+            assert_eq!(
+                format!(
+                    "{:?}",
+                    atomos_config::warnings::of_the_configuration(claimed)
+                ),
+                format!(
+                    "{:?}",
+                    atomos_config::warnings::of_the_configuration(&afresh)
+                ),
+                "{case}: its findings"
+            );
+        }
+
+        /// The durations a display without a terminal says beside each
+        /// step it ends, as a person reads them ([`atomos_output::duration`]:
+        /// tenths of a second, then `s`), each said as `_`: what two runs of
+        /// one command differ in by the clock alone. A figure with a tenth
+        /// and no `s` after it is no duration, and stays.
+        fn timeless(said: &str) -> String {
+            let words: Vec<&str> = said.split(' ').collect();
+            let tenths = |word: &str| {
+                word.split_once('.').is_some_and(|(whole, tenth)| {
+                    !whole.is_empty()
+                        && whole.bytes().all(|byte| byte.is_ascii_digit())
+                        && tenth.len() == 1
+                        && tenth.bytes().all(|byte| byte.is_ascii_digit())
+                })
+            };
+            words
+                .iter()
+                .enumerate()
+                .map(|(at, word)| {
+                    // A word may end a line and begin the next.
+                    let (line, last) = word
+                        .rsplit_once('\n')
+                        .map_or(("", *word), |(line, last)| (line, last));
+                    let unit = words.get(at + 1).and_then(|next| next.split('\n').next());
+                    match (tenths(last), unit, word.contains('\n')) {
+                        (true, Some("s"), true) => format!("{line}\n_"),
+                        (true, Some("s"), false) => "_".to_owned(),
+                        _ => (*word).to_owned(),
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
+        }
+
+        /// Verifies: REQ-BUILD-774. Technique: partition -- a duration
+        /// within a line, one beginning a line, and figures with a tenth
+        /// that are no duration. Oracle: specification -- what
+        /// [`atomos_output::duration`] says, tenths of a second and `s`.
+        #[test]
+        fn only_a_step_s_duration_is_left_out_of_what_is_compared() {
+            assert_eq!(timeless("ended 0.3 s"), "ended _ s");
+            assert_eq!(timeless("ended\n12.4 s\nnext"), "ended\n_ s\nnext");
+            assert_eq!(timeless("version 2.1 of 0.5 m"), "version 2.1 of 0.5 m");
+        }
+
+        /// What one run of the command says and answers of a project: what
+        /// the machines need of each other, every module's answers to each
+        /// machine as assembled, in order, and of each machine validated,
+        /// the bytes it said and answered, and its verdict -- every proof
+        /// of a firewall's ruleset made of `proofs()`, the store each
+        /// asking is handed.
+        fn said(
+            located: &crate::reading::Located,
+            proofs: &dyn Fn() -> std::rc::Rc<Kept>,
+            settings: &[PathBuf],
+        ) -> Vec<String> {
+            let registry = atomos_modules::registry().expect("the registry");
+            let nothing = Generated::unknown();
+            let project = located.project.as_ref().expect("a project");
+            let mut said: Vec<String> = project
+                .machines()
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())))
+                .iter()
+                .map(|machine| {
+                    let proofs = proofs();
+                    let asking = Asking::new(&machine.config, &proofs);
+                    match atomos_engine::plan::Answers::of(&asking, &registry, &nothing) {
+                        Ok(answers) => format!("{}: {answers:?}", machine.name),
+                        Err(error) => format!("{}: {}", machine.name, atomos_error::said(&error)),
+                    }
+                })
+                .collect();
+            let assignment = match crate::assignment::assigned(&located.places, settings) {
+                Ok(assignment) => assignment,
+                Err(error) => {
+                    said.push(atomos_error::said(error.as_ref()));
+                    return said;
+                }
+            };
+            let mut once = super::super::Once::new();
+            for machine in assignment.each() {
+                let (output, kept) = atomos_output::Output::kept(false);
+                let proofs = proofs();
+                let validated = super::super::validate(
+                    machine,
+                    (true, true),
+                    (&output, None, &*proofs),
+                    &mut once,
+                );
+                said.push(match validated {
+                    Ok(validated) => format!(
+                        "{:?} {:?}",
+                        validated.exposure,
+                        validated
+                            .answered
+                            .iter()
+                            .map(|answered| format!("{answered:?}"))
+                            .collect::<Vec<_>>()
+                    ),
+                    Err(error) => atomos_error::said(error.as_ref()),
+                });
+                said.push(timeless(&kept.status()));
+                said.push(kept.answered());
+            }
+            said
+        }
+
+        /// Verifies: REQ-BUILD-774. Technique: exhaustive, differential --
+        /// every example project the examples' directory lists, the
+        /// schema's reference and the synthetic heavy user project, each
+        /// without and with the instance's root and the SSH host authority
+        /// beside it, and with it and each machine bound by settings of its
+        /// own, every machine of each. Oracle: reference -- the same
+        /// command's every asking handed a store of its own, empty: every
+        /// proof made afresh.
+        ///
+        /// The proofs kept for the command (D-20261230-0330) change
+        /// nothing a command says or answers: the modules' every answer to
+        /// each machine as assembled -- the firewall's claims answered by
+        /// its proof among them -- and, of each machine validated, its
+        /// verdict, the bytes it said, its findings and its claims among
+        /// them, and what it answered, byte for byte, whatever the clock.
+        #[test]
+        fn kept_proofs_say_what_proofs_made_afresh_say() {
+            for (project_named, written) in projects() {
+                for (keys, bound) in [
+                    ((false, false), false),
+                    ((true, true), false),
+                    ((true, true), true),
+                ] {
+                    let directory = tempfile::Builder::new()
+                        .prefix("atomos-kept-")
+                        .tempdir()
+                        .expect("a directory of the test's own");
+                    laid(&project_named, written.as_ref(), directory.path());
+                    let case = format!(
+                        "{project_named}, rooted and authorised {}, by settings {bound}",
+                        keys.0
+                    );
+                    let read = || {
+                        located(Some(directory.path())).unwrap_or_else(|error| {
+                            panic!("{case}: {}", atomos_error::said(error.as_ref()))
+                        })
+                    };
+                    let first = read();
+                    keyed(
+                        first.places.first().expect("a machine of the project"),
+                        keys,
+                    );
+                    // Each machine named by settings of its own, where bound.
+                    let settings: Vec<PathBuf> = first
+                        .places
+                        .iter()
+                        .filter(|_| bound)
+                        .filter_map(crate::reading::Place::name)
+                        .map(|name| {
+                            let file = directory.path().join(format!("{name}.settings.yaml"));
+                            std::fs::write(&file, format!("hostname: {name}\n"))
+                                .expect("its settings");
+                            file
+                        })
+                        .collect();
+                    // As the command keeps them: one store for every asking.
+                    let command = std::rc::Rc::new(Kept::new());
+                    let kept = said(&read(), &|| std::rc::Rc::clone(&command), &settings);
+                    assert!(!command.is_empty(), "{case}: proofs kept");
+                    // The oracle: a store of its own for every asking.
+                    let afresh = said(&read(), &|| std::rc::Rc::new(Kept::new()), &settings);
+                    assert_eq!(kept, afresh, "{case}");
+                }
+            }
+        }
+
+        /// Verifies: REQ-BUILD-770, REQ-BUILD-774. Technique: exhaustive --
+        /// every example project the examples' directory lists, the
+        /// schema's reference and the synthetic heavy user project, each
+        /// with the instance's root and the SSH host authority beside it or
+        /// not, every machine of each. Oracle: specification -- what binding
+        /// puts into a configuration (`claiming::bound`): the root the
+        /// machine trusts, which the trust module alone plans by; the
+        /// authority and the certificate, which only the SSH module's steps
+        /// carry; the sockets' profiles, which only the steps of the modules
+        /// of the networks carry; and reference -- each value's claims and
+        /// findings, as read and as bound, those of a derivation of it made
+        /// afresh.
         ///
         /// The one difference between a machine as its project assembles
         /// it, which what the machines need of each other is judged of, and
@@ -740,19 +1097,14 @@ mod tests {
         fn binding_adds_the_trust_module_where_a_root_is_bound_and_no_other() {
             let registry = atomos_modules::registry().expect("the registry");
             let nothing = Generated::unknown();
-            let modules = |config: &atomos_config::schema::Config| {
-                atomos_engine::plan::Answers::of(config, &registry, &nothing)
+            let modules = |config: &atomos_config::expectations::Claimed| {
+                let proofs = Kept::new();
+                let asking = Asking::new(config, &proofs);
+                atomos_engine::plan::Answers::of(&asking, &registry, &nothing)
                     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
                     .modules(&registry)
             };
-            let projects = examined()
-                .into_iter()
-                .map(|example| (example, None))
-                .chain([(
-                    "the synthetic project".to_owned(),
-                    Some(atomos_synthetic::project(1)),
-                )]);
-            for (project_named, written) in projects {
+            for (project_named, written) in projects() {
                 for (rooted, authorised) in
                     [(false, false), (false, true), (true, false), (true, true)]
                 {
@@ -760,41 +1112,15 @@ mod tests {
                         .prefix("atomos-bound-")
                         .tempdir()
                         .expect("a directory of the test's own");
-                    match &written {
-                        None => example_copied_into(Path::new(&project_named), directory.path()),
-                        Some(files) => {
-                            for (path, text) in files {
-                                let path = directory.path().join(path);
-                                std::fs::create_dir_all(path.parent().expect("a directory"))
-                                    .expect("its directory");
-                                std::fs::write(path, text).expect("a file written");
-                            }
-                        }
-                    }
+                    laid(&project_named, written.as_ref(), directory.path());
                     let case = format!("{project_named}, rooted {rooted}, authorised {authorised}");
                     let located = located(Some(directory.path())).unwrap_or_else(|error| {
                         panic!("{case}: {}", atomos_error::said(error.as_ref()))
                     });
-                    let keys = located
-                        .places
-                        .first()
-                        .expect("a machine of the project")
-                        .shared_keys();
-                    std::fs::create_dir_all(&keys).expect("the project's keys");
-                    if rooted {
-                        std::fs::write(keys.join(crate::derived::CA_ROOT_FILE), ROOT)
-                            .expect("its root");
-                    }
-                    if authorised {
-                        let authority = atomos_vault::ssh::HostAuthority::made()
-                            .and_then(|authority| authority.public())
-                            .expect("an authority's public half");
-                        std::fs::write(
-                            keys.join(crate::derived::SSH_HOST_AUTHORITY_FILE),
-                            format!("{authority}\n"),
-                        )
-                        .expect("its authority");
-                    }
+                    keyed(
+                        located.places.first().expect("a machine of the project"),
+                        (rooted, authorised),
+                    );
                     let project = located.project.as_ref().expect("a project");
                     for place in &located.places {
                         let name = place.name().expect("a machine's name");
@@ -817,6 +1143,8 @@ mod tests {
                             panic!("{case}: {}", atomos_error::said(error.as_ref()))
                         });
                         let (of_assembled, of_bound) = (modules(assembled), modules(&read.config));
+                        derived_afresh(&format!("{name} of {case}, as read"), assembled);
+                        derived_afresh(&format!("{name} of {case}, as bound"), &read.config);
                         assert!(
                             !of_assembled.contains(atomos_modules::trust::ID)
                                 || !assembled.cryptographic_exceptions.is_empty(),

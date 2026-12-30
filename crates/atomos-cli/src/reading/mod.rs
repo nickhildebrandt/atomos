@@ -28,7 +28,7 @@ mod one;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use anyhow::{Context as _, Error};
 use atomos_config::inputs;
@@ -66,8 +66,10 @@ impl Reading {
 /// person who asks why a machine says `v2.1.3` gets the command that said so
 /// -- and the record the value, as no line says one.
 pub(crate) struct Read {
-    /// The configuration itself, its variables put in and checked.
-    pub(crate) config: atomos_config::schema::Config,
+    /// The configuration itself, its variables put in and checked, with
+    /// its claims: derived once for every reader of the value it has, and
+    /// anew once a binding changes it ([`atomos_config::expectations::Claimed`]).
+    pub(crate) config: atomos_config::expectations::Claimed,
     /// Every variable it was read with -- its project's, then its own -- and
     /// where each value came from.
     pub(crate) variables: Vec<atomos_engine::variables::Filled>,
@@ -670,8 +672,10 @@ pub(crate) struct Resolution {
     /// Every machine, assembled.
     assembled: OnceLock<Assembled>,
     /// That what the machines need of each other is met (Q-464): judged
-    /// once, where it is met.
-    met: OnceLock<()>,
+    /// once, where it is met, by one asker at a time -- the command's
+    /// machines built at once ask on threads of their own, and the others
+    /// wait for the one judging rather than judge beside it.
+    met: Mutex<bool>,
     /// What [`Resolution::elsewhere`] said of another machine's refused
     /// file, each once for the command, however often and on whichever
     /// thread a machine of it is read ([`one::unsaid`]).
@@ -739,8 +743,12 @@ enum Gathered<'p> {
 pub(crate) struct Machine {
     /// Its name, its entry's.
     pub(crate) name: String,
-    /// Its configuration.
-    pub(crate) config: atomos_config::schema::Config,
+    /// Its configuration, with its claims: derived once for the command,
+    /// by whichever reader asks first -- the firewall's proof, which what
+    /// the machines need of each other asks ([`crate::module::needs_met`]),
+    /// or its findings as it is read -- and read by every other, the
+    /// machine as each command reads it ([`checked`]) included.
+    pub(crate) config: atomos_config::expectations::Claimed,
     /// The variables it was read with -- its project's, then its own -- as
     /// they were filled.
     pub(crate) variables: Vec<atomos_engine::variables::Filled>,
@@ -765,7 +773,7 @@ pub(crate) fn resolution(project: &Path) -> Result<Arc<Resolution>, Error> {
         variables,
         written: OnceLock::new(),
         assembled: OnceLock::new(),
-        met: OnceLock::new(),
+        met: Mutex::new(false),
         said: Mutex::default(),
     }))
 }
@@ -807,7 +815,7 @@ pub(crate) fn machine_at(project: &Path, name: &str, file: &Path) -> Place {
             variables: atomos_engine::variables::Resolved::default(),
             written: OnceLock::new(),
             assembled: OnceLock::new(),
-            met: OnceLock::new(),
+            met: Mutex::new(false),
             said: Mutex::default(),
         }),
         name: name.to_owned(),
@@ -983,7 +991,7 @@ impl Resolution {
     ) -> Machine {
         Machine {
             name: entry.name.value.to_string(),
-            config,
+            config: atomos_config::expectations::Claimed::new(config),
             variables: self
                 .variables
                 .how
@@ -1002,6 +1010,9 @@ impl Resolution {
     /// time it is asked, and, where it is met, met for the command -- it is
     /// a fact of every machine together, which nothing in the run changes.
     /// What is not met is judged again by whoever asks, and said to them.
+    /// One asker judges at a time: another, on another thread of the
+    /// command, waits for its verdict, and where it is met, judges nothing
+    /// (simpler-r34-4: the machines of a project built at once).
     ///
     /// # Errors
     ///
@@ -1010,13 +1021,12 @@ impl Resolution {
         &self,
         judge: impl FnOnce(&[Machine]) -> Result<Result<(), Unmet>, Error>,
     ) -> Result<Result<(), Unmet>, Error> {
-        if self.met.get().is_some() {
+        let mut met = self.met.lock().unwrap_or_else(PoisonError::into_inner);
+        if *met {
             return Ok(Ok(()));
         }
         let judged = judge(self.machines()?)?;
-        if judged.is_ok() {
-            self.met.get_or_init(|| ());
-        }
+        *met = judged.is_ok();
         Ok(judged)
     }
 
@@ -1277,6 +1287,10 @@ pub(crate) fn checked(
                 };
                 // Said as it is read, whatever the command goes on to do.
                 project.elsewhere(route.output(), &asked.machine.config, &asked.refused);
+                // Judged of the project's machine, whose claims the command
+                // derives once whoever asks first -- its copies share them
+                // -- and taken as it is.
+                sound(&display, &asked.machine.config)?;
                 (
                     asked.machine.config,
                     Some(asked.referred),
@@ -1284,22 +1298,22 @@ pub(crate) fn checked(
                     asked.refused,
                 )
             }
-            Gathered::Alone(source, variables) => (
-                atomos_config::project::alone_with(
-                    &display,
-                    &named_by_its_file(path),
-                    source,
-                    &atomos_config::substitution::Scope {
-                        own: Some(&variables.values),
-                        project: None,
-                    },
-                )?,
-                None,
-                variables.how.clone(),
-                Vec::new(),
-            ),
+            Gathered::Alone(source, variables) => {
+                let config =
+                    atomos_config::expectations::Claimed::new(atomos_config::project::alone_with(
+                        &display,
+                        &named_by_its_file(path),
+                        source,
+                        &atomos_config::substitution::Scope {
+                            own: Some(&variables.values),
+                            project: None,
+                        },
+                    )?);
+                sound(&display, &config)?;
+                (config, None, variables.how.clone(), Vec::new())
+            }
         };
-        Ok::<_, anyhow::Error>((sound(&display, config)?, referred, variables, refused))
+        Ok::<_, anyhow::Error>((config, referred, variables, refused))
     })?;
     route.run(reading.inputs, || {
         inputs::check(&config, path, place.project())
@@ -1346,19 +1360,17 @@ pub(crate) fn checked(
 }
 
 /// What is asked of a configuration once it reads, whichever way it was
-/// written.
-fn sound(
-    display: &str,
-    config: atomos_config::schema::Config,
-) -> Result<atomos_config::schema::Config, Error> {
+/// written: its findings read off its claims, derived of it as it is read
+/// where a reader of the command did not derive them already.
+fn sound(display: &str, config: &atomos_config::expectations::Claimed) -> Result<(), Error> {
     // A finding about the configuration builds only acknowledged, with a
     // reason (decision 0154).
-    atomos_config::warnings::acknowledged(display, &config)?;
+    atomos_config::warnings::acknowledged(display, config)?;
     // The sockets the configuration names itself are held to the settings'
     // rules here, before anything is built: whether the rest is bound is
     // the binding's to say ([`crate::machine::bound`]), with or without a file.
-    crate::machine::settings_for(display, &config, None)?;
-    Ok(config)
+    crate::machine::settings_for(display, config, None)?;
+    Ok(())
 }
 
 /// Resolve every `vault:` reference against the vault beside `path`, what
@@ -1455,13 +1467,17 @@ fn secrets(
 
 impl Read {
     /// What a summary says of every configuration it is about: its secrets,
-    /// its variables, what the build decided, its protection matrix as
-    /// `claimed` reads it, and what nothing builds yet.
+    /// its variables, what the build decided, its protection matrix,
+    /// `protection`, and what nothing builds yet.
     ///
     /// The decisions always, never behind a flag: a derived decision that is
     /// only visible to somebody who asked for it is a silent one for everybody
     /// else (§6a).
-    pub(crate) fn told(&self, claimed: &crate::claiming::Claimed, summary: &mut Summary) {
+    pub(crate) fn told(
+        &self,
+        protection: &atomos_config::protection::matrix::Matrix,
+        summary: &mut Summary,
+    ) {
         match &self.secrets {
             Secrets::None => {}
             Secrets::Held { names, unmade } if unmade.is_empty() => {
@@ -1506,7 +1522,7 @@ impl Read {
                 decision.because.as_str(),
             ]);
         }
-        crate::protection::summed(&claimed.protection, summary);
+        crate::protection::summed(protection, summary);
     }
 
     /// Every finding the configuration raises by itself -- its caveats, and

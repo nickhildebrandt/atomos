@@ -163,7 +163,8 @@ fn an_acknowledgement_answers_the_facts_it_names_until_they_change_or_it_expires
             now: digest.clone(),
         })
     );
-    let Err(Error::Unacknowledged(stopped)) = warnings::acknowledged(FILE, &changed) else {
+    let Err(Error::Unacknowledged(stopped)) = warnings::acknowledged(FILE, &changed.clone().into())
+    else {
         panic!("held again");
     };
     let told = stopped
@@ -192,7 +193,7 @@ fn an_acknowledgement_answers_the_facts_it_names_until_they_change_or_it_expires
     );
     assert!(
         matches!(
-            warnings::acknowledged(FILE, &expired),
+            warnings::acknowledged(FILE, &expired.clone().into()),
             Err(Error::Unacknowledged(held)) if held
                 .findings
                 .iter()
@@ -348,7 +349,7 @@ fn an_acknowledgement_of_a_finding_said_without_holding_is_refused() {
              in for atomos Setup\n"
         ))
         .expect("accepted");
-        let raised = warnings::of_the_configuration(&config);
+        let raised = warnings::of_the_configuration(&config.clone().into());
         warnings::said(&config, raised, Some(Known::Configuration))
     };
     // The TPM's way: held, and answered.
@@ -441,7 +442,8 @@ fn an_acknowledgement_is_refused_by_the_first_command_that_knows_its_entry() {
     );
     assert_eq!(warnings::unanswered_of_the_image(&config, &[]), 1);
     // `validate`'s own path refuses what it knows, as the build does.
-    let Err(Error::Unacknowledged(stopped)) = warnings::acknowledged(FILE, &config) else {
+    let Err(Error::Unacknowledged(stopped)) = warnings::acknowledged(FILE, &config.clone().into())
+    else {
         panic!("a stale acknowledgement passes validate");
     };
     assert_eq!(stopped.findings.len(), 1, "{stopped}");
@@ -700,7 +702,8 @@ fn an_acknowledgement_answers_its_own_subject_s_finding_and_no_other() {
         )
     );
     let config = together(&format!("{}{}{one}", unfiltered(""), TWO_POOLS));
-    let Err(Error::Unacknowledged(refused)) = warnings::acknowledged(FILE, &config) else {
+    let Err(Error::Unacknowledged(refused)) = warnings::acknowledged(FILE, &config.clone().into())
+    else {
         panic!("the second pool's finding holds the build");
     };
     let pools: Vec<&warnings::Stopped> = refused
@@ -796,7 +799,9 @@ fn a_written_weakening_holds_the_build_on_every_machine_until_acknowledged() {
     ] {
         let config = on(blocks, &source)
             .unwrap_or_else(|error| panic!("{id}: {}", atomos_error::said(&error)));
-        let Err(Error::Unacknowledged(refused)) = warnings::acknowledged(FILE, &config) else {
+        let Err(Error::Unacknowledged(refused)) =
+            warnings::acknowledged(FILE, &config.clone().into())
+        else {
             panic!("{id} builds unacknowledged");
         };
         let stopped = refused
@@ -818,7 +823,11 @@ fn a_written_weakening_holds_the_build_on_every_machine_until_acknowledged() {
             )
         );
         let config = on(blocks, &acknowledged).expect("acknowledged");
-        let said = warnings::said(&config, warnings::of_the_configuration(&config), None);
+        let said = warnings::said(
+            &config,
+            warnings::of_the_configuration(&config.clone().into()),
+            None,
+        );
         assert!(
             said.iter()
                 .filter(|said| said.warning.id() == id)
@@ -1278,7 +1287,7 @@ fn password_in_the_clear(config: &Config) -> Vec<warnings::Said> {
 /// Whether `config` is held for `pppoe-password-in-the-clear`.
 fn held_for_pap(config: &Config) -> bool {
     matches!(
-        warnings::acknowledged(FILE, config),
+        warnings::acknowledged(FILE, &config.clone().into()),
         Err(Error::Unacknowledged(held)) if held
             .findings
             .iter()
@@ -1329,8 +1338,9 @@ fn pap_written_is_the_password_in_the_clear_held_for_its_network_until_acknowled
     // The hold as `validate` says it, held to
     // `tests/golden/pppoe-password-in-the-clear/held.txt` (`ATOMOS_BLESS=1`
     // writes it again, and `git diff` is what to read).
-    let held =
-        atomos_error::said(&warnings::acknowledged(FILE, &written).expect_err("held for the word"));
+    let held = atomos_error::said(
+        &warnings::acknowledged(FILE, &written.clone().into()).expect_err("held for the word"),
+    );
     for words in ["pppoe-password-in-the-clear", "subject: wan", WAN_PAP] {
         assert!(held.contains(words), "{words}: {held}");
     }
@@ -1412,7 +1422,7 @@ fn validated_machines(project: &str, files: &[(&str, &str)]) -> Vec<Config> {
 
 /// `unlock-key-without-escrow` as `config` raises it, if it does.
 fn escrowed_nowhere(config: &Config) -> Option<Warning> {
-    warnings::of_the_configuration(config)
+    warnings::of_the_configuration(&config.clone().into())
         .into_iter()
         .find(|warning| warning.id() == warnings::UNLOCK_KEY_WITHOUT_ESCROW.id)
 }
@@ -1556,7 +1566,8 @@ fn a_machine_whose_unlock_key_is_escrowed_nowhere_is_told_what_it_loses_with_its
     );
     // The stop names the project's file and the line to copy.
     let held = atomos_error::said(
-        &warnings::acknowledged("gw.atomos.yaml", gw).expect_err("held until acknowledged"),
+        &warnings::acknowledged("gw.atomos.yaml", &gw.clone().into())
+            .expect_err("held until acknowledged"),
     );
     for words in [
         "warning[unlock-key-without-escrow] holds the build",
@@ -1593,9 +1604,9 @@ fn one_acknowledgement_in_the_project_s_file_answers_every_machine_its_tpm_opens
     let mut answered = std::collections::BTreeSet::new();
     for machine in &machines {
         let path = format!("{}.atomos.yaml", machine.name.value);
-        warnings::acknowledged(&path, machine)
+        warnings::acknowledged(&path, &machine.clone().into())
             .unwrap_or_else(|error| panic!("{path} answered:\n{}", atomos_error::said(&error)));
-        let raised = warnings::of_the_configuration(machine);
+        let raised = warnings::of_the_configuration(&machine.clone().into());
         let said = warnings::said(machine, raised.clone(), Some(Known::Configuration));
         assert!(
             said.iter().any(
@@ -1624,7 +1635,7 @@ fn one_acknowledgement_in_the_project_s_file_answers_every_machine_its_tpm_opens
     );
     let machines = validated_machines(&home(""), &[("gw", &own)]);
     let gw = common::projects::named(&machines, "gw");
-    warnings::acknowledged("gw.atomos.yaml", gw)
+    warnings::acknowledged("gw.atomos.yaml", &gw.clone().into())
         .unwrap_or_else(|error| panic!("gw answered:\n{}", atomos_error::said(&error)));
     // No machine of the project the TPM opens: the project's acknowledgement
     // answers nothing, and is refused.
@@ -1632,7 +1643,10 @@ fn one_acknowledgement_in_the_project_s_file_answers_every_machine_its_tpm_opens
     let answered: std::collections::BTreeSet<_> = machines
         .iter()
         .flat_map(|machine| {
-            warnings::answered_by_the_project(machine, &warnings::of_the_configuration(machine))
+            warnings::answered_by_the_project(
+                machine,
+                &warnings::of_the_configuration(&machine.clone().into()),
+            )
         })
         .collect();
     let refused = warnings::unanswered_by_the_project(
@@ -1663,7 +1677,8 @@ fn an_acknowledgement_of_the_project_s_finding_copied_into_another_project_answe
     let raised = escrowed_nowhere(gw).expect("raised in the project away");
     assert_eq!(raised.digest().as_deref(), Some(NO_RECOVERY_KEY_AWAY));
     let held = atomos_error::said(
-        &warnings::acknowledged("gw.atomos.yaml", gw).expect_err("held in the project away"),
+        &warnings::acknowledged("gw.atomos.yaml", &gw.clone().into())
+            .expect_err("held in the project away"),
     );
     for words in [
         "warning[unlock-key-without-escrow] holds the build",

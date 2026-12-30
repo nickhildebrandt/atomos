@@ -1118,8 +1118,11 @@ mod tests {
         source: &str,
     ) -> Result<Vec<String>, String> {
         let mut config = on(project, "gw", source).map_err(|error| atomos_error::said(&error))?;
-        atomos_config::warnings::acknowledged("gw.yaml", &config)
-            .map_err(|error| atomos_error::said(&error))?;
+        atomos_config::warnings::acknowledged(
+            "gw.yaml",
+            &atomos_config::expectations::Claimed::new(config.clone()),
+        )
+        .map_err(|error| atomos_error::said(&error))?;
         let settings = settings_for("gw.yaml", &config, None)
             .map_err(|error| atomos_error::said(&error))?
             .ok_or("no settings of its own")?;

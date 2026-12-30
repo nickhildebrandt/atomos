@@ -755,14 +755,14 @@ pub(crate) fn for_the_project(
             .machines()?
             .iter()
             .filter(|machine| names.contains(&machine.name.as_str()))
-            .map(|machine| std::borrow::Cow::Borrowed(&machine.config))
+            .map(|machine| std::borrow::Cow::Borrowed(&*machine.config))
             .collect()
     } else {
         names
             .iter()
             .map(|name| {
                 let asked = project.alone(name, output)?;
-                Ok::<_, Error>(std::borrow::Cow::Owned(asked.machine.config))
+                Ok::<_, Error>(std::borrow::Cow::Owned(asked.machine.config.into_config()))
             })
             .collect::<Result<_, _>>()?
     };

@@ -48,7 +48,7 @@ impl CacheDir {
 fn build_cached(config: &Config, cache: &Cache) -> (Rootfs, run::Report) {
     let registry = atomos_modules::registry().expect("it registers");
     let sources = Sources::new("/nonexistent");
-    let asked = plan::Answers::of(config, &registry, &Generated::unknown()).expect("its steps");
+    let asked = common::answers(config, &registry, &Generated::unknown()).expect("its steps");
     let aux = asked.gather(&sources).expect("nothing to gather");
     let plan = asked.derive(&registry, &aux).expect("a plan");
 

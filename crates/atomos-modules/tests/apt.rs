@@ -433,7 +433,7 @@ fn whose_policy_names_the_supplicant(
 
     let (config, sources) = common::assembled(THE_WIFI_IMAGE);
     let registry = atomos_modules::registry().expect("it registers");
-    let asked = atomos_engine::plan::Answers::of(
+    let asked = common::answers(
         &config,
         &registry,
         &atomos_modulekit::material::Generated::default(),

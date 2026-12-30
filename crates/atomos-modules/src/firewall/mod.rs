@@ -126,6 +126,7 @@ mod tunnels;
 use std::fmt::Write as _;
 
 use atomos_composition::{Resource, ResourceKind};
+use atomos_config::expectations::Claimed;
 use atomos_config::filtering::{self, WINDOW_SCALE};
 use atomos_config::ipv6;
 use atomos_config::layers::Layer;
@@ -140,7 +141,8 @@ use atomos_config::schema::networks::Network;
 use atomos_config::schema::units::Rate;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
+use atomos_modulekit::module::{Asking, Error, Legacy, Module, ModuleId, Runs};
+use atomos_modulekit::proofs::Kept;
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{Kind, ProgramManifest, Restart, Root, User};
 use atomos_yaml::Spanned;
@@ -797,7 +799,18 @@ impl Module for Firewall {
 }
 
 impl Legacy for Firewall {
-    fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
+    /// Asked alone, a command of its own: the claims derived of a copy of
+    /// `config`, and no proof made before.
+    fn steps(&self, config: &Config, generated: &Generated) -> Result<Vec<Step>, Error> {
+        let claimed = Claimed::new(config.clone());
+        self.steps_asked(&Asking::new(&claimed, &Kept::new()), generated)
+    }
+
+    /// The claims of who reaches what read from the configuration's one
+    /// derivation of its claims, and the ruleset's proof kept for the
+    /// command ([`Asking`]).
+    fn steps_asked(&self, asking: &Asking<'_>, _generated: &Generated) -> Result<Vec<Step>, Error> {
+        let config: &Config = asking.claimed();
         // One step, always, whatever the configuration says. There is no
         // field here and no way to ask for no firewall: a machine without one
         // is not a machine this project builds. Nor is it declared anywhere:
@@ -890,7 +903,7 @@ impl Legacy for Firewall {
         // evaluation -- one it answers otherwise is refused with the rule
         // that decides -- and the answers kept with the step for whoever
         // shows them.
-        step.answered = proof::proved(config, &step)?
+        step.answered = proof::proved(asking, &step)?
             .iter()
             .map(Reach::answered)
             .collect();

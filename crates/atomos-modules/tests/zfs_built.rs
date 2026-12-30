@@ -101,7 +101,7 @@ fn built(at: &Path, downloads: &Path, signer: &Signer) -> Assembled {
     )
     .expect("a sandbox");
     build::assemble(
-        (&config, &registry, &Sources::new(".")),
+        (&config.clone().into(), &registry, &Sources::new(".")),
         (&sandbox, signer),
         &cache,
         &atomos_engine::material::Given::new(),

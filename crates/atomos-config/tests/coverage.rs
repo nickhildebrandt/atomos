@@ -460,7 +460,7 @@ fn a_test_that_asks_what_a_derived_claim_asks_repeats_it_and_is_said_as_informat
     assert_eq!(coverage.tests, ["tests:releases-stopped"]);
     // Said by `validate` and `build` among the configuration's findings, as
     // a note at the test's name: information, which holds nothing.
-    let notes: Vec<_> = warnings::of_the_configuration(&accepted(&rest))
+    let notes: Vec<_> = warnings::of_the_configuration(&accepted(&rest).into())
         .into_iter()
         .filter(|warning| warning.id() == "test-repeats-a-claim")
         .collect();
@@ -923,7 +923,7 @@ const ASKS_A_FILE: &str = "tests:\n  - name: web-index\n    file: /srv/www/index
 
 /// The findings `application-without-tests` of `config`.
 fn untested(config: &Config) -> Vec<warnings::Warning> {
-    warnings::of_the_configuration(config)
+    warnings::of_the_configuration(&config.clone().into())
         .into_iter()
         .filter(|warning| warning.id() == "application-without-tests")
         .collect()
@@ -1175,7 +1175,7 @@ fn acknowledging(warning: &warnings::Warning, because: &str) -> String {
 fn said_of_readings(config: &Config) -> Option<warnings::Said> {
     warnings::said(
         config,
-        warnings::of_the_configuration(config),
+        warnings::of_the_configuration(&config.clone().into()),
         Some(atomos_catalogue::Known::Configuration),
     )
     .into_iter()
@@ -1230,7 +1230,7 @@ fn an_acknowledgement_of_an_application_a_test_asks_or_of_another_service_is_ref
     for config in [tested, sensor(&other)] {
         let refused: Vec<_> = warnings::said(
             &config,
-            warnings::of_the_configuration(&config),
+            warnings::of_the_configuration(&config.clone().into()),
             Some(atomos_catalogue::Known::Configuration),
         )
         .into_iter()

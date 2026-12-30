@@ -13,6 +13,7 @@ use anyhow::{Context as _, Error, bail};
 use atomos_cache::lease::Lease;
 use atomos_cache::roots::{Anchor, Registration};
 use atomos_cache::usage::Reference;
+use atomos_modulekit::proofs::Kept;
 use atomos_output::Output;
 use atomos_syscall_process::replacement::{Attributes, Existing, Name, moved, replace};
 use atomos_test_image::fitting::StandIns;
@@ -94,7 +95,7 @@ pub(super) fn prober(
     let made = prober_made(
         (root, &at),
         (&config, &lock, &building),
-        (output, asked.asking),
+        (output, asked.asking, asked.proofs),
         crate::build::build,
     )?;
     shared_with(root, &made.record, &made.cached)?;
@@ -120,7 +121,7 @@ pub(super) fn prober(
 fn prober_made<B>(
     (root, at): (&Path, &Path),
     (config, lock, building): (&Path, &Path, &Where<'_>),
-    (output, asking): (&Output, &crate::vault::Asking),
+    (output, asking, proofs): (&Output, &crate::vault::Asking, &Kept),
     build: B,
 ) -> Result<crate::build::Made, Error>
 where
@@ -129,7 +130,7 @@ where
         (&Where<'_>, &crate::cache::Commanding),
         crate::program::Inputs<'_>,
         Wanted,
-        (&Output, &crate::vault::Asking),
+        (&Output, &crate::vault::Asking, &Kept),
         (Afterwards, Option<&atomos_engine::actions::Seat<'_>>),
     ) -> Result<crate::build::Made, Error>,
 {
@@ -145,7 +146,7 @@ where
     let held = (std::slice::from_ref(&place), building.cache_size);
     crate::cache::Commanding::holding(building.cache, held, None, |command| {
         let inputs = prober_inputs(lock);
-        let asked = (output, asking);
+        let asked = (output, asking, proofs);
         // The prober is no machine of the project: no settings bind it.
         build(
             crate::assignment::Assigned::unbound(&place),
@@ -893,6 +894,7 @@ fn kept_for_a_test(root: &Path, image: &Path, name: &str) -> Result<Option<Vec<u
 pub(super) mod tests {
     use std::path::Path;
 
+    use atomos_modulekit::proofs::Kept;
     use atomos_testkit::timeout::Timeout;
 
     use super::{
@@ -1837,7 +1839,7 @@ pub(super) mod tests {
                   (_, command): (&crate::program::Where<'_>, &crate::cache::Commanding),
                   inputs: crate::program::Inputs<'_>,
                   wanted: crate::program::Wanted,
-                  _: (&atomos_output::Output, &crate::vault::Asking),
+                  _: (&atomos_output::Output, &crate::vault::Asking, &Kept),
                   (afterwards, seat): (
                 crate::build::Afterwards,
                 Option<&atomos_engine::actions::Seat<'_>>,
@@ -1877,7 +1879,7 @@ pub(super) mod tests {
         let refused = super::prober_made(
             (root, &at),
             (&config, &lock, &building),
-            (&output, &asking),
+            (&output, &asking, &Kept::new()),
             made(true),
         )
         .map(drop)
@@ -1890,7 +1892,7 @@ pub(super) mod tests {
         let built = super::prober_made(
             (root, &at),
             (&config, &lock, &building),
-            (&output, &asking),
+            (&output, &asking, &Kept::new()),
             made(false),
         )
         .expect("built");
@@ -1902,7 +1904,7 @@ pub(super) mod tests {
         let refused = super::prober_made(
             (&file, &at),
             (&config, &lock, &building),
-            (&output, &asking),
+            (&output, &asking, &Kept::new()),
             made(false),
         )
         .map(drop)
@@ -1937,7 +1939,7 @@ pub(super) mod tests {
                     _: (&crate::program::Where<'_>, &crate::cache::Commanding),
                     _: crate::program::Inputs<'_>,
                     _: crate::program::Wanted,
-                    _: (&atomos_output::Output, &crate::vault::Asking),
+                    _: (&atomos_output::Output, &crate::vault::Asking, &Kept),
                     _: (
             crate::build::Afterwards,
             Option<&atomos_engine::actions::Seat<'_>>,
@@ -1956,6 +1958,7 @@ pub(super) mod tests {
             (
                 &atomos_output::Output::new(false),
                 &crate::vault::Asking::new(true),
+                &Kept::new(),
             ),
             read,
         )

@@ -13,6 +13,7 @@
 crates/atomos-config/src/expectations/asks.rs	the tests a machine asks of the project's others: the project's derivation, Config::asks, which no block of a machine's file writes
 crates/atomos-config/src/expectations/base.rs	what every image carries for the hardware, whether or not anybody asked
 crates/atomos-config/src/expectations/bus.rs	the system bus every image has (Q-165)
+crates/atomos-config/src/expectations/claimed.rs	a configuration with its claims, derived once for the value and taken away by every change: every block's claims together, which no one block writes
 crates/atomos-config/src/expectations/engines.rs	the atomos Network Manager's engines of a machine whose links it owns: no block of a machine's file asks for them, its network plan's wired cards do (roadmap M21.6)
 crates/atomos-config/src/expectations/exhaustion.rs	the exhaustion attacks every image withstands from above its base (decision 0152)
 crates/atomos-config/src/expectations/hardening/mod.rs	the kernel hardening every image has

@@ -3046,6 +3046,7 @@ dependencies = [
  "atomos-ingress-definition",
  "atomos-objects",
  "atomos-programs",
+ "atomos-ruleset",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",

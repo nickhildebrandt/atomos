@@ -205,7 +205,7 @@ pub(super) fn prepared(
         .settings()
         .context("an installation is of one machine: --settings names its file")?;
     let (selected, machine) = crate::machine::installed(settings_at, name)?;
-    let config = project.alone(name, output)?.machine.config;
+    let config = project.alone(name, output)?.machine.config.into_config();
     super::keyed_by_setup_alone(name, &config)?;
     poolless(&config, at)?;
     // Admitted as every disk is, under the policy of a disk shared with

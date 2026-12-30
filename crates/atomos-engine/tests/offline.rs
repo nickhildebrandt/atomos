@@ -21,6 +21,7 @@ use std::sync::Mutex;
 
 use atomos_cache::collection::{Collected, GRACE, Policy};
 use atomos_cache::roots::{Anchor, Registration, Root, Roots};
+use atomos_config::expectations::Claimed;
 use atomos_engine::build::{self, Built, Delivery};
 use atomos_engine::lock::{Lock, Locking, Mode};
 use atomos_engine::manifest::Variable;
@@ -368,7 +369,7 @@ fn every_program_as(
 /// One whole build in `work`, on `cache` and with the sandbox's packages
 /// kept there, as `asked` says.
 fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
-    let config = common::on(asked.project, asked.machine);
+    let config = Claimed::new(common::on(asked.project, asked.machine));
     let mut modules: Vec<Box<dyn Module>> = Vec::new();
     // What the test's own modules come after: the installs, where there are.
     let after: &'static [&'static str] = if asked.names.is_some() {
@@ -408,8 +409,7 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
         &material::Given::new(),
     )
     .expect("nothing to make");
-    let prepared = build::prepare(&config, &registry, &sources, material)
-        .expect("a plan")
+    let prepared = common::prepared(&config, &registry, &sources, material)
         .locked(Some(Locking {
             lock: asked.lock,
             image: "gw".to_owned(),

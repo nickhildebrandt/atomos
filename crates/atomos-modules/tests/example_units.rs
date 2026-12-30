@@ -153,7 +153,7 @@ fn assembled_for_real(at: &Path, worker: usize, machine: &str) -> Result<Rootfs,
     let signer = atomos_engine::secure_boot::Signer::of_a_test_run()
         .map_err(|error| atomos_error::said(&error))?;
     atomos_engine::build::assemble(
-        (&config, &registry, &sources),
+        (&config.clone().into(), &registry, &sources),
         (&sandbox, &signer),
         &cache,
         &atomos_engine::material::Given::new(),

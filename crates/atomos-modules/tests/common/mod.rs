@@ -478,7 +478,7 @@ fn planned(
     sources: &Sources,
 ) -> atomos_engine::plan::Plan {
     let registry = atomos_modules::registry().expect("it registers");
-    let asked = atomos_engine::plan::Answers::of(
+    let asked = answers(
         config,
         &registry,
         &atomos_modulekit::material::Generated::default(),
@@ -882,7 +882,7 @@ pub(crate) fn built_assembled(config: atomos_config::schema::Config) -> Built {
 /// what it copies read from `sources`.
 pub(crate) fn built_config(config: atomos_config::schema::Config, sources: &Sources) -> Built {
     let registry = atomos_modules::registry().expect("it registers");
-    let asked = atomos_engine::plan::Answers::of(
+    let asked = answers(
         &config,
         &registry,
         &atomos_modulekit::material::Generated::default(),
@@ -1140,4 +1140,21 @@ fn golden_entry(path: &str, entry: &Entry) -> String {
         let _ = writeln!(out, "({} bytes, not text, SHA-256 {digest})", bytes.len());
     }
     out
+}
+
+/// What `registry`'s modules answer `config`
+/// ([`atomos_engine::plan::Answers`]), asked as a command of its own asks:
+/// its claims derived of it once, no proof of its ruleset made before.
+pub(crate) fn answers(
+    config: &atomos_config::schema::Config,
+    registry: &atomos_modulekit::registry::Registry,
+    generated: &atomos_modulekit::material::Generated,
+) -> Result<atomos_engine::plan::Answers, atomos_engine::plan::Error> {
+    let claimed = atomos_config::expectations::Claimed::new(config.clone());
+    let proofs = atomos_modulekit::proofs::Kept::new();
+    atomos_engine::plan::Answers::of(
+        &atomos_modulekit::module::Asking::new(&claimed, &proofs),
+        registry,
+        generated,
+    )
 }

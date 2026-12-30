@@ -565,7 +565,7 @@ fn a_written_headroom_is_held_below_the_standard_and_refused_at_it_or_above() {
         // The written share in place of the medium's, both media's named:
         // 7% is above flash's standard and below a rotational disk's
         // (archreview of poolhardening, finding 8).
-        let said = atomos_config::warnings::of_the_configuration(&config)
+        let said = atomos_config::warnings::of_the_configuration(&config.clone().into())
             .into_iter()
             .find(|warning| warning.id() == "pool-headroom-lowered")
             .map_or_else(String::new, |warning| warning.text);
@@ -642,7 +642,7 @@ fn a_lowered_pool_is_weighed_by_why_the_risk_analysis_needs_it_redundant() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     };
     let config = backups(4, Some(0));
-    let findings = atomos_config::warnings::of_the_configuration(&config);
+    let findings = atomos_config::warnings::of_the_configuration(&config.clone().into());
     let lowered: Vec<_> = findings
         .iter()
         .filter(|warning| warning.id() == "pool-redundancy-lowered")

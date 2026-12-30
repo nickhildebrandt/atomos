@@ -192,7 +192,11 @@ pub(crate) fn image(
                 (asked, command),
                 crate::program::Inputs::NOW,
                 Wanted::WhatShips,
-                (output, &vault::Asking::new(yes)),
+                (
+                    output,
+                    &vault::Asking::new(yes),
+                    &atomos_modulekit::proofs::Kept::new(),
+                ),
                 (build::Afterwards::Told, None),
             )
         },

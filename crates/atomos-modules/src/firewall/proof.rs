@@ -39,31 +39,36 @@ use atomos_config::ipv6;
 use atomos_config::schema::Config;
 use atomos_config::schema::firewall::Protocol;
 use atomos_config::schema::networks::{Isolation, Network, Role, parse_cidr, parse_octets};
-use atomos_modulekit::module::Error;
+use atomos_modulekit::module::{Asking, Error};
 use atomos_modulekit::step::Step;
 use atomos_ruleset::evaluation::Included;
-use atomos_ruleset::proof::{self, Carried, Crossing, Essential, Intent, Ipv6, WayIn};
+use atomos_ruleset::proof::{Carried, Crossing, Essential, Intent, Ipv6, WayIn};
 use atomos_ruleset::reach::Question;
 use atomos_ruleset::rules::{self, Interval, protocols};
 
 use super::reach::{self, Reach};
 use super::{Carriage, ID, PODS_BRIDGE, administrators, devices, once, pairs, pods_crossings};
 
-/// Prove the ruleset `step` writes for `config`, and hold it to every
-/// claim of who reaches what the image makes: the claims, each answered.
+/// Prove the ruleset `step` writes for the configuration `asking` asks,
+/// and hold it to every claim of who reaches what the image makes: the
+/// claims, each answered.
 ///
 /// # Errors
 ///
 /// [`Error::Unsupported`]: the ruleset cannot be read or evaluated, it
 /// breaks a property, each finding said, or it contradicts a claim.
-pub(super) fn proved(config: &Config, step: &Step) -> Result<Vec<Reach>, Error> {
-    held(config, step, &super::rendered(step)?)
+pub(super) fn proved(asking: &Asking<'_>, step: &Step) -> Result<Vec<Reach>, Error> {
+    held(asking, step, &super::rendered(step)?)
 }
 
-/// Prove `text`, the ruleset `step` writes for `config` -- or a mutant of
-/// it -- and hold it to the image's claims of who reaches what, by one
-/// evaluation: the claims, each answered.
-pub(super) fn held(config: &Config, step: &Step, text: &str) -> Result<Vec<Reach>, Error> {
+/// Prove `text`, the ruleset `step` writes for the configuration `asking`
+/// asks -- or a mutant of it -- and hold it to the image's claims of who
+/// reaches what, by one evaluation: the claims, each answered. The proof is
+/// the one its command made of the same ruleset, includes, intent and
+/// questions where it made one ([`atomos_modulekit::proofs::Kept`]); what
+/// is checked around it is checked at every asking.
+pub(super) fn held(asking: &Asking<'_>, step: &Step, text: &str) -> Result<Vec<Reach>, Error> {
+    let config: &Config = asking.claimed();
     if let Some(network) = unreached(config) {
         return Err(Error::Unsupported {
             module: ID,
@@ -82,9 +87,11 @@ pub(super) fn held(config: &Config, step: &Step, text: &str) -> Result<Vec<Reach
     };
     let ruleset = read(text)?;
     let includes = Includes::of(config, step);
-    let asked = reach::asked(config);
+    let asked = reach::asked(asking.claimed());
     let questions: Vec<Question> = asked.iter().map(|asked| asked.question.clone()).collect();
-    let proven = proof::prove(&ruleset, &includes.said(), &intent(config), &questions)
+    let proven = asking
+        .proofs()
+        .prove(&ruleset, &includes.said(), &intent(config), &questions)
         .map_err(|error| refused("the ruleset this configuration makes is refused", &error))?;
     reach::held(asked, proven.answers)
 }
@@ -599,16 +606,26 @@ mod tests {
     //! exists, with its finding; each way an administrator's addresses and
     //! each kind of crossing are derived from the configuration's meaning.
 
+    use atomos_config::expectations::Claimed;
     use atomos_config::ipv6;
     use atomos_config::schema::Config;
     use atomos_modulekit::material::Generated;
-    use atomos_modulekit::module::Legacy;
+    use atomos_modulekit::module::{Asking, Error, Legacy};
+    use atomos_modulekit::proofs::Kept;
     use atomos_modulekit::step::Step;
     use atomos_ruleset::proof::Carried;
     use atomos_ruleset::rules::Interval;
 
+    use super::super::reach::Reach;
     use super::super::{Firewall, exempted, rendered};
-    use super::{essentials, held, intent};
+    use super::{essentials, intent};
+
+    /// `text`, the ruleset `step` writes for `config` or a mutant of it,
+    /// held as planning holds it, `config` asked as a command of its own.
+    fn held(config: &Config, step: &Step, text: &str) -> Result<Vec<Reach>, Error> {
+        let claimed = Claimed::new(config.clone());
+        super::held(&Asking::new(&claimed, &Kept::new()), step, text)
+    }
 
     /// A router's project: the internet reaching in, a network of its own
     /// whose clients reach each other (`isolation: none`) and a guests'

@@ -12,7 +12,6 @@ mod common;
 use std::fs;
 
 use atomos_config::schema::Config;
-use atomos_engine::plan;
 use atomos_engine::run;
 use atomos_engine::store::Cache;
 use atomos_modulekit::build::Build;
@@ -72,7 +71,7 @@ impl Shipped {
     ) -> Result<Rootfs, run::Error> {
         let registry = atomos_modules::registry().expect("it registers");
         let sources = Sources::new(self.path());
-        let asked = plan::Answers::of(config, &registry, &Generated::unknown())
+        let asked = common::answers(config, &registry, &Generated::unknown())
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let aux = asked
             .gather(&sources)
@@ -333,7 +332,7 @@ files:
     let config = common::on(project, source);
     let registry = atomos_modules::registry().expect("it registers");
     let sources = Sources::new(shipped.path());
-    let asked = plan::Answers::of(&config, &registry, &Generated::unknown())
+    let asked = common::answers(&config, &registry, &Generated::unknown())
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let aux = asked
         .gather(&sources)
@@ -718,7 +717,7 @@ fn a_source_that_moved_since_the_check_says_which_one() {
     .expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let sources = Sources::new(shipped.path());
-    let asked = plan::Answers::of(&config, &registry, &Generated::unknown()).expect("its steps");
+    let asked = common::answers(&config, &registry, &Generated::unknown()).expect("its steps");
     let aux = asked.gather(&sources).expect("it is there when gathered");
     let plan = asked.derive(&registry, &aux).expect("a plan");
 

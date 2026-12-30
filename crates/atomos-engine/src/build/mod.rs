@@ -26,14 +26,15 @@ mod reach;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use atomos_config::expectations;
+use atomos_config::expectations::{self, Claimed};
 use atomos_config::schema::{Config, Target};
 use atomos_config::warnings::{self, Said, Warning};
 use atomos_image::disk::OwnedSystem;
 use atomos_image::squashfs::{self, Zstd};
 use atomos_journal::event;
 use atomos_modulekit::download::Pin;
-use atomos_modulekit::module::ModuleId;
+use atomos_modulekit::module::{Asking, ModuleId};
+use atomos_modulekit::proofs::Kept;
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::{self, Rootfs};
 use atomos_modulekit::sandbox::Sandbox;
@@ -654,17 +655,18 @@ impl Prepared {
 ///
 /// [`Error`]: the plan could not be derived.
 pub fn prepare(
-    config: &Config,
+    asking: &Asking<'_>,
     registry: &Registry,
     sources: &Sources,
     material: Material,
 ) -> Result<Prepared, Error> {
     let started = std::time::Instant::now();
+    let config: &Config = asking.claimed();
     let generated = material.generated();
     // Every module asked once: what the steps read is gathered of its
     // answers before the plan, because a plan cannot be keyed without
     // knowing what went into it, and the plan derived of the same answers.
-    let asked = plan::Answers::of(config, registry, &generated)?;
+    let asked = plan::Answers::of(asking, registry, &generated)?;
     let aux = asked.gather(sources)?;
     let plan = asked.derive(registry, &aux)?;
     event!(
@@ -698,7 +700,7 @@ pub fn prepare(
 ///
 /// [`Error`], naming which piece failed and what it said.
 pub fn build(
-    (config, registry, sources): (&Config, &Registry, &Sources),
+    (config, registry, sources): (&Claimed, &Registry, &Sources),
     sandbox: &dyn Sandbox,
     cache: &Cache,
     mut prepared: Prepared,
@@ -878,7 +880,7 @@ fn ended(lease: Option<crate::actions::Lease<'_>>) {
 /// what the tree held before it was packed -- what the next build of the
 /// machine expects it to hold.
 fn packed_and_signed(
-    (config, cache): (&Config, &Cache),
+    (config, cache): (&Claimed, &Cache),
     assembled: &mut Assembled,
     (ingredients, kernel, booting): (deliver::Ingredients, &deliver::Kernel, (String, Vec<u8>)),
     (delivery, at): (&Delivery<'_>, &At),
@@ -915,7 +917,7 @@ fn findings_held(config: &Config, file: &str, raised: Vec<Warning>) -> Result<Ve
 }
 
 fn held(
-    (config, registry, sources): (&Config, &Registry, &Sources),
+    (config, registry, sources): (&Claimed, &Registry, &Sources),
     (sandbox, cache): (&dyn Sandbox, &Cache),
     (prepared, at): (Prepared, &At),
     delivery: &Delivery<'_>,
@@ -1119,14 +1121,13 @@ fn packed(
 /// The file a machine starts from, unsigned: its kernel, its initramfs and
 /// its command line, naming the system in its slot (decision 0061).
 fn bootable(
-    config: &Config,
+    config: &Claimed,
     (ingredients, kernel): (deliver::Ingredients, &deliver::Kernel),
     delivery: &Delivery<'_>,
     system: &OwnedSystem,
 ) -> Result<Vec<u8>, Error> {
-    let derived = expectations::derive(config);
-    let claims = expectations::wire::write(&derived);
-    let breakers = expectations::wire::breakers(&derived);
+    let claims = expectations::wire::write(config.claims());
+    let breakers = expectations::wire::breakers(config.claims());
     let networks = expectations::wire::networks(config).map_err(Error::Networks)?;
     let world = expectations::wire::world(config);
     let named = system.verity.verity.cmdline();
@@ -1674,14 +1675,20 @@ const VAULT: &str = atomos_config::schema::vault::CARRIED;
 ///
 /// [`Error`], naming which piece failed and what it said.
 pub fn assemble(
-    (config, registry, sources): (&Config, &Registry, &Sources),
+    (config, registry, sources): (&Claimed, &Registry, &Sources),
     (sandbox, signer): (&dyn Sandbox, &crate::secure_boot::Signer),
     cache: &Cache,
     given: &material::Given,
     progress: &dyn Progress,
 ) -> Result<Assembled, Error> {
     let material = Material::produced(&Material::wanted(config), given)?;
-    let mut prepared = prepare(config, registry, sources, material)?;
+    // A command of its own: no proof made before.
+    let mut prepared = prepare(
+        &Asking::new(config, &Kept::new()),
+        registry,
+        sources,
+        material,
+    )?;
     let stages = prepared.stages(config);
     let accounting = crate::accounting::Accounting::of_the_clock_alone(UNRECORDED);
     let waits = prepared.waits();
@@ -1718,7 +1725,7 @@ const UNRECORDED: &str = "the steps were run for no record of a build";
 ///
 /// [`Error`], naming which piece failed and what it said.
 pub fn recipes(
-    (config, registry, sources): (&Config, &Registry, &Sources),
+    (config, registry, sources): (&Claimed, &Registry, &Sources),
     (sandbox, signer): (&dyn Sandbox, &crate::secure_boot::Signer),
     cache: &Cache,
     mut prepared: Prepared,
@@ -1900,7 +1907,7 @@ fn held_ahead(
 /// sandbox (`left`); and each directory laying the packages made below a
 /// link that names nothing.
 fn warned(
-    (config, registry): (&Config, &Registry),
+    (config, registry): (&Claimed, &Registry),
     (supply, reach): (&crate::supply::Supply, &reach::Reach),
     (behind, unread, left): (Option<Warning>, Option<Warning>, Vec<Warning>),
     recorded: Option<&crate::recorded::Recorded>,
@@ -1939,7 +1946,7 @@ fn said_beside(
 
 /// [`assemble`], with the plan already derived and every stage's place known.
 fn assembled(
-    (config, registry, sources): (&Config, &Registry, &Sources),
+    (config, registry, sources): (&Claimed, &Registry, &Sources),
     (sandbox, signer): (&dyn Sandbox, &crate::secure_boot::Signer),
     (cache, accounting): (&Cache, &crate::accounting::Accounting),
     mut prepared: Prepared,
