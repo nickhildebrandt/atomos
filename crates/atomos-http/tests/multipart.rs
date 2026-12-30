@@ -127,11 +127,14 @@ fn a_fault_beside_a_limit_is_named_alike_whatever_runs() {
     head.extend_from_slice(b"\n\r\n\r\n1\r\n--b--");
     for (body, refusal) in [
         (value, Error::Long { at: 49, most: 64 }),
+        // The head's line is past its limit at its 97th byte, before the
+        // line feed alone that ends it shows: the fault its first bytes
+        // show, as a head is judged however it comes (grammar's Lines).
         (
             head,
             Error::Head {
                 at: 5,
-                source: atomos_http::Error::BareLineFeed { line: 1 },
+                source: atomos_http::Error::Long { line: 1, most: 96 },
             },
         ),
     ] {
