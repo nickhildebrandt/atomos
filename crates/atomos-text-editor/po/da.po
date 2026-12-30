@@ -96,8 +96,14 @@ msgstr "Filen er ændret på disken"
 msgid "The file has been changed by another program."
 msgstr "Filen er blevet ændret af et andet program."
 
+msgid "Your changes were not saved: another program changed the file since you opened or saved it."
+msgstr ""
+
 msgid "_Discard Changes and Reload"
 msgstr "Kassér ændringer og _genindlæs"
+
+msgid "Save a _Copy"
+msgstr ""
 
 msgid "Document Restored"
 msgstr "Dokument gendannet"
