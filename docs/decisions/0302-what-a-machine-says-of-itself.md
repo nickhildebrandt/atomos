@@ -2,7 +2,12 @@
 
 **Date:** 2026-12-23 · **Status:** proposed: it records the owner's
 decisions of 2026-12-23 (voice and chat, 03:22 to 08:52, listed below),
-and the mechanism is the proposal of the study statusview · **Cites:** the record
+and the mechanism is the proposal of the study statusview; amended
+2026-12-30 (the coordinator's D-20261230-0533, two programs, and
+D-20261229-2331, the command line's tree, with D-20261229-2312-7 and
+D-20261229-2312-8, each told to the owner, who may object): the program
+clause of `atomos status`, its help's one source, and the table's rows for
+the networks and the fleet · **Cites:** the record
 0299, the commands list of the study corecommands (`lshardware`,
 `lsnetwork`, `atomos logs`, the Resource Monitor CLI; written by its own
 block, not yet in this tree) · **Amends:**
@@ -108,9 +113,9 @@ so, and the decision below is the end state:
 
 | Question | Desktop | Console | Over weeks, many machines |
 | --- | --- | --- | --- |
-| How is this machine now, what is wrong, what is to be done? | Settings > System > About, its atomos part | `atomos status` | Grafana's fleet view (display only, Q-359); alerts from the Management Plane (Q-514) |
+| How is this machine now, what is wrong, what is to be done? | Settings > System > About, its atomos part | `atomos status` | Grafana's fleet view (display only, Q-359); alerts from the Management Plane (Q-514); by command, `atomos status` for the project or a site, from the source Grafana reads and without an evaluation of its own (D-20261229-2312-7, amended 2026-12-30) |
 | What hardware is in it; would that image fit? | About, its Hardware part | `lshardware`, `lshardware requirements` (0299) | the hardware inventory and its history (M17.3) |
-| The networks in detail | Settings > Network | `lsnetwork` (0299) | the network panels |
+| The networks in detail | Settings > Network | `atomos network list`, `atomos network show`, read only (D-20261229-2312-8, amended 2026-12-30: no program `lsnetwork`) | the network panels |
 | What is it doing, over seconds and minutes? | the Resource Monitor | the Resource Monitor CLI, typed `resmon`; `top` and `htop` point to it | -- |
 | The logs | -- | `atomos logs` (0299) | the logs |
 
@@ -123,16 +128,32 @@ the configuration is, naming the decision that took it
 
 ### `atomos status`
 
-- **Every image carries `atomos`**: one program with one grammar, built
-  once and delivered identically everywhere (D-20261223-0852-2), so that
-  `--help`, the completions and the web pages stay one source. What it may
+- **Every image carries the root `atomos`** (**amended 2026-12-30**,
+  D-20261230-0533, the coordinator's, told to the owner): `status`,
+  `logs`, `trace`, `preference`, `network`, the person's acts,
+  `completion`, `update`, `self` and the dispatcher, without OpenSSL and
+  jemalloc. The Project and Fleet areas, `login` and `status`'s `-m` and
+  `-p` are one program of their own, carried by configuration -- an
+  administrator's computer, the archive on a foreign system, a development
+  environment -- and reached through the root, so that a person types one
+  command (CONTRIBUTING §15.21). Each program is compiled once and laid
+  identically wherever it is laid (D-20261223-0852-2). The one source of
+  `--help`, the completions and the web pages is the commands' model,
+  listed by what each place carries (CLI-178). This widens
+  D-20261230-0244-2, which took `build` and `test` alone off the
+  machines' `atomos`; before, this clause read "one program with one
+  grammar, built once and delivered identically everywhere". What it may
   do where it runs follows from that machine's configuration and keys,
   never from what was compiled in: a verb that needs a project directory
   or an administrator's key says so and refuses where there is none.
-  - **On a machine** it offers `status`, `logs`, and only the acts at the
-    machine the owner names. One is named, the disk replacement
-    (D-20261223-0346); it waits for its signed procedure. Everything else
-    it offers there is read-only (D-20261223-0444).
+  - **On a machine** the root offers the same list -- `status`, `logs`,
+    `trace`, `preference`, `network`, `completion`, `update`, `self` --
+    and of acts only those at the machine the owner names: the disk
+    replacement (D-20261223-0346), which waits for its signed procedure;
+    an administrator's update from a file (D-20261229-2358-4); and a
+    person's acts through the services the person's windows use
+    (D-20261227-1526-25, D-20261227-1627). Everything else it offers there
+    is read-only (D-20261223-0444).
   - **On the administrator's computer** `status` answers for that
     computer, including a category `build` with the doctor's build-host
     checks (KVM, M15.43; the sandbox probe, M15.54; the cache; room), and
