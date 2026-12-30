@@ -37,7 +37,7 @@
 //! ([`Error::Ended`]), so that the timers due in the failed one are never
 //! silently lost.
 //!
-//! Seven sources are here:
+//! Eight sources are here:
 //!
 //! - [`Generic`]: a descriptor waited for until it is ready for its
 //!   [`Interest`] -- something to read, room to write, both, or its hang-up
@@ -57,6 +57,11 @@
 //! - [`Channel`]: values sent from any thread through a [`channel`] of a
 //!   bound, woken by a ping -- a send into a full channel refused and the
 //!   value handed back, never waited for;
+//! - [`WallTimerSource`]: a [`WallTimer`]'s, a moment of the wall clock on
+//!   a `CLOCK_REALTIME` timerfd of its own, due once the clock reads it and
+//!   woken besides whenever the clock is set while it is armed -- each
+//!   told as a [`WallWake`] -- and usable without a loop too: its
+//!   descriptor waited on and read by its owner;
 //! - [`FileWatch`]: a directory's names, or one file through its
 //!   directory, watched by inotify(7) and told as [`FileChange`]s -- a
 //!   rename's halves told as one move, a burst of writes told once, a file
@@ -102,6 +107,7 @@ mod signals;
 mod source;
 mod timer;
 mod token;
+mod wall;
 mod watch;
 
 pub use channel::{Channel, Received, Refused, Sender, channel};
@@ -115,4 +121,5 @@ pub use signals::Signals;
 pub use source::{EventSource, PostAction};
 pub use timer::{TimeoutAction, Timer};
 pub use token::{RegistrationToken, Token, TokenFactory};
+pub use wall::{WallTimer, WallTimerSource, WallWake};
 pub use watch::{FileChange, FileWatch, MountWatch, Unread};
