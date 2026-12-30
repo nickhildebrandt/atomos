@@ -2,9 +2,9 @@
 # branch release/2.44/master at a pinned commit, which counts as its
 # release (the owner, D-20261224-0130), as the distributions take it --
 # the fixes the 2.44 tarball lacks, its security fixes among them. Built
-# by GCC, which the project prefers (D-20261224-0016), in the toolchain's
-# passes (data/toolchain.yaml): first into the sysroot by a GCC without a
-# C library, then again into the line's root by the whole GCC.
+# by GCC, which the project prefers (D-20261224-0016) -- the build
+# environment's, Debian stable's, natively, in one pass of the toolchain
+# (data/toolchain.yaml) into the line's root (D-20261227-0946).
 #
 # Built for the line's processor level and with its profile, less what the
 # library sets itself (the constraints below): its own fortification,

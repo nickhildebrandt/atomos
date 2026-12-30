@@ -177,15 +177,19 @@ pub fn met(
     toolchain: &Toolchain,
     environment: &crate::environment::Environment,
 ) -> Result<(), Unassembled> {
-    let laid: Vec<(&str, &str)> = (environment.packages.iter())
-        .map(|package| (package.name.as_str(), package.version.as_str()))
-        .collect();
-    let unmet = crate::requirement::unmet(toolchain, &laid);
+    let unmet = crate::requirement::unmet(toolchain, &laid(environment));
     if unmet.is_empty() {
         Ok(())
     } else {
         Err(Unassembled::Unmet(unmet))
     }
+}
+
+/// Each package of `environment` by its name and Debian version.
+fn laid(environment: &crate::environment::Environment) -> Vec<(&str, &str)> {
+    (environment.packages.iter())
+        .map(|package| (package.name.as_str(), package.version.as_str()))
+        .collect()
 }
 
 /// The official LLVM's archive `file`, `bytes`, unpacked into a tree: its
@@ -229,14 +233,22 @@ pub fn unpacked(file: &str, bytes: &[u8]) -> Result<Rootfs, Unassembled> {
 }
 
 impl Assembled {
-    /// The grounds it lends a run: its environment, its digests and its
-    /// LLVM, with the run's own `protocol`, job server and the certificate a
-    /// kernel's modules are trusted by. No Rust release: no run holds the
-    /// official one yet (01-linerust), and a cargo recipe is refused
-    /// unkeyed, naming it.
+    /// Each package of its environment by its name and Debian version, as
+    /// a run's grounds name them ([`Grounds::packages`]).
+    #[must_use]
+    pub fn packages(&self) -> Vec<(&str, &str)> {
+        laid(&self.environment)
+    }
+
+    /// The grounds it lends a run: its environment, its digests, its
+    /// `packages` ([`Assembled::packages`]) and its LLVM, with the run's own
+    /// `protocol`, job server and the certificate a kernel's modules are
+    /// trusted by. No Rust release: no run holds the official one yet
+    /// (01-linerust), and a cargo recipe is refused unkeyed, naming it.
     #[must_use]
     pub fn grounds<'a>(
         &'a self,
+        packages: &'a [(&'a str, &'a str)],
         protocol: Digest,
         pool: &'a crate::jobs::Pool,
         module_certificate: Option<CertificateFile<'a>>,
@@ -244,6 +256,7 @@ impl Assembled {
         Grounds {
             environment: &self.environment.root,
             digests: self.digests,
+            packages,
             clang: self.clang,
             rust: None,
             llvm: &self.llvm,

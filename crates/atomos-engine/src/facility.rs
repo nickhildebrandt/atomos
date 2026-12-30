@@ -381,8 +381,8 @@ pub struct Carried {
 /// file and each crate was held to of its tag's tree.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Released {
-    /// Each file by its name: its own release first, then each release
-    /// beside it, then each crate its cargo build compiles.
+    /// Each file by its name: its own release first, then each crate its
+    /// cargo build compiles.
     pub files: Vec<(String, Vec<u8>)>,
     /// The record of each release's file and each crate held to its tag's
     /// tree, by the file's name, in the same order
@@ -452,8 +452,7 @@ pub fn carried() -> Carried {
 }
 
 /// The files `recipe`'s build unpacks, each by its file's name: its own
-/// release first, then each release beside it, then each crate its cargo
-/// build compiles. A release comes as [`source`]'s does -- from the source
+/// release first, then each crate its cargo build compiles. A release comes as [`source`]'s does -- from the source
 /// store where it is kept and holds, or fetched by `files` and held to its
 /// pin and to its project's word by the one verifier ([`crate::release`])
 /// before the store keeps it; a branch's commit, pinned by its content and
@@ -490,43 +489,36 @@ pub fn releases(
         files: Vec::new(),
         tagged: Vec::new(),
     };
-    let own = (&recipe.source, recipe.tag_tree.as_ref());
-    let beside = recipe
-        .build
-        .beside()
-        .iter()
-        .map(|beside| (&beside.source, beside.tag_tree.as_ref()));
-    for (at, (source, tag_tree)) in std::iter::once(own).chain(beside).enumerate() {
-        // The recipe's own release is signed at the moment it says; one
-        // beside it at none a recipe says.
-        let moment = (at == 0).then_some(&recipe.released);
-        // A release's file without its tag's tree is refused here too, for
-        // a recipe made otherwise than read: none passes unheld.
-        atomos_recipe::named_where_a_file(source, tag_tree).map_err(|contradiction| {
+    let source = &recipe.source;
+    // A release's file without its tag's tree is refused here too, for a
+    // recipe made otherwise than read: none passes unheld.
+    atomos_recipe::named_where_a_file(source, recipe.tag_tree.as_ref()).map_err(
+        |contradiction| {
             Refusal(format!(
                 "{}: {}",
                 source.url,
                 atomos_error::said(&contradiction)
             ))
-        })?;
-        let (name, bytes) = release(
-            (cache, fetching),
-            source,
-            (recipe.tag.as_str(), moment),
-            carried,
-            now,
+        },
+    )?;
+    // The recipe's release is signed at the moment it says.
+    let (name, bytes) = release(
+        (cache, fetching),
+        source,
+        (recipe.tag.as_str(), Some(&recipe.released)),
+        carried,
+        now,
+    )?;
+    if let Some(tree) = recipe.tag_tree.as_ref() {
+        let record = tagged(
+            (cache, download),
+            (carried, now),
+            (&source.url.to_string(), &name, &bytes),
+            tree,
         )?;
-        if let Some(tree) = tag_tree {
-            let record = tagged(
-                (cache, download),
-                (carried, now),
-                (&source.url.to_string(), &name, &bytes),
-                tree,
-            )?;
-            released.tagged.push((name.clone(), record));
-        }
-        released.files.push((name, bytes));
+        released.tagged.push((name.clone(), record));
     }
+    released.files.push((name, bytes));
     if let atomos_recipe::system::Build::Cargo(cargo) = &recipe.build {
         for each in cargo.crates() {
             let url = each.url();
@@ -596,12 +588,13 @@ const LARGEST_CRATE: u64 = 256 << 20;
 
 /// The largest archive of a tree fetched -- a branch's commit, a tag's
 /// export -- which its host makes anew on each fetch: the kernel's tag's is
-/// some 250 MB, GCC's 190 MB, glibc's commit's 40 MB.
+/// some 250 MB, glibc's commit's 40 MB.
 const LARGEST_TREE_ARCHIVE: u64 = 1 << 30;
 
 /// `source`'s file and its name, held to its pin and verified with what
-/// its kind asks for -- `dated` the recipe's tag and, for its own release,
-/// the moment it says -- before the store keeps it.
+/// its kind asks for -- `dated` the tag and the moment the recipe says,
+/// none for the official compiler's release ([`compiler`]) -- before the
+/// store keeps it.
 fn release(
     (cache, (download, files)): (&Cache, (&Download<'_>, &dyn crate::pool::Fetcher)),
     source: &atomos_recipe::source::Source,

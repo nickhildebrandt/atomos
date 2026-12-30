@@ -61,7 +61,6 @@ impl World {
             root: [13; 32],
             compilers: Compilers {
                 clang: [4; 32],
-                gcc: [5; 32],
                 rust: Some([6; 32]),
             },
             inputs: BTreeMap::from([
@@ -407,29 +406,33 @@ proptest! {
             2 => &mut other.environment.description,
             3 => &mut other.compilers.clang,
             4 => &mut other.root,
-            _ => &mut other.compilers.gcc,
+            _ => other.compilers.rust.as_mut().expect("Rust's digest"),
         };
         let differs = *before != changed;
         *before = changed;
         let now = digest(&other.keyed(&recipe).expect("keyed"));
-        // GCC builds nothing of xz, which Clang builds against the root.
+        // Rust builds nothing of xz, which Clang builds against the root.
         prop_assert_eq!(now != key, differs && which != 5);
     }
 }
 
-/// Verifies: REQ-BUILD-702 (buildspeed-r12-4). Technique: metamorphic --
-/// the official LLVM's identity changed alone, then GCC's, under a recipe
-/// GCC compiles. Oracle: the table of a key's parts -- LLVM is laid in
-/// every build, whose debug information its `llvm-objcopy` splits off, and
-/// so keys every build, GCC's too; and GCC keys the recipe it compiles.
+/// Verifies: REQ-BUILD-702 (buildspeed-r12-4). Requirement: a recipe built
+/// by GCC is keyed by the environment its GCC is a package of, and by the
+/// LLVM laid for it, never by a GCC laid beside it: GCC is never built or
+/// fetched apart (D-20261227-0946; brief toolchaindebian, item 2).
+/// Technique: metamorphic -- the official LLVM's identity and the
+/// environment each changed alone, under GMP, which GCC builds. Oracle: the
+/// table of a key's parts -- LLVM is laid in every build, whose debug
+/// information its `llvm-objcopy` splits off, and so keys every build,
+/// GCC's too; no compiler part keys GCC.
 #[test]
-fn a_recipe_gcc_compiles_is_keyed_by_the_llvm_laid_for_it() {
+fn a_recipe_gcc_builds_is_keyed_by_the_environment_and_the_llvm_laid_for_it() {
     let lone = World {
         inputs: BTreeMap::new(),
         ..World::new()
     };
-    let key = |world: &World, recipe: &Recipe| digest(&world.keyed(recipe).expect("keyed"));
-    let gmp = read("gmp", &text_of("gmp")).expect("the line's gmp");
+    let key = |world: &World| digest(&world.keyed(&gmp_of()).expect("keyed"));
+    let gmp = gmp_of();
     assert!(
         matches!(gmp.compiler, atomos_recipe::compiler::Compiler::Gcc(_)),
         "GCC compiles gmp"
@@ -438,16 +441,20 @@ fn a_recipe_gcc_compiles_is_keyed_by_the_llvm_laid_for_it() {
         .map(|part| part.name.clone())
         .filter(|name| name.starts_with("compiler") || name.starts_with("tool"))
         .collect();
-    assert_eq!(parts, ["compiler gcc", "tool llvm"]);
-    assert_eq!(key(&lone, &gmp), key(&lone.clone(), &gmp), "the same LLVM");
+    assert_eq!(parts, ["tool llvm"]);
+    assert_eq!(key(&lone), key(&lone.clone()), "the same LLVM");
     let mut llvm = lone.clone();
     llvm.compilers.clang = [12; 32];
-    assert_ne!(key(&lone, &gmp), key(&llvm, &gmp), "another LLVM");
-    let mut gcc = lone.clone();
-    gcc.compilers.gcc = [12; 32];
-    assert_ne!(key(&lone, &gmp), key(&gcc, &gmp), "another GCC");
+    assert_ne!(key(&lone), key(&llvm), "another LLVM");
+    let mut environment = lone.clone();
+    environment.environment.output = [13; 32];
+    assert_ne!(key(&lone), key(&environment), "another environment");
 }
 
+/// The line's GMP, which GCC builds.
+fn gmp_of() -> Recipe {
+    read("gmp", &text_of("gmp")).expect("the line's gmp")
+}
 /// Verifies: REQ-BUILD-702. Technique: metamorphic -- Rust's release
 /// changed alone, under a cargo build and under a C build. Oracle: the
 /// table of a key's parts -- Rust is laid, and so keyed, where cargo builds

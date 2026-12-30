@@ -76,7 +76,7 @@ fn checksum_of(bytes: &[u8]) -> String {
 /// `hello-1.0.tar.gz` holding `hello.txt`, the crate `itoa 1.0.15` pinned
 /// by `pinned`, [`FRAGMENT`] and [`CERTIFICATE`] beside them by their
 /// SHA-256, an input laid at `/inputs/zlib` for linking, a compiler at
-/// `/opt/cc` whose programs run, and `/tools` carried holding `kept`; a
+/// `/opt/cc` whose programs run, and `/debug` carried holding `kept`; a
 /// tree laid over the root holding `/over/root.txt`, and one laid over the
 /// input holding `/lib/libover.a`.
 fn realised(work: &Path, plan: &Plan) -> Result<Realised, sandbox::Error> {
@@ -121,8 +121,8 @@ fn realised_on(
             Entry::file(std::fs::read(super::SHELL).expect("a shell"), 0o755),
         )
         .expect("a program in a run input");
-    let mut tools = Rootfs::new();
-    tools
+    let mut debug = Rootfs::new();
+    debug
         .write("/kept", b"from the pass before\n", 0o644)
         .expect("a carried file");
     let mut over_the_root = Rootfs::new();
@@ -145,8 +145,8 @@ fn realised_on(
             access: Access::Run,
         },
         Laid {
-            path: "/tools",
-            tree: &tools,
+            path: "/debug",
+            tree: &debug,
             access: Access::Carried,
         },
         Laid {
@@ -194,8 +194,8 @@ fn realised_on(
 /// Roadmap M24.4, the one executor (requirement: a plan's steps are taken
 /// in the recipe sandbox in order -- the release unpacked into the source,
 /// programs started without a shell, the runner's own steps in Rust -- and
-/// the destination and each carried place read back, nothing else; a tree
-/// laid over the root or over an input read where that one is;
+/// the destination and the carried debug information read back, nothing
+/// else; a tree laid over the root or over an input read where that one is;
 /// technique: the requirement's own scenario, a plan of every kind of step
 /// the sandbox can run without a compiler; oracle: the tree read back,
 /// and `user_namespaces(7)`'s map of one line). Nothing is left in `work`.
@@ -220,7 +220,7 @@ pub(super) fn a_plan_is_carried_out(work: &Path) {
         },
         Step::Run {
             directory: "/build".to_owned(),
-            command: words(&["busybox", "cp", "/inputs/zlib/lib/libz.a", "/tools/libz.a"]),
+            command: words(&["busybox", "cp", "/inputs/zlib/lib/libz.a", "/debug/libz.a"]),
         },
         Step::Capture {
             directory: "/build".to_owned(),
@@ -234,7 +234,7 @@ pub(super) fn a_plan_is_carried_out(work: &Path) {
                 "cp",
                 "/over/root.txt",
                 "/inputs/zlib/lib/libover.a",
-                "/tools",
+                "/debug",
             ]),
         },
         Step::Run {
@@ -244,7 +244,7 @@ pub(super) fn a_plan_is_carried_out(work: &Path) {
                 "cp",
                 ".cargo-checksum.json",
                 "src/lib.rs",
-                "/tools",
+                "/debug",
             ]),
         },
     ]);
@@ -284,16 +284,16 @@ pub(super) fn a_plan_is_carried_out(work: &Path) {
         ["hello", "link", "ran", "uid_map", "written"],
         "nothing else"
     );
-    let tools = realised.carried.get("/tools").expect("the carried place");
-    assert_eq!(text(tools, "/kept"), "from the pass before\n");
-    assert_eq!(text(tools, "/libz.a"), "!<arch>\n");
-    assert_eq!(text(tools, "/root.txt"), "laid over the root\n");
-    assert_eq!(text(tools, "/libover.a"), "laid over zlib\n");
+    let carried = &realised.debug;
+    assert_eq!(text(carried, "/kept"), "from the pass before\n");
+    assert_eq!(text(carried, "/libz.a"), "!<arch>\n");
+    assert_eq!(text(carried, "/root.txt"), "laid over the root\n");
+    assert_eq!(text(carried, "/libover.a"), "laid over zlib\n");
     // The pinned crate laid in its directory below /crates, with the
     // checksum file cargo reads a vendored crate by.
-    assert_eq!(text(tools, "/lib.rs"), "//! itoa\n");
+    assert_eq!(text(carried, "/lib.rs"), "//! itoa\n");
     assert_eq!(
-        text(tools, "/.cargo-checksum.json"),
+        text(carried, "/.cargo-checksum.json"),
         format!(
             "{{\"files\":{{}},\"package\":\"{}\"}}",
             checksum_of(&itoa())
@@ -472,8 +472,8 @@ pub(super) fn a_failed_step_ends_the_plan(work: &Path) {
 }
 
 /// Roadmap M24.4 (requirement: every release of a build is laid under its
-/// own name, never one over another -- a release beside the recipe's own
-/// named as it is would be unpacked in its stead; technique: error
+/// own name, never one over another -- a crate named as the recipe's own
+/// release would be taken in its stead; technique: error
 /// guessing, the one collision of names a line can make; oracle: the
 /// sandbox's refusal names the file, and nothing is left in `work`).
 pub(super) fn two_releases_of_one_name_are_refused(work: &Path) {

@@ -1648,7 +1648,6 @@ mod tests {
                 destination,
                 debug: Rootfs::new(),
                 effective: None,
-                carried: BTreeMap::new(),
             }),
             tagged: String::new(),
         }
@@ -1683,7 +1682,6 @@ mod tests {
                 destination: as_declared(recipe),
                 debug: Rootfs::new(),
                 effective: None,
-                carried: BTreeMap::new(),
             })
         };
         let names = ["ffmpeg"];

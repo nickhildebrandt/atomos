@@ -1,9 +1,7 @@
 # GNU MPFR 4.2.2, correctly rounded floating point on GMP (TSV needed_by:
 # atomos-multiprecision, raw.rs:288-293, for the Calculator, decision
-# 0131; Giac, decision 0204; MPC). GCC 16.2 is to take this release's
-# source into its own tree, by this recipe's name, never this library
-# (the corelibs2 brief's addendum, archreview-r65 R65-12). No patches are
-# published for 4.2.2 (mpfr.org/mpfr-4.2.2/, read 2026-12-24).
+# 0131; Giac, decision 0204; MPC). No patches are published for 4.2.2
+# (mpfr.org/mpfr-4.2.2/, read 2026-12-24).
 #
 # atomos-multiprecision refuses an MPFR whose flags and caches are not
 # per thread or whose caches are shared (raw.rs:996-1020, MP-8, decision
@@ -16,15 +14,16 @@
 # found anyway.
 #
 # Compiler: GCC (D-20261224-0014: each project by whichever is best for
-# it), chosen on 2026-12-24 for what the release's tests/tsprintf said of
-# the MPFR Clang 19.1.7 built with the line's profile:
-# mpfr_vsprintf(s, "%e", -1.25) gave "0.000000e+00", not "-1.250000e+00"
-# ("Error in mpfr_vsprintf (s, "%e", ...); expected: "-1.250000e+00" got:
-# "0.000000e+00""). That was the test's own code, not the library's, and
-# LLVM's, not MPFR's: the reductions below. The bisection, on
-# atomos-build10 (2026-12-24, Clang 19.1.7, GCC 14.2.0; GMP 6.3.0 built
-# by Clang in a scratch sysroot, the host's kept out; the corelibs
-# block's evidence, whose scripts were not kept), each line MPFR
+# it) -- the build environment's, Debian stable's (D-20261227-0946): no
+# GCC is built -- chosen on 2026-12-24 for what the release's
+# tests/tsprintf said of the MPFR Clang 19.1.7 built with the line's
+# profile: mpfr_vsprintf(s, "%e", -1.25) gave "0.000000e+00", not
+# "-1.250000e+00" ("Error in mpfr_vsprintf (s, "%e", ...); expected:
+# "-1.250000e+00" got: "0.000000e+00""). That was the test's own code, not
+# the library's, and LLVM's, not MPFR's: the reductions below. The
+# bisection, on atomos-build10 (2026-12-24, Clang 19.1.7, GCC 14.2.0; GMP
+# 6.3.0 built by Clang in a scratch sysroot, the host's kept out; the
+# corelibs block's evidence, whose scripts were not kept), each line MPFR
 # configured with the plan's arguments and --with-gmp=<sysroot>/usr, with
 # the CFLAGS said, built, and its tsprintf run alone:
 #   -march=x86-64-v3 -O2                                     passes

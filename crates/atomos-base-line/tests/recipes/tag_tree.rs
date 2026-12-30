@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The line's recipes held to their tags' trees (roadmap M24.86): each
-//! release's file names its tag's tree and a tag's own archive none, a
-//! release beside a recipe's own names one too, each tag names its commit
-//! and each commit its tree, and the files a release adds or changes are
-//! removed or regenerated before the build.
+//! release's file names its tag's tree and a tag's own archive none, each
+//! tag names its commit and each commit its tree, and the files a release
+//! adds or changes are removed or regenerated before the build.
 
 use atomos_recipe::BASE;
 use atomos_recipe::plan::plan;
@@ -43,9 +42,8 @@ const TAG_OBJECTS: &str = "ATOMOS_TAG_OBJECTS";
 /// the commit the recipe pins, and the commit the tree it pins, each by
 /// git's name of it -- held where a recipe is pinned, the objects fetched
 /// from the project's repository into the directory [`TAG_OBJECTS`] names,
-/// `<object>.tag` and `<commit>.commit` -- the recipe's own release's and
-/// each beside it; nothing where it names none, as in every ordinary run
-/// of the tests.
+/// `<object>.tag` and `<commit>.commit`; nothing where it names none, as in
+/// every ordinary run of the tests.
 #[test]
 #[ignore = "a measurement: run it with --ignored when ATOMOS_TAG_OBJECTS names a directory of \
             the line's tag and commit objects, as git cat-file prints them"]
@@ -58,26 +56,17 @@ fn every_recipe_s_tag_names_its_commit_and_the_commit_its_tree() {
     let mut recipes = atomos_base_line::recipes().expect("the line's recipes");
     recipes.extend(atomos_base_line::toolchain_recipes().expect("the toolchain's recipes"));
     for recipe in recipes {
-        // The recipe's own release's tree, and each beside it.
-        let trees = std::iter::once(("", recipe.tag_tree.as_ref())).chain(
-            (recipe.build.beside().iter())
-                .map(|beside| (beside.directory.as_str(), beside.tag_tree.as_ref())),
-        );
-        for (beside, tree) in trees {
-            let Some(pinned) = tree.and_then(|tree| tree.pinned()) else {
-                continue;
-            };
-            let object = |name: String| std::fs::read(place.join(name)).expect("the object");
-            let tag =
-                (pinned.object != pinned.commit).then(|| object(format!("{}.tag", pinned.object)));
-            let commit = object(format!("{}.commit", pinned.commit));
-            pinned
-                .linked(tag.as_deref(), &commit)
-                .unwrap_or_else(|error| {
-                    panic!("{} {beside}: {}", recipe.name, atomos_error::said(&error))
-                });
-            held.push(format!("{} {beside}", recipe.name));
-        }
+        let Some(pinned) = (recipe.tag_tree.as_ref()).and_then(|tree| tree.pinned()) else {
+            continue;
+        };
+        let object = |name: String| std::fs::read(place.join(name)).expect("the object");
+        let tag =
+            (pinned.object != pinned.commit).then(|| object(format!("{}.tag", pinned.object)));
+        let commit = object(format!("{}.commit", pinned.commit));
+        pinned
+            .linked(tag.as_deref(), &commit)
+            .unwrap_or_else(|error| panic!("{}: {}", recipe.name, atomos_error::said(&error)));
+        held.push(recipe.name.to_string());
     }
     assert!(!held.is_empty(), "no recipe pins its tag's tree");
 }
@@ -240,68 +229,6 @@ fn a_release_s_file_names_its_tag_s_tree_and_a_tag_s_own_archive_none() {
     );
 }
 
-/// Verifies: M24.86. Technique: partition, and the line's own as its
-/// oracle. Oracle: specification.
-/// A release beside a recipe's own is held to its tag's tree as the
-/// recipe's own is: a release's file names one, and one that would
-/// regenerate or remove a file is refused, said where -- the release is
-/// unpacked as it is; and where a recipe of the line builds the same
-/// release file, the release beside names the very tree that recipe names.
-#[test]
-fn a_release_beside_a_recipe_s_own_names_its_tag_s_tree_as_the_line_s_recipe_of_it() {
-    let mut line = atomos_base_line::recipes().expect("the line's recipes");
-    line.extend(atomos_base_line::toolchain_recipes().expect("the toolchain's recipes"));
-    let mut shared = Vec::new();
-    for recipe in &line {
-        for beside in recipe.build.beside() {
-            if let Some(own) = (line.iter()).find(|other| other.source.pin == beside.source.pin) {
-                assert_eq!(
-                    beside.tag_tree, own.tag_tree,
-                    "{}'s {}",
-                    recipe.name, own.name
-                );
-                shared.push(own.name.to_string());
-            }
-        }
-    }
-    assert_eq!(shared, ["gmp", "mpfr"], "GCC's GMP and MPFR are the line's");
-    let gcc = include_str!("../../data/recipes/gcc.yaml");
-    let start = gcc
-        .find("        # Its tag's tree (roadmap M24.86): MPC's")
-        .expect("MPC's tag's tree");
-    let end = gcc[start..]
-        .find("        verified_in: [contrib/download_prerequisites:32")
-        .expect("MPC's citation")
-        + start;
-    let without = format!("{}{}", &gcc[..start], &gcc[end..]);
-    let refused = read("gcc", &without).expect_err("no tag's tree beside");
-    assert!(
-        atomos_error::said(&refused).contains(
-            "the release beside it in mpc: a source that is a release's file names its tag's tree"
-        ),
-        "{}",
-        atomos_error::said(&refused)
-    );
-    let content =
-        "          content: fb2143f57eb6c18154be3110a1a17e8ddec80b5fb027bbce60b803babb02bc7e\n";
-    for (class, says) in [
-        ("          regenerated: [NEWS]\n", "NEWS: a release beside"),
-        (
-            "          removed:\n            - reason: needed by nothing\n              files: \
-             [NEWS]\n",
-            "NEWS: a release beside",
-        ),
-    ] {
-        let text = gcc.replacen(content, &format!("{content}{class}"), 1);
-        let refused = read("gcc", &text).expect_err(says);
-        assert!(
-            atomos_error::said(&refused).contains(&format!("the release beside it in mpc: {says}")),
-            "{}",
-            atomos_error::said(&refused)
-        );
-    }
-}
-
 /// Verifies: M24.86. Technique: partition. Oracle: specification.
 /// A file the build regenerates is removed from the release before its
 /// bootstrap makes the build anew, so that nothing of the tarball's copy
@@ -381,8 +308,7 @@ fn a_regenerated_file_is_removed_before_the_bootstrap_makes_it_anew() {
 /// that still trusts a file by its SHA-256 under the row is red.
 const M24_87_ENDS: &str = "2027-03-23T00:00:00Z";
 
-/// Each recipe of `line`, and each release beside one, that trusts a file
-/// under row M24.87 at `now`, in seconds since 1970 -- none before
+/// Each recipe of `line` that trusts a file under row M24.87 at `now`, in seconds since 1970 -- none before
 /// [`M24_87_ENDS`], every one that does from it on.
 fn trusting_past_its_day(line: &[atomos_recipe::Recipe], now: u64) -> Vec<String> {
     let ends = atomos_recipe::value::Moment::try_from(M24_87_ENDS.to_owned())
@@ -393,21 +319,15 @@ fn trusting_past_its_day(line: &[atomos_recipe::Recipe], now: u64) -> Vec<String
     }
     let mut trusting = Vec::new();
     for recipe in line {
-        let trees = std::iter::once(("", recipe.tag_tree.as_ref())).chain(
-            (recipe.build.beside().iter())
-                .map(|beside| (beside.directory.as_str(), beside.tag_tree.as_ref())),
-        );
-        for (beside, tree) in trees {
-            let Some(pinned) = tree.and_then(|tree| tree.pinned()) else {
-                continue;
-            };
-            if pinned
-                .trusted
-                .iter()
-                .any(|group| group.row.as_str() == "M24.87")
-            {
-                trusting.push(format!("{} {beside}", recipe.name));
-            }
+        let Some(pinned) = (recipe.tag_tree.as_ref()).and_then(|tree| tree.pinned()) else {
+            continue;
+        };
+        if pinned
+            .trusted
+            .iter()
+            .any(|group| group.row.as_str() == "M24.87")
+        {
+            trusting.push(recipe.name.to_string());
         }
     }
     trusting
@@ -428,12 +348,10 @@ fn the_trust_of_row_m24_87_ends_on_its_last_day() {
         .seconds();
     assert_eq!(trusting_past_its_day(&line, ends - 1), Vec::<String>::new());
     let past = trusting_past_its_day(&line, ends);
-    for trusting in [
-        "mpfr ", "gcc mpfr", "gcc mpc", "xz ", "ffmpeg ", "opus ", "kvazaar ", "lz4 ",
-    ] {
+    for trusting in ["mpfr", "xz", "ffmpeg", "opus", "kvazaar", "lz4"] {
         assert_eq!(
             past.iter().any(|named| named == trusting),
-            trusting != "lz4 ",
+            trusting != "lz4",
             "{trusting}: {past:?}"
         );
     }
@@ -526,8 +444,8 @@ fn the_trust_of_row_m24_116_ends_on_its_last_day() {
 
 /// Verifies: M24.86. Technique: exhaustive, over every source of the line.
 /// Oracle: specification (D-20261230-0003).
-/// Every source of the line its project signs nothing for -- a recipe's own
-/// and each beside one -- names its tag's tree: pinned, so that its content
+/// Every source of the line its project signs nothing for names its tag's
+/// tree: pinned, so that its content
 /// is held to the tree, or absent with the reason no tree can hold it.
 #[test]
 fn every_unsigned_source_of_the_line_names_its_tag_s_tree() {
@@ -535,20 +453,20 @@ fn every_unsigned_source_of_the_line_names_its_tag_s_tree() {
     line.extend(atomos_base_line::toolchain_recipes().expect("the toolchain's recipes"));
     let mut unsigned = Vec::new();
     for recipe in &line {
-        let sources = std::iter::once((&recipe.source, recipe.tag_tree.as_ref())).chain(
-            (recipe.build.beside().iter()).map(|beside| (&beside.source, beside.tag_tree.as_ref())),
-        );
-        for (source, tree) in sources {
-            if matches!(
-                source.authentication,
-                atomos_recipe::source::Authentication::Unsigned { .. }
-            ) {
-                assert!(tree.is_some(), "{}: {}", recipe.name, source.url);
-                unsigned.push(source.url.file().to_owned());
-            }
+        if matches!(
+            recipe.source.authentication,
+            atomos_recipe::source::Authentication::Unsigned { .. }
+        ) {
+            assert!(
+                recipe.tag_tree.is_some(),
+                "{}: {}",
+                recipe.name,
+                recipe.source.url
+            );
+            unsigned.push(recipe.source.url.file().to_owned());
         }
     }
-    assert_eq!(unsigned.len(), 31, "{unsigned:?}");
+    assert_eq!(unsigned.len(), 30, "{unsigned:?}");
 }
 
 /// Verifies: M24.86. Technique: exhaustive, over every recipe of the line.
