@@ -1117,6 +1117,8 @@ exit "${ATOMOS_FIXTURE_EXIT:-0}"
             history: PathBuf::from("/history"),
             driver: PathBuf::from("/driver"),
             base: None,
+            cores: None,
+            record: None,
         };
         let setting = |snapshots: &Snapshots| {
             Setting::of_run(

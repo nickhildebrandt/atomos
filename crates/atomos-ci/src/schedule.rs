@@ -87,8 +87,9 @@ pub enum Place {
     /// The router's VM, which runs it as a service of its own.
     RouterVm,
     /// The build machines' idle class: work that yields to every gate, on
-    /// the machines that run them (decision 0059, amended 2026-12-28: the
-    /// router's disk holds fuzzing alone).
+    /// the machines that run them, each at the least priority the machine
+    /// has and each a share of the work of its own (decision 0059, amended
+    /// 2026-12-28: the router's disk holds fuzzing alone).
     IdleBuildMachines,
     /// The release VM, which runs the release lane's steps as units of
     /// their own (decision 0115).
@@ -106,7 +107,11 @@ impl Place {
         match self {
             Self::GateMachines => "every machine that runs stages 1 and 2",
             Self::RouterVm => "the router's VM",
-            Self::IdleBuildMachines => "the build machines' idle class",
+            Self::IdleBuildMachines => {
+                "the build machines' idle class: every gate machine at the least priority it \
+                 has (`CPUWeight=idle`, `Nice=19`, `IOSchedulingClass=idle`), a gate always \
+                 first; each machine its own share `<i>/<n>`"
+            }
             Self::ReleaseVm => "the release VM, `atomos-build4`",
             Self::TestLaptop => {
                 "the test laptop, which keeps the release key, a file the owner looks after"
@@ -143,6 +148,10 @@ pub enum Work {
     /// keeps in the machine's history ([`crate::budgets::record`]): what
     /// it finds said.
     Judged,
+    /// A step of a continuous job, its command as a person types it: run
+    /// one after another by the unit of the place it runs on, never by
+    /// `schedule run`.
+    Step(&'static str),
 }
 
 /// A scheduled job of the CI.
@@ -175,7 +184,7 @@ impl Job {
             Work::Refresh(_) | Work::Looks | Work::Watch | Work::Judged | Work::Stage(_) => {
                 format!("cargo xtask schedule run {}", self.name)
             }
-            Work::Lane(command) => command.to_owned(),
+            Work::Lane(command) | Work::Step(command) => command.to_owned(),
         }
     }
 
@@ -197,14 +206,17 @@ pub const FUZZING: Job = Job {
     place: Place::RouterVm,
 };
 
-/// The mutants, around the clock.
+/// Every crate's mutants, around the clock (decision 0059 as amended
+/// 2026-12-23): [`crate::continuous::mutate`].
 pub const MUTATION: Job = Job {
     name: "mutation",
     title: "Mutation",
-    does: "the mutants, `ATOMOS_MUTATION_SCOPE=all`",
-    work: Work::Stage(Stage::Mutation),
+    does: "the next part of every crate's mutants, the crates by risk -- the core, \
+           cryptography, the readers of what comes from outside, the rest -- each run again \
+           only where what decides its mutants moved, recorded in the results' `mutation.tsv`",
+    work: Work::Step("cargo xtask continuous mutate <results> [<i>/<n>]"),
     schedule: Schedule::Continuous,
-    needs: "`cargo-mutants`",
+    needs: "`cargo-mutants` and the tests' tools (`cargo xtask setup --for mutation`)",
     place: Place::IdleBuildMachines,
 };
 
@@ -799,9 +811,12 @@ pub fn read(arguments: &[String]) -> Result<Command, Misused> {
         }
         ["check", name] => match job(name)?.work {
             Work::Refresh(kind) => Ok(Command::Check(kind)),
-            Work::Stage(_) | Work::Lane(_) | Work::Looks | Work::Watch | Work::Judged => {
-                Err(Misused::NoSnapshot((*name).to_owned()))
-            }
+            Work::Stage(_)
+            | Work::Lane(_)
+            | Work::Looks
+            | Work::Watch
+            | Work::Judged
+            | Work::Step(_) => Err(Misused::NoSnapshot((*name).to_owned())),
         },
         ["check", name, checkout] if advisories(name) => path(checkout)
             .map(Command::CheckAdopted)
@@ -920,7 +935,7 @@ fn run(job: &Job, given: &Given, places: &Places, output: &Output) -> Result<(),
             let root = crate::repository::root(Path::new(".")).map_err(Failed::Unrooted)?;
             staged(&program, &root, stage, output, &|| Host::of(&root))
         }
-        Work::Lane(_) => Err(Failed::Elsewhere {
+        Work::Lane(_) | Work::Step(_) => Err(Failed::Elsewhere {
             job: job.name,
             place: job.place.said(),
         }),
@@ -2435,14 +2450,14 @@ mod tests {
         let failed = super::staged(
             &program,
             &root,
-            crate::model::Stage::Mutation,
+            crate::model::Stage::Coverage,
             &output,
             &look,
         )
         .expect_err("failed");
         assert_eq!(
             failed.to_string(),
-            "cargo xtask ci mutation ended with status 3"
+            "cargo xtask ci coverage ended with status 3"
         );
         // The release gone, and no rustup to install it: nothing runs.
         std::fs::remove_file(root.join("ran")).expect("removed");
@@ -2478,7 +2493,7 @@ mod tests {
                     _ => None,
                 })
                 .collect::<Vec<_>>(),
-            ["fuzz", "mutation", "coverage", "sanitizers"]
+            ["fuzz", "coverage", "sanitizers"]
         );
     }
 

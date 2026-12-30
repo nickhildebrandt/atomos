@@ -633,6 +633,8 @@ mod tests {
             history: root.path().join("history"),
             driver: root.path().join("driver"),
             base: None,
+            cores: None,
+            record: None,
         };
         let unread = super::run(root.path(), tempfile::tempfile().expect("a log"), &within);
         assert!(

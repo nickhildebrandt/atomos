@@ -129,16 +129,17 @@ atomos-instance-listener = { path = "../crates/atomos-instance-listener" }
 # its lane read (`read_release_statements`, decision 0115), what the
 # deps stage reads, the release set's table among it (`read_deps_inputs`), the router's continuous
 # testing's results and the tables its finds are returned in
-# (`read_mutation_results`, `read_continuous_tables`), the bench's
-# timelines (`read_bench_timeline`) and the machine under test's
-# readings (`read_bench_readings`), a test job's log read for its
-# tests (`read_ci_test_log`, decision 0259 §9), the sanitizers'
-# reports, their runs' record and their finds (`read_sanitizer_report`,
-# `read_sanitizer_finds`, decision 0259 §10), what the coverage
-# stage's settlement reads (`read_coverage`, measurement 0243), and an
-# upstream's archive, a crate's `.crate` or a Git revision's, as the
-# upstream watch reads it in memory (`read_upstream_archive`, roadmap
-# M24.101).
+# (`read_mutation_results`, `read_continuous_tables`), what the mutation
+# stage reads to take a unit's verdict from the gate's record
+# (`read_mutation_record`), the bench's timelines (`read_bench_timeline`)
+# and the machine under test's readings (`read_bench_readings`), a test
+# job's log read for its tests (`read_ci_test_log`, decision 0259 §9), the
+# sanitizers' reports, their runs' record and their finds
+# (`read_sanitizer_report`, `read_sanitizer_finds`, decision 0259 §10),
+# what the coverage stage's settlement reads (`read_coverage`,
+# measurement 0243), and an upstream's archive, a crate's `.crate` or a
+# Git revision's, as the upstream watch reads it in memory
+# (`read_upstream_archive`, roadmap M24.101).
 atomos-ci = { path = "../crates/atomos-ci" }
 # A person's software's coverage, LCOV's tracefile and V8's JSON, as the
 # coverage run of `atomos test` reads them (`read_lcov`, `read_v8_coverage`;
@@ -2517,6 +2518,10 @@ path = "targets/read_tool_list.rs"
 [[bin]]
 name = "read_mutation_results"
 path = "targets/read_mutation_results.rs"
+
+[[bin]]
+name = "read_mutation_record"
+path = "targets/read_mutation_record.rs"
 
 [[bin]]
 name = "read_continuous_tables"

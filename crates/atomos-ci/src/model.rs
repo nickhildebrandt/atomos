@@ -111,11 +111,14 @@ pub enum Stage {
     /// The measurements that ask services outside the host (§5d rule 33),
     /// run and recorded, and never failing the tier.
     Measurements,
+    /// The mutants of what a run holds (decision 0059 as amended
+    /// 2026-12-23): of the core's lines a block changed in stage 2, of the
+    /// whole core in stage 3 ([`crate::mutation`]); the continuous job
+    /// takes every crate's, a part at a time.
+    Mutation,
     /// Every absolute performance budget judged on a machine reserved for
     /// it, the run's last job, alone (§5d rule 45, [`crate::budgets`]).
     Budgets,
-    /// The mutants, by the router's VM.
-    Mutation,
     /// The feature tier run again under the candidate of Rust's next
     /// release, in a toolchain home of its own (roadmap M0.279).
     Candidate,
@@ -150,8 +153,8 @@ impl Stage {
         Self::Bench,
         Self::Outstanding,
         Self::Measurements,
-        Self::Budgets,
         Self::Mutation,
+        Self::Budgets,
         Self::Candidate,
         Self::Sanitizers,
     ];
@@ -189,11 +192,12 @@ impl Stage {
         }
     }
 
-    /// The tiers that run the stage: none for the fuzz targets' campaigns,
-    /// the mutants and the sanitizers, which the router's VM runs by name
-    /// -- the gates replay the fuzz targets' corpora instead -- nor for the
-    /// candidate, run by name while a release's candidate is recorded
-    /// ([`Stage::named_by`]).
+    /// The tiers that run the stage: none for the fuzz targets' campaigns
+    /// and the sanitizers, which the router's VM runs by name -- the gates
+    /// replay the fuzz targets' corpora instead -- nor for the candidate,
+    /// run by name while a release's candidate is recorded
+    /// ([`Stage::named_by`]); the mutants in stages 2 and 3 (decision 0059
+    /// as amended 2026-12-23).
     #[must_use]
     pub fn tiers(self) -> &'static [Tier] {
         match self {
@@ -204,11 +208,14 @@ impl Stage {
             | Self::Deps
             | Self::Secrets
             | Self::Docs => &[Tier::Commit, Tier::Feature, Tier::Release],
-            Self::Contract | Self::Clippy | Self::Docbuild | Self::Replay | Self::Coverage => {
-                &[Tier::Feature, Tier::Release]
-            }
+            Self::Contract
+            | Self::Clippy
+            | Self::Docbuild
+            | Self::Replay
+            | Self::Coverage
+            | Self::Flakes
+            | Self::Mutation => &[Tier::Feature, Tier::Release],
             Self::Affected => &[Tier::Feature],
-            Self::Flakes => &[Tier::Feature, Tier::Release],
             Self::Mechanism
             | Self::Effect
             | Self::Package
@@ -217,7 +224,7 @@ impl Stage {
             | Self::Outstanding
             | Self::Measurements
             | Self::Budgets => &[Tier::Release],
-            Self::Fuzz | Self::Mutation | Self::Candidate | Self::Sanitizers => &[],
+            Self::Fuzz | Self::Candidate | Self::Sanitizers => &[],
         }
     }
 
@@ -225,9 +232,7 @@ impl Stage {
     #[must_use]
     pub fn named_by(self) -> Option<&'static str> {
         match self {
-            Self::Fuzz | Self::Mutation | Self::Sanitizers => {
-                Some("the router's VM runs it, by its name")
-            }
+            Self::Fuzz | Self::Sanitizers => Some("the router's VM runs it, by its name"),
             Self::Candidate => Some(
                 "a gate VM runs it, by its name, while the toolchain snapshot records a candidate",
             ),
@@ -392,10 +397,10 @@ mod tests {
             in_tier(Tier::Feature),
             [
                 "commit", "format", "lint", "unsafe", "deps", "secrets", "docs", "contract",
-                "clippy", "docbuild", "replay", "affected", "coverage", "flakes"
+                "clippy", "docbuild", "replay", "affected", "coverage", "flakes", "mutation"
             ]
         );
-        assert_eq!(in_tier(Tier::Release).len(), 21);
+        assert_eq!(in_tier(Tier::Release).len(), 22);
         // The absolute budgets are judged strictly where the machine is the
         // run's alone: stage 3's last stage, on the release machine.
         assert_eq!(Stage::Budgets.tiers(), [Tier::Release]);
@@ -407,7 +412,11 @@ mod tests {
         // The measurements ask the world outside the host: stage 3's alone,
         // and never a lower tier's gate (§5d rule 33).
         assert_eq!(Stage::Measurements.tiers(), [Tier::Release]);
-        assert!(Stage::Fuzz.tiers().is_empty() && Stage::Mutation.tiers().is_empty());
+        // Fuzzed in no stage; the mutants of a block's change in stage 2
+        // and of the whole core in stage 3 (decision 0059 as amended
+        // 2026-12-23).
+        assert_eq!(Stage::Fuzz.tiers(), []);
+        assert_eq!(Stage::Mutation.tiers(), [Tier::Feature, Tier::Release]);
         // The candidate is no tier's: nothing about it turns a gate red.
         assert!(Stage::Candidate.tiers().is_empty() && Stage::Candidate.compiles());
         // The sanitizers' targets are installed on the router's VM alone,
@@ -487,7 +496,8 @@ mod tests {
         assert_eq!(kept_under(None, &stage_two), Some(Tier::Feature));
         assert_eq!(kept_under(None, &[Stage::Effect]), Some(Tier::Release));
         assert_eq!(kept_under(None, &[Stage::Affected, Stage::Effect]), None);
-        assert_eq!(kept_under(None, &[Stage::Mutation]), None);
+        assert_eq!(kept_under(None, &[Stage::Fuzz]), None);
+        assert_eq!(kept_under(None, &[Stage::Mutation]), Some(Tier::Feature));
         assert_eq!(kept_word(None), "none");
         assert_eq!(kept_word(Some(Tier::Feature)), "feature");
     }

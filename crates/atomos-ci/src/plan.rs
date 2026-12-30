@@ -154,6 +154,10 @@ pub enum Work {
     /// generator and each held to the one committed, byte for byte, by the
     /// driver's own program ([`crate::binding`]).
     Binding,
+    /// The mutants of what the tier holds -- the core's lines a block
+    /// changed, or the whole core -- each given its crate's tests, by the
+    /// driver itself ([`crate::mutation`]).
+    Mutation,
     /// `atomos-cryptography` the one crate that chooses cryptography, on
     /// what Cargo resolved for both workspaces ([`crate::cryptography`]).
     Cryptography,
@@ -450,6 +454,12 @@ impl Job {
             Work::Cryptography => "cargo metadata of both workspaces, and the cryptography \
                                    audit over it and the index"
                 .to_owned(),
+            Work::Mutation => "cargo mutants over the core -- its lines each commit of the \
+                               block changed in stage 2, two commits side by side, a verdict \
+                               the gate's record holds taken while its key holds, all of it in \
+                               stage 3 -- each mutant given its \
+                               crate's tests"
+                .to_owned(),
             Work::Toolchain => {
                 "the index's toolchain pin against the toolchain snapshot".to_owned()
             }
@@ -652,10 +662,8 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
         // flakes stage runs a quarter of the processors' test programs at
         // once, each with its threads, the machine loaded by the others
         // (crate::flakes), as the hunt ran them; fuzzing
-        // and the mutants take what they are given, each building in its
-        // own directory: the fuzz workspace's, instrumented by AFL
-        // (stage_fuzz), and the copies cargo-mutants makes under its TMPDIR
-        // (stage_mutation).
+        // takes what it is given, building in its own directory, the fuzz
+        // workspace's, instrumented by AFL (stage_fuzz).
         //
         // The bench's measurement takes the machine alone, as far as the
         // run is concerned: no job of its own beside it to move its times.
@@ -671,25 +679,51 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
             alone: true,
             ..whole
         },
+        Stage::Mutation => mutation_need(tier, machine),
         // The machine's, each into a directory of its own ([`whole_build`]).
-        Stage::Fuzz | Stage::Mutation | Stage::Candidate | Stage::Sanitizers => Need {
+        Stage::Fuzz | Stage::Candidate | Stage::Sanitizers => Need {
             build: whole_build(stage),
             ..whole
         },
     }
 }
 
+/// What the mutation stage needs in `tier` on `machine`: a copy of the
+/// checkout for each three cores, eight a unit -- in the feature tier two
+/// units side by side at most, in the release tier the whole core's one --
+/// as far as the memory holds them, each a clone with its own build
+/// directory under [`crate::mutation::COPIES`], which no other job writes,
+/// never a build directory of the run's; their memory bounded by the
+/// scope they run in ([`crate::mutation`]). Their tests admit themselves
+/// by the copies cargo-mutants runs, beside no other test job.
+fn mutation_need(tier: Tier, machine: &Machine) -> Need {
+    let units = if tier == Tier::Release {
+        1
+    } else {
+        crate::mutation::MOST_LANES
+    };
+    let copies = crate::mutation::copies(machine.cores)
+        .min(crate::mutation::held(machine.memory))
+        .min(units * crate::mutation::MOST_COPIES);
+    Need {
+        cores: (copies * crate::mutation::CORES_PER_COPY).min(machine.cores),
+        memory: crate::mutation::MEMORY_PER_COPY * GIB * copies as u64,
+        tests: Tests::Whole,
+        build: None,
+        alone: false,
+        own: &[crate::mutation::COPIES],
+    }
+}
+
 /// Where a stage that takes the whole machine builds into a directory of
 /// its own ([`need_of`]): fuzzing, instrumented by AFL (`stage_fuzz`); the
-/// mutants (`stage_mutation`); the feature tier whole under another
-/// compiler ([`crate::candidate`]), the machine's, as a whole run of the
+/// feature tier whole under another compiler ([`crate::candidate`]), the machine's, as a whole run of the
 /// tier takes it; both sanitizers' builds in one directory, so that what
 /// the host runs is built once ([`crate::sanitizers`]), one job at a time.
 /// None for any other stage.
 const fn whole_build(stage: Stage) -> Option<&'static str> {
     match stage {
         Stage::Fuzz => Some("fuzz/target-afl"),
-        Stage::Mutation => Some("target/mutants-tmp"),
         Stage::Candidate => Some(crate::candidate::HOME),
         Stage::Sanitizers => Some(crate::sanitizers::BUILD),
         _ => None,
@@ -984,6 +1018,9 @@ fn jobs_of(
         // The driver's alone: the candidate installed and held to its
         // record, and the tier run under it.
         Stage::Candidate => vec![job("tree", Work::Candidate, needed)],
+        // The driver's alone (decision 0200): the mutants of the core's
+        // lines the block changed in stage 2, of the whole core in stage 3.
+        Stage::Mutation => vec![job("mutants", Work::Mutation, needed)],
         _ => vec![legacy(arguments)],
     }
 }
@@ -1878,7 +1915,9 @@ mod tests {
         assert_eq!(build(Stage::Coverage), Some(COVERAGE));
         assert_eq!(build(Stage::Replay), Some("fuzz/target"));
         assert_eq!(build(Stage::Fuzz), Some("fuzz/target-afl"));
-        assert_eq!(build(Stage::Mutation), Some("target/mutants-tmp"));
+        // The mutants' copies, each its own clone with its own build under
+        // the stage's own directory: no directory of the run's is held.
+        assert_eq!(build(Stage::Mutation), None, "copies of their own");
         assert_eq!(build(Stage::Sanitizers), Some("target/sanitizers"));
         // Nothing compiled here.
         for stage in Stage::ALL.into_iter().filter(|stage| !stage.compiles()) {
@@ -1937,15 +1976,22 @@ mod tests {
             ..need_of(Stage::Lint, Tier::Feature, &machine)
         };
         assert_eq!(own.builds(), ", builds in target/clippy-fuzz");
-        // No other stage builds in clippy's own.
+        assert_eq!(
+            need_of(Stage::Mutation, Tier::Feature, &machine).builds(),
+            ", builds in target/mutation-copies"
+        );
+        // No other stage builds in clippy's own, nor in the mutants' copies.
         for stage in Stage::ALL {
             for tier in Tier::ALL {
                 let need = need_of(stage, tier, &machine);
-                if stage != Stage::Clippy {
+                if stage == Stage::Mutation {
+                    assert_eq!(need.own, [crate::mutation::COPIES], "{stage}");
+                } else if stage != Stage::Clippy {
                     assert!(need.own.is_empty(), "{stage}");
                     assert!(
-                        need.build
-                            .is_none_or(|build| ![CLIPPY_PRODUCT, CLIPPY_FUZZ].contains(&build)),
+                        need.build.is_none_or(|build| {
+                            ![CLIPPY_PRODUCT, CLIPPY_FUZZ, crate::mutation::COPIES].contains(&build)
+                        }),
                         "{stage}"
                     );
                 }
