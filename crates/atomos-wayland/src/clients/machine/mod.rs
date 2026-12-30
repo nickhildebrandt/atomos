@@ -52,18 +52,24 @@
 //! information, a `/proc` the process does not see -- counts nothing:
 //! [`Machine::said`] says which are measured. On an image the compositor
 //! runs under the services' hardening baseline, whose `ProcSubset=pid`
-//! hides `/proc/stat`: there the stalls are measured, and the steal is not,
-//! until the compositor is granted `/proc/stat` (the porting record's F-14,
-//! a question of the owner's). Reading `/proc/stat` takes some
-//! microseconds a processor, so a sample is taken only where a client is
-//! near its budget (`super::deadline`), never for every dispatch.
+//! hides `/proc/stat`; its manager opens the file for it before the walls
+//! stand and hands it in by the name [`PROCESSORS_HANDED`]
+//! (`OpenFile=/proc/stat:processors:read-only`, the coordinator's ruling of
+//! 2026-12-29 on F-14: `ProcSubset=pid` is not lifted), and the file is
+//! read again from its start at each sample. Reading `/proc/stat` takes
+//! some microseconds a processor, so a sample is taken only where a client
+//! is near its budget (`super::deadline`), never for every dispatch.
 
 pub mod group;
 pub mod processors;
 pub mod stall;
 pub mod task;
 
+use std::fs::File;
+use std::os::fd::OwnedFd;
+use std::os::unix::fs::FileExt as _;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use atomos_syscall_process::process::Pid;
@@ -85,8 +91,8 @@ pub enum Error {
 /// Where the machine's times are read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Machine {
-    /// `/proc/stat`, or the file a test writes in its stead.
-    processors: Option<PathBuf>,
+    /// `/proc/stat`, or the file a test writes in its stead, kept open.
+    processors: Option<Processors>,
     /// The directory of the process's threads, `/proc/self/task`.
     tasks: PathBuf,
     /// The control group's `memory.pressure`.
@@ -107,8 +113,43 @@ pub struct Sample {
     stalled: Option<Duration>,
 }
 
-/// The process's own `/proc/stat`.
-const PROCESSORS: &str = "/proc/stat";
+/// The processors' times, open: read again from its start at each sample,
+/// so that a file its manager opened for it before its walls stood is read
+/// as one opened now.
+#[derive(Debug, Clone)]
+struct Processors {
+    /// The file.
+    file: Arc<File>,
+    /// Where it is, as [`Machine::said`] names it.
+    at: PathBuf,
+}
+
+/// Two are the same where they name the same file: the open files' own
+/// numbers say nothing of the machine.
+impl PartialEq for Processors {
+    fn eq(&self, other: &Self) -> bool {
+        self.at == other.at
+    }
+}
+
+impl Eq for Processors {}
+
+/// The machine's `/proc/stat`.
+pub const PROCESSORS: &str = "/proc/stat";
+
+/// The name the compositor's manager hands it [`PROCESSORS`] under, opened
+/// before its walls stand (`OpenFile=`, `LISTEN_FDNAMES`).
+pub const PROCESSORS_HANDED: &str = "processors";
+
+/// The most a file of the processors' times may hold: `/proc/stat` of
+/// Linux's most processors, 8,192 lines of some hundred bytes, below it.
+const LARGEST: usize = 4 << 20;
+
+/// The first read of the processors' times: what `/proc/stat` holds on
+/// some hundred processors. A read that fills it is taken again, twice as
+/// large, from the start: the kernel writes the file whole at each read
+/// from its start, so a second read that went on would join two moments.
+const FIRST_READ: usize = 16 << 10;
 
 /// The directory of the process's threads.
 const TASKS: &str = "/proc/self/task";
@@ -124,11 +165,26 @@ impl Machine {
     /// be read once.
     #[must_use]
     pub fn of_this_process() -> Self {
+        Self::of_this_process_handed(None)
+    }
+
+    /// The machine this process runs on, its processors' times read from
+    /// `handed`, the file its manager opened for it as [`PROCESSORS`]
+    /// ([`PROCESSORS_HANDED`]), where it was handed one, else from
+    /// [`PROCESSORS`] opened here: each source kept where it could be read
+    /// once.
+    #[must_use]
+    pub fn of_this_process_handed(handed: Option<File>) -> Self {
         let stall = std::fs::read(GROUP)
             .ok()
             .and_then(|written| group::read(&written).ok())
             .map(|group| Path::new(GROUPS).join(group).join("memory.pressure"));
-        Self::at(PathBuf::from(PROCESSORS), PathBuf::from(TASKS), stall)
+        let processors = handed.or_else(|| File::open(PROCESSORS).ok());
+        Self::opened(
+            processors.map(|file| (file, PathBuf::from(PROCESSORS))),
+            PathBuf::from(TASKS),
+            stall,
+        )
     }
 
     /// The machine whose processors' steal `processors` says as
@@ -137,16 +193,29 @@ impl Machine {
     /// could be read once.
     #[must_use]
     pub fn at(processors: PathBuf, tasks: PathBuf, stall: Option<PathBuf>) -> Self {
-        let readable = |path: PathBuf, read: fn(&[u8]) -> bool| {
-            std::fs::read(&path)
-                .ok()
-                .filter(|written| read(written))
-                .map(|_| path)
-        };
+        let opened = File::open(&processors).ok().map(|file| (file, processors));
+        Self::opened(opened, tasks, stall)
+    }
+
+    /// The machine whose processors' steal the file `processors` opened at
+    /// its path says, whose threads' directories are in `tasks`, and whose
+    /// control group's stalls `stall` says: each source kept where it could
+    /// be read once.
+    fn opened(processors: Option<(File, PathBuf)>, tasks: PathBuf, stall: Option<PathBuf>) -> Self {
+        let processors = processors
+            .filter(|(file, _)| {
+                whole(file).is_some_and(|written| processors::read(&written).is_ok())
+            })
+            .map(|(file, at)| Processors {
+                file: Arc::new(file),
+                at,
+            });
+        let stall = stall
+            .filter(|path| std::fs::read(path).is_ok_and(|written| stall::read(&written).is_ok()));
         Self {
-            processors: readable(processors, |written| processors::read(written).is_ok()),
+            processors,
             tasks,
-            stall: stall.and_then(|path| readable(path, |written| stall::read(written).is_ok())),
+            stall,
         }
     }
 
@@ -156,8 +225,8 @@ impl Machine {
     pub fn sample(&self, thread: Pid) -> Sample {
         let stolen = self
             .processors
-            .as_deref()
-            .and_then(|path| std::fs::read(path).ok())
+            .as_ref()
+            .and_then(|processors| whole(&processors.file))
             .and_then(|written| processors::read(&written).ok())
             .unwrap_or_default();
         let task = self
@@ -182,7 +251,9 @@ impl Machine {
     /// The file the processors' steal is read from, where it is measured.
     #[must_use]
     pub fn steal_from(&self) -> Option<&Path> {
-        self.processors.as_deref()
+        self.processors
+            .as_ref()
+            .map(|processors| processors.at.as_path())
     }
 
     /// The control group's `memory.pressure` its stalls are read from,
@@ -196,8 +267,8 @@ impl Machine {
     /// its start.
     #[must_use]
     pub fn said(&self) -> String {
-        let measured = |source: &Option<PathBuf>, what: &str| {
-            source.as_deref().map_or_else(
+        let measured = |source: Option<&Path>, what: &str| {
+            source.map_or_else(
                 || format!("{what} not measured here"),
                 |path| format!("{what} from {}", path.display()),
             )
@@ -206,8 +277,8 @@ impl Machine {
             "a client is charged only the processor time its requests used: the hypervisor's time \
              left out, {}; memory stalls left out as far as the thread spent them in the kernel, \
              {}",
-            measured(&self.processors, "the processors' steal"),
-            measured(&self.stall, "the control group's stalls")
+            measured(self.steal_from(), "the processors' steal"),
+            measured(self.stalls_from(), "the control group's stalls")
         )
     }
 }
@@ -280,6 +351,32 @@ impl Observation {
     }
 }
 
+/// The file of the processors' times `inherited` holds by the name
+/// [`PROCESSORS_HANDED`], taken out of it: the descriptors systemd handed in
+/// at the start, each with its name.
+#[must_use]
+pub fn processors_handed(inherited: &mut Vec<(String, OwnedFd)>) -> Option<File> {
+    let at = inherited
+        .iter()
+        .position(|(name, _)| name == PROCESSORS_HANDED)?;
+    Some(File::from(inherited.remove(at).1))
+}
+
+/// What `file` holds, read whole from its start in one read; nothing where
+/// it does not read or holds more than [`LARGEST`].
+fn whole(file: &File) -> Option<Vec<u8>> {
+    let mut size = FIRST_READ;
+    loop {
+        let mut written = vec![0; size];
+        let read = file.read_at(&mut written, 0).ok()?;
+        if read < size {
+            written.truncate(read);
+            return Some(written);
+        }
+        size = size.checked_mul(2).filter(|size| *size <= LARGEST)?;
+    }
+}
+
 /// A count as the kernel writes one: decimal digits alone.
 fn count(word: &[u8]) -> Option<u64> {
     if word.is_empty() || !word.iter().all(u8::is_ascii_digit) {
@@ -290,13 +387,18 @@ fn count(word: &[u8]) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
+    use std::fs::File;
+    use std::os::fd::OwnedFd;
+    use std::path::Path;
     use std::time::Duration;
 
     use atomos_syscall_process::process::Pid;
 
     use super::task::Thread;
-    use super::{Machine, Observation, Sample};
+    use super::{
+        FIRST_READ, LARGEST, Machine, Observation, PROCESSORS, PROCESSORS_HANDED, Sample,
+        processors_handed,
+    };
 
     /// The calling thread.
     fn own() -> Pid {
@@ -403,10 +505,108 @@ mod tests {
     #[test]
     fn this_process_s_machine_says_its_processors_and_where_its_thread_is() {
         let machine = Machine::of_this_process();
-        assert_eq!(machine.processors, Some(PathBuf::from("/proc/stat")));
+        assert_eq!(machine.steal_from(), Some(Path::new("/proc/stat")));
         let read = machine.sample(own());
         let on = read.on().expect("the thread's processor");
         assert!(on < read.stolen.len(), "{read:?}");
+    }
+
+    /// Verifies: REQ-COMPOSITOR-24. Technique: partition (a file handed,
+    /// rewritten in place, its path gone; none handed). Oracle: proc(5) --
+    /// the kernel writes `/proc/stat` whole at each read from its start;
+    /// systemd.exec(5) on `OpenFile=`, a file opened by the manager and
+    /// handed in by its name.
+    #[test]
+    fn a_handed_file_of_the_processors_is_read_again_from_its_start_at_each_sample() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let stat = directory.path().join("stat");
+        std::fs::write(&stat, "cpu  0 0 0 0 0 0 0 3\ncpu0 0 0 0 0 0 0 0 1\n").expect("written");
+        let handed = File::open(&stat).expect("opened");
+        let machine = Machine::of_this_process_handed(Some(handed));
+        // Named as the file it stands for, the one its walls hide.
+        assert_eq!(machine.steal_from(), Some(Path::new(PROCESSORS)));
+        assert_eq!(machine.sample(own()).stolen, [Duration::from_millis(10)]);
+        // Rewritten in place, as the kernel's is at every read: read anew,
+        // from its start, and its path is not looked at again.
+        std::fs::write(
+            &stat,
+            "cpu  0 0 0 0 0 0 0 9\ncpu0 0 0 0 0 0 0 0 4\ncpu1 0 0 0 0 0 0 0 5\n",
+        )
+        .expect("written");
+        std::fs::remove_file(&stat).expect("removed");
+        assert_eq!(
+            machine.sample(own()).stolen,
+            [Duration::from_millis(40), Duration::from_millis(50)]
+        );
+        // A handed file that is not as the kernel writes it is no source.
+        std::fs::write(&stat, "cpu0 1\n").expect("written");
+        let malformed = Machine::of_this_process_handed(Some(File::open(&stat).expect("opened")));
+        assert_eq!(malformed.steal_from(), None);
+    }
+
+    /// Verifies: REQ-COMPOSITOR-24. Technique: boundary-value (a file
+    /// longer than the first read; one longer than the most it may hold).
+    /// Oracle: proc(5), one line a processor -- a machine of thousands of
+    /// processors is read whole, never in two reads of two moments.
+    #[test]
+    fn the_processors_times_are_read_whole_up_to_the_most_a_file_may_hold() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let stat = directory.path().join("stat");
+        let lines = (0..2000)
+            .map(|number| format!("cpu{number} 0 0 0 0 0 0 0 1\n"))
+            .collect::<Vec<_>>()
+            .concat();
+        assert!(lines.len() > FIRST_READ, "{}", lines.len());
+        std::fs::write(&stat, &lines).expect("written");
+        let machine = Machine::at(stat.clone(), directory.path().join("task"), None);
+        assert_eq!(machine.steal_from(), Some(stat.as_path()));
+        // The same file opened twice is the same machine; another file, not.
+        assert_eq!(
+            machine,
+            Machine::at(stat.clone(), directory.path().join("task"), None)
+        );
+        assert_ne!(
+            machine,
+            Machine::of_this_process_handed(Some(File::open(&stat).expect("opened")))
+        );
+        assert_eq!(
+            machine.sample(own()).stolen,
+            vec![Duration::from_millis(10); 2000]
+        );
+        let largest = directory.path().join("largest");
+        File::create(&largest)
+            .and_then(|file| file.set_len(u64::try_from(LARGEST).expect("a size") + 1))
+            .expect("made");
+        let machine = Machine::at(largest, directory.path().join("task"), None);
+        assert_eq!(machine.steal_from(), None);
+    }
+
+    /// Verifies: REQ-COMPOSITOR-24. Technique: partition (handed among
+    /// others; not handed). Oracle: `sd_listen_fds(3)` -- each descriptor
+    /// handed in has the name `LISTEN_FDNAMES` gives it.
+    #[test]
+    fn the_handed_processors_are_taken_out_of_what_was_handed_by_their_name() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let file = |name: &str| {
+            let path = directory.path().join(name);
+            std::fs::write(&path, name).expect("written");
+            OwnedFd::from(File::open(path).expect("opened"))
+        };
+        let mut inherited = vec![
+            ("lock".to_owned(), file("lock")),
+            (PROCESSORS_HANDED.to_owned(), file("processors")),
+        ];
+        let taken = processors_handed(&mut inherited).expect("handed");
+        assert_eq!(std::io::read_to_string(taken).expect("read"), "processors");
+        assert_eq!(
+            inherited
+                .iter()
+                .map(|(name, _)| name.as_str())
+                .collect::<Vec<_>>(),
+            ["lock"]
+        );
+        assert!(processors_handed(&mut inherited).is_none());
+        assert_eq!(inherited.len(), 1);
     }
 
     #[test]

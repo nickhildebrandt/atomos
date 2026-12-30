@@ -484,6 +484,9 @@ profile "atomos-setup" {
   # RuntimeDirectory=atomos-setup
   /run/atomos-setup/ rwkl,
   /run/atomos-setup/** rwkl,
+  # Its credentials, which its manager hands it in a directory of its own (LoadCredential= and the others).
+  /run/credentials/atomos-setup.service/ r,
+  /run/credentials/atomos-setup.service/* r,
   # ReadWritePaths=/sys/firmware/efi/efivars
   /sys/firmware/efi/efivars rwkl,
   /sys/firmware/efi/efivars/ rwkl,
