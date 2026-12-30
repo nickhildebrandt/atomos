@@ -137,8 +137,9 @@ would be a second HTTP. gRPC over it is the queued brief `03-grpc`
 listener that is a Unix socket of the machine (the coordinator,
 2026-12-25, on etcdkms1's finding). The protobuf messages are read and
 written on `atomos-protobuf`, the hand-written wire of decision 0122
-moved to one place by the lane `etcdkms1`, whose KMS plugin is the other
-gRPC server over a Unix socket and states the same stop. The follower
+moved to one place by the lane `etcdkms1`, whose KMS plugin was the other
+gRPC server over a Unix socket and stated the same stop (the plugin struck
+on 2026-12-29: decision 0384 as amended 2026-12-30). The follower
 block `45-kvmplugin2` (queued after this block, `03-grpc` and
 `layersintake2`) builds, on them:
 
