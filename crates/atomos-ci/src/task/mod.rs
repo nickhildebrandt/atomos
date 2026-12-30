@@ -323,6 +323,7 @@ pub fn dispatch(arguments: Vec<OsString>, output: &Output) -> ExitCode {
         "parts" => crate::partition::main(rest, output),
         "binding" => crate::binding::task(rest, output),
         "sysroot" if rest == ["check"] => handed(&crate::sysroot::checking(Path::new(".")), output),
+        "workspaces" => workspaces(rest, output),
         "manual" | "desktop" | "site" | "oracles" | "wayland" | "pdf-lab" | "compliance"
         | "sysroot" | "rust" | "intrusion-rules" => manual(&arguments, output),
         "help" | "--help" | "-h" => {
@@ -515,7 +516,10 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    the second run writes a file\n\
     \x20 binding [<crate>...]\n\
     \x20                    the generated bindings to C libraries written again from their\n\
-    \x20                    headers, those of the crates named or every one (decision 0261)\n\n";
+    \x20                    headers, those of the crates named or every one (decision 0261)\n\
+    \x20 workspaces <user ID>\n\
+    \x20                    where the user's QEMU tests' workspaces of this checkout lie: the\n\
+    \x20                    user's directory and the prefix of their names, a tab between\n\n";
 
 /// What `cargo xtask help` says.
 fn usage() -> String {
@@ -726,7 +730,7 @@ impl Error {
     }
 }
 
-/// A usage error of `ci`.
+/// A usage error of `ci`, `setup` or `workspaces`.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Misused {
     /// A tier that is none.
@@ -763,6 +767,9 @@ pub enum Misused {
          other stage and no tier: a gate never writes what it judges"
     )]
     WriteGaps,
+    /// `workspaces` without one user ID, a number: what it was given.
+    #[error("workspaces takes one user ID, a number, not {0:?}")]
+    Workspaces(Vec<String>),
 }
 
 /// `ci`'s command line read, as `ci/run-all.sh` read it: the options, then
@@ -2709,6 +2716,51 @@ fn withhold(arguments: &[String], output: &Output) -> ExitCode {
 fn withheld_into(from: &Path, to: &Path) -> Result<(), Error> {
     let bytes = std::fs::read(from).map_err(unread(from))?;
     std::fs::write(to, atomos_secret_patterns::withheld("output.log", &bytes)).map_err(unmade(to))
+}
+
+/// `workspaces`: where the QEMU tests' workspaces of the user its one
+/// argument names, a user ID, lie for this checkout -- the user's directory
+/// and the prefix every workspace's name of this checkout begins with
+/// there, a tab between them, as `atomos_test_workspaces` makes them, the
+/// one place the test harness makes them by too (roadmap M0.550). What a
+/// script asks that looks for them: a red run's evidence copied home, a
+/// sweep of the workspaces left. It says `/var/tmp`'s, which every machine
+/// the tests run on has (FHS 3.0, 5.15); the harness takes the system's
+/// temporary directory only on a machine without one, where no script
+/// looks.
+fn workspaces(arguments: &[String], output: &Output) -> ExitCode {
+    match read_workspaces(arguments) {
+        Ok(said) => {
+            output.answer(&said);
+            ExitCode::SUCCESS
+        }
+        Err(misused) => {
+            usage_error(output, &misused.to_string());
+            ExitCode::from(USAGE)
+        }
+    }
+}
+
+/// What `workspaces` says for `arguments`: the user's directory of
+/// workspaces and this checkout's prefix, a tab between, a line.
+///
+/// # Errors
+///
+/// Where `arguments` are not one user ID, said.
+pub fn read_workspaces(arguments: &[String]) -> Result<String, Misused> {
+    // Digits alone: `str::parse` takes a sign, which no user ID is written
+    // with.
+    let user = match arguments {
+        [user] if user.bytes().all(|byte| byte.is_ascii_digit()) => user.parse::<u32>().ok(),
+        _ => None,
+    }
+    .ok_or_else(|| Misused::Workspaces(arguments.to_vec()))?;
+    let under = std::path::Path::new(atomos_test_workspaces::WORKSPACES);
+    Ok(format!(
+        "{}\t{}\n",
+        atomos_test_workspaces::users(under, user).display(),
+        atomos_test_workspaces::checkout_prefix(atomos_test_workspaces::CHECKOUT)
+    ))
 }
 
 /// `cargo xtask shares`: how many records it read, or why it could not.

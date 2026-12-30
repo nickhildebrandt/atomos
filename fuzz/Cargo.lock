@@ -401,6 +401,7 @@ dependencies = [
  "atomos-synthetic",
  "atomos-syscall-process",
  "atomos-terminal-text",
+ "atomos-test-workspaces",
  "atomos-test-world",
  "atomos-toolchain-file",
  "atomos-tsv",
@@ -3384,6 +3385,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-test-workspaces"
+version = "0.1.0"
+dependencies = [
+ "atomos-checksum",
+]
+
+[[package]]
 name = "atomos-test-world"
 version = "0.1.0"
 dependencies = [
@@ -3493,6 +3501,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-terminal-text",
  "atomos-test-harness",
+ "atomos-test-workspaces",
  "atomos-test-world",
  "atomos-uri",
  "atomos-version",

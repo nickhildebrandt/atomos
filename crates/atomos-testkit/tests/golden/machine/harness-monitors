@@ -15,7 +15,7 @@ ICH9-LPC.disable_s3=0
 -drive
 if=pflash,format=raw,unit=0,readonly=on,file.driver=file,file.filename=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd
 -drive
-if=pflash,format=raw,unit=1,file.driver=file,file.filename=/var/tmp/atomos-qemu-0a1b2c-0123456789ab/desktop/vars.fd
+if=pflash,format=raw,unit=1,file.driver=file,file.filename=/var/tmp/atomos-qemu-1000/0a1b2c-0123456789ab/desktop/vars.fd
 -sandbox
 on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny
 -nodefaults
@@ -24,7 +24,7 @@ on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny
 dbus,addr=unix:path=display.bus
 -S
 -chardev
-socket,id=serial,path=own-line.sock,server=on,wait=off,logfile=/var/tmp/atomos-qemu-0a1b2c-0123456789ab/desktop/serial.log
+socket,id=serial,path=own-line.sock,server=on,wait=off,logfile=/var/tmp/atomos-qemu-1000/0a1b2c-0123456789ab/desktop/serial.log
 -serial
 chardev:serial
 -chardev
@@ -38,7 +38,7 @@ emulator,id=tpm0,chardev=tpm
 -device
 tpm-crb,tpmdev=tpm0
 -drive
-if=none,id=disk0,format=qcow2,file.driver=file,file.filename=/var/tmp/atomos-qemu-0a1b2c-0123456789ab/desktop/disk.qcow2
+if=none,id=disk0,format=qcow2,file.driver=file,file.filename=/var/tmp/atomos-qemu-1000/0a1b2c-0123456789ab/desktop/disk.qcow2
 -device
 virtio-blk-pci,drive=disk0,addr=0x02
 -device
