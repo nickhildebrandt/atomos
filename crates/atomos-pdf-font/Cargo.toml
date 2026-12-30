@@ -45,13 +45,13 @@ atomos-archive-decoder = { features = ["brotli"], workspace = true }
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
 atomos-archive-methods = { workspace = true }
 atomos-budget = { workspace = true }
+# The outlines a glyph is drawn from, in atomos's one plane geometry, the
+# display list's (decision 0423 point 5).
+atomos-geometry = { workspace = true }
 atomos-pdf-syntax = { workspace = true }
 # The flags of a font descriptor's /Flags (ISO 32000-2 Table 121), the
 # workspace's one way to spell a set of flags.
 bitflags = { workspace = true }
-# The outlines a glyph is drawn from, in the geometry the display list
-# (atomos-paint, on vello_cpu) draws (decision 0254).
-kurbo = { workspace = true }
 # Every font program -- Type 1, CFF, TrueType and OpenType -- read and its
 # outlines drawn unhinted (decision 0254 section 5).
 skrifa = { workspace = true }

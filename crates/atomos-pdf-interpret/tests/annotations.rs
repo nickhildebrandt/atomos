@@ -10,7 +10,7 @@ mod common;
 use std::sync::Arc;
 
 use atomos_budget::Stored;
-use atomos_paint::kurbo::{Rect, Shape as _};
+use atomos_geometry::{Rect, Shape as _};
 use atomos_paint::list::Kind;
 use atomos_pdf_font::Fonts;
 use atomos_pdf_font::substitute::SystemFonts;

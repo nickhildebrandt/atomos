@@ -19,7 +19,7 @@
 //! of v, then u: where a patch folds over itself, its greater v paints
 //! over the lesser, as the standard has it.
 
-use atomos_paint::kurbo::{Point, Vec2};
+use atomos_geometry::{Point, Vec2};
 
 use super::mesh::{Triangles, Vertex};
 use super::packed::Reader;
@@ -96,7 +96,7 @@ fn each(
 fn next(reader: &mut Reader<'_>, tensor: bool, previous: Option<&Patch>) -> Option<Patch> {
     let flag = usize::try_from(reader.flag()?).ok()?;
     let mut patch = Patch {
-        points: [Point::ZERO; 16],
+        points: [Point::ORIGIN; 16],
         colours: [[0.0; VALUES]; 4],
     };
     let (first_point, first_colour) = if flag == 0 {
@@ -126,7 +126,7 @@ fn next(reader: &mut Reader<'_>, tensor: bool, previous: Option<&Patch>) -> Opti
 /// The control points `p[i][j]` of `patch`, i along u and j along v; a
 /// Coons patch's inner four made from its twelve (section 8.7.4.5.8).
 fn control(patch: &Patch, tensor: bool) -> [[Point; 4]; 4] {
-    let at = |place: usize| patch.points.get(place).copied().unwrap_or(Point::ZERO);
+    let at = |place: usize| patch.points.get(place).copied().unwrap_or(Point::ORIGIN);
     let mut points = ORDER.map(|row| row.map(at));
     if !tensor {
         let p = points.map(|row| row.map(Point::to_vec2));

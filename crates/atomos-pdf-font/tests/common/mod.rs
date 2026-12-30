@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use atomos_budget::{Budget, Limits as BudgetLimits};
+use atomos_geometry::{Rect, Shape};
 use atomos_pdf_font::cmap::BfString;
 use atomos_pdf_font::substitute::SystemFonts;
 use atomos_pdf_font::{CharacterCode, Font, FontGlyph, Fonts, OutlineGlyph};
@@ -24,7 +25,6 @@ use atomos_pdf_syntax::context::{Context, Limits};
 use atomos_pdf_syntax::diagnostic::Code;
 use atomos_pdf_syntax::document::Document;
 use atomos_pdf_syntax::object::Dictionary;
-use kurbo::{Rect, Shape};
 use tempfile::TempDir;
 
 /// A PDF file being written: its objects by number.

@@ -44,6 +44,13 @@ this lane:
    store, found by halving: 257 KiB at 96, 258 at 192, 268 at 600 -- the
    block's 256 KiB and the glyphs' coverage. The corpus's heaviest pages
    wait for the interpreter (M22.192), which makes their lists.
+   *Note of 2026-12-29 (block geometryadopt, roadmap M22.708):* the
+   rasteriser these figures measured, on vello_cpu, has been removed
+   (decision 0423: PDF pages and the desktop are drawn by the graphics
+   card, printing by the processor through tile programs); the figures
+   stay as what it cost. A tile's time on the card and on the print
+   drawer is measured by the blocks that build them (01-pagesoncard1,
+   01-tileraster1).
 3. **No.** Built for release on one machine, side by side: the helper is
    1,443,640 bytes before and 1,440,376 after (3,264 fewer); the first frame of the 24-megapixel photo for
    a screen of 2560 by 1600, 31 runs, took 98.5 ms of the processor at the
