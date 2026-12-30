@@ -37,7 +37,7 @@ pub(super) fn looked_up(namespace: &str, name: &str) -> Option<Ipv4Addr> {
         }
         #[expect(
             clippy::disallowed_methods,
-            reason = "the router's resolver asked again two seconds later: the name comes with \
+            reason = "remote backoff: the router's resolver asked again two seconds later: the name comes with \
                       the machine's lease, taken on another machine, which tells the prober \
                       nothing"
         )]
@@ -74,7 +74,7 @@ pub(super) fn found_by_card(namespace: &str, card: &str) -> Option<Ipv4Addr> {
         }
         #[expect(
             clippy::disallowed_methods,
-            reason = "the network scanned again two seconds later: the device takes its address \
+            reason = "remote backoff: the network scanned again two seconds later: the device takes its address \
                       on a machine of its own, which tells the prober nothing"
         )]
         std::thread::sleep(Duration::from_secs(2));

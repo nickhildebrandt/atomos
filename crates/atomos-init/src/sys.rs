@@ -394,16 +394,12 @@ pub(crate) fn restart() -> ! {
 }
 
 /// Only reached if the kernel refused, and PID 1 may not end: an init that
-/// exits is a kernel panic, which scrolls the message away. So it waits,
-/// without spending the processor on it.
+/// exits is a kernel panic, which scrolls the message away. So it waits
+/// for nothing: parked, with no timer to wake it, the processor spent on
+/// nothing; a spurious wake-up parks it again.
 fn wait_forever() -> ! {
     loop {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "PID 1, refused its restart, may not end and has nothing left to wait for: \
-                      it waits an hour at a time, the processor spent on nothing"
-        )]
-        std::thread::sleep(std::time::Duration::from_secs(3600));
+        std::thread::park();
     }
 }
 
