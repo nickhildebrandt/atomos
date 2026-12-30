@@ -10,7 +10,9 @@
 //! as the stub measures it started in that profile (roadmap M8.24), and the
 //! entries systemd-boot's menu makes of it as a UKI and as a `.conf`,
 //! ranked and titled by the one model of the menu (roadmap M9.84) -- the
-//! same of what a disk's reader reads of it for the menu as of the whole.
+//! same of what a disk's reader reads of it for the menu as of the whole;
+//! and the release its stub names in its `.sdmagic`, read as the image check
+//! reads it (roadmap M4.304).
 //!
 //! Checksums: the one-byte checksum of a FAT long name over its 8.3 alias, a
 //! mismatch dropping the long name.
@@ -37,6 +39,7 @@ fn exercise(data: &[u8]) {
     ]);
     menu(data);
     let _ = atomos_image::pcr::policy_of(data);
+    let _ = atomos_image::pcr::stub_release(data);
     if let Ok(profiles) = atomos_image::uki::profiles(data) {
         // Every profile the table says it carries, and the one past them.
         for profile in 0..=profiles.min(8) {

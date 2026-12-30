@@ -26,7 +26,32 @@ finds this, and runs it. What it does is short and in one order:
    daemon, its claims and its unit, which the initramfs carries in an archive
    of their own below `/atomos/test` — written through the stack, so that they
    land in the writable layer and the image stays as it ships
-   ([Q-184](../planning/decided.md#the-test-foundation)). A file is laid
+   ([Q-184](../planning/decided.md#the-test-foundation)). An image is fitted
+   for a test where its own line is a test image's, ending in the test
+   fittings' words (`atomos_image_names::fitted_for_a_test`): the line is
+   signed with the UKI and the kernel's held to it word for word, and a test
+   image is never signed for a machine's db
+   ([decision 0062](../decisions/0062-an-ovmf-variable-store-of-our-own.md)).
+   The initramfs alone tells nothing: a boot loader may hand the kernel an
+   archive of its own before the image's -- a Boot Loader Specification
+   Type #1 entry's `initrd`, which systemd-boot loads from the ESP unverified,
+   and which systemd's stub takes from release 261 on (systemd 257's refuses
+   to start, measured in QEMU) -- and its files stand wherever the image's
+   own archive lays nothing. So a test's parts found under any other line
+   stop the start before anything of the system runs, saying so, the start
+   its cause: "atomos cannot start: holding the initramfs to the image's own
+   failed (...); start it by the boot entry its installer wrote, which hands
+   it nothing but the image" (REQ-BOOT-254; the QEMU test `planted_initrd`).
+   Every other file `atomos-init` reads from the initramfs -- the image's
+   line and the tables of the modules it loads
+   (`boot::read_in_the_initramfs`) -- the image's own archive lays,
+   replacing a file an archive before it placed there (REQ-BOOT-255). What
+   `atomos-init`'s dynamic loader reads before it runs -- an archive's
+   `/etc/ld.so.preload`, its `glibc-hwcaps` libraries -- no check of
+   `atomos-init`'s reaches, so no image is built on a stub that takes such
+   an archive (REQ-BOOT-256, [the UKI](../output/uki.md)). A measured
+   image's parts for systemd are a layer of their own, `/atomos/measured`,
+   which only a measured `atomos-init` reads. A file is laid
    with its mode less the set-user-ID and set-group-ID bits: a test's file
    raises no privilege, as no image's does
    ([decision 0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md)).
@@ -155,7 +180,10 @@ atomos cannot start: holding the kernel's command line to the image's own failed
 ```
 
 The next step is the start's, at atomos Setup's start too: the cause is
-how the machine was started (`boot::Error::of_the_start`). Only a version
+how the machine was started (`boot::Error::cause`, `boot::Cause::Line`;
+for a test's parts found under a line that is no test image's,
+`boot::Cause::Archive`, whose step is the entry its installer wrote, which
+hands it nothing but the image). Only a version
 on trial says otherwise, as the machine falls back by itself whatever the
 cause; it and every other failure end with their step
 [below](#if-it-fails-one-sentence-says-why-and-what-comes-next).

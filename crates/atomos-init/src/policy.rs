@@ -18,6 +18,12 @@
 //! (`crate::boot::Options::setup`), not what the files are: the key without
 //! its signature at the system's start is an image the stub was not handed
 //! whole, and a signature without its key is no state the stub leaves.
+//! Nor is a signature at Setup's start, whose profile carries none: the
+//! stub lays the two files after the image's own archive, so that what any
+//! archive before it held there is laid over, but at Setup's start it lays
+//! the key alone, and a signature found beside it was laid by an archive
+//! the image does not carry -- a boot entry's initrd, which systemd's stub
+//! takes from release 261 on (REQ-BOOT-255).
 //!
 //! [decision 0065]: ../../../docs/decisions/0065-the-signed-pcr-policy.md
 
@@ -60,6 +66,16 @@ pub enum Error {
         /// Its key, missing.
         key: PathBuf,
     },
+    /// A signature is there at atomos Setup's start, whose profile the stub
+    /// hands the key alone.
+    #[error(
+        "{signature} is there at atomos Setup's start, whose profile the stub hands no signature: \
+         an archive the image does not carry laid it, and nothing of the policy is handed on"
+    )]
+    SignedAtSetup {
+        /// The signature.
+        signature: PathBuf,
+    },
     /// The key is there and its signature is not, and the start is the
     /// system's, which the stub hands both.
     #[error(
@@ -89,18 +105,20 @@ pub enum Error {
 /// # Errors
 ///
 /// [`Error::Unkeyed`] where the signature is there without its key,
+/// [`Error::SignedAtSetup`] where it is there at Setup's start,
 /// [`Error::Unsigned`] where the key is there without its signature at a
 /// start that is not Setup's, and [`Error::Copied`] where one cannot be
-/// read or written. Nothing is handed on after either of the first two.
+/// read or written. Nothing is handed on after any of the first three.
 pub fn hand(from: &Path, root: &Path, setup: bool) -> Result<Handed, Error> {
     use std::os::unix::fs::PermissionsExt as _;
     let [signature, key] = FILES.map(|file| from.join(file));
-    let (handed, files): (Handed, &[&str]) = match (signature.is_file(), key.is_file()) {
-        (false, false) => return Ok(Handed::Nothing),
-        (true, false) => return Err(Error::Unkeyed { signature, key }),
-        (false, true) if setup => (Handed::Key, &FILES[1..]),
-        (false, true) => return Err(Error::Unsigned { key, signature }),
-        (true, true) => (Handed::Both, &FILES),
+    let (handed, files): (Handed, &[&str]) = match (signature.is_file(), key.is_file(), setup) {
+        (false, false, _) => return Ok(Handed::Nothing),
+        (true, false, _) => return Err(Error::Unkeyed { signature, key }),
+        (true, true, true) => return Err(Error::SignedAtSetup { signature }),
+        (false, true, true) => (Handed::Key, &FILES[1..]),
+        (false, true, false) => return Err(Error::Unsigned { key, signature }),
+        (true, true, false) => (Handed::Both, &FILES),
     };
     let to = root.join(TO);
     std::fs::create_dir_all(&to).map_err(|why| Error::Copied {
@@ -190,6 +208,27 @@ mod tests {
             .mode();
         assert_eq!(mode & 0o777, 0o444);
         assert!(!to.join(FILES[0]).exists());
+    }
+
+    /// Verifies: REQ-BOOT-255. Technique: partition -- a signature beside
+    /// the key at atomos Setup's start, whose profile the stub hands none.
+    /// Oracle: decision 0260 (Setup is handed the key alone) -- a
+    /// signature there is an archive's of the start's own, said, and
+    /// nothing is handed on.
+    #[test]
+    fn a_signature_at_atomos_setup_s_start_is_said_and_nothing_handed() {
+        let (from, root) = (directory(), directory());
+        for file in FILES {
+            std::fs::write(from.path().join(file), b"x").expect("written");
+        }
+        let error = hand(from.path(), root.path(), true).expect_err("signed at Setup");
+        assert!(matches!(error, Error::SignedAtSetup { .. }));
+        let said = atomos_error::said(&error);
+        assert!(
+            said.contains(FILES[0]) && said.contains("atomos Setup's start"),
+            "{said}"
+        );
+        assert!(!root.path().join(TO).exists());
     }
 
     #[test]
