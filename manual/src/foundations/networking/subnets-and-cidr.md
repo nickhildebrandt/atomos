@@ -158,7 +158,7 @@ which by custom is the first or the last address of the range.
 - A network's DHCP run is written as its first and last address, inside
   the range, and a machine that provides the network takes the range's
   first host address unless another is written, as
-  [Add a network and a service](../../get-started/network-and-service.md)
+  [Add a network and SSH](../../get-started/network-and-service.md)
   shows.
 - atomos's firewall accepts the inward services of a network the internet
   is behind from that network's own subnet alone, as
