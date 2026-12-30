@@ -1716,6 +1716,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one partition of the command lines the daemon is started with, each case a line"
+    )]
     fn a_command_the_prober_runs_is_told_apart_from_a_claims_file() {
         let exit = |code: std::process::ExitCode| format!("{code:?}");
         let arguments = |words: &[&str]| -> Vec<String> {

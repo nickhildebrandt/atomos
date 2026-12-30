@@ -350,7 +350,11 @@ fn a_refusal_s_cause_names_no_path_of_the_file_or_the_trash() {
             source: std::io::Error::other("refused"),
         },
     ] {
-        assert!(error.to_string().contains("plans for june"), "{error}");
+        assert!(
+            error.to_string().contains("plans for june"),
+            "{}",
+            atomos_error::said(&error)
+        );
         assert!(
             !error.cause().contains("plans for june"),
             "{}",

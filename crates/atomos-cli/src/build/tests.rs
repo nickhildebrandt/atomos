@@ -1109,6 +1109,7 @@ fn a_build_hands_on_the_machine_s_own_vault_it_carried_and_says_so() {
         record: std::path::PathBuf::new(),
         cached: std::collections::BTreeSet::new(),
         sources: Vec::new(),
+        files: crate::sarif::Files::default(),
     };
     let beside = || super::Carried {
         vault: "the vault beside the configuration".to_owned(),

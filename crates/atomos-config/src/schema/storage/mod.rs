@@ -2394,10 +2394,12 @@ mod tests {
     }
 
     #[test]
-    fn a_pool_s_backup_takes_its_own_datasets_and_the_device_vault_kept_there() {
-        // M19.6, Q-128: every dataset atomos mounts from the pool, and the
-        // device vault's only from the pool that keeps it -- never from
-        // another, nor from a pool the configuration does not declare.
+    fn a_pool_s_backup_takes_its_own_datasets_and_never_the_device_vault() {
+        // M19.6: every dataset the configuration declares on the pool, and
+        // never the device vault, not even from the pool that keeps it
+        // (Q-128, D-20261230-0900: a vault rolled back from a copy is an
+        // attack) -- nor anything from a pool the configuration does not
+        // declare.
         let vault = (
             crate::schema::vault::DEVICE_VAULT_DATASET,
             std::borrow::Cow::Borrowed(crate::schema::vault::DEVICE_VAULT_MOUNT),
@@ -2410,14 +2412,13 @@ mod tests {
                 [("more", std::borrow::Cow::Borrowed("/more"))]
             );
             assert_eq!(config.backed_up("absent"), []);
+            let data = config.backed_up("data");
+            assert!(data.contains(&srv) && !data.contains(&vault), "{data:?}");
         }
-        let data = kept.backed_up("data");
         assert!(
-            data.contains(&srv) && data.last() == Some(&vault),
-            "{data:?}"
+            kept.device_vault_pool().is_some(),
+            "the vault is kept on a pool"
         );
-        let data = plain.backed_up("data");
-        assert!(data.contains(&srv) && !data.contains(&vault), "{data:?}");
     }
 
     #[test]

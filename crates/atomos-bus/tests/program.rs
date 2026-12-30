@@ -291,6 +291,10 @@ fn launcher() -> ExitCode {
 
 /// The part `role` names, played to its end.
 #[expect(
+    clippy::too_many_lines,
+    reason = "one match of every part the test plays, each a line or two"
+)]
+#[expect(
     clippy::disallowed_methods,
     reason = "the part played speaks as the program it plays: the broker's journal on its standard error, the confined probe's answer on its standard output, which the test reads (CONTRIBUTING.md §6b)"
 )]
