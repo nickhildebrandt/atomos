@@ -17,8 +17,11 @@
 //! checkout's reference -- the command writes nothing into the checkout
 //! -- and judges the counts by the checkout's own rows, each bound held
 //! to follow its figure, no more than twice the bench's margin above it
-//! (`holds`); the `bench` stage of the release tier asks it of the
-//! candidate.
+//! (`holds`) -- or, above its bound, within its cell's number, a decided
+//! trade (`atomos_conformance::budgets::Accepted`, rule 45) said with the
+//! cell where it was needed: a row's cell bounds that row's figure alone,
+//! and every row without one is judged by its bound ([`Accepting`]); the
+//! `bench` stage of the release tier asks it of the candidate.
 //!
 //! Beside the whole count and its verdict, both callers say the count's
 //! **own part** in one fixed line, [`Own::said`]: the instructions the
@@ -83,7 +86,8 @@ use std::ffi::OsStr;
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 
-use atomos_conformance::budgets::{self, Bound, Gate, Unit};
+use atomos_conformance::Day;
+use atomos_conformance::budgets::{self, Beyond, Bound, Budget, Gate, Unit};
 use atomos_text_location::{Lines, Location};
 
 use super::{Error, copied, file, prepared};
@@ -149,45 +153,103 @@ pub const ALLOCATOR: &str = "libjemalloc.so.2";
 /// count it was written of.
 pub const MARGIN: u64 = 5;
 
-/// A count, and the bound its row holds it to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// A row's cell, where the row has one: the decided trade that accepts its
+/// figure above the row's own bound, within the cell's number, until its
+/// last day (`atomos_conformance::budgets::Budget::held_by`, rule 45). A
+/// cell bounds its own row's figure alone -- each of [`ROW`], [`MANY_ROW`]
+/// and [`MACHINE_ROW`] takes its own --, and only above the row's bound:
+/// there it stands in place of the bound that follows the figure
+/// ([`holds`]), and every figure no cell accepts is judged by its row's
+/// bound as a row without a cell judges it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Accepting {
+    /// The row, its bound and its cell.
+    pub row: Budget,
+    /// The day the figure is judged on: past the cell's last day it
+    /// accepts nothing.
+    pub today: Day,
+}
+
+impl Accepting {
+    /// The cell's verdict over `figure`, where that is above `bound`, its
+    /// row's own: within the cell's number, said with the cell, or beyond
+    /// it, or the cell past its day. None where the figure is within its
+    /// bound, which the cell does not judge.
+    fn over(&self, figure: i128, bound: u64) -> Option<Result<String, Beyond>> {
+        (figure > i128::from(bound)).then(|| {
+            self.row.held_by(self.today, |most| {
+                figure * 1000 <= i128::from(most.thousandths())
+            })
+        })
+    }
+}
+
+/// A count, the bound its row holds it to, and the row's cell where it has
+/// one.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Counted {
     /// The instructions counted.
     pub count: u64,
     /// The most its row allows.
     pub bound: u64,
+    /// Its row's cell, which may accept the count above the bound.
+    pub accepted: Option<Accepting>,
 }
 
 impl Counted {
     /// Whether the count is within its bound, and the bound follows the
-    /// count (`holds`).
+    /// count (`holds`) -- or, above the bound, its row's cell accepts it
+    /// ([`Accepting`]).
     #[must_use]
-    pub fn held(self) -> bool {
-        holds(i128::from(self.count), self.bound)
+    pub fn held(&self) -> bool {
+        held_by_row(i128::from(self.count), self.bound, self.accepted.as_ref())
     }
 
     /// Whether the bound lies more than twice the bench's margin above the
     /// count (`loose`).
     #[must_use]
-    pub fn loose(self) -> bool {
+    pub fn loose(&self) -> bool {
         loose(i128::from(self.count), self.bound)
     }
 
     /// The bound its row is to hold where it is [`Counted::loose`]: the
     /// count and the bench's margin above it, a whole number (`followed`).
     #[must_use]
-    pub fn followed(self) -> u64 {
+    pub fn followed(&self) -> u64 {
         followed(self.count)
     }
 
-    /// The count and its verdict, as the bench says them (`verdict`).
+    /// The count and its verdict, as the bench says them (`verdict`), or
+    /// its row's cell's where it is above the bound.
     #[must_use]
-    pub fn said(self) -> String {
+    pub fn said(&self) -> String {
         format!(
             "atomos validate {PROJECT}: {} instructions, {} (ci/budgets.tsv, {ROW})\n",
             self.count,
-            verdict(i128::from(self.count), self.bound)
+            said_by_row(i128::from(self.count), self.bound, self.accepted.as_ref())
         )
+    }
+}
+
+/// Whether the row of the bound `bound` and the cell `cell`, where it has
+/// one, holds the figure `figure`: above the bound, where the cell accepts
+/// it ([`Accepting`]); else where the bound holds it and follows it
+/// ([`holds`]).
+fn held_by_row(figure: i128, bound: u64, cell: Option<&Accepting>) -> bool {
+    match cell.and_then(|cell| cell.over(figure, bound)) {
+        Some(judged) => judged.is_ok(),
+        None => holds(figure, bound),
+    }
+}
+
+/// The verdict of the row of the bound `bound` and the cell `cell`, where
+/// it has one, over the figure `figure`: above the bound, the cell's, said
+/// with it; else the bound's ([`verdict`]).
+fn said_by_row(figure: i128, bound: u64, cell: Option<&Accepting>) -> String {
+    match cell.and_then(|cell| cell.over(figure, bound)) {
+        Some(Ok(accepted)) => accepted,
+        Some(Err(beyond)) => atomos_error::said(&beyond),
+        None => verdict(figure, bound),
     }
 }
 
@@ -239,7 +301,7 @@ fn verdict(figure: i128, bound: u64) -> String {
 /// The `atomos` of `checkout` run under `valgrind`'s callgrind over a copy
 /// of its reference project made in `into`, a directory not there yet, where
 /// callgrind's file stays: its count, and the bound the checkout's own row
-/// gives it.
+/// gives it, with the row's cell where it has one.
 ///
 /// # Errors
 ///
@@ -256,11 +318,15 @@ pub fn counted(valgrind: &Path, checkout: &Path, into: &Path) -> Result<Counted,
             path: atomos,
         });
     }
-    let bound = bound(&checkout.join(budgets::LIST), ROW)?;
+    let (bound, accepted) = held_to(&checkout.join(budgets::LIST), ROW)?;
     let project = into.join(REFERENCE);
     copied(&checkout.join(PROJECT), &project, |_| true)?;
     let count = count(valgrind, &atomos, &project, &into.join(FILE))?;
-    Ok(Counted { count, bound })
+    Ok(Counted {
+        count,
+        bound,
+        accepted,
+    })
 }
 
 /// The instructions `atomos validate` executes over `project`, run by
@@ -303,18 +369,36 @@ fn summary(text: &str) -> Option<u64> {
 /// [`Error::Prepared`]: the table unread, or `row` not there or not of
 /// that form.
 pub fn bound(table: &Path, row: &str) -> Result<u64, Error> {
+    held_to(table, row).map(|(bound, _)| bound)
+}
+
+/// The bound of the row `row` in the table at `table`, as [`bound`] reads
+/// it, and the row's cell where it has one, judged today
+/// (`crate::verdict::today`): none where it has none.
+///
+/// # Errors
+///
+/// As [`bound`]'s.
+fn held_to(table: &Path, row: &str) -> Result<(u64, Option<Accepting>), Error> {
     let text = std::fs::read_to_string(table).map_err(file(table, "read"))?;
     budgets::read(&text)
         .into_iter()
         .flatten()
         .find(|budget| budget.id == row)
-        .and_then(|budget| match (budget.gate, budget.unit, budget.bound) {
-            (Gate::Count, Unit::Instructions, Bound::AtMost(most))
-                if most.thousandths() % 1000 == 0 =>
-            {
-                Some(most.thousandths() / 1000)
-            }
-            _ => None,
+        .and_then(|budget| {
+            let most = match (budget.gate, budget.unit, budget.bound) {
+                (Gate::Count, Unit::Instructions, Bound::AtMost(most))
+                    if most.thousandths() % 1000 == 0 =>
+                {
+                    most.thousandths() / 1000
+                }
+                _ => return None,
+            };
+            let accepted = budget.accepted.is_some().then(|| Accepting {
+                row: budget,
+                today: crate::verdict::today(),
+            });
+            Some((most, accepted))
         })
         .ok_or_else(|| Error::Prepared {
             said: format!("reading {}", table.display()),
@@ -401,8 +485,9 @@ fn report(counted: &Counted, checkout: &Path, into: &Path) -> String {
 }
 
 /// The count of the reference grown by desks, beside the reference's own:
-/// what a machine more costs, and the bounds their rows hold both to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// what a machine more costs, and the bounds their rows hold both to, with
+/// each row's cell where it has one.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Many {
     /// The instructions counted over the grown project.
     pub count: u64,
@@ -416,6 +501,11 @@ pub struct Many {
     pub bound: u64,
     /// The most its row, [`MACHINE_ROW`], allows a machine added to cost.
     pub machine_bound: u64,
+    /// [`MANY_ROW`]'s cell, which may accept the count above its bound.
+    pub accepted: Option<Accepting>,
+    /// [`MACHINE_ROW`]'s cell, which may accept what a machine costs above
+    /// its bound.
+    pub machine_accepted: Option<Accepting>,
 }
 
 impl Many {
@@ -423,30 +513,40 @@ impl Many {
     /// shared by the machines added, a whole number, the remainder
     /// dropped; below nought where the grown project counted less.
     #[must_use]
-    pub fn a_machine(self) -> i128 {
+    pub fn a_machine(&self) -> i128 {
         (i128::from(self.count) - i128::from(self.reference)) / i128::from(self.added.get())
     }
 
     /// Whether both rows hold their figures (`holds`): the count
     /// [`MANY_ROW`]'s bound, and what a machine costs [`MACHINE_ROW`]'s,
-    /// each within its bound and followed by it.
+    /// each within its bound and followed by it -- or, above it, accepted
+    /// by that row's own cell ([`Accepting`]).
     #[must_use]
-    pub fn held(self) -> bool {
-        holds(i128::from(self.count), self.bound) && holds(self.a_machine(), self.machine_bound)
+    pub fn held(&self) -> bool {
+        held_by_row(i128::from(self.count), self.bound, self.accepted.as_ref())
+            && held_by_row(
+                self.a_machine(),
+                self.machine_bound,
+                self.machine_accepted.as_ref(),
+            )
     }
 
     /// The count and what a machine costs, each with its verdict, in its
     /// one fixed line beside the reference's.
     #[must_use]
-    pub fn said(self) -> String {
+    pub fn said(&self) -> String {
         format!(
             "many: {} instructions at {} machines, {} (ci/budgets.tsv, {MANY_ROW}); {} a \
              machine, {} (ci/budgets.tsv, {MACHINE_ROW})\n",
             self.count,
             self.machines,
-            verdict(i128::from(self.count), self.bound),
+            said_by_row(i128::from(self.count), self.bound, self.accepted.as_ref()),
             self.a_machine(),
-            verdict(self.a_machine(), self.machine_bound)
+            said_by_row(
+                self.a_machine(),
+                self.machine_bound,
+                self.machine_accepted.as_ref()
+            )
         )
     }
 }
@@ -466,7 +566,8 @@ impl Many {
 /// ([`Error::Ungrown`]) --, or the run failed or said no count.
 pub fn many(valgrind: &Path, checkout: &Path, into: &Path, reference: u64) -> Result<Many, Error> {
     let table = checkout.join(budgets::LIST);
-    let (most, most_a_machine) = (bound(&table, MANY_ROW)?, bound(&table, MACHINE_ROW)?);
+    let ((most, accepted), (most_a_machine, machine_accepted)) =
+        (held_to(&table, MANY_ROW)?, held_to(&table, MACHINE_ROW)?);
     let project = into.join(MANY);
     copied(&checkout.join(PROJECT), &project, |_| true)?;
     let listing = project.join(LISTING);
@@ -492,6 +593,8 @@ pub fn many(valgrind: &Path, checkout: &Path, into: &Path, reference: u64) -> Re
         added: atomos_synthetic::DESKS,
         bound: most,
         machine_bound: most_a_machine,
+        accepted,
+        machine_accepted,
     })
 }
 
@@ -986,8 +1089,9 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Counted, Error, FILE, MACHINE_ROW, MANY, MANY_FILE, MANY_ROW, Many, Own, PROJECT, Profile,
-        ROW, Refused, Unread, Why, bound, counted, followed, read, report, summary,
+        Accepting, Counted, Day, Error, FILE, MACHINE_ROW, MANY, MANY_FILE, MANY_ROW, Many, Own,
+        PROJECT, Profile, ROW, Refused, Unread, Why, bound, budgets, counted, followed, read,
+        report, summary,
     };
     use crate::bench::tests as bench;
 
@@ -1141,7 +1245,8 @@ mod tests {
             counted,
             Counted {
                 count: 1000,
-                bound: 1000
+                bound: 1000,
+                accepted: None,
             }
         );
         assert_eq!(
@@ -1153,7 +1258,8 @@ mod tests {
         assert!(
             Counted {
                 count: 1001,
-                bound: 1000
+                bound: 1000,
+                accepted: None,
             }
             .said()
             .contains("1001 instructions, more than its bound of 1000")
@@ -1170,6 +1276,149 @@ mod tests {
             )
         );
         assert!(copy.join("atomos.project.yaml").is_file());
+    }
+
+    /// Verifies: REQ-CI-6135. Technique: boundary -- a count above its
+    /// row's bound at its cell's number and one past it, and the cell the
+    /// day after its last. Oracle: rule 45, the row's cell accepts a
+    /// decided trade beside the bound, and the verdict names it where it
+    /// was needed.
+    #[test]
+    fn a_count_above_its_bound_is_held_by_its_row_s_cell_and_names_it() {
+        let root = tempfile::tempdir().expect("a directory");
+        let cell = "accepted: <= 1100 by Q-900 for M0.1 until 2027-01-12";
+        let checkout = checkout(
+            root.path(),
+            &[row("<= 1000").replace("\tcounted", &format!("\t{cell}\tcounted"))],
+        );
+        let at = valgrind(root.path(), "summary: 1100", 0);
+        let day = |written: &str| Day::written(written).expect("a day");
+        // Judged on the cell's last day, whatever day the test runs on.
+        let on = |judged: Counted, today: Day| Counted {
+            accepted: judged
+                .accepted
+                .map(|accepting| Accepting { today, ..accepting }),
+            ..judged
+        };
+        let counted = on(
+            counted(&at, &checkout, &root.path().join("at")).expect("counted"),
+            day("2027-01-12"),
+        );
+        assert_eq!(counted.bound, 1000);
+        assert!(counted.held());
+        assert_eq!(
+            counted.said(),
+            format!(
+                "atomos validate {PROJECT}: 1100 instructions, above its bound, <= 1000, and \
+                 accepted by its row's cell, {cell} (ci/budgets.tsv, {ROW})\n"
+            )
+        );
+        let past = Counted {
+            count: 1101,
+            ..counted.clone()
+        };
+        assert!(!past.held());
+        assert!(
+            past.said().ends_with(&format!(
+                "above its bound, <= 1000, and its row's cell, {cell}, too (ci/budgets.tsv, \
+                 {ROW})\n"
+            )),
+            "{}",
+            past.said()
+        );
+        // Within its bound the cell is not needed and not said: the bound
+        // judges, and follows the count.
+        let within = Counted {
+            count: 1000,
+            ..counted.clone()
+        };
+        assert!(within.held());
+        assert!(
+            within.said().contains("within its bound of 1000 ("),
+            "{}",
+            within.said()
+        );
+        // The day after, the cell accepts nothing.
+        let lapsed = on(counted, day("2027-01-13"));
+        assert!(!lapsed.held());
+        assert!(
+            lapsed.said().ends_with(&format!(
+                "above its bound, <= 1000, and its row's cell, {cell}, is past its last day, it \
+                 is 2027-01-13, and accepts nothing: {} (ci/budgets.tsv, {ROW})\n",
+                budgets::RENEWED
+            )),
+            "{}",
+            lapsed.said()
+        );
+    }
+
+    /// Verifies: REQ-CI-6135, REQ-CI-6273. Technique: scenario, partition
+    /// -- the grown reference's count above its row's bound, accepted by
+    /// that row's cell until a month from today, beside what a machine
+    /// costs within its own row, which has no cell, and one more than it.
+    /// Oracle: rule 45 and archreview-r139 R139-12 -- a cell bounds the row
+    /// it stands on alone, and the row beside it is judged by its bound
+    /// and the count: (1,640 - 1,000) / 64 = 10 a machine.
+    #[test]
+    fn a_row_s_cell_holds_its_own_figure_and_the_row_beside_it_is_judged_by_its_count() {
+        let root = tempfile::tempdir().expect("a directory");
+        let cell = format!(
+            "accepted: <= 1700 by Q-900 for M0.1 until {}",
+            crate::verdict::today().plus(30)
+        );
+        let valgrind = valgrind_of_two(
+            root.path(),
+            (
+                "events: Ir\\nsummary: 1000\\n",
+                "events: Ir\\nsummary: 1640\\n",
+            ),
+            0,
+        );
+        let many = format!(
+            "many: 1640 instructions at 66 machines, above its bound, <= 1600, and accepted by \
+             its row's cell, {cell} (ci/budgets.tsv, {MANY_ROW}); 10 a machine, "
+        );
+        for (machine, status, verdict) in [
+            (10, ExitCode::SUCCESS, "within its bound of 10"),
+            (9, ExitCode::FAILURE, "more than its bound of 9"),
+        ] {
+            let at = root.path().join(machine.to_string());
+            let mut table = rows("<= 1000", "<= 1600", &format!("<= {machine}"));
+            table[1] = table[1].replace("\tcounted", &format!("\t{cell}\tcounted"));
+            let checkout = checkout(&at, &table);
+            let (answered_status, answered) = asked(&valgrind, &checkout, &at.join("into"));
+            assert_eq!(answered_status, status, "{machine}: {answered}");
+            assert!(
+                answered.contains(&format!(
+                    "{many}{verdict} (ci/budgets.tsv, {MACHINE_ROW})\n"
+                )),
+                "{machine}: {answered}"
+            );
+            assert_eq!(
+                answered.contains("recount:"),
+                status == ExitCode::FAILURE,
+                "{answered}"
+            );
+        }
+        // The same cell on the row of a machine's cost leaves the count's
+        // row to its bound: 1,640 above 1,600 fails, the cell not said.
+        let at = root.path().join("other");
+        let mut table = rows("<= 1000", "<= 1600", "<= 10");
+        table[2] = table[2].replace(
+            "\tcounted",
+            &format!("\t{}\tcounted", cell.replace("<= 1700", "<= 11")),
+        );
+        let checkout = checkout(&at, &table);
+        let (status, answered) = asked(&valgrind, &checkout, &at.join("into"));
+        assert_eq!(status, ExitCode::FAILURE, "{answered}");
+        assert!(
+            answered.contains(&format!(
+                "many: 1640 instructions at 66 machines, more than its bound of 1600 \
+                 (ci/budgets.tsv, {MANY_ROW}); 10 a machine, within its bound of 10 \
+                 (ci/budgets.tsv, {MACHINE_ROW})\n"
+            )),
+            "{answered}"
+        );
     }
 
     /// Technique: fault injection -- a directory there already, an
@@ -1230,8 +1479,11 @@ mod tests {
         }
         assert!(
             said(
-                bound(&root.path().join("nothing.tsv"), ROW)
-                    .map(|bound| Counted { count: 0, bound })
+                bound(&root.path().join("nothing.tsv"), ROW).map(|bound| Counted {
+                    count: 0,
+                    bound,
+                    accepted: None,
+                })
             )
             .contains("could not be read")
         );
@@ -1946,6 +2198,7 @@ fn=(11)
         let counted = Counted {
             count: 1670,
             bound: 1680,
+            accepted: None,
         };
         assert_eq!(
             report(&counted, &checkout, &alone),
@@ -1990,6 +2243,8 @@ fn=(11)
             added: atomos_synthetic::DESKS,
             bound,
             machine_bound,
+            accepted: None,
+            machine_accepted: None,
         };
         assert_eq!(many(9000, 9000, 3).a_machine(), 125);
         assert_eq!(many(1255, 1255, 3).a_machine(), 3);
@@ -2108,6 +2363,7 @@ fn=(11)
         let loose = Counted {
             count: 1000,
             bound: 1011,
+            accepted: None,
         };
         assert!(!loose.held() && loose.loose());
         assert_eq!(loose.followed(), 1005);
@@ -2122,12 +2378,14 @@ fn=(11)
         let tight = Counted {
             count: 1000,
             bound: 1010,
+            accepted: None,
         };
         assert!(tight.held() && !tight.loose());
         // The breaker: develop's count under the row as it stood.
         let left = Counted {
             count: 1_640_945_470,
             bound: 1_971_000_000,
+            accepted: None,
         };
         assert!(!left.held());
         assert_eq!(left.followed(), 1_649_150_198);
@@ -2186,13 +2444,15 @@ fn=(11)
             added: atomos_synthetic::DESKS,
             bound: 8_365_000_000,
             machine_bound: 105_350_000,
+            accepted: None,
+            machine_accepted: None,
         };
         assert_eq!(first.a_machine(), i128::from(a_machine));
         assert!(!first.held());
         assert!(
             !Many {
                 bound: 4_019_829_421,
-                ..first
+                ..first.clone()
             }
             .held()
         );
