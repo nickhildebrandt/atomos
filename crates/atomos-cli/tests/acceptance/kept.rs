@@ -14,6 +14,7 @@ use atomos_testkit::timeout::Timeout;
 use super::booted::tail;
 use super::vaulted::{PASSPHRASE, admitted};
 use super::vm::in_its_project;
+use crate::common::fixtures::{unlocked_by_a_passphrase, with_no_machine_sealed};
 
 /// A virtual machine that keeps its SSH host key in its vault.
 const KEPT_CONFIGURATION: &str = "data/machines/kept/kept.atomos.yaml";
@@ -22,8 +23,38 @@ const KEPT_CONFIGURATION: &str = "data/machines/kept/kept.atomos.yaml";
 /// `changed` makes it of the fixture's; and its vault made under
 /// [`PASSPHRASE`]. Answers the machine's file.
 pub(crate) fn kept_in_its_project(at: &Path, changed: impl FnOnce(String) -> String) -> PathBuf {
+    kept_with_its_project(at, changed, str::to_owned)
+}
+
+/// [`kept_in_its_project`], the machine's file as `changed` makes it of the
+/// fixture's with its vault opened by a passphrase typed at its console
+/// rather than by its TPM ([`unlocked_by_a_passphrase`]), and its
+/// project's file without what only a machine its TPM opens raises
+/// ([`with_no_machine_sealed`]). Answers the machine's file.
+pub(crate) fn kept_typed_in_its_project(
+    at: &Path,
+    changed: impl FnOnce(String) -> String,
+) -> PathBuf {
+    kept_with_its_project(
+        at,
+        |fixture| unlocked_by_a_passphrase(&changed(fixture)),
+        with_no_machine_sealed,
+    )
+}
+
+/// The kept machine's project, copied into `at` as `project` makes its
+/// file of the fixture's, with the machine's file as `changed` makes it;
+/// and its vault made under [`PASSPHRASE`]. Answers the machine's file.
+fn kept_with_its_project(
+    at: &Path,
+    changed: impl FnOnce(String) -> String,
+    project: fn(&str) -> String,
+) -> PathBuf {
     std::fs::create_dir_all(at).expect("a directory for the project");
     in_its_project(at, KEPT_CONFIGURATION);
+    let declared = at.join(atomos_config::project::FILE);
+    let fixture = std::fs::read_to_string(&declared).expect("the project");
+    std::fs::write(&declared, project(&fixture)).expect("a writable project");
     let configuration = at.join("kept.atomos.yaml");
     std::fs::write(
         &configuration,
@@ -35,7 +66,9 @@ pub(crate) fn kept_in_its_project(at: &Path, changed: impl FnOnce(String) -> Str
 }
 
 /// What the project's vault in `project` holds as `entry`, revealed: a
-/// machine's own passphrase, which its hypervisor is handed.
+/// machine's own passphrase, which gives the unlock key the test's stand-in
+/// for atomos Setup installs its vault with
+/// ([`super::building::setup_credential`]).
 pub(crate) fn vault_secret(project: &Path, entry: &str) -> String {
     let out = crate::common::atomos()
         .env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY)
@@ -86,7 +119,7 @@ pub(crate) fn machine_vault_file(project: &Path, machine: &str, at: &Path) -> St
 
 /// The claims a machine that keeps its host key answers, on every boot.
 pub(crate) const KEPT_CLAIMS: &[&str] = &[
-    "vault:opened_by/hypervisor",
+    "vault:opened_by/tpm",
     "vault:device_vault_kept",
     "vault:device_vault_on_pool",
     "vault:device_vault_dataset",

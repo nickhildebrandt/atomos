@@ -143,9 +143,10 @@ fn self_reported(said: &str, name: &str) -> Vec<(String, u64)> {
 /// stopped -- `<unit>: Consumed 1.2s CPU time, 12.3M memory peak.` -- in
 /// bytes, as exact as systemd says it, printed under [`READ`] with `name`:
 /// what a unit that ended before a readout could ask held at most, where
-/// systemd says it -- where the unit used a second of processor time,
-/// [`MENTIONED`], or a mebibyte of a disk it counts: the keyring, whose key
-/// derivation alone takes more, every time.
+/// systemd says it -- where the unit used a second of processor time, 64
+/// MiB of memory (systemd 257's `MENTIONWORTHY_MEMORY_BYTES`,
+/// `src/core/unit.c`), or a mebibyte of a disk it counts: the keyring where
+/// it derives its key from a passphrase, whose derivation alone takes more.
 pub(crate) fn consumed(said: &str, name: &str) -> Vec<(String, u64)> {
     let mut peaks = Vec::new();
     for line in said.lines() {
@@ -165,16 +166,6 @@ pub(crate) fn consumed(said: &str, name: &str) -> Vec<(String, u64)> {
     }
     peaks
 }
-
-/// The memory peak above which systemd 257 says a stopped unit's line at
-/// its default level (`MENTIONWORTHY_MEMORY_BYTES`, `src/core/unit.c`): 64
-/// MiB.
-const MENTIONED: u64 = 64 << 20;
-
-// The keyring is read where systemd says its line, which its key
-// derivation alone makes it say on every machine it opens a vault on: the
-// pushed run, whose machine reboots before any readout, reads it there.
-const _: () = assert!(atomos_config::requirements::KEYRING.exact > MENTIONED);
 
 /// A size as systemd writes one, `12.3M` -- its tenths cut, not rounded --
 /// in bytes: the most it stands for, so that a part judged by it is never

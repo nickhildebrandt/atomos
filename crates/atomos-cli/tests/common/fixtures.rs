@@ -79,7 +79,7 @@ pub(crate) struct Form {
 }
 
 /// Every fixture as a test changes it before it builds it.
-pub(crate) const FORMS: [Form; 18] = [
+pub(crate) const FORMS: [Form; 17] = [
     Form {
         name: "kept, its pool encrypted",
         fixture: "kept",
@@ -90,8 +90,8 @@ pub(crate) const FORMS: [Form; 18] = [
     Form {
         name: "kept, its vault opened by a passphrase typed",
         fixture: "kept",
-        machine: Some(("kept.atomos.yaml", kept_unlocked_by_a_passphrase)),
-        project: None,
+        machine: Some(("kept.atomos.yaml", unlocked_by_a_passphrase)),
+        project: Some(with_no_machine_sealed),
         acknowledges: &[],
     },
     Form {
@@ -126,13 +126,6 @@ pub(crate) const FORMS: [Form; 18] = [
         name: "the flipped machine, taking pushed versions",
         fixture: "flipped",
         machine: Some(("flipped.atomos.yaml", flipped_pushed)),
-        project: Some(flipped_project_wired),
-        acknowledges: &[],
-    },
-    Form {
-        name: "the flipped machine, taking pushed versions, its vault the one its TPM opens",
-        fixture: "flipped",
-        machine: Some(("flipped.atomos.yaml", flipped_sealed)),
         project: Some(flipped_project_wired),
         acknowledges: SEALED_ACKNOWLEDGES,
     },
@@ -172,11 +165,11 @@ pub(crate) const FORMS: [Form; 18] = [
         acknowledges: ROOT_READS_FILES,
     },
     Form {
-        name: "the backed-up keeper, its vault opened by its hypervisor",
+        name: "the backed-up keeper, its vault opened by its TPM",
         fixture: "backup",
-        machine: Some(("keeper.atomos.yaml", keeper_opened_by_its_hypervisor)),
+        machine: Some(("keeper.atomos.yaml", keeper_opened_by_its_tpm)),
         project: Some(backed_up_administered),
-        acknowledges: &[],
+        acknowledges: SEALED_ACKNOWLEDGES,
     },
     POOLED_SERVING,
     Form {
@@ -352,7 +345,8 @@ pub(crate) fn flipped_project_planed(project: &str) -> String {
 }
 
 /// What [`flipped_keeping`] and [`flipped_kept`] raise, and why their test
-/// builds them anyway.
+/// builds them anyway: their pool and their service, and the vault their
+/// TPM opens ([`SEALED_ACKNOWLEDGES`]).
 pub(crate) const KEEPING_ON_A_POOL: &[Acknowledged] = &[
     Acknowledged {
         warning: "pool-without-integrity",
@@ -366,6 +360,8 @@ pub(crate) const KEEPING_ON_A_POOL: &[Acknowledged] = &[
         warning: "application-without-tests",
         because: "keeper makes a file in what it keeps, which the test of the flip reads",
     },
+    STAGED_BY_THE_TEST,
+    ESCROWED_NOWHERE,
 ];
 
 /// The flipped machine taking pushed versions ([`flipped_pushed`]) on a
@@ -401,15 +397,26 @@ pub(crate) fn kept_encrypted(fixture: &str) -> String {
     )
 }
 
-/// The kept machine with its vault opened by `unlock`.
-pub(crate) fn kept_unlocked_by(fixture: &str, unlock: &str) -> String {
-    edited(fixture, "unlock: hypervisor", &format!("unlock: {unlock}"))
+/// A machine's fixture whose vault its TPM opens, its vault opened by a
+/// passphrase typed at its console instead: without its acknowledgement of
+/// `unbuilt-tpm-staging`, which holds the build on the TPM's way alone and
+/// is said without holding it on the passphrase's -- an acknowledgement
+/// that answers nothing is refused (decision 0154). Its project's file
+/// acknowledges `unlock-key-without-escrow` for it still, which
+/// [`with_no_machine_sealed`] takes out.
+pub(crate) fn unlocked_by_a_passphrase(fixture: &str) -> String {
+    withdrawn(
+        &edited(fixture, "unlock: tpm\n", "unlock: passphrase\n"),
+        "unbuilt-tpm-staging",
+    )
 }
 
-/// The kept machine with its vault opened by a passphrase typed at its
-/// console ([`kept_unlocked_by`]).
-fn kept_unlocked_by_a_passphrase(fixture: &str) -> String {
-    kept_unlocked_by(fixture, "passphrase")
+/// `project`, a fixture's project's file, once no machine of it is one its
+/// TPM opens: without its acknowledgement of `unlock-key-without-escrow`,
+/// which nothing raises there then -- an acknowledgement of the project's
+/// that no machine answers is refused (decision 0154).
+pub(crate) fn with_no_machine_sealed(project: &str) -> String {
+    withdrawn(project, "unlock-key-without-escrow")
 }
 
 /// The gateway's `WireGuard` access beside the private network's wire
@@ -492,8 +499,8 @@ pub(crate) const ON_A_POOL: &[Acknowledged] = &[
     },
 ];
 
-/// `text`, a machine's file, without its acknowledgement of the finding
-/// `id`: the item -- which it holds exactly once -- with every line
+/// `text`, a machine's or a project's file, without its acknowledgement of
+/// the finding `id`: the item -- which it holds exactly once -- with every line
 /// indented beneath it, whatever its subject, digest or reason say; and the
 /// list's key with it where the item was its only one.
 fn withdrawn(text: &str, id: &str) -> String {
@@ -526,11 +533,12 @@ const WIRED: (&str, &str) = (
 );
 
 /// What a machine that takes pushed versions carries besides: a vault its
-/// hypervisor opens, which gives its receiver the key the project made --
-/// the one `atomos publish` accepts it by (decision 0098) -- and QEMU's
-/// network named for the receiver to answer on: nobody of the project runs
-/// it, so none is derived.
-const VAULTED: &str = "vault:\n  unlock: hypervisor\nupdates:\n  reachable_from: [lan]\n";
+/// TPM opens (decision 0258), which gives its receiver the key the project
+/// made -- the one `atomos publish` accepts it by (decision 0098) -- and
+/// QEMU's network named for the receiver to answer on: nobody of the
+/// project runs it, so none is derived. What its vault raises, its test
+/// acknowledges ([`SEALED_ACKNOWLEDGES`]).
+const VAULTED: &str = "vault:\n  unlock: tpm\nupdates:\n  reachable_from: [lan]\n";
 
 /// The flipped machine taking pushed versions: on [`WIRED`]'s network, with
 /// [`VAULTED`]'s vault and receiver.
@@ -538,30 +546,27 @@ pub(crate) fn flipped_pushed(fixture: &str) -> String {
     format!("{fixture}{}{VAULTED}", WIRED.1)
 }
 
-/// What a machine that takes pushed versions carries where its TPM opens
-/// its vault (decision 0258): [`VAULTED`] with the TPM's way.
-const SEALED: &str = "vault:\n  unlock: tpm\nupdates:\n  reachable_from: [lan]\n";
+/// What a machine's vault its TPM opens raises while atomos Setup does not
+/// seal it (`unbuilt-tpm-staging`), and why a test builds it anyway.
+const STAGED_BY_THE_TEST: Acknowledged = Acknowledged {
+    warning: "unbuilt-tpm-staging",
+    because: "the test stands in for atomos Setup, which seals the vault at the first start",
+};
 
-/// What [`flipped_sealed`] raises, and why its test builds it anyway --
-/// among them the project's having no recovery key, acknowledged in the
-/// project's file.
-pub(crate) const SEALED_ACKNOWLEDGES: &[Acknowledged] = &[
-    Acknowledged {
-        warning: "unbuilt-tpm-staging",
-        because: "the test stands in for atomos Setup, which seals the vault at the first start",
-    },
-    Acknowledged {
-        warning: "unlock-key-without-escrow",
-        because: "a test's machine keeps nothing past its run, so nothing needs its key back",
-    },
-];
+/// What a machine's vault its TPM opens raises where its project has no
+/// recovery key (`unlock-key-without-escrow`), acknowledged in the
+/// project's file, and why a test builds it anyway.
+const ESCROWED_NOWHERE: Acknowledged = Acknowledged {
+    warning: "unlock-key-without-escrow",
+    because: "a test's machine keeps nothing past its run, so nothing needs its key back",
+};
 
-/// The flipped machine taking pushed versions on [`WIRED`]'s network, its
-/// vault the one its TPM opens ([`SEALED`]), which its test acknowledges
-/// ([`SEALED_ACKNOWLEDGES`]).
-pub(crate) fn flipped_sealed(fixture: &str) -> String {
-    format!("{fixture}{}{SEALED}", WIRED.1)
-}
+/// What a machine whose vault its TPM opens raises where a test's form
+/// gives it that vault ([`flipped_pushed`], [`keeper_opened_by_its_tpm`]),
+/// and why its test builds it anyway -- among them the project's having no
+/// recovery key, acknowledged in the project's file. A fixture whose own
+/// file opens its vault by the TPM acknowledges both itself.
+pub(crate) const SEALED_ACKNOWLEDGES: &[Acknowledged] = &[STAGED_BY_THE_TEST, ESCROWED_NOWHERE];
 
 /// The flipped machine's project, declaring [`WIRED`]'s network.
 pub(crate) fn flipped_project_wired(project: &str) -> String {
@@ -637,14 +642,16 @@ pub(crate) fn backed_up_administered(project: &str) -> String {
     )
 }
 
-/// The backed-up project's hub, `keeper`, its vault opened by its
-/// hypervisor rather than by a passphrase typed at its console: what a test
-/// that boots it beside `files` hands it, as it hands `files` its own.
-pub(crate) fn keeper_opened_by_its_hypervisor(fixture: &str) -> String {
+/// The backed-up project's hub, `keeper`, its vault opened by its TPM
+/// rather than by a passphrase typed at its console, as `files`' is: what a
+/// test that boots it beside `files` builds, each sealed to its own TPM by
+/// the test's stand-in for atomos Setup at its first start. What its vault
+/// raises, its test acknowledges ([`SEALED_ACKNOWLEDGES`]).
+pub(crate) fn keeper_opened_by_its_tpm(fixture: &str) -> String {
     edited(
         fixture,
         "vault:\n  unlock: passphrase\n",
-        "vault:\n  unlock: hypervisor\n",
+        "vault:\n  unlock: tpm\n",
     )
 }
 

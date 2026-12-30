@@ -66,8 +66,7 @@ use atomos_journal::message::time::{
 };
 use atomos_qemu::machine::{self, Handed, Moment};
 use atomos_testkit::qemu::{
-    Machine, Said, asked, bench, booted_from, card, credential, described, enclosing, plain,
-    workspace,
+    Machine, Said, asked, bench, booted_from, card, described, enclosing, plain, workspace,
 };
 use atomos_testkit::timeout::Timeout;
 
@@ -1379,13 +1378,10 @@ fn saved_machine(
                     card(ITS_CARD.0, Some(ITS_CARD.1), wire(prober_at, 0, false)),
                     card(ITS_OWN_CARD.0, Some(ITS_OWN_CARD.1), network),
                 ],
-                // Beside its passphrase, the image's key the stand-in for
-                // atomos Setup installs its vault with at the first start
-                // (D-20261224-0120).
-                credentials: vec![
-                    credential("atomos.vault", &own),
-                    setup_credential(at, &vault, &own),
-                ],
+                // The image's key the stand-in for atomos Setup installs its
+                // vault with at the first start, sealed to the TPM, the
+                // machine then starting again (D-20261224-0120).
+                credentials: vec![setup_credential(at, &vault, &own)],
                 ports: vec![asked(workspace)],
                 // Its TPM as it was left, in `at`: started where all three
                 // are.

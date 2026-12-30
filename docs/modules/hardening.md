@@ -400,9 +400,13 @@ systemd 257 imports credentials at boot from the firmware's SMBIOS table
 (type 11) and from QEMU's firmware configuration device -- what a hypervisor
 sets, or what is written into a physical machine's firmware -- and from the
 kernel's command line, and its units and generators act on them as root
-before anything of atomos's runs. An atomos machine takes one of them,
-`atomos.vault`, for the keyring alone ([keyring](keyring.md)); every other is
-closed on every image ([decision 0337](../decisions/0337-what-a-machine-takes-from-outside-its-image.md)):
+before anything of atomos's runs. An atomos machine takes none of them:
+the one it took, `atomos.vault`, the passphrase a hypervisor handed the
+keyring, went with the hypervisor's way of opening the vault (Q-405,
+[decision 0063](../decisions/0063-one-machine-type.md); [keyring](keyring.md)),
+and every other is closed on every image
+([decision 0337](../decisions/0337-what-a-machine-takes-from-outside-its-image.md)
+as amended 2026-12-29):
 
 - **The generators** above.
 - **The services that import them**, each of systemd 257's units that says

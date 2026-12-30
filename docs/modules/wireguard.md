@@ -374,7 +374,7 @@ held, broken and mended in network namespaces by its own tests
 | `links:carries/<link>` | L4 | The other end answers an echo through the tunnel, from this end's address there to its own: the tunnel carries both ways. Broken by dropping what leaves through the tunnel |
 
 **Where they stand today.** The QEMU acceptance test that boots a vaulted
-machine (`a_virtual_machine_opens_its_vault_from_its_hypervisor`) has its
+machine (`a_virtual_machine_opens_its_vault_by_its_virtual_tpm`) has its
 build make the server's keys, builds a network of its own and an
 office network joined beside its wire, each with a peer, and answers every
 claim above it can from inside on the running machine. The prober's gateway

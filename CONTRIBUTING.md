@@ -8500,7 +8500,7 @@ rule C-DATA-1 admits such files under `src/` and `tests/`.
 | An RSA public key's parts | `modulus`, `exponent` | `n`, `e` |
 | A configuration block's module | the block's key: `networks`, `users` | `network`, `accounts` |
 | The base module that makes an account (§5a), and the block of the people who log in (§5b) | `account`, `users` | -- two things, two words |
-| The vault a device keeps of what it makes (decision 0033), and the passphrase the hypervisor passes | `device_vault` (`DeviceVault`), `hypervisor` | `runtime` (Q-356's runtime data alone), `kept`, `credential` |
+| The vault a device keeps of what it makes (decision 0033) | `device_vault` (`DeviceVault`) | `runtime` (Q-356's runtime data alone), `kept` |
 | OpenPGP's radix-64 wrapping | `armour` | `armor` |
 | The module of `atomos test` | `testing`: `test` is Rust's own test crate and attribute, and a module of that name reads as tests | `test` |
 | An American spelling, a name another API fixes (`Serialize`) | as that API spells it, on `ci/foreign-words.tsv` | a spelling of our own |

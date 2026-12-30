@@ -271,10 +271,6 @@ pub struct ProgramManifest {
     /// load) -- for a program whose own start decides what it does without
     /// them, rather than one systemd does not start.
     pub optional_credentials: Vec<String>,
-    /// Credentials its manager imports for it from what the machine was
-    /// handed at boot -- a hypervisor's SMBIOS among it -- by name
-    /// (`ImportCredential=`): in memory, its alone.
-    pub imported_credentials: Vec<String>,
     /// Files its manager opens for it, read-only, before its walls stand,
     /// and hands in by name (`OpenFile=<path>:<name>:read-only`,
     /// `LISTEN_FDNAMES`): the name, and the file's path. The program reads
@@ -412,7 +408,6 @@ impl ProgramManifest {
             boot_in: None,
             credentials: Vec::new(),
             optional_credentials: Vec::new(),
-            imported_credentials: Vec::new(),
             open_files: Vec::new(),
             proc_reads: Vec::new(),
             directories: Directories::default(),

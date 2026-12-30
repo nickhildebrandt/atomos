@@ -121,6 +121,9 @@ acknowledge:
   - warning: plane-on-the-perimeter
     digest: 541b9b9d0b436c34d85f519e1465bfcdf584a9e171e6f679024e61e89947fdbe
     because: the bench's router carries the plane as a home router does, which Q-622 allows; the client beside it is booted for what it reaches
+  - warning: unlock-key-without-escrow
+    digest: 557521040d8305e9770175e37c9c8696c8fa17ef21cb480ed2f16cd5578495b5
+    because: a test's machine keeps nothing past its run, so nothing needs its key back
 
 organisation: Example Bench
 title: The test bench of the fixture applied

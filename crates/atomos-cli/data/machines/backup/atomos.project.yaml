@@ -29,6 +29,11 @@ backup:
   every: 1d  # the most data a loss may cost
   keep: 90d  # how far back a restore reaches
 
+acknowledge:
+  - warning: unlock-key-without-escrow
+    digest: e89274a1d984515ea50454fe7c747beb049243a48b5716c4ebc5f4a3f3ffd59c
+    because: a test's machine keeps nothing past its run, so nothing needs its key back
+
 organisation: Example Bench
 title: The test bench of the fixture backup
 language: en

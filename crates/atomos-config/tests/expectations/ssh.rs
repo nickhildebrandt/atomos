@@ -511,11 +511,11 @@ fn letting_ada_in(rest: &str) -> atomos_config::schema::Config {
     .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)))
 }
 
-/// What a machine with a pool and a vault its hypervisor opens is given, after
-/// the SSH block: one that keeps its host key.
+/// What a virtual machine with a pool and a vault its TPM opens is given,
+/// after the SSH block: one that keeps its host key.
 const KEEPING: &str = "target: vm\npools:\n  - name: data\n    disks: 1\n    \
                        capacity: 1GiB\n    datasets:\n      - name: home\n        \
-                       path: /srv/home\nvault:\n  unlock: hypervisor\n";
+                       path: /srv/home\nvault:\n  unlock: tpm\n";
 
 #[test]
 fn a_machine_with_ssh_and_a_pool_needs_a_vault_for_its_host_key_and_one_without_none() {

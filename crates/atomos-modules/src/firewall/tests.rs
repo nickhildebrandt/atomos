@@ -410,7 +410,7 @@ mod walled {
             PROJECT,
             &format!(
                 "target: vm\nnetworks:\n  - network: uplink\n  - network: private\n    role: \
-                 provider\n{dns}vault:\n  unlock: hypervisor\n"
+                 provider\n{dns}vault:\n  unlock: tpm\n"
             ),
         )
         .expect("the configuration reads")
@@ -466,7 +466,7 @@ mod walled {
             "domain: home.arpa\nnetworks:\n  - name: private\n    range: 192.168.10.0/24\n    \
              vlan: 10\n    internet: none\n",
             "target: vm\nnetworks:\n  - network: private\n    role: provider\nvault:\n  unlock: \
-             hypervisor\n",
+             tpm\n",
         )
         .expect("the configuration reads");
         assert_eq!(walled(&alone), Walled::default());

@@ -1007,7 +1007,7 @@ mod tests {
     #[test]
     fn a_test_stands_in_for_setup_wherever_the_vault_opens_at_boot() {
         use atomos_config::schema::vault::Unlock;
-        for unlock in [Unlock::Tpm, Unlock::Hypervisor, Unlock::Passphrase] {
+        for unlock in [Unlock::Tpm, Unlock::Passphrase] {
             assert!(stands_in_for_setup(Some(unlock)), "{unlock:?}");
         }
         assert!(!stands_in_for_setup(None));

@@ -27,10 +27,10 @@
 //!
 //! **Ended** ([`Begun::end`]), the way the vault opens ([`Kept`]): where
 //! the TPM opens it, the key sealed through the vault's one seal function
-//! ([`vault::seal`]) for the moment of the next start; where a passphrase
-//! opens it -- typed, or handed over by the hypervisor -- the key wrapped
-//! under the image's unlock key ([`WRAPPED`], [`atomos_vault::KeyWrap`]),
-//! made while the image's key was open and written now. Either goes on
+//! ([`vault::seal`]) for the moment of the next start; where a typed
+//! passphrase opens it, the key wrapped under the image's unlock key
+//! ([`WRAPPED`], [`atomos_vault::KeyWrap`]), made while the image's key was
+//! open and written now. Either goes on
 //! those ESPs alone whose master wrap and escrow are whole, and is the
 //! installation's last act and what makes it one: a start finds a seal or
 //! a key wrap only beside a master wrap and an escrow of the same key, and
@@ -69,9 +69,8 @@ pub enum Kept {
     /// opens the vault.
     Sealed(Moment),
     /// Wrapped under the image's unlock key, which the passphrase gives at
-    /// every start: where a passphrase opens the vault, typed or handed
-    /// over by the hypervisor. The image's key opens the wrap and nothing
-    /// else the device uses.
+    /// every start: where a typed passphrase opens the vault. The image's
+    /// key opens the wrap and nothing else the device uses.
     Wrapped,
 }
 

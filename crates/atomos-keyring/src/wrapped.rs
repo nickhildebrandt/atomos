@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The device's own unlock key where a passphrase opens the vault -- typed,
-//! or handed over by the hypervisor (D-20261224-0120; decision 0258 as
-//! amended by devicekeypassphrase): wrapped under the image's unlock key by
-//! the installation, beside the vault's master key wrapped under the
+//! The device's own unlock key where a typed passphrase opens the vault
+//! (D-20261224-0120; decision 0258 as amended by devicekeypassphrase):
+//! wrapped under the image's unlock key by the installation, beside the vault's master key wrapped under the
 //! device's key, at the seal's place on every ESP of the boot set
 //! (`atomos_tpm::device::WRAPPED`, `atomos_tpm::device::MASTER`).
 //!

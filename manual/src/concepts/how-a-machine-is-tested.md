@@ -351,7 +351,7 @@ carries.
 
 ### A vault opened at boot
 
-An image whose vault opens at boot, by its hypervisor or by a person at its
+An image whose vault opens at boot, by its TPM or by a person at its
 console, is tested with a copy of its vault. The test opens the vault the
 image was built with -- the one beside the configuration, or the one
 `--vault` names for an image -- with its passphrase, asked for once, or
@@ -361,12 +361,16 @@ holds the same entries and the same key the device vault is
 wrapped with, under another wrapping.
 
 The copy is laid over the vault the image carries, in the test's archive.
-The machine is handed the run's passphrase as its hypervisor would hand it
-the operator's: as the credential `atomos.vault`, from a file only you can
-read and never on QEMU's command line, which every user of the build machine
-can read. Or the passphrase is typed at its console each time the machine
-asks. Which of the two the image expects, it carries in what it expects of
-the world.
+The test stands in for atomos Setup at the machine's first start: it hands
+the machine the unlock key the run's passphrase gives, from a file only you
+can read and never on QEMU's command line, which every user of the build
+machine can read. With it the stand-in makes the machine's own device key
+and, where its TPM opens the vault, seals that key to its virtual TPM --
+where a person opens it, wraps the key under the one the passphrase gives.
+Where it sealed the key, the machine then starts again. From then on it
+opens its vault as an installed machine does at every start: from the
+seal, or with the run's passphrase typed at its console each time it asks. Which of the two the image expects, it
+carries in what it expects of the world.
 
 Your vault is neither changed nor handed to anything, and its passphrase
 goes nowhere. An image made with a copy of the vault is the run's own, and

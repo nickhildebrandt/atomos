@@ -53,7 +53,8 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
         at.directory("client"),
         at.directory("world"),
     );
-    // What its hypervisor hands the router to open its vault by.
+    // The router's own vault and passphrase, which gives the unlock key the
+    // test's stand-in for atomos Setup seals to its TPM.
     let (router_file, (vault, own)) =
         router_client_and_world_built(&router_at, &client_at, &world_at);
 

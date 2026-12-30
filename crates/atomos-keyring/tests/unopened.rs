@@ -27,7 +27,7 @@ fn the_keyring_with_no_vault_says_why_at_once() {
     // unit tells it where it asks.
     for words in [
         &["passphrase"][..],
-        &["hypervisor", "/run/atomos-vault", "x"],
+        &["tpm", "/run/atomos-vault", "x"],
         &["--keyboard", "de", "passphrase", "/run/atomos-vault"],
     ] {
         let out = Run::new(env!("CARGO_BIN_EXE_atomos-keyring"))

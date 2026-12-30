@@ -81,7 +81,6 @@ mod tests {
     #[test]
     fn the_unlock_key_is_handed_on_on_every_way_but_the_tpm_s() {
         assert!(!hands_on_the_unlock_key("tpm"));
-        assert!(hands_on_the_unlock_key("hypervisor"));
         assert!(hands_on_the_unlock_key("passphrase"));
     }
 

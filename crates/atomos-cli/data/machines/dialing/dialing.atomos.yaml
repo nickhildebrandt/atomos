@@ -1,5 +1,5 @@
 # A virtual machine that dials its provider (Q-157): its uplink is a PPPoE
-# session, whose password is in the vault its hypervisor opens, and it asks the
+# session, whose password is in the vault its TPM opens, and it asks the
 # name server its provider hands out. `atomos test` stands a provider in front
 # of the uplink, with the account and the password the vault holds, and the
 # prober beyond it: the world, and its name server.
@@ -15,7 +15,7 @@ networks:
       password: vault:isp
 
 vault:
-  unlock: hypervisor
+  unlock: tpm
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
 sleep: allowed  # lid, keys and idle time may suspend it; a machine that provides anything never sleeps (derived)
@@ -28,3 +28,6 @@ acknowledge:
   - warning: updates-by-stick-alone
     digest: 58f4f33b29a7e0f9bb3d890204455f1f424cc2ddf9021d87c7a58db3f4382173
     because: its one network is its provider's line, where a receiver of pushed versions would answer the internet
+  - warning: unbuilt-tpm-staging
+    digest: f0497097dcf73a1dcb9363601be08c2c627c178effd449d57e16ba26a8aba753
+    because: the test stands in for atomos Setup, which seals the vault at the first start

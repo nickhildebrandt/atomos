@@ -2027,43 +2027,52 @@ fn said_and_not_held(stderr: &[u8], way: &str) {
     );
 }
 
-/// Verifies: REQ-CONFIG-194. Technique: decision-table -- with
-/// [`the_secrets_are_counted_by_name_and_said_under_the_file_they_are_in`]'s
-/// passphrase, the ways a build goes on by. Oracle: the coordinator's ruling
-/// of 2026-12-28.
-fn a_vault_a_hypervisor_opens_says_so_and_what_it_costs() {
-    // Q-120, Q-123: by name, and the memory, so that a very small virtual
-    // machine is not built unawares.
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-qemu-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
-    let at = temporary.path();
-    one(
-        at,
+/// Verifies: REQ-CONFIG-459. Technique: equivalence partitioning, end to
+/// end -- the word of the way Q-405 took away. Oracle: decision 0063 (the
+/// TPM opens the vault on every target, a virtual machine's through its
+/// virtual TPM) and an error's specified shape (CONTRIBUTING §6):
+/// `unlock: hypervisor` refused at its line and column, naming the question
+/// and the decision and what to write instead -- never read as another way
+/// (decision 0082) -- and nothing said valid.
+fn a_vault_a_hypervisor_would_open_is_refused_at_its_line_naming_its_decision() {
+    let temporary = own("atomos-cli-hypervisor-");
+    let config = one(
+        temporary.path(),
         "runner",
-        "target: vm
-networks:
-  - network: wan
-    socket: pci-0000:00:10.0
-    tagged: false
-    pppoe:
-      username: isp
-      password: vault:isp
-vault:
-  unlock: hypervisor
-",
+        "target: vm\nnetworks:\n  - network: wan\n    socket: pci-0000:00:10.0\n    tagged: \
+         false\n    pppoe:\n      username: isp\n      password: vault:isp\nvault:\n  unlock: \
+         tpm\n",
     );
+    let written = common::fixtures::edited(
+        &std::fs::read_to_string(&config).expect("the machine"),
+        "  unlock: tpm\n",
+        "  unlock: hypervisor\n",
+    );
+    std::fs::write(&config, &written).expect("the machine, its vault the hypervisor's");
+    let line = written
+        .lines()
+        .position(|line| line == "  unlock: hypervisor")
+        .expect("the vault's way")
+        + 1;
     let out = atomos()
-        .args(["validate", "runner.atomos.yaml"])
-        .current_dir(at)
+        .args(["validate", config.to_str().expect("utf-8 path")])
         .output()
-        .expect("it runs");
-    let said = String::from_utf8_lossy(&out.stdout).into_owned();
-    assert!(out.status.success(), "{said}");
-    assert!(said.contains("opened by the hypervisor"), "{said}");
-    assert!(said.contains("128 MiB"), "{said}");
-    said_and_not_held(&out.stderr, "hypervisor");
+        .expect("run");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(!out.status.success(), "{said}");
+    for words in [
+        format!(" --> {}:{line}:11", config.display()),
+        "hypervisor is no way a vault opens any more".to_owned(),
+        "Q-405, decision 0063".to_owned(),
+        "write `tpm`".to_owned(),
+    ] {
+        assert!(said.contains(&words), "{words} is not said:\n{said}");
+    }
+    assert!(!said.contains("Configuration valid"), "{said}");
 }
 
 fn a_configuration_with_no_project_beside_it_is_refused_with_what_makes_one() {
@@ -2851,8 +2860,8 @@ const TESTS: &[Test] = &[
         body: the_secrets_are_counted_by_name_and_said_under_the_file_they_are_in,
     },
     Test {
-        name: "a_vault_a_hypervisor_opens_says_so_and_what_it_costs",
-        body: a_vault_a_hypervisor_opens_says_so_and_what_it_costs,
+        name: "a_vault_a_hypervisor_would_open_is_refused_at_its_line_naming_its_decision",
+        body: a_vault_a_hypervisor_would_open_is_refused_at_its_line_naming_its_decision,
     },
     Test {
         name: "a_configuration_with_no_project_beside_it_is_refused_with_what_makes_one",

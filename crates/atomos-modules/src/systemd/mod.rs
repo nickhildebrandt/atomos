@@ -214,6 +214,16 @@ pub struct Service {
     /// dependencies, or none of them but the two that end it at a shutdown,
     /// for what starts early or what no target that wants it waits for.
     pub ordering: Ordering,
+    /// Whether a start asked by hand is refused (`RefuseManualStart=yes`,
+    /// systemd.unit(5)): a unit whose run can be made only in the boot's
+    /// first moments -- the early unit, whose TPM's seal opens only before
+    /// `sysinit.target`, and which halts the machine where it does not --
+    /// so that nobody halts a running machine by a start or a restart.
+    /// What a unit or a target pulls in is started all the same: such a unit
+    /// is pulled in by no unit started again after the boot, and says by a
+    /// condition of its own when its moment is past -- the early unit's, the
+    /// journal's dataset it opens mounted.
+    pub refuses_a_start_by_hand: bool,
 }
 
 /// How a service is ordered at the machine's start beside what it names
@@ -321,6 +331,7 @@ impl Service {
             then_starts: None,
             activation: Activation::default(),
             ordering: Ordering::Default,
+            refuses_a_start_by_hand: false,
         }
     }
 
@@ -408,6 +419,9 @@ fn what_it_is(service: &Service) -> Part {
     }
     if matches!(service.program.kind, Kind::Held | Kind::Holding) {
         part.directive("StopWhenUnneeded", "yes");
+    }
+    if service.refuses_a_start_by_hand {
+        part.directive("RefuseManualStart", "yes");
     }
     if service.starts == Starts::Unlimited
         || matches!(
@@ -1008,9 +1022,6 @@ fn environment(part: &mut Part, service: &Service) {
     }
     for name in &service.program.optional_credentials {
         part.directive("SetCredential", format!("{name}:{NOT_GIVEN}"));
-    }
-    for name in &service.program.imported_credentials {
-        part.directive("ImportCredential", name);
     }
     for (name, path) in &service.program.open_files {
         // A specifier is the one thing systemd reads into the path; its `:`

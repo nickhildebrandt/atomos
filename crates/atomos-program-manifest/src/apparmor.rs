@@ -747,10 +747,7 @@ impl Compiler<'_> {
                 rules,
             });
         }
-        if !program.credentials.is_empty()
-            || !program.imported_credentials.is_empty()
-            || !program.optional_credentials.is_empty()
-        {
+        if !program.credentials.is_empty() || !program.optional_credentials.is_empty() {
             // Its own, under the unit's name -- an instance's of a template
             // is the instance's, its own manifest's.
             let directory = format!("/run/credentials/{}", program.name);

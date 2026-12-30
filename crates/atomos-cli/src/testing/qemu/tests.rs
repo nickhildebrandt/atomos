@@ -830,9 +830,9 @@ fn a_machine_is_read_on_its_serial_console_where_its_image_names_one() {
 }
 
 #[test]
-fn a_vault_s_passphrase_is_a_credential_from_a_file_or_typed_at_its_console() {
+fn a_vault_is_opened_by_its_tpm_or_by_its_passphrase_typed_at_its_console() {
     // Opened `by` what the test gives, the stand-in for atomos Setup
-    // handed its credential from a file as well.
+    // handed its credential from a file.
     fn opened(by: By<'_>) -> Opened<'_> {
         Opened {
             installed: Path::new("/run/setup.credential"),
@@ -853,19 +853,18 @@ fn a_vault_s_passphrase_is_a_credential_from_a_file_or_typed_at_its_console() {
             &tpm,
         )
     };
-    // The passphrase in a file only this user reads, never on the
-    // command line every user of the machine can -- and a credential of
-    // the run's own beside it, the claims left out (Q-187), from a file
-    // as well.
+    // The stand-in's credential in a file only this user reads, never
+    // on the command line every user of the machine can -- and a
+    // credential of the run's own after it, the claims left out (Q-187),
+    // from a file as well.
     let credited = described(
-        opened(By::Credential(Path::new("/run/vault.credential"))),
+        opened(By::Tpm),
         vec![PathBuf::from("/run/left-out.credential")],
     );
     assert_eq!(
         credited.credentials,
         [
             Credential::File(PathBuf::from("/run/setup.credential")),
-            Credential::File(PathBuf::from("/run/vault.credential")),
             Credential::File(PathBuf::from("/run/left-out.credential"))
         ]
     );
@@ -897,13 +896,15 @@ fn a_vault_s_passphrase_is_a_credential_from_a_file_or_typed_at_its_console() {
     // (decision 0258), which starts it again in place; where a
     // passphrase opens it, the start goes on (D-20261224-0120).
     let sealed = described(opened(By::Tpm), Vec::new());
-    assert_eq!(sealed.reboot, Reboot::Restarts);
+    for machine in [&sealed, &credited] {
+        assert_eq!(machine.reboot, Reboot::Restarts);
+    }
+    assert_eq!(typed.reboot, Reboot::Ends);
     // Either way the harness reads it on its second line (REQ-TESTIMAGE-14).
     let harness = Some(Serial::Logged {
         log: PathBuf::from("/run/gw.serial.log"),
     });
     for machine in [&credited, &typed] {
-        assert_eq!(machine.reboot, Reboot::Ends);
         assert_eq!(machine.harness_line, harness);
     }
     let opened_at_none = Machine {
@@ -926,12 +927,7 @@ fn a_vault_s_passphrase_is_a_credential_from_a_file_or_typed_at_its_console() {
     );
     assert_eq!(typing.line.expose_secret(), "the run's passphrase");
     assert!(super::Typing::at(Some(opened(By::Typed(&line))), None).is_none());
-    let file = Path::new("/run/vault.credential");
-    for vault in [
-        Some(opened(By::Tpm)),
-        Some(opened(By::Credential(file))),
-        None,
-    ] {
+    for vault in [Some(opened(By::Tpm)), None] {
         assert!(super::Typing::at(vault, socket()).is_none(), "{vault:?}");
     }
     assert_eq!(

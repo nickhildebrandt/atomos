@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! How the vault opens, against the rest of the file (Q-123, Q-405): said
-//! wherever something needs a vault, written for something, and a way the
-//! target can have.
+//! wherever something needs a vault, and written for something. Each way
+//! is every target's: the TPM, a virtual machine's through its virtual TPM
+//! (decision 0063), and the passphrase typed at the console.
 
 use super::Anchor;
 use crate::error::{Contradiction, Error};
-use crate::schema::vault::Unlock;
-use crate::schema::{Config, Target, at as location};
+use crate::schema::{Config, at as location};
 
 /// Every check about the `vault` block.
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     what_needs_a_vault_says_how_it_opens(path, config)?;
     a_vault_opens_for_something(path, config)?;
-    the_way_it_opens_is_the_targets(path, config)?;
     Ok(())
 }
 
@@ -68,8 +67,8 @@ fn need(config: &Config) -> Option<(&'static str, crate::error::Location, String
 
 /// Whatever needs a vault says how it opens, and nothing says it for the
 /// file (D2 rung 5, D4): the way decides who can open the machine's secrets
-/// -- its TPM, whatever is typed at its console, or its hypervisor -- which
-/// is the file's to say where a reader sees it.
+/// -- its TPM, or whatever is typed at its console -- which is the file's
+/// to say where a reader sees it.
 fn what_needs_a_vault_says_how_it_opens(path: &str, config: &Config) -> Result<(), Error> {
     if config.vault.is_some() {
         return Ok(());
@@ -89,10 +88,10 @@ fn what_needs_a_vault_says_how_it_opens(path: &str, config: &Config) -> Result<(
         },
         related: Vec::new(),
         remedy: "add `vault: { unlock: … }` and make the vault with `atomos vault init`: \
-                 `passphrase`, typed at the console at every boot; `tpm`, sealed to this \
-                 machine's TPM by atomos Setup when it installs it; or `hypervisor`, the virtual \
-                 machine's credential atomos.vault, for a VM. There is no default: which one \
-                 decides who can open this machine's secrets"
+                 `tpm`, sealed to this machine's TPM -- a virtual machine's virtual TPM -- by \
+                 atomos Setup when it installs it; or `passphrase`, typed at the console at \
+                 every boot. There is no default: which one decides who can open this \
+                 machine's secrets"
             .to_owned(),
     }
     .at())
@@ -124,52 +123,6 @@ fn a_vault_opens_for_something(path: &str, config: &Config) -> Result<(), Error>
                  pool is encrypted, or administrators push versions to the machine; a vault \
                  opened for nothing is one more way in to keep"
             .to_owned(),
-    }
-    .at())
-}
-
-/// `hypervisor` only where there is one (Q-123, Q-120); `tpm` on every
-/// target, a virtual machine's through its virtual TPM (Q-405).
-fn the_way_it_opens_is_the_targets(path: &str, config: &Config) -> Result<(), Error> {
-    let Some(vault) = &config.vault else {
-        return Ok(());
-    };
-    let unlock = &vault.value.unlock;
-    let target = config.target.value;
-    let (needs, why) = match unlock.value {
-        Unlock::Passphrase | Unlock::Tpm => return Ok(()),
-        Unlock::Hypervisor => (
-            Target::Vm,
-            "only a virtual machine has a hypervisor to hand it a credential, and nothing \
-             else is opened that way -- never as a fallback",
-        ),
-    };
-    if target == needs {
-        return Ok(());
-    }
-    let related = vec![Anchor {
-        file: None,
-        location: location(&config.target),
-        field: "target".to_owned(),
-        note: format!("{}: this image's", target.word()),
-    }];
-    Err(Contradiction {
-        path: path.to_owned(),
-        problem: format!(
-            "the vault opens by {}, which a target of {} cannot",
-            unlock.value.word(),
-            target.word(),
-        ),
-        primary: Anchor {
-            file: None,
-            location: location(unlock),
-            field: "vault.unlock".to_owned(),
-            note: format!("{}: for target {} alone", unlock.value.word(), needs.word()),
-        },
-        related,
-        remedy: format!(
-            "{why}. Write `vault: {{ unlock: passphrase }}`, which any machine can be opened with"
-        ),
     }
     .at())
 }

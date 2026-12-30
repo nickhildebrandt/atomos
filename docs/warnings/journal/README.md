@@ -6456,7 +6456,7 @@ Read why the entry gives. Where the ESP's disk was replaced or its file removed,
 
 ### What it says
 
-A passphrase -- a person's, or the hypervisor's credential -- opened this device's own key from its wrap at the place of the boot set the entry names, and the vault's master key from the wrap beside it (D-20261224-0120).
+The passphrase a person typed opened this device's own key from its wrap at the place of the boot set the entry names, and the vault's master key from the wrap beside it (D-20261224-0120).
 
 ### What to do
 
@@ -6492,7 +6492,7 @@ Nothing for the passphrase. A kernel that gives no node name is a fault of the v
 
 ### What it says
 
-The early unit reached this device's own key with the passphrase a person typed, or with the hypervisor's credential, and handed it to the keyring so that the start derives it once; no master wrap of the boot set opens with it. The keyring opens it by its own way instead, as the entry says: the passphrase is asked for again, or the credential read.
+The early unit reached this device's own key with the passphrase a person typed, and handed it to the keyring so that the start derives it once; no master wrap of the boot set opens with it. The keyring asks for the passphrase again instead, as the entry says.
 
 ### What to do
 

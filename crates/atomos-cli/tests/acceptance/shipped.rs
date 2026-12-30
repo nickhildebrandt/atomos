@@ -102,10 +102,11 @@ pub(crate) fn another_project_s_root() -> String {
 }
 
 /// What a build of the shipping machine leaves a test: the machine's own
-/// passphrase, which its hypervisor is handed, and its own vault, which the
-/// stand-in for atomos Setup derives its unlock key from, its project's root, which a
-/// receiver asks the machine's certificate to be issued by, and the
-/// receiver's own certificate, which the project's CA issued.
+/// passphrase, which gives the unlock key the test's stand-in for atomos
+/// Setup seals to its TPM, and its own vault, which that stand-in derives
+/// the key from, its project's root, which a receiver asks the machine's
+/// certificate to be issued by, and the receiver's own certificate, which
+/// the project's CA issued.
 pub(crate) struct Built {
     /// The machine's passphrase.
     pub(crate) own: String,

@@ -5,8 +5,8 @@
 //! real OpenZFS: the backup's project, each of its machines booted alone
 //! with root reaching it over SSH -- `files`, whose snapshot unit thins its
 //! own pool, and `keeper`, the hub, whose thinning thins what it received.
-//! `keeper`'s vault is opened by the hypervisor here, not by a passphrase
-//! typed at its console as in the project: how it is opened is none of the
+//! `keeper`'s vault is opened by its TPM here, not by a passphrase typed at
+//! its console as in the project: how it is opened is none of the
 //! thinning's, which takes no key.
 //!
 //! Technique: fault injection of the clock -- the wall clock set ahead
@@ -39,7 +39,7 @@ use atomos_backup_moment::keeping::{LOCAL_KEEP_DAYS, SETTINGS};
 use atomos_config::schema::backup::{RECEIVED, RECEIVED_AT, THIN_UNIT, mark_unit};
 use atomos_qemu::machine::{self, Moment};
 use atomos_testkit::qemu::{
-    Machine, asked, bench, booted_from, card, credential, described, enclosing, plain, workspace,
+    Machine, asked, bench, booted_from, card, described, enclosing, plain, workspace,
 };
 use atomos_testkit::timeout::Timeout;
 
@@ -52,6 +52,8 @@ use crate::acceptance::projects::BACKED_UP;
 use crate::acceptance::vaulted::{PASSPHRASE, admitted};
 use crate::acceptance::vm::root_logs_in;
 use crate::clocked::as_the_clock_starts;
+use crate::common::administrator::acknowledging;
+use crate::common::fixtures::SEALED_ACKNOWLEDGES;
 
 /// The unit that snapshots and thins the pool `data`.
 const SNAPSHOT_UNIT: &str = "atomos-backup-snapshot-data.service";
@@ -153,8 +155,9 @@ fn on_the_lab(member: &Member) -> machine::StaticAddress {
 }
 
 /// The backup's project copied into `at`, `member` given root over SSH --
-/// its vault opened by the hypervisor -- its vault made, and `member`
-/// built: its own passphrase.
+/// its vault opened by its TPM, as the stand-in for atomos Setup seals it
+/// at the first start -- its vault made, and `member` built: its own
+/// passphrase.
 fn member_built(at: &Path, member: &Member) -> String {
     std::fs::create_dir_all(at).expect("a directory for the project");
     for file in [
@@ -165,9 +168,10 @@ fn member_built(at: &Path, member: &Member) -> String {
         std::fs::copy(Path::new(BACKED_UP).join(file), at.join(file)).expect("the fixture");
     }
     let configuration = at.join(format!("{}.atomos.yaml", member.name));
-    let fixture = std::fs::read_to_string(&configuration)
-        .expect("the fixture")
-        .replace("unlock: passphrase", "unlock: hypervisor")
+    let fixture = std::fs::read_to_string(&configuration).expect("the fixture");
+    let typed = fixture.contains("unlock: passphrase\n");
+    let fixture = fixture
+        .replace("unlock: passphrase\n", "unlock: tpm\n")
         .replace(
             &format!("address: 10.9.0.{}\n", member.written),
             &format!("address: 10.9.0.{}\n", member.address),
@@ -184,6 +188,15 @@ fn member_built(at: &Path, member: &Member) -> String {
     };
     std::fs::write(&configuration, given).expect("written");
     admitted(at.as_os_str());
+    // What a vault its TPM opens raises, which the fixture of a machine
+    // whose passphrase is typed acknowledges not.
+    if typed {
+        acknowledging(
+            at,
+            &format!("{}.atomos.yaml", member.name),
+            SEALED_ACKNOWLEDGES,
+        );
+    }
     signing_keys(&at.join("keys"));
     built_answering(
         at,
@@ -194,8 +207,10 @@ fn member_built(at: &Path, member: &Member) -> String {
     vault_secret(at, &format!("machines/{}/passphrase", member.name))
 }
 
-/// `member`, built in `at`, started from its disk with what QEMU keeps of
-/// this start in `name` below `at`: its real-time clock at `clock` where one
+/// `member`, built in `at`, started from its disk on the TPM of `at` every
+/// start of it shares, with what QEMU keeps of this start in `name` below
+/// `at` -- the first, the start after the one the stand-in for atomos Setup
+/// seals its vault in: its real-time clock at `clock` where one
 /// is given, and the hypervisor hidden where `hidden` -- no clock of the
 /// hypervisor's to set it by, and no network that reaches a server. Once
 /// its daemon summed its boot up and root logs in: the machine, its SSH
@@ -223,20 +238,20 @@ fn member_started(
                 },
                 disks: vec![booted_from(&started_from(at))],
                 cards: vec![card("52:54:00:00:04:06", Some(0x10), network)],
-                // Beside its passphrase, the image's key the stand-in for
-                // atomos Setup installs its vault with at the first start
-                // (D-20261224-0120).
-                credentials: vec![
-                    credential("atomos.vault", own),
-                    setup_credential(at, &vault, own),
-                ],
+                // The image's key the stand-in for atomos Setup installs its
+                // vault with at the first start, sealed to the TPM, the
+                // machine then starting again (D-20261224-0120).
+                credentials: vec![setup_credential(at, &vault, own)],
+                tpm: described(at).tpm,
                 ports: vec![asked(&workspace)],
                 directory: enclosing(&[at, &workspace]),
                 ..described(&workspace)
             },
         )
     });
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    // Two starts at the first: the one the stand-in seals in, and the one
+    // after; one at each later start, the seal on its ESP.
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration() * 2));
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);
     (machine, port, root, said)

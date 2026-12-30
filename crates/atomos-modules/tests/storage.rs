@@ -837,10 +837,14 @@ fn an_encrypted_first_pool_s_early_datasets_are_opened_by_the_early_key_before_t
     for line in [
         // Before the local filesystems, once the pool is imported and the
         // early unit has opened the key -- never the keyring, which needs
-        // one of these datasets first.
+        // one of these datasets first. The early unit is pulled in by the
+        // boot's target, not by this unit, which what stands on the
+        // datasets starts again after the boot: run again, it finds the
+        // early unit's socket gone, and runs nothing.
         "DefaultDependencies=no\n",
-        "Requires=atomos-pool-import-system.service atomos-early-unlock.service\n",
+        "Requires=atomos-pool-import-system.service\n",
         "After=atomos-pool-import-system.service atomos-early-unlock.service\n",
+        "ConditionPathExists=/run/atomos-early/give\n",
         "LoadCredential=key:/run/atomos-early/give\n",
         // A key that does not load is said on the console, as one that does
         // not open is.
@@ -856,6 +860,7 @@ fn an_encrypted_first_pool_s_early_datasets_are_opened_by_the_early_key_before_t
     }
     assert!(!early.contains("DynamicUser="), "{early}");
     assert!(!early.contains("atomos-keyring.service"), "{early}");
+    assert!(!early.contains("Wants="), "{early}");
     assert!(
         early.contains(
             "ExecStart=/usr/lib/atomos/atomos-pools early-key system aes-256-gcm \

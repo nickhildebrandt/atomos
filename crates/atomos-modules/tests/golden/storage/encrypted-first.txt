@@ -615,7 +615,7 @@ WantedBy=timers.target
 Description=Load the pool system's early key
 DefaultDependencies=no
 FailureAction=halt
-Requires=atomos-pool-import-system.service atomos-early-unlock.service
+Requires=atomos-pool-import-system.service
 Conflicts=shutdown.target
 After=atomos-pool-import-system.service atomos-early-unlock.service
 Before=shutdown.target
@@ -1520,6 +1520,7 @@ enable keyboard-setup.service
 enable atomos-ask-password-serial.path
 enable atomos-device-vault-kept.service
 enable atomos-device-vault-record.service
+enable atomos-early-unlock.service
 enable atomos-keyring.service
 enable atomos-vault-opened.service
 

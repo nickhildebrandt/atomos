@@ -489,12 +489,11 @@ pub fn world_read(text: &str) -> Result<World, Error> {
 }
 
 /// A `vault` line of the world, the `line`th, read: how the vault opens at
-/// boot, `hypervisor`, `passphrase` or `tpm` -- the test stands in for atomos
-/// Setup for the TPM (decision 0258).
+/// boot, `passphrase` or `tpm` -- the test stands in for atomos Setup on
+/// either way (decision 0258).
 fn vault_read(line: usize, way: &str) -> Result<crate::schema::vault::Unlock, Error> {
     use crate::schema::vault::Unlock;
     match way {
-        "hypervisor" => Ok(Unlock::Hypervisor),
         "passphrase" => Ok(Unlock::Passphrase),
         "tpm" => Ok(Unlock::Tpm),
         other => Err(Error::Vault {
@@ -695,8 +694,8 @@ fn page_read(
 /// each WLAN it joins, `radio`, the network, the name it is broadcast under and
 /// the vault entry its passphrase is in -- never the passphrase -- which a
 /// test stands for the access point of; and, for a vault opened at boot, `vault` and how,
-/// `hypervisor` or `passphrase`: what its hypervisor or a person at its
-/// console hands it, which a test hands it instead (Q-170).
+/// `tpm` or `passphrase`: what its TPM or a person at its console hands
+/// it, which a test hands it instead (Q-170).
 #[must_use]
 pub fn world(config: &Config) -> String {
     let mut out = String::new();

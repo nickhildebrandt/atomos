@@ -15,6 +15,13 @@
 > `sysinit.target` -- no `LoadCredentialEncrypted=`, no credential handed to
 > it, nothing sealed again on the machine. Setup's own sealing waits for Setup
 > (M8.24, M8.30); `atomos test` stands in for it.
+>
+> **Changed 2026-12-29** (hypervisorout, roadmap M20.4): the `hypervisor` way
+> is removed -- the schema refuses `unlock: hypervisor` at its line, the
+> keyring reads no credential and no unit imports `atomos.vault` -- and a
+> virtual machine's vault opens by its virtual TPM. Piece 1's credential,
+> below, went with it; the passphrase at boot remains until 05-tpmalone
+> (Q-484).
 
 The owner has decided how a machine opens its vault (Q-115), how the keyring
 speaks to NetworkManager and how a virtual machine opens unattended
@@ -48,8 +55,8 @@ which.
   for an open vault, and confined as every unit is (§12).
 - **A vault that does not open stops the machine and says why** (Q-115, §6a):
   a wrong passphrase is asked again — the derivation is the delay — and a
-  credential that does not open it, from a TPM or a hypervisor, halts the
-  machine with the reason on its console. Never a fallback to asking.
+  seal the TPM does not open halts the machine with the reason on its
+  console. Never a fallback to asking.
 
 ## The pieces
 
@@ -64,13 +71,15 @@ it, and with the harness typing at the prompt on the serial line.
   the configuration is a file the build reads, §13).
 - The unit `atomos-keyring.service`, and with `passphrase` the serial line's
   password agent.
-- The keyring: the passphrase from the password agents, or — with `hypervisor` —
-  the credential `atomos.vault` systemd imports from the hypervisor (SMBIOS
-  type 11, Q-123); then `Vault::open`, then ready. `tpm`: piece 3.
-- **Proven on a booted machine**: the QEMU harness gains a hypervisor
-  credential, and a VM built with `vault: { unlock: hypervisor }` opens its
-  vault — and refuses to come up with a wrong one. The passphrase way is proven
-  by the harness answering the prompt on the serial line.
+- The keyring: the passphrase from the password agents -- and, until
+  2026-12-29, with `hypervisor` the credential `atomos.vault` systemd imported
+  from the hypervisor (SMBIOS type 11, Q-123); then `Vault::open`, then ready.
+  `tpm`: piece 3.
+- **Proven on a booted machine**: the QEMU harness gained a hypervisor
+  credential, and a VM built with `vault: { unlock: hypervisor }` opened its
+  vault — and refused to come up with a wrong one; since 2026-12-29 such a VM
+  opens by its virtual TPM. The passphrase way is proven by the harness
+  answering the prompt on the serial line.
 - The `vault.unlock` field gets its claims, and leaves
   [`unassertable-schema-fields.md`](../unassertable-schema-fields.md).
 

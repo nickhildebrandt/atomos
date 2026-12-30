@@ -33,10 +33,10 @@
 //! other's disks with nothing.
 //!
 //! The device's key reaches a start one of two ways, the one the
-//! installation ended with: the TPM keeps it sealed, or -- where a
-//! passphrase opens the vault, typed or handed over by the hypervisor -- it
-//! is wrapped under the image's unlock key ([`KeyWrap`]), which the
-//! passphrase gives by the start's one Argon2id derivation. The image's
+//! installation ended with: the TPM keeps it sealed, or -- where a typed
+//! passphrase opens the vault -- it is wrapped under the image's unlock key
+//! ([`KeyWrap`]), which the passphrase gives by the start's one Argon2id
+//! derivation. The image's
 //! key opens that wrap and nothing else on the device; every device of the
 //! image has a wrap of its own key, so the passphrase that opens one opens
 //! each, and the key one gives opens no other device's disks.
@@ -186,9 +186,9 @@ impl MasterWrap {
 
 /// A device's unlock key, wrapped under the image's unlock key
 /// ([`crate::Vault::key_wrapped_for`]): what the installation of a device
-/// whose vault a passphrase opens -- typed, or handed over by the
-/// hypervisor -- writes last, beside its master wrap and its escrow on every
-/// ESP of its boot set, in place of the TPM's seal (D-20261224-0120). The
+/// whose vault a typed passphrase opens writes last, beside its master wrap
+/// and its escrow on every ESP of its boot set, in place of the TPM's seal
+/// (D-20261224-0120). The
 /// passphrase gives the image's key at every start; that key opens this
 /// wrap, and the device's own key it holds opens the rest. Nothing in it is
 /// secret without the image's key; nothing anyone holding the disk writes

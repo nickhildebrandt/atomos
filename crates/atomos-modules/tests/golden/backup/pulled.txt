@@ -1799,6 +1799,7 @@ enable keyboard-setup.service
 enable atomos-ask-password-serial.path
 enable atomos-device-vault-kept.service
 enable atomos-device-vault-record.service
+enable atomos-early-unlock.service
 enable atomos-keyring.service
 enable atomos-vault-opened.service
 

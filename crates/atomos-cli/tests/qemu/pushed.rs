@@ -26,7 +26,7 @@ use std::io::{Read as _, Write as _};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 
-use atomos_config::requirements::{KEYRING, PUSHES, SLOT_WRITTEN, STRANGER, UPDATER};
+use atomos_config::requirements::{PUSHES, SLOT_WRITTEN, STRANGER, UPDATER};
 use atomos_config::schema::update::{FALLBACK, REBOOT, RECEIVER};
 use atomos_cryptography::tls::admission::Asked;
 use atomos_cryptography::tls::{Pin, Pinned, Uninterrupted};
@@ -37,6 +37,7 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::broke_as_it_should;
 use crate::acceptance::booted::{every_claim_it_makes_about_itself, tail};
+use crate::acceptance::building::after_sealing;
 use crate::acceptance::shares::{every_part_within_its_share, held_as_its_units_stopped};
 use crate::acceptance::slots::{
     Started, Update, Updated, a_generation_behind, entries, has_entry, held_with_the_updater,
@@ -203,16 +204,19 @@ fn a_machine_a_generation_behind_is_pushed_each_barrier_and_each_marked_good_fir
     // among them, which the reboot after it ends: within what the
     // requirements count each part by (measurement 0240). Every part of the
     // updater -- each push's receiver, its report, its writer, the floor and
-    // its raise -- says it itself as it ends, whatever systemd says; the
-    // keyring's derivation of 128 MiB has systemd say it every time. Every
+    // its raise -- says it itself as it ends, whatever systemd says. Every
     // instance for one connection by its own name, judged on the console
-    // that waited for the last of them.
+    // that waited for the last of them. Not the keyring: it opens this
+    // machine's vault from its TPM's seal and derives no key, so it ends
+    // below every threshold at which systemd says a stopped unit's line
+    // (`shares::consumed`), and is judged where a readout finds it holding
+    // the vault open (vault_opened, the pooled machine, the gateway).
     let (judged, receivers) = each_instance_said_what_it_held(&machine);
     assert!(receivers >= 2, "{receivers} receivers for two pushes");
     every_part_within_its_share(
         &held_as_its_units_stopped(&judged, "pushed"),
         "pushed",
-        &[KEYRING, UPDATER, PUSHES, SLOT_WRITTEN],
+        &[UPDATER, PUSHES, SLOT_WRITTEN],
         // The UKI the writer stages, whole: the test's, which it pushes.
         std::fs::metadata(&update.image)
             .expect("the UKI pushed")
@@ -239,7 +243,7 @@ fn a_machine_a_generation_behind_is_pushed_each_barrier_and_each_marked_good_fir
 /// version asked for, written twice -- the barrier, then the version --;
 /// the other is refused at once, told who began the one under way and that
 /// they may ask again; every unit that ran said what it held, and a push,
-/// the updater, the keyring and a slot written held within their shares.
+/// the updater and a slot written held within their shares.
 #[test]
 fn two_publications_at_once_one_is_taken_and_the_other_refused_with_who_began_it() {
     let at = workspace();
@@ -284,7 +288,7 @@ fn two_publications_at_once_one_is_taken_and_the_other_refused_with_who_began_it
     every_part_within_its_share(
         &held_as_its_units_stopped(&judged, "pushed"),
         "pushed",
-        &[KEYRING, UPDATER, PUSHES, SLOT_WRITTEN],
+        &[UPDATER, PUSHES, SLOT_WRITTEN],
         std::fs::metadata(&update.image)
             .expect("the UKI pushed")
             .len(),
@@ -469,7 +473,7 @@ fn a_push_whose_line_is_cut_in_its_system_is_taken_up_and_the_rest_alone_carried
     every_part_within_its_share(
         &held_as_its_units_stopped(&judged, "pushed"),
         "pushed",
-        &[KEYRING, UPDATER, PUSHES, SLOT_WRITTEN],
+        &[UPDATER, PUSHES, SLOT_WRITTEN],
         std::fs::metadata(&update.image)
             .expect("the UKI pushed")
             .len(),
@@ -560,7 +564,7 @@ fn a_rest_changed_under_the_same_name_is_refused_never_stitched_and_written_whol
     every_part_within_its_share(
         &held_as_its_units_stopped(&judged, "pushed"),
         "pushed",
-        &[KEYRING, UPDATER, PUSHES, SLOT_WRITTEN],
+        &[UPDATER, PUSHES, SLOT_WRITTEN],
         std::fs::metadata(&update.image)
             .expect("the UKI pushed")
             .len(),
@@ -615,18 +619,20 @@ fn a_publication_for_another_machine_is_refused_by_its_key_and_by_the_machine_s_
     assert!(!publication.contains("Push "), "{publication}");
     // A while for anything the refusal might have started: an answer's
     // patience waited out, whatever was said by then, or less when a
-    // write or a second start is said, which fails at once below.
+    // write or a second start is said, which fails at once below. A second
+    // start after atomos Setup's, which its stand-in ended by starting the
+    // machine again ([`after_sealing`]).
     let again = starting(&update.before);
     let later = plain(
         &machine
             .try_waiting_for(Timeout::Answer.duration(), |said| {
                 let said = plain(said);
-                writes_said(&said) > 0 || said.matches(&again).count() > 1
+                writes_said(&said) > 0 || after_sealing(&said).matches(&again).count() > 1
             })
             .unwrap_or_else(|unheard| unheard.said),
     );
     assert_eq!(writes_said(&later), 0, "{}", tail(&later));
-    assert_eq!(later.matches(&again).count(), 1);
+    assert_eq!(after_sealing(&later).matches(&again).count(), 1);
     // Each receiver that refused a publication -- a push of nothing -- said
     // what it held as it ended (measurement 0240, amended 2026-12-26).
     let (_, receivers) = each_instance_said_what_it_held(&machine);
@@ -657,17 +663,24 @@ fn a_uki_another_project_signed_is_refused_before_anything_is_written() {
             && publication.contains("signed by another project's key"),
         "{publication}"
     );
+    // A second start after atomos Setup's, which its stand-in ended by
+    // starting the machine again ([`after_sealing`]).
     let again = starting(&update.before);
     let later = plain(
         &machine
             .try_waiting_for(Timeout::Answer.duration(), |said| {
                 let said = plain(said);
-                writes_said(&said) > 0 || said.matches(&again).count() > 1
+                writes_said(&said) > 0 || after_sealing(&said).matches(&again).count() > 1
             })
             .unwrap_or_else(|unheard| unheard.said),
     );
     assert_eq!(writes_said(&later), 0, "{}", tail(&later));
-    assert_eq!(later.matches(&again).count(), 1, "{}", tail(&later));
+    assert_eq!(
+        after_sealing(&later).matches(&again).count(),
+        1,
+        "{}",
+        tail(&later)
+    );
 }
 
 /// Seconds since 1970, now.

@@ -1877,14 +1877,6 @@ fn a_test_stands_in_for_setup_wherever_the_vault_opens_at_boot_and_nowhere_else(
                  {recovery} {SEALED}"
             ),
         ),
-        (
-            Unlock::Hypervisor,
-            WRAPPED,
-            format!(
-                "passphrase ${{CREDENTIALS_DIRECTORY}}/{SETUP_CREDENTIAL} {carried_vault} \
-                 {recovery} {SEALED}"
-            ),
-        ),
     ] {
         let standing = layer(Some((&b"the stand-in"[..], way)));
         assert!(
