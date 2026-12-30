@@ -58,13 +58,13 @@
 //!   named `journal.export` or `<machine>.journal.export`, the harness's
 //!   machines' and those `atomos test` copies with its consoles (the
 //!   Manual's "The machines' consoles") -- in journald's export format
-//!   ([`crate::export`]), the entries of every start from its port's
-//!   appearance on, one start after the other, numbered in the order
-//!   of their paths and named by them, `/` written `-`. Each machine writes
-//!   its own as it runs, through a port of its own, into its own workspace
-//!   (docs/boot/testd.md, "Its journal, as it is written"): what it wrote
-//!   before it hung, or before the test or its run was stopped, is there. A
-//!   test that passed keeps none.
+//!   ([`atomos_journal_export::forwarded`]), the entries of every start
+//!   from its port's appearance on, one start after the other, numbered in
+//!   the order of their paths and named by them, `/` written `-`. Each
+//!   machine writes its own as it runs, through a port of its own, into its
+//!   own workspace (docs/boot/testd.md, "Its journal, as it is written"):
+//!   what it wrote before it hung, or before the test or its run was
+//!   stopped, is there. A test that passed keeps none.
 //! - `claims`: every answer its machines' test daemons and probers said
 //!   of a claim, in any of those transcripts -- what was asked, the raw answer
 //!   or its length and digest, the verdict and when -- a line each, in the
@@ -146,13 +146,13 @@ use std::time::{Duration, Instant, SystemTime};
 
 use atomos_archive_encoder::{Encoder, Encoding};
 use atomos_archive_methods::Gzip;
+use atomos_journal_export::Field;
 use atomos_output::StepOutcome;
 use atomos_output::timeline::{Timed, Timeline};
 use atomos_secret_patterns::{armour_closed, armour_opened, withheld};
 use atomos_syscall_process::replacement;
 
 use crate::claims;
-use crate::export::Field;
 
 /// What the CI's driver names the directory of its run's records in, where
 /// a test's record is kept as the run's evidence: the one place the driver,
@@ -900,9 +900,10 @@ fn masked(path: &str, bytes: &[u8], typed: &[String]) -> String {
     withheld(path, text.as_bytes())
 }
 
-/// The journal `export`, in journald's export format ([`crate::export`]),
-/// with every secret withheld, entry by entry. An entry with nothing to
-/// withhold is written again as it was, byte for byte. An entry is
+/// The journal `export`, in journald's export format as journald forwards
+/// it ([`atomos_journal_export::forwarded`]), with every secret withheld,
+/// entry by entry. An entry with nothing to withhold is written again as
+/// it was, byte for byte. An entry is
 /// suspected where it holds a line of `typed`, where the secrets scan finds
 /// one in its fields, or where it stands inside a private key's armour:
 /// journald keeps every line a program writes as an entry of its own, so a
@@ -924,47 +925,46 @@ fn journal_masked(export: &[u8], typed: &[String]) -> Vec<u8> {
     // writer's alone, and one that never closed ends with its boot.
     let mut armoured: BTreeSet<Vec<u8>> = BTreeSet::new();
     let mut boot: Option<Vec<u8>> = None;
-    for mut entry in crate::export::entries(export) {
-        let value_of = |name: &[u8]| {
-            entry
-                .iter()
-                .find(|field| field.name == name)
-                .map(|field| field.value.clone())
-        };
-        if let Some(this) = value_of(b"_BOOT_ID")
+    for mut entry in atomos_journal_export::forwarded(export) {
+        let value_of = |name: &str| entry.value(name).map(<[u8]>::to_vec);
+        if let Some(this) = value_of("_BOOT_ID")
             && boot.as_ref() != Some(&this)
         {
             armoured.clear();
             boot = Some(this);
         }
-        let writer = value_of(b"_PID").unwrap_or_default();
+        let writer = value_of("_PID").unwrap_or_default();
         let message =
-            String::from_utf8_lossy(&value_of(b"MESSAGE").unwrap_or_default()).into_owned();
+            String::from_utf8_lossy(&value_of("MESSAGE").unwrap_or_default()).into_owned();
         let armour = armoured.contains(&writer) || armour_opened(message.as_bytes()).is_some();
         if armour && !armour_closed(message.as_bytes()) {
             armoured.insert(writer);
         } else {
             armoured.remove(&writer);
         }
-        let text = entry_text(&entry);
+        let text = entry_text(&entry.fields);
         if armour
             || typed.iter().any(|line| text.contains(line.as_str()))
             || !atomos_secret_patterns::scan(JOURNAL_SCANNED, text.as_bytes()).is_empty()
         {
-            for field in &mut entry {
+            for field in &mut entry.fields {
                 field.value = masked(JOURNAL_SCANNED, &field.value, typed).into_bytes();
             }
-            let left = entry_text(&entry);
+            let left = entry_text(&entry.fields);
             if armour
                 || typed.iter().any(|line| left.contains(line.as_str()))
                 || !atomos_secret_patterns::scan(JOURNAL_SCANNED, left.as_bytes()).is_empty()
             {
-                for field in entry.iter_mut().filter(|field| !addressing(&field.name)) {
+                for field in entry
+                    .fields
+                    .iter_mut()
+                    .filter(|field| !addressing(&field.name))
+                {
                     field.value = atomos_secret_patterns::WITHHELD.as_bytes().to_vec();
                 }
             }
         }
-        for field in &entry {
+        for field in &entry.fields {
             kept.extend_from_slice(&field.name);
             if field.binary || field.value.contains(&b'\n') {
                 kept.push(b'\n');

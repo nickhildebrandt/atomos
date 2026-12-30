@@ -119,6 +119,13 @@ atomos-intake = { workspace = true }
 # The build side's events, which a test hears through its one capture,
 # `heard`, and a golden file written says (`golden`).
 atomos-journal = { workspace = true }
+# A machine's journal, in journald's export format, read by the format's
+# one reader -- an entry cut short by a stop kept by its whole fields --
+# before a QEMU test's evidence keeps it with every secret withheld (the
+# evidence module), its stops are judged (stops) and its kernel's records
+# are (qemu::refusals), and what a held journald wrote (held_journald): a
+# leaf of thiserror (roadmap M7.114).
+atomos-journal-export = { workspace = true }
 # The names a stand-in owns on a test's bus, each built from atomos's
 # namespace or a standard's, as every owner's is (decision 0319).
 atomos-namespace = { workspace = true }

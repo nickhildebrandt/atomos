@@ -116,6 +116,11 @@ atomos-image-names = { workspace = true }
 # the toolchain's pin against a new stable release: a leaf the product
 # decides by too.
 atomos-intake = { workspace = true }
+# The session's entries that name what drew a machine's frames, as
+# journalctl exports them, read by the one reader of the Journal Export
+# Format: a leaf of thiserror (decision 0200 as amended 2026-12-30; roadmap
+# M7.114).
+atomos-journal-export = { workspace = true }
 atomos-json = { workspace = true }
 # A path joined from a directory and the words a file names, its `.` and
 # `..` resolved by its words alone, as every crate resolves one (§5d rule
