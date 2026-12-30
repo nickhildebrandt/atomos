@@ -14,6 +14,9 @@
 //     --rust-edition 2024 \
 //     --rust-target 1.85 \
 //     --allowlist-item "^(<the symbols of bindings.list, joined by |>)$" \
+//     --use-core \
+//     --generate-cstr \
+//     --default-enum-style consts \
 //     --merge-extern-blocks \
 //     --no-doc-comments \
 //     --sort-semantically \
@@ -39,7 +42,12 @@
 //    and the `SAFETY:` comment of `generate/safety.txt`, and, directly
 //    above each callback's `unsafe extern "C" fn` type, the line
 //    `// SAFETY: PAM-6: a function Linux-PAM calls back, typed as its header
-//    declares it.`
+//    declares it.`;
+// 7. a `va_list`, which bindgen declares a pointer to `__va_list_tag`, is
+//    `::core::ffi::VaList<'_>`, and `__va_list_tag` goes with its layout
+//    assertion and its aliases (`va_list`, `__builtin_va_list`);
+// 8. a function bindings.list marks `safe` is declared `safe fn`, its
+//    `///` naming the precondition its line names.
 
 //! atomos's own.
 //!
@@ -58,30 +66,30 @@ pub struct pam_handle {
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
 pub struct pam_message {
-    pub msg_style: ::std::os::raw::c_int,
-    pub msg: *const ::std::os::raw::c_char,
+    pub msg_style: ::core::ffi::c_int,
+    pub msg: *const ::core::ffi::c_char,
 }
 /// Linux-PAM's `pam_response`, defined in `<security/_pam_types.h>`.
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
 pub struct pam_response {
-    pub resp: *mut ::std::os::raw::c_char,
-    pub resp_retcode: ::std::os::raw::c_int,
+    pub resp: *mut ::core::ffi::c_char,
+    pub resp_retcode: ::core::ffi::c_int,
 }
 /// Linux-PAM's `pam_conv`, defined in `<security/_pam_types.h>`.
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
 pub struct pam_conv {
-    pub conv: ::std::option::Option<
+    pub conv: ::core::option::Option<
         // SAFETY: PAM-6: a function Linux-PAM calls back, typed as its header declares it.
         unsafe extern "C" fn(
-            num_msg: ::std::os::raw::c_int,
+            num_msg: ::core::ffi::c_int,
             msg: *mut *const pam_message,
             resp: *mut *mut pam_response,
-            appdata_ptr: *mut ::std::os::raw::c_void,
-        ) -> ::std::os::raw::c_int,
+            appdata_ptr: *mut ::core::ffi::c_void,
+        ) -> ::core::ffi::c_int,
     >,
-    pub appdata_ptr: *mut ::std::os::raw::c_void,
+    pub appdata_ptr: *mut ::core::ffi::c_void,
 }
 /// Linux-PAM's `PAM_SUCCESS`, defined in `<security/_pam_types.h>`.
 pub const PAM_SUCCESS: i32 = 0;
@@ -172,33 +180,33 @@ pub const PAM_MAX_RESP_SIZE: i32 = 512;
     reason = "bindgen's layout assertion of pam_message: it subtracts the expected offset 0 as it does every other, so that the index fails the build on a mismatch"
 )]
 const _: () = {
-    ["Size of pam_message"][::std::mem::size_of::<pam_message>() - 16usize];
-    ["Alignment of pam_message"][::std::mem::align_of::<pam_message>() - 8usize];
+    ["Size of pam_message"][::core::mem::size_of::<pam_message>() - 16usize];
+    ["Alignment of pam_message"][::core::mem::align_of::<pam_message>() - 8usize];
     ["Offset of field: pam_message::msg_style"]
-        [::std::mem::offset_of!(pam_message, msg_style) - 0usize];
-    ["Offset of field: pam_message::msg"][::std::mem::offset_of!(pam_message, msg) - 8usize];
+        [::core::mem::offset_of!(pam_message, msg_style) - 0usize];
+    ["Offset of field: pam_message::msg"][::core::mem::offset_of!(pam_message, msg) - 8usize];
 };
 #[expect(
     clippy::identity_op,
     reason = "bindgen's layout assertion of pam_response: it subtracts the expected offset 0 as it does every other, so that the index fails the build on a mismatch"
 )]
 const _: () = {
-    ["Size of pam_response"][::std::mem::size_of::<pam_response>() - 16usize];
-    ["Alignment of pam_response"][::std::mem::align_of::<pam_response>() - 8usize];
-    ["Offset of field: pam_response::resp"][::std::mem::offset_of!(pam_response, resp) - 0usize];
+    ["Size of pam_response"][::core::mem::size_of::<pam_response>() - 16usize];
+    ["Alignment of pam_response"][::core::mem::align_of::<pam_response>() - 8usize];
+    ["Offset of field: pam_response::resp"][::core::mem::offset_of!(pam_response, resp) - 0usize];
     ["Offset of field: pam_response::resp_retcode"]
-        [::std::mem::offset_of!(pam_response, resp_retcode) - 8usize];
+        [::core::mem::offset_of!(pam_response, resp_retcode) - 8usize];
 };
 #[expect(
     clippy::identity_op,
     reason = "bindgen's layout assertion of pam_conv: it subtracts the expected offset 0 as it does every other, so that the index fails the build on a mismatch"
 )]
 const _: () = {
-    ["Size of pam_conv"][::std::mem::size_of::<pam_conv>() - 16usize];
-    ["Alignment of pam_conv"][::std::mem::align_of::<pam_conv>() - 8usize];
-    ["Offset of field: pam_conv::conv"][::std::mem::offset_of!(pam_conv, conv) - 0usize];
+    ["Size of pam_conv"][::core::mem::size_of::<pam_conv>() - 16usize];
+    ["Alignment of pam_conv"][::core::mem::align_of::<pam_conv>() - 8usize];
+    ["Offset of field: pam_conv::conv"][::core::mem::offset_of!(pam_conv, conv) - 0usize];
     ["Offset of field: pam_conv::appdata_ptr"]
-        [::std::mem::offset_of!(pam_conv, appdata_ptr) - 8usize];
+        [::core::mem::offset_of!(pam_conv, appdata_ptr) - 8usize];
 };
 #[link(name = "pam")]
 // SAFETY: PAM-6. Declaring a foreign function is unsafe because the compiler
@@ -210,36 +218,30 @@ unsafe extern "C" {
     /// Linux-PAM's `pam_set_item`, declared in `<security/_pam_types.h>`.
     pub fn pam_set_item(
         pamh: *mut pam_handle_t,
-        item_type: ::std::os::raw::c_int,
-        item: *const ::std::os::raw::c_void,
-    ) -> ::std::os::raw::c_int;
+        item_type: ::core::ffi::c_int,
+        item: *const ::core::ffi::c_void,
+    ) -> ::core::ffi::c_int;
     /// Linux-PAM's `pam_get_item`, declared in `<security/_pam_types.h>`.
     pub fn pam_get_item(
         pamh: *const pam_handle_t,
-        item_type: ::std::os::raw::c_int,
-        item: *mut *const ::std::os::raw::c_void,
-    ) -> ::std::os::raw::c_int;
+        item_type: ::core::ffi::c_int,
+        item: *mut *const ::core::ffi::c_void,
+    ) -> ::core::ffi::c_int;
     /// Linux-PAM's `pam_start_confdir`, declared in `<security/pam_appl.h>`.
     pub fn pam_start_confdir(
-        service_name: *const ::std::os::raw::c_char,
-        user: *const ::std::os::raw::c_char,
+        service_name: *const ::core::ffi::c_char,
+        user: *const ::core::ffi::c_char,
         pam_conversation: *const pam_conv,
-        confdir: *const ::std::os::raw::c_char,
+        confdir: *const ::core::ffi::c_char,
         pamh: *mut *mut pam_handle_t,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// Linux-PAM's `pam_end`, declared in `<security/pam_appl.h>`.
-    pub fn pam_end(
-        pamh: *mut pam_handle_t,
-        pam_status: ::std::os::raw::c_int,
-    ) -> ::std::os::raw::c_int;
+    pub fn pam_end(pamh: *mut pam_handle_t, pam_status: ::core::ffi::c_int) -> ::core::ffi::c_int;
     /// Linux-PAM's `pam_authenticate`, declared in `<security/pam_appl.h>`.
     pub fn pam_authenticate(
         pamh: *mut pam_handle_t,
-        flags: ::std::os::raw::c_int,
-    ) -> ::std::os::raw::c_int;
+        flags: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
     /// Linux-PAM's `pam_acct_mgmt`, declared in `<security/pam_appl.h>`.
-    pub fn pam_acct_mgmt(
-        pamh: *mut pam_handle_t,
-        flags: ::std::os::raw::c_int,
-    ) -> ::std::os::raw::c_int;
+    pub fn pam_acct_mgmt(pamh: *mut pam_handle_t, flags: ::core::ffi::c_int) -> ::core::ffi::c_int;
 }

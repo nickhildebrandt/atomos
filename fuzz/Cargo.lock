@@ -1124,6 +1124,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-foreign"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-frametrace"
 version = "0.1.0"
 dependencies = [
@@ -2249,6 +2256,7 @@ dependencies = [
 name = "atomos-openssl"
 version = "0.1.0"
 dependencies = [
+ "atomos-foreign",
  "atomos-secret",
  "bitflags",
  "libc",

@@ -1129,15 +1129,13 @@ pub(crate) fn dmabuf_queries(extensions: &str) -> Option<DmabufQueries> {
         proc_address("eglQueryDmaBufFormatsEXT")?,
         proc_address("eglQueryDmaBufModifiersEXT")?,
     );
-    // SAFETY: GR-7, both addresses are non-null, given for exactly these
-    // names, on a display that advertises the extension; the types are its
-    // specification's signatures.
-    let (formats, modifiers) = unsafe {
-        (
-            std::mem::transmute::<*mut c_void, Formats>(formats),
-            std::mem::transmute::<*mut c_void, Modifiers>(modifiers),
-        )
-    };
+    // SAFETY: GR-7, the address is non-null, given for exactly the name
+    // `eglQueryDmaBufFormatsEXT`, on a display that advertises the
+    // extension; `Formats` is its specification's signature.
+    let formats = unsafe { std::mem::transmute::<*mut c_void, Formats>(formats) };
+    // SAFETY: GR-7, as above, for `eglQueryDmaBufModifiersEXT` and its
+    // signature, `Modifiers`.
+    let modifiers = unsafe { std::mem::transmute::<*mut c_void, Modifiers>(modifiers) };
     Some(DmabufQueries { formats, modifiers })
 }
 
