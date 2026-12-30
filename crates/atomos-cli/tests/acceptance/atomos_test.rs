@@ -134,7 +134,7 @@ pub(crate) fn broken_because(said: &str, claim: &str) -> Vec<String> {
 
 /// `arguments` without what they leave out, or leave unbroken: what a merge
 /// says of them, as the release tier hands it on.
-pub(crate) fn leaving_nothing_out<'a>(arguments: &[&'a str]) -> Vec<&'a str> {
+fn leaving_nothing_out<'a>(arguments: &[&'a str]) -> Vec<&'a str> {
     let mut kept = Vec::new();
     let mut arguments = arguments.iter();
     while let Some(argument) = arguments.next() {
@@ -218,13 +218,25 @@ pub(crate) fn atomos_test_narrowed(
     (arguments, elsewhere): (&[&str], &[&str]),
     typed: &[&str],
 ) -> (String, bool) {
-    let mut told = if release_tier() {
+    let told = in_the_tier((arguments, elsewhere), release_tier());
+    atomos_test_run(image, at, (&told, typed), "real")
+}
+
+/// What [`atomos_test_narrowed`] hands `atomos test` in the tier `release`
+/// says: `arguments` as a merge says them, or without what they leave out
+/// in the release tier ([`leaving_nothing_out`]), and `elsewhere` in
+/// either.
+pub(crate) fn in_the_tier<'a>(
+    (arguments, elsewhere): (&[&'a str], &[&'a str]),
+    release: bool,
+) -> Vec<&'a str> {
+    let mut told = if release {
         leaving_nothing_out(arguments)
     } else {
         arguments.to_vec()
     };
     told.extend_from_slice(elsewhere);
-    atomos_test_run(image, at, (&told, typed), "real")
+    told
 }
 
 /// Every machine `atomos test` of `image` with `arguments` boots keyed to
