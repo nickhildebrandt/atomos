@@ -1999,6 +1999,74 @@ fn the_device_vault_s_two_units_are_enforced_each_claimed_with_its_loader() {
     }
 }
 
+/// Verifies: STD-SEC-38, STD-SEC-77, M4.9. Technique: partition by the
+/// subsystem that owns the links (decision 0338). Oracle: specification
+/// (the coordinator's ruling of 2026-12-30: the atomos Network Manager,
+/// which holds `CAP_NET_ADMIN` and reads what strangers send, gets its
+/// profile enforced and no debt row).
+///
+/// Where the atomos Network Manager owns a router's links, its profile is
+/// enforced -- claimed loaded and enforcing, the unit claimed after its
+/// loader, the loader held, the parser claimed run by the loaders alone --
+/// and it is no debt; where NetworkManager owns them, the same router
+/// enforces nothing.
+#[test]
+fn the_atomos_network_manager_runs_under_its_profile_enforced_where_it_owns_the_links() {
+    use atomos_config::expectations::{
+        PARSER_RUN_BY_LOADERS_ALONE, UnitHolding, enforced_on, holding, unprofiled_on,
+    };
+    use atomos_config::machine::{NETWORK_MANAGER_UNIT, Subsystem};
+    let router = |subsystem| {
+        let mut config = atomos_config::recommended::on(
+            "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
+             vlan: 10\n  - name: wan\n    internet: exposed\n",
+            "target: vm\nnetworks:\n  - network: lan\n    role: provider\n  - network: wan\n    \
+             address: 198.51.100.20/24\n    gateway: 198.51.100.1\ndns:\n  upstream: \
+             [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: hypervisor\n",
+        )
+        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
+        config.subsystem = subsystem;
+        config
+    };
+    let previewed = router(Subsystem::AtomosNetworkManager);
+    assert_eq!(enforced_on(&previewed), [NETWORK_MANAGER_UNIT]);
+    let expectations = atomos_config::expectations::derive(&previewed);
+    let enforced = claim(
+        &expectations,
+        "hardening:apparmor/enforced/atomos-network-manager",
+    );
+    assert_eq!(
+        enforced.check,
+        Check::ProfileEnforced {
+            profile: "atomos-network-manager".to_owned()
+        }
+    );
+    let ordered = claim(
+        &expectations,
+        "hardening:apparmor/loaded_before/atomos-network-manager.service",
+    );
+    assert!(
+        matches!(&ordered.check, Check::CommandOutputContains { needle, .. }
+            if needle == "atomos-profile@atomos-network-manager.service"),
+        "{:?}",
+        ordered.check
+    );
+    claim(&expectations, PARSER_RUN_BY_LOADERS_ALONE);
+    assert_eq!(
+        holding(&previewed, "atomos-profile@atomos-network-manager.service"),
+        UnitHolding::Claimed
+    );
+    assert!(
+        unprofiled_on(&previewed).iter().all(|(pattern, _)| {
+            !atomos_config::expectations::pattern_matches(pattern, NETWORK_MANAGER_UNIT)
+        }),
+        "{NETWORK_MANAGER_UNIT} is enforced and a debt row"
+    );
+    // NetworkManager owning the same router's links: nothing is enforced.
+    let shipped = router(Subsystem::NetworkManager);
+    assert_eq!(enforced_on(&shipped), Vec::<String>::new());
+}
+
 /// The parser run by the loaders alone (the coordinator's ruling of
 /// 2026-12-29, its third condition): on a machine with an enforced unit,
 /// every directory systemd reads units from is read, a loader's own file
