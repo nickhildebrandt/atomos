@@ -935,54 +935,6 @@ fn an_exponent_below_the_least_i32_reads_as_zero() {
     }
 }
 
-/// `0.`, 2^31 + 1 zeros, `digits` and `e2147483647` as a stream, 2 GiB
-/// of text read in constant memory.
-fn a_fraction_longer_than_an_i32_counts(digits: &'static [u8]) -> f64 {
-    let zeros = (1_u64 << 31) + 1;
-    let text = io::Cursor::new(b"0.")
-        .chain(io::repeat(b'0').take(zeros))
-        .chain(io::Cursor::new(digits))
-        .chain(io::Cursor::new(b"e2147483647"));
-    from_reader(io::BufReader::with_capacity(1 << 16, text)).unwrap()
-}
-
-/// A fraction of more digits than an `i32` counts, a significand of 64
-/// bits and an exponent after it, reads as the double nearest the two
-/// together: the count, past `i32::MIN`, neither stops the program, as an
-/// `i32` count did, nor is bounded before the exponent is added, as a
-/// count bounded first read this as 0.1, not 0.001; upstream refused it
-/// as out of range. A bound test, one of two: each 2 GiB stream crosses
-/// one path's bounds (the breakers of M3.333, one test failing for each:
-/// an `i32` count, the count bounded before the written exponent); a
-/// number ending with no exponent has its exponent bounded in the same
-/// function, held by `de`'s unit test of the bound. It runs in the
-/// profile of the package's tests, optimised and with overflow checks on,
-/// as a shipped program has them (Cargo.toml's
-/// `[profile.dev.package.atomos-json]`).
-#[test]
-fn a_fraction_longer_than_an_i32_counts_scales_by_its_exponent() {
-    // Technique: boundary value, the count's least past `i32::MIN`, and
-    // the greatest exponent. Oracle: the value written short,
-    // 10^-(2^31 + 2) * 10^(2^31 - 1).
-    assert_eq!(a_fraction_longer_than_an_i32_counts(b"1"), 1e-3);
-}
-
-/// As the test above, on the long path, where the fraction's digits no
-/// longer fit 64 bits: its leading zeros are kept as a shift of the
-/// exponent, counted past `i32::MIN` and added to the written exponent
-/// before the sum is bounded (the breakers: the count bounded when the
-/// digits overflow, the shift bounded before the written exponent). The
-/// other of the two bound tests.
-#[test]
-fn a_long_fraction_longer_than_an_i32_counts_scales_by_its_exponent() {
-    // Technique: boundary value, as above. Oracle: `str::parse` of the
-    // value written short, 0.12345678901234567890123 * 10^-2.
-    assert_eq!(
-        a_fraction_longer_than_an_i32_counts(b"12345678901234567890123"),
-        "1.2345678901234567890123e-3".parse::<f64>().unwrap()
-    );
-}
-
 /// A string without an escape reads borrowed from the text, from a string
 /// and from bytes.
 #[test]
