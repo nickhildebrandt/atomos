@@ -447,9 +447,10 @@ fn a_machine_that_asks_over_tls_claims_nothing_leaves_in_the_clear_while_they_ar
     let command = &argv[5];
     for part in [
         // Taken away on every way out, the end `timeout` makes too, and
-        // the resolvers it found out of reach forgotten.
-        "trap 'nft delete table inet atomos_claimed; systemctl reload unbound.service; \
-         unbound-control flush_infra all' EXIT; \
+        // the resolvers it found out of reach forgotten, its `TERM` held
+        // off while it is (ESC-23).
+        "trap 'trap \"\" TERM; nft delete table inet atomos_claimed; systemctl reload \
+         unbound.service; unbound-control flush_infra all' EXIT; \
          trap 'exit 1' TERM; nft add table inet atomos_claimed",
         "nft add rule inet atomos_claimed out oifname != lo meta l4proto '{ tcp, udp }' th dport \
          53 counter name clear drop",
