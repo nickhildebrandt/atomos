@@ -41,23 +41,33 @@ pub(crate) struct Transcript {
 impl Transcript {
     /// The transcript `text` writes.
     pub(crate) fn read(text: &str) -> Self {
+        Self::parsed(text).unwrap_or_else(|why| panic!("{why}"))
+    }
+
+    /// The transcript `text` writes, or why it is none: a line that is no
+    /// key and value, a number or a run of bytes that does not read, a key a
+    /// transcript has not.
+    pub(crate) fn parsed(text: &str) -> Result<Self, String> {
         let mut transcript = Self::default();
-        for line in text.lines() {
-            let (key, value) = line.split_once(' ').expect("a key and a value");
+        for (number, line) in (1..).zip(text.lines()) {
+            let unread = |what: &str| format!("line {number} of the transcript is no {what}");
+            let (key, value) = line
+                .split_once(' ')
+                .ok_or_else(|| unread("key and value"))?;
             match key {
                 "#" => value.clone_into(&mut transcript.shows),
-                "uid" => transcript.uid = value.parse().expect("a user"),
-                "pid" => transcript.pid = value.parse().expect("a process"),
+                "uid" => transcript.uid = value.parse().map_err(|_| unread("user"))?,
+                "pid" => transcript.pid = value.parse().map_err(|_| unread("process"))?,
                 ">" => transcript
                     .client
-                    .extend(hex::decode(value).expect("hexadecimal")),
+                    .extend(hex::decode(value).map_err(|_| unread("hexadecimal"))?),
                 "<" => transcript
                     .bus
-                    .extend(hex::decode(value).expect("hexadecimal")),
-                other => panic!("a transcript has no key {other}"),
+                    .extend(hex::decode(value).map_err(|_| unread("hexadecimal"))?),
+                other => return Err(format!("a transcript has no key {other}")),
             }
         }
-        transcript
+        Ok(transcript)
     }
 
     /// The transcript written.

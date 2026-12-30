@@ -2,10 +2,14 @@
 
 //! The reference project's administrators and recovery key (roadmap
 //! M3.8), written by `atomos admin` itself through the one
-//! compare-or-bless, and the shape of them that holds where each writing
-//! makes its keys anew.
+//! compare-or-bless, and the judgement that holds the kept ones alike where
+//! each writing makes its keys anew: their shape, their chain read, and
+//! their keys a month and more from their day.
 
 use std::path::{Path, PathBuf};
+
+use atomos_testkit::golden::Judged;
+use atomos_vault::administrator::Day;
 
 use crate::common::{PHRASE, Workspace, opened, run_as};
 
@@ -224,6 +228,64 @@ fn admitted_and_renewed(at: &Path, recovery_file: &str) {
     );
 }
 
+/// How `kept`, the administrators' part the reference keeps, holds to
+/// `part`, the one `atomos admin` wrote this run, on `today`, `listed`
+/// what `atomos admin list` said of the kept one where it did not read it:
+/// alike where the list reads it -- every signature of its chain verified
+/// --, its keys are a month and more from their day ([`reminders`] says
+/// nothing of them, Q-389) and it has the same shape; otherwise it
+/// differs, and blessing writes this run's, keys good for a year from today.
+///
+/// [`reminders`]: atomos_config::schema::administrators::reminders
+fn administrators_judged(kept: &str, part: &str, today: Day, listed: Result<(), String>) -> Judged {
+    if let Err(why) = listed {
+        return Judged::Differs(format!(
+            "atomos admin list does not read the administrators kept: {why}"
+        ));
+    }
+    let file = atomos_config::project::FILE;
+    let reminded = atomos_config::project::read(file, &format!("{REFERENCE_PROJECT}{kept}"))
+        .map_err(|error| atomos_error::said(&error))
+        .and_then(|project| {
+            atomos_config::schema::administrators::reminders(
+                file,
+                &project.administrators,
+                today,
+                None,
+            )
+            .map_err(|error| atomos_error::said(&error))
+        })
+        .and_then(|reminders| match reminders.as_slice() {
+            [] => Ok(()),
+            warnings => Err(warnings
+                .iter()
+                .map(|warning| format!("{}: {}", warning.id(), warning.text))
+                .collect::<Vec<_>>()
+                .join("; ")),
+        });
+    if let Err(why) = reminded {
+        return Judged::Differs(format!(
+            "the administrators kept are near or past their keys' day on {today}, and are \
+             written anew: {why}"
+        ));
+    }
+    let (kept, part) = (shape(kept), shape(part));
+    if kept == part {
+        Judged::Alike(
+            "the same administrators, rights, admissions and recovery key's uses, \
+             confirmation and rotation, verified by atomos admin list, their keys a month and \
+             more from their day; keys, signatures and days made anew"
+                .to_owned(),
+        )
+    } else {
+        Judged::Differs(atomos_testkit::golden::difference(
+            &reference_file(),
+            kept.as_bytes(),
+            part.as_bytes(),
+        ))
+    }
+}
+
 /// B2-3: the reference's administrators and recovery key are written by
 /// `atomos admin` itself, as in every project, never by hand or a script.
 /// Ada admits herself and makes the recovery key; bert, carl and dora ask;
@@ -234,12 +296,15 @@ fn admitted_and_renewed(at: &Path, recovery_file: &str) {
 /// with the test's directory.
 ///
 /// The keys are made at random and dated today, so no two runs write the
-/// same bytes: the committed part is held alike where it has the same
-/// shape -- every key, signature, fingerprint and day put out of sight --
-/// and `atomos admin list` reads it, every signature of its chain
-/// verified. Blessing writes it anew, keys good for a year from the day
-/// (Q-389); `the_reference_s_administrators_keys_are_not_near_their_day`
-/// of atomos-config says when.
+/// same bytes: the committed part is held by [`administrators_judged`] --
+/// the same shape, every key, signature, fingerprint and day put out of
+/// sight, read by `atomos admin list` and a month and more from its keys'
+/// day -- and a blessing leaves it as it is while it holds, so that
+/// generating twice writes nothing (REQ-CI-796). From a month before the
+/// keys' day it differs: the test fails, and blessing writes it anew, keys
+/// good for a year from the day (Q-389), as
+/// `the_reference_s_administrators_keys_are_not_near_their_day` of
+/// atomos-config says too.
 ///
 /// Verifies: REQ-CI-796. Technique: scenario. Oracle: specification.
 #[test]
@@ -263,27 +328,101 @@ fn the_reference_s_administrators_are_those_atomos_admin_writes() {
         let kept = administrators_part(&golden);
         let read = reference_project("kept", kept);
         let (ok, said) = run_as(&read, &key("ada"), &["admin", "list"], &[]);
-        if !ok {
-            return Some(atomos_testkit::golden::Judged::Differs(format!(
-                "atomos admin list does not read the administrators kept: {said}"
-            )));
-        }
-        let (kept, part) = (shape(kept), shape(part));
-        Some(if kept == part {
-            atomos_testkit::golden::Judged::Alike(
-                "the same administrators, rights, admissions and recovery key's uses, \
-                 confirmation and rotation, verified by atomos admin list; keys, signatures \
-                 and days made anew"
-                    .to_owned(),
-            )
-        } else {
-            atomos_testkit::golden::Judged::Differs(atomos_testkit::golden::difference(
-                &file,
-                kept.as_bytes(),
-                part.as_bytes(),
-            ))
-        })
+        Some(administrators_judged(
+            kept,
+            part,
+            Day::today(),
+            if ok { Ok(()) } else { Err(said) },
+        ))
     });
+}
+
+/// The administrators' part of the committed reference, and the first day
+/// the key of one it admitted expires on -- of whom alone [`reminders`]
+/// says.
+///
+/// [`reminders`]: atomos_config::schema::administrators::reminders
+fn committed_part() -> (String, Day) {
+    let committed = std::fs::read_to_string(reference_file()).expect("the reference");
+    let part = administrators_part(&committed).to_owned();
+    let file = atomos_config::project::FILE;
+    let project = atomos_config::project::read(file, &format!("{REFERENCE_PROJECT}{part}"))
+        .expect("the administrators kept read");
+    let expires = project
+        .administrators
+        .iter()
+        .filter(|entry| entry.admitted.is_some())
+        .map(|entry| {
+            atomos_config::schema::administrators::read(file, entry)
+                .expect("a record")
+                .expires
+        })
+        .min()
+        .expect("an administrator");
+    (part, expires)
+}
+
+/// The breakers of [`administrators_judged`], on the committed part and
+/// its own days -- never today's: alike up to the day before the first
+/// reminder; on the reminder's first day, with another shape, or unread by
+/// `atomos admin list`, it differs, so that the test fails and blessing
+/// writes it anew.
+///
+/// Verifies: REQ-CI-796. Technique: boundary, partition. Oracle: specification.
+#[test]
+fn the_administrators_kept_hold_until_a_month_before_their_day() {
+    let (part, expires) = committed_part();
+    let reminded = expires.days_later(-atomos_config::schema::administrators::REMINDED);
+    let before = reminded.days_later(-1);
+    assert!(
+        matches!(
+            administrators_judged(&part, &part, before, Ok(())),
+            Judged::Alike(_)
+        ),
+        "{:?}",
+        administrators_judged(&part, &part, before, Ok(()))
+    );
+    let near = administrators_judged(&part, &part, reminded, Ok(()));
+    assert!(
+        matches!(&near, Judged::Differs(why) if why.contains("near or past their keys' day")
+            && why.contains(&format!("on {reminded}"))),
+        "{near:?}"
+    );
+    let refused = administrators_judged(
+        &part,
+        &part,
+        expires.days_later(atomos_vault::administrator::GRACE),
+        Ok(()),
+    );
+    assert!(
+        matches!(
+            &refused,
+            Judged::Differs(why) if why.contains("past the days it renews itself on")
+        ),
+        "{refused:?}"
+    );
+    let other = part.replace("right: diagnostics", "right: full");
+    assert_ne!(other, part);
+    assert!(
+        matches!(
+            administrators_judged(&part, &other, before, Ok(())),
+            Judged::Differs(_)
+        ),
+        "another shape"
+    );
+    let unread = administrators_judged(
+        &part,
+        &part,
+        before,
+        Err("a signature does not verify".to_owned()),
+    );
+    assert_eq!(
+        unread,
+        Judged::Differs(
+            "atomos admin list does not read the administrators kept: a signature does not verify"
+                .to_owned()
+        )
+    );
 }
 
 /// Verifies: REQ-CI-796. Technique: partition. Oracle: specification.
