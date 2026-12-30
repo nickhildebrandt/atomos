@@ -1271,18 +1271,39 @@ fn answer<K: Kernel>(
 /// steerer `raised` the clock -- and every refusal are said, the slew's
 /// frequent requests are not -- nor the state of the clock the controller
 /// tells again with each of its words, which is said where it is another
-/// than the one last said, `told`.
+/// than the one last said, `told` -- nor a keeping refused beyond the cap
+/// but the first time a boot.
 fn said_of<K: Kernel>(
     request: Request,
     reply: Reply,
-    steerer: &Steerer<K>,
+    steerer: &mut Steerer<K>,
     told: &mut Option<Leap>,
     journal: &mut dyn Journal,
 ) {
     match (request, reply, steerer.raised()) {
-        // Asked again within the day, or with no record read as the
-        // steerer started, which its start said: nothing to say.
-        (_, Reply::Refused(Refusal::NotDue | Refusal::Unanchored), _) => {}
+        // Asked again within the day, before the steerer's own hold passed,
+        // or with no record read as the steerer started, which its start
+        // said: nothing to say.
+        (_, Reply::Refused(Refusal::NotDue | Refusal::Unheld | Refusal::Unanchored), _) => {}
+        (_, Reply::Refused(Refusal::BeyondTheCap), _) => {
+            if let Some(capped) = steerer.capped_unsaid() {
+                journal.say(
+                    Priority::Warning,
+                    &VOUCHED_TIME_FAILED,
+                    format_args!(
+                        "the time {} is not kept in the TPM as the latest the machine vouches \
+                         for: {}.{:03} s of the boot's time after {}, the value the boot's \
+                         keeping went on from, the clock reads at most {} -- moved further on by \
+                         something other than the steerer; refused, and said once this boot",
+                        capped.reads,
+                        capped.passed / 1_000_000_000,
+                        capped.passed % 1_000_000_000 / 1_000_000,
+                        capped.from,
+                        capped.most
+                    ),
+                );
+            }
+        }
         (_, Reply::Refused(Refusal::Unkept), _) => journal.say(
             Priority::Warning,
             &VOUCHED_TIME_FAILED,
@@ -1388,6 +1409,10 @@ mod tests {
 
         fn marked_synchronised(&mut self) -> Result<bool, i32> {
             Ok(false)
+        }
+
+        fn boottime(&mut self) -> Result<i64, i32> {
+            Ok(0)
         }
 
         fn change(&mut self, change: Change) -> Result<(), i32> {
@@ -1631,17 +1656,31 @@ mod tests {
     }
 
     /// A kernel whose clock is set and marked synchronised, at
-    /// 2027-01-01.
+    /// 2027-01-01, and moves on by a day at every reading where it `runs`;
+    /// its boot's time moves on by the steerer's hold at every reading.
     #[derive(Debug, Default)]
-    struct Marked;
+    struct Marked {
+        runs: bool,
+        readings: i64,
+        boot: i64,
+    }
 
     impl Kernel for Marked {
         fn now(&mut self) -> Result<Moment, i32> {
-            Ok(Moment::whole(1_798_761_600))
+            let day = if self.runs { self.readings } else { 0 };
+            self.readings += 1;
+            Ok(Moment::whole(
+                1_798_761_600 + day * crate::vouched::KEPT_EVERY,
+            ))
         }
 
         fn marked_synchronised(&mut self) -> Result<bool, i32> {
             Ok(true)
+        }
+
+        fn boottime(&mut self) -> Result<i64, i32> {
+            self.boot += crate::vouched::HELD * 1_000_000_000;
+            Ok(self.boot)
         }
 
         fn change(&mut self, _: Change) -> Result<(), i32> {
@@ -1738,6 +1777,10 @@ mod tests {
                 self.0
             }
 
+            fn boottime(&mut self) -> Result<i64, i32> {
+                Ok(0)
+            }
+
             fn change(&mut self, _: Change) -> Result<(), i32> {
                 Ok(())
             }
@@ -1781,35 +1824,82 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-TIME-256. Technique: partition -- a time kept, one
-    /// asked again within the day, one the TPM does not keep. Oracle:
-    /// specification: what is kept is said at the information's priority,
-    /// what is not with the TPM's answer as a warning, and an asking
-    /// within the day not at all.
+    /// Verifies: REQ-TIME-256. Technique: partition -- one asked before
+    /// the steerer's hold passed, a time kept, one asked again within the
+    /// day, one the TPM does not keep. Oracle: specification: what is kept
+    /// is said at the information's priority, what is not with the TPM's
+    /// answer as a warning, and an asking within the hold or the day not
+    /// at all.
     #[test]
     fn a_time_kept_is_said_and_one_asked_again_within_the_day_is_not() {
         let image = Bounds::of_the_image(1_796_083_200);
         let judged = crate::vouched::judged(Ok(None), image);
-        let mut steerer = Steerer::new(Marked, image).keeping(Box::new(Held::default()), &judged);
-        let journal = answered(&mut steerer, &[Request::Vouch, Request::Vouch]);
+        let mut steerer =
+            Steerer::new(Marked::default(), image).keeping(Box::new(Held::default()), &judged);
+        let journal = answered(
+            &mut steerer,
+            &[Request::Vouch, Request::Vouch, Request::Vouch],
+        );
         assert_eq!(journal.said(), ["time-vouched"], "{journal:?}");
         let kept = &journal.of(&TIME_VOUCHED)[0];
         assert_eq!(kept.priority, Priority::Info);
         assert!(kept.text.contains("2027-01-01T00:00:00Z"), "{kept:?}");
-        let mut refusing = Steerer::new(Marked, image).keeping(
+        let mut refusing = Steerer::new(Marked::default(), image).keeping(
             Box::new(Held {
                 refuse: true,
                 ..Held::default()
             }),
             &judged,
         );
-        let journal = answered(&mut refusing, &[Request::Vouch, Request::Floor]);
+        let journal = answered(
+            &mut refusing,
+            &[Request::Vouch, Request::Vouch, Request::Floor],
+        );
         assert_eq!(journal.said(), ["vouched-time-failed"], "{journal:?}");
         let unkept = &journal.of(&VOUCHED_TIME_FAILED)[0];
         assert_eq!(unkept.priority, Priority::Warning);
         assert!(
             unkept.text.contains("TPM_RC_NV_RATE") && unkept.text.contains("tried again in a day"),
             "{unkept:?}"
+        );
+    }
+
+    /// Verifies: REQ-TIME-261. Technique: scenario -- a clock that runs a
+    /// day on at every reading while the boot's time runs an hour. Oracle:
+    /// specification: the keeping is refused beyond the cap at every
+    /// asking, and said once, with the figures.
+    #[test]
+    fn a_time_refused_beyond_the_cap_is_said_once_with_its_figures() {
+        let image = Bounds::of_the_image(1_796_083_200);
+        let judged = crate::vouched::judged(Ok(None), image);
+        let mut steerer = Steerer::new(
+            Marked {
+                runs: true,
+                ..Marked::default()
+            },
+            image,
+        )
+        .keeping(Box::new(Held::default()), &judged);
+        let journal = answered(
+            &mut steerer,
+            &[Request::Vouch, Request::Vouch, Request::Vouch],
+        );
+        assert_eq!(journal.said(), ["vouched-time-failed"], "{journal:?}");
+        let capped = &journal.of(&VOUCHED_TIME_FAILED)[0];
+        assert_eq!(capped.priority, Priority::Warning);
+        // The second asking: the clock a day on from the first reading,
+        // an hour of the boot's time after it, which allows that hour, 1.8
+        // s of slew and a nanosecond, and three seconds.
+        assert!(
+            capped.text.contains("the time 2027-01-02T00:00:00Z")
+                && capped
+                    .text
+                    .contains("3600.000 s of the boot's time after 2027-01-01T00:00:00Z")
+                && capped
+                    .text
+                    .contains("at most 2027-01-01T01:00:04.800000001Z")
+                && capped.text.contains("said once"),
+            "{capped:?}"
         );
     }
 

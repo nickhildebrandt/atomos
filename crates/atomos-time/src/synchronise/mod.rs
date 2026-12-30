@@ -71,7 +71,7 @@ use crate::lookup;
 use crate::program::Context;
 use crate::saved::{self, Saver};
 use crate::steered::{self, Steered};
-use crate::steering::{Bounds, Leap, Refusal, Request};
+use crate::steering::{Bounds, Leap, Moment, Refusal, Request};
 
 /// How long a key exchange's every step may take.
 pub const EXCHANGED_WITHIN: Duration = Duration::from_secs(10);
@@ -282,6 +282,9 @@ pub struct Synchroniser {
     /// the image's date, raised to the latest time the machine vouches for
     /// once the steerer said it ([`Synchroniser::floored`]).
     floor: i64,
+    /// The image's date, which `floor` is raised from where the machine
+    /// vouches for a later time.
+    image: i64,
     /// When the steerer is next asked to keep the time as the latest the
     /// machine vouches for ([`Synchroniser::vouch`]): never, once it said
     /// it keeps none this boot.
@@ -421,6 +424,7 @@ impl Synchroniser {
             quorum,
             client: Arc::new(client),
             floor: configuration.epoch,
+            image: configuration.epoch,
             vouch_next: Some(started),
             synchronised_since: None,
             resolvers,
@@ -480,6 +484,7 @@ impl Synchroniser {
     /// since the exchange began, which it may have lacked.
     fn unexchanged(&mut self, index: usize, error: &Unexchanged, journal: &mut dyn Journal) {
         let routed = self.routed;
+        let way_back = self.way_back(error);
         let server = &mut self.servers[index];
         let begun_before_a_route = matches!(server.standing,
             Standing::Exchanging(begun) if routed.is_some_and(|routed| begun <= routed));
@@ -491,12 +496,12 @@ impl Synchroniser {
                 &server.name,
                 format_args!(
                     "no keys agreed with {}, asked again without its wait, as a route was made \
-                     since: {}",
+                     since: {}{way_back}",
                     server.name,
                     said(error)
                 ),
             );
-            server.reason = Some(said(error));
+            server.reason = Some(format!("{}{way_back}", said(error)));
             server.standing = Standing::Waiting(soonest_again(server.begun, Instant::now()));
             return;
         }
@@ -507,14 +512,37 @@ impl Synchroniser {
             (Priority::Warning, &NTS_KEYS_NOT_AGREED),
             &server.name,
             format_args!(
-                "no keys agreed with {}, asked again in {} s: {}",
+                "no keys agreed with {}, asked again in {} s: {}{way_back}",
                 server.name,
                 wait.as_secs(),
                 said(error)
             ),
         );
-        server.reason = Some(said(error));
+        server.reason = Some(format!("{}{way_back}", said(error)));
         server.standing = Standing::Waiting(Instant::now() + wait);
+    }
+
+    /// What a key exchange refused by its TLS -- its certificate among the
+    /// reasons -- adds while the clock is not set and its certificates are
+    /// judged at a time the machine vouches for: that time, and the one way
+    /// to lower it where it lies ahead of the true time, so that a machine
+    /// whose every server's certificate seems ended says why and what to
+    /// do (decision 0207, *A time ahead, by an operator's fault*). Nothing
+    /// otherwise.
+    fn way_back(&self, error: &Unexchanged) -> String {
+        if self.set
+            || self.floor <= self.image
+            || !matches!(error, Unexchanged::Exchange(key_exchange::Error::Tls(_)))
+        {
+            return String::new();
+        }
+        format!(
+            "; its certificate was judged at {} at the earliest, the latest time the machine \
+             vouches for -- where that lies ahead of the true time, every server's certificate \
+             seems to have ended: as root, `atomos-time vouched forget`, and the machine started \
+             again",
+            Moment::whole(self.floor)
+        )
     }
 
     /// The routes the kernel announces on `routes` waited on with the
@@ -1356,7 +1384,7 @@ mod tests {
     };
     use crate::configuration::{Configuration, Hypervisor, Server};
     use crate::hypervisor::{Reads, Unread};
-    use crate::key_exchange::Agreed;
+    use crate::key_exchange::{self, Agreed};
     use crate::lookup;
     use crate::program::{self, Context};
     use crate::steering::{Bounds, Change, Kernel, Moment, Steerer};
@@ -1461,12 +1489,15 @@ mod tests {
 
     /// The kernel as a model, whose wall clock is `behind` the true time
     /// by what the shared cell says: a step takes it off. It is `marked`
-    /// synchronised where a steerer before this one set it.
+    /// synchronised where a steerer before this one set it. Its boot's
+    /// time moves on by the steerer's hold at every reading, so that the
+    /// synchronising process's own asking is what a test holds it to.
     #[derive(Debug)]
     pub(super) struct Model {
         pub(super) behind: Arc<Mutex<i64>>,
         pub(super) changes: Vec<Change>,
         pub(super) marked: bool,
+        pub(super) boot: i64,
     }
 
     impl Kernel for Model {
@@ -1479,6 +1510,11 @@ mod tests {
 
         fn marked_synchronised(&mut self) -> Result<bool, i32> {
             Ok(self.marked)
+        }
+
+        fn boottime(&mut self) -> Result<i64, i32> {
+            self.boot += crate::vouched::HELD * 1_000_000_000;
+            Ok(self.boot)
         }
 
         fn change(&mut self, change: Change) -> Result<(), i32> {
@@ -1540,6 +1576,7 @@ mod tests {
                 behind: Arc::clone(behind),
                 changes: Vec::new(),
                 marked,
+                boot: 0,
             },
             Bounds::of_the_image(epoch),
         );
@@ -2487,6 +2524,63 @@ mod tests {
             "{:?}",
             journal.entries
         );
+    }
+
+    /// Verifies: REQ-TIME-262. Technique: decision-table -- a certificate
+    /// refused while the clock is not set and judged at a time vouched for,
+    /// at the image's date, once the clock is set, and another failure.
+    /// Oracle: specification: only the first names the time vouched for
+    /// and the one way to lower it, in the entry and in the status.
+    #[test]
+    fn a_certificate_refused_at_a_time_vouched_for_names_the_way_back() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let (mut synchroniser, _announcing, _) = failed_once(directory.path());
+        let refused = Unexchanged::Exchange(key_exchange::Error::Tls(
+            atomos_cryptography::tls::Error::Unmet {
+                host: "ptbtime1.ptb.de".to_owned(),
+                why: "certificate verify failed: certificate has expired".to_owned(),
+            },
+        ));
+        let unresolved = Unexchanged::Unresolved {
+            name: "unresolvable.example".to_owned(),
+            source: lookup::Error::Addressless {
+                name: "unresolvable.example".to_owned(),
+            },
+        };
+        let image = synchroniser.image;
+        for (floor, set, failure, named) in [
+            (image + 86_400 * 3_650, false, &refused, true),
+            (image, false, &refused, false),
+            (image + 86_400 * 3_650, true, &refused, false),
+            (image + 86_400 * 3_650, false, &unresolved, false),
+        ] {
+            synchroniser.floor = floor;
+            synchroniser.set = set;
+            let mut journal = Recording::default();
+            synchroniser.unexchanged(0, failure, &mut journal);
+            let [entry]: [_; 1] = journal
+                .of(&NTS_KEYS_NOT_AGREED)
+                .try_into()
+                .expect("one entry of keys not agreed");
+            let way_back = format!(
+                "its certificate was judged at {} at the earliest, the latest time the machine \
+                 vouches for",
+                Moment::whole(floor)
+            );
+            assert_eq!(
+                entry.text.contains(&way_back)
+                    && entry.text.contains("as root, `atomos-time vouched forget`"),
+                named,
+                "{floor} {set}: {entry:?}"
+            );
+            assert_eq!(
+                synchroniser.servers[0]
+                    .reason
+                    .as_deref()
+                    .is_some_and(|reason| reason.contains("vouched forget")),
+                named
+            );
+        }
     }
 
     /// Verifies: REQ-UPDATE-243. Technique: fault-injection. Oracle: specification.

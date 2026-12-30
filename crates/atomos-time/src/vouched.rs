@@ -70,6 +70,15 @@ use crate::steering::{Bounds, Moment};
 /// written once a day at most (above).
 pub const KEPT_EVERY: i64 = 86_400;
 
+/// How many seconds of the boot's time the clock stays synchronised, by
+/// the kernel's mark at every request the steerer answers, after the
+/// steerer's start and its last step or raise, before the steerer keeps
+/// its time: an hour (decision 0207, *The hour held*) -- a day,
+/// [`KEPT_EVERY`], for the boot's first time kept after a step or raise
+/// more than a day past both the clock the boot began with and the
+/// record. The synchronising process asks as often.
+pub const HELD: i64 = 3_600;
+
 /// The record of the latest time the machine vouches for, written and
 /// read by its own empty authorization (decision 0094's table).
 pub const INDEX: NvIndex = NvIndex::Vouched;
