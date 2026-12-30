@@ -357,6 +357,9 @@ atomos-status = { path = "../crates/atomos-status" }
 # must refuse exactly where it does, and the shared reader's lookups by its
 # hash tables (`read_journal_entries`).
 atomos-journal = { path = "../crates/atomos-journal" }
+# systemd's Journal Export Format in both its forms, and a native datagram,
+# read by the format's one reader (`read_journal_export`).
+atomos-journal-export = { path = "../crates/atomos-journal-export" }
 # A reply of the login daemon's, as the greeter reads it for the call it
 # answers (`read_login_reply`).
 atomos-greeter-model = { path = "../crates/atomos-greeter-model" }
@@ -2262,6 +2265,10 @@ path = "targets/find_elf_section.rs"
 [[bin]]
 name = "read_journal_catalogue"
 path = "targets/read_journal_catalogue.rs"
+
+[[bin]]
+name = "read_journal_export"
+path = "targets/read_journal_export.rs"
 
 [[bin]]
 name = "make_image_caches"

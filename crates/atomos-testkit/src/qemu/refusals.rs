@@ -35,6 +35,7 @@
 
 use std::path::Path;
 
+use atomos_journal_export::Exported;
 use atomos_test_world::refusal::{self, Console, Provoked};
 
 /// The words every machine the kit's tests boot carries on its kernel's
@@ -142,44 +143,57 @@ pub fn judged_provoking(
     }
 }
 
-/// The entries of `export`, journald's export format, each its fields by
-/// name in their order: a field a line, `NAME=value`, or, where its value
-/// is no text or holds a line's end, its name alone on a line, its size --
-/// eight bytes, little-endian -- its bytes and a line's end; entries parted
-/// by an empty line (systemd's `JOURNAL_EXPORT_FORMATS`). A value is read
-/// as text, a byte that is none replaced. Or, where `export` does not read
-/// to its end, the entry, counted from one, where it stops.
-fn exported(export: &[u8]) -> Result<Vec<Vec<(String, String)>>, usize> {
-    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
-    let mut entries = Vec::new();
-    let mut entry = Vec::new();
-    let mut rest = export;
-    while !rest.is_empty() {
-        let stopped = entries.len() + 1;
-        let end = rest.iter().position(|&byte| byte == b'\n').ok_or(stopped)?;
-        let (line, after) = rest.split_at(end);
-        let after = after.get(1..).unwrap_or_default();
-        if line.is_empty() {
-            if !entry.is_empty() {
-                entries.push(std::mem::take(&mut entry));
+/// The entries of `export`, a machine's journal as journald forwards it,
+/// read by the journal's one reader of the format
+/// ([`atomos_journal_export::forwarded`]). Or, where `export` does not read
+/// to its end, the entry, counted from one, where it stops: that reader
+/// keeps a cut entry's whole fields and reads on after it, which a judge of
+/// what was lost may not, so that each entry read is held to the bytes it
+/// stands on -- its fields framed again, an empty line after them -- and
+/// the first that is not them, or the bytes left after the last, are where
+/// the journal stops. The last entry's own empty line may be missing.
+fn read_whole(export: &[u8]) -> Result<Vec<Exported>, usize> {
+    let entries = atomos_journal_export::forwarded(export);
+    let blank = |at: usize| {
+        at + export
+            .get(at..)
+            .unwrap_or_default()
+            .iter()
+            .take_while(|&&byte| byte == b'\n')
+            .count()
+    };
+    let mut at = 0;
+    for (number, entry) in entries.iter().enumerate() {
+        at = blank(at);
+        let mut framed = Vec::new();
+        for field in &entry.fields {
+            framed.extend_from_slice(&field.name);
+            if field.binary {
+                framed.push(b'\n');
+                framed.extend(
+                    u64::try_from(field.value.len())
+                        .unwrap_or(u64::MAX)
+                        .to_le_bytes(),
+                );
+            } else {
+                framed.push(b'=');
             }
-            rest = after;
-        } else if let Some(at) = line.iter().position(|&byte| byte == b'=') {
-            let (name, value) = line.split_at(at);
-            entry.push((text(name), text(value.get(1..).unwrap_or_default())));
-            rest = after;
-        } else {
-            let (size, value) = after.split_first_chunk::<8>().ok_or(stopped)?;
-            let size = usize::try_from(u64::from_le_bytes(*size)).map_err(|_| stopped)?;
-            let (value, after) = value.split_at_checked(size).ok_or(stopped)?;
-            rest = after.strip_prefix(b"\n").ok_or(stopped)?;
-            entry.push((text(line), text(value)));
+            framed.extend_from_slice(&field.value);
+            framed.push(b'\n');
         }
+        framed.push(b'\n');
+        let stands = export.get(at..).unwrap_or_default();
+        // The last entry's empty line may be missing: its fields are whole.
+        if !stands.starts_with(&framed) && framed.strip_suffix(b"\n") != Some(stands) {
+            return Err(number + 1);
+        }
+        at = (at + framed.len()).min(export.len());
     }
-    if !entry.is_empty() {
-        entries.push(entry);
+    if blank(at) == export.len() {
+        Ok(entries)
+    } else {
+        Err(entries.len() + 1)
     }
-    Ok(entries)
 }
 
 /// The kernel's records in `export`, a machine's journal in journald's
@@ -224,7 +238,7 @@ pub fn refused_nothing_in_the_journal(
 fn journal_s_console(export: &[u8], said: &str) -> (Console, Vec<String>) {
     let mut lines = Vec::new();
     let mut kernel_s = String::new();
-    let (entries, stopped) = match exported(export) {
+    let (entries, stopped) = match read_whole(export) {
         Ok(entries) => (entries, None),
         Err(entry) => (Vec::new(), Some(entry)),
     };
@@ -233,15 +247,14 @@ fn journal_s_console(export: &[u8], said: &str) -> (Console, Vec<String>) {
             "the journal stops inside its entry {entry}: it was not read whole"
         ));
     }
-    for fields in &entries {
-        let field = |name: &str| {
-            fields
-                .iter()
-                .find(|(field, _)| field == name)
-                .map(|(_, value)| value.as_str())
-        };
+    for entry in &entries {
+        let field = |name: &str| entry.value(name).map(String::from_utf8_lossy);
         let message = field("MESSAGE").unwrap_or_default();
-        match (field("_TRANSPORT"), field("SYSLOG_FACILITY")) {
+        let message = message.as_ref();
+        match (
+            field("_TRANSPORT").as_deref(),
+            field("SYSLOG_FACILITY").as_deref(),
+        ) {
             // Read by the console's reader: a line of the kernel's begins
             // with its time.
             (Some("kernel"), Some("0")) => {

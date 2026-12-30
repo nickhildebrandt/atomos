@@ -62,6 +62,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-journal",
+ "atomos-journal-export",
  "atomos-testkit",
  "proptest",
  "thiserror",
@@ -661,6 +662,7 @@ dependencies = [
  "atomos-hexadecimal",
  "atomos-image-names",
  "atomos-intake",
+ "atomos-journal-export",
  "atomos-json",
  "atomos-lexical-path",
  "atomos-output",
@@ -732,6 +734,7 @@ dependencies = [
  "atomos-init",
  "atomos-installer",
  "atomos-journal",
+ "atomos-journal-export",
  "atomos-json",
  "atomos-ledger",
  "atomos-lexical-path",
@@ -2294,6 +2297,7 @@ dependencies = [
  "atomos-hexadecimal",
  "atomos-image",
  "atomos-journal",
+ "atomos-journal-export",
  "atomos-json",
  "atomos-motion",
  "atomos-mounts",
@@ -2697,11 +2701,21 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-hexadecimal",
+ "atomos-journal-export",
  "atomos-programs",
  "atomos-syscall",
  "atomos-testkit",
  "proptest",
  "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-journal-export"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
  "thiserror",
 ]
 
@@ -3444,6 +3458,7 @@ dependencies = [
  "atomos-init",
  "atomos-ip-address",
  "atomos-journal",
+ "atomos-journal-export",
  "atomos-layer-memory",
  "atomos-metrics",
  "atomos-namespace",
@@ -5501,6 +5516,7 @@ dependencies = [
  "atomos-installer",
  "atomos-intake",
  "atomos-journal",
+ "atomos-journal-export",
  "atomos-json",
  "atomos-kernel-modules",
  "atomos-modules",

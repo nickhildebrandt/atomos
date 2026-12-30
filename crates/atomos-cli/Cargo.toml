@@ -408,6 +408,9 @@ atomos-gettext = { workspace = true }
 # which engine of a driver draws: whether the desktop's processes drew on a
 # GPU, in the desktop's memory budgets (measurement 0186).
 atomos-hardware-harness = { workspace = true }
+# What journalctl exports of a machine and the journal QEMU keeps of one,
+# read by the one reader of the Journal Export Format (roadmap M7.114).
+atomos-journal-export = { workspace = true }
 # The login daemon's sessions held against a real session's records read
 # from a booted kiosk (the DQ-3 spike).
 atomos-login = { workspace = true }

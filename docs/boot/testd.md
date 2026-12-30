@@ -2603,7 +2603,7 @@ ended as the machine started, since every machine of a workspace appends to
 the same file (the test kit's `qemu::appended`). What travels on each stays
 apart: its own writer on the machine -- journald's copier here, the daemon
 there -- and its own reader, journald's export format
-(`atomos_testkit::export`) and the transcript's records.
+(`atomos_journal_export::forwarded`) and the transcript's records.
 
 journald forwards an entry only where it can connect, and never waits for a
 socket that is not there: a boot's entries are handed out from the moment
