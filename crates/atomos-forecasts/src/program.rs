@@ -32,6 +32,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_error::said;
 use atomos_forecasts_interface::reply::Refusal;
 use atomos_journal::Priority;
@@ -104,13 +105,16 @@ pub const SENDING: Duration = Duration::from_secs(10);
 /// `CACHE_DIRECTORY`) for the persons of the accounts `passwd` holds
 /// ([`crate::accounts::PASSWD`] on a machine), ended once nobody connected
 /// for `idle` ([`IDLE`] on a machine): the exit status. It asks MET itself,
-/// by the machine's clock. Accounts that cannot be read end it before it
-/// sweeps: read as none, they would take every person's forecasts away.
+/// by the machine's clock, its chain judged as `checked` says -- the
+/// machine's revocation source, made once in its `main`. Accounts that
+/// cannot be read end it before it sweeps: read as none, they would take
+/// every person's forecasts away.
 #[must_use]
 pub fn run(
     listener: Option<UnixListener>,
     (cache, passwd): (Option<PathBuf>, &Path),
     serving: Serving,
+    checked: Checked,
     journal: &Journal,
 ) -> u8 {
     let Some(listener) = listener else {
@@ -149,7 +153,7 @@ pub fn run(
     };
     let service = Service::new(
         Cache::new(cache, accounts),
-        Fetcher::met(),
+        Fetcher::met(checked),
         machine_clock(),
         journal.clone(),
     );
@@ -482,6 +486,7 @@ mod tests {
     use std::sync::{Arc, mpsc};
     use std::time::{Duration, Instant};
 
+    use atomos_cryptography::tls::revocation::{Checked, Unchecked};
     use atomos_journal::message::forecasts::FORECASTS_CONNECTION_TURNED_AWAY;
     use atomos_journal::{Priority, Recorded, Recording, Sending};
     use atomos_testkit::timeout::Timeout;
@@ -507,7 +512,10 @@ mod tests {
                 Accounts::read("user:x:1000:1000::/:/bin/sh\nother:x:2000:2000::/:/bin/sh\n"),
             ),
             Fetcher::new(
-                atomos_https::Client::new(atomos_http_agent::policy::FORECASTS),
+                atomos_https::Client::new(
+                    atomos_http_agent::policy::FORECASTS,
+                    Checked::Not(Unchecked::TestAuthority),
+                ),
                 "https://localhost:1",
             ),
             Arc::new(move || {

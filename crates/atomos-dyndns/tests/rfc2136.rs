@@ -17,6 +17,7 @@ use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::process::Stdio;
 use std::thread::JoinHandle;
 
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_cryptography::tls::{self, Client, Uninterrupted};
 use atomos_dns::message::{self, CLASS_ANY, CLASS_IN, Data, HEADER, Record, TYPE_SOA, TYPE_TSIG};
 use atomos_dns::name::{self, Name};
@@ -112,9 +113,14 @@ fn accepting() -> (u16, JoinHandle<TcpStream>) {
     (port, handle)
 }
 
-/// A client that trusts `certificate` alone.
+/// A client that trusts `certificate` alone, judging nothing by
+/// revocation: the primary is the test's own.
 fn client(certificate: &str) -> Client {
-    Client::trusting_only(certificate.as_bytes()).expect("a client")
+    Client::trusting_only(
+        certificate.as_bytes(),
+        Checked::Not(Unchecked::TestAuthority),
+    )
+    .expect("a client")
 }
 
 /// A message's TSIG record, read: when it was signed, its MAC, and the

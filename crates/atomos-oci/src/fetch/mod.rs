@@ -91,6 +91,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_uri::Reference;
 
 use crate::client::body_budget_at;
@@ -479,18 +480,21 @@ const CHUNK: usize = 256 << 10;
 /// through a [`Fetcher`] of this one, every machine of a project and the
 /// prober alike, so that a file two of them want is fetched once and the
 /// hosts' connections are shared.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Scheduler {
     inner: Arc<Inner>,
 }
 
 impl Scheduler {
-    /// A scheduler with `settings`.
+    /// A scheduler with `settings`, every HTTPS host's chain judged as
+    /// `checked` says: the program's revocation source, made once in its
+    /// `main`.
     #[must_use]
-    pub fn new(settings: Settings) -> Self {
+    pub fn new(settings: Settings, checked: Checked) -> Self {
         Self {
             inner: Arc::new(Inner {
                 settings,
+                checked,
                 state: Mutex::default(),
                 changed: Condvar::new(),
             }),
@@ -560,13 +564,6 @@ pub struct Fetcher {
     begun: Totals,
 }
 
-impl Default for Fetcher {
-    /// A fetcher of a scheduler of its own, with the default settings.
-    fn default() -> Self {
-        Scheduler::default().fetcher()
-    }
-}
-
 impl Drop for Fetcher {
     fn drop(&mut self) {
         let mut state = self.inner.lock();
@@ -579,6 +576,14 @@ impl Drop for Fetcher {
 }
 
 impl Fetcher {
+    /// A fetcher of a scheduler of its own, with the default settings,
+    /// every HTTPS host's chain judged as `checked` says: the program's
+    /// revocation source, made once in its `main`.
+    #[must_use]
+    pub fn alone(checked: Checked) -> Self {
+        Scheduler::new(Settings::default(), checked).fetcher()
+    }
+
     /// Another fetcher of the same scheduler, of its own: what a thread that
     /// may outlive its asker fetches with -- a race's candidate, which
     /// nobody waits for once another has won -- counted on the same
@@ -810,9 +815,11 @@ impl Fetcher {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct Inner {
     settings: Settings,
+    /// How every host's chain is judged ([`Scheduler::new`]).
+    checked: Checked,
     state: Mutex<State>,
     changed: Condvar,
 }
@@ -1076,6 +1083,7 @@ impl Inner {
                     controller::MOST.max(settings.most),
                     proxies,
                     (https, settings.still),
+                    self.checked.clone(),
                 ),
                 queue: Vec::new(),
                 workers: 0,

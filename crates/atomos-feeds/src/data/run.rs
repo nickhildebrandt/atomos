@@ -44,6 +44,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_journal::Priority;
 
 use crate::data::catalogue::{self, Kind, Program, Row};
@@ -114,20 +115,24 @@ impl std::fmt::Debug for Context {
 
 impl Context {
     /// The context on a machine: its places, the clients of the two
-    /// policies, the steps registered, and now.
+    /// policies, each server's chain judged as `checked` says -- the
+    /// machine's revocation source, made once in the program's `main` --,
+    /// the steps registered, and now.
     #[must_use]
-    pub fn of_the_machine(now: u64) -> Self {
+    pub fn of_the_machine(now: u64, checked: Checked) -> Self {
         Self {
             directory: PathBuf::from(DIRECTORY),
             baseline: PathBuf::from(BASELINE),
-            client: Box::new(|origin| match origin {
-                Origin::Publishers => {
-                    atomos_https::Client::new(atomos_http_agent::policy::PROGRAM_DATA)
-                }
-                Origin::Router(address) => {
-                    atomos_https::Client::new(atomos_http_agent::policy::ROUTED_DATA)
-                        .reaching(address)
-                }
+            client: Box::new(move |origin| match origin {
+                Origin::Publishers => atomos_https::Client::new(
+                    atomos_http_agent::policy::PROGRAM_DATA,
+                    checked.clone(),
+                ),
+                Origin::Router(address) => atomos_https::Client::new(
+                    atomos_http_agent::policy::ROUTED_DATA,
+                    checked.clone(),
+                )
+                .reaching(address),
             }),
             source: Box::new(|row| row.source.to_owned()),
             rows: catalogue::taken,
@@ -985,6 +990,7 @@ mod tests {
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};
 
+    use atomos_cryptography::tls::revocation::{Checked, Unchecked};
     use atomos_testkit::published::{Document, Published};
 
     use super::{
@@ -1042,12 +1048,14 @@ mod tests {
                         Origin::Publishers => atomos_https::Client::trusting_only(
                             atomos_http_agent::policy::PROGRAM_DATA,
                             &pem,
+                            Checked::Not(Unchecked::TestAuthority),
                         )
                         .expect("a client")
                         .reaching(&base),
                         Origin::Router(address) => atomos_https::Client::trusting_only(
                             atomos_http_agent::policy::ROUTED_DATA,
                             &pem,
+                            Checked::Not(Unchecked::TestAuthority),
                         )
                         .expect("a client")
                         .reaching(address),
@@ -1423,7 +1431,7 @@ mod tests {
         );
         // The machine's own client behind a router reaches the router
         // alone: a publisher's address is refused before anything is sent.
-        let machine = Context::of_the_machine(NOW);
+        let machine = Context::of_the_machine(NOW, Checked::Not(Unchecked::TestAuthority));
         let client = (machine.client)(&Origin::Router("https://gw.example.net/web/".to_owned()));
         let refused = client
             .get(row("easylist").source)
@@ -2151,7 +2159,7 @@ mod tests {
     /// registered, and says them. Judged by: the module's constants.
     #[test]
     fn the_machine_s_context_is_the_machine_s_places() {
-        let context = Context::of_the_machine(NOW);
+        let context = Context::of_the_machine(NOW, Checked::Not(Unchecked::TestAuthority));
         assert_eq!(context.directory, Path::new(super::DIRECTORY));
         assert_eq!(context.baseline, Path::new(super::BASELINE));
         assert_eq!((context.source)(row("easylist")), row("easylist").source);

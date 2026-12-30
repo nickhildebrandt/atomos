@@ -31,7 +31,7 @@ use atomos_json::{Value, json};
 use atomos_testkit::http::{self, Asked, Greeting, Origin, Settings};
 use atomos_testkit::timeout::Timeout;
 
-use common::{Moved, PATH, Said, cache_in, oslo_answer, packed};
+use common::{Moved, PATH, Said, cache_in, oslo_answer, packed, unchecked};
 
 /// The variable that makes this test binary the service whose memory is
 /// measured, naming the directory the two share.
@@ -163,9 +163,13 @@ fn measured(directory: &Path) {
     std::fs::create_dir(&cache).expect("made");
     let url = read("url");
     let fetcher = Fetcher::new(
-        atomos_https::Client::trusting_only(atomos_http_agent::policy::FORECASTS, &read("pem"))
-            .expect("a client")
-            .reaching(&url),
+        atomos_https::Client::trusting_only(
+            atomos_http_agent::policy::FORECASTS,
+            &read("pem"),
+            unchecked(),
+        )
+        .expect("a client")
+        .reaching(&url),
         &url,
     );
     let said = Said::default();

@@ -34,9 +34,13 @@
 //!
 //! use atomos_cryptography::tls::Client;
 //! use atomos_cryptography::tls::nonblocking::{Acceptor, Step};
+//! use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 //!
 //! let acceptor = Acceptor::self_certified("example.test", &[b"h2", b"http/1.1"])?;
-//! let client = Client::trusting_only(acceptor.certificate().as_bytes())?;
+//! // A world the example stands up itself: no list names its certificate.
+//! // A program hands every client the machine's source instead.
+//! let unchecked = Checked::Not(Unchecked::TestAuthority);
+//! let client = Client::trusting_only(acceptor.certificate().as_bytes(), unchecked)?;
 //! let (theirs, ours) = UnixStream::pair()?;
 //! theirs.set_nonblocking(true)?;
 //! ours.set_nonblocking(true)?;
@@ -66,6 +70,7 @@ use atomos_openssl::ssl::{
 };
 use atomos_openssl::x509::X509;
 
+use super::revocation::{Checked, Judgement, Kept, Slot, refusal};
 use super::{Asked, Client, NO_SITE_READ, Offered, alpn_list, server};
 use crate::key::PrivateKey;
 use crate::policy::keys::KeyKind;
@@ -134,6 +139,12 @@ pub enum Error {
     /// The socket failed under the session.
     #[error("the socket under the TLS session failed")]
     Socket(#[source] std::io::Error),
+    /// The revocation check refused the server, as a blocking client's
+    /// does: [`super::Error::Revoked`], naming the host, the certificate,
+    /// who said it is revoked and as of when; or [`super::Error::Unjudged`],
+    /// a chain that could not be asked of the list.
+    #[error(transparent)]
+    Revocation(super::Error),
 }
 
 /// A server of many connections over sockets that do not wait: what
@@ -235,6 +246,8 @@ impl Acceptor {
         let made = Ssl::new(self.server.context()).and_then(|ssl| SslStream::new(ssl, stream));
         made.map(|stream| Session {
             stream,
+            judging: None,
+            judged: None,
             side: Side::Server,
             established: false,
             refused: (
@@ -271,17 +284,21 @@ impl Client {
     ) -> Result<Session<S>, Error> {
         let list = alpn_list(protocols).map_err(|why| Error::Unmade { why })?;
         let (connector, asked) = super::asked_by(&self.excepted, &self.connector, host);
-        let made = connector
-            .configure()
-            .and_then(|configured| configured.into_ssl(host))
-            .and_then(|mut ssl| {
-                if !list.is_empty() {
-                    ssl.set_alpn_protos(&list)?;
-                }
-                SslStream::new(ssl, stream)
-            });
+        let (configured, slot) = self.configured(connector).map_err(unmade)?;
+        let made = configured.into_ssl(host).and_then(|mut ssl| {
+            if !list.is_empty() {
+                ssl.set_alpn_protos(&list)?;
+            }
+            SslStream::new(ssl, stream)
+        });
         made.map(|stream| Session {
             stream,
+            judging: self.checked.source().map(|_| Judging {
+                host: host.to_owned(),
+                slot,
+                checked: self.checked.clone(),
+            }),
+            judged: None,
             side: Side::Client,
             established: false,
             refused: (
@@ -304,12 +321,30 @@ enum Side {
 /// step at a time.
 pub struct Session<S> {
     stream: SslStream<S>,
+    /// How a client's handshake judges its server (decision 0415 item 5);
+    /// none for a server's, which asks no client for a certificate.
+    judging: Option<Judging>,
+    /// The server as its handshake judged it, the verdict, and the source
+    /// that judges it again, once the handshake is done.
+    judged: Option<Kept>,
     side: Side,
     established: bool,
     /// Whom a refusal of an older offer names -- the server, or the site
     /// a visitor asked for, where its certificate names one -- and how
     /// this end asked.
     refused: (Option<Named>, Asked),
+}
+
+/// How a client's session that checks judges its server: by the host it
+/// asked for, what its revocation check leaves for the handshake to read,
+/// and how it was checked.
+struct Judging {
+    /// The host asked for, as an error names the server.
+    host: String,
+    /// What the verification callback found.
+    slot: Slot,
+    /// How the server is checked.
+    checked: Checked,
 }
 
 impl<S> fmt::Debug for Session<S> {
@@ -333,6 +368,23 @@ impl<S> Session<S> {
     #[must_use]
     pub const fn is_established(&self) -> bool {
         self.established
+    }
+
+    /// The server's verdict of revocation as the client's handshake judged
+    /// it, once it is done ([`super::Stream::revocation`]); none for a
+    /// server's session, which judges no client.
+    #[must_use]
+    pub fn revocation(&self) -> Option<&Judgement> {
+        self.judged.as_ref().map(Kept::judgement)
+    }
+
+    /// The server judged again by the source its handshake was judged by,
+    /// as that holds the parts now ([`super::Stream::judged_again`]): what
+    /// a program that holds the session open asks at each change of them.
+    /// None where nothing was judged.
+    #[must_use]
+    pub fn judged_again(&mut self) -> Option<Judgement> {
+        self.judged.as_mut().map(Kept::judged_again)
     }
 
     /// Whether its handshake resumed a session by a ticket the client
@@ -377,8 +429,9 @@ impl<S: Read + Write> Session<S> {
     ///
     /// # Errors
     ///
-    /// [`Error::Unmet`] where it failed, [`Error::Socket`] where the
-    /// socket did.
+    /// [`Error::Revocation`] where the revocation check refused a client's
+    /// server, [`Error::Unmet`] where it failed otherwise, [`Error::Socket`]
+    /// where the socket did.
     pub fn handshake(&mut self) -> Result<Step<()>, Error> {
         if self.established {
             return Ok(Step::Done(()));
@@ -387,10 +440,25 @@ impl<S: Read + Write> Session<S> {
             Side::Server => self.stream.accept(),
             Side::Client => self.stream.connect(),
         };
+        // The slot is read once the handshake is done or failed, never at
+        // a step that waits: the callback may have judged the server in a
+        // step before the last (TLS 1.2's Finished, a flight read over
+        // several reads).
         let Err(error) = made else {
             self.established = true;
+            self.judged = self
+                .judging
+                .as_ref()
+                .and_then(|judging| Kept::taken(&judging.slot, &judging.checked));
             return Ok(Step::Done(()));
         };
+        if let Some(refused) = self
+            .judging
+            .as_ref()
+            .and_then(|judging| refusal(&judging.host, &judging.slot))
+        {
+            return Err(Error::Revocation(refused));
+        }
         if matches!(
             error,
             ssl::Error::WantRead(_) | ssl::Error::WantWrite(_) | ssl::Error::Stream(Some(_))
@@ -535,7 +603,11 @@ mod tests {
     /// that took, at most a hundred.
     fn established() -> (Session<UnixStream>, Session<UnixStream>, usize) {
         let acceptor = Acceptor::self_certified("pair.test", &[b"h2"]).expect("an acceptor");
-        let client = Client::trusting_only(acceptor.certificate().as_bytes()).expect("a client");
+        let client = Client::trusting_only(
+            acceptor.certificate().as_bytes(),
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .expect("a client");
         let (mut server, mut client) = paired(&acceptor, &client, "pair.test", &[]);
         for steps in 1..=100 {
             let both = (
@@ -597,7 +669,11 @@ mod tests {
         assert!(!Step::<()>::Wants(Want::Write).is_done());
         let acceptor = Acceptor::self_certified("shown.test", &[]).expect("an acceptor");
         assert_eq!(format!("{acceptor:?}"), "Acceptor { .. }");
-        let client = Client::trusting_only(acceptor.certificate().as_bytes()).expect("a client");
+        let client = Client::trusting_only(
+            acceptor.certificate().as_bytes(),
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .expect("a client");
         let (server, _) = paired(&acceptor, &client, "shown.test", &[]);
         assert_eq!(
             format!("{server:?}"),
@@ -620,7 +696,8 @@ mod tests {
         let chain = [pem.as_slice(), pem.as_slice()].concat();
         let acceptor = Acceptor::presenting(&chain, &key, &[b"h2"]).expect("a server");
         assert_eq!(acceptor.certificate().as_bytes(), pem);
-        let client = Client::trusting_only(&pem).expect("a client");
+        let client = Client::trusting_only(&pem, crate::tls::revocation::tests::unchecked())
+            .expect("a client");
         let (mut server, mut client) = paired(&acceptor, &client, "presented.test", &[]);
         handshaken(&mut server, &mut client).expect("established");
         assert!(matches!(
@@ -637,7 +714,11 @@ mod tests {
     fn alpn_agrees_the_server_s_first_protocol_the_client_offers_and_refuses_a_client_of_others() {
         let acceptor =
             Acceptor::self_certified("alpn.test", &[b"http/1.1", b"h2"]).expect("an acceptor");
-        let client = Client::trusting_only(acceptor.certificate().as_bytes()).expect("a client");
+        let client = Client::trusting_only(
+            acceptor.certificate().as_bytes(),
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .expect("a client");
         let (mut server, mut connecting) =
             paired(&acceptor, &client, "alpn.test", &[b"h2", b"http/1.1"]);
         handshaken(&mut server, &mut connecting).expect("established");
@@ -664,7 +745,11 @@ mod tests {
     fn a_client_refuses_a_server_whose_certificate_it_does_not_trust() {
         let acceptor = Acceptor::self_certified("trusted.test", &[]).expect("an acceptor");
         let stranger = Acceptor::self_certified("trusted.test", &[]).expect("another");
-        let client = Client::trusting_only(stranger.certificate().as_bytes()).expect("a client");
+        let client = Client::trusting_only(
+            stranger.certificate().as_bytes(),
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .expect("a client");
         let (mut server, mut client) = paired(&acceptor, &client, "trusted.test", &[]);
         let refused = handshaken(&mut server, &mut client);
         assert!(
@@ -735,6 +820,7 @@ mod tests {
             None,
             crate::policy::Peer::Foreign(None),
             &Exceptions::none(),
+            crate::tls::revocation::tests::unchecked(),
         )
         .expect("a client");
         let mut session = client
@@ -809,7 +895,8 @@ mod tests {
             &["-alpn", "h2,http/1.1", "-groups", crate::policy::HIGHEST],
         );
         let root = std::fs::read(at.join("root.crt")).expect("the root");
-        let client = Client::trusting_only(&root).expect("a client");
+        let client = Client::trusting_only(&root, crate::tls::revocation::tests::unchecked())
+            .expect("a client");
         let connected = |offered: &[&[u8]]| {
             let stream = super::super::tests::connected(control.port());
             let mut session = client

@@ -15,6 +15,7 @@ use std::collections::BTreeMap;
 use std::io::{Read as _, Write as _};
 use std::time::SystemTime;
 
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_cryptography::tls::{Client, Uninterrupted};
 use atomos_engine::download::{self, Fetching};
 use atomos_engine::lock::{self, Lock, Locking, Mode};
@@ -135,7 +136,11 @@ fn from(published: &Published) -> impl Fn(&str, u64) -> Result<Vec<u8>, Unfetche
             .expect("the publisher's address");
         let stream = std::net::TcpStream::connect(("127.0.0.1", port.parse().expect("a port")))
             .expect("connected");
-        let client = Client::trusting_only(published.pem().as_bytes()).expect("a client");
+        let client = Client::trusting_only(
+            published.pem().as_bytes(),
+            Checked::Not(Unchecked::TestAuthority),
+        )
+        .expect("a client");
         let mut tls = client
             .connect(
                 "localhost",
@@ -836,6 +841,7 @@ fn a_build_says_the_stage_that_pins_its_downloads_and_fails_there_naming_the_dow
         &Cache::none(),
         &atomos_engine::material::Given::new(),
         &atomos_engine::progress::Silent,
+        Checked::Not(Unchecked::TestAuthority),
     )
     .map(|_| ())
     .expect_err("nothing answers");

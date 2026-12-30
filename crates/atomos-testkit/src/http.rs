@@ -1032,6 +1032,7 @@ mod tests {
     use std::net::TcpStream;
     use std::sync::Arc;
 
+    use atomos_cryptography::tls::revocation::{Checked, Unchecked};
     use atomos_cryptography::tls::{self, Uninterrupted};
 
     use super::{Answer, Asked, Cut, Greeting, Origin, Record, Server, Serving, Settings};
@@ -1273,7 +1274,11 @@ mod tests {
     #[test]
     fn a_tls_connection_cut_by_a_reset_is_reset_and_not_closed_in_order() {
         let tls = tls::Server::self_certified("localhost").expect("a TLS server");
-        let client = tls::Client::trusting_only(tls.certificate().as_bytes()).expect("a client");
+        let client = tls::Client::trusting_only(
+            tls.certificate().as_bytes(),
+            Checked::Not(Unchecked::TestAuthority),
+        )
+        .expect("a client");
         let server = Server::start(
             Resetting(Arc::new(tls)),
             Settings::closing("the resetting server"),

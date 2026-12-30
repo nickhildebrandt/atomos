@@ -29,6 +29,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_testkit::golden::{self, Judged};
 use atomos_testkit::terminal_peers::{
     self, ENDED, IMAGE, MOUNTED, PACKAGES, PAYLOAD, RECORDINGS, ROLE, Read, Recording,
@@ -175,7 +176,12 @@ fn downloaded() -> PathBuf {
         .join("acceptance-downloads/debian")
         .join(IMAGE.sha256);
     std::fs::create_dir_all(into.parent().expect("a directory")).expect("the downloads");
-    atomos_oci::fetch::Fetcher::default()
+    // The machine's revocation source, made once in this test process as a
+    // program makes it in its `main`: Debian's hosts are judged as every
+    // client of atomos judges them (decision 0415).
+    let source = atomos_revocation::machine::Machine::open()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    atomos_oci::fetch::Fetcher::alone(Checked::By(source))
         .have(&atomos_oci::fetch::Wanted {
             sources: vec![IMAGE.source.to_owned()],
             sha256: IMAGE.sha256.to_owned(),

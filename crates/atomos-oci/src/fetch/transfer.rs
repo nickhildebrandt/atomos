@@ -12,6 +12,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_http_agent::Failure;
 use atomos_http_agent::policy::{ARCHIVE, PLAIN_MIRROR};
 use atomos_uri::Reference;
@@ -610,14 +611,16 @@ fn verdict(
 /// included: at most [`REDIRECTS`](super::REDIRECTS) redirects followed,
 /// and for an HTTPS host's none to anything but HTTPS -- a plain-HTTP
 /// host's over plain HTTP too ([`PLAIN_MIRROR`]) -- and each wait for input given up once nothing
-/// has arrived for `still` ([`atomos_http_agent::stood_still`]).
+/// has arrived for `still` ([`atomos_http_agent::stood_still`]), every
+/// chain judged as `checked` says.
 pub(super) fn client(
     most: usize,
     proxies: atomos_https::Proxies,
     (https, still): (bool, Duration),
+    checked: Checked,
 ) -> atomos_https::Client {
     let policy = if https { ARCHIVE } else { PLAIN_MIRROR };
-    atomos_https::Client::through(policy, proxies, (most, still))
+    atomos_https::Client::through(policy, proxies, (most, still), checked)
 }
 
 #[cfg(test)]
@@ -636,7 +639,8 @@ mod tests {
 
     use super::super::files::{self, Hashed, Lock};
     use super::super::range::Span;
-    use super::super::{CHUNK, Error, Inner, Outcome, REDIRECTS, Task, Wanted, host_of};
+    use super::super::tests::{scheduler, unchecked};
+    use super::super::{CHUNK, Error, Outcome, REDIRECTS, Settings, Task, Wanted, host_of};
     use super::{Again, Paced, client, failure, redirected, verdict};
     use crate::client::BODY_AT_LEAST;
 
@@ -824,6 +828,7 @@ mod tests {
                 1,
                 atomos_https::Proxies::default(),
                 (https, super::super::STILL),
+                unchecked(),
             )
             .get(&address)
             .call(atomos_http_agent::Bound::new(0, BODY_AT_LEAST))
@@ -924,11 +929,12 @@ mod tests {
         let directory = scratch();
         let content = b"held, kept, superseded";
         let wanted = wanted_in(directory.path(), URL, content);
-        let inner = Arc::new(Inner::default());
+        let inner = scheduler(Settings::default());
         let client = client(
             1,
             atomos_https::Proxies::default(),
             (false, super::super::STILL),
+            unchecked(),
         );
         let host = host_of(URL);
         let task = task_of(&wanted, None);
@@ -987,13 +993,14 @@ mod tests {
         let client = atomos_https::Client::trusting_only(
             atomos_http_agent::policy::PLAIN_MIRROR,
             published.pem(),
+            unchecked(),
         )
         .expect("a client trusting the publisher alone");
         let directory = scratch();
         let wanted = wanted_in(directory.path(), &hosted.url("/up.deb"), &content);
         let lock = Arc::new(files::locked(&wanted).expect("looked").expect("free"));
         let task = task_of(&wanted, Some(Arc::clone(&lock)));
-        let inner = Arc::new(Inner::default());
+        let inner = scheduler(Settings::default());
         let host = host_of(&task.url);
         let outcome = inner.ranged(&client, &host, (&task, &lock));
         assert!(
@@ -1039,7 +1046,7 @@ mod tests {
         let directory = scratch();
         let wanted = wanted_in(directory.path(), URL, b"one range");
         let host = host_of(URL);
-        let inner = Arc::new(Inner::default());
+        let inner = scheduler(Settings::default());
         let log = atomos_testkit::heard::listen();
         let mut state = inner.lock();
         // Counted as having every worker it could want: what is queued

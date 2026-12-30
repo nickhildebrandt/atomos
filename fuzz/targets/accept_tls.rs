@@ -37,6 +37,11 @@
 //! they came -- for the first server, and the two of TLS 1.3 for the
 //! others.
 //!
+//! Every end that verifies its peer judges by [`atomos_fuzz::revocation`]'s
+//! source (decision 0415 item 5): the check describes each chain the
+//! input presents -- its hashes, its serial, its embedded timestamps --
+//! in every handshake that reaches it.
+//!
 //! Checksums: none: what follows the ClientHello is under keys the
 //! handshake derives from the server's fresh share, which no input can
 //! hold; the plain records before them, which carry no tag, are what the
@@ -71,8 +76,14 @@ fn prepare() -> Servers {
     // judges no date.
     let certificate = atomos_pki::profile::pinned(HOST, key.expose_secret().as_bytes(), 0)
         .expect("a receiver's certificate for the run");
-    let receiver =
-        Receiver::new(&certificate, &key, Vec::new(), Vec::new()).expect("a receiver for the run");
+    let receiver = Receiver::new(
+        &certificate,
+        &key,
+        Vec::new(),
+        Vec::new(),
+        atomos_fuzz::revocation::checked(),
+    )
+    .expect("a receiver for the run");
     let (certificate, key) = NtsServer::self_certified(HOST).expect("a time server's key");
     let nts = NtsServer::presenting(certificate.as_bytes(), key.expose_secret().as_bytes())
         .expect("a time server for the run");
