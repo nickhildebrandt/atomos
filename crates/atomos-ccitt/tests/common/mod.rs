@@ -18,7 +18,7 @@ use std::io::Cursor;
 use std::path::PathBuf;
 
 use atomos_budget::{Budget, Limits, Stop};
-use atomos_ccitt::{Coding, Decoded, Error, Parameters, RowSink, decode};
+use atomos_ccitt::{Coding, Error, Extent, Parameters, RowSink, decode};
 use atomos_error::said;
 
 /// A picture as rows of pixels, true for white.
@@ -129,7 +129,7 @@ pub(crate) fn pixels(changes: &[u32], columns: u32) -> Vec<bool> {
 
 /// `data` decoded under `parameters` into a [`Collector`], with no budget
 /// of its own.
-pub(crate) fn decoded(data: &[u8], parameters: &Parameters) -> (Result<Decoded, Error>, Bitmap) {
+pub(crate) fn decoded(data: &[u8], parameters: &Parameters) -> (Result<Extent, Error>, Bitmap) {
     let mut collector = Collector::new(parameters.columns);
     let result = decode(data, parameters, &mut collector, &unlimited());
     (result, collector.rows)

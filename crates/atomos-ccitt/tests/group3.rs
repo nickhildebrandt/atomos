@@ -13,7 +13,7 @@ mod common;
 
 use atomos_ccitt::Coding;
 
-use common::check;
+use common::{check, decoded, parameters, reference, stream};
 
 /// The base picture's stream `name` decoded in one dimension with the
 /// parameters `end_of_line`, `encoded_byte_align` and `end_of_block`.
@@ -140,4 +140,32 @@ fn two_dimensional_data_of_one_dimensional_rows_decodes() {
 #[test]
 fn irregular_tag_bits_decode() {
     two_dimensional("g3_2d_irregular_tags", false, false, false);
+}
+
+/// Verifies: REQ-PDF-21, REQ-PDF-25. Technique: fault-injection. Oracle:
+/// the whole stream's decode. (Data with end-of-line codes cut halfway:
+/// the data's end is no damaged row to step over -- the rows before the
+/// cut equal the whole decode's, the row it falls in is left out, the
+/// decode ends there and the extent says the data were cut; whole, they
+/// are not.)
+#[test]
+fn data_with_end_of_lines_cut_inside_a_row_end_there() {
+    let base = reference("base");
+    let columns = u32::try_from(base[0].len()).expect("a width fits");
+    let rows = u32::try_from(base.len()).expect("a height fits");
+    let mut parameters = parameters(columns, rows);
+    parameters.coding = Coding::Group3OneDimensional;
+    parameters.end_of_line = true;
+    let data = stream("g3_1d_eol");
+    let (whole, whole_rows) = decoded(&data, &parameters);
+    assert_eq!(whole.map(|extent| extent.truncated), Ok(false));
+    let (cut, cut_rows) = decoded(&data[..data.len() / 2], &parameters);
+    let extent = cut.expect("the rows before the cut");
+    assert!(extent.truncated);
+    let standing = cut_rows.len();
+    assert!(
+        standing > 0 && standing < whole_rows.len(),
+        "{standing} rows"
+    );
+    assert_eq!(cut_rows[..], whole_rows[..standing]);
 }

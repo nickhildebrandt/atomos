@@ -159,3 +159,18 @@ libgweather-4-common
 # and tunables what Debian's profiles of Unbound and Kea, which unbound's and
 # kea-dhcp4-server's packages above bring, include as the trace's oracle.
 apparmor
+# The second decoders the PDF engine's picture codecs are held to, each an
+# implementation independent of the codec's origin (decision 0254, and
+# ci/formats.tsv: the origin is no independent implementation): OpenJPEG's
+# opj_compress, which writes the JPEG 2000 codestreams atomos-jpeg2000
+# decodes, and opj_decompress, whose samples it decodes to -- equal where
+# the coding is reversible, within a stated error where it is not;
+# jbig2dec, the JBIG2 decoder of Ghostscript and MuPDF, whose pages
+# atomos-jbig2's are held to; poppler's pdfimages, whose JBIG2 decoder,
+# xpdf's, is a third reading where those two part; and libtiff's tools,
+# whose Group 3 and Group 4 coder writes the fax data atomos-ccitt decodes,
+# and whose decoder reads the crate's own streams.
+libopenjp2-tools
+jbig2dec
+poppler-utils
+libtiff-tools
