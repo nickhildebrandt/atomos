@@ -13,7 +13,7 @@
 //!   each missing row and how to have it -- never a tool found missing
 //!   halfway through a run ([`missing`]);
 //! - **the setup**, `cargo xtask setup`: what is missing installed, the
-//!   packages, Vale, the devices' access and the settings by
+//!   packages, Vale, `ProVerif`, the devices' access and the settings by
 //!   `ci/host-setup.sh` as root -- the one part that needs it -- and the
 //!   cargo programs as the person, at the versions the list pins
 //!   ([`setup`]);
@@ -276,6 +276,12 @@ pub const STATICALLY_LINKED: [(&str, &str); 1] = [("busybox-static", "/usr/bin/b
 /// The cargo packages whose program is named otherwise, each with that
 /// program: `cargo install bindgen-cli` installs `bindgen`.
 pub const PROGRAMS: [(&str, &str); 1] = [("bindgen-cli", "bindgen")];
+
+/// The programs that are asked their version otherwise than by
+/// `--version`, each with what they are asked: `ProVerif` knows no
+/// `--version`, and names its version in the first line of its help,
+/// "Proverif 2.05. Cryptographic protocol verifier, ...".
+pub const VERSION_ASKED: [(&str, &str); 1] = [("proverif", "-help")];
 
 /// How a program is linked, as its ELF header says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -970,7 +976,12 @@ fn program_lacks(tool: &Tool, host: &Host) -> Option<String> {
     // header to read.
     let asked = match tool.program().strip_prefix("cargo-") {
         Some(subcommand) if tool.kind == Kind::Cargo => vec![subcommand, "--version"],
-        _ => vec!["--version"],
+        _ => vec![
+            VERSION_ASKED
+                .iter()
+                .find(|(program, _)| *program == tool.program())
+                .map_or("--version", |(_, asked)| asked),
+        ],
     };
     let said = Program::new(&program)
         .args(asked)
@@ -978,7 +989,15 @@ fn program_lacks(tool: &Tool, host: &Host) -> Option<String> {
         .output(Duration::from_secs(30))
         .map(|said| String::from_utf8_lossy(&said.output).trim().to_owned());
     match said {
-        Ok(said) if said.split_whitespace().any(|word| word == version) => None,
+        // A sentence's full stop after the version is not part of it:
+        // "Proverif 2.05.".
+        Ok(said)
+            if said
+                .split_whitespace()
+                .any(|word| word == version || word.strip_suffix('.') == Some(version)) =>
+        {
+            None
+        }
         Ok(said) => Some(format!(
             "{} says {said:?}, not {version}",
             program.display()
@@ -1617,7 +1636,7 @@ pub fn page(tools: &[Tool]) -> String {
          ```\n\n\
          `cargo xtask setup` installs what the machine lacks: the release of Rust \
          `rust-toolchain.toml` pins, handed to rustup by name with what that file names, \
-         the packages, Vale, \
+         the packages, Vale, ProVerif, \
          the devices' access and the settings through `ci/host-setup.sh`, as root, \
          the one part that needs it, and the programs cargo installs as the person, \
          at the versions pinned below, each with what it builds for the pinned \

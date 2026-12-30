@@ -278,6 +278,13 @@ impl Fixture {
                 "docs/test-kinds.md",
                 "| Crate | Unit | Integration | Property | Fuzz |\n| --- | --- | --- | --- | --- |\n",
             ),
+            // A formal model in its form, which C-MODELS-1 reads (\u{a7}7
+            // formal models).
+            (
+                "models/link/m.pv",
+                "(* SPDX-License-Identifier: Apache-2.0 *)\n(* query accepting: reached *)\n\
+                 query event(Accepted).\nprocess 0\n",
+            ),
         ] {
             fixture.write(path, text);
         }
