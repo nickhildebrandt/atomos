@@ -477,15 +477,20 @@ fn the_members_of_the_cluster_beside_the_machine_are_set_apart_and_the_hub_alone
             told: std::sync::Arc::clone(&told),
         };
         let running = vec![started("db2"), started("node3"), started("keeper")];
-        boot.pulled_meanwhile(running, TOLD_BESIDE, |members| {
-            let until =
-                std::time::Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
-            while told.lock().expect("not poisoned").is_empty() {
-                assert!(std::time::Instant::now() < until, "the hub was never asked");
-                std::thread::yield_now();
-            }
-            Ok(members.iter().map(|member| member.name).collect::<Vec<_>>())
-        })
+        boot.pulled_meanwhile(
+            running,
+            TOLD_BESIDE,
+            |members| {
+                let until =
+                    std::time::Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
+                while told.lock().expect("not poisoned").is_empty() {
+                    assert!(std::time::Instant::now() < until, "the hub was never asked");
+                    std::thread::yield_now();
+                }
+                Ok(members.iter().map(|member| member.name).collect::<Vec<_>>())
+            },
+            |_| Ok(()),
+        )
         .expect("the test and the asking ended well")
     };
     assert_eq!(pulled(&boot), ["db2", "node3"]);

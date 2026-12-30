@@ -459,8 +459,8 @@ pub(crate) fn imports_its_own_pool_after_its_power_is_cut(at: &Path) {
     let ours = host_id(&said);
     binding::binding_held_where_zfs_is(at, port, &root);
     // The cut: no shutdown, nothing exported -- what a machine whose power
-    // goes leaves on its disks.
-    drop(machine);
+    // goes leaves on its disks -- and the test's own end of it.
+    machine.cut_power();
     let again = at.join("after-the-cut");
     std::fs::create_dir_all(&again).expect("a directory for the start after the cut");
     let own = vault_secret(at, "machines/pooled/passphrase");

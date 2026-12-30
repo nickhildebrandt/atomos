@@ -40,6 +40,18 @@
 //!   its answers were not read -- never a pass with nothing behind it. A
 //!   record whose `left-out` says its claims were cut to their bound is
 //!   held to what it kept.
+//! - **fails a record whose transcript stops within a round** no word of
+//!   the test's accounts for (`atomos_test_world::lost`): a transcript
+//!   that holds no summary ([`SUMMARY`]) at all, or a round asked on the
+//!   daemon's line (`TESTD round <n>`) with none after it, holds fewer
+//!   answers than its round's -- unless the record's `ended`
+//!   ([`ENDED_BY_THE_TEST`]) holds the test's word that it ended that
+//!   machine within that very round, the transcript holding the very lines
+//!   it says (of a transcript the record cut, the round alone). A line of
+//!   `ended` that is no word fails the record by its number. The record's
+//!   keeper judges the daemon's last start besides, which the lines kept
+//!   here no longer tell apart, and refuses a record whose transcript ends
+//!   in a record cut.
 //! - **fails a stage whose tests kept no record at all** where it ran any
 //!   acceptance test target.
 //!
@@ -55,6 +67,7 @@ use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
 use atomos_archive_methods::Gzip;
 use atomos_output::Output;
 use atomos_test_world::answer::{Answer, PREFIX, Verdict};
+use atomos_test_world::lost;
 
 /// The claims, in a test's record (atomos-testkit's
 /// `claims::CLAIMS`, held equal by a test).
@@ -67,6 +80,12 @@ pub(crate) const LEFT_OUT: &str = "left-out";
 /// A record's test daemons' transcripts (atomos-testkit's
 /// `evidence::KEPT_TRANSCRIPTS`, held equal by a test).
 pub(crate) const TRANSCRIPTS: &str = "transcripts";
+
+/// The test's words that it ended a machine itself, in a test's record
+/// (atomos-testkit's `evidence::ENDED_BY_THE_TEST`, held equal by a test):
+/// a line each, the transcript's number, a tab and the word
+/// (`atomos_test_world::lost::numbered`).
+pub const ENDED_BY_THE_TEST: &str = "ended";
 
 /// What a failed case's record set aside is named by, after its test's.
 const FAILED_ASIDE: &str = ".failed";
@@ -244,6 +263,11 @@ struct Kept {
     tail: Option<Vec<String>>,
     /// Whether it holds a test daemon's summary ([`SUMMARY`]).
     summary: bool,
+    /// Its lines, where the record kept it whole.
+    lines: Option<usize>,
+    /// The round it stops within (`atomos_test_world::lost::unended`),
+    /// where it does, as a finding says it.
+    open: Option<lost::Unended>,
 }
 
 /// The record at `test` counted into `counts`; why it does not keep its
@@ -337,6 +361,7 @@ fn record(test: &Path, counts: &mut BTreeMap<String, [u64; 5]>) -> Result<Vec<St
             break;
         }
     }
+    found.extend(ended_whole(test, &transcripts)?);
     // No pass with nothing behind it: a daemon that said its summary
     // answered its round, which claims that keep no answer -- and were not
     // cut to their bound -- were not read from.
@@ -349,6 +374,50 @@ fn record(test: &Path, counts: &mut BTreeMap<String, [u64; 5]>) -> Result<Vec<St
              machines' answers were not read",
             summed.number
         ));
+    }
+    Ok(found)
+}
+
+/// Each transcript the record at `test` keeps, `transcripts`, that stops
+/// within a round no word of the test's in its [`ENDED_BY_THE_TEST`]
+/// accounts for, a finding each; a line there that is no word, one, by its
+/// number.
+fn ended_whole(test: &Path, transcripts: &[Kept]) -> Result<Vec<String>, Error> {
+    let path = test.join(ENDED_BY_THE_TEST);
+    let words = match std::fs::read_to_string(&path) {
+        Ok(said) => match lost::read_numbered(&said) {
+            Ok(words) => words,
+            Err(refused) => {
+                return Ok(vec![format!(
+                    "its {ENDED_BY_THE_TEST}: {}",
+                    atomos_error::said(&refused)
+                )]);
+            }
+        },
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(source) => return Err(unread(&path)(source)),
+    };
+    let mut found = Vec::new();
+    for transcript in transcripts {
+        let Some(why) = &transcript.open else {
+            continue;
+        };
+        let open = lost::Open {
+            round: match why {
+                lost::Unended::Unsummed => None,
+                lost::Unended::WithinRound { round } => Some(round),
+            },
+        };
+        let accounted = words
+            .iter()
+            .filter(|(number, _)| *number == transcript.number)
+            .any(|(_, word)| match transcript.lines {
+                Some(lines) => word.accounts_for(lines, open),
+                None => word.open && word.round.as_deref() == open.round,
+            });
+        if !accounted {
+            found.push(format!("transcript {}: {why}", transcript.number));
+        }
     }
     Ok(found)
 }
@@ -460,11 +529,25 @@ fn in_transcripts(test: &Path) -> Result<Vec<Kept>, Error> {
         let unpacked = decode(Gzip::default(), &packed, KEPT)
             .map_err(std::io::Error::from)
             .map_err(unread(&file))?;
+        let said = String::from_utf8_lossy(&unpacked);
+        let daemon_s: Vec<&str> = atomos_test_world::transcript::lines(&said)
+            .filter(|line| !line.starts_with(CONSOLE_CUT))
+            .collect();
+        let cut_by_the_record =
+            daemon_s.len() < atomos_test_world::transcript::lines(&said).count();
         let mut transcript = Kept {
             number,
             head: Vec::new(),
             tail: None,
             summary: false,
+            lines: (!cut_by_the_record).then_some(daemon_s.len()),
+            open: lost::unended(daemon_s.iter().copied()).map(|open| {
+                open.round.map_or(lost::Unended::Unsummed, |round| {
+                    lost::Unended::WithinRound {
+                        round: round.to_owned(),
+                    }
+                })
+            }),
         };
         for line in unpacked.split(|byte| *byte == b'\n') {
             let line = String::from_utf8_lossy(line);
@@ -553,7 +636,8 @@ mod tests {
     use atomos_archive_methods::Gzip;
 
     use super::{
-        CLAIMS, CONSOLE_CUT, Judged, LEFT_OUT, SUMMARY, TRANSCRIPTS, judged, main, ran_any, table,
+        CLAIMS, CONSOLE_CUT, ENDED_BY_THE_TEST, Judged, LEFT_OUT, SUMMARY, TRANSCRIPTS, judged,
+        main, ran_any, table,
     };
 
     /// A held answer of `kind` about `id`.
@@ -565,6 +649,26 @@ mod tests {
     /// it is `None` -- and transcripts holding `transcripts`, as the test
     /// kit keeps them (the lines a daemon said), gzip, numbered from one.
     fn record(records: &Path, test: &str, claims: Option<&str>, transcripts: &[&str]) {
+        let summed: Vec<String> = transcripts
+            .iter()
+            .map(|transcript| {
+                if transcript.is_empty() || transcript.contains(SUMMARY) {
+                    (*transcript).to_owned()
+                } else {
+                    format!("{transcript}{SUMMED}\n")
+                }
+            })
+            .collect();
+        let summed: Vec<&str> = summed.iter().map(String::as_str).collect();
+        record_as_is(records, test, claims, &summed);
+    }
+
+    /// A daemon's summary of its round.
+    const SUMMED: &str = "TESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt, 0 unjudged";
+
+    /// [`record`], each transcript as it is given: one that holds no
+    /// summary is not summed up at its end.
+    fn record_as_is(records: &Path, test: &str, claims: Option<&str>, transcripts: &[&str]) {
         let at = records.join("qemu-test").join(test);
         std::fs::create_dir_all(at.join(TRANSCRIPTS)).expect("made");
         if let Some(claims) = claims {
@@ -598,6 +702,11 @@ mod tests {
         assert_eq!(CONSOLE_CUT, atomos_testkit::evidence::CONSOLE_CUT);
         assert_eq!(TRANSCRIPTS, atomos_testkit::evidence::KEPT_TRANSCRIPTS);
         assert_eq!(SUMMARY, atomos_testkit::claims::SUMMARY);
+        assert_eq!(SUMMARY, atomos_test_world::lost::SUMMARY);
+        assert_eq!(
+            ENDED_BY_THE_TEST,
+            atomos_testkit::evidence::ENDED_BY_THE_TEST
+        );
     }
 
     #[test]
@@ -763,40 +872,51 @@ mod tests {
         // holds a daemon's summary and no answer it reads, beside claims
         // that keep none; the same with claims keeping its answer; claims
         // left out by their bound; a prober's summary, which is no daemon's;
-        // and a transcript that said neither, which passes as it always has.
-        // Oracle: the module's rule: a daemon that reached its summary
-        // answered its round, so that claims keeping no answer of it were
-        // not read, and say so.
+        // and a transcript that said neither. Oracle: the module's rules: a
+        // daemon that reached its summary answered its round, so that claims
+        // keeping no answer of it were not read, and say so; and one that
+        // reached none stopped within its round.
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let records = directory.path();
         let summary = "TESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt, 0 unjudged\n";
         let a = held("a:1", "k");
-        record(records, "empty", Some(""), &["TESTD round 1\n", summary]);
-        record(
+        record_as_is(records, "empty", Some(""), &["", summary]);
+        record_as_is(
             records,
             "answered",
             Some(&format!("1\t{a}\n")),
             &[&format!("{a}\n{summary}")],
         );
-        record(records, "cut", Some(""), &[summary]);
+        record_as_is(records, "cut", Some(""), &[summary]);
         left_out(
             records,
             "cut",
             "claims: 0 of 1 answers kept, 0 bytes: the rest past the run's bound\n",
         );
-        record(
+        record_as_is(
             records,
             "probed",
             Some(""),
             &["TESTD probed summary 0 answered, 0 failed\n"],
         );
-        record(records, "neither", Some(""), &["TESTD round 1\n"]);
+        record_as_is(records, "neither", Some(""), &["TESTD round 1\n"]);
         let came = judged(records).expect("read");
         assert_eq!(
             came.unkept,
             [
                 "qemu-test/empty: transcript 2 holds a test daemon's summary, and its claims keeps \
                  no answer: its machines' answers were not read"
+                    .to_owned(),
+                format!(
+                    "qemu-test/neither: transcript 1: {}",
+                    atomos_test_world::lost::Unended::WithinRound {
+                        round: "TESTD round 1".to_owned()
+                    }
+                ),
+                format!(
+                    "qemu-test/probed: transcript 1: {}",
+                    atomos_test_world::lost::Unended::Unsummed
+                ),
             ]
         );
         assert_eq!(came.tests, 5);
@@ -811,6 +931,87 @@ mod tests {
             ),
             ExitCode::FAILURE
         );
+    }
+
+    #[test]
+    fn a_round_left_open_passes_only_with_the_test_s_word_that_it_ended_the_machine_there() {
+        // Technique: decision table -- a transcript without its summary with
+        // the test's word and without it; one the daemon said more in after
+        // the word; a round asked on its line left open with the word for
+        // it and with a word for another round; a word cut to a line that
+        // is none; a cut transcript's round. Oracle: atomos_test_world::lost's
+        // rule: accepted only for that machine, those lines and that round.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let records = directory.path();
+        let (a, b) = (held("a:1", "k"), held("a:2", "k"));
+        let (one, both) = (format!("1\t{a}\n"), format!("1\t{a}\n1\t{b}\n"));
+        let asked_again = format!("{a}\n{SUMMED}\nTESTD round 2\n{b}\n");
+        let cut_again = format!("{a}\n{CONSOLE_CUT}99 bytes]\nTESTD round 2\n{b}\n");
+        let cases: [(&str, String, &str, Option<&str>); 8] = [
+            ("ended", format!("{a}\n"), "1\t1\t1\n", None),
+            ("unended", format!("{a}\n"), "", Some("unsummed")),
+            (
+                "after",
+                format!("{a}\n{b}\n"),
+                "1\t1\t1\n",
+                Some("unsummed"),
+            ),
+            (
+                "other-machine",
+                format!("{a}\n"),
+                "2\t1\t1\n",
+                Some("unsummed"),
+            ),
+            ("round", asked_again.clone(), "1\t4\tTESTD round 2\n", None),
+            (
+                "other-round",
+                asked_again,
+                "1\t4\tTESTD round 3\n",
+                Some("round"),
+            ),
+            ("cut", cut_again, "1\t9\tTESTD round 2\n", None),
+            (
+                "unread",
+                format!("{a}\n"),
+                "1\t1\t1\nnone\n",
+                Some("unread"),
+            ),
+        ];
+        for (test, transcript, words, _) in &cases {
+            let claims = if transcript.contains(&b) { &both } else { &one };
+            record_as_is(records, test, Some(claims.as_str()), &[transcript.as_str()]);
+            if !words.is_empty() {
+                std::fs::write(
+                    records.join("qemu-test").join(test).join(ENDED_BY_THE_TEST),
+                    words,
+                )
+                .expect("written");
+            }
+        }
+        let came = judged(records).expect("read");
+        let mut expected: Vec<String> = cases
+            .iter()
+            .filter_map(|(test, _, _, red)| {
+                let why = match (*red)? {
+                    "unsummed" => atomos_test_world::lost::Unended::Unsummed.to_string(),
+                    "round" => atomos_test_world::lost::Unended::WithinRound {
+                        round: "TESTD round 2".to_owned(),
+                    }
+                    .to_string(),
+                    _ => {
+                        return Some(format!(
+                            "qemu-test/{test}: its {ENDED_BY_THE_TEST}: {}",
+                            atomos_test_world::lost::Unread { line: 2 }
+                        ));
+                    }
+                };
+                Some(format!("qemu-test/{test}: transcript 1: {why}"))
+            })
+            .collect();
+        expected.sort();
+        let mut unkept = came.unkept.clone();
+        unkept.sort();
+        assert_eq!(unkept, expected);
     }
 
     #[test]
@@ -904,6 +1105,9 @@ mod tests {
                     .to_owned(),
                 "qemu-test/lost.failed: transcript 1's answers are not those its claims keeps of \
                  it: it holds 1 answer, the claims 0 answers"
+                    .to_owned(),
+                "qemu-test/lost.failed: transcript 1 holds a test daemon's summary, and its \
+                 claims keeps no answer: its machines' answers were not read"
                     .to_owned(),
                 "qemu-test/none: the record keeps no claims, and its transcripts hold 1 answer"
                     .to_owned(),
