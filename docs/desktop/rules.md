@@ -3235,7 +3235,15 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   and marked as wanting the person's attention, which the shell is told;
   only the person's act raises and focuses it. The selections follow the
   focus unchanged (R22.37): a program in the background takes neither the
-  keys the person types nor what was copied.
+  keys the person types nor what was copied. **Annotated 2026-12-30**
+  (finding foldtrainx-1): a request of the shell's that names an app
+  raises a window of that app alone -- of a client whose process ran in
+  that app's unit of the person's manager as it connected, read through
+  its pidfd --, never a window that only set the app's ID; the shell is
+  told each window's app so, and the switcher groups by it, so that a
+  window of another program makes the app neither run nor come to the
+  front. A program of the person's own that names a unit it asks the
+  person's manager for is not held so; an app's confinement holds it.
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |

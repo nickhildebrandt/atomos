@@ -38,7 +38,7 @@ use wayland_client::Proxy as _;
 use wayland_client::protocol::wl_compositor;
 use wayland_client::protocol::wl_surface::WlSurface;
 
-use common::desktop::active;
+use common::desktop::{active, active_title, title_of};
 use common::devices::{FakeDevices, Queued};
 use common::keyboard::de;
 use common::logind::{
@@ -46,7 +46,7 @@ use common::logind::{
 };
 use common::named;
 use common::world::{
-    Window, World, covers, cursor_drawn, drawn, heard_by, id, location, stepped_headless,
+    Guest, Window, World, covers, cursor_drawn, drawn, heard_by, id, location, stepped_headless,
 };
 
 /// The kernel's key numbers the tests press.
@@ -640,26 +640,58 @@ fn a_switch_without_windows_does_nothing_and_its_keys_reach_no_one() {
     assert_eq!(keyboard(&mut world), Vec::<String>::new());
 }
 
+/// The Text application's ID: its windows' client runs in the app's own
+/// unit, by which the compositor tells a window's app (the rulebook's
+/// R22.88).
+const TEXT: &str = "org.example.Text";
+
+/// A window titled `title` of `text`'s client, `width` x `height`, every
+/// pixel `pixel`, shown -- handed the launcher's token before it maps where
+/// `launched`, focused as it shows then.
+fn text_window(
+    world: &mut World,
+    text: &mut Guest,
+    title: &str,
+    (width, height, pixel): (i32, i32, u32),
+    launched: bool,
+) -> Window {
+    world.as_guest(text, |world| {
+        let window = world.window();
+        window.toplevel.set_title(common::wire(title));
+        if launched {
+            world.launch(&window.surface);
+        }
+        world.show(&window.surface, width, height, pixel);
+        window
+    })
+}
+
+/// A window titled `title` of `world`'s own client, of no application,
+/// `width` x `height`, every pixel `pixel`, launched and shown: focused as
+/// it shows.
+fn other_window(world: &mut World, title: &str, (width, height, pixel): (i32, i32, u32)) -> Window {
+    let window = world.window();
+    window.toplevel.set_title(common::wire(title));
+    world.launch(&window.surface);
+    world.show(&window.surface, width, height, pixel);
+    window
+}
+
 #[test]
 fn alt_above_tab_switches_between_the_windows_of_the_application_with_the_focus() {
     let (mut world, _seated) = seated();
-    let first = world.window();
-    first.toplevel.set_app_id(common::wire("org.example.Text"));
-    world.launch(&first.surface);
-    world.show(&first.surface, 200, 160, RED);
-    let other = world.shown(120, 100, GREEN);
-    let second = world.window();
-    second.toplevel.set_app_id(common::wire("org.example.Text"));
-    world.launch(&second.surface);
-    world.show(&second.surface, 60, 60, BLUE);
+    let (mut text, _process) = world.app_guest(TEXT);
+    let _first = text_window(&mut world, &mut text, "first", (200, 160, RED), true);
+    let _other = other_window(&mut world, "other", (120, 100, GREEN));
+    let _second = text_window(&mut world, &mut text, "second", (60, 60, BLUE), true);
     // Alt+Tab passes over the second window of the application.
     world.key(KEY_LEFTALT, true);
     world.tap(KEY_TAB);
     world.tap(KEY_TAB);
     world.key(KEY_LEFTALT, false);
     assert_eq!(
-        active(&world),
-        Some(id(&second.surface)),
+        active_title(&world).as_deref(),
+        Some("second"),
         "round to the start"
     );
     // Alt+Above_Tab starts among the application's windows, on its second;
@@ -667,7 +699,7 @@ fn alt_above_tab_switches_between_the_windows_of_the_application_with_the_focus(
     world.key(KEY_LEFTALT, true);
     world.tap(KEY_GRAVE);
     world.key(KEY_LEFTALT, false);
-    assert_eq!(active(&world), Some(id(&first.surface)));
+    assert_eq!(active_title(&world).as_deref(), Some("first"));
     world.key(KEY_LEFTALT, true);
     world.key(KEY_LEFTSHIFT, true);
     world.tap(KEY_GRAVE);
@@ -680,28 +712,23 @@ fn alt_above_tab_switches_between_the_windows_of_the_application_with_the_focus(
     world.tap(KEY_GRAVE);
     world.tap(KEY_GRAVE);
     world.key(KEY_LEFTALT, false);
-    assert_eq!(active(&world), Some(id(&second.surface)));
+    assert_eq!(active_title(&world).as_deref(), Some("second"));
     // Tab from among the windows goes on to the next application, as
     // gnome-shell's switcher does.
     world.key(KEY_LEFTALT, true);
     world.tap(KEY_GRAVE);
     world.tap(KEY_TAB);
     world.key(KEY_LEFTALT, false);
-    assert_eq!(active(&world), Some(id(&other.surface)));
+    assert_eq!(active_title(&world).as_deref(), Some("other"));
 }
 
 #[test]
 fn down_shows_an_application_s_windows_below_and_the_arrows_choose_among_them() {
     let (mut world, _seated) = seated();
-    let first = world.window();
-    first.toplevel.set_app_id(common::wire("org.example.Text"));
-    world.launch(&first.surface);
-    world.show(&first.surface, 200, 160, RED);
-    let second = world.window();
-    second.toplevel.set_app_id(common::wire("org.example.Text"));
-    world.launch(&second.surface);
-    world.show(&second.surface, 60, 60, BLUE);
-    let other = world.shown(120, 100, GREEN);
+    let (mut text, _process) = world.app_guest(TEXT);
+    let _first = text_window(&mut world, &mut text, "first", (200, 160, RED), true);
+    let _second = text_window(&mut world, &mut text, "second", (60, 60, BLUE), true);
+    let other = other_window(&mut world, "other", (120, 100, GREEN));
     // The Text application is the one used before: two windows, an arrow
     // under it.
     world.key(KEY_LEFTALT, true);
@@ -726,46 +753,48 @@ fn down_shows_an_application_s_windows_below_and_the_arrows_choose_among_them() 
     world.tap(KEY_RIGHT);
     world.key(KEY_LEFTALT, false);
     // The window chosen, not the application's most recent.
-    assert_eq!(active(&world), Some(id(&first.surface)));
+    assert_eq!(active_title(&world).as_deref(), Some("first"));
     // W among the windows asks the chosen one to close; the switch goes on.
-    let asked = world.told.closed;
+    let asked = world.as_guest(&mut text, |world| world.told.closed);
     world.key(KEY_LEFTALT, true);
     world.tap(KEY_GRAVE);
     world.tap(KEY_W);
-    world.until(|told| told.closed > asked, "the window asked to close");
+    world.as_guest(&mut text, |world| {
+        world.until(|told| told.closed > asked, "the window asked to close");
+    });
     assert!(world.session.input_state().is_switching());
     world.tap(KEY_ESC);
     world.key(KEY_LEFTALT, false);
     assert!(!world.session.input_state().is_switching());
-    assert_eq!(active(&world), Some(id(&first.surface)));
+    assert_eq!(active_title(&world).as_deref(), Some("first"));
 }
 
 #[test]
 fn q_asks_every_window_of_the_application_chosen_to_close_and_its_end_gives_the_keyboard_back() {
     let (mut world, _seated) = seated();
-    let first = world.window();
-    first.toplevel.set_app_id(common::wire("org.example.Text"));
-    world.show(&first.surface, 200, 160, RED);
-    let second = world.window();
-    second.toplevel.set_app_id(common::wire("org.example.Text"));
-    world.show(&second.surface, 60, 60, BLUE);
+    let (mut text, _process) = world.app_guest(TEXT);
+    let first = text_window(&mut world, &mut text, "first", (200, 160, RED), false);
+    let second = text_window(&mut world, &mut text, "second", (60, 60, BLUE), false);
     world.key(KEY_LEFTALT, true);
     world.tap(KEY_TAB);
     assert!(world.session.input_state().is_switching());
-    popup_shown(&mut world, &first.surface);
+    world.as_guest(&mut text, |world| popup_shown(world, &first.surface));
     // Q, as gnome-shell's switcher's: the application's every window is
     // asked to close; the switch goes on until they are gone.
-    let asked = world.told.closed;
+    let asked = world.as_guest(&mut text, |world| world.told.closed);
     world.tap(KEY_Q);
-    world.until(
-        |told| told.closed == asked + 2,
-        "both windows asked to close",
-    );
-    for window in [&first, &second] {
-        window.toplevel.destroy();
-        window.xdg_surface.destroy();
-        window.surface.destroy();
-    }
+    world.as_guest(&mut text, |world| {
+        world.until(
+            |told| told.closed == asked + 2,
+            "both windows asked to close",
+        );
+        for window in [&first, &second] {
+            window.toplevel.destroy();
+            window.xdg_surface.destroy();
+            window.surface.destroy();
+        }
+        world.pump();
+    });
     // The switch ends with them; its popup fades out, as gnome-shell's
     // does with nothing left in it.
     world.until_session(
@@ -802,15 +831,10 @@ fn q_asks_every_window_of_the_application_chosen_to_close_and_its_end_gives_the_
 #[test]
 fn a_second_key_shows_the_popup_at_once_and_an_application_s_windows_show_by_themselves() {
     let (mut world, _seated) = seated();
-    let first = world.window();
-    first.toplevel.set_app_id(common::wire("org.example.Text"));
-    world.launch(&first.surface);
-    world.show(&first.surface, 200, 160, RED);
-    let second = world.window();
-    second.toplevel.set_app_id(common::wire("org.example.Text"));
-    world.launch(&second.surface);
-    world.show(&second.surface, 60, 60, BLUE);
-    let other = world.shown(120, 100, GREEN);
+    let (mut text, _process) = world.app_guest(TEXT);
+    let _first = text_window(&mut world, &mut text, "first", (200, 160, RED), true);
+    let _second = text_window(&mut world, &mut text, "second", (60, 60, BLUE), true);
+    let other = other_window(&mut world, "other", (120, 100, GREEN));
     // Tab twice at once: the popup shows with the second key, before its
     // delay ran out (`_showImmediately`).
     world.key(KEY_LEFTALT, true);
@@ -846,14 +870,17 @@ fn a_second_key_shows_the_popup_at_once_and_an_application_s_windows_show_by_the
     drawn(&mut world, &other.surface);
     let view = world.session.desktop().switcher().expect("a switch");
     assert_eq!((view.window, view.marked), (None, Some(0)));
-    assert_eq!(view.applications[1][0].protocol_id(), id(&second.surface));
+    assert_eq!(
+        title_of(&world, &view.applications[1][0]).as_deref(),
+        Some("second")
+    );
     // Up, they go and stay gone; Down chooses the first.
     world.tap(KEY_DOWN);
     world.tap(KEY_UP);
     let view = world.session.desktop().switcher().expect("a switch");
     assert_eq!((view.window, view.marked), (None, None));
     world.key(KEY_LEFTALT, false);
-    assert_eq!(active(&world), Some(id(&second.surface)));
+    assert_eq!(active_title(&world).as_deref(), Some("second"));
     // The switch made, there is no choice left to change.
     let changed = world
         .session
