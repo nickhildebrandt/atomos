@@ -80,6 +80,7 @@
 #![forbid(unsafe_code)]
 
 use std::ffi::OsString;
+use std::fs::File;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -117,6 +118,7 @@ use atomos_journal::message::compositor::{
 };
 use atomos_journal::{record, say};
 use atomos_kiosk_options::Chord;
+use atomos_wayland::clients::machine::{self, Machine};
 use atomos_wayland::socket::ListeningSocketSource;
 
 /// The screen the command line asked for.
@@ -399,13 +401,14 @@ fn run() -> Result<(), Error> {
     // in doubt where the kernel started it dumpable. The names read first:
     // the take removes them, a refused one too.
     let names = std::env::var("LISTEN_FDNAMES").ok();
-    let handed = lock_record::handed(
-        atomos_journal::notify::inherited(
-            atomos_syscall::io::take_inherited(&[]).map(|mut taken| taken.listening()),
-            names.as_deref(),
-        ),
-        from_exec,
-    )?;
+    let mut inherited = atomos_journal::notify::inherited(
+        atomos_syscall::io::take_inherited(&[]).map(|mut taken| taken.listening()),
+        names.as_deref(),
+    );
+    // The processors' times, which its walls hide, opened for it by its
+    // manager before they stood (`OpenFile=`, REQ-COMPOSITOR-24).
+    let processors = inherited.as_mut().ok().and_then(machine::processors_handed);
+    let handed = lock_record::handed(inherited, from_exec)?;
     // Whatever is served: a kiosk and a greeter keep no record, but what
     // they were handed and could not take is said all the same.
     if let Some((priority, message, line)) = handed.said() {
@@ -435,6 +438,7 @@ fn run() -> Result<(), Error> {
         state: asked.state,
         firmware: None,
         record,
+        processors,
     };
     match asked.screen {
         Screen::Headless => {
@@ -519,6 +523,9 @@ struct Serving {
     firmware: Option<PathBuf>,
     /// A desktop's lock's record, kept.
     record: Option<Record>,
+    /// The processors' times, `/proc/stat`, as its manager opened them for
+    /// it, where it did.
+    processors: Option<File>,
 }
 
 /// Serves Wayland on `screen`, its keys read by `serving`'s keyboard from
@@ -546,6 +553,7 @@ fn serve<S: session::Screen + 'static>(
         state,
         firmware,
         record: lock,
+        processors,
     } = serving;
     // Each monitor as the entry that it serves says it, and its name and
     // size as that entry's fields.
@@ -565,7 +573,8 @@ fn serve<S: session::Screen + 'static>(
             )
         })
         .unzip();
-    let mut session = Session::new(screen, keyboard, seat)?;
+    let machine = Machine::of_this_process_handed(processors);
+    let mut session = Session::on_machine(screen, keyboard, seat, machine)?;
     if tested.check {
         session.set_checking(true);
     }
@@ -616,16 +625,7 @@ fn serve<S: session::Screen + 'static>(
         None
     });
     serve_interfaces(&event_loop.handle(), bus.clone(), &profile)?;
-    let machine = session.machine();
-    let steal = machine.steal_from().map(|path| path.display().to_string());
-    let stalls = machine.stalls_from().map(|path| path.display().to_string());
-    let charging: Vec<(FieldName, &str)> = [(STEAL_FROM, &steal), (STALLS_FROM, &stalls)]
-        .into_iter()
-        .filter_map(|(name, path)| Some((name, path.as_deref()?)))
-        .collect();
-    record(
-        &Entry::new(Priority::Info, &COMPOSITOR_CLIENT_CHARGING, &machine.said()).with(&charging),
-    );
+    say_charging(session.machine());
     // Said at once: what starts the compositor waits for this entry, or
     // for systemd to be told.
     say_serving(&serving, Some(&socket_name), &outputs);
@@ -658,6 +658,22 @@ fn serve<S: session::Screen + 'static>(
         &mut atomos_journal::Process,
     )?;
     Ok(())
+}
+
+/// What a client is charged of its processor time, and where what is left
+/// out of it is read from -- the processors' steal from the `/proc/stat` its
+/// manager handed it (REQ-COMPOSITOR-24), the control group's stalls --:
+/// said once, as the compositor serves.
+fn say_charging(machine: &Machine) {
+    let steal = machine.steal_from().map(|path| path.display().to_string());
+    let stalls = machine.stalls_from().map(|path| path.display().to_string());
+    let charging: Vec<(FieldName, &str)> = [(STEAL_FROM, &steal), (STALLS_FROM, &stalls)]
+        .into_iter()
+        .filter_map(|(name, path)| Some((name, path.as_deref()?)))
+        .collect();
+    record(
+        &Entry::new(Priority::Info, &COMPOSITOR_CLIENT_CHARGING, &machine.said()).with(&charging),
+    );
 }
 
 /// Says that the compositor serves, `serving` its words, with its socket,

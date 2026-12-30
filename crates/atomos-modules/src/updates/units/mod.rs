@@ -851,9 +851,13 @@ fn raise(settable: bool) -> Service {
 /// to or not -- and again before each of the writer's instances, never
 /// held back by systemd's limit of five starts in ten seconds. After the
 /// minimum's unit, whose record names the version that runs; `ProcSubset=pid`
-/// kept, as the processor's capabilities are read with CPUID; in the
-/// machine's network namespace, whose interfaces it lists and never opens,
-/// with no socket at all.
+/// kept, as the processor's capabilities are read with CPUID, and the
+/// kernel's command line -- whether it was started with `mitigations=off`,
+/// which decides a processor's flaw the kernel says -- is handed to it by
+/// its manager, read from `/proc/cmdline` as it starts it
+/// ([`atomos_hardware::vulnerability::COMMAND_LINE_HANDED`]); in the machine's
+/// network namespace, whose interfaces it lists and never opens, with no
+/// socket at all.
 fn hardware() -> Service {
     let mut program = of_root(
         HARDWARE,
@@ -863,6 +867,11 @@ fn hardware() -> Service {
     .reaching(Network::Interfaces);
     program.directories.runtime = vec![HARDWARE_RECORDED.trim_start_matches("/run/").to_owned()];
     program.directories.runtime_preserved = atomos_program_manifest::Preserved::Yes;
+    program.proc_reads = vec![atomos_hardware::vulnerability::COMMAND_LINE.to_owned()];
+    program.credentials = vec![(
+        atomos_hardware::vulnerability::COMMAND_LINE_HANDED.to_owned(),
+        atomos_hardware::vulnerability::COMMAND_LINE.to_owned(),
+    )];
     let mut service = Service::declared(program).in_layer(Layer::Agent).at_boot(
         Stage::MultiUser,
         "a reader's fault or Secure Boot turned off is said at every start, on every machine",

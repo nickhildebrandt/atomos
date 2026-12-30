@@ -1061,6 +1061,127 @@ fn start_and_end_are_said_as_systemd_names_them() {
     }
 }
 
+/// Verifies: REQ-SEC-258. A program's manifest names what it reads of
+/// `/proc` beside its own processes, and a unit whose walls hide one of
+/// them is refused before it is written; one its manager hands it, read
+/// from the same path as a credential or opened for it, or one under an
+/// exception that lifts `ProcSubset=`, reaches it, and the declaration
+/// lifts nothing. Technique: equivalence partitioning (no read; a read
+/// hidden; handed; handed another file; opened for it, at its path or
+/// another; lifted by a case; kept by a case; a path of a process's own,
+/// or none under `/proc`). Oracle: proc(5) on `subset=pid` ("hide all
+/// top-level files and directories in the procfs that are not related to
+/// tasks") and systemd.exec(5) on `LoadCredential=` and `OpenFile=`, which
+/// the manager reads and opens as it starts the unit.
+#[test]
+fn a_read_of_proc_its_walls_hide_is_refused_and_one_handed_or_lifted_is_not() {
+    let reader = |reads: &[&str]| ProgramManifest {
+        proc_reads: reads.iter().map(|path| (*path).to_owned()).collect(),
+        ..plain()
+    };
+    assert_eq!(plain().walls().proc_unreached(), None);
+    let hidden = reader(&["/proc/cmdline"]);
+    assert_eq!(
+        hidden.walls().proc_unreached().as_deref(),
+        Some(
+            "thing reads /proc/cmdline of /proc, which ProcSubset=pid hides from it: have its \
+             manager hand it in, a credential read from /proc/cmdline as it starts it, where it \
+             holds for the boot, or the file opened for it before its walls stand (OpenFile=), \
+             read again from its start; read it where its walls show it -- uname(2), \
+             sysinfo(2), CPUID, sysfs; or, where it can be neither, ask the coordinator for an \
+             exception that lifts ProcSubset= (CONTRIBUTING §15), never lifted by a unit of its \
+             own"
+        )
+    );
+    // The declaration lifts nothing: its walls are the baseline whole.
+    assert_eq!(hidden.walls().decided(), baseline_as(kept));
+    let mut handed = hidden.clone();
+    handed.credentials = vec![("kernel-command-line".to_owned(), "/proc/cmdline".to_owned())];
+    assert_eq!(handed.walls().proc_unreached(), None);
+    assert_eq!(handed.walls().decided(), baseline_as(kept));
+    // A file opened for it at that path hands it too; one opened at
+    // another, not.
+    let mut opened = reader(&["/proc/stat"]);
+    opened.open_files = vec![("processors".to_owned(), "/proc/stat".to_owned())];
+    assert_eq!(opened.walls().proc_unreached(), None);
+    assert_eq!(opened.walls().decided(), baseline_as(kept));
+    opened.open_files = vec![("processors".to_owned(), "/proc/meminfo".to_owned())];
+    assert!(
+        opened
+            .walls()
+            .proc_unreached()
+            .is_some_and(|why| why.starts_with("thing reads /proc/stat of /proc")),
+        "{opened:?}"
+    );
+    // A credential of another file hands it not this one.
+    let mut elsewhere = hidden.clone();
+    elsewhere.credentials = vec![(
+        "release".to_owned(),
+        "/proc/sys/kernel/osrelease".to_owned(),
+    )];
+    assert!(
+        elsewhere.walls().proc_unreached().is_some(),
+        "{elsewhere:?}"
+    );
+    // A second read hidden beside one handed is refused all the same.
+    let mut both = handed.clone();
+    both.proc_reads.push("/proc/meminfo".to_owned());
+    assert!(
+        both.walls()
+            .proc_unreached()
+            .is_some_and(|why| why.starts_with("thing reads /proc/meminfo of /proc")),
+        "{both:?}"
+    );
+    // A case whose exception lifts ProcSubset= sees it; one that keeps it,
+    // not.
+    let browser = ProgramManifest {
+        exception: Some(Exception::Browser),
+        ..hidden.clone()
+    };
+    assert_eq!(browser.walls().proc_unreached(), None);
+    let realtime = ProgramManifest {
+        exception: Some(Exception::RealtimeGrant),
+        ..hidden.clone()
+    };
+    assert!(realtime.walls().proc_unreached().is_some(), "{realtime:?}");
+    for path in [
+        "/proc/self/status",
+        "/proc/thread-self/stat",
+        "/proc/1/cmdline",
+    ] {
+        assert_eq!(
+            reader(&[path]).walls().proc_unreached(),
+            Some(format!(
+                "thing reads {path:?} of /proc, which is a process's: ProcSubset=pid leaves the \
+                 processes shown, and a read of one is no read to declare"
+            )),
+        );
+    }
+    for path in [
+        "/proc/",
+        "/proc//cmdline",
+        "/proc/sys/../cmdline",
+        "/proc/./cmdline",
+        "/proc/1/../cmdline",
+    ] {
+        assert_eq!(
+            reader(&[path]).walls().proc_unreached(),
+            Some(format!(
+                "thing reads {path:?} of /proc, which is no plain path: each part of it names a \
+                 file, none empty, `.` or `..`"
+            )),
+        );
+    }
+    for path in ["/sys/kernel/cmdline", "proc/cmdline", "/procx/cmdline"] {
+        assert_eq!(
+            reader(&[path]).walls().proc_unreached(),
+            Some(format!(
+                "thing reads {path:?} of /proc, which is no path under /proc"
+            )),
+        );
+    }
+}
+
 /// Requirement: the lines a console's holder and a person's own say, as the
 /// unit module writes them. Technique: one example of each, a place read
 /// and one written. Oracle: systemd.exec(5)'s directives, the values the
