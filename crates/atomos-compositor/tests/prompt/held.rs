@@ -28,6 +28,9 @@ const KEY_LEFTSHIFT: u32 = 42;
 /// Linux's code of the Return key.
 const KEY_ENTER: u32 = 28;
 
+/// Linux's code of the pointer's left button.
+const LEFT_BUTTON: u32 = 0x110;
+
 /// The overview's component connected, its seat bound and its window
 /// configured but not drawn: as GTK's is between its start and its first
 /// frame.
@@ -186,6 +189,40 @@ fn a_question_shown_while_the_overview_awaits_its_component_hears_nothing_typed_
         ],
         "{heard:?}"
     );
+}
+
+/// Verifies: R18.6, R21.7, M22.751. Technique: scenario. Oracle:
+/// specification (what the question, the component and the application
+/// hear).
+///
+/// A click held for the overview's component -- made while the opening
+/// awaits it, over the window beneath -- is dropped as a question takes
+/// the keyboard, as the keys are (the coordinator's addendum, 2026-12-29:
+/// a held click is handed only to the target it was made on, never to a
+/// prompt that came meanwhile): neither the question, nor the component
+/// shown after, nor the window beneath hears its press or its release.
+#[test]
+fn a_click_held_as_a_question_comes_reaches_no_one() {
+    let mut world = World::new(60_000);
+    let _seat = world.seat();
+    let _app = world.shown(60, 40, RED);
+    let mut daemon = Daemon::attended(&mut world);
+    let (mut component, overview) = overview_awaited(&mut world);
+    world.pump();
+    world.told.take_heard();
+    world.point(30.0, 20.0);
+    world.button(LEFT_BUTTON, true);
+    world.button(LEFT_BUTTON, false);
+    let (mut dialog, _window) = question_presented(&mut world, &mut daemon, "q1");
+    reveal_component(&mut world, &mut component, &overview);
+    let clicked = |heard: &[String]| heard.iter().any(|line| line.starts_with("button "));
+    let heard = heard_by(&mut world, &mut dialog);
+    assert!(!clicked(&heard), "{heard:?}");
+    let heard = heard_by(&mut world, &mut component);
+    assert!(!clicked(&heard), "{heard:?}");
+    world.pump();
+    let heard = world.told.take_heard();
+    assert!(!clicked(&heard), "{heard:?}");
 }
 
 /// Verifies: R21.7, M22.738. Technique: scenario. Oracle: specification

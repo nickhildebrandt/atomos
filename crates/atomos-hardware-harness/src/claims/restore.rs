@@ -404,6 +404,7 @@ mod tests {
             cycles: None,
             seconds: Some(60),
             samples: Some(samples),
+            app: None,
         }
     }
 
@@ -660,6 +661,7 @@ mod tests {
                 cycles: None,
                 seconds: Some(0),
                 samples: Some(3),
+                app: None,
             };
             let record = measured(&path, 1_000 * MIB, 1_000 * MIB, &settings);
             assert_eq!(record.verdict, Verdict::Unmet, "{record:?}");

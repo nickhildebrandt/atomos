@@ -315,6 +315,7 @@ mod tests {
             cycles: Some(2),
             seconds: None,
             samples: Some(100),
+            app: None,
         };
         let captured = measured(&mut drive, &settings, Ok(&ATOMOS), |bytes| {
             bytes.fill(0);
@@ -399,6 +400,7 @@ mod tests {
             cycles: Some(2),
             seconds: None,
             samples: Some(1),
+            app: None,
         };
         let unknown = animation::Error::NotOneKnown { running: 0 };
         let captured = measured(&mut drive, &settings, Err(&unknown), |bytes| {

@@ -181,6 +181,20 @@ fn the_harness_put_on(port: u16, root: &Path) {
 /// put there first: the record it said, said again, everything played --
 /// or the kernel's and libinput's words where a device was refused.
 pub(crate) fn the_harness_ran(port: u16, root: &Path, claim: &str) -> Record {
+    let record = the_harness_said(port, root, claim);
+    assert_eq!(
+        record.verdict,
+        Verdict::Recorded,
+        "{claim}: nothing was played -- the kernel's and libinput's words: {:?}",
+        record.evidence
+    );
+    record
+}
+
+/// The record the harness's claim `claim` said, run on the machine reached
+/// through `port` by root's `root` key, its program put there first, and
+/// said again here, whatever its verdict.
+pub(crate) fn the_harness_said(port: u16, root: &Path, claim: &str) -> Record {
     the_harness_put_on(port, root);
     let said = as_root(port, root, &format!("{PROGRAM} {claim}"));
     let record: Record = said
@@ -188,12 +202,6 @@ pub(crate) fn the_harness_ran(port: u16, root: &Path, claim: &str) -> Record {
         .find_map(|line| atomos_json::from_str(line).ok())
         .unwrap_or_else(|| panic!("the harness said no record:\n{said}"));
     println!("{}", record.line());
-    assert_eq!(
-        record.verdict,
-        Verdict::Recorded,
-        "{claim}: nothing was played -- the kernel's and libinput's words: {:?}",
-        record.evidence
-    );
     record
 }
 

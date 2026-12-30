@@ -126,22 +126,22 @@ impl ObjectSubclass for Overview {
         );
         class.install_action(
             super::OPEN_RESULT,
-            Some(&<(u32, u32)>::static_variant_type()),
+            Some(&<(String, u32)>::static_variant_type()),
             // GTK hands the action no target of another type; were it to,
-            // the place of no section opens nothing, as one no longer shown.
+            // no provider's section opens nothing, as one no longer shown.
             |overview, _, target| {
-                let (section, result) = target
-                    .and_then(glib::Variant::get::<(u32, u32)>)
-                    .unwrap_or((u32::MAX, u32::MAX));
-                overview.open_result(section, Some(result));
+                let (provider, result) = target
+                    .and_then(glib::Variant::get::<(String, u32)>)
+                    .unwrap_or((String::new(), u32::MAX));
+                overview.open_result(&provider, Some(result));
             },
         );
         class.install_action(
             super::LAUNCH_SEARCH,
-            Some(glib::VariantTy::UINT32),
+            Some(glib::VariantTy::STRING),
             |overview, _, target| {
-                let section = target.and_then(u32::from_variant);
-                overview.open_result(section.unwrap_or(u32::MAX), None);
+                let provider = target.and_then(String::from_variant);
+                overview.open_result(&provider.unwrap_or_default(), None);
             },
         );
         class.install_action(
@@ -264,10 +264,21 @@ impl ObjectImpl for Overview {
                     // The first result of the first section is what Enter
                     // opens where no app was found.
                     let first = position == 0 && overview.state().results().n_items() == 0;
-                    super::section(item, position, first)
+                    super::section(item, first)
                 }
             ),
         );
+        // A section that answers later and goes first takes the mark of
+        // what Enter opens; the rows of the others stay as they are.
+        sections.connect_items_changed(glib::clone!(
+            #[weak]
+            overview,
+            move |_, position, _, added| {
+                if position == 0 && added > 0 {
+                    overview.mark_first_result();
+                }
+            }
+        ));
     }
 }
 
