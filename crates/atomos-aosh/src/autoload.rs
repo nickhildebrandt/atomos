@@ -177,6 +177,18 @@ impl Autoload {
             return AutoloadResult::None;
         };
 
+        // In the crate's own tests a data-directory file is found but not
+        // handed out to be loaded, as upstream loaded none of its embedded
+        // files there: a function or completion loaded once stays defined
+        // for the whole process, so one test's load would change what every
+        // later test runs (`fg` a function, `history` its wrapper). The
+        // shipped files are tested through the built program, by fish's own
+        // checks.
+        #[cfg(test)]
+        if file.origin == Origin::Data && !crate::tests::prelude::data_directory_reached() {
+            return AutoloadResult::None;
+        }
+
         if self.autoloaded_files.get(cmd) == Some(&file.file_id) {
             return AutoloadResult::Loaded;
         }
@@ -394,7 +406,7 @@ mod tests {
     use atomos_aosh_widestring::{L, WString, wstr};
 
     use super::{AUTOLOAD_STALENESS, Autoload, AutoloadFileCache, AutoloadResult, Origin};
-    use crate::tests::prelude::{TestEnvironment, serial};
+    use crate::tests::prelude::{DataDirectoryReached, TestEnvironment, serial};
     use crate::trace::tests::logged;
 
     /// The sources' `share`, the data directory of a Shell run from its
@@ -452,6 +464,7 @@ mod tests {
     /// Verifies: REQ-SHELL-55. Technique: partition. Oracle: specification.
     #[test]
     fn the_data_directory_answers_where_no_path_directory_has_the_file() {
+        let _reached = DataDirectoryReached::new();
         let (_empty, empty) = directory();
         let mut functions = Autoload::new(L!("fish_function_path"));
         assert_eq!(
@@ -492,6 +505,7 @@ mod tests {
     /// Verifies: REQ-SHELL-55. Technique: partition. Oracle: specification.
     #[test]
     fn a_path_directory_looks_a_name_with_a_slash_up_but_the_data_directory_does_not() {
+        let _reached = DataDirectoryReached::new();
         let (_empty, empty) = directory();
         let (_directory, directory) = directory();
         std::fs::create_dir(Path::new(&directory.to_string()).join("sub")).unwrap();

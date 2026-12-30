@@ -1140,6 +1140,7 @@ mod tests {
         complete_load, complete_print, complete_remove, complete_remove_all,
         complete_remove_wrapper, complete_wrap_map, sort_and_prioritise,
     };
+    use crate::io::IoChain;
     use crate::prelude::*;
     use crate::tests::prelude::*;
 
@@ -1637,19 +1638,30 @@ mod tests {
     fn a_changed_completion_path_unloads_the_autoloaded_rules_to_load_them_again() {
         let _serial = serial();
         test_init();
-        let mut parser = TestParser::new();
-        // The data directory's `completions/cat.fish` is the file for `cat`.
+        let directory = atomos_aosh_tempfile::new_dir().expect("a test's directory is made");
+        std::fs::write(
+            directory.path().join("aoshm5reloaded.fish"),
+            "complete -c aoshm5reloaded -s x\n",
+        )
+        .expect("the completion file is written");
+        let TestParser { ref mut parser, .. } = TestParser::new();
+        let path = format!("set -g fish_complete_path '{}'", directory.path().display());
+        parser.eval(&WString::from_str(&path), &IoChain::new());
+        let name = L!("aoshm5reloaded");
+        // The path directory's `aoshm5reloaded.fish` is the file for the command.
         complete_invalidate_path();
-        assert_eq!(complete_print(L!("cat")).to_string(), "");
-        assert!(complete_load(L!("cat"), &mut parser.parser));
-        assert_ne!(complete_print(L!("cat")).to_string(), "");
+        assert_eq!(complete_print(name).to_string(), "");
+        assert!(complete_load(name, parser));
+        assert_ne!(complete_print(name).to_string(), "");
         // Loaded once, the file is not loaded again.
-        assert!(!complete_load(L!("cat"), &mut parser.parser));
+        assert!(!complete_load(name, parser));
         // A changed `$fish_complete_path` drops what was loaded, and the next
         // lookup loads it again.
         complete_invalidate_path();
-        assert_eq!(complete_print(L!("cat")).to_string(), "");
-        assert!(complete_load(L!("cat"), &mut parser.parser));
-        assert_ne!(complete_print(L!("cat")).to_string(), "");
+        assert_eq!(complete_print(name).to_string(), "");
+        assert!(complete_load(name, parser));
+        assert_ne!(complete_print(name).to_string(), "");
+        parser.eval(L!("set -e -g fish_complete_path"), &IoChain::new());
+        complete_invalidate_path();
     }
 }
