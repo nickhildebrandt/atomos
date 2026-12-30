@@ -1155,13 +1155,11 @@ crates/atomos-keyring/src/dials.rs	Duration::from_mins(5)	a refused session's lo
 crates/atomos-keyring/src/dials.rs	Duration::from_millis(1)	a moment before a wait's end, at which the session is not let dial: the moments given, never waited
 crates/atomos-keyring/tests/networkmanager.rs	Duration::from_millis(400)	the first wait a refused session is paced by, handed to the keyring: the least it waits is asserted, never a most
 crates/atomos-keyring/tests/networkmanager.rs	Duration::from_millis(800)	the longest wait a refused session is paced by, handed to the keyring: the least it waits is asserted, never a most
-crates/atomos-serving/src/service.rs	Duration::from_secs(20)	a watchdog time of systemd's, whose half is the subject: computed, never waited
-crates/atomos-serving/src/service.rs	Duration::from_secs(10)	the half of a 20 s watchdog time, the subject: computed, never waited
-crates/atomos-serving/src/service.rs	Duration::from_micros(1)	the least watchdog time WATCHDOG_USEC can say, whose half is the subject: computed, never waited
-crates/atomos-serving/tests/serving.rs	Duration::from_millis(50)	the deadline of the timer that sends the stop signal, after the 10 ms watchdog timer's: the loop fires due timers by their deadlines, so the watchdog is told before the stop however late the loop wakes; the order is the subject, no window of the clock
+crates/atomos-serving/tests/serving.rs	Duration::from_millis(50)	the deadline of the timer that sends the stop signal, after the first beat at 10 ms: the signal is heard a dispatch after the one that fires the timer, and the turn between them tells the beat due, so the watchdog is told before the stop however late the loop wakes; the order is the subject, no window of the clock
 crates/atomos-serving/tests/serving.rs	Duration::from_millis(20)	the watchdog time the test's supervisor gives, whose half, 10 ms, falls before the stop signal's 50 ms deadline: the subject
 crates/atomos-serving/tests/serving.rs	Duration::from_millis(70)	the least time the three pauses before the fourth failure to accept add up to, 10, 20 and 40 ms: a lower bound, which load only lengthens -- a socket asked again at every dispatch fails four times within a moment
 crates/atomos-serving/tests/serving.rs	Duration::from_millis(10)	the first pause of a failure to accept that the specification says (REQ-SERVING-2), asserted as the constant's value
+crates/atomos-serving/tests/serving.rs	Duration::from_millis(2)	the watchdog time the test's supervisor gives, whose half, the beat's period, is the subject: the beats are counted by the turns and held never closer than that period, a lower bound, which load only lengthens
 crates/atomos-ci/src/budgets/record.rs	Duration::from_secs(90)	how long a run of the budgets step took, as its record keeps it
 crates/atomos-ci/src/budgets/record.rs	Duration::from_hours(1)	how long before the check the last run of the budgets step ended, as the check says it
 crates/atomos-ci/src/budgets/record.rs	Duration::from_secs(3)	how long a budget's program took, as the record keeps it
