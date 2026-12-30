@@ -26,7 +26,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use pulldown_cmark::LinkType;
 
-use super::{anchor, missing, read};
+use super::{anchor, none_to_read, read};
 use crate::syntax;
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
@@ -269,7 +269,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
     }
     // A tree without a page holds no link the rule could read (D8).
     if pages == 0 {
-        findings.push(missing("*.md", "the links check", ID));
+        findings.push(none_to_read("page (*.md)", "the links check", ID));
     }
     findings
 }
@@ -300,8 +300,8 @@ mod tests {
             found,
             [
                 vec![
-                    "*.md:0 is not there, and the links check reads it: a check with nothing to \
-                     read holds nothing"
+                    ":0 the tree holds no page (*.md), which the links check reads: a check with \
+                     nothing to read holds nothing"
                 ],
                 vec!["a.md:3 links to \"missing.md\": no such file"],
                 vec!["a.md:1 uses the reference [nowhere], which no line defines"],

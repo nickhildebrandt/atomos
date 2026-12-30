@@ -128,9 +128,11 @@ fn every_file(
             Err(finding) => found.push(finding),
         }
     }
+    // Said at the rule's place, the tree's root: a pattern names no path a
+    // person could open.
     if !tree.holds_any(PLACES, syntax::is_rust) {
         found.push(Finding {
-            path: "*.rs".to_owned(),
+            path: String::new(),
             line: 0,
             column: 0,
             rule,

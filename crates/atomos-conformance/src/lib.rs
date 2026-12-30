@@ -289,7 +289,8 @@ impl Tree {
 /// A place in the tree that breaks a rule.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Finding {
-    /// The file, from the repository's root.
+    /// The file, from the repository's root; empty for the tree as a
+    /// whole, the place of a rule that reads every file.
     pub path: String,
     /// Its line, from one; nought for the file as a whole.
     pub line: usize,
@@ -301,10 +302,32 @@ pub struct Finding {
     pub message: String,
 }
 
+/// Whether `finding`, one of `rule`'s over `tree`, lies where a person
+/// finds what it says: in a file or link of the tree, exactly at one of the
+/// rule's places, or -- at no line -- at a path at or under one of the
+/// rule's places that the tree holds neither as a file nor as a directory
+/// of files. An absence is said where the missing file belongs, the one
+/// place a person looks for it; a pattern or a directory that holds files
+/// names no file to open, so neither passes as one. The conformance tests
+/// hold every breaker to it, and the fuzz targets every finding.
+#[must_use]
+pub fn placed(rule: &Rule, tree: &Tree, finding: &Finding) -> bool {
+    let path = finding.path.as_str();
+    let held = tree.file(path).is_some() || tree.links_under(&[path]).any(|link| link == path);
+    let absent = finding.line == 0
+        && !held
+        && !tree.holds_under(&format!("{}/", path.trim_end_matches('/')))
+        && rule
+            .places
+            .iter()
+            .any(|place| !place.is_empty() && path.starts_with(place));
+    held || rule.places.contains(&path) || absent
+}
+
 /// The finding as its reader is told it: the place, what is wrong there,
 /// and the rule as [`Rule::cited`] cites a rule of either list --
 /// `crates/a/src/lib.rs:3:1: ... (C-UNSAFE-1, §3)` -- or by its id alone,
-/// for a rule of no list.
+/// for a rule of no list. The tree as a whole is said as `.`.
 impl fmt::Display for Finding {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let cited = RULES
@@ -318,10 +341,15 @@ impl fmt::Display for Finding {
                     .map(ChangeRule::cited)
             })
             .unwrap_or_else(|| self.rule.to_owned());
+        let path = if self.path.is_empty() {
+            "."
+        } else {
+            self.path.as_str()
+        };
         write!(
             formatter,
-            "{}:{}:{}: {} ({cited})",
-            self.path, self.line, self.column, self.message
+            "{path}:{}:{}: {} ({cited})",
+            self.line, self.column, self.message
         )
     }
 }
@@ -1351,6 +1379,34 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Verifies: REQ-CI-21. Technique: exhaustive, over every rule's
+    /// breakers. Oracle: [`super::placed`], the one word on where a finding
+    /// lies that the fuzz targets ask too -- a file of the tree, a place of
+    /// its rule, or an absence under one. A row of C-ADOPTED-1's table said
+    /// at the table, which was none of its places, crashed a fuzz target's
+    /// replay (2026-12-30), which no tier before the landing runs; four
+    /// rules said an empty tree at a pattern, and one a pair of modules at
+    /// their directory.
+    #[test]
+    fn every_breaker_s_finding_lies_in_its_tree_or_at_its_rule_s_place() {
+        let mut astray = Vec::new();
+        for rule in RULES {
+            for breaker in rule.breakers {
+                let tree = breaker.tree();
+                for finding in (rule.check)(&tree) {
+                    if !super::placed(rule, &tree, &finding) {
+                        astray.push(format!("{}: '{}': {finding}", rule.id, breaker.name));
+                    }
+                }
+            }
+        }
+        assert!(
+            astray.is_empty(),
+            "found neither in a file of the breaker's tree nor at one of its rule's places:\n{}",
+            astray.join("\n")
+        );
     }
 
     /// A rule that finds every file under `ours/`, for the registry's own

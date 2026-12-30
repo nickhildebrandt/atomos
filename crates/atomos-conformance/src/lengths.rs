@@ -33,8 +33,9 @@ const LIST: &str = "ci/long-files.tsv";
 const FORM: &str = "the path of a file longer than the limit, a tab, and why";
 
 /// Every file of the tree: a Rust file may be anywhere, and the list is
-/// one of them.
-const PLACES: &[&str] = &[""];
+/// one of them, named too, so that its absence is said where it belongs
+/// ([`crate::placed`]).
+const PLACES: &[&str] = &["", LIST];
 
 /// The list of the cases, its header alone.
 const HEADER: (&str, &str) = (LIST, "# Rust sources longer than 3,000 lines.\n");

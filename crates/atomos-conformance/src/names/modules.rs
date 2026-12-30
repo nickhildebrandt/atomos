@@ -16,7 +16,9 @@
 //! but `mod.rs`, `lib.rs` and `main.rs`, and its directories -- are read
 //! for two that differ only by inflection: one is the other with `s`,
 //! `es`, `d`, `ed` or `ing` after it, or the other's `y` as `ies` --
-//! `credential` and `credentials`, `policy` and `policies`.
+//! `credential` and `credentials`, `policy` and `policies`. A pair is said
+//! at the inflected module's file, a file a person can open, the other's
+//! named beside it.
 //!
 //! It ports the shell's `check_module_names`, which read the working
 //! directory; this reads the paths the index holds, and so finds a
@@ -58,8 +60,10 @@ const ENDINGS: [&str; 5] = ["s", "es", "d", "ed", "ing"];
 /// The names of a crate's sources that are no module of their own.
 const ROOTS: [&str; 3] = ["mod", "lib", "main"];
 
-/// What the rule reads: the crates' paths and the list.
-const PLACES: &[&str] = &["crates/", LIST.path];
+/// What the rule reads: the crates' paths and the list; and the
+/// configuration's sources by name, where nothing of coherence/ or
+/// expectations/ to read is said ([`crate::placed`]).
+const PLACES: &[&str] = &["crates/", CONFIGURATION, LIST.path];
 
 /// The list of the breakers and passers: one module beside the blocks.
 const LISTED: (&str, &str) = (
@@ -290,9 +294,10 @@ fn unnamed(tree: &Tree, rows: &[Row]) -> Vec<Finding> {
 
 /// The modules of every directory of a crate's `src/` in `tree`, by the
 /// directory's path: its `.rs` files' names but [`ROOTS`], and its
-/// directories'.
-fn siblings(tree: &Tree) -> BTreeMap<String, BTreeSet<&str>> {
-    let mut directories: BTreeMap<String, BTreeSet<&str>> = BTreeMap::new();
+/// directories', each with the first file of the tree that holds it -- the
+/// module's own file, or the first beneath its directory.
+fn siblings(tree: &Tree) -> BTreeMap<String, BTreeMap<&str, &str>> {
+    let mut directories: BTreeMap<String, BTreeMap<&str, &str>> = BTreeMap::new();
     for (path, _) in tree.under(&["crates/"]) {
         let Some((krate, within)) = crate::domains::in_crate(path).and_then(|krate| {
             krate
@@ -315,7 +320,8 @@ fn siblings(tree: &Tree) -> BTreeMap<String, BTreeSet<&str>> {
                 directories
                     .entry(directory.clone())
                     .or_default()
-                    .insert(name);
+                    .entry(name)
+                    .or_insert(path);
             }
             directory = format!("{directory}/{part}");
         }
@@ -337,17 +343,20 @@ fn is_inflected(name: &str, other: &str) -> bool {
 /// Every pair of sibling modules in `tree` apart only by inflection.
 fn inflected(tree: &Tree) -> Vec<Finding> {
     let mut findings = Vec::new();
-    for (directory, names) in siblings(tree) {
-        for name in &names {
-            for other in names.iter().filter(|other| is_inflected(name, other)) {
+    // Said at the inflected module's file, a file a person can open, the
+    // other's named in the text.
+    for names in siblings(tree).values() {
+        for (name, file) in names {
+            for (other, beside) in names.iter().filter(|(other, _)| is_inflected(name, other)) {
                 findings.push(Finding {
-                    path: directory.clone(),
+                    path: (*file).to_owned(),
                     line: 0,
                     column: 0,
                     rule: ID,
                     message: format!(
-                        "has the modules {other} and {name}, which differ only by inflection: \
-                         name each for what it holds, so that the two read as two things"
+                        "is the module {name}, beside the module {other} ({beside}), which it \
+                         differs from only by inflection: name each for what it holds, so that \
+                         the two read as two things"
                     ),
                 });
             }
@@ -451,8 +460,9 @@ mod tests {
                         .to_owned()
                 ),
                 (
-                    "crates/atomos-a/src".to_owned(),
-                    "has the modules credential and credentials, which differ only by \
+                    "crates/atomos-a/src/credentials.rs".to_owned(),
+                    "is the module credentials, beside the module credential \
+                     (crates/atomos-a/src/credential.rs), which it differs from only by \
                      inflection: name each for what it holds, so that the two read as two \
                      things"
                         .to_owned()
