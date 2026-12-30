@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	f5fea15bb8ac4e57
+inputs	6ed1c9fb43a4f9c3
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -52,6 +52,7 @@ workspace	atomos-cargo-workspace 0.1.0	-
 workspace	atomos-catalogue 0.1.0	-
 workspace	atomos-cbor 0.1.0	-
 workspace	atomos-ccitt 0.1.0	-
+workspace	atomos-cddl 0.1.0	-
 workspace	atomos-checksum 0.1.0	-
 workspace	atomos-ci 0.1.0	-
 workspace	atomos-cli 0.1.0	-
@@ -350,6 +351,8 @@ workspace	atomos-wayland-scanner 0.1.0	-
 workspace	atomos-wayland-server 0.1.0	-
 workspace	atomos-weather 0.1.0	-
 workspace	atomos-weather-model 0.1.0	-
+workspace	atomos-web-model 0.1.0	-
+workspace	atomos-web-protocol 0.1.0	-
 workspace	atomos-xml 0.1.0	-
 workspace	atomos-xtask 0.1.0	-
 workspace	atomos-yaml 0.1.0	-
@@ -720,6 +723,7 @@ workspace-tests	atomos-cargo-workspace 0.1.0	-
 workspace-tests	atomos-catalogue 0.1.0	-
 workspace-tests	atomos-cbor 0.1.0	-
 workspace-tests	atomos-ccitt 0.1.0	-
+workspace-tests	atomos-cddl 0.1.0	-
 workspace-tests	atomos-checksum 0.1.0	-
 workspace-tests	atomos-ci 0.1.0	-
 workspace-tests	atomos-cli 0.1.0	-
@@ -1018,6 +1022,8 @@ workspace-tests	atomos-wayland-scanner 0.1.0	-
 workspace-tests	atomos-wayland-server 0.1.0	-
 workspace-tests	atomos-weather 0.1.0	-
 workspace-tests	atomos-weather-model 0.1.0	-
+workspace-tests	atomos-web-model 0.1.0	-
+workspace-tests	atomos-web-protocol 0.1.0	-
 workspace-tests	atomos-xml 0.1.0	-
 workspace-tests	atomos-xtask 0.1.0	-
 workspace-tests	atomos-yaml 0.1.0	-
@@ -1386,6 +1392,7 @@ release	atomos-camera-model 0.1.0	-
 release	atomos-cargo 0.1.0	-
 release	atomos-cargo-workspace 0.1.0	-
 release	atomos-catalogue 0.1.0	-
+release	atomos-cddl 0.1.0	-
 release	atomos-checksum 0.1.0	-
 release	atomos-cli 0.1.0	-
 release	atomos-clipboard-history 0.1.0	-
@@ -2144,6 +2151,7 @@ atomos-manual-build	atomos-cache 0.1.0	-
 atomos-manual-build	atomos-cargo 0.1.0	-
 atomos-manual-build	atomos-cargo-workspace 0.1.0	-
 atomos-manual-build	atomos-catalogue 0.1.0	-
+atomos-manual-build	atomos-cddl 0.1.0	-
 atomos-manual-build	atomos-checksum 0.1.0	-
 atomos-manual-build	atomos-cli 0.1.0	-
 atomos-manual-build	atomos-code-coverage 0.1.0	-
