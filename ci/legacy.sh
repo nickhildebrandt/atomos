@@ -7012,60 +7012,60 @@ is_stage() {
     return 1
 }
 
-# One check's breakers, as its stage asks them first, and nothing of the
-# check over the tree: what a check's mender runs, and what the driver's
-# tests run (atomos-xtask's tests/breakers.rs) -- the one entry besides the
-# stages, until CI-5 ports the runner (decision 0200's
-# amendment of 2026-12-23). Under the driver alone, as a stage: the test
-# steps' breakers ask it, and without it would say their check cannot fail.
-if [ "${1:-}" = --breakers ]; then
-    if [ -z "${ATOMOS_CI_DRIVER:-}" ]; then
-        printf 'ci/legacy.sh --breakers: ATOMOS_CI_DRIVER names no driver, which the test steps'"'"' breakers ask; name its program there (cargo xtask'"'"'s)\n' >&2
+# One block, read whole before a stage's own code could write over it.
+{
+    # One check's breakers, as its stage asks them first, and nothing of the
+    # check over the tree: what a check's mender runs, and what the driver's
+    # tests run (atomos-xtask's tests/breakers.rs) -- the one entry besides the
+    # stages, until CI-5 ports the runner (decision 0200's
+    # amendment of 2026-12-23). Under the driver alone, as a stage: the test
+    # steps' breakers ask it, and without it would say their check cannot fail.
+    if [ "${1:-}" = --breakers ]; then
+        if [ -z "${ATOMOS_CI_DRIVER:-}" ]; then
+            printf 'ci/legacy.sh --breakers: ATOMOS_CI_DRIVER names no driver, which the test steps'"'"' breakers ask; name its program there (cargo xtask'"'"'s)\n' >&2
+            exit 3
+        fi
+        listed=0
+        for row in "${BREAKERS[@]}"; do
+            [ "${row%%|*}" = "${2:-}" ] && listed=$((listed + 1))
+        done
+        if [ "$listed" -eq 0 ]; then
+            printf 'ci/legacy.sh --breakers: no row of the breaker list is a breaker of %s\n' "${2:-}" >&2
+            exit 3
+        fi
+        ask_breakers "$2" || exit 1
+        if [ "$BREAKERS_ASKED" -ne "$listed" ]; then
+            fail "$2: $BREAKERS_ASKED of its $listed breaker(s) asked (§10)"
+            exit 1
+        fi
+        note "$2: its $listed breaker(s) asked, each seen"
+        exit 0
+    fi
+    # The driver's environment, which a run by hand does not have.
+    if [ -z "$TIMES" ] || [ -z "$KEPT" ] || [ -z "$TIER" ] || [ -z "${ATOMOS_CI_SKIPS:-}" ] \
+        || [ -z "${ATOMOS_CI_DRIVER:-}" ]; then
+        printf 'ci/legacy.sh runs the stages the CI driver plans; run `cargo xtask ci` or ci/run-all.sh\n' >&2
         exit 3
     fi
-    listed=0
-    for row in "${BREAKERS[@]}"; do
-        [ "${row%%|*}" = "${2:-}" ] && listed=$((listed + 1))
-    done
-    if [ "$listed" -eq 0 ]; then
-        printf 'ci/legacy.sh --breakers: no row of the breaker list is a breaker of %s\n' "${2:-}" >&2
+    if [ $# -lt 1 ] || ! is_stage "$1"; then
+        printf 'ci/legacy.sh: unknown stage: %s\n' "${1:-}" >&2
         exit 3
     fi
-    ask_breakers "$2" || exit 1
-    if [ "$BREAKERS_ASKED" -ne "$listed" ]; then
-        fail "$2: $BREAKERS_ASKED of its $listed breaker(s) asked (§10)"
-        exit 1
+    # §5d rule 34: a property test runs its tier's case count, which the
+    # testkit's configuration reads from ATOMOS_PROPTEST_CASES (rule 51) -- never
+    # proptest's own PROPTEST_CASES, which proptest lays over every block and so
+    # over a test's own count too. Every tier runs proptest's own 256 until the
+    # cost of more in the release tier is measured; set by hand, it overrides it
+    # for a run.
+    ATOMOS_PROPTEST_CASES="${ATOMOS_PROPTEST_CASES:-256}"
+    export ATOMOS_PROPTEST_CASES
+    stage="$1"; shift
+    status=0
+    run_stage "$stage" "$@" || status=1
+    if [ "${#SKIPPED_STAGES[@]}" -gt 0 ]; then
+        printf '%s\n' "${SKIPPED_STAGES[@]}" >"$ATOMOS_CI_SKIPS"
     fi
-    note "$2: its $listed breaker(s) asked, each seen"
+    [ "$status" -ne 0 ] && exit 1
+    [ "${#SKIPPED_STAGES[@]}" -gt 0 ] && exit 2
     exit 0
-fi
-
-# The driver's environment, which a run by hand does not have.
-if [ -z "$TIMES" ] || [ -z "$KEPT" ] || [ -z "$TIER" ] || [ -z "${ATOMOS_CI_SKIPS:-}" ] \
-    || [ -z "${ATOMOS_CI_DRIVER:-}" ]; then
-    printf 'ci/legacy.sh runs the stages the CI driver plans; run `cargo xtask ci` or ci/run-all.sh\n' >&2
-    exit 3
-fi
-if [ $# -lt 1 ] || ! is_stage "$1"; then
-    printf 'ci/legacy.sh: unknown stage: %s\n' "${1:-}" >&2
-    exit 3
-fi
-
-# §5d rule 34: a property test runs its tier's case count, which the
-# testkit's configuration reads from ATOMOS_PROPTEST_CASES (rule 51) -- never
-# proptest's own PROPTEST_CASES, which proptest lays over every block and so
-# over a test's own count too. Every tier runs proptest's own 256 until the
-# cost of more in the release tier is measured; set by hand, it overrides it
-# for a run.
-ATOMOS_PROPTEST_CASES="${ATOMOS_PROPTEST_CASES:-256}"
-export ATOMOS_PROPTEST_CASES
-
-stage="$1"; shift
-status=0
-run_stage "$stage" "$@" || status=1
-if [ "${#SKIPPED_STAGES[@]}" -gt 0 ]; then
-    printf '%s\n' "${SKIPPED_STAGES[@]}" >"$ATOMOS_CI_SKIPS"
-fi
-[ "$status" -ne 0 ] && exit 1
-[ "${#SKIPPED_STAGES[@]}" -gt 0 ] && exit 2
-exit 0
+}
