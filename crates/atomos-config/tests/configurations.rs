@@ -81,13 +81,13 @@ fn project(path: &Path, shown: &str) -> Result<(), atomos_config::error::Error> 
     // Every machine's findings, not the first machine's alone.
     let mut findings = Vec::new();
     for (_, display, config) in project::assemble_every(read, shown, machines)? {
-        match atomos_config::warnings::acknowledged(&display, &config) {
+        match atomos_config::warnings::acknowledged(&display, &config.clone().into()) {
             Err(atomos_config::error::Error::Unacknowledged(stopped)) => {
                 findings.extend(stopped.findings);
             }
             other => other?,
         }
-        let raised = atomos_config::warnings::of_the_configuration(&config);
+        let raised = atomos_config::warnings::of_the_configuration(&config.clone().into());
         // What `validate` refuses a stale acknowledgement of is what the
         // configuration alone raises: nothing else is.
         for warning in &raised {
@@ -181,7 +181,9 @@ fn every_configuration_the_repository_keeps_passes_the_check() {
                 .and_then(|name| name.strip_suffix(".atomos.yaml"))
                 .expect("a machine's file");
             atomos_config::project::alone(&shown, name, &source)
-                .and_then(|config| atomos_config::warnings::acknowledged(&shown, &config))
+                .and_then(|config| {
+                    atomos_config::warnings::acknowledged(&shown, &config.clone().into())
+                })
                 .err()
                 .map(|error| error.to_string())
         })

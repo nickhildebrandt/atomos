@@ -28,6 +28,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_composition::realisers::Realisers;
+use atomos_config::expectations::Claimed;
 use atomos_config::schema::Config;
 use atomos_cryptography::digest::content;
 use atomos_gettext::Message;
@@ -35,7 +36,8 @@ use atomos_modulekit::declare::{self, Fact, Facts, Screen};
 use atomos_modulekit::download::{Pin, Wanted};
 use atomos_modulekit::instances::Instances;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error as ModuleError, Module, ModuleId};
+use atomos_modulekit::module::{Asking, Error as ModuleError, Module, ModuleId};
+use atomos_modulekit::proofs::Kept;
 use atomos_modulekit::registry::{Derived, Registry};
 use atomos_modulekit::sources::{self, Kind, Need, Source, Sources};
 use atomos_modulekit::step::{Declared, Step};
@@ -463,27 +465,33 @@ pub struct Answers {
 }
 
 impl Answers {
-    /// Ask every module of `registry` for its steps for `config`, planned
-    /// against `generated`, in the registry's order: once.
+    /// Ask every module of `registry` for its steps for the configuration
+    /// of `asking`, planned against `generated`, in the registry's order:
+    /// once, each handed `asking` -- the configuration's one derivation of
+    /// its claims, and the proofs its command keeps.
     ///
     /// # Errors
     ///
     /// [`Error::Module`], the first module in the registry's order that
     /// refuses the configuration.
-    pub fn of(config: &Config, registry: &Registry, generated: &Generated) -> Result<Self, Error> {
+    pub fn of(
+        asking: &Asking<'_>,
+        registry: &Registry,
+        generated: &Generated,
+    ) -> Result<Self, Error> {
         let mut answers = Vec::with_capacity(registry.len());
         for module in registry.ordered() {
-            answers.push((module.id(), legacy_steps(module, config, generated)?));
+            answers.push((module.id(), legacy_steps(module, asking, generated)?));
         }
         atomos_journal::event!(
             Debug,
             &atomos_journal::message::build::MODULES_ASKED,
             "asked {} module(s) for their steps for {}",
             answers.len(),
-            config.name.value
+            asking.claimed().name.value
         );
         Ok(Self {
-            config: config.clone(),
+            config: Config::clone(asking.claimed()),
             generated: generated.clone(),
             steps: answers,
         })
@@ -876,16 +884,23 @@ const STEPS: Message = Message::counted("%s step", "%s steps");
 /// Work out everything the build of `config` will do: every module asked
 /// for its steps ([`Answers::of`]), planned against what `aux` holds as
 /// generated, and the plan derived of the answers ([`Answers::derive`]) --
-/// asking anew each time it is called. A caller that needs more of the
-/// answers than one plan -- what the steps read, the modules, the plan
-/// again with its downloads pinned -- asks once and reads each of
-/// [`Answers`].
+/// asking anew each time it is called, as a command of its own: the claims
+/// derived of a copy of `config`, and no proof kept before. A caller that
+/// needs more of the answers than one plan -- what the steps read, the
+/// modules, the plan again with its downloads pinned -- asks once and reads
+/// each of [`Answers`].
 ///
 /// # Errors
 ///
 /// [`Error`], naming the module involved.
 pub fn derive(config: &Config, registry: &Registry, aux: &Auxiliary) -> Result<Plan, Error> {
-    Answers::of(config, registry, aux.generated())?.derive(registry, aux)
+    let claimed = Claimed::new(config.clone());
+    Answers::of(
+        &Asking::new(&claimed, &Kept::new()),
+        registry,
+        aux.generated(),
+    )?
+    .derive(registry, aux)
 }
 
 impl Answers {
@@ -1076,18 +1091,20 @@ impl Answers {
     }
 }
 
-/// The legacy steps `module` plans for `config` ([`Legacy::steps`]): none,
-/// for a module that plans none ([`Module::legacy`]).
+/// The legacy steps `module` plans for the configuration `asking` asks
+/// ([`Legacy::steps_asked`]): none, for a module that plans none
+/// ([`Module::legacy`]).
 ///
-/// [`Legacy::steps`]: atomos_modulekit::module::Legacy::steps
+/// [`Legacy::steps_asked`]: atomos_modulekit::module::Legacy::steps_asked
 fn legacy_steps(
     module: &dyn Module,
-    config: &Config,
+    asking: &Asking<'_>,
     generated: &Generated,
 ) -> Result<Vec<Step>, ModuleError> {
-    module
-        .legacy()
-        .map_or_else(|| Ok(Vec::new()), |legacy| legacy.steps(config, generated))
+    module.legacy().map_or_else(
+        || Ok(Vec::new()),
+        |legacy| legacy.steps_asked(asking, generated),
+    )
 }
 
 /// The steps one module contributes.

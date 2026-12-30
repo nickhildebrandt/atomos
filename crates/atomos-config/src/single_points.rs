@@ -535,6 +535,12 @@ mod tests {
     use super::{Cause, Dependent, Domain, SinglePoint};
     use crate::schema::Config;
 
+    /// What `config` raises by itself, its claims derived of it as a
+    /// command reads it ([`crate::warnings::of_the_configuration`]).
+    fn findings(config: &Config) -> Vec<crate::warnings::Warning> {
+        crate::warnings::of_the_configuration(&crate::expectations::Claimed::new(config.clone()))
+    }
+
     /// A machine that hosts a service on `lan` -- one others depend on --
     /// with `binding` beneath its attachment and `more` after its file.
     fn serving(binding: &str, more: &str) -> String {
@@ -689,7 +695,7 @@ mod tests {
         // Each raises them as held findings of its configuration, alike:
         // one subject, one digest, one severity -- said once by `validate`.
         let raised = |config: &Config| {
-            crate::warnings::of_the_configuration(config)
+            findings(config)
                 .into_iter()
                 .filter(|warning| warning.id().starts_with("single-"))
                 .map(|warning| {
@@ -706,7 +712,7 @@ mod tests {
         assert_eq!(raised(&machines[0]), raised(&machines[1]));
         assert_eq!(raised(&machines[0]), raised(&machines[2]));
         assert_eq!(raised(&machines[3]), []);
-        let power = crate::warnings::of_the_configuration(&machines[0])
+        let power = findings(&machines[0])
             .into_iter()
             .find(|warning| warning.id() == "single-power-feed")
             .expect("the room's feed");
@@ -1273,7 +1279,7 @@ mod tests {
         let digest = |more: &str, machines: &[(&str, Option<&str>, &str)]| {
             let room = server_room(more);
             let assembled = hall(300, ("", &room), machines);
-            crate::warnings::of_the_configuration(&assembled[0])
+            findings(&assembled[0])
                 .into_iter()
                 .find(|warning| warning.id() == "single-power-feed")
                 .and_then(|warning| warning.digest())
@@ -1315,7 +1321,7 @@ mod tests {
             &[("files", Some("server-room"), &mirrored)],
         );
         assert_eq!(machines[0].single_points, []);
-        let reliability: Vec<&str> = crate::warnings::of_the_configuration(&machines[0])
+        let reliability: Vec<&str> = findings(&machines[0])
             .into_iter()
             .filter(|warning| warning.entry.category == atomos_catalogue::Category::Reliability)
             .map(|warning| warning.id())
@@ -1404,8 +1410,11 @@ mod tests {
         let stopped = |machines: &[Config]| {
             machines
                 .iter()
-                .map(
-                    |config| match crate::warnings::acknowledged(crate::project::FILE, config) {
+                .map(|config| {
+                    match crate::warnings::acknowledged(
+                        crate::project::FILE,
+                        &config.clone().into(),
+                    ) {
                         Ok(()) => Vec::new(),
                         Err(crate::error::Error::Unacknowledged(held)) => held
                             .findings
@@ -1413,8 +1422,8 @@ mod tests {
                             .map(|stop| (stop.warning.id(), stop.lapsed.is_some()))
                             .collect(),
                         Err(other) => panic!("{}", atomos_error::said(&other)),
-                    },
-                )
+                    }
+                })
                 .collect::<Vec<_>>()
         };
         let raised = hall(300, ("", &room), &two);

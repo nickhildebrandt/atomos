@@ -76,7 +76,7 @@ fn a_bare_image_builds() -> ExitCode {
     let registry = atomos_modules::registry().expect("the modules");
     let assembled = atomos_engine::build::assemble(
         (
-            &config,
+            &config.into(),
             &registry,
             &atomos_modulekit::sources::Sources::new("."),
         ),
