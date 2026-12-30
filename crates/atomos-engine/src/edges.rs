@@ -35,7 +35,7 @@ use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_objects::{NormalPath, TreePath};
 
 use crate::units::SEARCHED;
-use crate::units::reader::{Unit, a_drop_in, a_unit, unit_starts};
+use crate::units::reader::{a_drop_in, a_unit, unit_of, unit_starts};
 
 /// A script's interpreter line as the kernel reads it (`binfmt_script`):
 /// after `#!` and any blanks, the interpreter up to the next blank, and the
@@ -255,7 +255,7 @@ pub(crate) fn started(
     path: &str,
     text: &str,
 ) -> (Vec<Started>, Vec<String>, Option<atomos_unit_file::Refused>) {
-    let unit = Unit::of(path, path);
+    let unit = unit_of(path, path);
     let mut out = Vec::new();
     let mut undecided = Vec::new();
     let (starts, refused) = unit_starts(text, &unit, a_drop_in(path));
