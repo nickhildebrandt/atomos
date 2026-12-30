@@ -20,7 +20,8 @@
 //! release of the BSI's and the compliance data set's rows checked against
 //! it (roadmap M14.30); the pinned ET Open rule set the intrusion
 //! detection's tests read, refreshed from Emerging Threats' archive by its
-//! published MD5 (decision 0402 §7); every file of the repository
+//! published MD5 (decision 0402 §7), and the corpus of atomos's own
+//! traffic generator written for it (roadmap M5.255); every file of the repository
 //! generated from the
 //! tree, written again or compared with what its generator writes
 //! (`ci/generated.tsv`, STD-STRUCT-15); and a release of Rust's verified by
@@ -42,6 +43,7 @@ mod compliance;
 mod desktop;
 mod generated;
 mod intrusion_rules;
+mod intrusion_traffic;
 mod manual;
 mod oracles;
 mod pdf_lab;
@@ -298,6 +300,20 @@ enum IntrusionRulesTask {
     /// MD5, refuse an archive the MD5 does not hold, and write the
     /// archive, its licence texts and its pin.
     Refresh,
+    /// Write the corpus of atomos's own traffic generator for the pinned
+    /// set into a directory: for each rule it satisfies a flow that must
+    /// raise it and near misses that must not, the evasions, the manifest,
+    /// the rules not satisfied and the evasions' probe rules.
+    Traffic {
+        /// The directory, made where it is not there; one that holds
+        /// anything is refused, so that no capture of an earlier corpus is
+        /// left among the new one's.
+        #[arg(long)]
+        into: PathBuf,
+        /// The seed every flow's numbers are drawn from.
+        #[arg(long, default_value_t = 1)]
+        seed: u64,
+    },
 }
 
 /// What can be done with the oracles' packages.
@@ -423,6 +439,9 @@ enum Error {
     /// The pinned ET Open rule set's.
     #[error(transparent)]
     IntrusionRules(#[from] intrusion_rules::Error),
+    /// The traffic generator's corpus's.
+    #[error(transparent)]
+    IntrusionTraffic(#[from] intrusion_traffic::Error),
 }
 
 /// The sysroot's, boxed: it carries a whole facility's refusal.
@@ -656,6 +675,13 @@ fn run(
                  read what it carries now",
                 pinned.version, pinned.sha256, pinned.md5
             ));
+            Ok(())
+        }
+        WorkspaceTask::IntrusionRules {
+            what: IntrusionRulesTask::Traffic { into, seed },
+        } => {
+            let written = intrusion_traffic::write(&plain(&source.join("..")), into, *seed)?;
+            output.note(&intrusion_traffic::summary(&written, into));
             Ok(())
         }
         WorkspaceTask::Generate {

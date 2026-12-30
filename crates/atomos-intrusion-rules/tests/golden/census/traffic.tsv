@@ -1,0 +1,101 @@
+# The corpus of a rule set: its rules satisfied and refused, its captures,
+# the rules by protocol (satisfied, refused) and the rules refused by the
+# word of what refused them.
+rules	53290
+satisfied	39185
+refused	14105
+captures	235905
+evasions	300
+expected	alert	40792
+expected	silent	195113
+protocol	bittorrent-dht	0	1
+protocol	dcerpc	0	1
+protocol	dns	13808	238
+protocol	ftp	0	68
+protocol	ftp-data	0	3
+protocol	http	13142	9363
+protocol	http1	3	1063
+protocol	http2	0	3
+protocol	icmp	0	62
+protocol	ike	0	1
+protocol	ip	459	8
+protocol	rdp	0	118
+protocol	sip	0	1
+protocol	smb	0	48
+protocol	smtp	0	153
+protocol	snmp	0	1
+protocol	ssh	0	17
+protocol	tcp	2615	1552
+protocol	tcp-pkt	152	117
+protocol	tcp-stream	0	1
+protocol	telnet	0	1
+protocol	tls	8838	1077
+protocol	udp	168	208
+refused by	buffer file.data	16
+refused by	buffer file.magic	8
+refused by	buffer http.content_len	100
+refused by	buffer http.cookie	1
+refused by	buffer http.header	790
+refused by	buffer http.header.raw	18
+refused by	buffer http.header_names	1476
+refused by	buffer http.protocol	17
+refused by	buffer http.request_header	76
+refused by	buffer http.request_line	313
+refused by	buffer http.response_header	32
+refused by	buffer http.response_line	13
+refused by	buffer http.start	79
+refused by	buffer ipv6.hdr	1
+refused by	buffer ja3.hash	93
+refused by	buffer ja3s.hash	7
+refused by	buffer pkt_data	187
+refused by	buffer tls.cert_fingerprint	1
+refused by	buffer tls.cert_issuer	1
+refused by	buffer tls.cert_serial	60
+refused by	buffer tls.certs	441
+refused by	conflicting conditions	972
+refused by	keyword a buffer inspected twice	5
+refused by	keyword a subject and an issuer of a certificate apart	200
+refused by	keyword a test of one value	761
+refused by	keyword app-layer-event	3
+refused by	keyword app-layer-protocol	15
+refused by	keyword base64_decode	29
+refused by	keyword byte_extract	9
+refused by	keyword byte_jump	68
+refused by	keyword byte_math	4
+refused by	keyword byte_test ^	2
+refused by	keyword byte_test of no bytes	1
+refused by	keyword detection_filter	4
+refused by	keyword flags	12
+refused by	keyword flow:not_established	2
+refused by	keyword flowbits:isnotset	2
+refused by	keyword flowbits:isset	235
+refused by	keyword flowbits:isset twice	3
+refused by	keyword ip_proto	1
+refused by	keyword noalert	428
+refused by	keyword pcre	5803
+refused by	keyword stream_size	189
+refused by	keyword threshold	373
+refused by	keyword to_sha1	7
+refused by	keyword two buffers of one field	282
+refused by	keyword xbits	80
+refused by	protocol dcerpc	1
+refused by	protocol ftp	68
+refused by	protocol ftp-data	3
+refused by	protocol http2	3
+refused by	protocol icmp	62
+refused by	protocol ike	1
+refused by	protocol rdp	118
+refused by	protocol sip	1
+refused by	protocol smb	42
+refused by	protocol smtp	144
+refused by	protocol snmp	1
+refused by	protocol ssh	16
+refused by	protocol telnet	1
+refused by	uncarried dns.query	12
+refused by	uncarried http request	144
+refused by	uncarried http response	2
+refused by	uncarried http.stat_code	4
+refused by	uncarried http.uri	236
+refused by	uncarried http.uri.raw	1
+refused by	uncarried tls.cert_subject	16
+refused by	unsettled	9

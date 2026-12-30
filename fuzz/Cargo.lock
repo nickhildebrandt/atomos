@@ -1400,6 +1400,7 @@ dependencies = [
  "atomos-time-record",
  "atomos-toolchain-file",
  "atomos-tpm",
+ "atomos-traffic-synthesis",
  "atomos-trusted-list",
  "atomos-tsv",
  "atomos-unbound-control",
@@ -3573,6 +3574,22 @@ name = "atomos-tpm-model"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+]
+
+[[package]]
+name = "atomos-traffic-synthesis"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive-encoder",
+ "atomos-archive-methods",
+ "atomos-cryptography",
+ "atomos-dns",
+ "atomos-http",
+ "atomos-intrusion-rules",
+ "atomos-packet",
+ "atomos-syscall-process",
+ "atomos-tsv",
+ "thiserror",
 ]
 
 [[package]]
