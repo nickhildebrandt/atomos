@@ -228,7 +228,8 @@ atomos-forecasts-interface = { path = "../crates/atomos-forecasts-interface" }
 # (`read_cargo_configuration`).
 atomos-cargo = { path = "../crates/atomos-cargo" }
 # A Cargo manifest and a lock, as the cache epochs read what they link
-# (`read_cargo_manifest`, `read_cargo_lock`, decision 0159).
+# (`read_cargo_manifest`, `read_cargo_lock`, decision 0159), and a crate's
+# origin as its manifest declares it (`read_cargo_origin`).
 atomos-cargo-workspace = { path = "../crates/atomos-cargo-workspace" }
 # A source file, as the cache epochs read what it reaches
 # (`read_rust_reach`).
@@ -2174,6 +2175,10 @@ path = "targets/read_cargo_manifest.rs"
 [[bin]]
 name = "read_cargo_lock"
 path = "targets/read_cargo_lock.rs"
+
+[[bin]]
+name = "read_cargo_origin"
+path = "targets/read_cargo_origin.rs"
 
 [[bin]]
 name = "read_resolved_features"

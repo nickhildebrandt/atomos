@@ -10,8 +10,8 @@
 //! (`atomos-programs`). The crate's origin, declared beside them in
 //! `[package.metadata.atomos.origin]` and its
 //! `[[package.metadata.atomos.origin.upstream]]` (decision 0149), is no
-//! fact of the program: it is read past here, and by the repository's rule
-//! of origins alone (`atomos-conformance`, C-ORIGIN-1).
+//! fact of the program: it is read past here, and by the one reader of the
+//! declaration, [`crate::origin`].
 //!
 //! Nothing is decided by a crate's name. A crate is the workspace's when the
 //! workspace's manifest gives it a `path` in `[workspace.dependencies]`; any
@@ -36,7 +36,7 @@ use toml::Spanned;
 use toml::de::{DeTable, DeValue};
 
 use crate::Error;
-use crate::document::{Read, has_header, is_inline, strings};
+use crate::document::{Read, entry, has_header, is_inline, strings, table_at};
 
 /// What a manifest says of the crates a build links.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -166,22 +166,6 @@ impl Refusals<'_> {
         if self.first.is_none_or(|(first, _)| offset < first) {
             self.first = Some((offset, form));
         }
-    }
-}
-
-/// The entry of `table` whose key is `name`.
-fn entry<'a, 't>(
-    table: &'a DeTable<'t>,
-    name: &str,
-) -> Option<(&'a Spanned<Cow<'t, str>>, &'a Spanned<DeValue<'t>>)> {
-    table.iter().find(|(key, _)| key.get_ref() == name)
-}
-
-/// The table the entry `name` of `table` is, where it is one.
-fn table_at<'a, 't>(table: &'a DeTable<'t>, name: &str) -> Option<&'a DeTable<'t>> {
-    match entry(table, name)?.1.get_ref() {
-        DeValue::Table(inner) => Some(inner),
-        _ => None,
     }
 }
 

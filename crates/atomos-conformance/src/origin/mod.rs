@@ -5,10 +5,11 @@
 //! and what is kept of another's code is held to that declaration.
 //!
 //! Class P, positive: three records of one origin held equal. The manifest's
-//! `[package.metadata.atomos.origin]` is the declaration, read by one typed
-//! reader ([`declaration::read`]); a crate of any kind but `own` has an
-//! `ATTRIBUTION.md` whose head, the one template's table, names the same upstreams with the
-//! same source, version, followed version and licence; an adopted crate's
+//! `[package.metadata.atomos.origin]` is the declaration, read by the
+//! workspace's one typed reader of it ([`atomos_cargo_workspace::origin`]);
+//! a crate of any kind but `own` has an `ATTRIBUTION.md` whose head, the
+//! one template's table, names the same upstreams with the same source,
+//! version, followed version and licence; an adopted crate's
 //! file list names every file of its `src/` -- against the upstream file it
 //! follows, or as atomos's own -- and, over every crate that adopts one
 //! upstream, the upstream files listed are exactly those
@@ -47,7 +48,6 @@
 mod attribution;
 mod cases;
 mod citations;
-pub mod declaration;
 mod header;
 pub mod items;
 mod lines;
@@ -57,9 +57,10 @@ pub mod units;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use atomos_cargo_workspace::origin::{self, Kind, Origin, TABLE, Upstream};
+
 use crate::manifests::crate_manifests;
 use crate::{Class, Finding, Reach, Rule, Set, Tree};
-use declaration::{Kind, Origin, TABLE, Upstream};
 
 /// The rule's id.
 const ID: &str = "C-ORIGIN-1";
@@ -72,20 +73,18 @@ pub const KEPT: &str = "ci/adopted/";
 const PLACES: &[&str] = &["crates/", KEPT];
 
 /// The register's reader as a program was built from it, each file by its
-/// path in the workspace: this module ([`adoptions`]), the declaration's
-/// grammar and the records of kept files and of units the driver reads
-/// with it. A program that derives the register holds them, so that it can
-/// say whether a checkout's reader is the one it was built from
-/// (`atomos_ci::schedule::CODE`); the rule's own parts -- the attribution,
-/// the cases, the tree it walks -- derive nothing of the register.
-pub const SOURCES: [(&str, &[u8]); 4] = [
+/// path in the workspace: this module ([`adoptions`]) and the records of
+/// kept files and of units the driver reads with it, beside the
+/// declaration's reader, which hands over its own
+/// ([`atomos_cargo_workspace::origin::SOURCES`]). A program that derives
+/// the register holds them, so that it can say whether a checkout's reader
+/// is the one it was built from (`atomos_ci::schedule::CODE`); the rule's
+/// own parts -- the attribution, the cases, the tree it walks -- derive
+/// nothing of the register.
+pub const SOURCES: [(&str, &[u8]); 3] = [
     (
         "crates/atomos-conformance/src/origin/mod.rs",
         include_bytes!("mod.rs"),
-    ),
-    (
-        "crates/atomos-conformance/src/origin/declaration.rs",
-        include_bytes!("declaration.rs"),
     ),
     (
         "crates/atomos-conformance/src/origin/sums.rs",
@@ -168,7 +167,7 @@ pub struct Error {
     pub manifest: String,
     /// Why.
     #[source]
-    pub error: declaration::Error,
+    pub error: origin::Error,
 }
 
 /// The register of adopted code: every upstream every adopted crate of
@@ -185,7 +184,7 @@ pub fn adoptions<'a>(
 ) -> Result<Vec<Adoption>, Error> {
     let mut register = Vec::new();
     for (manifest, text) in manifests {
-        let origin = declaration::read(text).map_err(|error| Error {
+        let origin = origin::read(text).map_err(|error| Error {
             manifest: manifest.to_owned(),
             error,
         })?;
@@ -268,10 +267,10 @@ fn check(tree: &Tree) -> Vec<Finding> {
     let mut adopted = Vec::new();
     for manifest in crate_manifests(tree) {
         let text = tree.file(manifest).map_or_default(String::from_utf8_lossy);
-        let origin = match declaration::read(&text) {
+        let origin = match origin::read(&text) {
             Ok(origin) => origin,
             // A manifest that is no TOML is §5's one finding.
-            Err(declaration::Error::Toml { .. }) => continue,
+            Err(origin::Error::Toml(_)) => continue,
             Err(error) => {
                 found.push(finding(
                     manifest,
@@ -838,10 +837,10 @@ pub(crate) const RULE: Rule = Rule {
 mod tests {
     use std::fmt::Write as _;
 
+    use atomos_cargo_workspace::origin::{self, Kind};
     use proptest::prelude::*;
 
-    use super::{Adoption, Error, Mapped, adoptions, declaration};
-    use declaration::Kind;
+    use super::{Adoption, Error, Mapped, adoptions};
 
     /// A member manifest of `kind` with the upstreams `names`, each a
     /// crates.io release with the fields its kind takes: a checksum for
@@ -930,7 +929,7 @@ mod tests {
             absent,
             Error {
                 manifest: "crates/a/Cargo.toml".to_owned(),
-                error: declaration::Error::Absent,
+                error: origin::Error::Absent,
             }
         );
         assert!(
@@ -943,8 +942,103 @@ mod tests {
         );
         assert!(matches!(
             adoptions([("crates/a/Cargo.toml", "[package\n")]),
-            Err(Error { manifest, error: declaration::Error::Toml { line: 1 } }) if manifest == "crates/a/Cargo.toml"
+            Err(Error { manifest, error: origin::Error::Toml(refused) })
+                if manifest == "crates/a/Cargo.toml" && refused.line() == Some(1)
         ));
+    }
+
+    /// The workspace's own records of every kind but `own`, each its
+    /// crate's manifest and `ATTRIBUTION.md`: an adopted crates.io upstream
+    /// (rustix), an adopted Git upstream judged by a crates.io release
+    /// (`minijinja`), a port of one upstream and one of two, a studied crate
+    /// and a generated one.
+    const RECORDS: [(&str, &str, &str); 6] = [
+        (
+            "atomos-syscall",
+            include_str!("../../../atomos-syscall/Cargo.toml"),
+            include_str!("../../../atomos-syscall/ATTRIBUTION.md"),
+        ),
+        (
+            "atomos-jinja",
+            include_str!("../../../atomos-jinja/Cargo.toml"),
+            include_str!("../../../atomos-jinja/ATTRIBUTION.md"),
+        ),
+        (
+            "atomos-calculator",
+            include_str!("../../../atomos-calculator/Cargo.toml"),
+            include_str!("../../../atomos-calculator/ATTRIBUTION.md"),
+        ),
+        (
+            "atomos-shell",
+            include_str!("../../../atomos-shell/Cargo.toml"),
+            include_str!("../../../atomos-shell/ATTRIBUTION.md"),
+        ),
+        (
+            "atomos-yaml",
+            include_str!("../../../atomos-yaml/Cargo.toml"),
+            include_str!("../../../atomos-yaml/ATTRIBUTION.md"),
+        ),
+        (
+            "atomos-wayland-protocols",
+            include_str!("../../../atomos-wayland-protocols/Cargo.toml"),
+            include_str!("../../../atomos-wayland-protocols/ATTRIBUTION.md"),
+        ),
+    ];
+
+    /// Verifies: REQ-CI-634, REQ-CI-635 (one reader of the declaration,
+    /// one closed template of the record). Technique: scenario, the
+    /// workspace's own records, one or more of each kind but `own` the
+    /// workspace holds. Oracle: specification -- each record is read whole
+    /// as C-ORIGIN-1 holds it: its declaration by the one reader, and the
+    /// head of its `ATTRIBUTION.md` the declaration's upstreams, field by
+    /// field, in the manifest's order; an adopted crate's record in the
+    /// whole template besides -- every section in order, every line of a
+    /// section of lines in its form, none silent, no date. The sections of
+    /// a ported, studied or generated record are not in the template yet,
+    /// nor held (roadmap M3.341, "Left").
+    #[test]
+    fn a_record_of_each_kind_the_workspace_holds_is_read_whole() {
+        let mut kinds = std::collections::BTreeSet::new();
+        for (name, manifest, attribution) in RECORDS {
+            let declared = origin::read(manifest).expect(name);
+            let read = super::attribution::template(attribution);
+            assert_eq!(read.columns, None, "{name}");
+            if declared.kind() == Kind::Adopted {
+                assert_eq!(
+                    super::attribution::out_of_template(&read, declared.kind()),
+                    [],
+                    "{name}"
+                );
+                assert_eq!(
+                    (&read.unsaid, &read.malformed, &read.dated),
+                    (&Vec::new(), &Vec::new(), &Vec::new()),
+                    "{name}"
+                );
+            }
+            assert_eq!(
+                read.head
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|row| row.cells)
+                    .collect::<Vec<_>>(),
+                declared
+                    .upstreams()
+                    .iter()
+                    .map(super::head_row)
+                    .collect::<Vec<_>>(),
+                "{name}"
+            );
+            kinds.insert(declared.kind());
+        }
+        assert_eq!(
+            kinds,
+            std::collections::BTreeSet::from([
+                Kind::Adopted,
+                Kind::Ported,
+                Kind::Studied,
+                Kind::Generated
+            ])
+        );
     }
 
     proptest! {

@@ -2048,7 +2048,7 @@ can test.
 | `atomos-test-image` | The image a machine under test boots, made from the image that ships: the test fitting, every way the two differ declared once with the decision that makes it, and the test's layer, for `atomos test` and the acceptance tests -- test code, never in an image that ships |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
 | `atomos-cargo` | Cargo's files a shipped program reads, each without a reading of TOML -- the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- the checksum file of a crate laid as a directory source, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused: a leaf, which the cache epochs' crate, the CI's driver, the recipes, the recipe runner and the repository's rules read and write with |
-| `atomos-cargo-workspace` | The workspace as Cargo declares and locks it -- a manifest, the lock and the workspace's members as Cargo finds them, read on the `toml` crate's document, which Cargo reads them with: a leaf of the development tools, which the CI's driver, the repository's rules and the cache epochs' build dependency read with, and which no shipped program links |
+| `atomos-cargo-workspace` | The workspace as Cargo declares and locks it -- a manifest, the origin it declares, the lock and the workspace's members as Cargo finds them, read on the `toml` crate's document, which Cargo reads them with: a leaf of the development tools, which the CI's driver, the repository's rules and the cache epochs' build dependency read with, and which no shipped program links |
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the modules a kind of result's code reaches, read from the source, the crates beneath them by the manifests and the lock, closed over on `atomos-graph`, the features cargo resolves in them as the CI's driver writes them down, and the one framed SHA-256 over every file they compile, each path and its bytes a field |
 | `atomos-tree-digest` | The content digest of a tree of files: every entry -- its path, its kind, its permission bits, its owner, its time, its extended attributes and the digest of its content -- in one canonical form under the one framed SHA-256, whatever order the tree was read in, so that one tree has one name wherever it is read |
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
@@ -4229,14 +4229,17 @@ inherited from the workspace, each by the crate it is:
   does not run.
 - `atomos-cargo-workspace` depends on `atomos-cargo` alone, for the one
   error of a directory that cannot be read: the workspace's one reader of
-  a manifest, of a `Cargo.lock` and of the members Cargo finds from the
+  a manifest, of the origin a manifest declares (its module `origin`, §5d
+  rule 47), of a `Cargo.lock` and of the members Cargo finds from the
   workspace's manifest, on the `toml` crate's document, which Cargo reads
   them with -- what the cache epochs read the workspace with, a build
   dependency alone, what the repository's rules build the dependency graph
-  on, and what the CI's driver, shipping nothing, reads a fold's locks with
-  (`cargo xtask fold locks`, [decision
-  0252](docs/decisions/0252-folding-a-batch-three-way.md)) and derives the
-  release set from. No shipped program links it, so the `toml` crate stays
+  on and hold every crate's origin with (C-ORIGIN-1), and what the CI's
+  driver, shipping nothing, reads a fold's locks with (`cargo xtask fold
+  locks`, [decision
+  0252](docs/decisions/0252-folding-a-batch-three-way.md)), derives the
+  release set and the register of adopted code from, and watches each
+  upstream by. No shipped program links it, so the `toml` crate stays
   a crate of the development tools (`ci/dependencies.tsv`).
 - `atomos-version` depends on nothing of this project a build links: every
   program says its version through it, PID 1 among them, so it carries
@@ -7111,9 +7114,12 @@ dispatch alone, whatever protocol is written; the test that holds it is
     the commit it follows, and that release's `checksum`: no advisory
     database names a commit, so the code is judged by that release, a fix
     the commit already has cleared by a row of
-    `ci/adopted-advisories.tsv`. One typed reader in `atomos-conformance`
-    reads the table: a missing table, an unknown key, a kind of another
-    name and a field a kind does not take are each its error.
+    `ci/adopted-advisories.tsv`. One typed reader,
+    `atomos-cargo-workspace`'s `origin`, reads the table, on that crate's
+    reading of TOML (the `toml` crate's document), for the rule, the
+    register of adopted code and the upstream watch alike: a manifest TOML
+    does not read, a missing table, an unknown key, a kind of another name
+    and a field a kind does not take are each its error.
 
     **The `ATTRIBUTION.md` template** (learned from Debian's DEP-3, whose
     `Description` says why and whose `Forwarded: not-needed` is a positive

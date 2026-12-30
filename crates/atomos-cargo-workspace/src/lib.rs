@@ -3,10 +3,11 @@
 //! The workspace as Cargo declares and locks it: a manifest ([`manifest`])
 //! and the lock ([`lock`]), each read for what it means and refusing what
 //! it cannot place with one error ([`Error`], by this path alone: §5d rule
-//! 11), and the workspace's members found from its manifest as Cargo finds
-//! them ([`members`]). Every one of them is read on the one reading of TOML,
-//! the `toml` crate's document, which Cargo reads its files with
-//! ([`document`]).
+//! 11), the workspace's members found from its manifest as Cargo finds
+//! them ([`members`]), and the origin a member's manifest declares, what
+//! its code came from ([`origin`], §5d rule 47). Every one of them is read
+//! on the one reading of TOML, the `toml` crate's document, which Cargo
+//! reads its files with ([`document`]).
 //!
 //! A manifest is read for the package it names and the crates it links, a
 //! form TOML has but Cargo's files do not refused by its line:
@@ -30,7 +31,9 @@
 //! cache epochs' crate, `atomos-epoch`, a build dependency alone, reads the
 //! workspace with it beneath its closures on `atomos-graph`; the CI's
 //! driver reads a fold's locks, the release set and the programs' manifests
-//! with it, and the repository's rules a lock (decisions 0059 and 0200).
+//! with it, and the repository's rules a lock (decisions 0059 and 0200);
+//! the repository's rule of origins, the register of adopted code and the
+//! upstream watch read every member's origin with it.
 //! It links `atomos-cargo` for the one error of a directory that cannot be
 //! read ([`atomos_cargo::Unread`]). One reader of each file, for all of
 //! them (§5d rule 28).
@@ -41,10 +44,13 @@ pub mod document;
 pub mod lock;
 pub mod manifest;
 pub mod members;
+pub mod origin;
 
 /// Why a manifest or the lock is refused: the one error of reading them
 /// ([`manifest`], [`lock`]), each refusal by the line it is on, where it
-/// has one.
+/// has one -- and the cause of a manifest's origin unread for its TOML
+/// ([`origin::Error::Toml`]), which the repository's rule of origins, the
+/// register of adopted code and the upstream watch are handed.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
     /// A text TOML does not read: its line, and TOML's own error as its
