@@ -447,9 +447,17 @@ impl Job {
                 "every fuzz target built, and run once over each committed input of its corpus"
                     .to_owned()
             }
-            Work::Fuzz => "every fuzz target built instrumented, its seeds measured, fuzzed by \
-                           AFL for the campaign and each run judged"
-                .to_owned(),
+            Work::Fuzz => {
+                return format!(
+                    "every fuzz target built instrumented, its seeds measured, fuzzed by AFL for \
+                     its share of the campaign as the processors and the host's free memory \
+                     admit it, and each run judged, the driver's own program in a delegated \
+                     scope: {} --unit=atomos-fuzz-<driver>.scope -- cargo xtask {} {}",
+                    FLAKES_SCOPE.join(" "),
+                    crate::task::JOB,
+                    self.id()
+                );
+            }
             Work::Deps(job) => job.does().to_owned(),
             Work::Binding => {
                 "the C libraries' bindings generated again and compared byte for byte".to_owned()
@@ -679,12 +687,13 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
             ..whole
         },
         // The machine's, each into a directory of its own ([`whole_build`]).
-        // AFL's runs are no test programs of the workspace: the fuzz stage
-        // runs in the run's home, not in places of its own (run.rs's
-        // `places`), as cargo-afl finds the runtime it built for the
-        // toolchain in the home's data (`XDG_DATA_HOME/afl.rs`) -- in a
-        // home of the job's own, every build of the stage failed, "AFL LLVM
-        // runtime was not built for Rust" (atomos-build13, 2026-12-29).
+        // AFL's runs are no test programs of the workspace, and the fuzz
+        // stage admits them itself (crate::fuzzing): it runs in the run's
+        // home, not in places of its own (run.rs's `places`), as cargo-afl
+        // finds the runtime it built for the toolchain in the home's data
+        // (`XDG_DATA_HOME/afl.rs`) -- in a home of the job's own, every
+        // build of the stage failed, "AFL LLVM runtime was not built for
+        // Rust" (atomos-build13, 2026-12-29).
         Stage::Fuzz => Need {
             build: whole_build(stage),
             tests: Tests::None,

@@ -543,8 +543,12 @@ pub fn bounds_of(stage: Stage, work: &Work) -> Bounds {
         // shared. Never measured as a stage: a night's twelve hours at the
         // floor, a day where never measured.
         Stage::Bench | Stage::Sanitizers => Bounds::new(hours(12), hours(24)),
-        // Every target built, then fuzzed side by side for the campaign:
-        // 555 s at most with two minutes' campaign.
+        // Every target built, its seeds measured, then fuzzed as many at
+        // once as the cores granted, each for its share of the campaign on
+        // the host's processors (crate::fuzzing): the campaign times the
+        // host's processors over the grant, as the run tells it
+        // (`fuzzing::stretched`), and at most one share more. 555 s at most
+        // with two minutes' campaign when all ran at once.
         Stage::Fuzz => Bounds::new(
             minutes(30).saturating_add(work.campaign),
             hours(1).saturating_add(work.campaign),
