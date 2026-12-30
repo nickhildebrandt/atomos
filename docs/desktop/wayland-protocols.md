@@ -61,15 +61,13 @@ at:
     upstream: wayland-protocols
     path: unstable/text-input/text-input-unstable-v3.xml
     sha256: ea054823...
-    version: 2
+    version: 1
 ```
 
 Every interface's version is capped to it, and each request, event,
 enumeration and value whose `since` is newer is left out: the code is
-exactly the version served -- `zwp_text_input_v3` version 2 here, which
-decision 0222 serves since its amendment of 2026-12-27, and which
-wayland-protocols 1.50 says too: the pin holds the code there when a later
-release adds a version 3 the compositor does not serve. A
+exactly the version served -- `zwp_text_input_v3` version 1 here, which
+decision 0222 serves, where wayland-protocols 1.50 says version 2. A
 protocol adds messages at the end of an interface, so the ones left out
 are the last and every kept message keeps its opcode; XML that adds a
 message before one it keeps cannot be capped there, and is refused. A pin
