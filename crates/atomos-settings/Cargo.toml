@@ -21,6 +21,9 @@ kind = "own"
 atomos-cryptography = { workspace = true }
 # The network plan's refusal said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# Bytes written as hexadecimal -- a digest, a key, an id: atomos-hexadecimal
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The prefixes and families the plan's addresses are said in (decision
 # 0364).
 atomos-ip-address = { workspace = true }
@@ -31,9 +34,6 @@ atomos-network-plan = { workspace = true }
 # The file read by the reader the image's configuration is read with, so
 # that two YAML files in one project are one dialect (decision 0126).
 atomos-yaml = { workspace = true }
-# Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
-# (decision 0053).
-hex = { workspace = true }
 serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 

@@ -529,9 +529,7 @@ fn differing(now: &Variable, then: &Variable) -> String {
 
 /// A SHA-256 written in hex, as bytes.
 fn unhex(text: &str) -> Option<[u8; 32]> {
-    let mut bytes = [0u8; 32];
-    hex::decode_to_slice(text, &mut bytes).ok()?;
-    Some(bytes)
+    atomos_hexadecimal::decode(text).ok()
 }
 
 /// Whether the tree a build's steps made holds what its record names, for a
@@ -902,7 +900,7 @@ mod tests {
             archive: Some(Archive {
                 source: "Debian's archive".to_owned(),
                 answered: true,
-                state: Some(hex::encode(state_of(&releases))),
+                state: Some(atomos_hexadecimal::encode(state_of(&releases))),
                 as_of: None,
                 epoch: Some(1_795_252_544),
                 releases,

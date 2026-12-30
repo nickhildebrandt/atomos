@@ -16,7 +16,7 @@ kind = "own"
 
 [dependencies]
 # A SHA-256 read from its hexadecimal (decision 0053).
-hex = { workspace = true }
+atomos-hexadecimal = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

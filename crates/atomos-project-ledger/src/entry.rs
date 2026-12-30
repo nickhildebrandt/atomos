@@ -69,7 +69,7 @@ impl Seen {
     /// It as its field writes it: the size, a space and the root in
     /// lower-case hexadecimal.
     fn written(self) -> String {
-        format!("{} {}", self.size, hex::encode(self.root))
+        format!("{} {}", self.size, atomos_hexadecimal::encode(self.root))
     }
 }
 
@@ -254,9 +254,10 @@ fn seen(key: &'static str, written: &str) -> Result<Seen, Error> {
     };
     let (size, root) = written.split_once(' ').ok_or_else(refused)?;
     let size = size.parse().map_err(|_| refused())?;
-    let mut bytes = [0; hash::SIZE];
-    hex::decode_to_slice(root, &mut bytes).map_err(|_| refused())?;
-    Ok(Seen { size, root: bytes })
+    // Either case: a root written in upper case is read, and refused after
+    // as a spelling other than the one way it is written, by its field.
+    let root = atomos_hexadecimal::decode_either_case(root).map_err(|_| refused())?;
+    Ok(Seen { size, root })
 }
 
 /// A field this crate writes: its values are its own, and always a field's.

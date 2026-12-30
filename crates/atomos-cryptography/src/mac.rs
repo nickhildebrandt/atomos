@@ -494,7 +494,7 @@ mod tests {
             for (digest, expected) in DIGESTS.into_iter().zip(expected) {
                 let key = key(digest, secret);
                 let made = whole(&key, message);
-                assert_eq!(hex::encode(&made), expected, "{digest:?}");
+                assert_eq!(atomos_hexadecimal::encode(&made), expected, "{digest:?}");
             }
         }
         // Case 5: the MAC truncated to its first 128 bits.
@@ -505,7 +505,7 @@ mod tests {
         ]) {
             let key = key(digest, &[0x0c; 20]);
             let tag: [u8; 16] = key.sign_truncated(b"Test With Truncation").expect("signed");
-            assert_eq!(hex::encode(tag), expected, "{digest:?}");
+            assert_eq!(atomos_hexadecimal::encode(tag), expected, "{digest:?}");
             assert_eq!(
                 key.verify_truncated::<16>(b"Test With Truncation", &tag)
                     .ok(),
@@ -707,9 +707,10 @@ mod tests {
             .expect("derived");
         // The derived key's secret is the chain's last MAC: a MAC made under
         // it is the MAC under a key of those bytes.
-        let expected =
-            hex::decode("f4780e2d9f65fa895f9c67b32ce1baf0b0d8a43505a000a1a9e090d414db404d")
-                .expect("hex");
+        let expected = atomos_hexadecimal::decode::<Vec<u8>>(
+            "f4780e2d9f65fa895f9c67b32ce1baf0b0d8a43505a000a1a9e090d414db404d",
+        )
+        .expect("hex");
         assert_eq!(
             whole(&signing, b"a message"),
             whole(&key(Digest::Sha256, &expected), b"a message")

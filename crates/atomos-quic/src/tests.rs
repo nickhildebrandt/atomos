@@ -2703,7 +2703,7 @@ mod errors_values_and_events {
     fn a_connection_id_shows_as_its_bytes_in_hexadecimal() {
         let bytes = [1, 171, 255];
         let id = ConnectionId::new(&bytes);
-        assert_eq!(id.to_string(), hex::encode(bytes));
+        assert_eq!(id.to_string(), atomos_hexadecimal::encode(bytes));
         assert_eq!(format!("{id:?}"), format!("{bytes:?}"));
     }
 

@@ -96,10 +96,8 @@ fn a_reset_token_is_the_ids_mac_under_the_key() {
     let two = mac::Key::new(&atomos_secret::bytes(&[2; 32])).expect("a key");
     let id = ConnectionId::new(&[3; 16]);
     let token = ResetToken::new(&one, &id).expect("a token");
-    let expected: [u8; 16] = hex::decode("cb06682c4ec11cadac0ec7afa563a7a3")
-        .expect("hexadecimal")
-        .try_into()
-        .expect("16 bytes");
+    let expected: [u8; 16] = atomos_hexadecimal::decode("cb06682c4ec11cadac0ec7afa563a7a3")
+        .expect("16 bytes in hexadecimal");
     assert_eq!(token, ResetToken::from(expected));
     assert_eq!(token, ResetToken::new(&one, &id).expect("a token"));
     assert_ne!(token, ResetToken::new(&two, &id).expect("a token"));

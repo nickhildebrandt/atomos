@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	ff85bd1810dca216
+inputs	857f83bf806fb139
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -131,6 +131,7 @@ workspace	atomos-greeter-model 0.1.0	-
 workspace	atomos-gstreamer 0.1.0	-
 workspace	atomos-hardware 0.1.0	-
 workspace	atomos-hardware-harness 0.1.0	-
+workspace	atomos-hexadecimal 0.1.0	-
 workspace	atomos-hotplug 0.1.0	-
 workspace	atomos-http 0.1.0	-
 workspace	atomos-http-agent 0.1.0	-
@@ -791,6 +792,7 @@ workspace-tests	atomos-greeter-model 0.1.0	-
 workspace-tests	atomos-gstreamer 0.1.0	-
 workspace-tests	atomos-hardware 0.1.0	-
 workspace-tests	atomos-hardware-harness 0.1.0	-
+workspace-tests	atomos-hexadecimal 0.1.0	-
 workspace-tests	atomos-hotplug 0.1.0	-
 workspace-tests	atomos-http 0.1.0	-
 workspace-tests	atomos-http-agent 0.1.0	-
@@ -1429,6 +1431,7 @@ release	atomos-greeter 0.1.0	-
 release	atomos-greeter-model 0.1.0	-
 release	atomos-gstreamer 0.1.0	-
 release	atomos-hardware 0.1.0	-
+release	atomos-hexadecimal 0.1.0	-
 release	atomos-http 0.1.0	-
 release	atomos-http-agent 0.1.0	-
 release	atomos-https 0.1.0	-
@@ -1904,6 +1907,7 @@ atomos-cli	atomos-gettext 0.1.0	-
 atomos-cli	atomos-grafana 0.1.0	-
 atomos-cli	atomos-graph 0.1.0	-
 atomos-cli	atomos-hardware 0.1.0	-
+atomos-cli	atomos-hexadecimal 0.1.0	-
 atomos-cli	atomos-http 0.1.0	-
 atomos-cli	atomos-http-agent 0.1.0	-
 atomos-cli	atomos-https 0.1.0	-
@@ -2031,7 +2035,6 @@ atomos-cli	flate2 1.1.10	any_c_zlib,any_impl,any_zlib,libz-sys,zlib
 atomos-cli	getrandom 0.4.3	-
 atomos-cli	hashbrown 0.17.2	-
 atomos-cli	heck 0.5.0	-
-atomos-cli	hex 0.4.3	alloc,default,std
 atomos-cli	hostname-validator 1.1.1	-
 atomos-cli	indexmap 2.15.0	std
 atomos-cli	itoa 1.0.18	-
@@ -2156,6 +2159,7 @@ atomos-manual-build	atomos-gettext 0.1.0	-
 atomos-manual-build	atomos-grafana 0.1.0	-
 atomos-manual-build	atomos-graph 0.1.0	-
 atomos-manual-build	atomos-hardware 0.1.0	-
+atomos-manual-build	atomos-hexadecimal 0.1.0	-
 atomos-manual-build	atomos-http 0.1.0	-
 atomos-manual-build	atomos-http-agent 0.1.0	-
 atomos-manual-build	atomos-https 0.1.0	-

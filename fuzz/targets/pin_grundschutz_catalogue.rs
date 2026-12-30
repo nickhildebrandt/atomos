@@ -30,7 +30,7 @@ fn exercise(data: &[u8]) {
     assert_eq!(pinned.commit, COMMIT);
     assert_eq!(
         pinned.sha256,
-        hex::encode(atomos_cryptography::digest::content(data))
+        atomos_hexadecimal::encode(atomos_cryptography::digest::content(data))
     );
     for version in [&pinned.version, &pinned.oscal_version] {
         assert!(!version.is_empty() && version.bytes().all(|byte| byte.is_ascii_graphic()));

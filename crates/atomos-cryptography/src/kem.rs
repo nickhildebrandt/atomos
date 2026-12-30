@@ -208,20 +208,18 @@ mod tests {
     /// shared secret it carries.
     #[test]
     fn the_known_answer_of_hpke_pq_decapsulates() {
-        let seed: [u8; SEED] = hex::decode("73a9ffe155d39edcc023b11171ad6cf541ff85eff68c33b521ba25cbb1b7079bf848b63f5b8ca53f809255b51f1bef24b342d706a77cb460981e16b2ce737552")
-            .expect("hex")
-            .try_into()
-            .expect("64 bytes");
+        let seed: [u8; SEED] = atomos_hexadecimal::decode("73a9ffe155d39edcc023b11171ad6cf541ff85eff68c33b521ba25cbb1b7079bf848b63f5b8ca53f809255b51f1bef24b342d706a77cb460981e16b2ce737552")
+            .expect("hex");
         let holder = DecapsulationKey::from_seed(&SecretBox::new(Box::new(seed))).expect("a key");
         let public = holder
             .encapsulation_key()
             .and_then(|key| key.bytes())
             .expect("its bytes");
         assert_eq!(
-            hex::encode(crate::digest::content(&public)),
+            atomos_hexadecimal::encode(crate::digest::content(&public)),
             "b45440fa44f6a7046ecf45d77fdd4fd9f02982defa787501ba365f0c264d9f73"
         );
-        let ciphertext = hex::decode(concat!(
+        let ciphertext = atomos_hexadecimal::decode::<Vec<u8>>(concat!(
             "a9a4421ea715fc52329204452922e20220e14c1488bdc5f5b9e33916ff8c4b46",
             "481b8cad2a8b383f06b629908c71f7f7816afdb03c0a3e97fb58bcddad60cadd",
             "46582c182e4c75c69283f5797efae3b0ba5d0957a8ee460828c53b925d836a16",
@@ -275,7 +273,7 @@ mod tests {
         .expect("hex");
         let secret = holder.decapsulate(&ciphertext).expect("decapsulated");
         assert_eq!(
-            hex::encode(secret.expose_secret()),
+            atomos_hexadecimal::encode(secret.expose_secret()),
             "ef4fb9e654c1f7cfe66da7f2d0ed39429067dfdf3b65723ae941221177f55552"
         );
     }

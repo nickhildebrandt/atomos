@@ -233,7 +233,7 @@ fn paragraph(control: &Control, installed: u64) -> Result<String, Error> {
 /// `dpkg --verify` compares, and nothing else -- no protection rests on it.
 fn md5(contents: &[u8]) -> Result<String, Error> {
     let digest = atomos_cryptography::digest::md5_listed(contents);
-    Ok(hex::encode(
+    Ok(atomos_hexadecimal::encode(
         digest.map_err(|error| Error::Digest(said(&error)))?,
     ))
 }
@@ -528,7 +528,7 @@ mod tests {
             conffiles: vec!["/etc/zfs/zed.d/zed.rc".to_owned()],
         };
         let deb = written(&control(), &scripts, &tree, 1_764_720_000).expect("written");
-        let digest = hex::encode(atomos_cryptography::digest::content(&deb));
+        let digest = atomos_hexadecimal::encode(atomos_cryptography::digest::content(&deb));
         assert_eq!(
             (deb.len(), digest.as_str()),
             (

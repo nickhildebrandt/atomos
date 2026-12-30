@@ -98,7 +98,7 @@ fn own_directory() -> tempfile::TempDir {
 fn digest(path: &Path) -> String {
     let content = std::fs::read(path)
         .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)));
-    hex::encode(atomos_cryptography::digest::content(&content))
+    atomos_hexadecimal::encode(atomos_cryptography::digest::content(&content))
 }
 
 /// What the pinned `program` prints, asked with `arguments` under the

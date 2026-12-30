@@ -16,7 +16,7 @@ pub(crate) fn fixture(name: &str) -> Vec<u8> {
 /// The fixture `name`, its SHA-256 held to the one recorded.
 pub(crate) fn pinned(name: &str, sha256: &str) -> Vec<u8> {
     let bytes = fixture(name);
-    let digest = hex::encode(atomos_cryptography::digest::content(&bytes));
+    let digest = atomos_hexadecimal::encode(atomos_cryptography::digest::content(&bytes));
     assert_eq!(digest, sha256, "{name} is the file recorded");
     bytes
 }

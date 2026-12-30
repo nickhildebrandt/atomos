@@ -437,8 +437,8 @@ impl fmt::Debug for PublicKey {
         write!(
             formatter,
             "PublicKey({}.., {}..)",
-            hex::encode(&self.bytes[..8]),
-            hex::encode(&self.bytes[ML_DSA_PUBLIC..ML_DSA_PUBLIC + 8])
+            atomos_hexadecimal::encode(&self.bytes[..8]),
+            atomos_hexadecimal::encode(&self.bytes[ML_DSA_PUBLIC..ML_DSA_PUBLIC + 8])
         )
     }
 }
@@ -733,7 +733,7 @@ impl Fingerprint {
 
 impl fmt::Display for Fingerprint {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&hex::encode(self.0))
+        formatter.write_str(&atomos_hexadecimal::encode(self.0))
     }
 }
 
@@ -863,8 +863,11 @@ mod tests {
         // ECPrivateKey without its public key -- its version, its 48-byte
         // scalar and P-384's name, in DER -- whose point the key computes.
         let (xi, ecdsa) = known["sk"].split_at(32);
-        assert_eq!(hex::encode(&ecdsa[..7]), "303e0201010430");
-        assert_eq!(hex::encode(&ecdsa[55..]), "a00706052b81040022");
+        assert_eq!(atomos_hexadecimal::encode(&ecdsa[..7]), "303e0201010430");
+        assert_eq!(
+            atomos_hexadecimal::encode(&ecdsa[55..]),
+            "a00706052b81040022"
+        );
         let scalar = BigNum::from_slice(&ecdsa[7..55]).expect("a number");
         let group = EcGroup::from_curve_name(Nid::SECP384R1).expect("P-384");
         let signing = SigningKey::of(xi, &group, &scalar).expect("the RFC's key");
@@ -881,18 +884,21 @@ mod tests {
         // Appendix D's second example, M of ten bytes and a context of
         // eight, whose prefix, length, context and SHA-512 are the RFC's;
         // its label is the example's composite's, ours is ours.
-        let message = hex::decode("00010203040506070809").expect("hex");
-        let context = hex::decode("0813061205162623").expect("hex");
+        let message = atomos_hexadecimal::decode::<Vec<u8>>("00010203040506070809").expect("hex");
+        let context = atomos_hexadecimal::decode::<Vec<u8>>("0813061205162623").expect("hex");
         let made = representative(&field(&context), &message);
         assert_eq!(
-            hex::encode(&made[..32]),
+            atomos_hexadecimal::encode(&made[..32]),
             "436f6d706f73697465416c676f726974686d5369676e61747572657332303235"
         );
         assert_eq!(&made[..32], PREFIX);
         assert_eq!(&made[32..65], b"COMPSIG-MLDSA87-ECDSA-P384-SHA512");
-        assert_eq!(hex::encode(&made[65..74]), "080813061205162623");
         assert_eq!(
-            hex::encode(&made[74..]),
+            atomos_hexadecimal::encode(&made[65..74]),
+            "080813061205162623"
+        );
+        assert_eq!(
+            atomos_hexadecimal::encode(&made[74..]),
             "0f89ee1fcb7b0a4f7809d1267a029719004c5a5e5ec323a7c3523a20974f9a3f\
              202f56fadba4cd9e8d654ab9f2e96dc5c795ea176fa20ede8d854c342f903533"
         );
@@ -1170,7 +1176,7 @@ mod tests {
                 .bytes()
                 .all(|digit| matches!(digit, b'0'..=b'9' | b'a'..=b'f'))
         );
-        assert_eq!(written, hex::encode(fingerprint.as_bytes()));
+        assert_eq!(written, atomos_hexadecimal::encode(fingerprint.as_bytes()));
         assert_eq!(
             format!("{fingerprint:?}"),
             format!("Fingerprint({written})")
@@ -1374,7 +1380,7 @@ mod tests {
         // OpenSSL's own commands by
         // `the_key_of_a_seed_is_the_one_openssl_s_commands_derive`.
         assert_eq!(
-            hex::encode(atomos_openssl::sha::sha512(&written)),
+            atomos_hexadecimal::encode(atomos_openssl::sha::sha512(&written)),
             "09575eb065abdeb170051ae5e96524ec4cd9d670ae88a4914f1b58f051e6b3db\
              88db984147a075da57c1b0b17df8ec5b8f16157421460f15e390366cee1740e8"
         );
@@ -1409,8 +1415,8 @@ mod tests {
             format!("{public:?}"),
             format!(
                 "PublicKey({}.., {}..)",
-                hex::encode(&written[..8]),
-                hex::encode(&written[2592..2600])
+                atomos_hexadecimal::encode(&written[..8]),
+                atomos_hexadecimal::encode(&written[2592..2600])
             )
         );
         let signature = signing.sign(Namespace::Ledger, b"m").expect("signed");
@@ -1435,7 +1441,7 @@ mod tests {
         let group = EcGroup::from_curve_name(Nid::SECP384R1).expect("P-384");
         let signing = SigningKey::of(&[0; 32], &group, &scalar).expect("a key");
         assert_eq!(
-            hex::encode_upper(&signing.public().to_bytes()[ML_DSA_PUBLIC..]),
+            atomos_hexadecimal::encode_upper(&signing.public().to_bytes()[ML_DSA_PUBLIC..]),
             "04EC3A4E415B4E19A4568618029F427FA5DA9A8BC4AE92E02E06AAE5286B300C64\
              DEF8F0EA9055866064A254515480BC13\
              8015D9B72D7D57244EA8EF9AC0C621896708A59367F9DFB9F54CA84B3F1C9DB1\
@@ -1459,7 +1465,7 @@ mod tests {
         ] {
             let signed = signing.ecdsa_signed(message).expect("signed");
             assert_eq!(
-                hex::encode_upper(signed),
+                atomos_hexadecimal::encode_upper(signed),
                 format!("3066023100{r}023100{s}"),
                 "{}",
                 String::from_utf8_lossy(message)
@@ -1659,7 +1665,7 @@ mod tests {
                 "-algorithm",
                 "ML-DSA-87",
                 "-pkeyopt",
-                &format!("hexseed:{}", hex::encode(&xi)),
+                &format!("hexseed:{}", atomos_hexadecimal::encode(&xi)),
                 "-out",
                 "ml-dsa.pem",
             ],
@@ -1694,9 +1700,9 @@ mod tests {
             .nnmod(&whole, &less_one, &mut context)
             .expect("reduced");
         scalar.add_word(1).expect("added");
-        let mut der = hex::decode("303e0201010430").expect("hex");
+        let mut der = atomos_hexadecimal::decode::<Vec<u8>>("303e0201010430").expect("hex");
         der.extend(scalar.to_vec_padded(48).expect("48 bytes"));
-        der.extend(hex::decode("a00706052b81040022").expect("hex"));
+        der.extend(atomos_hexadecimal::decode::<Vec<u8>>("a00706052b81040022").expect("hex"));
         std::fs::write(at.join("p384.der"), der).expect("written");
         crate::tls::tests::openssl(
             at,
@@ -1734,9 +1740,13 @@ mod tests {
         representative.extend_from_slice(&atomos_openssl::sha::sha512(message));
         // Each half's SubjectPublicKeyInfo: its fixed DER prefix (RFC
         // 10073's Appendix C), then the key.
-        let mut ml_dsa = hex::decode("30820a32300b060960864801650304031303820a2100").expect("hex");
+        let mut ml_dsa =
+            atomos_hexadecimal::decode::<Vec<u8>>("30820a32300b060960864801650304031303820a2100")
+                .expect("hex");
         ml_dsa.extend_from_slice(&written[..2592]);
-        let mut point = hex::decode("3076301006072a8648ce3d020106052b81040022036200").expect("hex");
+        let mut point =
+            atomos_hexadecimal::decode::<Vec<u8>>("3076301006072a8648ce3d020106052b81040022036200")
+                .expect("hex");
         point.extend_from_slice(&written[2592..]);
         for (name, bytes) in [
             ("m.bin", representative.as_slice()),

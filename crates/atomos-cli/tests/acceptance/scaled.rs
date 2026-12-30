@@ -223,7 +223,11 @@ fn the_monitor_s_edid_says_it(port: u16, key: &Path) {
         "no EDID of the monitor",
     );
     let edid: String = read.split_whitespace().collect();
-    assert_eq!(edid, hex::encode(DENSE_EDID), "the monitor's EDID");
+    assert_eq!(
+        edid,
+        atomos_hexadecimal::encode(DENSE_EDID),
+        "the monitor's EDID"
+    );
 }
 
 /// The compositor chose [`SAID`] for the virtio GPU's monitor, and said so

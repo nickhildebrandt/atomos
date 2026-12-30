@@ -516,7 +516,7 @@ mod tests {
             let mut sockets: Vec<String> = cards
                 .iter()
                 .map(|card| {
-                    card.iter().map(|byte| hex::encode([*byte])).collect::<Vec<_>>().join(":")
+                    card.iter().map(|byte| atomos_hexadecimal::encode([*byte])).collect::<Vec<_>>().join(":")
                 })
                 .collect();
             sockets.extend(slot.map(|(domain, bus, device, function)| {

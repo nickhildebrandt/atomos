@@ -98,7 +98,8 @@ fn content_path(into: &Path, url: &str) -> PathBuf {
     .expect("base64")
     .try_into()
     .expect("a SHA-512");
-    let encoded = hex::encode(atomos_cryptography::digest::Pinned::read(pin).bytes());
+    let encoded =
+        atomos_hexadecimal::encode(atomos_cryptography::digest::Pinned::read(pin).bytes());
     into.join("_cacache/content-v2/sha512")
         .join(&encoded[..2])
         .join(&encoded[2..4])
@@ -330,7 +331,7 @@ fn a_file_is_fetched_once_however_often_the_lock_names_it_and_held_to_the_hash_i
         &into,
     )
     .expect("supplied");
-    let encoded = hex::encode(sha256);
+    let encoded = atomos_hexadecimal::encode(sha256);
     let laid = into
         .join("_cacache/content-v2/sha256")
         .join(&encoded[..2])

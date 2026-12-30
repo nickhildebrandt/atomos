@@ -776,7 +776,7 @@ impl Cluster {
             .map_or("", |(_, certificate)| certificate.as_str());
         if secure(token)
             != Some(
-                hex::encode(atomos_cryptography::digest::shared(
+                atomos_hexadecimal::encode(atomos_cryptography::digest::shared(
                     atomos_cryptography::digest::Shared::K3sJoinToken,
                     servers.as_bytes(),
                 ))
@@ -956,8 +956,8 @@ fn token(servers: &str) -> Result<SecretString, Error> {
         .map_err(failed("drawing a cluster's token"))?;
     Ok(SecretString::from(format!(
         "K10{}::server:{}",
-        hex::encode(digest),
-        hex::encode(secret.expose_secret())
+        atomos_hexadecimal::encode(digest),
+        atomos_hexadecimal::encode(secret.expose_secret())
     )))
 }
 

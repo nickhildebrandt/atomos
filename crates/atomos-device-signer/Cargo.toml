@@ -31,6 +31,8 @@ kind = "own"
 # key's curve as the TPM's keys are on it.
 atomos-cryptography = { features = ["tpm"], workspace = true }
 atomos-error = { workspace = true }
+# A boot's ID as the kernel writes it, read as bytes (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # Where atomos-init hands on the image's PCR public key and its signature.
 atomos-init = { workspace = true }
 # Its journal lines' priorities, and a run of failed accepts waited out.
@@ -49,8 +51,6 @@ atomos-syscall = { workspace = true }
 atomos-tpm = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
-# A boot's ID as the kernel writes it, read as bytes (decision 0053).
-hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

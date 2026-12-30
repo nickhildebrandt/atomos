@@ -321,7 +321,7 @@ pub(super) fn svg(drawn: &[Drawn], side: f64) -> String {
 
 /// A colour as CSS writes it, `#3584e4`.
 fn hex(colour: Colour) -> String {
-    format!("#{}", ::hex::encode(colour))
+    format!("#{}", atomos_hexadecimal::encode(colour))
 }
 
 /// `value` to three decimals at most, without trailing noughts.

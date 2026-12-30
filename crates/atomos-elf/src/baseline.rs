@@ -788,7 +788,7 @@ mod tests {
                 .map(|(_, _, list)| *list)
                 .collect();
             assert_eq!(lists.len(), 1, "{file} is the list of {soname}");
-            let actual = hex::encode(atomos_cryptography::digest::content(
+            let actual = atomos_hexadecimal::encode(atomos_cryptography::digest::content(
                 lists.concat().as_bytes(),
             ));
             assert_eq!(actual, digest, "{file} is the release's own");

@@ -1333,7 +1333,7 @@ fn job_uuid() -> Result<String, atomos_cryptography::random::Unavailable> {
     let mut bytes: [u8; 16] = atomos_cryptography::random::public_array()?;
     bytes[6] = (bytes[6] & 0x0F) | 0x40;
     bytes[8] = (bytes[8] & 0x3F) | 0x80;
-    let hex = hex::encode(bytes);
+    let hex = atomos_hexadecimal::encode(bytes);
     Ok(format!(
         "urn:uuid:{}-{}-{}-{}-{}",
         &hex[..8],

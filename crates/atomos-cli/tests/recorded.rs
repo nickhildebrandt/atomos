@@ -327,9 +327,9 @@ fn its_variables(release: &str) -> Vec<atomos_engine::manifest::Variable> {
             atomos_json::json!(3),
         ),
         atomos_engine::manifest::Variable {
-            sha256: Some(hex::encode(atomos_cryptography::digest::content(
-                release.as_bytes(),
-            ))),
+            sha256: Some(atomos_hexadecimal::encode(
+                atomos_cryptography::digest::content(release.as_bytes()),
+            )),
             ..variable(
                 "gw.atomos.yaml",
                 "release",

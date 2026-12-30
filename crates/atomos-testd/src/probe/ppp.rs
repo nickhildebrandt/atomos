@@ -233,7 +233,7 @@ fn frames(index: u32) -> Option<OwnedFd> {
 fn sent(channel: &ppp::Channel, wire: &OwnedFd) {
     if told("write", written(channel, &ECHO_REQUEST), usize::to_string).is_some() {
         told("sent", heard_within(wire, HEARD_WITHIN), |frame| {
-            hex::encode(frame)
+            atomos_hexadecimal::encode(frame)
         });
     }
 }
@@ -247,7 +247,7 @@ fn received(channel: &ppp::Channel, wire: &OwnedFd) {
         usize::to_string,
     );
     told("received", heard_within(channel, HEARD_WITHIN), |packet| {
-        hex::encode(packet)
+        atomos_hexadecimal::encode(packet)
     });
 }
 

@@ -921,17 +921,17 @@ fn bound(machine: &Machine) -> Result<BTreeMap<Pcr, [u8; 32]>, Record> {
                     format!("no PCR to bind: {}", atomos_error::said(&error)),
                 )
             })?;
-            let mut value = [0; 32];
-            hex::decode_to_slice(text.trim(), &mut value).map_err(|_| {
-                unanswered(
-                    Verdict::Invalid,
-                    format!(
-                        "{} holds no SHA-256 value: {:?}",
-                        pcr_file(pcr),
-                        text.trim()
-                    ),
-                )
-            })?;
+            let value: [u8; 32] =
+                atomos_hexadecimal::decode_either_case(text.trim()).map_err(|_| {
+                    unanswered(
+                        Verdict::Invalid,
+                        format!(
+                            "{} holds no SHA-256 value: {:?}",
+                            pcr_file(pcr),
+                            text.trim()
+                        ),
+                    )
+                })?;
             Ok((pcr, value))
         })
         .collect()

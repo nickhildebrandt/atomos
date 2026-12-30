@@ -152,7 +152,10 @@ fn answered(address: &str, arguments: &[String]) -> Result<Vec<String>, Failed> 
             let placed = manager::unit_of_process(pidfd)?.on(&mut bus, PATIENCE)?;
             Ok(vec![
                 format!("Id={}", placed.id),
-                format!("InvocationID={}", hex::encode(&placed.invocation)),
+                format!(
+                    "InvocationID={}",
+                    atomos_hexadecimal::encode(&placed.invocation)
+                ),
                 format!("Object={}", placed.path),
             ])
         }

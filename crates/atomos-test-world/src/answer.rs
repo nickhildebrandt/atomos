@@ -392,7 +392,7 @@ impl Said {
         match self {
             Self::Whole(text) => text.clone(),
             Self::Digest { length, sha256 } => {
-                format!("{length} sha256:{}", hex::encode(sha256))
+                format!("{length} sha256:{}", atomos_hexadecimal::encode(sha256))
             }
         }
     }
@@ -433,19 +433,8 @@ impl Said {
     /// digits, a space, `sha256:` and 64 lower-case hexadecimal digits.
     fn digest(value: &str) -> Option<Self> {
         let (length, hex) = value.split_once(" sha256:")?;
-        if hex.len() != DIGEST * 2 {
-            return None;
-        }
-        // Lower case alone, the one form a digest is written in: the hex
-        // crate reads upper case too.
-        if !hex
-            .bytes()
-            .all(|digit| matches!(digit, b'0'..=b'9' | b'a'..=b'f'))
-        {
-            return None;
-        }
-        let mut sha256 = [0; DIGEST];
-        hex::decode_to_slice(hex, &mut sha256).ok()?;
+        // Lower case alone, the one form a digest is written in.
+        let sha256: [u8; DIGEST] = atomos_hexadecimal::decode(hex).ok()?;
         Some(Self::Digest {
             length: decimal(length)?,
             sha256,

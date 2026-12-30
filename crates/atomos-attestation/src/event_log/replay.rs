@@ -355,8 +355,8 @@ impl Log {
                     last,
                     Disagreement::Value {
                         pcr: *pcr,
-                        read: hex::encode(value),
-                        replayed: hex::encode(replayed),
+                        read: atomos_hexadecimal::encode(value),
+                        replayed: atomos_hexadecimal::encode(replayed),
                         last,
                     },
                 ));

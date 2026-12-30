@@ -96,10 +96,12 @@ mod tests {
         // RFC 1321's own example, the digest of "abc", through the same
         // three parts: the identifier 'a', the secret "b", the challenge "c".
         assert_eq!(
-            hex::encode(response(b'a', &atomos_secret::bytes(b"b"), b"c").expect("MD5")),
+            atomos_hexadecimal::encode(
+                response(b'a', &atomos_secret::bytes(b"b"), b"c").expect("MD5")
+            ),
             "900150983cd24fb0d6963f7d28e17f72"
         );
-        assert_eq!(hex::encode(answer), KNOWN);
+        assert_eq!(atomos_hexadecimal::encode(answer), KNOWN);
         assert!(verified(1, &secret, &challenge, &answer).expect("MD5"));
         // Another identifier, secret or challenge is another answer.
         assert!(!verified(2, &secret, &challenge, &answer).expect("MD5"));

@@ -111,8 +111,8 @@ proptest! {
             built.verify(&read),
             Err(Disagreement::Value {
                 pcr: changed,
-                read: hex::encode(read[at].1),
-                replayed: hex::encode(pcrs.value(changed).unwrap()),
+                read: atomos_hexadecimal::encode(read[at].1),
+                replayed: atomos_hexadecimal::encode(pcrs.value(changed).unwrap()),
                 last: pcrs.last(changed),
             })
         );
@@ -403,8 +403,8 @@ fn of_several_pcrs_that_part_the_one_whose_last_event_comes_first_is_named() {
         built.verify(&[(4, wrong), (7, wrong)]),
         Err(Disagreement::Value {
             pcr: 7,
-            read: hex::encode(wrong),
-            replayed: hex::encode(pcrs.value(7).unwrap()),
+            read: atomos_hexadecimal::encode(wrong),
+            replayed: atomos_hexadecimal::encode(pcrs.value(7).unwrap()),
             last: Some(1),
         })
     );
@@ -412,8 +412,8 @@ fn of_several_pcrs_that_part_the_one_whose_last_event_comes_first_is_named() {
         built.verify(&[(4, wrong), (9, wrong), (7, wrong)]),
         Err(Disagreement::Value {
             pcr: 9,
-            read: hex::encode(wrong),
-            replayed: hex::encode([0; 32]),
+            read: atomos_hexadecimal::encode(wrong),
+            replayed: atomos_hexadecimal::encode([0; 32]),
             last: None,
         })
     );
@@ -426,8 +426,8 @@ fn of_several_pcrs_of_no_event_that_part_the_first_read_is_named() {
         log(Vec::new()).verify(&[(9, wrong), (8, wrong)]),
         Err(Disagreement::Value {
             pcr: 9,
-            read: hex::encode(wrong),
-            replayed: hex::encode([0; 32]),
+            read: atomos_hexadecimal::encode(wrong),
+            replayed: atomos_hexadecimal::encode([0; 32]),
             last: None,
         })
     );

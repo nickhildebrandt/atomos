@@ -64,7 +64,7 @@ fn exercise(data: &[u8]) {
         4 => {
             if let Ok(ContentSha256::Digest(digest)) = ContentSha256::read(text) {
                 assert_eq!(
-                    hex::encode(digest).as_bytes(),
+                    atomos_hexadecimal::encode(digest).as_bytes(),
                     text,
                     "a digest writes its text"
                 );

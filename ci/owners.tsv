@@ -637,6 +637,10 @@ crate	libgit2-sys	-	-	no Git library in atomos's own code: its history is atomos
 # interface by its recipe).
 crate	sha1dc	-	-	a SHA-1 beside OpenSSL's, the one library for hashes (§4, decision 0068)
 crate	zlib-rs	-	-	a zlib compiled into a program beside the one shared libz.so.1 every program maps (decision 0300, decision 0068)
+# The codec of hexadecimal atomos replaced (decision 0053, amended
+# 2026-12-27): hex, unmaintained since 2021, whose place
+# atomos-hexadecimal took; mdBook's renderer alone still brings it.
+crate	hex	mdbook-html	-	bytes written and read as hexadecimal are atomos-hexadecimal's, the one codec: hex is mdBook's renderer's alone (decision 0053)
 # One crate a single crate wraps (decision 0156, amended 2026-12-22):
 # zeroize, whose volatile writes atomos-secret's box is built on. No other
 # crate can depend on it, so none can hold a secret in zeroize's own

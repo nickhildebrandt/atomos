@@ -129,6 +129,9 @@ atomos-graph = { workspace = true }
 # What an image needs of a machine's hardware, which the record carries and
 # the proof signs (Q-318): a leaf.
 atomos-hardware = { workspace = true }
+# Bytes written as hexadecimal -- a digest, a key, an id: atomos-hexadecimal
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 atomos-image = { workspace = true }
 # Where the initramfs carries the image's own command line and a test's
 # layer, written once for the build and atomos-init alike: a leaf.
@@ -218,9 +221,6 @@ atomos-uri = { workspace = true }
 # Where a value of the configuration was written, which a refusal names
 # (decision 0126).
 atomos-yaml = { workspace = true }
-# Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
-# (decision 0053).
-hex = { workspace = true }
 # The calendar a moment is written and read by (`moment`): the workspace's
 # one library of time (decision 0107), in the engine as in the CI's driver
 # (decision 0200, roadmap M0.296).

@@ -64,7 +64,7 @@ fn formatted(directory: &Path, image: &Path, uuid: &str) -> (Vec<u8>, Vec<u8>, S
         "--hash=sha256",
         "--data-block-size=4096",
         "--hash-block-size=4096",
-        &format!("--salt={}", hex::encode(SALT)),
+        &format!("--salt={}", atomos_hexadecimal::encode(SALT)),
         &format!("--uuid={uuid}"),
         &format!("--fec-device={}", path(&parity)),
         &format!("--fec-roots={ROOTS}"),

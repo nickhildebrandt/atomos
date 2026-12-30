@@ -849,7 +849,7 @@ fn unhexed(value: &str) -> Option<String> {
     if value.is_empty() {
         return None;
     }
-    let bytes = hex::decode(value).ok()?;
+    let bytes = atomos_hexadecimal::decode_either_case::<Vec<u8>>(value).ok()?;
     Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
@@ -888,7 +888,7 @@ mod tests {
                     .bytes()
                     .all(|byte| byte != b'"' && (0x21..=0x7e).contains(&byte));
                 if super::UNTRUSTED.contains(&name.as_str()) && !plain {
-                    let hex = hex::encode_upper(value);
+                    let hex = atomos_hexadecimal::encode_upper(value);
                     format!("{name}={hex}")
                 } else {
                     format!("{name}=\"{value}\"")
@@ -1062,7 +1062,7 @@ mod tests {
         }
         // The longest name a path may have, 4095 bytes, in hexadecimal.
         let long = format!("/{}", "a".repeat(4094));
-        let hex = hex::encode_upper(format!("{long} "));
+        let hex = atomos_hexadecimal::encode_upper(format!("{long} "));
         let read = Fields::read(&format!("name={hex}")).expect("readable");
         assert_eq!(read.first_named("name"), Some(format!("{long} ").as_str()));
     }

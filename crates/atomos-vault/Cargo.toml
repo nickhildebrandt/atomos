@@ -23,6 +23,9 @@ kind = "own"
 atomos-cryptography = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# Bytes written as hexadecimal -- a digest, a key, an id: atomos-hexadecimal
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The one namespace every name atomos coins is built from (decision 0319):
 # a program's name as a user of a cluster's API server.
 atomos-namespace = { workspace = true }
@@ -32,9 +35,6 @@ atomos-recovery = { workspace = true }
 # Every key and passphrase it holds, in the one box: wiped when it goes and
 # never printed (decision 0156).
 atomos-secret = { workspace = true }
-# Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
-# (decision 0053).
-hex = { workspace = true }
 # The calendar an administrator's key is made and expires on: a civil
 # date, the days since 1970 and a year later, as the one time home of
 # atomos reckons them (decision 0107).

@@ -121,7 +121,7 @@ impl Reading {
         let synchronised = if self.synchronised { "nts" } else { "-" };
         let boot = self.boot.map_or_else(
             || "-".to_owned(),
-            |boot| format!("{}:{}", hex::encode(boot.id), boot.since),
+            |boot| format!("{}:{}", atomos_hexadecimal::encode(boot.id), boot.since),
         );
         let tpm = self
             .tpm
@@ -147,7 +147,7 @@ impl Reading {
             written => {
                 let (id, since) = written.split_once(':')?;
                 Some(Boot {
-                    id: crate::names::lowercase_hex(id)?,
+                    id: atomos_hexadecimal::decode(id).ok()?,
                     since: number(since)?,
                 })
             }
@@ -274,7 +274,7 @@ pub struct TpmClock {
 /// answer with the clock and whether it is safe in it.
 pub fn read(text: &str) -> Result<Sensed, Error> {
     let (first, rest) = text.split_once('\n').ok_or(Error::Boot)?;
-    let boot = crate::names::lowercase_hex(first).ok_or(Error::Boot)?;
+    let boot = atomos_hexadecimal::decode(first).map_err(|_| Error::Boot)?;
     if rest.is_empty() {
         return Ok(Sensed { boot, tpm: None });
     }
@@ -556,7 +556,7 @@ mod tests {
     #[test]
     fn the_unit_s_reading_is_the_boot_and_the_tpm_s_clock() {
         let sensed = read(&format!("{BOOT}\n{ANSWER}")).expect("it reads");
-        assert_eq!(hex::encode(sensed.boot), BOOT);
+        assert_eq!(atomos_hexadecimal::encode(sensed.boot), BOOT);
         assert_eq!(
             sensed.tpm,
             Some(TpmClock {

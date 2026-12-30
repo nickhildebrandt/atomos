@@ -180,7 +180,7 @@ impl Pseudonyms {
             .key
             .sign_truncated(&message)
             .map_err(Withheld::Pseudonym)?;
-        Ok(format!("{what}-{}", hex::encode(kept)))
+        Ok(format!("{what}-{}", atomos_hexadecimal::encode(kept)))
     }
 }
 

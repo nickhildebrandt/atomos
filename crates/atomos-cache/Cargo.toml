@@ -33,6 +33,8 @@ atomos-archive-methods = { workspace = true }
 atomos-checksum = { workspace = true }
 # The SHA-256 a root knows the file it is anchored at by (decision 0091).
 atomos-cryptography = { workspace = true }
+# An anchor's path in a root's file, whatever bytes it holds.
+atomos-hexadecimal = { workspace = true }
 # The filesystem a cache is on, whose locks a lease relies on, and the
 # account that builds, which a cache belongs to (decision 0091).
 atomos-syscall = { workspace = true }
@@ -43,8 +45,6 @@ atomos-syscall-process = { workspace = true }
 # A kept tree described as the workspace describes every tree of files,
 # once (ruling 10 of 2026-12-27): the store keeps no second description.
 atomos-tree-digest = { workspace = true }
-# An anchor's path in a root's file, whatever bytes it holds.
-hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

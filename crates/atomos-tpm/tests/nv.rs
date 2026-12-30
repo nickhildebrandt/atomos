@@ -148,7 +148,7 @@ fn each_index_is_defined_as_setup_defines_it_and_used_as_its_program_uses_it() {
         );
         assert!(
             said.to_ascii_lowercase()
-                .contains(&hex::encode(index.name(&policy, false))),
+                .contains(&atomos_hexadecimal::encode(index.name(&policy, false))),
             "{index}: {said}"
         );
     }
@@ -435,8 +435,8 @@ fn setup_provisions_every_index_once_and_the_record_is_written_where_pcr_7_holds
         nv::proven_written(&mut tpm, &parent, &pcr_7, 1),
         Err(Error::SecureBootChanged {
             index: NvIndex::Proven,
-            held: hex::encode(pcr_7),
-            now: hex::encode(now),
+            held: atomos_hexadecimal::encode(pcr_7),
+            now: atomos_hexadecimal::encode(now),
         })
     );
     assert_eq!(
@@ -906,8 +906,8 @@ fn a_pcr_7_measured_during_the_record_s_write_is_refused_and_never_followed() {
         refused,
         Err(Error::SecureBootChanged {
             index: NvIndex::Proven,
-            held: hex::encode(pcr_7),
-            now: hex::encode(now),
+            held: atomos_hexadecimal::encode(pcr_7),
+            now: atomos_hexadecimal::encode(now),
         })
     );
     // Asked twice: the first session failed by the measurement, the

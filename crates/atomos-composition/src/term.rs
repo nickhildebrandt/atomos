@@ -636,7 +636,7 @@ impl<'w> Serializer for &'w mut Writer {
     }
 
     fn serialize_bytes(self, value: &[u8]) -> Result<(), NoTerm> {
-        self.atom(&hex::encode(value));
+        self.atom(&atomos_hexadecimal::encode(value));
         Ok(())
     }
 
@@ -1149,11 +1149,9 @@ impl<'t> Deserializer<'t> for Reader<'t, '_> {
     fn deserialize_bytes<V: Visitor<'t>>(self, visitor: V) -> Result<V::Value, NoTerm> {
         self.alone(|reader| {
             let atom = reader.atom()?;
-            match hex::decode(atom) {
-                Ok(bytes) if !atom.bytes().any(|byte| byte.is_ascii_uppercase()) => {
-                    visitor.visit_byte_buf(bytes)
-                }
-                _ => Err(reader
+            match atomos_hexadecimal::decode(atom) {
+                Ok(bytes) => visitor.visit_byte_buf(bytes),
+                Err(_) => Err(reader
                     .refused("an atom that is not lower-case hexadecimal digits, two to a byte")),
             }
         })
@@ -2255,7 +2253,7 @@ mod tests {
         }
 
         fn visit_byte_buf<E: de::Error>(self, bytes: Vec<u8>) -> Result<String, E> {
-            Ok(hex::encode(bytes))
+            Ok(atomos_hexadecimal::encode(bytes))
         }
     }
 

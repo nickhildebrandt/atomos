@@ -286,7 +286,7 @@ pub fn verified(document: &Document, signers: &Signers) -> Result<Verified, Erro
     if !signers.0.contains(&fingerprint) {
         return Err(Error::Untrusted {
             subject: signer.subject(),
-            fingerprint: hex::encode(fingerprint),
+            fingerprint: atomos_hexadecimal::encode(fingerprint),
         });
     }
     for reference in [list, properties_reference] {

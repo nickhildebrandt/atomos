@@ -184,8 +184,8 @@ fn agreed(computed: [u8; 32], reckoned: [u8; 32]) -> Result<(), Error> {
         return Ok(());
     }
     Err(Error::Disagrees {
-        computed: hex::encode(computed),
-        tpm: hex::encode(reckoned),
+        computed: atomos_hexadecimal::encode(computed),
+        tpm: atomos_hexadecimal::encode(reckoned),
     })
 }
 
@@ -331,15 +331,15 @@ fn held(loaded: &ObjectPublic, sealed_for: [u8; PCR], moment: &Moment) -> Result
     }
     if loaded.policy == moment.clone().in_secure_boot_state(sealed_for).digest() {
         return Err(Error::AnotherSecureBootState {
-            sealed: hex::encode(sealed_for),
-            now: hex::encode(moment.secure_boot()),
+            sealed: atomos_hexadecimal::encode(sealed_for),
+            now: atomos_hexadecimal::encode(moment.secure_boot()),
         });
     }
     Err(Error::NotTheSeal(format!(
         "its policy is {}, not this moment's {}, nor this moment's under the PCR 7 it says it was \
          sealed for: another image's PCR-policy key or another reference",
-        hex::encode(&loaded.policy),
-        hex::encode(moment.digest())
+        atomos_hexadecimal::encode(&loaded.policy),
+        atomos_hexadecimal::encode(moment.digest())
     )))
 }
 

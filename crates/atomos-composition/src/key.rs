@@ -94,7 +94,7 @@ impl Key {
 impl fmt::Display for Key {
     /// In lower-case hexadecimal, as a name is printed and pasted.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&hex::encode(self.0))
+        formatter.write_str(&atomos_hexadecimal::encode(self.0))
     }
 }
 
@@ -791,7 +791,10 @@ mod tests {
             before,
             keyed(&account(false), &[7; 32], &FactsRead::new(), &mut world()).expect("keyed")
         );
-        assert_eq!(before.to_string(), hex::encode(before.bytes()));
+        assert_eq!(
+            before.to_string(),
+            atomos_hexadecimal::encode(before.bytes())
+        );
     }
 
     /// Verifies: REQ-BUILD-727. Technique: partition over the facts' values

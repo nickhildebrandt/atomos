@@ -483,7 +483,7 @@ pub(super) mod tests {
         let compressed =
             atomos_testkit::zfs_answers::resume_record(packed).expect("compressed in memory");
         let checksum = super::fletcher_4_first(&compressed);
-        let record = hex::encode(&compressed);
+        let record = atomos_hexadecimal::encode(&compressed);
         format!("1-{checksum:x}-{:x}-{record}", packed.len())
     }
 
@@ -560,7 +560,7 @@ pub(super) mod tests {
             .collect();
         // A record whose checksum holds but which inflates to nothing.
         let broken = [0x78_u8, 0x9c, 0xff, 0xff, 0xff, 0xff];
-        let broken_record = hex::encode(broken);
+        let broken_record = atomos_hexadecimal::encode(broken);
         let broken_sum = super::fletcher_4_first(&broken);
         let too_long = format!("{:x}", LONGEST_RESUME_RECORD + 1);
         for (text, refusal) in [
@@ -618,7 +618,7 @@ pub(super) mod tests {
         // The record read whole: one byte more after the stream is refused.
         let mut longer = compressed.clone();
         longer.push(0);
-        let longer_record = hex::encode(&longer);
+        let longer_record = atomos_hexadecimal::encode(&longer);
         let longer_sum = super::fletcher_4_first(&longer);
         assert_eq!(
             ResumeToken::read(&format!("1-{longer_sum:x}-{length}-{longer_record}")),

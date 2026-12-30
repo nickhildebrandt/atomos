@@ -877,7 +877,7 @@ fn named(name: &str) -> bool {
 /// that a drawing of a source by another recipe is never taken for its
 /// drawing by this one.
 pub(super) fn rendering(rendered: &Path, recipe: &[u8], text: &[u8]) -> std::path::PathBuf {
-    let mut keyed = hex::encode(atomos_cryptography::digest::shared(
+    let mut keyed = atomos_hexadecimal::encode(atomos_cryptography::digest::shared(
         atomos_cryptography::digest::Shared::ManualDiagram,
         recipe,
     ))
@@ -886,7 +886,7 @@ pub(super) fn rendering(rendered: &Path, recipe: &[u8], text: &[u8]) -> std::pat
     keyed.extend_from_slice(text);
     rendered.join(format!(
         "{}.svg",
-        hex::encode(atomos_cryptography::digest::shared(
+        atomos_hexadecimal::encode(atomos_cryptography::digest::shared(
             atomos_cryptography::digest::Shared::ManualDiagram,
             &keyed
         ))

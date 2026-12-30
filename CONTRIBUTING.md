@@ -2335,6 +2335,7 @@ can test.
 | `atomos-concordance` | One build in every image (decision 0318): what an image carries, each thing with its one build, held with other images' to one concordance or refused naming each build and the images that carry it -- a package atomos built and signed by its project's db key, all else across projects -- and a run's images entered into its directory, read back by its own builds and by the verdict over a stage's parts on several machines. A leaf beneath the build engine, which reads an image's record into it, and the CI's driver, which links nothing of the product (decision 0200) |
 | `atomos-quic` | QUIC's transport without input or output, adopted from quinn-proto (decision 0382): packets, frames, streams, loss recovery and congestion control, address validation and the amplification limit, connection IDs that carry their HMAC, the Retry token sealed; its packet protection and handshake the QUIC provider of `atomos-cryptography`; and the link attestation's pre-filter in front of an endpoint, silent to everyone without the project's contact key |
 | `atomos-unit-file` | systemd's unit files read and written once (systemd.syntax(7)): units, drop-ins and the managers' configuration read as systemd's parser reads them -- sections in order, assignments at their place, continued lines and comments -- and refused where systemd loads nothing; a command line's words, prefixes and commands, and a word's specifiers resolved by its table; and the typed form every unit is written from, rendered in one fixed order; a leaf |
+| `atomos-hexadecimal` | Bytes written as hexadecimal digits and read back, the one codec: lower case as atomos writes every digest, key and identity, upper case where a format names a key so, with a separator between bytes where a format writes a fingerprint so, and read strictly -- the exact length and lower case, or either case where another's format allows both -- a leaf on thiserror alone, which PID 1 and every other crate reach |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -2463,8 +2464,9 @@ inherited from the workspace, each by the crate it is:
   it as the build does; the rule is written there once, never in either.
 - `atomos-attestation` depends on `atomos-image` -- the one extend of a
   PCR, the SHA-256 bank's identifier and the reader of the Secure Boot
-  databases' signature lists -- and on `atomos-cryptography`, and on
-  nothing else of the workspace: a pure computation, which the updater on
+  databases' signature lists -- on `atomos-cryptography`, and on
+  `atomos-hexadecimal`, in which a PCR's value is said, and on nothing
+  else of the workspace: a pure computation, which the updater on
   the target, the command line and a verifier ask alike. `atomos-image`
   never depends on it. Its domain is `foundation`: the device's TPM crate
   and the hardware harness read the TPM's structures by it, as a verifier
@@ -2530,8 +2532,8 @@ inherited from the workspace, each by the crate it is:
   (REQ-UPDATE-247, decision 0150), and on `atomos-journal`, `atomos-error`
   and `atomos-version`, as every program of atomos does. It runs on the
   target, as the units of the `updates` module ask it (decision 0067).
-  `atomos-update-interface` depends on nothing of this project, on `hex`
-  alone: a name of the project's, a version as a build writes one and a
+  `atomos-update-interface` depends on nothing of this project but
+  `atomos-hexadecimal`, the one codec, a leaf: a name of the project's, a version as a build writes one and a
   SHA-256 in hexadecimal, read once for the updater and `atomos-rollout`
   alike, so that neither links the other's library (§5d rule 4).
   `atomos-modules` reads its writer of the updater's settings and where
@@ -2650,7 +2652,8 @@ inherited from the workspace, each by the crate it is:
   the daemon (decision 0226); nothing of the build side reads it.
 - `atomos-systemd-client` depends on `atomos-dbus`, whose messages,
   values and connections its calls are made of and its answers read
-  from, and on nothing else of this project. It holds the one copy of
+  from, and on `atomos-hexadecimal`, in which a unit's name escapes a
+  byte, and on nothing else of this project. It holds the one copy of
   `org.freedesktop.systemd1`'s names, private to it, its calls carried
   by whichever connection a caller holds -- the system bus and the
   manager's private socket; and the person's bus only until the person's
@@ -3138,9 +3141,10 @@ inherited from the workspace, each by the crate it is:
   one judgement of a unit the image installed it remembers an app by, and
   on `atomos-access`, whose
   presence, ordered verdict and access record's sources its decision's
-  outcome is made a verdict by, so that no asker has a second set, and on
+  outcome is made a verdict by, so that no asker has a second set, on
   `atomos-error`, which says a refusal and an absence whole in the
-  verdict's reason. It is
+  verdict's reason, and on `atomos-hexadecimal`, which reads a path's
+  escaped bytes. It is
   the permission model's one definition -- its resources and subjects, the
   table of grants and the access history with their readers and writers,
   and the decision (decision 0274) -- which the build writes the project's
@@ -3241,7 +3245,8 @@ inherited from the workspace, each by the crate it is:
   `atomos-cryptography`, whose composite signs each note under a namespace
   of its own and whose SHA-512 names an index in its timestamp, and
   `atomos-ledger`, whose signed note, its one signing and its one trust are
-  every note's of atomos (decision 0307). It knows no recipe and no
+  every note's of atomos (decision 0307), and `atomos-hexadecimal`, in
+  which a digest is written and read. It knows no recipe and no
   build: whoever builds a line hands it each recipe's moment, key and
   digest, the release signer signs through its requests, and a reader
   holds what it fetched to the release key through it.
@@ -3249,8 +3254,9 @@ inherited from the workspace, each by the crate it is:
   `atomos-cryptography`, whose SHA-256 pins a release and keys a recipe,
   `atomos-hardware`, whose one baseline every recipe is compiled for
   (decision 0301), `atomos-yaml`, which reads a recipe as the
-  configuration is read, and `atomos-cargo`, the one reader of what
-  `cargo tree` answers, a cargo recipe's effective features. It
+  configuration is read, `atomos-cargo`, the one reader of what
+  `cargo tree` answers, a cargo recipe's effective features, and
+  `atomos-hexadecimal`, in which a pin is written and read. It
   is a format of its own, read, planned and keyed, and knows nothing of
   builds: the engine runs a plan, and holds a fetched release to the
   recipe's source with the one verification of a release on its own
@@ -3280,7 +3286,8 @@ inherited from the workspace, each by the crate it is:
   alone (roadmap M24.4, the coordinator's ruling of 2026-12-25).
 - `atomos-settings` depends on nothing of this project but
   `atomos-cryptography`, whose digest names a profile and a virtual
-  machine's card (roadmap M11.8),
+  machine's card (roadmap M11.8), `atomos-hexadecimal`, in which that
+  digest is written,
   `atomos-network-plan`, the plan it writes for the Network Manager,
   `atomos-ip-address`, the prefixes the plan's addresses are said in,
   `atomos-error`, which says the plan's refusal whole, and `atomos-yaml`,
@@ -3316,9 +3323,10 @@ inherited from the workspace, each by the crate it is:
   arithmetic (decision 0309).
 - `atomos-intrusion-rules` depends on `atomos-ip-address`, whose
   prefixes a rule's address sets are drawn in, and `atomos-text-location`,
-  whose one place type its refusals name, and of the libraries on `hex`, the
+  whose one place type its refusals name, and `atomos-hexadecimal`, the
   one hexadecimal codec (decision 0053), by which a written content's
-  bytes and a DCERPC interface's UUID are spelt, and `thiserror`. It
+  bytes and a DCERPC interface's UUID are spelt, and of the libraries on
+  `thiserror`. It
   reads Suricata 8's rule language into one normal form
   (decision 0402): pure, no input or output and no clock, so that the
   intrusion detection engine, its comparison with Suricata and the
@@ -3364,8 +3372,8 @@ inherited from the workspace, each by the crate it is:
   who connected (decision 0216); and, for Wi-Fi, on `atomos-dbus`, the
   synchronous client it talks to `wpa_supplicant` with (decisions 0150,
   0243), on `atomos-cryptography`, whose HKDF derives a card's address on
-  each network (decision 0137), and on `hex`, the SSID and the file name
-  of a person's profile in hexadecimal (decision 0245); and on
+  each network (decision 0137), and on `atomos-hexadecimal`, the SSID and
+  the file name of a person's profile in hexadecimal (decision 0245); and on
   `atomos-accounts`, by which it reads the uids of the accounts its scopes
   are granted to (decision 0290); on `atomos-dns`, DNS's one reader of a
   host name's text, by which it reads a served client's host name
@@ -3449,7 +3457,8 @@ inherited from the workspace, each by the crate it is:
   CA's (roadmap M18.7) and the device's renewing client's (M18.10) --
   so that both ends run the one protocol (decision 0385).
 - `atomos-ecosystem` depends on nothing of this project but
-  `atomos-cryptography`, whose one reader of base64 reads npm's hashes. It
+  `atomos-cryptography`, whose one reader of base64 reads npm's hashes,
+  and `atomos-hexadecimal`, in which a pin's hash is written. It
   reads a project's lock and judges its entries, and does nothing else --
   no input or output: the fetch through the one cache and the form a tool
   reads offline are the engine's (`atomos_engine::ecosystem`) -- so that
@@ -3483,10 +3492,11 @@ inherited from the workspace, each by the crate it is:
   store, and does no input or output (decision 0254), so that every crate
   of the PDF engine and the display list the drawing kit shares draw on
   one budget and inherit nothing through it.
-- `atomos-identity` depends on `atomos-brake` and `atomos-config` alone,
+- `atomos-identity` depends on `atomos-brake` and `atomos-config`,
   for the one grammar of names, kept with the entries named by it, and of
   a mail address (docs/schema/rules.md), which a person's, a group's, a
-  device's and a role's name are held to as the configuration's are. It
+  device's and a role's name are held to as the configuration's are, and
+  on `atomos-hexadecimal`, in which an identifier is written, alone. It
   decides every act on atomos Identity's directory and does no input or
   output (decision 0388), so that the Identity server, the management
   API's preview of an act and the publish of a configuration decide by
@@ -3510,8 +3520,9 @@ inherited from the workspace, each by the crate it is:
   client tells it over.
 - `atomos-trusted-list` depends on `atomos-xml`, the one XML reader a list
   is read and canonicalised by, on `atomos-cryptography`, whose
-  certificates, digests and base64 a signature is verified with; on
-  nothing else of this project, its instants counted by `jiff`, the one
+  certificates, digests and base64 a signature is verified with, and on
+  `atomos-hexadecimal`, in which a signer's pinned digest and fingerprint
+  are written and read; on nothing else of this project, its instants counted by `jiff`, the one
   calendar ([decision
   0107](docs/decisions/0107-the-clocks-count-time-with-jiff.md)). It reads
   no file, socket or clock: the build hands it the lists' bytes and lays down the file it writes, and the validator
@@ -3764,8 +3775,9 @@ inherited from the workspace, each by the crate it is:
 - `atomos-grafana` depends of this project on `atomos-cryptography`, whose
   framed SHA-256 a uid is taken from, `atomos-error`, whose text of every
   cause a file that is no JSON is refused with, and `atomos-jsonpath`, whose
-  Normalized Path names a node of a person's dashboard the check refuses, and
-  of the libraries on `hex`, `serde`, `serde_json` and `thiserror`. It does no input or
+  Normalized Path names a node of a person's dashboard the check refuses,
+  and `atomos-hexadecimal`, in which a uid's digits are written, and of the
+  libraries on `serde`, `serde_json` and `thiserror`. It does no input or
   output: the configuration hands it a workload's declaration and a file's
   bytes, and writes what it answers (roadmap M5.167).
 - `atomos-xml` depends on `atomos-text-location` alone of this project, for
@@ -3878,7 +3890,8 @@ inherited from the workspace, each by the crate it is:
   and reads what it saw.
 - `atomos-cryptography` depends on nothing of this project but
   `atomos-error`, a leaf whose one form it says OpenSSL's errors in (§5d
-  rule 39), and `atomos-openssl`, OpenSSL's binding, which depends on
+  rule 39), `atomos-hexadecimal`, a leaf in which it writes digests and
+  fingerprints, and `atomos-openssl`, OpenSSL's binding, which depends on
   nothing of this project and which no other crate may depend on (decision
   0261). Every crate but
   `atomos-init` may reach it -- PID 1 stays free of OpenSSL -- and it
@@ -3915,8 +3928,11 @@ inherited from the workspace, each by the crate it is:
   of the frames it answers beyond the line (decision 0440). It is the world outside an image, simulated (§7): a test
   stands it in front of a network the image dials, and nothing it does
   reaches into what it tests; no crate of the product depends on it.
-- `atomos-qemu` depends on nothing of this project. It is the machine
-  a test starts an image on -- QEMU and its firmware, at the paths Debian
+- `atomos-qemu` depends on `atomos-namespace`, which its names are built
+  from (decision 0319), on `atomos-dbus`, whose writer of a D-Bus address
+  tells QEMU's display its bus (decision 0150), on `atomos-error`, and on
+  `atomos-hexadecimal`, in which it writes a machine's identity. It is
+  the machine a test starts an image on -- QEMU and its firmware, at the paths Debian
   installs them, the machine described once (`machine`: its processors,
   memory, disks -- each in the logical block it answers in, in bytes, as
   QEMU's `logical_block_size` takes it, no type of the image crate's --
@@ -3942,7 +3958,9 @@ inherited from the workspace, each by the crate it is:
   a machine's hardware bill is written in (roadmap M4.242), and
   `atomos-syscall-process`, whose one readers of `/proc/meminfo` and of a
   control group's bound and what it holds say the memory a machine has
-  free (roadmap M0.146), and is handed the one cryptography library's
+  free (roadmap M0.146), and `atomos-hexadecimal`, a leaf in which its
+  record writes identifiers and digests, and is handed the one
+  cryptography library's
   SHA-256 by the program that reads a machine's parts (decision 0308)
   rather than reach it. The build derives
   requirements into it (`atomos-config`, `atomos-engine`), the command line
@@ -4040,7 +4058,8 @@ inherited from the workspace, each by the crate it is:
   root's file is named by (roadmap M0.296), and `atomos-archive-encoder`
   and `atomos-archive-decoder`, by which a file kept compressed is written
   and read back within its bounds (roadmap M4.80, M15.123): the store names
-  no compression library of its own. It is a store and its collector, and
+  no compression library of its own; and `atomos-hexadecimal`, in which a
+  root's file writes its anchors and digests. It is a store and its collector, and
   knows nothing of what an entry holds. `atomos-oci`'s fetch scheduler reaches it
   for one thing: the lock a file arriving in a place of the cache is written
   under (`atomos_cache::arriving`), which the collection takes part in, so
@@ -4071,6 +4090,7 @@ inherited from the workspace, each by the crate it is:
   `atomos scan`.
 - `atomos-security-documents` depends on nothing of this project but
   `atomos-cryptography`, whose SHA-256 a document is held to,
+  `atomos-hexadecimal`, in which that digest is written,
   `atomos-cyclonedx-form`, CycloneDX's form, which a CycloneDX document is
   read into before anything in it is believed, and `atomos-error`, whose
   read into before anything in it is believed, `atomos-error`, whose one
@@ -4090,8 +4110,9 @@ inherited from the workspace, each by the crate it is:
 - `atomos-kms` depends on nothing of this project but `atomos-protobuf`,
   whose wire its messages are read and written in, `atomos-cryptography`,
   whose seal under a long-lived key and whose key derivation it takes
-  (decision 0074), and `atomos-secret`, whose box holds the key encryption key and
-  every seed. It does no input or output: the gRPC server that carries its
+  (decision 0074), `atomos-secret`, whose box holds the key encryption key and
+  every seed, and `atomos-hexadecimal`, in which a key ID's bytes are
+  written. It does no input or output: the gRPC server that carries its
   calls and the service on the vault's key are its callers (decision
   0384).
 - `atomos-font` depends on nothing of this project but `atomos-error`,
@@ -4292,8 +4313,9 @@ inherited from the workspace, each by the crate it is:
   drives, on `atomos-modulekit`, whose declarations its plans carry, and on
   `atomos-graph`, whose structure function derives each group's budget, so
   that the simulation judges budgets by the one answer to "may these go
-  down together" (dependency-model §3.2), and on `hex`, the one way atomos
-  writes hexadecimal (decision 0053), for the tape in a run's first line.
+  down together" (dependency-model §3.2), and on `atomos-hexadecimal`, the
+  one way atomos writes hexadecimal (decision 0053), for the tape in a run's
+  first line.
   It is test code: its scheduler, fleet and adversary are its own, without
   a dependency (roadmap M16.12), and no program depends on it.
 - `atomos-composition` depends on `atomos-graph`, whose graph it keeps,
@@ -4301,7 +4323,8 @@ inherited from the workspace, each by the crate it is:
   on `atomos-kernel-modules`, whose module tree it draws a module's
   edges from, on `atomos-objects`, the owned objects and the words its
   declarations are keyed in, on `atomos-elf`, whose `.note.dlopen`
-  priority a library's edge is drawn with, and, as a build dependency only, on
+  priority a library's edge is drawn with, on `atomos-hexadecimal`, in
+  which a digest is written and read, and, as a build dependency only, on
   `atomos-epoch`, which works out each kind's realiser's epoch from the code
   its module reaches (§5d rule 8), and on nothing else of this project. It is the vocabulary of
   what an image is made of -- artefacts, roots of intent, components,
@@ -4529,6 +4552,15 @@ inherited from the workspace, each by the crate it is:
   own tables read by alike. A leaf on `thiserror` alone, so that both sides
   may link it and the driver still links nothing of the product (§5a, "a
   function both the driver and the product need lives in a leaf").
+- `atomos-hexadecimal` depends on nothing of this project: bytes written
+  as hexadecimal and read back, the one codec (§5d rule 28; decision 0053
+  as amended 2026-12-27) -- lower case as atomos writes every digest, key
+  and identity, upper case and upper case separated where a format names a
+  thing so, read strictly in lower case where atomos wrote the text and in
+  either case where another's format allows both, into a vector or an
+  array of exactly its length. A leaf on `thiserror` alone, so that PID 1,
+  the build and the desktop write and read hexadecimal by one function and
+  none wraps a strict reading of its own.
 - `atomos-directories` depends on nothing of this project: a person's
   directories, read once (§5d rule 28; roadmap M22.621) -- the base
   directories of the XDG Base Directory Specification as the environment's
@@ -6060,10 +6092,11 @@ other reader, review: until M0.2 (01-standardsregistry).
     an entry asserted through a journal a program is handed (the
     greeter's), which the list names.
 28. **A helper two modules need is written once** (C-HELPERS-3), in the lowest crate both may
-    depend on. Where §5 leaves no crate both may reach, a widely used crate
-    that does exactly that (§4, `hex`) is taken; where none does, a leaf
-    crate of the workspace's own, named for what it holds — never `util` or
-    `common`.
+    depend on. Where §5 leaves no crate both may reach, a widely used and
+    maintained crate that does exactly that (§4) is taken; where none does,
+    a leaf crate of the workspace's own, named for what it holds — never
+    `util` or `common` (`atomos-hexadecimal`, which took the place of the
+    unmaintained `hex`, decision 0053 as amended 2026-12-27).
 
 **Enforcement:** `clippy::allow_attributes` and
 `clippy::allow_attributes_without_reason` at `deny`; stage 1's conformance

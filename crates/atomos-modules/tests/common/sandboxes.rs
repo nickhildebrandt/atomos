@@ -37,7 +37,7 @@ pub(crate) const MONTH_URL: &str =
 pub(crate) fn month_pinned() -> Pin {
     Pin {
         url: MONTH_URL.to_owned(),
-        sha256: hex::encode(atomos_cryptography::digest::content(MONTH)),
+        sha256: atomos_hexadecimal::encode(atomos_cryptography::digest::content(MONTH)),
         size: u64::try_from(MONTH.len()).expect("small"),
     }
 }
@@ -55,7 +55,7 @@ pub(crate) const K3S: &[u8] = b"k3s, as a test's build stands it in\n";
 pub(crate) fn k3s_pinned() -> Pin {
     Pin {
         url: atomos_modules::k3s::BINARY_URL.to_owned(),
-        sha256: hex::encode(atomos_cryptography::digest::content(K3S)),
+        sha256: atomos_hexadecimal::encode(atomos_cryptography::digest::content(K3S)),
         size: u64::try_from(K3S.len()).expect("small"),
     }
 }

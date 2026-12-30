@@ -19,7 +19,7 @@
 use atomos_cryptography::digest::Pinned;
 use atomos_ledger::decimal;
 
-use crate::{Word, digest};
+use crate::Word;
 
 /// The timestamp's first line: what the note is.
 pub const HEADER: &str = "atomos release timestamp";
@@ -99,7 +99,7 @@ impl Timestamp {
             self.expires,
             self.index.version,
             self.index.size,
-            hex::encode(self.index.sha512.bytes())
+            atomos_hexadecimal::encode(self.index.sha512.bytes())
         )
     }
 }
@@ -158,7 +158,7 @@ fn named(text: &str) -> Option<Named> {
     let mut fields = text.split(' ');
     let version = decimal::read(fields.next()?)?;
     let size = decimal::read(fields.next()?)?;
-    let sha512 = Pinned::read(digest(fields.next()?)?);
+    let sha512 = Pinned::read(atomos_hexadecimal::decode(fields.next()?).ok()?);
     fields.next().is_none().then_some(Named {
         version,
         size,
@@ -185,7 +185,7 @@ mod tests {
     #[test]
     fn a_note_is_pinned_by_its_sha512() {
         assert_eq!(
-            hex::encode(pin("abc").bytes()),
+            atomos_hexadecimal::encode(pin("abc").bytes()),
             "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a\
              2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"
         );

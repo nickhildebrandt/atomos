@@ -23,6 +23,9 @@ atomos-error = { workspace = true }
 # What the machine's processor can do, as CPUID says it, which the image
 # is held to (decision 0099).
 atomos-hardware = { workspace = true }
+# The root hash the kernel shows, written as a command line names it
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The UKI's command line, and the verity partition made again from the
 # system the kernel verified, by the build's own writer.
 atomos-image = { workspace = true }
@@ -50,9 +53,6 @@ atomos-update = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
-# The root hash the kernel shows, written as a command line names it
-# (decision 0053).
-hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

@@ -95,7 +95,7 @@ mod tests {
         let early = EarlyKey::of(&unlock).expect("derived");
         assert_eq!(EARLY_LABEL, b"atomos early key");
         assert_eq!(
-            hex::encode(early.expose_secret()),
+            atomos_hexadecimal::encode(early.expose_secret()),
             "b41f048008c7efaddd607e6b27d0a15909f42d728c4f1361e9b9240ff993d307"
         );
         // Printed, it says what it is and nothing of the key.

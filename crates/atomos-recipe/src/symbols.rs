@@ -218,7 +218,7 @@ pub fn linked(name: &str) -> String {
             || byte >= 0x7F
         {
             symbol.push('%');
-            symbol.push_str(&hex::encode([byte]));
+            symbol.push_str(&atomos_hexadecimal::encode([byte]));
         } else {
             symbol.push(char::from(byte));
         }

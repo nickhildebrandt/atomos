@@ -137,9 +137,9 @@ fn quoted(text: &str) -> Result<Vec<u8>, Error> {
             b'_' => bytes.push(b' '),
             b'=' => {
                 let (digits, after) = rest.split_at_checked(2).ok_or(Error::Text)?;
-                let mut pair = [0_u8; 1];
-                hex::decode_to_slice(digits, &mut pair).map_err(|_| Error::Text)?;
-                bytes.extend_from_slice(&pair);
+                let [byte]: [u8; 1] =
+                    atomos_hexadecimal::decode_either_case(digits).map_err(|_| Error::Text)?;
+                bytes.push(byte);
                 rest = after;
             }
             b'!'..=b'~' => bytes.push(byte),

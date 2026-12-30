@@ -195,7 +195,7 @@ impl Keyring {
     pub fn fingerprints(&self) -> Vec<String> {
         self.certificates
             .iter()
-            .map(|certificate| hex::encode_upper(certificate.primary.fingerprint))
+            .map(|certificate| atomos_hexadecimal::encode_upper(certificate.primary.fingerprint))
             .collect()
     }
 
@@ -205,7 +205,7 @@ impl Keyring {
     pub fn pins(&self) -> Vec<String> {
         self.certificates
             .iter()
-            .map(|certificate| hex::encode(certificate.primary.pin))
+            .map(|certificate| atomos_hexadecimal::encode(certificate.primary.pin))
             .collect()
     }
 
@@ -258,7 +258,7 @@ impl Keyring {
         let (certificates, unread) = certificates(&decoded(file)?)?;
         let found: Vec<String> = certificates
             .iter()
-            .map(|certificate| hex::encode(certificate.primary.pin))
+            .map(|certificate| atomos_hexadecimal::encode(certificate.primary.pin))
             .collect();
         let mut held = found.clone();
         let mut named: Vec<String> = pins.iter().map(|pin| pin.to_ascii_lowercase()).collect();
@@ -1063,7 +1063,12 @@ mod tests {
             let signed = ed25519_signed(0x13, &fields, &private, &[primary.hashed(), &framed]);
             file.extend(packet(2, &signed));
         }
-        (private, file, primary.fingerprint, hex::encode(primary.pin))
+        (
+            private,
+            file,
+            primary.fingerprint,
+            atomos_hexadecimal::encode(primary.pin),
+        )
     }
 
     /// Verifies: REQ-SIGN-193, REQ-SIGN-194. Requirement: a primary's end is
@@ -1099,7 +1104,7 @@ mod tests {
         assert_eq!(certificate.declared_end(1), None, "before it said");
         // Pinned, it signs on its pin alone and says when it ends.
         let pinned = Keyring::pinned(&file, &[&pin]).expect("pinned");
-        let primary = hex::encode_upper(certificate.primary.fingerprint);
+        let primary = atomos_hexadecimal::encode_upper(certificate.primary.fingerprint);
         assert_eq!(
             ending(&pinned, 20_000, 20_000),
             [(primary.clone(), Some(100_001))]
@@ -1164,7 +1169,12 @@ mod tests {
         keyring
             .signers(at, now)
             .iter()
-            .map(|signer| (hex::encode_upper(signer.key.fingerprint), signer.ends))
+            .map(|signer| {
+                (
+                    atomos_hexadecimal::encode_upper(signer.key.fingerprint),
+                    signer.ends,
+                )
+            })
             .collect()
     }
 
