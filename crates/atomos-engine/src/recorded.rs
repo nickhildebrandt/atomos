@@ -52,7 +52,7 @@ use atomos_oci::fetch::Wanted;
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 
-use crate::manifest::{Archive, Builder, Package, Toolchain, Variable};
+use crate::manifest::{Archive, Builder, Epoch, Package, Toolchain, Variable};
 use crate::mirror::{Mirrors, PassedOver};
 use crate::miss::{Miss, Outcome};
 use crate::plan::Plan;
@@ -93,6 +93,8 @@ pub struct Recorded {
     pub variables: Vec<Variable>,
     /// Every step of the plan, in order.
     pub steps: Vec<Step>,
+    /// The epochs its steps were kept under, each with its parts.
+    pub epochs: Vec<Epoch>,
     /// Every package installed in the image.
     pub packages: Vec<Package>,
     /// Every container image of atomos's own the build packed, in the
@@ -132,6 +134,7 @@ struct Whole {
     // None where the build packed none: the record writes none then.
     #[serde(default)]
     containers: Option<Contained>,
+    epochs: Vec<Epoch>,
     packages: Vec<Package>,
     durations: Vec<Took>,
     #[serde(rename = "built")]
@@ -315,6 +318,7 @@ impl From<Whole> for Recorded {
                 .into_iter()
                 .map(|stepped| stepped.step)
                 .collect(),
+            epochs: whole.epochs,
             packages: whole.packages,
             containers: (whole.containers.into_iter())
                 .flat_map(|contained| contained.images)
@@ -1099,6 +1103,14 @@ mod tests {
                 outcome: Outcome::Ran(Miss::FirstBuild),
                 recipes: Vec::new(),
             }],
+            epochs: vec![crate::manifest::Epoch {
+                of: crate::manifest::STEP_RUNNER.to_owned(),
+                epoch: [1; 32],
+                parts: vec![crate::manifest::EpochPart {
+                    part: "code".to_owned(),
+                    digest: [2; 32],
+                }],
+            }],
             packages: vec![package("vim", "1")],
             containers: Vec::new(),
             // What [`written`]'s record says the step took when it ran.
@@ -1556,6 +1568,7 @@ mod tests {
                 microseconds: 1_250_000,
                 spent: None,
             }],
+            epochs: record.epochs,
             packages: record.packages,
             ..crate::manifest::tests::a_record()
         };
@@ -1653,6 +1666,10 @@ mod tests {
         // base image's line of an atomos before, or a field left out, is a
         // record of another form, which is not read (decision 0082).
         assert_eq!(read(&written(|_| ())), Ok(recorded()));
+        // An epoch's digest that is no SHA-256: no record a build writes.
+        let unhexed = written(|value| value["epochs"][0]["parts"][0]["digest"] = "zz".into());
+        let refused = read(&unhexed).expect_err("no SHA-256");
+        assert!(refused.0.contains("`zz` is no SHA-256"), "{}", refused.0);
         let based = written(|value| value["base"] = "debian:trixie".into());
         let refused = read(&based).expect_err("another form");
         assert!(
