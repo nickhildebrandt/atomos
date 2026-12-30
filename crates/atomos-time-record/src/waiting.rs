@@ -43,6 +43,7 @@ use std::time::{Duration, Instant};
 
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
+use atomos_syscall::malformed::Unreadable;
 use atomos_syscall::time::{
     Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec, Timex, TimexStatus,
     clock_adjtime, timerfd_create, timerfd_settime,
@@ -75,9 +76,9 @@ pub trait Woken {
     ///
     /// # Errors
     ///
-    /// What the kernel answered, where the events could not be waited for
-    /// or read.
-    fn woken(&mut self, within: Duration) -> Result<bool, Errno>;
+    /// [`Error::Unwaited`] where the events could not be waited for, and
+    /// [`Error::Unheard`] where what they told could not be read.
+    fn woken(&mut self, within: Duration) -> Result<bool, Error>;
 }
 
 /// The machine's events a waiter is woken by: the clock set, and every
@@ -179,43 +180,25 @@ impl Woken for Watched {
         !self.directory.join(UNSETTABLE).exists()
     }
 
-    fn woken(&mut self, within: Duration) -> Result<bool, Errno> {
+    fn woken(&mut self, within: Duration) -> Result<bool, Error> {
         let mut asked = [
             PollFd::new(&self.changes, PollFlags::IN),
             PollFd::new(&self.timer, PollFlags::IN),
         ];
-        if poll(&mut asked, Some(&Timespec::from(within)))? == 0 {
+        if poll(&mut asked, Some(&Timespec::from(within))).map_err(Error::Unwaited)? == 0 {
             return Ok(false);
         }
         let (changed, set) = (asked[0].revents(), asked[1].revents());
         if !changed.is_empty() {
-            drained(&self.changes)?;
+            // What changed is asked of the kernel, not of the events.
+            inotify::drained(&self.changes, drop).map_err(Error::Unheard)?;
             // The directory made again, or made at all, is watched now.
-            self.watched()?;
+            self.watched().map_err(Error::Unwaited)?;
         }
         if !set.is_empty() {
-            self.rearmed()?;
+            self.rearmed().map_err(Error::Unwaited)?;
         }
         Ok(true)
-    }
-}
-
-/// Every event `changes` holds, read and let go: what changed is asked of
-/// the kernel, not of them -- here, and by `atomos-time`'s wait for the
-/// hypervisor's clock.
-///
-/// # Errors
-///
-/// The kernel's error to a read of `changes` other than its having
-/// nothing more to tell.
-pub fn drained(changes: &OwnedFd) -> Result<(), Errno> {
-    let mut events = [0_u8; 4096];
-    loop {
-        let read = atomos_syscall::io::read(changes, &mut events);
-        if matches!(read, Ok(0) | Err(Errno::AGAIN)) {
-            return Ok(());
-        }
-        read?;
     }
 }
 
@@ -289,7 +272,7 @@ impl std::fmt::Display for Waited {
 }
 
 /// Why a wait for the clock failed: never taken for a clock synchronised.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
     /// The kernel would not say how the clock stands.
     #[error("the kernel would not say how the clock stands")]
@@ -300,6 +283,11 @@ pub enum Error {
     /// The clock's changes could not be waited for ([`Woken::woken`]).
     #[error("the clock's changes could not be waited for")]
     Unwaited(#[source] Errno),
+    /// What the clock's changes told could not be read
+    /// ([`Woken::woken`]): the kernel's answer to the read, or events it
+    /// told that are not whole.
+    #[error("what the clock's changes told could not be read")]
+    Unheard(#[source] Unreadable),
 }
 
 /// The kernel asked by `read` -- whether the clock is marked
@@ -312,7 +300,7 @@ pub enum Error {
 ///
 /// # Errors
 ///
-/// [`Error::Unread`] or [`Error::Unwaited`].
+/// [`Error::Unread`], or [`Woken::woken`]'s.
 pub fn wait(
     within: Duration,
     read: &mut dyn FnMut() -> Result<(bool, i64), Errno>,
@@ -328,7 +316,7 @@ pub fn wait(
             return Ok(Waited::Unsettable);
         }
         let left = within.saturating_sub(started.elapsed());
-        if !woken.woken(left).map_err(Error::Unwaited)? {
+        if !woken.woken(left)? {
             return Ok(Waited::Elapsed { within });
         }
     }

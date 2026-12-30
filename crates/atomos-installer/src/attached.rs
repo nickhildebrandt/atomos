@@ -26,7 +26,6 @@ use std::time::{Duration, Instant};
 use atomos_output::Output;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
-use atomos_syscall_process::Errno;
 
 use crate::error::{Error, Said as _};
 use crate::serial::Sources;
@@ -38,10 +37,6 @@ pub const DEV: &str = "dev";
 /// are not attached yet: a minute -- a disk behind a USB hub spun up,
 /// found and linked, many times over.
 pub const RECORDED_WITHIN: Duration = Duration::from_secs(60);
-
-/// What is read of the watch's events at once: many of them, each a name
-/// of a node or a link.
-const EVENTS: usize = 4096;
 
 /// What waits for the kernel or udev to report a block device.
 pub trait Records {
@@ -104,14 +99,9 @@ impl Records for Udev {
             .said("waiting for a disk to be attached")?;
         // What waits is read and passed over: a node or a link put in place
         // says only that the disks are to be found again.
-        let mut events = [0_u8; EVENTS];
-        loop {
-            match atomos_syscall::io::read(&self.watch, &mut events) {
-                Ok(_) => {}
-                Err(Errno::AGAIN) => return Ok(()),
-                Err(error) => return Err(error).said("reading what the kernel and udev reported"),
-            }
-        }
+        inotify::drained(&self.watch, drop)
+            .map(drop)
+            .said("reading what the kernel and udev reported")
     }
 }
 

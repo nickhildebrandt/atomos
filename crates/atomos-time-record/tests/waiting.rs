@@ -7,6 +7,7 @@
 
 use std::time::Duration;
 
+use atomos_syscall::malformed::Unreadable;
 use atomos_syscall_process::Errno;
 use atomos_testkit::timeout::Timeout;
 use atomos_time_record::waiting::{
@@ -38,10 +39,10 @@ impl Woken for Wakings {
         self.settable
     }
 
-    fn woken(&mut self, _within: Duration) -> Result<bool, Errno> {
+    fn woken(&mut self, _within: Duration) -> Result<bool, Error> {
         let answer = self.answers[self.asked];
         self.asked += 1;
-        answer
+        answer.map_err(Error::Unwaited)
     }
 }
 
@@ -269,6 +270,10 @@ fn how_a_wait_ended_is_said_and_at_which_weight() {
         (
             Error::Unwaited(Errno::BADF),
             "the clock's changes could not be waited for",
+        ),
+        (
+            Error::Unheard(Unreadable::Kernel(Errno::BADF)),
+            "what the clock's changes told could not be read",
         ),
     ] {
         assert_eq!(error.to_string(), said);
