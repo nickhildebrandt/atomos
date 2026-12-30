@@ -912,6 +912,29 @@ moment in seconds: a recipe's date moves only with its release, so a
 rebuild of a neighbour changes none of its bytes (the coordinator's ruling
 6 of 2026-12-24).
 
+Its second, in every plan but a cargo build's, is glibc's own tunable
+for the heap's step, `GLIBC_TUNABLES=glibc.malloc.top_pad=67108864` (the
+GNU C Library manual, "Memory Allocation Tunables";
+`atomos_recipe::plan::HEAP_STEP`): a growing heap asks the kernel for
+64 MiB more than the request at once, where glibc's default is 128 KiB
+more, and keeps 64 MiB when it shrinks, so that a compiler's heap is not
+grown and faulted in again page by page but by transparent huge pages,
+which the build machines take `always`: Linux's build takes 9 % less
+processor time, glibc's 3.5 % ([measurement
+0528](../measurements/0528-glibc-s-heap-step-under-the-recipes-builds.md)).
+It is laid by the plan's kind, never by a recipe. A cargo build is not
+given it: Rust's compiler brings its own allocator (jemalloc, in place of
+`malloc`), which the setting does not reach, and the Rust load measured
+no gain with it -- 6.6 % more processor time and 31 % more page faults,
+under the build machines' load, not resolved (the coordinator's ruling of
+2026-12-29). It is a variable of the plan, and so of the key's `plan`
+part, because it could change an output: a program that writes out heap
+memory it never initialised can write other bytes, since the setting
+also holds the size from which glibc maps a block of its own, zeroed by
+the kernel, where the default would reuse the heap. An output it changed
+is kept under another key; none of the builds measured with it made
+other bytes.
+
 A plan runs in an environment of its own: nothing of the machine's leaks
 in. The evidence build learned this from cargo, which followed an inherited
 `CARGO_TARGET_DIR` out of the release's tree.
