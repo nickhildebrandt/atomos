@@ -423,7 +423,7 @@ fn split_var_and_indexes<'a>(
     match split_var_and_indexes_internal(arg, mode, vars) {
         Ok(split) => Some(split),
         Err(malformed) => {
-            streams.err.append(&malformed.said());
+            streams.error.append(&malformed.said());
             None
         }
     }
@@ -612,7 +612,7 @@ fn query(
 
     for arg in args {
         let Some(split) = split_var_and_indexes(arg, mode, parser.vars(), streams) else {
-            builtin_print_error_trailer(parser, streams.err, cmd);
+            builtin_print_error_trailer(parser, streams.error, cmd);
             return Err(STATUS_CMD_ERROR);
         };
 
@@ -809,7 +809,7 @@ fn erase_in_scope(
 ) -> Result<(), ErrorCode> {
     for arg in args {
         let Some(split) = split_var_and_indexes(arg, set_mode.mode, parser.vars(), streams) else {
-            builtin_print_error_trailer(parser, streams.err, cmd);
+            builtin_print_error_trailer(parser, streams.error, cmd);
             return Err(STATUS_CMD_ERROR);
         };
 
@@ -1023,7 +1023,7 @@ fn set_internal(
     let set_mode = opts.set_mode;
 
     let Some(split) = split_var_and_indexes(var_expr, set_mode.mode, parser.vars(), streams) else {
-        builtin_print_error_trailer(parser, streams.err, cmd);
+        builtin_print_error_trailer(parser, streams.error, cmd);
         return Err(STATUS_INVALID_ARGS);
     };
 

@@ -8,4 +8,5 @@
 //! text by one line, `use crate::prelude::*;`.
 
 pub(crate) use crate::wutil::sprintf;
+pub(crate) use crate::{eprintf, printf};
 pub(crate) use atomos_aosh_widestring::{IntoCharIter, L, ToWString, WExt, WString, wstr};

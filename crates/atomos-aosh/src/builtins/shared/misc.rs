@@ -492,7 +492,7 @@ pub fn builtin_run(parser: &mut Parser, argv: &mut [&wstr], streams: &mut IoStre
     };
     let ended = (builtin.function)(parser, streams, argv);
     let output_status = streams.out.flush_and_check_error();
-    let error_status = streams.err.flush_and_check_error();
+    let error_status = streams.error.flush_and_check_error();
     match resolved_status(ended, output_status, error_status) {
         Some(code) => ProcStatus::from_exit_code(said_status(name, code)),
         None => ProcStatus::empty(),
@@ -1025,7 +1025,7 @@ pub fn builtin_break_continue(
         .any(|block| [BlockType::WhileBlock, BlockType::ForBlock].contains(&block.typ()));
     if !in_loop {
         streams
-            .err
+            .error
             .appendln(&sprintf!("%s: Not inside of loop", argv[0]));
         return Err(STATUS_CMD_ERROR);
     }

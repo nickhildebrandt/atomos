@@ -159,7 +159,7 @@ pub fn functions(
     let args = &args[optind..];
 
     if opts.print_help {
-        builtin_print_error_trailer(parser, streams.err, CMD);
+        builtin_print_error_trailer(parser, streams.error, CMD);
         return Ok(SUCCESS);
     }
 

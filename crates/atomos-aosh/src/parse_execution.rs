@@ -797,7 +797,7 @@ impl<'tree> ExecutionContext<'tree> {
             let parser = ctx.parser();
             // Determine the actual command. This may be an implicit cd.
             let external_cmd = path_try_get_path(&cmd, parser.vars());
-            match external_cmd.err {
+            match external_cmd.error {
                 None => external_cmd.path,
                 Some(error) => {
                     // If the specified command does not exist, and is undecorated, try using an implicit cd.
@@ -2094,7 +2094,7 @@ mod tests {
         let mut io = IoChain::new();
         io.push(filler.clone());
         parser.eval(script, &io);
-        let output = IoBufferfill::finish(filler).newline_serialized();
+        let output = IoBufferfill::finish(filler).newline_serialised();
         String::from_utf8(output).expect("the scripts write UTF-8")
     }
 

@@ -1,35 +1,49 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/wutil/dir_iter.rs`; every other platform's code
-//! cut and the standard `matches!` in place of the `assert_matches` crate.
+//! cut, the standard `matches!` in place of the `assert_matches` crate, and an
+//! entry's name and inode read through its methods; its names, errors,
+//! documentation and tests by atomos's rules.
 
-use super::wopendir;
-use crate::wutil::DevInode;
+use std::{cell::Cell, io, os::unix::prelude::BorrowedFd, ptr::NonNull};
+
 use atomos_aosh_widestring::{WString, bytes2wcstring, wcs2zstring, wstr};
 use libc::{S_IFBLK, S_IFCHR, S_IFDIR, S_IFIFO, S_IFLNK, S_IFMT, S_IFREG, S_IFSOCK};
 use nix::{errno::Errno, fcntl::AtFlags, sys::stat::fstatat};
-use std::{cell::Cell, io, os::unix::prelude::BorrowedFd, ptr::NonNull};
+
+use super::wopendir;
+use crate::wutil::DevInode;
 
 /// Types of files that may be in a directory.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum DirEntryType {
-    Fifo = 1, // FIFO file
-    Chr,      // character device
-    Dir,      // directory
-    Blk,      // block device
-    Reg,      // regular file
-    Lnk,      // symlink
-    Sock,     // socket
-    Whiteout, // whiteout (from BSD)
+    /// A FIFO, a named pipe.
+    Fifo = 1,
+    /// A character device.
+    CharacterDevice,
+    /// A directory.
+    Dir,
+    /// A block device.
+    BlockDevice,
+    /// A regular file.
+    Regular,
+    /// A symbolic link.
+    Link,
+    /// A socket.
+    Sock,
+    /// A whiteout, BSD's mark of a file a union mount hides; Linux reports
+    /// none to a reader of a directory.
+    Whiteout,
 }
 
-/// An entry returned by DirIter.
+/// An entry returned by [`DirIter`].
+#[derive(Debug)]
 pub struct DirEntry {
-    /// File name of this entry.
-    pub name: WString,
+    // File name of this entry.
+    name: WString,
 
-    /// inode of this entry.
-    pub inode: libc::ino_t,
+    // inode of this entry.
+    inode: libc::ino_t,
 
     // Device, inode pair for this entry, or none if not yet computed.
     dev_inode: Cell<Option<DevInode>>,
@@ -37,7 +51,7 @@ pub struct DirEntry {
     // The type of the entry. This is initially none; it may be populated eagerly via readdir()
     // on some filesystems, or later via stat(). If stat() fails, the error is silently ignored
     // and the type is left as none(). Note this is an unavoidable race.
-    typ: Cell<Option<DirEntryType>>,
+    entry_type: Cell<Option<DirEntryType>>,
 
     // whether this could be a link, false if we know definitively it isn't.
     possible_link: Option<bool>,
@@ -47,27 +61,39 @@ pub struct DirEntry {
 }
 
 impl DirEntry {
-    /// Return the type of this entry, falling back to stat() if necessary.
-    /// If stat() fails because the file has disappeared, this will return none().
-    /// If stat() fails because of a broken symlink, this will return type lnk.
-    pub fn check_type(&self) -> Option<DirEntryType> {
-        // Call stat if needed to populate our type, swallowing errors.
-        if self.typ.get().is_none() {
-            self.do_stat();
-        }
-        self.typ.get()
+    /// The entry's file name, as the directory gave it.
+    #[must_use]
+    pub fn name(&self) -> &wstr {
+        &self.name
     }
 
-    /// Return whether this is a directory. This may call stat().
+    /// The entry's inode, as the directory gave it.
+    #[must_use]
+    pub fn inode(&self) -> libc::ino_t {
+        self.inode
+    }
+
+    /// Return the type of this entry, falling back to `stat()` if necessary.
+    /// If `stat()` fails because the file has disappeared, this will return none.
+    /// If `stat()` fails because of a broken symlink, this will return [`DirEntryType::Link`].
+    pub fn check_type(&self) -> Option<DirEntryType> {
+        // Call stat if needed to populate our type, swallowing errors.
+        if self.entry_type.get().is_none() {
+            self.do_stat();
+        }
+        self.entry_type.get()
+    }
+
+    /// Return whether this is a directory. This may call `stat()`.
     pub fn is_dir(&self) -> bool {
         self.check_type() == Some(DirEntryType::Dir)
     }
 
-    /// Return false if we know this can't be a link via d_type, true if it could be.
+    /// Return false if we know this can't be a link via `d_type`, true if it could be.
     pub fn is_possible_link(&self) -> Option<bool> {
         self.possible_link
     }
-    /// Return the device, inode pair for this entry, invoking stat() if necessary.
+    /// Return the device, inode pair for this entry, invoking `stat()` if necessary.
     pub fn dev_inode(&self) -> Option<DevInode> {
         if self.dev_inode.get().is_none() {
             self.do_stat();
@@ -75,25 +101,25 @@ impl DirEntry {
         self.dev_inode.get()
     }
 
-    /// Return the type of this entry if it is already available, otherwise none().
+    /// Return the type of this entry if it is already available, otherwise none.
     #[cfg(test)]
     fn fast_type(&self) -> Option<DirEntryType> {
-        self.typ.get()
+        self.entry_type.get()
     }
 
     /// Return whether this is a directory, if that's already known. None means we don't know
     /// yet (e.g. this is a symlink, whose target type can only be learned by following it,
-    /// i.e. calling stat()).
+    /// i.e. calling `stat()`).
     #[cfg(test)]
     fn is_dir_fast(&self) -> Option<bool> {
-        self.typ.get().map(|t| t == DirEntryType::Dir)
+        self.entry_type.get().map(|t| t == DirEntryType::Dir)
     }
 
     // Reset our fields.
     fn reset(&mut self) {
         self.name.clear();
         self.inode = 0;
-        self.typ.set(None);
+        self.entry_type.set(None);
         self.dev_inode.set(None);
     }
 
@@ -111,12 +137,12 @@ impl DirEntry {
                     inode: s.st_ino,
                 };
                 self.dev_inode.set(Some(dev_inode));
-                self.typ.set(stat_mode_to_entry_type(s.st_mode));
+                self.entry_type.set(stat_mode_to_entry_type(s.st_mode));
             }
-            Err(err) => {
-                match err {
+            Err(error) => {
+                match error {
                     Errno::ELOOP => {
-                        self.typ.set(Some(DirEntryType::Lnk));
+                        self.entry_type.set(Some(DirEntryType::Link));
                     }
                     Errno::EACCES
                     | Errno::EIO
@@ -125,10 +151,10 @@ impl DirEntry {
                     | Errno::ENAMETOOLONG
                     | Errno::ENODEV => {
                         // These are "expected" errors.
-                        self.typ.set(None);
+                        self.entry_type.set(None);
                     }
                     _ => {
-                        self.typ.set(None);
+                        self.entry_type.set(None);
                         // This used to print an error, but given that we have seen
                         // both ENODEV (above) and ENOTCONN,
                         // and that the error isn't actionable and shows up while typing,
@@ -144,11 +170,11 @@ impl DirEntry {
 fn dirent_type_to_entry_type(dt: u8) -> Option<DirEntryType> {
     match dt {
         libc::DT_FIFO => Some(DirEntryType::Fifo),
-        libc::DT_CHR => Some(DirEntryType::Chr),
+        libc::DT_CHR => Some(DirEntryType::CharacterDevice),
         libc::DT_DIR => Some(DirEntryType::Dir),
-        libc::DT_BLK => Some(DirEntryType::Blk),
-        libc::DT_REG => Some(DirEntryType::Reg),
-        libc::DT_LNK => Some(DirEntryType::Lnk),
+        libc::DT_BLK => Some(DirEntryType::BlockDevice),
+        libc::DT_REG => Some(DirEntryType::Regular),
+        libc::DT_LNK => Some(DirEntryType::Link),
         libc::DT_SOCK => Some(DirEntryType::Sock),
         // todo!("whiteout")
         _ => None,
@@ -158,11 +184,11 @@ fn dirent_type_to_entry_type(dt: u8) -> Option<DirEntryType> {
 fn stat_mode_to_entry_type(m: libc::mode_t) -> Option<DirEntryType> {
     match m & S_IFMT {
         S_IFIFO => Some(DirEntryType::Fifo),
-        S_IFCHR => Some(DirEntryType::Chr),
+        S_IFCHR => Some(DirEntryType::CharacterDevice),
         S_IFDIR => Some(DirEntryType::Dir),
-        S_IFBLK => Some(DirEntryType::Blk),
-        S_IFREG => Some(DirEntryType::Reg),
-        S_IFLNK => Some(DirEntryType::Lnk),
+        S_IFBLK => Some(DirEntryType::BlockDevice),
+        S_IFREG => Some(DirEntryType::Regular),
+        S_IFLNK => Some(DirEntryType::Link),
         S_IFSOCK => Some(DirEntryType::Sock),
         _ => {
             // todo!("whiteout")
@@ -171,6 +197,8 @@ fn stat_mode_to_entry_type(m: libc::mode_t) -> Option<DirEntryType> {
     }
 }
 
+/// A directory stream the C library opened, closed when dropped.
+#[derive(Debug)]
 struct DirFd(NonNull<libc::DIR>);
 
 impl DirFd {
@@ -201,13 +229,14 @@ impl Drop for DirFd {
     }
 }
 
-/// Class for iterating over a directory, wrapping readdir().
+/// Class for iterating over a directory, wrapping `readdir()`.
 /// This allows enumerating the contents of a directory, exposing the file type if the filesystem
-/// itself exposes that from readdir(). stat() is incurred only if necessary: if the entry is a
+/// itself exposes that from `readdir()`. `stat()` is incurred only if necessary: if the entry is a
 /// symlink, or if the caller asks for the stat buffer.
 /// Symlinks are followed.
+#[derive(Debug)]
 pub struct DirIter {
-    /// Whether this dir_iter considers the "." and ".." filesystem entries.
+    /// Whether this iterator considers the "." and ".." filesystem entries.
     withdot: bool,
 
     /// The storage for our entry. This allows us to iterate without allocating.
@@ -217,15 +246,25 @@ pub struct DirIter {
 impl DirIter {
     /// Open a directory at a given path.
     /// Note opendir is guaranteed to set close-on-exec by POSIX (hooray).
-    pub fn new(path: &wstr) -> io::Result<Self> {
+    ///
+    /// # Errors
+    ///
+    /// The error `opendir()` gives where the directory cannot be opened.
+    pub fn new(path: &wstr) -> Result<Self, io::Error> {
         Self::new_impl(path, false)
     }
 
-    pub fn new_with_dots(path: &wstr) -> io::Result<Self> {
+    /// Open a directory at a given path, as [`DirIter::new`] does, with its
+    /// "." and ".." entries among those it gives.
+    ///
+    /// # Errors
+    ///
+    /// The error `opendir()` gives where the directory cannot be opened.
+    pub fn new_with_dots(path: &wstr) -> Result<Self, io::Error> {
         Self::new_impl(path, true)
     }
 
-    fn new_impl(path: &wstr, withdot: bool) -> io::Result<Self> {
+    fn new_impl(path: &wstr, withdot: bool) -> Result<Self, io::Error> {
         let dir: *mut libc::DIR = wopendir(path);
         let Some(dir) = NonNull::new(dir) else {
             return Err(io::Error::last_os_error());
@@ -234,14 +273,15 @@ impl DirIter {
             name: WString::new(),
             inode: 0,
             dev_inode: Cell::new(None),
-            typ: Cell::new(None),
+            entry_type: Cell::new(None),
             dirfd: DirFd(dir),
             possible_link: None,
         };
         Ok(DirIter { withdot, entry })
     }
 
-    pub fn dir(&self) -> *mut libc::DIR {
+    /// Return the underlying directory stream.
+    fn dir(&self) -> *mut libc::DIR {
         self.entry.dirfd.dir()
     }
 
@@ -256,23 +296,27 @@ impl DirIter {
     }
 
     /// Read the next entry in the directory.
-    /// This returns an error if readir errors, or Ok(None) if there are no more entries; else an Ok entry.
-    /// This is slightly more efficient than the Iterator version, as it avoids allocating.
-    #[allow(clippy::should_implement_trait)]
-    pub fn next(&mut self) -> Option<io::Result<&DirEntry>> {
+    /// This returns an error if `readdir()` errors, or none if there are no more entries; else an
+    /// entry. This is slightly more efficient than the Iterator version, as it avoids allocating.
+    #[expect(
+        clippy::should_implement_trait,
+        reason = "the entry is lent from the iterator's own storage, which Iterator::next cannot \
+                  return"
+    )]
+    pub fn next(&mut self) -> Option<Result<&DirEntry, io::Error>> {
         let no_errno = Errno::from_raw(0);
         Errno::set(no_errno);
-        let dent = unsafe { libc::readdir(self.dir()).as_ref() };
-        let Some(dent) = dent else {
+        let raw_entry = unsafe { libc::readdir(self.dir()).as_ref() };
+        let Some(raw_entry) = raw_entry else {
             // readdir distinguishes between EOF and error via errno.
-            let err = Errno::last();
-            if err == no_errno {
+            let error = Errno::last();
+            if error == no_errno {
                 return None;
             }
-            return Some(Err(io::Error::from(err)));
+            return Some(Err(io::Error::from(error)));
         };
 
-        // dent.d_name is c_char; pretend it's u8.
+        // raw_entry.d_name is c_char; pretend it's u8.
         const {
             assert!(size_of::<libc::c_char>() == size_of::<u8>());
         }
@@ -281,7 +325,8 @@ impl DirIter {
         // the nominal buffer size; instead use the terminating nul byte.
         // libc issue 2669 (<https://github.com/rust-lang/libc/issues/2669>)
         // fish-shell issue 11221
-        let d_name = unsafe { std::ffi::CStr::from_ptr(dent.d_name.as_ptr().cast()) }.to_bytes();
+        let d_name =
+            unsafe { std::ffi::CStr::from_ptr(raw_entry.d_name.as_ptr().cast()) }.to_bytes();
 
         // Skip . and ..,
         // unless we've been told not to.
@@ -291,16 +336,16 @@ impl DirIter {
 
         self.entry.reset();
         self.entry.name = bytes2wcstring(d_name);
-        self.entry.inode = dent.d_ino;
+        self.entry.inode = raw_entry.d_ino;
 
-        let typ = dirent_type_to_entry_type(dent.d_type);
+        let entry_type = dirent_type_to_entry_type(raw_entry.d_type);
 
         // Do not store symlinks as we will need to resolve them.
-        if typ != Some(DirEntryType::Lnk) {
-            self.entry.typ.set(typ);
+        if entry_type != Some(DirEntryType::Link) {
+            self.entry.entry_type.set(entry_type);
         }
         // This entry could be a link if it is a link or unknown.
-        self.entry.possible_link = typ.map(|t| t == DirEntryType::Lnk);
+        self.entry.possible_link = entry_type.map(|t| t == DirEntryType::Link);
 
         Some(Ok(&self.entry))
     }
@@ -308,23 +353,25 @@ impl DirIter {
 
 #[cfg(test)]
 mod tests {
-    use super::{DirEntryType, DirIter};
-    use crate::prelude::*;
-    use atomos_aosh_widestring::L;
-    use nix::errno::Errno;
-    use nix::sys::stat::Mode;
     use std::fs::File;
     use std::path::PathBuf;
 
+    use atomos_aosh_widestring::L;
+    use nix::errno::Errno;
+    use nix::sys::stat::Mode;
+
+    use super::{DirEntryType, DirIter};
+    use crate::prelude::*;
+
     #[test]
-    fn test_dir_iter_bad_path() {
+    fn a_directory_that_does_not_exist_is_refused() {
         // Regression test: DirIter does not crash given a bad path.
         let dir = DirIter::new(L!("/a/bogus/path/which/does/notexist"));
         assert!(dir.is_err());
     }
 
     #[test]
-    fn test_no_dots() {
+    fn the_dot_entries_are_left_out_by_default() {
         // DirIter does not return . or .. by default.
         let mut dir = DirIter::new(L!(".")).expect("Should be able to open CWD");
         while let Some(entry) = dir.next() {
@@ -335,7 +382,7 @@ mod tests {
     }
 
     #[test]
-    fn test_dots() {
+    fn the_dot_entries_are_given_when_asked_for() {
         // DirIter returns . or .. if you ask nicely.
         let mut dir = DirIter::new_with_dots(L!(".")).expect("Should be able to open CWD");
         let mut seen_dot = false;
@@ -353,53 +400,53 @@ mod tests {
     }
 
     #[test]
-    #[allow(clippy::if_same_then_else)]
-    fn test_dir_iter() {
+    fn each_kind_of_entry_reads_as_its_type_with_links_followed() {
+        const DIRNAME: &str = "dir";
+        const REGNAME: &str = "reg";
+        const REGLINKNAME: &str = "reglink"; // link to regular file
+        const DIRLINKNAME: &str = "dirlink"; // link to directory
+        const BADLINKNAME: &str = "badlink"; // link to nowhere
+        const SELFLINKNAME: &str = "selflink"; // link to self
+        const FIFONAME: &str = "fifo";
+
         let baditer = DirIter::new(L!("/definitely/not/a/valid/directory/for/sure"));
         assert!(baditer.is_err());
-        let Err(err) = baditer else {
+        let Err(error) = baditer else {
             panic!("Expected error");
         };
-        let err = Errno::try_from(err).expect("Should have an errno value");
-        assert!(matches!(err, Errno::ENOENT | Errno::EACCES));
+        let error = Errno::try_from(error).expect("Should have an errno value");
+        assert!(matches!(error, Errno::ENOENT | Errno::EACCES));
 
         let temp_dir = atomos_aosh_tempfile::new_dir().unwrap();
         let basepath = WString::from(temp_dir.path().to_str().unwrap());
 
         let makepath = |s: &str| -> PathBuf { temp_dir.path().join(s) };
 
-        let dirname = "dir";
-        let regname = "reg";
-        let reglinkname = "reglink"; // link to regular file
-        let dirlinkname = "dirlink"; // link to directory
-        let badlinkname = "badlink"; // link to nowhere
-        let selflinkname = "selflink"; // link to self
-        let fifoname = "fifo";
         #[rustfmt::skip]
         let names = [
-            dirname, regname, reglinkname, dirlinkname,
-            badlinkname, selflinkname, fifoname,
+            DIRNAME, REGNAME, REGLINKNAME, DIRLINKNAME,
+            BADLINKNAME, SELFLINKNAME, FIFONAME,
         ];
 
         let is_link_name = |name: &wstr| -> bool {
-            name == reglinkname
-                || name == dirlinkname
-                || name == badlinkname
-                || name == selflinkname
+            name == REGLINKNAME
+                || name == DIRLINKNAME
+                || name == BADLINKNAME
+                || name == SELFLINKNAME
         };
 
         // Make our different file types
-        nix::unistd::mkdir(&makepath(dirname), Mode::from_bits(0o700).unwrap()).unwrap();
-        File::create(makepath(regname)).unwrap();
+        nix::unistd::mkdir(&makepath(DIRNAME), Mode::from_bits(0o700).unwrap()).unwrap();
+        File::create(makepath(REGNAME)).unwrap();
         {
             use std::os::unix::fs::symlink;
 
-            symlink(makepath(regname), makepath(reglinkname)).unwrap();
-            symlink(makepath(dirname), makepath(dirlinkname)).unwrap();
-            symlink("/this/is/an/invalid/path", makepath(badlinkname)).unwrap();
-            symlink(makepath(selflinkname), makepath(selflinkname)).unwrap();
+            symlink(makepath(REGNAME), makepath(REGLINKNAME)).unwrap();
+            symlink(makepath(DIRNAME), makepath(DIRLINKNAME)).unwrap();
+            symlink("/this/is/an/invalid/path", makepath(BADLINKNAME)).unwrap();
+            symlink(makepath(SELFLINKNAME), makepath(SELFLINKNAME)).unwrap();
         }
-        nix::unistd::mkfifo(&makepath(fifoname), Mode::from_bits(0o600).unwrap()).unwrap();
+        nix::unistd::mkfifo(&makepath(FIFONAME), Mode::from_bits(0o600).unwrap()).unwrap();
 
         let mut iter1 = DirIter::new(&basepath).expect("Should be able to open directory");
         let mut seen = 0;
@@ -409,22 +456,13 @@ mod tests {
             assert!(entry.name != "." && entry.name != "..");
             assert!(names.iter().any(|&n| entry.name == n));
 
-            let expected = if entry.name == dirname {
-                Some(DirEntryType::Dir)
-            } else if entry.name == regname {
-                Some(DirEntryType::Reg)
-            } else if entry.name == reglinkname {
-                Some(DirEntryType::Reg)
-            } else if entry.name == dirlinkname {
-                Some(DirEntryType::Dir)
-            } else if entry.name == badlinkname {
-                None
-            } else if entry.name == selflinkname {
-                Some(DirEntryType::Lnk)
-            } else if entry.name == fifoname {
-                Some(DirEntryType::Fifo)
-            } else {
-                panic!("Unexpected file type");
+            let expected = match entry.name.to_string().as_str() {
+                DIRNAME | DIRLINKNAME => Some(DirEntryType::Dir),
+                REGNAME | REGLINKNAME => Some(DirEntryType::Regular),
+                BADLINKNAME => None,
+                SELFLINKNAME => Some(DirEntryType::Link),
+                FIFONAME => Some(DirEntryType::Fifo),
+                _ => panic!("Unexpected file type"),
             };
 
             // Links should never have a fast type if we are resolving them, since we cannot resolve a
@@ -447,7 +485,7 @@ mod tests {
     }
 
     #[test]
-    fn test_is_dir_fast() {
+    fn a_link_s_type_is_unknown_until_it_is_resolved_once() {
         // is_dir_fast() must not require a stat(): for a symlink it should report None
         // (unknown) until something else (e.g. is_dir()) has resolved and cached the type.
         // This is the property completion code relies on to avoid following symlinks that

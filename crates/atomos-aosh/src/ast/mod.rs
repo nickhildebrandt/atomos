@@ -2830,7 +2830,7 @@ end
             let mut parser = TestParser::new();
             let command = WString::from(format!("printf %s '{quoted}' | fish_indent"));
             parser.eval(&command, &io);
-            String::from_utf8(IoBufferfill::finish(filler).newline_serialized())
+            String::from_utf8(IoBufferfill::finish(filler).newline_serialised())
                 .expect("fish_indent writes UTF-8")
         }
 

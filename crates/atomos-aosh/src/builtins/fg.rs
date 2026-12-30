@@ -57,7 +57,7 @@ fn chosen(
         }
         [arg] => {
             let Ok(pid) = parse_pid(streams, cmd, arg) else {
-                builtin_print_error_trailer(parser, streams.err, cmd);
+                builtin_print_error_trailer(parser, streams.error, cmd);
                 return None;
             };
             let Some((pos, job, group)) = parser
@@ -112,7 +112,7 @@ fn bring_to_foreground(
 ) -> BuiltinResult {
     let said = sprintf!(FOREGROUND_MESSAGE, job.job_id(), job.command());
     if streams.error_is_redirected {
-        streams.err.appendln(&said);
+        streams.error.appendln(&said);
     } else {
         // If we aren't redirecting, send output to real stderr, since stuff in sb_err won't get
         // printed until the command finishes.
