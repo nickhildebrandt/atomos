@@ -45,8 +45,10 @@
 //! before any of them starts, and refuses a machine whose reservation would
 //! take its test past it: what a test's machines need is never a guess of
 //! the run's, nor learnt by their running out of room. A request asking
-//! apart is refused only where it alone is past the declaration: it waits
-//! within it for the test's other worlds to end.
+//! apart is refused as past the declaration only where it alone is: it
+//! waits within it for the test's other worlds to end -- but is refused
+//! where what it would wait for was not asked apart, which stands until it
+//! is up, and once it has waited as long as its test's deadline.
 //!
 //! ## The protocol
 //!
