@@ -233,6 +233,9 @@ bitflags! {
         const ALLOW_SEALING = libc::MFD_ALLOW_SEALING;
         /// `MFD_HUGETLB`: in huge pages, on hugetlbfs.
         const HUGETLB = libc::MFD_HUGETLB;
+        /// `MFD_NOEXEC_SEAL`: made with no permission to execute, and sealed
+        /// against being given one (`F_SEAL_EXEC`).
+        const NOEXEC_SEAL = libc::MFD_NOEXEC_SEAL;
     }
 }
 
@@ -248,6 +251,8 @@ bitflags! {
         const GROW = libc::F_SEAL_GROW as u32;
         /// `F_SEAL_WRITE`: writing.
         const WRITE = libc::F_SEAL_WRITE as u32;
+        /// `F_SEAL_EXEC`: a change of the permissions to execute.
+        const EXEC = libc::F_SEAL_EXEC as u32;
 
         // A set the kernel hands back keeps the bits it set.
         const _ = !0;
@@ -340,10 +345,12 @@ mod tests {
             (libc::MFD_CLOEXEC, kernel::MFD_CLOEXEC),
             (MemfdFlags::ALLOW_SEALING.bits(), kernel::MFD_ALLOW_SEALING),
             (MemfdFlags::HUGETLB.bits(), kernel::MFD_HUGETLB),
+            (MemfdFlags::NOEXEC_SEAL.bits(), kernel::MFD_NOEXEC_SEAL),
             (SealFlags::SEAL.bits(), kernel::F_SEAL_SEAL),
             (SealFlags::SHRINK.bits(), kernel::F_SEAL_SHRINK),
             (SealFlags::GROW.bits(), kernel::F_SEAL_GROW),
             (SealFlags::WRITE.bits(), kernel::F_SEAL_WRITE),
+            (SealFlags::EXEC.bits(), kernel::F_SEAL_EXEC),
             (
                 FallocateFlags::KEEP_SIZE.bits(),
                 kernel::FALLOC_FL_KEEP_SIZE,

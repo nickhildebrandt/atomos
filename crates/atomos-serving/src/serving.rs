@@ -14,7 +14,7 @@ use atomos_journal::{Priority, Said};
 use atomos_peer::User;
 
 use crate::accepting::{Accepted, Accepting};
-use crate::caps::{Caps, Census, Full, Place};
+use crate::{Caps, Census, Place};
 
 /// A connection a service holds: its stream, and its place in the
 /// service's census -- counted for the user the kernel named at its
@@ -54,7 +54,7 @@ struct Holding {
     /// What the journal calls the socket.
     name: String,
     admitting: Admitting,
-    census: Census,
+    census: Census<User>,
     reserved: Reserved,
     /// How many connections in a row were closed as they came.
     closed: u32,
@@ -92,12 +92,13 @@ impl Serving {
     /// What the kernel answered where it could not be made not to wait.
     pub fn new(listener: UnixListener, name: &str, caps: Caps) -> Result<Self, io::Error> {
         listener.set_nonblocking(true)?;
+        let census = Census::new(caps);
         Ok(Self {
             accepting: Accepting::new(listener, name),
             holding: Holding {
                 name: name.to_owned(),
                 admitting: Admitting(Box::new(|_| None)),
-                census: Census::new(caps),
+                census,
                 reserved: Reserved(Box::new(|_| false)),
                 closed: 0,
             },
@@ -135,8 +136,8 @@ impl Holding {
             .and_then(|user| (self.admitting.0)(&stream).map_or(Ok(user), Err))
             .and_then(|user| {
                 self.census
-                    .admit(user, || (self.reserved.0)(&stream))
-                    .map_err(|full: Full| format!("{} (user {})", said(full), user.uid()))
+                    .admit(&user, || (self.reserved.0)(&stream))
+                    .map_err(|full| format!("{} (user {})", said(full), user.uid()))
             })
             .and_then(|held| stream.set_nonblocking(true).map(|()| held).map_err(said));
         match held {

@@ -1153,7 +1153,7 @@ mod tests {
 
     use atomos_journal::Priority;
     use atomos_journal::message::journal::CONNECTION_NOT_ACCEPTED;
-    use atomos_monotonic::{Clock as _, Moved};
+    use atomos_monotonic::{Moved, Now as _};
 
     use crate::answer::{Answer, Asking};
     use crate::settling::{DAEMON_PAUSE, SETTLING};
