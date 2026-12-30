@@ -20,14 +20,17 @@ const DAEMON: &str = env!("CARGO_BIN_EXE_atomos-testd");
 /// 443 and routing its way out through the prober; and the prober on the
 /// office at 10.20.0.9. The machine's ruleset is the firewall's: a SYN to
 /// 443 over 68 a second is left untracked and answered by the SYN proxy,
-/// which announces a window scale of 7, and one below is tracked and
-/// answered by the listener. A listener's scale follows the largest receive
+/// which announces a window scale of 7 and, as the firewall writes it, a
+/// window of one byte, and one below is tracked and answered by the
+/// listener. A listener's scale follows the largest receive
 /// buffer it may have: 7 for the kernel's default of 6 MiB, 9 for 16 MiB --
 /// `net.core.rmem_max`, the other bound, is no network namespace's, and a
 /// user namespace may not write it, so `net.ipv4.tcp_rmem`'s is widened.
 /// A SYN proxy needs conntrack to leave a connection it saw no SYN of alone
-/// (`nf_conntrack_tcp_loose` 0), and is asked first without. Each step says
-/// its name and what the daemon said, a line each, tab-separated.
+/// (`nf_conntrack_tcp_loose` 0), and is asked first without; and its answer
+/// is asked once more with the firewall's write taken out, its breaker.
+/// Each step says its name and what the daemon said, a line each,
+/// tab-separated.
 const SCRIPT: &str = r#"
 set -eu
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
@@ -67,6 +70,10 @@ table inet guard {
     chain raw {
         type filter hook prerouting priority raw; policy accept;
     }
+    chain early_output {
+        type filter hook output priority raw; policy accept;
+        tcp sport 443 tcp flags & (fin|syn|rst|ack) == syn|ack tcp window 0 notrack tcp window set 1
+    }
     chain input {
         type filter hook input priority filter; policy accept;
         iifname "uplink" tcp dport 443 ct state invalid,untracked synproxy mss 1460 wscale 7 timestamp sack-perm
@@ -88,6 +95,9 @@ threshold limit rate over 68/second
 ask loose "$testd" flood-syns 198.18.0.1 198.18.0.10 443
 m sh -c 'echo 0 > /proc/sys/net/netfilter/nf_conntrack_tcp_loose'
 ask flooded "$testd" flood-syns 198.18.0.1 198.18.0.10 443
+m nft flush chain inet guard early_output
+m nft add rule inet guard early_output tcp sport 443 "tcp flags & (fin|syn|rst|ack) == syn|ack" tcp window 0 notrack
+ask unwritten "$testd" flood-syns 198.18.0.1 198.18.0.10 443
 
 told
 ask spoofed o "$testd" watch-segments 10.20.0.9 2003 nsenter --net=$uplink "$testd" send-syn 10.20.0.9 2003 198.18.0.10 443
@@ -149,12 +159,12 @@ fn a_forged_handshake_is_answered_as_the_machine_s_guards_say() {
 
     // Under no flood, below the threshold, the listening socket answers
     // with its receive window and the scale of the largest buffer it may
-    // have; with no threshold, the SYN proxy answers with no window, and
-    // the scale it is told.
+    // have; with no threshold, the SYN proxy answers with the window of one
+    // byte the firewall writes, and the scale it is told.
     let scaled = |name: &str, scale: u8| {
         let answer = seen(&steps, name);
         assert!(
-            answer.is_syn_ack() && answer.window != 0 && answer.scale == Some(scale),
+            answer.is_syn_ack() && answer.window > 1 && answer.scale == Some(scale),
             "{name}: {answer}"
         );
     };
@@ -162,11 +172,14 @@ fn a_forged_handshake_is_answered_as_the_machine_s_guards_say() {
     scaled("widened", 9);
     let proxied = seen(&steps, "thresholdless");
     assert!(
-        proxied.is_syn_ack() && proxied.window == 0 && proxied.scale == Some(7),
+        proxied.is_syn_ack() && proxied.window == 1 && proxied.scale == Some(7),
         "{proxied}"
     );
     // Through five seconds of forged SYNs, the SYN proxy answers above the
-    // threshold, with its scale, and every connection is made -- but where
+    // threshold, with its scale and the window of one byte, and every
+    // connection is made; a client that speaks first, whose handshake's last
+    // ACK is lost, is handed on by its first byte within the second its
+    // retransmission timer would wait -- but where
     // conntrack takes up a connection it saw no SYN of, which it does
     // unless told not to: then the client's ACK never reaches the proxy,
     // and the listener resets it. Not every one: once the SYNs below the
@@ -183,13 +196,28 @@ fn a_forged_handshake_is_answered_as_the_machine_s_guards_say() {
     let number = |word: &str| -> u64 { word.parse().expect("a count") };
     let flooded = counted("flooded");
     assert!(
-        flooded.len() == 6
+        flooded.len() == 8
             && number(&flooded[0]) == 10
             && number(&flooded[1]) > 0
             && number(&flooded[2]) >= 5_000_000
             && number(&flooded[3]) > 0
-            && flooded[5] == "7",
+            && number(&flooded[4]) == 0
+            && flooded[6] == "7"
+            && flooded[7]
+                .parse::<u64>()
+                .is_ok_and(|micros| micros < 1_000_000),
         "{flooded:?}"
+    );
+    // Its breaker: the proxy's answer left at the kernel's window of none,
+    // counted as such, and the speaking client can only probe it, at the
+    // sequence number the cookie is not checked against -- held.
+    let unwritten = counted("unwritten");
+    assert!(
+        unwritten.len() == 8
+            && number(&unwritten[3]) == 0
+            && number(&unwritten[4]) > 0
+            && unwritten[7] == "held:0",
+        "{unwritten:?}"
     );
     let loose = counted("loose");
     assert!(

@@ -33,7 +33,7 @@
 //! | `fib saddr . mark . iif oif missing drop`, in `early` | Strict reverse-path filtering; loose on a tunnel. Where there are several ways out, what arrives by one is marked for the lookup to ask that one's table (Q-272). Over IPv6 strict wherever it is on, as no tunnel carries it |
 //! | TCP flags no stack sends, dropped in `early` | A scan's or a flood's, before the tracker looks them up |
 //! | `limit name $handshakes.<network>.tcp<port> notrack`, then `synproxy`, for each TCP opening on a network the internet reaches into, but the backup's endpoint, which one address alone reaches | Under a flood, a handshake answered with a cookie before the tracker keeps anything of it: a flood of forged SYNs fills no table (measurement 0097). Below the threshold, tracked as any other, with every option the client offered. The thresholds are the image's for the least table, redefined by a file `atomos-connection-table` writes for the table it sizes, where it wrote one |
-//! | `tcp sport <port> tcp flags & (fin\|syn\|rst\|ack) == syn\|ack tcp window 0 notrack`, in `early_output`, for each port the SYN proxy answers | The proxy's own answer, a SYN-ACK of no window that no listener sends, kept from the tracker as the SYN it answers was: tracked, it meets the entry a client's earlier connection from the same port left, closed, whose offsets shift the cookie, and the client is never handed on (measurement 0354) |
+//! | `tcp sport <port> tcp flags & (fin\|syn\|rst\|ack) == syn\|ack tcp window 0 notrack tcp window set 1`, in `early_output`, for each port the SYN proxy answers | The proxy's own answer, a SYN-ACK of no window that no listener sends, kept from the tracker as the SYN it answers was: tracked, it meets the entry a client's earlier connection from the same port left, closed, whose offsets shift the cookie, and the client is never handed on (measurement 0354). And given a window of one byte: a client that speaks first and lost its handshake ACK, or whose SYN the proxy sends the server was lost, sends a byte there, which carries its cookie as the proxy checks it, and is handed on, where at none it hangs (measurement 0354, section 6) |
 //! | `udp dport <port> notrack`, and its answers in `early_output`, for `WireGuard` on a network the internet reaches into | A forged datagram is no entry of the table. Each sender's handshakes are counted by what the datagram carries (`@th,64,32 0x1000000`, an initiation), since no new conversation can be told of an untracked port; `WireGuard`'s own limiter stays behind it |
 //! | `ct timeout set "translated"`, in `translation` before each `masquerade`: after the tracker, which a timeout object needs | A connection this machine translates is remembered idle for 2 h 4 min (RFC 5382); every other for the kernel's five days |
 //! | `ip saddr @own.<way out> meta mark set <table>`, in `ways_out`, where there are several | What this machine sends from its address on one way out leaves by that one, its address learnt as what arrives asks for it (Q-272) |
@@ -127,7 +127,7 @@ mod tunnels;
 
 use std::fmt::Write as _;
 
-use atomos_config::filtering::{self, WINDOW_SCALE};
+use atomos_config::filtering::{self, PROXIED_WINDOW, WINDOW_SCALE};
 use atomos_config::ipv6;
 use atomos_config::layers::Layer;
 use atomos_config::machine::{NETWORK_MANAGER_UNIT, Subsystem};
@@ -1220,22 +1220,30 @@ fn early_output(config: &Config) -> String {
              \t\t# from the same port left, closed and still remembered, which\n\
              \t\t# shifts its sequence number and timestamp by that connection's\n\
              \t\t# offsets: the cookie the client answers is no longer the\n\
-             \t\t# proxy's, and the client is never handed on (measurement 0354)."
+             \t\t# proxy's, and the client is never handed on (measurement 0354).\n\
+             \t\t# Then given a window of one byte, which the match has read as\n\
+             \t\t# none before: a client that speaks first and lost its\n\
+             \t\t# handshake ACK, or whose SYN the proxy sends the server was\n\
+             \t\t# lost, has room to send a byte, which carries its cookie as\n\
+             \t\t# the proxy checks it, and is handed on; at none it probes one\n\
+             \t\t# below and hangs for good (measurement 0354, section 6)."
         );
     }
     for port in ports {
         let _ = writeln!(
             out,
-            "\t\tmeta nfproto ipv4 tcp sport {port} {PROXY_SYN_ACK} notrack"
+            "\t\tmeta nfproto ipv4 tcp sport {port} {PROXY_SYN_ACK} notrack tcp window set \
+             {PROXIED_WINDOW}"
         );
     }
     out.push_str("\t}\n");
     out
 }
 
-/// What the SYN proxy's answer to a SYN is, exactly: a SYN-ACK whose
-/// window is none (`synproxy_send_client_synack` announces none until the
-/// server's connection exists), which no listener's is.
+/// What the SYN proxy's answer to a SYN is, exactly, as the kernel sends it:
+/// a SYN-ACK whose window is none (`synproxy_send_client_synack` announces
+/// none until the server's connection exists), which no listener's is. The
+/// rule that reads it gives it [`PROXIED_WINDOW`] after.
 const PROXY_SYN_ACK: &str = "tcp flags & (fin|syn|rst|ack) == syn|ack tcp window 0";
 
 /// The chain that routes what this machine sends from its address on one
