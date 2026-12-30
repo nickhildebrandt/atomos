@@ -30,18 +30,15 @@
 //!   stall it.
 //!
 //! Every draw -- a round's order, a program's windows -- is made from the
-//! run's seed by [`Draw`], a generator of its own: the same seed draws the
-//! same, so that a run given the seed a failure's run said
-//! (`ATOMOS_FLAKES_SEED`, [`super`]) draws its rounds again.
-
-#![expect(
-    clippy::disallowed_types,
-    reason = "debt (ci/owners.tsv, until 2027-01-31, M3.248): the flakes' own generator of draws, a double of atomos_cryptography::random::Seeded, until M3.248 moves its draws onto it"
-)]
+//! run's seed by [`Draw`], the workspace's one seeded stream begun at the
+//! seed's hash: the same seed draws the same, so that a run given the seed
+//! a failure's run said (`ATOMOS_FLAKES_SEED`, [`super`]) draws its rounds
+//! again.
 
 use std::time::Duration;
 
 use atomos_checksum::fnv;
+use atomos_syscall_process::random::Seeded;
 
 /// A round's thread count, as libtest is asked for it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -226,40 +223,27 @@ pub fn visit(rows: &[usize], round: u32) -> String {
     )
 }
 
-/// A generator of draws from a seed: `SplitMix64` (Steele, Lea and Flood,
-/// "Fast splittable pseudorandom number generators", OOPSLA 2014) over the
-/// FNV-1a hash of the seed's text, the workspace's one
-/// ([`atomos_checksum::fnv`]) -- no draw of the machine's, so that a seed
-/// draws the same on every machine and in every release of the driver that
-/// keeps this function.
+/// A generator of draws from a seed's text: the workspace's one seeded
+/// stream ([`Seeded`], §5d rule 28) begun at the FNV-1a hash of the text
+/// ([`fnv::hash`]) -- no draw of the machine's, so that a seed draws the
+/// same on every machine and in every release of the driver that keeps
+/// this function.
 #[derive(Debug, Clone)]
-pub struct Draw(u64);
+pub struct Draw(Seeded);
 
 impl Draw {
     /// The draws of `seed`.
     #[must_use]
     pub fn of(seed: &str) -> Self {
-        Self(fnv::hash(seed.as_bytes(), fnv::START))
-    }
-
-    /// The next draw.
-    pub fn next_word(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut mixed = self.0;
-        mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        mixed ^ (mixed >> 31)
+        Self(Seeded::new(fnv::hash(seed.as_bytes(), fnv::START)))
     }
 
     /// A draw below `bound`, none above it; zero for a bound of zero.
     pub fn below(&mut self, bound: u64) -> u64 {
-        if bound == 0 {
-            return 0;
+        match bound.checked_sub(1) {
+            Some(most) => self.0.up_to(most),
+            None => 0,
         }
-        // The draw's high bits scaled down (Lemire's multiplication), the
-        // bias at most one in 2^64 over a bound of a few thousand.
-        let scaled = u128::from(self.next_word()) * u128::from(bound);
-        u64::try_from(scaled >> 64).unwrap_or(bound - 1)
     }
 
     /// A duration between the two of `range`, both included to the
@@ -271,13 +255,10 @@ impl Draw {
         Duration::from_millis(low.saturating_add(self.below(span)))
     }
 
-    /// `items` in an order drawn (Fisher and Yates, as Durstenfeld wrote
-    /// it).
+    /// `items` in an order drawn, each of their orders as likely as any
+    /// other ([`Seeded::shuffle`]).
     pub fn shuffle<T>(&mut self, items: &mut [T]) {
-        for last in (1..items.len()).rev() {
-            let other = self.below(u64::try_from(last + 1).unwrap_or(u64::MAX));
-            items.swap(last, usize::try_from(other).unwrap_or(last));
-        }
+        self.0.shuffle(items);
     }
 }
 
@@ -382,13 +363,29 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-655. Technique: known-answer test of the
-    /// generator. Oracle: the same seed draws the same, another seed
-    /// another, and a shuffle keeps every item.
+    /// generator. Oracle: the draws and the order the driver's own FNV-1a
+    /// and `SplitMix64` made of these seeds before `Seeded` drew them (develop
+    /// 921fb0daf4, worked apart), so that a seed draws what it drew; the
+    /// same seed the same, another seed another, and a shuffle keeps every
+    /// item.
     #[test]
     fn a_seed_draws_the_same_every_time_and_another_seed_another() {
+        let mut draw = Draw::of("c7294a499c/20261224T150000Z");
+        assert_eq!(
+            [
+                draw.below(1000),
+                draw.below(1000),
+                draw.below(1000),
+                draw.below(1000)
+            ],
+            [693, 101, 311, 403]
+        );
+        let mut order: Vec<u32> = (0..8).collect();
+        Draw::of("order").shuffle(&mut order);
+        assert_eq!(order, [3, 7, 2, 0, 6, 4, 1, 5]);
         let words = |seed: &str| {
             let mut draw = Draw::of(seed);
-            (0..4).map(|_| draw.next_word()).collect::<Vec<_>>()
+            (0..4).map(|_| draw.below(u64::MAX)).collect::<Vec<_>>()
         };
         assert_eq!(
             words("c7294a499c/20261224T150000Z"),
@@ -396,10 +393,15 @@ mod tests {
         );
         assert_ne!(words("a"), words("b"));
         // The seed is FNV-1a's of the text, draft-eastlake-fnv's answer for
-        // "foobar", and the first word SplitMix64's of it: a seed a run
-        // said draws what it drew before the hash was the leaf's.
-        assert_eq!(Draw::of("foobar").0, 0x8594_4171_f739_67e8);
-        assert_eq!(words("foobar")[0], 0x5df2_9541_3403_de4f);
+        // "foobar", and the first word SplitMix64's of it, `Seeded`'s: a
+        // seed a run said draws what it drew before the hash was the leaf's
+        // and the stream the workspace's one.
+        assert_eq!(
+            atomos_checksum::fnv::hash(b"foobar", atomos_checksum::fnv::START),
+            0x8594_4171_f739_67e8
+        );
+        let mut foobar = Draw::of("foobar");
+        assert_eq!(foobar.0.draw(), 0x5df2_9541_3403_de4f);
         let mut items: Vec<u32> = (0..50).collect();
         Draw::of("order").shuffle(&mut items);
         let mut again: Vec<u32> = (0..50).collect();

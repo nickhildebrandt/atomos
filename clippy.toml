@@ -552,13 +552,6 @@ disallowed-types = [
     # which makes a digest only by the constructor of what it is of (decision
     # 0159, Left).
     { path = "atomos_openssl::sha::Sha256", reason = "a SHA-256 is made by atomos_cryptography::digest's constructor of what it is of: content, a named standard, a name another program shares, or the framing (CONTRIBUTING.md §13, decision 0159)", allow-invalid = true },
-    # A draw from a seed is atomos_cryptography::random::Seeded's (roadmap
-    # M3.186, M3.248). The flakes' own generator stood on develop when the
-    # one-technology rule came: refused to every new user, its two files
-    # granted until M3.248 moves their draws onto Seeded, a dated debt by the
-    # owner's grant of the doubles (Q-715, D-20261226-2249) that ends as a
-    # whole with the type.
-    { path = "atomos_ci::flakes::conditions::Draw", reason = "a draw from a seed is atomos_cryptography::random::Seeded's; Draw, the flakes' own generator, is a double that stood on develop, granted to its two files until M3.248 moves them onto Seeded (Q-715)", allow-invalid = true },
 ]
 
 disallowed-macros = [

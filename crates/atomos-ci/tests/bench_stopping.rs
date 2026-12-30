@@ -15,6 +15,7 @@
 
 use atomos_ci::bench::CONFIDENCE;
 use atomos_statistics::{BudgetSequence, Level, Sample, Standing, Verdict, compared};
+use atomos_syscall_process::random::Seeded;
 
 /// A scenario's rounds: its processor time a round, before and candidate.
 struct Rounds {
@@ -76,25 +77,12 @@ fn sequential(differences: &[f64], least: f64) -> (Verdict, Option<usize>) {
     (Verdict::Undecided, None)
 }
 
-/// A seeded source of standard normal draws: xorshift64* (Vigna, 2016)
-/// and the Box-Muller transform.
-struct Normal(u64);
-
-impl Normal {
-    fn uniform(&mut self) -> f64 {
-        self.0 ^= self.0 >> 12;
-        self.0 ^= self.0 << 25;
-        self.0 ^= self.0 >> 27;
-        let drawn = self.0.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 11;
-        #[expect(clippy::cast_precision_loss, reason = "53 bits, exact in f64")]
-        let drawn = drawn as f64;
-        (drawn + 0.5) / 9_007_199_254_740_992.0
-    }
-
-    fn draw(&mut self) -> f64 {
-        let (first, second) = (self.uniform(), self.uniform());
-        (-2.0 * first.ln()).sqrt() * (std::f64::consts::TAU * second).cos()
-    }
+/// A standard normal draw from `stream`: the Box-Muller transform of two
+/// draws of the unit interval, the first turned to `(0, 1]` so that its
+/// logarithm is finite.
+fn normal(stream: &mut Seeded) -> f64 {
+    let (first, second) = (1.0 - stream.unit(), stream.unit());
+    (-2.0 * first.ln()).sqrt() * (std::f64::consts::TAU * second).cos()
 }
 
 /// Verifies: REQ-CI-630, REQ-CI-632. Technique: comparison of two rules
@@ -144,10 +132,10 @@ fn the_rounds_the_bench_needs_by_each_rule_measured_on_its_baseline() {
     // 5 %, the processor time's on a loaded build machine (measurement
     // 0191): how often six rounds a version find it, and how many pairs the
     // sequential rule needs.
-    let mut normal = Normal(0x9E37_79B9_7F4A_7C15);
+    let mut stream = Seeded::new(0x9E37_79B9_7F4A_7C15);
     let (mut fixed_found, mut pairs) = (0, Vec::new());
     for _ in 0..400 {
-        let mut run = |factor: f64| (factor.ln() + 0.05 * normal.draw()).exp() * 100.0;
+        let mut run = |factor: f64| (factor.ln() + 0.05 * normal(&mut stream)).exp() * 100.0;
         let rounds: Vec<(f64, f64)> = (0..50).map(|_| (run(1.0), run(1.10))).collect();
         let (before, candidate): (Vec<f64>, Vec<f64>) = rounds[..6].iter().copied().unzip();
         if compared(&before, &candidate, CONFIDENCE)
