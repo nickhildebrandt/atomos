@@ -24,6 +24,7 @@ use atomos_calculator::search_provider::{self, Answers, OBJECT, WAIT};
 use atomos_calculator::settings::{SCHEMA, View};
 use atomos_calculator_model::answers::answer::Answer;
 use atomos_calculator_model::answers::answerer::Failure;
+use atomos_confinement::parent::Failure as Helped;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::search::{Service, Shell};
 use atomos_desktop_testkit::wait::{drained, until};
@@ -81,18 +82,12 @@ pub(crate) fn helper_by_name() {
             .map(|name| name.to_string_lossy().into_owned())
     });
     match named.as_deref() {
-        Some(HELPER) => {
-            let given = atomos_calculator_answers::given();
-            atomos_calculator_answers::confine();
-            atomos_calculator_answers::work(given.as_ref().ok());
-            std::process::exit(0);
-        }
-        Some(SILENT) => {
-            let mut buffer = [0_u8; 2048];
-            let mut channel = std::io::stdin().lock();
-            while matches!(std::io::Read::read(&mut channel, &mut buffer), Ok(came) if came > 0) {}
-            std::process::exit(0);
-        }
+        Some(HELPER) => atomos_calculator_answers::main(),
+        // Every question left unread and unanswered, until its parent ends
+        // it, as it ends every helper.
+        Some(SILENT) => loop {
+            std::thread::park();
+        },
         _ => {}
     }
 }
@@ -344,10 +339,12 @@ fn queued() {
     for (index, reply) in &replies {
         match (index, reply) {
             // The first is asked at once and given its whole wait.
-            (0, Some(Err(Failure::Deadline(within)))) => assert!(*within <= WAIT, "{replies:?}"),
+            (0, Some(Err(Failure::Helper(Helped::Deadline { within, .. })))) => {
+                assert!(*within <= WAIT, "{replies:?}");
+            }
             // Each after it came while the first was asked: what is left
             // of its wait, less than half of it, or nothing and unasked.
-            (1.., Some(Err(Failure::Deadline(within)))) => {
+            (1.., Some(Err(Failure::Helper(Helped::Deadline { within, .. })))) => {
                 assert!(*within < WAIT / 2, "{replies:?}");
             }
             (1.., Some(Err(Failure::Late))) => {}

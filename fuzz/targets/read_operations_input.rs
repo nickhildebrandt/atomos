@@ -11,11 +11,12 @@
 //!   `Copy`'s, a `Resume`'s and a `Discard`'s arguments: a work read is
 //!   one that may start, hands a descriptor for each of its folders, and
 //!   reads as itself when written as an app writes it, its proof among them;
-//! - `2`: the rest as what a job's helper says on its channel, through
-//!   `Report::read`: a report read takes no more than the bytes and reads
-//!   as itself when written again;
-//! - `3`: the rest as a request the service hands its helper, through
-//!   `Request::read`: one read is the very bytes when written again.
+//! - `2`: the rest as one message a job's helper says on its channel, as
+//!   the one channel hands it over (`atomos_fuzz::channel`) and
+//!   `Reports` reads it: a report read is no longer than a message
+//!   when written again, and reads as itself;
+//! - `3`: the rest as one order the service hands its helper, as the
+//!   channel hands it over and `Orders` reads it: one read is the very bytes when written again.
 //!
 //! The journals are the person's own files; the calls come from any app
 //! of the person's; the reports from a helper that read files nobody
@@ -28,11 +29,13 @@
 //! Checksums: the CRC-32C that frames each record of a journal, recomputed
 //! by `checksummed`.
 
+use atomos_confinement::channel::Messages as _;
 use atomos_dbus::message::Message;
+use atomos_fuzz::channel::framed;
 use atomos_operations::interface;
 use atomos_operations::journal;
 use atomos_operations::recovery;
-use atomos_operations::running::{Report, Request};
+use atomos_operations::running::{Orders, Reports};
 use atomos_operations::work::Kind;
 
 /// `rest` with the CRC-32C of each record's frame taken anew over the
@@ -112,28 +115,37 @@ fn call(rest: &[u8]) {
     let _ = interface::discarding(arguments);
 }
 
-/// The rest as what a helper says.
+/// The rest as one message a helper says, on the one channel.
 fn report(rest: &[u8]) {
-    let Ok(Some((report, taken))) = Report::read(rest) else {
-        return;
-    };
-    assert!(taken <= rest.len(), "a report read past its bytes");
-    let written = report.bytes();
-    assert_eq!(
-        Report::read(&written).ok(),
-        Some(Some((report, written.len()))),
-        "a report written again reads as another"
-    );
+    framed::<Reports>(rest, &[], |read| {
+        let Ok(received) = read else {
+            return;
+        };
+        let report = &received.message;
+        let written = report.bytes();
+        assert!(
+            written.len() <= Reports::LONGEST,
+            "a report written longer than a message"
+        );
+        assert_eq!(
+            Reports::read(&written).ok().as_ref(),
+            Some(report),
+            "a report written again reads as another"
+        );
+    });
 }
 
-/// The rest as a request.
+/// The rest as one order the service hands its helper, on the one channel.
 fn request(rest: &[u8]) {
-    let Some(bytes) = rest.try_into().ok() else {
-        return;
-    };
-    if let Some(request) = Request::read(&bytes) {
-        assert_eq!(request.bytes(), bytes, "a request written again differs");
-    }
+    framed::<Orders>(rest, &[], |read| {
+        if let Ok(received) = read {
+            assert_eq!(
+                received.message.bytes(),
+                rest,
+                "an order written again differs"
+            );
+        }
+    });
 }
 
 /// One run.

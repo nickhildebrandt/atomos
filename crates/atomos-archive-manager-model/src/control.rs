@@ -9,11 +9,12 @@
 //! had started, leaving its half-written files behind.
 
 use std::io::{self, BufRead, Write};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 use atomos_archive::name::{Bounds, NAME_BYTES};
+use atomos_confinement::parent::Cancel;
 
 use crate::error::Error;
 use crate::register::Register;
@@ -22,11 +23,13 @@ use crate::register::Register;
 /// the thread that runs it and the program that shows it.
 #[derive(Debug, Default)]
 pub struct Control {
-    /// Whether the person stopped the operation.
-    cancelled: AtomicBool,
+    /// Whether the person stopped the operation: the cancel a wait for
+    /// the archive's reader watches, so that Stop ends the reader at once
+    /// (decision 0350).
+    cancel: Cancel,
     /// The stop said to work that waits for it ([`Control::cancelled_within`]):
     /// a lock its look is made under, and the condition variable
-    /// [`Control::cancel`] notifies once the flag is set.
+    /// [`Control::cancel`] notifies once the cancel is set.
     stopping: (Mutex<()>, Condvar),
     /// Bytes done.
     done: AtomicU64,
@@ -58,22 +61,20 @@ impl Control {
         self.register.as_ref()
     }
 
-    /// Stops the operation at its next check, and wakes the work that
-    /// waits for the stop.
+    /// Stops the operation at its next check, a wait for its reader at
+    /// once, and wakes the work that waits for the stop.
     pub fn cancel(&self) {
-        // Ordering: Relaxed -- enough for a stop flag that is only polled and publishes no data:
-        // what a thread does on seeing it reads nothing this thread wrote before it.
-        self.cancelled.store(true, Ordering::Relaxed);
+        self.cancel.cancel();
         let (looking, stopped) = &self.stopping;
-        // Taken once the flag is set: a waiter looks under the lock, so it
-        // either finds the flag or is waiting already when it is notified.
+        // Taken once the cancel is set: a waiter looks under the lock, so it
+        // either finds the cancel or is waiting already when it is notified.
         drop(looking.lock().unwrap_or_else(PoisonError::into_inner));
         stopped.notify_all();
     }
 
     /// Waits until the operation is stopped, `within` at most: for work
     /// that has nothing to do but wait, woken by [`Control::cancel`] rather
-    /// than looking at the flag again after a while. Whether it was
+    /// than looking at the cancel again after a while. Whether it was
     /// stopped.
     #[must_use]
     pub fn cancelled_within(&self, within: Duration) -> bool {
@@ -93,10 +94,12 @@ impl Control {
     /// Whether the operation was stopped.
     #[must_use]
     pub fn is_cancelled(&self) -> bool {
-        // Ordering: Relaxed -- enough for polling the stop flag of `cancel`: the flag
-        // publishes no data, and a caller that sees it only stops, reading nothing the
-        // cancelling thread wrote.
-        self.cancelled.load(Ordering::Relaxed)
+        self.cancel.is_cancelled()
+    }
+
+    /// The cancel a wait for the reader watches.
+    pub(crate) const fn cancelling(&self) -> &Cancel {
+        &self.cancel
     }
 
     /// Nothing where the operation goes on.

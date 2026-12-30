@@ -105,13 +105,11 @@ fn main() -> ExitCode {
 }
 
 /// The decode helper's `main`, as `atomos-picture-loader` runs it: its
-/// descriptors taken, confined by its own layers and list, and its work
-/// done until its channel ends.
+/// descriptors taken, confined by its own layers and list, its work done
+/// until its channel ends, and its end said before its exit, at which its
+/// filter ends it.
 fn decode_helper() -> ! {
-    let mut given = atomos_picture_loader::given();
-    atomos_picture_loader::confine();
-    atomos_picture_loader::work(&mut given);
-    std::process::exit(0);
+    atomos_picture_loader::main()
 }
 
 /// A decode helper a picture broke: it ends by `SIGABRT`, as a decoder's
