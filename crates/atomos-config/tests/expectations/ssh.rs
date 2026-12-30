@@ -566,8 +566,8 @@ fn a_sealed_key_is_on_the_esp_and_this_boot_s_key_is_the_tpm_s() {
     assert_eq!(
         (breaks.as_str(), mends.as_str()),
         (
-            "mv /efi/EFI/atomos/ssh/host.tpm /efi/EFI/atomos/ssh/host.tpm.aside",
-            "mv /efi/EFI/atomos/ssh/host.tpm.aside /efi/EFI/atomos/ssh/host.tpm"
+            "mv /efi/EFI/ATOMOS/ssh/host.tpm /efi/EFI/ATOMOS/ssh/host.tpm.aside",
+            "mv /efi/EFI/ATOMOS/ssh/host.tpm.aside /efi/EFI/ATOMOS/ssh/host.tpm"
         )
     );
     assert!(
@@ -1103,7 +1103,7 @@ fn decided_by_the_esp(
         atomos_testkit::executable::write(bin.join(tool), format!("#!/bin/sh\n{body}\n"), 0o755);
     }
     let script = argv[2]
-        .replace("/efi/EFI/atomos", &directory.display().to_string())
+        .replace("/efi/EFI/ATOMOS", &directory.display().to_string())
         .replace("/run/atomos-init", &at.join("run").display().to_string());
     let ran = atomos_testkit::run::command(&argv[0])
         .arg(&argv[1])

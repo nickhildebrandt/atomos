@@ -874,7 +874,7 @@ fn the_brake_s_keeper_keeps_the_ledger_for_its_period_and_exits_as_its_unit_expe
     assert_eq!(shown(&machine, &["brake", "keep", "90"]).0, 0);
     // A file where the ESP's directory of atomos is: the lock is not
     // taken, nothing kept.
-    let atomos = machine.esp().join("EFI/atomos");
+    let atomos = machine.esp().join("EFI/ATOMOS");
     std::fs::remove_dir_all(&atomos).expect("taken away");
     std::fs::write(&atomos, "a file").expect("a file in its place");
     assert_eq!(shown(&machine, &["brake", "keep", "90"]).0, 1);

@@ -225,9 +225,9 @@ fn the_device_s_key_is_made_kept_beside_each_seal_and_opens_there() {
     let blocked = directory.path().join("a file");
     std::fs::write(&blocked, "where a directory goes").expect("written");
     let places = [
-        directory.path().join("esp0/EFI/atomos/vault/vault.tpm"),
+        directory.path().join("esp0/EFI/ATOMOS/vault/vault.tpm"),
         blocked.join("vault.tpm"),
-        directory.path().join("esp1/EFI/atomos/vault/vault.tpm"),
+        directory.path().join("esp1/EFI/ATOMOS/vault/vault.tpm"),
     ];
     let (result, said) = ran(&tpm, &image.words(&places));
     result.expect("installed");
@@ -306,7 +306,7 @@ fn two_installations_of_one_image_share_no_key() {
         let place = directory
             .path()
             .join(name)
-            .join("esp/EFI/atomos/vault/vault.tpm");
+            .join("esp/EFI/ATOMOS/vault/vault.tpm");
         let (result, said) = ran(&tpm, &image.words(std::slice::from_ref(&place)));
         result.expect("installed");
         let key = opened(&tpm, &image, &place, directory.path());
@@ -362,8 +362,8 @@ fn a_power_cut_before_the_seal_leaves_nothing_that_opens_and_setup_again_install
     let image = Image::made(directory.path());
     let tpm = machine(&directory.path().join("machine"));
     let places = [
-        directory.path().join("esp0/EFI/atomos/vault/vault.tpm"),
-        directory.path().join("esp1/EFI/atomos/vault/vault.tpm"),
+        directory.path().join("esp0/EFI/ATOMOS/vault/vault.tpm"),
+        directory.path().join("esp1/EFI/ATOMOS/vault/vault.tpm"),
     ];
     let carried = std::fs::read_to_string(&image.vault).expect("read");
     let image_key = || UnlockKey::unsealed(&std::fs::read(&image.key).expect("read")).expect("32");
@@ -519,7 +519,7 @@ fn without_a_recovery_key_the_key_is_escrowed_nowhere_and_that_is_said() {
         atomos_testkit::shallow::directory("test-setup-unescrowed").expect("a directory");
     let image = Image::made(directory.path());
     let tpm = machine(&directory.path().join("machine"));
-    let place = directory.path().join("esp/EFI/atomos/vault/vault.tpm");
+    let place = directory.path().join("esp/EFI/ATOMOS/vault/vault.tpm");
     let (_, escrow_at) = atomos_tpm::device::beside(&place);
     std::fs::create_dir_all(escrow_at.parent().expect("a directory")).expect("made");
     std::fs::write(&escrow_at, "an installation before's").expect("written");
@@ -1263,9 +1263,9 @@ fn on_a_passphrase_s_way_the_device_s_key_is_wrapped_under_the_image_s_key_last(
     let blocked = directory.path().join("a file");
     std::fs::write(&blocked, "where a directory goes").expect("written");
     let places = [
-        directory.path().join("esp0/EFI/atomos/vault/vault.tpm"),
+        directory.path().join("esp0/EFI/ATOMOS/vault/vault.tpm"),
         blocked.join("vault.tpm"),
-        directory.path().join("esp1/EFI/atomos/vault/vault.tpm"),
+        directory.path().join("esp1/EFI/ATOMOS/vault/vault.tpm"),
     ];
     // A seal an installation before left on a place: taken away.
     std::fs::create_dir_all(places[2].parent().expect("a directory")).expect("made");
@@ -1355,7 +1355,7 @@ fn on_a_passphrase_s_way_two_installations_of_one_image_share_no_key() {
         let place = directory
             .path()
             .join(name)
-            .join("esp/EFI/atomos/vault/vault.tpm");
+            .join("esp/EFI/ATOMOS/vault/vault.tpm");
         let (result, said) = ran(&tpm, &image.passphrase_words(std::slice::from_ref(&place)));
         result.expect("installed");
         let kept = wraps(&place);
@@ -1422,7 +1422,7 @@ fn on_a_passphrase_s_way_a_power_cut_before_the_key_wrap_leaves_nothing_that_ope
         atomos_testkit::shallow::directory("test-setup-cut-wrapped").expect("a directory");
     let image = Image::made(directory.path());
     let tpm = machine(&directory.path().join("machine"));
-    let places = [directory.path().join("esp0/EFI/atomos/vault/vault.tpm")];
+    let places = [directory.path().join("esp0/EFI/ATOMOS/vault/vault.tpm")];
     let carried = std::fs::read_to_string(&image.vault).expect("read");
     let (result, _) = ran(&tpm, &image.passphrase_words(&places));
     result.expect("installed");

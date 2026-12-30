@@ -280,7 +280,7 @@ pub struct Image {
     pub partitions: Vec<[u8; 16]>,
     /// The boot entry the firmware has to be given to start the disk
     /// (decision 0061): where its ESP holds atomos's systemd-boot under
-    /// `EFI/atomos/` ([`crate::disk::BESIDE_LOADER`]) and the fallback path
+    /// `EFI/ATOMOS/` ([`crate::disk::BESIDE_LOADER`]) and the fallback path
     /// is not atomos's ([`crate::disk::owns_the_fallback`]) -- a disk
     /// `atomos install --beside` installed beside another system's loader
     /// -- one that names that loader on the ESP's partition
@@ -302,7 +302,7 @@ pub struct Started {
     /// in its machine's directory, which counts nothing.
     pub name: String,
     /// The boot loader the firmware starts it by: systemd-boot under
-    /// `EFI/atomos/` on an ESP shared with another system
+    /// `EFI/ATOMOS/` on an ESP shared with another system
     /// ([`crate::disk::BESIDE_LOADER`]), at the fallback path on any other.
     pub loader: Vec<u8>,
 }
@@ -1406,7 +1406,7 @@ impl Fat<'_> {
     }
 
     /// The boot entry the firmware has to be given to start the loader
-    /// under `EFI/atomos/` from `partition`, the ESP: one where that loader
+    /// under `EFI/ATOMOS/` from `partition`, the ESP: one where that loader
     /// is there and the fallback path is not atomos's; nothing otherwise.
     fn entry(&self, partition: HardDrive) -> Result<Option<LoadOption>, Unreadable> {
         let Some(loader) = self.file(crate::disk::BESIDE_LOADER)? else {

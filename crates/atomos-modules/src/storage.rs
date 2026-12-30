@@ -1309,9 +1309,11 @@ fn created(image: &mut Rootfs, declared: &Declared<'_>, planned: &[String]) -> R
     program.stopped = Stopped::HeldOff;
     program.capabilities = vec![Capability::Administer];
     program.devices = vec![Device::Zfs, Device::Disks];
-    // Where `atomos-init` mounted the ESP; `-`: a machine without it starts
-    // the unit, and `atomos-pools` says why it creates nothing.
-    program.writable = vec![format!("-{}", recorded_in())];
+    // Where `atomos-init` mounted the ESP, which the unit must write: never
+    // `-`, so that a machine where it is not there fails the unit at its
+    // start, systemd saying the place, rather than run it without the right
+    // and create a pool whose GUID it cannot keep.
+    program.writable = vec![recorded_in().to_owned()];
     program.limits.time = Some(CREATE_LIMIT.to_owned());
     let mut service = Service::declared(program).in_layer(Layer::Storage).at_boot(
         Stage::LocalFileSystems,
