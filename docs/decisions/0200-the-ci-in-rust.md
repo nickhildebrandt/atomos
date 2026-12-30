@@ -93,7 +93,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-secret-patterns` | the secrets scan of one file and the one redaction of evidence (decision 0059), which the secrets stage and the admission run | `regex` |
 | `atomos-statistics` | the statistics every measurement atomos judges is said in, by which the judge of times, the bench and the hardware's records judge | `thiserror` |
 | `atomos-synthetic` | the synthetic heavy user project (decision 0279 section 4), a pure function of its scale, which the bench plans | `atomos-checksum` |
-| `atomos-syscall-process` | a process's own system calls, moved beneath `atomos-syscall`, named by each caller there: the error number, signals noted and sent, process groups, `waitid`, the subreaper, the parent's death signal, the mask, the terminal, and `openat2` (amendment of 2026-12-23); the XDG Base Directory places moved to `atomos-directories` (amendment of 2026-12-27); a process's limits, `getrlimit`, `setrlimit`, `prlimit`, `Resource` and `Rlimit` (amendment of 2026-12-28) | `bitflags`, `libc`, `thiserror` |
+| `atomos-syscall-process` | a process's own system calls, moved beneath `atomos-syscall`, named by each caller there: the error number, signals noted and sent, process groups, `waitid`, the subreaper, the parent's death signal, the mask, the terminal, and `openat2` (amendment of 2026-12-23); the XDG Base Directory places moved to `atomos-directories` (amendment of 2026-12-27); a process's limits, `getrlimit`, `setrlimit`, `prlimit`, `Resource` and `Rlimit` (amendment of 2026-12-28); the workspace's one seeded generator, `random::Seeded`, moved from `atomos-cryptography` so that the flakes' draws and the statistics' tests take it too (amendment of 2026-12-29) | `bitflags`, `libc`, `thiserror` |
 | `atomos-test-world` | the line formats `atomos test` and the prober share, the audit record, and the archive a run is handed, unpacked by the one decoder: one definition for both sides, which `cargo xtask claims` reads a run's answers with | `atomos-archive-decoder`, `atomos-archive-methods`; `hex`, `thiserror` |
 | `atomos-toolchain-file` | the one reader of the toolchain's pin, `rust-toolchain.toml`: rustup's file, not Cargo's (amendment of 2026-12-24) | `atomos-cargo`; `thiserror` |
 | `atomos-tsv` | tab-separated values, read once: a table's form, the columns its reader declares once, its rows read and written by it, and the repository's lists' declaration and rows (amendment of 2026-12-26) | `thiserror` |
@@ -1173,3 +1173,16 @@ with the leaf; and systemd-boot's grammar, which reads no complement and
 no class and matches nothing past a set never closed, stays the
 updater's own reading, which writes the shell pattern of the same
 meaning for the leaf to match.
+
+## Amendment of 2026-12-30: the one seeded generator beneath the driver (M0.517, block codeonce)
+
+The workspace's one seeded generator, `Seeded` (SplitMix64 with the
+multiply-shift reduction and Durstenfeld's shuffle; roadmap M3.186), moved
+from `atomos-cryptography`'s `random` into `atomos-syscall-process`'s,
+beside the kernel's randomness, so that every hand-written stream the
+driver and the crates that link no cryptography held -- the flakes' `Draw`,
+the statistics' and the bench's tests among them -- draws from it, as
+§5d rule 28 asks of a helper two places need. It is no randomness and
+fills no bytes; what must stay secret is still `atomos-cryptography`'s.
+The flakes' seed is hashed by `atomos-checksum`'s FNV-1a, as before: its
+draws are those it drew before, byte for byte.
