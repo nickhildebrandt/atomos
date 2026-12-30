@@ -2723,82 +2723,6 @@ fn the_unit_of_a_kept_place_keeps_it_as_the_state_model_writes_it() {
     }
 }
 
-/// What the rule of the kiosk's login says of a tree of `files`: the kiosk's
-/// unit and the other session's, or nothing.
-fn beside_the_kiosk(files: &[(&str, &str)]) -> Option<(String, String)> {
-    match audit::the_kiosk_logs_in_alone(&unit_files(files)) {
-        Ok(()) => None,
-        Err(audit::Carries::KioskBeside { kiosk, other }) => Some((kiosk, other)),
-        Err(error) => panic!("refused for something else: {}", atomos_error::said(&error)),
-    }
-}
-
-#[test]
-fn the_kiosk_s_login_is_refused_beside_any_other_session_on_a_console() {
-    // The owner, 2026-12-22: a machine with a session for people never
-    // carries the kiosk's autologin. Whoever wrote the other unit -- the
-    // desktop module, a package -- and whatever its console.
-    let kiosk = format!("{WRITTEN}/atomos-kiosk.service");
-    let session = |pam: &str, tty: &str| {
-        format!(
-            "[Unit]\nDescription=x\n\n[Service]\nUser={pam}\nPAMName={pam}\nTTYPath=/dev/{tty}\n"
-        )
-    };
-    let the_kiosk = session("atomos-kiosk", "tty1");
-    for (other, contents) in [
-        (
-            format!("{WRITTEN}/atomos-desktop.service"),
-            session("atomos-desktop", "tty1"),
-        ),
-        (
-            format!("{SHIPPED}/greeter.service"),
-            session("greeter", "tty7"),
-        ),
-    ] {
-        assert_eq!(
-            beside_the_kiosk(&[(&kiosk, &the_kiosk), (&other, &contents)]),
-            Some((kiosk.clone(), other.clone())),
-            "{other}"
-        );
-        // The control: the same session's unit with no kiosk beside it.
-        assert_eq!(beside_the_kiosk(&[(&other, &contents)]), None, "{other}");
-    }
-    // The kiosk alone; beside the account's own service manager, a session
-    // of PAM's on no console; beside a getty, on a console with no session
-    // of PAM's own; and beside a unit whose drop-in empties its PAM service.
-    let manager = format!("{SHIPPED}/user@.service");
-    let getty = format!("{SHIPPED}/getty@.service");
-    let emptied = format!("{WRITTEN}/other.service");
-    let emptied_drop_in = format!("{WRITTEN}/other.service.d/50-none.conf");
-    assert_eq!(beside_the_kiosk(&[(&kiosk, &the_kiosk)]), None);
-    assert_eq!(
-        beside_the_kiosk(&[
-            (&kiosk, &the_kiosk),
-            (&manager, "[Service]\nPAMName=systemd-user\n"),
-            (&getty, "[Service]\nTTYPath=/dev/%I\n"),
-            (&emptied, &session("other", "tty2")),
-            (&emptied_drop_in, "[Service]\nPAMName=\n"),
-        ]),
-        None
-    );
-    // And the whole audit says it, with what to do.
-    let Err(carries) = audit::fit_to_ship(&unit_files(&[
-        (&kiosk, &the_kiosk),
-        (
-            &format!("{WRITTEN}/atomos-desktop.service"),
-            &session("atomos-desktop", "tty1"),
-        ),
-    ])) else {
-        panic!("a kiosk beside a desktop's session");
-    };
-    let said = carries.to_string();
-    assert!(
-        said.contains("a machine with a session for people never carries the kiosk's")
-            && said.contains("keep `kiosk` for a machine that shows one thing"),
-        "{said}"
-    );
-}
-
 #[test]
 fn the_unit_of_a_place_it_never_waits_for_reaches_it_by_a_path_it_may_write() {
     // Decision 0094, amended for the clock's saved time (decision 0207):
@@ -2993,5 +2917,52 @@ mod ending;
 #[path = "audit/drop_ins.rs"]
 mod drop_ins;
 
+/// The kiosk's login, alone on a machine (the owner, 2026-12-22).
+#[path = "audit/kiosk.rs"]
+mod kiosk;
+
 #[path = "audit/services.rs"]
 mod services;
+
+/// The rule of state set again at every start (D-20261226-1659, D-20261226-1701).
+#[path = "audit/tmpfiles.rs"]
+mod tmpfiles;
+
+/// The tree of `files`, each at its key with its text, with each link of
+/// `links`, its path and its target, every directory above them made: laid
+/// as a package's are, systemd's directories open to it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
+fn linked(files: &[(&str, &str)], links: &[(&str, &str)]) -> Rootfs {
+    let mut entries = std::collections::BTreeMap::new();
+    let paths = files.iter().map(|(path, _)| *path);
+    for path in paths.chain(links.iter().map(|(path, _)| path.trim_start_matches('/'))) {
+        for above in std::path::Path::new(path).ancestors().skip(1) {
+            let above = above.to_string_lossy().into_owned();
+            if !above.is_empty() {
+                entries.insert(above, Entry::directory(0o755));
+            }
+        }
+    }
+    for (path, contents) in files {
+        entries.insert((*path).to_owned(), Entry::file(*contents, 0o644));
+    }
+    for (path, target) in links {
+        entries.insert(
+            path.trim_start_matches('/').to_owned(),
+            Entry::symlink(*target),
+        );
+    }
+    Rootfs::seeded(entries).expect("a tree the image can hold")
+}
+
+/// A tree of `entries`, laid as a package's are, systemd's directories open to it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
+fn seeded(entries: std::collections::BTreeMap<String, Entry>) -> Rootfs {
+    Rootfs::seeded(entries).expect("a tree the image can hold")
+}

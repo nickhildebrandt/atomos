@@ -588,9 +588,14 @@ mod tests {
                 word: "%n/x".to_owned()
             })
         );
-        for value in ["%i/x", "/x %z", "/x %", "%H"] {
+        for value in ["%i/x", "/x %z", "%H"] {
             assert!(read(value, &template).is_err(), "{value}");
         }
+        // A `%` that ends a word stays one, as `specifier_printf` keeps it.
+        assert_eq!(
+            read("/x %", &template),
+            plain(vec!["/x".to_owned(), "%".to_owned()])
+        );
     }
 
     /// `word` written as a unit's command line writes it so that systemd
