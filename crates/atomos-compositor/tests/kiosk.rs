@@ -15,7 +15,7 @@ use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::time::Instant;
 
-use atomos_compositor::desktop::{Desktop, Suspension};
+use atomos_compositor::desktop::{Desktop, Ground, Suspension};
 use atomos_compositor::headless::Headless;
 use atomos_compositor::kiosk::Kiosk;
 use atomos_compositor::paint::View;
@@ -219,6 +219,8 @@ fn every_key_the_desktop_keeps_reaches_the_kiosk_s_program() {
     let window = world.window();
     let (width, height, _) = last_configure(&world);
     world.show(&window.surface, width, height, GREY);
+    // The one client a kiosk serves: focused as it shows (R22.88).
+    assert_eq!(world.session.desktop().focus_ground(), Some(Ground::Kiosk));
     world.point(10.0, 10.0);
     world.button(BTN_LEFT, true);
     world.button(BTN_LEFT, false);

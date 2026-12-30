@@ -614,6 +614,11 @@ impl ActivationHandler for Harness {
         self.now_us
     }
 
+    /// None: the harness's inputs are its own making, no person's.
+    fn inputs(&self) -> u64 {
+        0
+    }
+
     /// Granted for the latest serial alone, as a compositor grants one
     /// for its focused client's last input.
     fn token_requested(&mut self, data: &TokenData) -> bool {

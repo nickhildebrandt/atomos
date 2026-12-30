@@ -16,10 +16,17 @@
 //! person's press, and holds no privilege of activation (roadmap M22.227).
 //! Nor is the clipboard history, a program that draws nothing and launches
 //! nothing (roadmap M22.161).
-//! A token handed back, not used before and not
-//! older than its lifetime, raises and focuses the window of the surface
-//! it names, where that window is shown; a window not yet shown takes the
-//! focus when it maps, as every new window does.
+//! A token handed back, not used before and not older than its lifetime,
+//! raises and focuses the window of the surface it names, where that
+//! window is shown and the person pressed nothing -- no key, no button, no
+//! gesture begun, whatever it reached -- since
+//! the token was made: a token held back while the person turned to other
+//! work takes nothing from it. Where a press came since, or the session is
+//! locked, the window is marked as wanting the person's attention instead,
+//! and the person's act raises it. A window not yet shown keeps the
+//! token, judged so as it shows ([`Desktop::focus_shown`]): a token is one
+//! of the grounds of the focus (the rulebook's R22.88), and showing is
+//! none.
 
 use atomos_wayland::access::Access;
 use atomos_wayland::activation::{ActivationHandler, ActivationState, TokenData};
@@ -27,7 +34,19 @@ use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_server::Resource;
 
-use super::Desktop;
+use super::focus::Granted;
+use super::{Desktop, Ground};
+
+/// Whether a client of `access` activates as it likes: a component of the
+/// shell, but the protected dialog and the clipboard history, which launch
+/// nothing. Such a client is granted a token whenever it asks, and its own
+/// window is focused as it shows.
+pub(super) const fn activates(access: &Access) -> bool {
+    matches!(
+        access,
+        Access::Shell(role) if !matches!(role, ShellRole::Prompt | ShellRole::ClipboardHistory)
+    )
+}
 
 impl ActivationHandler for Desktop {
     fn activation_state(&mut self) -> &mut ActivationState {
@@ -38,11 +57,12 @@ impl ActivationHandler for Desktop {
         self.dispatched_us
     }
 
+    fn inputs(&self) -> u64 {
+        self.inputs
+    }
+
     fn token_requested(&mut self, data: &TokenData) -> bool {
-        if matches!(
-            data.access,
-            Access::Shell(role) if !matches!(role, ShellRole::Prompt | ShellRole::ClipboardHistory)
-        ) {
+        if activates(&data.access) {
             return true;
         }
         let Some((serial, _seat)) = &data.serial else {
@@ -57,13 +77,22 @@ impl ActivationHandler for Desktop {
     }
 
     fn activation_requested(&mut self, data: TokenData, surface: WlSurface) {
-        let _ = data;
-        if self.lock.is_engaged() {
-            // Nothing is raised over the lock screen.
+        let Some(index) = self.window_of(&surface) else {
             return;
-        }
-        if self.window_of(&surface).is_some() {
-            self.activate(&surface.id());
+        };
+        let granted = Granted {
+            made_us: data.created_us,
+            inputs: data.inputs,
+        };
+        if self.windows[index].location.is_none() {
+            // Not yet shown: judged as it shows.
+            self.windows[index].granted = Some(granted);
+        } else if !self.lock.is_engaged() && self.holds(granted) {
+            self.focus(&surface.id(), Ground::Token);
+        } else {
+            // Nothing is raised over the lock screen, nor by a token the
+            // person's next press came after.
+            self.want_attention(&surface.id());
         }
     }
 }

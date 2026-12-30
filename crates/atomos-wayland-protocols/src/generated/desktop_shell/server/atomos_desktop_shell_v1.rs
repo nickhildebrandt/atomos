@@ -469,9 +469,12 @@ pub enum Event {
     /// ```text
     /// The window numbered window is shown, of the application app_id --
     /// the identifier its toplevel set, empty where it set none -- with
-    /// the title title, on the workspace numbered workspace. Sent again
-    /// where one of them changed since it was told, as it is then: once,
-    /// however often it changed meanwhile.
+    /// the title title, on the workspace numbered workspace; attention is
+    /// 1 where it wants the person's attention -- it showed, or asked to
+    /// be raised, on no ground the compositor gives the focus on, and has
+    /// not had the focus since -- and 0 where it does not; the shell shows
+    /// it on the window's app. Sent again where one of them changed since it was told, as
+    /// it is then: once, however often it changed meanwhile.
     /// ```
     Window {
         /// the window's number
@@ -482,6 +485,8 @@ pub enum Event {
         title: WireString,
         /// its workspace's index
         workspace: u32,
+        /// 1 wanting attention, 0 not
+        attention: u32,
     },
     /// a window is gone
     ///
@@ -739,7 +744,7 @@ impl Resource for AtomosDesktopShellV1 {
         message: Self::Event<'a>,
     ) -> Result<Message<ObjectId, BorrowedFd<'a>>, InvalidId> {
         let (opcode, args) = match message {
-            Event::Window { window, app_id, title, workspace } => {
+            Event::Window { window, app_id, title, workspace, attention } => {
                 (
                     0,
                     [
@@ -747,6 +752,7 @@ impl Resource for AtomosDesktopShellV1 {
                         Argument::Str(Some(Box::new(CString::from(app_id)))),
                         Argument::Str(Some(Box::new(CString::from(title)))),
                         Argument::Uint(workspace),
+                        Argument::Uint(attention),
                     ]
                         .into_iter()
                         .collect(),
@@ -989,9 +995,12 @@ impl AtomosDesktopShellV1 {
     /// ```text
     /// The window numbered window is shown, of the application app_id --
     /// the identifier its toplevel set, empty where it set none -- with
-    /// the title title, on the workspace numbered workspace. Sent again
-    /// where one of them changed since it was told, as it is then: once,
-    /// however often it changed meanwhile.
+    /// the title title, on the workspace numbered workspace; attention is
+    /// 1 where it wants the person's attention -- it showed, or asked to
+    /// be raised, on no ground the compositor gives the focus on, and has
+    /// not had the focus since -- and 0 where it does not; the shell shows
+    /// it on the window's app. Sent again where one of them changed since it was told, as
+    /// it is then: once, however often it changed meanwhile.
     /// ```
     pub fn window(
         &self,
@@ -999,6 +1008,7 @@ impl AtomosDesktopShellV1 {
         app_id: WireString,
         title: WireString,
         workspace: u32,
+        attention: u32,
     ) {
         let _ = self
             .send_event(Event::Window {
@@ -1006,6 +1016,7 @@ impl AtomosDesktopShellV1 {
                 app_id,
                 title,
                 workspace,
+                attention,
             });
     }
 

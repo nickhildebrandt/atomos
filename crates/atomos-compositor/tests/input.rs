@@ -192,8 +192,12 @@ fn a_session_with_the_german_layout_tells_its_keymap() {
     assert_eq!(active(&world), Some(id(&small.surface)));
 }
 
+/// Verifies: R22.88. Technique: scenario. Oracle: specification.
+///
+/// A window launched with a token takes the keyboard as it shows, and
+/// hears its keys.
 #[test]
-fn a_window_that_maps_takes_the_keyboard_and_hears_its_keys() {
+fn a_window_launched_takes_the_keyboard_as_it_shows_and_hears_its_keys() {
     let (mut world, _seated) = seated();
     let window = world.shown(100, 60, RED);
     let surface = id(&window.surface);
@@ -223,8 +227,12 @@ fn a_window_that_maps_takes_the_keyboard_and_hears_its_keys() {
     );
 }
 
+/// Verifies: R22.88. Technique: scenario. Oracle: specification.
+///
+/// A window launched with a token takes the focus as it shows, and the
+/// one before is told it no longer has it.
 #[test]
-fn a_new_window_takes_the_focus_and_the_one_before_is_told_it_no_longer_has_it() {
+fn a_window_launched_takes_the_focus_and_the_one_before_is_told_it_no_longer_has_it() {
     let (mut world, _seated) = seated();
     let first = world.shown(200, 160, RED);
     world.told.activated.clear();
@@ -637,10 +645,12 @@ fn alt_above_tab_switches_between_the_windows_of_the_application_with_the_focus(
     let (mut world, _seated) = seated();
     let first = world.window();
     first.toplevel.set_app_id(common::wire("org.example.Text"));
+    world.launch(&first.surface);
     world.show(&first.surface, 200, 160, RED);
     let other = world.shown(120, 100, GREEN);
     let second = world.window();
     second.toplevel.set_app_id(common::wire("org.example.Text"));
+    world.launch(&second.surface);
     world.show(&second.surface, 60, 60, BLUE);
     // Alt+Tab passes over the second window of the application.
     world.key(KEY_LEFTALT, true);
@@ -685,9 +695,11 @@ fn down_shows_an_application_s_windows_below_and_the_arrows_choose_among_them() 
     let (mut world, _seated) = seated();
     let first = world.window();
     first.toplevel.set_app_id(common::wire("org.example.Text"));
+    world.launch(&first.surface);
     world.show(&first.surface, 200, 160, RED);
     let second = world.window();
     second.toplevel.set_app_id(common::wire("org.example.Text"));
+    world.launch(&second.surface);
     world.show(&second.surface, 60, 60, BLUE);
     let other = world.shown(120, 100, GREEN);
     // The Text application is the one used before: two windows, an arrow
@@ -792,9 +804,11 @@ fn a_second_key_shows_the_popup_at_once_and_an_application_s_windows_show_by_the
     let (mut world, _seated) = seated();
     let first = world.window();
     first.toplevel.set_app_id(common::wire("org.example.Text"));
+    world.launch(&first.surface);
     world.show(&first.surface, 200, 160, RED);
     let second = world.window();
     second.toplevel.set_app_id(common::wire("org.example.Text"));
+    world.launch(&second.surface);
     world.show(&second.surface, 60, 60, BLUE);
     let other = world.shown(120, 100, GREEN);
     // Tab twice at once: the popup shows with the second key, before its
@@ -1073,6 +1087,7 @@ fn a_window_that_goes_hands_the_focus_to_its_parent_or_the_window_used_before() 
     let other = world.shown(120, 100, GREEN);
     let child = world.window();
     child.toplevel.set_parent(Some(&parent.toplevel));
+    world.launch(&child.surface);
     world.show(&child.surface, 60, 60, BLUE);
     assert_eq!(active(&world), Some(id(&child.surface)));
     // Unmapped: its parent, though another was used after it.
@@ -2445,6 +2460,7 @@ fn the_pointer_passes_through_what_a_surface_s_input_region_leaves_out() {
     let region = compositor.create_region(&world.handle(), ());
     region.add(0, 0, 30, 60);
     small.surface.set_input_region(Some(&region));
+    world.launch(&small.surface);
     world.show(&small.surface, 60, 60, BLUE);
     // The small one is at (130, 90).
     world.point(135.0, 100.0);

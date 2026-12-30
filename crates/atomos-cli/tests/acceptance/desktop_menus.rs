@@ -20,7 +20,7 @@ use atomos_testkit::screen::Picture;
 
 use super::compositor;
 use super::desktop::{PARKED, SCREEN, SLACK, as_ada, first_screen_that, settled};
-use super::desktop_apps::opened;
+use super::desktop_apps::{focused_by_the_person, opened};
 
 /// Where the Calculator, alone on the screen as its reference shows it,
 /// has its primary menu's button.
@@ -117,8 +117,9 @@ fn the_menu_after_a_drag(machine: &Machine, before: &Picture) {
 
 /// Verifies: R23.2. Technique: scenario. Oracle: observation. Escape: ESC-4.
 ///
-/// The Calculator, opened by its name on the session bus as a launcher
-/// opens it: its primary menu opened by F10, the key let go at once --
+/// The Calculator, opened by its name on the session bus and given the
+/// focus by the person ([`focused_by_the_person`]): its primary menu
+/// opened by F10, the key let go at once --
 /// before GTK shows the menu, as a quick hand or a test harness does --
 /// and closed by Escape, three times: it shows each time; then the window
 /// dragged by its header bar follows the drag, a click on its menu's
@@ -136,8 +137,10 @@ pub(crate) fn a_menu_opened_by_its_key_leaves_its_window_taking_clicks(
         .word();
     let unit = atomos_peer::unit::app_unit(identifier);
     let refused_before = refused_grabs(port, root);
-    // Opened by its name on the session bus, as a launcher opens it.
+    // Opened by its name on the session bus, its window shown without the
+    // focus, which the person gives it: F10 is pressed to it.
     opened(port, key, &[identifier]);
+    focused_by_the_person(machine, port, key, identifier);
     let _drawn = first_screen_that(machine, "the Calculator drawn", |now| {
         now.share_of(BACKGROUND, 2) < 0.95
     });

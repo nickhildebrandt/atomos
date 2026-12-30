@@ -45,8 +45,9 @@ use atomos_testkit::qemu::Machine;
 use atomos_testkit::screen::Picture;
 use atomos_testkit::timeout::Timeout;
 
-use super::desktop::{SCREEN, Setting, as_ada, first_screen_that, her_setting};
-use super::desktop_apps::{every_app_opened, opened};
+use super::desktop::{SCREEN, Setting, as_ada, as_ada_until, first_screen_that, her_setting};
+use super::desktop_apps::{every_app_opened, open_in, opened};
+use super::desktop_logout::{RECORD, focused};
 use super::pooled::as_root;
 
 /// The catalogue's `frames-attributed`, as the journal names it
@@ -362,9 +363,12 @@ fn shows_the_resources(picture: &Picture) -> bool {
 }
 
 /// The laptop's case: the System Monitor raised on its Resources page, the
-/// pointer resting over it. Stopped and opened again, its window is the
-/// newest, raised and focused, on the page `ada`'s setting names; the
-/// pointer is moved to [`RESTING`] and let rest there.
+/// pointer resting over it. Stopped and opened again, its window, shown
+/// without the focus beneath the window that has it, is clicked by the
+/// person on its header bar, left of its view switcher, where the
+/// compositor's record of the windows' places says the window is
+/// ([`header_of`]): raised and focused, on the page `ada`'s setting names;
+/// the pointer is moved to [`RESTING`] and let rest there.
 fn the_monitor_raised_under_the_resting_pointer(machine: &Machine, port: u16, key: &Path) {
     let unit = atomos_peer::unit::app_unit(MONITOR);
     as_ada(
@@ -379,6 +383,36 @@ fn the_monitor_raised_under_the_resting_pointer(machine: &Machine, port: u16, ke
     // Opened again as a launcher opens it: its unit started without an
     // activation shows no window, the session starting apps on demand.
     opened(port, key, &[MONITOR]);
+    // Shift alone first, a press that asks nothing: the record of what the
+    // person sees holds still from a window's closing until the next press.
+    machine
+        .press(&["shift"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let read = format!("cat {RECORD} 2>/dev/null; true");
+    let record = as_ada_until(
+        port,
+        key,
+        &read,
+        "the record never said the System Monitor's window open",
+        |said| open_in(said).iter().any(|app| app == MONITOR),
+    );
+    let header = header_of(&record, MONITOR)
+        .unwrap_or_else(|| panic!("the record keeps no place of the System Monitor: {record}"));
+    atomos_testkit::screen::click(
+        &mut machine.monitor().expect("QMP"),
+        header,
+        SCREEN,
+        atomos_testkit::screen::Button::Left,
+        1,
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    as_ada_until(
+        port,
+        key,
+        &read,
+        "the record never said the System Monitor has the focus",
+        |said| focused(said).as_deref() == Some(MONITOR),
+    );
     first_screen_that(
         machine,
         "the System Monitor raised on its Resources page",
@@ -386,6 +420,22 @@ fn the_monitor_raised_under_the_resting_pointer(machine: &Machine, port: u16, ke
     );
     atomos_testkit::screen::point(&mut machine.monitor().expect("QMP"), RESTING, SCREEN)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+}
+
+/// A point of the header bar of the window of `app` that the compositor's
+/// record `said` keeps the place of: 100 columns in from its left edge, 22
+/// rows down -- in the System Monitor's, between its edge and its view
+/// switcher, which it centres -- where the record says so.
+fn header_of(said: &str, app: &str) -> Option<(u32, u32)> {
+    let record = atomos_json::from_str::<atomos_json::Value>(said.trim()).ok()?;
+    let slot = record["entries"]
+        .as_array()?
+        .iter()
+        .find(|entry| entry["identity"]["application"]["app_id"] == app)?["slots"][0]
+        .clone();
+    let x = u32::try_from(slot["x"].as_i64()?).ok()?;
+    let y = u32::try_from(slot["y"].as_i64()?).ok()?;
+    Some((x + 100, y + 22))
 }
 
 /// The desktop at rest, every app of the kit opened ([`every_app_opened`]): the
