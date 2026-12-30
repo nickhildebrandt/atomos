@@ -348,6 +348,9 @@ atomos-ip-address = { path = "../crates/atomos-ip-address" }
 # Suricata 8's rule language read into its normal form, rule files
 # whole (`read_intrusion_rules`, decision 0402).
 atomos-intrusion-rules = { path = "../crates/atomos-intrusion-rules" }
+# The traffic generator's flows made from any rule (`synthesise_rule_traffic`,
+# roadmap M5.255).
+atomos-traffic-synthesis = { path = "../crates/atomos-traffic-synthesis" }
 # A machine's network plan, read (`read_plan`), and the intended
 # state and comparison the Network Manager makes of it; the kernel's route
 # netlink answers, read (`read_route_netlink`); the calls on its socket
@@ -3504,6 +3507,10 @@ path = "targets/read_zfs_answers.rs"
 [[bin]]
 name = "read_intrusion_rules"
 path = "targets/read_intrusion_rules.rs"
+
+[[bin]]
+name = "synthesise_rule_traffic"
+path = "targets/synthesise_rule_traffic.rs"
 
 [[bin]]
 name = "read_captured_frame"

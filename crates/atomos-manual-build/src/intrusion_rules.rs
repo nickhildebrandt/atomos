@@ -303,7 +303,7 @@ pub(crate) mod tests {
 
     /// A tar archive of `members`, each a name and its bytes, as POSIX's
     /// ustar writes one.
-    fn tar(members: &[(&str, &[u8])]) -> Vec<u8> {
+    pub(crate) fn tar(members: &[(&str, &[u8])]) -> Vec<u8> {
         let mut out = Vec::new();
         for (name, bytes) in members {
             let mut header = [0_u8; 512];
@@ -326,7 +326,7 @@ pub(crate) mod tests {
     }
 
     /// `bytes` compressed by gzip.
-    fn gzipped(bytes: &[u8]) -> Vec<u8> {
+    pub(crate) fn gzipped(bytes: &[u8]) -> Vec<u8> {
         let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
         encoder.write_all(bytes).expect("compressed");
         encoder.finish().expect("finished")
