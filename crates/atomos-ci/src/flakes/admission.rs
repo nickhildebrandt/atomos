@@ -264,7 +264,7 @@ mod tests {
         use std::os::fd::AsRawFd as _;
 
         let (reading, writing) = std::io::pipe().expect("a pipe");
-        let named = crate::programs::pool::Named::Pipe {
+        let named = atomos_syscall_process::jobserver::Named::Pipe {
             read: reading.as_raw_fd(),
             write: writing.as_raw_fd(),
         };

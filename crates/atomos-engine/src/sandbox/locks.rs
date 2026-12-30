@@ -7,7 +7,7 @@
 //! cleared. So a directory whose lock nobody holds is one a build left
 //! behind, and one whose lock is held is never taken for that.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use atomos_syscall_process::locked::Locked;
 
@@ -43,6 +43,39 @@ pub(super) fn lock_file(path: &Path, directory: &Path) -> Result<std::fs::File, 
             path: path.display().to_string(),
             source,
         })
+}
+
+/// A directory of its own in `beside`, and the lock that says it is taken.
+pub(super) fn claim(beside: &Path) -> Result<(PathBuf, Locked), Error> {
+    let at = |source| Error::Io {
+        path: beside.display().to_string(),
+        source,
+    };
+    // Named by the process and a count: unique among the living because the
+    // process is, and a name a dead process left is simply skipped.
+    let pid = std::process::id();
+    let mut count = 0u32;
+    let work = loop {
+        let candidate = beside.join(format!("{pid}-{count}"));
+        match std::fs::create_dir(&candidate) {
+            Ok(()) => break candidate,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => count += 1,
+            Err(error) => return Err(at(error)),
+        }
+    };
+    // The person building's alone: the tree in it holds files of the
+    // subordinate ids, set-user-ID ones among them, and another account of
+    // the machine that could reach one could run it as that id.
+    std::fs::set_permissions(&work, std::os::unix::fs::PermissionsExt::from_mode(0o700))
+        .map_err(at)?;
+    let held = Locked::try_exclusive(lock_file(&work.join(LOCK), &work)?).map_err(|error| {
+        at(std::io::Error::other(format!(
+            "{} was locked the moment it was made: {}",
+            work.display(),
+            atomos_error::said(&error)
+        )))
+    })?;
+    Ok((work, held))
 }
 
 #[cfg(test)]

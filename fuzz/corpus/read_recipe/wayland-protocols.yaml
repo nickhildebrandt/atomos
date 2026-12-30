@@ -38,6 +38,8 @@ build:
 inputs:
   - run: wayland
     verified_in: ["meson.build:11-19", "meson.build:187-217"]
+  - run: ninja
+    verified_in: ["meson.build:1-3"]
 profile:
   # Tuning row (M24.55): protocol descriptions and the headers generated
   # from them alone, installed.

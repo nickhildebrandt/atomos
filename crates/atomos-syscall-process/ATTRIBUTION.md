@@ -265,8 +265,10 @@ None.
 - own -> `src/control_group/memory_stat.rs` -- a control group's `memory.stat`, what of it the kernel takes back, read by atomos's own reader
 - own -> `src/control_group/mod.rs` -- the kernel's control groups, version 2, each file read or written whole through the standard library
 - own -> `src/control_group/tightest.rs` -- the one rule of a group's room, the bounded group along a process's path that leaves it least, read by atomos's own readers
+- own -> `src/jobserver.rs` -- the GNU make jobserver a process is handed, read from the flags its environment names as GNU make's manual, "Sharing Job Slots with GNU make", gives them; moved from atomos-ci's runner
 - own -> `src/lib.rs`
 - own -> `src/locked.rs` -- a lock on a file by `flock(2)`, let go by `LOCK_UN`; the standard library's calls
+- own -> `src/machine.rs` -- the cores a process may use, the one count the CI's driver and the engine's job server share; moved from atomos-ci
 - own -> `src/mapping.rs` -- the kinds of the one `mmap(2)`, and which files are mapped for reading, judged by their seals or the verified layer's device, owner and mode (decision 0393); rustix's `mm` leaves every access to its caller's `unsafe`
 - own -> `src/memory/mod.rs` -- the size of a process's pages, and its secret memory, `memfd_secret(2)`'s, held in guarded regions and wiped as it goes; the page size a `sysconf` call, as `rustix:src/param/` gives it, which atomos-syscall lists as not taken
 - own -> `src/memory/tests.rs`
