@@ -24,6 +24,8 @@ use std::process::ExitCode;
 
 use atomos_test_harness::{Threads, Trial};
 
+mod common;
+
 /// What this binary answers to when it is the inside of a sandbox.
 const SENTINEL: &str = "__sandbox";
 
@@ -104,6 +106,7 @@ fn the_plain_package_brings_programs_and_no_service() -> ExitCode {
         &atomos_engine::store::Cache::none(),
         &atomos_engine::material::Given::new(),
         &atomos_engine::progress::Silent,
+        common::checked(),
     );
     let assembled = match assembled {
         Ok(assembled) => assembled,

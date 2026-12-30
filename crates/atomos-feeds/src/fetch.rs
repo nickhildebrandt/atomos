@@ -406,6 +406,7 @@ pub fn unpacked(packed: &[u8]) -> Result<String, Unpacking> {
 mod tests {
     use atomos_archive_encoder::{Encoder, Encoding};
     use atomos_archive_methods::Gzip;
+    use atomos_cryptography::tls::revocation::{Checked, Unchecked};
     use atomos_testkit::published::{Document, Published};
     use atomos_testkit::timeout::Timeout;
 
@@ -414,10 +415,15 @@ mod tests {
     use crate::feed::{Feed, HEAVIEST};
     use crate::kept::Kept;
 
-    /// The fetcher's client, trusting `published` alone.
+    /// The fetcher's client, trusting `published` alone, judging nothing
+    /// by revocation: the publisher is the test's own.
     fn client(published: &Published) -> atomos_https::Client {
-        atomos_https::Client::trusting_only(atomos_http_agent::policy::FEEDS, published.pem())
-            .expect("a client")
+        atomos_https::Client::trusting_only(
+            atomos_http_agent::policy::FEEDS,
+            published.pem(),
+            Checked::Not(Unchecked::TestAuthority),
+        )
+        .expect("a client")
     }
 
     fn kept(entries: usize, tag: Option<&str>, modified: Option<&str>) -> Kept {

@@ -15,10 +15,12 @@ use std::ops::ControlFlow;
 use std::os::unix::net::UnixListener;
 use std::process::ExitCode;
 
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_journal::Priority;
 use atomos_journal::message::location::LOCATION_SERVICE_NOT_STARTED;
 use atomos_location::command_line::COMMAND_LINE;
 use atomos_location::program::{IDLE, Places, run};
+use atomos_revocation::machine::Machine;
 
 fn main() -> ExitCode {
     // What systemd first, on the process's one thread, before any
@@ -50,5 +52,24 @@ fn main() -> ExitCode {
             None
         }
     };
-    ExitCode::from(run(listener, &Places::machine(), IDLE, journal))
+    // The machine's revocation source, made once: the program's loop
+    // renews it, beside its socket and connections.
+    let (machine, renewal) = match Machine::open_in_loop() {
+        Ok(opened) => opened,
+        Err(unopened) => {
+            atomos_journal::say(
+                Priority::Error,
+                &LOCATION_SERVICE_NOT_STARTED,
+                atomos_error::said(&unopened),
+            );
+            return ExitCode::from(1);
+        }
+    };
+    ExitCode::from(run(
+        listener,
+        &Places::machine(),
+        IDLE,
+        (Checked::By(machine), Some(renewal)),
+        journal,
+    ))
 }

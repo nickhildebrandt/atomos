@@ -24,6 +24,7 @@ mod common;
 use std::path::Path;
 use std::process::ExitCode;
 
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_engine::lock::{Lock, Locking, Mode};
 use atomos_engine::mirror::Mirrors;
 use atomos_engine::sandbox::Sandbox;
@@ -155,7 +156,7 @@ fn made_alone(
         SENTINEL,
     )
     .expect("a sandbox of its own");
-    let fetcher = atomos_oci::fetch::Fetcher::default();
+    let fetcher = atomos_oci::fetch::Fetcher::alone(Checked::Not(Unchecked::TestAuthority));
     // The build machine's mirror of the archive: the test archive.
     let mirrors = Mirrors::network().named("debian", &served.root());
     let download = |url: &str, most: u64| {
@@ -275,7 +276,7 @@ fn refusals(work: &Path) {
         SENTINEL,
     )
     .expect("a sandbox of its own");
-    let fetcher = atomos_oci::fetch::Fetcher::default();
+    let fetcher = atomos_oci::fetch::Fetcher::alone(Checked::Not(Unchecked::TestAuthority));
     // The build machine's mirror of the archive: the test archive.
     let mirrors = Mirrors::network().named("debian", &served.root());
     let download = |url: &str, most: u64| {

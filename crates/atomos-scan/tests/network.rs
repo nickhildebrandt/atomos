@@ -17,6 +17,8 @@
 use std::collections::BTreeSet;
 use std::time::SystemTime;
 
+use atomos_cryptography::tls::revocation::Checked;
+use atomos_revocation::machine::Machine;
 use atomos_scan::feeds::Addresses;
 use atomos_scan::fetch::{Keeper, Taken, Taking};
 
@@ -47,7 +49,12 @@ fn the_publishers_feeds_are_fetched_and_read_as_they_are_today() {
     let keeper = Keeper::open(
         directory.path(),
         &atomos_cache::usage::Usage::new(),
-        atomos_https::Client::new(atomos_http_agent::policy::SCAN),
+        // The real publishers, judged as the scan's program judges them:
+        // by the machine's revocation source.
+        atomos_https::Client::new(
+            atomos_http_agent::policy::SCAN,
+            Checked::By(Machine::open().expect("the machine's revocation source")),
+        ),
         Addresses::default(),
     )
     .expect("a keeper");

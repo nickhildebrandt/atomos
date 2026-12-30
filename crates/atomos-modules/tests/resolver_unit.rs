@@ -27,6 +27,8 @@ use atomos_config::expectations::{
 use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_test_harness::{Threads, Trial};
 
+mod common;
+
 /// What this binary answers to when it is the inside of a sandbox.
 const SENTINEL: &str = "__sandbox";
 
@@ -122,6 +124,7 @@ fn the_router_s_image_carries_one_unit_of_unbound_s_its_own() -> ExitCode {
         &atomos_engine::store::Cache::none(),
         &atomos_engine::material::Given::new(),
         &atomos_engine::progress::Silent,
+        common::checked(),
     );
     let assembled = match assembled {
         Ok(assembled) => assembled,

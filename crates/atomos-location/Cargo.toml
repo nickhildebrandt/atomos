@@ -25,7 +25,8 @@ kind = "own"
 # and `--version` (D-20261223-0659-4).
 atomos-arguments = { workspace = true }
 # The machine's private randomness, which the offset is drawn from
-# (decision 0074).
+# (decision 0074); and the revocation judgement its lookups' TLS client is
+# handed (decision 0415).
 atomos-cryptography = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
@@ -53,6 +54,9 @@ atomos-output = { workspace = true }
 # Who may call, judged by the peer's pidfd: a logged-in person's process in
 # a unit the settings name (rulebook R22.35, decision 0216).
 atomos-peer = { workspace = true }
+# The machine's revocation source, made once in its `main` and renewed in
+# its loop's poll(2) (decision 0415).
+atomos-revocation = { workspace = true }
 # The location service's key, read as systemd hands it (the one credential
 # reader) and held wiped and never printed (decision 0156).
 atomos-secret = { workspace = true }

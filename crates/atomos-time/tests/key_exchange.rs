@@ -13,6 +13,7 @@ use std::net::{SocketAddr, TcpListener};
 use std::thread::JoinHandle;
 
 use atomos_cryptography::nts::{Algorithm, Key};
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_cryptography::tls::{Dates, NTS_PROTOCOL, NtsClient, Server, Uninterrupted};
 use atomos_ntp::key_exchange::{self, Direction};
 use atomos_testkit::timeout::Timeout;
@@ -86,7 +87,11 @@ fn dates() -> Dates {
 fn a_key_exchange_agrees_the_keys_the_server_draws_too() {
     let server =
         Server::self_certified_speaking("localhost", Some(NTS_PROTOCOL)).expect("a server");
-    let client = NtsClient::trusting_only(server.certificate().as_bytes()).expect("a client");
+    let client = NtsClient::trusting_only(
+        server.certificate().as_bytes(),
+        Checked::Not(Unchecked::TestAuthority),
+    )
+    .expect("a client");
     let (address, serving) = served(server, agreeing(None, None));
     let agreed = exchange(
         &client,
@@ -132,7 +137,11 @@ fn a_key_exchange_agrees_the_keys_the_server_draws_too() {
 fn a_nearby_clock_agrees_keys_in_the_highest_exchange() {
     let server =
         Server::self_certified_speaking("localhost", Some(NTS_PROTOCOL)).expect("a server");
-    let client = NtsClient::trusting_only(server.certificate().as_bytes()).expect("a client");
+    let client = NtsClient::trusting_only(
+        server.certificate().as_bytes(),
+        Checked::Not(Unchecked::TestAuthority),
+    )
+    .expect("a client");
     let (address, serving) = served(server, agreeing(None, None));
     let agreed = exchange(
         &client,
@@ -159,7 +168,11 @@ fn a_nearby_clock_agrees_keys_in_the_highest_exchange() {
 fn the_server_and_port_an_answer_names_are_where_the_time_is_asked() {
     let server =
         Server::self_certified_speaking("localhost", Some(NTS_PROTOCOL)).expect("a server");
-    let client = NtsClient::trusting_only(server.certificate().as_bytes()).expect("a client");
+    let client = NtsClient::trusting_only(
+        server.certificate().as_bytes(),
+        Checked::Not(Unchecked::TestAuthority),
+    )
+    .expect("a client");
     let (address, serving) = served(server, agreeing(Some("ntp.example"), Some(1123)));
     let agreed = exchange(
         &client,
@@ -178,7 +191,11 @@ fn the_server_and_port_an_answer_names_are_where_the_time_is_asked() {
 #[test]
 fn a_server_that_agrees_no_protocol_or_proves_another_name_is_refused() {
     let server = Server::self_certified_speaking("localhost", None).expect("a server");
-    let client = NtsClient::trusting_only(server.certificate().as_bytes()).expect("a client");
+    let client = NtsClient::trusting_only(
+        server.certificate().as_bytes(),
+        Checked::Not(Unchecked::TestAuthority),
+    )
+    .expect("a client");
     let (address, serving) = served(server, agreeing(None, None));
     let error = exchange(
         &client,
@@ -198,7 +215,11 @@ fn a_server_that_agrees_no_protocol_or_proves_another_name_is_refused() {
 
     let server =
         Server::self_certified_speaking("localhost", Some(NTS_PROTOCOL)).expect("a server");
-    let client = NtsClient::trusting_only(server.certificate().as_bytes()).expect("a client");
+    let client = NtsClient::trusting_only(
+        server.certificate().as_bytes(),
+        Checked::Not(Unchecked::TestAuthority),
+    )
+    .expect("a client");
     let (address, serving) = served(server, agreeing(None, None));
     let error = exchange(
         &client,
@@ -253,7 +274,11 @@ fn a_key_exchange_is_agreed_only_with_a_trusted_certificate_that_proves_the_name
         let other = Server::self_certified_speaking("localhost", Some(NTS_PROTOCOL))
             .expect("another server");
         let trusting = if trusted { &server } else { &other };
-        let client = NtsClient::trusting_only(trusting.certificate().as_bytes()).expect("a client");
+        let client = NtsClient::trusting_only(
+            trusting.certificate().as_bytes(),
+            Checked::Not(Unchecked::TestAuthority),
+        )
+        .expect("a client");
         let name = if proving {
             "localhost"
         } else {
@@ -299,6 +324,7 @@ fn no_server_listening_is_said_as_no_connection() {
             .expect("a server")
             .certificate()
             .as_bytes(),
+        Checked::Not(Unchecked::TestAuthority),
     )
     .expect("a client");
     let error = exchange(
@@ -471,6 +497,7 @@ fn a_connection_that_closes_is_no_server() {
             .expect("a server")
             .certificate()
             .as_bytes(),
+        Checked::Not(Unchecked::TestAuthority),
     )
     .expect("a client");
     let error = exchange(

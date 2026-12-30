@@ -26,7 +26,7 @@ use atomos_journal::message::forecasts::{
 };
 use atomos_testkit::http::{self, Asked, Cut, Origin, Server, Settings};
 
-use common::{MODIFIED, Moved, NOW, PATH, Said, cache_in, oslo, oslo_answer, packed};
+use common::{MODIFIED, Moved, NOW, PATH, Said, cache_in, oslo, oslo_answer, packed, unchecked};
 
 /// A server on the loopback that answers every request with `answer`, as
 /// MET does: the base address to ask, and the server, which keeps what it
@@ -56,7 +56,10 @@ fn heard(server: &Server<impl Origin>) -> atomos_http::Request {
 )]
 fn fetcher(base: &str) -> Fetcher {
     let policy = FORECASTS.plain("a test's server on the loopback");
-    Fetcher::new(atomos_https::Client::new(policy).reaching(base), base)
+    Fetcher::new(
+        atomos_https::Client::new(policy, unchecked()).reaching(base),
+        base,
+    )
 }
 
 /// An answer of `status`, with `fields` and `body`.
@@ -330,7 +333,7 @@ fn an_answer_cut_short_too_long_or_not_reached_is_a_failure_with_its_cause() {
     // it was handed: refused before anything is sent.
     let plain = format!("http://{refusing}{PATH}");
     let error = Fetcher::new(
-        atomos_https::Client::new(FORECASTS).reaching(&plain),
+        atomos_https::Client::new(FORECASTS, unchecked()).reaching(&plain),
         &plain,
     )
     .fetch(&oslo(), None, NOW)
@@ -395,7 +398,7 @@ fn a_packed_answer_unpacks_within_its_bound_or_is_a_failure_with_its_cause() {
 
 #[test]
 fn the_program_s_fetcher_asks_met_and_nowhere_else() {
-    let met = Fetcher::met();
+    let met = Fetcher::met(unchecked());
     assert_eq!(
         met.address(&oslo()),
         "https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=59.92&lon=10.76"

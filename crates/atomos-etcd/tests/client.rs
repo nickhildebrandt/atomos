@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
 use atomos_cryptography::tls::Server;
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_etcd::answers::Transacted;
 use atomos_etcd::client::{Client, Files, Place};
 use atomos_etcd::quorum::{Standing, looked};
@@ -108,13 +109,22 @@ impl Lab {
 
     /// A client of the member at `client`, its port `port`.
     fn client(&self, client: &str, port: &str) -> Client {
-        Client::at(Place {
-            client,
-            port,
-            files: self.files(),
-        })
+        Client::at(
+            Place {
+                client,
+                port,
+                files: self.files(),
+            },
+            unchecked(),
+        )
         .expect("a client of etcd")
     }
+}
+
+/// Nothing judged by revocation: every authority of the lab is the test's
+/// own.
+fn unchecked() -> Checked {
+    Checked::Not(Unchecked::TestAuthority)
 }
 
 /// The lab: the member's certificate for the loopback, as the test world
@@ -140,6 +150,7 @@ fn lab() -> Lab {
             certificate.as_bytes(),
             key.as_bytes(),
             clients.certificate().expect("its certificate").as_bytes(),
+            unchecked(),
         )
         .expect("a member's TLS"),
     );
@@ -363,11 +374,14 @@ fn files_that_make_no_client_of_etcd_are_each_named() {
     ] {
         let at = lab.at();
         assert!(
-            Client::at(Place {
-                client: &at,
-                port: REFUSING,
-                files: broken,
-            })
+            Client::at(
+                Place {
+                    client: &at,
+                    port: REFUSING,
+                    files: broken,
+                },
+                unchecked(),
+            )
             .is_err_and(|said| said.to_string().starts_with(&why)),
             "{why}"
         );
@@ -393,11 +407,14 @@ fn files_k3s_has_not_made_yet_are_named_together_before_any_is_parsed() {
     let more = written("client.crt", &format!("{NOT_GIVEN}\n"));
     let at = lab.at();
     let made = |files: Files<'_>| {
-        Client::at(Place {
-            client: &at,
-            port: REFUSING,
-            files,
-        })
+        Client::at(
+            Place {
+                client: &at,
+                port: REFUSING,
+                files,
+            },
+            unchecked(),
+        )
         .map(|_| ())
     };
     assert_eq!(
