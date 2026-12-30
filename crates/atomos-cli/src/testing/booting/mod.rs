@@ -430,7 +430,12 @@ impl Boot<'_> {
         // Each hub among them -- the image, on its line to its daemon, or a
         // neighbour -- pulls the machines beside it as the test goes on: its
         // stop, halt or silence said with what the wait came to.
-        let waited = self.pulled_meanwhile(neighbours, image.lines.asked.as_ref(), wait);
+        let waited = self.pulled_meanwhile(
+            neighbours,
+            image.lines.asked.as_ref(),
+            wait,
+            Running::ended_by_the_run,
+        );
         kept_seen(at, &providers, &besides.providers);
         drop(besides);
         drop(own);
