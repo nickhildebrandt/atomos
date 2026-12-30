@@ -886,12 +886,14 @@ fn kiosk_writes_its_goldens() {
 #[test]
 fn desktop_writes_its_goldens() {
     // The browser's defaults for a person's desktop session: what a page
-    // handed to it opens in.
-    built(
+    // handed to it opens in. And its hardening, which the session decides
+    // one setting of: Yama's ptrace scope, 1 (Q-577).
+    let built = built(
         "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
          users: [ada]\n",
-    )
-    .golden("desktop", "desktop/a-person");
+    );
+    built.golden("desktop", "desktop/a-person");
+    built.golden("hardening", "hardening/a-person");
 }
 
 /// Requirement: REQ-LOGIN-169 -- every unit the kiosk's and the desktop's

@@ -1243,7 +1243,8 @@ fn an_undumpable_helper_s_memory_and_environment_are_closed_to_its_user_and_open
 -> Result<(), Failed> {
     // The test is a process of the helper's user, and its parent -- which
     // Yama lets open another's memory at a scope of 0 or 1 alone, where the
-    // control can succeed; atomos's images set 2.
+    // control can succeed; atomos's images set 2 where no desktop session
+    // is configured, and 1 where one is (Q-577).
     let scope = std::fs::read_to_string("/proc/sys/kernel/yama/ptrace_scope")
         .map_or(0, |scope| scope.trim().parse().unwrap_or(3));
     if scope >= 2 {

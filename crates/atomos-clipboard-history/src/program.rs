@@ -19,12 +19,13 @@
 //! shown no data-control, and ends. Until the first round trip is
 //! answered, which [`Holder::new`] makes, the holder holds nothing.
 //!
-//! That moment of being dumpable is safe only because the machine's
-//! `kernel.yama.ptrace_scope` is 2 (its hardening's `ptrace` row): no
-//! process without `CAP_SYS_PTRACE` may attach to the holder or open its
-//! memory, dumpable or not, so nothing of the person's can reach it in
-//! the moment before. It holds only with that setting: under a lower
-//! scope a process of the person's could attach in that moment and stay.
+//! That moment of being dumpable is safe only because of the machine's
+//! `kernel.yama.ptrace_scope` (its hardening's `ptrace` row), 1 where a
+//! desktop session is configured (Q-577): a process attaches only to what
+//! it started, and PID 1 starts the holder, no process of the person's --
+//! so nothing of hers may attach to it or open its memory, dumpable or
+//! not, in the moment before. It holds only with that setting: under scope
+//! 0 a process of the person's could attach in that moment and stay.
 
 use std::convert::Infallible;
 use std::process::ExitCode;

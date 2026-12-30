@@ -9,7 +9,7 @@ run on atomos-build23 (251 GiB, no swap) run the host out of memory
 **Answer:** **A guest holds the whole of what it is given within seconds
 of its start, and its QEMU and its TPM's emulator 45 to 85 MiB beside it.**
 atomos images boot with `init_on_free=1` (the kernel hardening's command
-line, `atomos_config::expectations::hardening::KERNEL_COMMAND_LINE`),
+line, `atomos_config::expectations::kernel_command_line`),
 whose kernel clears every page of its memory as it hands it to its
 allocator ("mem auto-init: clearing system memory may take some time..."
 on every console): a plane machine given 16384 MiB held 16422 to 16426

@@ -70,6 +70,11 @@ mod made_up;
 // the pointer moved on a cursor plane without a frame (0289).
 #[path = "qemu/desktop_session.rs"]
 mod desktop_session;
+// Who may trace a process: Yama's scope 1 with a desktop session, its
+// debugger tracing what it starts and no secret holder, and 2 without one
+// (Q-575, Q-577).
+#[path = "qemu/traced.rs"]
+mod traced;
 
 // The project's SSH host certificates: a machine taken by its certificate,
 // re-keyed too, and refused foreign or revoked (decision 0268).

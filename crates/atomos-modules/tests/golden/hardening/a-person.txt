@@ -1,0 +1,144 @@
+== /etc/sysctl.d/90-atomos.conf  file, 0644, 0:0
+# Written by atomos: §12, which is not a block in the configuration.
+# Changes here are replaced on the next build; change the configuration instead.
+dev.tty.ldisc_autoload = 0
+dev.tty.legacy_tiocsti = 0
+fs.protected_fifos = 2
+fs.protected_hardlinks = 1
+fs.protected_regular = 2
+fs.protected_symlinks = 1
+fs.suid_dumpable = 0
+kernel.core_pattern = |/bin/false
+kernel.dmesg_restrict = 1
+kernel.io_uring_disabled = 2
+kernel.kexec_load_disabled = 1
+kernel.kptr_restrict = 2
+kernel.panic = 10
+kernel.perf_event_paranoid = 3
+kernel.randomize_va_space = 2
+kernel.sysrq = 0
+kernel.unprivileged_bpf_disabled = 1
+kernel.yama.ptrace_scope = 1
+net.core.bpf_jit_harden = 2
+net.ipv4.conf.*.accept_redirects = 0
+net.ipv4.conf.*.secure_redirects = 0
+net.ipv4.conf.*.send_redirects = 0
+net.ipv4.conf.all.accept_source_route = 0
+net.ipv4.conf.all.arp_filter = 1
+net.ipv4.conf.all.log_martians = 1
+net.ipv4.conf.all.rp_filter = 0
+net.ipv4.conf.default.accept_source_route = 0
+net.ipv4.conf.default.arp_filter = 1
+net.ipv4.conf.default.log_martians = 1
+net.ipv4.conf.default.rp_filter = 0
+net.ipv4.icmp_echo_ignore_broadcasts = 1
+net.ipv4.icmp_ignore_bogus_error_responses = 1
+net.ipv4.ip_forward = 0
+net.ipv4.tcp_syncookies = 1
+net.ipv6.conf.all.disable_ipv6 = 1
+net.ipv6.conf.default.disable_ipv6 = 1
+vm.unprivileged_userfaultfd = 0
+== /etc/systemd/logind.conf.d/atomos-consoles.conf  file, 0644, 0:0
+# Written by atomos: D-20261226-1715: no text login on any console.
+# Changes here are replaced on the next build; change the configuration instead.
+[Login]
+NAutoVTs=0
+ReserveVT=0
+== /etc/systemd/system-generators/systemd-debug-generator  link to /dev/null, 0777, 0:0
+== /etc/systemd/system-generators/systemd-fstab-generator  link to /dev/null, 0777, 0:0
+== /etc/systemd/system-generators/systemd-getty-generator  link to /dev/null, 0777, 0:0
+== /etc/systemd/system-generators/systemd-ssh-generator  link to /dev/null, 0777, 0:0
+== /etc/systemd/system/debug-shell.service  link to /dev/null, 0777, 0:0
+== /etc/systemd/system/emergency.service.d/30-atomos-message.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of emergency.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# No login on any console (D-20261226-1715): atomos-init says what
+# failed, the version and the step a person can take, and Enter tries
+# the start again, in place of systemd-sulogin-shell and its sulogin.
+[Service]
+ExecStart=
+ExecStart=/usr/lib/atomos/atomos-init emergency
+== /etc/systemd/system/rescue.service.d/30-atomos-message.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of rescue.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# No login on any console (D-20261226-1715): atomos-init says what
+# failed, the version and the step a person can take, and Enter tries
+# the start again, in place of systemd-sulogin-shell and its sulogin.
+[Service]
+ExecStart=
+ExecStart=/usr/lib/atomos/atomos-init rescue
+== /etc/systemd/system/systemd-creds.socket.d/15-atomos-varlink.conf  file, 0644, 0:0
+# Written by atomos: that systemd-creds.socket is root's alone.
+# Changes here are replaced on the next build; change the configuration instead.
+# Root's alone until systemd 261 (GHSA-5rm9-cc37-35gq, decision 0337);
+# an account's own encryption with systemd-creds, which nothing of atomos's uses
+[Socket]
+SocketMode=0600
+== /etc/systemd/system/systemd-hostnamed.socket.d/15-atomos-varlink.conf  file, 0644, 0:0
+# Written by atomos: that systemd-hostnamed.socket is root's alone.
+# Changes here are replaced on the next build; change the configuration instead.
+# Root's alone until systemd 261 (GHSA-5rm9-cc37-35gq, decision 0337);
+# the host name over Varlink; hostnamectl and the desktop ask over D-Bus
+[Socket]
+SocketMode=0600
+== /etc/systemd/system/systemd-journald.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that systemd-journald.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# journal.forward_to_socket: the journal sent to a socket of the credential's
+[Service]
+ImportCredential=
+== /etc/systemd/system/systemd-sysctl.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that systemd-sysctl.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# sysctl.extra: every kernel setting, the hardening's and kernel.modprobe among them
+[Service]
+ImportCredential=
+== /etc/systemd/system/systemd-sysusers.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that systemd-sysusers.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# sysusers.extra and passwd.*: accounts, and root's password
+[Service]
+ImportCredential=
+== /etc/systemd/system/systemd-tmpfiles-clean.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that systemd-tmpfiles-clean.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# tmpfiles.extra: any file removed as root
+[Service]
+ImportCredential=
+== /etc/systemd/system/systemd-tmpfiles-setup-dev-early.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that systemd-tmpfiles-setup-dev-early.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# tmpfiles.extra: any file written as root, before the machine's own
+[Service]
+ImportCredential=
+== /etc/systemd/system/systemd-tmpfiles-setup-dev.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that systemd-tmpfiles-setup-dev.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# tmpfiles.extra: any file written as root
+[Service]
+ImportCredential=
+== /etc/systemd/system/systemd-tmpfiles-setup.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that systemd-tmpfiles-setup.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# tmpfiles.extra: any file written as root; ssh.authorized_keys.root: root's key
+[Service]
+ImportCredential=
+== /etc/systemd/system/systemd-udev-load-credentials.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that systemd-udev-load-credentials.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# udev.rules.*: rules whose RUN runs a program as root
+[Service]
+ImportCredential=
+== /etc/udev/rules.d/72-atomos-graphics-device.rules  file, 0644, 0:0
+# Written by atomos: decision 0293, rule 1: no person is granted a graphics
+# card's primary node; the session's compositor is handed it by logind.
+# Changes here are replaced on the next build; change the configuration instead.
+SUBSYSTEM=="drm", KERNEL=="card[0-9]*", TAG-="uaccess"

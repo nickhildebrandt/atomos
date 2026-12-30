@@ -62,7 +62,7 @@
 use std::collections::BTreeMap;
 
 use atomos_config::expectations::{
-    CLUSTER_COMMAND_LINE, CRASH_STORE, DESKTOP_COMMAND_LINE, KERNEL_COMMAND_LINE,
+    CLUSTER_COMMAND_LINE, CRASH_STORE, DESKTOP_COMMAND_LINE, PtraceScope, kernel_command_line,
 };
 use atomos_config::layers::PID_MAX;
 use atomos_config::schema::KEYGEN;
@@ -362,13 +362,14 @@ const MICROCODE: &[(&str, &str, &str)] = &[
 /// and every service running, where 80 % left it none and the kernel killed
 /// NetworkManager and the clock (Q-229, measurement 0052).
 ///
-/// What follows it hardens the kernel ([`KERNEL_COMMAND_LINE`]): the three
+/// What follows it hardens the kernel ([`kernel_command_line`]): the three
 /// that decide which modules may load (§12) -- module loading stays open,
 /// because hot-plug has to work, and only a **signed** module loads, Debian
 /// signing every module it builds, and of those none the blocklist names
 /// (`module_blacklist=`) -- and what the Kernel Self-Protection Project
-/// recommends that an atomos machine can afford (measurement 0063). The list
-/// is the claims', which ask the running kernel rather than read this line.
+/// recommends that an atomos machine can afford (measurement 0063), the
+/// word the machine's ptrace scope decides last (Q-577). The list is the
+/// claims', which ask the running kernel rather than read this line.
 const UPPER_SIZE: &str = "atomos.upper_size=50%";
 
 /// Where a kernel that panics writes the end of its log, named as the one
@@ -436,7 +437,11 @@ fn cmdline(booted: Booted<'_>, measured: bool) -> String {
     let mut line = UPPER_SIZE.to_owned();
     let desktop = DESKTOP_COMMAND_LINE.iter().filter(|_| booted.desktop);
     let cluster = CLUSTER_COMMAND_LINE.iter().filter(|_| booted.cluster);
-    for word in KERNEL_COMMAND_LINE.iter().chain(desktop).chain(cluster) {
+    for word in kernel_command_line(booted.ptrace)
+        .iter()
+        .chain(desktop)
+        .chain(cluster)
+    {
         line.push(' ');
         line.push_str(word);
     }
@@ -468,6 +473,10 @@ pub struct Booted<'a> {
     /// Whether its configuration sets up a desktop session
     /// ([`DESKTOP_COMMAND_LINE`]).
     pub desktop: bool,
+    /// Its ptrace scope ([`PtraceScope::of`]), whose word of the hardening
+    /// says who may force a write through `/proc/<pid>/mem`
+    /// ([`PtraceScope::forced_writes`]).
+    pub ptrace: PtraceScope,
     /// Whether it is a member of a site's cluster, whose kubelet requires
     /// the controllers its kernel has ([`CLUSTER_COMMAND_LINE`]).
     pub cluster: bool,
@@ -1555,8 +1564,8 @@ mod tests {
     use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs, Unresolvable};
 
     use super::{
-        Booted, CLUSTER_COMMAND_LINE, DESKTOP_COMMAND_LINE, KERNEL_COMMAND_LINE, Unmet, cmdline,
-        directory, file, needed, setup_release,
+        Booted, CLUSTER_COMMAND_LINE, DESKTOP_COMMAND_LINE, PtraceScope, Unmet, cmdline, directory,
+        file, kernel_command_line, needed, setup_release,
     };
 
     /// Verifies: REQ-IMAGE-4. Technique: partition. Oracle: specification.
@@ -1616,10 +1625,11 @@ mod tests {
         // without exactly these two words, which come right after the
         // image's own hardening and name none of its parameters, so that
         // neither takes a word of the hardening back.
-        let words = |desktop: bool| -> Vec<String> {
+        let words = |desktop: bool, ptrace| -> Vec<String> {
             let booted = Booted {
                 virtual_machine: false,
                 desktop,
+                ptrace,
                 cluster: false,
                 verity: "roothash=0",
             };
@@ -1628,12 +1638,18 @@ mod tests {
                 .map(str::to_owned)
                 .collect()
         };
-        let (desktop, other) = (words(true), words(false));
+        // Both of the same ptrace scope: the scope's word is the
+        // hardening's (Q-577), which the next test holds.
+        let (desktop, other) = (
+            words(true, PtraceScope::Descendants),
+            words(false, PtraceScope::Descendants),
+        );
         assert_eq!(
             DESKTOP_COMMAND_LINE,
             ["fbcon=map:9", "cgroup_favordynmods=true"]
         );
-        let last = KERNEL_COMMAND_LINE.last().expect("a word");
+        let hardening = kernel_command_line(PtraceScope::Descendants);
+        let last = hardening.last().expect("a word");
         let at = other
             .iter()
             .position(|said| said == last)
@@ -1647,7 +1663,7 @@ mod tests {
                 .map_or(word, |(name, _)| name)
                 .to_owned()
         };
-        let hardening: Vec<String> = KERNEL_COMMAND_LINE.iter().map(|word| name(word)).collect();
+        let hardening: Vec<String> = hardening.iter().map(|word| name(word)).collect();
         let named: Vec<String> = DESKTOP_COMMAND_LINE.iter().map(|word| name(word)).collect();
         assert_eq!(named, ["fbcon", "cgroup_favordynmods"]);
         assert_eq!(
@@ -1655,6 +1671,63 @@ mod tests {
             0,
             "{hardening:?}"
         );
+    }
+
+    /// Verifies: REQ-SEC-131, REQ-SEC-227. Technique: partition. Oracle:
+    /// specification (Q-577; measurement 0063's amendment of 2026-12-30).
+    #[test]
+    fn the_ptrace_scope_s_word_ends_the_hardening_and_is_the_only_word_it_changes() {
+        // The line of scope 1 is the line of scope 2 with the one word
+        // `proc_mem.force_override` the other way, at the end of the
+        // hardening, and nothing else of it different; the word is on each
+        // line once.
+        let words = |ptrace| -> Vec<String> {
+            let booted = Booted {
+                virtual_machine: false,
+                desktop: false,
+                ptrace,
+                cluster: false,
+                verity: "roothash=0",
+            };
+            cmdline(booted, false)
+                .split(' ')
+                .map(str::to_owned)
+                .collect()
+        };
+        let (descendants, administrators) = (
+            words(PtraceScope::Descendants),
+            words(PtraceScope::Administrators),
+        );
+        assert_eq!(descendants.len(), administrators.len());
+        let differing: Vec<(&String, &String)> = descendants
+            .iter()
+            .zip(&administrators)
+            .filter(|(one, other)| one != other)
+            .collect();
+        assert_eq!(
+            differing,
+            [(
+                &"proc_mem.force_override=ptrace".to_owned(),
+                &"proc_mem.force_override=never".to_owned()
+            )]
+        );
+        for (line, ptrace) in [
+            (&descendants, PtraceScope::Descendants),
+            (&administrators, PtraceScope::Administrators),
+        ] {
+            let hardening = kernel_command_line(ptrace);
+            let at = line
+                .iter()
+                .position(|said| said == hardening[0])
+                .expect("the hardening's first word");
+            assert_eq!(line[at..at + hardening.len()], hardening[..]);
+            assert_eq!(
+                line.iter()
+                    .filter(|said| said.starts_with("proc_mem.force_override="))
+                    .count(),
+                1
+            );
+        }
     }
 
     #[test]
@@ -1668,6 +1741,7 @@ mod tests {
             let booted = Booted {
                 virtual_machine: false,
                 desktop: false,
+                ptrace: PtraceScope::Administrators,
                 cluster,
                 verity: "roothash=0",
             };
@@ -1677,7 +1751,8 @@ mod tests {
                 .collect()
         };
         let (member, other) = (words(true), words(false));
-        let last = KERNEL_COMMAND_LINE.last().expect("a word");
+        let hardening = kernel_command_line(PtraceScope::Administrators);
+        let last = hardening.last().expect("a word");
         let at = member
             .iter()
             .position(|said| said == last)
@@ -1715,6 +1790,7 @@ mod tests {
         let booted = Booted {
             virtual_machine: true,
             desktop: true,
+            ptrace: PtraceScope::Descendants,
             cluster: true,
             verity: &widest,
         };

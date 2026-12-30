@@ -959,8 +959,12 @@ fn a_test_image_is_the_shipped_image_with_a_serial_line() {
         let words: Vec<&str> = image.split(' ').collect();
         assert!(words.contains(&"lockdown=integrity"), "{image}");
         assert!(words.contains(&"module.sig_enforce=1"), "{image}");
-        for word in atomos_config::expectations::KERNEL_COMMAND_LINE {
-            assert!(words.contains(word), "{word} is missing: {image}");
+        // Booted as a machine without a desktop session is (`booted`):
+        // the hardening of its ptrace scope, 2.
+        for word in atomos_config::expectations::kernel_command_line(
+            atomos_config::expectations::PtraceScope::Administrators,
+        ) {
+            assert!(words.contains(&word), "{word} is missing: {image}");
         }
         // A kernel that panics writes its record to the firmware's store,
         // the one backend pstore takes (decision 0250): the shipped image

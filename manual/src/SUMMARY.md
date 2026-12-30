@@ -64,6 +64,7 @@
   - [Work on a project as an agent](guides/testing/work-as-an-agent.md)
 - [Developing](guides/environments/index.md)
   - [Run a program in a development environment](guides/environments/run-a-program-in-an-environment.md)
+  - [Debug a program](guides/environments/debug-a-program.md)
 
 # The atomos Desktop
 

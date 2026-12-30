@@ -207,6 +207,17 @@ impl Desktop {
     }
 }
 
+/// `configuration`, the bounded machine's, its `users` list -- `ada`'s
+/// entry, which a blank line ends before `ssh` -- followed by `others`.
+fn with_people(configuration: &str, others: &str) -> String {
+    let end = "\n\nssh:\n";
+    assert!(
+        configuration.contains(end),
+        "the users list no longer ends before ssh:\n{configuration}"
+    );
+    configuration.replacen(end, &format!("\n{others}\nssh:\n"), 1)
+}
+
 /// A machine with a desktop session for `ada`, who logs in over SSH with a
 /// key the test makes, root by the key its build made; booted with every
 /// claim it makes held, and `ada` logged in for as long as the value lives.
@@ -214,7 +225,7 @@ impl Desktop {
 /// screen, and the claims of it (its session manager running) hold only
 /// where there is one.
 pub(crate) fn a_desktop_to_log_in_to(at: &Path) -> Desktop {
-    a_desktop_with(at, "", |network| its_hardware(at, network), &[]).0
+    a_desktop_with(at, "", "", |network| its_hardware(at, network), &[]).0
 }
 
 /// [`a_desktop_to_log_in_to`], its configuration saying `also` besides,
@@ -224,9 +235,12 @@ pub(crate) fn a_desktop_to_log_in_to(at: &Path) -> Desktop {
 /// `judged_apart` names left to the caller, who reads each in what the
 /// machine said as its claims were told ([`claim_held`]), which is
 /// returned beside it: each of those held or failed, and every other
-/// claim held.
+/// claim held. The machine's people are `ada` and `others`, lines of its
+/// `users` list, each a person's account with no desktop session (the
+/// session is one person's until the login screen exists).
 pub(crate) fn a_desktop_with(
     at: &Path,
+    others: &str,
     also: &str,
     hardware: impl Fn(machine::Network) -> machine::Machine,
     judged_apart: &[&str],
@@ -242,7 +256,7 @@ pub(crate) fn a_desktop_with(
     let configuration = changed_in_its_project(at, BOUNDED_CONFIGURATION, |fixture| {
         format!(
             "{}\ndesktop:\n  users: [ada]\n{SLEEPS}{also}",
-            edited(&fixture, EXAMPLE_KEY, public.trim())
+            with_people(&edited(&fixture, EXAMPLE_KEY, public.trim()), others)
         )
     });
     looked_up_as_recommended(at);

@@ -16,6 +16,11 @@ AMD processor, which the kernel says Meltdown does not affect: not taken,
 and the owner's to decide (Q-267). And every word adopted is one the
 running kernel can be asked about but two, which it reports nowhere.
 
+**Amended 2026-12-30:** `proc_mem.force_override` is `ptrace` where the
+configuration has a desktop session and `never` everywhere else, with
+Yama's ptrace scope (Q-577;
+[below](#amendment-of-2026-12-30-proc_memforce_override-follows-the-ptrace-scope)).
+
 ---
 
 ## Input
@@ -125,7 +130,8 @@ Over the loopback interface, nine times each:
 ## What it decides
 
 - **The adopted words go on every image's command line**, from one list
-  (`atomos_config::expectations::KERNEL_COMMAND_LINE`) that the delivery
+  (since the amendment below, `atomos_config::expectations::kernel_command_line`,
+  which adds the word of the image's ptrace scope) that the delivery
   step writes and the claims ask about: each asked of what the running
   kernel reports, says as it boots, or does -- never of `/proc/cmdline`.
   Two it reports nowhere, `randomize_kstack_offset=on` and
@@ -141,6 +147,58 @@ Over the loopback interface, nine times each:
   isolates the page tables by itself (Q-267).
 - **`kfence.sample_interval` is the one word a running machine can change**,
   and its claim the one of them with a breaker.
+
+## Amendment of 2026-12-30: `proc_mem.force_override` follows the ptrace scope
+
+The adopted line carried `proc_mem.force_override=never` on every image.
+It now carries `never` only where the configuration has no desktop
+session, and `ptrace` where it has one -- the scope Yama's `ptrace_scope`
+takes from the configuration ([Q-577](../QUESTIONS.md), as amended on
+2026-12-23; the owner's [Q-575](../QUESTIONS.md): programs a person starts
+from a terminal may use ptrace and gdb). Built by tracescope, the form of
+the workflow suite's amendment of 2026-12-24 (42-workflowwalls, not
+landed), measured again on this base's kernel.
+
+- **The cause, measured.** Under `never` nobody, a process's own tracer
+  included, forces a write through `/proc/<pid>/mem` into what it mapped
+  read-only, and GDB writes its breakpoints that way. Measured in QEMU on
+  a machine without a desktop session, as root, who holds
+  `CAP_SYS_PTRACE` and so traces under scope `2` (Debian's `gdb`, in
+  batch mode; `traced::` in atomos-cli's QEMU tests, which print each
+  answer):
+  - `gdb -ex "break write" -ex "run debugged-by-root > out" /bin/echo`
+    (a pending breakpoint): `Breakpoint 1 (write) pending.`, then
+    `[Inferior 1 (process 2759) exited normally]` -- never stopped, the
+    word written to its end. GDB said no error; the breakpoint, and its
+    own on the loader's library events, were never written.
+  - `gdb -ex starti -ex "print *(unsigned char *) $pc = *(unsigned char *) $pc" /bin/echo`
+    (the byte of code the program stands at, written back in its place):
+    `Program stopped.` at the loader's first instruction, then
+    `Cannot access memory at address 0x7ffff7fe4340`.
+
+  Under `ptrace`, on a machine with a desktop session, the person's GDB,
+  started from a terminal of her session, with the same commands:
+  `Breakpoint 1, 0x00007ffff7ec45e0 in write () from /lib/x86_64-linux-gnu/libc.so.6`
+  and its 14 frames, then `exited normally`; and the byte written back,
+  `$1 = 72 'H'`. Her `gdb -p` of a program she started in another
+  terminal stays refused (`ptrace: Operation not permitted.`): Yama's
+  scope `1`, not this word, decides whom she traces.
+- **The scope.** `ptrace` only with a desktop session, never elsewhere,
+  decided in one function (`PtraceScope::forced_writes`) beside the scope
+  (`PtraceScope::of`), and written last of the line by
+  `kernel_command_line`. An image without a desktop session keeps this
+  measurement's adopted line, its word moved to the end.
+- **What is given up.** With `ptrace`, a process that traces another --
+  under scope 1 only a descendant it started, or one that named it with
+  `PR_SET_PTRACER` -- may write into that process's read-only mappings,
+  its program's code among them. A process that traces nothing still may
+  not: `hardening:kernel/proc_mem` asks exactly that, on both kinds of
+  image, placed at the `desktop` block where that decided the word; the
+  word itself is asked by `hardening:kernel/command_line`. The secret
+  holders of the session are undumpable, so that no process of the
+  person's traces them in the first place.
+- **No new measurement of cost.** The word changes who may write, not how
+  memory is handed out or wiped; the numbers above stand for both.
 
 ## What is not measured here
 

@@ -9101,7 +9101,7 @@ Four rules govern this and none of them is optional:
   build.
 - **What a module writes and a claim checks is stated once** (archreview-r5
   R5-6), in `atomos-config`, which both may reach: a `pub const` or a
-  function of the model -- `KERNEL_COMMAND_LINE`, `kernel_settings`, a
+  function of the model -- `kernel_command_line`, `kernel_settings`, a
   unit's name, the path a breaker sets aside -- or, for what every unit
   carries, in the program manifest's crate, which both reach as well:
   `BASELINE`, `A_BROWSER` (decision 0323). The module writes from it, the claim asks the running machine for

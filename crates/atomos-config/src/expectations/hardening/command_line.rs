@@ -5,16 +5,19 @@
 //! no later word on the line took one back (decision 0102).
 
 use super::{
-    A_32_BIT_PROGRAM, Breaker, Check, Expectation, KERNEL_COMMAND_LINE, Level, Origin, Why, reports,
+    A_32_BIT_PROGRAM, Breaker, Check, Expectation, Level, Origin, PtraceScope, Why,
+    kernel_command_line, of_the_scope, reports,
 };
+use crate::schema::Config;
 
-/// Whether the running kernel took each word of [`KERNEL_COMMAND_LINE`]
+/// Whether the running kernel took each word of [`kernel_command_line`]
 /// beyond the two [`modules`](super::modules) asks: asked of what it
 /// reports, what it said as it booted or what it does -- never of
 /// `/proc/cmdline` alone, which holds a word the kernel did not understand
 /// as faithfully as one it did. And, of `/proc/cmdline`, that each word is
-/// the last of its name there ([`LAST_ON_THE_LINE`], decision 0102).
-pub(super) fn command_line() -> Vec<Expectation> {
+/// the last of its name there ([`LAST_ON_THE_LINE`], decision 0102), the
+/// word the ptrace scope of `config` decides among them.
+pub(super) fn command_line(config: &Config) -> Vec<Expectation> {
     let said = |start: &str, needle: &str| Check::CommandOutputContains {
         argv: vec![
             "journalctl".to_owned(),
@@ -76,11 +79,33 @@ pub(super) fn command_line() -> Vec<Expectation> {
             Level::Two,
             said("iommu: DMA domain TLB invalidation policy: ", "strict mode"),
         ),
-        // `dd` writes one byte through its shell's memory file into the first
-        // page the shell mapped read-only -- its program's header -- which
-        // only a forced write reaches. The kernel refuses it as an I/O error;
-        // Debian's own kernel lets it through.
-        kernel_claim(
+        proc_mem(config),
+    ];
+    out.push(ia32());
+    out.push(the_line_as_a_whole(PtraceScope::of(config)));
+    out.extend(kfence());
+    out
+}
+
+/// That nobody but a process's own tracer forces a write through its
+/// memory file, `/proc/<pid>/mem`, into what it mapped read-only -- the
+/// word of `proc_mem.force_override` the ptrace scope decides
+/// ([`PtraceScope::forced_writes`], measurement 0063's amendment of
+/// 2026-12-30), placed where the scope was decided.
+///
+/// `dd` writes one byte through its shell's memory file into the first page
+/// the shell mapped read-only -- its program's header -- which only a
+/// forced write reaches. The kernel refuses it as an I/O error under both
+/// words, as `dd` does not trace its shell; Debian's own kernel lets it
+/// through. What only `ptrace` allows, a tracer's write, needs a tracer,
+/// which an image does not carry: the QEMU test of the desktop session's
+/// debugger proves it, and the claim of the line as a whole
+/// ([`the_line_as_a_whole`]) asks that the scope's own word is the one the
+/// kernel was given.
+fn proc_mem(config: &Config) -> Expectation {
+    Expectation {
+        origin: of_the_scope(config),
+        ..kernel_claim(
             "proc_mem",
             Level::Three,
             Check::CommandOutputContains {
@@ -93,12 +118,8 @@ pub(super) fn command_line() -> Vec<Expectation> {
                 ],
                 needle: "Input/output error".to_owned(),
             },
-        ),
-    ];
-    out.push(ia32());
-    out.push(the_line_as_a_whole());
-    out.extend(kfence());
-    out
+        )
+    }
 }
 
 /// The claim `hardening:kernel/<facet>` that the running kernel took a word
@@ -139,15 +160,16 @@ fn kfence() -> [Expectation; 2] {
     ]
 }
 
-/// That each word of [`KERNEL_COMMAND_LINE`] is the last of its name on
-/// `/proc/cmdline` ([`LAST_ON_THE_LINE`], decision 0102).
+/// That each word of [`kernel_command_line`] of the scope `ptrace` is the
+/// last of its name on `/proc/cmdline` ([`LAST_ON_THE_LINE`], decision
+/// 0102).
 ///
 /// Verifies: STD-SEC-37, class P. That the running line is the image's own,
 /// whole, is `atomos-init`'s to hold, which stops a boot whose line departs
 /// from the copy the signed UKI carries (decision 0102), and the QEMU tests'
 /// of `atomos-testkit` that boot a UKI under Secure Boot and read the line
 /// back.
-fn the_line_as_a_whole() -> Expectation {
+fn the_line_as_a_whole(ptrace: PtraceScope) -> Expectation {
     Expectation {
         breaker: Breaker::Unbreakable(
             Why::SetAtStart,
@@ -160,7 +182,7 @@ fn the_line_as_a_whole() -> Expectation {
         check: Check::CommandSucceeds {
             argv: ["sh", "-c", LAST_ON_THE_LINE, "/proc/cmdline"]
                 .into_iter()
-                .chain(KERNEL_COMMAND_LINE.iter().copied())
+                .chain(kernel_command_line(ptrace))
                 .map(str::to_owned)
                 .collect(),
         },
@@ -222,5 +244,5 @@ const LAST_ON_THE_LINE: &str = "set -f; [ -r \"$0\" ] || exit 2; \
      says $want\"; failed=1; }; done; exit $failed";
 
 /// How often KFENCE samples an allocation, in milliseconds: the word of
-/// [`KERNEL_COMMAND_LINE`] a breaker sets back.
+/// [`kernel_command_line`] a breaker sets back.
 const KFENCE_INTERVAL: &str = "100";

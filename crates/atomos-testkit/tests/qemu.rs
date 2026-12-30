@@ -1237,15 +1237,25 @@ fn the_shipped_init_starting_with(
 
 /// The command line the UKI of the system `written` holds, as a build
 /// writes one: the writable layer's share, every word that hardens the
-/// kernel, and the root hash with how the system is read (decision 0061) --
-/// and the serial console a test reads, and `panic=1`, which ends a run that
-/// panics at once.
+/// kernel of a machine without a desktop session ([`hardening`]), and the
+/// root hash with how the system is read (decision 0061) -- and the serial
+/// console a test reads, and `panic=1`, which ends a run that panics at
+/// once.
 fn the_image_s_line(written: &atomos_image::verity::Written) -> String {
     format!(
         "console=ttyS0 panic=1 {} atomos.upper_size=50% {} {}",
         atomos_testkit::qemu::FITTING,
-        atomos_config::expectations::KERNEL_COMMAND_LINE.join(" "),
+        hardening().join(" "),
         written.verity.cmdline()
+    )
+}
+
+/// The words that harden the kernel of a machine without a desktop
+/// session, as a build writes them: its ptrace scope 2, under which nobody
+/// forces a write through `/proc/<pid>/mem` (Q-577).
+fn hardening() -> Vec<&'static str> {
+    atomos_config::expectations::kernel_command_line(
+        atomos_config::expectations::PtraceScope::Administrators,
     )
 }
 
@@ -1532,8 +1542,8 @@ fn handed_over_with(said: &str, line: &str) {
         .unwrap_or_else(|| panic!("the kernel's command line was not reported:\n{said}"));
     assert_eq!(given.trim(), line, "{said}");
     let words: Vec<&str> = given.split_whitespace().collect();
-    for word in atomos_config::expectations::KERNEL_COMMAND_LINE {
-        assert!(words.contains(word), "{word} is not in effect:\n{said}");
+    for word in hardening() {
+        assert!(words.contains(&word), "{word} is not in effect:\n{said}");
     }
 }
 
