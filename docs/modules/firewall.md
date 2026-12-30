@@ -184,22 +184,22 @@ project chooses:
 | Opening | Ports | From | Ceiling per source | Counted per |
 | --- | --- | --- | --- | --- |
 | DNS, the resolver | `udp/53` | each `provider` network | 200 a second, 100 at once | address, every packet |
-| DNS over TCP | `tcp/53` | each `provider` network | 200 a second, 100 at once | address, every new connection |
-| DNS over TLS | `tcp/853` | each `provider` network | 200 a second, 100 at once | address, every new connection |
+| DNS over TCP | `tcp/53` | each `provider` network | 200 a second, 100 at once | address, every connection, once its handshake completed |
+| DNS over TLS | `tcp/853` | each `provider` network | 200 a second, 100 at once | address, every connection, once its handshake completed |
 | DHCP | `udp/67` | each `provider` network with a `dhcp` range | 60 a minute, 5 at once | hardware address, every request |
 | NTP, the clock | `udp/123` | each `provider` network | 60 a minute, 8 at once | address, every packet |
-| NTS key exchange | `tcp/4460` | each `provider` network | 30 a minute, 5 at once | address, every new connection |
-| SSH | `tcp/22` | each network in `ssh.reachable_from` | 30 a minute, 5 at once | address, every new connection |
-| Pushed versions | `tcp/7443` | each network `updates.reachable_from` names or derives, where the machine receives pushed versions | 30 a minute, 5 at once | address, every new connection |
-| Backup endpoint | `tcp/2022` | the network of its hub, or of each machine it holds backups of, **from that one address alone** | 30 a minute, 5 at once | address, every new connection |
-| DHCP failover of a router pair | `tcp/8001` | each network a router pair hands addresses out on, **from the partner's own address there alone** | 120 a minute, 30 at once | address, every new connection |
-| WireGuard access | `udp/<port>`: the access's `port`, else 51820 | each network the internet reaches into | 60 a second, 256 at once | address, every handshake begun |
-| WireGuard link between sites | `udp/<port>`: the link's `port`, else the one of 62000 to 65535 its name leads to | each network the internet reaches into | 60 a second, 256 at once | address, every handshake begun |
-| An operator's service over TCP | `tcp/<port>`: each of the service's `speaks` | each network in its entry's `services.reachable_from` | 300 a second, 50 at once | address, every new connection |
+| NTS key exchange | `tcp/4460` | each `provider` network | 30 a minute, 10 at once | address, every connection, once its handshake completed |
+| SSH | `tcp/22` | each network in `ssh.reachable_from` | 30 a minute, 5 at once | address, every connection, once its handshake completed |
+| Pushed versions | `tcp/7443` | each network `updates.reachable_from` names or derives, where the machine receives pushed versions | 30 a minute, 5 at once | address, every connection, once its handshake completed |
+| Backup endpoint | `tcp/2022` | the network of its hub, or of each machine it holds backups of, **from that one address alone** | 30 a minute, 5 at once | address, every connection, once its handshake completed |
+| DHCP failover of a router pair | `tcp/8001` | each network a router pair hands addresses out on, **from the partner's own address there alone** | 120 a minute, 30 at once | address, every connection, once its handshake completed |
+| WireGuard access | `udp/<port>`: the access's `port`, else 51820 | each network the internet reaches into | 60 a second, 256 at once | address, every handshake, begun by an unanswered sender or answered to an answered one |
+| WireGuard link between sites | `udp/<port>`: the link's `port`, else the one of 62000 to 65535 its name leads to | each network the internet reaches into | 60 a second, 256 at once | address, every handshake, begun by an unanswered sender or answered to an answered one |
+| An operator's service over TCP | `tcp/<port>`: each of the service's `speaks` | each network in its entry's `services.reachable_from` | 300 a second, 50 at once | address, every connection, once its handshake completed |
 | An operator's service over UDP | `udp/<port>`: each of the service's `speaks` | each network in its entry's `services.reachable_from` | 300 a second, 50 at once | address, every packet |
 | The reflector of multicast DNS and SSDP | `udp/5353` (the reflector's multicast DNS), `udp/1900` (the reflector's SSDP), `udp/61900` (the answers to the SSDP searches the reflector sends) | each network of a reflected pair; the search port on each one whose announcements are reflected | 100 a second, 100 at once | address, every packet |
-| Another member of the cluster over TCP | `tcp/6443` (the API server), `tcp/2379` (etcd's clients), `tcp/2380` (etcd's peers), `tcp/10250` (the kubelet) | the cluster's network, **from each other member's own address alone** | 600 a minute, 200 at once | address, every new connection |
-| The pods' tunnel from another member | `udp/51820` | the cluster's network, **from each other member's own address alone** | 600 a minute, 200 at once | address, every new connection |
+| Another member of the cluster over TCP | `tcp/6443` (the API server), `tcp/2379` (etcd's clients), `tcp/2380` (etcd's peers), `tcp/10250` (the kubelet) | the cluster's network, **from each other member's own address alone** | 600 a minute, 200 at once | address, every connection, once its handshake completed |
+| The pods' tunnel from another member | `udp/51820` | the cluster's network, **from each other member's own address alone** | 600 a minute, 200 at once | address, every flow, at its first packet |
 | Echo (ping) | ICMP and ICMPv6 echo requests | each `provider` network | 10 a second, 20 at once | address, every packet |
 
 Why each number is what it is, as the module records it:
