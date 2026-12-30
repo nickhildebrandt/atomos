@@ -23,12 +23,14 @@ of 2026-12-26 on train M's finding: the tickets taken out again -- see the
 two amendments after it; block tlscontext, 2026-12-26 (adoptedoptimise, the
 owner's rule of 2026-12-26 12:00): a context starts from no store and takes
 no compressed certificate, and the machine's roots are looked up by their
-hashed names -- see the amendment before the last; the owner's ruling
+hashed names -- see the second amendment before the last; the owner's ruling
 D-20261224-1413-3, carried by block trustedlistport: a fourth class of the
-binding's algorithms, `Verified` -- see the last amendment; and the
+binding's algorithms, `Verified` -- see the amendment before the last; the
 coordinator's ruling of 2026-12-28 on the review of block devicetlsleaf: a
 device's certificate verified in place of OpenSSL's verification of a chain
--- item 10 of the decision
+-- item 10 of the decision; and the coordinator's ruling of 2026-12-28 on
+block tpmkeys' review, carried by block oaepbinding: RSA-OAEP for a TPM
+credential's seed -- see the last amendment
 
 ## Context
 
@@ -863,3 +865,44 @@ under OS-3, as every setter of a key's context before it, and the fence
 test lists the three `Verified` rows by name. ECDSA's signature is written
 in DER by `atomos-cryptography`'s own writer in safe Rust, so that
 `ECDSA_SIG_*` stays outside the binding.
+
+## Amendment (2026-12-30, block oaepbinding): RSA-OAEP for a TPM credential's seed
+
+The coordinator's ruling of 2026-12-28 on block tpmkeys' review (its
+finding 3): a credential is made for an RSA endorsement key too, so that a
+TPM whose only certificate is the EK Credential Profile's L-1 (RSA 2048),
+H-6 (RSA 3072) or H-7 (RSA 4096) can be challenged (TPM 2.0 Part 1, §24).
+Such a key's seed is not agreed but encrypted to it by RSAES-OAEP, under
+the key's name algorithm as OAEP's digest and its MGF1's and the label
+`IDENTITY` with its terminating nought (Part 1, Annex B.10.3).
+
+The binding gained, through the generator and `bindings.list`,
+`EVP_PKEY_encrypt_init`, `EVP_PKEY_encrypt`, `EVP_PKEY_CTX_set_rsa_oaep_md`
+and `RSA_PKCS1_OAEP_PADDING`, the last a row of "The grant" point 3's table
+of class `Exception`: below the standard as all RSA is, reached because
+the TPM dictates it (EX-3, keys inside a TPM): the twelve rows that point
+counts are thirteen. EX-3's row in `atomos-cryptography`'s policy names
+the keys it covers -- P-256 and RSA-2048 of the low range, which every
+PC's TPM makes, and P-384, RSA-3072 and RSA-4096 of the high range, which
+makers certify beside them or instead -- and the OAEP an RSA key's seed is
+encrypted by; only the TPM's own keys cite it, which the policy's test and
+this table's hold (the coordinator's ruling of 2026-12-30 on this block's
+review). It is reached by one
+function, `tpm_credential::encrypt_seed`, beside the credential's AES-CFB in
+the module bound to that construction: it takes an RSA key alone, a name
+algorithm of SHA-256, SHA-384 or SHA-512 and the label as a C string, so
+that its nought is never forgotten. The context's encryption
+(`PkeyCtxRef::encrypt_init`, `set_rsa_oaep`, `encrypt`) is crate-private,
+a `compile_fail` doctest of the module holding it so: the binding offers no
+RSA encryption of another padding or purpose, and no RSA decryption at all
+-- the TPM decrypts. The label is set through the one checked setter of a
+parameter, `pkey_ctx::set_param` (moved there from `sign`), which asks the
+operation's settable parameters first, so that a label OpenSSL did not
+know would be refused rather than dropped. Held by tests: the `openssl`
+command's own decryption opens the seed under the same digest and label,
+and refuses it under another label, the label without its nought and
+another digest (atomos-openssl); `atomos-cryptography`'s credential for an
+RSA key of each of the three sizes is the one the seed that decryption
+gives seals; and swtpm opens a credential made without a TPM for its L-1
+key, kept and made, for any secret, and refuses one made for another Name
+(atomos-tpm).

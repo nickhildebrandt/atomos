@@ -474,7 +474,7 @@ mod tests {
         (
             "EVP_PKEY_RSA",
             Offered::Exception,
-            "RSA where a peer or firmware dictates it (EX-1, EX-3b), and a key someone else signed with (EX-5)",
+            "RSA where a peer or firmware dictates it (EX-1, EX-3b), a key someone else signed with (EX-5), and a TPM's endorsement key a credential's seed is encrypted to (EX-3)",
         ),
         (
             "EVP_PKEY_RSA_PSS",
@@ -549,6 +549,11 @@ mod tests {
             "NID_subject_key_identifier",
             Offered::Standard,
             "an X.509 extension",
+        ),
+        (
+            "RSA_PKCS1_OAEP_PADDING",
+            Offered::Exception,
+            "RSAES-OAEP inside `tpm_credential` alone, the seed of a TPM credential for an RSA endorsement key, which the TPM dictates (EX-3; TPM 2.0 Part 1 Annex B.10.3): encryption alone, no decryption",
         ),
         (
             "RSA_PKCS1_PADDING",
@@ -638,6 +643,7 @@ mod tests {
             [
                 "BN_get_rfc2409_prime_1024",
                 "EVP_PKEY_RSA",
+                "RSA_PKCS1_OAEP_PADDING",
                 "RSA_PKCS1_PADDING",
                 "TLS1_1_VERSION",
                 "TLS1_VERSION",
@@ -655,6 +661,25 @@ mod tests {
             ["EVP_PKEY_RSA_PSS", "NID_secp521r1", "RSA_PKCS1_PSS_PADDING"]
         );
         assert!(OFFERED.iter().all(|(_, _, why)| !why.is_empty()));
+        // EX-3, keys inside a TPM, is cited by the TPM's own keys alone: an
+        // RSA key, and OAEP to it, each for a TPM's endorsement key (the
+        // coordinator's ruling of 2026-12-30). EX-3b is another exception.
+        let cites_ex3 = |why: &str| {
+            why.match_indices("EX-3").any(|(at, _)| {
+                why.get(at + 4..)
+                    .is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_alphanumeric()))
+            })
+        };
+        let tpm: Vec<&str> = OFFERED
+            .iter()
+            .filter(|(_, _, why)| cites_ex3(why))
+            .map(|(symbol, _, why)| {
+                assert!(why.contains("TPM"), "{symbol} cites EX-3 for no TPM's key");
+                *symbol
+            })
+            .collect();
+        assert_eq!(tpm, ["EVP_PKEY_RSA", "RSA_PKCS1_OAEP_PADDING"]);
+        assert!(!cites_ex3("EX-3b") && cites_ex3("EX-3;") && cites_ex3("EX-3"));
         // The families are what they say: a kind of key, of one word or
         // more, and a version are algorithms, their context and the
         // selections of a key's parts not.
