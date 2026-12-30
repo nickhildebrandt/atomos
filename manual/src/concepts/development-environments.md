@@ -13,9 +13,8 @@ a development environment is, what it shares with the machine and where
 its limits are.
 
 Development environments are being built. The command and its parts are
-decided, and this page describes them as decided; the commands the guide
-[Run a program in a development environment](../guides/environments/run-a-program-in-an-environment.md)
-shows become tested transcripts once the command is there.
+decided, and this page describes them as decided; the guide that shows its
+steps comes with the command.
 
 ## A plain Debian stable tree
 
@@ -156,5 +155,4 @@ inside.
 ## Related
 
 - [Image-based and stateless](image-based-and-stateless.md)
-- [Run a program in a development environment](../guides/environments/run-a-program-in-an-environment.md)
 - [Add a module](../guides/building/add-a-module.md)

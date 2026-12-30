@@ -13,9 +13,8 @@
   - [Hardware for atomos](overview/hardware.md)
   - [Feature status](overview/feature-status.md)
 - [Get started](get-started/index.md)
-  - [Install atomos](get-started/install.md)
   - [Your first image](get-started/first-image.md)
-  - [Add a network and a service](get-started/network-and-service.md)
+  - [Add a network and SSH](get-started/network-and-service.md)
   - [Keep a secret](get-started/keep-a-secret.md)
   - [Put it on real hardware](get-started/real-hardware.md)
   - [Update the machine](get-started/update-the-machine.md)
@@ -65,7 +64,6 @@
   - [Test your project](guides/testing/test-your-project.md)
   - [Work on a project as an agent](guides/testing/work-as-an-agent.md)
 - [Developing](guides/environments/index.md)
-  - [Run a program in a development environment](guides/environments/run-a-program-in-an-environment.md)
 
 # The atomos Desktop
 

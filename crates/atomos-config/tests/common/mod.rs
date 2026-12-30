@@ -147,17 +147,18 @@ pub(crate) fn configurations() -> Vec<(String, atomos_config::schema::Config)> {
     // Each by its path, which ci/affected.py reads to test this crate
     // again when one of them changes (M0.27).
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut found = projects(&here.join("../../examples"), false);
+    let mut found = projects(&here.join("../../examples"), Admitting::None);
     // The reference project, which writes every field (M3.8).
-    found.extend(projects(&here.join("../../docs/schema"), false));
+    found.extend(projects(&here.join("../../docs/schema"), Admitting::None));
     // The acceptance tests' fixtures, each with an administrator admitted,
     // as their tests build them.
     found.extend(projects(
         &here.join("../../crates/atomos-cli/data/machines"),
-        true,
+        Admitting::AsTheirTestsBuild,
     ));
     // The manual's listings, a directory of projects for each part of it;
-    // those under `refused/` are mistakes a page shows refused (§8a).
+    // those under `refused/` are mistakes a page shows refused (§8a). Each
+    // is read as its reader has it, after `atomos init` admitted them.
     let mut listings: Vec<PathBuf> = std::fs::read_dir(here.join("../../manual/listings"))
         .expect("the manual's listings")
         .flatten()
@@ -166,7 +167,7 @@ pub(crate) fn configurations() -> Vec<(String, atomos_config::schema::Config)> {
         .collect();
     listings.sort();
     for directory in listings {
-        found.extend(projects(&directory, false));
+        found.extend(projects(&directory, Admitting::Every));
     }
     for (directory, extension) in [
         ("../../crates/atomos-cli/data/machines", "yaml"),
@@ -314,12 +315,26 @@ pub(crate) fn documented_in(
     Ok(atomos_config::recommended::assembled(at, project_text, &machines)?.swap_remove(index))
 }
 
+/// Which projects of a directory are read with an administrator admitted
+/// ([`administrators::admitted`]).
+#[derive(Clone, Copy)]
+enum Admitting {
+    /// None: the examples and the reference, as they are written.
+    None,
+    /// Those the acceptance tests build with one
+    /// ([`administrators::admitted_in_its_tests`]).
+    AsTheirTestsBuild,
+    /// Every one: the manual's listings, each a reader's project, whose
+    /// administrator `atomos init` wrote after the listing's lines.
+    Every,
+}
+
 /// Every machine of every project in a directory of `root` -- the examples,
 /// the acceptance tests' fixtures -- assembled as `atomos validate` assembles
 /// it, each called by its project's directory and its file:
 /// `office/gw01.atomos.yaml`. With an administrator admitted to each
-/// ([`administrators::admitted`]) where `admitting`.
-fn projects(root: &Path, admitting: bool) -> Vec<(String, atomos_config::schema::Config)> {
+/// `admitting` names.
+fn projects(root: &Path, admitting: Admitting) -> Vec<(String, atomos_config::schema::Config)> {
     use atomos_config::project;
     let mut directories: Vec<PathBuf> = std::fs::read_dir(root)
         .expect("a directory of projects")
@@ -333,7 +348,14 @@ fn projects(root: &Path, admitting: bool) -> Vec<(String, atomos_config::schema:
         let name = directory.file_name().unwrap_or_default().to_string_lossy();
         let shown = format!("{name}/{}", project::FILE);
         let mut source = std::fs::read_to_string(directory.join(project::FILE)).expect("readable");
-        if admitting && administrators::admitted_in_its_tests(&directory.join(project::FILE)) {
+        let admitted = match admitting {
+            Admitting::None => false,
+            Admitting::AsTheirTestsBuild => {
+                administrators::admitted_in_its_tests(&directory.join(project::FILE))
+            }
+            Admitting::Every => true,
+        };
+        if admitted {
             source = administrators::admitted(&source);
         }
         let read = variables::project(&directory, &shown, &source).unwrap_or_else(|error| {
