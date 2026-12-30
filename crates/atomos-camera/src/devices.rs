@@ -12,6 +12,20 @@
 //! as its target. Which device is a camera, and in which order they are
 //! shown, is the model's ([`atomos_camera_model::camera`]).
 //!
+//! The camera's stream says what it is ([`declared`]): its client named by
+//! the app, and the stream a video ([`MEDIA_TYPE`]), captured
+//! ([`MEDIA_CATEGORY`]), of a camera ([`MEDIA_ROLE`]) -- `PipeWire`'s
+//! `media.type`, `media.category` and `media.role` (`PW_KEY_MEDIA_TYPE`,
+//! `PW_KEY_MEDIA_CATEGORY`, `PW_KEY_MEDIA_ROLE`, in the values its keys'
+//! documentation lists). The session manager links a stream by
+//! them: `WirePlumber` 0.5 finds a stream with no target of its own the
+//! default node of its `media.type`, and failed on the test laptop with
+//! "target not found" for a stream that named none (2026-12-29, roadmap
+//! M22.347); a policy tells a camera's stream from a screen's by its role.
+//! A source that cannot say it is refused with a sentence, never played
+//! unnamed. The one measurement that streams outside the Camera
+//! (`tests/held_frame.rs`) declares its stream by the same function.
+//!
 //! Whether the camera's node comes from `PipeWire`'s V4L2 plugin -- a USB
 //! camera -- or from `pipewire-libcamera` -- a sensor behind an image
 //! signal processor, as many laptops since 2022 have -- is `PipeWire`'s
@@ -114,6 +128,72 @@ pub enum Error {
         #[source]
         source: glib::BoolError,
     },
+}
+
+/// What a camera's stream is, as `PipeWire` types its media (`media.type`):
+/// a video.
+pub const MEDIA_TYPE: &str = "Video";
+
+/// How a camera's stream takes its media (`media.category`): it captures.
+pub const MEDIA_CATEGORY: &str = "Capture";
+
+/// What a camera's stream is for (`media.role`): a camera's.
+pub const MEDIA_ROLE: &str = "Camera";
+
+/// A camera's source that cannot say what its stream is: it lacks a
+/// property `pipewiresrc` has.
+#[derive(Debug, thiserror::Error)]
+#[error(
+    "the camera's source, a {source_type}, takes no {property}, which PipeWire's source takes: its stream cannot say that it is a camera's video capture, by which PipeWire's session manager finds it the camera; the system's GStreamer plugin of PipeWire is to be mended, which nothing in the Camera can do"
+)]
+pub struct Undeclared {
+    /// The source's type, as `GObject` names it.
+    pub source_type: String,
+    /// The property it lacks.
+    pub property: &'static str,
+}
+
+/// The properties a camera's stream carries to `PipeWire`: a video
+/// ([`MEDIA_TYPE`]), captured ([`MEDIA_CATEGORY`]), of a camera
+/// ([`MEDIA_ROLE`]), with the app's icon under `PipeWire`'s key,
+/// `application.icon-name` (`PW_KEY_APP_ICON_NAME`).
+#[must_use]
+pub fn camera_stream() -> gstreamer::Structure {
+    gstreamer::Structure::builder("properties")
+        .field("media.type", MEDIA_TYPE)
+        .field("media.category", MEDIA_CATEGORY)
+        .field("media.role", MEDIA_ROLE)
+        .field("application.icon-name", SCHEMA.word())
+        .build()
+}
+
+/// `source`, a camera's, with its stream declared to `PipeWire`: its
+/// client named by the app (`client-name`), and what it is
+/// ([`camera_stream`], `stream-properties`). The Camera plays no camera's
+/// source but one declared so, and neither does the measurement of a held
+/// frame.
+///
+/// # Errors
+///
+/// [`Undeclared`] where `source` lacks either property, which
+/// `pipewiresrc` takes: nothing of it is set then.
+pub fn declared(source: &gstreamer::Element) -> Result<(), Undeclared> {
+    let properties = [
+        ("client-name", String::static_type()),
+        ("stream-properties", gstreamer::Structure::static_type()),
+    ];
+    if let Some((property, _)) = properties
+        .into_iter()
+        .find(|(property, kind)| !source.has_property_with_type(property, *kind))
+    {
+        return Err(Undeclared {
+            source_type: source.type_().name().to_owned(),
+            property,
+        });
+    }
+    source.set_property("client-name", SCHEMA.word());
+    source.set_property("stream-properties", camera_stream());
+    Ok(())
 }
 
 /// A camera the provider lists: the model's description and the device
@@ -232,4 +312,87 @@ pub fn speaker() -> Result<gstreamer::Element, glib::BoolError> {
         .name("speaker")
         .property("stream-properties", properties)
         .build()
+}
+
+#[cfg(test)]
+mod tests {
+    use gstreamer::prelude::*;
+
+    use super::{SCHEMA, camera_stream, declared};
+
+    /// An element of `factory`, `GStreamer` started.
+    fn made(factory: &str) -> gstreamer::Element {
+        atomos_gstreamer::start();
+        if let Err(error) = atomos_gstreamer::started() {
+            panic!("GStreamer does not start: {}", atomos_error::said(&error));
+        }
+        gstreamer::ElementFactory::make(factory)
+            .build()
+            .unwrap_or_else(|error| {
+                panic!(
+                    "{factory}, which ci/host-setup.sh installs: {}",
+                    atomos_error::said(&error)
+                )
+            })
+    }
+
+    /// Verifies: R22.22. Technique: partition. Oracle: specification --
+    /// `PipeWire`'s keys of a camera's stream. Escape: ESC-17.
+    ///
+    /// `PipeWire`'s source declared carries the app's name as its client's
+    /// and its stream's four properties: a video, captured, of a camera,
+    /// with the app's icon.
+    #[test]
+    fn pipewire_s_source_declared_says_it_is_a_camera_s_video_capture() {
+        let source = made("pipewiresrc");
+        if let Err(error) = declared(&source) {
+            panic!("{}", atomos_error::said(&error));
+        }
+        assert_eq!(
+            source.property::<Option<String>>("client-name").as_deref(),
+            Some(SCHEMA.word())
+        );
+        let stream = source.property::<gstreamer::Structure>("stream-properties");
+        assert_eq!(stream, camera_stream());
+        let field = |name: &str| stream.get::<String>(name).ok();
+        assert_eq!(
+            [
+                field("media.type"),
+                field("media.category"),
+                field("media.role"),
+                field("application.icon-name"),
+            ],
+            [
+                Some("Video".to_owned()),
+                Some("Capture".to_owned()),
+                Some("Camera".to_owned()),
+                Some(SCHEMA.word().to_owned()),
+            ]
+        );
+        assert_eq!(stream.n_fields(), 4, "{stream}");
+    }
+
+    /// Verifies: R22.22. Technique: fault-injection. Oracle: specification. Escape: ESC-17.
+    ///
+    /// A source that takes no `client-name` and no `stream-properties` --
+    /// `GStreamer`'s test pattern -- is refused with the sentence that
+    /// names the first it lacks and why the stream needs it, not played
+    /// unnamed.
+    #[test]
+    fn a_source_that_cannot_say_what_its_stream_is_is_refused_with_a_sentence() {
+        let source = made("videotestsrc");
+        let refused = match declared(&source) {
+            Ok(()) => panic!("a source with no stream-properties is declared"),
+            Err(error) => error,
+        };
+        assert_eq!(refused.source_type, "GstVideoTestSrc");
+        assert_eq!(refused.property, "client-name");
+        assert_eq!(
+            atomos_error::said(&refused),
+            "the camera's source, a GstVideoTestSrc, takes no client-name, which PipeWire's \
+             source takes: its stream cannot say that it is a camera's video capture, by which \
+             PipeWire's session manager finds it the camera; the system's GStreamer plugin of \
+             PipeWire is to be mended, which nothing in the Camera can do"
+        );
+    }
 }

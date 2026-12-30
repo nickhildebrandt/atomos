@@ -60,7 +60,7 @@ use crate::modes;
 use crate::pipeline::{self, Pipeline};
 use crate::places::Places;
 use crate::portal;
-use crate::settings::{SCHEMA, keys};
+use crate::settings::keys;
 
 glib::wrapper! {
     /// The Camera's window.
@@ -499,11 +499,9 @@ impl Window {
             mode::preferred(&offers, wanted.as_ref()).ok_or(crate::pipeline::Error::NoMode)?;
         let decoder = pipeline::decoder(&choice, &self.decoders(&listed.camera.key));
         let source = listed.device.create_element(None)?;
-        // PipeWire's source names its client by the app; a source of
-        // another kind is named by no one.
-        if source.has_property_with_type("client-name", String::static_type()) {
-            source.set_property("client-name", SCHEMA.word());
-        }
+        // The stream says what it is, by which the session manager finds
+        // it the camera; a source that cannot say it is not played.
+        devices::declared(&source)?;
         imp.decoding.set(decoder.map(|(_, by)| by));
         let pipeline = Pipeline::new(
             &source,

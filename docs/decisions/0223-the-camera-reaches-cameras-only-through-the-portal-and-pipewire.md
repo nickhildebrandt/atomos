@@ -10,7 +10,8 @@ departure; see the amendment at the end) · **Paragraphs:** §3, §4, §12 ·
 **Amended by:** [0330](0330-the-camera-s-video-encoder-chosen-by-the-machine.md),
 [0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md) (the pipeline: atomos Media in GStreamer's place),
 [0421](0421-one-picture-library-of-atomos-s-own.md) (the photo's JPEG by
-`atomos-jpeg`'s encoder; `jpegenc` ends)
+`atomos-jpeg`'s encoder; `jpegenc` ends); amended 2026-12-30 (a picture is
+the first frame after the shutter, copied; see the amendment at the end)
 
 > **Amended 2026-12-22** (Nick, voice, 23:43 and 23:46, D-20261222-2343,
 > D-20261222-2346): a video is recorded on the graphics processor where it
@@ -407,3 +408,32 @@ roadmap M22.175).
   graphics processor's JPEG decoder still comes before it (point 2 of
   the amendment of 2026-12-22, block camerapath; the 2026-12-26
   amendment left that to the coordinator) decision 0421 does not decide.
+
+## Amended 2026-12-30: a picture is the first frame after the shutter, copied (block cameraheldframe)
+
+The coordinator's ruling of 2026-12-30 on cameraheldframe's review,
+finding 1 (a); roadmap M22.347; measurement 0246, section 5; escape
+ESC-18.
+
+- A raw camera's frames are lent: its node takes each buffer back the
+  cycle after it sent it, and its device writes a later picture into it
+  whoever holds it (PipeWire 1.4.2, `tee_process` and the V4L2 node's
+  `impl_node_process`; on the test laptop 178,927 of a held frame's
+  219,875 bytes were rewritten). The tee's last frame, held by reference
+  until a picture is asked for, is no longer the frame it was.
+- So point 3's picture, "the viewfinder's last frame", and the
+  amendment of 2026-12-22's "a picture (the tee's last frame)" (its
+  points 3 and 4) read: **a picture is the first frame that passes the
+  tee after the shutter is pressed, at most one frame period late,
+  copied as it passes** (`pipeline::Owned`), while the picture's own
+  pipeline starts. Nothing is copied while nobody takes a picture: the
+  viewfinder shows the camera's own buffers, and no frame is kept for a
+  picture that may never be asked for. A JPEG camera's frames, the
+  decoder's, are the pipeline's own and are kept for a picture as they
+  are.
+- The sink still keeps no last sample: the camera's buffers are held by
+  nothing but the frame shown.
+- Every branch that holds frames past their passing -- a video's, the QR
+  codes' -- copies a lent frame as it enters its queue, and converts
+  behind the queue, on the queue's thread (`pipeline::held_way`).
+

@@ -13,10 +13,10 @@
 //! ```text
 //! camera ! capsfilter ! [jpegparse ! vajpegdec | jpegdec] ! tee
 //!     tee. ! queue ! atomoscameradmadrm ! converter ! gtk4paintablesink      the viewfinder
-//!     tee. ! queue ! vapostproc ! vah264lpenc ! h264parse ! mp4mux               a video on the graphics processor
-//!     tee. ! queue ! [vapostproc] ! videoconvert ! videoflip ! vp9enc ! webmmux   or on the processor
+//!     tee. ! [copy] ! queue ! vapostproc ! vah264lpenc ! h264parse ! mp4mux      a video on the graphics processor
+//!     tee. ! [copy] ! queue ! [vapostproc] ! videoconvert ! videoflip ! vp9enc ! webmmux   or on the processor
 //!     microphone ! queue ! audioconvert ! avenc_aac or opusenc ! the muxer       its sound, from the first frame, where it records any
-//!     tee. ! valve ! queue ! videorate ! [vapostproc] ! videoconvert ! videoscale ! GRAY8 ! fakesink   QR codes
+//!     tee. ! valve ! [copy] ! queue ! videorate ! [vapostproc] ! videoconvert ! videoscale ! GRAY8 ! fakesink   QR codes
 //! ```
 //!
 //! - **The mode** the camera is held to is the model's choice
@@ -50,11 +50,38 @@
 //!   (`gst_element_call_async`), and a refusal reaches the window on the
 //!   bus like any other failure -- the decoder's own as
 //!   [`Happened::Undecoded`], which another decoder may not have.
-//! - **A picture** is the last frame the camera sent the viewfinder, kept
-//!   as it passes the tee, encoded by a pipeline of its own, `appsrc !
-//!   [vapostproc] ! videoconvert ! videoflip ! jpegenc ! filesink` (or
-//!   `pngenc`, the person's choice), so that the camera's stream never
-//!   waits for the encoder.
+//! - **A raw camera's frames are lent** (`Frames::Lent`): its node takes
+//!   each buffer back the cycle after it sent it, whoever still holds it,
+//!   and the device writes a later picture into it -- PipeWire 1.4.2's
+//!   output port (`impl-port.c`, `tee_process`) leaves the buffer's id in
+//!   the node's `io`, which the V4L2 node (`v4l2-source.c`,
+//!   `impl_node_process`) gives back to the driver at its next cycle,
+//!   reading no busy mark; how many buffers the link has sets only how
+//!   soon, never whether. On the test laptop's camera a frame held by
+//!   reference across 150 frames had 178,927 of its 219,875 bytes
+//!   rewritten (roadmap M22.347). So whatever holds a frame past its
+//!   passing holds its own copy ([`Owned`]), made at once behind the
+//!   source, on its streaming thread, before any queue: a picture's
+//!   frame, taken as it passes the tee, and the frames of every branch
+//!   that holds frames, by one rule (`held_way`) -- the copy as a frame
+//!   enters the branch's queue (`owned_at`), the queue, then the
+//!   conversion on the queue's thread, whichever unit converts, so that
+//!   the memcpy alone runs on the camera's thread -- a video's frames and
+//!   the frames the codes' branch reads, each that its valve lets in. A
+//!   frame that cannot be copied is dropped, never passed on lent, and
+//!   said once (`Uncopied`). The viewfinder alone shows the camera's
+//!   own buffers, a frame or two each, no copy. A JPEG camera's frames
+//!   are the decoder's (`Frames::Own`), copied by nothing: a picture
+//!   holds the decoder's frame itself.
+//! - **A picture** is the first frame the camera sends once the shutter is
+//!   pressed, at most a frame period late -- the first to pass the tee
+//!   once its pipeline is being built, so that the encoder's start delays
+//!   no picture --, copied as it passes ([`Owned`]), and nothing is copied
+//!   while nobody takes a picture (decision 0223 as amended 2026-12-30),
+//!   encoded by a
+//!   pipeline of its own, `appsrc ! [vapostproc] ! videoconvert !
+//!   videoflip ! jpegenc ! filesink` (or `pngenc`, the person's choice),
+//!   so that the camera's stream never waits for the encoder.
 //! - **A capture's frames** are brought to system memory by the cheapest
 //!   step that can ([`downloader`]): none for frames under system memory's
 //!   caps -- a camera's DMA-BUF among them, which the processor reads where
@@ -105,8 +132,11 @@
 //!   `atomos-qr` on the branch's own thread behind a queue that keeps one
 //!   frame and drops the rest, so that reading never holds the viewfinder;
 //!   at most [`READINGS`] frames a second are read -- the others dropped by
-//!   `videorate` before any work is done on them, their download from the
-//!   graphics processor among it ([`downloader`]) --, as a person holds a
+//!   `videorate` before any work but a raw camera's copy is done on them,
+//!   their download from the graphics processor among it ([`downloader`]):
+//!   a lent frame is copied as the valve lets it in, before the queue that
+//!   holds it, every frame of the camera's rate while codes are read, as
+//!   `videorate` holds the frame before the one it hands on --, as a person holds a
 //!   code up for seconds; and a frame is read no larger than
 //!   [`LONGEST_SIDE_READ`] a side, `videoscale` keeping its aspect. A
 //!   frame's rows are read at the stride and from the offset its video
@@ -229,6 +259,10 @@ pub enum Error {
     /// An element could not be made or linked: a plugin is missing.
     #[error("the camera's pipeline could not be built")]
     Built(#[source] glib::BoolError),
+    /// The camera's source cannot say what its stream is
+    /// ([`crate::devices::declared`]).
+    #[error(transparent)]
+    Undeclared(#[from] crate::devices::Undeclared),
     /// The pipeline refused a state.
     #[error("the camera's pipeline could not change its state")]
     State(#[source] gstreamer::StateChangeError),
@@ -382,31 +416,354 @@ impl Read {
     }
 }
 
-/// The camera's last frame, kept for a picture while the camera runs, and
-/// when it came.
-#[derive(Debug, Default)]
-struct Kept {
-    /// Whether the camera stopped: no frame is kept any more.
-    stopped: bool,
+/// Whose the frames that pass the camera's tee are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Frames {
+    /// A raw camera's: its node's own buffers, lent, which it takes back
+    /// and has written into again a few frames later whoever holds them
+    /// (the module's documentation).
+    Lent,
+    /// A JPEG camera's, decoded: the decoder's buffers, the pipeline's
+    /// own, freed by their last holder alone.
+    Own,
+}
+
+/// A frame the Camera holds past the moment it passes: a raw camera's
+/// (`Frames::Lent`) as a copy of its bytes and its metadata, made as it
+/// passed, which nothing but its holders reads and nothing writes into; a
+/// JPEG camera's (`Frames::Own`) as the decoder's frame itself. The one
+/// form a frame is kept in beyond the probe or pad it was handed to.
+#[derive(Debug, Clone)]
+pub struct Owned(gstreamer::Buffer);
+
+impl Owned {
+    /// `frame`, copied whole -- its memory with it -- while it passes.
+    ///
+    /// # Errors
+    ///
+    /// Where its memory cannot be read.
+    pub fn copied(frame: &gstreamer::BufferRef) -> Result<Self, glib::BoolError> {
+        frame.copy_deep().map(Self)
+    }
+
+    /// `frame`, whose it is being `frames`: copied where it is lent, held
+    /// where it is the pipeline's own.
+    fn of(frame: &gstreamer::BufferRef, frames: Frames) -> Result<Self, glib::BoolError> {
+        match frames {
+            Frames::Lent => Self::copied(frame),
+            Frames::Own => Ok(Self(frame.to_owned())),
+        }
+    }
+
     /// The frame.
-    frame: Option<gstreamer::Buffer>,
+    #[must_use]
+    pub fn frame(&self) -> &gstreamer::BufferRef {
+        &self.0
+    }
+}
+
+/// A picture waiting for its frame: the next to pass the tee once it was
+/// asked for, kept for it ([`Owned`]) while its pipeline starts, and handed
+/// to its source once both are there.
+#[derive(Debug)]
+struct Waiting {
+    /// Which of the pipeline's pictures it is.
+    picture: u64,
+    /// Its frame once one passed, or why it could not be kept.
+    frame: Option<Result<Owned, glib::BoolError>>,
+    /// Its pipeline's source, and the caps it hands the frame on under,
+    /// once that pipeline plays.
+    source: Option<(gstreamer::Element, gstreamer::Caps)>,
+}
+
+/// The camera's frames as they pass the tee: whose they are, when the last
+/// came, and the pictures waiting for the next.
+#[derive(Debug)]
+struct Kept {
+    /// Whose the frames are: what keeping one takes.
+    frames: Frames,
+    /// Whether the camera stopped: no frame is taken any more.
+    stopped: bool,
     /// When the last frame passed, on the monotonic clock: the pipeline's
     /// clock may be the camera's own, which stands still with its frames.
     arrived: Option<Instant>,
+    /// The pictures asked for so far, which names the next.
+    asked: u64,
+    /// The pictures waiting.
+    waiting: Vec<Waiting>,
 }
 
 impl Kept {
-    /// Keeps the frame `data` carries, while the camera runs, as come at
-    /// `now`: a frame on its way as the camera stops is not kept, so that
-    /// none of the camera's buffers outlives its stream.
-    fn keep(&mut self, data: Option<&gstreamer::PadProbeData>, now: Instant) {
-        if let Some(gstreamer::PadProbeData::Buffer(frame)) = data
-            && !self.stopped
-        {
-            self.frame = Some(frame.clone());
-            self.arrived = Some(now);
+    /// Nothing passed yet of a camera whose `frames` they are.
+    fn new(frames: Frames) -> Self {
+        Self {
+            frames,
+            stopped: false,
+            arrived: None,
+            asked: 0,
+            waiting: Vec::new(),
         }
     }
+
+    /// A picture asked for: the next frame is kept for it. Which it is;
+    /// none where the camera sent no frame yet or stopped.
+    fn wait(&mut self) -> Option<u64> {
+        if self.arrived.is_none() || self.stopped {
+            return None;
+        }
+        self.asked += 1;
+        self.waiting.push(Waiting {
+            picture: self.asked,
+            frame: None,
+            source: None,
+        });
+        Some(self.asked)
+    }
+
+    /// The pipeline of `picture` plays, from `source` under `caps`: handed
+    /// its frame where one was kept, and the frame to come otherwise. A
+    /// picture cut off meanwhile -- the camera stopped -- is handed none.
+    fn ready(&mut self, picture: u64, source: gstreamer::Element, caps: gstreamer::Caps) {
+        let Some(at) = self
+            .waiting
+            .iter()
+            .position(|waiting| waiting.picture == picture)
+        else {
+            return;
+        };
+        let mut waiting = self.waiting.remove(at);
+        if let Some(frame) = &waiting.frame {
+            delivered(&source, &caps, frame.as_ref());
+        } else {
+            waiting.source = Some((source, caps));
+            self.waiting.insert(at, waiting);
+        }
+    }
+
+    /// `picture` is given up: its pipeline could not be built or played.
+    fn forget(&mut self, picture: u64) {
+        self.waiting.retain(|waiting| waiting.picture != picture);
+    }
+
+    /// Takes the frame `data` carries -- a list's last --, while the camera
+    /// runs, as come at `now`: when it came kept, and the frame kept for
+    /// each picture waiting for one ([`Owned`]), made here, as it passes,
+    /// and handed to those whose pipeline plays. A frame on its way as the
+    /// camera stops is taken by nothing.
+    fn keep(&mut self, data: Option<&gstreamer::PadProbeData>, now: Instant) {
+        let Some(frame) = carried(data).last() else {
+            return;
+        };
+        if self.stopped {
+            return;
+        }
+        self.arrived = Some(now);
+        if self.waiting.iter().all(|waiting| waiting.frame.is_some()) {
+            return;
+        }
+        let kept = Owned::of(frame, self.frames);
+        self.waiting.retain_mut(|waiting| {
+            let frame = waiting.frame.get_or_insert_with(|| kept.clone());
+            match &waiting.source {
+                Some((source, caps)) => {
+                    delivered(source, caps, frame.as_ref());
+                    false
+                }
+                None => true,
+            }
+        });
+    }
+}
+
+/// Hands `source`, a picture's, the frame `kept` under `caps`, and its
+/// end; a frame that could not be kept fails the picture, on its
+/// pipeline's bus, with the reason.
+fn delivered(
+    source: &gstreamer::Element,
+    caps: &gstreamer::Caps,
+    kept: Result<&Owned, &glib::BoolError>,
+) {
+    match kept {
+        Ok(frame) => {
+            let sample = gstreamer::Sample::builder()
+                .buffer(&frame.0)
+                .caps(caps)
+                .build();
+            let _ = source.emit_by_name::<gstreamer::FlowReturn>("push-sample", &[&sample]);
+            let _ = source.emit_by_name::<gstreamer::FlowReturn>("end-of-stream", &[]);
+        }
+        Err(error) => {
+            let _ = source.post_message(
+                gstreamer::message::Error::builder(
+                    gstreamer::ResourceError::Read,
+                    &format!(
+                        "the camera's frame could not be copied for the picture: {}",
+                        atomos_error::said(error)
+                    ),
+                )
+                .src(source)
+                .build(),
+            );
+        }
+    }
+}
+
+/// The frames a probe's `data` carries: a buffer's one, a list's each.
+fn carried<'frames>(
+    data: Option<&'frames gstreamer::PadProbeData<'_>>,
+) -> impl Iterator<Item = &'frames gstreamer::BufferRef> {
+    let (one, list) = match data {
+        Some(gstreamer::PadProbeData::Buffer(frame)) => (Some(frame.as_ref()), None),
+        Some(gstreamer::PadProbeData::BufferList(list)) => (None, Some(list.iter())),
+        _ => (None, None),
+    };
+    one.into_iter().chain(list.into_iter().flatten())
+}
+
+/// The places in memory `frame`'s bytes lie in: each memory's root, the
+/// memory every share of it was made from, by its address. Two frames
+/// that share a place share bytes.
+#[must_use]
+pub fn roots(frame: &gstreamer::BufferRef) -> Vec<usize> {
+    frame
+        .iter_memories()
+        .map(|memory| {
+            let mut root = memory;
+            while let Some(parent) = root.parent() {
+                root = parent;
+            }
+            std::ptr::from_ref(root).addr()
+        })
+        .collect()
+}
+
+/// The frames `data` carries put in place by copies of their own, made by
+/// `copy` ([`Owned::copied`]): a buffer's, or each of a list's.
+///
+/// # Errors
+///
+/// Where a frame cannot be copied, its memory unreadable: `data` stays as
+/// it was.
+fn copied(
+    data: &mut Option<gstreamer::PadProbeData>,
+    copy: impl Fn(&gstreamer::BufferRef) -> Result<Owned, glib::BoolError>,
+) -> Result<(), glib::BoolError> {
+    match data {
+        Some(gstreamer::PadProbeData::Buffer(frame)) => *frame = copy(frame)?.0,
+        Some(gstreamer::PadProbeData::BufferList(list)) => {
+            let mut copies = gstreamer::BufferList::new_sized(list.len());
+            {
+                let into = copies.make_mut();
+                for frame in list.iter() {
+                    into.add(copy(frame)?.0);
+                }
+            }
+            *list = copies;
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// What a part of a branch does with a lent frame it could not copy: it
+/// drops it, never passing it on lent, and says so the first time.
+struct Uncopied {
+    /// Whether it was said.
+    said: AtomicBool,
+    /// How it is said.
+    say: Saying,
+}
+
+/// How a frame not copied is said: of the pad it was leaving, and the
+/// reason.
+type Saying = Box<dyn Fn(&gstreamer::Pad, &glib::BoolError) + Send + Sync>;
+
+impl Uncopied {
+    /// Said as the failure of the element whose pad the frame was leaving,
+    /// on the bus.
+    fn posted() -> Self {
+        Self::said_by(|pad, error| {
+            if let Some(element) = pad.parent_element() {
+                let _ = element.post_message(
+                    gstreamer::message::Error::builder(
+                        gstreamer::ResourceError::Read,
+                        &format!(
+                            "the camera's frame could not be copied: {}",
+                            atomos_error::said(error)
+                        ),
+                    )
+                    .src(&element)
+                    .build(),
+                );
+            }
+        })
+    }
+
+    /// Said by `say`.
+    fn said_by(say: impl Fn(&gstreamer::Pad, &glib::BoolError) + Send + Sync + 'static) -> Self {
+        Self {
+            said: AtomicBool::new(false),
+            say: Box::new(say),
+        }
+    }
+
+    /// The frame leaving `pad`, which could not be copied for `error`,
+    /// dropped, and said where it is the first.
+    fn dropped(&self, pad: &gstreamer::Pad, error: &glib::BoolError) -> gstreamer::PadProbeReturn {
+        if !self.said.swap(true, Ordering::SeqCst) {
+            (self.say)(pad, error);
+        }
+        gstreamer::PadProbeReturn::Drop
+    }
+}
+
+/// The frames leaving `pad` made the pipeline's own where the camera's are
+/// lent ([`Frames::Lent`]): each copied there ([`Owned`]), on the thread
+/// that pushes it, before anything behind it can hold it ([`owned`]).
+fn owned_at(frames: Frames, pad: &gstreamer::Pad, uncopied: Uncopied) {
+    if frames == Frames::Own {
+        return;
+    }
+    pad.add_probe(
+        gstreamer::PadProbeType::BUFFER | gstreamer::PadProbeType::BUFFER_LIST,
+        move |pad, info| owned(pad, &mut info.data, &uncopied, Owned::copied),
+    );
+}
+
+/// What the probe of [`owned_at`] does with the frames `data` carries as
+/// they leave `pad`: puts them in place by their copies, made by `copy`,
+/// and passes them on; where one cannot be copied, drops them -- never
+/// passing a lent frame on -- and says so the first time, by `uncopied`.
+fn owned(
+    pad: &gstreamer::Pad,
+    data: &mut Option<gstreamer::PadProbeData>,
+    uncopied: &Uncopied,
+    copy: impl Fn(&gstreamer::BufferRef) -> Result<Owned, glib::BoolError>,
+) -> gstreamer::PadProbeReturn {
+    match copied(data, copy) {
+        Ok(()) => gstreamer::PadProbeReturn::Ok,
+        Err(error) => uncopied.dropped(pad, &error),
+    }
+}
+
+/// The frames that pass `tee`'s sink, whose they being `frames`, timed,
+/// and the next one kept for each picture waiting, as it passes
+/// ([`Kept`]).
+fn passing(tee: &gstreamer::Element, frames: Frames) -> Result<Arc<Mutex<Kept>>, Error> {
+    let passing = Arc::new(Mutex::new(Kept::new(frames)));
+    let kept = Arc::clone(&passing);
+    tee.static_pad("sink")
+        .ok_or(Error::Malformed("camera's tee"))?
+        .add_probe(
+            gstreamer::PadProbeType::BUFFER | gstreamer::PadProbeType::BUFFER_LIST,
+            move |_, info| {
+                kept.lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .keep(info.data.as_ref(), Instant::now());
+                gstreamer::PadProbeReturn::Ok
+            },
+        );
+    Ok(passing)
 }
 
 /// A picture while it is written, by a pipeline of its own.
@@ -500,8 +857,11 @@ pub struct Pipeline {
     decoding: Vec<gstreamer::Element>,
     /// How a picture and a video are turned.
     orientation: Orientation,
-    /// The last frame the camera sent the viewfinder, a picture's frame.
-    latest: Arc<Mutex<Kept>>,
+    /// Whose the frames that pass the tee are.
+    frames: Frames,
+    /// The camera's frames as they pass the tee: the time of the last, and
+    /// the pictures waiting for the next.
+    passing: Arc<Mutex<Kept>>,
     /// The video being recorded.
     recording: RefCell<Option<Recording>>,
     /// The valve of the branch that reads QR codes: open while they are
@@ -593,6 +953,11 @@ impl Pipeline {
         } else {
             (None, Vec::new())
         };
+        let frames = if decoding.is_empty() {
+            Frames::Lent
+        } else {
+            Frames::Own
+        };
         pipeline.add_many(&decoding)?;
         let front = std::iter::once(&filter)
             .chain(&decoding)
@@ -605,7 +970,7 @@ impl Pipeline {
         // pipeline's stream: a pipeline is played once, and a camera
         // started again is a pipeline of its own, with reasons of its own.
         let reasons = Arc::new(Mutex::new(Reasons::default()));
-        let codes = codes_branch(&fed, &reasons)?;
+        let codes = codes_branch(&fed, frames, &reasons)?;
         pipeline.add_many(&codes)?;
         gstreamer::Element::link_many(std::iter::once(&tee).chain(&codes))?;
         let valve = codes
@@ -618,8 +983,8 @@ impl Pipeline {
         // reconnecting its stream and taking back every buffer, those still
         // held downstream among them, whose memory is gone under them
         // (`pipewiresrc` 1.4, `gst_pipewire_src_negotiate`: "disconnect
-        // capture", every buffer removed); the viewfinder and a picture hold
-        // the camera's own buffers, not copies. The request stops at the
+        // capture", every buffer removed); the viewfinder shows the
+        // camera's own buffers, not copies. The request stops at the
         // capsfilter's sink pad: a source pad marks itself for
         // renegotiation before its own probes run (`gstpad.c`,
         // `gst_pad_send_event_unchecked`), a sink pad's probes run before
@@ -638,18 +1003,7 @@ impl Pipeline {
                     _ => gstreamer::PadProbeReturn::Ok,
                 },
             );
-        // The last frame that passes the tee is kept for a picture: a
-        // reference to the camera's buffer, no copy.
-        let latest = Arc::new(Mutex::new(Kept::default()));
-        let kept = Arc::clone(&latest);
-        tee.static_pad("sink")
-            .ok_or(Error::Malformed("camera's tee"))?
-            .add_probe(gstreamer::PadProbeType::BUFFER, move |_, info| {
-                kept.lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .keep(info.data.as_ref(), Instant::now());
-                gstreamer::PadProbeReturn::Ok
-            });
+        let passing = passing(&tee, frames)?;
         let built = Rc::new(Self {
             graph: pipeline,
             tee,
@@ -658,7 +1012,8 @@ impl Pipeline {
             decoder,
             decoding,
             orientation,
-            latest,
+            frames,
+            passing,
             recording: RefCell::new(None),
             valve,
             stills: RefCell::new(Vec::new()),
@@ -801,7 +1156,7 @@ impl Pipeline {
         // The source that ran is gone with its run.
         self.stall_check.take();
         let quiet = self
-            .latest
+            .passing
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .arrived
@@ -844,16 +1199,15 @@ impl Pipeline {
     /// written is cut off with it, and said as not taken: its file is not
     /// a whole picture.
     fn stop(&self) {
-        // The camera's last frame goes back to it while its stream is
-        // there to take it, and no frame is kept after: `pipewiresrc` frees
-        // its stream's buffers as it stops.
+        // No frame is taken after: `pipewiresrc` frees its stream's buffers
+        // as it stops, and the pictures still waiting are cut off below.
         {
-            let mut kept = self.latest.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut kept = self.passing.lock().unwrap_or_else(PoisonError::into_inner);
             kept.stopped = true;
-            kept.frame = None;
+            kept.waiting.clear();
         }
         self.stop_detecting_stalls();
-        // A picture being written holds the camera's frame too.
+        // A picture being written, or waiting for its frame.
         for still in self.stills.take() {
             let _ = still.graph.set_state(gstreamer::State::Null);
             let cut = glib::Error::new(
@@ -878,35 +1232,62 @@ impl Pipeline {
         });
     }
 
-    /// Writes the last frame the camera sent the viewfinder to `path`, a
-    /// file that exists and is empty, encoded as `picture` says;
-    /// [`Happened::Photographed`] says when it is written.
+    /// Writes the next frame the camera sends to `path`, a file that exists
+    /// and is empty, encoded as `picture` says: the first to pass the tee
+    /// after the call, kept as it passes ([`Owned`]) -- copied, since a raw
+    /// camera's frame is lent (`Frames::Lent`) and the one before may be
+    /// written into already -- while the picture's pipeline starts.
+    /// [`Happened::Photographed`] says when it is written; a camera that
+    /// stops first cuts it off.
     ///
     /// # Errors
     ///
-    /// Where no frame was sent yet, or the encoder cannot be built.
+    /// Where the camera sent no frame yet, or the encoder cannot be built.
     pub fn photograph(
         self: &Rc<Self>,
         path: &Path,
         format: PictureFormat,
         step: Step,
     ) -> Result<(), Error> {
-        let buffer = self
-            .latest
+        let picture = self
+            .passing
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .frame
-            .clone()
+            .wait()
             .ok_or(Error::NoFrame)?;
+        let still = self.still(path, format, step);
+        let mut kept = self.passing.lock().unwrap_or_else(PoisonError::into_inner);
+        match still {
+            Ok((still, source, caps)) => {
+                kept.ready(picture, source, caps);
+                self.stills.borrow_mut().push(still);
+                Ok(())
+            }
+            Err(error) => {
+                kept.forget(picture);
+                Err(error)
+            }
+        }
+    }
+
+    /// The pipeline that writes a picture to `path`, encoded as `format`
+    /// says at `step`, playing, its source and the caps it is fed under.
+    ///
+    /// # Errors
+    ///
+    /// Where the camera's caps are not known yet, or the encoder cannot be
+    /// built or played.
+    fn still(
+        self: &Rc<Self>,
+        path: &Path,
+        format: PictureFormat,
+        step: Step,
+    ) -> Result<(Still, gstreamer::Element, gstreamer::Caps), Error> {
         let caps = self
             .tee
             .static_pad("sink")
             .and_then(|pad| pad.current_caps())
             .ok_or(Error::NoFrame)?;
-        let sample = gstreamer::Sample::builder()
-            .buffer(&buffer)
-            .caps(&caps)
-            .build();
         let still = gstreamer::Pipeline::with_name("picture");
         let source = gstreamer::ElementFactory::make("appsrc")
             .property("caps", &caps)
@@ -950,14 +1331,15 @@ impl Pipeline {
             }
         ))?;
         played(&still)?;
-        let _ = source.emit_by_name::<gstreamer::FlowReturn>("push-sample", &[&sample]);
-        let _ = source.emit_by_name::<gstreamer::FlowReturn>("end-of-stream", &[]);
-        self.stills.borrow_mut().push(Still {
-            graph: still,
-            path: path.to_owned(),
-            _watch: watch,
-        });
-        Ok(())
+        Ok((
+            Still {
+                graph: still,
+                path: path.to_owned(),
+                _watch: watch,
+            },
+            source,
+            caps,
+        ))
     }
 
     /// Records a video to `path`, a file of `video`'s container that exists
@@ -1001,7 +1383,10 @@ impl Pipeline {
             path,
             microphone.as_ref(),
             video,
-            captured(&caps, self.orientation, video.unit())?,
+            (
+                captured(&caps, self.orientation, video.unit())?,
+                self.frames,
+            ),
             Arc::clone(&span),
             Arc::clone(&closed),
         )?;
@@ -1310,22 +1695,27 @@ pub(crate) fn played(
 }
 
 /// The branch that records a video to `path` with the sound of
-/// `microphone`, where there is one, in `video`'s profile, its frames
-/// brought to the encoder by `captured` ([`captured`]), each frame the
-/// encoder takes added to `span` until the recording is `closed`, and the
-/// pad the tee feeds it on: built, not yet in the pipeline.
+/// `microphone`, where there is one, in `video`'s profile, its frames --
+/// the camera's, whose they are -- brought to the encoder by `captured`
+/// ([`captured`]) behind its queue, a lent frame copied as it enters it
+/// ([`held_way`]), each
+/// frame the encoder takes added to `span` until the recording is
+/// `closed`, and the pad the tee feeds it on: built, not yet in the
+/// pipeline.
 fn branch(
     path: &Path,
     microphone: Option<&gstreamer::Element>,
     video: &recording::Recording,
-    captured: Vec<gstreamer::Element>,
+    (captured, whose): (Vec<gstreamer::Element>, Frames),
     span: Arc<Mutex<Option<Span>>>,
     closed: Arc<AtomicBool>,
 ) -> Result<(gstreamer::Bin, gstreamer::GhostPad, Arc<AtomicBool>), Error> {
     let bin = gstreamer::Bin::with_name("recording");
     // A branch that cannot keep up -- an encoder too slow, a microphone
     // that sends nothing -- drops frames of its own, and never holds
-    // the viewfinder.
+    // the viewfinder; the frames' conversion is its work, on its queue's
+    // thread, and a raw camera's frames enter that queue as copies
+    // (`held_way`).
     let queue = gstreamer::ElementFactory::make("queue")
         .property_from_str("leaky", "downstream")
         .build()?;
@@ -1362,8 +1752,11 @@ fn branch(
     let beginning = Arc::default();
     let picture = Arc::clone(&span);
     taken(&encoder, span, closed, &beginning)?;
-    let mut frames = vec![queue.clone()];
-    frames.extend(captured);
+    let way = held_way(whose, queue, captured)?;
+    way.copied
+        .iter()
+        .for_each(|copied| owned_at(whose, copied, Uncopied::posted()));
+    let (mut frames, entry) = (way.elements, way.entry);
     frames.extend([holding, encoder]);
     frames.extend(parser);
     frames.extend([buffered, muxer.clone(), file.clone()]);
@@ -1376,9 +1769,6 @@ fn branch(
             .unwrap_or_else(PoisonError::into_inner)
             .blocked = Some(held);
     }
-    let entry = queue
-        .static_pad("sink")
-        .ok_or(Error::Malformed("recording's queue"))?;
     let ghost = shielding(&entry)?;
     bin.add_pad(&ghost)?;
     // Whether anything reached the file.
@@ -1410,6 +1800,49 @@ fn branch(
             gstreamer::PadProbeReturn::Ok
         });
     Ok((bin, ghost, written))
+}
+
+/// The way a branch that holds frames brings them from the camera's tee
+/// to what it feeds: its pad the tee feeds, its elements in order, and the
+/// pad a lent frame is copied at.
+#[derive(Debug)]
+struct Way {
+    /// The pad the tee feeds.
+    entry: gstreamer::Pad,
+    /// Its elements, in the order they are linked.
+    elements: Vec<gstreamer::Element>,
+    /// Where each frame is copied as it passes ([`owned_at`]): where the
+    /// camera's frames are lent alone.
+    copied: Option<gstreamer::Pad>,
+}
+
+/// The one way of every branch that holds frames, whose they being
+/// `whose`: `queue` first, `converting` behind it on the queue's thread --
+/// whichever unit converts, so that no conversion, no upload to the
+/// graphics processor and no turn holds the camera's thread -- and a lent
+/// frame ([`Frames::Lent`]) copied as it enters the queue, the one copy,
+/// the memcpy alone on the camera's thread (the coordinator's ruling of
+/// 2026-12-30 on cameraheldframe's review, findings 2 and 3).
+///
+/// # Errors
+///
+/// Where the queue has no sink pad.
+fn held_way(
+    whose: Frames,
+    queue: gstreamer::Element,
+    converting: Vec<gstreamer::Element>,
+) -> Result<Way, Error> {
+    let entry = queue
+        .static_pad("sink")
+        .ok_or(Error::Malformed("branch's queue"))?;
+    let copied = (whose == Frames::Lent).then(|| entry.clone());
+    let mut elements = vec![queue];
+    elements.extend(converting);
+    Ok(Way {
+        entry,
+        elements,
+        copied,
+    })
 }
 
 /// How a recording's sound and picture begin together: the sound is held
@@ -1712,11 +2145,13 @@ fn branch_failed(parent: Option<&gstreamer::Object>, error: gstreamer::FlowError
     let _ = branch.map(|branch| branch.post_message(message));
 }
 
-/// The branch that reads QR codes from frames under `fed` ([`fed`]), in
-/// the order it is linked from the tee: a valve, closed but while codes are
-/// read -- closed, it still hands on the stream's sticky events, its end
-/// among them, without which the pipeline, waiting for every sink's end,
-/// would never say the camera's stream ended; a queue that keeps one frame
+/// The branch that reads QR codes from frames under `fed` ([`fed`]), whose
+/// they being `frames`, in the order it is linked from the tee: a valve,
+/// closed but while codes are read -- closed, it still hands on the
+/// stream's sticky events, its end among them, without which the
+/// pipeline, waiting for every sink's end, would never say the camera's
+/// stream ended --, each frame it lets in copied as it leaves it where
+/// the camera's are lent ([`owned_at`]); a queue that keeps one frame
 /// and drops the rest; at most [`READINGS`] frames a second; the
 /// [`downloader`] where the frames lie in another memory than the
 /// system's, behind the valve and the rate, so that no frame is brought to
@@ -1731,12 +2166,22 @@ fn branch_failed(parent: Option<&gstreamer::Object>, error: gstreamer::FlowError
 /// every such request ([`Pipeline::new`]).
 fn codes_branch(
     fed: &gstreamer::CapsRef,
+    frames: Frames,
     reasons: &Arc<Mutex<Reasons>>,
 ) -> Result<Vec<gstreamer::Element>, Error> {
     let valve = gstreamer::ElementFactory::make("valve")
         .property("drop", true)
         .property_from_str("drop-mode", "forward-sticky-events")
         .build()?;
+    // The frames the valve lets in are copied as they leave it, a camera's
+    // lent ones, before the queue holds them.
+    owned_at(
+        frames,
+        &valve
+            .static_pad("src")
+            .ok_or(Error::Malformed("codes' valve"))?,
+        uncopied_for_codes(reasons),
+    );
     let queue = gstreamer::ElementFactory::make("queue")
         .property_from_str("leaky", "downstream")
         .property("max-size-buffers", 1_u32)
@@ -1778,6 +2223,19 @@ fn codes_branch(
     });
     branch.extend([convert, scale, luminance, sink]);
     Ok(branch)
+}
+
+/// What the codes' branch does with a lent frame it could not copy
+/// ([`Uncopied`]): a frame not read, said to `reasons` as the reader says
+/// one it could not map.
+fn uncopied_for_codes(reasons: &Arc<Mutex<Reasons>>) -> Uncopied {
+    let unread = Arc::clone(reasons);
+    Uncopied::said_by(move |_, error| {
+        let _ = unread
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .say(&Unread::Unmapped(error.clone()));
+    })
 }
 
 /// What the codes' sink hands over with each frame, its `handoff`: the
@@ -2143,8 +2601,8 @@ impl Viewfinder {
             .property("max-size-buffers", 2_u32)
             .build()?;
         let dmadrm = DmaDrm::new();
-        // A picture is the tee's last frame (`Kept`): the sink keeps none
-        // of the camera's buffers besides the one it shows.
+        // The sink keeps none of the camera's buffers besides the one it
+        // shows: a picture is a copy of its own (`Owned`).
         let sink = gstreamer::ElementFactory::make("gtk4paintablesink")
             .name("viewfinder")
             .property("enable-last-sample", false)
