@@ -201,15 +201,11 @@ is the machine's name in the project. So `--settings` is given once for
 each machine to be bound, and `atomos build`, `atomos test` and `atomos
 validate` give each file to the machine, of those they build, whose name it
 is. They match the files once, before the first machine is built or bound
-(roadmap M3.198):
-
-```text
-$ atomos build office --settings gw01.settings.yaml --settings files.settings.yaml
-$ atomos test office/gw01.atomos.yaml --settings gw01.settings.yaml --settings files.settings.yaml
-```
-
-The second tests the gateway with the file server booted beside it, each
-bound by its own file. A machine given no file is built as its own file is
+(roadmap M3.198). A project of a gateway, `gw01`, and a file server,
+`files`, is built with both files, `atomos build office --settings
+gw01.settings.yaml --settings files.settings.yaml`, and `atomos test
+office/gw01.atomos.yaml` given the same two tests the gateway with the file
+server booted beside it, each bound by its own file. A machine given no file is built as its own file is
 written. A stateless one whose network nothing binds is refused, and the
 message names the settings file, by its `hostname`, and the field,
 `networks`, that would bind it. An installed one is built with its networks

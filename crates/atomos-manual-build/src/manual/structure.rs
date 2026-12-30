@@ -22,6 +22,11 @@
 //! - **no chapter deeper than [`DEPTH`]**;
 //! - **no more than [`VISIBLE`] lines** in the folded sidebar: the title
 //!   page, the parts and their chapters;
+//! - **every task page within [`REACH`] links of the first page**: a
+//!   written tutorial, how-to or troubleshooting page is reached from the
+//!   first page through one page between -- the Guides overview, a page of
+//!   Start here -- by the links of the pages' own text, so that a task is
+//!   found without the sidebar;
 //! - **links by anchor, never by number**: a page names another by a link
 //!   to it, never as "chapter 14" or by a link that reads `14.3` and leads
 //!   to the chapter of that number, as a chapter inserted before it would
@@ -29,7 +34,7 @@
 //!   the Debian Policy Manual", and a version, `[1.2](release-notes.md)`,
 //!   are no chapter of the manual's.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use mdbook_driver::book::{Book, BookItem, Chapter, SectionNumber};
@@ -48,6 +53,11 @@ pub(super) const DEPTH: usize = 4;
 /// that fold, as this one does, show from 22 (the Reference) to about 99
 /// (rustc-dev-guide).
 pub(super) const VISIBLE: usize = 50;
+
+/// How many links of the pages' own text a reader follows from the first
+/// page to a task page at most: the first page links a part's or an area's
+/// overview, and that the page.
+pub(super) const REACH: usize = 2;
 
 /// The pages `generated` for `chapter`, as the chapters of its sidebar:
 /// each numbered after it, its own pages under it as [`Generated::under`]
@@ -175,6 +185,62 @@ pub(super) fn faults(book: &Book) -> Vec<String> {
         }
     }
     found
+}
+
+/// Every page of `tasks` -- each a written task page, by its path -- that
+/// the first page of `book` does not reach by [`REACH`] links of the pages'
+/// own text, a line each.
+pub(super) fn unreached(book: &Book, tasks: &BTreeSet<PathBuf>) -> Vec<String> {
+    let pages: BTreeMap<&Path, &Chapter> = book
+        .iter()
+        .filter_map(|item| match item {
+            BookItem::Chapter(chapter) => Some((chapter.path.as_deref()?, chapter)),
+            _ => None,
+        })
+        .collect();
+    let first = book.items.iter().find_map(|item| match item {
+        BookItem::Chapter(chapter) => chapter.path.clone(),
+        _ => None,
+    });
+    let mut reached: BTreeSet<PathBuf> = first.iter().cloned().collect();
+    let mut frontier: Vec<PathBuf> = first.into_iter().collect();
+    for _ in 0..REACH {
+        let mut next = Vec::new();
+        for page in &frontier {
+            let Some(chapter) = pages.get(page.as_path()) else {
+                continue;
+            };
+            for destination in linked(&chapter.content) {
+                let target = resolved(page, &destination);
+                if reached.insert(target.clone()) {
+                    next.push(target);
+                }
+            }
+        }
+        frontier = next;
+    }
+    tasks
+        .iter()
+        .filter(|task| !reached.contains(*task))
+        .map(|task| {
+            format!(
+                "{}: a written task page, and the first page does not reach it by {REACH} links \
+                 of the pages' own text: link it from a page the first page links -- a guide \
+                 from the Guides overview, a tutorial from a page of Start here",
+                task.display()
+            )
+        })
+        .collect()
+}
+
+/// Every link's destination of the page `content`, in order.
+fn linked(content: &str) -> Vec<String> {
+    new_cmark_parser(content, &MarkdownOptions::default())
+        .filter_map(|event| match event {
+            Event::Start(Tag::Link { dest_url, .. }) => Some(dest_url.into_string()),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The first chapter of each part, by the part's title: where the sidebar
@@ -399,12 +465,13 @@ fn chapter_named(text: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::path::PathBuf;
 
     use mdbook_driver::book::{Book, BookItem, Chapter, SectionNumber};
     use proptest::prelude::{any, prop_assert, proptest};
 
-    use super::{DEPTH, VISIBLE, chapter_named, cited, faults, nested, resolved};
+    use super::{DEPTH, REACH, VISIBLE, chapter_named, cited, faults, nested, resolved, unreached};
     use crate::manual::commands::Generated;
 
     fn page(title: &str, under: Option<&str>) -> Generated {
@@ -425,6 +492,47 @@ mod tests {
         made.number = number.map(|number| SectionNumber::new(number.to_vec()));
         made.sub_items = subs;
         BookItem::Chapter(made)
+    }
+
+    /// A chapter at `path` whose page links each of `links`.
+    fn linking(path: &str, links: &[&str]) -> BookItem {
+        let content = links
+            .iter()
+            .map(|link| format!("[a]({link})"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        BookItem::Chapter(Chapter::new(path, content, path, Vec::new()))
+    }
+
+    #[test]
+    fn a_task_page_is_reached_from_the_first_page_through_an_overview_and_no_further() {
+        // A part's title before the first page, as a book with no title
+        // page has it: the first page is the first chapter.
+        let book = Book::new_with_items(vec![
+            BookItem::PartTitle("Start here".to_owned()),
+            linking("index.md", &["guides/index.md", "https://example.org/"]),
+            linking("guides/index.md", &["users/add.md#verify", "deep.md"]),
+            linking("guides/users/add.md", &[]),
+            linking("guides/deep.md", &["far.md"]),
+            linking("guides/far.md", &[]),
+        ]);
+        let tasks: BTreeSet<PathBuf> = ["guides/users/add.md", "guides/deep.md", "guides/far.md"]
+            .into_iter()
+            .map(PathBuf::from)
+            .collect();
+        assert_eq!(
+            unreached(&book, &tasks),
+            [format!(
+                "guides/far.md: a written task page, and the first page does not reach it by \
+                 {REACH} links of the pages' own text: link it from a page the first page links \
+                 -- a guide from the Guides overview, a tutorial from a page of Start here"
+            )]
+        );
+        assert_eq!(
+            unreached(&Book::new_with_items(Vec::new()), &tasks).len(),
+            3,
+            "a book with no first page reaches nothing"
+        );
     }
 
     #[test]
