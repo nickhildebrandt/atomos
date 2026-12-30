@@ -5,7 +5,7 @@ reconciliation R-63, the cluster test backend adopted 2026-12-18 and its
 research `test-backend-cluster` §5.1 and §6; the brief `kvmplugin`) ·
 **Amends:** [0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
 (a name Kubernetes qualifies by the domain) · **Paragraphs:** §5, §12,
-§12b · [specification](../specification/device-plugin.md)
+§12b · [specification](../specification/device-plugin.md) · **Amended 2026-12-30:** a build job's pod runs the engine in the sealed build environment and needs no `/dev/kvm`; only a test job's pod asks for it (the owner's D-20261230-0055-4; decision 0056 as amended 2026-12-30)
 
 ## Context
 
@@ -16,6 +16,13 @@ one thing of the host, `/dev/kvm`, and must hold nothing else: it runs
 under Restricted pod security (M9.53), which forbids a `hostPath`, and a
 breakout must take a QEMU escape and then a container escape with no
 secret on either side (research `test-backend-cluster` §6).
+
+*Amended 2026-12-30* (the owner's D-20261230-0055-4 and D-20261230-0015;
+[0056](0056-the-build-sandbox-a-central-facility.md) as amended
+2026-12-30): no build runs in a VM. A build job's pod runs the engine in
+the one sealed build environment, with no key and no network in its reach
+(REQ-BUILD-780), and needs no `/dev/kvm`; only a test job's pod runs QEMU
+and asks for the device, so the plugin serves test jobs alone.
 
 Kubernetes hands a pod a device of the host through a device plugin: a
 program on each node that registers an extended resource with the kubelet

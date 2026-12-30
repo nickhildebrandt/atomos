@@ -142,9 +142,12 @@ serving (Q-623).
 ## Where its builds and tests run
 
 A managed project builds its images and tests every version on machines
-it writes by hand (Q-472). Each build runs in a disposable VM of its own,
-and each test is `atomos test`'s simulation of the whole infrastructure
-(W-1). Neither runs on a machine because atomos chose it. A builder's
+it writes by hand (Q-472). Each build runs in atomos's one sealed build
+environment on the machine's own kernel, without a network and without a
+key, never in a virtual machine; signing is a separate service the build
+never reaches (decision 0056). Each test is `atomos test`'s simulation of
+the whole infrastructure, whose machines run in virtual machines. Neither
+runs on a machine because atomos chose it. A builder's
 compromise is an image's compromise, and a test machine receives
 production data, so each is a powerful role, assigned as the plane is
 (Q-394).
@@ -320,8 +323,8 @@ error: refused: 1 refusal above
 ```
 
 **The placement model** that places the plane recommends the machine
-for builds and tests too, by the same facts with two of its own. In
-order:
+for builds and tests too, by the same facts with two of its own, the last
+for tests alone. In order:
 
 1. Off the perimeter: builds run foreign maintainers' scripts, and tests
    hold production data.
@@ -329,9 +332,15 @@ order:
 3. Never sleeps. A machine that sleeps may build, but its job then moves
    to another machine. One that writes no `sleep` and provides nothing
    counts as one that may: `sleep: allowed` is what is recommended for it.
-4. Installed on its own hardware, where the processor gives `/dev/kvm`.
-   On a virtual machine, `/dev/kvm` needs nested virtualisation, which
-   nothing in the files promises.
+4. For tests, installed on its own hardware, where the processor gives
+   `/dev/kvm` to the test's machines. On a virtual machine, `/dev/kvm`
+   needs nested virtualisation, which nothing in the files promises. A
+   build needs no `/dev/kvm`, so for builds a virtual machine ranks as
+   any other.
+
+Where neither builds nor tests are placed, the refusal proposes one line
+on one machine: the first by the order for tests, which is among the
+first for builds too.
 
 The memory the plane's machine is held to (16 GiB, below) is the
 plane's own and says nothing of what a build beside it has, so the model

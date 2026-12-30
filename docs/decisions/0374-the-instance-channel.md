@@ -15,7 +15,7 @@ vm-trust's V9 ("atomos never trusts an EK certificate swtpm's local CA
 made"), as stateless-ha section 4.2 and roadmap M11.11's change of
 2026-12-20 already did, with the finding (d) below on what that CA is ·
 **Crates:** `atomos-instance-channel`, `atomos-instance-listener`,
-`atomos-syscall` (`AF_VSOCK`)
+`atomos-syscall` (`AF_VSOCK`) · **Amended 2026-12-30:** the build VMs' channel goes with roadmap M15.42, dropped; the holder's stays (the owner's D-20261230-0055-4; decision 0056 as amended 2026-12-30)
 
 ## Context
 
@@ -169,4 +169,8 @@ host end of every connection into a guest.
   node exists (roadmap M11.1); its units are its crate's
   (`data/atomos-instance-listener.{socket,service}`) until then.
 - Holder (M5.114 part 4) and the build VMs' channel (M15.42) use vsock too:
-  each takes a port of its own beside 640.
+  each takes a port of its own beside 640. *Amended 2026-12-30* (the
+  owner's D-20261230-0055-4 and D-20261230-0015;
+  [0056](0056-the-build-sandbox-a-central-facility.md) as amended
+  2026-12-30): no build runs in a VM, so the build VMs' channel goes with
+  roadmap M15.42, dropped; the holder's stays.
