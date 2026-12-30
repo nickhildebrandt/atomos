@@ -24,6 +24,8 @@ pub struct State {
     /// Whether the overview is shown.
     #[property(get)]
     pub(super) overview: Cell<bool>,
+    /// How many times the overview was left ([`super::State::closings`]).
+    pub(super) closings: Cell<u64>,
     /// The index of the switcher's chosen entry; `u32::MAX`, GTK's invalid
     /// position, where none is chosen.
     #[property(get)]
@@ -100,6 +102,7 @@ impl Default for State {
     fn default() -> Self {
         Self {
             overview: Cell::new(false),
+            closings: Cell::new(0),
             chosen: Cell::new(gtk::INVALID_LIST_POSITION),
             chosen_name: RefCell::default(),
             no_results: Cell::new(false),

@@ -519,12 +519,13 @@ impl QuickSettingsMenu {
         };
         let context = self.display().app_launch_context();
         let token = context.startup_notify_id(Some(&info), &[]);
-        let state = self.state();
+        // The launch counted from the click, not from the future's first
+        // poll ([`State::closings`]).
+        let started = self
+            .state()
+            .start(&bus, &info, context.upcast_ref(), token.as_deref());
         glib::spawn_future_local(async move {
-            if let Err(error) = state
-                .start(&bus, &info, context.upcast_ref(), token.as_deref())
-                .await
-            {
+            if let Err(error) = started.await {
                 atomos_journal::say(
                     Priority::Warning,
                     &SHELL_APP_NOT_STARTED,

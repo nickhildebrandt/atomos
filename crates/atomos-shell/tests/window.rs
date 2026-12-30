@@ -46,6 +46,8 @@ mod dock_progress;
 mod keep_awake;
 #[path = "window/launching.rs"]
 mod launching;
+#[path = "window/leaving.rs"]
+mod leaving;
 #[path = "window/overview.rs"]
 mod overview;
 #[path = "window/panel.rs"]
@@ -80,6 +82,7 @@ fn main() -> ExitCode {
     tests.extend(translations::translations_tests());
     tests.extend(conformance::conformance_tests());
     tests.extend(launching::launching_tests());
+    tests.extend(leaving::leaving_tests());
     tests.extend(providers::providers_tests());
     tests.extend(quick_settings::quick_settings_tests());
     tests.extend(keep_awake::keep_awake_tests());
