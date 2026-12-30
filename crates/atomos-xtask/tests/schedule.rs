@@ -262,7 +262,7 @@ fn the_list_is_the_definition_and_a_misused_command_ends_in_three() {
     assert_eq!(said.code, Some(0), "{}", said.all);
     for job in [
         "| Fuzzing | `cargo xtask schedule run fuzzing`",
-        "| Mutation | `cargo xtask schedule run mutation`",
+        "| Mutation | `cargo xtask continuous mutate <results> [<i>/<n>]`",
         "| Advisory snapshot | `cargo xtask schedule run advisory-snapshot`",
         "| Toolchain snapshot | `cargo xtask schedule run toolchain-snapshot`",
     ] {
