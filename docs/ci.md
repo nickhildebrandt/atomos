@@ -197,7 +197,7 @@ the clock (roadmap M0.576). Every other set's job runs on one, and reads
 the same way.
 
 **The packages a change touched.** In the commit tier `format/rustfmt`
-and `deps/machete` judge only the packages the change touched since its
+judges only the packages the change touched since its
 base, the newest of the tree's ancestors that is a commit of `develop`
 (`git merge-base HEAD develop`), for a stacked line too, so that no line
 below has to be known green; the others stand on `develop`'s verdict, which
@@ -209,11 +209,16 @@ follows. Only a tree with a staged or changed file is judged so -- a
 block's. A clean tree, HEAD as it stands, is a commit judged -- a train's,
 a landing's tip, a contributor's -- and is judged whole, by itself, with
 no variable a caller must remember. Every package is judged too where the
-change touches a file the job reads for every package -- for rustfmt the
-toolchain's pin, the workspace's manifest, which may give every package
-its edition, and a configuration of rustfmt's out of every package; for
-cargo-machete the workspace's manifest and its version in `ci/tools.tsv`;
-for both the job's own code -- and where there is no such base. The job's
+change touches a file the job reads for every package -- the toolchain's
+pin, the workspace's manifest, which may give every package its edition,
+a configuration of rustfmt's out of every package, and the job's own
+code -- and where there is no such base. `deps/machete` is planned in the
+feature and release tiers alone, over the whole tree; in the commit tier
+C-DEPS-4 judges every key of every manifest in its place, within stage
+1's bound (decision 0200, amended 2026-12-30). Asked by name in the commit
+tier (`cargo xtask job deps/machete`), it judges the packages a change
+touched as rustfmt does, and every package where the change touches the
+workspace's manifest, its version in `ci/tools.tsv` or its own code. The job's
 log says first which of the two it was and against which ancestor, then
 how many packages it judged and how many stand on `develop`'s verdict. Stages 2 and 3, and every
 tier but the commit tier, judge the whole tree. Since CI-5a (M0.84) the

@@ -1116,6 +1116,15 @@ pub fn machete(root: &Path, cargo: &Program, log: File) -> Outcome {
     )
 }
 
+/// Whether a run of `tier` plans cargo-machete: the feature and release
+/// tiers, which judge the whole tree; in the commit tier C-DEPS-4 judges
+/// every key of every manifest, which finds what the tool would, within
+/// stage 1's bound (decision 0200's amendment of 2026-12-30).
+#[must_use]
+pub const fn machete_planned(tier: crate::model::Tier) -> bool {
+    !matches!(tier, crate::model::Tier::Commit)
+}
+
 /// What cargo-machete reads for every crate: the workspace's manifest,
 /// whose dependencies a crate's may name, and its configuration there; its
 /// version, in the list of tools; and this job's own code.
@@ -1228,6 +1237,17 @@ mod tests {
 
     use super::{Said, debian, last_error, metadata};
     use crate::run::Outcome;
+
+    /// Verifies: REQ-DEP-165. Technique: partition by tier. Oracle:
+    /// specification (cargo-machete runs where the whole tree is judged,
+    /// the commit tier's C-DEPS-4 judging what it would find).
+    #[test]
+    fn machete_is_planned_in_the_tiers_that_judge_the_whole_tree() {
+        use crate::model::Tier;
+        assert!(!super::machete_planned(Tier::Commit));
+        assert!(super::machete_planned(Tier::Feature));
+        assert!(super::machete_planned(Tier::Release));
+    }
 
     #[test]
     fn a_job_takes_its_run_s_files_where_the_driver_names_them() {

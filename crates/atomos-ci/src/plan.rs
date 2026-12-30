@@ -943,10 +943,19 @@ fn jobs_of(
         // them the generated bindings held to their generator (decision
         // 0261), which runs bindgen over the headers in seconds where a
         // binding's inputs or its library's headers installed moved, and
-        // reads two files elsewhere.
+        // reads two files elsewhere. cargo-machete where the whole tree is
+        // judged: in the commit tier C-DEPS-4 judges what it would find
+        // (deps::machete_planned).
         Stage::Deps => {
             let mut jobs = vec![legacy(arguments), rules(Set::Deps)];
-            jobs.extend(deps_own().map(|(name, work)| job(name, work, OWN)));
+            jobs.extend(
+                deps_own()
+                    .into_iter()
+                    .filter(|(_, work)| {
+                        *work != Work::Deps(deps::Job::Machete) || deps::machete_planned(tier)
+                    })
+                    .map(|(name, work)| job(name, work, OWN)),
+            );
             jobs
         }
         Stage::Docs => vec![rules(Set::Docs), job("style", Work::Style, OWN)],
@@ -1317,7 +1326,6 @@ mod tests {
                 "deps/deny",
                 "deps/deny-fuzz",
                 "deps/audit",
-                "deps/machete",
                 "deps/derived",
                 "deps/binding",
                 "secrets/scan",

@@ -1211,3 +1211,20 @@ the statistics' and the bench's tests among them -- draws from it, as
 fills no bytes; what must stay secret is still `atomos-cryptography`'s.
 The flakes' seed is hashed by `atomos-checksum`'s FNV-1a, as before: its
 draws are those it drew before, byte for byte.
+
+## Amendment of 2026-12-30: cargo-machete leaves the commit tier (M0.517, block codeonce)
+
+The `deps` stage plans `deps/machete` in the feature and release tiers,
+over every crate and the fuzz targets, and no longer in the commit tier
+(`atomos_ci::deps::machete_planned`). There C-DEPS-4, a rule of
+`atomos-conformance` that reads every manifest and every Rust file of the
+index, judges every key of every manifest's tables of dependencies by the
+code it is for: whatever cargo-machete finds unused, it finds, and the
+dependencies only tests name besides. The commit tier's machete judged
+only the crates a change touched since `develop`, and every crate where a
+change touched the workspace's manifest, which most blocks do; buildspeed
+round 30 (2026-12-30, on develop 64adf22ddc5) read it as the one deps job
+whose narrowing cost time, and modelled that without it, and with the
+manifest read by its key (brief 05-manifestreads), 24 of the 25
+commit-tier runs it read over stage 1's bound of 230 s come under it. A
+`deps/machete` asked by name in the commit tier judges as before.
