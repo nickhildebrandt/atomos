@@ -14,7 +14,7 @@
 //! stepped clock the screen reads ([`World::serving_stepped`]).
 
 use std::io::Write as _;
-use std::os::fd::AsFd as _;
+use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::fs::FileExt as _;
 use std::os::unix::net::UnixStream;
 use std::thread;
@@ -30,6 +30,8 @@ use atomos_compositor::shell::HandedRole;
 use atomos_display_scale::Scale;
 use atomos_journal::Priority;
 use atomos_journal::message::Message;
+use atomos_syscall::process::PidfdFlags;
+use atomos_syscall_process::process::Pid;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::compositor::COMPOSITOR_VERSION;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
@@ -272,11 +274,12 @@ pub(crate) struct World<S: Screen = Headless> {
     /// How many steps in a row found the session's time already reached
     /// ([`World::step`]).
     unmoved: u32,
-    /// The empty directory the session places its clients' processes and
-    /// ends their apps' units under unless a test names its own: Force
-    /// Quit reaches nothing of the machine the test runs on (CONTRIBUTING
-    /// §7), whatever unit the test runs in.
-    _unplaced: tempfile::TempDir,
+    /// The directory the session places its clients' processes and ends
+    /// their apps' units under unless a test names its own, empty but for
+    /// the processes a test places ([`World::place`]): Force Quit reaches
+    /// nothing of the machine the test runs on (CONTRIBUTING §7), and a
+    /// client is of no app, whatever unit the test runs in.
+    places: tempfile::TempDir,
     /// What launches the windows [`World::shown`] shows.
     launcher: Launcher,
 }
@@ -297,6 +300,47 @@ enum Launcher {
     Connected(Box<Guest>),
 }
 
+/// A process of the test's own that a client is connected as
+/// ([`World::placed_process`]): `sleep`, held still -- and killed should the
+/// test's thread end first -- until it is dropped, then ended and waited
+/// for.
+pub(crate) struct Held(std::process::Child);
+
+impl Held {
+    /// A process held still.
+    fn new() -> Self {
+        Self(
+            atomos_testkit::run::orphanless("sleep")
+                .arg("infinity")
+                .stdin(std::process::Stdio::null())
+                .spawn()
+                .expect("a process of the test's own"),
+        )
+    }
+
+    /// Its number.
+    pub(crate) fn id(&self) -> u32 {
+        self.0.id()
+    }
+
+    /// Ended and waited for: its number free for any process.
+    pub(crate) fn end(mut self) {
+        self.ended();
+    }
+
+    /// Ends it, and waits for it.
+    fn ended(&mut self) {
+        let _killed = self.0.kill();
+        let _waited = self.0.wait();
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        self.ended();
+    }
+}
+
 /// A window of the client: its surface, roles and buffer.
 pub(crate) struct Window {
     /// The surface.
@@ -312,6 +356,14 @@ impl World {
     /// client connected to it that has bound every global.
     pub(crate) fn new(refresh_millihertz: u32) -> Self {
         Self::sized(WIDTH, HEIGHT, refresh_millihertz)
+    }
+
+    /// [`World::new`], its own client one of the app `app`
+    /// ([`World::as_app`]); and the process that client is connected as.
+    pub(crate) fn of_app(refresh_millihertz: u32, app: &str) -> (Self, Held) {
+        let mut world = Self::new(refresh_millihertz);
+        let held = world.as_app(app);
+        (world, held)
     }
 
     /// A headless session of `width` x `height` at `refresh_millihertz`,
@@ -445,12 +497,12 @@ impl<S: Screen> World<S> {
         queue: EventQueue<Told>,
         stepped: Option<Stepped>,
     ) -> Self {
-        let unplaced = tempfile::tempdir().expect("an empty directory");
+        let places = tempfile::tempdir().expect("an empty directory");
         session
             .desktop_mut()
             .place_units_under(atomos_compositor::desktop::Placing {
-                processes: unplaced.path().to_owned(),
-                groups: unplaced.path().to_owned(),
+                processes: places.path().to_owned(),
+                groups: places.path().to_owned(),
             });
         let mut world = Self {
             session,
@@ -459,7 +511,7 @@ impl<S: Screen> World<S> {
             told: Told::default(),
             stepped,
             unmoved: 0,
-            _unplaced: unplaced,
+            places,
             launcher: Launcher::Unasked,
         };
         world.introduce();
@@ -489,6 +541,69 @@ impl<S: Screen> World<S> {
     pub(crate) fn shell(&mut self, role: ShellRole) -> Guest {
         let (connection, queue) = connect(&mut self.session, Some(role));
         self.introduced(connection, queue)
+    }
+
+    /// A client of the app `app`, connected as [`World::placed_guest`]
+    /// connects one, in the app's own unit (`app-<app>.service`).
+    pub(crate) fn app_guest(&mut self, app: &str) -> (Guest, Held) {
+        self.placed_guest(&atomos_peer::unit::app_unit(app))
+    }
+
+    /// The world's own client made one of the app `app`, as
+    /// [`World::app_guest`] connects one: the client it had is gone, with
+    /// all that was made on it. The process it is connected as.
+    pub(crate) fn as_app(&mut self, app: &str) -> Held {
+        let (mut guest, held) = self.app_guest(app);
+        self.swap(&mut guest);
+        held
+    }
+
+    /// A client connected as the session accepts one from its socket, by
+    /// a process of the test's own placed in the unit `unit` of the apps'
+    /// slice ([`World::placed_process`]), and introduced; and that process.
+    pub(crate) fn placed_guest(&mut self, unit: &str) -> (Guest, Held) {
+        let (held, process) = self.placed_process(unit);
+        (self.guest_by(process), held)
+    }
+
+    /// A client connected as the session accepts one from its socket, the
+    /// kernel naming `process` as the process that connected it, and
+    /// introduced.
+    pub(crate) fn guest_by(&mut self, process: OwnedFd) -> Guest {
+        let (near, far) = UnixStream::pair().expect("a socket pair");
+        self.session.accept(Accepted::Client {
+            stream: far,
+            process: Some(process),
+        });
+        self.guest_on(near)
+    }
+
+    /// A process of the test's own, held still, placed in the unit `unit`
+    /// of the apps' slice ([`World::place`]); and a pidfd of it.
+    pub(crate) fn placed_process(&self, unit: &str) -> (Held, OwnedFd) {
+        let held = Held::new();
+        self.place(held.id(), unit);
+        let pid =
+            Pid::from_raw(i32::try_from(held.id()).expect("a process number")).expect("not zero");
+        let pidfd = atomos_syscall::process::pidfd_open(pid, PidfdFlags::empty()).expect("a pidfd");
+        (held, pidfd)
+    }
+
+    /// The process numbered `pid` placed in the unit `unit` of the apps'
+    /// slice of the person's manager -- the test's own user's, as the
+    /// session's --, as the kernel says it is under the world's places,
+    /// and the unit's group made there.
+    pub(crate) fn place(&self, pid: u32, unit: &str) {
+        let group = atomos_peer::group_of(
+            atomos_testkit::peers::own_uid(),
+            &atomos_peer::UserUnit {
+                slice: atomos_peer::unit::APP_SLICE,
+                name: unit,
+            },
+        );
+        std::fs::create_dir_all(self.places.path().join(group.trim_start_matches('/')))
+            .expect("the unit's group");
+        atomos_testkit::peers::placed(self.places.path(), pid, &group);
     }
 
     /// A client on `stream`, which the session already serves, introduced.

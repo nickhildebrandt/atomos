@@ -78,6 +78,23 @@
 //! cgroup ID is the kernel's, and changes with each run. The same read
 //! names the app a connection counts against (roadmap M22.313).
 //!
+//! **The app a window is of.** The same read names the app each of the
+//! client's windows is of ([`app_of`], `super::Window::app`): the app of
+//! the unit its process ran in, never the app ID its toplevel sets, which
+//! is whatever the client wrote. By it the shell's request raises an app
+//! by its name, the shell is told each window's app -- what its dock and
+//! its search take as the app running --, and the switcher groups a
+//! window with its app's. A window that sets another app's ID is none of
+//! that app's: its name never raises it, and it never makes that app run
+//! for the shell, which then starts the app anew. A program started from a
+//! terminal, in its shell's unit, is of no app, nor is one in any other
+//! unit that is no app's own. As the process is read by its pidfd, a
+//! process number another process took since lends no unit. What this
+//! does not hold: a program of the person's own that may ask the person's
+//! service manager to start a unit or a scope names it, so may take an
+//! app's unit's name and be of that app; the person's programs are one
+//! user, and an app's confinement closes that, not this.
+//!
 //! Each end is a journal line that names what was ended: the app's unit,
 //! or the process alone and why.
 
@@ -87,7 +104,7 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
 use atomos_journal::Priority;
-use atomos_peer::unit::{self, APP_SLICE, Placement};
+use atomos_peer::unit::{self, APP_SLICE, AppId, Placement};
 use atomos_peer::{Refusal, Roots, UserUnit, fdinfo};
 use atomos_syscall::process::pidfd_send_signal;
 use atomos_syscall_process::Errno;
@@ -139,6 +156,21 @@ pub(crate) fn placed(process: &impl AsFd, uid: u32, placing: &Placing) -> Option
         uid,
         &placing.groups,
     )
+}
+
+/// The app a client whose process ran where `placed` says as it
+/// connected is of: the app whose own unit, an instance or a scope of it
+/// that unit is, its ID as [`unit::app_named`] reads it of the unit's name
+/// and [`AppId`] takes it; none for a process anywhere else, one whose unit
+/// could not be told, and one gone before it was read.
+#[must_use]
+pub(crate) fn app_of(placed: Option<&Placed>) -> Option<AppId> {
+    match placed? {
+        // A run is made only of a unit `Placement::app` read as an app's,
+        // which reads its name so.
+        Placed::App(run) => unit::app_named(&run.unit)?.parse().ok(),
+        Placed::Alone(_) => None,
+    }
 }
 
 /// What a process `placed` places in user `uid`'s manager is ended of, an
@@ -423,13 +455,14 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use atomos_journal::Priority;
-    use atomos_peer::unit::{Error, Placement};
+    use atomos_peer::unit::{AppId, Error, Placement};
     use atomos_peer::{Refusal, fdinfo};
     use atomos_syscall_process::Errno;
     use atomos_wayland::access::{Alone, AppRun, Placed};
 
     use super::{
-        Extent, Placing, Reached, RunEnded, Signalled, Termination, killed, placed, placed_of,
+        Extent, Placing, Reached, RunEnded, Signalled, Termination, app_of, killed, placed,
+        placed_of,
     };
 
     /// The placement of a unit in `slices` of the person's manager.
@@ -594,6 +627,48 @@ mod tests {
                     .to_owned()
             )))
         );
+    }
+
+    /// Verifies: R22.88. Technique: partition. Oracle: systemd's "XDG Unit
+    /// Naming Convention for Apps".
+    ///
+    /// A client is of the app whose own unit its process ran in -- the
+    /// app's own, an instance, a scope, a launcher's scope --, and of none
+    /// where it ran anywhere else, where its unit could not be told, or
+    /// where it was gone before it was read.
+    #[test]
+    fn a_client_is_of_the_app_its_unit_names_and_of_none_elsewhere() {
+        let groups = tempfile::tempdir().expect("a directory");
+        for unit in [
+            "app-org.gnome.Calculator.service",
+            "app-org.gnome.Calculator@2.service",
+            "app-org.gnome.Calculator-4c1d.scope",
+            "app-gnome-org.gnome.Calculator-4c1d.scope",
+        ] {
+            let _run = made(groups.path(), &app_group(unit), false);
+            let placed = placed_of(
+                Ok(Some(placement(&["app.slice"], unit))),
+                1000,
+                groups.path(),
+            );
+            assert_eq!(
+                app_of(placed.as_ref()).as_ref().map(AppId::as_str),
+                Some("org.gnome.Calculator"),
+                "{unit}"
+            );
+        }
+        let terminal = format!("app-atomos-console-shell-{}.service", "0f".repeat(16));
+        for placed in [
+            Some(Placed::Alone(Alone::Terminal(terminal))),
+            Some(Placed::Alone(Alone::Shared(
+                "app.slice/firefox.service".to_owned(),
+            ))),
+            Some(Placed::Alone(Alone::Outside)),
+            Some(Placed::Alone(Alone::Untold("why".to_owned()))),
+            None,
+        ] {
+            assert_eq!(app_of(placed.as_ref()), None, "{placed:?}");
+        }
     }
 
     /// The termination of a process that was `signalled`, where `reached`
