@@ -20,7 +20,7 @@ use atomos_camera_model::capture::State;
 use atomos_camera_model::code::Content;
 use atomos_camera_model::mode::Wanted;
 use atomos_desktop_kit::inhibit::Inhibitor;
-use atomos_encoding::recording::Chosen;
+use atomos_encoding::recording::{Chosen, Row};
 use atomos_encoding::unit::Unit;
 use atomos_microphones::Microphones;
 
@@ -158,6 +158,11 @@ pub struct Window {
     /// The encoders still to be tried for the video being recorded, where
     /// the one recording it fails before its first frame.
     pub(super) untried: RefCell<Vec<Chosen>>,
+    /// The rows of the table of encodings whose encoder was handed no
+    /// frame while the window is open (`pipeline::Happened::Untaken`):
+    /// passed over by every video after, so that the next does not wait a
+    /// second for one again.
+    pub(super) given_way: RefCell<Vec<Row>>,
     /// The shutter's keys held down, each with whether the shutter took
     /// its first press.
     pub(super) held_keys: RefCell<BTreeMap<&'static str, bool>>,
