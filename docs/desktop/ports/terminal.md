@@ -118,12 +118,20 @@ UUID of `uuid-test.cc` (2 of 8; the crate makes no UUID). Beside them:
   (REQ-TERMINAL-2, REQ-TERMINAL-4);
 - the generated tables held to their sources byte for byte
   (REQ-TERMINAL-5, `atomos_conformance::terminal_tables`);
-- five fuzz targets in `fuzz/targets/`, each with its seeds in
+- six fuzz targets in `fuzz/targets/`, each with its seeds in
   `fuzz/corpus/<target>/`:
   - `drive_terminal_parser`: the parser, against the sequence builder
     (REQ-TERMINAL-1, REQ-TERMINAL-2);
   - `drive_terminal`: the whole emulator, its cursor, rows and replies
     bounded, every reply 7-bit ASCII (REQ-TERMINAL-2, REQ-TERMINAL-3,
+    REQ-TERMINAL-4);
+  - `drive_terminal_operations`: the whole emulator driven as its
+    daemon drives it, what a program writes between resizes, resets,
+    changes of the history's length and of hyperlinks, and the end of
+    the output: the cursor on the screen's rows, its column no further
+    than the widest the screen has been (a narrower screen leaves it until
+    the next character, as VTE's `set_size` does without rewrapping), and
+    the replies bounded after every call (REQ-TERMINAL-2, REQ-TERMINAL-3,
     REQ-TERMINAL-4);
   - `drive_utf8_decoder`: VTE's UTF-8 decoder (REQ-TERMINAL-1,
     REQ-TERMINAL-2);
@@ -131,8 +139,24 @@ UUID of `uuid-test.cc` (2 of 8; the crate makes no UUID). Beside them:
     (REQ-TERMINAL-2, REQ-TERMINAL-4);
   - `read_terminal_property`: the terminal properties of OSC 666
     (REQ-TERMINAL-2, REQ-TERMINAL-4);
+- the parser held to VTE's own (D-20261224-1340; the study rustterminal,
+  section 6): the oracle tests of `tests/parser.rs`, module `parser_cat`,
+  build VTE 0.80.1's developers' program `parser-cat` from VTE's own files
+  (`tests/fixtures/parser-cat/`, each held to the release by
+  `tests/sources.rs`), and write what the crate's parser reads as `parser-cat --plain --codepoints`
+  writes it; the two writings are compared for every known sequence, for
+  the parser's bounds and edges and for any bytes a property draws, with
+  parser-cat built as VTE builds it and as VTE's library parses, and
+  differ only where a departure below says so (REQ-TERMINAL-1,
+  REQ-TERMINAL-2). VTE's command tables are carried as its generator
+  writes them (`generated/`, with its `make-fixtures.sh`), so that no test
+  runs Python. The mechanism stage runs them (`ci/oracles.tsv`);
 - the measurement of throughput on the study rustterminal's corpus,
-  `tests/measurement.rs`, run by hand in release (REQ-TERMINAL-7).
+  `tests/measurement.rs`, run by hand in release: the whole emulator
+  (REQ-TERMINAL-7), and the parser alone beside VTE's parser timed by
+  `parser-cat --quiet --benchmark` on the same corpus (REQ-TERMINAL-9,
+  measurement 0511) -- which the parser does not meet yet: it reads 0.72
+  of what VTE's parser reads as VTE's build makes it (roadmap M22.736).
 
 ## 7. Translations
 
@@ -174,6 +198,27 @@ One row a departure.
 | 12 | OSC 133's `D` | ignored (`vteseq.cc:1917`) | the exit status of the command it ends, read | an addition (REQ-TERMINAL-8): the result and the duration of a command (D-20261224-1340) |
 | 13 | What the library is | a GTK widget with its PTY, on GLib | no view, no PTY, no GLib and no toolkit: bytes in, the screens, replies and events out | D-20261224-1340: the core and the daemon free of them; the daemon holds the PTY, the view draws |
 
+At the parser's level, held to VTE's own parser-cat by the oracle tests of
+`tests/parser.rs` (section 6), two departures show, and no other:
+
+- 11: the kitty keyboard protocol's `CSI > u`, `CSI < u` and `CSI = u`
+  code for functions VTE's tables lack, which parser-cat writes as
+  sequences it does not know, and `CSI ? u` codes for
+  `DECRQUPSS_OR_KITTY_KEYBOARD_QUERY`, which VTE names `DECRQUPSS`;
+- 8: against parser-cat built as VTE's library parses -- without
+  `PARSER_INCLUDE_NOP`, which VTE's build gives parser-cat alone -- each
+  sequence the library leaves out codes for no function there, and for
+  its own here.
+
+Every other sequence, every bound and every edge the tests feed -- and any
+bytes their property draws -- is read as VTE reads it: its kind, its
+function, its parameters and their separators, its parameter character,
+intermediates and final, an OSC's string, in order. What parser-cat does not
+write is not compared by them: a device control string's data, which
+terminator ended a string, and whether a DCS was dispatched before its end
+(`set_dispatch_unripe`); VTE's parser-test, ported case by case, holds
+those.
+
 ### Further departures in the handlers and the screen
 
 | # | Departure | VTE 0.80.1 | Here | Why |
@@ -212,6 +257,24 @@ One row a departure.
 The second part of the port (termemulator2, block B3): the scrollback's
 store, the reflow of rows on a resize, bidirectional text (`bidi.cc`,
 `ringview.cc`), selection and search (`regex.cc`).
+
+The comparison with VTE has its open parts too (roadmap M22.731, M22.736):
+
+- the screens held to VTE's: by the coordinator's ruling of 2026-12-29,
+  VTE's screens recorded once on a build VM by a program of ours driving
+  VTE 0.80.1 built from its own release, and carried as fixtures held by
+  their digests, that program named beside them -- with them vttest's
+  captures, which read the screen;
+- esctest's captures, which need its source carried by digest, as
+  parser-cat's is, and a pseudo-terminal whose other end is the emulator;
+- the throughput as a gate: the rates are on the wall clock, which
+  CONTRIBUTING §5d rule 45 makes measurements, run by hand; a cpu-gate of
+  `ci/budgets.tsv` needs the emulator optimised in the test builds the
+  budgets stage runs;
+- memory and time per byte as fuzz invariants, which need a count of what
+  the emulator holds;
+- the parser at VTE's own build's speed (REQ-TERMINAL-9, not met: 0.72 of
+  VTE's at `-O3`, measurement 0511), M22.736.
 
 ## 11. Improvement list
 

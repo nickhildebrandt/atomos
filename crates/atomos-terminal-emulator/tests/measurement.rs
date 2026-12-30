@@ -12,12 +12,21 @@
 //! machine without Python. Run by hand, in release, on a quiet machine:
 //!
 //! `cargo test --release -p atomos-terminal-emulator --test measurement -- --ignored --nocapture`
+//!
+//! Beside the whole emulator, the parser alone -- the UTF-8 decoder and
+//! the parser, as VTE's developers' program parser-cat times VTE's with
+//! `--quiet --benchmark` -- is timed on the same corpus, which the test
+//! leaves in the tests' scratch directory for parser-cat to read
+//! (measurement 0511 compares them).
 
 use std::fmt::Write as _;
 use std::hint::black_box;
+use std::path::Path;
 use std::time::Instant;
 
+use atomos_terminal_emulator::parser::{Kind, Parser};
 use atomos_terminal_emulator::terminal::Terminal;
+use atomos_terminal_emulator::utf8::Decoder;
 
 /// The words of the plain and the coloured lines.
 const WORDS: [&str; 16] = [
@@ -142,6 +151,62 @@ fn the_study_corpus_is_timed() {
     println!(
         "| {mebibytes:.1} MiB | median {:.0} MiB/s | least {:.0} MiB/s | most {:.0} MiB/s |",
         rates[2], rates[0], rates[4]
+    );
+}
+
+/// The name the corpus is left under in the tests' scratch directory, for
+/// VTE's parser-cat to read.
+const LEFT: &str = "study-corpus.bin";
+
+/// How many sequences VTE 0.80.1's parser completes of the corpus, as
+/// `parser-cat --quiet --statistics` counts them (measurement 0511):
+/// 56,647,580 graphic characters, 1,000,000 controls, 4,765,408 control
+/// sequences and one OSC.
+const VTE_S_SEQUENCES: u64 = 62_412_989;
+
+/// Verifies: REQ-TERMINAL-9. Technique: measurement. Oracle: VTE 0.80.1's
+/// parser-cat timing VTE's parser on the corpus the test leaves in the
+/// tests' scratch directory (`target/tmp/study-corpus.bin`), which
+/// measurement 0511 sets beside the printed rates; and, so that a rate is
+/// never one of a parser that reads the corpus otherwise, the count of
+/// sequences VTE's parser completes of it, which every round's count is.
+/// The corpus ends, as the study's generator ends it, with the OSC that
+/// sets the title to `DONE`: the last sequence completed is that OSC
+/// whatever the chunks, so the parser read the corpus to its last byte.
+#[test]
+#[ignore = "a measurement: run it with --ignored when the parser or the UTF-8 decoder change"]
+fn the_parser_alone_is_timed_on_the_study_corpus() {
+    let corpus = corpus(LINES);
+    std::fs::write(Path::new(env!("CARGO_TARGET_TMPDIR")).join(LEFT), &corpus).unwrap();
+    let mebibytes = f64::from(u32::try_from(corpus.len()).unwrap()) / f64::from(1_u32 << 20);
+    let mut rates = Vec::new();
+    let mut counted = Vec::new();
+    for _ in 0..5 {
+        let mut decoder = Decoder::new();
+        let mut parser = Parser::new();
+        let mut sequences = 0_u64;
+        let started = Instant::now();
+        for chunk in corpus.chunks(CHUNK) {
+            decoder.decode_into(black_box(chunk), &mut |character| {
+                if parser.feed(character) != Kind::None {
+                    sequences += 1;
+                    black_box(parser.sequence());
+                }
+            });
+        }
+        let seconds = started.elapsed().as_secs_f64();
+        assert_eq!(parser.sequence().kind(), Kind::Osc);
+        counted.push(sequences);
+        rates.push(mebibytes / seconds);
+    }
+    assert!(
+        counted.iter().all(|&count| count == VTE_S_SEQUENCES),
+        "{counted:?}"
+    );
+    rates.sort_by(f64::total_cmp);
+    println!(
+        "| parser alone | {mebibytes:.1} MiB | {} sequences | median {:.0} MiB/s | least {:.0} MiB/s | most {:.0} MiB/s |",
+        counted[0], rates[2], rates[0], rates[4]
     );
 }
 

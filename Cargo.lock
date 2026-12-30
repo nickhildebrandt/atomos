@@ -4360,11 +4360,13 @@ name = "atomos-terminal-emulator"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-syscall-process",
  "atomos-terminal-text",
  "atomos-testkit",
  "atomos-uri",
  "hex",
  "proptest",
+ "tempfile",
  "thiserror",
 ]
 

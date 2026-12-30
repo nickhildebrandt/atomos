@@ -70,6 +70,19 @@ selection and search (`regex.cc`).
   specifications, and the kitty keyboard protocol's `CSI > u`, `CSI < u`,
   `CSI = u` and `CSI ? u`, after kitty's documentation of it. No text of
   either specification is carried.
+- `tests/fixtures/parser-cat/`: the 22 files of VTE's `src/` its
+  developers' program `parser-cat` is built from -- `parser-cat.cc`, the
+  parser, its tables' headers, the UTF-8 decoder and their glue -- byte for
+  byte, each held to its SHA-256 in `sources.tsv` beside them, under the
+  licence and notice each carries in its header: VTE's LGPL-3.0-or-later,
+  `parser-cat.cc` the GPL-3.0-or-later (Copyright © 2017, 2018 Christian
+  Persch), `utf8.cc` and `utf8.hh` Bjoern Hoehrmann's MIT licence; and in
+  `generated/` the command tables VTE's own generator,
+  `data/vte/parser-seq.py`, writes of them as VTE's build does, under its
+  notice, written by `generated/make-fixtures.sh`. The oracle tests of
+  `tests/parser.rs` build `parser-cat` from them, as VTE builds it and as
+  VTE's library parses, and hold the crate's parser to both; no file of
+  them is followed or ships.
 
 ## Upstream tests
 
@@ -470,7 +483,7 @@ What of VTE's `src/` the crate did not take, a unit each, and why
 - `vte:src/modes-test.cc` -- a test program; its cases are ported as the crate's tests (see Upstream tests), no code follows it
 - `vte:src/osc` -- a shell script that sends operating system commands by hand; a tool, not code of the library
 - `vte:src/pango-glue.hh` -- C++ glue for Pango; no drawing here
-- `vte:src/parser-cat.cc` -- a program that prints the sequences the parser reads from a file, for VTE's developers; not a part of the library
+- `vte:src/parser-cat.cc` -- a program that prints the sequences the parser reads from a file, for VTE's developers; not a part of the library, carried byte for byte as the oracle the parser's tests build (`tests/fixtures/parser-cat/`, above)
 - `vte:src/parser-test.cc` -- a test program; its cases are ported as the crate's tests (see Upstream tests), no code follows it
 - `vte:src/pastify-test.cc` -- a test program of pastify.cc, which was not taken
 - `vte:src/pastify.cc` -- the escaping of pasted text; the paste is the view's

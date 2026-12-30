@@ -1,0 +1,11 @@
+# The tables VTE 0.80.1's generator, the crate's data/vte/parser-seq.py, wrote here
+# (make-fixtures.sh, which writes this record too). Tab-separated: the
+# table, beside this record; the generator, from the crate's directory;
+# the generator's SHA-256 when it wrote the table; the table's SHA-256.
+parser-c01.hh	data/vte/parser-seq.py	603f6411b9f4f9d463a799446f30a6270307e2659d64bbd0194df85c72a87adb	8f60f20cb59cf39c5c4ddac9600344e4ca5362ac253fae66a7e8e90e4f0b93aa
+parser-cmd-handlers.hh	data/vte/parser-seq.py	603f6411b9f4f9d463a799446f30a6270307e2659d64bbd0194df85c72a87adb	a127e9ab5773367079c2b464a6cb4f2b47c64ab79fc21569c81bced0880795ad
+parser-cmd.hh	data/vte/parser-seq.py	603f6411b9f4f9d463a799446f30a6270307e2659d64bbd0194df85c72a87adb	805f8505f3a2a8d7dd422f5310113428e7ad45c91a23f6c8fb8cf17fb3b66784
+parser-csi.hh	data/vte/parser-seq.py	603f6411b9f4f9d463a799446f30a6270307e2659d64bbd0194df85c72a87adb	dea705e01f9638294c18a05ce32e813e87104f606f563205d421efc007fc05e2
+parser-dcs.hh	data/vte/parser-seq.py	603f6411b9f4f9d463a799446f30a6270307e2659d64bbd0194df85c72a87adb	c782bc02fbb33704295167aca454bd0c47bed3e454b03f149009f22f50cbbbdd
+parser-esc.hh	data/vte/parser-seq.py	603f6411b9f4f9d463a799446f30a6270307e2659d64bbd0194df85c72a87adb	a1a7767612f26e1219ad289b410a5c91b159e91d2bfb45c1aeb412cef0cbba37
+parser-sci.hh	data/vte/parser-seq.py	603f6411b9f4f9d463a799446f30a6270307e2659d64bbd0194df85c72a87adb	f19d66ca19d1630bf47f8d2c2ebf14399e06aba78edc591bcf0f1e51243184f1

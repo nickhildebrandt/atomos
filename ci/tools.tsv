@@ -79,6 +79,7 @@ package	fonts-dejavu-core	-	tests	the one font family the UI tests' reference pi
 package	adwaita-icon-theme	-	tests	the icons the UI tests' reference pictures show (decision 0104)
 package	gettext	-	tests	msgfmt, the oracle of atomos-gettext (decision 0105)
 package	libglib2.0-bin	-	tests,effect,package,measurements,bench	glib-compile-schemas, the oracle of a compiled schema fixture and the compiler of the atomos Desktop's settings schemas `cargo xtask release programs` gathers (decision 0104)
+package	libglib2.0-dev	-	mechanism	GLib's headers and its pkg-config file, which VTE's parser-cat is built against: the reference atomos-terminal-emulator's parser is held to in its oracle tests (tests/parser.rs), built from VTE 0.80.1's own files; GLib leaves atomos's programs (D-20261226-1736); once GTK's development files leave the hosts, which bring it today, the oracle alone keeps it there
 package	libxml2-utils	-	tests	xmllint, libxml2's reader: the oracle of the JUnit report atomos test writes, in its unit tests and the QEMU test of a project's run, and what strips the Clocks' icons in their oracle (decision 0156)
 package	libgweather-4-common	-	tests	libgweather's Locations.xml, the table the places the Clocks and the Weather read are held to (decisions 0108 and 0206)
 package	python3-jinja2	-	tests	Jinja2, the oracle of atomos-jinja's templates (decision 0030)

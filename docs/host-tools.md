@@ -66,6 +66,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `adwaita-icon-theme` | Debian 13's | tests | the icons the UI tests' reference pictures show (decision 0104) |
 | `gettext` | Debian 13's | tests | msgfmt, the oracle of atomos-gettext (decision 0105) |
 | `libglib2.0-bin` | Debian 13's | tests, effect, package, measurements, bench | glib-compile-schemas, the oracle of a compiled schema fixture and the compiler of the atomos Desktop's settings schemas `cargo xtask release programs` gathers (decision 0104) |
+| `libglib2.0-dev` | Debian 13's | mechanism | GLib's headers and its pkg-config file, which VTE's parser-cat is built against: the reference atomos-terminal-emulator's parser is held to in its oracle tests (tests/parser.rs), built from VTE 0.80.1's own files; GLib leaves atomos's programs (D-20261226-1736); once GTK's development files leave the hosts, which bring it today, the oracle alone keeps it there |
 | `libxml2-utils` | Debian 13's | tests | xmllint, libxml2's reader: the oracle of the JUnit report atomos test writes, in its unit tests and the QEMU test of a project's run, and what strips the Clocks' icons in their oracle (decision 0156) |
 | `libgweather-4-common` | Debian 13's | tests | libgweather's Locations.xml, the table the places the Clocks and the Weather read are held to (decisions 0108 and 0206) |
 | `python3-jinja2` | Debian 13's | tests | Jinja2, the oracle of atomos-jinja's templates (decision 0030) |

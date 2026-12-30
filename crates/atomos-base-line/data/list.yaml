@@ -166,6 +166,7 @@ glib2.0:
   replaced:
     decision: D-20261226-1736
     libraries: [libgio-2.0.so.0, libglib-2.0.so.0, libgobject-2.0.so.0]
+  development: [libglib2.0-dev]
 graphene:
   replaced:
     decision: D-20261226-1736

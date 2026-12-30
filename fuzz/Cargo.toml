@@ -2948,6 +2948,10 @@ name = "drive_terminal"
 path = "targets/drive_terminal.rs"
 
 [[bin]]
+name = "drive_terminal_operations"
+path = "targets/drive_terminal_operations.rs"
+
+[[bin]]
 name = "drive_utf8_decoder"
 path = "targets/drive_utf8_decoder.rs"
 

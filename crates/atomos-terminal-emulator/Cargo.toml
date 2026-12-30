@@ -41,12 +41,18 @@ hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The program the oracle tests build, VTE's parser-cat, moved into its
+# place whole (section 5d rule 52; tests/parser.rs).
+atomos-syscall-process = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 # Any input fed to the emulator, held to its bounds and to never a panic
 # (§7).
 proptest = { workspace = true }
+# The directory VTE's parser-cat is built in, for the oracle tests that
+# hold the parser to it (tests/parser.rs).
+tempfile = { workspace = true }
 
 [lints]
 workspace = true
