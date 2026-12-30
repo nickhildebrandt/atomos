@@ -12,7 +12,9 @@
 //! [`launch`]: the machine started with its TPM, and the one wait for what
 //! it says; and a recorded disk's [`write_log`], every write, flush and
 //! discard its device handed QEMU, and the disk rebuilt from it to each
-//! point a power cut may leave it at.
+//! point a power cut may leave it at. One kind of machine it starts is no
+//! atomos machine, and named so: a [`machine::foreign`] host, a vendor's
+//! cloud image the CI's rehearsals start.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -59,6 +61,8 @@ pub mod write_log;
 pub const SECURE_FIRMWARE: &str = "/usr/share/OVMF/OVMF_CODE_4M.secboot.fd";
 
 /// The variables of the firmware as Debian ships them: an empty store,
-/// which enrols nothing -- and which no machine starts on: each starts on
-/// what [`variables::enrolled`] makes of it (decision 0063).
+/// which enrols nothing -- and which no atomos machine starts on: each
+/// starts on what [`variables::enrolled`] makes of it (decision 0063). A
+/// [`machine::foreign`] host alone starts on it as it is, its firmware in
+/// setup mode, as the system it runs is signed by no key of a project's.
 pub const VARIABLES: &str = "/usr/share/OVMF/OVMF_VARS_4M.fd";

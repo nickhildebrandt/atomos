@@ -659,8 +659,7 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
         },
         // The contract's checks run side by side (checks_side_by_side,
         // decision 0144) on a quarter of the machine, which the job is told
-        // in ATOMOS_CI_JOB_CORES. Its
-        // last builds the README's test of atomos-cli (check_readme).
+        // in ATOMOS_CI_JOB_CORES.
         Stage::Contract => Need {
             cores: (machine.cores / 4).max(1),
             memory: 4 * GIB,
@@ -737,18 +736,15 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
         },
         // The package is made of the effect stage's programs, read from
         // the target directory, and its witness compiled in a checkout of
-        // its own (ci/package-check.sh); the README's way builds on a
-        // machine of its own (ci/readme-install.sh), and a gate host's
-        // slots are made on another (ci/slots-install.sh).
+        // its own (ci/package-check.sh).
         Stage::Package => Need {
             memory: 8 * GIB,
             ..tests
         },
-        Stage::Readme => Need {
-            memory: 8 * GIB,
-            build: None,
-            ..tests
-        },
+        // Its rehearsals, each a test of atomos-cli's `rehearsal` target
+        // built in the target directory and a machine of its own: the
+        // largest's ([`REHEARSALS`], each job its own).
+        Stage::Readme => REHEARSALS[0].need(machine),
         // The acceptance tests admit themselves by the machine's memory
         // (Q-288), the programs a release ships built beside them, and the
         // measurements boot theirs alike (stage_measurements); the
@@ -996,6 +992,111 @@ fn deps_own() -> [(&'static str, Work); 8] {
     ]
 }
 
+/// The README's test (`crates/atomos-cli/tests/readme.rs`): its fences,
+/// steps, clone and status table held to the tree, every command of its
+/// steps one the step means, the one build among them, and every `atomos`
+/// command it shows to the grammar.
+pub const README_TEST: [&str; 5] = ["test", "-p", "atomos-cli", "--test", "readme"];
+
+/// What the README's test needs: one processor, its harness's one thread
+/// of the test programs' turn, and cargo's own target directory, where it
+/// is built.
+const README_NEED: Need = Need {
+    cores: 1,
+    memory: 4 * GIB,
+    tests: Tests::Threaded,
+    build: Some(TARGET),
+    alone: false,
+    own: &[],
+};
+
+/// Cargo handed `words`, started by the driver.
+fn cargo(words: &[&str]) -> Work {
+    Work::Cargo {
+        arguments: words.iter().map(|word| (*word).to_owned()).collect(),
+    }
+}
+
+/// A rehearsal of the release tier's `readme` stage: a test of atomos-cli's
+/// `rehearsal` target, ignored as a rehearsal (CONTRIBUTING §5d rule 33),
+/// that does on a new Debian 13 machine what a person does on a computer
+/// of their own -- a foreign host (`atomos_qemu::machine::foreign`) booted from
+/// Debian's cloud image, which the driver links nothing of (decision 0200):
+/// cargo, started by the driver, builds and runs it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rehearsal {
+    /// The job's name within the stage.
+    pub name: &'static str,
+    /// The test, by its whole name in the target.
+    pub test: &'static str,
+    /// The processors its machine is given, which its job takes.
+    pub cores: usize,
+    /// The memory its machine is given and the test's own beside it, in
+    /// bytes, which its job may hold.
+    pub memory: u64,
+}
+
+/// The `readme` stage's rehearsals, the largest first: the README's way to
+/// atomos, on a machine of 16 processors and 32 GiB, and a gate host's
+/// slots, on one of two and 4 GiB (`crates/atomos-cli/tests/rehearsal/`).
+/// The release installed as its `INSTALL.txt` says is the third of the
+/// target, which the release's loop runs with the release's files.
+pub const REHEARSALS: [Rehearsal; 2] = [
+    Rehearsal {
+        name: "readme",
+        test: "readme::the_readme_s_way_builds_packages_and_installs_atomos_on_a_new_debian_13",
+        cores: 16,
+        memory: 34 * GIB,
+    },
+    Rehearsal {
+        name: "slots",
+        test: "slots::a_gate_host_s_slots_made_twice_on_a_new_debian_13_hold",
+        cores: 2,
+        memory: 6 * GIB,
+    },
+];
+
+impl Rehearsal {
+    /// What cargo is handed: the one test of the target, built with the
+    /// `qemu` feature and run among the ignored.
+    #[must_use]
+    pub fn arguments(&self) -> Vec<String> {
+        [
+            "test",
+            "-p",
+            "atomos-cli",
+            "--features",
+            "qemu",
+            "--test",
+            "rehearsal",
+            "--",
+            "--ignored",
+            "--exact",
+            self.test,
+        ]
+        .map(str::to_owned)
+        .to_vec()
+    }
+
+    /// What its job needs on `machine`: its machine's processors and
+    /// memory, never more than `machine` has -- on a smaller one it takes
+    /// the whole, and its machine's processors share the host's --, the
+    /// whole machine's turn of the test programs, as the acceptance tests'
+    /// machines take it, and cargo's own target directory, where its test
+    /// is built.
+    #[must_use]
+    pub fn need(&self, machine: &Machine) -> Need {
+        Need {
+            cores: self.cores.min(machine.cores),
+            memory: self.memory.min(machine.memory),
+            tests: Tests::Whole,
+            build: Some(TARGET),
+            alone: false,
+            own: &[],
+        }
+    }
+}
+
 /// The jobs of `stage` in `tier` on `machine`, each in the run for `why`:
 /// the stage of the shell script, handed `arguments`, until the stage is
 /// ported, and the driver's own jobs beside it or in its place.
@@ -1157,6 +1258,20 @@ fn jobs_of(
         // The driver's alone (decision 0200): the mutants of the core's
         // lines the block changed in stage 2, of the whole core in stage 3.
         Stage::Mutation => vec![job("mutants", Work::Mutation, needed)],
+        // The rehearsals, each a job of its own (stage 3 alone): what a
+        // person does on a computer of their own, done on a new Debian 13.
+        Stage::Readme => REHEARSALS
+            .iter()
+            .map(|rehearsal| {
+                job(
+                    rehearsal.name,
+                    Work::Cargo {
+                        arguments: rehearsal.arguments(),
+                    },
+                    rehearsal.need(machine),
+                )
+            })
+            .collect(),
         _ => vec![legacy(arguments)],
     }
 }
@@ -1171,7 +1286,8 @@ fn jobs_of(
 /// rustdoc runs them, outside the runner of test programs (decision 0144),
 /// on as many threads as the job has cores, an eighth of the machine's: it
 /// kept 7.3 busy in the median of the feature tier's runs of 2026-12-24;
-/// two at the least, which a small machine's eighth would be below.
+/// two at the least, which a small machine's eighth would be below. And the
+/// README's test, beside them ([`README_TEST`]).
 fn docbuild_jobs(
     job: &dyn Fn(&'static str, Work, Need) -> Job,
     needed: Need,
@@ -1207,6 +1323,11 @@ fn docbuild_jobs(
                 own: &[],
             },
         )])
+        // The README held to the tree in either tier, whatever the block
+        // changed: a row of the roadmap or a file of ci/ the README names
+        // changes no crate (§8, the owner's of 2026-12-17: the front door
+        // kept current, always).
+        .chain([job("readme", cargo(&README_TEST), README_NEED)])
         .collect()
 }
 
@@ -1448,12 +1569,13 @@ pub fn listed() -> String {
 
 #[cfg(test)]
 mod tests {
+    use atomos_testkit::timeout::Timeout;
     use proptest::prelude::*;
 
     use super::{
         Asked, CLIPPY_FUZZ, CLIPPY_PANICS, CLIPPY_PRODUCT, CORES, COVERAGE, FLAKES, GIB, Job, Need,
-        OWN, Set, TARGET, TESTS, Tests, Work, deps, gaps_written, jobs_of, listed, need_of, needed,
-        own, plan, rules_need, rules_threads,
+        OWN, REHEARSALS, Set, TARGET, TESTS, Tests, Work, deps, gaps_written, jobs_of, listed,
+        need_of, needed, own, plan, rules_need, rules_threads,
     };
     use crate::allotment::Allotment;
     use crate::inputs::Inputs;
@@ -1542,6 +1664,149 @@ mod tests {
             Some(Work::SanitizerTargets)
         );
         assert_eq!(own("clippy/refusals", &[]), Some(Work::Refusals));
+    }
+
+    /// Verifies a rehearsal's machine boots and its steps end within the
+    /// least its job is given, so that a step that hangs is named by the
+    /// rehearsal, not ended with the job unnamed. Technique: boundary -- the
+    /// two longest waits of the README's rehearsal against the stage's
+    /// floor. Oracle: `atomos-testkit`'s categories and the stage's bounds.
+    #[test]
+    fn a_rehearsal_s_boot_and_steps_end_before_its_job_may_be_ended() {
+        let floor =
+            crate::deadline::bounds_of(Stage::Readme, &crate::deadline::Work::default()).floor;
+        let waits = Timeout::Boot.duration() + Timeout::Rehearsal.duration();
+        assert!(waits < floor, "{waits:?} against {floor:?}");
+    }
+
+    /// The release tier's `readme` stage is its rehearsals, each a job of
+    /// its own that cargo runs -- no stage of the shell script -- holding
+    /// its machine's processors and memory and the tests' turn; no lower
+    /// tier runs them.
+    #[test]
+    fn the_readme_stage_is_its_rehearsals_each_run_by_cargo_in_the_release_tier_alone() {
+        let large = machine(64, 128);
+        let planned = |tier| {
+            plan(
+                &Asked {
+                    tier: Some(tier),
+                    ..Asked::default()
+                },
+                &large,
+                Inputs::default(),
+            )
+        };
+        let release = planned(Tier::Release);
+        let readme: Vec<&Job> = release
+            .jobs
+            .iter()
+            .filter(|job| job.stage == Stage::Readme)
+            .collect();
+        assert_eq!(
+            readme.iter().map(|job| job.id()).collect::<Vec<_>>(),
+            ["readme/readme", "readme/slots"]
+        );
+        for (job, rehearsal) in readme.iter().zip(REHEARSALS) {
+            assert_eq!(
+                job.work,
+                Work::Cargo {
+                    arguments: [
+                        "test",
+                        "-p",
+                        "atomos-cli",
+                        "--features",
+                        "qemu",
+                        "--test",
+                        "rehearsal",
+                        "--",
+                        "--ignored",
+                        "--exact",
+                        rehearsal.test,
+                    ]
+                    .map(str::to_owned)
+                    .to_vec()
+                }
+            );
+            assert_eq!(job.need, rehearsal.need(&large));
+            assert!(job.need.tests == Tests::Whole && job.need.build == Some(TARGET));
+        }
+        assert_eq!(
+            (readme[0].need.cores, readme[0].need.memory),
+            (16, 34 * GIB)
+        );
+        assert_eq!((readme[1].need.cores, readme[1].need.memory), (2, 6 * GIB));
+        // On a machine smaller than its own, a rehearsal takes the whole.
+        let small = machine(8, 16);
+        assert_eq!(
+            (
+                REHEARSALS[0].need(&small).cores,
+                REHEARSALS[0].need(&small).memory
+            ),
+            (8, small.memory)
+        );
+        assert_eq!(REHEARSALS[1].need(&small), REHEARSALS[1].need(&large));
+        assert_eq!(
+            need_of(Stage::Readme, Tier::Release, &large),
+            REHEARSALS[0].need(&large)
+        );
+        for tier in [Tier::Commit, Tier::Feature] {
+            assert!(
+                planned(tier)
+                    .jobs
+                    .iter()
+                    .all(|job| job.stage != Stage::Readme),
+                "{tier:?}"
+            );
+        }
+    }
+
+    /// The README is held to the tree in every docbuild stage, by its test
+    /// that cargo runs, whatever the block changed; stage 1 builds no
+    /// documentation.
+    #[test]
+    fn every_docbuild_stage_runs_the_readme_s_test() {
+        let large = machine(64, 128);
+        for tier in Tier::ALL {
+            let planned = plan(
+                &Asked {
+                    tier: Some(tier),
+                    ..Asked::default()
+                },
+                &large,
+                Inputs::default(),
+            );
+            let readme = planned
+                .jobs
+                .iter()
+                .find(|job| job.id() == "docbuild/readme");
+            if tier == Tier::Commit {
+                assert!(readme.is_none());
+                continue;
+            }
+            let readme = readme.expect("the README's test");
+            assert_eq!(
+                readme.work,
+                Work::Cargo {
+                    arguments: ["test", "-p", "atomos-cli", "--test", "readme"]
+                        .map(str::to_owned)
+                        .to_vec()
+                }
+            );
+            assert!(readme.need.tests == Tests::Threaded && readme.need.build == Some(TARGET));
+        }
+    }
+
+    /// The rehearsals the stage names are the ones atomos-cli lists as the
+    /// stage's (`data/rehearsals.txt`, whose own tests hold each to a test
+    /// of its target ignored as the stage's): a test renamed or moved fails
+    /// there or here, never leaves its job a run of no test.
+    #[test]
+    fn the_stage_s_rehearsals_are_the_ones_atomos_cli_lists_as_the_stage_s() {
+        let listed: Vec<&str> = include_str!("../../atomos-cli/data/rehearsals.txt")
+            .lines()
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .collect();
+        assert_eq!(listed, REHEARSALS.map(|rehearsal| rehearsal.test));
     }
 
     /// Verifies: REQ-CI-8, REQ-CI-9. Technique: equivalence partitioning by
@@ -2195,6 +2460,7 @@ mod tests {
             Stage::Docbuild,
             Stage::Effect,
             Stage::Package,
+            Stage::Readme,
             Stage::Bench,
         ] {
             assert_eq!(build(stage), Some(TARGET), "{stage}");
@@ -2221,7 +2487,6 @@ mod tests {
         for stage in Stage::ALL.into_iter().filter(|stage| !stage.compiles()) {
             assert_eq!(build(stage), None, "{stage}");
         }
-        assert_eq!(build(Stage::Readme), None, "built on a machine of its own");
         // So the affected tests start beside docbuild's build and
         // coverage's, and clippy waits for docbuild's.
         let mut allotment = Allotment::new(large.cores, large.memory);

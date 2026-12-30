@@ -3910,6 +3910,7 @@ dependencies = [
  "atomos-elf",
  "atomos-error",
  "atomos-event-loop",
+ "atomos-fat",
  "atomos-hexadecimal",
  "atomos-http",
  "atomos-image",

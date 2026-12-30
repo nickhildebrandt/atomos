@@ -15,6 +15,16 @@ use atomos_secret::credential::{self, Error};
 /// The credential's name, as the configuration's summary says it (Q-123).
 pub(crate) const NAME: &str = "atomos.vault";
 
+/// The page of the atomos Manual whose section says how a hypervisor hands
+/// the machine the credential, by its title, as the manual names it.
+const PAGE: &str = "Trust and keys";
+
+/// The section of [`PAGE`], by its heading. The message is read on the
+/// machine's console as it starts, where no link is followed and no
+/// repository is at hand: it names the page and the section as a reader
+/// finds them in the manual's own table of contents.
+const SECTION: &str = "The passphrase from a hypervisor";
+
 /// Why a credential gave no passphrase.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum Missing {
@@ -25,7 +35,7 @@ pub(crate) enum Missing {
     NoDirectory,
     /// The credential is not among them.
     #[error(
-        "the hypervisor passed no credential `{NAME}`: give the machine its vault's passphrase as one -- with QEMU, `-smbios type=11,value=io.systemd.credential:{NAME}=...`"
+        "the hypervisor passed no credential `{NAME}`: give the machine its vault's passphrase as one, as the atomos Manual says on its page \"{PAGE}\", under \"{SECTION}\""
     )]
     NotPassed,
     /// It is there and cannot be read, or is not text.
@@ -52,7 +62,7 @@ mod tests {
 
     use atomos_secret::credential::Error;
 
-    use super::{Missing, NAME, passphrase};
+    use super::{Missing, NAME, PAGE, SECTION, passphrase};
 
     fn holding(name: &str, value: Option<&[u8]>) -> tempfile::TempDir {
         let temporary = tempfile::Builder::new()
@@ -83,18 +93,49 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_credential_says_how_to_pass_one() {
+    fn a_missing_credential_names_the_manual_s_section_on_passing_one() {
         assert!(matches!(passphrase(None), Err(Missing::NoDirectory)));
         let temporary = holding("missing", None);
         let directory = temporary.path();
         let error = passphrase(Some(directory)).expect_err("missing");
         assert!(matches!(error, Missing::NotPassed));
+        let said = error.to_string();
         assert!(
-            error
-                .to_string()
-                .contains("io.systemd.credential:atomos.vault="),
+            said.contains(&format!("credential `{NAME}`")) && said.contains(SECTION),
             "{}",
             atomos_error::said(&error)
+        );
+        // How a hypervisor passes it is the manual's to say, never the
+        // message's (roadmap M0.167).
+        assert!(!said.contains("-smbios"), "{said}");
+    }
+
+    /// Verifies the page and the section the message names are a row of
+    /// the sections the messages cite, which the manual's check finds in the
+    /// built manual (`ci/manual-citations.tsv`, `cargo xtask manual check`).
+    /// Technique: example. Oracle: the list's row of this crate.
+    #[test]
+    fn the_section_the_message_names_is_one_the_built_manual_is_held_to() {
+        // The list by its path, named here so that a change to it tests
+        // this.
+        let listed = fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../ci/manual-citations.tsv"
+        ))
+        .expect("the list of the manual's cited sections");
+        let rows: Vec<Vec<&str>> = listed
+            .lines()
+            .filter(|line| line.starts_with("atomos-keyring\t"))
+            .map(|line| line.split('\t').collect())
+            .collect();
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!((rows[0][3], rows[0][4]), (PAGE, SECTION));
+        let said = Missing::NotPassed.to_string();
+        assert!(
+            said.contains(&format!(
+                "the atomos Manual says on its page \"{PAGE}\", under \"{SECTION}\""
+            )),
+            "{said}"
         );
     }
 

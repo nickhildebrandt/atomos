@@ -5,15 +5,16 @@
 # every program's counters read back, and the file short by no more lines
 # than it says -- none, or those its tests do not reach, which its why
 # names -- and by no fewer: the line is lowered with them. Each line: <path>,
-# a tab, the tests that reach it -- <crate>/<qemu target>::<test>, a space
-# between -- a tab, the lines it may be short by, a tab, then what it is and
-# why only a machine runs it; and, for a file its machines reach by their
-# timing, a tab and `varies: <why>`, where fewer lines are said, not failed.
-# A row may name the lines it is for, `lines: <a>-<b>,<c>` after its figure,
-# which is then 0 (Q-708, the coordinator's of 2026-12-29): those lines alone
-# excused outside the release tier and each run by its machines in it, the
-# file's other lines its row of the gaps' -- beside which such a row stands --
-# or held to 100 %.
+# a tab, the tests that reach it -- <crate>/<target>::<test>, of a target the
+# qemu feature gates in its manifest or at its file's head, whatever its
+# name, a space between -- a tab, the lines it may be short by, a tab, then
+# what it is and why only a machine runs it; and, for a file its machines
+# reach by their timing, a tab and `varies: <why>`, where fewer lines are
+# said, not failed. A row may name the lines it is for, `lines: <a>-<b>,<c>`
+# after its figure, which is then 0 (Q-708, the coordinator's of
+# 2026-12-29): those lines alone excused outside the release tier and each
+# run by its machines in it, the file's other lines its row of the gaps' --
+# beside which such a row stands -- or held to 100 %.
 # The lines a crate's files may be short by, summed with its gaps', only
 # fall against the change's base (CONTRIBUTING §10, rule C-LISTS-2), unless
 # the owner granted the rise: a column `granted: Q-<n>` before the why, a
@@ -65,3 +66,4 @@ crates/atomos-zfs/src/pool.rs	atomos-cli/qemu::pools::a_machine_whose_power_is_c
 crates/atomos-zfs/src/raw/mod.rs	atomos-cli/qemu::pools::a_machine_whose_power_is_cut_imports_its_own_pool_at_the_next_start_without_force atomos-cli/qemu::pools::a_pool_another_host_left_imported_is_refused_and_nothing_of_it_mounted atomos-cli/qemu::pools::an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_after	0	the foreign calls into libzfs, libzfs_core and libnvpair, one call each; only a machine with ZFS loaded answers; the lists packed and unpacked through libnvpair are covered on the host; measured in its machines 2026-12-25 (zfsjoincover's fix round 3, roadmap M0.358), the binding's own tests among them and every failure a machine can be made to give provoked, and what judges an answer in hand split from its call and covered on the host: they leave none
 crates/atomos-zfs/src/snapshots.rs	atomos-cli/qemu::pools::a_machine_whose_power_is_cut_imports_its_own_pool_at_the_next_start_without_force	0	snapshots, bookmarks, holds, listings, destroys and the room's second ask through libzfs_core and libzfs; only a machine with ZFS loaded answers, its pooled tests on pools of files there; what reads an answer is covered on the host; measured in its machines 2026-12-27 (zfssend's fix round 1, the release tier's coverage on atomos-build12), the binding's tests on pools of files (`tests::pools_of_files`) among them, and every refusal judged apart from its call and covered on the host: they leave none
 crates/atomos-zfs/src/transfer.rs	atomos-cli/qemu::pools::a_machine_whose_power_is_cut_imports_its_own_pool_at_the_next_start_without_force	0	raw sends and receives without force through libzfs_core, and the inter-site path's resumable receive and resumed send; only a machine with ZFS loaded answers, its pooled tests on pools of files there; measured in its machines 2026-12-27 (zfssend's fix round 1, the release tier's coverage on atomos-build12), the binding's tests on pools of files (`tests::pools_of_files`) among them, and every refusal judged apart from its call and covered on the host: they leave none
+crates/atomos-testkit/src/cloud/mod.rs	atomos-cli/rehearsal::readme::the_readme_s_way_builds_packages_and_installs_atomos_on_a_new_debian_13 atomos-cli/rehearsal::slots::a_gate_host_s_slots_made_twice_on_a_new_debian_13_hold	0	a foreign host booted from Debian 13's cloud image and set up by its seed (roadmap M0.88): its launch on a port of the loopback proven QEMU's, the wait for cloud-init's last word and the status question after it, its accessors and its power-off -- only a booted machine runs them, and only the release tier's readme stage boots one; every way it fails is judged and told by functions the unit tests hold (looked, judged, told), as are the pin, the seed, the keys, the reach and the overlay; measured 2026-12-30 on atomos-build5 with the README's rehearsal built for measuring (cargo llvm-cov): with the host's tests it leaves none

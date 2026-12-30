@@ -257,7 +257,10 @@ const CONSTRUCTED: &[(&str, &str, &str, &str, &str)] = &[
 /// modules' epochs, which their registry pairs each module with from the
 /// generated table; the schema's rules, tests of `atomos-config` on the
 /// schema registry's walk (decision 0320, `tests/registry`), which the
-/// `coverage` stage runs whole.
+/// `coverage` stage runs whole. The README's check (M0.88): atomos-cli's
+/// `tests/readme.rs`, each property of the README a test of its own, which
+/// the docbuild stage runs as its job `docbuild/readme` -- named here by
+/// the steps a new Debian 13 runs, the heart of what the shell checked.
 const OWNED: &[(&str, &str, &str, &str)] = &[
     // The block flakesbase: the flakes stage's breakers, which the contract
     // stage ran in every gate, are the driver's own tests now -- fixtures
@@ -267,6 +270,12 @@ const OWNED: &[(&str, &str, &str, &str)] = &[
         "flakes_rounds",
         "atomos-xtask",
         "each_fixture_is_named_as_it_fails_and_nothing_else",
+    ),
+    (
+        "docbuild",
+        "check_readme",
+        "atomos-cli",
+        "the_readme_shows_the_steps_a_new_debian_13_runs_each_once_in_order",
     ),
     (
         "coverage",

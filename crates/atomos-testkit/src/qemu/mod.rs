@@ -1566,7 +1566,7 @@ impl Drop for Machine {
 /// never started): what a machine's launch starts QEMU with, so that
 /// nothing of the test's own -- `ATOMOS_BLESS` among it -- reaches the
 /// machine or what it draws.
-fn cleared_environment() -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
+pub(crate) fn cleared_environment() -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
     crate::run::cleared(SWTPM)
         .get_envs()
         .filter_map(|(name, value)| Some((name.to_owned(), value?.to_owned())))

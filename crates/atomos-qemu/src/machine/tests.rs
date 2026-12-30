@@ -177,24 +177,6 @@ fn a_bare_machine_is_a_secure_boot_pc_with_its_tpm_and_nothing_of_qemu_s_own() {
     );
 }
 
-/// Verifies: STD-SEC-46. The one QEMU atomos starts outside this
-/// description (ci/qemu-command-lines.tsv) is told the same filter,
-/// word for word. Oracle: the script's own line.
-#[test]
-fn the_cloud_rehearsal_s_qemu_is_under_the_same_system_call_filter() {
-    let script = std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ci/cloud-machine.sh"),
-    )
-    .expect("the cloud machine's script");
-    assert!(
-        script.contains(&format!(
-            "qemu-system-x86_64 \\\n            -sandbox {} \\\n",
-            super::SANDBOX
-        )),
-        "{script}"
-    );
-}
-
 #[test]
 fn a_measured_machine_is_given_its_share_as_persistent_memory_where_no_device_moves() {
     let measured = |machine: Machine| Machine {

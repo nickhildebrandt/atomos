@@ -107,6 +107,10 @@ atomos-error = { workspace = true }
 # watch of the file system tells its directory changed (`watched`, roadmap
 # M22.622): never an inotify instance of the test kit's own.
 atomos-event-loop = { workspace = true }
+# The NoCloud seed of a foreign host a FAT volume (`cloud`), and another
+# system's ESP written for a guest to install beside, and read back after
+# `atomos install --beside`, by the one FAT implementation (D-20261223-0355).
+atomos-fat = { workspace = true }
 # The user ID a test of the test bus authenticates as, in the hexadecimal
 # D-Bus's EXTERNAL mechanism asks for, and a measurement, a key's
 # fingerprint and a policy as tpm2-tools and systemd-measure write them
@@ -269,10 +273,6 @@ atomos-debian = { workspace = true }
 # indexes they name read, a package's files read, and its static busybox
 # taken out -- for the parts the acceptance tests boot.
 atomos-engine = { workspace = true }
-# Another system's ESP written for a guest to install beside, and read back
-# after `atomos install --beside`, by the one FAT implementation
-# (D-20261223-0355).
-atomos-fat = { workspace = true }
 # The baseline's level: the oldest processor of it, a model QEMU is asked
 # to make, held to the level's instruction sets (decision 0301).
 atomos-hardware = { workspace = true }

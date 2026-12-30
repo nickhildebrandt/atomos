@@ -9,6 +9,7 @@ pub(crate) mod fixtures;
 pub(crate) mod founding;
 pub(crate) mod guarding;
 pub(crate) mod manual;
+pub(crate) mod readme;
 pub(crate) mod recovery;
 pub(crate) mod released;
 pub(crate) mod summary;

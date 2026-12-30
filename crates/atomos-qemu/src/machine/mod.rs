@@ -108,6 +108,7 @@
 
 mod arguments;
 mod display;
+pub mod foreign;
 mod slots;
 
 use std::num::{NonZeroU32, NonZeroU64};

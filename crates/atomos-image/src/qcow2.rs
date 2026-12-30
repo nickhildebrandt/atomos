@@ -127,6 +127,9 @@ pub struct Backing<'a> {
     pub format: &'a str,
     /// The bytes of the disk the overlay holds whole, from the first to past
     /// the last, on clusters' bounds: the backing file is never read there.
+    /// An empty stretch holds nothing of its own: every byte is read from
+    /// the backing file, and what a machine writes goes to the overlay --
+    /// a vendor's cloud image beneath the disk a machine starts from.
     pub covered: Range<u64>,
 }
 
@@ -499,11 +502,12 @@ fn l2_tables((used, zeroed): (&[u64], &[u64]), l2_needed: &[u64], layout: &Layou
 /// The clusters of the stretch `backing` covers that hold nothing, in
 /// order: each read as zeroes rather than from the file beneath. Every
 /// cluster that holds something lies in the stretch, which lies on
-/// clusters' bounds -- or ends with the disk -- within it.
+/// clusters' bounds -- or ends with the disk -- within it; an empty
+/// stretch has none, and so nothing holds anything.
 fn zeroed(backing: &Backing<'_>, used: &[u64], bytes: u64) -> Result<Vec<u64>, Error> {
     let Range { start, end } = backing.covered;
     let uncovered = || Error::Uncovered { start, end, bytes };
-    if start >= end || end > bytes || start % CLUSTER != 0 || (end % CLUSTER != 0 && end != bytes) {
+    if start > end || end > bytes || start % CLUSTER != 0 || (end % CLUSTER != 0 && end != bytes) {
         return Err(uncovered());
     }
     let covered = start / CLUSTER..end.div_ceil(CLUSTER);

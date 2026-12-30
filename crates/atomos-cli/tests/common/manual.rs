@@ -80,6 +80,16 @@ pub(crate) struct Block {
 }
 
 impl Block {
+    /// The line of its page it starts at: its fence's, or an indented
+    /// block's first.
+    pub(crate) fn line(&self) -> usize {
+        self.at
+            .rsplit(':')
+            .next()
+            .and_then(|line| line.parse().ok())
+            .expect("a block's place ends in its line")
+    }
+
     /// The language its fence names: `console`.
     pub(crate) fn language(&self) -> Option<&str> {
         self.info.first().map(String::as_str)

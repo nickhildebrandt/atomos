@@ -813,29 +813,6 @@ mod tests {
             .expect("sleep runs")
     }
 
-    /// A child of this process's in a user and a network namespace of its
-    /// own (`unshare`), there once it echoed a line it was given -- `cat`,
-    /// which `unshare` starts once the namespaces are made -- with the end
-    /// it reads from, which keeps it there.
-    fn in_a_network_of_its_own() -> (Child, std::process::ChildStdin) {
-        let mut child = crate::run::command("unshare")
-            .args(["--user", "--net", "--", "cat"])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .expect("unshare runs");
-        let mut told = child.stdin.take().expect("its input");
-        std::io::Write::write_all(&mut told, b"there\n").expect("told");
-        let mut echoed = String::new();
-        std::io::BufRead::read_line(
-            &mut std::io::BufReader::new(child.stdout.take().expect("its output")),
-            &mut echoed,
-        )
-        .expect("echoed");
-        assert_eq!(echoed, "there\n", "cat runs in the namespaces");
-        (child, told)
-    }
-
     /// A process held to be stopped and reaped.
     fn ended_and_reaped(mut child: Child) {
         let _ = child.kill();
@@ -1642,94 +1619,6 @@ mod tests {
             DISCARD,
             "connected to the port nobody sends from"
         );
-    }
-
-    #[test]
-    fn the_cloud_machine_script_proves_a_port_as_this_module_does() {
-        // ci/cloud-machine.sh's holds_port, the shell's twin of `holding`
-        // that ci/release-install.sh's QEMU is proven by, asked what this
-        // module is asked. This process's listener, asked of it and of its
-        // parent -- whose child holds it, as QEMU under `timeout` does --
-        // proven, beside another process's IPv6-only listener on the port;
-        // not where another process shares the port at 127.0.0.1; a port
-        // nobody listens on not, nor this listener asked of a process that
-        // holds no socket of it -- nor a process in a network of its own,
-        // whose child it is or not: a child there, as a test runner's other
-        // programs may be, holds nothing of this network's and is passed
-        // over. And its candidates are this module's.
-        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ci/cloud-machine.sh");
-        let run = |function: &str, arguments: &[String]| {
-            crate::run::command("bash")
-                .arg("-c")
-                .arg(format!(r#". "$1" && shift && {function} "$@""#))
-                .arg(function)
-                .arg(&script)
-                .args(arguments)
-                .output()
-                .expect("bash runs")
-        };
-        let holds = |pid: u32, port: u16| {
-            run("holds_port", &[pid.to_string(), port.to_string()])
-                .status
-                .success()
-        };
-        let (listener, port, mut others) = on_one_port(
-            Transport::Tcp,
-            true,
-            &[(IpAddr::V6(Ipv6Addr::UNSPECIFIED), true, false)],
-        );
-        let parent = std::os::unix::process::parent_id();
-        let (_held, refused) = refusing();
-        let other = crate::run::command("sleep")
-            .arg("60")
-            .spawn()
-            .expect("sleep runs");
-        let other_pid = other.id();
-        let v6only = held_elsewhere(others.pop().expect("IPv6's own listener"));
-        let (elsewhere, _told) = in_a_network_of_its_own();
-        let proven = [
-            holds(std::process::id(), port),
-            holds(parent, port),
-            holds(std::process::id(), refused.port()),
-            holds(other_pid, port),
-            holds(elsewhere.id(), port),
-        ];
-        let sharer = held_elsewhere(
-            socket_at(
-                Transport::Tcp,
-                SocketAddr::from((Ipv4Addr::LOCALHOST, port)),
-                false,
-                true,
-            )
-            .expect("a sharer of the port"),
-        );
-        // Asked of the parent: the sharer is held by a child of this
-        // process's, and so of this process's own to the script.
-        let proven_shared = holds(parent, port);
-        for child in [other, v6only, sharer, elsewhere] {
-            ended_and_reaped(child);
-        }
-        drop(listener);
-        assert_eq!(proven, [true, true, false, false, false]);
-        assert!(!proven_shared, "another process's listener shares the port");
-        let range = std::fs::read_to_string(KERNEL_RANGE).expect("the kernel's range");
-        for _ in 0..32 {
-            let said = run("candidate_port", &[]);
-            assert!(said.status.success(), "{said:?}");
-            let number: u16 = String::from_utf8_lossy(&said.stdout)
-                .trim()
-                .parse()
-                .expect("a port");
-            assert!(number >= 1, "{number}");
-            let mut bounds = range.split_whitespace().map(str::parse::<u16>);
-            let (Some(Ok(low)), Some(Ok(high))) = (bounds.next(), bounds.next()) else {
-                panic!("no range in {range:?}");
-            };
-            assert!(
-                !(low..=high).contains(&number),
-                "{number} in {low}..={high}"
-            );
-        }
     }
 
     #[test]

@@ -12,6 +12,7 @@
 //! manual's rules in CONTRIBUTING §8a, each with what it holds.
 
 mod book;
+mod citations;
 mod commands;
 mod configuration;
 mod diagrams;
@@ -207,6 +208,9 @@ pub(crate) fn check(
         "Check the built pages for an icon mdBook did not draw and a search index past the size \
          it warns of",
     );
+    let cited = route.add(
+        "Check that every section ci/manual-citations.tsv names is a heading of the built pages",
+    );
     let noticed = route.add(format!(
         "Check that {} names every file built that is not atomos's",
         notices::PAGE
@@ -243,6 +247,12 @@ pub(crate) fn check(
         faults(found).map(|()| (files, counted))
     })?;
     route.run(warnings, || faults(warned::built(&files)))?;
+    route.run(cited, || {
+        faults(citations::unfound(
+            &read(Path::new(citations::LISTED))?,
+            &files,
+        ))
+    })?;
     route.run(noticed, || {
         faults(notices::unnamed(
             &files,

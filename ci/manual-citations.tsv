@@ -1,0 +1,15 @@
+# The sections of the atomos Manual a program's message sends its reader
+# to, named in the message by the page's title and the section's heading,
+# as a message read on a machine's console names them where no link can be
+# followed and no repository is at hand. Each line: the crate whose message
+# names it, a tab, the page as the built manual serves it, a tab, the
+# section's id there, a tab, the page's title, a tab, the section's
+# heading, a tab, the message that sends its reader there. Held by the manual check (`cargo xtask manual check`, the
+# docbuild stage), which finds the page in the built manual under that
+# title and the id on it on a heading of those words, and by each crate's
+# test of its message, which names the title and the heading of its row.
+# Data: each row a section a message names -- a fact of the message and of
+# the manual.
+# kind: data
+# columns:	crate	page	id	title	heading	why
+atomos-keyring	concepts/trust-and-keys.html	the-passphrase-from-a-hypervisor	Trust and keys	The passphrase from a hypervisor	the keyring's, where the hypervisor passed the machine no credential `atomos.vault`: how a hypervisor passes it is the manual's to say

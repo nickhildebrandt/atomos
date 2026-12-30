@@ -69,7 +69,7 @@ PIPELINE_ROOT="$REPO_ROOT"
 # execution order; commit, format, lint, unsafe, secrets and docs are its own
 # since CI-3 (decision 0200), flakes since the block flakesbase, and
 # mutation since the block mutationeverywhere2.
-STAGES=(deps contract clippy coverage fuzz effect package readme bench outstanding measurements)
+STAGES=(deps contract clippy coverage fuzz effect package bench outstanding measurements)
 
 # Which tier runs which stage, and what a whole run of each is, is the
 # driver's (crates/atomos-ci/src/model.rs, decision 0200); TIER is the one it
@@ -399,9 +399,10 @@ BREAKERS=(
     "check_side_by_side|breaker_side_by_side_clobbered|-|the planted checks were counted as counted 3 1 1, not 2 findings and 2 skips"
     "check_side_by_side|breaker_side_by_side_left_running|-|an interrupt of the stage left a check's process running"
     "check_side_by_side|breaker_side_by_side_asked_each|-|was said 3 times in one stage, not once"
-    "check_machine_tests|breaker_machine_tests_module_lost|-|names atomos-a/qemu::t, which is no test in crates/foundation/atomos-a/tests/qemu.rs"
+    "check_machine_tests|breaker_machine_tests_module_lost|-|names atomos-a/rehearsal::t, which is no test in crates/foundation/atomos-a/tests/rehearsal.rs"
     "check_machine_tests|breaker_machine_tests_no_crate|-|names atomos-a/qemu::t, of atomos-a, which is no crate of the workspace"
-    "check_machine_tests|breaker_machine_tests_unshaped|-|names a/qemu::t, where it names <crate>/<qemu target>::<module>::<test>"
+    "check_machine_tests|breaker_machine_tests_ungated|-|names atomos-a/rehearsal::t, whose target atomos-a/rehearsal is no acceptance test target"
+    "check_machine_tests|breaker_machine_tests_unshaped|-|names a/qemu::t, where it names <crate>/<target>::<module>::<test>"
     "check_machine_tests|breaker_machine_tests_moved|-|ci/coverage-machines.tsv is not there"
     "check_adopted_advisories|breaker_adopted_advisory|-|crates/atomos-a follows upstream 1.0.0, which RUSTSEC-2099-0001 names"
     "check_adopted_advisories|breaker_adopted_no_database|-|the driver's adopted advisories could not read what it judges"
@@ -1166,37 +1167,72 @@ check_released_ports() {
     note "$count Rust source(s): $refused port(s) found free and given up"
 }
 
+# The acceptance test targets -- those the qemu feature gates, by Cargo's
+# manifest (`required-features`) or the `#![cfg(feature = "qemu")]` at the
+# head of their file (§5d rule 33), whatever their names -- as the driver
+# reads them for the effect stage (`cargo xtask suites effect`,
+# atomos_ci::suites), into the associative array named $1: `<crate>/<target>`
+# to its features. The one reading of which targets boot machines, for the
+# machines' tests' check and the machines' coverage alike. Fails, saying why
+# for $2, where the driver cannot say them.
+acceptance_targets() {
+    # shellcheck disable=SC2034 # a reference to the caller's array, written below
+    local -n acceptance_into="$1"
+    local listing crate features name
+    if ! listing="$(cd -- "$REPO_ROOT" && "$ATOMOS_CI_DRIVER" suites effect)"; then
+        fail "$2: the acceptance test targets could not be read; the driver said why above"
+        return 1
+    fi
+    while IFS=$'\t' read -r crate features name; do
+        if [ -n "$crate" ]; then
+            acceptance_into["$crate/$name"]="$features"
+        fi
+    done <<<"$listing"
+}
+
 # Every test ci/coverage-machines.tsv names is one of its target's, by the
 # path cargo's test harness lists it under: `<crate>/<target>::<test>` for a
 # test of the target's own file, `<crate>/<target>::<module>::<test>` for one
-# in a module of it, `tests/<target>/<module>.rs`. The coverage stage asks a
-# target's program which of its tests run only once it is built and the
-# machines of the targets before it have run -- half an hour into the release
-# tier; a name that lost its module when its test moved into one is found
-# here, from the sources, before any machine starts.
+# in a module of it, `tests/<target>/<module>.rs` -- and its target one the
+# qemu feature gates (acceptance_targets), which the coverage stage boots. The
+# coverage stage asks a target's program which of its tests run only once it
+# is built and the machines of the targets before it have run -- half an hour
+# into the release tier; a name that lost its module when its test moved into
+# one, or a target no machine boots, is found here, from the sources and the
+# manifests, before any machine starts.
 check_machine_tests() {
     crates_placed
     ask_breakers check_machine_tests || return
     local machines="$REPO_ROOT/ci/coverage-machines.tsv"
     [ -f "$machines" ] || { missing ci/coverage-machines.tsv "the machines' tests' check"; return; }
-    local line number=0 test path name source named=0 found=0
+    local line number=0 test crate target path name source named=0 found=0 read=0
     local -a columns
+    local -A gated=()
     while IFS= read -r line || [ -n "$line" ]; do
         number=$((number + 1))
         [[ -z "$line" || "$line" == '#'* ]] && continue
         IFS=$'\t' read -r -a columns <<<"$line"
         for test in ${columns[1]:-}; do
             named=$((named + 1))
-            if ! [[ "$test" =~ ^(atomos-[a-z0-9-]+)/(qemu[a-z0-9_]*)::([a-z0-9_:]+)$ ]]; then
-                fail "ci/coverage-machines.tsv line $number names $test, where it names <crate>/<qemu target>::<module>::<test> (§7)"
+            if ! [[ "$test" =~ ^(atomos-[a-z0-9-]+)/([a-z0-9_-]+)::([a-z0-9_:]+)$ ]]; then
+                fail "ci/coverage-machines.tsv line $number names $test, where it names <crate>/<target>::<module>::<test> (§7)"
                 continue
             fi
-            if ! source="$(crate_directory "${BASH_REMATCH[1]}")"; then
-                fail "ci/coverage-machines.tsv line $number names $test, of ${BASH_REMATCH[1]}, which is no crate of the workspace (§7)"
+            crate="${BASH_REMATCH[1]}" target="${BASH_REMATCH[2]}" path="${BASH_REMATCH[3]}"
+            if ! source="$(crate_directory "$crate")"; then
+                fail "ci/coverage-machines.tsv line $number names $test, of $crate, which is no crate of the workspace (§7)"
                 continue
             fi
-            source+="/tests/${BASH_REMATCH[2]}"
-            path="${BASH_REMATCH[3]}"
+            if [ "$read" -eq 0 ]; then
+                acceptance_targets gated "the machines' tests' check" || return
+                read=1
+            fi
+            if [ -z "${gated[$crate/$target]+set}" ]; then
+                fail "ci/coverage-machines.tsv line $number names $test, whose target $crate/$target is no acceptance test target: the qemu feature gates none of that name (§5d rule 33)"
+                action "name a test of a target the qemu feature gates, in its manifest or at its file's head"
+                continue
+            fi
+            source+="/tests/$target"
             name="${path##*::}"
             if [ "$path" = "$name" ]; then
                 source+=".rs"
@@ -1215,21 +1251,50 @@ check_machine_tests() {
     note "the machines' tests: $found of the $named ci/coverage-machines.tsv names, each a test in its target's sources at its path"
 }
 
-# The breakers: a test moved into a module and named without it, a name not
-# of the list's shape, and the list moved.
+# The breakers: a test moved into a module and named without it, of a
+# target the qemu feature gates at its file's head under a name of its own;
+# a test of a target no feature gates; a name not of the list's shape; and
+# the list moved.
 breaker_machine_tests_module_lost() {
-    # The crate in its domain's folder, as the move (M3.82) lays every one.
-    local crate="$1/crates/foundation/atomos-a"
-    mkdir -p "$1/ci" "$crate/tests/qemu"
-    printf '[package]\nname = "atomos-a"\n' >"$crate/Cargo.toml"
-    printf 'mod moved;\n' >"$crate/tests/qemu.rs"
-    printf '#[test]\nfn t() {}\n' >"$crate/tests/qemu/moved.rs"
-    printf 'crates/foundation/atomos-a/src/x.rs\tatomos-a/qemu::t\t1\twhy\n' >"$1/ci/coverage-machines.tsv"
+    # A workspace of one crate, atomos-a, in its domain's folder, as the
+    # move (M3.82) lays every one, read by Cargo offline and locked, a fuzz
+    # workspace of one library beside it; its target `rehearsal` gated by
+    # the qemu feature at its file's head, its test t in a module.
+    mkdir -p "$1/ci" "$1/fuzz/src" "$1/crates/foundation/atomos-a/src" "$1/crates/foundation/atomos-a/tests"
+    printf '[workspace]\nmembers = ["crates/foundation/atomos-a"]\nresolver = "3"\n' >"$1/Cargo.toml"
+    printf 'version = 4\n\n[[package]]\nname = "atomos-a"\nversion = "0.1.0"\n' >"$1/Cargo.lock"
+    printf '[package]\nname = "atomos-fuzz"\nversion = "0.1.0"\nedition = "2024"\n\n[workspace]\n' \
+        >"$1/fuzz/Cargo.toml"
+    printf 'version = 4\n\n[[package]]\nname = "atomos-fuzz"\nversion = "0.1.0"\n' >"$1/fuzz/Cargo.lock"
+    : >"$1/fuzz/src/lib.rs"
+    printf '[package]\nname = "atomos-a"\nversion = "0.1.0"\nedition = "2024"\n\n%b' '[features]\nqemu = []\n' \
+        >"$1/crates/foundation/atomos-a/Cargo.toml"
+    : >"$1/crates/foundation/atomos-a/src/lib.rs"
+    printf '#![cfg(feature = \"qemu\")]\nmod moved;\n' >"$1/crates/foundation/atomos-a/tests/rehearsal.rs"
+    printf 'crates/foundation/atomos-a/src/lib.rs\tatomos-a/rehearsal::t\t0\twhy\n' >"$1/ci/coverage-machines.tsv"
+    mkdir -p "$1/crates/foundation/atomos-a/tests/rehearsal"
+    printf '#[test]\nfn t() {}\n' >"$1/crates/foundation/atomos-a/tests/rehearsal/moved.rs"
     check_machine_tests
 }
 breaker_machine_tests_no_crate() {
     mkdir -p "$1/ci"
     printf 'crates/atomos-a/src/x.rs\tatomos-a/qemu::t\t1\twhy\n' >"$1/ci/coverage-machines.tsv"
+    check_machine_tests
+}
+breaker_machine_tests_ungated() {
+    # The workspace of module_lost's breaker, its target gated by nothing.
+    mkdir -p "$1/ci" "$1/fuzz/src" "$1/crates/foundation/atomos-a/src" "$1/crates/foundation/atomos-a/tests"
+    printf '[workspace]\nmembers = ["crates/foundation/atomos-a"]\nresolver = "3"\n' >"$1/Cargo.toml"
+    printf 'version = 4\n\n[[package]]\nname = "atomos-a"\nversion = "0.1.0"\n' >"$1/Cargo.lock"
+    printf '[package]\nname = "atomos-fuzz"\nversion = "0.1.0"\nedition = "2024"\n\n[workspace]\n' \
+        >"$1/fuzz/Cargo.toml"
+    printf 'version = 4\n\n[[package]]\nname = "atomos-fuzz"\nversion = "0.1.0"\n' >"$1/fuzz/Cargo.lock"
+    : >"$1/fuzz/src/lib.rs"
+    printf '[package]\nname = "atomos-a"\nversion = "0.1.0"\nedition = "2024"\n\n%b' '' \
+        >"$1/crates/foundation/atomos-a/Cargo.toml"
+    : >"$1/crates/foundation/atomos-a/src/lib.rs"
+    printf '#[test]\nfn t() {}\n' >"$1/crates/foundation/atomos-a/tests/rehearsal.rs"
+    printf 'crates/foundation/atomos-a/src/lib.rs\tatomos-a/rehearsal::t\t0\twhy\n' >"$1/ci/coverage-machines.tsv"
     check_machine_tests
 }
 breaker_machine_tests_unshaped() {
@@ -1535,48 +1600,11 @@ stage_contract() {
         check_test_steps \
         check_left_out_handed \
         check_side_by_side \
-        check_readme \
         check_breaker_list \
         check_skips_allowed \
         check_host_tools
     # And the fuzz stage's: its seeds' measure and its verdict on AFL's runs.
     fuzz_seeds breakers
-}
-
-# §8, the owner's of 2026-12-17: the README, the repository's front door,
-# kept current. ci/readme.py holds what reads the tree -- the steps a new
-# Debian 13 runs (the release tier's readme stage runs them), the clone
-# from the workspace's repository, and its status table to the roadmap's
-# share done -- and asks itself its FIXED cases first; atomos-cli's
-# tests/readme.rs holds every atomos command it shows to the command
-# line's own grammar, and its build step to the one entry point a
-# release's programs are built by. Its links and the paths it names are
-# the docs stage's, as every page's (C-DOCS-6, C-DOCS-5).
-check_readme() {
-    have_python "the README" || return
-    local found
-    if ! found="$(python3 -I "$REPO_ROOT/ci/readme.py" check "$REPO_ROOT")"; then
-        local line
-        while IFS= read -r line; do
-            [[ "$line" == FAIL$'\t'* ]] && fail "the README's check: ${line#FAIL$'\t'}"
-        done <<<"$found"
-        fail "the README could not be read: ci/readme.py failed (§8)"
-        action "its FIXED cases say what it must answer; mend the reading, not the case"
-        return
-    fi
-    local where counted=""
-    while IFS= read -r where; do
-        [ -z "$where" ] && continue
-        if [[ "$where" == "inspected "* ]]; then
-            counted="${where#inspected }"
-            continue
-        fi
-        fail "$where (§8)"
-        action "the README says what the tree is: mend the README, or the tree it names"
-    done <<<"$found"
-    note "the README: $counted"
-    cargo_test_step --nothing-fails "the README's commands, held to the grammar" "no command was held" \
-        cargo test -p atomos-cli --test readme
 }
 
 # ---------------------------------------------------------------------------
@@ -4033,8 +4061,8 @@ coverage_machines() {
     while IFS=$'\t' read -r path names _; do
         case "$path" in '' | '#'*) continue ;; esac
         for test in $names; do
-            if ! [[ "$test" =~ ^(atomos-[a-z0-9-]+/qemu[a-z0-9_]*)::([a-z0-9_:]+)$ ]]; then
-                fail "ci/coverage-machines.tsv names $test for $path, where it names <crate>/<qemu target>::<test> (§7)"
+            if ! [[ "$test" =~ ^(atomos-[a-z0-9-]+/[a-z0-9_-]+)::([a-z0-9_:]+)$ ]]; then
+                fail "ci/coverage-machines.tsv names $test for $path, where it names <crate>/<target>::<test> (§7)"
                 return 1
             fi
             target="${BASH_REMATCH[1]}"
@@ -4052,16 +4080,9 @@ coverage_machines() {
         "/usr/sbin/debugfs:e2fsprogs' debugfs, to read the counters off a machine's share" || return 1
 
     # Each acceptance target's features, as the effect stage builds it with
-    # them (`cargo xtask suites effect`).
-    local listing crate features name
+    # them (acceptance_targets).
     local -A gated=()
-    if ! listing="$("$ATOMOS_CI_DRIVER" suites effect)"; then
-        fail "the machines' coverage: the acceptance test targets could not be read; the driver said why above"
-        return 1
-    fi
-    while IFS=$'\t' read -r crate features name; do
-        [ -n "$crate" ] && gated["$crate/$name"]="$features"
-    done <<<"$listing"
+    acceptance_targets gated "the machines' coverage" || return 1
     for target in "${order[@]}"; do
         if [ -z "${gated[$target]+set}" ]; then
             fail "ci/coverage-machines.tsv names $target, which is no acceptance test target: the qemu feature gates none of that name (§5d rule 33)"
@@ -5664,51 +5685,6 @@ stage_package() {
         else
             fail "the package failed a check (ci/package-check.sh)"
             action "read what it said above, and the machine's log under target/package-check"
-        fi
-    fi
-    rm -f "$said"
-}
-
-stage_readme() {
-    # The README's way to atomos (§8, the owner's of 2026-12-17), followed on
-    # a new Debian 13 machine booted from Debian's cloud image: the source
-    # cloned -- the commit under test, from a bundle Git there answers the
-    # workspace's repository with -- the host set up, the programs built,
-    # the package made and installed with apt, every command as the README
-    # writes it; then the atomos installed so names the commit and checks an
-    # example. ci/readme-install.sh. A release stage, and as the package's,
-    # nothing in it is skipped: a README whose way was not followed is not
-    # let through.
-    local said status=0
-    said="$(mktemp)"
-    "$REPO_ROOT/ci/readme-install.sh" >"$said" 2>&1 || status=$?
-    if [ "$status" -eq 0 ]; then
-        sed 's/^/        /' "$said"
-    else
-        sed 's/^/        /' "$said" >&2
-        if [ "$status" -eq 2 ]; then
-            fail "the README's way could not be followed here (ci/readme-install.sh said why above)"
-            action "install what it names, or put the pinned Debian 13 image in place with the command it names"
-        else
-            fail "the README's way fails on a new Debian 13 (ci/readme-install.sh)"
-            action "read what it said above and the machine's log under /var/tmp/atomos-distros/work/readme-install; mend the README or what it runs"
-        fi
-    fi
-    # The README's host step has a second form, a gate host's accounts and
-    # root's places (§2): ci/host-setup.sh --slots --runs made twice on a
-    # second new Debian 13 and held to what it promises. ci/slots-install.sh.
-    status=0
-    "$REPO_ROOT/ci/slots-install.sh" >"$said" 2>&1 || status=$?
-    if [ "$status" -eq 0 ]; then
-        sed 's/^/        /' "$said"
-    else
-        sed 's/^/        /' "$said" >&2
-        if [ "$status" -eq 2 ]; then
-            fail "a gate host's accounts could not be made here (ci/slots-install.sh said why above)"
-            action "install what it names, or put the pinned Debian 13 image in place with the command it names"
-        else
-            fail "a gate host's accounts fail on a new Debian 13 (ci/slots-install.sh)"
-            action "read what it said above and the machine's output under /var/tmp/atomos-distros/work/slots-install; mend ci/host-setup.sh"
         fi
     fi
     rm -f "$said"
