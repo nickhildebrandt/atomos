@@ -7,8 +7,9 @@
 mod common;
 
 use atomos_clubcard::Status;
+use atomos_cryptography::tls::revocation::{Certificate, Moment};
+use atomos_revocation::Unread;
 use atomos_revocation::list::{self, Contents, LATE, LONGEST, List};
-use atomos_revocation::{Certificate, Moment, Unread};
 
 use common::{Draws, Item, Set, build, items};
 
@@ -65,7 +66,7 @@ fn a_list_written_reads_back_and_finds_onecrl_s_entries_in_either_table() {
     }
     let item = &items([1; 32], 1, &mut Draws::new(1))[0];
     assert_eq!(
-        list.crlite(&item.leaf(&[(LOG, 1)])),
+        list.crlite(&item.leaf(&[(LOG, 1)])).unwrap(),
         None,
         "no filter, no answer"
     );
@@ -138,7 +139,7 @@ fn the_filters_answers_combine_revoked_first_then_good_then_not_enrolled() {
         for filters in [vec![first, second], vec![second, first]] {
             let list = List::read(list::write(&Contents { filters, ..empty() }).unwrap()).unwrap();
             assert_eq!(
-                list.crlite(&key.leaf(&[(LOG, 5)])),
+                list.crlite(&key.leaf(&[(LOG, 5)])).unwrap(),
                 Some(combined),
                 "row {row}"
             );
@@ -265,4 +266,18 @@ fn a_list_whose_filter_does_not_read_is_never_written() {
         matches!(refused, Unread::Filter { index: 0, .. }),
         "{refused:?}"
     );
+}
+
+/// Verifies: REQ-REVOCATION-22. Technique: partition. Oracle: specification.
+///
+/// The list lies where its writer writes it and its readers watch: by
+/// decision 0415 item 4, as the fetcher and the check agreed on
+/// 2026-12-29, the machine's list in its directory, the image's floor
+/// under `/usr/share`.
+#[test]
+fn the_list_lies_in_the_directory_its_readers_watch_and_the_floor_in_the_image() {
+    use atomos_revocation::list::{DIRECTORY, FLOOR, PATH};
+    assert_eq!(DIRECTORY, "/var/lib/atomos/revocation");
+    assert_eq!(PATH, "/var/lib/atomos/revocation/list");
+    assert_eq!(FLOOR, "/usr/share/atomos/revocation/list");
 }

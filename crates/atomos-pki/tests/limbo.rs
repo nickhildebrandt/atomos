@@ -19,6 +19,7 @@
 use std::collections::BTreeMap;
 
 use atomos_cryptography::certificate::{self, Certificate, ExtendedKeyUsage, Verification};
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_json::Value;
 
 /// The corpus: x509-limbo's `limbo.json` at the revision of 2026-12-24.
@@ -140,7 +141,11 @@ fn the_verifier_judges_x509_limbo_s_cases_as_the_corpus_does_but_where_it_says_w
     // whose verdicts follow RFC 5280 and the CA/Browser Forum's profile).
     // Fetched as every pinned download is, through the workspace's one
     // fetch scheduler, and refused past its most.
-    let bytes = atomos_oci::fetch::Fetcher::default()
+    // Its host's chain judged by the machine's revocation source, as every
+    // public host's is (decision 0415 item 5).
+    let machine = atomos_revocation::machine::Machine::open()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let bytes = atomos_oci::fetch::Fetcher::alone(Checked::By(machine))
         .bytes(CORPUS, CORPUS_MOST)
         .expect("the corpus fetched");
     assert_eq!(

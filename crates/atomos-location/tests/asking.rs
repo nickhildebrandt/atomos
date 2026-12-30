@@ -8,6 +8,7 @@
 
 use std::net::TcpListener;
 
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_http_agent::Failure;
 use atomos_http_agent::policy::LOCATION;
 use atomos_location::asking::{Asker, Error};
@@ -26,6 +27,7 @@ fn client(url: &str) -> atomos_https::Client {
         LOCATION
             .plain("a test's lookup service on the loopback")
             .within(Timeout::Answer.duration()),
+        Checked::Not(Unchecked::TestAuthority),
     )
     .reaching(url)
 }
@@ -161,7 +163,7 @@ fn a_plain_lookup_address_is_refused_before_anything_is_sent() {
         listener.local_addr().expect("its address")
     );
     let error = Asker::new(
-        atomos_https::Client::new(LOCATION).reaching(&url),
+        atomos_https::Client::new(LOCATION, Checked::Not(Unchecked::TestAuthority)).reaching(&url),
         &url,
         Some("secret"),
     )

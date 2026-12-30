@@ -19,6 +19,7 @@ use std::collections::BTreeSet;
 
 use atomos_cryptography::base64;
 use atomos_cryptography::tls;
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_error::said;
 use atomos_http_agent::policy::QUORUM;
 use atomos_http_agent::{Answer, Bound, Failure, Unsucceeded, succeeded};
@@ -96,14 +97,87 @@ impl std::fmt::Debug for Client {
     }
 }
 
+/// What k3s handed a client of etcd, read and judged
+/// ([`Client::handed`]): the client is made of it by [`Handed::client`].
+pub struct Handed<'a> {
+    /// Where the client asks, and the files it was read from.
+    place: Place<'a>,
+    /// The cluster's authority, as the file holds it.
+    authority: Vec<u8>,
+    /// The client's certificate and key.
+    certified: tls::Certified,
+}
+
+impl std::fmt::Debug for Handed<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Handed")
+            .field("place", &self.place)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Handed<'_> {
+    /// The client of what was handed, its member's chain judged as
+    /// `checked` says ([`Client::at`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Authority`] where the authority's file holds nothing a
+    /// client trusts.
+    pub fn client(self, checked: Checked) -> Result<Client, Error> {
+        let Self {
+            place,
+            authority,
+            certified,
+        } = self;
+        // PEM is ASCII text (RFC 7468): a byte that is no UTF-8 is no part
+        // of a certificate, so the authority is read as OpenSSL reads its
+        // bytes, and one that holds no certificate is said once, by TLS.
+        let https = atomos_https::Client::trusting_only_presenting(
+            QUORUM,
+            &String::from_utf8_lossy(&authority),
+            &certified,
+            checked,
+        )
+        .map_err(|error| Error::Authority {
+            file: place.files.authority.to_owned(),
+            why: said(&error),
+        })?
+        .reaching(place.client)
+        .reaching(place.port);
+        Ok(Client {
+            https,
+            listener: place.client.to_owned(),
+            port: place.port.to_owned(),
+        })
+    }
+}
+
 impl Client {
-    /// The etcd at `place`, reached by the files it names.
+    /// The etcd at `place`, reached by the files it names, its member's
+    /// chain judged as `checked` says -- the machine's revocation source,
+    /// made once in the program's `main`: a chain under the cluster's own
+    /// authority is named by no list, and its keys are asked of the
+    /// register. [`Client::handed`] and [`Handed::client`] in one.
     ///
     /// # Errors
     ///
     /// Where a file cannot be read, k3s has not made one yet -- each named
     /// -- or they hold nothing a client is made of.
-    pub fn at(place: Place<'_>) -> Result<Self, Error> {
+    pub fn at(place: Place<'_>, checked: Checked) -> Result<Self, Error> {
+        Self::handed(place)?.client(checked)
+    }
+
+    /// What the files `place` names hold, judged before anything else is
+    /// made for a client: a caller that makes its revocation source only
+    /// for a client that can be made says first what k3s has not handed.
+    ///
+    /// # Errors
+    ///
+    /// Where a file cannot be read or k3s has not made one yet -- each
+    /// named -- or the certificate and key make no credential.
+    pub fn handed(place: Place<'_>) -> Result<Handed<'_>, Error> {
         let files = place.files;
         let unread = |path: &str| {
             let file = path.to_owned();
@@ -132,24 +206,10 @@ impl Client {
         }
         let certified = tls::Certified::read(&certificate, &key)
             .map_err(|error| Error::Certificate(said(&error)))?;
-        // PEM is ASCII text (RFC 7468): a byte that is no UTF-8 is no part
-        // of a certificate, so the authority is read as OpenSSL reads its
-        // bytes, and one that holds no certificate is said once, by TLS.
-        let https = atomos_https::Client::trusting_only_presenting(
-            QUORUM,
-            &String::from_utf8_lossy(&authority),
-            &certified,
-        )
-        .map_err(|error| Error::Authority {
-            file: files.authority.to_owned(),
-            why: said(&error),
-        })?
-        .reaching(place.client)
-        .reaching(place.port);
-        Ok(Self {
-            https,
-            listener: place.client.to_owned(),
-            port: place.port.to_owned(),
+        Ok(Handed {
+            place,
+            authority,
+            certified,
         })
     }
 

@@ -184,6 +184,7 @@ mod tests {
     use std::net::TcpStream;
     use std::sync::mpsc;
 
+    use atomos_cryptography::tls::revocation::{Checked, Unchecked};
     use atomos_cryptography::tls::{Client, Uninterrupted};
     use atomos_http::{Head as _, Limits, Request, RequestLine, Response};
     use atomos_secret::SecretString;
@@ -210,7 +211,9 @@ mod tests {
         atomos_cryptography::tls::Stream<Uninterrupted<TcpStream>>,
         atomos_cryptography::tls::Error,
     > {
-        let client = Client::trusting_only(authority.as_bytes()).expect("a client");
+        let client =
+            Client::trusting_only(authority.as_bytes(), Checked::Not(Unchecked::TestAuthority))
+                .expect("a client");
         let stream = TcpStream::connect((ADDRESS, provider.port())).expect("a connection");
         client.connect(
             ADDRESS,

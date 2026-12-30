@@ -25,12 +25,18 @@ atomos-secret = { workspace = true }
 atomos-terminal-text = { workspace = true }
 
 [dev-dependencies]
+# The judgement the recording's download is handed: the machine's
+# revocation source (decision 0415).
+atomos-cryptography = { workspace = true }
 # An error the recording's download refused with, said with every cause
 # under it (§5d rule 39).
 atomos-error = { workspace = true }
 # Debian's cloud image the peers are recorded in, fetched by the engine's
 # own scheduler and held to its size and SHA-256 on the way.
 atomos-oci = { workspace = true }
+# The machine's revocation source, made once by the recording's download,
+# which judges Debian's hosts by it (decision 0415).
+atomos-revocation = { workspace = true }
 # The property tests' one configuration, which keeps their failing cases
 # beside them (§5d rule 51), the golden listing of what the recorded
 # peers' bytes are read as, and the recorder of the real peers

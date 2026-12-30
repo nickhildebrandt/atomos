@@ -17,10 +17,14 @@
 
 #![cfg(feature = "network")]
 
+use std::sync::{Arc, OnceLock};
+
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_oci::client::Client;
 use atomos_oci::digest::Digest;
 use atomos_oci::manifest::Document;
 use atomos_oci::reference::{Reference, Version};
+use atomos_revocation::machine::Machine;
 
 /// The image asked for: Docker's own `hello-world`, a workload image as
 /// small as one comes, published on Docker Hub for several machines as an
@@ -29,6 +33,17 @@ use atomos_oci::reference::{Reference, Version};
 /// conversation is the same for every image, and a small one costs the
 /// registry least.
 const IMAGE: &str = "hello-world:latest";
+
+/// The machine's revocation source, made once in this test process as a
+/// program makes it in its `main`: a real registry's chain is judged as
+/// every client of atomos judges it.
+fn checked() -> Checked {
+    static SOURCE: OnceLock<Arc<Machine>> = OnceLock::new();
+    let source = SOURCE.get_or_init(|| {
+        Machine::open().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    });
+    Checked::By(Arc::<Machine>::clone(source))
+}
 
 /// A tag of the same repository that does not exist.
 const ABSENT: &str = "hello-world:no-such-tag-exists-here";
@@ -80,7 +95,7 @@ fn walk(client: &mut Client, reference: &Reference) -> atomos_oci::manifest::Man
 #[test]
 fn a_workload_image_can_be_fetched_and_its_blobs_are_what_they_claim() {
     let reference = Reference::read(IMAGE).expect("a usable reference");
-    let mut client = Client::new(&reference);
+    let mut client = Client::new(&reference, checked());
     let image = walk(&mut client, &reference);
 
     assert!(
@@ -109,7 +124,7 @@ fn a_workload_image_can_be_fetched_and_its_blobs_are_what_they_claim() {
 #[test]
 fn asking_for_something_that_is_not_there_says_what_the_registry_answered() {
     let reference = Reference::read(ABSENT).expect("a usable reference");
-    let mut client = Client::new(&reference);
+    let mut client = Client::new(&reference, checked());
 
     let Err(error) = client.document(&reference.version) else {
         panic!("that tag does not exist");
@@ -130,7 +145,7 @@ fn where_tokens_come_from_is_learned_once_and_asked_first_after_that() {
     // A tag that is not there: the conversation is the same, and an answer of
     // "no such manifest" is not one a registry counts against a quota.
     let reference = Reference::read(ABSENT).expect("a usable reference");
-    let mut first = Client::new(&reference);
+    let mut first = Client::new(&reference, checked());
     let _ = first.document(&reference.version);
     let source = first
         .token_source()
@@ -139,7 +154,7 @@ fn where_tokens_come_from_is_learned_once_and_asked_first_after_that() {
 
     // Asked first, and taken: the registry answers the question rather than
     // refusing it, and the address stays what it was.
-    let mut second = Client::new(&reference).tokens_from(source.clone());
+    let mut second = Client::new(&reference, checked()).tokens_from(source.clone());
     let Err(error) = second.document(&reference.version) else {
         panic!("that tag does not exist");
     };
@@ -152,7 +167,8 @@ fn where_tokens_come_from_is_learned_once_and_asked_first_after_that() {
 
     // An address that gives no token is a request without one, and the
     // registry's refusal says where to ask instead.
-    let mut third = Client::new(&reference).tokens_from("https://127.0.0.1:9/token".to_owned());
+    let mut third =
+        Client::new(&reference, checked()).tokens_from("https://127.0.0.1:9/token".to_owned());
     let Err(error) = third.document(&reference.version) else {
         panic!("that tag does not exist");
     };

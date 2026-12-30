@@ -30,11 +30,15 @@
 //! Mozilla Public License covers stays in this crate, and what atomos
 //! writes stays under its own licence (CONTRIBUTING §11).
 //!
-//! A reader lays its filter out behind the trait and asks it a key. Here
-//! one log and one issuer, whose columns are nought, so that every key of
-//! the issuer is in its set but the serial it lists as an exception:
+//! A reader lays its filter out behind the trait and asks it a key, its
+//! columns read where they lie -- in memory, or in a file read by position
+//! ([`Place`]) -- a window of words copied out by one read. Here one log
+//! and one issuer, whose columns are nought, so that every key of the
+//! issuer is in its set but the serial it lists as an exception:
 //!
 //! ```
+//! use std::io;
+//!
 //! use atomos_clubcard::{Block, Clubcard, Column, Digest, Interval, Key, Status};
 //!
 //! struct Laid {
@@ -43,13 +47,13 @@
 //! }
 //!
 //! impl Clubcard for Laid {
-//!     type Exceptions<'a> = [&'a [u8]; 1];
+//!     type Exceptions = ();
 //!
 //!     fn interval(&self, log: &Digest) -> Option<Interval> {
 //!         (*log == [1; 32]).then_some(Interval { low: 100, high: 200 })
 //!     }
 //!
-//!     fn block(&self, issuer: &Digest) -> Option<(Block, Self::Exceptions<'_>)> {
+//!     fn block(&self, issuer: &Digest) -> Result<Option<(Block, ())>, io::Error> {
 //!         let block = Block {
 //!             approximate_width: 64,
 //!             approximate_rank: 1,
@@ -58,27 +62,31 @@
 //!             exact_offset: 0,
 //!             inverted: false,
 //!         };
-//!         (*issuer == [2; 32]).then_some((block, [&self.exception[..]]))
+//!         Ok((*issuer == [2; 32]).then_some((block, ())))
+//!     }
+//!
+//!     fn excepts(&self, (): (), serial: &[u8]) -> Result<bool, io::Error> {
+//!         Ok(serial == self.exception)
 //!     }
 //!
 //!     fn approximate(&self, _index: usize) -> Column<'_> {
-//!         Column::new(&self.column)
+//!         Column::of(&self.column)
 //!     }
 //!
 //!     fn exact(&self) -> Column<'_> {
-//!         Column::new(&self.column)
+//!         Column::of(&self.column)
 //!     }
 //! }
 //!
 //! let laid = Laid { column: [0; 64], exception: [7] };
 //! let logged = [([1; 32], 150)];
-//! assert_eq!(laid.status(&Key::new([2; 32], [3; 32], &[6]), &logged), Status::Revoked);
-//! assert_eq!(laid.status(&Key::new([2; 32], [3; 32], &[7]), &logged), Status::Good);
-//! assert_eq!(laid.status(&Key::new([4; 32], [3; 32], &[6]), &logged), Status::NotEnrolled);
-//! assert_eq!(
-//!     laid.status(&Key::new([2; 32], [3; 32], &[6]), &[([1; 32], 201)]),
-//!     Status::NotCovered,
-//! );
+//! let status = |issuer, serial: &[u8], logged: &[(Digest, u64)]| {
+//!     laid.status(&Key::new(issuer, [3; 32], serial), logged).unwrap()
+//! };
+//! assert_eq!(status([2; 32], &[6], &logged), Status::Revoked);
+//! assert_eq!(status([2; 32], &[7], &logged), Status::Good);
+//! assert_eq!(status([4; 32], &[6], &logged), Status::NotEnrolled);
+//! assert_eq!(status([2; 32], &[6], &[([1; 32], 201)]), Status::NotCovered);
 //! ```
 
 #![forbid(unsafe_code)]
@@ -86,5 +94,5 @@
 mod equation;
 mod query;
 
-pub use equation::Column;
+pub use equation::{Column, Place};
 pub use query::{Block, Clubcard, Digest, Interval, Key, Status};

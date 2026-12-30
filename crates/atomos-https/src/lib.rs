@@ -128,6 +128,7 @@ mod tests {
     use std::sync::{Arc, OnceLock, mpsc};
     use std::time::{Duration, Instant};
 
+    use atomos_cryptography::tls::revocation::{Checked, Unchecked};
     use atomos_cryptography::tls::{self, Uninterrupted};
     use atomos_http::{Head as _, Limits, Request};
     use atomos_http_agent::policy::{self, Family, Policy};
@@ -150,6 +151,12 @@ mod tests {
         policy::REGISTRY
             .plain("a test's server on the loopback")
             .within(Timeout::Answer.duration())
+    }
+
+    /// Nothing judged by revocation: each test's servers are of its own
+    /// world, under a root no list names.
+    pub(crate) fn unchecked() -> Checked {
+        Checked::Not(Unchecked::TestAuthority)
     }
 
     /// What every answer of these tests is read within.
@@ -200,9 +207,8 @@ mod tests {
         let policy = policy();
         let network = Network {
             lookup: Addressing::over(&policy, Box::new(resolver)),
-            trust,
             proxies,
-            ..Network::of(&policy)
+            ..Network::of(&policy, trust)
         };
         Client::over_network(policy, network, None)
     }
@@ -210,7 +216,7 @@ mod tests {
     /// A client trusting the roots `pem` holds, every name at the
     /// loopback.
     fn trusting(pem: &[u8]) -> Client {
-        let roots = tls::Client::trusting_only(pem)
+        let roots = tls::Client::trusting_only(pem, unchecked())
             .and_then(|client| client.offering(OFFERED))
             .expect("a client");
         client(Loopback, Trust::Roots(roots), Proxies::default())
@@ -226,7 +232,7 @@ mod tests {
 
     /// A client through `proxies`, every name looked up by `resolver`.
     fn through(resolver: impl Resolve, proxies: Proxies) -> Client {
-        client(resolver, Trust::Machine(OnceLock::new(), None), proxies)
+        client(resolver, Trust::machine(&policy(), unchecked()), proxies)
     }
 
     /// The body of a `GET` of `address`, or what it failed with, said.
@@ -601,6 +607,7 @@ mod tests {
             &read("server.crt"),
             &read("server.key"),
             &read("root.crt"),
+            unchecked(),
         )
         .expect("a server");
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
@@ -660,7 +667,7 @@ mod tests {
         // test's.
         let machine = client(
             Loopback,
-            Trust::Machine(OnceLock::new(), None),
+            Trust::machine(&policy(), unchecked()),
             Proxies::default(),
         );
         let why = got(&machine, &address).expect_err("refused");
@@ -677,10 +684,10 @@ mod tests {
         assert!(why.contains("certificate verify failed"), "{why}");
         // A client a test's world is asked with, its roots given: none
         // where they hold no certificate.
-        let none = Client::trusting_only(policy(), "").expect_err("no root");
+        let none = Client::trusting_only(policy(), "", unchecked()).expect_err("no root");
         assert_eq!(none.to_string(), "the roots given hold no certificate");
         let pem = String::from_utf8(root).expect("a PEM");
-        let named = Client::trusting_only(policy(), &pem).expect("a client");
+        let named = Client::trusting_only(policy(), &pem, unchecked()).expect("a client");
         let why = got(&named, &format!("https://127.0.0.1:{}/page", server.port))
             .expect_err("its certificate is for another name");
         assert!(why.contains("certificate verify failed"), "{why}");
@@ -809,7 +816,7 @@ mod tests {
                 format!("https://127.0.0.1:{port}/"),
             ),
             Asking::Own => (
-                Client::trusting_only(policy(), &pem).expect("a client"),
+                Client::trusting_only(policy(), &pem, unchecked()).expect("a client"),
                 format!("https://localhost:{port}/"),
             ),
         };
@@ -1048,7 +1055,7 @@ mod tests {
         let network = crate::client::device(&policy(), Some(confirmed));
         assert_eq!(network.liveness, Some(crate::tcp::NEARBY));
         assert!(atomos_http_agent::Connect::secure_only(&network));
-        let world = Network::of(&policy());
+        let world = Network::of(&policy(), Trust::machine(&policy(), unchecked()));
         assert_eq!(world.liveness, None, "no other client is watched so");
         assert!(!atomos_http_agent::Connect::secure_only(&world));
         // Plain HTTP is refused before anything is sent.
@@ -1225,7 +1232,7 @@ mod tests {
         });
         let bound = Duration::from_millis(300);
         let started = Instant::now();
-        let failed = Client::new(policy())
+        let failed = Client::new(policy(), unchecked())
             .get(&format!("https://127.0.0.1:{port}/"))
             .within(bound)
             .call(atomos_http_agent::Bound::new(1, bound))
@@ -1290,7 +1297,7 @@ mod tests {
     #[test]
     fn every_client_names_the_system_unless_its_request_names_the_program() {
         let named = format!("\r\nuser-agent: {}\r\n", atomos_http_agent::USER_AGENT);
-        let client = Client::new(policy());
+        let client = Client::new(policy(), unchecked());
         let head = head_sent(&client, None);
         assert!(head.contains(&named), "{head}");
         assert_eq!(head.matches("user-agent:").count(), 1, "{head}");
@@ -1442,7 +1449,7 @@ mod tests {
             let (port, proxy) = tunnelling("HTTP/1.1 200 Connection established\r\n\r\n");
             let proxied =
                 Proxy::read(&format!("http://user:secret@proxy.test:{port}")).expect("a proxy");
-            let roots = tls::Client::trusting_only(&root)
+            let roots = tls::Client::trusting_only(&root, unchecked())
                 .and_then(|client| client.offering(OFFERED))
                 .expect("a client");
             let answer = client(Loopback, Trust::Roots(roots), both(proxied))
@@ -1652,7 +1659,7 @@ mod tests {
             let network = Network {
                 lookup: Addressing::over(&policy, resolver),
                 family,
-                ..Network::of(&policy)
+                ..Network::of(&policy, Trust::machine(&policy, unchecked()))
             };
             let failed = Client::over_network(policy, network, None)
                 .get("http://nowhere.test/")
@@ -1801,7 +1808,11 @@ mod tests {
     )]
     fn a_client_connecting_to_an_address_asks_it_for_every_host() {
         let (port, server) = heard_once("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
-        let client = Client::connecting_to(policy(), SocketAddr::from(([127, 0, 0, 1], port)));
+        let client = Client::connecting_to(
+            policy(),
+            SocketAddr::from(([127, 0, 0, 1], port)),
+            unchecked(),
+        );
         client
             .get("http://scanner.invalid/eSCL")
             .call(bound())
@@ -1817,7 +1828,7 @@ mod tests {
     fn every_policy_s_family_is_its_network_s() {
         for policy in policy::ALL {
             assert_eq!(
-                Network::of(policy).family,
+                Network::of(policy, Trust::machine(policy, unchecked())).family,
                 policy.family(),
                 "{}",
                 policy.program()
@@ -1871,7 +1882,7 @@ mod tests {
             let network = Network {
                 lookup: Addressing::over(&policy, resolver),
                 proxies: both(proxied),
-                ..Network::of(&policy)
+                ..Network::of(&policy, Trust::machine(&policy, unchecked()))
             };
             Client::over_network(policy, network, None)
                 .get("https://archive.test/dists/trixie/InRelease")
@@ -1995,7 +2006,7 @@ mod tests {
         let certified = client_certificate(at);
         let root = std::fs::read_to_string(at.join("root.crt")).expect("the root");
         let (port, serving) = asking_once(at);
-        let answer = Client::trusting_only_presenting(policy(), &root, &certified)
+        let answer = Client::trusting_only_presenting(policy(), &root, &certified, unchecked())
             .expect("a client")
             .post(&format!("https://localhost:{port}/v1/logs"))
             .send(b"a record", bound())
@@ -2012,7 +2023,7 @@ mod tests {
         certificates(elsewhere.path(), "localhost");
         let other = std::fs::read_to_string(elsewhere.path().join("root.crt")).expect("a root");
         let (port, serving) = asking_once(at);
-        let refused = Client::trusting_only_presenting(policy(), &other, &certified)
+        let refused = Client::trusting_only_presenting(policy(), &other, &certified, unchecked())
             .expect("a client")
             .post(&format!("https://localhost:{port}/v1/logs"))
             .send(b"a record", bound())
@@ -2023,7 +2034,7 @@ mod tests {
             "{said}"
         );
         assert!(serving.join().expect("the server's thread").is_err());
-        let none = Client::trusting_only_presenting(policy(), "", &certified)
+        let none = Client::trusting_only_presenting(policy(), "", &certified, unchecked())
             .map(|_| ())
             .expect_err("no root");
         assert_eq!(none.to_string(), "the roots given hold no certificate");
@@ -2042,10 +2053,14 @@ mod tests {
         let certified = client_certificate(at);
         let root = std::fs::read_to_string(at.join("root.crt")).expect("the root");
         let none = tls::Exceptions::none();
-        assert!(Client::trusting_authority_presenting(policy(), &root, &certified, &none).is_ok());
-        let refused = Client::trusting_authority_presenting(policy(), "", &certified, &none)
-            .map(|_| ())
-            .expect_err("no root");
+        assert!(
+            Client::trusting_authority_presenting(policy(), &root, &certified, &none, unchecked())
+                .is_ok()
+        );
+        let refused =
+            Client::trusting_authority_presenting(policy(), "", &certified, &none, unchecked())
+                .map(|_| ())
+                .expect_err("no root");
         assert_eq!(refused.to_string(), "the roots given hold no certificate");
     }
 
@@ -2079,7 +2094,7 @@ mod tests {
             );
             let network = Network {
                 lookup: Addressing::over(&policy, Box::new(Loopback)),
-                ..Network::of(&policy)
+                ..Network::of(&policy, Trust::machine(&policy, unchecked()))
             };
             let why = got(
                 &Client::over_network(policy, network, None),
@@ -2106,7 +2121,7 @@ mod tests {
         certificates(at, "localhost");
         let root = std::fs::read_to_string(at.join("root.crt")).expect("the root");
         let (port, serving) = asking_once(at);
-        let refused = Client::trusting_only(policy(), &root)
+        let refused = Client::trusting_only(policy(), &root, unchecked())
             .expect("a client")
             .post(&format!("https://localhost:{port}/v1/logs"))
             .send(b"a record", bound());
@@ -2143,7 +2158,7 @@ mod tests {
     /// What the client said of `answer`: its failure's words.
     fn refused(answer: Vec<u8>) -> (String, String) {
         let port = answering_once(answer);
-        let failed = Client::new(policy())
+        let failed = Client::new(policy(), unchecked())
             .get(&format!("http://127.0.0.1:{port}/"))
             .call(bound())
             .expect_err("refused");
@@ -2211,7 +2226,10 @@ mod tests {
             b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok\r\n0\r\n\r\n",
         ] {
             let port = answering_once(once.to_vec());
-            let body = got(&Client::new(policy()), &format!("http://127.0.0.1:{port}/"));
+            let body = got(
+                &Client::new(policy(), unchecked()),
+                &format!("http://127.0.0.1:{port}/"),
+            );
             assert_eq!(body.as_deref(), Ok("ok"), "{once:?}");
         }
     }
@@ -2305,7 +2323,7 @@ mod tests {
     fn a_body_the_server_breaks_is_said_without_what_the_request_carried() {
         let port =
             answering_once(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n".to_vec());
-        let answer = Client::new(policy())
+        let answer = Client::new(policy(), unchecked())
             .get(&format!("http://127.0.0.1:{port}/?key=s3cr3t"))
             .header("Authorization", "Bearer s3cr3t")
             .call(bound())
@@ -2370,7 +2388,7 @@ mod tests {
             let _ = client.read(&mut [0_u8]);
         });
         let still = Duration::from_millis(200);
-        let client = Client::through(policy(), Proxies::default(), (2, still));
+        let client = Client::through(policy(), Proxies::default(), (2, still), unchecked());
         let started = Instant::now();
         let answer = client
             .get(&format!("http://127.0.0.1:{port}/"))

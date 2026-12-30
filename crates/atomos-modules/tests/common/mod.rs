@@ -36,12 +36,26 @@ pub(crate) mod units;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::sync::{Arc, OnceLock};
 
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs, UnitGrant};
 use atomos_modulekit::sandbox::Sandbox;
 use atomos_modulekit::sources::Sources;
 
 use sandboxes::{Nothing, Recording};
+
+/// The machine's revocation source, made once in a test process as a
+/// program makes it in its `main`: the tests that reach Debian's network
+/// judge its hosts' chains as every client of atomos judges them.
+pub(crate) fn checked() -> Checked {
+    static SOURCE: OnceLock<Arc<atomos_revocation::machine::Machine>> = OnceLock::new();
+    let source = SOURCE.get_or_init(|| {
+        atomos_revocation::machine::Machine::open()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    });
+    Checked::By(Arc::<atomos_revocation::machine::Machine>::clone(source))
+}
 
 /// The accounts a Debian image ships, shortened to the interesting ones: the
 /// first id, an id in the middle of the system range, and the last.

@@ -937,6 +937,7 @@ dependencies = [
  "atomos-journal",
  "atomos-netlink",
  "atomos-output",
+ "atomos-revocation",
  "atomos-secret",
  "atomos-setting-lines",
  "atomos-syscall",
@@ -1140,6 +1141,7 @@ dependencies = [
 name = "atomos-exchange-rates"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
  "atomos-error",
  "atomos-http",
  "atomos-http-agent",
@@ -1147,6 +1149,7 @@ dependencies = [
  "atomos-journal",
  "atomos-json",
  "atomos-namespace",
+ "atomos-revocation",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-text-location",
@@ -1285,6 +1288,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive-methods",
  "atomos-arguments",
+ "atomos-cryptography",
  "atomos-error",
  "atomos-forecasts-interface",
  "atomos-http",
@@ -1295,6 +1299,7 @@ dependencies = [
  "atomos-namespace",
  "atomos-output",
  "atomos-peer",
+ "atomos-revocation",
  "atomos-serving",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -2196,6 +2201,7 @@ dependencies = [
  "atomos-namespace",
  "atomos-output",
  "atomos-peer",
+ "atomos-revocation",
  "atomos-secret",
  "atomos-serving",
  "atomos-setting-lines",
@@ -2497,6 +2503,7 @@ dependencies = [
  "atomos-pki",
  "atomos-power",
  "atomos-protobuf",
+ "atomos-revocation",
  "atomos-secret",
  "atomos-setting-lines",
  "atomos-syscall",
@@ -3320,6 +3327,11 @@ name = "atomos-revocation"
 version = "0.1.0"
 dependencies = [
  "atomos-clubcard",
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-journal",
+ "atomos-syscall",
+ "atomos-syscall-process",
  "thiserror",
 ]
 
@@ -4009,6 +4021,7 @@ dependencies = [
  "atomos-output",
  "atomos-peer",
  "atomos-publicsuffix",
+ "atomos-revocation",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -4168,6 +4181,7 @@ dependencies = [
  "atomos-peer",
  "atomos-pki",
  "atomos-quantity-notation",
+ "atomos-revocation",
  "atomos-secret",
  "atomos-setting-lines",
  "atomos-syscall",

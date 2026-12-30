@@ -6,32 +6,161 @@
 
 //! Follows `clubcard`: `src/equation.rs`; `clubcard-crlite`: `src/lib.rs`; the
 //! equation homogeneous by construction and evaluated against a column read
-//! in place.
+//! where it lies, a window's words copied out of its place by one read.
 //!
 //! A query's equation: a linear functional over the field of two elements,
 //! asked of a filter's column where the column lies.
 
-/// A column of a filter's matrix, in place: its 64-bit words as the file
-/// holds them, little-endian, read where they lie rather than copied out.
-#[derive(Debug, Clone, Copy)]
+use std::io;
+
+/// Bytes asked where they lie -- these bytes at this place: a filter's, in
+/// memory or in a file read by position. Every read copies a few bytes
+/// into the asker's buffer and lends nothing of the place, so that no
+/// borrow outlives a read and a file renamed over is never read beneath
+/// one.
+pub trait Place {
+    /// How many bytes the place holds.
+    ///
+    /// # Errors
+    ///
+    /// What the system answered, where the place is a file it could not
+    /// ask.
+    fn length(&self) -> Result<u64, io::Error>;
+
+    /// Copies the bytes from `at` on into `into`, every byte of it.
+    ///
+    /// # Errors
+    ///
+    /// [`io::ErrorKind::UnexpectedEof`] where the place ends before
+    /// `into` is full; what the system answered, where a file's read
+    /// failed.
+    fn copy_at(&self, at: u64, into: &mut [u8]) -> Result<(), io::Error>;
+}
+
+impl Place for [u8] {
+    fn length(&self) -> Result<u64, io::Error> {
+        Ok(u64::try_from(self.len()).unwrap_or(u64::MAX))
+    }
+
+    fn copy_at(&self, at: u64, into: &mut [u8]) -> Result<(), io::Error> {
+        let from = usize::try_from(at).map_err(|_| io::ErrorKind::UnexpectedEof)?;
+        let bytes = self
+            .get(from..)
+            .and_then(|rest| rest.get(..into.len()))
+            .ok_or(io::ErrorKind::UnexpectedEof)?;
+        into.copy_from_slice(bytes);
+        Ok(())
+    }
+}
+
+impl Place for &[u8] {
+    fn length(&self) -> Result<u64, io::Error> {
+        (**self).length()
+    }
+
+    fn copy_at(&self, at: u64, into: &mut [u8]) -> Result<(), io::Error> {
+        (**self).copy_at(at, into)
+    }
+}
+
+impl Place for Vec<u8> {
+    fn length(&self) -> Result<u64, io::Error> {
+        self.as_slice().length()
+    }
+
+    fn copy_at(&self, at: u64, into: &mut [u8]) -> Result<(), io::Error> {
+        self.as_slice().copy_at(at, into)
+    }
+}
+
+/// Where a column's words lie: bytes in memory, or a place read by
+/// position.
+#[derive(Clone, Copy)]
+enum Lying<'a> {
+    /// Bytes in memory.
+    Bytes(&'a [u8]),
+    /// A place read by position.
+    Placed(&'a dyn Place),
+}
+
+/// A column of a filter's matrix, where it lies: its 64-bit words as the
+/// file holds them, little-endian, from `start` of its place for `length`
+/// bytes, a window of them copied out at each evaluation.
+#[derive(Clone, Copy)]
 pub struct Column<'a> {
-    /// The words' bytes, eight a word.
-    bytes: &'a [u8],
+    /// Where the words lie.
+    place: Lying<'a>,
+    /// Where the column's first word begins.
+    start: u64,
+    /// The column's bytes, eight a word; a remainder of fewer than eight
+    /// is no word.
+    length: u64,
+}
+
+impl std::fmt::Debug for Column<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Column")
+            .field("start", &self.start)
+            .field("length", &self.length)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<'a> Column<'a> {
-    /// The column of `bytes`' whole words, eight bytes a word; a remainder
-    /// of fewer than eight bytes is no word.
+    /// The column of `length` bytes from `start` of `place`.
     #[must_use]
-    pub const fn new(bytes: &'a [u8]) -> Self {
-        Self { bytes }
+    pub fn new(place: &'a dyn Place, start: u64, length: u64) -> Self {
+        Self {
+            place: Lying::Placed(place),
+            start,
+            length,
+        }
     }
 
-    /// The word at `index`, none past the column.
+    /// The column of the whole of `bytes`.
     #[must_use]
-    pub(crate) fn word(&self, index: usize) -> Option<u64> {
-        let (words, _) = self.bytes.as_chunks::<8>();
-        words.get(index).copied().map(u64::from_le_bytes)
+    pub fn of(bytes: &'a [u8]) -> Self {
+        Self {
+            place: Lying::Bytes(bytes),
+            start: 0,
+            length: u64::try_from(bytes.len()).unwrap_or(u64::MAX),
+        }
+    }
+
+    /// The words from `first` on, as many as `into` holds and the column
+    /// has, copied by one read: how many.
+    ///
+    /// # Errors
+    ///
+    /// What the place answered, where its read failed.
+    pub(crate) fn words(&self, first: u64, into: &mut [u64]) -> Result<usize, io::Error> {
+        let words = self.length / 8;
+        let count = usize::try_from(words.saturating_sub(first))
+            .unwrap_or(usize::MAX)
+            .min(into.len());
+        if count == 0 {
+            return Ok(0);
+        }
+        let mut bytes = [0_u8; 8 * WINDOW_WORDS];
+        let bytes = bytes
+            .get_mut(..count * 8)
+            .ok_or(io::ErrorKind::InvalidInput)?;
+        // `first` lies within the column, so its offset is no overflow;
+        // a column laid past every place reads as none.
+        let at = self
+            .start
+            .checked_add(first * 8)
+            .ok_or(io::ErrorKind::UnexpectedEof)?;
+        match self.place {
+            Lying::Bytes(lying) => lying.copy_at(at, bytes)?,
+            Lying::Placed(place) => place.copy_at(at, bytes)?,
+        }
+        let (chunks, _) = bytes.as_chunks::<8>();
+        for (word, chunk) in into.iter_mut().zip(chunks) {
+            *word = u64::from_le_bytes(*chunk);
+        }
+        Ok(count)
     }
 }
 
@@ -52,32 +181,35 @@ pub(crate) struct Equation {
     pub(crate) coefficients: [u64; WORDS],
 }
 
+/// The words a window of an equation spans: its own, and the one its
+/// last reaches into where it does not begin at a word's first bit.
+const WINDOW_WORDS: usize = WORDS + 1;
+
 impl Equation {
     /// `a(z)`: the parity of the window's coefficients and the column's
-    /// bits beneath them. Bits past the column's end read as zero, as
-    /// clubcard's evaluation reads them.
-    #[must_use]
-    pub(crate) fn evaluate(&self, column: &Column<'_>) -> bool {
+    /// bits beneath them, the window's words copied out of the column by
+    /// one read. Bits past the column's end read as zero, as clubcard's
+    /// evaluation reads them.
+    ///
+    /// # Errors
+    ///
+    /// What the column's place answered, where its read failed.
+    pub(crate) fn evaluate(&self, column: &Column<'_>) -> Result<bool, io::Error> {
         let shift = self.start % 64;
-        // A start no machine can address reads past every column.
-        let first = usize::try_from(self.start / 64).unwrap_or(usize::MAX);
+        let mut words = [0_u64; WINDOW_WORDS];
+        let read = column.words(self.start / 64, &mut words)?;
         let mut sum = 0_u64;
         for (offset, coefficient) in self.coefficients.iter().enumerate() {
-            let index = first.saturating_add(offset);
-            let Some(word) = column.word(index) else {
+            if offset >= read {
                 break;
-            };
-            let mut window = word >> shift;
-            // `index` names a word of the column, so the next one's index
-            // is no overflow.
-            if shift != 0
-                && let Some(next) = column.word(index + 1)
-            {
-                window |= next << (64 - shift);
+            }
+            let mut window = words[offset] >> shift;
+            if shift != 0 && offset + 1 < read {
+                window |= words[offset + 1] << (64 - shift);
             }
             sum ^= window & coefficient;
         }
-        sum.count_ones() % 2 == 1
+        Ok(sum.count_ones() % 2 == 1)
     }
 }
 
@@ -105,22 +237,22 @@ mod tests {
                 start,
                 coefficients: [u64::MAX, 0, 0, 0],
             };
-            assert!(!equation.evaluate(&Column::new(&[])));
+            assert!(!equation.evaluate(&Column::of(&[])).unwrap());
             for bit in 0..64 {
                 let first = bytes(&[1 << bit, 0]);
                 let second = bytes(&[0, 1 << bit]);
                 let third = bytes(&[0, 0, 1 << bit]);
                 assert_eq!(
-                    equation.evaluate(&Column::new(&first)),
+                    equation.evaluate(&Column::of(&first)).unwrap(),
                     bit >= start,
                     "start {start}, bit {bit} of the first word"
                 );
                 assert_eq!(
-                    equation.evaluate(&Column::new(&second)),
+                    equation.evaluate(&Column::of(&second)).unwrap(),
                     bit < start,
                     "start {start}, bit {bit} of the second word"
                 );
-                assert!(!equation.evaluate(&Column::new(&third)));
+                assert!(!equation.evaluate(&Column::of(&third)).unwrap());
             }
         }
     }
@@ -142,7 +274,7 @@ mod tests {
         };
         for (bit, inside) in [(69, false), (70, true), (325, true), (326, false)] {
             assert_eq!(
-                equation.evaluate(&Column::new(&column(bit))),
+                equation.evaluate(&Column::of(&column(bit))).unwrap(),
                 inside,
                 "bit {bit}"
             );
@@ -160,7 +292,7 @@ mod tests {
                 start,
                 coefficients: [u64::MAX; WORDS],
             };
-            assert!(!equation.evaluate(&Column::new(&ones)));
+            assert!(!equation.evaluate(&Column::of(&ones)).unwrap());
         }
     }
 }
