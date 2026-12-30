@@ -252,7 +252,7 @@ impl Children for ThisProcess {
     }
 
     fn reaped(&mut self) -> Result<Option<Pid>, Errno> {
-        waitid(WaitId::All, WaitIdOptions::EXITED)
+        waitid(WaitId::All, WaitIdOptions::EXITED).map(|ended| ended.map(|ended| ended.pid))
     }
 }
 
