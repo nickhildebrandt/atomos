@@ -390,7 +390,7 @@ mod tests {
     fn a_rust_file_declares_its_items_and_their_members() {
         assert_eq!(
             rust_of(
-                "pub fn f() {}\nstruct S { a: u8, b: u8 }\nstruct T(u8);\nunion U { c: u8 }\nenum E { V, W { d: u8 } }\ntrait R { fn m(); const K: u8; type Y; }\nimpl S { fn n() {} const L: u8 = 0; }\nimpl R for T { fn m() {} const K: u8 = 0; type Y = u8; }\ntype A = u8;\nconst C: u8 = 0;\nstatic G: u8 = 0;\nmod inner { fn deep() {} }\nmod outer;\nmacro_rules! said { () => {} }\nproptest! { #[test] fn generated(x in 0..1) { let f = |y: u8| y; } }\nextern \"C\" { fn mpfr_add(); static mpfr_flags: u8; }\nuse std::fmt;\nimpl<'a> From<&'a [u8]> for &'a S { fn from(_: &[u8]) -> Self { todo!() } }\n"
+                "pub fn f() {}\nstruct S { a: u8, b: u8 }\nstruct T(u8);\nunion U { c: u8 }\nenum E { V, W { d: u8 } }\ntrait R { fn m(); const K: u8; type Y; }\nimpl S { fn n() {} const L: u8 = 0; }\nimpl R for T { fn m() {} const K: u8 = 0; type Y = u8; }\ntype A = u8;\nconst C: u8 = 0;\nstatic G: u8 = 0;\nmod inner { fn deep() {} }\nmod outer;\nmacro_rules! said { () => {} }\nproptest! { #[test] fn given_in_a_macro(x in 0..1) { let f = |y: u8| y; } }\nextern \"C\" { fn mpfr_add(); static mpfr_flags: u8; }\nuse std::fmt;\nimpl<'a> From<&'a [u8]> for &'a S { fn from(_: &[u8]) -> Self { todo!() } }\n"
             ),
             [
                 "A",
@@ -417,7 +417,7 @@ mod tests {
                 "U::c",
                 "deep",
                 "f",
-                "generated",
+                "given_in_a_macro",
                 "inner",
                 "mpfr_add",
                 "mpfr_flags",
