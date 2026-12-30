@@ -48,6 +48,17 @@ const ID: &str = "C-DEPS-1";
 /// The list of the judgements, `ci/dependencies.tsv`.
 pub(crate) const LIST: &str = judgements::LIST;
 
+/// Each crate of the list `text` whose row cites the owner's grant
+/// `grant`, by its name, with its row's line: read as this rule reads the
+/// list, none where the list declares other columns.
+pub(crate) fn granted(text: &str, grant: &str) -> Vec<(usize, String)> {
+    judgements::read(text)
+        .into_iter()
+        .filter(|judgement| judgement.granted.as_deref() == Some(grant))
+        .map(|judgement| (judgement.line, judgement.name))
+        .collect()
+}
+
 /// What the lists' rule over the change reads beside the list to prove a
 /// debt of it paid ([`paid`]): the decision records.
 pub(crate) const PAID_PLACE: &str = DECISIONS;
@@ -761,6 +772,7 @@ mod tests {
             recommendation: "keep".to_owned(),
             why: "y".to_owned(),
             debt: false,
+            granted: None,
         };
         let resolved = |version: &str| Resolved {
             versions: BTreeSet::from([version.to_owned()]),

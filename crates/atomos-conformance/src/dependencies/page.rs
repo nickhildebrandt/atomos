@@ -224,6 +224,7 @@ mod tests {
             recommendation: recommendation.to_owned(),
             why: "the best".to_owned(),
             debt: false,
+            granted: None,
         }
     }
 

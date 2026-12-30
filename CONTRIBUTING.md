@@ -13483,7 +13483,7 @@ kind's file holds today (a recipe's `watch:`, a crate's
 the form the register reads; a block that adds a kind adds its runbook
 first.
 
-### Lists of data and lists of exceptions (C-LISTS-1, C-LISTS-2, C-LISTS-3)
+### Lists of data and lists of exceptions (C-LISTS-1 to C-LISTS-4)
 
 Every list in `ci/` -- a `.tsv` file the checks read -- says what its rows
 are (decision 0279 §5; the owner, 2026-12-22: exceptions expire and
@@ -13631,11 +13631,16 @@ so that what a person judged of it changes and the crate stays. A
 breach whose subject the base's list has not -- one added, one swapped for
 another, one written twice -- fails, unless it takes the place of a base row
 gone with every other column the same: a file renamed keeps its day, its
-row, its grant, its reason and its keyed columns. A debt's last day moved
-later, dropped or written as no day, a debt tied to another roadmap row, a breach made data, a
-list of exceptions declared data, and, in a `# whole:` list, a keyed column
-changed or dropped (a row without
-`lines:` excepts the whole file) fail; and so does a crate's figure of a unit risen, summed over every
+row, its grant, its reason and its keyed columns -- but in
+`ci/doubles.tsv`, whose rows are never paired as renamed (`UNRENAMED`),
+so that no double stands in for another under a gone one's debt. A
+debt's last day moved later, dropped or written as no day, a debt tied
+to another roadmap row, a breach made data, a list of exceptions
+declared data, a keyed column that holds a ceiling -- `ci/doubles.tsv`'s
+`owners:` (`NARROWING`) -- naming one name more, and, in a `# whole:`
+list, a keyed column changed or dropped (a row without `lines:` excepts
+the whole file) fail; and so does a crate's figure of a unit risen,
+summed over every
 list that counts that unit -- the coverage gaps' and the machines' lines
 together, so that lines moved from one list to the other, or from file to
 file of one crate, are no rise; a file a `# whole:` list excepted whole and
@@ -13680,6 +13685,32 @@ its crate's sum, a `# whole:` dropped with its column still holds the rows'
 keyed columns -- and the change fails. A column is renamed or dropped
 openly: the new declaration with the owner's grant on a row of the list,
 as for any widening.
+
+**C-LISTS-4** (class P, stage 1, `atomos-conformance`) holds Q-715's
+standing grant to what the owner granted: the doubles that stood on
+develop when the one-technology rule came (D-20261226-2249; the
+coordinator's ruling of 2026-12-28 03:56, nothing newly doubled is laid,
+not even dated). `ci/doubles.tsv`, a list of exceptions, holds them:
+every row of `ci/dependencies.tsv` and `ci/owners.tsv` that cited Q-715
+at 791a8dd49cb, taken from the two lists once -- never taken again, and
+never added to by hand -- each a debt to Q-715's last day, 2027-03-26,
+on its double's roadmap row. A row is keyed as the owner table keys its
+rows, by kind and item -- a crate's double by the crate's name, its row
+of `ci/dependencies.tsv` -- and a double of Clippy's kinds carries in
+`owners:` the files its row granted then, the most it may grant. A row
+of either list that cites Q-715 and whose key is no row of the set
+fails, and so does a row of the owner table that grants a file beyond
+its key's `owners:`; a key of the set whose list holds no row of it that
+cites Q-715 fails too, so that the set's row goes with its double's and
+is never stale. A row whose owners or whose day shrank passes. C-LISTS-2
+holds the set as every list of exceptions -- a row added, a day moved
+later or a row tied to another roadmap row stands only by the owner's
+question settled on the base that names `ci/doubles.tsv` -- and in two
+ways for it alone: an `owners:` only narrows, one name more widening its
+row as a later day does (`NARROWING`), and its rows are never paired as
+renamed (`UNRENAMED`), so that a key renamed is a row added, the owner's
+to grant, and no double stands in for another under a gone one's debt.
+The set only shrinks.
 
 One list is outside these rules while the owner decides it: the rows of
 `ci/coverage-gaps.tsv` (F-C3), whose figures only fall all the same. A list a program of the workspace writes -- `ci/continuous-jobs.tsv`,
@@ -13767,7 +13798,7 @@ other grant is given once, but the standing grants §10 names.
 
 **Enforcement:** the CI's driver itself (`cargo xtask ci`, [decision
 0200](docs/decisions/0200-the-ci-in-rust.md)), with `atomos-conformance`'s
-rules C-LISTS-1, C-LISTS-2 and C-LISTS-3 for the lists above; `ci/run-all.sh` only
+rules C-LISTS-1 to C-LISTS-4 for the lists above; `ci/run-all.sh` only
 hands it its arguments. Stage output follows §6: a failure names the
 stage, the file, what was expected, and what to do about it.
 

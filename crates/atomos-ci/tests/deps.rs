@@ -668,6 +668,139 @@ fn the_real_cargo_deny_refuses_tracing_but_beneath_the_manual_s_toolchain() {
     );
 }
 
+/// Verifies: REQ-DEP-296. Technique: equivalence partitioning over the
+/// fenced doubles -- ciborium, fenced to the crates that depended on it at
+/// 791a8dd49cb, and hex, to its direct dependents of 2026-12-30 -- and over
+/// who depends on each: a member outside the fence, and atomos-cbor, inside
+/// both (ciborium's one user, as a development dependency, and one of
+/// hex's). Oracle: specification (the coordinator's rulings of 2026-12-30:
+/// on coretech-r72, L72-1 part 2, and on hex at 15:58 and 17:40), judged
+/// by the pinned cargo-deny over the repository's own deny.toml, whose
+/// refusal says the owner table's row of the fence.
+#[test]
+fn the_real_cargo_deny_fences_a_double_to_the_crates_it_stood_with() {
+    let cargo = Program::new(toolchain_cargo());
+    let (table, unread) = atomos_conformance::owners::read(include_str!("../../../ci/owners.tsv"));
+    assert_eq!(unread, []);
+    for (double, version) in [("ciborium", "0.2.2"), ("hex", "0.4.3")] {
+        let fence = table
+            .rows
+            .iter()
+            .find(|row| row.kind == atomos_conformance::owners::Kind::Crate && row.item == double)
+            .expect("the owner table fences the double");
+        assert!(
+            fence.owners.iter().any(|owner| owner == "atomos-cbor")
+                && !fence.owners.iter().any(|owner| owner == "atomos-helper"),
+            "{double}: {:?}",
+            fence.owners
+        );
+        let dependency = format!("{double} = {{ path = \"../../stand-ins/{double}\" }}");
+        for (case, helper, cbor, refused) in [
+            ("a member outside the fence", dependency.as_str(), "", true),
+            ("a crate inside it", "", dependency.as_str(), false),
+        ] {
+            let repository = Repository::standing_in("", "", "", helper, false);
+            repository.write(
+                &format!("stand-ins/{double}/Cargo.toml"),
+                &format!(
+                    "[package]\nname = \"{double}\"\nversion = \"{version}\"\nedition = \"2024\"\n\
+                     license = \"Apache-2.0\"\npublish = false\n"
+                ),
+            );
+            repository.write(&format!("stand-ins/{double}/src/lib.rs"), "");
+            repository.write(
+                "crates/atomos-cbor/Cargo.toml",
+                &member(
+                    "atomos-cbor",
+                    "foundation",
+                    "The CBOR.",
+                    &format!("\n[dev-dependencies]\n{cbor}\n"),
+                ),
+            );
+            repository.write("crates/atomos-cbor/src/lib.rs", "");
+            repository.lock(".");
+            repository.git(&["add", "-A"]);
+            let deny = judged(&repository, |root, log| {
+                deps::deny(root, &cargo, log, false, false)
+            });
+            if refused {
+                assert_eq!(
+                    deny.failed,
+                    [format!(
+                        "cargo deny: error[banned]: crate '{double} = {version}' is explicitly banned"
+                    )],
+                    "{double}, {case}: {}",
+                    deny.log
+                );
+                assert!(
+                    deny.log.contains(&fence.reason),
+                    "{double}, {case}: {}",
+                    deny.log
+                );
+            } else {
+                assert_eq!(
+                    deny.outcome,
+                    Outcome::Passed,
+                    "{double}, {case}: {}",
+                    deny.log
+                );
+            }
+        }
+    }
+}
+
+/// Verifies: REQ-DEP-296. Technique: equivalence partitioning
+/// over the statistics a member takes in -- a foreign crate of statistics,
+/// refused in every graph, against atomos-statistics' own estimators, which
+/// need no crate. Oracle: specification (decision 0343: one crate holds
+/// every estimator a measurement is judged by; the coordinator's ruling of
+/// 2026-12-30 on coretech-r91 S-1, a second statistics is a double no grant
+/// admits), judged by the pinned cargo-deny over the repository's own
+/// deny.toml, whose refusal says the owner table's row.
+#[test]
+fn the_real_cargo_deny_refuses_a_second_statistics() {
+    let cargo = Program::new(toolchain_cargo());
+    let (table, unread) = atomos_conformance::owners::read(include_str!("../../../ci/owners.tsv"));
+    assert_eq!(unread, []);
+    let refusal = table
+        .rows
+        .iter()
+        .find(|row| row.kind == atomos_conformance::owners::Kind::Crate && row.item == "statrs")
+        .expect("the owner table refuses statrs");
+    assert_eq!(refusal.owners, Vec::<String>::new());
+    for (case, helper) in [
+        (
+            "a member that takes statrs in",
+            "statrs = { path = \"../../stand-ins/statrs\" }",
+        ),
+        ("a member without it", ""),
+    ] {
+        let repository = Repository::standing_in("", "", "", helper, false);
+        repository.write(
+            "stand-ins/statrs/Cargo.toml",
+            "[package]\nname = \"statrs\"\nversion = \"0.18.0\"\nedition = \"2024\"\n\
+             license = \"MIT\"\npublish = false\n",
+        );
+        repository.write("stand-ins/statrs/src/lib.rs", "");
+        repository.lock(".");
+        repository.git(&["add", "-A"]);
+        let deny = judged(&repository, |root, log| {
+            deps::deny(root, &cargo, log, false, false)
+        });
+        if helper.is_empty() {
+            assert_eq!(deny.outcome, Outcome::Passed, "{case}: {}", deny.log);
+        } else {
+            assert_eq!(
+                deny.failed,
+                ["cargo deny: error[banned]: crate 'statrs = 0.18.0' is explicitly banned"],
+                "{case}: {}",
+                deny.log
+            );
+            assert!(deny.log.contains(&refusal.reason), "{case}: {}", deny.log);
+        }
+    }
+}
+
 /// A job of the stage, over the repository's root and its log.
 type Job<'a> = dyn FnOnce(&Path, File) -> Outcome + 'a;
 

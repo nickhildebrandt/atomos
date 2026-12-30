@@ -163,6 +163,8 @@ pub(super) struct Judgement {
     /// ends it, which C-LISTS-1 holds -- for a judgement no record in force
     /// decides yet.
     pub(super) debt: bool,
+    /// The owner's grant the row cites, as written: `Q-<n>`.
+    pub(super) granted: Option<String>,
 }
 
 impl Judgement {
@@ -214,6 +216,7 @@ pub(super) fn read(text: &str) -> Vec<Judgement> {
                 recommendation: recommendation.to_owned(),
                 why: row.why.clone(),
                 debt: row.until.is_some() && row.ended_by.is_some(),
+                granted: row.granted.clone(),
             })
         })
         .collect()

@@ -171,6 +171,23 @@ const STANDING_GRANTED: (&str, &str) = (
      | Q-708 | the lines only a machine reaches, in `ci/coverage-machines.tsv` |\n",
 );
 
+/// The set of the doubles that stood, as the base has it: a crate and a
+/// double of the owner table, its ceiling one file.
+const DOUBLES_SET: (&str, &str) = (
+    "ci/doubles.tsv",
+    "# kind: exceptions\n# columns:\tkind\titem\t[owners:]\twhy\n\
+     crate\tx\tuntil: 2027-03-24\trow: M0.8\tstood\n\
+     type\ta::B\towners: crates/a/src/b.rs,crates/a/src/c.rs\tuntil: 2027-03-24\trow: M0.8\tstood\n",
+);
+
+/// The owner's questions with the standing grant of the doubles, Q-715, and
+/// a question settled for the set itself, Q-7.
+const DOUBLES_SET_GRANTED: (&str, &str) = (
+    "docs/QUESTIONS.md",
+    "| ID | Answer |\n|---|---|\n| Q-715 | the doubles of `ci/dependencies.tsv` and \
+     `ci/owners.tsv`, each dated |\n| Q-7 | a double more for `ci/doubles.tsv` |\n",
+);
+
 /// A kept wait, a debt, as the base has it without a grant.
 const PAUSE: (&str, &str) = (
     "ci/pauses.tsv",
@@ -1737,6 +1754,99 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         )],
         today: TODAY,
     },
+    Pair {
+        name: "a key added to the set of the doubles",
+        says: "crate y is a breach the list before had not",
+        base: &[DOUBLES_SET, STANDING_GRANTED],
+        tree: &[
+            (
+                "ci/doubles.tsv",
+                "# kind: exceptions\n# columns:\tkind\titem\t[owners:]\twhy\n\
+                 crate\tx\tuntil: 2027-03-24\trow: M0.8\tstood\n\
+                 crate\ty\tuntil: 2027-03-24\trow: M0.8\tstood\n\
+                 type\ta::B\towners: crates/a/src/b.rs,crates/a/src/c.rs\tuntil: 2027-03-24\trow: M0.8\tstood\n",
+            ),
+            STANDING_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a key added to the set under the standing grant of the doubles, which names it not",
+        says: "crate y is a breach the list before had not",
+        base: &[DOUBLES_SET, STANDING_GRANTED],
+        tree: &[
+            (
+                "ci/doubles.tsv",
+                "# kind: exceptions\n# columns:\tkind\titem\t[owners:]\twhy\n\
+                 crate\tx\tuntil: 2027-03-24\trow: M0.8\tstood\n\
+                 crate\ty\tuntil: 2027-03-24\trow: M0.8\tgranted: Q-715\tstood\n\
+                 type\ta::B\towners: crates/a/src/b.rs,crates/a/src/c.rs\tuntil: 2027-03-24\trow: M0.8\tstood\n",
+            ),
+            STANDING_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a day of the set of the doubles moved later",
+        says: "moves the last day of crate x from 2027-03-24 to 2027-03-26 against the list before",
+        base: &[DOUBLES_SET, STANDING_GRANTED],
+        tree: &[
+            (
+                "ci/doubles.tsv",
+                "# kind: exceptions\n# columns:\tkind\titem\t[owners:]\twhy\n\
+                 crate\tx\tuntil: 2027-03-26\trow: M0.8\tstood\n\
+                 type\ta::B\towners: crates/a/src/b.rs,crates/a/src/c.rs\tuntil: 2027-03-24\trow: M0.8\tstood\n",
+            ),
+            STANDING_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a ceiling of the set of the doubles widened",
+        says: "widens the ceiling of type a::B, `owners:`, by crates/a/src/d.rs against the list \
+               before: a ceiling only narrows",
+        base: &[DOUBLES_SET, STANDING_GRANTED],
+        tree: &[
+            (
+                "ci/doubles.tsv",
+                "# kind: exceptions\n# columns:\tkind\titem\t[owners:]\twhy\n\
+                 crate\tx\tuntil: 2027-03-24\trow: M0.8\tstood\n\
+                 type\ta::B\towners: crates/a/src/b.rs,crates/a/src/c.rs,crates/a/src/d.rs\tuntil: 2027-03-24\trow: M0.8\tstood\n",
+            ),
+            STANDING_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a key of the set renamed with a wider ceiling",
+        says: "type a::C is a breach the list before had not",
+        base: &[DOUBLES_SET, STANDING_GRANTED],
+        tree: &[
+            (
+                "ci/doubles.tsv",
+                "# kind: exceptions\n# columns:\tkind\titem\t[owners:]\twhy\n\
+                 crate\tx\tuntil: 2027-03-24\trow: M0.8\tstood\n\
+                 type\ta::C\towners: crates/a/src/b.rs,crates/a/src/c.rs,crates/a/src/d.rs\tuntil: 2027-03-24\trow: M0.8\tstood\n",
+            ),
+            STANDING_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a key of the set swapped for another double, its debt, reason and ceiling kept",
+        says: "crate base16ct is a breach the list before had not",
+        base: &[DOUBLES_SET, STANDING_GRANTED],
+        tree: &[
+            (
+                "ci/doubles.tsv",
+                "# kind: exceptions\n# columns:\tkind\titem\t[owners:]\twhy\n\
+                 crate\tbase16ct\tuntil: 2027-03-24\trow: M0.8\tstood\n\
+                 type\ta::B\towners: crates/a/src/b.rs,crates/a/src/c.rs\tuntil: 2027-03-24\trow: M0.8\tstood\n",
+            ),
+            STANDING_GRANTED,
+        ],
+        today: TODAY,
+    },
 ];
 
 /// The passers of [`super::BASE`].
@@ -2192,6 +2302,43 @@ pub(super) const BASE_PASSERS: &[Pair] = &[
             X_PROPOSED,
             STANDING_GRANTED,
         ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a key of the set of the doubles taken out, and a ceiling narrowed",
+        says: "",
+        base: &[DOUBLES_SET, STANDING_GRANTED],
+        tree: &[
+            (
+                "ci/doubles.tsv",
+                "# kind: exceptions\n# columns:\tkind\titem\t[owners:]\twhy\n\
+                 type\ta::B\towners: crates/a/src/b.rs\tuntil: 2027-03-24\trow: M0.8\tstood\n",
+            ),
+            STANDING_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a key added to the set of the doubles by the owner's question that names it",
+        says: "",
+        base: &[DOUBLES_SET, DOUBLES_SET_GRANTED],
+        tree: &[
+            (
+                "ci/doubles.tsv",
+                "# kind: exceptions\n# columns:\tkind\titem\t[owners:]\twhy\n\
+                 crate\tx\tuntil: 2027-03-24\trow: M0.8\tstood\n\
+                 crate\ty\tuntil: 2027-03-24\trow: M0.8\tgranted: Q-7\tgranted anew\n\
+                 type\ta::B\towners: crates/a/src/b.rs,crates/a/src/c.rs\tuntil: 2027-03-24\trow: M0.8\tstood\n",
+            ),
+            DOUBLES_SET_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "the set of the doubles laid as a new list of debts",
+        says: "",
+        base: &[PAUSE, STANDING_GRANTED],
+        tree: &[PAUSE, DOUBLES_SET, STANDING_GRANTED],
         today: TODAY,
     },
 ];
