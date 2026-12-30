@@ -46,8 +46,8 @@
 //! built for -- to the features no shipped program may turn on and the
 //! crates none may link (`ci/deny-shipped.toml`): clap's `color`, so that
 //! `atomos-output`'s `NO_COLOR` and `TERM=dumb` are the one colour policy
-//! and `--help` is plain text (decision 0156), and `regex` but beneath
-//! `tss-esapi` (decision 0437).
+//! and `--help` is plain text (decision 0156), and `regex` (decision
+//! 0437).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;

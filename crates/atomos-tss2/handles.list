@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# tpm2-tss's C objects this binding holds, a line each (decision 0422
+# section 4): the ESAPI's context and the transmission interface's, each
+# finalised through the address of its pointer, and every output the ESAPI
+# allocates for its caller, freed by `Esys_Free` (the ESAPI specification,
+# section 6.1). None goes to another thread: the ESAPI's context is one
+# thread's (TS-2), and so is what it answers.
+ESYS_CONTEXT object Esys_Finalize - - -
+TPM2B_ATTEST object Esys_Free - - -
+TPM2B_DIGEST object Esys_Free - - -
+TPM2B_MAX_NV_BUFFER object Esys_Free - - -
+TPM2B_NAME object Esys_Free - - -
+TPM2B_NV_PUBLIC object Esys_Free - - -
+TPM2B_PRIVATE object Esys_Free - - -
+TPM2B_PUBLIC object Esys_Free - - -
+TPM2B_SENSITIVE_DATA object Esys_Free - - -
+TPML_DIGEST object Esys_Free - - -
+TPMS_CAPABILITY_DATA object Esys_Free - - -
+TPMS_TIME_INFO object Esys_Free - - -
+TPMT_SIGNATURE object Esys_Free - - -
+TPMT_TK_VERIFIED object Esys_Free - - -
+TSS2_TCTI_CONTEXT object Tss2_TctiLdr_Finalize - - -
