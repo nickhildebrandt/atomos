@@ -371,7 +371,8 @@ atomos-conformance = { workspace = true }
 # (decisions 0046 and 0119).
 atomos-cyclonedx = { workspace = true }
 # How each example that builds only with an administrator is founded before
-# its first build: the one data the bench operates it by (roadmap M15.116).
+# its first build: the one data the bench operates it by (roadmap M15.116),
+# and the office's settings files, which the bench's office-test writes too.
 atomos-example-operation = { workspace = true }
 # The gates of the desktop's start suites with their noise model, the
 # host-load guard among it, and the readers of the compositor's and the

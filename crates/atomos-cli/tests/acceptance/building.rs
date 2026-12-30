@@ -3,7 +3,6 @@
 //! The image built as the operator builds it: `atomos build` run on a
 //! configuration, the image and its disk, and the programs that ship.
 
-use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine::Network;
@@ -152,7 +151,8 @@ pub(crate) fn shipped(program: &str) -> PathBuf {
 }
 
 /// The flagship's project in `at` ([`flagship_in`]), its machines' files as
-/// they ship, and each machine's settings file beside it -- the gateway's
+/// they ship, and each machine's settings file beside it as its operator
+/// writes it, `atomos_example_operation::OFFICE_SETTINGS` -- the gateway's
 /// `private`, `external` and `admin` and the file server's `private`, each
 /// on a card of its own, by the PCI slot QEMU puts it in -- as an operator
 /// binds a machine whose wiring is known when it is built (Q-052, Q-119):
@@ -162,27 +162,9 @@ pub(crate) fn shipped(program: &str) -> PathBuf {
 pub(crate) fn flagship_bound(at: &Path) -> (PathBuf, Vec<String>) {
     let gateway = flagship_in(at);
     let mut given = Vec::new();
-    for (machine, bound) in [
-        (
-            "gw01",
-            &[
-                ("private", "pci-0000:00:10.0"),
-                ("external", "pci-0000:00:11.0"),
-                ("admin", "pci-0000:00:13.0"),
-            ][..],
-        ),
-        ("files", &[("private", "pci-0000:00:12.0")]),
-    ] {
-        let mut settings = format!("hostname: {machine}\nnetworks:\n");
-        for (network, socket) in bound {
-            writeln!(
-                settings,
-                "  - network: {network}\n    socket: {socket}\n    tagged: false"
-            )
-            .expect("a string takes it");
-        }
-        let file = at.join(format!("{machine}.settings.yaml"));
-        std::fs::write(&file, settings).expect("the machine's settings");
+    for settings in atomos_example_operation::OFFICE_SETTINGS {
+        let file = at.join(settings.file);
+        std::fs::write(&file, settings.text).expect("the machine's settings");
         given.extend(["--settings".to_owned(), file.display().to_string()]);
     }
     (gateway, given)

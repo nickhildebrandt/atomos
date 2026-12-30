@@ -37,7 +37,10 @@ fn the_task_program_hands_bench_its_command_line() {
     for scenario in ["office-cold", "laptop-warm", "lobby-test", "studio-cold"] {
         assert!(listed.contains(scenario), "{scenario} in\n{listed}");
     }
-    assert!(listed.contains("not measured until M15.145: "), "{listed}");
+    assert!(
+        listed.contains("not measured until M") && listed.contains("pool-io"),
+        "{listed}"
+    );
     let (code, _, said) = bench(&["--rounds", "7"]);
     assert_eq!(code, Some(3));
     assert!(
