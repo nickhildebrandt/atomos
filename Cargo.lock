@@ -4346,6 +4346,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-renderer"
+version = "0.1.0"
+dependencies = [
+ "atomos-display-scale",
+ "atomos-graphics",
+ "atomos-scene",
+ "atomos-testkit",
+ "hex",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-replication"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,40 @@
+[package]
+name = "atomos-renderer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Draws a scene into a buffer on GLES 3"
+
+[package.metadata.atomos]
+domain = "desktop/libraries"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The one place atomos talks to Mesa: the OpenGL ES 3 context, its
+# programs, instance arrays and passes, textures and targets (decision 0113;
+# D-20261226-1651, its exception serving the applications too).
+atomos-graphics = { workspace = true }
+# What is drawn: the closed set of the user interface's primitives
+# (decision 0393).
+atomos-scene = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The scale a test's scene is built at (decision 0341).
+atomos-display-scale = { workspace = true }
+# The golden pictures of named scenes, compared or blessed (§5d rule 32),
+# and the configuration every property test runs by (§5d rule 51).
+atomos-testkit = { workspace = true }
+# A golden picture's pixels written as hexadecimal (decision 0053).
+hex = { workspace = true }
+# Scenes drawn whole and by damage over their previous frame, over
+# generated scenes (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

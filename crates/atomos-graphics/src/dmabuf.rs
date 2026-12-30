@@ -37,10 +37,11 @@ use std::rc::Rc;
 
 use crate::error::{Error, Operation};
 use crate::geometry::Size;
+use crate::khronos;
 use crate::layout::{PlacedPlane, check_dmabuf_layout, is_placed, is_read_in_rows};
 use crate::raw;
 use crate::renderer::{
-    Context, DmabufFormat, IMPLICIT_MODIFIER, Program, Renderer, Sampling, Texture, checked,
+    DmabufFormat, EglContext, IMPLICIT_MODIFIER, Program, Renderer, Sampling, Texture, checked,
 };
 
 /// The most planes a DMA-BUF of one buffer has: `EGL_DMA_BUF_PLANE0` to
@@ -83,18 +84,18 @@ pub struct Dmabuf<'a> {
 pub(crate) fn attributes(dmabuf: &Dmabuf<'_>) -> Vec<isize> {
     let number = |value: i64| isize::try_from(value).unwrap_or(isize::MAX);
     let mut list = vec![
-        number(raw::EGL_WIDTH.into()),
+        number(khronos::EGL_WIDTH.into()),
         number(dmabuf.size.width.into()),
-        number(raw::EGL_HEIGHT.into()),
+        number(khronos::EGL_HEIGHT.into()),
         number(dmabuf.size.height.into()),
-        number(raw::EGL_LINUX_DRM_FOURCC_EXT.into()),
+        number(khronos::EGL_LINUX_DRM_FOURCC_EXT.into()),
         number(dmabuf.fourcc.into()),
     ];
     // EGL takes each half of the modifier as an EGLint's bits.
     let [low, high] = [dmabuf.modifier & 0xffff_ffff, dmabuf.modifier >> 32]
         .map(|half| i64::from(u32::try_from(half).unwrap_or_default()));
     for (plane, [fd, offset, pitch, modifier_low, modifier_high]) in
-        dmabuf.planes.iter().zip(raw::DMABUF_PLANE_ATTRIBUTES)
+        dmabuf.planes.iter().zip(khronos::DMABUF_PLANE_ATTRIBUTES)
     {
         list.extend([
             number(fd.into()),
@@ -113,7 +114,7 @@ pub(crate) fn attributes(dmabuf: &Dmabuf<'_>) -> Vec<isize> {
             ]);
         }
     }
-    list.push(number(raw::EGL_NONE.into()));
+    list.push(number(khronos::EGL_NONE.into()));
     list
 }
 
@@ -123,7 +124,7 @@ pub(crate) fn attributes(dmabuf: &Dmabuf<'_>) -> Vec<isize> {
 /// is.
 #[derive(Debug, Clone)]
 pub struct Importer {
-    context: Rc<Context>,
+    context: Rc<EglContext>,
     targets: raw::ImageTargets,
     /// The renderer's program of `samplerExternalOES`.
     external: Program,
@@ -261,7 +262,7 @@ mod tests {
     use crate::display::Display;
     use crate::error::Error;
     use crate::geometry::Size;
-    use crate::raw;
+    use crate::khronos;
     use crate::renderer::{IMPLICIT_MODIFIER, Renderer};
 
     #[test]
@@ -361,7 +362,7 @@ mod tests {
         );
         assert_eq!(
             attributes(&dmabuf).last(),
-            Some(&isize::try_from(raw::EGL_NONE).expect("EGL_NONE"))
+            Some(&isize::try_from(khronos::EGL_NONE).expect("EGL_NONE"))
         );
     }
 }
