@@ -33,6 +33,7 @@
 use std::collections::BTreeMap;
 use std::time::{Duration, SystemTime};
 
+use atomos_journal::entry::FieldName;
 use atomos_modulekit::download::{Pin, Wanted};
 use atomos_modulekit::module::ModuleId;
 use atomos_modulekit::registry::Registry;
@@ -43,6 +44,20 @@ use crate::lock::{Locking, Mode, Unlocked};
 use crate::plan::{Auxiliary, Plan, Planned};
 use crate::store::Cache;
 use crate::upstream::Unfetched;
+
+/// The debug line of a download taken as the lock list pins it: the
+/// download ([`DOWNLOAD`]) and the address it is pinned at ([`ADDRESS`]).
+pub const DOWNLOAD_SOURCE_PINNED: &str = "a download taken as the lock list pins it";
+
+/// The debug line of a download's address that has no file, the next one
+/// tried: the download ([`DOWNLOAD`]) and the address ([`ADDRESS`]).
+const DOWNLOAD_NOT_THERE: &str = "a download not there";
+
+/// A download, by its name.
+pub const DOWNLOAD: FieldName = FieldName::new("ATOMOS_DOWNLOAD");
+
+/// The address a download is fetched from.
+pub const ADDRESS: FieldName = FieldName::new("ATOMOS_ADDRESS");
 
 /// Why a download could not be pinned.
 #[derive(Debug, thiserror::Error)]
@@ -253,10 +268,8 @@ pub fn resolved(
             Some(pin) => {
                 atomos_journal::event!(
                     Debug,
-                    &atomos_journal::message::build::DOWNLOAD_SOURCE_PINNED,
-                    "the download {}: {}, as the lock list pins it",
-                    wanted.name,
-                    pin.url
+                    fields = &[(DOWNLOAD, wanted.name), (ADDRESS, pin.url.as_str())],
+                    DOWNLOAD_SOURCE_PINNED
                 );
                 pin
             }
@@ -369,9 +382,8 @@ fn fetched(
             Err(Unfetched::Archive(error)) if error.absent() => {
                 atomos_journal::event!(
                     Debug,
-                    &atomos_journal::message::build::DOWNLOAD_NOT_THERE,
-                    "the download {}: {url} is not there",
-                    wanted.name
+                    fields = &[(DOWNLOAD, wanted.name), (ADDRESS, url.as_str())],
+                    DOWNLOAD_NOT_THERE
                 );
                 tried.push(url);
             }

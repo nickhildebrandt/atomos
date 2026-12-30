@@ -9,9 +9,12 @@
 //! is one switch: with `--verbose`, every line, laid out between the steps
 //! -- when, how loud, where from, what, the catalogue's name of its message
 //! in brackets before it; without it, the errors, as the message says them.
-//! Either way the newest line below an error is what the running step shows
-//! it is doing, so that a package step that takes a minute says which
-//! package it is on.
+//! Either way the running step shows under it what it is doing now, so that
+//! a package step that takes a minute says which package it is on: the
+//! newest line of information, and of the debug lines only the words a
+//! program wrote or a command run, by their fields ([`DOING`]) -- a debug
+//! line is a constant text and its facts are its fields (decision 0352),
+//! and a person watches the work, not a field's name.
 
 use std::fmt::Write as _;
 use std::time::Duration;
@@ -33,6 +36,13 @@ pub enum Level {
     /// Said with `--verbose`: what only whoever looks for a fault needs.
     Debug,
 }
+
+/// The fields whose value is what a running step is doing now, each by its
+/// name: the line a program in the build's sandbox wrote, and a command run.
+/// Named here, once: the step shows exactly these, and a debug line of no
+/// such field leaves the step as it was, so that a field added to a line
+/// changes nothing a person sees until it is named here.
+pub const DOING: [&str; 2] = ["ATOMOS_PROGRAM_LINE", "ATOMOS_COMMAND"];
 
 /// A line something said: the catalogue's name of its message, its message
 /// and its other fields, each as it was given, until the line is said
@@ -70,6 +80,15 @@ impl Record<'_> {
             let _ = write!(said, "{}={value}", crate::escaped(name.as_bytes()));
         }
         said
+    }
+
+    /// What a running step shows of a debug line: the value of its first
+    /// field of [`DOING`], escaped by the one escape, where it has one.
+    pub(crate) fn doing(&self) -> Option<String> {
+        self.fields
+            .iter()
+            .find(|(name, _)| DOING.contains(name))
+            .map(|(_, value)| crate::escaped(value.as_bytes()))
     }
 
     /// The line as `--verbose` lays it out: as it is said

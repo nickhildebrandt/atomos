@@ -890,7 +890,12 @@ reads as its text on a stream reads -- the catalogue's name in brackets
 before the message -- at its priority's word. The terminal's own lines keep
 the form they had, which the goldens hold: without `--verbose`, an error
 under `error:` and the line a running step shows of what it does now show
-the message alone, without the name. A warning is no word of the display's
+the message alone, without the name. Of a debug line, a constant text and
+its facts in its fields (decision 0352), the running step shows only the
+words its work is on -- the line a program wrote, a command run -- by the
+fields the display names once (`atomos_output::log::DOING`); no other
+debug line touches the step, and `--verbose` and the journal keep the text
+and every field (the coordinator's ruling of 2026-12-30). A warning is no word of the display's
 log: the build side's events take none, and its warnings are the
 configuration's catalogue's (decision 0042). The spans the build side times
 (`atomos_journal::span!`) go to the command's timeline.

@@ -52,7 +52,10 @@ use atomos_config::error::Location;
 use atomos_config::schema::at;
 use atomos_config::schema::variables::{Datum, From as Source, Variable, detected};
 use atomos_config::substitution::Values;
+use atomos_journal::entry::FieldName;
 use atomos_yaml::Spanned;
+
+use crate::sandbox::COMMAND;
 
 /// The environment every command runs in.
 ///
@@ -66,6 +69,17 @@ const ENVIRONMENT: &[(&str, &str)] = &[
     // Nothing interactive, for anything that reads it: `git` in particular.
     ("GIT_TERMINAL_PROMPT", "0"),
 ];
+
+/// The debug line of a variable's command run: the variable
+/// ([`VARIABLE`]), the command ([`COMMAND`]) and the directory it runs in
+/// ([`DIRECTORY`]).
+const VARIABLE_COMMAND_RUN: &str = "a variable's command run";
+
+/// A variable, by its name.
+const VARIABLE: FieldName = FieldName::new("ATOMOS_VARIABLE");
+
+/// The directory a command runs in.
+const DIRECTORY: FieldName = FieldName::new("ATOMOS_DIRECTORY");
 
 /// What a variable was filled from, for the build log and the manifest.
 #[derive(Debug, Clone, PartialEq)]
@@ -793,6 +807,20 @@ fn command_in(program: &str, arguments: &[String], directory: &Path) -> Command 
     command
 }
 
+/// The debug line of the command that fills the variable `name`, `argv`,
+/// run in `directory` ([`VARIABLE_COMMAND_RUN`]).
+fn said_run(name: &str, argv: &[String], directory: &Path) {
+    atomos_journal::event!(
+        Debug,
+        fields = &[
+            (VARIABLE, name),
+            (COMMAND, argv.join(" ").as_str()),
+            (DIRECTORY, directory.display().to_string().as_str()),
+        ],
+        VARIABLE_COMMAND_RUN
+    );
+}
+
 /// Run one command and take what it printed, given this long -- or, with
 /// `None`, as long as it takes, which only a variable's `timeout: unlimited` asks for.
 fn ran_within(
@@ -815,12 +843,7 @@ fn ran_within(
             directory: directory.display().to_string(),
         });
     }
-    let (command, place) = (argv.join(" "), directory.display());
-    atomos_journal::event!(
-        Debug,
-        &atomos_journal::message::build::VARIABLE_COMMAND_RUN,
-        "the variable {name}: running {command} in {place}"
-    );
+    said_run(name, argv, directory);
 
     let mut command = command_in(program, arguments, directory);
     let unstartable = |error: std::io::Error| Error::Unstartable {

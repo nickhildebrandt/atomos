@@ -41,6 +41,7 @@ use std::collections::BTreeMap;
 use std::time::SystemTime;
 
 use atomos_config::warnings::{self, Warning};
+use atomos_journal::entry::FieldName;
 use atomos_modulekit::packages::Built;
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::Rootfs;
@@ -54,6 +55,17 @@ use crate::plan::Plan;
 use crate::snapshot::{Patience, Snapshot};
 use crate::store::Cache;
 use crate::upstream::{self, Fetch, Heard, ReleaseFile, Unfetched};
+
+/// The debug line of a file of the archive asked of snapshot.debian.org,
+/// which the build machine's mirrors did not give: its path ([`PATH`]) and
+/// why ([`WHY`]), every cause under it.
+pub const SNAPSHOT_ASKED: &str = "a file asked of snapshot.debian.org";
+
+/// A file's path below the archive's root.
+pub const PATH: FieldName = FieldName::new("ATOMOS_ARCHIVE_PATH");
+
+/// Why what a line tells of went as it did.
+pub const WHY: FieldName = FieldName::new("ATOMOS_WHY");
 /// Why a build cannot take its inputs as the record says, naming the input.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("not as recorded: {0}")]
@@ -668,9 +680,8 @@ impl Origin {
             Self::Pinned(mirrors, taken) => mirrored(mirrors).or_else(|missing| {
                 atomos_journal::event!(
                     Debug,
-                    &atomos_journal::message::build::SNAPSHOT_ASKED,
-                    "{path}: {}; from snapshot.debian.org",
-                    atomos_error::said(&missing)
+                    fields = &[(PATH, path), (WHY, atomos_error::said(&missing).as_str())],
+                    SNAPSHOT_ASKED
                 );
                 snapshot(taken)
             }),

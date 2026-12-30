@@ -91,6 +91,7 @@ mod error;
 mod handoff;
 mod hermetic;
 mod kept;
+mod lines;
 mod locks;
 mod mounts;
 mod own;
@@ -121,6 +122,11 @@ use atomos_syscall_process::locked::Locked;
 use atomos_syscall_process::process::{WaitId, WaitIdOptions};
 
 use self::handoff::{Handed, Ids, Shape, decoded, encoded, framed, handed, handed_on};
+use self::lines::{
+    ENVIRONMENT, GRANT, PATHS, PROCESS, PROGRAM, PROGRAM_LEFT_RUNNING, REFUSED, ROOM_BOUND,
+    ROOM_FILLED, ROOM_HELD, SANDBOX_ASKED, SANDBOX_COMMAND, SANDBOX_ENDED, SANDBOX_ENVIRONMENT,
+    TREE_BROUGHT_UP_TO_DATE, UPPER_LAYER_HELD,
+};
 use self::locks::{in_use, lock_file};
 use self::mounts::{a_dev_of_its_own, mount_the_system, place, place_making};
 use self::probe::Machine;
@@ -134,6 +140,9 @@ use self::withheld::{USER_NAMESPACES, withhold_from_the_programs};
 pub use description::Description;
 pub use error::Error;
 pub use kept::{Fingerprint, Staged, stage, sync};
+pub use lines::{
+    COMMAND, PROGRAM_LINE, PROGRAM_WROTE, RECIPE_LINE, RECIPE_SAID, SANDBOX_DIRECTORY_LEFT, WHY,
+};
 pub use probe::{Cause, Failed, Probed, Step, fine_enough};
 pub use realise::{Access, Laid, Realisation, Realised, Release, clash};
 pub use subordinate::Unready;
@@ -1202,9 +1211,8 @@ impl Sandbox {
             std::fs::write(self.work.join(SYNC), record.encode()).map_err(at)?;
             atomos_journal::event!(
                 Debug,
-                &atomos_journal::message::build::TREE_BROUGHT_UP_TO_DATE,
-                "the tree on disk is brought up to date: {} paths",
-                changed.len()
+                fields = &[(PATHS, changed.len().to_string().as_str())],
+                TREE_BROUGHT_UP_TO_DATE
             );
             manifest
         } else {
@@ -1389,9 +1397,12 @@ impl Sandbox {
             if let Some(held) = held {
                 atomos_journal::event!(
                     Debug,
-                    &atomos_journal::message::build::UPPER_LAYER_HELD,
-                    "the programs' upper layer held {held} of their room, {bound}{}",
-                    if held.filled() { ": all of it" } else { "" }
+                    fields = &[
+                        (ROOM_HELD, held.to_string().as_str()),
+                        (ROOM_BOUND, bound.to_string().as_str()),
+                        (ROOM_FILLED, held.filled().to_string().as_str()),
+                    ],
+                    UPPER_LAYER_HELD
                 );
             }
             entered.map_err(|failed| match held {
@@ -1519,9 +1530,8 @@ impl Drop for Sandbox {
         if let Err(error) = taken {
             atomos_journal::event!(
                 Debug,
-                &atomos_journal::message::build::SANDBOX_DIRECTORY_LEFT,
-                "the sandbox's directory was not taken away, and the next build clears it: {}",
-                said(&error)
+                fields = &[(WHY, said(&error).as_str())],
+                SANDBOX_DIRECTORY_LEFT
             );
         }
         // `_held` is let go after this, by name, as it is dropped.
@@ -2825,16 +2835,20 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
         // step shows, is the command.
         atomos_journal::event!(
             Debug,
-            &atomos_journal::message::build::SANDBOX_ENVIRONMENT,
-            "with the environment {environment:?}, on {} paths",
-            image.len()
+            fields = &[
+                (ENVIRONMENT, format!("{environment:?}").as_str()),
+                (PATHS, image.len().to_string().as_str()),
+            ],
+            SANDBOX_ENVIRONMENT
         );
         for command in commands {
             atomos_journal::event!(
                 Debug,
-                &atomos_journal::message::build::SANDBOX_COMMAND,
-                "in the sandbox, under {grant}: {}",
-                command.join(" ")
+                fields = &[
+                    (GRANT, grant.to_string().as_str()),
+                    (COMMAND, command.join(" ").as_str()),
+                ],
+                SANDBOX_COMMAND
             );
         }
         let room = roomed(grant)?;
@@ -2848,14 +2862,14 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
             .map_err(|error| atomos_modulekit::sandbox::Refusal(said(&error)));
         atomos_journal::event!(
             Debug,
-            &atomos_journal::message::build::SANDBOX_ENDED,
-            "the sandbox {} in {:.1?}",
-            if ran.is_ok() {
-                "handed back what changed"
-            } else {
-                "refused"
-            },
-            started.elapsed()
+            fields = &[
+                (REFUSED, ran.is_err().to_string().as_str()),
+                (
+                    crate::build::TOOK,
+                    format!("{:.1?}", started.elapsed()).as_str()
+                ),
+            ],
+            SANDBOX_ENDED
         );
         ran
     }
@@ -2869,11 +2883,7 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
         let started = std::time::Instant::now();
         let built = Self::build(self, recipe, grant.commands(), (grant.variables(), room));
         for line in recipe_said(grant, grant.commands(), &built, started.elapsed()) {
-            atomos_journal::event!(
-                Debug,
-                &atomos_journal::message::build::RECIPE_SAID,
-                "{line}"
-            );
+            atomos_journal::event!(Debug, fields = &[(RECIPE_LINE, line.as_str())], RECIPE_SAID);
         }
         built.map_err(|error| atomos_modulekit::sandbox::Refusal(said(&error)))
     }
@@ -2907,9 +2917,11 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
         let environment = grant.variables();
         atomos_journal::event!(
             Debug,
-            &atomos_journal::message::build::SANDBOX_ASKED,
-            "asked in the sandbox, under {grant}: {}",
-            command.join(" ")
+            fields = &[
+                (GRANT, grant.to_string().as_str()),
+                (COMMAND, command.join(" ").as_str()),
+            ],
+            SANDBOX_ASKED
         );
         Self::ask(self, image, command, (environment, roomed(grant)?))
             .map_err(|error| atomos_modulekit::sandbox::Refusal(said(&error)))
