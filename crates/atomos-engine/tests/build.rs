@@ -138,7 +138,7 @@ fn a_directory_made_for_a_link_that_names_nothing_is_said_by_the_build() {
     })
     .expect("one module");
     let built = build::assemble(
-        (&config, &registry, &Sources::new(".")),
+        (&config.clone().into(), &registry, &Sources::new(".")),
         (
             &Refusing,
             &atomos_engine::secure_boot::Signer::of_a_test_run().expect("a key of the run's own"),
@@ -171,7 +171,7 @@ fn a_configuration_becomes_a_filesystem_of_what_its_steps_wrote() {
     .expect("one module");
 
     let built = build::assemble(
-        (&config, &registry, &Sources::new(".")),
+        (&config.clone().into(), &registry, &Sources::new(".")),
         (
             &Refusing,
             &atomos_engine::secure_boot::Signer::of_a_test_run().expect("a key of the run's own"),
@@ -248,7 +248,7 @@ fn what_the_sandbox_left_beside_it_is_said_with_the_build_s_warnings() {
     })
     .expect("one module");
     let built = build::assemble(
-        (&config, &registry, &Sources::new(".")),
+        (&config.clone().into(), &registry, &Sources::new(".")),
         (
             &LeavingOne,
             &atomos_engine::secure_boot::Signer::of_a_test_run().expect("a key of the run's own"),
@@ -288,7 +288,7 @@ fn two_builds_of_one_configuration_pack_to_the_same_bytes() {
         })
         .expect("one module");
         let built = build::assemble(
-            (&config, &registry, &Sources::new(".")),
+            (&config.clone().into(), &registry, &Sources::new(".")),
             (
                 &Refusing,
                 &atomos_engine::secure_boot::Signer::of_a_test_run()

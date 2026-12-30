@@ -17,6 +17,8 @@ use atomos_config::warnings::{self, Said, Warning};
 use atomos_engine::actions::Seat;
 use atomos_engine::progress::{Ended, Progress};
 use atomos_engine::upstream::Asked;
+use atomos_modulekit::module::Asking;
+use atomos_modulekit::proofs::Kept;
 use atomos_output::timeline::Timed;
 use atomos_output::{Output, Route, Summary};
 use atomos_quantity_notation::{Memory, Notation, Stored};
@@ -108,8 +110,8 @@ struct ForTheProject {
 struct Ready {
     display: String,
     read: Read,
-    /// What it claims, and its protection matrix, as bound.
-    claimed: crate::claiming::Claimed,
+    /// Its protection matrix, read off its claims as bound.
+    protection: atomos_config::protection::matrix::Matrix,
     /// The init, and the atomos Manual and Desktop for a machine with a
     /// desktop session.
     booted: Booted,
@@ -383,7 +385,7 @@ fn ready(
     (asked, command): (&Where<'_>, &crate::cache::Commanding),
     inputs: Inputs<'_>,
     wanted: Wanted,
-    (route, output, asking): (&Route, &Output, &crate::vault::Asking),
+    (route, output, asking, proofs): (&Route, &Output, &crate::vault::Asking, &Kept),
 ) -> Result<Ready, Error> {
     let Inputs {
         fresh,
@@ -398,7 +400,7 @@ fn ready(
     let (display, mut read) = reading::checked(place, route, &Reading::on(route))?;
     // What the project's machines need of each other (Q-464), before
     // anything is built: a need no machine meets is never built past.
-    crate::module::needs_met(std::slice::from_ref(place))??;
+    crate::module::needs_met(std::slice::from_ref(place), proofs)??;
     // What owns the links as asked (decision 0338), before anything reads it.
     read.config.subsystem = wanted.subsystem();
     let registry = atomos_modules::registry().context("building the module registry")?;
@@ -434,7 +436,7 @@ fn ready(
     // function, so that what the image claims, and the build report's
     // matrix, are what they say of the same files. Between the SSH host
     // authority's binding and the sockets', what the build makes of its own.
-    let (claimed, (wants, made, handed)) =
+    let (protection, (wants, made, handed)) =
         crate::claiming::bound(&display, &mut read, &binding, |read| {
             ending_root_said(output, &read.lagging);
             // The machine's certificate of the authority just bound, issued
@@ -501,8 +503,9 @@ fn ready(
     // The lock list's pins and identities are facts a module declares from
     // (roadmap M3.137), so the plan is derived with them.
     let locking = crate::lock::locking(taking.as_ref(), &config.name.value.to_string());
+    let planning = Asking::new(config, proofs);
     let prepared = route.step_timed("Derive build plan", Timed::phase("plan"), || {
-        atomos_engine::build::prepare(config, &registry, &sources, made, locking.as_ref())
+        atomos_engine::build::prepare(&planning, &registry, &sources, made, locking.as_ref())
             .with_context(|| format!("{display}: working out what to build"))
     })?;
     // The invocation's one fetch scheduler, which every build of it shares.
@@ -512,7 +515,7 @@ fn ready(
     Ok(Ready {
         display,
         read,
-        claimed,
+        protection,
         booted,
         programs,
         vaulted,
@@ -796,13 +799,15 @@ pub(crate) fn proprietary_said(output: &Output) {
 /// Build the image a configuration describes -- `machine`, bound by the
 /// settings file the command gave it ([`crate::assignment`]) -- in the cache
 /// `command` holds, which the command collects once it ends
-/// ([`crate::cache::Commanding`]).
+/// ([`crate::cache::Commanding`]); its firewall's proof the one `proofs`,
+/// the command's, kept of the same ruleset and all it is proved with,
+/// where it kept one (D-20261230-0330).
 pub(crate) fn build(
     machine: Assigned<'_>,
     (asked, command): (&Where<'_>, &crate::cache::Commanding),
     inputs: Inputs<'_>,
     wanted: Wanted,
-    (output, asking): (&Output, &crate::vault::Asking),
+    (output, asking, proofs): (&Output, &crate::vault::Asking, &Kept),
     (afterwards, seat): (Afterwards, Option<&Seat<'_>>),
 ) -> Result<Made, Error> {
     // A version asked of the build is the person's to have written right:
@@ -817,7 +822,7 @@ pub(crate) fn build(
     let Ready {
         display,
         read,
-        claimed,
+        protection,
         booted,
         programs,
         vaulted,
@@ -841,7 +846,7 @@ pub(crate) fn build(
         (asked, command),
         inputs,
         wanted,
-        (&route, output, asking),
+        (&route, output, asking, proofs),
     )?;
     let config = &read.config;
     // The image, by its machine's name: what the lock list pins for it.
@@ -905,7 +910,7 @@ pub(crate) fn build(
             &Done {
                 display: &display,
                 named: &named,
-                read: (&read, &claimed),
+                read: (&read, &protection),
                 built: &built,
                 kept_in: &kept_in,
                 signed_in: &place.shared_keys(),
@@ -984,9 +989,9 @@ impl Made {
 struct Done<'a> {
     display: &'a str,
     named: &'a placing::Named,
-    /// What it read, and what that claims with its protection matrix, as
-    /// bound: the two the summary says together.
-    read: (&'a Read, &'a crate::claiming::Claimed),
+    /// What it read, with its claims, and its protection matrix read off
+    /// them, as bound: the two the summary says together.
+    read: (&'a Read, &'a atomos_config::protection::matrix::Matrix),
     built: &'a atomos_engine::build::Built,
     kept_in: &'a Path,
     /// The project's keys directory, which holds the db key the image is
@@ -1354,7 +1359,7 @@ fn said_run(((step, why), more): (&(String, atomos_engine::miss::Miss), usize)) 
 fn summary(
     display: &str,
     named: &placing::Named,
-    (read, claimed): (&Read, &crate::claiming::Claimed),
+    (read, protection): (&Read, &atomos_config::protection::matrix::Matrix),
     built: &atomos_engine::build::Built,
     signed_in: &Path,
     route: &Route,
@@ -1408,7 +1413,7 @@ fn summary(
         &format!("signed with the db key in {}", signed_in.display()),
     ]);
     summary.row(["Took", &atomos_output::duration(route.elapsed())]);
-    read.told(claimed, &mut summary);
+    read.told(protection, &mut summary);
 
     let hardware = hardware_said(&read.config);
     if !hardware.is_empty() {
