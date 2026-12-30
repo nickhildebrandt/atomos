@@ -181,7 +181,8 @@ mod tests {
     }
 
     /// Requirement: REQ-SIGN-95, a pin is the SHA-512 of the note's bytes.
-    /// Technique: known answer. Oracle: FIPS 180-4's example "abc".
+    /// Technique: known answer. Oracle: FIPS 180-2's example "abc" (C.1;
+    /// 180-4 prints none).
     #[test]
     fn a_note_is_pinned_by_its_sha512() {
         assert_eq!(

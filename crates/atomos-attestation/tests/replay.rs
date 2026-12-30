@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A log replayed and held to a TPM's values. Oracle: the TPM's extend,
-//! `PCRnew = SHA-256(PCRold || digest)` (TPM 2.0 Library Part 1, clause
-//! 17.2), folded here apart from the crate, over PCRs reset as clause 17.1
+//! `PCRnew = SHA-256(PCRold || digest)` (TPM 2.0 Library Part 1, version 185, clause
+//! 14.2), folded here apart from the crate, over PCRs reset as clause 14.1
 //! and PFP section 10.4.5.3 say. Techniques: properties over random event
 //! sequences, and a metamorphic relation -- an event appended and the log
 //! replayed is the replayed value extended by it; partitions of what a

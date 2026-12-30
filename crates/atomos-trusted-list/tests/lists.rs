@@ -621,7 +621,7 @@ fn the_signature_s_parts_moved_doubled_or_taken_away_are_refused() {
 }
 
 /// Verifies: REQ-SIGN-154. Technique: equivalence partitioning of the
-/// algorithms a signature and a digest may name. Oracle: RFC 6931's URIs
+/// algorithms a signature and a digest may name. Oracle: RFC 9231's URIs
 /// -- the LOTL's signature, RSA PKCS #1 v1.5 over SHA-512, named by any
 /// other RSA URI is no signature of its signer's, an ECDSA URI needs
 /// another kind of key, and a reference digested by SHA-384 holds no
@@ -1215,7 +1215,7 @@ fn openssl_in(directory: &Path, arguments: &[&str]) -> Vec<u8> {
 }
 
 /// A signature scheme a list may be signed in: the `SignatureMethod`'s URI
-/// (RFC 6931; RFC 9231), the key the `openssl` command makes for it, the
+/// (RFC 9231), the key the `openssl` command makes for it, the
 /// digest it signs over, and, for ECDSA, the length of the curve's order.
 struct Scheme {
     /// The URI.
@@ -1302,7 +1302,7 @@ const SCHEMES: [Scheme; 9] = [
 ];
 
 /// Every digest a reference and a signing certificate may be digested by,
-/// with its URI (RFC 6931, sections 2.1.3 and 2.1.4; XML Encryption 1.0,
+/// with its URI (RFC 9231, section 2.1.3; XML Encryption 1.0,
 /// section 5.7.2).
 const DIGESTS: [(&str, Sha2); 3] = [
     ("http://www.w3.org/2001/04/xmlenc#sha256", Sha2::Sha256),
@@ -1496,8 +1496,8 @@ fn resigned(
 
 /// Verifies: REQ-SIGN-154. Technique: partition. Oracle: reference.
 ///
-/// Every signature scheme a list may name (RFC 6931, sections 2.3.2,
-/// 2.3.6 and 2.3.10; RFC 9231) and every digest of a reference and of the
+/// Every signature scheme a list may name (RFC 9231, sections 2.3.2 to 2.3.4,
+/// 2.3.6 and 2.3.10) and every digest of a reference and of the
 /// signing certificate, each believed end to end: Iceland's list re-signed
 /// by the `openssl` command under each -- PKCS #1 v1.5 and PSS over SHA-256,
 /// SHA-384 and SHA-512, PSS by a key restricted to it among them, and ECDSA

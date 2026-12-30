@@ -206,7 +206,7 @@ pub(super) fn placed(described: &machine::Machine) -> BTreeMap<u8, (u16, u16)> {
     // The display the description names: QEMU's standard VGA by QEMU's
     // vendor ID and the Bochs display interface's device ID, the pair
     // `bochs-drm` binds; a virtio GPU as a modern virtio device, 0x1040 plus
-    // its Virtio Device ID, 16 (VIRTIO 1.2, sections 4.1.2.1 and 5): the GPU
+    // its Virtio Device ID, 16 (VIRTIO 1.4, sections 4.1.2.1 and 5): the GPU
     // has no transitional device ID, so QEMU offers it as virtio 1 alone,
     // unlike the disks, cards and ports above, whose transitional IDs QEMU
     // keeps on this bus.

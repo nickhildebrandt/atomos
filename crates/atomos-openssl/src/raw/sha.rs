@@ -345,15 +345,16 @@ mod tests {
     use super::{Sha256, sha1, sha224, sha256, sha384, sha512};
     use crate::md::Algorithm;
 
-    /// FIPS 180-4's two-block example message (its appendix, "abcdbcde...").
+    /// FIPS 180-2's two-block example message (B.2, "abcdbcde..."; 180-4
+    /// prints none).
     const TWO_BLOCKS: &[u8] = b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
 
     /// Verifies: REQ-CRYPTO-269, REQ-CRYPTO-268. Technique: partition. Oracle: specification.
     ///
     /// The one-shot and the streaming digest are one code path over the digest
     /// fetched once (archreview-r50 R50-7, item 3). Inputs: partition (FIPS
-    /// 180-4's one-block and two-block examples). Decided by: FIPS 180-4's example
-    /// digests (NIST's published examples of SHA-256).
+    /// 180-2's one-block and two-block examples, B.1 and B.2). Decided by: their
+    /// digests there (180-4 prints none; it points to NIST's published examples).
     #[test]
     fn sha256_of_fips_180_s_two_block_example_is_its_digest_at_once_and_in_parts() {
         let expected = "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1";
@@ -374,7 +375,7 @@ mod tests {
     /// Verifies: REQ-CRYPTO-269, REQ-CRYPTO-268. Technique: state-transition. Oracle: specification.
     ///
     /// A digest finished and started again on its own context answers each
-    /// input's digest as a fresh one would: FIPS 180-4's two examples in
+    /// input's digest as a fresh one would: FIPS 180-2's two examples in
     /// turn, the empty input between them, and each again, every answer
     /// that of the input alone -- nothing of an earlier input carried over.
     #[test]
@@ -454,7 +455,8 @@ mod tests {
         }
     }
 
-    // FIPS 180-4's examples: the digests of "abc".
+    // FIPS 180-2's examples, and its change notice's for SHA-224: the digests of
+    // "abc" (180-4 prints none).
 
     /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: specification.
     #[test]

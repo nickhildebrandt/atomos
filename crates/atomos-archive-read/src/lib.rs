@@ -14,7 +14,7 @@
 //! (decision 0114) -- depends on that one alone and cannot name these
 //! readers.
 //!
-//! - [`tar`]: POSIX.1-2001's ustar and pax interchange formats and GNU's
+//! - [`tar`]: POSIX.1-2024's ustar and pax interchange formats and GNU's
 //!   extensions -- long names and links, base-256 numbers, sparse files in
 //!   GNU's old form and pax's 0.0, 0.1 and 1.0 -- read as a stream, one
 //!   member at a time.

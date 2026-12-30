@@ -2049,7 +2049,7 @@ and why:
   expansion and a function pointer are all the same call to Clippy.
 - **A change, commit by commit, from its base.** The rules over a change
   (CONTRIBUTING §10, C-LISTS-1, C-LISTS-2, C-QUARANTINE-1, C-LEGACY-1
-  and C-LEGACY-2, and §13, C-TECHNOLOGY-2) read from
+  and C-LEGACY-2, §13, C-TECHNOLOGY-2, and §7a rule 2, C-SPEC-6) read from
   Git's objects the base's commit -- `ATOMOS_AFFECTED_BASE`, else where the
   branch parts from `develop` (a block's commits, or QA's stack), else, on
   `develop`, `HEAD` where a tracked file has changes and `HEAD~1` where
@@ -2067,6 +2067,9 @@ and why:
   fails (C-TECHNOLOGY-2), and so does a step that grows `ci/legacy.sh` by
   a line, a shell function or a check, or writes it again once deleted
   (C-LEGACY-1), or adds or renames a shell file under `ci/` (C-LEGACY-2).
+  The table of cited standards of the change's last tree is held on the
+  day of the run, its form, each replacement and each day, and no
+  requirement in force citing a row replaced (C-SPEC-6).
   Beside its steps, the change's last tree is judged against the
   base as one commit, so that no way through a weakened tree in between
   leaves more than one commit could. The verdict names the base and every

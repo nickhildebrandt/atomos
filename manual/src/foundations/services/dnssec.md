@@ -40,7 +40,10 @@ roles.
 
 The algorithms in use are numbered: 8 is RSA with SHA-256, 13 is ECDSA on
 the curve P-256 with SHA-256, the most common in new zones, and 15 is
-Ed25519. RFC 8624 says which a resolver must be able to check.
+Ed25519. Which of them a resolver must be able to check is no longer
+fixed in an RFC. Since RFC 9904, IANA's registry of the numbers, *DNS
+Security Algorithm Numbers*, says it in its column *Implement for DNSSEC
+Validation*, so that the list can change as algorithms age.
 
 ## A chain of trust from the root
 
@@ -165,8 +168,10 @@ software's updates instead.
   DNS Security (DNSSEC) Trust Anchors*
 - [RFC 8198](https://www.rfc-editor.org/rfc/rfc8198), *Aggressive Use of
   DNSSEC-Validated Cache*
-- [RFC 8624](https://www.rfc-editor.org/rfc/rfc8624), *Algorithm
-  Implementation Requirements and Usage Guidance for DNSSEC*
+- [RFC 9904](https://www.rfc-editor.org/rfc/rfc9904), *DNSSEC
+  Cryptographic Algorithm Recommendation Update Process*
+- [DNS Security Algorithm Numbers](https://www.iana.org/assignments/dns-sec-alg-numbers),
+  IANA's registry of the algorithms, with RFC 9904's recommendations
 - [RFC 9364](https://www.rfc-editor.org/rfc/rfc9364), *DNS Security
   Extensions (DNSSEC)*, the overview of the documents that define it
 

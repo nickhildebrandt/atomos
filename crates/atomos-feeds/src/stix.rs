@@ -291,7 +291,7 @@ fn indicator(object: &atomos_json::Value, now: u64) -> Result<Indicator, Why> {
 }
 
 /// Whether `id` is an indicator's identifier: `indicator--` and an RFC
-/// 4122 UUID in lower case, as STIX 2.1 section 2.9 writes one.
+/// 9562 UUID in lower case, as STIX 2.1 section 2.9 writes one.
 fn identifier(id: &str) -> bool {
     id.strip_prefix("indicator--").is_some_and(|uuid| {
         uuid.len() == 36

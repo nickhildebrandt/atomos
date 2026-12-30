@@ -441,7 +441,7 @@ mod tests {
         let taking = std::thread::spawn(move || {
             for _ in 0..2 {
                 let (mut socket, _) = listener.accept().expect("reached");
-                // The hello's record read whole (RFC 8446 section 5.1), so
+                // The hello's record read whole (RFC 9846 section 5.1), so
                 // that the close is an end and not a reset.
                 let mut header = [0u8; 5];
                 socket.read_exact(&mut header).expect("the record's header");

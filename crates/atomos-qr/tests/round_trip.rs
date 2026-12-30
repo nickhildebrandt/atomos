@@ -26,7 +26,7 @@ const LEVELS: [ErrorCorrectionLevel; 4] = [
     ErrorCorrectionLevel::High,
 ];
 
-/// The 45 characters of the alphanumeric mode (ISO/IEC 18004:2015 table
+/// The 45 characters of the alphanumeric mode (ISO/IEC 18004:2024 table
 /// 5).
 const ALPHANUMERIC: &[u8; 45] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
 

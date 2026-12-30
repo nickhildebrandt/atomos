@@ -4,7 +4,7 @@
 //! security interfaces): where it is and how it is asked.
 //!
 //! A collection is named by its URL, the resource OASIS TAXII 2.1 section
-//! 5.2 gives it: its API root, `collections/` and its id, an RFC 4122 UUID,
+//! 5.2 gives it: its API root, `collections/` and its id, an RFC 9562 UUID,
 //! `https://cti.example.org/taxii2/api1/collections/<id>/`. TAXII is spoken
 //! over HTTPS alone (section 1.6.4), and so is every feed: an address of
 //! another scheme is refused, as one of IPv6, which is off on every atomos
@@ -223,7 +223,7 @@ fn named(name: &str) -> bool {
     name.len() <= 253 && name.split('.').all(|label| label.len() <= 63)
 }
 
-/// Whether `text` is an RFC 4122 UUID in lower case.
+/// Whether `text` is an RFC 9562 UUID in lower case.
 fn uuid(text: &str) -> bool {
     text.len() == 36
         && text.bytes().enumerate().all(|(index, byte)| match index {

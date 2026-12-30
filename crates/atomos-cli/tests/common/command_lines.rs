@@ -7,7 +7,7 @@
 //! and of the documentation's, the manual's and the help's
 //! (`tests/documented.rs`).
 //!
-//! A line's words are a POSIX shell's (XBD 2.2, 2.3, 2.7): white space
+//! A line's words are a POSIX shell's (XCU 2.2, 2.3, 2.7): white space
 //! between words, a quoted string one word, `\` taking the next character
 //! as it is, `#` at a word's start beginning a comment; `;`, `&` and `|` end
 //! one command and begin the next; a redirection (`>`, `2>&1`, `<`, `>>`)
