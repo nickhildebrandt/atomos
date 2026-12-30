@@ -20,6 +20,7 @@ fn answers(binary: &[u8]) -> Vec<(&'static str, Result<(), Error>)> {
         ("measured", atomos_elf::measured(binary).map(drop)),
         ("hardening", atomos_elf::hardening(binary).map(drop)),
         ("dlopen", atomos_elf::dlopen(binary).map(drop)),
+        ("build_id", atomos_elf::build_id(binary).map(drop)),
         ("symbols", atomos_elf::symbols(binary).map(drop)),
         ("library", atomos_elf::library(binary).map(drop)),
         ("interface", atomos_elf::interface(binary).map(drop)),
@@ -72,7 +73,8 @@ fn apart(
 
 /// A file as the writer writes it, of each kind -- a relocatable object, a
 /// program linked statically, a library that names its loader, needs a
-/// library and carries a dlopen note -- each saying what made it.
+/// library and carries a dlopen note and a build ID -- each saying what
+/// made it.
 fn written(kind: u8) -> Vec<u8> {
     let mut built = begun(kind);
     built.comment("GCC: (GNU) 16.2.0");
@@ -81,7 +83,8 @@ fn written(kind: u8) -> Vec<u8> {
             .interpreter("/lib64/ld-linux-x86-64.so.2")
             .named(14, "liba.so.1")
             .named(1, "libc.so.6")
-            .note(b"FDO", 0x407c_0c0a, b"[{\"soname\":[\"libz.so.1\"]}]\0");
+            .note(b"FDO", 0x407c_0c0a, b"[{\"soname\":[\"libz.so.1\"]}]\0")
+            .note(b"GNU", 3, &[0x5a; 20]);
     }
     built.bytes()
 }
@@ -224,6 +227,7 @@ fn a_read_that_judges_the_file_type_itself_is_told_apart() {
             "measured",
             "hardening",
             "dlopen",
+            "build_id",
             "symbols",
             "library",
             "interface",
@@ -249,6 +253,29 @@ fn a_read_that_judges_the_file_type_itself_is_told_apart() {
         Ok(())
     });
     assert!(matches!(found, Err(TestError::Fail(..))), "{found:?}");
+}
+
+/// `binary` written into a directory of the test's own and opened: the
+/// directory, which holds it while it is read, and the file.
+fn on_its_disk(binary: &[u8]) -> (tempfile::TempDir, std::fs::File) {
+    let directory = tempfile::Builder::new()
+        .prefix("atomos-elf-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory");
+    let path = directory.path().join("binary");
+    std::fs::write(&path, binary).expect("written");
+    let file = std::fs::File::open(&path).expect("opened");
+    (directory, file)
+}
+
+/// An answer of a file on its disk in the terms of its bytes in memory:
+/// what it answered, or why it refused; a place of it that could not be
+/// read, which no file a test wrote has, fails the test.
+fn in_memory_terms<T>(answer: Result<T, atomos_elf::Unanswered>) -> Result<T, Error> {
+    answer.map_err(|error| match error {
+        atomos_elf::Unanswered::Elf(error) => error,
+        atomos_elf::Unanswered::Unread(error) => panic!("{}", atomos_error::said(&error)),
+    })
 }
 
 /// The writer that begins an object of `kind`: a relocatable object, a
@@ -359,5 +386,57 @@ proptest! {
                 runpath,
             })
         );
+    }
+
+    /// Verifies: REQ-IMAGE-382. Technique: property, fault-injection. Oracle: relation.
+    /// Held to the bytes in memory, which every reader reads alike: whatever a
+    /// fault makes of a file the writer wrote, the file on its disk answers for
+    /// its build ID and its sections as its bytes in memory do, what they
+    /// refuse refused for the same reason: one code path reads both
+    /// (`atomos_elf::OnDisk`).
+    #[test]
+    fn a_file_on_disk_answers_as_its_bytes_in_memory(binary in broken_files()) {
+        let (_directory, file) = on_its_disk(&binary);
+        let on_disk = atomos_elf::OnDisk::new(&file).expect("its length");
+        prop_assert_eq!(
+            in_memory_terms(on_disk.build_id()),
+            atomos_elf::build_id(&binary)
+        );
+        for name in [&b".comment"[..], b".shstrtab", b"__llvm_covfun"] {
+            prop_assert_eq!(
+                in_memory_terms(on_disk.section(name)),
+                atomos_elf::section(&binary, name)
+            );
+        }
+    }
+
+    /// Verifies: REQ-IMAGE-381. Technique: property. Oracle: relation.
+    /// A program's or a library's build ID is the description of the first note
+    /// of GNU's of the type `NT_GNU_BUILD_ID` written, among notes of any owner
+    /// and type before and after it, each in a segment of its own; none where
+    /// none was written -- as LLVM's profiling runtime finds the build ID it
+    /// names a profile's program by.
+    #[test]
+    fn a_build_id_is_the_first_gnu_build_id_note_written(
+        notes in proptest::collection::vec(
+            (
+                prop_oneof![Just(&b"GNU"[..]), Just(&b"FDO"[..]), Just(&b"Go"[..])],
+                0u32..6,
+                proptest::collection::vec(any::<u8>(), 0..40),
+            ),
+            0..6,
+        ),
+        kind in 1u8..3,
+    ) {
+        let mut built = begun(kind);
+        for (owner, kind, description) in &notes {
+            built.note(owner, *kind, description);
+        }
+        let written = notes
+            .iter()
+            .find(|(owner, kind, _)| *owner == b"GNU" && *kind == 3)
+            .map(|(.., description)| description.as_slice());
+        let binary = built.bytes();
+        prop_assert_eq!(atomos_elf::build_id(&binary), Ok(written));
     }
 }
