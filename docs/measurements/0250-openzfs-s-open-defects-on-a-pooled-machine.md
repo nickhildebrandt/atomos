@@ -241,5 +241,16 @@ Its ticks, writing / reading back, per round:
   shown to avoid the defect, since the reported crash site is shared, so it
   is not set (the coordinator's ruling of 2026-12-24).
 - #19235: no parameter avoids it.
+- **Note 2026-12-30** (roadmap M19.60, D-20261230-0913): two defects of
+  Direct I/O, which this measurement did not load, joined the list:
+  [#20459](https://github.com/openzfs/zfs/issues/20459), a kernel panic
+  under parallel `O_DIRECT` writers into a new file, and
+  [#20257](https://github.com/openzfs/zfs/issues/20257), a Direct I/O
+  write `fsync` acknowledged lost at a power failure. Direct I/O is off
+  from the module's load (`zfs_dio_enabled=0`, claim
+  `storage:direct_io_off`) until a pinned release mends #20459; its
+  reproduction on 2.4.5 is M19.60's, and #20257 on a stripe of several
+  members is measured by a block of its own, 48-stripedirectwrite
+  (D-20261230-0948). The findings above are unchanged.
 - Measured again when OpenZFS's pin moves or the list is read again: a
   test holds the release the list says it was read for to `zfs::VERSION`.

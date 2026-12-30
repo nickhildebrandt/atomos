@@ -1057,7 +1057,8 @@ dataset's `direct=standard` acts as `disabled` then, and `direct=always`
 only makes its every request uncached. It stays off until the first
 OpenZFS release atomos ships holds the fix of #20459, and a test of the
 storage module holds the option to that issue's row in the list of the
-pinned release's known defects.
+pinned release's known defects. The claim `storage:direct_io_off` shows it
+on the running machine.
 
 ### Looked after
 
@@ -1552,7 +1553,13 @@ page above, which OpenZFS takes), `storage:block_cloning_off` (on a pool on a
 file of memory whose block cloning is enabled, a random mebibyte copied by
 `cp` is the same as its original, the pool's `bcloneused` is nought after
 it, and `zfs_bclone_enabled` is 0; broken by writing 1 there, which OpenZFS
-reads at every copy, so that the copy clones), `storage:zed_said` (`zed` in this boot's journal),
+reads at every copy, so that the copy clones), `storage:direct_io_off` (on a
+pool on a file of memory, four random mebibytes written by `dd` with
+`O_DIRECT`, a mebibyte a request, are read back the same, the pool's
+`direct_write_count` in its `iostats` is nought after it, and
+`zfs_dio_enabled` is 0; broken by writing 1 there, which OpenZFS reads at
+every request, so that the write goes straight to the disk),
+`storage:zed_said` (`zed` in this boot's journal),
 `storage:zed_runtime` (`/run/zfs-zed/zed.pid` names the process systemd
 says is the unit's main one, and `/run/zfs-zed/zed.state` is beside it;
 broken by another number in the file, mended by systemd's), and what OpenZFS
