@@ -150,6 +150,38 @@ pub fn stated(
     rootfs.write(OS_RELEASE, text.as_bytes(), 0o644)
 }
 
+/// What an SSH login is greeted with, as the `identity` module wrote it.
+const GREETING: &str = "/etc/motd";
+
+/// The greeting of a login, `/etc/motd`, with its last line: the system
+/// and the image's `version`, as [`stated`] wrote it into `os-release`
+/// (roadmap M18.55; [`atomos_config::os_release::system_line`]), below the
+/// lines the `identity` module wrote of the machine. Written here, by the
+/// step that knows the version, so that the version has one writer and the
+/// greeting cannot say another than `os-release`. Where the project greets
+/// with a text of its own (`its_own`, [`atomos_config::expectations::greets_with_its_own`])
+/// or no module greeted, nothing is added.
+///
+/// # Errors
+///
+/// What the root refused.
+pub fn greeted(
+    rootfs: &mut Rootfs,
+    version: &str,
+    its_own: bool,
+) -> Result<(), atomos_modulekit::rootfs::Error> {
+    if its_own {
+        return Ok(());
+    }
+    let Some(written) = rootfs.read(GREETING) else {
+        return Ok(());
+    };
+    let mut greeting = String::from_utf8_lossy(written).into_owned();
+    let line = atomos_config::os_release::system_line(&greeting, version);
+    greeting.push_str(&line);
+    rootfs.write(GREETING, greeting.as_bytes(), 0o644)
+}
+
 /// The certificate of the key the build signs the UKI with, `certificates`
 /// in PEM, laid into the image's `/usr` ([`atomos_image::admission::SIGNERS`]):
 /// what the running system believes a UKI's signature by before atomos Setup
@@ -1761,6 +1793,40 @@ mod tests {
         );
         // The field the writer reads the digest from, one name.
         assert_eq!(super::DECLARATION, atomos_brake::declaration::FIELD);
+    }
+
+    #[test]
+    fn a_login_s_greeting_ends_with_the_version_os_release_states() {
+        // Roadmap M18.55 and the coordinator's ruling of 2026-12-29 19:08
+        // (item 6): the greeting's last line names the image's version, the
+        // one `stated` writes, below the machine's lines the identity module
+        // wrote and aligned with them; a project's own greeting, or none,
+        // is left as it is. Oracle: the text by hand.
+        let identity = atomos_config::os_release::greeting("gw01", Some("Berlin's gateway"));
+        let greeting = |its_own: bool, written: Option<&str>| {
+            let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
+            if let Some(written) = written {
+                rootfs
+                    .write(super::GREETING, written.as_bytes(), 0o644)
+                    .expect("written");
+            }
+            super::greeted(&mut rootfs, "20261230t1200z", its_own).expect("greeted");
+            rootfs
+                .read(super::GREETING)
+                .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
+        };
+        assert_eq!(
+            greeting(false, Some(&identity)).as_deref(),
+            Some(
+                "    Machine: gw01\nDescription: Berlin's gateway\n     System: atomos \
+                 20261230t1200z\n"
+            )
+        );
+        assert_eq!(
+            greeting(true, Some("Ask the keeper.\n")).as_deref(),
+            Some("Ask the keeper.\n")
+        );
+        assert_eq!(greeting(false, None), None);
     }
 
     #[test]
