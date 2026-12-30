@@ -12,7 +12,11 @@
 //! ```
 //!
 //! - the kind, one of three and no fourth: `object`, which the library
-//!   allocates and its release function frees by its one argument;
+//!   allocates and its release function frees by its one argument -- the
+//!   object's pointer, the address of a pointer it clears (`T **`, as
+//!   `Esys_Finalize` and `avcodec_free_context` take it), or an untyped one
+//!   (`void *`, a library's own `free`, as `Esys_Free`), as its declaration
+//!   takes it (the private `Taking`);
 //!   `child:<parent C type>`, which its release function releases through
 //!   its parent, `(parent, child)` -- its owner holds the parent's owner, a
 //!   clone where the parent counts references and else a borrow for the
@@ -499,6 +503,9 @@ struct Declarations {
     aliases: BTreeMap<String, String>,
     /// The functions: their parameters' count and their answer.
     functions: BTreeMap<String, (usize, Answer)>,
+    /// The functions: the type of their first parameter, as bindgen and
+    /// rustfmt write it.
+    firsts: BTreeMap<String, String>,
 }
 
 impl Declarations {
@@ -540,6 +547,9 @@ impl Declarations {
                     }
                     if let Some(read) = signed(&signature) {
                         declarations.functions.insert(name.to_owned(), read);
+                    }
+                    if let Some(first) = first_parameter(&signature) {
+                        declarations.firsts.insert(name.to_owned(), first);
                     }
                 }
                 _ => {}
@@ -608,6 +618,60 @@ fn signed(signature: &str) -> Option<(usize, Answer)> {
         ),
     };
     Some((parameters, answer))
+}
+
+/// The type of the first parameter of the function `signature` declares
+/// on one line, its blanks as one: the text after the name's `:` and
+/// before the comma or bracket that ends it, outside any bracket; none
+/// where it takes none.
+fn first_parameter(signature: &str) -> Option<String> {
+    let open = signature.find('(')?;
+    let mut depth = 0_usize;
+    let mut before = ' ';
+    let mut end = None;
+    for (at, character) in signature[open + 1..].char_indices() {
+        let closing = matches!(character, ')' | ']') || (character == '>' && before != '-');
+        before = character;
+        if depth == 0 && (character == ',' || character == ')') {
+            end = Some(open + 1 + at);
+            break;
+        }
+        if matches!(character, '(' | '[' | '<') {
+            depth += 1;
+        } else if closing {
+            depth = depth.saturating_sub(1);
+        }
+    }
+    let parameter = &signature[open + 1..end?];
+    let (_, written) = parameter.split_once(':')?;
+    let written = written.split_whitespace().collect::<Vec<_>>().join(" ");
+    (!written.is_empty()).then_some(written)
+}
+
+/// How an object's release function takes it, as its declaration's one
+/// parameter says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Taking {
+    /// The object's pointer, of its type or an alias of it.
+    Pointer,
+    /// The address of a pointer to it, which the function clears once the
+    /// object is released (`T **`).
+    Address,
+    /// An untyped pointer (`void *`): the library's own `free` of what it
+    /// allocated.
+    Untyped,
+}
+
+impl Taking {
+    /// How a function whose first parameter is of the type `first` takes
+    /// an object of the type `c_type`.
+    fn of(first: Option<&str>, c_type: &str) -> Self {
+        match first {
+            Some("*mut ::core::ffi::c_void") => Self::Untyped,
+            Some(first) if first == format!("*mut *mut {c_type}") => Self::Address,
+            _ => Self::Pointer,
+        }
+    }
 }
 
 /// `c_type` in Rust's form: its parts apart by `_`, each capitalised and
@@ -864,6 +928,9 @@ struct Writer<'a> {
     /// Of each function the declarations make, whether it answers a
     /// pointer.
     answers: BTreeMap<String, bool>,
+    /// Of each function the declarations make, the type of its first
+    /// parameter.
+    firsts: BTreeMap<String, String>,
 }
 
 impl Writer<'_> {
@@ -998,17 +1065,44 @@ impl Writer<'_> {
         let (id, c, release) = (self.binding.precondition, line.c_type, line.release);
         match line.kind {
             Kind::Object => {
+                let taking = Taking::of(self.firsts.get(release).map(String::as_str), c);
+                match taking {
+                    Taking::Pointer => {}
+                    Taking::Address => self.push("        let mut object = self.object.as_ptr();"),
+                    Taking::Untyped => self.push(
+                        "        let object = self.object.as_ptr().cast::<::core::ffi::c_void>();",
+                    ),
+                }
                 self.safety(
                     "        ",
                     &format!(
                         "{id}: the owner holds the object's one reference of its own, handed \
                          over to it, and is dropped once: the object is released once, by \
-                         `{release}`, and never used after."
+                         `{release}`, and never used after{}.",
+                        match taking {
+                            Taking::Pointer => "",
+                            Taking::Address => {
+                                "; the pointer whose address it is handed is the drop's own \
+                                 copy, which it clears"
+                            }
+                            Taking::Untyped => {
+                                "; it takes the object as the untyped pointer it allocated it \
+                                 as"
+                            }
+                        }
                     ),
                 );
-                self.push(&format!(
-                    "        unsafe {{ super::ffi::{release}(self.object.as_ptr()) }};"
-                ));
+                self.push(&match taking {
+                    Taking::Pointer => {
+                        format!("        unsafe {{ super::ffi::{release}(self.object.as_ptr()) }};")
+                    }
+                    Taking::Address => {
+                        format!("        unsafe {{ super::ffi::{release}(&raw mut object) }};")
+                    }
+                    Taking::Untyped => {
+                        format!("        unsafe {{ super::ffi::{release}(object) }};")
+                    }
+                });
             }
             Kind::Child(of) => {
                 self.safety(
@@ -1343,6 +1437,7 @@ pub fn written(binding: &Binding, list: &str, declarations: &str) -> Result<Stri
         binding,
         lines: Vec::new(),
         answers,
+        firsts: declarations.firsts.clone(),
     };
     writer.header();
     for line in &lines {
@@ -1359,7 +1454,10 @@ pub fn written(binding: &Binding, list: &str, declarations: &str) -> Result<Stri
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use super::{Answer, Declarations, Error, HANDLES, LIST, Refusal, rust_name, signed, written};
+    use super::{
+        Answer, Declarations, Error, HANDLES, LIST, Refusal, Taking, first_parameter, rust_name,
+        signed, written,
+    };
     use crate::binding::{Binding, Enumerators, Macros, Source};
 
     /// The fixture library's binding.
@@ -1504,6 +1602,53 @@ mod tests {
         ] {
             assert_eq!(rust_name(c), rust, "{c}");
         }
+    }
+
+    /// Verifies: REQ-CI-640. Technique: syntax, a first parameter of each
+    /// form and none. Oracle: Rust's function syntax as bindgen and rustfmt
+    /// write it, and decision 0422 section 4.1 -- an object freed by its
+    /// pointer, by the address of a pointer the release clears (`T **`), or
+    /// by the library's untyped free (`void *`).
+    #[test]
+    fn a_release_function_takes_its_object_as_its_first_parameter_says() {
+        for (signature, first) in [
+            ("pub fn f(a: *mut x);", Some("*mut x")),
+            ("pub fn f(a: *mut *mut x, b: u8);", Some("*mut *mut x")),
+            (
+                "pub fn f( a : *mut   ::core::ffi::c_void );",
+                Some("*mut ::core::ffi::c_void"),
+            ),
+            (
+                "pub fn f(h: Option<unsafe extern \"C\" fn(x: i32, y: i32) -> i32>, b: u8);",
+                Some("Option<unsafe extern \"C\" fn(x: i32, y: i32) -> i32>"),
+            ),
+            ("pub fn f();", None),
+            ("pub fn f(a: u8", None),
+        ] {
+            assert_eq!(first_parameter(signature).as_deref(), first, "{signature}");
+        }
+        assert_eq!(Taking::of(Some("*mut x"), "x"), Taking::Pointer);
+        assert_eq!(Taking::of(Some("*mut x_t"), "x"), Taking::Pointer);
+        assert_eq!(Taking::of(None, "x"), Taking::Pointer);
+        assert_eq!(Taking::of(Some("*mut *mut x"), "x"), Taking::Address);
+        assert_eq!(Taking::of(Some("*mut *mut y"), "x"), Taking::Pointer);
+        assert_eq!(
+            Taking::of(Some("*mut ::core::ffi::c_void"), "x"),
+            Taking::Untyped
+        );
+        let declared = Declarations::of(
+            "pub fn close(a: *mut *mut t);
+pub fn free(p: *mut ::core::ffi::c_void);
+",
+        );
+        assert_eq!(
+            declared.firsts.get("close").map(String::as_str),
+            Some("*mut *mut t")
+        );
+        assert_eq!(
+            declared.firsts.get("free").map(String::as_str),
+            Some("*mut ::core::ffi::c_void")
+        );
     }
 
     /// Verifies: REQ-CI-640. Technique: syntax, each form a declaration

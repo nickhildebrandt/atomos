@@ -1099,24 +1099,21 @@ impl Machine {
 
     /// What the brake's clock unit read for the writer
     /// ([`atomos_brake::clock::SENSED`]): the boot's identifier, `boot`, and
-    /// the TPM's clock, `tpm`, as `tpm2_readclock` answers -- none where
-    /// the TPM did not answer.
+    /// the TPM's clock, `tpm`, as `atomos-update brake clock` writes them --
+    /// none where the TPM did not answer.
     pub(crate) fn sensed(&self, boot: &str, tpm: Option<u64>) {
         self.sensed_safe(boot, tpm, true);
     }
 
     /// The same, the TPM saying its clock is `safe` or not.
     pub(crate) fn sensed_safe(&self, boot: &str, tpm: Option<u64>, safe: bool) {
-        let safe = if safe { "yes" } else { "no" };
-        let answer = tpm.map_or_else(String::new, |clock| {
-            format!(
-                "time: {clock}\nclock_info:\n  clock: {clock}\n  reset_count: 0\n  \
-                 restart_count: 0\n  safe: {safe}\n"
-            )
-        });
+        let sensed = atomos_brake::clock::Sensed {
+            boot: atomos_brake::clock::boot(boot).expect("a boot's identifier"),
+            tpm: tpm.map(|clock| atomos_brake::clock::TpmClock { clock, safe }),
+        };
         self.write(
             atomos_brake::clock::SENSED.trim_start_matches('/'),
-            format!("{boot}\n{answer}"),
+            atomos_brake::clock::written(&sensed),
         );
     }
 
