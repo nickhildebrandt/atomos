@@ -57,16 +57,13 @@ pub static SCENARIO_FLAG: Flag = Flag::long(
 .takes(Argument::new("NAME", Kind::Choice(&SCENARIOS)).read_as::<String>())
 .repeated();
 
-/// `--base`: the commit something is held against as its base -- the
-/// release before, which a shift the candidate's table of budgets accepts
-/// for one release names, or the base a pin's translations are held to
-/// (`validate fold`), or the base a change is read since (`__machine-tests`):
-/// one name, one definition (CLI-035).
+/// `--base`: the commit something is held against as its base -- the base
+/// a pin's translations are held to (`validate fold`), or the base a change
+/// is read since (`__machine-tests`): one name, one definition (CLI-035).
 pub static BASE: Flag = Flag::long(
     "base",
-    "the commit meant as the base: the bench's, the release before's in full, which a shift the \
-     candidate's ci/budgets.tsv accepts for one release names; validate fold's, the base a pin's \
-     translations are held to; __machine-tests's, the base the change is read since",
+    "the commit meant as the base: validate fold's, the base a pin's translations are held to; \
+     __machine-tests's, the base the change is read since",
 )
 .takes(Argument::new("COMMIT", Kind::Text).read_as::<String>());
 
@@ -121,7 +118,6 @@ pub static SCENARIO_VERIFY: Command = Command {
         &ROUNDS_FLAG,
         &WARM_ROUNDS,
         &SCENARIO_FLAG,
-        &BASE,
         &SEED_ROOM,
     ],
     relations: &[
