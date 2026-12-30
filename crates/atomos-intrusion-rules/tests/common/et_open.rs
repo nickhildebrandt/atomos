@@ -22,7 +22,7 @@ pub(crate) fn archive() -> Vec<u8> {
 }
 
 /// The pin's form, `pin.tsv`: a key and its value, the columns its header
-/// declares, as `cargo xtask intrusion-rules refresh` writes it.
+/// declares, as `cargo xtask intrusion-rules update` writes it.
 pub(crate) const PIN: atomos_tsv::Form<2> = atomos_tsv::Form::new(["key", "value"]);
 
 /// The pin's text.

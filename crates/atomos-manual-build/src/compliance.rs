@@ -78,7 +78,7 @@ pub(crate) enum Error {
     },
     /// The pin is not what the pinned release writes.
     #[error(
-        "{path} is not the pin of the pinned release: `cargo xtask compliance pin {commit}` \
+        "{path} is not the pin of the pinned release: `cargo xtask compliance update --commit {commit}` \
          writes it again"
     )]
     Differs {

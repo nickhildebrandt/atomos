@@ -5,7 +5,7 @@
 //! 0263's amendment): the run's instance and its probes, named by its
 //! process, taken away by the unit that runs the claim once it stopped
 //! however -- `ExecStopPost=atomos-hardware-harness sweep`, as `cargo
-//! xtask hardware` starts it on the laptop -- and, where a run had no such
+//! xtask machine verify` starts it on the laptop -- and, where a run had no such
 //! unit, by the next claim before it runs. Each run is killed by SIGKILL
 //! in the middle of its measurement, once the person's manager starts an
 //! app's unit: the app the run opened by its item in the overview's dock,
@@ -39,7 +39,7 @@ use super::gestures::{PROGRAM, the_harness_put_on};
 use super::login::logged_in_as;
 use super::pooled::as_root;
 
-/// The unit the killed run runs in, named as `cargo xtask hardware` names
+/// The unit the killed run runs in, named as `cargo xtask machine verify` names
 /// a claim's.
 const UNIT: &str = "atomos-hardware-harness-app-starts";
 

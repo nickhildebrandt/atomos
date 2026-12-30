@@ -1,5 +1,5 @@
 # A component of atomos's sysroot: every file it lays, by its mode and
-# SHA-256, and every link. Written by `cargo xtask sysroot pin` from the
+# SHA-256, and every link. Written by `cargo xtask sysroot update` from the
 # build facility's result; not edited by hand.
 component openzfs 2.4.5
 key 613bef59320cbe73791c54c9bc5dea129dbbe17de5413a73d60057be113c226f
