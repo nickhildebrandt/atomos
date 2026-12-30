@@ -1,0 +1,37 @@
+[package]
+name = "atomos-text"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Text: shaping, fonts and outlines, segmentation, bidi, paragraph layout"
+
+[package.metadata.atomos]
+domain = "desktop/libraries"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The bidirectional class and the paired brackets of every character, of
+# the tree's one version of Unicode (decision 0205), from ICU4X's compiled
+# data, which the tests hold to the tree's database.
+icu_properties = { workspace = true }
+# The one implementation of the bidirectional algorithm, which reads its
+# data from this crate's source alone.
+unicode-bidi = { workspace = true }
+# A bracket's canonical equivalent (U+2329 is U+3008), by the tree's one
+# decomposition (decisions 0108 and 0205).
+unicode-normalization = { workspace = true }
+
+[dev-dependencies]
+# The shaper's own Unicode tables, held to the tree's database.
+harfrust = { workspace = true }
+# The identifier tables of the parser of every procedural macro beneath
+# this crate, held to the tree's database (decision 0397).
+unicode-ident = { workspace = true }
+
+[lints]
+workspace = true

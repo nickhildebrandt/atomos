@@ -674,6 +674,7 @@ pub const RULES: &[Rule] = &[
     cryptography::fences::AUDIT,
     cryptography::fuzzing::FUZZING,
     formats::versions::RULE,
+    character_database::libraries::RULE,
     upstreams::WAYLAND_BACKEND,
     rule_ids::RULE,
     blessing::RULE,
@@ -1066,6 +1067,7 @@ mod tests {
                 "C-CRYPTO-1",
                 "C-CRYPTO-2",
                 "C-CRYPTO-3",
+                "C-UNICODE-2",
                 "C-ADOPTED-1",
             ]
         );

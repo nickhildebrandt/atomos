@@ -1493,6 +1493,14 @@ pub(crate) fn declared(manifest: &toml::Table, inherited: Option<&toml::Table>) 
         .collect()
 }
 
+/// The `[workspace.dependencies]` of a manifest, if it has them.
+pub(crate) fn workspace_dependencies(manifest: &toml::Table) -> Option<&toml::Table> {
+    manifest
+        .get("workspace")
+        .and_then(|workspace| workspace.get("dependencies"))
+        .and_then(toml::Value::as_table)
+}
+
 /// The package a dependency's `entry` names in its `package`, where it
 /// names one that is not empty.
 pub(crate) fn renamed(entry: &toml::Value) -> Option<&str> {

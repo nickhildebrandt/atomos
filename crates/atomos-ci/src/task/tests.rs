@@ -1354,6 +1354,114 @@ fn the_fix_writes_the_width_table_the_character_database_makes() {
     assert!(matches!(fixed(root, &every()), Err(Error::Unread { .. })));
 }
 
+/// Verifies: REQ-TEXT-1. Technique: state-transition (the width table's
+/// files alone, then the properties' too: the table made, nothing left to
+/// make, a file of the properties' missing). Oracle: specification -- the
+/// fix writes the properties' table where the tree holds what it is made
+/// from, and fails naming the file it misses.
+#[test]
+fn the_fix_writes_the_properties_table_where_the_tree_holds_its_files() {
+    use atomos_conformance::character_database::{DIRECTORY, FILES, TABLE, properties};
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let root = directory.path();
+    git(root, &["init", "-q"]);
+    for place in [DIRECTORY, TABLE, properties::TABLE] {
+        let place = root.join(place);
+        let made = if place.extension().is_some() {
+            place.parent().expect("a directory").to_owned()
+        } else {
+            place
+        };
+        std::fs::create_dir_all(made).expect("made");
+    }
+    // A database every property of which takes its default everywhere.
+    let defaults = [
+        ("BidiMirroring.txt", "# @missing: 0000..10FFFF; <none>\n"),
+        (
+            "DerivedBidiClass.txt",
+            "# @missing: 0000..10FFFF; Left_To_Right\n",
+        ),
+        (
+            "DerivedCombiningClass.txt",
+            "# @missing: 0000..10FFFF; Not_Reordered\n",
+        ),
+        (
+            "DerivedCoreProperties.txt",
+            "# @missing: 0000..10FFFF; InCB; None\n",
+        ),
+        (
+            "DerivedGeneralCategory.txt",
+            "# @missing: 0000..10FFFF; Cn\n",
+        ),
+        (
+            "DerivedJoiningGroup.txt",
+            "# @missing: 0000..10FFFF; No_Joining_Group\n",
+        ),
+        ("DerivedJoiningType.txt", "# @missing: 0000..10FFFF; U\n"),
+        ("EastAsianWidth.txt", "# @missing: 0000..10FFFF; N\n"),
+        (
+            "GraphemeBreakProperty.txt",
+            "# @missing: 0000..10FFFF; Other\n",
+        ),
+        (
+            "IndicSyllabicCategory.txt",
+            "# @missing: 0000..10FFFF; Other\n",
+        ),
+        ("LineBreak.txt", "# @missing: 0000..10FFFF; XX\n"),
+        (
+            "PropertyValueAliases.txt",
+            "# @missing: 0000..10FFFF; Bidi_Paired_Bracket; <none>\n\
+             # @missing: 0000..10FFFF; Bidi_Paired_Bracket_Type; n\n\
+             bc ; L ; Left_To_Right\nbpt; n ; None\nccc; 0; NR ; Not_Reordered\nea ; N ; Neutral\ngc ; Cn ; Unassigned\n\
+             GCB; XX ; Other\nInCB; None ; None\nInSC; Other ; Other\njg ; No_Joining_Group ; No_Joining_Group\n\
+             jt ; U ; Non_Joining\nlb ; XX ; Unknown\nSB ; XX ; Other\nsc ; Zzzz ; Unknown\n\
+             vo ; R ; Rotated\nWB ; XX ; Other\n",
+        ),
+        ("Scripts.txt", "# @missing: 0000..10FFFF; Unknown\n"),
+        (
+            "SentenceBreakProperty.txt",
+            "# @missing: 0000..10FFFF; Other\n",
+        ),
+        ("VerticalOrientation.txt", "# @missing: 0000..10FFFF; R\n"),
+        ("WordBreakProperty.txt", "# @missing: 0000..10FFFF; Other\n"),
+    ];
+    let mut files: Vec<&str> = FILES.to_vec();
+    files.extend(properties::FILES);
+    files.sort_unstable();
+    files.dedup();
+    for file in &files {
+        let header = if *file == "emoji-data.txt" {
+            "# emoji-data.txt\n# Version: 18.0\n".to_owned()
+        } else {
+            format!("# {}-18.0.0.txt\n", file.trim_end_matches(".txt"))
+        };
+        let body = defaults
+            .iter()
+            .find(|(named, _)| named == file)
+            .map_or("", |(_, body)| body);
+        std::fs::write(root.join(DIRECTORY).join(file), header + body).expect("written");
+    }
+    let (written, _) = fixed(root, &every()).expect("fixed");
+    assert_eq!(written, [TABLE, properties::TABLE]);
+    let texts = properties::FILES
+        .map(|file| std::fs::read_to_string(root.join(DIRECTORY).join(file)).expect("laid"));
+    let table = std::fs::read_to_string(root.join(properties::TABLE)).expect("written");
+    assert_eq!(
+        Ok(table.clone()),
+        properties::generated(texts.each_ref().map(String::as_str))
+    );
+    assert!(table.contains("\nlb\t0000\tXX\n"), "{table}");
+    assert_eq!(
+        fixed(root, &every()).expect("fixed"),
+        (Vec::new(), Vec::new())
+    );
+    std::fs::remove_file(root.join(DIRECTORY).join("LineBreak.txt")).expect("removed");
+    assert!(matches!(
+        fixed(root, &every()),
+        Err(Error::Unread { path, .. }) if path.ends_with("LineBreak.txt")
+    ));
+}
+
 /// Verifies: REQ-CI-57. Technique: partition. Oracle: specification.
 /// \u{a7}7a rule 17: the fix writes the owner table's entries into
 /// `deny.toml` and `clippy.toml` where they are not the table's, leaves

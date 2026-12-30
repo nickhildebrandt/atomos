@@ -318,6 +318,7 @@ members = [
     "crates/atomos-clubcard",
     "crates/atomos-revocation",
     "crates/atomos-scene",
+    "crates/atomos-text",
     "crates/atomos-unit-file",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
@@ -537,6 +538,29 @@ vte4 = { version = "0.10.0", features = ["v0_80"] }
 # Unicode's decompositions and marks, which the one folding of every
 # search and list of the desktop is made of (decisions 0108 and 0205).
 unicode-normalization = { version = "0.1.26", default-features = false, features = ["std"] }
+# The text stack's Unicode properties (decision 0393's text, roadmap
+# M22.478): ICU4X's compiled data of the tree's one version of Unicode
+# (decision 0205), which atomos-text's tests hold to the tree's Unicode
+# Character Database code point by code point. Without its feature
+# unicode_bidi, which would make its map of classes a second data source
+# of unicode-bidi's, one whose bracket pairs are unicode-bidi's own of
+# Unicode 16 (decision 0397 point 3, C-UNICODE-2).
+icu_properties = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
+# The Unicode Bidirectional Algorithm (UAX #9), the one atomos runs for
+# the user interface and the terminal alike (design R27): without its
+# own table of classes (Unicode 16), so that its data is atomos-text's
+# source, of the tree's one version, which gives the bracket pairs too
+# rather than the crate's compiled-in table of Unicode 16.
+unicode-bidi = { version = "0.3.18", default-features = false }
+# The shaper of the user interface library (decision 0393), here a
+# development dependency of atomos-text, whose tests hold its script
+# table, of Unicode 18.0.0 as its other tables are, to the tree's
+# database.
+harfrust = "0.16.2"
+# XID_Start and XID_Continue, by which syn reads an identifier: a
+# development dependency of atomos-text, whose tests hold its tables to the
+# tree's database (decision 0397), the version proc-macro2 and syn bring.
+unicode-ident = "1.0.26"
 # The PDF engine's and the drawing kit's rasteriser (decision 0254): exact
 # area anti-aliasing on sparse strips in safe Rust over fearless_simd,
 # hayro's at the adopted pin. Its eight-bit and float pipelines alone:

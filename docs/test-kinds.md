@@ -220,6 +220,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-terminal-text | yes | yes | yes | yes |
 | atomos-node-health | yes | yes | yes | yes |
 | atomos-test-setup | no -- each of its modes is run whole by its integration tests, against a software TPM | yes | no -- it reads its own words and files whole; the installation it makes is atomos-tpm's, and the files it writes atomos-tpm's and atomos-vault's, held by those crates' property tests, and the NV indices it defines are atomos-tpm's too, held by its software-TPM oracles | no -- what it writes is read by atomos-tpm and atomos-vault, which read_vault_seal, read_device_master_wrap, read_device_key_wrap and read_device_key_escrow fuzz |
+| atomos-text | yes | yes | no -- its tests compare every code point of the whole code space, which a property test would only sample; the generator of the table they read is property-tested in atomos-conformance | no -- it reads no input: its data is compiled in, and the database's reader is fuzzed through atomos-conformance (`read_character_database`) |
 | atomos-testkit | yes | yes | yes | yes |
 | atomos-feeds | yes | yes | yes | yes |
 | atomos-forecasts-interface | yes | yes | yes | yes |

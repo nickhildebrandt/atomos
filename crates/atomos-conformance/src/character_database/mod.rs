@@ -25,6 +25,14 @@
 //! VARIATION SELECTOR-16 widens. `cargo xtask fix` writes the table;
 //! the rule fails a table that is not what the files make, and files that
 //! do not read.
+//!
+//! The same database makes the second table, [`properties`]: every
+//! property of Unicode the text stack reads, the reference `atomos-text`'s
+//! tests hold the libraries' own data to (decision 0205's one version).
+//! One generator, one rule: the rule fails it alike.
+
+pub(crate) mod libraries;
+pub mod properties;
 
 use std::fmt::Write as _;
 
@@ -85,6 +93,10 @@ pub struct Entry<'a> {
     pub last: u32,
     /// The value, the line's second field: `W`, `Mn`, `Emoji`.
     pub value: &'a str,
+    /// The fields after it, as the line writes them between the value's
+    /// semicolon and its comment: `o` of `BidiBrackets.txt`'s
+    /// `0028; 0029; o`, and empty where the line has none.
+    pub rest: &'a str,
 }
 
 impl Entry<'_> {
@@ -131,6 +143,46 @@ pub enum Error {
         /// Why.
         why: Box<Error>,
     },
+    /// A name of a value holds a tab or a line break, which would split the
+    /// table's line it is written in.
+    #[error(
+        "line {line} names a value {value:?}, of a tab or a line break, which no line of the table holds"
+    )]
+    Unwritable {
+        /// The line of `PropertyValueAliases.txt`.
+        line: usize,
+        /// The value.
+        value: String,
+    },
+    /// A value is none of the names `PropertyValueAliases.txt` gives the
+    /// property's values.
+    #[error("{file} gives {property} the value {value}, which PropertyValueAliases.txt names not")]
+    Unaliased {
+        /// The file.
+        file: &'static str,
+        /// The property, by its short name.
+        property: &'static str,
+        /// The value.
+        value: String,
+    },
+    /// A value that should be a code point, or `<none>`, is not.
+    #[error("{file} gives {property} the value {value}, which is no code point")]
+    Uncoded {
+        /// The file.
+        file: &'static str,
+        /// The property, by its short name.
+        property: &'static str,
+        /// The value.
+        value: String,
+    },
+    /// A code point neither a line nor a default gives a value.
+    #[error("{file} gives U+{code:04X} no value: no line names it, and no @missing line")]
+    Uncovered {
+        /// The file.
+        file: &'static str,
+        /// The code point.
+        code: usize,
+    },
     /// The files are of different versions of Unicode.
     #[error("{file} is of Unicode {version}, and {first} of {expected}")]
     Versions {
@@ -157,28 +209,58 @@ pub fn read(text: &str) -> Result<Database<'_>, Error> {
     let version = version(text).ok_or(Error::Unversioned)?;
     let mut entries = Vec::new();
     for (index, line) in text.lines().enumerate() {
-        let number = index + 1;
         let data = line.split_once('#').map_or(line, |(data, _)| data).trim();
-        if data.is_empty() {
-            continue;
+        if !data.is_empty() {
+            entries.push(entry(data, index + 1)?);
         }
-        let mut fields = data.split(';').map(str::trim);
-        let range = fields.next().unwrap_or_default();
-        let value = fields
-            .next()
-            .filter(|value| !value.is_empty())
-            .ok_or(Error::Malformed { line: number })?;
-        let (first, last) = range.split_once("..").unwrap_or((range, range));
-        let (first, last) = (code_point(first), code_point(last));
-        let (Some(first), Some(last)) = (first, last) else {
-            return Err(Error::Malformed { line: number });
-        };
-        if first > last || last > LAST {
-            return Err(Error::Range { line: number });
-        }
-        entries.push(Entry { first, last, value });
     }
     Ok(Database { version, entries })
+}
+
+/// The defaults a file of the database states (UAX #44, section 4.2.10):
+/// each comment line `# @missing: <first>..<last>; <value> [; ...]`, read as
+/// a line of data, its own comment aside, in the file's order -- a later
+/// one taking the code points it names from an earlier one.
+///
+/// # Errors
+///
+/// A default that is no range, a semicolon and a value, or whose range runs
+/// backwards or past U+10FFFF.
+pub fn missing(text: &str) -> Result<Vec<Entry<'_>>, Error> {
+    text.lines()
+        .enumerate()
+        .filter_map(|(index, line)| {
+            let data = line.strip_prefix(MISSING)?;
+            let data = data.split_once('#').map_or(data, |(data, _)| data);
+            Some(entry(data.trim(), index + 1))
+        })
+        .collect()
+}
+
+/// The comment that opens a line of a default.
+const MISSING: &str = "# @missing:";
+
+/// A line's data, its comment taken off, read: line `number`.
+fn entry(data: &str, number: usize) -> Result<Entry<'_>, Error> {
+    let (range, fields) = data.split_once(';').unwrap_or((data, ""));
+    let (value, rest) = fields.split_once(';').unwrap_or((fields, ""));
+    let (range, value) = (range.trim(), value.trim());
+    if value.is_empty() {
+        return Err(Error::Malformed { line: number });
+    }
+    let (first, last) = range.split_once("..").unwrap_or((range, range));
+    let (Some(first), Some(last)) = (code_point(first), code_point(last)) else {
+        return Err(Error::Malformed { line: number });
+    };
+    if first > last || last > LAST {
+        return Err(Error::Range { line: number });
+    }
+    Ok(Entry {
+        first,
+        last,
+        value,
+        rest: rest.trim(),
+    })
 }
 
 /// The file `file` as the tree holds it, made from `published`, its text as
@@ -269,21 +351,8 @@ pub fn generated(texts: [&str; 5]) -> Result<String, Error> {
         read_file(3, hangul)?,
         read_file(4, core)?,
     ];
+    versions(FILES.into_iter().zip(&databases))?;
     let version = databases[0].version;
-    for (file, database) in FILES.into_iter().zip(&databases) {
-        let agrees = database.version == version
-            || version
-                .strip_prefix(database.version)
-                .is_some_and(|update| update.starts_with('.'));
-        if !agrees {
-            return Err(Error::Versions {
-                file,
-                version: database.version.to_owned(),
-                first: FILES[0],
-                expected: version.to_owned(),
-            });
-        }
-    }
     let [categories, east_asian, emoji, hangul, core] = &databases;
     let mut columns = vec![1_u8; CODE_POINTS];
     let mut ignorable = vec![false; CODE_POINTS];
@@ -326,6 +395,41 @@ pub fn generated(texts: [&str; 5]) -> Result<String, Error> {
         text_emoji[code] &= *columns == 1;
     }
     Ok(written(version, &columns, &text_emoji))
+}
+
+/// The version of Unicode the `files`, each by its name, are of: the first
+/// one's, which every other names too -- a version without an update,
+/// `18.0`, agreeing with each of its updates.
+///
+/// # Errors
+///
+/// A file of another version than the first.
+fn versions<'a, 'b>(
+    files: impl IntoIterator<Item = (&'static str, &'b Database<'a>)>,
+) -> Result<&'a str, Error>
+where
+    'a: 'b,
+{
+    let mut first: Option<(&'static str, &'a str)> = None;
+    for (file, database) in files {
+        let Some((first_file, version)) = first else {
+            first = Some((file, database.version));
+            continue;
+        };
+        let agrees = database.version == version
+            || version
+                .strip_prefix(database.version)
+                .is_some_and(|update| update.starts_with('.'));
+        if !agrees {
+            return Err(Error::Versions {
+                file,
+                version: database.version.to_owned(),
+                first: first_file,
+                expected: version.to_owned(),
+            });
+        }
+    }
+    Ok(first.map_or("", |(_, version)| version))
 }
 
 /// Every run of consecutive code points `keep` takes, with the value it
@@ -388,63 +492,92 @@ fn written(version: &str, columns: &[u8], text_emoji: &[bool]) -> String {
     out
 }
 
-/// Every file of the database and the table.
-const PLACES: &[&str] = &[DIRECTORY, TABLE];
+/// Every file of the database and the tables.
+const PLACES: &[&str] = &[DIRECTORY, TABLE, properties::TABLE];
 
-/// The table is what the files make, byte for byte, and the files read.
-fn check(tree: &Tree) -> Vec<Finding> {
-    let finding = |path: &str, message: String| Finding {
+/// A finding of the rule at `path`.
+fn finding(path: &str, message: String) -> Finding {
+    Finding {
         path: path.to_owned(),
         line: 0,
         column: 0,
         rule: ID,
         message,
-    };
+    }
+}
+
+/// The texts of `files` in [`DIRECTORY`], in their order, or the finding
+/// that one is missing or no text.
+fn texts<'a, const N: usize>(
+    tree: &'a Tree,
+    files: [&'static str; N],
+) -> Result<[&'a str; N], Finding> {
+    let mut texts = [""; N];
+    for (text, file) in texts.iter_mut().zip(files) {
+        let path = format!("{DIRECTORY}{file}");
+        match tree.file(&path).map(std::str::from_utf8) {
+            Some(Ok(read)) => *text = read,
+            Some(Err(_)) => return Err(finding(&path, Error::Unreadable { file }.to_string())),
+            None => {
+                return Err(finding(
+                    &path,
+                    "a table's file of the Unicode Character Database is missing: put Unicode's \
+                     file of the version the others are of here"
+                        .to_owned(),
+                ));
+            }
+        }
+    }
+    Ok(texts)
+}
+
+/// Each table is what the files make, byte for byte, and the files read.
+fn check(tree: &Tree) -> Vec<Finding> {
     // A tree that holds none of it is the driver's to fail: a rule that
     // reads nothing is no pass.
     if tree.under(PLACES).next().is_none() {
         return Vec::new();
     }
-    let mut texts = [""; 5];
-    for (text, file) in texts.iter_mut().zip(FILES) {
-        let path = format!("{DIRECTORY}{file}");
-        match tree.file(&path).map(std::str::from_utf8) {
-            Some(Ok(read)) => *text = read,
-            Some(Err(_)) => {
-                return vec![finding(&path, Error::Unreadable { file }.to_string())];
-            }
-            None => {
-                return vec![finding(
-                    &path,
-                    "the table's file of the Unicode Character Database is missing: put Unicode's \
-                     file of the version the others are of here"
-                        .to_owned(),
-                )];
-            }
-        }
-    }
-    match generated(texts) {
-        Err(error) => vec![finding(DIRECTORY, error.to_string())],
-        Ok(table) if tree.file(TABLE) == Some(table.as_bytes()) => Vec::new(),
-        Ok(_) => vec![finding(
+    let mut findings = Vec::new();
+    match texts(tree, FILES).map(generated) {
+        Err(missing) => findings.push(missing),
+        Ok(Err(error)) => findings.push(finding(DIRECTORY, error.to_string())),
+        Ok(Ok(table)) if tree.file(TABLE) == Some(table.as_bytes()) => {}
+        Ok(Ok(_)) => findings.push(finding(
             TABLE,
             "the table is not what the Unicode Character Database's files beside it make: run \
              cargo xtask fix, and change the files or the generator, never the table"
                 .to_owned(),
-        )],
+        )),
     }
+    if properties::held(|path| tree.file(path).is_some()) {
+        match texts(tree, properties::FILES).map(properties::generated) {
+            Err(missing) => findings.push(missing),
+            Ok(Err(error)) => findings.push(finding(DIRECTORY, error.to_string())),
+            Ok(Ok(table)) if tree.file(properties::TABLE) == Some(table.as_bytes()) => {}
+            Ok(Ok(_)) => findings.push(finding(
+                properties::TABLE,
+                "the properties' table is not what the Unicode Character Database's files make: \
+                 run cargo xtask ci --fix, and change the files or the generator, never the table"
+                    .to_owned(),
+            )),
+        }
+    }
+    findings
 }
 
 /// A small database: its five files, in [`DIRECTORY`], with a control, a
-/// mark, two wide characters and an emoji of text presentation.
+/// mark, two wide characters, an emoji of text presentation and a conjunct
+/// linker.
 const SMALL: [(&str, &str); 5] = [
     (
         "crates/atomos-terminal-text/data/character-database/DerivedGeneralCategory.txt",
-        "# DerivedGeneralCategory-17.0.0.txt\n0000..001F ; Cc # controls\n0300 ; Mn\n",
+        "# DerivedGeneralCategory-17.0.0.txt\n# @missing: 0000..10FFFF; Unassigned\n\
+         0000..001F ; Cc # controls\n0300 ; Mn\n",
     ),
     (
         "crates/atomos-terminal-text/data/character-database/EastAsianWidth.txt",
-        "# EastAsianWidth-17.0.0.txt\n4E00..4E01 ; W # wide\n",
+        "# EastAsianWidth-17.0.0.txt\n# @missing: 0000..10FFFF; N\n4E00..4E01 ; W # wide\n",
     ),
     (
         "crates/atomos-terminal-text/data/character-database/emoji-data.txt",
@@ -456,7 +589,9 @@ const SMALL: [(&str, &str); 5] = [
     ),
     (
         "crates/atomos-terminal-text/data/character-database/DerivedCoreProperties.txt",
-        "# DerivedCoreProperties-17.0.0.txt\n",
+        "# DerivedCoreProperties-17.0.0.txt\n# @missing: 0000..10FFFF; InCB; None\n\
+         00AD ; Default_Ignorable_Code_Point\n094D ; InCB; Linker\n0041 ; XID_Start\n\
+         0041 ; XID_Continue\n0300 ; XID_Continue\n",
     ),
 ];
 
@@ -489,12 +624,168 @@ const SMALL_TABLE: &str = "// SPDX-License-Identifier: Apache-2.0\n\
      \x20   ('\\u{2764}', '\\u{2764}'),\n\
      ];\n";
 
+/// The files [`properties::FILES`] names but [`SMALL`]'s, of a small
+/// database: brackets, a mirror, a default of the bidirectional classes a
+/// later one overrides, a joining causer, a script's extensions, a line
+/// break's opening and closing, a vertical orientation, a mark's combining
+/// class, the normal forms of a composed letter, a bracket canonically
+/// equivalent to another and a space only compatibly so -- a line of
+/// another part of their file passed over -- and the aliases of their
+/// values, with a default the conjunct linkers' file overrides.
+const SMALL_PROPERTIES: [(&str, &str); 16] = [
+    (
+        "crates/atomos-terminal-text/data/character-database/BidiBrackets.txt",
+        "# BidiBrackets-17.0.0.txt\n0028; 0029; o # LEFT PARENTHESIS\n0029; 0028; c\n",
+    ),
+    (
+        "crates/atomos-terminal-text/data/character-database/BidiMirroring.txt",
+        "# BidiMirroring-17.0.0.txt\n# @missing: 0000..10FFFF; <none>\n0028; 0029\n0029; 0028\n",
+    ),
+    (
+        "crates/atomos-terminal-text/data/character-database/DerivedBidiClass.txt",
+        "# DerivedBidiClass-17.0.0.txt\n# @missing: 0000..10FFFF; Left_To_Right\n\
+         # @missing: 0590..05FF; Right_To_Left\n0028..0029 ; ON\n",
+    ),
+    (
+        "crates/atomos-terminal-text/data/character-database/DerivedCombiningClass.txt",
+        "# DerivedCombiningClass-17.0.0.txt\n# @missing: 0000..10FFFF; Not_Reordered\n0300 ; 230\n",
+    ),
+    (
+        "crates/atomos-terminal-text/data/character-database/DerivedJoiningGroup.txt",
+        "# DerivedJoiningGroup-17.0.0.txt\n# @missing: 0000..10FFFF; No_Joining_Group\n",
+    ),
+    (
+        "crates/atomos-terminal-text/data/character-database/DerivedJoiningType.txt",
+        "# DerivedJoiningType-17.0.0.txt\n# @missing: 0000..10FFFF; Non_Joining\n0640 ; C\n",
+    ),
+    (
+        "crates/atomos-terminal-text/data/character-database/GraphemeBreakProperty.txt",
+        "# GraphemeBreakProperty-17.0.0.txt\n# @missing: 0000..10FFFF; Other\n000D ; CR\n",
+    ),
+    (
+        "crates/atomos-terminal-text/data/character-database/IndicSyllabicCategory.txt",
+        "# IndicSyllabicCategory-17.0.0.txt\n# @missing: 0000..10FFFF; Other\n",
+    ),
+    (
+        "crates/atomos-terminal-text/data/character-database/LineBreak.txt",
+        "# LineBreak-17.0.0.txt\n# @missing: 0000..10FFFF; XX\n0028 ; OP\n0029 ; CP\n",
+    ),
+    (
+        "crates/atomos-terminal-text/data/character-database/NormalizationTest.txt",
+        "# NormalizationTest-17.0.0.txt\n@Part0 # Specific cases\n\
+         0041 0300;00C0;0041 0300;00C0;0041 0300;\n@Part1 # Character by character test\n\
+         00C0;00C0;0041 0300;00C0;0041 0300; # LATIN CAPITAL LETTER A WITH GRAVE\n\
+         00A0;00A0;00A0;0020;0020;\n2329;3008;3008;3008;3008;\n",
+    ),
+    (
+        "crates/atomos-terminal-text/data/character-database/PropertyValueAliases.txt",
+        "# PropertyValueAliases-17.0.0.txt\n\
+         # @missing: 0000..10FFFF; Bidi_Paired_Bracket; <none>\n\
+         # @missing: 0000..10FFFF; Bidi_Paired_Bracket_Type; n\n\
+         # @missing: 0000..10FFFF; Indic_Conjunct_Break; Linker\n\
+         bc ; L ; Left_To_Right\nbc ; ON ; Other_Neutral\nbc ; R ; Right_To_Left\n\
+         bpt; c ; Close\nbpt; n ; None\nbpt; o ; Open\nccc; 0; NR ; Not_Reordered\n\
+         ccc; 230; A ; Above\n\
+         ea ; N ; Neutral\nea ; W ; Wide\ngc ; Cc ; Control\ngc ; Cn ; Unassigned\n\
+         gc ; Mn ; Nonspacing_Mark\nGCB; CR ; CR\nGCB; XX ; Other\n\
+         InCB; Linker ; Linker\nInCB; None ; None\nInSC; Other ; Other\njg ; No_Joining_Group ; No_Joining_Group\n\
+         jt ; C ; Join_Causing\njt ; U ; Non_Joining\nlb ; CP ; Close_Parenthesis\n\
+         lb ; OP ; Open_Punctuation\nlb ; XX ; Unknown\nSB ; XX ; Other\n\
+         sc ; Arab ; Arabic\nsc ; Latn ; Latin\nsc ; Syrc ; Syriac\nsc ; Zyyy ; Common\n\
+         sc ; Zzzz ; Unknown\nvo ; R ; Rotated\nvo ; U ; Upright\nWB ; XX ; Other\n",
+    ),
+    (
+        "crates/atomos-terminal-text/data/character-database/ScriptExtensions.txt",
+        "# ScriptExtensions-17.0.0.txt\n# @missing: 0000..10FFFF; <script>\n0640 ; Arab Syrc\n",
+    ),
+    (
+        "crates/atomos-terminal-text/data/character-database/Scripts.txt",
+        "# Scripts-17.0.0.txt\n# @missing: 0000..10FFFF; Unknown\n0000..0040 ; Common\n\
+         0041 ; Latin\n",
+    ),
+    (
+        "crates/atomos-terminal-text/data/character-database/SentenceBreakProperty.txt",
+        "# SentenceBreakProperty-17.0.0.txt\n# @missing: 0000..10FFFF; Other\n",
+    ),
+    (
+        "crates/atomos-terminal-text/data/character-database/VerticalOrientation.txt",
+        "# VerticalOrientation-17.0.0.txt\n# @missing: 0000..10FFFF; R\n4E00..4E01 ; U\n",
+    ),
+    (
+        "crates/atomos-terminal-text/data/character-database/WordBreakProperty.txt",
+        "# WordBreakProperty-17.0.0.txt\n# @missing: 0000..10FFFF; Other\n",
+    ),
+];
+
+/// The properties' table [`SMALL`] and [`SMALL_PROPERTIES`] make.
+const SMALL_PROPERTIES_TABLE: &str = "# @generated by `cargo xtask ci --fix` \
+     (atomos_conformance::character_database) from the\n\
+     # Unicode Character Database 17.0.0's files atomos-terminal-text holds, derived from them\n\
+     # under the Unicode License v3 (ATTRIBUTION.md): never edited by hand.\n\
+     #\n\
+     # Every property of Unicode atomos's text stack reads, of every code point: a line for\n\
+     # each run of code points of one value -- the property's short name, where the run\n\
+     # begins and its value -- each lasting to the next line of its property, the last to\n\
+     # U+10FFFF. A value is its short name in PropertyValueAliases.txt; Script_Extensions'\n\
+     # its scripts' apart by spaces; Bidi_Paired_Bracket's and Bidi_Mirroring_Glyph's a code\n\
+     # point or <none>; a binary property's Y or N; a combining class its number. NFC and NFD\n\
+     # are NormalizationTest.txt's first part: a character's normal forms C and D, its code\n\
+     # points apart by spaces, or <same> where the form is the character itself.\n\
+     version\t17.0.0\n\
+     gc\t0000\tCc\ngc\t0020\tCn\ngc\t0300\tMn\ngc\t0301\tCn\n\
+     sc\t0000\tZyyy\nsc\t0041\tLatn\nsc\t0042\tZzzz\n\
+     scx\t0000\tZyyy\nscx\t0041\tLatn\nscx\t0042\tZzzz\nscx\t0640\tArab Syrc\nscx\t0641\tZzzz\n\
+     lb\t0000\tXX\nlb\t0028\tOP\nlb\t0029\tCP\nlb\t002A\tXX\n\
+     GCB\t0000\tXX\nGCB\t000D\tCR\nGCB\t000E\tXX\n\
+     InCB\t0000\tNone\nInCB\t094D\tLinker\nInCB\t094E\tNone\n\
+     WB\t0000\tXX\n\
+     SB\t0000\tXX\n\
+     ea\t0000\tN\nea\t4E00\tW\nea\t4E02\tN\n\
+     bc\t0000\tL\nbc\t0028\tON\nbc\t002A\tL\nbc\t0590\tR\nbc\t0600\tL\n\
+     bpb\t0000\t<none>\nbpb\t0028\t0029\nbpb\t0029\t0028\nbpb\t002A\t<none>\n\
+     bpt\t0000\tn\nbpt\t0028\to\nbpt\t0029\tc\nbpt\t002A\tn\n\
+     bmg\t0000\t<none>\nbmg\t0028\t0029\nbmg\t0029\t0028\nbmg\t002A\t<none>\n\
+     jt\t0000\tU\njt\t0640\tC\njt\t0641\tU\n\
+     jg\t0000\tNo_Joining_Group\n\
+     InSC\t0000\tOther\n\
+     vo\t0000\tR\nvo\t4E00\tU\nvo\t4E02\tR\n\
+     ccc\t0000\t0\nccc\t0300\t230\nccc\t0301\t0\n\
+     NFD\t0000\t<same>\nNFD\t00C0\t0041 0300\nNFD\t00C1\t<same>\nNFD\t2329\t3008\n\
+     NFD\t232A\t<same>\n\
+     NFC\t0000\t<same>\nNFC\t2329\t3008\nNFC\t232A\t<same>\n\
+     Emoji\t0000\tN\nEmoji\t2764\tY\nEmoji\t2765\tN\n\
+     EPres\t0000\tN\nEMod\t0000\tN\nEBase\t0000\tN\nEComp\t0000\tN\nExtPict\t0000\tN\n\
+     XIDS\t0000\tN\nXIDS\t0041\tY\nXIDS\t0042\tN\n\
+     XIDC\t0000\tN\nXIDC\t0041\tY\nXIDC\t0042\tN\nXIDC\t0300\tY\nXIDC\t0301\tN\n";
+
+/// The files of `first` then those of `second`, as one tree's: `N` their
+/// number, which the compiler holds to it.
+const fn joined<const N: usize>(
+    first: &[(&'static str, &'static str)],
+    second: &[(&'static str, &'static str)],
+) -> [(&'static str, &'static str); N] {
+    let mut files = [("", ""); N];
+    let mut at = 0;
+    while at < first.len() {
+        files[at] = first[at];
+        at += 1;
+    }
+    while at < N {
+        files[at] = second[at - first.len()];
+        at += 1;
+    }
+    files
+}
+
+/// The small database whole: [`SMALL`]'s files and [`SMALL_PROPERTIES`]'.
+const SMALL_DATABASE: [(&str, &str); 21] = joined(&SMALL, &SMALL_PROPERTIES);
+
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: "\u{a7}6b",
-    holds: "the width table is what the Unicode Character Database's files make of it, byte for \
-            byte",
+    holds: "the width table and the properties' table are what the Unicode Character Database's \
+            files make of them, byte for byte",
     // Positive (decision 0279): the table is matched to what its generator
     // makes of the files the tree holds.
     class: Class::Positive,
@@ -545,21 +836,94 @@ pub(crate) const RULE: Rule = Rule {
             },
             links: &[],
         },
-    ],
-    passers: &[Case {
-        name: "the table the files make",
-        files: &{
-            let [general, width, emoji, hangul, core] = SMALL;
-            [general, width, emoji, hangul, core, (TABLE, SMALL_TABLE)]
+        Case {
+            name: "the properties' table edited by hand",
+            files: &joined::<23>(
+                &SMALL_DATABASE,
+                &[
+                    (TABLE, SMALL_TABLE),
+                    (properties::TABLE, "# Edited by hand.\n"),
+                ],
+            ),
+            links: &[],
         },
-        links: &[],
-    }],
+        Case {
+            name: "a file of the properties' database that names a value no alias names",
+            files: &{
+                let mut files = joined::<23>(
+                    &SMALL_DATABASE,
+                    &[
+                        (TABLE, SMALL_TABLE),
+                        (properties::TABLE, SMALL_PROPERTIES_TABLE),
+                    ],
+                );
+                files[SMALL.len() + 8] = (
+                    "crates/atomos-terminal-text/data/character-database/LineBreak.txt",
+                    "# LineBreak-17.0.0.txt\n# @missing: 0000..10FFFF; XX\n0028 ; QQ\n",
+                );
+                files
+            },
+            links: &[],
+        },
+        Case {
+            name: "the properties' table missing",
+            files: &joined::<22>(&SMALL_DATABASE, &[(TABLE, SMALL_TABLE)]),
+            links: &[],
+        },
+        Case {
+            name: "the properties' table without the files it is made from",
+            files: &joined::<7>(
+                &SMALL,
+                &[
+                    (TABLE, SMALL_TABLE),
+                    (properties::TABLE, SMALL_PROPERTIES_TABLE),
+                ],
+            ),
+            links: &[],
+        },
+    ],
+    passers: &[
+        Case {
+            name: "the width table the files make",
+            files: &{
+                let [general, width, emoji, hangul, core] = SMALL;
+                [general, width, emoji, hangul, core, (TABLE, SMALL_TABLE)]
+            },
+            links: &[],
+        },
+        Case {
+            name: "both tables the files make",
+            files: &joined::<23>(
+                &SMALL_DATABASE,
+                &[
+                    (TABLE, SMALL_TABLE),
+                    (properties::TABLE, SMALL_PROPERTIES_TABLE),
+                ],
+            ),
+            links: &[],
+        },
+    ],
 };
 
 #[cfg(test)]
 mod tests {
-    use super::{DIRECTORY, Entry, Error, SMALL, SMALL_TABLE, TABLE, check, generated, held, read};
+    use super::{
+        DIRECTORY, Entry, Error, SMALL, SMALL_TABLE, TABLE, check, generated, held, joined,
+        missing, read,
+    };
     use crate::Tree;
+
+    /// Verifies: REQ-TEXT-1. Technique: partition (files of both trees, and
+    /// of the second alone). Oracle: specification (the first's files, then
+    /// the second's, each in its order).
+    #[test]
+    fn two_trees_files_join_the_first_s_then_the_second_s() {
+        assert_eq!(
+            joined::<3>(&[("a", "1")], &[("b", "2"), ("c", "3")]),
+            [("a", "1"), ("b", "2"), ("c", "3")]
+        );
+        assert_eq!(joined::<1>(&[], &[("b", "2")]), [("b", "2")]);
+    }
 
     /// Verifies: REQ-OUT-4. Technique: syntax (each production of a line:
     /// a code point, a range, a value, more fields, a comment, a blank
@@ -579,24 +943,49 @@ mod tests {
                 Entry {
                     first: 0x20,
                     last: 0x20,
-                    value: "Na"
+                    value: "Na",
+                    rest: "",
                 },
                 Entry {
                     first: 0x4e00,
                     last: 0x9fff,
-                    value: "W"
+                    value: "W",
+                    rest: "",
                 },
                 Entry {
                     first: 0x1_f600,
                     last: 0x1_f600,
-                    value: "W"
+                    value: "W",
+                    rest: "extra",
                 },
                 Entry {
                     first: 0x10_ffff,
                     last: 0x10_ffff,
-                    value: "N"
+                    value: "N",
+                    rest: "",
                 },
             ]
+        );
+        assert_eq!(
+            missing(
+                "# EastAsianWidth-17.0.0.txt\n# @missing: 0000..10FFFF; N\n\
+                 # @missing: 3400..4DBF; Wide # a block\n0020 ; Na\n"
+            ),
+            Ok(vec![
+                Entry {
+                    first: 0,
+                    last: 0x10_ffff,
+                    value: "N",
+                    rest: "",
+                },
+                Entry {
+                    first: 0x3400,
+                    last: 0x4dbf,
+                    value: "Wide",
+                    rest: "",
+                },
+            ]),
+            "the defaults, in their order, each without its comment"
         );
         assert_eq!(
             read("# emoji-data.txt\n# Version: 17.0\n").map(|database| database.version),
