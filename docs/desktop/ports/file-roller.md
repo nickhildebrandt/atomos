@@ -567,14 +567,15 @@ decided. Numbers in brackets are upstream issues.
     kill, a power loss or a full disk in between lost both, and an
     interrupted extraction left a truncated file that looked complete).
     Extracted files are named in batches of 128 files or 256 MiB, the
-    replacement's batched durability (`Durability::Batched`): one
-    `syncfs(2)` a file system puts their data on the disk -- through a
-    folder opened before the first file there, so that a write-back error
-    since is said -- then each takes its name, one that replaces nothing
-    with `RENAME_NOREPLACE`, on a file system that refuses the flag by the
-    replacement's one fallback, and each folder is synced once after. On
-    FUSE, whose `syncfs` may do nothing, each file's data is synced on its
-    own. An `fsync(2)` a file took 76 seconds for 5,000 small files on
+    replacement's batched durability (each one of the files of a
+    `Batch`, `Batch::synced`): one `syncfs(2)` a file system puts their
+    data on the disk -- through a folder opened before the first file
+    there, so that a write-back error since is said -- then each takes its
+    name, one that replaces nothing with `RENAME_NOREPLACE`, on a file
+    system that refuses the flag by the replacement's one fallback, and
+    each folder is synced once after. On FUSE, whose `syncfs` may do
+    nothing, each file's data is synced on its own. An `fsync(2)` a file
+    took 76 seconds for 5,000 small files on
     btrfs here, batches 1.9, no sync 0.27; each waiting file holds two
     descriptors, its own and its folder's, so a batch holds 128 rather than
     256 below a process's 1,024. A link that replaces something waits in

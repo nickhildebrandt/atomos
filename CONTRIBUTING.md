@@ -7321,16 +7321,16 @@ it ran left behind -- is taken by its descriptor while it lives
     (`Existing::Replaced`), and, where the caller asks that nothing be
     replaced (`Existing::Refused`), by `linkat(2)` or `RENAME_NOREPLACE`.
     The directory is synced last. Its durability is one of two, each with
-    its own rule of when it holds: `Durability::Synced`, a replacement by
-    itself, durable when the call returns; and `Durability::Batched`, the
-    files of one operation -- the copies of a paste, the members of an
-    extraction -- whose data one `syncfs(2)` of each file system puts on
-    the disk before the first of them is named (`Batch::synced`; each
-    file's own sync on FUSE, whose `syncfs` may do nothing), and whose
-    names are durable once the operation syncs each directory it named
-    them in, before it says it is done. A reader meets the old content or
-    the new, whole, at every point a writer may stop -- an error, a
-    crash, a power cut (REQ-FILE-1 to REQ-FILE-4,
+    its own rule of when it holds: synced, a replacement by itself,
+    durable when the call returns; and batched, one of the files of a
+    `Batch` -- the files of one operation, the copies of a paste or the
+    members of an extraction -- whose data one `syncfs(2)` of each file
+    system puts on the disk before the first of them is named
+    (`Batch::synced`; each file's own sync on FUSE, whose `syncfs` may do
+    nothing), and whose names are durable once the operation syncs each
+    directory it named them in, before it says it is done. A reader meets
+    the old content or the new, whole, at every point a writer may stop --
+    an error, a crash, a power cut (REQ-FILE-1 to REQ-FILE-4,
     `docs/specification/files.md`). There is no third durability: what a
     program writes is worth one of these syncs or is not written to a
     file. State that grows by appending -- a journal of steps -- is
