@@ -525,6 +525,7 @@ at the rates that measurement assumes.
 | crates/atomos-ci/src/skips.rs | critical | REQ-CI-25 | the skips a run may make; a skip let through passes the gate without the job |
 | crates/atomos-ci/src/snapshot/ | critical | REQ-CI-1; REQ-CI-15; REQ-CI-17 | the advisories' and the toolchain's local snapshots stages 1 and 2 judge against; a stale snapshot judged current passes a known advisory |
 | crates/atomos-ci/src/stacks.rs | critical | M0.465; REQ-CI-612 | what each process and thread of a program its deadline cut was doing, and its last lines, read before its first signal; a fault loses the record of a hang, never a verdict, and says why |
+| crates/atomos-ci/src/steps.rs | major | REQ-TEST-225 | the effect stage's share of image steps, made and taken away with its job, and the nightly guard's verdict on a comparison; a share left behind is said as the job ends, a comparison misjudged passes a step that is not repeatable |
 | crates/atomos-ci/src/style.rs | critical | REQ-CI-27 | Vale over the manual's pages; nothing read counted as a pass would let the gate pass unchecked pages |
 | crates/atomos-ci/src/suites.rs | critical | REQ-CI-587; REQ-CI-588 | the suites every test target is run in; a target left out is never run and its failure never seen |
 | crates/atomos-ci/src/sweep/ | critical | CONTRIBUTING §10; REQ-CI-34; REQ-CI-36 | sweeps cargo's build directories under the run's lock; a sweep beside a running build removes what that build reads |
@@ -2815,6 +2816,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/simulation.rs | critical | M0.139; M0.637; REQ-SIMULATION-1; REQ-SIMULATION-2; REQ-SIMULATION-3; REQ-SIMULATION-4; REQ-SIMULATION-5; REQ-SIMULATION-6; REQ-SIMULATION-7; REQ-SIMULATION-9 | the deterministic simulation the model checks run on; a schedule drawn or a failure reported wrongly lets a model check pass that should fail |
 | crates/atomos-testkit/src/sockets.rs | minor | CONTRIBUTING §7 | the sockets bound in the namespace |
 | crates/atomos-testkit/src/sparse.rs | minor | CONTRIBUTING §5d rule 28 | whether two files hold the same bytes, a sparse disk compared a mebibyte at a time for what it holds |
+| crates/atomos-testkit/src/steps_of_the_run.rs | minor | REQ-TEST-225 | which of a run's directories of image steps the test harness names to a test's cache; a fault shares nothing, or fails the test that reads both |
 | crates/atomos-testkit/src/stepped.rs | major | [0295](../decisions/0295-the-journal-kept-by-the-clock-as-set.md); CONTRIBUTING §7 | journal files of two boots as the time service records their clocks, for the retention's tests; a fault fails those tests, visibly |
 | crates/atomos-testkit/src/systemd.rs | minor | CONTRIBUTING §7 | systemd-analyze verify of atomos's units |
 | crates/atomos-testkit/src/timed.rs | minor | CONTRIBUTING §7 | a bound on boot time and its report |

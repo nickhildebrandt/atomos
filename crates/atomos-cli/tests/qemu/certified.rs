@@ -201,7 +201,9 @@ fn rebuilt_keeping_the_esp(at: &Path, build: &dyn Fn()) {
         )],
     );
     // A build from nothing but its downloads, as every build of a test is:
-    // the steps the build before kept taken out, the shared downloads not.
+    // the steps the build before kept taken out, the shared downloads not
+    // -- nor, where the run shares its steps, what the run's tests ran
+    // under the same keys, which the run's share serves (D-20261229-1656).
     let steps = at.join("cache/steps");
     if steps.exists() {
         std::fs::remove_dir_all(&steps).expect("the steps of the build before taken out");

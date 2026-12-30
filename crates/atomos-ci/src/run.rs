@@ -532,6 +532,9 @@ struct Slot {
     verdict: PathBuf,
     /// A test job's places of its own while it runs ([`places`]).
     places: Option<tempfile::TempDir>,
+    /// The effect stage's share of its tests' image steps while it runs
+    /// ([`crate::steps::Shared`]).
+    steps: Option<crate::steps::Shared>,
 }
 
 /// Every job of `plan` run as `setting` says: what each did, in the order
@@ -589,8 +592,7 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Ran, std::io::Error
                 route.fail(steps[index]);
             }
             slot.done = Some(done);
-            // Its places go with it.
-            slot.places = None;
+            let_go(slot, setting.output);
             if failed && !setting.keep_going && ending.is_none() {
                 ending = Some(Instant::now());
             }
@@ -733,6 +735,7 @@ fn slots(plan: &Plan, setting: &Setting<'_>) -> Vec<Slot> {
                 judging: judging(job, setting),
                 verdict: named(setting.directory, &id, crate::verdict::program::VERDICT),
                 places: None,
+                steps: None,
             }
         })
         .collect()
@@ -804,7 +807,8 @@ pub(crate) fn written(mut log: File, lines: &[String]) {
 /// directory ([`crate::plan::TESTS`], or the flakes rounds' of a change,
 /// [`crate::plan::FLAKES`]) as `CARGO_TARGET_DIR`; a job that
 /// runs tests given places of its own ([`places`]), which `slot` holds
-/// while it runs.
+/// while it runs; and the effect stage's job a share of its tests' image
+/// steps, but in a run that compares them ([`crate::steps`]).
 fn start(
     job: &Job,
     slot: &mut Slot,
@@ -813,6 +817,12 @@ fn start(
 ) -> Result<Started, std::io::Error> {
     let log = File::create(&slot.log)?;
     slot.places = places(&job.need)?;
+    slot.steps = crate::steps::shares(
+        job.stage,
+        std::env::var_os(crate::steps::COMPARED).as_deref(),
+    )
+    .then(|| crate::steps::Shared::made(setting.root))
+    .transpose()?;
     program(job, slot, setting, cores)
         .start(&log, Some(setting.jobserver))
         .map_err(std::io::Error::other)
@@ -872,6 +882,10 @@ fn program(job: &Job, slot: &Slot, setting: &Setting<'_>, cores: usize) -> Progr
     } else {
         program
     };
+    let program = match &slot.steps {
+        Some(shared) => program.env(crate::steps::SHARED, shared.path()),
+        None => program,
+    };
     let program = match job.need.build {
         Some(directory @ (TESTS | FLAKES)) => {
             program.env("CARGO_TARGET_DIR", setting.root.join(directory))
@@ -881,6 +895,15 @@ fn program(job: &Job, slot: &Slot, setting: &Setting<'_>, cores: usize) -> Progr
     match &slot.places {
         Some(places) => placed(program, places.path(), |name| std::env::var_os(name)),
         None => program,
+    }
+}
+
+/// What `slot`'s job held while it ran let go of as it ends: its places,
+/// and its share of image steps, what that held said ([`crate::steps`]).
+fn let_go(slot: &mut Slot, output: &Output) {
+    slot.places = None;
+    if let Some(shared) = slot.steps.take() {
+        output.note(&shared.ended());
     }
 }
 
@@ -1496,7 +1519,7 @@ mod tests {
 
     use super::{
         Done, Name, Outcome, Overrun, SAID, Setting, Slot, Supervised, closed, divided, ended,
-        event, outcome_of, placed, places, program, pruned, relay, start,
+        event, let_go, outcome_of, placed, places, program, pruned, relay, start,
     };
     use crate::allotment::{Allotment, Tokens};
     use crate::deadline::{Basis, Deadline};
@@ -1981,6 +2004,7 @@ mod tests {
             judging: None,
             verdict: PathBuf::from("/run/lint-legacy.verdict.json"),
             places: None,
+            steps: None,
         };
         let bound = Instant::now() + Timeout::Build.duration();
         let done = loop {
@@ -2045,6 +2069,7 @@ mod tests {
             done: None,
             relayed: 0,
             places: None,
+            steps: None,
             judging: None,
             verdict: PathBuf::from("/run/lint-legacy.verdict.json"),
         };
@@ -2103,6 +2128,7 @@ mod tests {
             done: None,
             relayed: 0,
             places: None,
+            steps: None,
             judging: Some(judging),
             verdict: directory.path().join("affected-legacy.verdict.json"),
         };
@@ -2468,6 +2494,53 @@ mod tests {
         assert_eq!(handed(&tests), Some("".into()));
     }
 
+    /// Verifies: REQ-TEST-225. Technique: scenario -- the effect stage's
+    /// job with a share of image steps, started and ended. Oracle:
+    /// D-20261229-1656: the runner names the run's share to the tests in
+    /// one variable, and takes it away at the job's end, saying what it
+    /// held.
+    #[test]
+    fn the_effect_stage_s_job_is_named_its_share_of_steps_and_lets_it_go_saying_what_it_held() {
+        let jobserver = jobserver::Client::new(1).expect("a jobserver");
+        let (output, kept) = Output::kept(false);
+        let root = tempfile::tempdir().expect("a checkout");
+        let setting = Setting {
+            root: root.path(),
+            driver: Path::new("/bin/atomos-xtask"),
+            directory: Path::new("/run"),
+            environment: &[],
+            jobserver: &jobserver,
+            output: &output,
+            interrupted: &Arc::new(AtomicI32::new(0)),
+            keep_going: false,
+            deadline: &|_| Deadline {
+                within: Duration::ZERO,
+                basis: Basis::Floor,
+            },
+            opening: &opening(),
+            sysroot: None,
+        };
+        let mut slot = finished(Path::new("/run/effect-legacy.log"));
+        let alone = format!("{:?}", program(&effect_job(), &slot, &setting, 1));
+        assert!(!alone.contains(crate::steps::SHARED), "{alone}");
+        slot.steps = Some(crate::steps::Shared::made(root.path()).expect("made"));
+        let shared = slot.steps.as_ref().expect("held").path().to_path_buf();
+        let named = format!("{:?}", program(&effect_job(), &slot, &setting, 1));
+        assert!(
+            named.contains(&format!("{:?}", crate::steps::SHARED))
+                && named.contains(&format!("{:?}", shared.as_os_str())),
+            "{named}"
+        );
+        let_go(&mut slot, &output);
+        assert!(slot.steps.is_none() && !shared.exists(), "taken away");
+        assert!(
+            kept.status()
+                .contains("the run's image steps (D-20261229-1656): 0 ran"),
+            "{}",
+            kept.status()
+        );
+    }
+
     /// The slot of a job that ended, its log `log`.
     fn finished(log: &Path) -> Slot {
         Slot {
@@ -2488,6 +2561,7 @@ mod tests {
             judging: None,
             verdict: log.with_extension("verdict.json"),
             places: None,
+            steps: None,
         }
     }
 

@@ -134,6 +134,9 @@
 //! And a Git [`repository`] a test makes, Git's housekeeping off in its
 //! own configuration, so that no command run in it leaves a process
 //! behind.
+//! And the run of QEMU acceptance tests whose image steps a test shares
+//! with the run's others, or compares with them (D-20261229-1656):
+//! [`steps_of_the_run`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -204,6 +207,7 @@ pub mod simulation;
 pub mod sockets;
 pub mod sparse;
 pub mod stepped;
+pub mod steps_of_the_run;
 pub mod systemd;
 pub mod timed;
 pub mod timeout;

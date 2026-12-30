@@ -69,6 +69,11 @@ pub struct Cache {
     /// whose store only the effect stage's recipes job keeps. A recipe
     /// missed there fails at once, by its key, and is never built.
     recipes_served_only: bool,
+    /// The place of the run of tests this build is one of, where its
+    /// cache's directory names one ([`STEPS_SHARED`], [`STEPS_COMPARED`]):
+    /// the steps' results alone, never an answer, a mirror, a token source,
+    /// an index's table or a compressed block, which stay in `steps`.
+    run: Option<RunSteps>,
     /// The pinned sources of recipes, by their SHA-256: kept for good.
     sources: Option<Store>,
     /// What the results of the steps from the first one that installs packages
@@ -135,6 +140,19 @@ pub enum Error {
     /// another state.
     #[error("it depends on the state of the archive, which this build could not learn (Q-079)")]
     Unstated,
+    /// A note of the run's steps that could not be written
+    /// (D-20261229-1656): the step's result is the build's all the same.
+    #[error(
+        "the run's note of it in {path} could not be written, so the run counts one step short \
+         (D-20261229-1656): {}",
+        atomos_error::said(why)
+    )]
+    Unnoted {
+        /// The run's folder.
+        path: String,
+        /// What writing it said.
+        why: std::io::Error,
+    },
     /// Compressed blocks the store did not take.
     #[error(
         "{count} compressed block(s) could not be kept, so the next build compresses them again"
@@ -197,6 +215,7 @@ impl Cache {
             blobs: None,
             recipes: None,
             recipes_served_only: false,
+            run: None,
             sources: None,
             beyond: Beyond::Nothing,
             serves: false,
@@ -246,6 +265,7 @@ impl Cache {
             blobs: Some(store(BLOBS)?),
             recipes: Some(store(RECIPES)?),
             recipes_served_only: root.join(RECIPES_SERVED_ONLY).exists(),
+            run: RunSteps::named(root)?,
             sources: Some(store(SOURCES)?),
             beyond: Beyond::Nothing,
             serves: true,
@@ -494,10 +514,49 @@ impl Cache {
             return Ok(None);
         };
         let address = Self::address(key);
-        let Ok(Some(bytes)) = store.get(&address) else {
+        if let Some(by_module) = self.restored_from(store, &address, image)? {
+            return Ok(Some(by_module));
+        }
+        // Then the run's share, where the cache names one: what another
+        // test of the run kept under the same key (D-20261229-1656).
+        let Some(run) = self.shared() else {
             return Ok(None);
         };
-        let Some(layer) = opened(&address, &bytes) else {
+        self.restored_from(&run.steps, &address, image)
+    }
+
+    /// Note in the run's share that this build was served the step under
+    /// `key` from it ([`SERVED`]): a step [`Cache::restore`] put back that
+    /// the cache's own store does not hold -- which, with a share named,
+    /// keeps nothing ([`Cache::keep`]). Nothing for a cache that names no
+    /// share.
+    ///
+    /// # Errors
+    ///
+    /// The note could not be written: never fatal, said with the build's
+    /// other warnings, as the run's count is one short.
+    pub fn served_in_the_run(&self, key: &Key) -> Result<(), Error> {
+        let (Some(store), Some(run)) = (&self.steps, self.shared()) else {
+            return Ok(());
+        };
+        let address = Self::address(key);
+        if store.holds(&address) {
+            return Ok(());
+        }
+        run.noted(SERVED, &address)
+    }
+
+    /// [`Cache::restore`] from `store`, the entry at `address`.
+    fn restored_from(
+        &self,
+        store: &Store,
+        address: &str,
+        image: &mut Rootfs,
+    ) -> Result<Option<BTreeSet<String>>, layer::Error> {
+        let Ok(Some(bytes)) = store.get(address) else {
+            return Ok(None);
+        };
+        let Some(layer) = opened(address, &bytes) else {
             return Ok(None);
         };
         let by_module = match layer::apply(image, layer) {
@@ -509,7 +568,7 @@ impl Cache {
         // What the step used when it ran is used again, though it does not
         // run: its closure stays reached ([`atomos_cache::usage`]). Gone or
         // unreadable, it is nothing worse than an entry that may go.
-        let references = references_under(&address);
+        let references = references_under(address);
         if let Ok(Some(bytes)) = store.get(&references)
             && let Some(listed) = opened(&references, &bytes)
             && let Ok(listed) = std::str::from_utf8(listed)
@@ -534,44 +593,108 @@ impl Cache {
         let (Some(store), true) = (&self.steps, self.serves) else {
             return false;
         };
-        store.holds(&Self::address(key))
+        let address = Self::address(key);
+        store.holds(&address) || self.shared().is_some_and(|run| run.steps.holds(&address))
     }
 
-    /// Keep what a step did, so the next build does not have to do it.
+    /// The run's share this cache names, where it names one rather than a
+    /// comparison ([`STEPS_SHARED`]).
+    fn shared(&self) -> Option<&RunSteps> {
+        self.run.as_ref().filter(|run| run.way == Way::Shared)
+    }
+
+    /// Where a step's result is kept: in the run's share, where the cache
+    /// names one -- the one copy every test of the run is served -- and in
+    /// the cache's own step store otherwise.
+    fn results(&self) -> Option<&Store> {
+        self.shared().map(|run| &run.steps).or(self.steps.as_ref())
+    }
+
+    /// Keep what a step did, so the next build does not have to do it: the
+    /// one way a step's result is kept.
     ///
     /// # Errors
     ///
-    /// The message the cache gave, for the build report. Never fatal: a build
-    /// that produced an image and could not write it down still produced the
-    /// image.
+    /// The message the cache gave, for the build report, and what the run's
+    /// store said where it could not take a note or the result. Never fatal:
+    /// a build that produced an image and could not write it down still
+    /// produced the image.
     ///
     /// `references` is what the step used while it ran -- a recipe's
     /// result, a blob, Debian's packages: kept beside the result, and noted
     /// again whenever it is served ([`Cache::restore`]), so that what it was
     /// made of stays as long as it does.
+    ///
+    /// Kept in the run's share where the cache names one ([`STEPS_SHARED`]),
+    /// and in its own step store otherwise. Where the cache names a run of
+    /// tests this build is one of (D-20261229-1656), the run notes the step:
+    /// in a share, that it ran; in a comparison, that it ran, and its result
+    /// held to the one the run kept first under the key -- one that differs
+    /// is written down in the run's [`DIFFERENCES`], naming the step by its
+    /// summary and module (`step`), both builds and both digests, and the
+    /// paths whose entries differ, and one alike noted in [`ALIKE`].
     pub fn keep(
         &self,
         key: &Key,
         image: &Rootfs,
-        (changed, by_module): (&BTreeSet<String>, &BTreeSet<String>),
-        references: &BTreeSet<Reference>,
+        ((changed, by_module), references): (
+            (&BTreeSet<String>, &BTreeSet<String>),
+            &BTreeSet<Reference>,
+        ),
+        step: (&str, &str),
     ) -> Result<(), Error> {
-        let Some(store) = &self.steps else {
+        let Some(store) = self.results() else {
             return Ok(());
         };
         let address = Self::address(key);
-        kept_in(
-            store,
-            &address,
-            &sealed_layer(&address, image, changed, by_module),
-        )?;
+        let entry = sealed_layer(&address, image, changed, by_module);
+        kept_in(store, &address, &entry)?;
         // Most steps use nothing beside the tree: no entry for them.
-        if references.is_empty() {
-            return Ok(());
+        if !references.is_empty() {
+            let under = references_under(&address);
+            let listed = atomos_cache::usage::written(references);
+            kept_in(store, &under, &sealed(&under, listed.as_bytes()))?;
         }
-        let under = references_under(&address);
-        let listed = atomos_cache::usage::written(references);
-        kept_in(store, &under, &sealed(&under, listed.as_bytes()))
+        let Some(run) = &self.run else {
+            return Ok(());
+        };
+        match run.way {
+            Way::Shared => run.noted(RAN, &address),
+            Way::Compared => {
+                // Both written whatever the other's fate: a run's count of
+                // what ran and of what it compared then disagree where one
+                // could not be, and the guard says so.
+                let compared = run.compared(&address, &entry, step);
+                run.noted(RAN, &address).and(compared)
+            }
+        }
+    }
+
+    /// The step's key `key` held in the run's share for this build, from
+    /// before its result is looked for until the next step's key is held,
+    /// or the result is found there ([`atomos_cache::Store::making`], as a
+    /// recipe's key is held): a test
+    /// that needs a key another test of the run holds waits, and finds the
+    /// result kept when its turn comes -- so that a step the run's tests
+    /// need at once runs once ([`crate::run::watched`]). None for a cache
+    /// that names no share, a build that serves nothing, or where the key
+    /// cannot be held, which is said and only costs the step a second run.
+    #[must_use]
+    pub fn step_making(&self, key: &Key) -> Option<atomos_cache::arriving::Lock> {
+        let run = self.shared().filter(|_| self.serves)?;
+        let waiting = || {
+            tracing::info!("the step {key}: another test of the run holds it; waiting for it");
+        };
+        match run.steps.making(&Self::address(key), waiting) {
+            Ok(held) => Some(held),
+            Err(error) => {
+                let why = atomos_error::said(&error);
+                tracing::info!(
+                    "the step {key}: not held, so another test of the run may run it too: {why}"
+                );
+                None
+            }
+        }
     }
 
     /// A scope noting what is used from now until it ends: what a step
@@ -1048,6 +1171,221 @@ fn cores() -> usize {
 /// test whose recipe was not built before it fails at once, naming the key
 /// it missed, and no test builds one.
 pub const RECIPES_SERVED_ONLY: &str = "recipes-served-only";
+
+/// The link, in a cache's directory, to the directory of a run of tests
+/// whose steps' results its tests share (D-20261229-1656): a step's result
+/// is served from there where the cache's own store does not hold it, and
+/// kept there rather than in the cache, under the step's key alone -- so
+/// that every distinct step of the run runs once, held while it runs
+/// ([`Cache::step_making`]). The step store's other records -- the
+/// remembered answers about the archive, the mirror chosen, a registry's
+/// token source, an index's table, a compressed block -- stay the cache's
+/// own: none is kept under a step's key.
+pub const STEPS_SHARED: &str = "steps-shared";
+
+/// The link, in a cache's directory, to the directory of a run of tests
+/// that shares nothing and compares (D-20261229-1656): every step's result
+/// is kept and served as the cache's own, and held as well to the first
+/// result any test of the run kept under the same key -- a step whose
+/// result is not repeatable is found ([`Cache::keep`]).
+pub const STEPS_COMPARED: &str = "steps-compared";
+
+/// The file, in a cache's directory, holding what the run names the
+/// builds of that cache by in what it notes ([`STEPS_SHARED`],
+/// [`STEPS_COMPARED`]): the test's name. Without it, the cache's path.
+pub const STEPS_NOTED_AS: &str = "steps-noted-as";
+
+/// The folder of a run's directory where every step that ran and was kept
+/// there is noted: a file named by the step's address and the build that
+/// ran it, holding the build's name.
+pub const RAN: &str = "ran";
+
+/// The folder of a run's directory where every step served from its share
+/// is noted, as [`RAN`] notes one that ran.
+pub const SERVED: &str = "served";
+
+/// The folder of a run's directory where a comparison notes which build
+/// kept a step's result first: a file named by the step's address, holding
+/// the build's name.
+pub const FIRSTS: &str = "firsts";
+
+/// The folder of a run's directory where a comparison writes down every
+/// result that differs from the first kept under its key: a text a file,
+/// named as [`RAN`] names a note.
+pub const DIFFERENCES: &str = "differences";
+
+/// The folder of a run's directory where a comparison notes every result
+/// alike to the first kept under its key, as [`RAN`] notes a step that
+/// ran: each later run of a step is in it or in [`DIFFERENCES`], so that a
+/// comparison that could not be written down is told from one that found
+/// nothing.
+pub const ALIKE: &str = "alike";
+
+/// How many differing paths a written difference names: the first in path
+/// order, and how many more.
+const NAMED_DIFFERENCES: usize = 40;
+
+/// The run of tests a cache's directory names: where its steps' results
+/// are shared or compared, and what this build is called there.
+#[derive(Debug, Clone)]
+struct RunSteps {
+    /// Shared or compared.
+    way: Way,
+    /// The run's directory, as the cache's link reaches it.
+    directory: std::path::PathBuf,
+    /// Its store of steps' results: in a share, every result the run's
+    /// tests kept; in a comparison, the first result under each key.
+    steps: Store,
+    /// The build's name in what the run notes ([`STEPS_NOTED_AS`]).
+    by: String,
+    /// What tells this build's notes from every other build's of the run,
+    /// a test's next build into the same cache's too: sixteen hexadecimal
+    /// digits of the SHA-256 of its name, its cache, its process and when
+    /// the cache was opened.
+    noted_as: String,
+}
+
+/// How a run's tests stand to each other's steps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Way {
+    /// They share them ([`STEPS_SHARED`]).
+    Shared,
+    /// They compare them ([`STEPS_COMPARED`]).
+    Compared,
+}
+
+impl RunSteps {
+    /// The run the cache at `root` names, if it names one.
+    ///
+    /// # Errors
+    ///
+    /// [`atomos_cache::Error::Unsuited`] for a cache that names a share and
+    /// a comparison at once; what the run's store said where it cannot be
+    /// used.
+    fn named(root: &std::path::Path) -> Result<Option<Self>, atomos_cache::Error> {
+        let linked = |name: &str| std::fs::symlink_metadata(root.join(name)).is_ok();
+        let (way, link) = match (linked(STEPS_SHARED), linked(STEPS_COMPARED)) {
+            (false, false) => return Ok(None),
+            (true, false) => (Way::Shared, STEPS_SHARED),
+            (false, true) => (Way::Compared, STEPS_COMPARED),
+            (true, true) => {
+                return Err(atomos_cache::Error::Unsuited {
+                    path: root.display().to_string(),
+                    cause: format!(
+                        "names both a run's share of steps ({STEPS_SHARED}) and a run's comparison of them ({STEPS_COMPARED})"
+                    ),
+                    remedy: "a test's cache names one: the run shares its steps, or it compares them (D-20261229-1656)",
+                });
+            }
+        };
+        let directory = root.join(link);
+        let steps = Store::open(directory.join(STEPS))?;
+        let by = std::fs::read_to_string(root.join(STEPS_NOTED_AS))
+            .ok()
+            .map(|name| name.trim().to_owned())
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| root.display().to_string());
+        let opened = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_nanos());
+        let this_build = format!("{by}\n{}\n{}\n{opened}", root.display(), std::process::id());
+        let mut noted_as = hex::encode(content(this_build.as_bytes()));
+        noted_as.truncate(16);
+        Ok(Some(Self {
+            way,
+            directory,
+            steps,
+            by,
+            noted_as,
+        }))
+    }
+
+    /// The name of this build's note of the step at `address`: the address,
+    /// and what tells this build's notes from the others' (`noted_as`).
+    fn note_name(&self, address: &str) -> String {
+        format!("{address}.{}", self.noted_as)
+    }
+
+    /// Note in the run's folder `folder` that this build ran or was served
+    /// the step at `address`.
+    fn noted(&self, folder: &str, address: &str) -> Result<(), Error> {
+        written(
+            &self.directory.join(folder),
+            &self.note_name(address),
+            &self.by,
+        )
+    }
+
+    /// The result `kept` under `address`, held to the first result the run
+    /// kept under it, or kept as that first; a difference written down in
+    /// [`DIFFERENCES`], naming the step `(summary, module)`.
+    fn compared(&self, address: &str, kept: &[u8], step: (&str, &str)) -> Result<(), Error> {
+        let firsts = self.directory.join(FIRSTS);
+        let first = match self.steps.put_once(address, kept) {
+            Ok(None) => return written(&firsts, address, &self.by),
+            Ok(Some(first)) => first,
+            Err(why) => return Err(Error::Unkept { why }),
+        };
+        if first.get(..NOTED) == kept.get(..NOTED) {
+            return self.noted(ALIKE, address);
+        }
+        let by_first = std::fs::read_to_string(firsts.join(address))
+            .unwrap_or_else(|_| "a build of the run that has not said its name yet".to_owned());
+        let text = difference(address, step, (&by_first, &first), (&self.by, kept));
+        written(
+            &self.directory.join(DIFFERENCES),
+            &self.note_name(address),
+            &text,
+        )
+    }
+}
+
+/// `text` written to the file `name` in the run's folder `place`, the
+/// folder made first.
+fn written(place: &std::path::Path, name: &str, text: &str) -> Result<(), Error> {
+    std::fs::create_dir_all(place)
+        .and_then(|()| std::fs::write(place.join(name), text))
+        .map_err(|why| Error::Unnoted {
+            path: place.display().to_string(),
+            why,
+        })
+}
+
+/// What a comparison writes down of two results of one step that differ:
+/// the step `(summary, module)` and its address, each build `(name,
+/// kept entry)` with its digest, and what the two layers say differently.
+fn difference(
+    address: &str,
+    (summary, module): (&str, &str),
+    first: (&str, &[u8]),
+    second: (&str, &[u8]),
+) -> String {
+    let digest = |entry: &[u8]| hex::encode(entry.get(..NOTED).unwrap_or(entry));
+    let differing = match (opened(address, first.1), opened(address, second.1)) {
+        (Some(one), Some(other)) => layer::differences(one, other),
+        _ => vec!["an entry that does not match the hash noted for it".to_owned()],
+    };
+    let more = differing.len().saturating_sub(NAMED_DIFFERENCES);
+    let lines: Vec<String> = [
+        format!(
+            "the step {summary:?} of the module {module}, its result kept under {address}, \
+             differs between two builds of the run:"
+        ),
+        format!("  {}: {}", first.0, digest(first.1)),
+        format!("  {}: {}", second.0, digest(second.1)),
+        "what differs:".to_owned(),
+    ]
+    .into_iter()
+    .chain(
+        differing
+            .iter()
+            .take(NAMED_DIFFERENCES)
+            .map(|line| format!("  {line}")),
+    )
+    .chain((more > 0).then(|| format!("  and {more} more")))
+    .collect();
+    lines.join("\n") + "\n"
+}
 
 /// How long a file of a known hash is kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

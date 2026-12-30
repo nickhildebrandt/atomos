@@ -931,6 +931,27 @@ is in exactly one part by construction, and the driver checks that before a
 part runs any test; a stale time makes the parts unequal and never leaves a
 test out.
 
+**The image steps a part shares.** Within each run of the stage -- the
+whole stage, or one part -- the tests that opt in share the results of image
+steps with the same key (D-20261229-1656, amending Q-081): the stage's job
+makes a directory of its own under `target/steps-shared/`, never under the
+run's directory a gate brings home, names it to the tests in
+`ATOMOS_TEST_STEPS_SHARED`, and takes it away as the job ends, saying what
+its tests ran, how many distinct steps that was, and what was served from
+the share. The job holds its directory (`flock(2)`) while it runs; one a
+run left behind -- killed, or its machine stopped -- is held by nobody, and
+the next job to make one there takes it away and says so. Each distinct
+step runs once a run; two parts, two runs and two
+machines share nothing. The double builds and the examples' first builds
+share nothing ([the cache](build/cache.md#the-acceptance-tests-steps)). A
+run whose caller names `ATOMOS_TEST_STEPS_COMPARED` -- the nightly guard,
+`cargo xtask schedule run steps-compared` ([Scheduled jobs](#scheduled-jobs))
+-- shares nothing and compares each repeated step's result with the first;
+it keeps each run in the machine's history (`steps-compared.tsv`), and
+`cargo xtask schedule check steps-compared` reads its last: red where it
+ended more than 48 hours ago, did not find every repeated step alike, or
+is not there.
+
 **The evidence.** A part's run opens its `events.jsonl` as every run does
 (above, "What stops a landing") -- the name Git gives the tree it gates,
 its tier, its part and their count, the revision `ci/revision.py` states,
@@ -2037,6 +2058,8 @@ ATOMOS_PROPTEST_CASES: how many cases each property test tries in a stage of ci/
   set for a machine given more time, or less, for the property tests
 ATOMOS_TEST_PROGRAMS_JOBS: how many test programs run at once (default: a quarter of the cores)
   set for a machine whose test programs contend with other runs
+ATOMOS_TEST_STEPS_COMPARED: the effect stage's tests keep each image step's result as their own and hold it to the first one the run kept under the same key, in the directory named, rather than share their steps in one the stage makes
+  set for the nightly guard of repeatable steps, which shares nothing (D-20261229-1656)
 ```
 
 ## Folding a batch
@@ -2572,7 +2595,10 @@ check advisory-snapshot <checkout>` also whether it keeps the index entry
 of every release the checkout's adopted code follows, each named, and
 `cargo xtask schedule check toolchain-snapshot <release>` whether the
 toolchain rustup installed for the release is the one its signed manifest
-names (below, "A release of Rust, gated before its day") -- `cargo xtask
+names (below, "A release of Rust, gated before its day"), and `cargo xtask
+schedule check steps-compared` whether the guard of repeatable image steps
+kept a run in the machine's history less than 48 hours ago that found
+every repeated step alike -- `cargo xtask
 schedule code <checkout>` whether the program is built from
 the schedule's code the checkout holds, the files themselves compared (a
 gate host installs it anew from that checkout where it is not), and the
@@ -2587,6 +2613,7 @@ otherwise (`ATOMOS_BLESS=1` writes it):
 | Whole coverage | `cargo xtask schedule run coverage`: every line of the newest `develop` measured and held to the coverage's lists, the whole tree (`ATOMOS_COVERAGE_SCOPE=whole`, as the stage named alone judges): a loss -- a file short of more lines than its row allows, or short and on no list -- fails it, named; it gets an owner and is mended within a day (decision 0358) | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | `cargo-llvm-cov`; a checkout of its own on the release VM, its unit's working directory, brought to the newest `develop` before each run (`git fetch origin develop`, `git checkout --detach FETCH_HEAD`, its unit's `ExecStartPre=`); its unit's `OnFailure=`, which reports a red run with the files it names to the coordinator -- each the coordinator's to install | the release VM, `atomos-build4` |
 | Sanitizers | `cargo xtask schedule run sanitizers`: the tests of every crate with `unsafe` or a binding of a C library and every fuzz target over its corpus under AddressSanitizer, the tests of the crates with `unsafe` under ThreadSanitizer, through the pinned toolchain's targets; their reports in `ATOMOS_SANITIZER_RESULTS` | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | the toolchain's targets `x86_64-unknown-linux-gnuasan` and `x86_64-unknown-linux-gnutsan` (`rustup target add`) | the router's VM |
 | Budgets judged | `cargo xtask schedule run budgets-judged`: finds every absolute budget of `ci/budgets.tsv` in the checkout it runs in judged within its bound in the last run of stage 3's `budgets` step, by the record that step keeps in the machine's history (`budgets-judged.tsv`, a row a budget and the step's own) and reads back as it ends; red, naming each, for a budget that run did not judge within its bound -- one added to the table alone among them --, a last run more than a day old, no record, or a record that cannot be read | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | the history the release VM's stage-3 runs keep, `$XDG_STATE_HOME/atomos-ci/<machine>/` or where their `ATOMOS_CI_HISTORY` names it; a checkout of `develop` of its own, its unit's working directory, brought to the newest `develop` before each run, as the coverage job's is; its unit's `OnFailure=`, which reports a red run with the budgets it names to the coordinator -- each the coordinator's to install | the release VM, `atomos-build4` |
+| Steps compared | `cargo xtask schedule run steps-compared`: the effect stage run once on the newest `develop` sharing no image step: every test keeps each step's result as its own, and every result of a step more than one test ran is held, byte for byte, to the first the run kept under the same key; red, naming the step's summary and module, both tests, both digests and the paths whose entries differ, for every step whose result is not repeatable, and where nothing was compared or a comparison went unwritten; each run kept in the machine's history (`steps-compared.tsv`), which `cargo xtask schedule check steps-compared` reads, red where the last run ended more than 48 hours ago, did not find every repeated step alike, or is not there (D-20261229-1656) | daily at 23:30, and at once after a start that missed one (`OnCalendar=*-*-* 23:30:00`, cron `30 23 * * *`) | a build VM's room for one effect stage, about 25-40 processor-hours, and its disk for the first result of every step; a checkout of its own, brought to the newest `develop` before each run, as the coverage job's is; QA owns it and judges its result; it waits where a landing row is queued on its VM, and a night without it is said, never counted as green -- its units the coordinator's to install | QA's guard VM, `atomos-build22` |
 | Advisory snapshot | `cargo xtask schedule run advisory-snapshot`: refreshes the local snapshot of the RustSec database that stages 1 and 2 judge against, and crates.io's index entries of the crates adopted code follows, for its yanked check; a snapshot older than 24 hours fails them | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to RustSec's repository and crates.io's index, `cargo-deny`, `cargo-audit` | every machine that runs stages 1 and 2 |
 | Toolchain snapshot | `cargo xtask schedule run toolchain-snapshot`: refreshes the local snapshot of Rust's current stable release, which `rust-toolchain.toml` is held to (§2), and records the next release's candidate, signed on dev-static.rust-lang.org before its day, as `next`, comparing the release with it on its day; each release's manifest believed by its signature (Q-283); a snapshot older than 24 hours fails the stage that holds it, and a candidate fails nothing | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to static.rust-lang.org and dev-static.rust-lang.org, `curl`, and the verifier the install lays beside the task program | every machine that runs stages 1 and 2 |
 | Technology choices | `cargo xtask schedule run technology-choices`: reads the register of `docs/planning/performance.md` from the commit of the checkout it runs in and names each row last looked at more than 60 days ago, failing where one is (`ci/jobs/atomos-technology-choices.{service,timer}`); no gate refuses a row for its age, only for what a change writes (C-TECHNOLOGY-2), and the `lint` stage notes how many rows want a look | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the fuzzing loop follows it | the router's VM |

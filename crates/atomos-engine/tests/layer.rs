@@ -1016,3 +1016,144 @@ fn a_layer_that_cannot_be_read_is_not_mistaken_for_one_that_is_wrong() {
         atomos_error::said(&error)
     );
 }
+
+/// A layer of what `step` did to an image holding a few files and
+/// systemd's directories, the paths `by_module` marked as its module's own.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays a tree as the package manager does, and places a unit as the unit builder does (ci/owners.tsv)"
+)]
+fn compared_layer(step: impl FnOnce(&mut Rootfs, UnitGrant), by_module: &[&str]) -> Vec<u8> {
+    let mut image = Rootfs::seeded(
+        [
+            ("etc".to_owned(), Entry::directory(0o755)),
+            ("etc/hostname".to_owned(), Entry::file("debian\n", 0o644)),
+            ("etc/motd".to_owned(), Entry::file("old\n", 0o644)),
+            ("etc/systemd".to_owned(), Entry::directory(0o755)),
+            ("etc/systemd/system".to_owned(), Entry::directory(0o755)),
+        ]
+        .into(),
+    )
+    .expect("a tree the image can hold");
+    step(&mut image, UnitGrant::issue());
+    let changed = image.take_changes();
+    let by_module: BTreeSet<String> = changed
+        .iter()
+        .filter(|path| by_module.contains(&path.as_str()))
+        .cloned()
+        .collect();
+    layer::encode(&image, &changed, &by_module)
+}
+
+/// Verifies: REQ-TEST-225. Technique: partition -- two layers of one step
+/// that differ in each thing a layer says of a path, and in its notes;
+/// alike; and one of them unreadable. Oracle: the layer's format, whose
+/// every field the comparison of a run's steps names where it differs
+/// (D-20261229-1656).
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test changes a placed unit as the sandbox does (ci/owners.tsv)"
+)]
+fn two_layers_of_a_step_are_told_apart_by_each_thing_they_say_differently() {
+    let one = compared_layer(
+        |image, granted| {
+            image.write("/etc/a", b"one\n", 0o644).expect("written");
+            image.write("/etc/b", b"b\n", 0o644).expect("written");
+            image.write("/etc/c", b"c\n", 0o644).expect("written");
+            image
+                .put(
+                    "/etc/d",
+                    Entry::file("d\n", 0o644).with_xattr("user.one", [1]),
+                )
+                .expect("written");
+            image.write("/etc/e", b"e\n", 0o644).expect("written");
+            image.write("/etc/g", b"g\n", 0o644).expect("written");
+            image.remove("/etc/hostname").expect("removed");
+            image.remove("/etc/motd").expect("removed");
+            image
+                .place_unit(
+                    "/etc/systemd/system/x.service",
+                    Entry::file("[Service]\n", 0o644),
+                    granted,
+                )
+                .expect("placed");
+            image.note_built(noted_package());
+            image.note_implied(noted_directory());
+        },
+        &["etc/g"],
+    );
+    let other = compared_layer(
+        |image, granted| {
+            image.write("/etc/a", b"other\n", 0o644).expect("written");
+            image.write("/etc/b", b"b\n", 0o600).expect("written");
+            image
+                .put(
+                    "/etc/c",
+                    Entry::file("c\n", 0o644).owned_by(Owner::user(1000, 1000)),
+                )
+                .expect("written");
+            image
+                .put(
+                    "/etc/d",
+                    Entry::file("d\n", 0o644).with_xattr("user.one", [2]),
+                )
+                .expect("written");
+            image.write("/etc/f", b"f\n", 0o644).expect("written");
+            image.write("/etc/g", b"g\n", 0o644).expect("written");
+            image.remove("/etc/hostname").expect("removed");
+            image.write("/etc/motd", b"old\n", 0o644).expect("written");
+            // Placed, and then changed by the sandbox: no longer the unit
+            // builder's.
+            image
+                .place_unit(
+                    "/etc/systemd/system/x.service",
+                    Entry::file("[Service]\n", 0o644),
+                    granted,
+                )
+                .expect("placed");
+            image
+                .undergo(
+                    &[],
+                    vec![(
+                        "etc/systemd/system/x.service".to_owned(),
+                        Entry::file("[Service]\nUser=root\n", 0o644),
+                    )],
+                )
+                .expect("changed by the sandbox");
+        },
+        &[],
+    );
+    assert_eq!(
+        layer::differences(&one, &other),
+        [
+            "the packages atomos built that it notes",
+            "the directories it made below a link",
+            "/etc/a: what is at it",
+            "/etc/b: its mode",
+            "/etc/c: its owner",
+            "/etc/d: its attributes",
+            "/etc/e: changed by the first alone",
+            "/etc/f: changed by the second alone",
+            "/etc/g: whether its module wrote it",
+            "/etc/motd: removed by one alone",
+            "/etc/systemd/system/x.service: what is at it, whether the unit builder placed it",
+        ]
+    );
+    assert_eq!(
+        layer::differences(&one, &one),
+        Vec::<String>::new(),
+        "alike"
+    );
+    let [unread] = &layer::differences(b"atomos-layer", &one)[..] else {
+        panic!("one line");
+    };
+    assert!(unread.starts_with("the first does not read: "), "{unread}");
+    let [unread] = &layer::differences(&one, b"no layer")[..] else {
+        panic!("one line");
+    };
+    assert!(
+        unread.starts_with("the second does not read: not a layer"),
+        "{unread}"
+    );
+}
