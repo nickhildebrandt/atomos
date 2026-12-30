@@ -611,6 +611,7 @@ pub(crate) mod card {
             uevents: File::open("/dev/null").expect("the null device").into(),
             refusals: crate::kms::udev::Refusals::default(),
             card: Scripted(Rc::clone(&script)),
+            clock: Rc::new(atomos_monotonic::Monotonic),
         };
         (kms, script)
     }

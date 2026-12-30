@@ -5,11 +5,13 @@
 //! drawing and flip said.
 
 use std::fmt::Debug;
+use std::rc::Rc;
 
 use atomos_display_scale::Scale;
 use atomos_event_loop::LoopHandle;
 use atomos_graphics::Renderer;
 use atomos_journal::Said;
+use atomos_monotonic::Now;
 use atomos_syscall::sync_file;
 use atomos_syscall_process::Errno;
 
@@ -18,6 +20,7 @@ use crate::compose::Check;
 use crate::desktop::Desktop;
 use crate::paint::View;
 use crate::scene::Painted;
+use crate::time::microseconds;
 
 /// A page flip completed: when, in microseconds of `CLOCK_MONOTONIC`, and
 /// the output's vertical retrace counter at it, as the kernel's event says,
@@ -135,7 +138,15 @@ pub trait Screen: Debug {
     /// # Errors
     ///
     /// Where the clock cannot be read.
-    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno>;
+    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
+        self.clock().monotonic().map(microseconds)
+    }
+
+    /// That clock, shared: what the session reads the time of a frame by
+    /// ([`Screen::now_us`]), and the desktop times its reads of the
+    /// clients' buffers by, within the frame it draws
+    /// ([`Desktop::time_reads_by`]).
+    fn clock(&self) -> Rc<dyn Now>;
 
     /// The heads, in the order the desktop lays them out from the left:
     /// the first is the primary, which answers the clients' frame
