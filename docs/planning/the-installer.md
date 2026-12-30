@@ -459,7 +459,14 @@ atomos install <configuration> --settings <file> --image dist/<name>.efi [--yes]
 3. **Each disk held to what it must hold** ([`fits`](#5-the-installer-itself--install),
    Q-070) and **said by name** -- vendor, model, size, serial -- and the
    machine's name typed out, or `--yes` (`atomos installer write` asks the
-   device's own name instead, `--yes=<name>` under `--yes`).
+   device's own name instead, `--yes=<name>` under `--yes`). *Amended
+   2026-12-30* (roadmap M8.50; decision 0133 as amended 2026-12-30): no
+   longer the installed machine's name whatever the disks hold -- a blank
+   device is written without a question, and each device that holds
+   anything is asked for by the name of the machine found on it, or its
+   serial, through the code atomos Setup asks by
+   (`atomos_installer::erasure`); `--yes` still answers in advance, and a
+   file standing for a disk is not asked.
 4. **Each disk written as a virtual machine's disk is**, by atomos's own
    writers: the partition table, an ESP with the UKI, a copy of the settings
    and the machine's ID -- the same on every disk, as the firmware may start

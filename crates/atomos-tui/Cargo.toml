@@ -25,5 +25,10 @@ atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 thiserror = { workspace = true }
 
+[dev-dependencies]
+# How long a test waits for what a pseudo-terminal passes on: one of the
+# test kit's categories (CONTRIBUTING.md §7, §5d rule 35).
+atomos-testkit = { workspace = true }
+
 [lints]
 workspace = true

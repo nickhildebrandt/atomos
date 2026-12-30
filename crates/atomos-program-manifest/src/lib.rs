@@ -58,7 +58,8 @@ pub use baseline::{BASELINE, OPENS_BENEATH};
 pub use compile::Walls;
 pub use identity::{Pids, Root, Slice, User};
 pub use lifecycle::{
-    Backoff, Command, Failing, Kind, Output, Patience, Recovery, Restart, Stopped, Succeeding,
+    Backoff, Command, Failing, Input, Kind, Output, Patience, Recovery, Restart, Stopped,
+    Succeeding,
 };
 pub use paths::{
     Alone, BUS_DIRECTORY, DevSeen, Directories, GroupAccess, NOTIFY_SOCKET, PASSWORD_QUESTIONS,
@@ -188,6 +189,9 @@ pub struct ProgramManifest {
     pub failing: Failing,
     /// What its succeeding does to the machine.
     pub succeeding: Succeeding,
+    /// Where what it reads comes from: nothing, or the machine's console,
+    /// where a person answers what it asks ([`Input::Console`]).
+    pub standard_input: Input,
     /// Where what it says on its standard error goes: the journal, or the
     /// machine's console as well -- for a word that has to leave the
     /// machine as it is said, where somebody at the console, or the host of
@@ -364,6 +368,7 @@ impl ProgramManifest {
             start_patience: None,
             failing: Failing::Said,
             succeeding: Succeeding::Said,
+            standard_input: Input::Nothing,
             standard_error: Output::Journal,
             standard_output: Output::Journal,
             user: User::Dynamic,

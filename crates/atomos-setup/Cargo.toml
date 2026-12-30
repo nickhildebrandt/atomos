@@ -38,6 +38,9 @@ atomos-mounts = { workspace = true }
 atomos-output = { workspace = true }
 # The settings on the ESP, as the installation hands them to the front end.
 atomos-settings = { workspace = true }
+# The erasure of what a disk holds confirmed by the machine's name typed
+# out at the console, by the one crate that asks a person (§6b).
+atomos-tui = { workspace = true }
 # The floor the image holds its machine to, read from its own tree as its
 # updater reads it (Q-513, decision 0099).
 atomos-update = { workspace = true }
@@ -50,6 +53,9 @@ hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# What a pool's member holds, named where it is defined, for the disks a
+# test lays out as the installer would read them.
+atomos-pools-model = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
 # The properties of what it reads of the line that started the machine

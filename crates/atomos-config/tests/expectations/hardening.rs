@@ -1687,6 +1687,9 @@ fn the_declared_consoles_name_their_units_and_what_each_carries() {
         .collect();
     let mut expected: Vec<&str> = holders.iter().map(String::as_str).collect();
     expected.push(agent.as_str());
+    // And Setup's install program, which reads the machine's name typed out
+    // at the console to erase what a disk holds (roadmap M8.50).
+    expected.push("atomos-setup.service");
     assert_eq!(of_a_module, expected);
     for holder in &holders {
         let console = CONSOLES

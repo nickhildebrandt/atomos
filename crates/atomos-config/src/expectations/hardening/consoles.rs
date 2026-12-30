@@ -234,6 +234,14 @@ pub const CONSOLES: &[Console] = &[
         runs: SERIAL_PASSWORD_AGENT_RUNS,
         every_image: false,
     },
+    Console {
+        unit: "atomos-setup.service",
+        carries: "atomos Setup's install program, in Setup alone: what it finds on the disks it \
+                  is to write, said on the kernel's console, and, where they hold anything, the \
+                  machine's name read from it, typed out to erase it -- no login, and no shell",
+        runs: &[atomos_programs::SETUP.path],
+        every_image: false,
+    },
 ];
 
 /// The claims of the consoles on the running machine: logind's file, and

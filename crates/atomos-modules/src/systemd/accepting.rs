@@ -499,6 +499,47 @@ mod tests {
         );
     }
 
+    /// Requirement: the independent review of realuse-r4-1, finding 8 --
+    /// one standard input: a service that reads the console a person
+    /// answers on is never handed a socket as its standard input, which
+    /// systemd would take in its place without a word. Technique: error
+    /// guessing at the pairs -- the console beside a socket of records, and
+    /// beside connections accepted. Oracle: systemd.exec(5), the last
+    /// `StandardInput=` read is the one taken.
+    #[test]
+    fn a_service_that_reads_the_console_and_is_handed_a_socket_is_refused() {
+        // The program reads the console a person answers on.
+        let console = || ProgramManifest {
+            standard_input: atomos_program_manifest::Input::Console,
+            ..ProgramManifest::new("thing", "A thing").running(&["/usr/bin/thing"])
+        };
+        let listening = Service {
+            listening: Some(Listening {
+                path: "/run/thing/records".to_owned(),
+                mode: 0o600,
+                owner: None,
+                framing: Framing::Records,
+            }),
+            ..Service::declared(console())
+        };
+        let accepted = Service {
+            accepting: Some(at_a_path()),
+            ..Service::declared(console())
+        };
+        for service in [listening, accepted] {
+            let mut rootfs = Rootfs::new();
+            let said = install(&mut rootfs, crate::systemd::ID, &service)
+                .expect_err("refused")
+                .to_string();
+            assert!(
+                said.contains("the thing service") && said.contains("one standard input, one way"),
+                "{said}"
+            );
+            assert!(!rootfs.exists("/etc/systemd/system/thing.service"));
+            assert!(!rootfs.exists("/etc/systemd/system/thing@.service"));
+        }
+    }
+
     /// Requirement: one socket, one way (section 12). Technique: error
     /// guessing at the pair of fields that both give a service a socket, a
     /// refused address passed through, and a target wanting the template.

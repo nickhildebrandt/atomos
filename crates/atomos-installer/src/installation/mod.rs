@@ -171,17 +171,23 @@ pub struct Disks<'a> {
     pub another: bool,
     /// Who reads the confirmation.
     pub reader: crate::serial::Reader,
+    /// The certificates of the keys the project signs its UKIs with, which
+    /// tell this project's installations on the disks
+    /// ([`crate::contents::Holds::of_this`]): none where none can be read,
+    /// and then no disk holds this machine's installation.
+    pub signers: Option<&'a atomos_image::signed_data::Vouching>,
 }
 
 /// What a front end does at each of its moments of an installation.
 ///
 /// How it confirms is every front end's own to say: [`FrontEnd::confirmed`]
 /// has no default (roadmap M8.50), so that no front end installs without
-/// saying how -- `atomos install` by the machine's name typed, or
-/// `--yes`; atomos Setup by the machine chosen in the medium's menu, each
-/// disk it writes over named first and one that holds another machine's
-/// installation refused. A front end that says nothing of it is refused by
-/// the compiler:
+/// saying how. Both ask the one erasure's questions
+/// ([`crate::erasure::confirmed`]): blank disks go on, and each disk that
+/// holds anything is written over only once its word is typed out --
+/// `atomos install` at the terminal, or `--yes` in advance; atomos Setup at
+/// the console, within its bound. A front end that says nothing of it is
+/// refused by the compiler:
 ///
 /// ```compile_fail
 /// use std::path::PathBuf;
@@ -387,8 +393,12 @@ pub fn admitted(
         devices: &devices,
     };
     let located = located(&read, (here, &sources, disks.named), front, output)?;
-    let (targets, admitted) =
-        install::targets(&read, &located, disks.files, (&sources, disks.reader))?;
+    let (targets, admitted) = install::targets(
+        &read,
+        &located,
+        disks.files,
+        (&sources, disks.reader, disks.signers),
+    )?;
     let machines = under(here.root);
     let whose = install::destination(
         disks.another,

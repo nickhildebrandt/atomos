@@ -113,9 +113,15 @@ pub enum Identification {
 /// written over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reader {
-    /// A person, who confirms by typing the machine's name.
+    /// A person, who reads what is said of each disk -- one no serial
+    /// identifies among them -- before typing the word each erasure's
+    /// question names ([`crate::erasure`]).
     Person,
-    /// Nobody: `atomos install --yes`, and atomos Setup, which asks nobody.
+    /// Nobody: `atomos install --yes`; and atomos Setup, whose person at
+    /// the console confirms an erasure alone, never which disk a serial
+    /// names, so that a disk shown with another serial is refused there
+    /// (amended 2026-12-30, after the coordinator's ruling 3 of 2026-12-29
+    /// 17:55 and his ruling of that evening: Setup asks before it erases).
     Nobody,
 }
 
