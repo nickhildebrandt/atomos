@@ -106,11 +106,15 @@ fn each_breaker_is_seen_where_the_gate_s_variables_name_a_repository_of_its_own(
 
 /// Verifies: REQ-CI-586. Technique: error guessing -- the clippy stage's
 /// passes stopping at the first crate with findings, which left another's
-/// unread until the next round (2026-12-27). Oracle: the stage's breaker,
-/// two crates each with a finding, built one at a time: each of its two
-/// rows asks one crate's findings named in the one run.
+/// unread until the next round (2026-12-27), and the stage stopping at its
+/// first pass's findings, which left a fuzz target that no longer compiled
+/// unread (2026-12-30). Oracle: the stage's breakers -- two crates each
+/// with a finding, built one at a time, each of its two rows asking one
+/// crate's findings named in the one run; and a crate with a finding of the
+/// first pass beside a fuzz target that does not compile, its two rows
+/// asking both named.
 #[test]
-fn the_clippy_stage_names_every_crate_s_findings_in_one_run() {
+fn the_clippy_stage_names_every_crate_s_and_every_pass_s_findings_in_one_run() {
     let gate =
         tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory of the test's own");
     let said = Run::new("bash")
@@ -124,7 +128,7 @@ fn the_clippy_stage_names_every_crate_s_findings_in_one_run() {
     let text = String::from_utf8_lossy(&said.stdout);
     assert!(said.status.success(), "{text}");
     assert!(
-        text.contains("stage_clippy: its 2 breaker(s) asked, each seen"),
+        text.contains("stage_clippy: its 4 breaker(s) asked, each seen"),
         "{text}"
     );
 }
