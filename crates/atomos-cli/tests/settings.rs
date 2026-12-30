@@ -247,3 +247,19 @@ fn the_host_names_settings_take_are_the_names_a_machine_is_given() {
         assert_eq!(image.is_ok(), settings.is_ok(), "{name:?}");
     }
 }
+
+/// The settings the installed fixture's QEMU tests install `box` with
+/// (`tests/qemu/installed.rs`), read as `validate` reads a person's: what
+/// they say of the machine is what the file says.
+#[test]
+fn the_installed_fixture_s_settings_say_their_machine() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/machines/installed/settings.yaml");
+    let (ok, said) = check(&path);
+    assert!(ok, "{said}");
+    assert!(said.contains("\u{2502} Hostname  box"), "{said}");
+    assert!(
+        said.contains("untagged, and the socket answers to this name"),
+        "{said}"
+    );
+    assert!(said.contains("1 disk(s), created here"), "{said}");
+}

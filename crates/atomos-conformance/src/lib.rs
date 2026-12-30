@@ -142,7 +142,6 @@ mod window_waits;
 mod workspace;
 mod workspace_names;
 mod written_ports;
-mod yaml_corpus;
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -486,8 +485,7 @@ pub enum Reads {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Set {
     /// The `lint` stage's: the order rules, the one place that starts a
-    /// program, every YAML file beneath a place of the YAML differential, no
-    /// secret printed, the desktop's one motion, the specification of
+    /// program, no secret printed, the desktop's one motion, the specification of
     /// requirements, no conflict's marker, every type the configuration's
     /// reader reads reached from a file a person writes, an index's id naming
     /// one row, a text format's refusal naming its place, the one table of
@@ -623,7 +621,6 @@ pub const RULES: &[Rule] = &[
     formats::FUZZ,
     starters::RULE,
     transient::RULE,
-    yaml_corpus::RULE,
     secrets::PRINTED,
     motion::RULE,
     specification::pages::RULE,
@@ -1174,7 +1171,6 @@ mod tests {
         "C-FORMATS-2",
         "C-PROCESS-2",
         "C-PROCESS-3",
-        "C-YAML-1",
         "C-SECRET-1",
         "C-MOTION-1",
         "C-SPEC-1",

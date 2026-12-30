@@ -4,35 +4,33 @@
 # Needs the network: it fetches serde-saphyr from crates.io, which no lock
 # file of the workspace names, so no registry made from them holds it.
 #
-# Records the former parser's reading of every YAML file of the repository
-# into readings.json beside this script, for the differential test
-# (tests/corpus.rs, §5d rule 32). The former parser is serde-saphyr 1.3.0,
-# which atomos read its configurations with until atomos-yaml (decision
-# 0126); it is no dependency of the workspace any more, so its readings are
-# frozen here, made by a program of its own in a directory of its own.
+# Freezes every YAML file of the repository, its text and the former
+# parser's reading of it, into readings.json beside this script, for the
+# differential test (tests/corpus.rs). The former parser is serde-saphyr
+# 1.3.0, which atomos read its configurations with until atomos-yaml
+# (decision 0126); it is no dependency of the workspace any more, so its
+# readings are frozen here, made by a program of its own in a directory of
+# its own.
 #
-# Each file is listed by its path from the repository's root with the
-# SHA-256 of its content and what the former parser read: the value as JSON,
-# its keys in order, or the reason it refused the file. The files are every
-# tracked YAML file outside fuzz/: the fuzzing corpora hold inputs made to be
-# refused, not configurations. Each lies beneath a place the test names --
-# PLACES in tests/corpus.rs, the one list of them -- by the lint stage's
-# repository rule §5d.32 (atomos-conformance, M0.183), which reads
-# that list and every such file, so the test reads each file frozen here and
-# a change to one runs it (M0.27), with no edit by hand. The files
-# atomos-yaml reads otherwise on purpose -- a YAML 1.1 word, a plain value
-# over several lines -- are kept under "by_design" by hand, each with the
-# refusal atomos-yaml gives instead, and carried over from the file this
-# script replaces. That list is a judgement, so no rule makes it: a file
-# kept there that the tree no longer holds, or whose content is no longer
-# the one its digest there names, stops the script before it builds or
-# writes anything, at its line of the kept readings, for a person to judge
-# again: to take it out, to name it anew, or to write its new digest
-# (M0.198). A new file atomos-yaml refuses so is added there by hand, as
-# the differential's failure names it, with its kind and no digest: the
-# script then names the digest to write. The test
-# beside the differential holds every file frozen here to the tree, so the
-# commit that removes or renames one freezes the readings anew.
+# Each file is listed by its path from the repository's root with its text,
+# the SHA-256 of it and what the former parser read: the value as JSON, its
+# keys in order, or the reason it refused the file. The files are every
+# tracked YAML file outside fuzz/: the fuzzing corpora hold inputs made to
+# be refused, not configurations. The test reads the frozen texts, never
+# the tree's files, so nothing that changes in the tree asks for this
+# script: it is run only to hold a construct of the language no frozen
+# text has yet to the former parser (M0.674). The files atomos-yaml reads
+# otherwise on purpose -- a YAML 1.1 word, a plain value over several
+# lines -- are kept under "by_design" by hand, each with the refusal
+# atomos-yaml gives instead and the digest of the text judged so, and
+# carried over from the file this script replaces. That list is a
+# judgement, so no rule makes it: a file kept there that the tree no longer
+# holds, or whose text is no longer the one its digest there names, stops
+# the script before it builds or writes anything, at its line of the kept
+# readings, for a person to judge again: to take it out, to name it anew,
+# or to write its new digest (M0.198). A new file atomos-yaml refuses so is
+# added there by hand, as the differential's failure names it, with its
+# kind and no digest: the script then names the digest to write.
 #
 # Run it from anywhere, on the tree as it is. Offline (CARGO_NET_OFFLINE)
 # it refuses at once, saying so, rather than when cargo finds no
@@ -147,7 +145,8 @@ with open(lines, encoding="utf-8") as read:
         entry = json.loads(line)
         path = entry.pop("path")
         with open(os.path.join(root, path), "rb") as file:
-            entry = {"sha256": hashlib.sha256(file.read()).hexdigest(), **entry}
+            content = file.read()
+        entry = {"sha256": hashlib.sha256(content).hexdigest(), "text": content.decode("utf-8"), **entry}
         files[path] = entry
 document = {"former": "serde-saphyr 1.3.0", "by_design": by_design, "files": files}
 with open(out, "w", encoding="utf-8") as written:

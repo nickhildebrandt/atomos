@@ -16,10 +16,11 @@ values by.
 What it takes from them is behaviour, read and measured, not code; no line
 of either is translated:
 
-- serde-saphyr's readings: every YAML file of the repository is read by
-  this crate to the value serde-saphyr 1.3.0 read it to, or refused by
-  design, held by the differential test `tests/corpus.rs` against the
-  readings frozen in `tests/fixtures/corpus/readings.json`. Its YAML 1.1
+- serde-saphyr's readings: every YAML file of the repository, as its text
+  is frozen in `tests/fixtures/corpus/readings.json`, is read by this crate
+  to the value serde-saphyr 1.3.0 read it to, or refused by design, held by
+  the differential test `tests/corpus.rs` against the readings frozen
+  beside the texts. Its YAML 1.1
   habits under a 1.2 name -- `yes`, `on` and `True` as true, `0x10` and
   `1_000` as numbers, probed on 2026-12-20 -- are what this crate refuses
   where a truth value or a number goes, not what it follows.
