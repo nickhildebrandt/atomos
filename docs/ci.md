@@ -3562,9 +3562,9 @@ day's run before it ran a test -- as two did, one past the other, until
 `sanitizer-targets` (`atomos_ci::sanitizers::checked`) therefore reads the
 change since its base: where it touches a manifest or a build script
 wherever it stands, either lock, `.cargo/config.toml`,
-`rust-toolchain.toml` or `crates/atomos-conformance/src/unsafety.rs`, the
-list of the crates `unsafe` is allowed in, which decides which crates
-each job builds, it checks for each sanitizer's target the crates
+`rust-toolchain.toml` or `crates/atomos-conformance/src/bindings.rs`, the
+table of binding crates -- the list of the crates `unsafe` is allowed in,
+which decides which crates each job builds (decision 0422) -- it checks for each sanitizer's target the crates
 that sanitizer's job tests, their tests and examples among them (`cargo
 check --locked --tests --examples`, what `cargo test --no-run` builds),
 and for AddressSanitizer's the fuzz targets, in `target/sanitizers/` --
@@ -3590,7 +3590,8 @@ the workspace (`atomos_ci::sanitizers::selection`):
 | 3 | no | no | yes | the target over its corpus | -- |
 | 4 | no | no | no | -- | -- |
 
-A crate holds `unsafe` where §3's allowlist names it (seven crates,
+A crate holds `unsafe` where §3's table of binding crates names it
+(`atomos_conformance::bindings`, read through
 `atomos_conformance::exception_crates`); it binds a foreign library where
 one of its own dependencies, normal or development, links a C library or
 reaches one through normal dependencies outside the workspace, at any

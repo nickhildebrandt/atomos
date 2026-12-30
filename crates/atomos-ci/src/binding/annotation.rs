@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! bindgen's output made a binding's `src/raw/ffi.rs` (decision 0261): the
+//! bindgen's output made a binding's `src/raw/ffi.rs` (decisions 0261 and 0422): the
 //! changes the file holds beyond bindgen's translation of the headers, each
 //! a pure function of bindgen's output, clang's index of the headers,
 //! their macro definitions and the binding's own words ([`Binding`]):
@@ -23,15 +23,28 @@
 //! 6. the binding's link attributes and `SAFETY:` comment above the one
 //!    `unsafe extern "C"` block -- the comment alone where the crate's
 //!    build script links the sysroot's library ([`super::Source`]) -- and
-//!    the callback line above each `unsafe extern "C" fn` type.
+//!    the callback line above each `unsafe extern "C" fn` type;
+//! 7. a `va_list`, which bindgen declares a pointer to the C library's
+//!    `__va_list_tag`, is `core::ffi::VaList<'_>` -- the type Rust passes
+//!    as C's `va_list`, stable since Rust 1.99.0 (decision 0422 §3.3) --
+//!    and `__va_list_tag` goes with its layout assertion and its aliases
+//!    ([`va_listed`]);
+//! 8. a function the list marks `safe` is declared `safe fn`, its `///`
+//!    naming the precondition its line names, where it takes and answers
+//!    no pointer, callback or handle and takes no variadic argument
+//!    (decision 0422 §3.4).
 //!
 //! rustfmt runs on the result afterwards ([`super::generator`]). A
 //! construct no step places stops the generation, naming it: nothing is
-//! written that the steps do not account for.
+//! written that the steps do not account for -- a Rust `enum` among them,
+//! since a C enumeration is constants of its type (bindgen's
+//! `--default-enum-style consts`), and an enumeration Rust would make of it
+//! takes a value outside it for undefined behaviour (decision 0422 §3.3).
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use super::generator::{List, Patterns};
 use super::{Binding, Headers, Source};
 
 /// The traits std derives, in the order std documents them (§5d rule 24).
@@ -59,6 +72,19 @@ const EXTERN_BLOCK: &str = "unsafe extern \"C\" {";
 
 /// A callback's type, as bindgen writes it.
 const CALLBACK: &str = "unsafe extern \"C\" fn";
+
+/// The C library's structure behind a `va_list`, as bindgen names it.
+const VA_LIST_TAG: &str = "__va_list_tag";
+
+/// A `va_list` parameter, as bindgen writes it: the array type decayed to
+/// a pointer to its element.
+const VA_LIST_PARAMETER: &str = "*mut __va_list_tag";
+
+/// What a `va_list` parameter is written as: Rust's `VaList`, ABI-compatible
+/// with C's `va_list` passed to a function, stable since Rust 1.99.0 (the
+/// pinned toolchain's `library/core/src/ffi/va_list.rs`, `#[stable(feature
+/// = "c_variadic", since = "1.99.0")]`; rust-lang/rust#155697).
+const VA_LIST: &str = "::core::ffi::VaList<'_>";
 
 /// What bindgen names an enumeration C leaves unnamed, its number after.
 const ANONYMOUS: &str = "_bindgen_ty_";
@@ -112,6 +138,40 @@ pub enum Unannotated {
     Unattached {
         /// The attributes.
         attributes: Vec<String>,
+    },
+    /// A Rust enumeration, which no C enumeration is made: a value outside
+    /// it would be undefined behaviour (decision 0422 §3.3).
+    #[error(
+        "bindgen's output declares the Rust enum {name}, where a C enumeration is constants of \
+         its type"
+    )]
+    Enumeration {
+        /// Its name.
+        name: String,
+    },
+    /// A function the list marks `safe` that takes what only `unsafe` can
+    /// be trusted with.
+    #[error("{symbol} is marked safe in bindings.list, but it takes {taken} (decision 0422 §3.4)")]
+    Unsafe {
+        /// The function.
+        symbol: String,
+        /// What it takes: a pointer, a callback, a handle, a variadic
+        /// argument.
+        taken: String,
+    },
+    /// A function the list marks `safe` that bindgen's output does not
+    /// declare as a function.
+    #[error("{symbol} is marked safe in bindings.list, but no function of that name is declared")]
+    Unfunctioned {
+        /// The symbol.
+        symbol: String,
+    },
+    /// The C library's `__va_list_tag` where no step places it: not the one
+    /// structure bindgen writes for a `va_list`.
+    #[error("__va_list_tag where no step places it: {line}")]
+    VaList {
+        /// The line.
+        line: String,
     },
     /// Not exactly one block of foreign declarations.
     #[error(
@@ -321,6 +381,7 @@ pub fn item(line: &str) -> Option<(&str, &str, &str)> {
         "union ",
         "const ",
         "fn ",
+        "safe fn ",
         "static mut ",
         "static ",
     ]
@@ -601,11 +662,161 @@ pub fn derived(line: &str) -> Result<String, Unannotated> {
     Ok(format!("{head}#[derive({})]", names.join(", ")))
 }
 
-/// The binding's file before rustfmt: `header`, then bindgen's output
-/// `body` with every change of this module's made, `index` and `defines`
-/// saying where each C name is under `directories`, and `safety` the link
-/// attributes and `SAFETY:` comment of the binding's one block of foreign
-/// declarations.
+/// bindgen's output `body` with each `va_list` Rust's: every parameter
+/// `*mut __va_list_tag` written `::core::ffi::VaList<'_>`, and the
+/// structure bindgen writes for it -- with its attributes and its layout
+/// assertion -- and the aliases of it gone (`va_list`,
+/// `__builtin_va_list`).
+///
+/// # Errors
+///
+/// [`Unannotated::VaList`], for an `__va_list_tag` or an alias of it that
+/// is none of these, or a structure of it that does not close.
+pub fn va_listed(body: &str) -> Result<String, Unannotated> {
+    if !body.contains(VA_LIST_TAG) {
+        return Ok(body.to_owned());
+    }
+    let lines: Vec<&str> = body.split('\n').collect();
+    let structure = format!("pub struct {VA_LIST_TAG} {{");
+    let mut kept: Vec<&str> = Vec::with_capacity(lines.len());
+    let mut number = 0;
+    while let Some(&line) = lines.get(number) {
+        let closing = if line == structure {
+            "}"
+        } else if line.starts_with("const _: () = {") {
+            "};"
+        } else {
+            ""
+        };
+        let end = (!closing.is_empty())
+            .then(|| {
+                lines[number..]
+                    .iter()
+                    .position(|candidate| *candidate == closing)
+            })
+            .flatten()
+            .map(|offset| number + offset);
+        match end {
+            Some(end)
+                if lines[number..=end]
+                    .iter()
+                    .any(|line| line.contains(VA_LIST_TAG)) =>
+            {
+                while kept
+                    .last()
+                    .is_some_and(|above| above.trim_start().starts_with("#["))
+                {
+                    kept.pop();
+                }
+                number = end + 1;
+            }
+            None if line == structure => {
+                return Err(Unannotated::VaList {
+                    line: line.to_owned(),
+                });
+            }
+            _ => {
+                kept.push(line);
+                number += 1;
+            }
+        }
+    }
+    let aliases = va_list_aliases(&kept);
+    kept.retain(|line| alias(line).is_none_or(|(name, _)| !aliases.contains(name)));
+    let text = kept.join("\n").replace(VA_LIST_PARAMETER, VA_LIST);
+    let named = |line: &str| {
+        line.contains(VA_LIST_TAG)
+            || line
+                .split(|character: char| !(character.is_ascii_alphanumeric() || character == '_'))
+                .any(|word| aliases.contains(word))
+    };
+    match text.lines().find(|line| named(line)) {
+        Some(line) => Err(Unannotated::VaList {
+            line: line.trim().to_owned(),
+        }),
+        None => Ok(text),
+    }
+}
+
+/// The name and the type of a type alias bindgen writes on one line,
+/// `pub type va_list = __builtin_va_list;`; none for any other line.
+fn alias(line: &str) -> Option<(&str, &str)> {
+    line.strip_prefix("pub type ")?
+        .strip_suffix(';')?
+        .split_once(" = ")
+}
+
+/// The aliases of C's `va_list` among `lines`: the compiler's
+/// `__builtin_va_list`, an array of one `__va_list_tag`, and every alias of
+/// an alias of it (`va_list`, `__gnuc_va_list`). A parameter of any of
+/// them is a pointer to its `__va_list_tag` in bindgen's output, so each
+/// goes with the structure.
+fn va_list_aliases(lines: &[&str]) -> std::collections::BTreeSet<String> {
+    let array = format!("[{VA_LIST_TAG}; 1usize]");
+    let mut aliases = std::collections::BTreeSet::new();
+    loop {
+        let found: Vec<String> = lines
+            .iter()
+            .filter_map(|line| alias(line))
+            .filter(|(name, value)| {
+                !aliases.contains(*name) && (*value == array || aliases.contains(*value))
+            })
+            .map(|(name, _)| name.to_owned())
+            .collect();
+        if found.is_empty() {
+            return aliases;
+        }
+        aliases.extend(found);
+    }
+}
+
+/// What the function declared from `lines`' first takes that only
+/// `unsafe` can be trusted with, as its declaration up to its `;` says it:
+/// a pointer, a callback, a variadic argument or a `va_list`, or a handle
+/// integer of `newtypes`; none where it takes nothing of these.
+fn taken(lines: &[&str], newtypes: &std::collections::BTreeSet<String>) -> Option<String> {
+    let end = lines
+        .iter()
+        .position(|line| line.trim_end().ends_with(';'))
+        .unwrap_or(lines.len().saturating_sub(1));
+    let declaration = lines[..=end.min(lines.len().saturating_sub(1))].join(" ");
+    let signature = declaration.split_once('(').map_or("", |(_, rest)| rest);
+    let marks = [
+        ("*mut ", "a pointer"),
+        ("*const ", "a pointer"),
+        ("extern \"C\" fn", "a callback"),
+        ("...", "a variadic argument"),
+        ("VaList", "a va_list"),
+    ];
+    marks
+        .iter()
+        .find(|(mark, _)| signature.contains(mark))
+        .map(|(_, what)| (*what).to_owned())
+        .or_else(|| {
+            signature
+                .split(|character: char| !(character == '_' || character.is_ascii_alphanumeric()))
+                .find(|word| newtypes.contains(*word))
+                .map(|handle| format!("the handle {handle}"))
+        })
+}
+
+/// What the tools said of a binding's headers: bindgen's output, clang's
+/// index of the declarations and its macro definitions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Said<'a> {
+    /// bindgen's output.
+    pub body: &'a str,
+    /// `c-index-test -index-file bindings.h`'s output.
+    pub index: &'a str,
+    /// `clang -E -dD bindings.h`'s output.
+    pub defines: &'a str,
+}
+
+/// The binding's file before rustfmt: `header`, then bindgen's output with
+/// every change of this module's made, `said` saying where each C name is
+/// under `directories`, `list` what each line of `bindings.list` marks,
+/// and `safety` the link attributes and `SAFETY:` comment of the binding's
+/// one block of foreign declarations.
 ///
 /// # Errors
 ///
@@ -613,20 +824,21 @@ pub fn derived(line: &str) -> Result<String, Unannotated> {
 pub fn annotated(
     binding: &Binding,
     directories: &Directories,
-    body: &str,
-    index: &str,
-    defines: &str,
+    said: &Said<'_>,
     header: &str,
     safety: &str,
+    list: &List,
 ) -> Result<String, Unannotated> {
+    let body = va_listed(said.body)?;
     let lines: Vec<&str> = body.split('\n').collect();
-    let places = Places::of(index, defines, &lines, directories);
+    let places = Places::of(said.index, said.defines, &lines, directories);
     let callback = format!(
         "// SAFETY: {}: a function {} calls back, typed as its header declares it.",
         binding.precondition, binding.library
     );
     let mut out: Vec<String> = Vec::with_capacity(lines.len() * 2);
     let mut pending: Vec<String> = Vec::new();
+    let mut safe: Vec<&str> = Vec::new();
     let mut number = 0;
     while let Some(original) = lines.get(number) {
         let mut line = renamed(binding, original)?;
@@ -654,6 +866,11 @@ pub fn annotated(
                 line: stripped.to_owned(),
             });
         }
+        if let Some(rest) = stripped.strip_prefix("pub enum ") {
+            return Err(Unannotated::Enumeration {
+                name: identifier(rest).to_owned(),
+            });
+        }
         if stripped.starts_with("#[derive(") {
             line = derived(&line)?;
         }
@@ -664,6 +881,21 @@ pub fn annotated(
         }
         if let Some((indent, kind, name)) = item(&line) {
             out.push(format!("{indent}/// {}", places.doc(binding, kind, name)?));
+            if let ("fn", Some((symbol, id))) = (kind, list.safe.get_key_value(name)) {
+                if let Some(taken) = taken(&lines[number..], &list.newtypes) {
+                    return Err(Unannotated::Unsafe {
+                        symbol: symbol.clone(),
+                        taken,
+                    });
+                }
+                out.push(format!(
+                    "{indent}///\n{indent}/// Declared safe ({id}, its line in `bindings.list`): it \
+                     takes and\n{indent}/// answers no pointer, callback or handle, takes no \
+                     variadic argument\n{indent}/// and touches no state."
+                ));
+                line = line.replacen("pub fn ", "pub safe fn ", 1);
+                safe.push(symbol);
+            }
         }
         out.append(&mut pending);
         if line.contains(CALLBACK) {
@@ -676,6 +908,15 @@ pub fn annotated(
     if !pending.is_empty() {
         return Err(Unannotated::Unattached {
             attributes: pending,
+        });
+    }
+    if let Some(symbol) = list
+        .safe
+        .keys()
+        .find(|symbol| !safe.contains(&symbol.as_str()))
+    {
+        return Err(Unannotated::Unfunctioned {
+            symbol: symbol.clone(),
         });
     }
     let text = out.join("\n");
@@ -700,20 +941,27 @@ pub struct Made {
     pub rustfmt: String,
 }
 
-/// The lines a binding's `src/raw/ffi.rs` starts with: what generated it,
-/// with which tools as `made` names them, from what and how, over the
+/// The lines a binding's `src/raw/ffi.rs` starts with: the `licence` its
+/// crate is offered under ([`super::generator::offered`]), what generated
+/// it, with which tools as `made` names them, from what and how, over the
 /// `headers` its source says -- a package's version, or a sysroot's
 /// component, its release and its pin's SHA-256 --, and the module's
 /// `//!`. No line names a path of the machine that generated it: the
 /// sysroot is named by its variable ([`super::generator::SYSROOT`]).
 #[must_use]
-pub fn header(binding: &Binding, headers: &Headers, made: &Made) -> String {
+pub fn header(
+    binding: &Binding,
+    headers: &Headers,
+    made: &Made,
+    list: &List,
+    licence: &str,
+) -> String {
     let release = match binding.source {
         Source::Package { release, .. } => release.to_owned(),
         Source::Sysroot { .. } => format!("{} {}", binding.library, headers.version),
     };
     let mut lines = vec![
-        "// SPDX-License-Identifier: Apache-2.0".to_owned(),
+        format!("// SPDX-License-Identifier: {licence}"),
         "//".to_owned(),
         format!(
             "// Generated by bindgen {} from {release}'s headers,",
@@ -727,7 +975,7 @@ pub fn header(binding: &Binding, headers: &Headers, made: &Made) -> String {
     ];
     lines.extend(source(binding, headers));
     let clang = super::generator::arguments(binding, super::generator::SYSROOT);
-    lines.extend(command(binding, &clang));
+    lines.extend(command(binding, &clang, list));
     lines.extend(steps(binding, !clang.is_empty()));
     // The origin CONTRIBUTING section 5d rule 47 asks each file of an
     // adopted crate to state first: declarations generated from a C
@@ -770,9 +1018,9 @@ fn source(binding: &Binding, headers: &Headers) -> Vec<String> {
 }
 
 /// The header's lines saying what the generator runs: bindgen with the
-/// binding's options and, after `--`, `clang`, the arguments the headers
-/// are read with.
-fn command(binding: &Binding, clang: &[String]) -> Vec<String> {
+/// binding's options for `list`, its patterns said in words, and, after
+/// `--`, `clang`, the arguments the headers are read with.
+fn command(binding: &Binding, clang: &[String], list: &List) -> Vec<String> {
     let mut lines = vec![
         "//".to_owned(),
         format!(
@@ -784,20 +1032,17 @@ fn command(binding: &Binding, clang: &[String]) -> Vec<String> {
         "//".to_owned(),
         "//   LIBCLANG_PATH=/usr/lib/llvm-19/lib bindgen bindings.h \\".to_owned(),
     ];
-    let mut shown: Vec<String> = super::generator::options(
-        binding,
-        "\"^(<the symbols of bindings.list, joined by |>)$\"",
-    )
-    .iter()
-    .map(|option| option.join(" "))
-    .collect();
+    let mut shown: Vec<String> = super::generator::options(binding, &Patterns::shown(list))
+        .iter()
+        .map(|option| option.join(" "))
+        .collect();
     if !clang.is_empty() {
         shown.push("--".to_owned());
         shown.extend(clang.iter().cloned());
     }
-    let last = shown.len().saturating_sub(1);
+    let final_at = shown.len().saturating_sub(1);
     lines.extend(shown.iter().enumerate().map(|(at, option)| {
-        let more = if at == last { "" } else { " \\" };
+        let more = if at == final_at { "" } else { " \\" };
         format!("//     {option}{more}")
     }));
     lines
@@ -865,7 +1110,17 @@ fn steps(binding: &Binding, argued: bool) -> Vec<String> {
         "//    `// SAFETY: {}: a function {} calls back, typed as its header",
         binding.precondition, binding.library
     ));
-    lines.push("//    declares it.`".to_owned());
+    lines.push("//    declares it.`;".to_owned());
+    lines.extend(
+        [
+            "7. a `va_list`, which bindgen declares a pointer to `__va_list_tag`, is",
+            "   `::core::ffi::VaList<'_>`, and `__va_list_tag` goes with its layout",
+            "   assertion and its aliases (`va_list`, `__builtin_va_list`);",
+            "8. a function bindings.list marks `safe` is declared `safe fn`, its",
+            "   `///` naming the precondition its line names.",
+        ]
+        .map(|line| format!("// {line}")),
+    );
     lines
 }
 
@@ -876,9 +1131,10 @@ mod tests {
     use proptest::strategy::Strategy as _;
 
     use super::{
-        Directories, Made, Places, Unannotated, annotated, declared, defined, derived, header,
-        item, renamed,
+        Directories, Made, Places, Said, Unannotated, annotated, declared, defined, derived,
+        header, item, renamed, va_listed,
     };
+    use crate::binding::generator::List;
     use crate::binding::{BINDINGS, Binding, Enumerators, Headers, Macros, Source};
 
     /// OpenSSL's binding: renames, opaque types.
@@ -1316,12 +1572,10 @@ mod tests {
         assert_eq!(
             renamed(
                 &OPENSSL,
-                "pub fn f(e: *mut ENGINE, err: ::std::os::raw::c_ulong, n: *const *mut BIGNUM);"
+                "pub fn f(e: *mut ENGINE, err: ::core::ffi::c_ulong, n: *const *mut BIGNUM);"
             )
             .as_deref(),
-            Ok(
-                "pub fn f(engine: *mut ENGINE, code: ::std::os::raw::c_ulong, n: *const *mut BIGNUM);"
-            )
+            Ok("pub fn f(engine: *mut ENGINE, code: ::core::ffi::c_ulong, n: *const *mut BIGNUM);")
         );
         assert_eq!(
             renamed(&OPENSSL, "e: *const *mut BIGNUM").as_deref(),
@@ -1419,11 +1673,14 @@ mod tests {
         let written = annotated(
             &PAM,
             &system(&PAM),
-            BODY,
-            &index,
-            DEFINES,
+            &Said {
+                body: BODY,
+                index: &index,
+                defines: DEFINES,
+            },
             "HEADER\n",
             "SAFETY\n",
+            &List::default(),
         );
         let expected = "HEADER\n\
              /// Linux-PAM's `struct pam_handle`, declared (opaque) in `<security/_pam_types.h>`.\n\
@@ -1500,11 +1757,14 @@ mod tests {
         let written = annotated(
             &LAID,
             &Directories::of(&LAID, Path::new(SYSROOT)),
-            body,
-            &index,
-            "",
+            &Said {
+                body,
+                index: &index,
+                defines: "",
+            },
             "HEADER\n",
             safety,
+            &List::default(),
         );
         let expected = "HEADER\n\
              /// Z's `z_error`, declared in `<libz.h>`.\n\
@@ -1530,7 +1790,20 @@ mod tests {
     fn what_no_change_places_stops_the_generation_naming_it() {
         let index = indexed("pam_end", "/usr/include/security/pam_appl.h:33:12", false);
         let directories = system(&PAM);
-        let refused = |body: &str| annotated(&PAM, &directories, body, &index, "", "", "");
+        let refused = |body: &str| {
+            annotated(
+                &PAM,
+                &directories,
+                &Said {
+                    body,
+                    index: &index,
+                    defines: "",
+                },
+                "",
+                "",
+                &List::default(),
+            )
+        };
         let allow = "#[allow(clippy::unnecessary_operation, clippy::identity_op)]";
         for (body, expected) in [
             (
@@ -1612,7 +1885,13 @@ mod tests {
             pin: None,
             root: PathBuf::from("/"),
         };
-        let pam = header(&PAM, &package("1.7.0-5"), &made);
+        let pam = header(
+            &PAM,
+            &package("1.7.0-5"),
+            &made,
+            &List::default(),
+            "Apache-2.0",
+        );
         let lines: Vec<&str> = pam.lines().collect();
         assert_eq!(lines[0], "// SPDX-License-Identifier: Apache-2.0");
         assert!(
@@ -1642,7 +1921,13 @@ mod tests {
             ),
             "{pam}"
         );
-        let openssl = header(&OPENSSL, &package("3.5.10-1~deb13u1"), &made);
+        let openssl = header(
+            &OPENSSL,
+            &package("3.5.10-1~deb13u1"),
+            &made,
+            &List::default(),
+            "Apache-2.0",
+        );
         for line in [
             "//     --opaque-type conf_method_st \\",
             "//     --opaque-type v3_ext_ctx \\",
@@ -1656,10 +1941,26 @@ mod tests {
             );
         }
         assert!(!openssl.contains("--no-prepend-enum-name"), "{openssl}");
+        for written in [&pam, &openssl] {
+            for line in written.lines() {
+                assert!(line.len() <= 100, "a line of at most 100 bytes: {line}");
+                assert_eq!(line, line.trim_end(), "no trailing blank: {line:?}");
+            }
+        }
+    }
 
-        // A binding of the sysroot's: its component, release and pin, the
-        // arguments clang is handed with the sysroot named by its
-        // variable, and no link attribute.
+    /// Verifies: REQ-CI-640. Technique: a worked example, a binding of the
+    /// sysroot's in a crate offered under MIT as well. Oracle: the header's
+    /// own description of the generator, and C-LICENCE-2 -- the crate's
+    /// licence first.
+    #[test]
+    fn a_sysroot_binding_s_header_names_its_component_its_pin_and_its_crate_s_licence() {
+        let made = Made {
+            libclang: "19.1.7".to_owned(),
+            rustfmt: "1.8.0-stable (ded5c06cf2 2025-08-04)".to_owned(),
+        };
+        // Its component, release and pin, the arguments clang is handed
+        // with the sysroot named by its variable, and no link attribute.
         let pin = "d".repeat(64);
         let laid = header(
             &LAID,
@@ -1669,6 +1970,12 @@ mod tests {
                 root: PathBuf::from(SYSROOT),
             },
             &made,
+            &List::default(),
+            "MIT OR Apache-2.0",
+        );
+        assert!(
+            laid.starts_with("// SPDX-License-Identifier: MIT OR Apache-2.0\n"),
+            "the crate's licence, a shared part's (C-LICENCE-2): {laid}"
         );
         let tail = [
             "//     --sort-semantically \\",
@@ -1698,12 +2005,245 @@ mod tests {
         assert!(!laid.contains(SYSROOT), "no path of the machine: {laid}");
         assert!(!laid.contains("--default-macro-constant-type"), "{laid}");
         assert!(!laid.contains("the link attributes"), "{laid}");
-        for written in [&pam, &openssl, &laid] {
-            for line in written.lines() {
-                assert!(line.len() <= 100, "a line of at most 100 bytes: {line}");
-                assert_eq!(line, line.trim_end(), "no trailing blank: {line:?}");
-            }
+        for line in laid.lines() {
+            assert!(line.len() <= 100, "a line of at most 100 bytes: {line}");
+            assert_eq!(line, line.trim_end(), "no trailing blank: {line:?}");
         }
+    }
+
+    /// bindgen 0.73.2's output, over `<stdio.h>`, for `vsnprintf` alone
+    /// with the fixed options (`--use-core`), as bindgen wrote it on
+    /// 2026-12-29: the structure it writes for a `va_list`, its layout
+    /// assertion, and the parameter a pointer to it.
+    const VARIADIC: &str = "#[repr(C)]\n\
+                            #[derive(Debug, Copy, Clone)]\n\
+                            pub struct __va_list_tag {\n\
+                            \x20   pub gp_offset: ::core::ffi::c_uint,\n\
+                            \x20   pub fp_offset: ::core::ffi::c_uint,\n\
+                            \x20   pub overflow_arg_area: *mut ::core::ffi::c_void,\n\
+                            \x20   pub reg_save_area: *mut ::core::ffi::c_void,\n\
+                            }\n\
+                            #[allow(clippy::unnecessary_operation, clippy::identity_op)]\n\
+                            const _: () = {\n\
+                            \x20   [\"Size of __va_list_tag\"][::core::mem::size_of::<__va_list_tag>() - 24usize];\n\
+                            \x20   [\"Offset of field: __va_list_tag::gp_offset\"]\n\
+                            \x20       [::core::mem::offset_of!(__va_list_tag, gp_offset) - 0usize];\n\
+                            };\n\
+                            unsafe extern \"C\" {\n\
+                            \x20   pub fn vsnprintf(\n\
+                            \x20       __s: *mut ::core::ffi::c_char,\n\
+                            \x20       __maxlen: ::core::ffi::c_ulong,\n\
+                            \x20       __format: *const ::core::ffi::c_char,\n\
+                            \x20       __arg: *mut __va_list_tag,\n\
+                            \x20   ) -> ::core::ffi::c_int;\n\
+                            }\n";
+
+    /// Verifies: REQ-CI-640. Technique: a worked example (bindgen's own
+    /// output for `vsnprintf`) and error guessing. Oracle: decision 0422
+    /// §3.3 and the pinned toolchain's `core::ffi::VaList`, stable since
+    /// Rust 1.99.0 -- the parameter is Rust's `VaList`, the structure and
+    /// its assertion go, and an `__va_list_tag` no step places stops the
+    /// generation, naming its line.
+    #[test]
+    fn a_va_list_is_rust_s_and_the_structure_bindgen_writes_for_it_goes() {
+        let written = va_listed(VARIADIC).expect("placed");
+        assert_eq!(
+            written,
+            "unsafe extern \"C\" {\n\
+             \x20   pub fn vsnprintf(\n\
+             \x20       __s: *mut ::core::ffi::c_char,\n\
+             \x20       __maxlen: ::core::ffi::c_ulong,\n\
+             \x20       __format: *const ::core::ffi::c_char,\n\
+             \x20       __arg: ::core::ffi::VaList<'_>,\n\
+             \x20   ) -> ::core::ffi::c_int;\n\
+             }\n"
+        );
+        let callback = "pub type log = ::core::option::Option<\n\
+                        \x20   unsafe extern \"C\" fn(format: *const ::core::ffi::c_char, args: *mut __va_list_tag),\n\
+                        >;\n";
+        assert!(
+            va_listed(callback)
+                .expect("placed")
+                .contains("args: ::core::ffi::VaList<'_>"),
+            "a callback's va_list too"
+        );
+        assert_eq!(
+            va_listed(&format!(
+                "pub type va_list = __builtin_va_list;\n\
+                 pub type __builtin_va_list = [__va_list_tag; 1usize];\n\
+                 pub type kept = ::core::ffi::c_int;\n{VARIADIC}"
+            )),
+            Ok(format!("pub type kept = ::core::ffi::c_int;\n{written}")),
+            "the aliases of the compiler's va_list go with it"
+        );
+        let untouched = "pub fn f();\n";
+        assert_eq!(va_listed(untouched).as_deref(), Ok(untouched));
+        for (body, line) in [
+            (
+                "pub type __builtin_va_list = [__va_list_tag; 1usize];\n\
+                 pub type va_list = __builtin_va_list;\n\
+                 pub static mut list: va_list;\n",
+                "pub static mut list: va_list;",
+            ),
+            (
+                "pub struct __va_list_tag {\n    pub gp_offset: u32,\n",
+                "pub struct __va_list_tag {",
+            ),
+        ] {
+            assert_eq!(
+                va_listed(body),
+                Err(Unannotated::VaList {
+                    line: line.to_owned()
+                }),
+                "{body}"
+            );
+        }
+    }
+
+    /// A body of bindgen's for the safe marks: a function of no argument,
+    /// one of a pointer, one of a handle integer, one of a callback.
+    const MARKED: &str = "#[repr(transparent)]\n\
+                          #[derive(Debug, Copy, Clone)]\n\
+                          pub struct handle_t(pub ::core::ffi::c_uint);\n\
+                          unsafe extern \"C\" {\n\
+                          \x20   pub fn g() -> ::core::ffi::c_int;\n\
+                          \x20   pub fn h(o: *mut ::core::ffi::c_void) -> ::core::ffi::c_int;\n\
+                          \x20   pub fn k(\n\
+                          \x20       count: ::core::ffi::c_int,\n\
+                          \x20       handle: handle_t,\n\
+                          \x20   ) -> ::core::ffi::c_int;\n\
+                          \x20   pub fn m(call: ::core::option::Option<unsafe extern \"C\" fn()>);\n\
+                          }\n";
+
+    /// The index of [`MARKED`]'s names.
+    fn marked_index() -> String {
+        ["handle_t", "g", "h", "k", "m"]
+            .map(|name| indexed(name, "/usr/include/security/pam_appl.h:1:1", true))
+            .join("\n")
+    }
+
+    /// [`MARKED`] annotated as `list` marks it.
+    fn marked(list: &str) -> Result<String, Unannotated> {
+        let list = crate::binding::generator::listed(list).expect("a list");
+        annotated(
+            &PAM,
+            &system(&PAM),
+            &Said {
+                body: MARKED,
+                index: &marked_index(),
+                defines: "",
+            },
+            "",
+            "",
+            &list,
+        )
+    }
+
+    /// Verifies: REQ-CI-640. Technique: decision table -- a function of no
+    /// argument, of a pointer, of a handle integer the list makes a new
+    /// type, of a callback, and a mark on no function. Oracle: decision
+    /// 0422 §3.4 -- `safe fn` only for a function that takes and answers
+    /// no pointer or handle and takes no variadic argument, its `///` naming the
+    /// precondition its line names; any other is refused by name.
+    #[test]
+    fn a_function_marked_safe_is_declared_safe_where_it_takes_nothing_unsafe() {
+        let written = marked("g safe PAM-6\nh\nhandle_t newtype\nk\nm\n").expect("annotated");
+        assert!(
+            written.contains(
+                "    /// Linux-PAM's `g`, declared in `<security/pam_appl.h>`.\n    ///\n    /// \
+                 Declared safe (PAM-6, its line in `bindings.list`): it takes and\n    /// \
+                 answers no pointer, callback or handle, takes no variadic argument\n    /// \
+                 and touches no state.\n    pub safe fn g() \
+                 -> ::core::ffi::c_int;"
+            ),
+            "{written}"
+        );
+        assert!(written.contains("    pub fn h("), "unmarked: {written}");
+        assert_eq!(
+            crate::binding::generator::declared(&written)
+                .into_iter()
+                .collect::<Vec<_>>(),
+            ["g", "h", "handle_t", "k", "m"],
+            "a safe function is declared all the same"
+        );
+        for (list, symbol, taken) in [
+            (
+                "g\nh safe PAM-6\nhandle_t newtype\nk\nm\n",
+                "h",
+                "a pointer",
+            ),
+            (
+                "g\nh\nhandle_t newtype\nk safe PAM-6\nm\n",
+                "k",
+                "the handle handle_t",
+            ),
+            (
+                "g\nh\nhandle_t newtype\nk\nm safe PAM-6\n",
+                "m",
+                "a callback",
+            ),
+        ] {
+            assert_eq!(
+                marked(list),
+                Err(Unannotated::Unsafe {
+                    symbol: symbol.to_owned(),
+                    taken: taken.to_owned()
+                }),
+                "{list}"
+            );
+        }
+        assert_eq!(
+            marked("g\nh\nhandle_t safe PAM-6\nk\nm\n"),
+            Err(Unannotated::Unfunctioned {
+                symbol: "handle_t".to_owned()
+            })
+        );
+        let lines = [
+            "    pub fn v(format: *const c_char, ...);",
+            "    pub fn w(arguments: ::core::ffi::VaList<'_>);",
+        ];
+        assert_eq!(
+            super::taken(&lines[..1], &std::collections::BTreeSet::new()).as_deref(),
+            Some("a pointer")
+        );
+        assert_eq!(
+            super::taken(
+                &["    pub fn v(count: c_int, ...);"],
+                &std::collections::BTreeSet::new()
+            )
+            .as_deref(),
+            Some("a variadic argument")
+        );
+        assert_eq!(
+            super::taken(&lines[1..], &std::collections::BTreeSet::new()).as_deref(),
+            Some("a va_list")
+        );
+    }
+
+    /// Verifies: REQ-CI-640. Technique: error guessing. Oracle: decision
+    /// 0422 §3.3 -- a C enumeration is constants of its type, so a Rust
+    /// `enum` in bindgen's output stops the generation, naming it.
+    #[test]
+    fn a_rust_enumeration_stops_the_generation_naming_it() {
+        let directories = system(&PAM);
+        let said = Said {
+            body: "#[repr(u32)]\n#[derive(Debug, Clone, Copy)]\npub enum colour {\n    RED = 0,\n}\n",
+            index: "",
+            defines: "",
+        };
+        assert_eq!(
+            annotated(&PAM, &directories, &said, "", "", &List::default()),
+            Err(Unannotated::Enumeration {
+                name: "colour".to_owned()
+            })
+        );
+        assert!(
+            Unannotated::Enumeration {
+                name: "colour".to_owned()
+            }
+            .to_string()
+            .contains("a C enumeration is constants of its type")
+        );
     }
 
     proptest::proptest! {
@@ -1723,9 +2263,14 @@ mod tests {
             let _ = declared(&text);
             let _ = defined(&text);
             let _ = item(&text);
-            let _ = annotated(&PAM, &system(&PAM), &text, &text, &text, "", "");
+            let said = Said {
+                body: &text,
+                index: &text,
+                defines: &text,
+            };
+            let _ = annotated(&PAM, &system(&PAM), &said, "", "", &List::default());
             let laid = Directories::of(&LAID, Path::new(SYSROOT));
-            let _ = annotated(&LAID, &laid, &text, &text, &text, "", "");
+            let _ = annotated(&LAID, &laid, &said, "", "", &List::default());
         }
 
         /// Verifies: REQ-CI-640. Technique: property. Oracle: §5d rule 24
