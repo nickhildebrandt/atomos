@@ -36,6 +36,7 @@ use atomos_clocks_model::{SignedDuration, TimeZone, Timestamp};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::wait::{ran_for, until, until_within};
+use atomos_desktop_testkit::warnings;
 use atomos_journal::Priority;
 use atomos_journal::message::clocks_alarms::ALARMS_SERVICE_NOT_STARTED;
 use atomos_palette::Accent;
@@ -901,6 +902,7 @@ fn a_change_while_an_alarm_rings_leaves_its_bell_ringing() {
 }
 
 fn the_service_refuses_calls_before_it_starts_and_starts_once() {
+    let _ = warnings::taken();
     let service = Service::new(
         "de.ts13.atomos.Clocks.Alarms.Early",
         Setup {
@@ -924,21 +926,17 @@ fn the_service_refuses_calls_before_it_starts_and_starts_once() {
             .is_some_and(|again| Rc::ptr_eq(&again, &engine))
     );
     carried(&engine, Call::SetAlarm(alarm_record("bird")));
-    engine.clocks().pass(MINUTE);
-    assert_eq!(the_alarm(&engine).state(), alarm::State::Ringing);
-    // A button's action without the alarm's identifier does nothing.
-    let stop = service
-        .lookup_action(engine::STOP_ACTION)
-        .and_downcast::<gio::SimpleAction>()
-        .unwrap_or_else(|| panic!("the Stop action"));
-    stop.emit_by_name::<()>("activate", &[&None::<glib::Variant>]);
-    assert_eq!(the_alarm(&engine).state(), alarm::State::Ringing);
     // Shut down off the bus, it keeps its engine.
     service.emit_by_name::<()>("shutdown", &[]);
     assert!(service.engine().is_some());
-    // Gone while its engine lives on: the engine still stops its alarm and
-    // lets go, with nothing outside to reach.
+    // Gone while its engine lives on: the engine rings its alarm, stops it
+    // and lets go, with nothing outside to reach. (A service never
+    // registered, as here, has no notification to send: rung while it
+    // lived, its alarm's was GIO's critical, an application sends one only
+    // once registered; the service on the bus rings below.)
     drop(service);
+    engine.clocks().pass(MINUTE);
+    assert_eq!(the_alarm(&engine).state(), alarm::State::Ringing);
     assert!(engine.is_ringing());
     carried(&engine, Call::StopAlarm(ALARM.to_owned()));
     assert!(!engine.is_ringing());
@@ -958,6 +956,7 @@ fn the_service_refuses_calls_before_it_starts_and_starts_once() {
     assert_eq!(the_alarm(&engine).state(), alarm::State::Ringing);
     carried(&engine, Call::StopAlarm(ALARM.to_owned()));
     assert_eq!(the_alarm(&engine).state(), alarm::State::Ready);
+    assert_eq!(warnings::taken(), Vec::<String>::new());
 }
 
 fn a_service_whose_object_is_taken_on_the_bus_does_not_register() {
@@ -1632,6 +1631,13 @@ fn the_service_answers_its_interface_and_notifies_on_the_bus() {
     assert_eq!(body, "Tea", "its name");
     assert!(actions.contains(&"Stop".to_owned()), "{actions:?}");
     assert!(actions.contains(&"Snooze".to_owned()), "{actions:?}");
+    // A button's action without the alarm's identifier does nothing.
+    let stop = service
+        .lookup_action(engine::STOP_ACTION)
+        .and_downcast::<gio::SimpleAction>()
+        .unwrap_or_else(|| panic!("the Stop action"));
+    stop.emit_by_name::<()>("activate", &[&None::<glib::Variant>]);
+    assert_eq!(the_alarm(&engine).state(), alarm::State::Ringing);
     // Its Stop button, as the notification server activates it.
     service.activate_action(engine::STOP_ACTION, Some(&ALARM.to_variant()));
     assert_eq!(the_alarm(&engine).state(), alarm::State::Ready);

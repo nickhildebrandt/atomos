@@ -16,7 +16,9 @@ use atomos_desktop_kit::label::{self, Label};
 use atomos_desktop_testkit::harness::{self, Harness, Test};
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::session::{Answer, Inhibition, Request, Services};
-use atomos_desktop_testkit::{accessibility, colour, display, picture, translations, wait};
+use atomos_desktop_testkit::{
+    accessibility, colour, display, emitted, picture, translations, wait, warnings,
+};
 use atomos_journal::Priority;
 use atomos_journal::entry::Entry;
 use atomos_journal::message::desktop::APP_RESOURCES_NOT_REGISTERED;
@@ -89,6 +91,11 @@ fn main() -> ExitCode {
 
 /// This target's tests, in the order they run.
 fn tests() -> Vec<Test> {
+    [drawing_tests(), emission_tests()].concat()
+}
+
+/// The tests of drawing, the display and what a run sees of the machine.
+fn drawing_tests() -> Vec<Test> {
     vec![
         Test::new("the_tests_draw_on_the_headless_display", headless),
         Test::new(
@@ -183,6 +190,28 @@ fn tests() -> Vec<Test> {
         Test::new(
             "a_variable_the_target_names_replaces_the_display_s",
             environment,
+        ),
+    ]
+}
+
+/// The tests of a signal emitted by name for the object it returns.
+fn emission_tests() -> Vec<Test> {
+    vec![
+        Test::new(
+            "an_emitted_object_comes_back_with_a_reference_of_its_own",
+            emitted_object_kept,
+        ),
+        Test::new(
+            "an_emission_that_returns_no_object_is_none",
+            emitted_nothing,
+        ),
+        Test::new(
+            "an_emission_whose_return_is_no_object_is_refused",
+            emitted_no_object,
+        ),
+        Test::new(
+            "an_emitted_object_of_another_type_is_refused",
+            emitted_other_type,
         ),
     ]
 }
@@ -789,13 +818,107 @@ fn unpainted() {
 fn next_frame_awaited() {
     let label = gtk::Label::new(Some("atomos"));
     let window = shown(&label);
+    let _ = warnings::taken();
     let mut frame = wait::next_frame(&label);
     frame.arrived("the label's next frame");
     assert!(frame.heard() >= 1);
     label.queue_draw();
     frame.arrived("a later frame of the label");
     assert!(frame.heard() >= 2, "{}", frame.heard());
+    // The window's frame clock goes with it, and its handlers: the wait
+    // dropped after it disconnects nothing GLib has destroyed, which GLib
+    // would refuse with a critical.
     window.destroy();
+    drop(frame);
+    assert_eq!(warnings::taken(), Vec::<String>::new());
+}
+
+/// A tab view whose `create-window` is answered by gtk-rs's typed
+/// handler with `answer`, as Files' and the Text Editor's windows answer
+/// it.
+fn asking_for_windows(answer: Option<adw::TabView>) -> adw::TabView {
+    let view = adw::TabView::new();
+    view.connect_create_window(move |_| answer.clone());
+    view
+}
+
+/// What an emission by name of `signal` refused, in its panic's words.
+fn emission_refused<T: IsA<glib::Object>>(
+    emitter: &impl IsA<glib::Object>,
+    signal: &str,
+) -> String {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        drop(emitted::object::<T>(emitter, signal));
+    }))
+    .map(|()| "returned")
+    .expect_err("an emission whose return is refused")
+    .downcast::<String>()
+    .map_or_else(|_| String::new(), |said| *said)
+}
+
+/// Equivalence class of a typed handler's borrowed object, oracle
+/// GObject's reference count: the object `create-window`'s handler returns
+/// comes back with a reference of the caller's own, and letting it go
+/// leaves the count as the handler's owner had it, nothing logged -- an emission by name let go of it one reference short
+/// (`g_signal_emitv`; Files' torn tab, 2026-12-30).
+/// Verifies: STD-TEST-12
+fn emitted_object_kept() {
+    let made = adw::TabView::new();
+    let view = asking_for_windows(Some(made.clone()));
+    let _ = warnings::taken();
+    let counted = made.ref_count();
+    let returned = emitted::object::<adw::TabView>(&view, "create-window")
+        .unwrap_or_else(|| panic!("no tab view for a tab dragged out"));
+    assert_eq!(returned, made);
+    assert_eq!(made.ref_count(), counted + 1);
+    drop(returned);
+    assert_eq!(made.ref_count(), counted);
+    drop(view);
+    wait::drained();
+    assert_eq!(warnings::taken(), Vec::<String>::new());
+}
+
+/// Equivalence class of no object, oracle the signals' declarations: a
+/// handler that returns none, and a signal that returns nothing, are none.
+/// Verifies: STD-TEST-12
+fn emitted_nothing() {
+    let view = asking_for_windows(None);
+    assert_eq!(
+        emitted::object::<adw::TabView>(&view, "create-window"),
+        None
+    );
+    let window = gtk::Window::new();
+    assert_eq!(
+        emitted::object::<glib::Object>(&window, "activate-default"),
+        None
+    );
+    window.destroy();
+}
+
+/// Error guessing, oracle the panic's words: a signal whose return is a
+/// value and no object, `close-request`'s, is refused, naming the signal.
+/// Verifies: STD-TEST-12
+fn emitted_no_object() {
+    let window = gtk::Window::new();
+    let said = emission_refused::<glib::Object>(&window, "close-request");
+    window.destroy();
+    assert!(
+        said.starts_with("close-request returned no object: "),
+        "{said}"
+    );
+}
+
+/// Error guessing, oracle the panic's words: an object of another type than
+/// the one asked for is refused, naming both, and the object returned
+/// keeps its count.
+/// Verifies: STD-TEST-12
+fn emitted_other_type() {
+    let made = adw::TabView::new();
+    let view = asking_for_windows(Some(made.clone()));
+    let counted = made.ref_count();
+    let said = emission_refused::<gtk::Window>(&view, "create-window");
+    assert_eq!(said, "create-window returned a AdwTabView, not a GtkWindow");
+    assert_eq!(made.ref_count(), counted);
 }
 
 /// Error guessing, oracle the panic's words: a widget never realised has
