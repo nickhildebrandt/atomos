@@ -118,7 +118,7 @@ profile "atomos-backup-mark-state" {
   /dev/urandom r,
   network unix stream,
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
-  /usr/lib/atomos/mark-a-pool mr,
+  /usr/lib/atomos/atomos-backup mr,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
   owner /tmp/** rwkl,
@@ -128,8 +128,9 @@ profile "atomos-backup-mark-state" {
   owner /dev/shm/** rwkl,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
-  # CapabilityBoundingSet=dac_override
+  # CapabilityBoundingSet=dac_override linux_immutable
   capability dac_override,
+  capability linux_immutable,
   # RestrictAddressFamilies=none
   # The signals its manager stops it with, and those among its own processes.
   signal (receive) peer=unconfined,
@@ -1681,7 +1682,7 @@ profile "atomos-restore-check-state" {
   /dev/urandom r,
   network unix stream,
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
-  /usr/lib/atomos/check-a-restore mr,
+  /usr/lib/atomos/atomos-backup mr,
   # Its credentials, which its manager hands it in a directory of its own (LoadCredential= and the others).
   /run/credentials/atomos-restore-check-state.service/ r,
   /run/credentials/atomos-restore-check-state.service/* r,

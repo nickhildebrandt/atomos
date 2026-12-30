@@ -410,6 +410,10 @@ pub(crate) enum IntRequest {
     FreeConsole,
     /// `FIONREAD`: the bytes waiting to be read.
     Waiting,
+    /// `FS_IOC_GETFLAGS`: an inode's flags. Declared with a `long`, read
+    /// and written by the kernel as an `int` (`fs/ioctl.c`'s
+    /// `ioctl_getflags`, which `put_user`s an `unsigned int`).
+    InodeFlags,
 }
 
 /// `VT_OPENQRY` of `linux/vt.h`, which the `libc` crate does not name.
@@ -422,6 +426,7 @@ pub(crate) fn ioctl_int(file: BorrowedFd<'_>, request: IntRequest) -> Result<u32
         IntRequest::BlockSize => libc::BLKSSZGET,
         IntRequest::FreeConsole => VT_OPENQRY,
         IntRequest::Waiting => libc::FIONREAD,
+        IntRequest::InodeFlags => libc::FS_IOC_GETFLAGS,
     };
     let mut answer: libc::c_int = 0;
     // SAFETY: SC-2; SC-7 -- each request `IntRequest` names is defined with
@@ -429,6 +434,17 @@ pub(crate) fn ioctl_int(file: BorrowedFd<'_>, request: IntRequest) -> Result<u32
     // call alone.
     checked(unsafe { libc::ioctl(file.as_raw_fd(), request, &raw mut answer) })?;
     u32::try_from(answer).map_err(|_| Errno::INVAL)
+}
+
+/// `ioctl(FS_IOC_SETFLAGS)`: an inode's flags set to `flags`.
+pub(crate) fn ioctl_setflags(file: BorrowedFd<'_>, flags: u32) -> Result<(), Errno> {
+    let flags = libc::c_int::from_ne_bytes(flags.to_ne_bytes());
+    // SAFETY: SC-2; SC-7 -- `FS_IOC_SETFLAGS` is declared with a pointer to
+    // a `long`, which the kernel reads as an `int` (`fs/ioctl.c`'s
+    // `ioctl_setflags`, `get_user` of an `unsigned int`), here one borrowed
+    // for the call alone and never written.
+    checked(unsafe { libc::ioctl(file.as_raw_fd(), libc::FS_IOC_SETFLAGS, &raw const flags) })
+        .map(drop)
 }
 
 /// `memfd_create(2)`.

@@ -185,6 +185,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-kernel-modules | yes | yes | yes | yes |
 | atomos-elf | yes | yes | yes | yes |
 | atomos-mounts | yes | no -- one parser and the file it reads, held by its unit tests and its callers' | yes | yes |
+| atomos-backup | yes | no -- a program of one binary, held by its unit tests on real files and the kernel's flags, by the modules' model tests of the units that start it, and as the machine runs it by the guest tests `backed_up::` of atomos-cli | no -- what it judges is a handful of cases a decision table covers; the reads of a tree and of a sparse file are held at their bounds by unit tests | no -- what it reads of ZFS's answers is read by atomos-zfs-model, which `read_zfs_answers` fuzzes; its own words come from root's files the image carries |
 | atomos-backup-moment | yes | no -- a reader of a moment's grammar and one of the backup's own files, each held by its unit tests and by its callers' integration tests, the configuration's, the backup module's and Files's | yes | yes |
 | atomos-recipe | yes | yes | yes | yes |
 | atomos-recipe-runner | yes | yes | yes | no -- the tar it unpacks is read by atomos-archive's reader, fuzzed there; what it lays of any archive is held by a property test over archives of every escaping form |

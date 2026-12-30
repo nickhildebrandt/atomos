@@ -68,6 +68,7 @@ Every item a machine's status says, by its identifier -- the argument of `atomos
 | `backup`* | backup | Backup | the backup module's record | anyone |
 | `backup.copies.<backup>` | backup | Backup | the backup and replication records | root |
 | `backup.restore` | backup | Restore | the hub's own status | anyone |
+| `backup.pending.<dataset>` | backup | Restore pending | the pool's records of its restore order (atomos:restore-placed, atomos:restore-refused) | anyone |
 | `backup.journal` | backup | Journal shipping | the agent's cursor | root |
 | `applications`* | applications | Applications | the image record, k3s's and CloudNativePG's status exports | anyone |
 | `applications.workloads` | applications | Workloads | k3s's status export | root |

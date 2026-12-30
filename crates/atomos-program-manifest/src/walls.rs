@@ -187,6 +187,11 @@ pub enum Capability {
     /// Read every file and search every directory, whatever their
     /// permissions say, and write nothing more: what backing up is (M19.6).
     ReadEverything,
+    /// Make a file immutable, or take the mark away
+    /// (`CAP_LINUX_IMMUTABLE`): what keeps a backup's moment marker beyond
+    /// the reach of the account whose dataset holds it, which can neither
+    /// rename nor replace an immutable directory.
+    SetImmutable,
     /// Load a BPF program and make its maps: what a packet filter before the
     /// network stack is loaded with (decision 0086), beside
     /// [`Capability::ManageNetwork`], which attaches it.
@@ -714,6 +719,7 @@ impl Capability {
             Self::Administer => "CAP_SYS_ADMIN",
             Self::ReachHardware => "CAP_SYS_RAWIO",
             Self::ReadEverything => "CAP_DAC_READ_SEARCH",
+            Self::SetImmutable => "CAP_LINUX_IMMUTABLE",
             Self::LoadPrograms => "CAP_BPF",
             Self::WakeAlarm => "CAP_WAKE_ALARM",
             Self::RaisePriority => "CAP_SYS_NICE",

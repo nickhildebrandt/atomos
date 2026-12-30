@@ -44,6 +44,25 @@ pub const ARCHIVE_READER: Program = Program {
     opens_beneath: true,
 };
 
+/// `atomos-backup`, built by `crates/atomos-backup`.
+pub const BACKUP: Program = Program {
+    name: "atomos-backup",
+    package: "atomos-backup",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-backup",
+    identifier: None,
+    data: &[],
+    desktop: false,
+    set: None,
+    needs: &[],
+    packages: &[],
+    opens: &[],
+    reach: Reach::Carried,
+    profile: "release",
+    undumpable: false,
+    opens_beneath: false,
+};
+
 /// `atomos-bus`, built by `crates/atomos-bus`.
 pub const BUS: Program = Program {
     name: "atomos-bus",
@@ -1188,6 +1207,7 @@ pub const WEATHER: Program = Program {
 pub const PROGRAMS: &[Program] = &[
     ARCHIVE_MANAGER,
     ARCHIVE_READER,
+    BACKUP,
     BUS,
     BUS_LAUNCH,
     CALCULATOR,

@@ -18,6 +18,15 @@
 //! and takes no snapshot ([`Keeping::NoBackup`]); a dataset its pool's list
 //! does not name is not taken ([`Keeping::Untaken`]), whatever snapshots
 //! someone else took of it.
+//!
+//! Every other name of the backup's both its sides read is here too, once:
+//! the configuration and its modules, which write the backup's files, units
+//! and claims on the build side, and `atomos-backup`, the program on the
+//! machine that reads them -- the files it reads, the user properties it
+//! sets and reads, the datasets it works in and the words its claims find. Here, and not in the configuration, so that the
+//! program links none of the configuration and none of the services the
+//! configuration names (§5 shipping), and the two sides never disagree
+//! about a name.
 
 use std::path::{Path, PathBuf};
 use std::{fs, io};
@@ -41,6 +50,92 @@ pub const LOCAL_KEEP_DAYS: u64 = 14;
 
 /// The setting of the days between two snapshots, before its `=`.
 pub const EVERY: &str = "every";
+
+/// The dataset of a machine's pool a restore receives its pool's backups
+/// into, before they take the place of the live ones:
+/// `<pool>/atomos-restore/<dataset>`.
+pub const STAGING: &str = "atomos-restore";
+
+/// Where an image carries the restore order of each pool it was built with
+/// (the configuration's `Order`), a file a pool named for it.
+pub const ORDERS: &str = "/etc/atomos/backup/restore";
+
+/// Whose signature a snapshot's is, as `ssh-keygen -Y verify` reads it: the
+/// machine's own key (the configuration's `signer_entry`), for the namespace
+/// [`NAMESPACE`].
+pub const ALLOWED_SIGNERS: &str = "/etc/atomos/backup/allowed_signers";
+
+/// The namespace of every signature of the backup's (SSHSIG), and the first
+/// word of what it signs: `atomos-backup <machine> <pool>/<dataset>@<snapshot>
+/// <guid>`.
+pub const NAMESPACE: &str = "atomos-backup";
+
+/// The directory of the moment marker ([`MOMENT_MARKER`]) below where each
+/// dataset of a pool's key is mounted: root's, made once by `atomos-backup
+/// mark` and immutable, so that the account whose dataset holds it can
+/// neither rename, replace nor fill it (decision 0058).
+pub const MARKER_DIRECTORY: &str = ".atomos-backup";
+
+/// The moment marker: the file each dataset of a pool's key holds, below
+/// where it is mounted, written as the snapshot is taken --
+/// `atomos-backup <machine> <pool>/<dataset>@<snapshot>`, the line a
+/// signature covers but for the GUID. Inside the encrypted dataset, it is
+/// covered by ZFS's MACs with the data, which a hub without the key can
+/// neither forge nor alter: a snapshot sent back under another's name or
+/// GUID names its own moment, which the check holds to the moment asked.
+pub const MOMENT_MARKER: &str = ".atomos-backup/moment";
+
+/// What the check says of a dataset whose moment marker names the moment
+/// asked: the words a claim finds in the journal.
+pub const MARKED_MOMENT: &str = "its moment marker names it";
+
+/// The user property each snapshot of the backup's carries its signature
+/// in, one line of base64: set by the machine as it takes it, and by the
+/// hub as it receives it, from the machine's list.
+pub const SIGNED: &str = "atomos:backup-signed";
+
+/// The user property of a pool's [`STAGING`] that says which moment what it
+/// holds is of.
+pub const MOMENT: &str = "atomos:restore-moment";
+
+/// The user property of a pool's own dataset that says which restore order
+/// what its [`STAGING`] holds was fetched and checked for -- the order, the
+/// moment and the GUID of each dataset read whole, set by root alone, never
+/// below the staging, where the account that fetched may set one -- taken
+/// away once the order is recorded carried out ([`RESTORED`]), or left,
+/// naming an order carried out, where a stop came between; and of its
+/// replaced datasets' dataset (`atomos-replaced`), which restore moved what
+/// it holds there.
+pub const ORDERED: &str = "atomos:restore-order";
+
+/// Where the order check leaves word that it marked what it checked for
+/// the order, a file named for the pool below its unit's runtime
+/// directory: what the restart waits for.
+pub const MARKED: &str = "/run/atomos-restore";
+
+/// The user property of a pool that says the restore order it carried out
+/// last.
+pub const RESTORED: &str = "atomos:restored";
+
+/// The user property of a pool's own dataset that says which datasets a
+/// restore order put in place so far, and as of which moment --
+/// `<order> <moment> <name>...` -- set by root alone as each is put in
+/// place: an order whose datasets are not all in place stays pending, and
+/// the ones left are fetched and checked as of that same moment at the
+/// next start, so that the pool is restored to one moment whole. Taken
+/// away once the order is recorded carried out ([`RESTORED`]).
+pub const PLACED: &str = "atomos:restore-placed";
+
+/// The user property of a pool's own dataset that says, for the restore
+/// order its check checked for last, each dataset it refused and why --
+/// `<order>` and `<name>: <why>` each after ` | ` -- set by root alone,
+/// anew by each check for an order, so that a dataset the order waits for
+/// is named with its reason wherever the pool's state is said; taken away
+/// with the order's other records once it is carried out.
+pub const REFUSED: &str = "atomos:restore-refused";
+
+/// What a check says of each dataset it read whole.
+pub const READ_WHOLE: &str = "files read whole";
 
 /// What the backup keeps of a dataset on the machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -166,7 +261,9 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{DATASETS, DIRECTORY, Keeping, SETTINGS, Unread, every, lists, of};
+    use super::{
+        ALLOWED_SIGNERS, DATASETS, DIRECTORY, Keeping, ORDERS, SETTINGS, Unread, every, lists, of,
+    };
 
     /// Lays the backup's files out below `directory`: the settings, where
     /// given, and each pool's list.
@@ -308,7 +405,7 @@ mod tests {
     /// The files below the directory are those the backup module writes.
     #[test]
     fn the_files_lie_below_the_directory() {
-        for path in [SETTINGS, DATASETS] {
+        for path in [SETTINGS, DATASETS, ORDERS, ALLOWED_SIGNERS] {
             assert_eq!(
                 Path::new(path).parent(),
                 Some(Path::new(DIRECTORY)),

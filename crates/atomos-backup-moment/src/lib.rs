@@ -17,7 +17,10 @@
 //!
 //! So is what the backup keeps of a machine's datasets ([`keeping`]): the
 //! files its programs read, which the build side writes and Files reads to
-//! say how often a dataset's versions are taken and how long each stays.
+//! say how often a dataset's versions are taken and how long each stays;
+//! and, in the same module, every other name of the backup's both sides
+//! read -- its user properties, its staging, its marker -- so that the
+//! program on the machine that reads them links no configuration.
 //!
 //! ```
 //! use atomos_backup_moment::Moment;

@@ -279,24 +279,24 @@ fn a_pool_is_snapshotted_by_its_account_reaching_no_network_with_no_capability()
             "LoadCredential=key:",
             // Where it writes the moment marker, and nowhere else.
             "RequiresMountsFor=/srv\n",
-            "ReadWritePaths=/srv/.atomos-backup\n",
+            "ReadWritePaths=-/srv/.atomos-backup\n",
         ],
         &["CAP_SYS_ADMIN", "CAP_DAC_OVERRIDE", "User=root"],
     );
-    // What makes the marker's directory its own first: as its account,
-    // past the permissions of the dataset's root alone, with no network and
-    // nothing of ZFS's.
+    // What makes the marker's directory first, once, immutable: as its
+    // account, past the permissions of the dataset's root, and marking it
+    // immutable, with no network and nothing of ZFS's.
     written_with(
         &text(
             &image,
             "/etc/systemd/system/atomos-backup-mark-data.service",
         ),
         &[
-            "ExecStart=/usr/lib/atomos/mark-a-pool data\n",
+            "ExecStart=/usr/lib/atomos/atomos-backup mark data\n",
             "User=atomos-snapshot\n",
             "PrivateNetwork=yes\n",
-            "CapabilityBoundingSet=CAP_DAC_OVERRIDE\n",
-            "AmbientCapabilities=CAP_DAC_OVERRIDE\n",
+            "CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_LINUX_IMMUTABLE\n",
+            "AmbientCapabilities=CAP_DAC_OVERRIDE CAP_LINUX_IMMUTABLE\n",
             "RequiresMountsFor=/srv\n",
             "ReadWritePaths=/srv\n",
         ],
@@ -358,7 +358,7 @@ fn a_pool_is_checked_by_units_nothing_starts_but_a_person_and_its_check_reaches_
             "/etc/systemd/system/atomos-restore-check-data.service",
         ),
         &[
-            "ExecStart=/usr/lib/atomos/check-a-restore data asked\n",
+            "ExecStart=/usr/lib/atomos/atomos-backup check data asked\n",
             "User=root\n",
             "CapabilityBoundingSet=CAP_SYS_ADMIN CAP_DAC_READ_SEARCH\n",
             "PrivateNetwork=yes\n",
@@ -427,7 +427,7 @@ fn a_restore_order_is_carried_out_as_the_machine_starts_and_put_in_place_before_
             "/etc/systemd/system/atomos-restore-order-check-data.service",
         ),
         &[
-            "ExecStart=/usr/lib/atomos/check-a-restore data ordered\n",
+            "ExecStart=/usr/lib/atomos/atomos-backup check data ordered\n",
             "User=root\n",
             "RemainAfterExit=yes\n",
             "RuntimeDirectory=atomos-restore\n",
@@ -608,7 +608,6 @@ fn the_backup_s_programs_are_written_whole() {
             "pull-a-backup",
             "thin-the-backups",
             "fetch-a-restore",
-            "check-a-restore",
             "restore-a-pool",
             "release-a-restore",
             "delegate-the-backup",

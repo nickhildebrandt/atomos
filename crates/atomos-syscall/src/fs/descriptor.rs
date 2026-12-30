@@ -13,7 +13,7 @@ use std::os::fd::{AsFd, OwnedFd};
 
 use atomos_syscall_process::Errno;
 
-use super::{Advice, FallocateFlags, MemfdFlags, OFlags, SeekFrom};
+use super::{Advice, FallocateFlags, InodeFlags, MemfdFlags, OFlags, SeekFrom};
 use crate::io::kernel_offset;
 use crate::path::Argument;
 use crate::raw;
@@ -58,6 +58,33 @@ pub fn ioctl_blksszget(device: impl AsFd) -> Result<u32, Errno> {
 /// such count, a directory.
 pub fn ioctl_fionread(file: impl AsFd) -> Result<u32, Errno> {
     raw::fs::ioctl_int(file.as_fd(), raw::fs::IntRequest::Waiting)
+}
+
+/// `ioctl(FS_IOC_GETFLAGS)`: the flags of a file's inode -- whether it
+/// is immutable, written only at its end -- every bit the kernel set kept.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::NOTTY`] for a file whose file system
+/// keeps no such flags, a pipe.
+pub fn ioctl_getflags(file: impl AsFd) -> Result<InodeFlags, Errno> {
+    raw::fs::ioctl_int(file.as_fd(), raw::fs::IntRequest::InodeFlags)
+        .map(InodeFlags::from_bits_retain)
+}
+
+/// `ioctl(FS_IOC_SETFLAGS)`: the flags of a file's inode set to `flags`,
+/// read first by [`ioctl_getflags`] so that the bits not meant stay as
+/// they were.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::PERM`] where
+/// [`InodeFlags::IMMUTABLE`] or [`InodeFlags::APPEND`] would change without
+/// `CAP_LINUX_IMMUTABLE`, or the caller neither owns the file nor holds
+/// `CAP_FOWNER`; [`Errno::NOTTY`] for a file system that keeps no such
+/// flags.
+pub fn ioctl_setflags(file: impl AsFd, flags: InodeFlags) -> Result<(), Errno> {
+    raw::fs::ioctl_setflags(file.as_fd(), flags.bits())
 }
 
 /// `ioctl(FBIOPUT_CON2FBMAP)`, asked of a framebuffer `device`: the
@@ -279,7 +306,9 @@ mod tests {
 
     use atomos_syscall_process::Errno;
 
-    use super::super::{Advice, CWD, FallocateFlags, MemfdFlags, Mode, OFlags, SeekFrom};
+    use super::super::{
+        Advice, CWD, FallocateFlags, InodeFlags, MemfdFlags, Mode, OFlags, SeekFrom,
+    };
 
     fn temporary() -> (tempfile::TempDir, std::fs::File) {
         let directory = tempfile::tempdir().expect("a directory");
@@ -293,6 +322,42 @@ mod tests {
             .expect("made"),
         );
         (directory, file)
+    }
+
+    /// Partition: the flags of a file read and written back as they are
+    /// (the owner's own change, which needs no capability). Oracle:
+    /// `ioctl_iflags(2)`: a file made by `open` carries no immutable flag.
+    #[test]
+    fn a_file_s_inode_flags_are_read_and_written_back_as_they_are() {
+        let (_directory, file) = temporary();
+        let flags = super::ioctl_getflags(&file).expect("its flags");
+        assert!(!flags.contains(InodeFlags::IMMUTABLE));
+        super::ioctl_setflags(&file, flags).expect("written back");
+        assert_eq!(super::ioctl_getflags(&file), Ok(flags));
+    }
+
+    /// Partition: the immutable flag asked for by a holder of no
+    /// `CAP_LINUX_IMMUTABLE`, as every test runs. Oracle: `ioctl_iflags(2)`,
+    /// "`EPERM` ... without the `CAP_LINUX_IMMUTABLE` capability".
+    #[test]
+    fn a_file_is_made_immutable_only_by_a_holder_of_the_capability() {
+        let (_directory, file) = temporary();
+        let flags = super::ioctl_getflags(&file).expect("its flags");
+        let asked = super::ioctl_setflags(&file, flags | InodeFlags::IMMUTABLE);
+        if asked.is_ok() {
+            // Run with the capability after all: the flag taken away again,
+            // so that the directory can go, and the test fails below.
+            super::ioctl_setflags(&file, flags).expect("taken away again");
+        }
+        assert_eq!(asked, Err(Errno::PERM));
+    }
+
+    /// Partition: a file of no file system's, a pipe. Oracle:
+    /// `ioctl_iflags(2)` -- the flags are a file system's.
+    #[test]
+    fn a_pipe_has_no_inode_flags() {
+        let (reader, _writer) = std::io::pipe().expect("a pipe");
+        assert_eq!(super::ioctl_getflags(&reader), Err(Errno::NOTTY));
     }
 
     #[test]
