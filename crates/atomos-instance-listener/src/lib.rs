@@ -20,13 +20,17 @@
 //!   ([`relay::request`]);
 //! - asks the issuer for it over the issuer's Varlink interface, as from
 //!   that context ID, and hands back the reply as the channel's answer,
-//!   held to the frame's bounds ([`relay::relayed`]).
+//!   held to the frame's bounds ([`relay::Relay::advanced`]).
 //!
-//! - [`relay`]: one connection's exchange.
-//! - [`program`]: the socket, a thread for each connection within the
-//!   bounds, and the journal.
+//! - [`relay`]: one connection's exchange, which never waits.
+//! - [`exchange`]: an exchange as a source of the program's loop, waited
+//!   for by its sockets' readiness within its deadline.
+//! - [`program`]: the socket, accepted from on the one serving core's loop
+//!   (atomos-serving), each connection admitted to the census within the
+//!   bounds and its exchange on the same loop, and the journal.
 
 #![forbid(unsafe_code)]
 
+pub mod exchange;
 pub mod program;
 pub mod relay;
