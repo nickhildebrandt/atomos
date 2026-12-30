@@ -116,6 +116,10 @@ and holds each kept place's unit to the owner and mode the model writes.**
                                                  │   the count it was begun │
                                                  │   at; own empty auth,    │
                                                  │   no DA, not orderly     │
+                                                 │  0x01A70009  record:     │
+                                                 │   the latest time the    │
+                                                 │   machine vouches for    │
+                                                 │   (0207); as 0x01A70004  │
                                                  └──────────────────────────┘
   without a pool: the kept places in the writable layer, lost at every start,
   and the build refuses until that is acknowledged (state-in-memory)
@@ -347,6 +351,15 @@ since the last orderly shutdown, which a power cut is not:
 | `0x01A70002` | `NvIndex::Proven` | ordinary, eight bytes, `POLICYWRITE\|AUTHREAD\|NO_DA`, written under PCR 7 | the last version marked good | this record |
 | `0x01A70003` | `NvIndex::LedgerAnchor` | counter, as `0x01A70001` | the brake ledger's anchor | [0097](0097-the-velocity-brake.md) |
 | `0x01A70004` | `NvIndex::AnchorBegun` | ordinary, `AUTHWRITE\|AUTHREAD\|NO_DA` | the count the brake's ledger was begun at | [0097](0097-the-velocity-brake.md) |
+| `0x01A70009` | `NvIndex::Vouched` | ordinary, `AUTHWRITE\|AUTHREAD\|NO_DA` | the latest time the machine vouches for, in seconds since 1970 | [0207](0207-the-time-service.md) |
+
+No index takes `0x01A70005` to `0x01A70008`: the vault's former mark
+(below), which a TPM laid before may still hold, and the handles the blocks
+sealermoment (`0x01A70006`, coretech-r61 P3) and sealroot (`0x01A70007`
+and `0x01A70008`, coretech-r64) claim before they land. The code names
+them, with whose each is, as `atomos_tpm_model::Reserved`; an index at one
+reds the test of `NvIndex::ALL`, and a block that lands its index moves
+the handle from there into `NvIndex`.
 
 Amended 2026-12-26 (roadmap M18.4, the block tpmnv; archreview-r8 R8-6,
 archreview-r35 R35-2): the table is one type in the code,
@@ -398,6 +411,25 @@ written by nothing on the machine. A missing index is said with the way to
 lay it, installing the machine with Setup; and a storage key missing where
 the owner hierarchy holds an authorization nothing on the machine was given
 (`ownerAuthSet`) is said as another system's authorization.
+
+Amended 2026-12-29 (roadmap M5.179, the block clockfloor; the
+coordinator's ruling of 2026-12-23 on the brief clockfloor): a fifth index,
+`0x01A70009`, `NvIndex::Vouched` -- the latest time the machine vouches
+for, the floor no step of an unset clock lands below ([decision
+0207](0207-the-time-service.md), *The floor the machine vouches for*). An
+ordinary index of eight bytes, of the anchor's begin's attributes: written
+and read by its own empty authorization, not `TPMA_NV_ORDERLY`. Not under
+PCR 7's policy as the record of the last version proven is: a value set
+ahead must be lowered on the machine itself, a firmware's `dbx` update
+would leave the index unwritable under its policy until the block
+dbxappend, and another system that writes it -- what the owner's empty
+authorization lets it do with every index -- lowers the floor to the
+image's date at most or raises it, which the time service says. Laid by
+`provision` with the others, never written there: the steerer writes the
+first once the clock is set. Past every reserved handle (after the
+table): not at `0x01A70005`, which a TPM laid under the vault's former
+staged seal may still hold (below), nor at the three that other blocks
+claim.
 
 Amended 2026-12-23 (D-20261223-0242): `0x01A70005`, the mark that the
 vault was sealed in full, is no index of atomos's any more. It ended the

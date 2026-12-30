@@ -352,7 +352,9 @@ pub struct Provisioned {
 /// holds a later day is left as it is. The ledger
 /// anchor and the record of its begin are defined and left unwritten: the
 /// velocity brake begins the anchor once its ledger asks for it (decision
-/// 0097), by its own authorization. Nothing at run time defines an index.
+/// 0097), by its own authorization; and so is the record of the latest time
+/// the machine vouches for, which the time service's steerer writes once
+/// the clock is set (decision 0207). Nothing at run time defines an index.
 ///
 /// **A TPM that limits its rate of NV writes is waited out, boundedly.** A
 /// real TPM may answer one of the act's writes -- some 360 counts for the

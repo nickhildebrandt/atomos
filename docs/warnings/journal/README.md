@@ -799,7 +799,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`text-editor-privacy-settings-unread`](#text-editor-privacy-settings-unread) | `atomos-text-editor` | The Text Editor could not open the desktop's privacy settings |
 | [`clock-stepped`](#clock-stepped) | `atomos-time` | The clock was stepped |
 | [`clock-status-set`](#clock-status-set) | `atomos-time` | The clock's status was set |
-| [`clock-raised`](#clock-raised) | `atomos-time` | The clock was raised to the time saved |
+| [`clock-raised`](#clock-raised) | `atomos-time` | The clock was raised to the time saved or vouched for |
 | [`clock-step-refused`](#clock-step-refused) | `atomos-time` | A step of the clock was refused |
 | [`clock-change-refused`](#clock-change-refused) | `atomos-time` | A change of the clock was refused |
 | [`steering-request-failed`](#steering-request-failed) | `atomos-time` | A request to the steerer could not be read or answered |
@@ -826,6 +826,10 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`time-server-silent`](#time-server-silent) | `atomos-time` | A time server's last request had no answer |
 | [`time-status-unwritten`](#time-status-unwritten) | `atomos-time` | The time service's status could not be written |
 | [`time-status-unreadable`](#time-status-unreadable) | `atomos-time` | The time service's status could not be read |
+| [`clock-floor-held`](#clock-floor-held) | `atomos-time` | The clock's floor was taken |
+| [`time-vouched`](#time-vouched) | `atomos-time` | The time was kept as the latest the machine vouches for |
+| [`vouched-time-failed`](#vouched-time-failed) | `atomos-time` | The latest time the machine vouches for could not be read or kept |
+| [`vouched-time-forgotten`](#vouched-time-forgotten) | `atomos-time` | The latest time the machine vouches for was forgotten |
 | [`saved-time-failed`](#saved-time-failed) | `atomos-time` | The time saved for the next boot could not be read or saved |
 | [`clock-synchronised`](#clock-synchronised) | `atomos-time` | The clock is synchronised |
 | [`clock-not-synchronised`](#clock-not-synchronised) | `atomos-time` | The clock is not synchronised yet |
@@ -10518,11 +10522,11 @@ Nothing. A clock said unsynchronised again and again lost the servers that agree
 
 ## clock-raised
 
-**The clock was raised to the time saved.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8e2fa890f82d4b319ae2500ac319ea8f`
+**The clock was raised to the time saved or vouched for.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8e2fa890f82d4b319ae2500ac319ea8f`
 
 ### What it says
 
-The clock was behind the time the time service saved while it ran last (systemd-timesyncd's clock file), by a second or more, and the steerer raised it to that time before any server was asked, as systemd-timesyncd does as it starts. The entry says the time and how far the clock moved.
+The clock was behind the time the time service saved while it ran last (systemd-timesyncd's clock file), or behind the latest time the machine vouches for, kept in the TPM, by a second or more, and the steerer raised it to the later of the two before any server was asked, as systemd-timesyncd does as it starts. The entry says the time and how far the clock moved.
 
 ### What to do
 
@@ -10839,6 +10843,54 @@ The status record the synchronising process writes, /run/atomos-time/status, cou
 ### What to do
 
 See whether atomos-time.service runs: it writes the record as it starts and after every round.
+
+## clock-floor-held
+
+**The clock's floor was taken.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8c4e404b044b4271ae638cf65d74cc84`
+
+### What it says
+
+The time service's steerer started and took the floor no step or raise of the clock lands below this boot: the image's date, or the latest time the machine vouches for -- the time its clock read once it was set by servers that met the quorum, kept in the TPM (decision 0207). Certificates the synchronising process judges before the clock is set are judged by it too, so that a key of a time server retired before it sets no clock back.
+
+### What to do
+
+Nothing. Where the floor lies ahead of the true time -- an operator's fault set the clock ahead and it was kept -- every step to the true time is refused: as root, `atomos-time vouched forget`, and the machine started again.
+
+## time-vouched
+
+**The time was kept as the latest the machine vouches for.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=08daf42fa2d5428f924e80aed64495e7`
+
+### What it says
+
+The clock is set by servers that met the quorum, the kernel marks it synchronised and it stayed so an hour without a break, and the steerer wrote the time it reads into the TPM's record (decision 0207): no step of an unset clock lands before it from the next boot on. It is written once a day at most.
+
+### What to do
+
+Nothing.
+
+## vouched-time-failed
+
+**The latest time the machine vouches for could not be read or kept.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ee7acd85f8224fab99074496f56069f1`
+
+### What it says
+
+The time service's steerer could not read the TPM's record of the latest time the machine vouches for as it started -- no TPM answered, the record is missing or another's -- so that the image's date alone bounds the clock this boot; or the record holds a time past the image's horizon, which is not taken; or the steerer, asked to keep the time, refused it -- the clock not set since the boot or not marked synchronised, its time before the floor or past the horizon, the kernel's clock or mark unread -- or the TPM did not keep it, which is tried again a day later (decision 0207). The entry says which, and why.
+
+### What to do
+
+A record missing is laid by installing the machine with atomos Setup. A time past the horizon, or one ahead of the true time, is forgotten as root by `atomos-time vouched forget`. A TPM that does not keep it: see what the entry says it answered.
+
+## vouched-time-forgotten
+
+**The latest time the machine vouches for was forgotten.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=af74bca94f6949ccbee5893f782803c0`
+
+### What it says
+
+`atomos-time vouched forget` wrote nought into the TPM's record of the latest time the machine vouches for: from the next boot on the image's date alone bounds the clock, until it is set and kept anew (decision 0207). The entry says what it held.
+
+### What to do
+
+Nothing, where a time kept ahead of the true one was forgotten on purpose. Otherwise see who ran it: the floor that keeps a retired server's key from setting the clock back is the image's date until the clock is kept again.
 
 ## saved-time-failed
 

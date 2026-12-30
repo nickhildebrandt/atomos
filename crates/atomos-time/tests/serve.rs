@@ -226,7 +226,7 @@ impl World {
             false,
             self.key_exchange,
             Dates {
-                epoch: 0,
+                floor: 0,
                 unsynchronised: false,
             },
             Timeout::Answer.duration(),
@@ -547,7 +547,7 @@ fn exchanged_raw(world: &World, request: &[u8]) -> Vec<u8> {
             "localhost",
             Uninterrupted::new(stream, Timeout::Answer.duration()),
             Dates {
-                epoch: 0,
+                floor: 0,
                 unsynchronised: false,
             },
         )
@@ -634,7 +634,7 @@ fn a_request_cut_short_by_the_client_s_closure_is_answered_with_no_closure() {
             "localhost",
             Uninterrupted::new(stream, Timeout::Answer.duration()),
             Dates {
-                epoch: 0,
+                floor: 0,
                 unsynchronised: false,
             },
         )
@@ -667,7 +667,7 @@ fn a_client_that_closes_before_its_request_ends_agrees_nothing() {
             "localhost",
             Uninterrupted::new(stream, Timeout::Answer.duration()),
             Dates {
-                epoch: 0,
+                floor: 0,
                 unsynchronised: false,
             },
         )
@@ -703,7 +703,7 @@ fn a_key_exchange_beyond_its_address_s_share_at_once_is_closed_at_once() {
         false,
         world.key_exchange,
         Dates {
-            epoch: 0,
+            floor: 0,
             unsynchronised: false,
         },
         Timeout::Answer.duration(),

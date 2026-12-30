@@ -167,20 +167,16 @@ fn each_index_is_defined_as_setup_defines_it_and_used_as_its_program_uses_it() {
             "{counter:?}"
         );
     }
-    // The anchor's begin, by its own authorization.
-    nv::write(
-        &mut tpm,
-        &parent,
-        Record::AnchorBegun,
-        &[],
-        &NvWriter::Own,
-        41,
-    )
-    .expect("written");
-    assert_eq!(
-        nv::held(&mut tpm, &parent, NvIndex::AnchorBegun, &[]).expect("read"),
-        Held::Written(41)
-    );
+    // The anchor's begin and the time vouched for, each by its own
+    // authorization.
+    for (record, count) in [(Record::AnchorBegun, 41), (Record::Vouched, 1_798_502_400)] {
+        nv::write(&mut tpm, &parent, record, &[], &NvWriter::Own, count).expect("written");
+        assert_eq!(
+            nv::held(&mut tpm, &parent, record.index(), &[]).expect("read"),
+            Held::Written(count),
+            "{record:?}"
+        );
+    }
     // The proven record, by its policy over PCR 7 alone.
     let policy = pcr7_policy(&mut tpm);
     let pcr7 = [Step::Pcrs(vec![7])];
@@ -414,8 +410,14 @@ fn setup_provisions_every_index_once_and_the_record_is_written_where_pcr_7_holds
         nv::held(&mut tpm, &parent, NvIndex::Proven, &policy).expect("read"),
         Held::Written(360)
     );
-    // The anchor and its begin's record defined, and left for the brake.
-    for index in [NvIndex::LedgerAnchor, NvIndex::AnchorBegun] {
+    // The anchor and its begin's record defined, and left for the brake;
+    // the record of the time vouched for, left for the time service's
+    // steerer, which writes it once the clock is set.
+    for index in [
+        NvIndex::LedgerAnchor,
+        NvIndex::AnchorBegun,
+        NvIndex::Vouched,
+    ] {
         assert_eq!(
             nv::held(&mut tpm, &parent, index, &[]).expect("read"),
             Held::Unwritten,
