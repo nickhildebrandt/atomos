@@ -11,7 +11,7 @@ cargo xtask setup
 
 `cargo xtask setup` installs what the machine lacks: the release of Rust `rust-toolchain.toml` pins, handed to rustup by name with what that file names, the packages, Vale, the devices' access and the settings through `ci/host-setup.sh`, as root, the one part that needs it, and the programs cargo installs as the person, at the versions pinned below, each with what it builds for the pinned release; and it writes the fold's merge drivers into the repository's configuration ([the CI](ci.md#folding-a-batch)). The scheduled jobs install the person's part themselves before they build, and build under the pinned release alone (`atomos_ci::tools::provide`). `cargo xtask setup --check` only says what is missing, and fails naming in its last lines what fails it -- the drivers only where `--for` names no stage, since Git runs them where it merges in the checkout, which no stage does. `--for` names the stages or groups to set up for -- `--for package` what building and packaging atomos needs, as the README does -- and none, every stage. Every run of `cargo xtask ci` looks first at what its stages need, and starts no job on a machine that lacks any of it. A device, or memory, only the machine can offer is said by the setup, and the stages that need it do not start without it.
 
-The stages are named as `cargo xtask ci --list` names them, or by a group: `all`, every stage; `compile`, every stage that compiles; `workspace`, those that compile every crate, the atomos Desktop's among them -- clippy, docbuild, replay, affected, mechanism, coverage, flakes, fuzz, budgets, mutation and sanitizers; `tests`, those that run the crates' tests -- affected, mechanism, coverage, flakes, budgets, mutation and sanitizers; `by-hand`, none: a tool of a measurement done by hand, which `sudo bash ci/host-setup.sh` installs with every row and no run asks for.
+The stages are named as `cargo xtask ci --list` names them, or by a group: `all`, every stage; `compile`, every stage that compiles; `workspace`, those that compile every crate, the atomos Desktop's among them -- clippy, docbuild, replay, affected, mechanism, coverage, flakes, fuzz, mutation, budgets and sanitizers; `tests`, those that run the crates' tests -- affected, mechanism, coverage, flakes, mutation, budgets and sanitizers; `by-hand`, none: a tool of a measurement done by hand, which `sudo bash ci/host-setup.sh` installs with every row and no run asks for.
 
 ## The toolchain
 
@@ -27,7 +27,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `python3` | Debian 13's | all | the stages not yet ported run their checks in Python (ci/*.py) |
 | `curl` | Debian 13's | all | Vale and the toolchain's release are fetched with it, and the mechanism stage's sources of the lists of compromised passwords where its cache lacks them (decision 0270) |
 | `build-essential` | Debian 13's | all | the C compiler and linker every Rust program is linked by, the driver's own among them |
-| `coreutils` | Debian 13's | bench | df, by which the bench reads the room on the disk it writes into before it lays anything out (roadmap M15.49) |
+| `coreutils` | Debian 13's | bench, mutation | df, by which the bench reads the room on the disk it writes into before it lays anything out (roadmap M15.49), and the room on the disk the mutation stage's copies of the checkout are built in |
 | `pkg-config` | Debian 13's | compile | every -sys crate asks it for Debian's library (CONTRIBUTING section 3) |
 | `libssl-dev` | Debian 13's | all | OpenSSL, the one cryptography library (section 4), which atomos-cryptography links, the driver's own among its dependents since it takes every SHA-256 there (decision 0200, amended 2026-12-29), and whose headers atomos-openssl's binding is generated from again in the deps stage (decision 0261) |
 | `libgtk-4-dev` | Debian 13's | workspace, effect, package, measurements, bench | GTK 4, which the atomos Desktop is built on (decision 0104) |
@@ -146,7 +146,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `cargo-llvm-cov` | 0.9.1 | coverage | every line's coverage (CONTRIBUTING section 7) |
 | `bindgen-cli` | 0.73.2 | deps, tests | bindgen, the version roadmap M4.94 pins: it generates the C libraries' bindings, atomos-openssl's and atomos-pam's, again in the deps stage, each held to the committed one byte for byte (decision 0261), and atomos-graphics' declarations of libgbm are held to it, generated from gbm.h in its test (decision 0113) |
 | `cargo-afl` | 0.18.2 | fuzz | the fuzz targets, built with AFL's instrumentation (decision 0059) |
-| `cargo-mutants` | 27.1.0 | mutation | the mutants of the code, the router VM's, installed as the person there, who has no root (decision 0059) |
+| `cargo-mutants` | 27.1.0 | mutation | the mutants of the code: of the core's lines a block changed in stage 2, of the core in stage 3, of every crate in the continuous job on the gate machines at idle (decision 0059) |
 | `cargo-deb` | 3.8.0 | package | the release's Debian package (decision 0069) |
 
 ## Programs a script installs

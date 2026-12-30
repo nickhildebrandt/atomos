@@ -364,7 +364,7 @@ pub struct Setting {
 
 impl Setting {
     /// `program` in the repository's root, with the job's environment.
-    fn within(&self, program: Program) -> Program {
+    pub(crate) fn within(&self, program: Program) -> Program {
         self.environment
             .iter()
             .fold(program.current_dir(&self.root), |program, (name, value)| {

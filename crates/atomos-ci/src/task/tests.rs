@@ -11,9 +11,9 @@ use std::time::{Duration, SystemTime};
 use atomos_output::Output;
 
 use super::{
-    Command, Error, Misused, NO_BUS, drivers_unheld, failures_of, how, outcome_said, read_command,
-    read_setup, setup_failures, summarised, summary_of, unnamed_said, unread_by_either, whole,
-    withheld_into, withhold,
+    Command, Error, Misused, NO_BUS, bound_of, drivers_unheld, failures_of, how, outcome_said,
+    read_command, read_setup, setup_failures, summarised, summary_of, unnamed_said,
+    unread_by_either, whole, withheld_into, withhold,
 };
 use crate::fix::{Chosen, fixed};
 use crate::machine::Machine;
@@ -222,6 +222,68 @@ fn planned(asked: &Asked) -> plan::Plan {
         },
         crate::inputs::Inputs::default(),
     )
+}
+
+/// Verifies: REQ-CI-6108. Technique: partition of the machine's history
+/// -- none, one that cannot be read -- of the tier -- the feature tier,
+/// a whole commit tier -- and of the wait for a quiet machine -- some,
+/// none -- of the bound a gate holds a run to. Oracle: decision 0144's
+/// point 4 -- a job with no runs is given its stage's unmeasured bound --
+/// and the bound's definition, every job run to its deadline one after
+/// another, a stage that compiles nothing twice (decision 0358), the
+/// mutation stage's sized by its units; and a whole commit tier once more
+/// after the wait, where there is one.
+#[test]
+fn a_run_s_bound_is_its_jobs_deadlines_together() {
+    let root = tempfile::tempdir().expect("a directory");
+    let history = tempfile::tempdir().expect("a directory");
+    let once = |plan: &crate::plan::Plan| {
+        plan.jobs
+            .iter()
+            .map(|job| {
+                let unmeasured = crate::deadline::bounds_of(
+                    job.stage,
+                    &crate::deadline::Work::asked(plan.tier, |_| None),
+                )
+                .unmeasured;
+                if job.stage.compiles() {
+                    unmeasured
+                } else {
+                    unmeasured * 2
+                }
+            })
+            .fold(Duration::ZERO, Duration::saturating_add)
+    };
+    let wait = super::QUIET_WITHIN;
+    let feature = planned(&Asked {
+        tier: Some(Tier::Feature),
+        ..Asked::default()
+    });
+    assert!(feature.jobs.iter().any(|job| job.stage == Stage::Mutation));
+    assert!(feature.jobs.iter().any(|job| !job.stage.compiles()));
+    // No whole commit tier: no run again on a quiet machine.
+    for again in [None, Some(wait)] {
+        assert_eq!(
+            bound_of(&feature, root.path(), history.path(), again).expect("a bound"),
+            once(&feature)
+        );
+    }
+    let commit = planned(&Asked {
+        tier: Some(Tier::Commit),
+        ..Asked::default()
+    });
+    assert!(commit.whole);
+    assert_eq!(
+        bound_of(&commit, root.path(), history.path(), Some(wait)).expect("a bound"),
+        once(&commit) * 2 + wait
+    );
+    assert_eq!(
+        bound_of(&commit, root.path(), history.path(), None).expect("a bound"),
+        once(&commit)
+    );
+    // A history that cannot be read: a directory where its file stands.
+    std::fs::create_dir(history.path().join(super::STAGES)).expect("made");
+    assert!(bound_of(&feature, root.path(), history.path(), None).is_err());
 }
 
 /// A job that ran three minutes, and spent ten seconds of the
@@ -679,6 +741,7 @@ fn a_job_of_the_driver_s_own_is_told_its_run_by_the_run_s_environment() {
             "ATOMOS_CI_RUN" => Some("/run/1-2".into()),
             "ATOMOS_CI_HISTORY" => Some("/history".into()),
             "ATOMOS_CI_DRIVER" => Some("/driver".into()),
+            crate::inputs::JOB_CORES => Some("4".into()),
             _ => None,
         })
     };
@@ -691,6 +754,8 @@ fn a_job_of_the_driver_s_own_is_told_its_run_by_the_run_s_environment() {
             history: std::path::PathBuf::from("/history"),
             driver: std::path::PathBuf::from("/driver"),
             base: None,
+            cores: Some(4),
+            record: None,
         }
     );
     // The base the caller gave the run, which every job inherits.
@@ -701,11 +766,15 @@ fn a_job_of_the_driver_s_own_is_told_its_run_by_the_run_s_environment() {
         "ATOMOS_CI_HISTORY" => Some("/history".into()),
         "ATOMOS_CI_DRIVER" => Some("/driver".into()),
         crate::base::VARIABLE => Some("develop".into()),
+        crate::mutation::recorded::RECORD => Some("/gate/record".into()),
         _ => None,
     });
+    let based = based.expect("within a run");
+    assert_eq!(based.base.as_deref(), Some("develop"));
+    // The gate's record of verdicts, which the mutation job is handed.
     assert_eq!(
-        based.expect("within a run").base.as_deref(),
-        Some("develop")
+        based.record.as_deref(),
+        Some(std::path::Path::new("/gate/record"))
     );
     assert!(!run("commit", Some("0")).expect("within a run").strict);
     let unrun = |within: Result<super::Within, Error>| {
@@ -768,6 +837,37 @@ fn a_job_of_the_driver_s_own_is_told_its_run_by_the_run_s_environment() {
     );
     assert_eq!(counted, None);
     assert!(within.history.join(crate::budgets::record::FILE).is_file());
+}
+
+/// Verifies: REQ-CI-265. Technique: error guessing -- a run that names no
+/// cores for the job. Oracle: decision 0144 -- the mutation job runs on the
+/// cores its run granted it: told none, it fails, naming what it lacks, and
+/// counts no work.
+#[test]
+fn the_mutation_job_told_no_cores_fails_and_counts_no_work() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let uncounted = super::Within::of(|name| match name {
+        "ATOMOS_CI_TIER" => Some("feature".into()),
+        "ATOMOS_CI_STRICT" => Some("0".into()),
+        "ATOMOS_CI_RUN" => Some("/run/1-2".into()),
+        "ATOMOS_CI_HISTORY" => Some("/history".into()),
+        "ATOMOS_CI_DRIVER" => Some("/driver".into()),
+        _ => None,
+    })
+    .expect("within a run");
+    assert_eq!(uncounted.cores, None);
+    let log = std::fs::File::create(directory.path().join("mutation")).expect("made");
+    assert_eq!(
+        super::ran(&plan::Work::Mutation, directory.path(), log, &uncounted),
+        (
+            Outcome::Failed(
+                "the mutation job runs on the cores its run granted it, which \
+                 ATOMOS_CI_JOB_CORES names"
+                    .to_owned()
+            ),
+            None
+        )
+    );
 }
 
 // Requirement: a job of the driver's own whose stage counts its work says
@@ -835,6 +935,8 @@ fn the_driver_s_own_program_runs_the_lists_job() {
         history: directory.path().join("history"),
         driver: directory.path().join("driver"),
         base: None,
+        cores: None,
+        record: None,
     };
     let outcome = super::ran(&plan::Work::PasswordLists, directory.path(), log, &within);
     assert!(
@@ -888,6 +990,23 @@ fn the_command_line_reads_as_the_script_read_it() {
         read(&["--plan", "contract", "clippy"]),
         Ok(Command::Plan(Asked {
             stages: vec![Stage::Contract, Stage::Clippy],
+            ..Asked::default()
+        }))
+    );
+    // The bound a gate holds the run to, said and not run; over --plan.
+    assert_eq!(
+        read(&["--bound", "--tier", "feature"]),
+        Ok(Command::Bound(Asked {
+            keep_going: true,
+            tier: Some(Tier::Feature),
+            ..Asked::default()
+        }))
+    );
+    assert_eq!(
+        read(&["--plan", "--bound", "commit", "message.txt"]),
+        Ok(Command::Bound(Asked {
+            stages: vec![Stage::Commit],
+            arguments: vec!["message.txt".to_owned()],
             ..Asked::default()
         }))
     );
