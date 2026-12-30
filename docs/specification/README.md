@@ -1953,7 +1953,6 @@ at the rates that measurement assumes.
 | crates/atomos-modules/src/systemd/targets.rs | critical | REQ-BOOT-99 | the one writer of the target's directives |
 | crates/atomos-modules/src/systemfile.rs | critical | CONTRIBUTING §5a; CONTRIBUTING §12b; REQ-PERM-38 | the one place a file in /etc is written, with its owner and mode; a fault ships a configuration file with wrong rights |
 | crates/atomos-modules/src/telemetry.rs | critical | M7.5; REQ-CRYPTO-225; REQ-IDENTITY-45; REQ-OBSERVE-155 | ships the journal to the project's receiver by atomos-node; it implements critical requirements |
-| crates/atomos-modules/src/test_generation.rs | minor | M16.13; M16.16; REQ-MIGRATIONS-18 | a test component that exists to be migrated, carried by no shipped image |
 | crates/atomos-modules/src/threats.rs | critical | [0089](../decisions/0089-dns-threat-feeds.md); REQ-FIREWALL-107; REQ-FIREWALL-111; REQ-FIREWALL-115; REQ-FIREWALL-116 | writes the loader's unit and privileges and the countries' floor |
 | crates/atomos-modules/src/time.rs | critical | Q-243; Q-150 | the clock kept by NTS from the project's servers and served on its networks; a fault lets an unauthenticated source set the time certificates and the brake rely on |
 | crates/atomos-modules/src/timezone.rs | major | CONTRIBUTING §11c | the one /etc/localtime link |

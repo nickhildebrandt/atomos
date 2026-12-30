@@ -61,7 +61,6 @@ pub mod storage;
 pub mod systemd;
 pub mod systemfile;
 pub mod telemetry;
-pub mod test_generation;
 pub mod threats;
 pub mod time;
 pub mod timezone;
