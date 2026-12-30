@@ -221,6 +221,9 @@ pub struct LinkPeer {
     /// Where it is reached, `<host>:<port>`, where it is: its fixed public
     /// address, or the domain it keeps pointing at itself.
     pub endpoint: Option<String>,
+    /// Its endpoint, read once as it is made, by atomos-uri's one reader of
+    /// an authority: what every check of it takes.
+    pub reached: Option<atomos_uri::Authority>,
     /// The networks the link names of it, each with its range: what it may
     /// send from, and what this end's named networks reach across.
     pub carries: Vec<Carried>,
@@ -608,6 +611,7 @@ pub(super) fn of(project: &Project, entry: &Entry, networks: &[Network]) -> Vec<
                     named: at(other),
                     address: String::new(),
                     endpoint: None,
+                    reached: None,
                     carries: Vec::new(),
                     key: None,
                 },
@@ -842,6 +846,10 @@ fn half(
         run.first()
             .map_or_default(|(_, address)| address.host().to_string())
     };
+    let endpoint = reached(far).map(|host| format!("{host}:{port}"));
+    let endpoint_read = endpoint
+        .as_deref()
+        .and_then(|endpoint| atomos_uri::Authority::read(endpoint).ok());
     LinkEnd {
         name: link.name.value.clone(),
         entered: at(&link.name),
@@ -856,7 +864,8 @@ fn half(
             name: far_entry.name.value.to_string(),
             named,
             address: host(carries),
-            endpoint: reached(far).map(|host| format!("{host}:{port}")),
+            endpoint,
+            reached: endpoint_read,
             carries: carries
                 .iter()
                 .map(|(network, address)| Carried {
@@ -947,6 +956,7 @@ mod tests {
             named: Location { line: 1, column: 1 },
             address: "10.255.0.2".to_owned(),
             endpoint: endpoint.map(str::to_owned),
+            reached: endpoint.and_then(|endpoint| atomos_uri::Authority::read(endpoint).ok()),
             carries: Vec::new(),
             key: None,
         };
