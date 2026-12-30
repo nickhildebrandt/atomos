@@ -82,6 +82,21 @@ CLI](../../manual/src/concepts/how-a-machine-is-installed.md#the-installer-mediu
 > taken out is not said to be one -- a gap roadmap M8.50 names under its
 > Waits. The paragraph below says so in place.
 
+> **Amended 2026-12-30** (the coordinator's ruling on the review of
+> setupserials, 2 (a); roadmap M8.64): the refusal of a serial no disk
+> attached has -- the one sentence of `atomos install` and atomos Setup,
+> `atomos_installer::attached` -- names every disk attached by the one
+> description of a disk, and beside it, for a disk whose kernel shows no
+> serial of its own (a disk behind a USB bridge that udev asks itself),
+> udev's links in `/dev/disk/by-id` that name it by a serial: those names
+> alone can go into the settings, and one of them may carry the USB
+> bridge's serial. The description itself still says no USB device's
+> serial. The same sentence says each disk free to be written over, named
+> for another serial, in use, or not opened, as the admission's own
+> exclusive open finds it (read-only, nothing written, closed at once):
+> no disk in use is offered as the one meant, and none is left out in
+> silence.
+
 ## Context
 
 A disk answers the kernel in a logical sector size: 512 bytes for nearly

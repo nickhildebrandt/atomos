@@ -52,6 +52,7 @@
 //! "where a serial is read and differs, refused" for links and a bridge's
 //! serial alone (the coordinator's ruling on the review, 2026-12-24).
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use atomos_hardware::serial::Shown;
@@ -232,28 +233,9 @@ fn digits(text: &str) -> bool {
 /// -- two namespaces of one `NVMe` controller among them -- each named
 /// with its namespace and its size (`path_namespace_and_size`).
 pub fn found(serial: &str, sources: &Sources<'_>) -> Result<Option<PathBuf>, Error> {
-    let by_id = sources.by_id;
-    let entries = match std::fs::read_dir(by_id) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => {
-            return Err(Error::because(
-                format!(
-                    "{} cannot be read, so no disk is found by its serial",
-                    by_id.display()
-                ),
-                error,
-            ));
-        }
-    };
-    let mut found: Vec<PathBuf> = entries
-        .filter_map(Result::ok)
-        .filter(|entry| names(&entry.file_name().to_string_lossy(), serial))
-        .filter_map(|entry| entry.path().canonicalize().ok())
-        .filter(|disk| !disk.is_dir() && !partition(disk, sources))
+    let found: Vec<PathBuf> = led_to(sources, |link| names(link, serial))?
+        .into_keys()
         .collect();
-    found.sort();
-    found.dedup();
     match found.as_slice() {
         [] => Ok(None),
         [one] => Ok(Some(one.clone())),
@@ -269,22 +251,87 @@ pub fn found(serial: &str, sources: &Sources<'_>) -> Result<Option<PathBuf>, Err
     }
 }
 
+/// Every disk attached that a link of udev's in `sources` names by a
+/// serial ([`serial_link`]), in order, each with the names of those links
+/// that lead to it, in order: every disk a settings file can name -- found
+/// by the one rule [`found`] finds a disk by, a partition and a directory
+/// passed over.
+///
+/// # Errors
+///
+/// Links that cannot be read.
+pub(crate) fn linked(sources: &Sources<'_>) -> Result<BTreeMap<PathBuf, Vec<String>>, Error> {
+    led_to(sources, |link| serial_link(link).is_some())
+}
+
+/// The whole disks the links of udev's in `sources` that `chosen` takes
+/// lead to, each with the names of those links, in order -- what a link
+/// leads to that is a partition (its directory of the kernel's says
+/// `partition`) or a directory passed over: none where udev has made no
+/// link by a serial yet.
+///
+/// # Errors
+///
+/// Links that cannot be read.
+fn led_to(
+    sources: &Sources<'_>,
+    chosen: impl Fn(&str) -> bool,
+) -> Result<BTreeMap<PathBuf, Vec<String>>, Error> {
+    let by_id = sources.by_id;
+    let entries = match std::fs::read_dir(by_id) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
+        Err(error) => {
+            return Err(Error::because(
+                format!(
+                    "{} cannot be read, so no disk is found by its serial",
+                    by_id.display()
+                ),
+                error,
+            ));
+        }
+    };
+    let mut led: BTreeMap<PathBuf, Vec<String>> = BTreeMap::new();
+    for entry in entries.filter_map(Result::ok) {
+        let link = entry.file_name().to_string_lossy().into_owned();
+        if !chosen(&link) {
+            continue;
+        }
+        if let Ok(disk) = entry.path().canonicalize()
+            && !disk.is_dir()
+            && !partition(&disk, sources)
+        {
+            led.entry(disk).or_default().push(link);
+        }
+    }
+    for links in led.values_mut() {
+        links.sort();
+    }
+    Ok(led)
+}
+
+/// The kernel's directory of the disk at `disk`, by the numbers under
+/// `sources` that lead to the directory of its name: none where none does
+/// -- a file standing for a disk.
+pub(crate) fn kernel_directory(disk: &Path, sources: &Sources<'_>) -> Option<PathBuf> {
+    let name = disk.file_name()?;
+    std::fs::read_dir(sources.devices)
+        .ok()?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .find(|device| {
+            device
+                .canonicalize()
+                .is_ok_and(|real| real.file_name() == Some(name))
+        })
+}
+
 /// The disk at `disk` as a refusal names it: its path, its namespace
 /// ([`atomos_hardware::serial::namespace`]) and its size, read in the
 /// kernel's directory of the device of its name under `sources` -- or that
 /// neither is shown.
 fn path_namespace_and_size(disk: &Path, sources: &Sources<'_>) -> String {
-    let sys = disk.file_name().and_then(|name| {
-        std::fs::read_dir(sources.devices)
-            .ok()?
-            .filter_map(Result::ok)
-            .map(|entry| entry.path())
-            .find(|device| {
-                device
-                    .canonicalize()
-                    .is_ok_and(|real| real.file_name() == Some(name))
-            })
-    });
+    let sys = kernel_directory(disk, sources);
     let namespace = sys
         .as_deref()
         .and_then(|sys| atomos_hardware::serial::namespace(sys).ok().flatten())

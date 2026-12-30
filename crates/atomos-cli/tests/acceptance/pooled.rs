@@ -7,6 +7,9 @@
 //! of journald there, and each person reads the entries of their own
 //! programs (Q-557).
 
+#[path = "pooled_binding.rs"]
+mod binding;
+
 use std::path::{Path, PathBuf};
 
 use atomos_config::requirements::{
@@ -36,8 +39,7 @@ use super::stop_ends::{Ended, UnitStop};
 use super::vaulted::{PASSPHRASE, admitted};
 use super::vm::{changed_in_its_project, common_name, every_pool_claim_holds, root_logs_in};
 
-#[path = "pooled_binding.rs"]
-mod binding;
+pub(crate) use binding::installer_s_refusal_held_where_zfs_is;
 
 /// A virtual machine with a pool, which gets OpenZFS, that root logs in to
 /// by the key its build made, and whose vault its hypervisor opens.

@@ -401,6 +401,19 @@ impl Settings {
         text::named(written)
     }
 
+    /// Where the settings file `written` names the disk `serial`: the line
+    /// and column its serial begins at, as the one reader of the file
+    /// places it ([`Settings::read`], each value's `Spanned`) -- the line
+    /// a refusal of a disk the settings name points a person at (the
+    /// installer's of a serial no disk attached has). None where the text
+    /// does not read or names no disk by that serial.
+    #[must_use]
+    pub fn disk_written_at(written: &str, serial: &str) -> Option<(u64, u64)> {
+        text::read(written)
+            .ok()
+            .and_then(|(_, places)| places.disks.get(serial).copied())
+    }
+
     /// The settings as they are written down.
     ///
     /// Deterministic: the same settings, in the same order, are the same bytes

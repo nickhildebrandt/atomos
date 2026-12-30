@@ -3,7 +3,10 @@
 //! `atomos install` as root onto two block devices of a guest's own, the
 //! second in use (decision 0133; archreview-r12 R12-2): every disk admitted
 //! before any is written, a refusal of the second leaving the first exactly
-//! as it was, and the installation onto both once they are released.
+//! as it was, and the installation onto both once they are released. And
+//! the refusal for serials no disk attached has, which names a disk under a
+//! mounted btrfs over LUKS in use, as the admission's exclusive open finds
+//! it, and the same disk released free (setupserials review, finding 1).
 
 use std::path::Path;
 
@@ -15,7 +18,7 @@ use atomos_testkit::qemu::{
 use atomos_testkit::timeout::Timeout;
 
 use super::{
-    BEFORE, LAPTOP, PROBE, PROJECT, Parts, STALE, add_with_its_libraries, another_system_s_disk,
+    BEFORE, LAPTOP, PROBE, PROJECT, Parts, STALE, add_with_their_libraries, another_system_s_disk,
     disk_guest, finished_builds, firmware, measured_script, reported, uki_of, vm_disk,
     with_finished_builds,
 };
@@ -95,11 +98,16 @@ $B poweroff -f
 }
 
 /// The UKI of the guest that installs `box` by `script`
-/// ([`admitted_guest`], [`serial_guest`]): the script, busybox, the modules
-/// of FAT, the shipped `atomos`, and the project and finished build of
-/// `box`, whose settings put its pool on the disks `ADMISSION-1` and
-/// `ADMISSION-2`. The UKI of `box`'s build beside.
-fn admitted_guest_image(parts: &Parts, script: &str) -> (Vec<u8>, Vec<u8>) {
+/// ([`admitted_guest`], [`serial_guest`], [`offering_guest`]): the script,
+/// busybox, the modules of FAT and `modules` beside, the shipped `atomos`
+/// and `programs` beside, each with its libraries, and the project and
+/// finished build of `box`, whose settings put its pool on the disks
+/// `ADMISSION-1` and `ADMISSION-2`. The UKI of `box`'s build beside.
+fn admitted_guest_image(
+    parts: &Parts,
+    script: &str,
+    (modules, programs): (&[&str], Vec<(&str, Vec<u8>)>),
+) -> (Vec<u8>, Vec<u8>) {
     let mut fs = disk_guest(parts, script);
     fs.add("bin/busybox", 0o755, Entry::File(parts.busybox.clone()))
         .unwrap();
@@ -109,7 +117,11 @@ fn admitted_guest_image(parts: &Parts, script: &str) -> (Vec<u8>, Vec<u8>) {
         "fs/nls/nls_cp437.ko.xz",
         "fs/nls/nls_ascii.ko.xz",
         "fs/nls/nls_utf8.ko.xz",
-    ] {
+    ]
+    .iter()
+    .chain(modules)
+    .copied()
+    {
         let name = module.rsplit('/').next().unwrap_or(module);
         fs.add(
             &format!("modules/{name}"),
@@ -118,11 +130,15 @@ fn admitted_guest_image(parts: &Parts, script: &str) -> (Vec<u8>, Vec<u8>) {
         )
         .unwrap();
     }
-    add_with_its_libraries(
+    add_with_their_libraries(
         &mut fs,
-        "usr/bin/atomos",
-        std::fs::read(atomos_testkit::measured::programs().join("atomos"))
-            .expect("atomos is readable"),
+        std::iter::once((
+            "usr/bin/atomos",
+            std::fs::read(atomos_testkit::measured::programs().join("atomos"))
+                .expect("atomos is readable"),
+        ))
+        .chain(programs)
+        .collect(),
     );
     let project = PROJECT.replace("  - name: laptop\n", "  - name: box\n");
     let mut builds = finished_builds(parts, (&project, &a_pool_of_two()), &[("box", PROBE)]);
@@ -218,7 +234,7 @@ fn atomos_install_admits_every_disk_before_it_writes_any_and_a_refusal_writes_no
     // refused, its message saying nothing had been written.
     let at = workspace();
     let parts = Parts::fetched();
-    let (uki, built) = admitted_guest_image(&parts, &admitted_guest());
+    let (uki, built) = admitted_guest_image(&parts, &admitted_guest(), (&[], Vec::new()));
     let disk = vm_disk(&at, &uki, Vec::new());
     let (first, mounted, held) = (
         at.join("first.raw"),
@@ -380,7 +396,7 @@ fn atomos_install_refuses_a_disk_named_for_a_serial_it_does_not_carry_before_wri
     // control): the rule refuses the wrong disk, not the right one.
     let at = workspace();
     let parts = Parts::fetched();
-    let (uki, built) = admitted_guest_image(&parts, &serial_guest());
+    let (uki, built) = admitted_guest_image(&parts, &serial_guest(), (&[], Vec::new()));
     let disk = vm_disk(&at, &uki, Vec::new());
     let (first, second) = (at.join("first.raw"), at.join("second.raw"));
     a_disk_with_something_on_it(&first);
@@ -456,4 +472,198 @@ fn atomos_install_refuses_a_disk_named_for_a_serial_it_does_not_carry_before_wri
             written.display()
         );
     }
+}
+
+/// The modules [`offering_guest`] loads beside FAT's, in the order they
+/// need each other: dm-crypt's, the kernel's ciphers for programs, which
+/// `cryptsetup` writes LUKS's keyslots through, and btrfs with what it
+/// needs, crc32c the first of it.
+const OVER_LUKS: [&str; 9] = [
+    "drivers/md/dm-mod.ko.xz",
+    "drivers/md/dm-crypt.ko.xz",
+    "crypto/af_alg.ko.xz",
+    "crypto/algif_skcipher.ko.xz",
+    "crypto/crc32c_generic.ko.xz",
+    "crypto/xor.ko.xz",
+    "lib/raid6/raid6_pq.ko.xz",
+    "lib/libcrc32c.ko.xz",
+    "fs/btrfs/btrfs.ko.xz",
+];
+
+/// What PID 1 does in the guest whose settings name serials no disk
+/// attached has, `ADMISSION-1` and `ADMISSION-2`, and whose two disks
+/// beside carry others: `/dev/vdb` (`BLANK-1`), holding nothing, and
+/// `/dev/vdc` (`LUKS-1`), whose first partition becomes a LUKS2 volume
+/// with a btrfs in it, mounted at `/sysroot` -- a root laid as an
+/// encrypted system lays it, which no line of the mount table names by
+/// the disk. udev's links by serial made by hand for both, as udev would,
+/// and `atomos install` run under `--yes`: refused once the minute it
+/// waits for the serials has passed. Then the btrfs unmounted and the
+/// volume closed, and asked once more -- the control that it is the hold
+/// that is said, not the disk. The first MiB of `/dev/vdb` reported
+/// before and after.
+fn offering_guest() -> String {
+    format!(
+        r#"#!/bin/busybox sh
+B=/bin/busybox
+$B mount -t proc proc /proc
+$B mount -t sysfs sys /sys
+$B mount -t devtmpfs dev /dev
+for module in virtio_blk {modules}; do
+    $B insmod /modules/$module.ko.xz
+done
+n=0
+while {{ [ ! -b /dev/vdb ] || [ ! -b /dev/vdc1 ]; }} && [ $n -lt 100 ]; do
+    $B usleep 100000; n=$((n + 1))
+done
+$B mkdir -p /cache /sysroot /dev/disk/by-id
+$B mount -t tmpfs tmpfs /cache
+$B printf secret > /key
+export DM_DISABLE_UDEV=1
+/usr/sbin/cryptsetup luksFormat --batch-mode --type luks2 --cipher aes-cbc-plain64 \
+    --key-size 256 --pbkdf pbkdf2 --pbkdf-force-iterations 1000 --key-file /key \
+    --disable-locks /dev/vdc1 \
+    && /usr/sbin/cryptsetup open --key-file /key --disable-locks /dev/vdc1 root \
+    && /usr/sbin/mkfs.btrfs -q /dev/mapper/root \
+    && $B mount -t btrfs /dev/mapper/root /sysroot \
+    && $B grep -q '^/dev/mapper/root /sysroot btrfs ' /proc/mounts \
+    && echo "PROBE btrfs-over-luks"
+$B grep -q '^/dev/vdc' /proc/mounts || echo "PROBE vdc-in-no-mount"
+$B mkdir -p /dev/block
+for device in /sys/class/block/*; do
+    $B ln -s ../$($B basename $device) /dev/block/$($B cat $device/dev)
+done
+$B ln -s ../../vdb /dev/disk/by-id/virtio-BLANK-1
+$B ln -s ../../vdc /dev/disk/by-id/virtio-LUKS-1
+start() {{ $B dd if=$1 bs=1048576 count=1 status=none | $B sha256sum | $B cut -d ' ' -f 1; }}
+install() {{
+    /usr/bin/atomos --yes install /project/box.atomos.yaml --settings /project/box.settings.yaml \
+        --image /build/box.efi --cache /cache --for-another-machine
+}}
+vdb=$(start /dev/vdb)
+install > /held.txt 2>&1
+echo "PROBE held $?"
+$B cat /held.txt
+$B umount /sysroot && /usr/sbin/cryptsetup close root && echo "PROBE unheld"
+install > /released.txt 2>&1
+echo "PROBE released $?"
+$B cat /released.txt
+[ "$(start /dev/vdb)" = "$vdb" ] && echo "PROBE vdb-unchanged"
+echo PROBE done
+$B poweroff -f
+"#,
+        modules = OVER_LUKS
+            .map(|module| {
+                let name = module.rsplit('/').next().unwrap_or(module);
+                name.strip_suffix(".ko.xz").unwrap_or(name)
+            })
+            .join(" ")
+    )
+}
+
+/// Verifies: M8.64. Technique: breaker. Oracle: observation.
+#[test]
+fn atomos_install_says_a_disk_under_a_mounted_btrfs_over_luks_in_use_beside_the_free_one() {
+    // Requirement: a refusal for serials no disk attached has names every
+    // disk attached that could be meant, as the admission's exclusive open
+    // finds it -- a disk whose partition is a LUKS volume with a btrfs
+    // mounted in it in use, never offered to be written over, though no
+    // line of the mount table names the disk (setupserials review, finding
+    // 1; the coordinator's ruling 1 (a)). Technique: breaker -- the hold the
+    // mount table missed, laid as an encrypted root is; the control the
+    // same disk released. Oracle: observation of the kernel's answer, as
+    // `atomos install` says it, and the free disk's bytes, unchanged.
+    let at = workspace();
+    let parts = Parts::fetched();
+    let (uki, _) = admitted_guest_image(
+        &parts,
+        &offering_guest(),
+        (
+            &OVER_LUKS,
+            vec![
+                ("usr/sbin/cryptsetup", parts.cryptsetup.clone()),
+                ("usr/sbin/mkfs.btrfs", parts.mkfs_btrfs.clone()),
+            ],
+        ),
+    );
+    let disk = vm_disk(&at, &uki, Vec::new());
+    let (blank, encrypted) = (at.join("blank.raw"), at.join("encrypted.raw"));
+    a_disk_with_something_on_it(&blank);
+    another_system_s_disk(&encrypted);
+    let with_serial = |file: &Path, slot: usize, serial: &str| atomos_qemu::machine::Disk {
+        serial: Some(serial_number(serial)),
+        ..beside(file, Bus::Virtio, slot)
+    };
+    let mut machine = Machine::start(
+        &firmware(&at),
+        &at,
+        &machine::Machine {
+            memory: machine::mebibytes(2048),
+            disks: vec![
+                booted_from(&disk),
+                with_serial(&blank, 0, "BLANK-1"),
+                with_serial(&encrypted, 1, "LUKS-1"),
+            ],
+            ..described(&at)
+        },
+    );
+    let said = plain(&machine.finished(Timeout::Scenario.duration()));
+    drop(machine);
+    let probe = reported(&said);
+    assert!(
+        said.contains("PROBE done"),
+        "the guest did not reach the end of its script:\n{said}"
+    );
+    // The disk held as the test is about, and named by no mount, or it
+    // proves nothing.
+    for state in ["btrfs-over-luks", "vdc-in-no-mount"] {
+        assert!(
+            said.contains(&format!("PROBE {state}")),
+            "the guest's second disk is not held as the test is about ({state}):\n{said}"
+        );
+    }
+    let missing = "no disk attached has the serials ADMISSION-1 (at \
+                   /project/box.settings.yaml:4:13), ADMISSION-2 (at \
+                   /project/box.settings.yaml:4:26), as udev's links name a disk by its serial \
+                   (/dev/disk/by-id), and none was attached within 60 s: nothing has been \
+                   written -- ";
+    let (blank_said, encrypted_said) = (
+        "/dev/vdb (vdb: 24.0 GiB, serial BLANK-1)",
+        "/dev/vdc (vdc: 24.0 GiB, serial LUKS-1)",
+    );
+    assert_eq!(
+        probe.get("held").copied(),
+        Some("1"),
+        "the installation onto serials no disk has was not refused:\n{said}"
+    );
+    assert!(
+        said.contains(&format!(
+            "{missing}the one disk attached that udev names by a serial and that is free to be \
+             written over is {blank_said}: if it is the disk meant, correct the serial in the \
+             settings to its own; in use, and so never written over: {encrypted_said}"
+        )),
+        "the refusal does not say the disk under the btrfs over LUKS in use:\n{said}"
+    );
+    // The control: released, the same disk is free.
+    assert!(
+        said.contains("PROBE unheld"),
+        "the btrfs and the volume were not released:\n{said}"
+    );
+    assert_eq!(
+        probe.get("released").copied(),
+        Some("1"),
+        "the installation onto serials no disk has was not refused once released:\n{said}"
+    );
+    assert!(
+        said.contains(&format!(
+            "{missing}the 2 disks attached that udev names by a serial and that are free to be \
+             written over are {blank_said}; {encrypted_said}: where one is the disk meant, \
+             correct the serial in the settings to its own"
+        )),
+        "the refusal does not say the released disk free:\n{said}"
+    );
+    assert!(
+        said.contains("PROBE vdb-unchanged"),
+        "a refused installation wrote the free disk:\n{said}"
+    );
 }
