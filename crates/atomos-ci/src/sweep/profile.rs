@@ -562,6 +562,10 @@ mod tests {
     /// reading and change of metadata, or what the kernel answered
     /// instead.
     fn watched(file: &Path) -> Result<OwnedFd, Errno> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the test names the process that read a file, which inotify cannot tell (ci/owners.tsv)"
+        )]
         let group = fanotify::init(InitFlags::NONBLOCK)?;
         let target = atomos_syscall::fs::open(file, OFlags::RDONLY, Mode::empty())?;
         fanotify::mark(

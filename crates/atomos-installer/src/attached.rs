@@ -11,21 +11,25 @@
 //! a disk behind a USB hub and udev still linking what it found. Such a
 //! disk is waited for as events, never looked for again on a timer and
 //! never by a pause: the kernel's device nodes (`/dev`) and udev's links by
-//! serial (`/dev/disk/by-id`) are watched as files are (inotify(7)), and
-//! each node the kernel adds and each link udev puts in place has the disks
-//! found again by the one rule -- until every serial is found or the one
-//! deadline, said before it is waited for, has passed ([`found`]). Watched
-//! as files, never on udev's netlink group: a program of root's opens no
-//! socket of any family but a local one its case argues (CONTRIBUTING 12b).
+//! serial (`/dev/disk/by-id`) are watched by the one watch of the file
+//! system, atomos-event-loop's `FileWatch` (inotify(7); roadmap M22.622),
+//! and each node the kernel adds and each link udev puts in place has the
+//! disks found again by the one rule -- until every serial is found or the
+//! one deadline, said before it is waited for, has passed ([`found`]); a
+//! signal the process handles meanwhile does not start the wait anew (the
+//! loop's wait goes on for what is left of it). udev takes its links'
+//! directory away with the last link in it: as it goes the disks are found
+//! again, the wait goes on with the kernel's nodes, and the directory is
+//! watched again once it is back. Watched as files, never on udev's netlink
+//! group: a program of root's opens no socket of any family but a local
+//! one its case argues (CONTRIBUTING 12b).
 
 use std::collections::BTreeMap;
-use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use atomos_event_loop::{EventLoop, FileChange, FileWatch};
 use atomos_output::Output;
-use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
 use atomos_syscall_process::Errno;
 
 use crate::error::{Error, Said as _};
@@ -38,10 +42,6 @@ pub const DEV: &str = "dev";
 /// are not attached yet: a minute -- a disk behind a USB hub spun up,
 /// found and linked, many times over.
 pub const RECORDED_WITHIN: Duration = Duration::from_secs(60);
-
-/// What is read of the watch's events at once: many of them, each a name
-/// of a node or a link.
-const EVENTS: usize = 4096;
 
 /// What waits for the kernel or udev to report a block device.
 pub trait Records {
@@ -58,7 +58,26 @@ pub trait Records {
 /// one put in place.
 #[derive(Debug)]
 pub struct Udev {
-    watch: OwnedFd,
+    /// The two directories' watches, and what they told since a wait
+    /// began.
+    changes: EventLoop<Told>,
+    /// Each directory whose watch ended, and whose it is: udev takes its
+    /// links' directory away with the last link in it, and makes it again
+    /// with the next. Watched again as a wait begins where it is back.
+    gone: Vec<(PathBuf, &'static str)>,
+}
+
+/// What the watches of the kernel's nodes and udev's links told since a
+/// wait began.
+#[derive(Debug, Default)]
+struct Told {
+    /// A name put in place -- made, or moved in as udev renames a link
+    /// into place --, changes lost, or a directory gone: the disks are to
+    /// be found again.
+    placed: bool,
+    /// Each directory whose watch ended -- removed, moved or unmounted --,
+    /// and whose it is.
+    ended: Vec<(PathBuf, &'static str)>,
 }
 
 impl Udev {
@@ -71,8 +90,10 @@ impl Udev {
     ///
     /// Where the kernel watches nothing, or either directory is not there.
     pub fn watching(root: &Path) -> Result<Self, Error> {
-        let watch = inotify::init(CreateFlags::NONBLOCK)
-            .said("watching for the disks the kernel and udev report")?;
+        let udev = Self {
+            changes: EventLoop::new().said("watching for the disks the kernel and udev report")?,
+            gone: Vec::new(),
+        };
         for (directory, whose) in [
             (root.join(DEV), "the kernel's device nodes"),
             (
@@ -80,38 +101,84 @@ impl Udev {
                 "udev's links by serial",
             ),
         ] {
-            inotify::add_watch(
-                &watch,
-                &directory,
-                WatchFlags::CREATE | WatchFlags::MOVED_TO,
-            )
-            .said_with(|| {
-                format!(
-                    "watching {}, {whose}, for the disks attached",
-                    directory.display()
-                )
-            })?;
+            udev.watched(FileWatch::directory(&directory), directory, whose)?;
         }
-        Ok(Self { watch })
+        Ok(udev)
+    }
+
+    /// `watch`, of `directory`, `whose` it is, waited on.
+    ///
+    /// # Errors
+    ///
+    /// Where the kernel did not watch it, or the loop takes no source.
+    fn watched(
+        &self,
+        watch: Result<FileWatch, atomos_event_loop::Error>,
+        directory: PathBuf,
+        whose: &'static str,
+    ) -> Result<(), Error> {
+        let watch = watch.said_with(|| {
+            format!(
+                "watching {}, {whose}, for the disks attached",
+                directory.display()
+            )
+        })?;
+        // A name put in place says only that the disks are to be found
+        // again; a write or a removal says nothing of a disk attached. A
+        // directory gone has them found again too, and the wait goes on
+        // with the other's watch until it is back.
+        self.changes
+            .handle()
+            .insert_source(watch, move |change, told: &mut Told| match change {
+                FileChange::Created(_) | FileChange::Moved { .. } | FileChange::Lost => {
+                    told.placed = true;
+                }
+                FileChange::Ended => {
+                    told.placed = true;
+                    told.ended.push((directory.clone(), whose));
+                }
+                _ => {}
+            })
+            .said("watching for the disks the kernel and udev report")?;
+        Ok(())
+    }
+
+    /// Each directory whose watch ended watched again where it is back; one
+    /// still away is left for the next wait.
+    ///
+    /// # Errors
+    ///
+    /// Where one is back and the kernel does not watch it.
+    fn rewatched(&mut self) -> Result<(), Error> {
+        for (directory, whose) in std::mem::take(&mut self.gone) {
+            match FileWatch::directory(&directory) {
+                Err(atomos_event_loop::Error::Kernel {
+                    errno: Errno::NOENT,
+                    ..
+                }) => self.gone.push((directory, whose)),
+                watch => self.watched(watch, directory, whose)?,
+            }
+        }
+        Ok(())
     }
 }
 
 impl Records for Udev {
     fn waited(&mut self, longest: Duration) -> Result<(), Error> {
-        let timeout = atomos_syscall::time::Timespec::from(longest);
-        let mut asked = [PollFd::new(&self.watch, PollFlags::IN)];
-        atomos_syscall::event::poll(&mut asked, Some(&timeout))
-            .said("waiting for a disk to be attached")?;
-        // What waits is read and passed over: a node or a link put in place
-        // says only that the disks are to be found again.
-        let mut events = [0_u8; EVENTS];
+        self.rewatched()?;
+        let deadline = Instant::now() + longest;
+        let mut told = Told::default();
         loop {
-            match atomos_syscall::io::read(&self.watch, &mut events) {
-                Ok(_) => {}
-                Err(Errno::AGAIN) => return Ok(()),
-                Err(error) => return Err(error).said("reading what the kernel and udev reported"),
+            let left = deadline.saturating_duration_since(Instant::now());
+            if told.placed || left.is_zero() {
+                break;
             }
+            self.changes
+                .dispatch(Some(left), &mut told)
+                .said("waiting for a disk to be attached")?;
         }
+        self.gone.append(&mut told.ended);
+        Ok(())
     }
 }
 
@@ -387,19 +454,32 @@ mod tests {
     fn a_node_or_a_link_put_in_place_ends_the_wait_and_none_ends_it_by_its_deadline() {
         // Requirement: a wait ends as the kernel adds a device's node or
         // udev puts a link by serial in place, and by its deadline where
-        // neither comes (finding 4; the ruling of 2026-12-27). Technique:
-        // example -- nothing reported; a link made beside and renamed into
-        // place as udev makes one; a node made; a watch that cannot be
-        // read; links not there. Oracle: the clock and the errors.
+        // neither comes -- a write or a removal there puts none in place
+        // (finding 4; the ruling of 2026-12-27; roadmap M22.622).
+        // Technique: example -- nothing reported; a node written and one
+        // removed; a link made beside and renamed into place as udev makes
+        // one; a node made; the links' directory gone, back and gone
+        // again with a file in its place; links not there. Oracle: the
+        // clock and the errors.
         let directory = tempfile::tempdir().expect("a directory");
         let root = directory.path();
         let by_id = root.join(crate::serial::BY_ID.trim_start_matches('/'));
         std::fs::create_dir_all(&by_id).expect("made");
+        std::fs::write(root.join(super::DEV).join("null"), b"").expect("a node");
         let mut udev = super::Udev::watching(root).expect("watched");
         let deadline = Duration::from_millis(20);
         let began = std::time::Instant::now();
         udev.waited(deadline).expect("waited");
         assert!(began.elapsed() >= deadline);
+        // Told, and passed over: neither puts a node or a link in place.
+        std::fs::write(root.join(super::DEV).join("null"), b"written").expect("written");
+        std::fs::remove_file(root.join(super::DEV).join("null")).expect("removed");
+        let began = std::time::Instant::now();
+        udev.waited(deadline).expect("waited");
+        assert!(
+            began.elapsed() >= deadline,
+            "not ended by a write or a removal"
+        );
         std::os::unix::fs::symlink("../../sdb", by_id.join(".#virtio-S2")).expect("linked");
         // As udev puts a link in place: over whatever was there.
         moved(
@@ -416,14 +496,44 @@ mod tests {
         let began = std::time::Instant::now();
         udev.waited(RECORDED_WITHIN).expect("waited");
         assert!(began.elapsed() < RECORDED_WITHIN, "ended by the node");
-        // What the watch cannot be read from is said: a descriptor of a
-        // directory, ready at once and read by nobody.
-        let mut unreadable = super::Udev {
-            watch: std::fs::File::open(root).expect("opened").into(),
-        };
-        let said = atomos_error::said(&unreadable.waited(RECORDED_WITHIN).expect_err("unread"));
+        // The links' directory gone, as udev takes it away with the last
+        // link in it: the disks are found again at once, and the wait goes
+        // on with the kernel's nodes until it is back.
+        std::fs::remove_dir_all(&by_id).expect("removed");
+        let began = std::time::Instant::now();
+        udev.waited(RECORDED_WITHIN).expect("looked again");
         assert!(
-            said.starts_with("reading what the kernel and udev reported"),
+            began.elapsed() < RECORDED_WITHIN,
+            "ended by the directory going"
+        );
+        let began = std::time::Instant::now();
+        udev.waited(deadline).expect("waited without it");
+        assert!(began.elapsed() >= deadline, "nothing told meanwhile");
+        std::fs::write(root.join(super::DEV).join("sdd"), b"").expect("a node");
+        let began = std::time::Instant::now();
+        udev.waited(RECORDED_WITHIN).expect("waited");
+        assert!(began.elapsed() < RECORDED_WITHIN, "ended by the node");
+        // Back, as udev makes it again with the next link: watched again as
+        // the next wait begins, so a link put there ends a wait.
+        std::fs::create_dir_all(&by_id).expect("made again");
+        let began = std::time::Instant::now();
+        udev.waited(deadline).expect("watched again");
+        assert!(began.elapsed() >= deadline, "nothing put in place yet");
+        std::os::unix::fs::symlink("../../sdd", by_id.join("virtio-S4")).expect("linked");
+        let began = std::time::Instant::now();
+        udev.waited(RECORDED_WITHIN).expect("waited");
+        assert!(began.elapsed() < RECORDED_WITHIN, "ended by the link in it");
+        // Gone again, and a file in its place: it cannot be watched, and
+        // the wait says so.
+        std::fs::remove_dir_all(&by_id).expect("removed");
+        udev.waited(RECORDED_WITHIN).expect("looked again");
+        std::fs::write(&by_id, b"").expect("a file in its place");
+        let said = atomos_error::said(&udev.waited(RECORDED_WITHIN).expect_err("no directory"));
+        assert!(
+            said.starts_with(&format!(
+                "watching {}, udev's links by serial, for the disks attached",
+                by_id.display()
+            )),
             "{said}"
         );
         let elsewhere = root.join("elsewhere");
@@ -433,6 +543,52 @@ mod tests {
             atomos_error::said(&missing).contains("udev's links by serial"),
             "{}",
             atomos_error::said(&missing)
+        );
+    }
+
+    #[test]
+    fn writes_that_put_nothing_in_place_neither_end_the_wait_nor_start_it_anew() {
+        // Requirement: the wait for a disk ends at the one deadline it was
+        // given, however often the loop is woken meanwhile and dispatched
+        // again by what puts no node or link in place, never one `longest`
+        // after the last wake (coretech-r43 (2); roadmap M22.622). A signal
+        // the process handles is no wake of this test's: the loop's own
+        // wait goes on from it with what is left, which atomos-event-loop's
+        // tests/interrupted.rs proves. Technique: state transition
+        // under a stream of wakes. Oracle: the clock -- not before the
+        // deadline, and within the test's patience after it.
+        use std::io::Write as _;
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        use atomos_testkit::timeout::Timeout;
+
+        let directory = tempfile::tempdir().expect("a directory");
+        let root = directory.path();
+        let by_id = root.join(crate::serial::BY_ID.trim_start_matches('/'));
+        std::fs::create_dir_all(&by_id).expect("made");
+        let mut node = std::fs::File::create(root.join(super::DEV).join("kmsg")).expect("a node");
+        let mut udev = super::Udev::watching(root).expect("watched");
+        let done = Arc::new(AtomicBool::new(false));
+        let writing = Arc::clone(&done);
+        // One file held open and written to: the kernel merges a write told
+        // like the last one queued, so the stream wakes the wait again and
+        // again and never overflows its queue.
+        let writer = std::thread::spawn(move || {
+            while !writing.load(Ordering::Relaxed) {
+                node.write_all(b"x").expect("written");
+            }
+        });
+        let deadline = Duration::from_millis(20);
+        let began = std::time::Instant::now();
+        udev.waited(deadline).expect("waited");
+        let took = began.elapsed();
+        done.store(true, Ordering::Relaxed);
+        writer.join().expect("the writer ended");
+        assert!(took >= deadline, "not ended by a write: {took:?}");
+        assert!(
+            took < Timeout::Answer.duration(),
+            "ended by its deadline: {took:?}"
         );
     }
 }

@@ -579,6 +579,10 @@ pub(crate) fn fremovexattr(file: BorrowedFd<'_>, name: &CStr) -> Result<(), Errn
 }
 
 /// `inotify_init1(2)`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the kernel's call beneath atomos_syscall::fs::inotify::init (ci/owners.tsv)"
+)]
 pub(crate) fn inotify_init1(flags: u32) -> Result<OwnedFd, Errno> {
     // SAFETY: SC-5; the flags are an integer.
     owned(unsafe { libc::inotify_init1(flags.cast_signed()) })
@@ -601,6 +605,10 @@ pub(crate) fn inotify_rm_watch(inotify: BorrowedFd<'_>, watch: i32) -> Result<()
 }
 
 /// `fanotify_init(2)`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the kernel's call beneath atomos_syscall::fs::fanotify::init (ci/owners.tsv)"
+)]
 pub(crate) fn fanotify_init(flags: u32, event_flags: u32) -> Result<OwnedFd, Errno> {
     // SAFETY: SC-16; SC-5 for what it returns.
     owned(unsafe { libc::fanotify_init(flags, event_flags) })

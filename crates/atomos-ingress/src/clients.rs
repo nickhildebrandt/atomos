@@ -31,6 +31,11 @@
 //!
 //! [`loader::source`]: crate::xdp::loader::source
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a watch of its own of the leases' directory, its mask named until 04-servingusers4 takes it onto atomos-event-loop's FileWatch (ci/owners.tsv, roadmap M22.622)"
+)]
+
 use std::collections::BTreeSet;
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::path::{Path, PathBuf};
@@ -317,6 +322,10 @@ impl Inotify {
     /// Where the kernel watches neither it nor the directory above it.
     pub fn on(directory: &Path) -> Result<Self, std::io::Error> {
         use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a watch of its own of the leases' directory, granted until 04-servingusers4 takes it onto atomos-event-loop's FileWatch (ci/owners.tsv, roadmap M22.622)"
+        )]
         let descriptor = inotify::init(CreateFlags::NONBLOCK)?;
         let mut watch = Self {
             descriptor,

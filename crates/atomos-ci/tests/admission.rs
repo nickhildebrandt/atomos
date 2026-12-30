@@ -324,7 +324,7 @@ fn held_between(directory: &Path, test: &str) -> (u128, u128) {
 fn release_the_next(directory: &Path, released: &mut Vec<String>) {
     let mut next = None;
     assert!(
-        atomos_testkit::watched::made_in(directory, PATIENCE, || {
+        atomos_testkit::watched::until(directory, PATIENCE, || {
             next = std::fs::read_dir(directory)
                 .expect("listed")
                 .filter_map(|entry| {

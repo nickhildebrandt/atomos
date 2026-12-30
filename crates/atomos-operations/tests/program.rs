@@ -44,7 +44,6 @@ use atomos_operations::journal::{self, Boot, Cause, Owner, Record};
 use atomos_operations::journal_store::Journals;
 use atomos_operations::running::{self, Report, Request};
 use atomos_operations::work::Conflict;
-use atomos_syscall::fs::inotify::WatchFlags;
 use atomos_syscall::fs::{Mode, OFlags};
 use atomos_syscall::io::COUNTED;
 use atomos_syscall::process::ChildStatus;
@@ -223,7 +222,7 @@ fn records(path: &Path) -> Vec<Record> {
 fn going_on(path: &Path) {
     // Looked at again each time a file of its folder is written.
     let folder = path.parent().expect("the journals' folder");
-    let went_on = watched::until(folder, WatchFlags::MODIFY, PATIENCE, || {
+    let went_on = watched::until(folder, PATIENCE, || {
         records(path).iter().any(|record| {
             matches!(
                 record,

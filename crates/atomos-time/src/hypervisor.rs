@@ -24,6 +24,11 @@
 //! told by inotify(7), watched before the first look so that nothing
 //! between is missed -- never by looking again on a timer.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a watch of its own of the clock's node, its mask named until 05-servingusers5 takes it onto atomos-event-loop's FileWatch (ci/owners.tsv, roadmap M22.622)"
+)]
+
 use std::fs::File;
 use std::io::ErrorKind;
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
@@ -228,6 +233,10 @@ fn taken<D>(device: D, read: Result<Reading, Errno>) -> (Option<D>, Result<Readi
 /// What the kernel answered, where the watch could not be made.
 fn watched(path: &Path) -> Result<OwnedFd, std::io::Error> {
     let directory = path.parent().unwrap_or(path);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a watch of its own of the clock's node, granted until 05-servingusers5 takes it onto atomos-event-loop's FileWatch (ci/owners.tsv, roadmap M22.622)"
+    )]
     let named = inotify::init(CreateFlags::NONBLOCK)?;
     inotify::add_watch(
         &named,

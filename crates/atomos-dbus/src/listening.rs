@@ -45,6 +45,11 @@
 //! what it is for alone: at a boot, `/run` is made names in many times
 //! before the bus's directory, and none of them is a reason to try again.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the synchronous client's wait of its own for its bus's socket, which has no loop to take a FileWatch (decision 0150, ci/owners.tsv)"
+)]
+
 use std::collections::VecDeque;
 use std::ffi::OsString;
 use std::os::fd::OwnedFd;
@@ -91,6 +96,10 @@ pub(crate) fn not_listening(errno: Errno) -> bool {
 /// it may not be read, [`Errno::NOTDIR`] where a component above the socket
 /// is no directory -- and [`Errno::LOOP`] past [`LINKS_FOLLOWED`] links.
 pub(crate) fn watched(path: &Path) -> Result<OwnedFd, Errno> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the synchronous client's wait for its bus's socket, which has no loop to take a FileWatch: one of the three places that keep an inotify instance of their own (decision 0150, ci/owners.tsv)"
+    )]
     let watch = inotify::init(CreateFlags::empty())?;
     let mut at = PathBuf::from(if path.is_absolute() { "/" } else { "." });
     let mut ahead = names(path);

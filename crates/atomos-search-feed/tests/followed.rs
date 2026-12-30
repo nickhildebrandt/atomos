@@ -44,6 +44,10 @@ struct Relayed {
 /// A group as the service's that marks `directories`, not yet relayed: what
 /// happens in them is queued in the kernel alone.
 fn marking(directories: &[&Path]) -> Arc<OwnedFd> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a group as the feed's service makes, the feed's own test (decision 0205, ci/owners.tsv)"
+    )]
     let group = fanotify::init(InitFlags::NONBLOCK | REPORTS).expect("a group");
     for directory in directories {
         fanotify::mark(&group, MarkFlags::ADD, EVENTS, opened(directory)).expect("marked");

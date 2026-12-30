@@ -89,6 +89,10 @@ impl OwnGroup {
     ///
     /// What the kernel answered.
     pub fn new() -> Result<Self, Errno> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the index's own group, reporting as the feed's service does, which tells what inotify cannot (decision 0205, ci/owners.tsv)"
+        )]
         let group =
             fanotify::init(fanotify::InitFlags::NONBLOCK | atomos_search_feed_interface::REPORTS)?;
         Ok(Self {

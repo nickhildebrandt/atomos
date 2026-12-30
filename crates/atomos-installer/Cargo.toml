@@ -25,7 +25,10 @@ name = "stop"
 atomos-cryptography = { workspace = true }
 atomos-error = { workspace = true }
 # The stop, SIGTERM, blocked and waited for by the one source of signals
-# (atomos-event-loop's `Signals`), never a signalfd of its own.
+# (atomos-event-loop's `Signals`), never a signalfd of its own; and the
+# kernel's nodes and udev's links watched by the one watch of the file
+# system (`FileWatch`, roadmap M22.622), never an inotify instance of its
+# own.
 atomos-event-loop = { workspace = true }
 # The ESP's files written whole, and the disk the shared ESP is read and
 # written in place through: the one FAT implementation's (D-20261223-0355).
@@ -47,8 +50,7 @@ atomos-pools-model = { workspace = true }
 # The machine's settings, which name its disks by their serials.
 atomos-settings = { workspace = true }
 # A device opened by its descriptor, its sectors and its zeroing (decision
-# 0125); the room left where a disk is laid out; the kernel's nodes and
-# udev's links watched.
+# 0125); the room left where a disk is laid out.
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 hex = { workspace = true }

@@ -1778,18 +1778,13 @@ fn kept_journal() -> Journal {
 }
 
 /// What `journal` holds, once what it holds `holds`: read again each time
-/// the kernel says the file was written, within the test's patience.
+/// the watch of its directory tells it changed, within the test's patience.
 fn journal_text(journal: &Journal, holds: impl Fn(&str) -> bool) -> String {
     let mut text = String::new();
-    atomos_testkit::watched::until(
-        journal.directory.path(),
-        atomos_syscall::fs::inotify::WatchFlags::MODIFY,
-        PATIENCE,
-        || {
-            text = journal.text();
-            holds(&text)
-        },
-    );
+    atomos_testkit::watched::until(journal.directory.path(), PATIENCE, || {
+        text = journal.text();
+        holds(&text)
+    });
     text
 }
 
