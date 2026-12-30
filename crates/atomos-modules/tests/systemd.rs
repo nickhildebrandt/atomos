@@ -2094,6 +2094,102 @@ fn every_command_of_a_change_names_its_program_by_its_path() {
     );
 }
 
+/// Verifies: REQ-SEC-258. The unit writer refuses a unit whose walls hide
+/// what its program's manifest says it reads of `/proc` beside its own processes,
+/// writing nothing of it; handed the file by its manager as a credential
+/// read from it, the unit is written, `ProcSubset=pid` kept and the
+/// credential loaded. Technique: fault injection (the credential taken
+/// away), the breaker of the written unit. Oracle: proc(5) on
+/// `subset=pid`, systemd.exec(5) on `LoadCredential=`.
+#[test]
+fn a_unit_whose_walls_hide_what_its_program_reads_of_proc_is_refused() {
+    let reads = ProgramManifest {
+        proc_reads: vec!["/proc/cmdline".to_owned()],
+        ..plain()
+    };
+    refused_as_unsayable(
+        &Service::declared(reads.clone()),
+        "reads /proc/cmdline of /proc, which ProcSubset=pid hides from it",
+    );
+    let handed = ProgramManifest {
+        credentials: vec![("kernel-command-line".to_owned(), "/proc/cmdline".to_owned())],
+        ..reads
+    };
+    let written = unit_of(&Service::declared(handed));
+    for line in [
+        "LoadCredential=kernel-command-line:/proc/cmdline",
+        "ProcSubset=pid",
+    ] {
+        assert!(
+            written.lines().any(|said| said == line),
+            "{line}:\n{written}"
+        );
+    }
+}
+
+/// Verifies: REQ-COMPOSITOR-24, REQ-SEC-258. A file of `/proc` its walls
+/// hide, opened for it by its manager before they stand, reaches it: the
+/// unit is written with `OpenFile=` read-only and `ProcSubset=pid` kept; a
+/// path or a name systemd could not read is refused, writing nothing.
+/// Technique: partition (handed; a relative path, a path with `:` or a
+/// control character; a name empty, of 256 bytes, with a space or a `:`;
+/// a name given twice), the breaker of each. Oracle: systemd.exec(5) on
+/// `OpenFile=` and `sd_listen_fds(3)` on the names it hands descriptors
+/// under.
+#[test]
+fn a_file_its_manager_opens_for_it_reaches_what_its_walls_hide_and_is_named_as_systemd_reads_it() {
+    let opened = |files: &[(&str, &str)]| ProgramManifest {
+        proc_reads: vec!["/proc/stat".to_owned()],
+        open_files: files
+            .iter()
+            .map(|(name, path)| ((*name).to_owned(), (*path).to_owned()))
+            .collect(),
+        ..plain()
+    };
+    let written = unit_of(&Service::declared(opened(&[("processors", "/proc/stat")])));
+    for line in ["OpenFile=/proc/stat:processors:read-only", "ProcSubset=pid"] {
+        assert!(
+            written.lines().any(|said| said == line),
+            "{line}:\n{written}"
+        );
+    }
+    // A `%` is a specifier's to systemd: written doubled, the path opened is
+    // the one given.
+    let percent = unit_of(&Service::declared(opened(&[
+        ("processors", "/proc/stat"),
+        ("other", "/run/a%b"),
+    ])));
+    assert!(
+        percent
+            .lines()
+            .any(|said| said == "OpenFile=/run/a%%b:other:read-only"),
+        "{percent}"
+    );
+    for path in ["proc/stat", "/proc/st:at", "/proc/stat\n"] {
+        refused_as_unsayable(
+            &Service::declared(opened(&[("processors", "/proc/stat"), ("other", path)])),
+            "is no path systemd opens a file at",
+        );
+    }
+    let long = "n".repeat(256);
+    for name in ["", long.as_str(), "two words", "a:b"] {
+        refused_as_unsayable(
+            &Service::declared(opened(&[
+                ("processors", "/proc/stat"),
+                (name, "/proc/stat"),
+            ])),
+            "is no name systemd hands a file under",
+        );
+    }
+    refused_as_unsayable(
+        &Service::declared(opened(&[
+            ("processors", "/proc/stat"),
+            ("processors", "/proc/meminfo"),
+        ])),
+        "\"processors\" names two files opened for it",
+    );
+}
+
 #[test]
 fn a_credential_a_unit_cannot_load_is_refused() {
     // Every name a credential cannot have -- none, `.`, `..`, one with a

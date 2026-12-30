@@ -11,7 +11,9 @@ IOMMU by default, the integrated GPU excepted; the owner's order; amended
 not judged, an acknowledgement in advance ·
 **Paragraphs:** §3, §7, §12, §13, §15 · **Amended by:** reconciliation R-38
 and R-44 (2026-12-20: the Ceph contributor gone; the disk rule by the disk's
-role); D-20261224-0220 (2026-12-24, roadmap M8.45: hardware fitness, below)
+role); D-20261224-0220 (2026-12-24, roadmap M8.45: hardware fitness, below);
+roadmap M0.634 (2026-12-29: the kernel's command line handed to the reading
+unit by systemd, below)
 · **Amended by:** [0302](0302-what-a-machine-says-of-itself.md) (proposed:
 `doctor` folded into `atomos status`)
 
@@ -382,6 +384,14 @@ keeps decision 0063's confinement whole: it reads no hardware itself.
 
 The unit itself keeps the baseline's `ProcSubset=pid`. Nothing in `/proc`
 is read: the processor's capabilities come from the processor, by CPUID.
+
+*Amended 2026-12-29* (roadmap M0.634, REQ-SEC-259): the one thing of
+`/proc` the reading needs, the kernel's command line, which says whether a
+`Vulnerable` line of the processor's flaws is the kernel's own
+`mitigations=off`, is read by systemd as it starts the unit and handed to
+it as a credential (`LoadCredential=kernel-command-line:/proc/cmdline`);
+the unit itself still reads nothing in `/proc`, and where the copy is not
+there such a line is unread, never judged.
 `std::is_x86_feature_detected!` is not used, since the build's
 `target-cpu=x86-64-v3` folds it to true. The bits are the psABI's list for
 x86-64-v3, OSXSAVE standing for the operating system's support of AVX.
