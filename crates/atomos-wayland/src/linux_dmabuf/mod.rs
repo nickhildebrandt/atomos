@@ -318,8 +318,21 @@ where
 }
 
 /// The feedback: the table, the main device, and one tranche of every row
-/// on it, sampled there.
-fn send_feedback(feedback: &ZwpLinuxDmabufFeedbackV1, served: &Served) {
+/// on it, sampled there. The table is a descriptor: where the client holds
+/// a message's worth passed it unread, the feedback waits whole for its
+/// reading ([`crate::clients::passing`]).
+fn send_feedback(feedback: &ZwpLinuxDmabufFeedbackV1, served: &Arc<Served>) {
+    let later = || {
+        let (feedback, served) = (feedback.clone(), Arc::clone(served));
+        Some(Box::new(move || feedback_told(&feedback, &served)) as crate::clients::passing::Later)
+    };
+    if crate::clients::passing::passes_now(feedback.client(), 1, later) {
+        feedback_told(feedback, served);
+    }
+}
+
+/// [`send_feedback`]'s events, sent.
+fn feedback_told(feedback: &ZwpLinuxDmabufFeedbackV1, served: &Served) {
     feedback.format_table(served.table.file().as_fd(), served.table.size());
     feedback.main_device(served.main_device.clone());
     feedback.tranche_target_device(served.main_device.clone());

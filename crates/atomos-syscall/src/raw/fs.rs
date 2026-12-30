@@ -390,6 +390,8 @@ pub(crate) enum IntRequest {
     FreeConsole,
     /// `FIONREAD`: the bytes waiting to be read.
     Waiting,
+    /// `SIOCOUTQ`: what a socket sent that its peer did not read yet.
+    Unread,
 }
 
 /// `VT_OPENQRY` of `linux/vt.h`, which the `libc` crate does not name.
@@ -402,6 +404,9 @@ pub(crate) fn ioctl_int(file: BorrowedFd<'_>, request: IntRequest) -> Result<u32
         IntRequest::BlockSize => libc::BLKSSZGET,
         IntRequest::FreeConsole => VT_OPENQRY,
         IntRequest::Waiting => libc::FIONREAD,
+        // `linux/sockios.h` defines `SIOCOUTQ` as `TIOCOUTQ`, which is
+        // all the `libc` crate names.
+        IntRequest::Unread => libc::TIOCOUTQ,
     };
     let mut answer: libc::c_int = 0;
     // SAFETY: SC-2; SC-7 -- each request `IntRequest` names is defined with
