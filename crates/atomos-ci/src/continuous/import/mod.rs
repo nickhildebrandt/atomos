@@ -52,7 +52,15 @@
 //!   where it is in Rust's code, said where it is in a C library's, which
 //!   gets no verdict (decision 0259 §10); a row that run no longer reports
 //!   goes, its fix in. A sanitizer with no such run keeps its rows.
-//! - **The jobs' state.** Each job's last good run and its newest.
+//! - **The jobs' state.** Each job's last good run and its newest; a
+//!   mutation run is good where it tested a mutant, so that a job whose
+//!   runs test nothing reads as stopped.
+//! - **The scores.** Each crate's mutation score from its newest pass of
+//!   the continuous job ([`mutate::passes`]), which only ever rises: a
+//!   lower one leaves the row and is a find ([`scores`]). The job's
+//!   record they are read from is written by the runner as the same user
+//!   every test it runs runs as: it guards against mistakes, not against
+//!   a hostile test, which could write a row of it.
 //!
 //! No file of the results is read through a link, nor through a file put
 //! in a plain file's place as it is read ([`results::plain`]): what an
@@ -71,12 +79,14 @@ use jiff::civil::Date;
 
 use super::campaigns::{Campaign, Ended};
 use super::mutants::Mutant;
+use super::mutate::{self, Ran};
 use super::results::{self, Input, Outcome, Run, SanitizerRun, Snapshot};
 use super::runs::Tried;
 use super::tables::crashes::{self, Crash, SAYS};
 use super::tables::jobs::{self, Good, Job, State};
 use super::tables::regressions;
 use super::tables::sanitizers::{self as sanitizer_finds, Code, Find};
+use super::tables::scores::{self, Score};
 use super::tables::survivors::{self, Survivor};
 use super::tables::{self, Second, field};
 use crate::process;
@@ -166,6 +176,11 @@ pub struct Repository {
     /// with when it was committed -- what tells a campaign of the newest
     /// programs from one of programs the line replaced (`stale`).
     pub line: Vec<Landed>,
+    /// `ci/mutation-scores.tsv`.
+    pub scores: Vec<Score>,
+    /// The workspace's crates, by their packages' names, as the commit
+    /// holds their manifests: the only crates a mutation score is of.
+    pub packages: BTreeSet<String>,
 }
 
 /// A commit of `develop`'s line, and when it was committed.
@@ -248,6 +263,8 @@ pub struct Plan {
     pub jobs: Vec<State>,
     /// `ci/sanitizer-finds.tsv`'s rows.
     pub sanitizer_finds: Vec<Find>,
+    /// `ci/mutation-scores.tsv`'s rows.
+    pub scores: Vec<Score>,
     /// The files added to the corpora, each its path in the repository and
     /// its bytes.
     pub added: Vec<(String, Vec<u8>)>,
@@ -374,6 +391,7 @@ pub fn plan(
         mutation(&snapshot.runs),
         sanitizers(&snapshot.sanitizer_runs),
     ];
+    scores(&snapshot.parts, repository, &mut plan);
     plan.said.extend(
         snapshot
             .passed_over
@@ -887,22 +905,41 @@ struct Tested<'a> {
     missed: &'a [Mutant],
 }
 
-/// The newest run of each shard whose baseline passed.
-fn newest_tested(runs: &[Run]) -> BTreeMap<u16, Tested<'_>> {
+/// The newest run of each part whose baseline passed: a shard of the
+/// workspace's mutants, or a part of one crate's, each known by what it
+/// tried. A crate's parts are those of its newest run's cut: a part of an
+/// older cut -- the crate's mutants cut into more or fewer parts since --
+/// tested mutants the newer cut's parts test again.
+fn newest_tested(runs: &[Run]) -> BTreeMap<String, Tested<'_>> {
+    // Each crate's newest cut, by the runs' order of their start.
+    let mut cuts: BTreeMap<&str, usize> = BTreeMap::new();
+    for run in runs {
+        if let Tried::Part { package, part, .. } = &run.name.tried {
+            cuts.insert(package, part.count);
+        }
+    }
     let mut newest = BTreeMap::new();
     for run in runs {
-        if let (
-            Tried::Shard { index, revision },
-            Outcome::Tested {
-                ended,
-                tested,
-                missed,
-            },
-        ) = (&run.name.tried, &run.outcome)
+        if let Tried::Part { package, part, .. } = &run.name.tried
+            && cuts.get(package.as_str()) != Some(&part.count)
+        {
+            continue;
+        }
+        let (part, revision) = match &run.name.tried {
+            Tried::Shard { revision, .. } | Tried::Part { revision, .. } => {
+                (run.name.said(), revision)
+            }
+            Tried::Changed { .. } => continue,
+        };
+        if let Outcome::Tested {
+            ended,
+            tested,
+            missed,
+        } = &run.outcome
         {
             // In order of their start: a later run of a part replaces it.
             newest.insert(
-                *index,
+                part,
                 Tested {
                     revision,
                     ended: *ended,
@@ -1069,6 +1106,80 @@ fn crate_of(path: &str) -> String {
     )
 }
 
+/// Each crate's score, from its newest complete pass among `parts`, over
+/// the table's rows `repository` holds, of the crates it holds alone: a
+/// crate new to the table, or one that scores
+/// as high or higher, written anew; one that scores lower kept as it was,
+/// its fall a find -- a score only ever rises (roadmap M0.220).
+fn scores(parts: &[Ran], repository: &Repository, plan: &mut Plan) {
+    let mut rows: BTreeMap<String, Score> = repository
+        .scores
+        .iter()
+        .map(|row| (row.package.clone(), row.clone()))
+        .collect();
+    for pass in mutate::passes(parts) {
+        // A row of the record is the job's word, read from a directory any
+        // process of the job's user writes: a pass of a crate the
+        // workspace does not hold is no crate's score, and is said.
+        if !repository.packages.contains(&pass.package) {
+            plan.found.push(format!(
+                "{}: the mutation record holds a pass of {:?}, which is no crate of the \
+                 workspace at {}: a crate since gone or renamed, or a wrong or forged row, written \
+                 into no score",
+                mutate::RECORD,
+                pass.package,
+                repository.revision
+            ));
+            continue;
+        }
+        let Some(hundredths) = pass.score() else {
+            continue;
+        };
+        let row = Score {
+            package: pass.package.clone(),
+            hundredths,
+            caught: pass.caught,
+            missed: pass.missed,
+            timeout: pass.timeout,
+            unviable: pass.unviable,
+            revision: pass.revision.clone(),
+            ended: pass.ended,
+        };
+        match rows.get(&pass.package) {
+            Some(kept) if kept.ended >= row.ended => {}
+            Some(kept) if kept.hundredths > hundredths => plan.found.push(format!(
+                "{}: its mutation score fell from {} % at {} to {} % at {}: its tests let \
+                 through mutants they caught (roadmap M0.220); its survivors are rows of {}",
+                pass.package,
+                scores::per_cent(kept.hundredths),
+                kept.revision,
+                scores::per_cent(hundredths),
+                pass.revision,
+                survivors::PATH
+            )),
+            kept => {
+                plan.said.push(format!(
+                    "{}: {}: {} % ({} caught, {} survived, {} timed out, {} unviable) at {}{}",
+                    scores::PATH,
+                    pass.package,
+                    scores::per_cent(hundredths),
+                    pass.caught,
+                    pass.missed,
+                    pass.timeout,
+                    pass.unviable,
+                    pass.revision,
+                    kept.map_or_else(String::new, |kept| format!(
+                        ", from {} %",
+                        scores::per_cent(kept.hundredths)
+                    ))
+                ));
+                rows.insert(pass.package.clone(), row);
+            }
+        }
+    }
+    plan.scores = rows.into_values().collect();
+}
+
 /// The fuzzing job's state, from its campaigns, judged against the
 /// checkout's `line`: its last good run the newest campaign that ran its
 /// time over programs no more than a day older than the line's ([`stale`]).
@@ -1135,9 +1246,16 @@ fn mutation(runs: &[Run]) -> State {
     let newest = runs.iter().max_by_key(|run| ended(run));
     let good = runs
         .iter()
+        // A run is good where it tested a mutant: one whose baseline passed
+        // and that tested none did nothing (the owner, 2026-12-23: a run
+        // that tests nothing fails loudly).
         .filter_map(|run| match &run.outcome {
-            Outcome::Tested { tested, missed, .. } => Some((run, tested.len(), missed.len())),
-            Outcome::BaselineFailed { .. } | Outcome::Unfinished(_) => None,
+            Outcome::Tested { tested, missed, .. } if !tested.is_empty() => {
+                Some((run, tested.len(), missed.len()))
+            }
+            Outcome::Tested { .. } | Outcome::BaselineFailed { .. } | Outcome::Unfinished(_) => {
+                None
+            }
         })
         .max_by_key(|(run, ..)| ended(run))
         .map(|(run, tested, missed)| Good {
@@ -1156,6 +1274,9 @@ fn mutation(runs: &[Run]) -> State {
             || "the results hold no mutation run".to_owned(),
             |run| {
                 let why = match &run.outcome {
+                    Outcome::Tested { tested, .. } if tested.is_empty() => {
+                        "its baseline passed, and it tested no mutant".to_owned()
+                    }
                     Outcome::Tested { .. } => "its baseline passed, and it tested".to_owned(),
                     Outcome::BaselineFailed { summary, .. } => format!(
                         "its baseline failed ({summary}): the unchanged workspace did not \
@@ -1555,6 +1676,7 @@ impl Repository {
                 },
             );
         }
+        let packages = packages(root)?;
         Ok(Self {
             revision,
             targets,
@@ -1568,8 +1690,47 @@ impl Repository {
             // The files alone: the line is Git's, read by the import that
             // has the checkout's repository (`run_import`).
             line: Vec::new(),
+            scores: table(root, scores::PATH, scores::read)?,
+            packages,
         })
     }
+}
+
+/// The workspace's crates in the checkout at `root`, by their packages'
+/// names: each directory under `crates/` a manifest is directly in, named
+/// by its folder, its package's name
+/// ([`atomos_conformance::domains::in_crate`]). A link is no directory of
+/// the checkout's and is not followed.
+///
+/// # Errors
+///
+/// A directory under `crates/` could not be read.
+fn packages(root: &Path) -> Result<BTreeSet<String>, Error> {
+    let mut packages = BTreeSet::new();
+    let mut waiting = vec![PathBuf::from("crates")];
+    while let Some(directory) = waiting.pop() {
+        let wrong = |source| Error::File {
+            path: root.join(&directory),
+            source,
+        };
+        let listing = match std::fs::read_dir(root.join(&directory)) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            listing => listing.map_err(wrong)?,
+        };
+        for entry in listing {
+            let entry = entry.map_err(wrong)?;
+            let path = directory.join(entry.file_name());
+            let text = path.to_string_lossy();
+            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                waiting.push(path);
+            } else if let Some(krate) = atomos_conformance::domains::in_crate(&text)
+                .filter(|_| atomos_conformance::domains::is_crate_manifest(&text))
+            {
+                packages.insert(krate.folder.to_owned());
+            }
+        }
+    }
+    Ok(packages)
 }
 
 /// `plan` made in the checkout at `root`: its seeds and regressions added
@@ -1593,6 +1754,7 @@ pub fn apply(root: &Path, plan: &Plan) -> Result<(), Error> {
     for (path, text) in [
         (survivors::PATH, survivors::write(&plan.survivors)),
         (crashes::PATH, crashes::write(&plan.crashes)),
+        (scores::PATH, scores::write(&plan.scores)),
         (jobs::PATH, jobs::write(&plan.jobs)),
         (
             sanitizer_finds::PATH,

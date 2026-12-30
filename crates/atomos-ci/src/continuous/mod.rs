@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The router's continuous testing and the way its finds come back
-//! (decision 0059): fuzzing and mutation run on the router's VM around the
-//! clock, and the sanitizers once a day ([`crate::sanitizers`]), in none of
-//! the three stages, and keep what they find in a results directory
-//! ([`results`]); `cargo xtask continuous import` reads it against the
-//! repository and makes the repository's own files of it ([`import`]) --
-//! crashes as regressions and tasks, new seeds into the corpora, surviving
-//! mutants, the sanitizers' reports and the jobs' state as tracked tables
-//! ([`tables`]), which the dashboard and a release read.
+//! (decision 0059): fuzzing runs on the router's VM, and mutation on the
+//! gate machines at idle, around the clock, and the sanitizers once a day
+//! ([`crate::sanitizers`]), in none of the three stages, and keep what they
+//! find in a results directory ([`results`]); `cargo xtask continuous
+//! import` reads it against the repository and makes the repository's own
+//! files of it ([`import`]) -- crashes as regressions and tasks, new seeds
+//! into the corpora, surviving mutants, the sanitizers' reports and the
+//! jobs' state as tracked tables ([`tables`]), which the dashboard and a
+//! release read.
 //!
 //! - `cargo xtask continuous import <results>` -- the results directory
 //!   read, the fuzz targets built as AFL runs them, each crash and each
@@ -25,6 +26,14 @@
 //!   completed|failed` -- a campaign that ended, recorded in the results'
 //!   `fuzzing.tsv` ([`campaigns`]): what the fuzzing job's state is read
 //!   from;
+//! - `cargo xtask continuous mutate <results> [<i>/<n>]` -- the mutation
+//!   job's step: the next part of the workspace's mutants its plan names,
+//!   run and recorded in the results' `mutation.tsv` ([`mutate`]); 0 it
+//!   tested, 5 ([`DONE`]) every crate is done at its key, 1 it could not,
+//!   or the crate's baseline failed;
+//! - `cargo xtask continuous yield <claims>` -- the mutation job's units
+//!   frozen while a gate claims the machine, thawed once none does
+//!   ([`claims`]); 0 done, 1 it could not;
 //! - `cargo xtask continuous watch <repository> <revision>` -- each of the
 //!   router's jobs' last good run said with its age from the table at a
 //!   commit, and a job without one in the last 24 hours warned of by name
@@ -36,8 +45,10 @@
 //! schedule's, which runs the import as a job of its own.
 
 pub mod campaigns;
+pub mod claims;
 pub mod import;
 pub mod mutants;
+pub mod mutate;
 pub mod outcomes;
 pub mod programs;
 pub mod results;
@@ -65,6 +76,12 @@ use crate::tools;
 
 /// The status of an import that found something new.
 pub const FOUND: u8 = 4;
+
+/// The status of a mutation step that found every crate done at its key:
+/// its unit keeps from starting again (`RestartPreventExitStatus=`, which a
+/// test holds to this) until the checkout it follows moves (docs/ci.md,
+/// "Mutation").
+pub const DONE: u8 = 5;
 
 /// How long the fuzz targets' build may take.
 const BUILD: Duration = Duration::from_secs(3600);
@@ -110,6 +127,16 @@ pub enum Command {
     Import(PathBuf),
     /// The survivors of code that is gone struck from the checkout's table.
     Strike,
+    /// The mutation job's next step, its results in the directory, the
+    /// share of the plan where one is named: `i` of `n`.
+    Mutate {
+        /// The results directory.
+        results: PathBuf,
+        /// The share.
+        machine: Option<(usize, usize)>,
+    },
+    /// The mutation job yielded to the claims in the directory.
+    Yield(PathBuf),
     /// A campaign recorded in the results directory.
     Record {
         /// The results directory.
@@ -130,7 +157,7 @@ pub enum Command {
 pub enum Misused {
     /// Words of no command.
     #[error(
-        "continuous takes `import <results>`, `strike`, `record <results> <target> <revision> completed|failed` or `watch <repository> <revision>`, not: {0}"
+        "continuous takes `import <results>`, `strike`, `mutate <results> [<i>/<n>]`, `yield <claims>`, `record <results> <target> <revision> completed|failed` or `watch <repository> <revision>`, not: {0}"
     )]
     Words(String),
     /// A target that is no target's name.
@@ -151,6 +178,20 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
     match words.as_slice() {
         ["import", results] => Ok(Command::Import(PathBuf::from(results))),
         ["strike"] => Ok(Command::Strike),
+        ["yield", claims] => Ok(Command::Yield(PathBuf::from(claims))),
+        ["mutate", results] => Ok(Command::Mutate {
+            results: PathBuf::from(results),
+            machine: None,
+        }),
+        ["mutate", results, share] => share
+            .split_once('/')
+            .and_then(|(index, count)| Some((index.parse().ok()?, count.parse().ok()?)))
+            .filter(|(index, count): &(usize, usize)| index < count)
+            .map(|machine| Command::Mutate {
+                results: PathBuf::from(results),
+                machine: Some(machine),
+            })
+            .ok_or_else(|| Misused::Words(words.join(" "))),
         ["record", results, target, revision, ended] => {
             let ended = match *ended {
                 "completed" => Ended::Completed,
@@ -231,6 +272,12 @@ pub enum Failure {
     /// Git said the line of `develop` out of its form.
     #[error("git said the line of develop out of its form")]
     LineRead(#[source] import::Unlined),
+    /// The mutation job's step could not be made.
+    #[error("the mutation job's step could not be made")]
+    Mutate(#[from] mutate::Failure),
+    /// The mutation job could not yield, or go on.
+    #[error("the mutation job could not yield to the gates' claims")]
+    Yield(#[from] claims::Failure),
 }
 
 /// `cargo xtask continuous`: what the process exits with.
@@ -254,6 +301,37 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
             .map_err(Failure::Here)
             .and_then(|here| crate::repository::root(&here).map_err(Failure::Checkout))
             .and_then(|root| struck(&root, output)),
+        Command::Mutate { results, machine } => std::env::current_dir()
+            .map_err(Failure::Here)
+            .and_then(|here| crate::repository::root(&here).map_err(Failure::Checkout))
+            .and_then(|root| {
+                // A signal -- its unit stopped -- is noted, not obeyed: the
+                // copies' scope, a unit beside the job's, is stopped and
+                // their directory taken away before the step ends.
+                let _ = atomos_syscall_process::process::note_signals(&crate::reaper::HANDED_ON);
+                let cores = std::thread::available_parallelism().map_or(1, usize::from);
+                let checkout = mutate::Checkout {
+                    root: &root,
+                    environment: &[],
+                };
+                Ok(mutate::step(&checkout, &results, machine, cores)?)
+            })
+            .map(|stepped| match stepped {
+                mutate::Stepped::Ran(said) => {
+                    output.note(&said);
+                    ExitCode::SUCCESS
+                }
+                mutate::Stepped::Done(said) => {
+                    output.note(&said);
+                    ExitCode::from(DONE)
+                }
+            }),
+        Command::Yield(directory) => claims::yielded(&directory, &[])
+            .map(|said| {
+                output.note(&said);
+                ExitCode::SUCCESS
+            })
+            .map_err(Failure::from),
         Command::Record {
             results,
             target,
@@ -284,19 +362,32 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
 ///
 /// The campaign is no line of the record ([`Campaign::line`]), or what the
 /// file system answered.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the CI's own record, appended a line at a time on the build host: no state of a machine, in no image (§5d rule 52)"
-)]
 pub fn recorded(results: &Path, campaign: &Campaign) -> Result<(), Failure> {
     let path = results.join("fuzzing.tsv");
     let line = campaign.line().map_err(Failure::Unrecorded)?;
+    appended(&path, &line).map_err(|source| Failure::Record { path, source })
+}
+
+/// `line` appended to the CI's own record at `path` in one write, as
+/// `O_APPEND` keeps it whole beside another run's, the file made where
+/// there is none: the continuous jobs' records -- the fuzzing campaigns',
+/// the mutation job's parts -- and the gate's record of the mutation
+/// stage's verdicts ([`crate::mutation::recorded`]), each a line of its
+/// own.
+///
+/// # Errors
+///
+/// What the file system answered.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the CI's own records, appended a line at a time on the build hosts: no state of a machine, in no image (§5d rule 52)"
+)]
+pub fn appended(path: &Path, line: &str) -> Result<(), std::io::Error> {
     std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(&path)
+        .open(path)
         .and_then(|mut file| file.write_all(line.as_bytes()))
-        .map_err(|source| Failure::Record { path, source })
 }
 
 /// The revision `HEAD` of the checkout at `root` names, abbreviated to
@@ -451,10 +542,11 @@ mod tests {
     use jiff::Timestamp;
 
     use super::{
-        Command, FOUND, Failure, Misused, checked_out, imported, is_input_name, is_name,
+        Command, DONE, FOUND, Failure, Misused, checked_out, imported, is_input_name, is_name,
         is_revision, read_command, recorded, struck,
     };
     use crate::continuous::campaigns::{self, Campaign, Ended};
+    use crate::continuous::claims;
     use crate::continuous::tables::Second;
     use crate::process::Program;
 
@@ -530,6 +622,36 @@ esac
 
     fn words(line: &str) -> Vec<String> {
         line.split(' ').map(str::to_owned).collect()
+    }
+
+    /// Verifies: REQ-CI-328. Technique: inspection of the one place the
+    /// status is written outside the code. Oracle: docs/ci.md's unit of the
+    /// mutation job, whose `RestartPreventExitStatus=` is the status a step
+    /// that found every crate done ends with ([`DONE`]), so that the unit
+    /// and the code name one status (coretech-r16).
+    #[test]
+    fn the_job_s_unit_keeps_from_restarting_on_the_status_of_a_step_with_nothing_to_do() {
+        const PAGE: &str = include_str!("../../../../docs/ci.md");
+        let held: Vec<&str> = PAGE
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("RestartPreventExitStatus="))
+            .collect();
+        assert_eq!(held, [DONE.to_string()]);
+    }
+
+    /// Verifies: REQ-CI-328. Technique: inspection of the one place the
+    /// slice is written outside the code. Oracle: docs/ci.md's unit of the
+    /// mutation job, which runs in the slice the yield freezes
+    /// ([`claims::SLICE`]) and in no other, so that a freeze holds the job
+    /// alone.
+    #[test]
+    fn the_job_s_unit_runs_in_the_slice_its_yield_freezes() {
+        const PAGE: &str = include_str!("../../../../docs/ci.md");
+        let held: Vec<&str> = PAGE
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("Slice="))
+            .collect();
+        assert_eq!(held, [claims::SLICE]);
     }
 
     /// Partition of names: a file's name, never a path or a hidden file;
