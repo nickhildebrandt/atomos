@@ -33,6 +33,10 @@
 //!   interval of the Wilcoxon-Mann-Whitney test (decision 0279, section 4);
 //!   the verdict is `same` only where the whole interval lies within the
 //!   least change that counts, and `undecided` where it reaches past it.
+//!   A wall time is judged by its estimate instead ([`Criterion`]; decision
+//!   0279, question 12.1), and an undecided one says the runs that would
+//!   decide it ([`Shift::rounds_to_resolve`]) and its runs' spread
+//!   ([`spread_within`]).
 //! - **A quantile against a budget** is judged sequentially
 //!   ([`QuantileSequence`], [`BudgetSequence`]): a confidence sequence that
 //!   holds the quantile at every sample at once, so that a run may stop as
@@ -81,4 +85,6 @@ pub use sequence::{
     BudgetSequence, DECIDED, FEWEST_RUNS, JUDGED_BY_ITS_POINT, MOST_RUNS, QuantileSequence,
     RUNS_CONFIDENCE, Standing,
 };
-pub use shift::{Difference, Shift, Verdict, compared, differed};
+pub use shift::{
+    Criterion, Difference, POWER_SHARE, Shift, Verdict, compared, differed, spread_within,
+};
