@@ -184,6 +184,7 @@ fn held(
             deadline,
             opening: &atomos_ci::evidence::Opening::of(&plan, "-", None),
             record: None,
+            sysroot: None,
         },
     )
 }

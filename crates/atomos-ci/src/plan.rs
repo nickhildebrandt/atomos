@@ -1133,6 +1133,21 @@ pub fn gaps_written(strict: bool, machine: &Machine, inputs: Inputs) -> Plan {
 }
 
 impl Plan {
+    /// Whether a job of the plan reads atomos's sysroot, which the run lays
+    /// before its first job where it is not its pins ([`crate::sysroot`]):
+    /// a job of a stage that compiles, which compiles against it, or the
+    /// generated bindings' where `binding_reads` -- the job's own question
+    /// over the run's tree and base, [`crate::binding::reads_the_sysroot`],
+    /// asked only where the plan holds that job -- says it generates a
+    /// binding of a component of it. So no job lays it, and a laying's
+    /// build is never a job's time, which would make a stage that compiles
+    /// nothing slow enough to be run again (decision 0358).
+    #[must_use]
+    pub fn reads_the_sysroot(&self, binding_reads: impl FnOnce() -> bool) -> bool {
+        self.jobs.iter().any(|job| job.stage.compiles())
+            || (self.jobs.iter().any(|job| job.work == Work::Binding) && binding_reads())
+    }
+
     /// The name `stage`'s times are kept and judged under in this run's
     /// history: its word, and a part's after it where the run is a part of
     /// the stage (`effect 1/2`), whose time is the part's and never the
@@ -1492,6 +1507,47 @@ mod tests {
             .map(super::Job::id)
             .collect();
         assert_eq!(ids, ["docs/rules", "docs/style", "format/rustfmt"]);
+    }
+
+    /// Verifies: REQ-CI-6186. Technique: partition -- each tier whole, and a
+    /// stage named alone that compiles, that holds the generated bindings,
+    /// and that does neither. Oracle: specification -- the sysroot is laid
+    /// before a job that compiles against it, and before the bindings' job
+    /// only where that job says it reads it; its question is asked only of
+    /// a plan that holds that job, and only where no job compiles.
+    #[test]
+    fn a_plan_reads_the_sysroot_where_a_job_compiles_or_the_bindings_read_it() {
+        let planned = |tier, stages: &[Stage]| {
+            let asked = Asked {
+                tier: Some(tier),
+                stages: stages.to_vec(),
+                ..Asked::default()
+            };
+            plan(&asked, &machine(8, 16), Inputs::default())
+        };
+        for (plan, compiles, binding) in [
+            (planned(Tier::Commit, &[]), false, true),
+            (planned(Tier::Feature, &[]), true, true),
+            (planned(Tier::Release, &[]), true, true),
+            (planned(Tier::Commit, &[Stage::Deps]), false, true),
+            (planned(Tier::Commit, &[Stage::Clippy]), true, false),
+            (
+                planned(Tier::Commit, &[Stage::Format, Stage::Lint]),
+                false,
+                false,
+            ),
+        ] {
+            for reads in [false, true] {
+                let asked = std::cell::Cell::new(false);
+                let said = plan.reads_the_sysroot(|| {
+                    asked.set(true);
+                    reads
+                });
+                let ids: Vec<String> = plan.jobs.iter().map(super::Job::id).collect();
+                assert_eq!(said, compiles || (binding && reads), "{ids:?}");
+                assert_eq!(asked.get(), !compiles && binding, "{ids:?}");
+            }
+        }
     }
 
     /// Verifies: REQ-CI-601. Technique: partition (strict or not).
