@@ -240,7 +240,7 @@ impl Hostile {
         if answer == Answer::Answered {
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the hostile client's own pace, the case's subject: idle for fifteen times the round trip the compositor answered a batch in, so that a client that only makes many objects keeps to a sixteenth of the compositor's time, half of what a client is granted"
+                reason = "test subject: the hostile client's own pace, the case's subject: idle for fifteen times the round trip the compositor answered a batch in, so that a client that only makes many objects keeps to a sixteenth of the compositor's time, half of what a client is granted"
             )]
             std::thread::sleep(round_trip * IDLE_ROUND_TRIPS);
         }

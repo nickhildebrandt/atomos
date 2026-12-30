@@ -311,7 +311,7 @@ mod tests {
         let started = Instant::now();
         #[expect(
             clippy::disallowed_methods,
-            reason = "the case's subject: a pause, whose thread waits for no processor, so that its own time is the clock's"
+            reason = "test subject: a pause, whose thread waits for no processor, so that its own time is the clock's"
         )]
         let ((), took) = own_time(|| std::thread::sleep(pause));
         let span = started.elapsed();
@@ -381,7 +381,7 @@ mod tests {
         while !short.passed() {
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the case's subject: time the thread waits for no processor, which counts towards its own bound"
+                reason = "test subject: time the thread waits for no processor, which counts towards its own bound"
             )]
             std::thread::sleep(MILLISECOND * 5);
         }

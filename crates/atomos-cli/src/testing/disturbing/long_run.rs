@@ -129,7 +129,9 @@ fn lived(
         .collect();
     let mut lost = Vec::new();
     for which in 1..=long_run.hours {
-        image.clock().pause(HOUR);
+        image
+            .clock()
+            .pause(HOUR, atomos_monotonic::Pausing::TestSubject);
         lost.extend(asked_in_its_hour(
             (
                 &mut *image,

@@ -1225,9 +1225,10 @@ fn a_connection_that_fails_is_said_and_one_that_reads_late_is_answered_in_full()
     loop {
         #[expect(
             clippy::disallowed_methods,
-            reason = "no event says a sender blocked on a full Unix socket -- poll(2) waits for \
-                      room, never for its lack, and unix(7)'s SIOCINQ and SIOCOUTQ are read, not \
-                      waited on -- so what came is peeked every 100 ms until it stops growing"
+            reason = "sampling: no event says a sender blocked on a full Unix socket -- \
+                      poll(2) waits for room, never for its lack, and unix(7)'s SIOCINQ and \
+                      SIOCOUTQ are read, not waited on -- so what came is peeked every 100 ms \
+                      until it stops growing"
         )]
         std::thread::sleep(std::time::Duration::from_millis(100));
         let came = atomos_syscall::net::recv(

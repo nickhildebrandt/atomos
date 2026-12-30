@@ -294,8 +294,8 @@ fn spelled<'table>(
 }
 
 /// A file's imports, read as a lift's paths are read here: shared with
-/// C-STATE-1 (`crate::state`), which asks the same of what each lift
-/// stands on.
+/// C-STATE-1 (`crate::state`) and the reader of each lift one by one
+/// (`owners::lifts`), which ask the same of what each lift stands on.
 #[derive(Debug, Default)]
 pub(crate) struct Reading {
     /// What the file's `use` declarations, renames and aliases bring in.

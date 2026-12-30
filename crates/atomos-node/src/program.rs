@@ -695,11 +695,31 @@ fn now() -> u64 {
         .map_or(0, |since| since.as_secs())
 }
 
+/// Why a pause of the shipper's, or of the isolation observer's, is taken:
+/// each its own class (§5d rule 44), as its statement says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Paused {
+    /// The receiver's backoff, or the wait it asked for: a peer across the
+    /// network says nothing when it takes the journal again.
+    Backoff,
+    /// A wait the kernel refused or never gave: the journal's directory
+    /// with no watch, or the observer's wait for the kernel's
+    /// announcements failed.
+    Refused,
+    /// The linger that lets journald write the rest of a burst.
+    Linger,
+}
+
 /// `wait` waited out, systemd told the shipper is alive at every half of
 /// the watchdog's time in it (`watched`): first as it begins, where the
 /// round before it took the half -- a send that waited for its receiver
-/// --, then each time the half comes, never a whole half after it.
-pub(crate) fn waited(supervisor: &mut dyn Supervisor, watched: &mut notify::Watch, wait: Duration) {
+/// --, then each time the half comes, never a whole half after it. `why`
+/// is the pause's class.
+pub(crate) fn waited(
+    supervisor: &mut dyn Supervisor,
+    watched: &mut notify::Watch,
+    (wait, why): (Duration, Paused),
+) {
     let mut left = wait;
     let now = Instant::now();
     // The first step ends at the half since systemd last heard, which the
@@ -714,16 +734,41 @@ pub(crate) fn waited(supervisor: &mut dyn Supervisor, watched: &mut notify::Watc
             .take()
             .or_else(|| watched.beat())
             .map_or(left, |step| left.min(step));
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the shipper's pauses, cut into the watchdog's beats: a retry's backoff, \
-                      the linger that lets journald write the rest, a look where the journal's \
-                      directory cannot be watched; and the isolation observer's after a wait \
-                      that failed -- each a time chosen, which no event ends"
-        )]
-        std::thread::sleep(step);
+        paused(why, step);
         left = left.saturating_sub(step);
         watched.alive(supervisor, Instant::now());
+    }
+}
+
+/// `step` let pass, as `why` says it is (§5d rule 44), each class at a
+/// statement of its own.
+fn paused(why: Paused, step: Duration) {
+    match why {
+        Paused::Backoff => {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "remote backoff: the journal's receiver asked again after its backoff, or \
+                          the wait it asked for: it says nothing when it takes the journal again"
+            )]
+            std::thread::sleep(step);
+        }
+        Paused::Refused => {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "exhaustion backoff: the kernel refused a wait -- the journal's directory \
+                          a watch, inotify's instances or watches used up, or the observer's wait \
+                          for its announcements -- and announces no return of what it lacked"
+            )]
+            std::thread::sleep(step);
+        }
+        Paused::Linger => {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "sampling: journald's burst read once its linger has passed: it says no \
+                          end of a burst of writes, only each write"
+            )]
+            std::thread::sleep(step);
+        }
     }
 }
 
@@ -776,7 +821,7 @@ pub fn serve<R: Receiver>(
         }
         match came {
             Round::Again => {}
-            Round::Wait(wait) => waited(supervisor, &mut watched, wait),
+            Round::Wait(wait) => waited(supervisor, &mut watched, (wait, Paused::Backoff)),
             Round::Idle => idle(watch.as_deref_mut(), supervisor, &mut watched, (out, pace)),
         }
     }
@@ -822,15 +867,15 @@ fn idle<W: Woken + ?Sized>(
                             said(&error)
                         ),
                     );
-                    waited(supervisor, watched, pace.poll);
+                    waited(supervisor, watched, (pace.poll, Paused::Refused));
                     break;
                 }
             }
         }
     } else {
-        waited(supervisor, watched, pace.poll);
+        waited(supervisor, watched, (pace.poll, Paused::Refused));
     }
-    waited(supervisor, watched, pace.linger);
+    waited(supervisor, watched, (pace.linger, Paused::Linger));
 }
 
 /// A file read, or why not.
@@ -1092,8 +1137,8 @@ mod tests {
 
     use super::{
         BEAT, BUDGET, CODED, CURSOR, CURSOR_STAGING, Context, ENTRY_LARGEST, Https, LARGEST,
-        LARGEST_REQUEST, LOOK, MEMORY, MOST, Pace, Receiver, Round, Shipper, Started, Woken, idle,
-        serve, ship, shipper, started, waited, watched,
+        LARGEST_REQUEST, LOOK, MEMORY, MOST, Pace, Paused, Receiver, Round, Shipper, Started,
+        Woken, idle, serve, ship, shipper, started, waited, watched,
     };
     use crate::journal::file::ZSTD;
     use crate::otlp;
@@ -1777,7 +1822,7 @@ mod tests {
         assert_eq!(told.states(), [ALIVE; 8]);
         let mut told = Told::watched(Duration::from_millis(2));
         let mut watched = notify::Watch::of(&told, Instant::now());
-        waited(&mut told, &mut watched, Duration::ZERO);
+        waited(&mut told, &mut watched, (Duration::ZERO, Paused::Backoff));
         assert_eq!(told.states(), Vec::<String>::new());
         // A round that took the half before the wait -- a send that waited
         // for its receiver --: said as the wait begins, however short.
@@ -1788,7 +1833,7 @@ mod tests {
                 .checked_sub(Duration::from_millis(1))
                 .expect("a moment after the clock's start"),
         );
-        waited(&mut told, &mut watched, Duration::ZERO);
+        waited(&mut told, &mut watched, (Duration::ZERO, Paused::Backoff));
         assert_eq!(told.states(), [ALIVE]);
     }
 

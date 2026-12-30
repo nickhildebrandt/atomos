@@ -131,7 +131,7 @@ pub(crate) const REFILLED: Duration = Duration::from_secs(2);
 pub(crate) fn refilled() {
     #[expect(
         clippy::disallowed_methods,
-        reason = "the subject is a while: a ceiling of connections from one address gives one back \
+        reason = "remote backoff: a ceiling of connections from one address gives one back \
                   only as time passes, and no event says it"
     )]
     std::thread::sleep(REFILLED);

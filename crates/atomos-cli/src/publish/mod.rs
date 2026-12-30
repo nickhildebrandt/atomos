@@ -935,7 +935,10 @@ impl Waiting<'_> {
                 self.patience.settling.as_secs() / 60
             );
             self.output.note(&format!("Waiting for {version}: {last}"));
-            self.clock.pause(self.patience.every);
+            self.clock.pause(
+                self.patience.every,
+                atomos_monotonic::Pausing::RemoteBackoff,
+            );
         }
     }
 
@@ -997,7 +1000,10 @@ impl Waiting<'_> {
                 "Waiting for {} to be back in its cluster: {last}",
                 report.machine
             ));
-            self.clock.pause(self.patience.every);
+            self.clock.pause(
+                self.patience.every,
+                atomos_monotonic::Pausing::RemoteBackoff,
+            );
             report = match link::reported(self.link) {
                 Ok(again) => again,
                 // Not reached for a moment: asked again, as it stood.

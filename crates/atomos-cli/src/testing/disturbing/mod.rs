@@ -675,7 +675,9 @@ fn member_stopped(member: Option<&Running>, image: &mut dyn Asked) -> Result<(),
     let member =
         member.ok_or_else(|| anyhow::anyhow!("no member of its cluster is booted beside it"))?;
     member.paused(true)?;
-    image.clock().pause(GONE);
+    image
+        .clock()
+        .pause(GONE, atomos_monotonic::Pausing::TestSubject);
     Ok(())
 }
 
@@ -800,7 +802,9 @@ fn once(
         }
         Disturbance::Air => {
             aired(image, false)?;
-            image.clock().pause(SILENT);
+            image
+                .clock()
+                .pause(SILENT, atomos_monotonic::Pausing::TestSubject);
             aired(image, true)?;
             image.tell("ask")?;
         }
@@ -2014,7 +2018,9 @@ fn served_away(what: Disturbance, prober: Option<&mut dyn Asked>) -> Result<(), 
     let prober =
         prober.ok_or_else(|| anyhow::anyhow!("no prober serves the world it would take away"))?;
     served(prober, "gone", service)?;
-    prober.clock().pause(gone);
+    prober
+        .clock()
+        .pause(gone, atomos_monotonic::Pausing::TestSubject);
     served(prober, "back", service)
 }
 
@@ -2064,7 +2070,9 @@ fn hung_up(image: &mut dyn Asked, dialled: &[(&str, &Concentrator)]) {
         provider.hang_up();
         provider.go_silent();
     }
-    image.clock().pause(DEAD);
+    image
+        .clock()
+        .pause(DEAD, atomos_monotonic::Pausing::TestSubject);
     for (_, provider) in dialled {
         provider.speak_again();
     }
