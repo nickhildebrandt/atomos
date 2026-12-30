@@ -1755,10 +1755,14 @@ a name that begins with one, `log`, or `c` and a digit — which `zpool create`
 refuses. `encrypted: true` is `aes-256-gcm`, its key derived from the vault
 and loaded at boot, written nowhere, so a pool that says it needs a vault and
 a way it opens ([`storage`](../modules/storage.md)). A dataset at a person's
-home, or above it, is given to the person at every start -- but on an
-encrypted pool it is mounted after that, once the pool has its key, and the
-home stays root's until roadmap M6.39 gives it to them after the key: the
-held finding
+home is given to the person, `0700`, at every start, until roadmap M6.39's
+dataset homes are made the measured way; a home below a dataset's top is
+made the person's by the start that finds it not there yet, and left as it
+is found where it is
+([how](../modules/storage.md#a-persons-home-is-given-its-owner-by-what-makes-it)).
+On an encrypted pool a dataset is mounted after the start's rules, once the
+pool has its key, so a home at its top stays root's and a home below it not
+there yet is not made until roadmap M6.39's open item: the held finding
 [`unbuilt-encrypted-home`](../warnings/unbuilt-encrypted-home.md).
 
 `external: true` lets a pool's members be on disks anybody can take out —

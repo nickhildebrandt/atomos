@@ -1132,15 +1132,17 @@ pub const MADE: Owner<'static> = Owner {
     mode: 0o755,
 };
 
-/// The rules that make a person's home a pool's dataset holds -- at the
-/// home or above it ([`super::Config::held_homes`]) -- the person's at
-/// every start, as `tmpfiles.d(5)` reads `d` once the local filesystems are
-/// mounted: the home -- the dataset's own top, root's as ZFS makes it
-/// ([`MADE`]), or a directory made in it where it is not there yet -- is
-/// the person's and closed, `0700`, as the home the image makes is. One
-/// name for the module that writes them and the claims whose breakers they
-/// mend.
-pub const HOMES_OWNED: &str = "/etc/tmpfiles.d/atomos-homes.conf";
+/// The rules of each person's home a pool's dataset holds
+/// ([`super::Config::held_homes`]), as `tmpfiles.d(5)` reads a `d`, applied
+/// at every start once the local filesystems are mounted. A home below a
+/// dataset's top, as a dataset at `/home` holds every home
+/// ([`super::Config::homes_below`]): made where it is not there yet, its
+/// mode, user and group marked `:` -- the person's and closed, as the image
+/// makes a home -- and left as it is found where it is (D-20261223-0423-2).
+/// A dataset's top that is the home, root's as ZFS makes it ([`MADE`];
+/// [`super::Config::dataset_homes`]): given to its person at every start,
+/// until roadmap M6.39's dataset homes are made the measured way.
+pub const HOMES_MADE: &str = "/etc/tmpfiles.d/atomos-homes.conf";
 
 /// What the root directory of a dataset only root's programs keep is --
 /// k3s's, of a member of a site's cluster (decision 0148): root's, and
