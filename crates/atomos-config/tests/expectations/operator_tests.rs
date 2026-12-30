@@ -10,6 +10,7 @@ use atomos_test_world::steps::Role;
 
 use super::common::claims::{claims, claims_on};
 use super::common::projects::{alone, on};
+use super::held_apart;
 
 /// The claim the operator's test `name` derives, from `block` under `tests:`.
 fn test_claim(block: &str, name: &str) -> Expectation {
@@ -888,21 +889,17 @@ fn a_ready_kind_is_held_to_what_it_takes() {
 
 #[test]
 fn an_operators_process_is_found_by_the_name_the_kernel_keeps() {
-    let mut sleeping = atomos_testkit::run::command("sleep")
-        .arg("30")
-        .spawn()
-        .expect("sleep runs");
-    let ran = |block: &str| holds_here(&test_claim(block, "p").check);
-    assert!(ran("  - name: p\n    process: sleep\n"));
-    assert!(!ran("  - name: p\n    process: sleep\n    holds: false\n"));
+    // tee(1), which answers a line with it once it runs, beside the claim
+    // alone (`held_apart`): a name none of the claim's own processes has.
+    let ran = |block: &str| held_apart(&["tee"], &test_claim(block, "p").check);
+    assert!(ran("  - name: p\n    process: tee\n"));
+    assert!(!ran("  - name: p\n    process: tee\n    holds: false\n"));
     assert!(!ran("  - name: p\n    process: no-such-thing\n"));
     assert!(ran(
         "  - name: p\n    process: no-such-thing\n    holds: false\n"
     ));
     // A name that is only part of another's is none.
-    assert!(!ran("  - name: p\n    process: slee\n"));
-    let _ = sleeping.kill();
-    let _ = sleeping.wait();
+    assert!(!ran("  - name: p\n    process: te\n"));
 }
 
 #[test]
