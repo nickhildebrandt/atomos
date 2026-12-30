@@ -235,8 +235,10 @@ atomos-test-world = { workspace = true }
 # program's dependency (§5d rule 4).
 atomos-time-record = { workspace = true }
 # The machine's resolver told a breaker's zone of a view and its record over
-# its control socket (`view-local-zone`, `view-local-data`): atomos's own
-# client, as no image carries Debian's unbound-control (decision 0313).
+# its control socket (`view-local-zone`, `view-local-data`), and what it
+# kept of a name forgotten before the claim asks it anew (`answers-anew`,
+# roadmap M5.248): atomos's own client, as no image carries Debian's
+# unbound-control (decision 0313).
 atomos-unbound-control = { workspace = true }
 # A page's URL, a request's target and `Host`, a provider's query and a TLS
 # server's `host:port`, read by the one reader of URI references and of an

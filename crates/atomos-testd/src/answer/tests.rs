@@ -407,6 +407,18 @@ fn a_claim_of_the_isolation_leak_is_answered_by_its_own_module() {
     );
 }
 
+/// Verifies: a claim of a name asked anew reaches its own answer, which
+/// refuses a name it cannot ask before it asks the resolver anything.
+/// Technique: error guessing. Oracle: DNS's one reader of a name, which
+/// refuses an empty label.
+#[test]
+fn a_claim_of_a_name_asked_anew_is_answered_by_its_own_module() {
+    let Answer::Failed(why) = about(&claim("answers-anew", &["a..example", "192.0.2.7"])) else {
+        panic!("a name with an empty label asked");
+    };
+    assert!(why.contains("\"a..example\" is no name to ask"), "{why}");
+}
+
 #[test]
 fn a_path_is_asked_of_the_filesystem_and_can_fail() {
     // What `test -e` could not do: the claim fails when the path is not

@@ -101,6 +101,10 @@ atomos-status = { workspace = true }
 # (§3, decision 0125).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# The resolver told, over atomos's own client of Unbound's control socket,
+# to forget what it learnt while a way out was gone (decision 0313, roadmap
+# M5.248).
+atomos-unbound-control = { workspace = true }
 # A WireGuard peer's endpoint, `host:port`, read by the one reader of an
 # authority (RFC 3986).
 atomos-uri = { workspace = true }
