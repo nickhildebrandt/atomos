@@ -2938,13 +2938,17 @@ switch CONFIG_LOCK_DOWN_KERNEL_FORCE_INTEGRITY=y -- security/lockdown/Kconfig:33
 switch CONFIG_SECURITY_YAMA=y -- security/yama/Kconfig:2@v7.3.10 -- row M24.13 -- held: CONFIG_SECURITY_YAMA=y
 switch CONFIG_SECURITY_APPARMOR=y -- security/apparmor/Kconfig:2@v7.3.10 -- decision 0300 -- held: CONFIG_SECURITY_APPARMOR=y
 switch CONFIG_BPF_LSM=y -- kernel/bpf/Kconfig:92@v7.3.10 -- row M24.13 -- held: CONFIG_BPF_LSM=y
-switch CONFIG_LSM="landlock,lockdown,yama,apparmor,bpf" -- security/Kconfig:268@v7.3.10 -- decision 0300 -- held: CONFIG_LSM="landlock,lockdown,yama,apparmor,bpf"
+switch CONFIG_LSM="landlock,lockdown,yama,apparmor,ipe,bpf" -- security/Kconfig:268@v7.3.10 security/Kconfig:272@v7.3.10 -- decision 0300 -- held: CONFIG_LSM="landlock,lockdown,yama,apparmor,ipe,bpf"
 switch # CONFIG_SECURITY_SELINUX is not set -- security/selinux/Kconfig:2@v7.3.10 -- row M24.13 -- held: # CONFIG_SECURITY_SELINUX is not set
 switch # CONFIG_SECURITY_TOMOYO is not set -- security/tomoyo/Kconfig:2@v7.3.10 -- row M24.13 -- held: # CONFIG_SECURITY_TOMOYO is not set
 switch # CONFIG_SECURITY_SMACK is not set -- security/smack/Kconfig:2@v7.3.10 -- row M24.13 -- held: # CONFIG_SECURITY_SMACK is not set
 switch # CONFIG_SECURITY_LOADPIN is not set -- security/loadpin/Kconfig:2@v7.3.10 -- row M24.13 -- held: # CONFIG_SECURITY_LOADPIN is not set
 switch # CONFIG_SECURITY_SAFESETID is not set -- security/safesetid/Kconfig:2@v7.3.10 -- row M24.13 -- held: # CONFIG_SECURITY_SAFESETID is not set
-switch # CONFIG_SECURITY_IPE is not set -- security/ipe/Kconfig:6@v7.3.10 -- departure from Q-578, open -- held: # CONFIG_SECURITY_IPE is not set
+switch CONFIG_SECURITY_IPE=y -- security/ipe/Kconfig:6@v7.3.10 -- decision Q-578 -- held: CONFIG_SECURITY_IPE=y
+switch CONFIG_IPE_PROP_DM_VERITY=y -- security/ipe/Kconfig:56@v7.3.10 -- decision Q-578 -- held: CONFIG_IPE_PROP_DM_VERITY=y
+switch CONFIG_IPE_BOOT_POLICY="" -- security/ipe/Kconfig:25@v7.3.10 -- decision Q-578 -- held: CONFIG_IPE_BOOT_POLICY=""
+switch # CONFIG_IPE_POLICY_SIG_SECONDARY_KEYRING is not set -- security/ipe/Kconfig:35@v7.3.10 -- row M24.14 -- held: # CONFIG_IPE_POLICY_SIG_SECONDARY_KEYRING is not set
+switch CONFIG_IPE_POLICY_SIG_PLATFORM_KEYRING=y -- security/ipe/Kconfig:45@v7.3.10 security/ipe/policy.c:188@v7.3.10 -- decision Q-578 -- held: CONFIG_IPE_POLICY_SIG_PLATFORM_KEYRING=y
 switch CONFIG_SECURITY_DMESG_RESTRICT=y -- security/Kconfig:10@v7.3.10 -- row M24.13 -- held: CONFIG_SECURITY_DMESG_RESTRICT=y
 switch # CONFIG_PROC_MEM_ALWAYS_FORCE is not set -- security/Kconfig:33@v7.3.10 -- row M24.13 -- held: # CONFIG_PROC_MEM_ALWAYS_FORCE is not set
 switch CONFIG_PROC_MEM_NO_FORCE=y -- security/Kconfig:45@v7.3.10 -- row M24.13 -- held: CONFIG_PROC_MEM_NO_FORCE=y
@@ -3017,7 +3021,9 @@ switch CONFIG_MODULE_SIG_KEY="" -- certs/Kconfig:4@v7.3.10 -- row M24.14 -- held
 switch CONFIG_SYSTEM_TRUSTED_KEYS="certs/atomos-release-modules.pem" -- certs/Kconfig:91@v7.3.10 -- row M24.11 -- held: CONFIG_SYSTEM_TRUSTED_KEYS="certs/atomos-release-modules.pem"
 switch # CONFIG_MODULE_SIG_SHA256 is not set -- kernel/module/Kconfig:303@v7.3.10 -- row M24.14 -- held: # CONFIG_MODULE_SIG_SHA256 is not set
 switch CONFIG_MODULE_SIG_SHA512=y -- kernel/module/Kconfig:311@v7.3.10 -- row M24.14 -- held: CONFIG_MODULE_SIG_SHA512=y
-switch # CONFIG_INTEGRITY_PLATFORM_KEYRING is not set -- security/integrity/Kconfig:56@v7.3.10 -- row M24.14 -- held: # CONFIG_INTEGRITY_PLATFORM_KEYRING is not set
+switch CONFIG_INTEGRITY_PLATFORM_KEYRING=y -- security/integrity/Kconfig:56@v7.3.10 kernel/module/signing.c:64-67@v7.3.10 -- row M24.14 -- held: CONFIG_INTEGRITY_PLATFORM_KEYRING=y
+switch CONFIG_LOAD_UEFI_KEYS=y -- security/integrity/Kconfig:100@v7.3.10 security/integrity/platform_certs/load_uefi.c:182-191@v7.3.10 -- row M24.14 -- held: CONFIG_LOAD_UEFI_KEYS=y
+switch # CONFIG_DM_VERITY_VERIFY_ROOTHASH_SIG_PLATFORM_KEYRING is not set -- drivers/md/Kconfig:603@v7.3.10 drivers/md/dm-verity-verify-sig.c:149@v7.3.10 -- row M24.14 -- held: # CONFIG_DM_VERITY_VERIFY_ROOTHASH_SIG_PLATFORM_KEYRING is not set
 switch # CONFIG_INTEGRITY_MACHINE_KEYRING is not set -- security/integrity/Kconfig:66@v7.3.10 -- row M24.14 -- held: # CONFIG_INTEGRITY_MACHINE_KEYRING is not set
 switch # CONFIG_SECONDARY_TRUSTED_KEYRING is not set -- certs/Kconfig:120@v7.3.10 -- row M24.14 -- held: # CONFIG_SECONDARY_TRUSTED_KEYRING is not set
 switch # CONFIG_MODULE_COMPRESS_XZ is not set -- kernel/module/Kconfig:368@v7.3.10 -- row M24.13 -- held: # CONFIG_MODULE_COMPRESS_XZ is not set
@@ -3147,13 +3153,17 @@ write /source/.config: the line's configuration debian-6.12.122-1-amd64.config (
     CONFIG_SECURITY_YAMA=y
     CONFIG_SECURITY_APPARMOR=y
     CONFIG_BPF_LSM=y
-    CONFIG_LSM="landlock,lockdown,yama,apparmor,bpf"
+    CONFIG_LSM="landlock,lockdown,yama,apparmor,ipe,bpf"
     # CONFIG_SECURITY_SELINUX is not set
     # CONFIG_SECURITY_TOMOYO is not set
     # CONFIG_SECURITY_SMACK is not set
     # CONFIG_SECURITY_LOADPIN is not set
     # CONFIG_SECURITY_SAFESETID is not set
-    # CONFIG_SECURITY_IPE is not set
+    CONFIG_SECURITY_IPE=y
+    CONFIG_IPE_PROP_DM_VERITY=y
+    CONFIG_IPE_BOOT_POLICY=""
+    # CONFIG_IPE_POLICY_SIG_SECONDARY_KEYRING is not set
+    CONFIG_IPE_POLICY_SIG_PLATFORM_KEYRING=y
     CONFIG_SECURITY_DMESG_RESTRICT=y
     # CONFIG_PROC_MEM_ALWAYS_FORCE is not set
     CONFIG_PROC_MEM_NO_FORCE=y
@@ -3226,7 +3236,9 @@ write /source/.config: the line's configuration debian-6.12.122-1-amd64.config (
     CONFIG_SYSTEM_TRUSTED_KEYS="certs/atomos-release-modules.pem"
     # CONFIG_MODULE_SIG_SHA256 is not set
     CONFIG_MODULE_SIG_SHA512=y
-    # CONFIG_INTEGRITY_PLATFORM_KEYRING is not set
+    CONFIG_INTEGRITY_PLATFORM_KEYRING=y
+    CONFIG_LOAD_UEFI_KEYS=y
+    # CONFIG_DM_VERITY_VERIFY_ROOTHASH_SIG_PLATFORM_KEYRING is not set
     # CONFIG_INTEGRITY_MACHINE_KEYRING is not set
     # CONFIG_SECONDARY_TRUSTED_KEYRING is not set
     # CONFIG_MODULE_COMPRESS_XZ is not set
@@ -3349,13 +3361,17 @@ hold /source/.config, the kernel's .config, to the switches asked, and keep what
     CONFIG_SECURITY_YAMA=y
     CONFIG_SECURITY_APPARMOR=y
     CONFIG_BPF_LSM=y
-    CONFIG_LSM="landlock,lockdown,yama,apparmor,bpf"
+    CONFIG_LSM="landlock,lockdown,yama,apparmor,ipe,bpf"
     # CONFIG_SECURITY_SELINUX is not set
     # CONFIG_SECURITY_TOMOYO is not set
     # CONFIG_SECURITY_SMACK is not set
     # CONFIG_SECURITY_LOADPIN is not set
     # CONFIG_SECURITY_SAFESETID is not set
-    # CONFIG_SECURITY_IPE is not set
+    CONFIG_SECURITY_IPE=y
+    CONFIG_IPE_PROP_DM_VERITY=y
+    CONFIG_IPE_BOOT_POLICY=""
+    # CONFIG_IPE_POLICY_SIG_SECONDARY_KEYRING is not set
+    CONFIG_IPE_POLICY_SIG_PLATFORM_KEYRING=y
     CONFIG_SECURITY_DMESG_RESTRICT=y
     # CONFIG_PROC_MEM_ALWAYS_FORCE is not set
     CONFIG_PROC_MEM_NO_FORCE=y
@@ -3428,7 +3444,9 @@ hold /source/.config, the kernel's .config, to the switches asked, and keep what
     CONFIG_SYSTEM_TRUSTED_KEYS="certs/atomos-release-modules.pem"
     # CONFIG_MODULE_SIG_SHA256 is not set
     CONFIG_MODULE_SIG_SHA512=y
-    # CONFIG_INTEGRITY_PLATFORM_KEYRING is not set
+    CONFIG_INTEGRITY_PLATFORM_KEYRING=y
+    CONFIG_LOAD_UEFI_KEYS=y
+    # CONFIG_DM_VERITY_VERIFY_ROOTHASH_SIG_PLATFORM_KEYRING is not set
     # CONFIG_INTEGRITY_MACHINE_KEYRING is not set
     # CONFIG_SECONDARY_TRUSTED_KEYRING is not set
     # CONFIG_MODULE_COMPRESS_XZ is not set

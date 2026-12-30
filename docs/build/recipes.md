@@ -288,8 +288,11 @@ libsmartcols and libfdisk ended when its programs joined the build: it is
 built at its release's defaults (D-20261227-2310), translations on. Two of
 systemd's are: `-Dvmlinux-h=disabled` (D-20261223-0720: the BPF programs
 that need the kernel's types wait for a `vmlinux.h` from the line's
-kernel) and `-Dipe=false` (Q-578: IPE's policy loader waits for the
-ruling on IPE for the one kernel). What OpenSSL keeps on purpose is a switch of its own with its decision, so that
+kernel) and `-Dipe=false` (Q-578: the line's kernel carries IPE since
+2026-12-30; systemd's loader, which activates an image's policy, turns on
+with the step that lays the policy, roadmap M4.9, its build's record made
+again then; the images run Debian's systemd 257, which has it, until
+M24.19). What OpenSSL keeps on purpose is a switch of its own with its decision, so that
 the build's record proves it: TLS 1.0 and 1.1 for the TLS checker
 (decision 0261), MD4, DES and the legacy provider for MSCHAPv2
 (D-20261223-0556-2), RC4 of the legacy provider for the PDF renderer's

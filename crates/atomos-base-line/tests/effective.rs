@@ -1032,10 +1032,15 @@ fn a_cargo_root_takes_the_features_its_recipe_asks() {
 /// and what the owner decided of the kernel is what it took. Technique:
 /// golden: the `.config` the recipe's plan left on a build VM (2026-12-26,
 /// the fifth evidence build, by the official Clang 23.1.8 with the line's
-/// `KCFLAGS` and a test's module certificate), held as the plan's hold step
-/// holds it. Oracle: Kconfig's own record of what it took, and the owner's
-/// decisions read as its values: the LSM order and `AppArmor` (decision
-/// 0300), lockdown forced to integrity, no 32-bit (D-20261223-0229-3),
+/// `KCFLAGS` and a test's module certificate; made again by the same plan
+/// for IPE's switches and again for its platform keyring, 2026-12-30),
+/// held as the plan's hold step holds it.
+/// Oracle: Kconfig's own record of what it took, and the owner's decisions
+/// read as its values: the LSM order and `AppArmor` (decision 0300), IPE
+/// with no policy built in, believing the trusted keys and the platform
+/// keyring the firmware's db fills, which dm-verity's root-hash signatures
+/// do not read, and no secondary keyring (Q-578 as the coordinator ruled
+/// it on 2026-12-30, option A; M24.14), lockdown forced to integrity, no 32-bit (D-20261223-0229-3),
 /// people's media as modules (D-20261223-0640-5, NTFS by ntfs3 alone:
 /// D-20261223-0417-2), the development environments' namespaces
 /// (D-20261223-0652), the module certificate trusted (M24.11, M24.14), the
@@ -1051,8 +1056,26 @@ fn the_line_s_kernel_took_every_switch_its_recipe_asks() {
         .unwrap_or_else(|refused| panic!("{}", atomos_error::said(&refused)));
     let line = |symbol: &str| effective.entries.get(symbol).map(String::as_str);
     for (symbol, taken) in [
-        ("LSM", "CONFIG_LSM=\"landlock,lockdown,yama,apparmor,bpf\""),
+        (
+            "LSM",
+            "CONFIG_LSM=\"landlock,lockdown,yama,apparmor,ipe,bpf\"",
+        ),
         ("SECURITY_APPARMOR", "CONFIG_SECURITY_APPARMOR=y"),
+        // IPE, its root-hash property, and no policy of its own (Q-578).
+        ("SECURITY_IPE", "CONFIG_SECURITY_IPE=y"),
+        ("IPE_PROP_DM_VERITY", "CONFIG_IPE_PROP_DM_VERITY=y"),
+        ("IPE_BOOT_POLICY", "CONFIG_IPE_BOOT_POLICY=\"\""),
+        // A policy signed by the project's db key, believed from the
+        // platform keyring the firmware's db fills (Q-578, option A).
+        (
+            "INTEGRITY_PLATFORM_KEYRING",
+            "CONFIG_INTEGRITY_PLATFORM_KEYRING=y",
+        ),
+        ("LOAD_UEFI_KEYS", "CONFIG_LOAD_UEFI_KEYS=y"),
+        (
+            "IPE_POLICY_SIG_PLATFORM_KEYRING",
+            "CONFIG_IPE_POLICY_SIG_PLATFORM_KEYRING=y",
+        ),
         ("SECURITY_LANDLOCK", "CONFIG_SECURITY_LANDLOCK=y"),
         (
             "LOCK_DOWN_KERNEL_FORCE_INTEGRITY",
@@ -1096,12 +1119,19 @@ fn the_line_s_kernel_took_every_switch_its_recipe_asks() {
         "EFI_MIXED",
         "NTFS_FS",
         "KEXEC",
+        "KEXEC_FILE",
         "HIBERNATION",
         "DEVMEM",
         "PROC_KCORE",
         "IO_URING",
         "FIREWIRE",
         "SECURITY_SELINUX",
+        // No secondary keyring for anything; the platform keyring for IPE
+        // alone, never for dm-verity's root-hash signatures (M24.14).
+        "SECONDARY_TRUSTED_KEYRING",
+        "INTEGRITY_MACHINE_KEYRING",
+        "IPE_POLICY_SIG_SECONDARY_KEYRING",
+        "DM_VERITY_VERIFY_ROOTHASH_SIG_PLATFORM_KEYRING",
         "CHECKPOINT_RESTORE",
         "MSEAL_SYSTEM_MAPPINGS",
         "USB_NET2280",

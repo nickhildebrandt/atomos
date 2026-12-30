@@ -464,6 +464,107 @@ lists to read again and these mitigations to drop:
 | GHSA-5rm9-cc37-35gq (sd-json: a Varlink message of any depth; low) | `io.systemd.Credentials` and `io.systemd.Hostname` root's alone (`SocketMode=0600`, `15-atomos-varlink.conf`), the advisory's workaround. Open: PID 1's `io.systemd.ManagedOOM` and `userdb/io.systemd.DynamicUser`, which every account's name lookups ask | `hardening:varlink_for_root/<socket>` |
 | GHSA-3jgj-3phh-hx5j (PID 1 stalled by one call with 500,000 names; low) | None: the workaround, no unprivileged access to PID 1's interfaces, takes `systemctl status` from every account | -- |
 
+### Only the verified image executes: IPE
+
+The line's kernel carries the Integrity Policy Enforcement module, IPE, in
+its list of security modules (`landlock,lockdown,yama,apparmor,ipe,bpf`;
+[Q-578](../QUESTIONS.md), roadmap M4.9). IPE decides by what a file *is*,
+not by its name. atomos's policy refuses by default and allows execution,
+kernel modules and firmware only from the dm-verity volume of the image's
+own root hash, whoever asks. One kernel serves every image, so every
+image's kernel has it; without a policy it decides nothing. **No image
+loads a policy yet**: roadmap M4.9's second part builds that, and until
+then this section says what the kernel can do and what its policy will
+be held to.
+
+- **What it refuses**, measured on the line's kernel under systemd's
+  own loader ([measurement 0555](../measurements/0555-ipe-on-the-line-s-kernel.md)):
+  a program written after boot, in `/tmp` or in `/run`; the same program
+  handed to the dynamic loader; a `#!` script there; a program written
+  into a `memfd`; anonymous executable memory, by `mmap` and by
+  `mprotect` alike; a module loaded from a buffer rather than a file.
+  No IPE refusal was recorded in the boot of a Debian 13 system under it.
+- **Where it stays off.** A machine whose configuration holds a desktop
+  session, a container runtime, k3s, virtual machines or development
+  environments runs what is not in the image by design (Q-578 as amended
+  on 2026-12-23: decided by what the configuration contains, never by a
+  kind of machine), and so, by the same rule, does one with a program
+  that writes the code it runs, the kiosk's Chromium while its JIT is on:
+  its image loads no policy. Today's configuration says so by `desktop`,
+  by a site's `cluster` the machine is a member of (k3s, and the
+  containers and virtual machines it runs) and by a kiosk's `url`; a
+  kiosk's `command` and a `services` entry run under
+  `MemoryDenyWriteExecute`, as every unit does, and keep nothing off
+  (`atomos_config::ipe`). Development environments come into the
+  configuration with their own field, and with it into that list.
+- **Its limits.** A script read by its interpreter (`bash file`,
+  `python3 file`) is the interpreter's reading, not an execution: IPE
+  sees it only where the interpreter asks with `AT_EXECVE_CHECK` (it ran
+  in 0555). atomos's policy has no rule for the initramfs
+  (`boot_verified`): nothing runs from there after `switch_root`, and a
+  root that reached the initramfs's file system again, in a mount
+  namespace of its own, could write files there that such a rule would
+  trust.
+- **No seal, and the price of the db key.** IPE activates any loaded
+  policy whose signature the kernel trusts and whose version is not lower
+  than the active one's, of any name, and lets anyone with
+  `CAP_MAC_ADMIN` turn enforcement off
+  (`security/ipe/policy.c:222-243@v7.3.10`; both measured in 0555); the
+  kernel's command line could say `ipe.enforce=0`, but that line is the
+  signed UKI's. The kernel trusts a policy signed by any certificate in
+  the machine's firmware db (below): the project's, and on a machine that
+  keeps Windows or its maker's keys, Microsoft's UEFI certificates and
+  the maker's. In plain words: until SELinux seals IPE's nodes, anyone
+  who holds any key in that machine's db and is already root on it can
+  replace atomos's policy with one that allows everything, at once and
+  without a restart (measured in 0555 with a db key), and root alone can
+  turn enforcement off. Whoever holds a key in the db can already start
+  any system on that machine; IPE adds that it works while the machine
+  runs. What ends it: the SELinux base's third block, 06-selinuxbase3,
+  gives IPE's nodes in securityfs a type of their own that only PID 1's
+  domain writes, at boot (roadmap M4.9).
+- **The policy's place.** systemd's loader reads every `*.p7b` of
+  `/etc/ipe`, `/run/ipe`, `/usr/local/lib/ipe` and `/usr/lib/ipe`, the
+  first file of a name hiding the later ones (`CONF_PATHS("ipe")`,
+  `src/core/ipe-setup.c@v257`), loads each and activates it. The image's
+  policy cannot lie in the volume whose root hash it names, so
+  `atomos-init` hands it over in `/run/ipe` from the signed UKI (0555).
+  A file of the same name in `/etc/ipe` would hide the policy handed
+  over, and any other policy there that the kernel trusts would be
+  activated -- IPE lifted at every start after, not only until a restart
+  -- and a malformed one stops the start. On atomos's images `/etc` is
+  the writable layer, which is memory ([decision
+  0094](../decisions/0094-one-state-model.md)), so what root writes there
+  is gone before the next start's loader reads it. The second part of
+  roadmap M4.9 keeps it so: nothing that outlives a start -- a configured
+  mount, a pool's dataset, a layer kept on disk -- may reach an `ipe/`
+  directory the loader reads, and a configuration that would is refused.
+- **Two ways, each whole.** Execution only from the verified image has
+  two ways, each complete on its own root of trust: IPE, by the image's
+  root hash, and SELinux, by its labels (no system domain executes a type
+  outside the image's). systemd's `RestrictFileSystemAccess=` is not taken
+  as a third.
+- **The signature.** The project's Secure Boot db key signs each image's
+  policy, in the step that signs its UKI (Q-578 as the coordinator ruled
+  it on 2026-12-30, option A). The kernel believes a policy signed by its
+  built-in keys or by a certificate of its platform keyring, which it
+  fills from the firmware's db at every start (`INTEGRITY_PLATFORM_KEYRING`,
+  `LOAD_UEFI_KEYS`, `IPE_POLICY_SIG_PLATFORM_KEYRING`; roadmap M24.14 as
+  amended). Of the kernel's checks, IPE alone grants anything by that
+  keyring: a module's signature is checked against the built-in keys,
+  the release's module certificate
+  (`kernel/module/signing.c:64-67@v7.3.10`; a module signed by the db key
+  was refused in 0555), dm-verity's root-hash signatures are held off it
+  (`DM_VERITY_VERIFY_ROOTHASH_SIG_PLATFORM_KEYRING` not built), kexec is
+  not built, and a BPF program's signature checked against it only
+  narrows what the program may bind
+  (`kernel/bpf/verifier.c:19194-19199@v7.3.10`). No secondary keyring is built, and no policy is built
+  into the kernel, since each image's policy names that image's root
+  hash. The trust properties that `DM_VERITY_VERIFY_ROOTHASH_SIG` and
+  `FS_VERITY` select (`security/ipe/Kconfig:13-15`),
+  `IPE_PROP_DM_VERITY_SIGNATURE`, `IPE_PROP_FS_VERITY` and
+  `IPE_PROP_FS_VERITY_BUILTIN_SIG`, are read by no rule of atomos's.
+
 ## Prerequisites
 
 [`system-file`](system-file.md), through which both files are written.

@@ -18,8 +18,9 @@
 //! ([`boot_order`]). A UKI's Authenticode signature is made and believed
 //! here ([`signed_data`]), and an image is admitted to be written by the
 //! certificates the running image names and the version it says of itself
-//! ([`admission`]). The qcow2 files written here no build or installer
-//! ships: the disk `atomos test` starts a virtual machine's UKI from
+//! ([`admission`]). The policy of the kernel's IPE that names the image's
+//! root hash is written here too ([`ipe`]). The qcow2 files written here
+//! no build or installer ships: the disk `atomos test` starts a virtual machine's UKI from
 //! ([`disk::write`]), and the one it starts a disk image from, a qcow2 over
 //! the image ([`overlay`]).
 //!
@@ -39,6 +40,7 @@ pub mod floor;
 pub mod gpt;
 pub mod initramfs;
 pub mod installer;
+pub mod ipe;
 pub mod load_option;
 pub mod medium;
 pub mod overlay;
