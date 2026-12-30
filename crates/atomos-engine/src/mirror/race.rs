@@ -38,7 +38,7 @@ use std::time::{Duration, Instant, SystemTime};
 use atomos_uri::Reference;
 use serde::{Deserialize, Serialize};
 
-use super::{ARCHIVES, Mirrors, NETWORK, RACED};
+use super::{ADDRESS, ARCHIVES, Mirrors, NETWORK, RACED, WHY};
 use crate::store::Cache;
 use crate::upstream::Unfetched;
 
@@ -71,6 +71,18 @@ pub const MEASURED_FROM: Duration = Duration::from_millis(250);
 /// [`read`] reads them: every command of atomos that fetches from Debian's
 /// archives takes it, as it takes the proxy variables.
 pub const VARIABLE: &str = "ATOMOS_MIRROR";
+
+/// The debug line of a mirror a cache would not forget, raced again only
+/// in a week: the mirror ([`ADDRESS`]) and why ([`WHY`]).
+const MIRROR_NOT_FORGOTTEN: &str = "a mirror not forgotten";
+
+/// The debug line of a race's winner a cache would not keep, raced anew by
+/// the next build: the winner ([`ADDRESS`]) and why ([`WHY`]).
+const MIRROR_WINNER_NOT_KEPT: &str = "the race's winner not kept";
+
+/// The debug line of a candidate that lost a race by its answer: the file
+/// it was asked for ([`ADDRESS`]) and why ([`WHY`]).
+const MIRROR_RACE_LOST: &str = "a mirror lost the race";
 
 /// What a build machine says of where it reaches Debian's archives.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -372,9 +384,11 @@ impl Chosen {
         if let Err(error) = cache.remember_mirror(RACED, &forgotten) {
             atomos_journal::event!(
                 Debug,
-                &atomos_journal::message::build::MIRROR_NOT_FORGOTTEN,
-                "{base}: not forgotten, raced again in a week: {}",
-                atomos_error::said(&error)
+                fields = &[
+                    (ADDRESS, base.as_str()),
+                    (WHY, atomos_error::said(&error).as_str()),
+                ],
+                MIRROR_NOT_FORGOTTEN
             );
         }
         Some(format!("{why}: the next build races again"))
@@ -492,12 +506,13 @@ pub fn chosen(
         compared: won.compared,
     };
     if let Err(error) = cache.remember_mirror(RACED, &kept) {
-        let said = atomos_error::said(&error);
         atomos_journal::event!(
             Debug,
-            &atomos_journal::message::build::MIRROR_WINNER_NOT_KEPT,
-            "the race's winner, {}: not kept, raced anew: {said}",
-            won.base
+            fields = &[
+                (ADDRESS, won.base.as_str()),
+                (WHY, atomos_error::said(&error).as_str()),
+            ],
+            MIRROR_WINNER_NOT_KEPT
         );
     }
     Chosen {
@@ -582,8 +597,8 @@ pub fn race(
             if let Err(why) = &held {
                 atomos_journal::event!(
                     Debug,
-                    &atomos_journal::message::build::MIRROR_RACE_LOST,
-                    "the race: {address}: {why}"
+                    fields = &[(ADDRESS, address.as_str()), (WHY, why.as_str())],
+                    MIRROR_RACE_LOST
                 );
             }
             let (date, bytes) = held.ok().unzip();
@@ -1325,22 +1340,23 @@ mod tests {
             );
             assert_eq!(cache.mirror(super::RACED), None, "not kept");
             // Said, with why, at debug: nothing the build need heed.
-            let said = |message: &atomos_journal::message::Message, start: &str| {
-                let heard = log.said();
+            let said = |text: &str, address: &str| {
+                let heard = log.debug(text);
                 assert!(
-                    heard.iter().any(|line| line.is(message)
-                        && matches!(line.priority, atomos_journal::Priority::Debug(_))
-                        && line.text.starts_with(start)
-                        && line.text.contains("Permission denied")),
-                    "{start}: {heard:?}"
+                    heard.iter().any(|fields| {
+                        fields
+                            .iter()
+                            .any(|(name, value)| name == super::ADDRESS.word() && value == address)
+                            && fields.iter().any(|(name, value)| {
+                                name == super::WHY.word() && value.contains("Permission denied")
+                            })
+                    }),
+                    "{text}: {address}: {heard:?}"
                 );
             };
             said(
-                &atomos_journal::message::build::MIRROR_WINNER_NOT_KEPT,
-                &format!(
-                    "the race's winner, {}: not kept, raced anew: ",
-                    won.mirrors.base(super::RACED)
-                ),
+                super::MIRROR_WINNER_NOT_KEPT,
+                won.mirrors.base(super::RACED).as_str(),
             );
             let french = Chosen {
                 mirrors: Mirrors::network().raced(super::RACED, FRENCH),
@@ -1358,10 +1374,7 @@ mod tests {
                     "{FRENCH} gave this build no answer it took: the next build races again"
                 ))
             );
-            said(
-                &atomos_journal::message::build::MIRROR_NOT_FORGOTTEN,
-                &format!("{FRENCH}: not forgotten, raced again in a week: "),
-            );
+            said(super::MIRROR_NOT_FORGOTTEN, FRENCH);
             // Its own again, to be removed.
             drop(read_only);
         }

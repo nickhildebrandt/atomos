@@ -595,6 +595,7 @@ mod tests {
     use super::{Ended, Phase, Timing};
     use crate::board::Line;
     use crate::board::tests::{Hand, MOMENT, bound, screen, turned};
+    use crate::log::Level;
     use crate::outcome::StepOutcome;
     use crate::{Kept, Output, Sink, Timed};
 
@@ -782,6 +783,65 @@ mod tests {
             text.contains(&look.warn("no answer after 0.0 s")),
             "{text:?}"
         );
+    }
+
+    /// Verifies: REQ-OUT-6. Technique: partition (a debug line whose field
+    /// is a program's line, an escape in it and a second field beside it;
+    /// a debug line of no such field; one of a command run; a line of
+    /// information). Oracle: specification -- the step's line compared
+    /// whole. Of a debug line a running step shows exactly the value of its
+    /// field of `log::DOING`, escaped by the one escape, and a debug line of
+    /// no such field leaves it as it was (decision 0352).
+    #[test]
+    fn a_running_step_shows_of_a_debug_line_only_the_words_its_work_is_on() {
+        let kept = Kept::new();
+        let output = Output::with(
+            false,
+            true,
+            false,
+            &Sink::Kept(kept),
+            crate::tests::columns(80),
+        );
+        let route = output.route("Build gw");
+        let step = route.add("Install packages: vim");
+        route.plan();
+        route.begin(step);
+        let doing = || {
+            let id = match &route.shared.state().steps[step].phase {
+                Phase::Running { doing, .. } => *doing,
+                _ => None,
+            };
+            id.and_then(|id| output.board().line(id))
+        };
+        let debug = |text: &[u8], fields: &[(&str, &str)]| {
+            output.log(Level::Debug, "atomos_engine", None, text, fields);
+        };
+        debug(b"a step found", &[("ATOMOS_STEP_KEY", "ab12")]);
+        assert_eq!(doing(), None);
+        debug(
+            b"a program wrote",
+            &[
+                (
+                    "ATOMOS_PROGRAM_LINE",
+                    "  Unpacking vim (2:9.1) ...\u{1b}[2J",
+                ),
+                ("ATOMOS_STEP_POSITION", "3"),
+            ],
+        );
+        let unpacking = Some(Line::Doing("Unpacking vim (2:9.1) ...\\x1b[2J".to_owned()));
+        assert_eq!(doing(), unpacking);
+        debug(b"a step found", &[("ATOMOS_STEP_KEY", "ab12")]);
+        assert_eq!(doing(), unpacking);
+        debug(
+            b"a command run in the sandbox",
+            &[
+                ("ATOMOS_GRANT", "none"),
+                ("ATOMOS_COMMAND", "dpkg --configure -a"),
+            ],
+        );
+        assert_eq!(doing(), Some(Line::Doing("dpkg --configure -a".to_owned())));
+        output.log(Level::Info, "atomos_engine", None, b"informing", &[]);
+        assert_eq!(doing(), Some(Line::Doing("informing".to_owned())));
     }
 
     #[test]
