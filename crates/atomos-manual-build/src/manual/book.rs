@@ -88,6 +88,7 @@ impl Preprocessor for Atomos {
             HtmlConfig::default()
         });
         let grammar = atomos_cli::command_line::command();
+        let commands = commands::named(&grammar);
         let mut used = BTreeSet::new();
         let (pictures, faults) = pictures::made(&self.root, &self.workspace, false);
         found.faults.extend(faults);
@@ -96,12 +97,19 @@ impl Preprocessor for Atomos {
             found.faults.push(why);
             crate::site::Roadmap::default()
         });
+        let mut tasks = BTreeSet::new();
         book.for_each_chapter_mut(|chapter| {
-            let Some(source) = chapter.source_path.clone() else {
+            // A page written, with its place in the book: a page the build
+            // generates has no source, and a draft no place.
+            let (Some(source), Some(at)) = (chapter.source_path.clone(), chapter.path.clone())
+            else {
                 return;
             };
             found.written += 1;
             found.faults.extend(as_written(&pages_in, &source));
+            if pages::task(&chapter.content) {
+                tasks.insert(at.clone());
+            }
             let (drawn, faults) = diagrams::inline(
                 &source.display().to_string(),
                 &chapter.content,
@@ -122,6 +130,9 @@ impl Preprocessor for Atomos {
                 Ok(page) => chapter.content = page,
                 Err(faults) => found.faults.extend(faults),
             }
+            let (linked, faults) = commands::linked(&at, &chapter.content, &commands);
+            chapter.content = linked;
+            found.faults.extend(faults);
             let generated = match chapter.path.as_deref().and_then(Path::to_str) {
                 Some(COMMANDS) => commands::pages(&grammar),
                 Some(CONFIGURATION) => configuration::pages(),
@@ -157,18 +168,8 @@ impl Preprocessor for Atomos {
         });
         found.faults.extend(structure::faults(&book));
         found.faults.extend(warned::pages(&book, &html));
-        found.faults.extend(
-            sources
-                .iter()
-                .filter(|name| !used.contains(*name))
-                .map(|name| {
-                    format!(
-                        "{}/{name}.dot: no page shows it; a diagram is drawn for the page that \
-                         explains it, or it goes",
-                        diagrams::SOURCES
-                    )
-                }),
-        );
+        found.faults.extend(structure::unreached(&book, &tasks));
+        found.faults.extend(undrawn(&sources, &used));
         found.faults.extend(pictures::unshown(&pictures, &shown));
         found.pictures = pictures;
         if found.faults.is_empty() {
@@ -177,6 +178,24 @@ impl Preprocessor for Atomos {
             Err(Error::Faults(found.faults.clone()).into())
         }
     }
+}
+
+/// Each diagram among `sources` that no page drew, as `used` names those
+/// pages drew: a fault, as a diagram is drawn for the page that explains it.
+fn undrawn<'a>(
+    sources: &'a [String],
+    used: &'a BTreeSet<String>,
+) -> impl Iterator<Item = String> + 'a {
+    sources
+        .iter()
+        .filter(|name| !used.contains(*name))
+        .map(|name| {
+            format!(
+                "{}/{name}.dot: no page shows it; a diagram is drawn for the page that \
+                 explains it, or it goes",
+                diagrams::SOURCES
+            )
+        })
 }
 
 /// What mdBook would only warn of in the page at `source`, in `pages`, read
