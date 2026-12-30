@@ -230,7 +230,7 @@ fn listen(shared: &Shared) -> Calls {
     let looked = std::iter::repeat_with(|| {
         #[expect(
             clippy::disallowed_methods,
-            reason = "the listener's arrival is looked for: the starting thread, its filter \
+            reason = "sampling: the listener's arrival is looked for: the starting thread, its filter \
                       installed, cannot wake this one, since the wake is a call that waits for \
                       this thread"
         )]
