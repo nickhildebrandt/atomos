@@ -279,13 +279,12 @@ and the message names the machines it carries; a machine given two is
 refused too. A machine's networks come up on the sockets its settings name
 where its build was bound by the same settings, with `atomos build
 --settings`: the machine does not yet read its networks from the settings
-on the EFI System Partition when it starts.
-
-```text
-$ atomos build office --settings gw01.yaml --settings files.yaml
-$ sudo atomos installer write /dev/sdb office/atomos.project.yaml --settings gw01=gw01.yaml --settings files=files.yaml
-$ atomos installer write office-medium.img office --settings gw01=gw01.yaml --settings files=files.yaml --sector-size 4096
-```
+on the EFI System Partition when it starts. So a project of two machines,
+`gw01` and `files`, is built with each machine's settings file,
+`atomos build office --settings gw01.yaml --settings files.yaml`, and its
+medium carries both: `atomos installer write` is given the project and
+each machine's file by name, `--settings gw01=gw01.yaml --settings
+files=files.yaml`, and writes a disk or an image file.
 
 The firmware starts one systemd-boot from the medium, so every machine's
 firmware has to trust it. Each machine trusts what the project's Secure
