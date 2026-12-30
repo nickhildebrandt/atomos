@@ -4,8 +4,7 @@
 //! sent with memories beside it.
 
 use std::fs::File;
-use std::os::fd::{AsFd as _, BorrowedFd};
-use std::os::unix::net::UnixDatagram;
+use std::os::fd::{AsFd, BorrowedFd};
 
 use atomos_syscall::fs::{MemfdFlags, memfd_create};
 use atomos_syscall::net::{SendFlags, sendmsg};
@@ -17,7 +16,7 @@ pub(crate) fn memory() -> File {
 
 /// `request` sent on `channel` with `memories` beside it: one, as the
 /// program sends a request, or another count, as a breaker does.
-pub(crate) fn asked(channel: &UnixDatagram, request: &[u8], memories: &[&File]) {
+pub(crate) fn asked(channel: impl AsFd, request: &[u8], memories: &[&File]) {
     let descriptors: Vec<BorrowedFd<'_>> = memories.iter().map(|memory| memory.as_fd()).collect();
     sendmsg(channel, request, &descriptors, SendFlags::NOSIGNAL).expect("the request");
 }

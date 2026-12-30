@@ -60,6 +60,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, PoisonError, mpsc};
 use std::time::Duration;
 
+use atomos_confinement::parent::Wake;
+
 use crate::journal::{Boot, Cause, Checkpoint, Identities, Identity, Outcome, Record};
 use crate::recovery::{Phase, State};
 use crate::storage::{Copied, Entry, Kind, Rename, Storage};
@@ -84,9 +86,12 @@ pub struct Settings {
 }
 
 /// What the service holds of a running piece of work: how far it is, and
-/// the person's cancel and the session's stop.
+/// the person's cancel and the session's stop -- each of which rings its
+/// wake, so that the service's wait for its helper's report ends and hands
+/// it on at once (`running`).
 #[derive(Debug, Default)]
 pub struct Control {
+    wake: Wake,
     cancelled: AtomicBool,
     stopping: AtomicBool,
     done: AtomicU64,
@@ -111,11 +116,19 @@ impl Control {
     /// wrote is removed.
     pub fn cancel(&self) {
         self.cancelled.store(true, Ordering::SeqCst);
+        self.wake.ring();
     }
 
     /// The session ends: the work stops at its next step, its staging kept.
     pub fn stop(&self) {
         self.stopping.store(true, Ordering::SeqCst);
+        self.wake.ring();
+    }
+
+    /// The wake its cancel and its stop ring, after each is set.
+    #[must_use]
+    pub const fn wake(&self) -> &Wake {
+        &self.wake
     }
 
     /// How far it is.

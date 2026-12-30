@@ -18,20 +18,11 @@
 use std::ops::ControlFlow;
 
 use atomos_archive_reader::command_line::COMMAND_LINE;
-use atomos_archive_reader::{confine, given, work};
 
 fn main() {
     let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
     if let ControlFlow::Break(status) = atomos_output::invoked(&COMMAND_LINE, &identity) {
         std::process::exit(i32::from(status));
     }
-    let given = given();
-    confine();
-    work(&given);
-    // The engine closed the channel without ending the reader, or it
-    // failed, or the reader was handed no descriptors to copy, and it said
-    // why: nothing is left to do. A confined
-    // helper does not end by itself (decision 0139) -- its end is a call
-    // off its list, and its filter ends it there.
-    std::process::exit(0);
+    atomos_archive_reader::main()
 }

@@ -9,8 +9,10 @@
 //! it; the engine parses nothing of the archive and reads only these
 //! messages, each of a fixed layout whose every field is bounded before it
 //! is used. A datagram is a message or nothing: the socket keeps the
-//! boundaries, and a message longer than the bound is cut by the kernel
-//! and refused here ([`Malformed::Length`]).
+//! boundaries, and a message longer than the bound is refused by the one
+//! channel of the desktop's helpers before a byte of it is read
+//! (`atomos_confinement::channel`, decision 0350), each side reading the
+//! other's by its kind of message: [`Requests`], [`Answers`].
 //!
 //! A request is a message of its own. A message of the reader's holds one
 //! answer or more, back to back ([`Answer::read_message`]): each answer
@@ -63,6 +65,8 @@
 use std::fmt;
 
 use atomos_archive::zip::{self, Encryption, Method, Stored, System};
+use atomos_confinement::channel::Messages;
+use atomos_syscall::fs::FileType;
 
 use crate::format::{Compression, Container, Format};
 use crate::time::{Civil, Modified};
@@ -392,6 +396,52 @@ pub enum Malformed {
         /// The field.
         field: &'static str,
     },
+}
+
+/// The engine's requests, as the reader reads them from its channel: one
+/// a message, no descriptor beside it.
+#[derive(Debug, Clone, Copy)]
+pub struct Requests;
+
+impl Messages for Requests {
+    const LONGEST: usize = MAXIMUM_MESSAGE;
+    type Message<'a> = Request;
+    type Malformed = Malformed;
+
+    fn read(bytes: &[u8]) -> Result<Request, Malformed> {
+        Request::read(bytes)
+    }
+
+    fn descriptors(_: &Request) -> &'static [FileType] {
+        &[]
+    }
+}
+
+/// The reader's answers, as the engine reads them from its channel: a
+/// message of one answer or more, each read through once before the
+/// engine takes them one at a time where they were received
+/// ([`Answer::read_at`]), no descriptor beside it.
+#[derive(Debug, Clone, Copy)]
+pub struct Answers;
+
+impl Messages for Answers {
+    const LONGEST: usize = MAXIMUM_MESSAGE;
+    type Message<'a> = &'a [u8];
+    type Malformed = Malformed;
+
+    fn read(bytes: &[u8]) -> Result<&[u8], Malformed> {
+        let mut at = 0;
+        loop {
+            Answer::read_at(bytes, &mut at)?;
+            if at == bytes.len() {
+                return Ok(bytes);
+            }
+        }
+    }
+
+    fn descriptors(_: &&[u8]) -> &'static [FileType] {
+        &[]
+    }
 }
 
 /// The tags: each message's first byte, the requests' below `0x80` and

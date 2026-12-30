@@ -380,6 +380,13 @@ fn every_code_names_its_value_and_no_other_code_names_one() {
     }
     assert_eq!(Colour::of_code(0), Some(Colour::Native));
     assert_eq!(Colour::Native.code(), 0);
+    // Code 1, a request refused, is none: a request that does not read
+    // ends the helper's work unanswered (decision 0350).
+    assert_eq!(Refusal::of_code(1), None);
+    let mut refused = Message::Refused(Refusal::Unreadable).bytes();
+    let code = refused.len() - 1;
+    refused[code] = 1;
+    assert!(protocol::read(&refused).is_err(), "{refused:?}");
     for code in [0, 9, 255] {
         assert_eq!(Format::of_code(code), None);
         assert_eq!(MemoryFormat::of_code(code), None);
