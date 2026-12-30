@@ -124,6 +124,8 @@ pub const KEY_N: u16 = 49;
 pub const KEY_M: u16 = 50;
 /// `KEY_COMMA`.
 pub const KEY_COMMA: u16 = 51;
+/// `KEY_DOT`: the full stop.
+pub const KEY_DOT: u16 = 52;
 /// `KEY_LEFTALT`.
 pub const KEY_LEFT_ALT: u16 = 56;
 /// `KEY_SPACE`: the space bar.
