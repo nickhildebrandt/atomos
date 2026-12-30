@@ -647,6 +647,19 @@ fn a_refusal_is_said_by_the_message_of_its_cause() {
             Some(&update::UPDATE_UNSUITED),
         ),
         (
+            Error::RankedBehind {
+                version: version(),
+                before: "atomos_20261215t0100z.efi".to_owned(),
+                key: "qa-hp650g10".to_owned(),
+                before_key: "laptop".to_owned(),
+            },
+            Some(&update::UPDATE_RANKED_BEHIND),
+        ),
+        (
+            Error::Unentered { version: version() },
+            Some(&update::UPDATE_RANKED_BEHIND),
+        ),
+        (
             Error::Refused(Refusal::Twin { version: version() }),
             Some(&update::UPDATE_NOT_TAKEN),
         ),

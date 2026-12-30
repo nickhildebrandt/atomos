@@ -11,8 +11,10 @@
 //! **The trial** (`rollback-trial`) writes one Boot Loader Specification
 //! entry, [`TEMPLATE`], onto the ESP the boot loader started from, with
 //! one try ([`ARMED`]): the running UKI with the image's own command line
-//! and one parameter more, `atomos.rollback-trial`. Its sort key is the
-//! image's and its version above every version, so systemd-boot starts it
+//! and one parameter more, `atomos.rollback-trial`. Its sort key is the one
+//! the running UKI's system says -- `atomos`, every image's -- read out of
+//! the UKI by the one model of systemd-boot's menu, and its version above
+//! every version, so systemd-boot starts it
 //! first and counts its try off before. With Secure Boot off the stub hands
 //! the kernel that line. atomos-init holds the kernel's line to the
 //! image's own and stops at the departure (decision 0102). The boot is
@@ -103,10 +105,6 @@ pub const UDEV_DATA: &str = "/run/udev/data";
 
 /// Where the ESP keeps the UKIs, as systemd-boot finds them.
 pub const UKIS: &str = "EFI/Linux";
-
-/// The image's own os-release: its sort key, as systemd-boot reads the
-/// UKI's.
-pub const OS_RELEASE: &str = "/usr/lib/os-release";
 
 /// The kernel's command line, the image's own once the machine started
 /// (atomos-init holds it to the image's).
@@ -205,9 +203,9 @@ enum Unarmed {
         "a trial from an earlier run is on the ESP: {0}; `rollback` judges it and takes it away"
     )]
     Left(String),
-    /// The image names no sort key.
-    #[error("{OS_RELEASE} names no IMAGE_ID or ID to sort the trial by")]
-    SortKey,
+    /// The running UKI's system says no sort key.
+    #[error("the running UKI {0} says no sort key in its .osrel to sort the trial by")]
+    SortKey(String),
     /// A value would end the entry's line.
     #[error("the entry's {0} holds a line end")]
     Line(&'static str),
@@ -558,15 +556,30 @@ fn running_uki(machine: &Machine, esp: &Esp) -> Result<String, Unarmed> {
         .ok_or(Unarmed::Uki(selected))
 }
 
-/// The image's sort key as systemd-boot takes the running UKI's, whose
-/// `.osrel` is the image's os-release: read by the one model of
-/// systemd-boot's order ([`atomos_image::boot_entries::sort_key`]), so that
-/// the trial ranks beside the system's entries, and above them by its
-/// version. None for an empty one, which a `.conf` cannot write: its
-/// `sort-key` with no value assigns none, and ranks after every key.
-fn sort_key(machine: &Machine) -> Option<String> {
-    let release = machine.text(OS_RELEASE).ok()?;
-    atomos_image::boot_entries::sort_key(release.as_bytes()).filter(|key| !key.is_empty())
+/// The sort key systemd-boot gives the system of the running UKI, `uki`
+/// (`/EFI/Linux/<name>` on `esp`, [`running_uki`]): read out of the UKI
+/// itself by the one model of systemd-boot's menu
+/// ([`atomos_image::boot_entries::of_uki`]) -- of the file only what the
+/// menu reads ([`atomos_image::uki::menu_part`]) -- so that the trial ranks
+/// beside the system's entries, and above them by its version. An empty
+/// one is none, which a `.conf` cannot write: its `sort-key` with no value
+/// assigns none, and ranks after every key.
+fn sort_key(machine: &Machine, esp: &Esp, uki: &str) -> Result<String, Unarmed> {
+    use std::os::unix::fs::FileExt as _;
+    let path = esp.at(uki.trim_start_matches('/'));
+    let part = std::fs::File::open(machine.path(&path))
+        .and_then(|file| file.metadata().map(|meta| (file, meta.len())))
+        .and_then(|(file, length)| {
+            atomos_image::uki::menu_part(length, |at, into| file.read_exact_at(into, at))
+        })
+        .map_err(|why| Unarmed::Unreadable(path.clone(), why))?;
+    let name = uki.rsplit('/').next().unwrap_or(uki);
+    atomos_image::boot_entries::of_uki(name, &part)
+        .into_iter()
+        .find(|entry| entry.profile == 0)
+        .and_then(|entry| entry.sort_key)
+        .filter(|key| !key.is_empty())
+        .ok_or(Unarmed::SortKey(path))
 }
 
 /// The trial's names on the ESP's entries `names`.
@@ -656,7 +669,7 @@ fn armed(machine: &Machine) -> Result<(String, String), Unarmed> {
     }
     let uki = running_uki(machine, &esp)?;
     falls_back_to_running(machine, &esp, &uki)?;
-    let sort_key = sort_key(machine).ok_or(Unarmed::SortKey)?;
+    let sort_key = sort_key(machine, &esp, &uki)?;
     let options = machine
         .text(COMMAND_LINE)
         .map_err(Unarmed::CommandLine)?
@@ -886,6 +899,16 @@ mod tests {
         std::fs::write(path, contents).expect("written");
     }
 
+    /// The running UKI, [`UKI`], laid on the ESP saying `release` in its
+    /// `.osrel`, as the build lays every UKI out.
+    fn running(root: &Path, release: &str) {
+        put(
+            root,
+            &format!("/efi/EFI/Linux/{UKI}"),
+            &atomos_testkit::uki::with_release(release, "the running system"),
+        );
+    }
+
     fn link(root: &Path, absolute: &str, target: &str) {
         let path = root.join(absolute.trim_start_matches('/'));
         std::fs::create_dir_all(path.parent().expect("a parent")).expect("made");
@@ -1012,13 +1035,8 @@ mod tests {
         variable(root, &format!("BootCurrent-{GLOBAL}"), &[3, 0]);
         variable(root, &format!("BootOrder-{GLOBAL}"), &[3, 0, 6, 0, 4, 0]);
         listed(root, "LoaderEntries", &LISTED);
-        put(root, &format!("/efi/EFI/Linux/{UKI}"), b"MZ");
+        running(root, &atomos_testkit::uki::release_of("20261222t0304z"));
         put(root, "/efi/EFI/Linux/atomos_20261220t0053z.efi", b"MZ");
-        put(
-            root,
-            "/usr/lib/os-release",
-            b"NAME=\"atomos\"\nID=atomos\nIMAGE_ID=laptop\n",
-        );
         put(root, "/proc/cmdline", b"lockdown=integrity roothash=aaaa\n");
         directory
     }
@@ -1036,8 +1054,8 @@ mod tests {
     }
 
     /// Positive: the trial is the running UKI with the image's line and one
-    /// parameter more, sorted by the image's key above every version, one
-    /// try counted -- on the loader's own ESP, made where it was not.
+    /// parameter more, sorted by the running UKI's key above every version,
+    /// one try counted -- on the loader's own ESP, made where it was not.
     #[test]
     fn a_trial_is_armed_on_the_loader_s_own_esp_as_the_template_writes_it() {
         let laptop = a_laptop();
@@ -1050,7 +1068,7 @@ mod tests {
         assert_eq!(
             written,
             "title A version that cannot start: the hardware harness's rollback trial\n\
-             sort-key laptop\n\
+             sort-key atomos\n\
              version 99999999999999999999999999999999\n\
              efi /EFI/Linux/atomos_20261222t0304z.efi\n\
              options lockdown=integrity roothash=aaaa atomos.rollback-trial\n"
@@ -1074,8 +1092,9 @@ mod tests {
         // Ranked by the one model of systemd-boot 257's order: the
         // trial's entry, as armed, above the running UKI's, the version
         // before and a newer version still on trial, whatever their
-        // versions; and an os-release that assigns its keys twice gives the
-        // trial the sort key systemd-boot gives the UKIs, the last.
+        // versions; and whatever key the running UKI's `.osrel` says -- the
+        // one every image's says, another's, one assigned twice -- the
+        // trial is given the sort key systemd-boot gives the UKI, the last.
         use atomos_image::boot_entries::{of_conf, of_uki, ranked};
         for release in [
             "NAME=\"atomos\"\nID=atomos\nIMAGE_ID=laptop\n",
@@ -1083,7 +1102,7 @@ mod tests {
             "NAME=\"atomos\"\nIMAGE_ID=one\nID=atomos\nIMAGE_ID=laptop\n",
         ] {
             let laptop = a_laptop();
-            put(laptop.path(), "/usr/lib/os-release", release.as_bytes());
+            running(laptop.path(), release);
             assert_eq!(armed(laptop.path()).verdict, Verdict::Held, "{release}");
             let written = std::fs::read(laptop.path().join("efi/loader/entries").join(ARMED))
                 .expect("written");
@@ -1327,8 +1346,12 @@ mod tests {
                 "the boot loader started \"auto-reboot-to-firmware-setup\", no UKI",
             ),
             (
-                |root| put(root, "/usr/lib/os-release", b"NAME=x\nID=\n"),
-                "names no IMAGE_ID or ID",
+                |root| running(root, "NAME=x\nID=\n"),
+                "the running UKI /efi/EFI/Linux/atomos_20261222t0304z.efi says no sort key",
+            ),
+            (
+                |root| running(root, "NAME=x\n"),
+                "says no sort key in its .osrel",
             ),
             (
                 |root| {
@@ -1347,28 +1370,26 @@ mod tests {
         ]);
     }
 
-    /// The root's disk and the image's sort key, as the trial reads them.
+    /// The root's disk and the running UKI's sort key, as the trial reads
+    /// them.
     #[test]
-    fn a_trial_reads_the_root_s_disk_and_the_image_s_key_as_they_are_written() {
+    fn a_trial_reads_the_root_s_disk_and_the_running_uki_s_key_as_they_are_written() {
         // No root found at all is said so, never taken for the ESP's disk.
         let laptop = a_laptop();
         std::fs::remove_dir_all(laptop.path().join("sys/block/dm-0")).expect("removed");
         assert!(armed(laptop.path()).evidence[0].contains("the running root on no disk found"));
-        // The image's ID, where it names no image ID, quoted as os-release
+        // The UKI's ID, where it names no image ID, quoted as os-release
         // may quote it.
         let laptop = a_laptop();
-        put(laptop.path(), "/usr/lib/os-release", b"ID=\"atomos\"\n");
+        running(laptop.path(), "ID=\"atomos\"\n");
         assert_eq!(armed(laptop.path()).verdict, Verdict::Held);
         let written = std::fs::read_to_string(laptop.path().join("efi/loader/entries").join(ARMED))
             .expect("written");
         assert!(written.contains("\nsort-key atomos\n"), "{written}");
-        // Indented and single-quoted, as os-release(5) allows.
+        // Indented and single-quoted, as os-release(5) allows: the key
+        // the UKI says, whatever it is, so that the trial ranks beside it.
         let laptop = a_laptop();
-        put(
-            laptop.path(),
-            "/usr/lib/os-release",
-            b"ID=atomos\n  IMAGE_ID='laptop'  \n",
-        );
+        running(laptop.path(), "ID=atomos\n  IMAGE_ID='laptop'  \n");
         assert_eq!(armed(laptop.path()).verdict, Verdict::Held);
         let written = std::fs::read_to_string(laptop.path().join("efi/loader/entries").join(ARMED))
             .expect("written");
@@ -1480,6 +1501,26 @@ mod tests {
         assert!(record.evidence[0].contains(
             "the trial's entry could not be written to /efi/loader/entries/atomos-rollback-trial+1.conf"
         ), "{record:?}");
+        // A running UKI that cannot be read.
+        let laptop = a_laptop();
+        let uki = laptop.path().join("efi/EFI/Linux").join(UKI);
+        std::fs::remove_file(&uki).expect("removed");
+        std::fs::create_dir(&uki).expect("made");
+        let record = armed(laptop.path());
+        assert_eq!(record.verdict, Verdict::Invalid, "{record:?}");
+        assert!(
+            record.evidence[0].contains(&format!("/efi/EFI/Linux/{UKI} could not be read")),
+            "{record:?}"
+        );
+        // And one that cannot be opened.
+        std::fs::remove_dir(&uki).expect("removed");
+        std::os::unix::fs::symlink("nowhere", &uki).expect("linked");
+        let record = armed(laptop.path());
+        assert_eq!(record.verdict, Verdict::Invalid, "{record:?}");
+        assert!(
+            record.evidence[0].contains(&format!("/efi/EFI/Linux/{UKI} could not be read")),
+            "{record:?}"
+        );
         let laptop = a_laptop();
         std::fs::remove_file(laptop.path().join("proc/cmdline")).expect("removed");
         let record = armed(laptop.path());
