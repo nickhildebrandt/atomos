@@ -331,6 +331,38 @@ impl CipherCtx {
         }))
     }
 
+    /// Sets the length of the key the context's cipher takes
+    /// (`EVP_CIPHER_CTX_set_key_length`): RC4's, which PDF derives from 5
+    /// to 16 bytes long (the PDF module's).
+    ///
+    /// # Errors
+    ///
+    /// Where the context has no cipher yet, or OpenSSL refuses the length.
+    pub(crate) fn set_key_length(&mut self, length: u8) -> Result<(), ErrorStack> {
+        // The call reads the context's cipher, which it does not check: a
+        // context of none is refused first.
+        self.cipher()?;
+        // SAFETY: OS-3: the context is borrowed mutably for the call, and
+        // has its cipher, checked above.
+        cvt(unsafe { ffi::EVP_CIPHER_CTX_set_key_length(self.as_ptr(), c_int::from(length)) })
+            .map(|_| ())
+    }
+
+    /// Turns PKCS 7 padding off for the context
+    /// (`EVP_CIPHER_CTX_set_padding`): the PDF module's key derivations,
+    /// whose inputs are whole blocks.
+    ///
+    /// # Errors
+    ///
+    /// Where the context has no cipher yet, or OpenSSL refuses.
+    pub(crate) fn unpadded(&mut self) -> Result<(), ErrorStack> {
+        self.cipher()?;
+        // SAFETY: OS-3: the context is borrowed mutably for the call, and
+        // has its cipher, checked above, as EVP_EncryptInit(3) asks; the
+        // provider's answer is checked.
+        cvt(unsafe { ffi::EVP_CIPHER_CTX_set_padding(self.as_ptr(), 0) }).map(|_| ())
+    }
+
     /// The length of `tag` as OpenSSL counts it, where it is the whole tag
     /// of the context's AEAD cipher, [`AEAD_TAG_LENGTH`] bytes: a tag cut
     /// short would be checked as short (`EVP_CTRL_AEAD_SET_TAG` takes 1 to

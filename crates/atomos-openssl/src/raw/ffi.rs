@@ -64,6 +64,8 @@ pub type __time_t = ::core::ffi::c_long;
 pub type time_t = __time_t;
 /// OpenSSL's `OPENSSL_STACK`, declared in `<openssl/stack.h>`.
 pub type OPENSSL_STACK = stack_st;
+/// OpenSSL's `OSSL_PROVIDER`, declared in `<openssl/types.h>`.
+pub type OSSL_PROVIDER = ossl_provider_st;
 /// OpenSSL's `ASN1_INTEGER`, declared in `<openssl/types.h>`.
 pub type ASN1_INTEGER = asn1_string_st;
 /// OpenSSL's `ASN1_ENUMERATED`, declared in `<openssl/types.h>`.
@@ -359,6 +361,12 @@ pub struct __BindgenOpaqueArray8<T>(pub T);
 #[repr(C)]
 #[derive(Debug)]
 pub struct stack_st {
+    _unused: [u8; 0],
+}
+/// OpenSSL's `struct ossl_provider_st`, declared (opaque) in `<openssl/types.h>`.
+#[repr(C)]
+#[derive(Debug)]
+pub struct ossl_provider_st {
     _unused: [u8; 0],
 }
 /// OpenSSL's `struct asn1_object_st`, declared (opaque) in `<openssl/types.h>`.
@@ -1259,6 +1267,10 @@ unsafe extern "C" {
         opts: u64,
         settings: *const OPENSSL_INIT_SETTINGS,
     ) -> ::core::ffi::c_int;
+    /// OpenSSL's `OSSL_LIB_CTX_new`, declared in `<openssl/crypto.h>`.
+    pub fn OSSL_LIB_CTX_new() -> *mut OSSL_LIB_CTX;
+    /// OpenSSL's `OSSL_LIB_CTX_free`, declared in `<openssl/crypto.h>`.
+    pub fn OSSL_LIB_CTX_free(arg1: *mut OSSL_LIB_CTX);
     /// OpenSSL's `BIO_set_flags`, declared in `<openssl/bio.h>`.
     pub fn BIO_set_flags(b: *mut BIO, flags: ::core::ffi::c_int);
     /// OpenSSL's `BIO_clear_flags`, declared in `<openssl/bio.h>`.
@@ -1804,6 +1816,16 @@ unsafe extern "C" {
     pub fn EVP_CIPHER_CTX_new() -> *mut EVP_CIPHER_CTX;
     /// OpenSSL's `EVP_CIPHER_CTX_free`, declared in `<openssl/evp.h>`.
     pub fn EVP_CIPHER_CTX_free(c: *mut EVP_CIPHER_CTX);
+    /// OpenSSL's `EVP_CIPHER_CTX_set_key_length`, declared in `<openssl/evp.h>`.
+    pub fn EVP_CIPHER_CTX_set_key_length(
+        x: *mut EVP_CIPHER_CTX,
+        keylen: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
+    /// OpenSSL's `EVP_CIPHER_CTX_set_padding`, declared in `<openssl/evp.h>`.
+    pub fn EVP_CIPHER_CTX_set_padding(
+        c: *mut EVP_CIPHER_CTX,
+        pad: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_CIPHER_CTX_ctrl`, declared in `<openssl/evp.h>`.
     pub fn EVP_CIPHER_CTX_ctrl(
         ctx: *mut EVP_CIPHER_CTX,
@@ -2345,6 +2367,13 @@ unsafe extern "C" {
         cb: pem_password_cb,
         u: *mut ::core::ffi::c_void,
     ) -> ::core::ffi::c_int;
+    /// OpenSSL's `OSSL_PROVIDER_load`, declared in `<openssl/provider.h>`.
+    pub fn OSSL_PROVIDER_load(
+        arg1: *mut OSSL_LIB_CTX,
+        name: *const ::core::ffi::c_char,
+    ) -> *mut OSSL_PROVIDER;
+    /// OpenSSL's `OSSL_PROVIDER_unload`, declared in `<openssl/provider.h>`.
+    pub fn OSSL_PROVIDER_unload(prov: *mut OSSL_PROVIDER) -> ::core::ffi::c_int;
     /// OpenSSL's `RAND_bytes`, declared in `<openssl/rand.h>`.
     pub fn RAND_bytes(
         buf: *mut ::core::ffi::c_uchar,

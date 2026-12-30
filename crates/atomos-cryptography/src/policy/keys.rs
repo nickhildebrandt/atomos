@@ -550,8 +550,9 @@ impl Profile {
             // A key of its own per object, wrapped under the caller's.
             Self::ObjectSeal(object) => Some(Algorithm::Symmetric(object.aead.key())),
             Self::RawKey(bytes) => Some(Algorithm::Symmetric(bytes)),
-            // HMAC's key: 256 bits, the Mac row's least.
-            Self::Mac(_) => Some(Algorithm::Symmetric(atomos_secret::KEY)),
+            // HMAC's key: 256 bits, the Mac row's least; and a PDF document's
+            // file key, drawn fresh for each protection written: AES-256's.
+            Self::Mac(_) | Self::Pdf => Some(Algorithm::Symmetric(atomos_secret::KEY)),
             // SSH's signatures: Ed25519 for every key, the persons', the
             // authorities' and the host's, as the row's today has it.
             Self::SshSignatures(_) => Some(Algorithm::Key(Kind::Ed25519)),

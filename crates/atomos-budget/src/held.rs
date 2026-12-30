@@ -189,6 +189,36 @@ impl<T> HeldVec<T> {
         (self.items, self.reservation)
     }
 
+    /// Lets `write` append to the list as a vector, with room for `room`
+    /// more items held first, and holds whatever capacity it took beyond
+    /// that afterwards: what a writer outside the budget's reach -- a
+    /// decryption -- fills, the room it asked for counted before and every
+    /// byte it took counted after.
+    ///
+    /// # Errors
+    ///
+    /// [`Exhausted`] when the budget refuses the room before `write` runs
+    /// (the list is as it was), or what it took beyond it (the list is
+    /// then emptied).
+    pub fn writing<R>(
+        &mut self,
+        room: usize,
+        write: impl FnOnce(&mut Vec<T>) -> R,
+    ) -> Result<R, Exhausted> {
+        self.make_room(room)?;
+        let held = self.items.capacity();
+        let written = write(&mut self.items);
+        let after = self.items.capacity();
+        if after > held {
+            let beyond = bytes_of(after - held, size_of::<T>()).ok_or_else(|| self.beyond());
+            if let Err(exhausted) = beyond.and_then(|bytes| self.hold(bytes)) {
+                self.items.clear();
+                return Err(exhausted);
+            }
+        }
+        Ok(written)
+    }
+
     /// The refusal of a size no `u64` of bytes counts.
     fn beyond(&self) -> Exhausted {
         Exhausted {
@@ -404,5 +434,41 @@ mod tests {
         assert_eq!(budget.drawn(Resource::Bytes), held);
         list.make_room(4).expect("unlimited");
         assert_eq!(budget.drawn(Resource::Bytes), 20);
+    }
+
+    /// Verifies: REQ-PDF-5. Technique: equivalence partitioning (a writer
+    /// within the room it asked for, one asking for none where the
+    /// capacity holds it, one writing past its room with the budget's
+    /// consent and without, and room the budget refuses). Oracle:
+    /// specification of REQ-PDF-5 (the room is held before the writer
+    /// runs and what it took beyond it after; refused, nothing runs, or
+    /// what was written is given up).
+    #[test]
+    fn a_writer_is_held_to_the_room_it_asked_for_and_what_it_took() {
+        let budget = Budget::new(Limits { bytes: 64, work: 0 });
+        let mut list: HeldVec<u8> = HeldVec::new(&budget);
+        assert_eq!(
+            list.writing(8, |out| out.extend_from_slice(&[1; 8])),
+            Ok(())
+        );
+        let held = budget.drawn(Resource::Bytes);
+        assert!(held >= 8);
+        assert_eq!(list.writing(0, |out| out.len()), Ok(8));
+        assert_eq!(budget.drawn(Resource::Bytes), held);
+        assert!(
+            list.writing(0, |out| out.extend_from_slice(&[2; 100]))
+                .is_err()
+        );
+        assert!(list.is_empty());
+        assert!(list.writing(1000, |out| out.push(9)).is_err());
+        assert!(list.is_empty(), "refused before it ran");
+        let unlimited = Budget::new(Limits::UNLIMITED);
+        let mut grown: HeldVec<u8> = HeldVec::new(&unlimited);
+        assert_eq!(
+            grown.writing(0, |out| out.extend_from_slice(&[3; 100])),
+            Ok(())
+        );
+        assert!(unlimited.drawn(Resource::Bytes) >= 100);
+        assert_eq!(grown.len(), 100);
     }
 }

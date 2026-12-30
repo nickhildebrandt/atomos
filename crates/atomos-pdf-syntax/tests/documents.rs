@@ -12,20 +12,14 @@ use atomos_pdf_syntax::diagnostic::Code;
 use atomos_pdf_syntax::document::{Document, Version};
 use atomos_pdf_syntax::object::{Dictionary, ObjectIdentifier, Rectangle};
 use atomos_pdf_syntax::page::Rotation;
-use atomos_pdf_syntax::{Error, SecurityHandler};
+use atomos_pdf_syntax::{Error, Locked, SecurityHandler};
 use atomos_testkit::timeout::Timeout;
 
-use common::{Place, Writer, codes, one_page, one_page_file, open};
+use common::{Place, Writer, codes, indexed, one_page, one_page_file, open};
 
 /// A box's corners, to compare.
 fn corners(rectangle: Option<Rectangle>) -> Option<[f64; 4]> {
     rectangle.map(|rectangle| [rectangle.x0, rectangle.y0, rectangle.x1, rectangle.y1])
-}
-
-fn indexed(writer: &mut Writer, numbers: &[u32], trailer: &str) {
-    let mut entries = vec![(0, Place::Free)];
-    entries.extend(numbers.iter().map(|number| (*number, Place::Written)));
-    writer.table(&entries, trailer, 20);
 }
 
 /// Verifies: REQ-PDF-1. Technique: equivalence partitioning. Oracle:
@@ -138,17 +132,20 @@ fn a_file_without_a_header_is_read_and_said() {
     assert_eq!(document.page_count(), 1);
 }
 
-/// Verifies: REQ-PDF-8. Technique: equivalence partitioning (each kind of
-/// handler). Oracle: specification (ISO 32000-2 section 7.6: `/Filter` of
-/// the encryption dictionary names the handler).
+/// Verifies: REQ-PDF-220. Technique: equivalence partitioning (each kind of
+/// handler, each dictionary without the entries its revision needs).
+/// Oracle: specification (ISO 32000-2 section 7.6: `/Filter` of the
+/// encryption dictionary names the handler; a standard one without `/O`
+/// and `/U` derives no key; a public-key one is opened by a recipient's
+/// key; a sub-filter alone names no handler).
 #[test]
 fn an_encrypted_document_is_refused_by_its_handler() {
-    for (filter, handler) in [
-        ("/Standard", SecurityHandler::Standard),
-        ("/Adobe.PubSec", SecurityHandler::PublicKey),
-        ("/adbe.pkcs7.s5", SecurityHandler::PublicKey),
-        ("/Vendor", SecurityHandler::Other),
-        ("42", SecurityHandler::Other),
+    for (filter, refusal) in [
+        ("/Standard", Error::Encrypted(SecurityHandler::Standard)),
+        ("/Adobe.PubSec", Error::Locked(Locked::RecipientNeeded)),
+        ("/adbe.pkcs7.s5", Error::Encrypted(SecurityHandler::Other)),
+        ("/Vendor", Error::Encrypted(SecurityHandler::Other)),
+        ("42", Error::Encrypted(SecurityHandler::Other)),
     ] {
         let mut writer = Writer::new("1.7");
         one_page(&mut writer);
@@ -158,11 +155,7 @@ fn an_encrypted_document_is_refused_by_its_handler() {
             &[1, 2, 3, 4],
             "/Size 5 /Root 1 0 R /Encrypt 4 0 R",
         );
-        assert_eq!(
-            open(&writer.finish()).err(),
-            Some(Error::Encrypted(handler)),
-            "{filter}"
-        );
+        assert_eq!(open(&writer.finish()).err(), Some(refusal), "{filter}");
     }
 }
 
