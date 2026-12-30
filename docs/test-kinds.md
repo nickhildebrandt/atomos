@@ -239,6 +239,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-ip-address | yes | yes | yes | yes |
 | atomos-intrusion-rules | yes | yes | yes | yes |
 | atomos-intrusion-detection | yes | yes | yes | yes |
+| atomos-traffic-synthesis | yes | no -- its public modules are held by their own tests, the rules' flows end to end by `atomos-manual-build`'s task tests, which write a set's corpus and read it back, and the pinned ET Open set made into its corpus by `atomos-intrusion-rules`' census, which owns the set: its rules satisfied and refused, by protocol and by word, held to a golden | yes | yes |
 | atomos-packet | yes | yes | yes | yes |
 | atomos-network-plan | yes | yes | yes | yes |
 | atomos-network-manager | yes | yes | yes | yes |
