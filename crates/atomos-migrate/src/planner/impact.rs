@@ -20,7 +20,7 @@
 //!
 //! An application's class is its replacement's (Q-603). Of two impacts of
 //! one class, the longer bound is the service's; each outage is counted,
-//! so that a re-plan that adds one is seen ([`crate::planner::replan`]).
+//! so that a re-plan that adds one is seen.
 
 use std::collections::{BTreeMap, BTreeSet};
 
