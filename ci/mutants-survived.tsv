@@ -185,7 +185,6 @@ crates/atomos-cli/src/testing/qemu/mod.rs	replace + with * in Running::told	1	55
 crates/atomos-cli/src/testing/qemu/mod.rs	replace < with <= in Running::answer	1	486:28	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/qemu/mod.rs	replace < with == in Running::answer	1	486:28	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/qemu/mod.rs	replace < with > in Running::answer	1	486:28	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu/mod.rs	replace <impl Drop for Running>::drop with ()	1	640:9	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/qemu/mod.rs	replace <impl std::fmt::Debug for Typing>::fmt -> std::fmt::Result with Ok(Default::default())	1	258:9	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/qemu/mod.rs	replace == with != in missing	1	146:14	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/qemu/mod.rs	replace > with == in Running::until	1	624:31	2026-12-09	9adf065d

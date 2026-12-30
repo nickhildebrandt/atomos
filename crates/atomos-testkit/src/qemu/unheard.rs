@@ -4,37 +4,9 @@
 //! machine halted, or the wait's patience was spent -- and what a test
 //! that waited fails saying.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use super::{Said, plain};
-
-/// What Linux says last when the machine halts rather than powers off --
-/// `systemctl halt`, or a unit's `FailureAction=halt` -- after which nothing
-/// more is said.
-pub(super) const HALTED: &str = "reboot: System halted";
-
-/// How a wait for the serial line ends without what it waited for, where it
-/// ends now: QEMU `ended`, after which nothing more is said; the machine
-/// halted -- `whole`, its whole lines, hold [`HALTED`] -- which says
-/// nothing more while QEMU goes on running it, its kernel's last line an
-/// end as QEMU's own is; or the `deadline`, `patience` after the wait
-/// began, passed. None while it goes on.
-pub(super) fn cut_short(
-    ended: bool,
-    whole: &str,
-    deadline: Instant,
-    patience: Duration,
-) -> Option<Cut> {
-    if ended {
-        Some(Cut::Ended)
-    } else if whole.contains(HALTED) {
-        Some(Cut::Halted)
-    } else if Instant::now() > deadline {
-        Some(Cut::Patience(patience))
-    } else {
-        None
-    }
-}
 
 /// How many of a machine's last lines a wait that ended without its own
 /// shows: where the boot stood when it was given up on, enough to see
