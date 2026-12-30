@@ -68,9 +68,7 @@
 //! takes nothing a dispatch therefore holds the compositor for at most
 //! the budget, an eighth more -- a sixteenth late to judge, a sixteenth
 //! late to shut -- and the requests of one backend buffer, 4 KiB of them:
-//! of a request that costs the compositor a copy,
-//! `wl_surface.set_opaque_region` of a region of 1,024 rectangles, at most
-//! 341 more, each 12 bytes.
+//! at most 341 more requests of 12 bytes, each at what its handler costs.
 //!
 //! The thread is woken by nothing but its alarm, one timer of the
 //! monotonic clock (`timerfd_create(2)`), always at the armed call's next

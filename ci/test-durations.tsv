@@ -737,8 +737,8 @@ crates/atomos-wayland/src/clients/machine/processors.rs	Duration::from_millis(30
 crates/atomos-wayland/src/clients/machine/processors.rs	Duration::from_millis(80)	a processor's steal, read from /proc/stat's ticks of 10 ms; the test's subject
 crates/atomos-wayland/src/clients/machine/stall.rs	Duration::from_micros(599_123)	a control group's stall, read from memory.pressure in microseconds; the test's subject
 crates/atomos-wayland/src/clients/machine/task.rs	Duration::from_millis(40)	a thread's time in the kernel, read from its stat's ticks of 10 ms; the test's subject
-crates/atomos-wayland/src/clients/mod.rs	Duration::from_millis(301)	the processor time a client used within the window, which the line of its ending says; the test's subject
-crates/atomos-wayland/src/clients/mod.rs	Duration::from_millis(262)	the processor time one dispatch used, which the line of its ending says; the test's subject
+crates/atomos-wayland/src/clients/mod.rs	Duration::from_millis(301)	the processor time a client used within the window, or a whole dispatch past its shut, which the line of its ending says; the test's subject
+crates/atomos-wayland/src/clients/mod.rs	Duration::from_millis(262)	the processor time one dispatch had used when its socket was shut, which the line of its ending says; the test's subject
 crates/atomos-wayland/src/clients/mod.rs	Duration::from_millis(70)	the part of a dispatch's or a window's time measured, which the line of an ending says; the test's subject
 crates/atomos-wayland/src/clients/mod.rs	Duration::from_millis(64)	the client's own part of the time measured, which the line of its ending says; the test's subject
 crates/atomos-wayland/src/clients/mod.rs	Duration::from_millis(150)	the part of a window measured, all of it the client's own, which the line of its ending says; the test's subject

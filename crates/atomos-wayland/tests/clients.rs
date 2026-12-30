@@ -1083,17 +1083,22 @@ fn a_client_that_never_stops_writing_is_ended_once_a_dispatch_uses_its_budget() 
     let used = served.timed_turn();
     let dropped = served.clients.take_dropped();
     assert!(
-        matches!(dropped.as_slice(), [Dropped::Overran { pid: Some(_), judged, costs }]
+        matches!(dropped.as_slice(), [Dropped::Overran { pid: Some(_), judged, kept, costs }]
             if judged.used >= quota::DISPATCH_TIME && judged.own >= quota::JUDGED_TIME
                 && costs.covered() >= quota::DISPATCH_TIME / 2
                 && costs.costliest().is_some_and(|cost| cost.kind.to_string() == "wl_region.add"
-                    && cost.time >= costs.covered() / 2)),
+                    && cost.time >= costs.covered() / 2)
+                // Each figure its line says a part of the one before: the
+                // shut within the dispatch, the part measured before it,
+                // the part accounted the dispatch's last.
+                && *kept >= judged.used && judged.measured <= judged.used
+                && costs.covered() <= *kept),
         "{dropped:?}"
     );
     // Its line names what its time went to.
     let said = dropped[0].to_string();
     assert!(
-        said.contains(" ms accounted, wl_region.add took "),
+        said.contains(" ms, accounted by kind of message, wl_region.add took "),
         "{said}"
     );
     let bound = quota::DISPATCH_TIME + quota::DISPATCH_TIME / 8 + COSTLY * 4096 / 24;
@@ -1140,7 +1145,7 @@ fn a_client_that_floods_requests_that_make_objects_is_charged_them_and_ended_at_
     served.turn().expect("a turn");
     let dropped = served.clients.take_dropped();
     assert!(
-        matches!(dropped.as_slice(), [Dropped::Overran { pid: Some(_), judged, costs }]
+        matches!(dropped.as_slice(), [Dropped::Overran { pid: Some(_), judged, costs, .. }]
         if judged.used >= quota::DISPATCH_TIME
             && costs.costliest().is_some_and(|cost| {
                 cost.kind.to_string() == "wl_compositor.create_region"
@@ -1150,7 +1155,7 @@ fn a_client_that_floods_requests_that_make_objects_is_charged_them_and_ended_at_
     );
     let said = dropped[0].to_string();
     assert!(
-        said.contains(" ms accounted, wl_compositor.create_region took "),
+        said.contains(" ms, accounted by kind of message, wl_compositor.create_region took "),
         "{said}"
     );
     // The regions it made in its time are its own, and go with it.

@@ -284,11 +284,12 @@ pub struct Judged {
 }
 
 impl Judged {
-    /// The part measured, said: what was the client's own, and what the
-    /// machine's.
-    fn said(&self) -> String {
+    /// The part measured, said as `part` names it: what was the client's
+    /// own, and what the machine's.
+    fn said(&self, part: &str) -> String {
         format!(
-            "of the {} ms measured, {} ms were its own work and {} ms the machine's",
+            "of the {} ms {part}, in which the machine's share was measured, {} ms were its own \
+             work and {} ms the machine's",
             self.measured.as_millis(),
             self.own.as_millis(),
             self.measured.saturating_sub(self.own).as_millis()
@@ -312,10 +313,17 @@ pub enum Dropped {
     Overran {
         /// Its process.
         pid: Option<i32>,
-        /// How the dispatch's time was judged.
+        /// How the dispatch's time was judged: `used` the processor time it
+        /// had used when its socket was shut, `measured` the part before
+        /// the shut in which the machine's share was measured.
         judged: Judged,
+        /// The processor time the dispatch was charged, to its release:
+        /// past the shut, the requests the backend had read already, and
+        /// the end of the file.
+        kept: Duration,
         /// What its requests' time went to, from
-        /// [`quota::ACCOUNTED_TIME`] on.
+        /// [`quota::ACCOUNTED_TIME`] on to the dispatch's end: its last
+        /// `covered` of `kept`.
         costs: Costs,
     },
     /// Its dispatches used more than [`quota::DISPATCH_TIME`] of the
@@ -325,9 +333,11 @@ pub enum Dropped {
         /// Its process.
         pid: Option<i32>,
         /// How the window's time was judged: `used` the processor time its
-        /// dispatches used within it.
+        /// dispatches used within it, `measured` that of its dispatches
+        /// watched since the window reached [`quota::JUDGED_TIME`].
         judged: Judged,
-        /// What the time of its dispatches watched went to.
+        /// What the time of its dispatches watched went to, each accounted
+        /// from its start.
         costs: Costs,
     },
     /// It held more objects than [`quota::OBJECTS`].
@@ -421,15 +431,22 @@ impl fmt::Display for Dropped {
                  clients go on",
                 who(*pid)
             ),
-            Self::Overran { pid, judged, costs } => write!(
+            Self::Overran {
+                pid,
+                judged,
+                kept,
+                costs,
+            } => write!(
                 formatter,
                 "{} was disconnected: one dispatch of its requests kept the compositor for {} ms \
-                 of processor time, past the {} ms one dispatch may use; {}; {}",
+                 of processor time, past the {} ms one dispatch may use, its socket shut at {} \
+                 ms; {}; {}",
                 who(*pid),
-                judged.used.as_millis(),
+                kept.as_millis(),
                 quota::DISPATCH_TIME.as_millis(),
-                judged.said(),
-                costliest(costs)
+                judged.used.as_millis(),
+                judged.said("before the shut"),
+                costliest(costs, "its last", "its")
             ),
             Self::Hogged { pid, judged, costs } => write!(
                 formatter,
@@ -439,8 +456,11 @@ impl fmt::Display for Dropped {
                 judged.used.as_millis(),
                 quota::DISPATCH_WINDOW.as_secs(),
                 quota::DISPATCH_TIME.as_millis(),
-                judged.said(),
-                costliest(costs)
+                judged.said(&format!(
+                    "of its dispatches watched since its window reached {} ms",
+                    quota::JUDGED_TIME.as_secs_f64() * 1e3
+                )),
+                costliest(costs, "those dispatches'", "their")
             ),
             Self::Backlogged { pid } => write!(
                 formatter,
@@ -479,21 +499,25 @@ impl fmt::Display for Dropped {
 }
 
 /// What of `costs` went to the kind of message that used the most, said:
-/// its kind and count, and what no handler used, of the time accounted.
-fn costliest(costs: &Costs) -> String {
+/// its kind and count, and what no handler used, of the time accounted --
+/// the time `span` names, as "of {span} 205 ms"; `whose` the word for the
+/// time where none was accounted.
+fn costliest(costs: &Costs, span: &str, whose: &str) -> String {
     let covered = costs.covered().as_millis();
     let rest = costs.rest().as_millis();
     match costs.costliest() {
-        _ if costs.is_empty() => "none of its time was accounted by kind".to_owned(),
+        _ if costs.is_empty() => format!("none of {whose} time was accounted by kind"),
         Some(cost) => format!(
-            "of the {covered} ms accounted, {} took {} ms in {} handled, and no handler {rest} ms",
+            "of {span} {covered} ms, accounted by kind of message, {} took {} ms in {} handled, \
+             and {rest} ms were in no handler",
             cost.kind,
             cost.time.as_millis(),
             cost.count
         ),
-        None => {
-            format!("of the {covered} ms accounted, no handler took any: the backend {rest} ms")
-        }
+        None => format!(
+            "of {span} {covered} ms, accounted by kind of message, no handler took any: the \
+             backend {rest} ms"
+        ),
     }
 }
 
@@ -1007,6 +1031,7 @@ impl Clients {
                 self.dropped.push(Dropped::Overran {
                     pid,
                     judged,
+                    kept: disarmed.used,
                     costs: account.charged,
                 });
                 self.disconnect(display, state, id, pid)
@@ -1501,6 +1526,7 @@ mod tests {
                     measured: Duration::from_millis(70),
                     own: Duration::from_millis(64),
                 },
+                kept: Duration::from_millis(301),
                 costs: Costs {
                     costs: vec![
                         Cost {
@@ -1524,10 +1550,11 @@ mod tests {
                 },
             }
             .to_string(),
-            "a client was disconnected: one dispatch of its requests kept the compositor for 262 \
-             ms of processor time, past the 250 ms one dispatch may use; of the 70 ms measured, \
-             64 ms were its own work and 6 ms the machine's; of the 190 ms accounted, \
-             wl_region.add took 180 ms in 1500 handled, and no handler 9 ms"
+            "a client was disconnected: one dispatch of its requests kept the compositor for 301 \
+             ms of processor time, past the 250 ms one dispatch may use, its socket shut at 262 \
+             ms; of the 70 ms before the shut, in which the machine's share was measured, 64 ms \
+             were its own work and 6 ms the machine's; of its last 190 ms, accounted by kind of \
+             message, wl_region.add took 180 ms in 1500 handled, and 9 ms were in no handler"
         );
         assert_eq!(
             Dropped::Hogged {
@@ -1542,17 +1569,23 @@ mod tests {
             .to_string(),
             "the client of process 9 was disconnected: its dispatches kept the compositor for 301 \
              ms of processor time within 2 s, past the 250 ms a client may use in that time; of \
-             the 150 ms measured, 150 ms were its own work and 0 ms the machine's; none of its \
-             time was accounted by kind"
+             the 150 ms of its dispatches watched since its window reached 62.5 ms, in which \
+             the machine's share was measured, 150 ms were its own work and 0 ms the machine's; \
+             none of their time was accounted by kind"
         );
         // A flood of what the backend answers itself, `wl_display.sync`:
         // accounted, though no handler ran.
         assert_eq!(
-            super::costliest(&Costs {
-                costs: Vec::new(),
-                covered: Duration::from_millis(190),
-            }),
-            "of the 190 ms accounted, no handler took any: the backend 190 ms"
+            super::costliest(
+                &Costs {
+                    costs: Vec::new(),
+                    covered: Duration::from_millis(190),
+                },
+                "its last",
+                "its"
+            ),
+            "of its last 190 ms, accounted by kind of message, no handler took any: the backend \
+             190 ms"
         );
         assert_eq!(
             Dropped::Objects {
@@ -1602,6 +1635,7 @@ mod tests {
                 Dropped::Overran {
                     pid: None,
                     judged,
+                    kept: Duration::ZERO,
                     costs: Costs::default(),
                 },
                 None,

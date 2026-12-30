@@ -1185,10 +1185,10 @@ fn a_client_that_never_stops_writing_is_disconnected_and_the_others_go_on() {
     let mut queue = well.new_event_queue::<()>();
     queue.roundtrip(&mut ()).expect("served");
     // A surface, and a region of a thousand rectangles set as its opaque
-    // region without end: each request makes the compositor copy the
-    // region, which costs it far more than writing the request costs the
-    // client, so the socket never runs empty and one dispatch uses the
-    // budget even on a loaded machine. None is ever answered.
+    // region without end, written by a client on the same machine far
+    // faster than the compositor handles them, so the socket rarely runs
+    // empty: one dispatch uses the budget, or its dispatches their window.
+    // None is ever answered.
     let mut client = hostile(&socket);
     let mut made = wire::message(3, 0, &[4]);
     made.extend(wire::message(3, 1, &[5]));
@@ -1237,11 +1237,12 @@ fn a_client_that_never_stops_writing_is_disconnected_and_the_others_go_on() {
     assert!(
         said.lines().any(|line| line.starts_with(&ended)
             && (line.contains("one dispatch of its requests kept the compositor for ")
-                && line.contains("past the 250 ms one dispatch may use; of the ")
+                && line.contains("past the 250 ms one dispatch may use, its socket shut at ")
                 || line.contains("its dispatches kept the compositor for ")
                     && line.contains("past the 250 ms a client may use in that time; of the "))
             && line.contains(" ms were its own work and ")
-            && line.contains(" ms accounted, wl_surface.set_opaque_region took ")),
+            && line
+                .contains(" ms, accounted by kind of message, wl_surface.set_opaque_region took ")),
         "{said}"
     );
     // A dispatch ended at its deadline held the compositor past its part

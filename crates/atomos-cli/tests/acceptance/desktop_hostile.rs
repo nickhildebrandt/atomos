@@ -49,7 +49,56 @@ pub(crate) struct Hostile {
     heard: std::sync::mpsc::Receiver<Vec<u8>>,
     /// Everything it sent so far.
     sent: Vec<u8>,
+    /// Whether its connection ended: the login's output closed.
+    ended: bool,
+    /// The one bound of the case the client is made for, from its
+    /// connection on: every answer it waits for comes by then.
+    deadline: Instant,
+    /// The round trip of each batch it sent at its own pace
+    /// ([`Hostile::paced`]).
+    round_trips: Vec<Duration>,
 }
+
+/// What the compositor did with a batch of requests a client sent
+/// ([`Hostile::batch`]).
+#[derive(Debug, PartialEq, Eq)]
+enum Answer {
+    /// The batch's `wl_display.sync` was answered, and no error told.
+    Answered,
+    /// The client was told this `wl_display.error`: its code and its
+    /// message.
+    Told(u32, String),
+    /// Its connection ended with no error told.
+    Ended,
+}
+
+/// The most bytes the test writes at once into a client's login: a pipe,
+/// whose write of at most `PIPE_BUF` bytes -- 4,096 on Linux, pipe(7) -- is
+/// atomic, never interleaved with another and there whole once written.
+/// SSH, its server and `socat` read with buffers of 16 and 8 KiB, so a
+/// batch this long reaches the compositor's socket as one piece, which the
+/// compositor reads in one dispatch: the test sends nothing past a batch
+/// it has not heard answered, so that where the compositor ends the client
+/// at a batch, nothing is left for `socat` to write. `socat` ends at its
+/// first write that fails, without passing on what it read before: in
+/// stack 2b's run of 2026-12-29 the compositor ended the client past its
+/// objects, said so, and told it `wl_display.no_memory`, while `socat`
+/// still wrote the test's next requests -- "E write(5, ..., 8192): Broken
+/// pipe" -- and the error never reached the test.
+const WHOLE: usize = 4096;
+
+/// How many times a batch's round trip a client the test means to make
+/// many objects waits after it, before its next ([`Hostile::paced`]): the
+/// compositor spends on a batch at most the time from its write to its
+/// answer, so the client keeps the compositor for at most a sixteenth of
+/// the time that passes -- half of the [`quota::DISPATCH_TIME`] in each
+/// [`quota::DISPATCH_WINDOW`] that the compositor grants a client, an
+/// eighth. The compositor counts its processor time, the hypervisor's
+/// among it where a loaded host keeps the machine's processors waiting
+/// (its kernel has no `CONFIG_PARAVIRT_TIME_ACCOUNTING`, and the hardening
+/// baseline keeps `/proc/stat`'s steal from it); the round trip grows with
+/// it, and the client waits the longer.
+const IDLE_ROUND_TRIPS: u32 = 15;
 
 impl Hostile {
     /// A client connected, its registry asked for as id 2, and the
@@ -102,6 +151,9 @@ impl Hostile {
             requests,
             heard,
             sent: Vec::new(),
+            ended: false,
+            deadline: Instant::now() + Timeout::Scenario.duration(),
+            round_trips: Vec::new(),
         };
         client.write(&[wire::get_registry(2), wire::sync(3)].concat());
         let heard = client.until("the registry's globals", |events| {
@@ -137,44 +189,71 @@ impl Hostile {
     }
 
     /// Every event the compositor sent the client, once `done` judges them
-    /// whole or the connection ended; fails naming `what` where neither
-    /// comes.
+    /// whole or the connection ended, each as it arrives; fails naming
+    /// `what` where neither comes within the case's bound.
     fn until(&mut self, what: &str, done: impl Fn(&[wire::Event]) -> bool) -> Vec<wire::Event> {
-        let deadline = Instant::now() + Timeout::Boot.duration();
         loop {
-            let ended = loop {
-                match self.heard.try_recv() {
-                    Ok(bytes) => self.sent.extend(bytes),
-                    Err(std::sync::mpsc::TryRecvError::Empty) => break false,
-                    Err(std::sync::mpsc::TryRecvError::Disconnected) => break true,
-                }
-            };
             let events = wire::events(&self.sent);
-            if ended || done(&events) {
+            if self.ended || done(&events) {
                 return events;
             }
-            assert!(Instant::now() < deadline, "{what}: no answer: {events:?}");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the compositor's events for the hostile client, the reader thread's channel looked at every 100 ms; the event it should wait on instead: the channel's own recv_timeout, the reader's word as bytes arrive"
-            )]
-            std::thread::sleep(Duration::from_millis(100));
+            let left = self.deadline.saturating_duration_since(Instant::now());
+            match self.heard.recv_timeout(left) {
+                Ok(bytes) => self.sent.extend(bytes),
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => self.ended = true,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                    panic!("{what}: no answer within the case's bound: {events:?}")
+                }
+            }
         }
     }
 
-    /// Asks for a `wl_display.sync` on the new object `callback` and waits
-    /// for its answer: `None`, or the `wl_display.error` the client was told
-    /// first.
-    fn answered(&mut self, callback: u32) -> Option<(u32, String)> {
-        // Written in vain once the client was ended; the error is still read.
-        let _asked = self.requests.write_all(&wire::sync(callback));
+    /// Writes `requests` and a `wl_display.sync` on the new object
+    /// `callback` after them, in one write of at most [`WHOLE`] bytes, and
+    /// waits for the compositor's answer: this sync's -- the id's `done`
+    /// among the events heard since, an id being used again once it was
+    /// answered --, an error it told the client, or the end of the
+    /// connection.
+    fn batch(&mut self, requests: &[u8], callback: u32) -> Answer {
+        let mut bytes = requests.to_vec();
+        bytes.extend(wire::sync(callback));
+        assert!(bytes.len() <= WHOLE, "a batch of {} bytes", bytes.len());
+        // The events heard whole before it: those after are its answer's.
+        let before = wire::events(&self.sent).len();
+        let answered = |events: &[wire::Event]| {
+            events
+                .iter()
+                .skip(before)
+                .any(|event| (event.object, event.opcode) == (callback, 0))
+        };
+        // Written in vain once the client was ended; what it was told is
+        // still read.
+        let _asked = self.requests.write_all(&bytes);
         let events = self.until(&format!("the callback {callback}"), |events| {
-            wire::error(events).is_some()
-                || events
-                    .iter()
-                    .any(|event| (event.object, event.opcode) == (callback, 0))
+            wire::error(events).is_some() || answered(events)
         });
-        wire::error(&events)
+        match wire::error(&events) {
+            Some((code, message)) => Answer::Told(code, message),
+            None if answered(&events) => Answer::Answered,
+            None => Answer::Ended,
+        }
+    }
+
+    /// [`Hostile::batch`], and where it was answered a pause of
+    /// [`IDLE_ROUND_TRIPS`] times its round trip: the client's own pace.
+    fn paced(&mut self, requests: &[u8], callback: u32) -> Answer {
+        let sent = Instant::now();
+        let answer = self.batch(requests, callback);
+        let round_trip = sent.elapsed();
+        self.round_trips.push(round_trip);
+        if answer == Answer::Answered {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the hostile client's own pace, the case's subject: idle for fifteen times the round trip the compositor answered a batch in, so that a client that only makes many objects keeps to a sixteenth of the compositor's time, half of what a client is granted"
+            )]
+            std::thread::sleep(round_trip * IDLE_ROUND_TRIPS);
+        }
+        answer
     }
 
     /// Ends the login, and with it the client.
@@ -323,16 +402,20 @@ fn ended(entries: &[CompositorEntry]) -> Vec<(Option<u32>, Bound)> {
 }
 
 /// A client that floods the compositor is disconnected, said in its entry
-/// with its process, read by root through `port` with `root`'s key: a surface, and a region of a thousand
-/// rectangles set as its opaque region without end -- each request makes
-/// the compositor copy the region, which costs it far more than writing the
-/// request costs the client, so that its socket never runs empty. Its
-/// process.
+/// with its process, read by root through `port` with `root`'s key: a
+/// surface, and a region of a thousand rectangles set as its opaque region
+/// without end, as fast as its login carries the requests. It is ended for
+/// its processor time: by one dispatch's deadline where it keeps its socket
+/// full, or by its window where the compositor drains the socket between
+/// its writes -- which of the two is the host's speed, no part of the
+/// claim. The client's writes end where the compositor shut its socket,
+/// within the case's one bound. Its process.
 fn a_flood_is_ended(machine: &Machine, (port, root): (u16, &Path), key: &Path, at: &Path) -> u32 {
     let Hostile {
         pid,
         mut login,
         mut requests,
+        deadline,
         ..
     } = Hostile::connected(port, key, &at.join("flood.said"));
     let mut made = wire::message(3, 0, &[4]);
@@ -341,44 +424,36 @@ fn a_flood_is_ended(machine: &Machine, (port, root): (u16, &Path), key: &Path, a
         made.extend(wire::message(5, 1, &[rectangle * 2, 0, 1, 1]));
     }
     let opaque = wire::message(4, 4, &[5]).repeat(256);
-    let writer = std::thread::spawn(move || {
-        if let Err(error) = requests.write_all(&made) {
-            return error.kind();
+    let (failed, failure) = std::sync::mpsc::channel();
+    let _writer = std::thread::spawn(move || {
+        let mut written = requests.write_all(&made);
+        while written.is_ok() {
+            written = requests.write_all(&opaque);
         }
-        loop {
-            if let Err(error) = requests.write_all(&opaque) {
-                return error.kind();
-            }
-        }
+        // The test gone, nobody reads the failure.
+        let _told = failed.send(written.err().map(|error| error.kind()));
     });
-    let deadline = Instant::now() + Timeout::Boot.duration();
-    while !writer.is_finished() {
-        assert!(
-            Instant::now() < deadline,
+    let left = deadline.saturating_duration_since(Instant::now());
+    let written = failure.recv_timeout(left).unwrap_or_else(|_| {
+        panic!(
             "the flooding client was never disconnected\n{}",
             tail(&plain(&machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the flooding client's writer ended, its thread looked at every 100 ms; the event it should wait on instead: a channel the writer sends on as its write fails, received within the bound"
-        )]
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    assert_eq!(
-        writer.join().expect("the writer"),
-        std::io::ErrorKind::BrokenPipe
-    );
+        )
+    });
+    assert_eq!(written, Some(std::io::ErrorKind::BrokenPipe));
     let _killed = login.kill();
     let _ = login.wait();
-    // Its entry, of the bound of the dispatch, names the kind of request
-    // its time went to most: the copy of the region it asks for without
-    // end.
-    let entry = disconnected(machine, (port, root), pid);
-    assert_eq!(entry.field(&BOUND), ["dispatch"], "{entry:?}");
+    // Its entry, of a bound of its processor time, names the kind of
+    // request its time went to most: the one it sends without end.
+    let entry = disconnected(machine, (port, root), (pid, deadline));
+    assert!(
+        matches!(entry.field(&BOUND).as_slice(), ["dispatch" | "window"]),
+        "{entry:?}"
+    );
     assert!(
         entry
             .text
-            .contains(" ms accounted, wl_surface.set_opaque_region took "),
+            .contains(" ms, accounted by kind of message, wl_surface.set_opaque_region took "),
         "{}",
         entry.text
     );
@@ -387,69 +462,126 @@ fn a_flood_is_ended(machine: &Machine, (port, root): (u16, &Path), key: &Path, a
 
 /// A client past the objects the compositor keeps for one is told
 /// `wl_display.no_memory` and disconnected, said in its entry, read by
-/// root through `port` with `root`'s key:
-/// `wl_display`, the registry, the compositor, a surface and the regions,
-/// the bound filled a recount's worth at a time, each answered and a
-/// quarter of the window apart, so that no dispatch comes near the
-/// deadline and the client is not taken for one that hogs the compositor;
-/// then one region more. Its process.
+/// root through `port` with `root`'s key: `wl_display`, the registry, the
+/// compositor, a surface and the regions, the bound filled a batch at a
+/// time, each answered before the next and the client at its own pace
+/// ([`Hostile::paced`]), so that no dispatch comes near the deadline and
+/// the client is not taken for one that hogs the compositor; messages
+/// enough after it for a count, each of which makes nothing, the client
+/// kept at the bound; then one region more, told at the batch it is
+/// counted in, and said held one past the bound. Its process.
 fn a_client_past_its_objects_is_ended(
     machine: &Machine,
     (port, root): (u16, &Path),
     key: &Path,
     at: &Path,
 ) -> u32 {
-    let mut client = Hostile::connected(port, key, &at.join("objects.said"));
+    let said = at.join("objects.said");
+    let began = Instant::now();
+    let mut client = Hostile::connected(port, key, &said);
     let pid = client.pid;
+    // Each request of the case is twelve bytes: a batch is as many as one
+    // write carries whole with its sync.
+    let batch = (WHOLE - wire::sync(0).len()) / wire::message(3, 1, &[0]).len();
     client.write(&wire::message(3, 0, &[4]));
+    // The regions, a batch's callback on the id after its last region, free
+    // again once answered.
     let regions = u32::try_from(quota::OBJECTS - 4).expect("ids");
     let ids: Vec<u32> = (5..5 + regions).collect();
-    for chunk in ids.chunks(clients::RECOUNT) {
+    for chunk in ids.chunks(batch) {
         let made: Vec<u8> = chunk
             .iter()
             .flat_map(|id| wire::message(3, 1, &[*id]))
             .collect();
-        client.write(&made);
         let callback = chunk.last().expect("a region") + 1;
-        assert_eq!(client.answered(callback), None);
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the hostile client's own pacing, the case's subject: a quarter of the dispatch window between its batches, so that no dispatch comes near the deadline"
-        )]
-        std::thread::sleep(quota::DISPATCH_WINDOW / 4);
+        assert_eq!(client.paced(&made, callback), Answer::Answered);
     }
     // Messages enough that the client is counted again, each of which
-    // makes nothing: `wl_surface.set_buffer_scale`.
-    let counted = wire::message(4, 8, &[1]).repeat(clients::RECOUNT);
-    client.write(&counted);
-    assert_eq!(client.answered(5 + regions), None);
-    let mut past = wire::message(3, 1, &[5 + regions]);
-    past.extend(&counted);
-    client.write(&past);
+    // makes nothing: `wl_surface.set_buffer_scale`. Kept at the bound.
+    let next = 5 + regions;
+    let scale = wire::message(4, 8, &[1]);
+    let counted: Vec<u8> = scale.repeat(batch);
+    let batches = clients::RECOUNT.div_ceil(batch);
+    for _ in 0..batches {
+        assert_eq!(client.paced(&counted, next), Answer::Answered);
+    }
+    // One region more, on the id the callbacks had: past the bound, and
+    // not counted yet ...
     assert_eq!(
-        client.answered(6 + regions),
-        Some((
+        client.paced(&wire::message(3, 1, &[next]), next + 1),
+        Answer::Answered
+    );
+    // ... until messages enough came since the last count: told at the
+    // batch it is counted in, written whole, so that the client has
+    // nothing more on its way. The compositor sends the batch's answer and
+    // the error together, after the batch; where the answer reached the
+    // test first, one sync more is answered only by a client still served.
+    let mut told = (0..batches)
+        .map(|_| client.paced(&counted, next + 1))
+        .find(|answer| *answer != Answer::Answered);
+    if told.is_none() {
+        told = Some(client.batch(&[], next + 1)).filter(|answer| *answer != Answer::Answered);
+    }
+    assert!(
+        told.is_some(),
+        "the client held one object past the bound and was served on"
+    );
+    let entry = disconnected(machine, (port, root), (pid, client.deadline));
+    assert_eq!(
+        told,
+        Some(Answer::Told(
             2,
             "the client holds more objects than the compositor keeps for one".to_owned()
-        ))
+        )),
+        "the compositor said {:?}; the client's login said: {}",
+        entry.text,
+        std::fs::read_to_string(&said).unwrap_or_default()
+    );
+    assert_eq!(entry.field(&BOUND), ["objects"], "{entry:?}");
+    assert!(
+        entry.text.ends_with(&format!(
+            "it held {} objects, past the {} a client may",
+            quota::OBJECTS + 1,
+            quota::OBJECTS
+        )),
+        "{}",
+        entry.text
+    );
+    let mut round_trips = client.round_trips.clone();
+    round_trips.sort_unstable();
+    println!(
+        "the objects' case: {} batches at the client's pace, their round trips {:?} to {:?}, \
+         median {:?}; {:?} in all",
+        round_trips.len(),
+        round_trips.first().copied().unwrap_or_default(),
+        round_trips.last().copied().unwrap_or_default(),
+        round_trips
+            .get(round_trips.len() / 2)
+            .copied()
+            .unwrap_or_default(),
+        began.elapsed()
     );
     client.hang_up();
-    disconnected(machine, (port, root), pid);
     pid
 }
 
-/// Waits, within a boot's patience, until the compositor said the client
-/// of process `pid` was disconnected ([`COMPOSITOR_CLIENT_DISCONNECTED`]),
-/// in an entry whose field [`CLIENT_PID`] names it, read by root through
-/// `port` with `root`'s key as the console grows by its lines: the entry.
-fn disconnected(machine: &Machine, (port, root): (u16, &Path), pid: u32) -> CompositorEntry {
+/// Waits, until the case's `deadline`, until the compositor said the
+/// client of process `pid` was disconnected
+/// ([`COMPOSITOR_CLIENT_DISCONNECTED`]), in an entry whose field
+/// [`CLIENT_PID`] names it, read by root through `port` with `root`'s key
+/// as the console grows by its lines: the entry.
+fn disconnected(
+    machine: &Machine,
+    (port, root): (u16, &Path),
+    (pid, deadline): (u32, Instant),
+) -> CompositorEntry {
     let pid = pid.to_string();
     let of_it = |entry: &&CompositorEntry| entry.field(&CLIENT_PID) == [pid.as_str()];
     let entries = compositor::awaited(
         machine,
         (port, root),
         &[&COMPOSITOR_CLIENT_DISCONNECTED],
-        Timeout::Boot.duration(),
+        deadline.saturating_duration_since(Instant::now()),
         |entries| entries.iter().any(|entry| of_it(&entry)),
     );
     let entry = entries.iter().find(of_it).cloned().unwrap_or_else(|| {

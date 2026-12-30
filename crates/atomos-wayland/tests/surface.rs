@@ -6,12 +6,16 @@
 
 mod common;
 
+use std::sync::Arc;
+
 use atomos_wayland::compositor::{
-    self, Attached, BufferAssignment, Damage, Operation, Region, Role, RoleTaken, SurfaceState,
+    self, Attached, BufferAssignment, Damage, Operation, Region, RegionData, Role, RoleTaken,
+    SurfaceState,
 };
 use atomos_wayland::geometry::{Buffer, Logical, Point, Rectangle, Size, Transform};
 use atomos_wayland::quota;
 use atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer;
+use atomos_wayland_protocols::wayland::server::wl_region::WlRegion;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_server::ObjectId;
 use atomos_wayland_server::Resource;
@@ -111,8 +115,8 @@ fn a_commit_applies_the_buffer_its_damage_scale_transform_and_regions() {
     assert_eq!(state.buffer_scale, 2);
     assert_eq!(state.buffer_transform, Transform::Rotated90);
     assert_eq!(
-        state.opaque_region,
-        Some(Region {
+        state.opaque_region.as_deref(),
+        Some(&Region {
             rectangles: vec![
                 (Operation::Add, rectangle(0, 0, 8, 8)),
                 (Operation::Subtract, rectangle(2, 2, 2, 2)),
@@ -120,8 +124,8 @@ fn a_commit_applies_the_buffer_its_damage_scale_transform_and_regions() {
         })
     );
     assert_eq!(
-        state.input_region,
-        Some(Region {
+        state.input_region.as_deref(),
+        Some(&Region {
             rectangles: vec![(Operation::Add, rectangle(1, 1, 4, 4))],
         })
     );
@@ -132,6 +136,79 @@ fn a_commit_applies_the_buffer_its_damage_scale_transform_and_regions() {
     world.pump();
     let state = current(&world, &surface);
     assert_eq!((state.opaque_region, state.input_region), (None, None));
+    world.assert_served();
+}
+
+/// A region handed to a surface is shared, not copied, by the hand-over and
+/// by the commit, until the client changes the region: then the region's
+/// object alone takes a copy, and the surface keeps what it took. A region
+/// no surface holds is changed where it is.
+#[test]
+fn a_region_handed_to_a_surface_is_shared_until_the_client_changes_it() {
+    let mut world = World::new();
+    let surface = world.surface();
+    let region = world.region();
+    region.add(0, 0, 8, 8);
+    world.pump();
+    let on_server: WlRegion = world.on_server(&region);
+    let data = on_server
+        .data::<RegionData>()
+        .expect("a region of the crate's");
+    region.add(8, 0, 8, 8);
+    surface.set_opaque_region(Some(&region));
+    surface.set_input_region(Some(&region));
+    surface.commit();
+    world.pump();
+    let handed = data.snapshot();
+    let handed_over = current(&world, &surface);
+    for (which, taken) in [
+        ("opaque", &handed_over.opaque_region),
+        ("input", &handed_over.input_region),
+    ] {
+        assert!(
+            taken
+                .as_ref()
+                .is_some_and(|taken| Arc::ptr_eq(taken, &handed)),
+            "the surface's {which} region is not the region it was handed"
+        );
+    }
+    region.add(16, 0, 8, 8);
+    world.pump();
+    let changed = data.snapshot();
+    assert!(
+        !Arc::ptr_eq(&changed, &handed),
+        "a region the surface holds was changed under it"
+    );
+    let kept = current(&world, &surface);
+    assert!(
+        kept.opaque_region
+            .as_ref()
+            .is_some_and(|taken| Arc::ptr_eq(taken, &handed)),
+        "the surface's region was copied when the client changed its own"
+    );
+    let added = |rectangles: &[(i32, i32)]| Region {
+        rectangles: rectangles
+            .iter()
+            .map(|&(x, y)| (Operation::Add, rectangle(x, y, 8, 8)))
+            .collect(),
+    };
+    assert_eq!(*handed, added(&[(0, 0), (8, 0)]));
+    assert_eq!(*changed, added(&[(0, 0), (8, 0), (16, 0)]));
+    // The surface lets go, and the region is the client's alone again.
+    surface.set_opaque_region(None);
+    surface.set_input_region(None);
+    surface.commit();
+    world.pump();
+    drop((handed_over, kept, handed, changed));
+    let alone = Arc::as_ptr(&data.snapshot());
+    region.add(24, 0, 8, 8);
+    world.pump();
+    assert_eq!(
+        Arc::as_ptr(&data.snapshot()),
+        alone,
+        "a region no surface holds was copied to be changed"
+    );
+    assert_eq!(*data.snapshot(), added(&[(0, 0), (8, 0), (16, 0), (24, 0)]));
     world.assert_served();
 }
 
@@ -760,4 +837,71 @@ fn a_caption_s_surfaces_take_its_role_and_any_other_is_refused() {
         "a caption's icon and title are one surface"
     );
     assert_eq!(world.server.captions, []);
+}
+
+/// What handing a region to a surface costs the compositor: the processor
+/// time of the dispatching thread for `wl_surface.set_opaque_region` of a
+/// region of one rectangle and of a thousand, a request at a time, said
+/// per request -- the second the request a flood sends without end
+/// (`atomos-cli`'s desktop acceptance), whose line said some 5 us a
+/// request (stack 2b, 2026-12-29: 205 ms in 42,590 handled). The client
+/// speaks the wire by hand, and the display alone dispatches it: what is
+/// measured is the backend's reading and the handler's work, no account.
+#[test]
+#[ignore = "a measurement: run it with --ignored when what handing a region to a surface costs is measured again (block hostilepace), in a release build, its figures said with --nocapture"]
+fn what_handing_a_region_to_a_surface_costs() {
+    use std::io::Write as _;
+
+    use atomos_testkit::budget::held::thread_time;
+    use atomos_testkit::wire as raw;
+    use atomos_wayland_server::Display;
+
+    use common::server::{Kept, Served as _, Server};
+
+    /// Requests handed over a dispatch at a time, and dispatches measured.
+    const BATCH: usize = 1024;
+    const DISPATCHES: usize = 40;
+    for rectangles in [1_u32, 1000] {
+        let mut display = Display::<Server>::new().expect("a display");
+        let mut server = Server::made(&display.handle());
+        let (theirs, mut ours) = std::os::unix::net::UnixStream::pair().expect("a pair");
+        let _client = display
+            .handle()
+            .insert_client(theirs, Arc::new(Kept::default()))
+            .expect("served");
+        let mut turn = |ours: &mut std::os::unix::net::UnixStream, bytes: &[u8]| {
+            ours.write_all(bytes).expect("written");
+            let began = thread_time();
+            display.dispatch_clients(&mut server).expect("dispatched");
+            let spent = thread_time().saturating_sub(began);
+            let _flushed = display.flush_clients();
+            spent
+        };
+        turn(&mut ours, &[raw::get_registry(2), raw::sync(3)].concat());
+        let heard = raw::read_events(&mut ours).expect("its events");
+        let (name, _, _) = raw::globals(&heard, 2)
+            .into_iter()
+            .find(|(_, interface, _)| interface == "wl_compositor")
+            .expect("a compositor announced");
+        // The compositor as 3, a surface as 4, a region of `rectangles`
+        // as 5.
+        let mut made = raw::bind(2, name, "wl_compositor", 4, 3);
+        made.extend(raw::message(3, 0, &[4]));
+        made.extend(raw::message(3, 1, &[5]));
+        for rectangle in 0..rectangles {
+            made.extend(raw::message(5, 1, &[rectangle * 2, 0, 1, 1]));
+        }
+        turn(&mut ours, &made);
+        let batch = raw::message(4, 4, &[5]).repeat(BATCH);
+        let spent: std::time::Duration = (0..DISPATCHES).map(|_| turn(&mut ours, &batch)).sum();
+        assert!(
+            raw::error(&raw::read_events(&mut ours).expect("its events")).is_none(),
+            "the client was ended"
+        );
+        let requests = u32::try_from(BATCH * DISPATCHES).expect("few");
+        println!(
+            "wl_surface.set_opaque_region of {rectangles} rectangle(s): {} ns of processor time a request",
+            (spent / requests).as_nanos()
+        );
+    }
 }

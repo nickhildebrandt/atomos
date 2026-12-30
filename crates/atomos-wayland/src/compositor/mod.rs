@@ -307,10 +307,12 @@ pub struct SurfaceState {
     /// What changed and has to be drawn again, not yet taken by the
     /// compositor.
     pub damage: Vec<Damage>,
-    /// What part of the surface hides what is beneath it.
-    pub opaque_region: Option<Region>,
+    /// What part of the surface hides what is beneath it: the region as
+    /// the client handed it over, shared with the region's object until
+    /// the client changes it ([`RegionData::snapshot`]).
+    pub opaque_region: Option<Arc<Region>>,
     /// What part of the surface takes input; all of it where `None`.
-    pub input_region: Option<Region>,
+    pub input_region: Option<Arc<Region>>,
     /// Callbacks to answer once a frame drawn with this state is shown.
     pub frame_callbacks: Vec<WlCallback>,
     /// Callbacks to answer once the compositor is done with the buffer this
@@ -591,11 +593,13 @@ pub(crate) struct Inner {
 
 impl Inner {
     /// The bytes of what its client said that the surface holds: its
-    /// damage and its regions, pending, cached and current, each copy as
-    /// the copy it is.
+    /// damage and its regions, pending, cached and current, each state's
+    /// regions whole whether it shares them with another state or with
+    /// the region's object or not: counted as when each was a copy, a bound
+    /// above what the states share.
     pub(crate) fn retained_bytes(&self) -> usize {
         let held = |state: &SurfaceState| {
-            let rectangles = |region: &Option<Region>| {
+            let rectangles = |region: &Option<Arc<Region>>| {
                 region.as_ref().map_or(0, |region| region.rectangles.len())
             };
             state.damage.len() * size_of::<Damage>()

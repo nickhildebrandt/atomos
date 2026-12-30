@@ -230,16 +230,19 @@ fn what_a_store_held_is_given_back_as_it_goes_and_a_neighbour_s_bytes_are_its_ow
     surface.set_opaque_region(Some(&region));
     world.assert_served();
     let id = world.client.id();
-    // Two rectangles in the region, one damage and two copies of the
-    // region in the surface's pending state.
+    // Two rectangles in the region, one damage, and the region's two
+    // rectangles again for the surface's pending state: the state shares
+    // the region and is charged as a copy of it, a bound above what is
+    // shared.
     assert_eq!(
         world.server.retained.held(&id),
         2 * RECTANGLE + DAMAGE + 2 * RECTANGLE
     );
     assert_eq!(world.server.retained.held(&neighbour.client.id()), 0);
     // The commit moves the damage into the current state, where the
-    // compositor may take it, and copies the region there: the pending
-    // copy stays, as the protocol says.
+    // compositor may take it, and shares the region there too: the pending
+    // state keeps it, as the protocol says, and each state is charged the
+    // region as a copy, a bound above what the three share.
     surface.commit();
     world.assert_served();
     let on_server: ServerSurface = world.on_server(&surface);
