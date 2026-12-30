@@ -234,10 +234,12 @@ fn the_subsystem_changes_the_backend_s_step_and_what_the_firewall_holds_back_and
     // once for each subsystem: every step but the backend's the same, its
     // inputs and its packages too, but for the unit the firewall holds
     // back until its ruleset is loaded (O3) and the memory module keeps
-    // (the review's finding 1), and AppArmor's parser the hardening module
-    // installs for the atomos Network Manager's profile, enforced (roadmap
-    // M4.9). Oracle: the relation itself, and the decision's words for what
-    // differs.
+    // (the review's finding 1); AppArmor's parser, which the hardening
+    // module installs under both -- for the waiter of the clock
+    // synchronised, enforced on every machine (D-20261230-0038-3), and for
+    // the atomos Network Manager's profile under the preview (roadmap M4.9)
+    // -- is the same. Oracle: the relation itself, and the decision's words
+    // for what differs.
     let (networkmanager, named, mut others) =
         backend_apart(planned_steps(&bound_for(Subsystem::NetworkManager)));
     let (preview, previewed_named, mut previewed) =
@@ -251,19 +253,25 @@ fn the_subsystem_changes_the_backend_s_step_and_what_the_firewall_holds_back_and
     assert_eq!(differ, [], "the steps that differ, by the inputs that do");
     // The firewall holds back the service that owns the links; the memory
     // module keeps it as the network that must survive, and says so only
-    // under the preview, its step otherwise today's; and the parser that
-    // loads its enforced profile is installed under the preview alone.
+    // under the preview, its step otherwise today's; the parser that loads
+    // an enforced profile is installed under both, and the one loader loads
+    // the waiter's profile under both and the atomos Network Manager's
+    // beside it under the preview.
     assert_eq!(
         (named, previewed_named),
         (
             BTreeMap::from([
                 ("firewall", "NetworkManager.service".to_owned()),
-                ("hardening", String::new()),
+                ("hardening", APPARMOR.to_owned()),
+                ("loader", "atomos-time-synchronised".to_owned()),
             ]),
             BTreeMap::from([
                 ("firewall", NETWORK_MANAGER_UNIT.to_owned()),
                 ("hardening", APPARMOR.to_owned()),
-                ("loader", "atomos-network-manager".to_owned()),
+                (
+                    "loader",
+                    "atomos-network-manager atomos-time-synchronised".to_owned(),
+                ),
                 ("memory", NETWORK_MANAGER_UNIT.to_owned()),
             ])
         )
@@ -512,17 +520,26 @@ fn the_preview_s_atomos_network_manager_runs_under_its_profile_enforced_loaded_b
         loading.get("ExecStart").map(String::as_str),
         Some(
             "/usr/sbin/apparmor_parser --replace --skip-cache -- \
-             /etc/apparmor.d/atomos-network-manager"
+             /etc/apparmor.d/atomos-network-manager \
+             /etc/apparmor.d/atomos-time-synchronised"
         )
     );
-    // Where NetworkManager owns the links, nothing of the kind is laid.
+    // Where NetworkManager owns the links, the loader loads the waiter's
+    // profile alone, enforced on every machine (D-20261230-0038-3).
     let mut shipped = common::image();
     common::build_into(
         &mut shipped,
         &bound_for(Subsystem::NetworkManager),
         &Nothing,
     );
-    assert!(!shipped.exists(&format!("/etc/systemd/system/{loader}")));
+    let loading = directives(&text(&shipped, &format!("/etc/systemd/system/{loader}")));
+    assert_eq!(
+        loading.get("ExecStart").map(String::as_str),
+        Some(
+            "/usr/sbin/apparmor_parser --replace --skip-cache -- \
+             /etc/apparmor.d/atomos-time-synchronised"
+        )
+    );
 }
 
 #[test]

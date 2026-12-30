@@ -189,6 +189,7 @@ enable atomos-time-retain-journal.timer
 
 # The units the k3s module runs:
 enable atomos-cluster-founding.socket
+enable atomos-pod-tasks.service
 enable k3s.service
 
 # The units the keyboard module runs:
@@ -246,9 +247,10 @@ enable systemd-pstore.service
 
 # The units the time module runs:
 enable atomos-time-steer.socket
-enable atomos-time-synchronised.path
+enable atomos-time-synchronised.service
 enable atomos-time-wait.service
 enable atomos-time.service
+enable atomos-time.socket
 
 # The units the updates module runs:
 # systemd-boot-check-no-failures.service starts because a version on trial is marked good only after a start in which no unit failed (decision 0067)

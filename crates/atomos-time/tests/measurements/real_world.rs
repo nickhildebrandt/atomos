@@ -21,7 +21,7 @@ use atomos_time::hypervisor::{CLOCKS, DEVICE, Device};
 use atomos_time::program::{self, Context};
 use atomos_time::steering::{Bounds, Steerer};
 use atomos_time::synchronise::{Resolvers, Synchroniser};
-use atomos_time_record::{State, Status};
+use atomos_time_interface::State;
 
 use crate::common::steering::{Model, NANOSECONDS, listening};
 
@@ -60,13 +60,14 @@ fn the_recommended_time_servers_answer_the_time_service_s_own_client() {
     // again for a request nobody took. Every server must
     // agree keys, answer with a time proven by them, and be taken by the
     // selection as agreeing with the others once the filters have their
-    // first samples (eight, a request every 16 s); the record the
-    // synchroniser writes is printed whole, the measurement's record.
+    // first samples (eight, a request every 16 s); what the synchroniser
+    // knows, as its interface says it, is printed whole, the measurement's
+    // record.
     let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     let machine = Context::of_the_machine();
     let context = Context {
         configuration: directory.path().join("time.yaml"),
-        status: directory.path().join("status"),
+        interface: directory.path().join(atomos_time_interface::INTERFACE),
         socket: directory.path().join("steer"),
         saved: directory.path().join("clock"),
         ..machine
@@ -113,9 +114,7 @@ fn the_recommended_time_servers_answer_the_time_service_s_own_client() {
             scope.spawn(|| program::steer(&listener, owner, &mut steerer, &mut steerer_said));
         let recorded = loop {
             synchroniser.round(&mut unread, Timeout::Answer.duration() / 100, &mut journal);
-            let record =
-                Status::read(&std::fs::read_to_string(&context.status).unwrap_or_default())
-                    .unwrap_or_default();
+            let record = synchroniser.synchronisation(false);
             for (index, source) in record.sources.iter().enumerate() {
                 if source.offset.is_some() && answered_at[index].is_none() {
                     answered_at[index] = Some(started.elapsed());

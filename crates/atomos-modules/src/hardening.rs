@@ -287,10 +287,12 @@ pub fn message_drop_in(unit: &str) -> String {
 /// `AppArmor`'s package, whose parser loads the enforced profiles into the
 /// kernel at every start (roadmap M4.9) and, on a cluster's member, the
 /// profile k3s's containerd gives its containers (measurement 0400):
-/// installed where [`atomos_config::expectations::parser_on`] says, and on
-/// no other machine -- the coordinator's rulings of 2026-12-29, which take
-/// Debian's package as every package of an image comes until the recipe
-/// builds it (M24.29), and of 2026-12-30, every member of a cluster alike.
+/// installed where [`atomos_config::expectations::parser_on`] says -- every
+/// machine, as each runs the waiter of the clock synchronised under its
+/// enforced profile (D-20261230-0038-3) -- the coordinator's rulings of
+/// 2026-12-29, which take Debian's package as every package of an image
+/// comes until the recipe builds it (M24.29), and of 2026-12-30, every
+/// member of a cluster alike.
 pub const APPARMOR: &str = "apparmor";
 
 /// What of [`APPARMOR`] an image keeps, each named: the parser, which the
