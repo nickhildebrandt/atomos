@@ -317,16 +317,21 @@ impl Window {
 
     /// Starts a video by the first encoder of the catalogue's table the
     /// machine has and plays, the others kept to be tried in turn
-    /// ([`recording::encoders`]), the codec the person chose first.
+    /// ([`recording::encoders`]), the codec the person chose first; an
+    /// encoder that gave way while the window is open is passed over.
     fn record(&self, pipeline: &Rc<Pipeline>) {
         // The graphics processor's rows need its post-processor to turn a
         // turned camera's frames; where it cannot, they are passed over.
         let turns = pipeline::turns_on_card(pipeline.orientation());
         let present = |element: &str| pipeline::recordable(element, turns);
         let wanted = settings::video_codec(&self.settings());
+        let given_way = self.imp().given_way.borrow().clone();
         self.record_with(
             pipeline,
-            recording::encoders(present, pipeline::plays, wanted),
+            recording::encoders(present, pipeline::plays, wanted)
+                .into_iter()
+                .filter(|chosen| !given_way.contains(&chosen.row))
+                .collect(),
         );
     }
 
@@ -418,12 +423,19 @@ impl Window {
     /// A video its encoder failed before anything reached its file:
     /// recorded again by the next encoder where one is left and the window
     /// is not closing, said in the journal with why the one before failed;
-    /// else failed, said to the person.
-    fn unstarted(&self, error: &glib::Error) {
+    /// else failed, said to the person. An encoder that was handed no
+    /// frame (`untaken`, [`Happened::Untaken`]) is passed over while the
+    /// window is open; one that failed for another reason -- its
+    /// microphone's, say, which the branch holds too -- is tried again
+    /// with the next video.
+    fn unstarted(&self, error: &glib::Error, untaken: bool) {
         let imp = self.imp();
         let mut untried = imp.untried.take();
         let said = atomos_error::said(error);
         let failed = (!untried.is_empty()).then(|| untried.remove(0));
+        if let Some(failed) = failed.filter(|_| untaken) {
+            imp.given_way.borrow_mut().push(failed.row);
+        }
         let pipeline = self.pipeline().filter(|_| !imp.closing.get());
         if let (Some(failed), Some(next), Some(pipeline)) = (failed, untried.first(), pipeline) {
             atomos_journal::say(
@@ -497,7 +509,13 @@ impl Window {
             }
             Happened::Unstarted(path, error) => {
                 places::released(&path);
-                self.unstarted(&error);
+                self.unstarted(&error, false);
+            }
+            Happened::Untaken(path, error) => {
+                // Its file holds no picture, whatever its muxer wrote of
+                // the header or the sound: it goes whole.
+                places::discarded(&path);
+                self.unstarted(&error, true);
             }
             Happened::Unrecorded(path, error) => {
                 places::released(&path);

@@ -152,9 +152,11 @@ pub fn released(path: &Path) {
     }
 }
 
-/// Takes back the file reserved at `path` for a picture that failed:
-/// whatever was written of it is no picture, and it is removed -- where it
-/// is a file, never a device or a link it might have been replaced by.
+/// Takes back the file reserved at `path` for a capture that holds no
+/// picture -- a picture that failed, or a video given up before its
+/// encoder was handed a frame --: whatever was written of it is no
+/// picture, and it is removed -- where it is a file, never a device or a
+/// link it might have been replaced by.
 pub fn discarded(path: &Path) {
     if std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file()) {
         let _ = std::fs::remove_file(path);
