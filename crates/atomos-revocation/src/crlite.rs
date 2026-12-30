@@ -128,6 +128,9 @@ pub(crate) struct Layout {
     /// The most exceptions a block of it held as it was read: a block
     /// asked since that holds more no longer fits it.
     exceptions: u64,
+    /// The exceptions of all its blocks, each one a read a question of
+    /// its block may make: what a list counts among what it holds.
+    excepted: u64,
 }
 
 impl Layout {
@@ -158,7 +161,7 @@ impl Layout {
             });
         }
         let coverage = coverage(&mut cursor)?;
-        let (index, exceptions) = index(&mut cursor)?;
+        let (index, exceptions, excepted) = index(&mut cursor)?;
         let (issuers, blocks): (Vec<Digest>, Vec<u32>) = index.into_iter().unzip();
         let at = cursor.at();
         let columns = cursor.count(Cursor::u64, 8, "the approximate columns")?;
@@ -177,12 +180,18 @@ impl Layout {
             approximate,
             exact,
             exceptions,
+            excepted,
         };
         let laid = layout.on(place, base, &issuers);
         for at in &layout.blocks {
             layout.reach(&laid, *at)?;
         }
         Ok((layout, issuers))
+    }
+
+    /// The exceptions of all its blocks.
+    pub(crate) const fn excepted(&self) -> u64 {
+        self.excepted
     }
 
     /// Its blocks, which lie in the order of `own`, its issuers, laid in
@@ -288,13 +297,18 @@ fn coverage(cursor: &mut Cursor<'_>) -> Result<Vec<(Digest, Interval)>, Unread> 
         .collect())
 }
 
+/// A filter's index as read: each block's issuer and the place of its
+/// key, the most exceptions a block holds, and the exceptions of all its
+/// blocks.
+type Index = (Vec<(Digest, u32)>, u64, u64);
+
 /// The index: the place of each block's key, the keys in increasing order,
-/// each block's fields and exceptions bounded; and the most exceptions a
-/// block holds.
-fn index(cursor: &mut Cursor<'_>) -> Result<(Vec<(Digest, u32)>, u64), Unread> {
+/// each block's fields and exceptions bounded ([`Index`]).
+fn index(cursor: &mut Cursor<'_>) -> Result<Index, Unread> {
     let count = cursor.count(Cursor::u64, LEAST_BLOCK, "the index's blocks")?;
     let mut blocks: Vec<(Digest, u32)> = Vec::with_capacity(count);
     let mut most = 0;
+    let mut total: u64 = 0;
     let mut previous: Option<Digest> = None;
     for _ in 0..count {
         let at = cursor.at();
@@ -329,7 +343,9 @@ fn index(cursor: &mut Cursor<'_>) -> Result<(Vec<(Digest, u32)>, u64), Unread> {
             });
         }
         let exceptions = cursor.count(Cursor::u64, 8, "the exceptions")?;
-        most = most.max(u64::try_from(exceptions).unwrap_or(u64::MAX));
+        let counted = u64::try_from(exceptions).unwrap_or(u64::MAX);
+        most = most.max(counted);
+        total = total.saturating_add(counted);
         for _ in 0..exceptions {
             let at = cursor.at();
             let length = cursor.u64("an exception's length")?;
@@ -352,7 +368,7 @@ fn index(cursor: &mut Cursor<'_>) -> Result<(Vec<(Digest, u32)>, u64), Unread> {
         })?;
         blocks.push((issuer, place));
     }
-    Ok((blocks, most))
+    Ok((blocks, most, total))
 }
 
 /// A column: its count of words and where the words lie.
