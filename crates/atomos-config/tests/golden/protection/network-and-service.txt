@@ -1,0 +1,19 @@
+# lab.atomos.yaml
+
+C2 lan: this machine tcp/22 (client to server, same network, allowed)
+  ADM  other      held by the network's provider, in its own matrix
+  ISO  other      held by the network's provider, in its own matrix
+  NFT  held       this machine's own input chain, answering what it opens and nothing else, held by `firewall:answers/lan`
+  XDP  other      held by the network's provider, in its own matrix
+  IDS  other      held by the network's provider, in its own matrix
+  RL   other      held by the network's provider, in its own matrix
+  HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
+C2 lan: this machine tcp/80 (client to server, same network, allowed)
+  ADM  other      held by the network's provider, in its own matrix
+  ISO  other      held by the network's provider, in its own matrix
+  NFT  held       this machine's own input chain, answering what it opens and nothing else, held by `firewall:answers/lan`
+  XDP  other      held by the network's provider, in its own matrix
+  IDS  other      held by the network's provider, in its own matrix
+  RL   other      held by the network's provider, in its own matrix
+  HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
+

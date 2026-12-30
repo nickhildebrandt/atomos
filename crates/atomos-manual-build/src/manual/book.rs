@@ -77,6 +77,7 @@ impl Preprocessor for Atomos {
         let sources = diagrams::sources(&self.root)?;
         let mut found = self.found.borrow_mut();
         let grammar = atomos_cli::command_line::command();
+        let commands = commands::named(&grammar);
         let mut used = BTreeSet::new();
         let (pictures, faults) = pictures::made(&self.root, &self.workspace, false);
         found.faults.extend(faults);
@@ -85,11 +86,18 @@ impl Preprocessor for Atomos {
             found.faults.push(why);
             crate::site::Roadmap::default()
         });
+        let mut tasks = BTreeSet::new();
         book.for_each_chapter_mut(|chapter| {
-            let Some(source) = chapter.source_path.clone() else {
+            // A page written, with its place in the book: a page the build
+            // generates has no source, and a draft no place.
+            let (Some(source), Some(at)) = (chapter.source_path.clone(), chapter.path.clone())
+            else {
                 return;
             };
             found.written += 1;
+            if pages::task(&chapter.content) {
+                tasks.insert(at.clone());
+            }
             let (drawn, faults) = diagrams::inline(
                 &source.display().to_string(),
                 &chapter.content,
@@ -110,6 +118,9 @@ impl Preprocessor for Atomos {
                 Ok(page) => chapter.content = page,
                 Err(faults) => found.faults.extend(faults),
             }
+            let (linked, faults) = commands::linked(&at, &chapter.content, &commands);
+            chapter.content = linked;
+            found.faults.extend(faults);
             let generated = match chapter.path.as_deref().and_then(Path::to_str) {
                 Some(COMMANDS) => commands::pages(&grammar),
                 Some(CONFIGURATION) => configuration::pages(),
@@ -144,6 +155,7 @@ impl Preprocessor for Atomos {
             chapter.content = transcripts::rendered(&chapter.content);
         });
         found.faults.extend(structure::faults(&book));
+        found.faults.extend(structure::unreached(&book, &tasks));
         found.faults.extend(
             sources
                 .iter()

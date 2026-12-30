@@ -12,12 +12,19 @@
 //! says, in the same words. And [`missing`] holds the pages to the grammar:
 //! every command a page, every option on its page. atomos has no manual
 //! pages: the manual and `--help` are its help (D-20261227-1912-7).
+//!
+//! A written page links a command's page by naming the command as code,
+//! `atomos build`: the build makes it a link ([`linked`]), as a page's own
+//! sources cannot name a page only the build makes.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::path::Path;
 
 use atomos_cli::command_line::{documented, page_name};
 use clap::{Arg, Command};
+use mdbook_markdown::pulldown_cmark::{Event, Tag, TagEnd};
+use mdbook_markdown::{MarkdownOptions, new_cmark_parser};
 
 /// A page generated, its title and its Markdown, and where the sidebar
 /// nests it.
@@ -55,6 +62,91 @@ pub(super) fn pages(grammar: &Command) -> BTreeMap<String, Generated> {
             )
         })
         .collect()
+}
+
+/// Every command that has a page, by its words, `["atomos", "vault",
+/// "set"]`: the page's path in the book.
+pub(super) fn named(grammar: &Command) -> BTreeMap<Vec<String>, String> {
+    documented(grammar)
+        .into_iter()
+        .map(|(words, _)| {
+            let at = path(&words);
+            (words, at)
+        })
+        .collect()
+}
+
+/// `content`, the written page at `at` in the book, with every command it
+/// writes as code -- `atomos build`, `atomos validate gw --expectations`
+/// -- made a link to the page of the longest command of `commands` its
+/// words begin with; and a fault for each that names no command: its
+/// longest command has commands of its own, and the next word is none of
+/// them, an option (`-`) or a placeholder (`<`) -- a word mistyped, or a
+/// command renamed since the page was written. Code in a link, an image
+/// or a heading is left as it is, and so are `atomos` alone, the program's
+/// name, and `atomos` before a word in capitals, a name of its parts --
+/// `atomos Setup`, `atomos Desktop` -- as no command is written so.
+pub(super) fn linked(
+    at: &Path,
+    content: &str,
+    commands: &BTreeMap<Vec<String>, String>,
+) -> (String, Vec<String>) {
+    let up = "../".repeat(
+        at.parent()
+            .map_or(0, |directory| directory.components().count()),
+    );
+    let mut within = 0_usize;
+    let mut spans = Vec::new();
+    let mut faults = Vec::new();
+    for (event, range) in new_cmark_parser(content, &MarkdownOptions::default()).into_offset_iter()
+    {
+        match event {
+            Event::Start(Tag::Link { .. } | Tag::Image { .. } | Tag::Heading { .. }) => within += 1,
+            Event::End(TagEnd::Link | TagEnd::Image | TagEnd::Heading(_)) => {
+                within = within.saturating_sub(1);
+            }
+            Event::Code(code) if within == 0 => {
+                let words: Vec<String> = code.split_whitespace().map(str::to_owned).collect();
+                let Some((length, page)) = (1..=words.len())
+                    .rev()
+                    .find_map(|length| commands.get(&words[..length]).map(|page| (length, page)))
+                else {
+                    continue;
+                };
+                if words.len() == 1 {
+                    continue;
+                }
+                let next = &words[length..];
+                if length == 1 && next[0].starts_with(char::is_uppercase) {
+                    continue;
+                }
+                let unknown = next.first().is_some_and(|word| {
+                    !word.starts_with(['-', '<'])
+                        && commands.keys().any(|named| {
+                            named.len() > length && named.starts_with(&words[..length])
+                        })
+                });
+                if unknown {
+                    faults.push(format!(
+                        "{}: `{code}` names no command: `{}` has no command `{}`; a page \
+                         names the commands `atomos --help` lists",
+                        at.display(),
+                        words[..length].join(" "),
+                        next[0]
+                    ));
+                } else {
+                    spans.push((range, format!("{up}{page}")));
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut made = content.to_owned();
+    for (range, page) in spans.into_iter().rev() {
+        let written = &content[range.clone()];
+        made.replace_range(range, &format!("[{written}]({page})"));
+    }
+    (made, faults)
 }
 
 /// The arguments and options a page lists: all but the hidden ones and
@@ -278,7 +370,7 @@ mod tests {
 
     use clap::{Arg, ArgAction, Command};
 
-    use super::{escaped, missing, pages};
+    use super::{escaped, linked, missing, named, pages};
 
     /// A grammar of its own, small enough to read, with what the real one
     /// has: a global flag, an option with values and a default, a
@@ -458,5 +550,69 @@ mod tests {
                 "`atomos vault set`'s page does not list length, written `--length`",
             ]
         );
+    }
+
+    #[test]
+    fn a_command_written_as_code_links_its_page_by_its_longest_command() {
+        let commands = named(&grammar());
+        assert_eq!(
+            commands.get(&["atomos".to_owned(), "vault".to_owned(), "set".to_owned()][..]),
+            Some(&"reference/commands/atomos-vault-set.md".to_owned())
+        );
+        let page = "# `atomos vault`\n\n\
+                    Run `atomos vault set db --length 32`, then `atomos vault`; \
+                    `atomos --verbose` too.\n\n\
+                    Not `atomos` alone, nor `cargo vault`, nor \
+                    [`atomos vault`](elsewhere.md), nor ![`atomos vault`](p.png).\n\n\
+                    ```console\n$ atomos vault\n```\n";
+        assert_eq!(
+            linked(std::path::Path::new("guides/a/page.md"), page, &commands).0,
+            "# `atomos vault`\n\n\
+             Run [`atomos vault set db --length 32`](../../reference/commands/atomos-vault-set.md), \
+             then [`atomos vault`](../../reference/commands/atomos-vault.md); \
+             [`atomos --verbose`](../../reference/commands/atomos.md) too.\n\n\
+             Not `atomos` alone, nor `cargo vault`, nor \
+             [`atomos vault`](elsewhere.md), nor ![`atomos vault`](p.png).\n\n\
+             ```console\n$ atomos vault\n```\n"
+        );
+        // A page at the book's root links from there.
+        assert_eq!(
+            linked(
+                std::path::Path::new("index.md"),
+                "`atomos vault`",
+                &commands
+            ),
+            (
+                "[`atomos vault`](reference/commands/atomos-vault.md)".to_owned(),
+                Vec::new()
+            )
+        );
+    }
+
+    #[test]
+    fn a_command_no_grammar_has_is_a_fault_and_no_link() {
+        // A word mistyped under `atomos` and under a command of commands
+        // -- or one renamed since -- is said, where an option, a
+        // placeholder and an operand of a command without commands are not.
+        let commands = named(&grammar());
+        let page = "`atomos vaults set x`, `atomos vault sett x`, `atomos vault <command>`, \
+                    `atomos -v vault`, `atomos vault set db extra`, `atomos Setup: <machine>`";
+        let (made, faults) = linked(std::path::Path::new("a.md"), page, &commands);
+        assert_eq!(
+            faults,
+            [
+                "a.md: `atomos vaults set x` names no command: `atomos` has no command \
+                 `vaults`; a page names the commands `atomos --help` lists",
+                "a.md: `atomos vault sett x` names no command: `atomos vault` has no command \
+                 `sett`; a page names the commands `atomos --help` lists",
+            ]
+        );
+        assert!(
+            made.starts_with("`atomos vaults set x`, `atomos vault sett x`, ["),
+            "{made}"
+        );
+        // A name of atomos's parts, in capitals, is neither linked nor said.
+        assert!(made.ends_with(", `atomos Setup: <machine>`"), "{made}");
+        assert_eq!(made.matches("](").count(), 3, "{made}");
     }
 }
