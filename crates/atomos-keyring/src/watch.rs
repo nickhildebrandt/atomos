@@ -268,8 +268,8 @@ pub fn keep(mut watch: Watch) -> ! {
         }
         #[expect(
             clippy::disallowed_methods,
-            reason = "the watch looks again after its period, as its periods say: what it looks \
-                      at, the ends of certificates, comes with the clock, which no event marks"
+            reason = "the watch looks again after its period, a dated debt (ci/temporary-code.tsv, \
+                      roadmap M0.186) that a wall-clock timer a clock step cancels ends"
         )]
         std::thread::sleep(watch.periods.every());
     }
