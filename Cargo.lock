@@ -2890,20 +2890,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "atomos-kms"
-version = "0.1.0"
-dependencies = [
- "atomos-cryptography",
- "atomos-error",
- "atomos-hexadecimal",
- "atomos-protobuf",
- "atomos-secret",
- "atomos-testkit",
- "proptest",
- "thiserror",
-]
-
-[[package]]
 name = "atomos-kubernetes"
 version = "0.1.0"
 dependencies = [

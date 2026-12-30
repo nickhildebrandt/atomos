@@ -1335,7 +1335,6 @@ dependencies = [
  "atomos-kernel-modules",
  "atomos-keyring",
  "atomos-kiosk-options",
- "atomos-kms",
  "atomos-kubernetes",
  "atomos-ledger",
  "atomos-location",
@@ -1935,17 +1934,6 @@ dependencies = [
 name = "atomos-kiosk-options"
 version = "0.1.0"
 dependencies = [
- "thiserror",
-]
-
-[[package]]
-name = "atomos-kms"
-version = "0.1.0"
-dependencies = [
- "atomos-cryptography",
- "atomos-hexadecimal",
- "atomos-protobuf",
- "atomos-secret",
  "thiserror",
 ]
 

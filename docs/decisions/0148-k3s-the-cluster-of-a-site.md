@@ -18,7 +18,13 @@ requires its authorities, laid once when the vault is open, no restart
 waits for anything, and no start of the machine waits for k3s
 ([below](#how-a-member-starts)); the trial's admission started by the
 fallback's reason, not its success, amended 2026-12-28 by the block
-`earlydoneupdate` (roadmap M9.103, in the amendment of 2026-12-26 below)
+`earlydoneupdate` (roadmap M9.103, in the amendment of 2026-12-26 below);
+amended 2026-12-30 by the block `kmsremoval`: etcd's Secrets stay under
+k3s's own `secretbox` on the member's encrypted pool, the lasting form,
+KMS v2 struck by the coordinator's ruling of 2026-12-29 on simpler-r3-2
+([below](#what-k3s-is-told)), and what one member's root holds, by the
+coordinator's ruling D3 (b) of 2026-12-29 on finding attack-r8-8
+([below](#what-one-members-root-holds))
 · **Built on:** `feat/k3s-cluster`
 (roadmap M5.1) · **Amends:** [0047](0047-k3s-and-the-cluster-stack.md)
 (Traefik not run until the cluster's images are built) · **Measurement:**
@@ -94,9 +100,9 @@ Debian stable release. The owner's decisions on clusters frame how it runs:
 - **KubeVirt and CDI, VMs like pods** (2026-12-06, 2026-12-18): a virtual
   machine is a workload of the cluster, not of the host (roadmap M11).
 
-M5.1 is the head of the cluster chain: 44 rows -- CloudNativePG (M5.9),
-the KMS plugin (M5.36), NetworkPolicies (M5.13), KubeVirt (M11), the core's
-services -- build on a cluster that exists.
+M5.1 is the head of the cluster chain: 44 rows on 2026-12-20 --
+CloudNativePG (M5.9), NetworkPolicies (M5.13), KubeVirt (M11), the
+core's services -- build on a cluster that exists.
 
 ## Decision
 
@@ -204,7 +210,8 @@ Kubernetes has five trust roots, and k3s takes each from a file under
 `server/tls` of its data if the file is there at its first start, and
 makes its own otherwise. atomos makes them, so that they are the
 project's, kept in its vault, the same on every member, and rotated by
-atomos (M18.13), not by the first member that happened to start:
+atomos (roadmap M5.217; [below](#what-one-members-root-holds)), not by
+the first member that happened to start:
 
 | File | What it signs |
 | --- | --- |
@@ -251,6 +258,36 @@ atomos (M18.13), not by the first member that happened to start:
   and writes the token into memory, `/run/atomos-k3s/token`. A file k3s
   signed with is the cluster's: it is never written over, and one that is
   not the vault's stops the start, said.
+
+### What one member's root holds
+
+*Amended 2026-12-30 (block kmsremoval; the coordinator's ruling D3 (b) of
+2026-12-29 on finding attack-r8-8):* every member of a site's cluster
+holds `k3s_<site>` whole: the five authorities' private keys, the service
+accounts' key and the cluster's token
+([above](#the-certificate-authorities)); and k3s keeps the key of every
+Secret in etcd, its own `secretbox` key ([below](#what-k3s-is-told)),
+with etcd's data on every server. So root on any one member holds the
+cluster. With the client authority's key it signs a client
+certificate the API server takes for any user and group, `system:masters`
+among them; with the service accounts' key it signs a token for any
+service account; with etcd's authorities' keys it reads and writes etcd
+directly; with the token it joins a server of its own; with the Secrets'
+key it opens every Secret of any copy of etcd that reaches it later. These
+authorities are valid as long as the project's root, and nothing replaces
+them or the Secrets' key yet: taking the member out of the cluster,
+revoking it in the admission register or installing it anew ends none of
+this. Until their rotation is
+built, a captured member is its site's cluster administrator, and a
+cluster with a captured member is contained only by founding it anew
+(roadmap M4.48): short of [decision 0161](0161-graded-containment.md)'s
+"a captured atomos device or cluster must still be containable". The
+rotation -- a machine taken out of the project taken out of every holder
+set, and the token, the five authorities and the Secrets' key replaced in
+two publishes, the Secrets' key by k3s's `secrets-encrypt rotate-keys` on
+one server once the machine is out, which writes every Secret anew under
+a new key and removes the old (the coordinator, 2026-12-30, on the review
+of block kmsremoval) -- is roadmap M5.217, with M5.216's spike S2 first.
 
 ### How a member starts
 
@@ -390,8 +427,17 @@ member but for its name and address:
 - **Pods' traffic between members encrypted:** flannel's
   `wireguard-native` backend, UDP 51820 between members.
 - **Secrets encrypted in etcd:** `secrets-encryption` with the `secretbox`
-  provider (XSalsa20-Poly1305), until etcd's encryption is the vault's
-  through KMS v2 (M5.36).
+  provider (XSalsa20-Poly1305), its key k3s's own, kept with etcd's data
+  in the dataset `atomos-k3s` of the member's encrypted pool
+  ([above](#the-configuration)). *Amended 2026-12-30 (block kmsremoval):*
+  this is the lasting form. Kubernetes' KMS v2 for etcd (roadmap M5.36, [decision 0384](0384-kms-v2-at-the-pinned-k3s-the-plugin-s-core-and-one-protobuf-wire.md))
+  is struck by the coordinator's ruling of 2026-12-29 on simpler-r3-2: of
+  the attackers 0384 and the class C volume keys name -- a stolen disk, a
+  copied snapshot, the backup hub's operator, root on a server, a leaving
+  administrator -- none is stopped by a key encryption key in the vault
+  that the TPM-keyed pool, the vault-held token and the backup key do not
+  already stop; the plugin's key would have lain in the same vault, opened
+  by the same key, on the same machines.
 - **etcd at TLS 1.3 and nothing older**, for its clients and its peers
   (`etcd-arg: tls-min-version=TLS1.3`), as the API server and the kubelet.
 - **The API server at TLS 1.3 and nothing older**, its profiling off, every
@@ -1193,8 +1239,10 @@ seen before it is shipped.
 - **etcd on ZFS** runs with ZFS's defaults for the dataset; the record
   size and `logbias` for etcd's write pattern are M19's to measure.
 - **The founder's double fault** [above](#how-a-member-starts).
-- **etcd's encryption key** is k3s's own, on the member's encrypted pool,
-  until M5.36.
+- **etcd's encryption key** is k3s's own, on the member's encrypted pool
+  ([above](#what-k3s-is-told), amended 2026-12-30): root on a member reads
+  it, as it reads everything of the cluster
+  ([above](#what-one-members-root-holds)).
 
 ## Noted 2026-12-28: a restart for its voter down can take a second voter
 
