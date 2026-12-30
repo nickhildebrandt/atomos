@@ -814,9 +814,23 @@ mod tests {
             "{overran:?}"
         );
         assert_eq!(said, []);
+        // The lay past its bound goes on fetching its file in its own
+        // thread: the lay within its bound takes a file of its own, so that
+        // it never ends by the other's transfer, however late the machine's
+        // load let the first answer.
+        let own = vec![b'&'; 64];
+        host.host(
+            "/slower.pdf",
+            own.clone(),
+            Fault {
+                slow: Some(32),
+                ..Fault::default()
+            },
+        );
+        let slower = entry(&own, host.url("/slower.pdf"));
         let laid = store
             .lay_within(
-                &[&slow],
+                &[&slower],
                 &scheduler,
                 (Timeout::Answer.duration(), Duration::from_millis(400)),
                 &mut kept(&mut said),
@@ -828,7 +842,7 @@ mod tests {
             assert_eq!((progress.files, progress.of_files), (0, 1), "{progress}");
             assert!(progress.after < Timeout::Answer.duration(), "{progress}");
         }
-        assert_eq!(store.read(&slow).expect("laid"), bytes);
+        assert_eq!(store.read(&slower).expect("laid"), own);
     }
 
     /// Verifies: REQ-PDF-247. Technique: fault injection. Oracle: a
