@@ -289,8 +289,9 @@ atomos-hardware = { path = "../crates/atomos-hardware" }
 atomos-checksum = { path = "../crates/atomos-checksum" }
 # The ESP edited in place, its names and the disk it is read through, by the
 # one FAT implementation (`repair_esp`, D-20261223-0355); and any FAT volume
-# read and checked by it (`read_fat_volume`, `check_fat_volume`); and the
-# disk Setup's reading of what a disk holds goes through (`read_disk_holding`).
+# read and checked by it (`read_fat_volume`, `check_fat_volume`), and changed
+# by its transaction (`fat_transaction`); and the disk Setup's reading of what
+# a disk holds goes through (`read_disk_holding`).
 atomos-fat = { path = "../crates/atomos-fat" }
 # The append form of a program's state, its records read raw and with
 # each CRC-32C taken anew (`read_appended`, §5d rule 52).
@@ -1268,6 +1269,10 @@ path = "targets/read_fat_volume.rs"
 [[bin]]
 name = "check_fat_volume"
 path = "targets/check_fat_volume.rs"
+
+[[bin]]
+name = "fat_transaction"
+path = "targets/fat_transaction.rs"
 
 [[bin]]
 name = "read_partition_table"

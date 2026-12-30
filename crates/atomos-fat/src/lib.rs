@@ -12,6 +12,11 @@
 //! - [`check`]: a volume checked, read-only and bounded, every finding
 //!   typed with its class of damage: what the ESP's healer and a person's
 //!   repair read.
+//! - [`transaction`]: a FAT32 volume changed by one transaction, the new
+//!   tree beside the old and one block switching to it, so that a cut power
+//!   leaves the old tree or the new; or laid anew where none reads.
+//! - [`crash`]: every state a recorded sequence of writes leaves at a cut,
+//!   what a writer's tests hold it to.
 //!
 //! Beneath them, each once: the boot sector's numbers and the allocation
 //! table's entries ([`boot`]), names short and long ([`names`]), a
@@ -65,10 +70,12 @@
 
 pub mod boot;
 pub mod check;
+pub mod crash;
 pub mod edit;
 pub mod entry;
 pub mod medium;
 pub mod names;
 pub mod read;
 pub mod time;
+pub mod transaction;
 pub mod write;
