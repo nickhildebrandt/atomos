@@ -45,22 +45,36 @@ pub const SENSED: &str = "/run/atomos-brake/sensed";
 /// `reading` and `failed`).
 pub const ANCHOR: &str = "/run/atomos-brake/anchor";
 
-/// What the unit that reads the clocks for the executor runs before every
-/// pass, to leave what it read in `directory` -- made where it is not
-/// there -- as [`SENSED`] is: `boot`, the boot's identifier -- in a unit
-/// systemd's `%b`, as `/proc/sys`, where the kernel says it, is hidden
-/// from a unit by `ProcSubset=pid` -- then `tpm2_readclock`'s answer, none
-/// where the TPM does not answer, written whole beside it and renamed into
-/// place. It never fails: a pass with the TPM silent is judged by the
-/// boot's clock and a wall clock NTS set. Beside [`read`], which reads
-/// what it leaves: a change of one is a change of both, held to
-/// `tpm2-tools` by one oracle.
+/// The environment variable the brake's clock unit finds the boot's
+/// identifier in, as systemd says it (`%b`, its unit's `Environment=`):
+/// where the kernel says it, `/proc/sys/kernel/random/boot_id`, is hidden
+/// from a unit by `ProcSubset=pid`.
+pub const BOOT: &str = "ATOMOS_BOOT";
+
+/// The boot's identifier as systemd says it (`%b`, [`BOOT`]): 32
+/// hexadecimal digits in small letters; none for anything else.
 #[must_use]
-pub fn sense_commands(directory: &str, boot: &str) -> String {
-    format!(
-        "mkdir -p {directory}; {{ echo {boot}; tpm2_readclock 2>/dev/null; }} > \
-         {directory}/sensed.new; mv -f {directory}/sensed.new {directory}/sensed; exit 0"
-    )
+pub fn boot(written: &str) -> Option<[u8; 16]> {
+    crate::names::lowercase_hex(written)
+}
+
+/// What the unit that reads the clocks for the executor leaves in
+/// [`SENSED`] before every pass, `atomos-update brake clock`: the boot's
+/// identifier, then the TPM's clock as `TPM2_ReadClock` answered it through
+/// `atomos_cryptography::tpm` -- nothing where the TPM did not answer, as a
+/// pass with the TPM silent is judged by the boot's clock and a wall clock
+/// NTS set. Beside [`read`], which reads what it writes: a change of one is
+/// a change of both.
+#[must_use]
+pub fn written(sensed: &Sensed) -> String {
+    let boot = hex::encode(sensed.boot);
+    match sensed.tpm {
+        Some(TpmClock { clock, safe }) => {
+            let safe = if safe { "yes" } else { "no" };
+            format!("{boot}\nclock: {clock}\nsafe: {safe}\n")
+        }
+        None => format!("{boot}\n"),
+    }
 }
 
 /// How far the TPM's clock may go back across a shutdown the TPM was not
@@ -253,54 +267,40 @@ pub struct TpmClock {
     pub safe: bool,
 }
 
-/// What the unit wrote: the boot's identifier as systemd says it -- 32
-/// hexadecimal digits in small letters -- a line, and then what
-/// `tpm2_readclock` said, nothing where the TPM did not answer:
+/// What the unit wrote ([`written`]): the boot's identifier as systemd
+/// says it -- 32 hexadecimal digits in small letters -- a line, and then
+/// the TPM's clock and whether it is safe, nothing where the TPM did not
+/// answer:
 ///
 /// ```text
 /// 5e9a4b0c0d6f4f4e9a554a1c1b0d2e3f
-/// time: 13673142
-/// clock_info:
-///   clock: 13673142
-///   reset_count: 0
-///   restart_count: 0
-///   safe: yes
+/// clock: 13673142
+/// safe: yes
 /// ```
 ///
 /// # Errors
 ///
 /// [`Error::Boot`] for a first line that is no boot's identifier, and
-/// [`Error::Tpm`] for what follows it where it is not `tpm2_readclock`'s
-/// answer with the clock and whether it is safe in it.
+/// [`Error::Tpm`] for what follows it where it is not the TPM's clock and
+/// whether it is safe, in that order and nothing after.
 pub fn read(text: &str) -> Result<Sensed, Error> {
     let (first, rest) = text.split_once('\n').ok_or(Error::Boot)?;
-    let boot = crate::names::lowercase_hex(first).ok_or(Error::Boot)?;
+    let boot = boot(first).ok_or(Error::Boot)?;
     if rest.is_empty() {
         return Ok(Sensed { boot, tpm: None });
     }
-    let mut lines = rest.lines();
-    let headed = lines
-        .next()
-        .is_some_and(|line| line.strip_prefix("time: ").and_then(number).is_some())
-        && lines.next() == Some("clock_info:");
+    let mut lines = rest.split_terminator('\n');
     let clock = lines
         .next()
-        .and_then(|line| line.strip_prefix("  clock: "))
+        .and_then(|line| line.strip_prefix("clock: "))
         .and_then(number);
-    let counts = ["  reset_count: ", "  restart_count: "].iter().all(|key| {
-        lines
-            .next()
-            .and_then(|line| line.strip_prefix(key))
-            .and_then(number)
-            .is_some()
-    });
     let safe = match lines.next() {
-        Some("  safe: yes") => Some(true),
-        Some("  safe: no") => Some(false),
+        Some("safe: yes") => Some(true),
+        Some("safe: no") => Some(false),
         _ => None,
     };
-    match (headed && counts, clock, safe) {
-        (true, Some(clock), Some(safe)) => Ok(Sensed {
+    match (clock, safe, lines.next(), rest.ends_with('\n')) {
+        (Some(clock), Some(safe), None, true) => Ok(Sensed {
             boot,
             tpm: Some(TpmClock { clock, safe }),
         }),
@@ -321,7 +321,7 @@ pub enum Error {
     #[error("the clock's reading does not begin with the boot's identifier, as systemd says it")]
     Boot,
     /// What follows is not the TPM's clock.
-    #[error("the clock's reading names no TPM clock as tpm2_readclock says it")]
+    #[error("the clock's reading names no TPM clock as the brake's clock unit writes it")]
     Tpm,
 }
 
@@ -329,13 +329,12 @@ pub enum Error {
 mod tests {
     use super::{
         Boot, DIRECTORY, Error, Reading, SENSED, Sensed, TpmClock, UNSAVED, authenticated, elapsed,
-        read, sense_commands, went_back,
+        read, went_back, written,
     };
 
     const BOOT: &str = "5e9a4b0c0d6f4f4e9a554a1c1b0d2e3f";
 
-    const ANSWER: &str = "time: 13673142\nclock_info:\n  clock: 13673142\n  reset_count: 0\n  \
-                          restart_count: 0\n  safe: yes\n";
+    const ANSWER: &str = "clock: 13673142\nsafe: yes\n";
 
     fn reading(wall: i64, boot: Option<(u8, u64)>, tpm: Option<u64>) -> Reading {
         Reading {
@@ -580,23 +579,15 @@ mod tests {
             (format!("{}\n", &BOOT[1..]), "boot"),
             (format!("{BOOT}x\n"), "boot"),
             (format!("{BOOT}\nsomething else\n"), "tpm"),
-            (format!("{BOOT}\ntime: 1\n"), "tpm"),
-            (format!("{BOOT}\ntime: 1\nclock_info:\n  clock: x\n"), "tpm"),
-            (format!("{BOOT}\ntime: x\nclock_info:\n  clock: 1\n"), "tpm"),
-            (format!("{BOOT}\ntime: 1\nclock:\n  clock: 1\n"), "tpm"),
+            (format!("{BOOT}\nclock: 1\n"), "tpm"),
+            (format!("{BOOT}\nclock: x\nsafe: yes\n"), "tpm"),
+            (format!("{BOOT}\nclock: 01\nsafe: yes\n"), "tpm"),
+            (format!("{BOOT}\nsafe: yes\nclock: 1\n"), "tpm"),
+            (format!("{BOOT}\nclock: 1\nsafe: yes"), "tpm"),
+            (format!("{BOOT}\nclock: 1\nsafe: yes\n\n"), "tpm"),
+            (format!("{BOOT}\nclock: 1\nsafe: yes\nmore\n"), "tpm"),
             (
                 format!("{BOOT}\n{}", ANSWER.replace("safe: yes", "safe: maybe")),
-                "tpm",
-            ),
-            (
-                format!(
-                    "{BOOT}\n{}",
-                    ANSWER.replace("reset_count: 0", "reset_count: x")
-                ),
-                "tpm",
-            ),
-            (
-                format!("{BOOT}\n{}", ANSWER.replace("  restart_count: 0\n", "")),
                 "tpm",
             ),
         ] {
@@ -611,14 +602,34 @@ mod tests {
     }
 
     #[test]
-    fn the_unit_leaves_what_it_read_where_the_executor_reads_it() {
-        let commands = sense_commands(DIRECTORY, "%b");
-        assert!(commands.contains(&format!("mv -f {DIRECTORY}/sensed.new {SENSED};")));
-        assert!(
-            commands.contains("{ echo %b; tpm2_readclock 2>/dev/null; }"),
-            "{commands}"
+    fn what_the_unit_writes_reads_back_as_it_sensed() {
+        for tpm in [
+            None,
+            Some(TpmClock {
+                clock: 0,
+                safe: false,
+            }),
+            Some(TpmClock {
+                clock: u64::MAX,
+                safe: true,
+            }),
+        ] {
+            let sensed = Sensed {
+                boot: [0xa5; 16],
+                tpm,
+            };
+            assert_eq!(read(&written(&sensed)).expect("it reads"), sensed);
+        }
+        assert_eq!(
+            written(&Sensed {
+                boot: [0x5e; 16],
+                tpm: Some(TpmClock {
+                    clock: 13_673_142,
+                    safe: true
+                })
+            }),
+            format!("{}\n{ANSWER}", "5e".repeat(16))
         );
-        assert!(commands.ends_with("exit 0"), "{commands}");
     }
 
     proptest::proptest! {

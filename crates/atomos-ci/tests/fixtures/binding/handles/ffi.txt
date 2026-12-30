@@ -6,6 +6,12 @@
 pub struct fx_bus {
     _unused: [u8; 0],
 }
+/// The fixture's `fx_blob`.
+#[repr(C)]
+#[derive(Debug)]
+pub struct fx_blob {
+    _unused: [u8; 0],
+}
 /// The fixture's `fx_cursor`.
 #[repr(C)]
 #[derive(Debug)]
@@ -35,6 +41,12 @@ pub struct fx_number {
 }
 /// The fixture's `fx_number_t`.
 pub type fx_number_t = fx_number;
+/// The fixture's `fx_session`.
+#[repr(C)]
+#[derive(Debug)]
+pub struct fx_session {
+    _unused: [u8; 0],
+}
 /// The fixture's `fx_surface`.
 #[repr(C)]
 #[derive(Debug)]
@@ -59,8 +71,12 @@ unsafe extern "C" {
     pub fn fx_bus_ref(bus: *mut fx_bus) -> *mut fx_bus;
     /// The fixture's `fx_bus_unref`.
     pub fn fx_bus_unref(bus: *mut fx_bus) -> *mut fx_bus;
+    /// The fixture's `fx_close`.
+    pub fn fx_close(session: *mut *mut fx_session);
     /// The fixture's `fx_cursor_free`.
     pub fn fx_cursor_free(cursor: *mut fx_cursor);
+    /// The fixture's `fx_free`.
+    pub fn fx_free(pointer: *mut ::core::ffi::c_void);
     /// The fixture's `fx_key_free`.
     pub fn fx_key_free(key: *mut fx_key);
     /// The fixture's `fx_key_up_ref`.
