@@ -143,7 +143,7 @@ mod tests {
                 "entries-left-out"
             ]
         );
-        let left_out = recording.of(&ENTRIES_LEFT_OUT);
+        let left_out = Recording::of(&recording, &ENTRIES_LEFT_OUT);
         assert_eq!(left_out.len(), 2);
         assert_eq!(
             left_out[0],
@@ -159,7 +159,7 @@ mod tests {
         assert_eq!(left_out[1].text, "4");
         assert!(left_out[1].audit, "an audit record is kept as one");
         assert_eq!(
-            recording.of(&HARDWARE_CLAIM)[0].fields,
+            Recording::of(&recording, &HARDWARE_CLAIM)[0].fields,
             Vec::<(String, String)>::new()
         );
     }

@@ -280,8 +280,8 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bound");
         let port = listener.local_addr().expect("an address").port();
         std::thread::spawn(move || {
-            let (stream, _) = listener.accept().expect("reached");
-            if let Ok((tls, _)) = receiver.accept(stream) {
+            let (stream, _) = TcpListener::accept(&listener).expect("reached");
+            if let Ok((tls, _)) = tls::Receiver::accept(&receiver, stream) {
                 serve(tls);
             }
         });
@@ -443,7 +443,7 @@ mod tests {
         let port = listener.local_addr().expect("an address").port();
         let taking = std::thread::spawn(move || {
             for _ in 0..2 {
-                let (mut socket, _) = listener.accept().expect("reached");
+                let (mut socket, _) = TcpListener::accept(&listener).expect("reached");
                 // The hello's record read whole (RFC 9846 section 5.1), so
                 // that the close is an end and not a reset.
                 let mut header = [0u8; 5];

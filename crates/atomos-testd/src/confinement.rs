@@ -58,7 +58,7 @@ pub(crate) fn asked(layer: Layer) -> Result<(), String> {
     reason = "the test daemon answers the harness on its serial line's standard output, never a person (CONTRIBUTING.md §6b)"
 )]
 pub(crate) fn told(found: Result<String, impl std::error::Error>) -> Result<(), String> {
-    written(found, std::io::stdout().lock())
+    written(found, std::io::Stdout::lock(&std::io::stdout()))
 }
 
 /// [`told`], to `out`.

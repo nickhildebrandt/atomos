@@ -811,7 +811,7 @@ pub(crate) mod tests {
         let asked: Asked = Arc::default();
         let kept = Arc::clone(&asked);
         std::thread::spawn(move || {
-            for mut stream in listener.incoming().flatten() {
+            for mut stream in TcpListener::incoming(&listener).flatten() {
                 let mut line = String::new();
                 let mut reader = BufReader::new(stream.try_clone().expect("a stream"));
                 let _ = reader.read_line(&mut line);
@@ -828,7 +828,7 @@ pub(crate) mod tests {
                     }
                 }
                 let path = line.split(' ').nth(1).unwrap_or("").to_owned();
-                kept.lock()
+                Mutex::lock(&kept)
                     .expect("asked")
                     .push((path.clone(), validator.clone()));
                 let (status, body) = answers.get(&path).cloned().unwrap_or((404, Vec::new()));

@@ -48,8 +48,7 @@ impl ConversionPanel {
             clippy::disallowed_methods,
             reason = "the decimal point's key shows the locale's radix, a symbol and no command (ci/owners.tsv)"
         )]
-        imp.calc_numeric_point_button
-            .set_label(&sheet.equation().radix());
+        ButtonExt::set_label(&*imp.calc_numeric_point_button, &sheet.equation().radix());
         let mut digits: Vec<gtk::Button> =
             std::iter::successors(imp.hex_buttons.first_child(), gtk::Widget::next_sibling)
                 .filter_map(|widget| widget.downcast::<gtk::Button>().ok())

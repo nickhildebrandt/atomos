@@ -187,7 +187,7 @@ impl HeldHello {
         if self.program.is_some() {
             return true;
         }
-        let program = match self.listener.accept() {
+        let program = match UnixListener::accept(&self.listener) {
             Ok((program, _)) => program,
             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => return false,
             Err(error) => panic!("{}", said(&error)),

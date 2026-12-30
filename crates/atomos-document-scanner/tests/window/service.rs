@@ -282,7 +282,7 @@ impl Drop for ScanService {
     reason = "a test's own server accepts its own client (decision 0381)"
 )]
 fn accepted(listener: &UnixListener, served: &Arc<Shared>, stopping: &AtomicBool) {
-    for stream in listener.incoming() {
+    for stream in UnixListener::incoming(listener) {
         // Ordering: Acquire -- pairs with the Release store in `ScanService::close`; the flag
         // publishes no data -- on seeing it this thread only returns.
         if stopping.load(Ordering::Acquire) {

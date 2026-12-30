@@ -314,9 +314,10 @@ impl Window {
             clippy::disallowed_methods,
             reason = "the zoom level's button shows the scale, a value and no command (ci/owners.tsv)"
         )]
-        self.imp()
-            .zoom_level
-            .set_label(&Share::whole(f64::from(scale.percent())).written(&numbers::notation()));
+        ButtonExt::set_label(
+            &*self.imp().zoom_level,
+            &Share::whole(f64::from(scale.percent())).written(&numbers::notation()),
+        );
     }
 
     /// Follows the selected tab: its title and directory in the header, its

@@ -363,7 +363,7 @@ fn a_home_s_dataset_is_granted_marked_walked_and_followed() {
         copies.iter().any(|mount| mount.point == Path::new(HOME)),
         "and is there"
     );
-    let (connection, _) = listener.accept().expect("the session's connection");
+    let (connection, _) = UnixListener::accept(&listener).expect("the session's connection");
     // The group made, and the home and its two datasets marked, each
     // directory as any user may: nothing raised.
     let watched = effective_at_fanotify(4, BOUND);
@@ -393,7 +393,7 @@ fn a_home_s_dataset_is_granted_marked_walked_and_followed() {
         Err(Errno::PERM)
     );
     let refused = std::thread::spawn(|| requested(Path::new(SOCKET), &opened(Path::new(HOME))));
-    let (connection, _) = listener.accept().expect("the session's connection");
+    let (connection, _) = UnixListener::accept(&listener).expect("the session's connection");
     let kernel = serve(connection, table, Scope::FileSystem).expect_err("refused");
     assert!(
         matches!(kernel, Error::Refused(Refusal::Kernel(Errno::PERM))),
@@ -446,7 +446,7 @@ fn a_whole_file_system_is_asked_with_nothing_effective_and_the_capability_raised
         before.effective.contains(CapabilitySet::SYS_ADMIN),
         "root of its namespace holds the capability effective before it is served: {before:?}"
     );
-    let (connection, _) = listener.accept().expect("the session's connection");
+    let (connection, _) = UnixListener::accept(&listener).expect("the session's connection");
     // The group made and the home marked: two calls.
     let watched = effective_at_fanotify(2, BOUND);
     let kernel = serve(
@@ -734,7 +734,7 @@ fn a_scratch_dataset_s_changes_are_found_through_the_provider_within_the_bound()
     let listener = UnixListener::bind(SCRATCH_SOCKET).expect("listening");
     let service = std::thread::spawn(move || {
         atomos_syscall_process::thread::unshare(UnshareFlags::NEWNS).expect("a mount namespace");
-        let (connection, _) = listener.accept().expect("the session's connection");
+        let (connection, _) = UnixListener::accept(&listener).expect("the session's connection");
         serve(connection, table, Scope::Directory)
     });
 
@@ -743,8 +743,7 @@ fn a_scratch_dataset_s_changes_are_found_through_the_provider_within_the_bound()
     let say = move |_: atomos_journal::Priority,
                     message: &'static atomos_journal::message::Message,
                     text: &str| {
-        let _ = said
-            .lock()
+        let _ = Mutex::lock(&said)
             .unwrap_or_else(PoisonError::into_inner)
             .send(format!("[{}] {text}", message.name));
     };

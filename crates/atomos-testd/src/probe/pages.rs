@@ -812,7 +812,7 @@ mod tests {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
         let server = std::thread::spawn(move || {
-            let (stream, _) = listener.accept().expect("curl connects");
+            let (stream, _) = std::net::TcpListener::accept(&listener).expect("curl connects");
             let mut reader = BufReader::new(stream.try_clone().expect("the stream"));
             let mut head = Vec::new();
             loop {
@@ -1069,7 +1069,8 @@ mod tests {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
         let server = std::thread::spawn(move || {
-            let (stream, _) = listener.accept().expect("the client connects");
+            let (stream, _) =
+                std::net::TcpListener::accept(&listener).expect("the client connects");
             let mut stream = Uninterrupted::new(stream, Timeout::Answer.duration());
             let mut head = Vec::new();
             let mut byte = [0; 1];

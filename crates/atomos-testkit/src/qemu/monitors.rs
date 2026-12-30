@@ -285,7 +285,7 @@ pub(super) mod tests {
         let (told, heard) = mpsc::channel();
         let thread = std::thread::spawn(move || {
             for _ in 0..clients {
-                let (stream, _) = listener.accept().expect("QMP's client");
+                let (stream, _) = UnixListener::accept(&listener).expect("QMP's client");
                 let mut writer = stream.try_clone().expect("its writing half");
                 let greeting = b"{\"QMP\": {\"version\": {}, \"capabilities\": []}}\n";
                 writer.write_all(greeting).expect("greeted");

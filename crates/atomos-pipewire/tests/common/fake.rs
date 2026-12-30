@@ -282,7 +282,7 @@ impl Fake {
         let (sender, ended) = mpsc::channel();
         std::thread::spawn(move || {
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                let (stream, _) = listener.accept().expect("a client");
+                let (stream, _) = UnixListener::accept(&listener).expect("a client");
                 let mut peer = Peer {
                     stream,
                     incoming: Vec::new(),

@@ -276,7 +276,7 @@ pub(crate) mod tests {
         assert!(serial.exists(), "bound where the directory is");
         let mut connected = UnixStream::connect(&address).expect("connected");
         connected.write_all(b"typed").expect("written");
-        let (mut accepted, _) = listening.accept().expect("accepted");
+        let (mut accepted, _) = UnixListener::accept(&listening).expect("accepted");
         let mut heard = [0_u8; 5];
         accepted.read_exact(&mut heard).expect("read");
         assert_eq!(&heard, b"typed");
