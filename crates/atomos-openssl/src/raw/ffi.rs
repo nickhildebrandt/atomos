@@ -16,6 +16,9 @@
 //     --allowlist-item "^(<the symbols of bindings.list, joined by |>)$" \
 //     --opaque-type conf_method_st \
 //     --opaque-type v3_ext_ctx \
+//     --use-core \
+//     --generate-cstr \
+//     --default-enum-style consts \
 //     --merge-extern-blocks \
 //     --no-doc-comments \
 //     --sort-semantically \
@@ -37,13 +40,18 @@
 // 4. a C parameter named `e` or `err` is named by its type:
 //    `engine` for `ENGINE`;
 //    `exponent` for `BIGNUM`;
-//    `code` for `::std::os::raw::c_ulong`;
+//    `code` for `::core::ffi::c_ulong`;
 // 5. each derive's traits in std's documented order (section 5d rule 24);
 // 6. directly above its one `unsafe extern "C"` block, the link attributes
 //    and the `SAFETY:` comment of `generate/safety.txt`, and, directly
 //    above each callback's `unsafe extern "C" fn` type, the line
 //    `// SAFETY: OS-1: a function OpenSSL calls back, typed as its header
-//    declares it.`
+//    declares it.`;
+// 7. a `va_list`, which bindgen declares a pointer to `__va_list_tag`, is
+//    `::core::ffi::VaList<'_>`, and `__va_list_tag` goes with its layout
+//    assertion and its aliases (`va_list`, `__builtin_va_list`);
+// 8. a function bindings.list marks `safe` is declared `safe fn`, its
+//    `///` naming the precondition its line names.
 
 //! atomos's own.
 //!
@@ -51,7 +59,7 @@
 //! exactly the symbols of `bindings.list`, generated (see the header).
 
 /// The C library's `__time_t`, declared in `<bits/types.h>`.
-pub type __time_t = ::std::os::raw::c_long;
+pub type __time_t = ::core::ffi::c_long;
 /// The C library's `time_t`, declared in `<bits/types/time_t.h>`.
 pub type time_t = __time_t;
 /// OpenSSL's `OPENSSL_STACK`, declared in `<openssl/stack.h>`.
@@ -89,7 +97,7 @@ pub type ASN1_UTF8STRING = asn1_string_st;
 /// OpenSSL's `ASN1_STRING`, declared in `<openssl/types.h>`.
 pub type ASN1_STRING = asn1_string_st;
 /// OpenSSL's `ASN1_BOOLEAN`, declared in `<openssl/types.h>`.
-pub type ASN1_BOOLEAN = ::std::os::raw::c_int;
+pub type ASN1_BOOLEAN = ::core::ffi::c_int;
 /// OpenSSL's `ASN1_TYPE`, declared in `<openssl/types.h>`.
 pub type ASN1_TYPE = asn1_type_st;
 /// OpenSSL's `ASN1_OBJECT`, declared in `<openssl/types.h>`.
@@ -153,118 +161,118 @@ pub type OSSL_PARAM = ossl_param_st;
 /// OpenSSL's `OSSL_PARAM_BLD`, declared in `<openssl/types.h>`.
 pub type OSSL_PARAM_BLD = ossl_param_bld_st;
 /// OpenSSL's `pem_password_cb`, declared in `<openssl/types.h>`.
-pub type pem_password_cb = ::std::option::Option<
+pub type pem_password_cb = ::core::option::Option<
     // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
     unsafe extern "C" fn(
-        buf: *mut ::std::os::raw::c_char,
-        size: ::std::os::raw::c_int,
-        rwflag: ::std::os::raw::c_int,
-        userdata: *mut ::std::os::raw::c_void,
-    ) -> ::std::os::raw::c_int,
+        buf: *mut ::core::ffi::c_char,
+        size: ::core::ffi::c_int,
+        rwflag: ::core::ffi::c_int,
+        userdata: *mut ::core::ffi::c_void,
+    ) -> ::core::ffi::c_int,
 >;
 /// OpenSSL's `CRYPTO_EX_new`, declared in `<openssl/crypto.h>`.
-pub type CRYPTO_EX_new = ::std::option::Option<
+pub type CRYPTO_EX_new = ::core::option::Option<
     // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
     unsafe extern "C" fn(
-        parent: *mut ::std::os::raw::c_void,
-        ptr: *mut ::std::os::raw::c_void,
+        parent: *mut ::core::ffi::c_void,
+        ptr: *mut ::core::ffi::c_void,
         ad: *mut CRYPTO_EX_DATA,
-        idx: ::std::os::raw::c_int,
-        argl: ::std::os::raw::c_long,
-        argp: *mut ::std::os::raw::c_void,
+        idx: ::core::ffi::c_int,
+        argl: ::core::ffi::c_long,
+        argp: *mut ::core::ffi::c_void,
     ),
 >;
 /// OpenSSL's `CRYPTO_EX_free`, declared in `<openssl/crypto.h>`.
-pub type CRYPTO_EX_free = ::std::option::Option<
+pub type CRYPTO_EX_free = ::core::option::Option<
     // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
     unsafe extern "C" fn(
-        parent: *mut ::std::os::raw::c_void,
-        ptr: *mut ::std::os::raw::c_void,
+        parent: *mut ::core::ffi::c_void,
+        ptr: *mut ::core::ffi::c_void,
         ad: *mut CRYPTO_EX_DATA,
-        idx: ::std::os::raw::c_int,
-        argl: ::std::os::raw::c_long,
-        argp: *mut ::std::os::raw::c_void,
+        idx: ::core::ffi::c_int,
+        argl: ::core::ffi::c_long,
+        argp: *mut ::core::ffi::c_void,
     ),
 >;
 /// OpenSSL's `CRYPTO_EX_dup`, declared in `<openssl/crypto.h>`.
-pub type CRYPTO_EX_dup = ::std::option::Option<
+pub type CRYPTO_EX_dup = ::core::option::Option<
     // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
     unsafe extern "C" fn(
         to: *mut CRYPTO_EX_DATA,
         from: *const CRYPTO_EX_DATA,
-        from_d: *mut *mut ::std::os::raw::c_void,
-        idx: ::std::os::raw::c_int,
-        argl: ::std::os::raw::c_long,
-        argp: *mut ::std::os::raw::c_void,
-    ) -> ::std::os::raw::c_int,
+        from_d: *mut *mut ::core::ffi::c_void,
+        idx: ::core::ffi::c_int,
+        argl: ::core::ffi::c_long,
+        argp: *mut ::core::ffi::c_void,
+    ) -> ::core::ffi::c_int,
 >;
 /// OpenSSL's `BIO_METHOD`, declared in `<openssl/bio.h>`.
 pub type BIO_METHOD = bio_method_st;
 /// OpenSSL's `ASN1_VALUE`, declared in `<openssl/asn1.h>`.
 pub type ASN1_VALUE = ASN1_VALUE_st;
 /// OpenSSL's `OSSL_FUNC_SSL_QUIC_TLS_crypto_send_fn`, declared in `<openssl/core_dispatch.h>`.
-pub type OSSL_FUNC_SSL_QUIC_TLS_crypto_send_fn = ::std::option::Option<
+pub type OSSL_FUNC_SSL_QUIC_TLS_crypto_send_fn = ::core::option::Option<
     // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
     unsafe extern "C" fn(
         s: *mut SSL,
-        buf: *const ::std::os::raw::c_uchar,
+        buf: *const ::core::ffi::c_uchar,
         buf_len: usize,
         consumed: *mut usize,
-        arg: *mut ::std::os::raw::c_void,
-    ) -> ::std::os::raw::c_int,
+        arg: *mut ::core::ffi::c_void,
+    ) -> ::core::ffi::c_int,
 >;
 /// OpenSSL's `OSSL_FUNC_SSL_QUIC_TLS_crypto_recv_rcd_fn`, declared in `<openssl/core_dispatch.h>`.
-pub type OSSL_FUNC_SSL_QUIC_TLS_crypto_recv_rcd_fn = ::std::option::Option<
+pub type OSSL_FUNC_SSL_QUIC_TLS_crypto_recv_rcd_fn = ::core::option::Option<
     // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
     unsafe extern "C" fn(
         s: *mut SSL,
-        buf: *mut *const ::std::os::raw::c_uchar,
+        buf: *mut *const ::core::ffi::c_uchar,
         bytes_read: *mut usize,
-        arg: *mut ::std::os::raw::c_void,
-    ) -> ::std::os::raw::c_int,
+        arg: *mut ::core::ffi::c_void,
+    ) -> ::core::ffi::c_int,
 >;
 /// OpenSSL's `OSSL_FUNC_SSL_QUIC_TLS_crypto_release_rcd_fn`, declared in `<openssl/core_dispatch.h>`.
-pub type OSSL_FUNC_SSL_QUIC_TLS_crypto_release_rcd_fn = ::std::option::Option<
+pub type OSSL_FUNC_SSL_QUIC_TLS_crypto_release_rcd_fn = ::core::option::Option<
     // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
     unsafe extern "C" fn(
         s: *mut SSL,
         bytes_read: usize,
-        arg: *mut ::std::os::raw::c_void,
-    ) -> ::std::os::raw::c_int,
+        arg: *mut ::core::ffi::c_void,
+    ) -> ::core::ffi::c_int,
 >;
 /// OpenSSL's `OSSL_FUNC_SSL_QUIC_TLS_yield_secret_fn`, declared in `<openssl/core_dispatch.h>`.
-pub type OSSL_FUNC_SSL_QUIC_TLS_yield_secret_fn = ::std::option::Option<
+pub type OSSL_FUNC_SSL_QUIC_TLS_yield_secret_fn = ::core::option::Option<
     // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
     unsafe extern "C" fn(
         s: *mut SSL,
         prot_level: u32,
-        direction: ::std::os::raw::c_int,
-        secret: *const ::std::os::raw::c_uchar,
+        direction: ::core::ffi::c_int,
+        secret: *const ::core::ffi::c_uchar,
         secret_len: usize,
-        arg: *mut ::std::os::raw::c_void,
-    ) -> ::std::os::raw::c_int,
+        arg: *mut ::core::ffi::c_void,
+    ) -> ::core::ffi::c_int,
 >;
 /// OpenSSL's `OSSL_FUNC_SSL_QUIC_TLS_got_transport_params_fn`, declared in `<openssl/core_dispatch.h>`.
-pub type OSSL_FUNC_SSL_QUIC_TLS_got_transport_params_fn = ::std::option::Option<
+pub type OSSL_FUNC_SSL_QUIC_TLS_got_transport_params_fn = ::core::option::Option<
     // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
     unsafe extern "C" fn(
         s: *mut SSL,
-        params: *const ::std::os::raw::c_uchar,
+        params: *const ::core::ffi::c_uchar,
         params_len: usize,
-        arg: *mut ::std::os::raw::c_void,
-    ) -> ::std::os::raw::c_int,
+        arg: *mut ::core::ffi::c_void,
+    ) -> ::core::ffi::c_int,
 >;
 /// OpenSSL's `OSSL_FUNC_SSL_QUIC_TLS_alert_fn`, declared in `<openssl/core_dispatch.h>`.
-pub type OSSL_FUNC_SSL_QUIC_TLS_alert_fn = ::std::option::Option<
+pub type OSSL_FUNC_SSL_QUIC_TLS_alert_fn = ::core::option::Option<
     // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
     unsafe extern "C" fn(
         s: *mut SSL,
-        alert_code: ::std::os::raw::c_uchar,
-        arg: *mut ::std::os::raw::c_void,
-    ) -> ::std::os::raw::c_int,
+        alert_code: ::core::ffi::c_uchar,
+        arg: *mut ::core::ffi::c_void,
+    ) -> ::core::ffi::c_int,
 >;
 /// OpenSSL's `point_conversion_form_t`, declared in `<openssl/ec.h>`.
-pub type point_conversion_form_t = ::std::os::raw::c_uint;
+pub type point_conversion_form_t = ::core::ffi::c_uint;
 /// OpenSSL's `EC_GROUP`, declared in `<openssl/ec.h>`.
 pub type EC_GROUP = ec_group_st;
 /// OpenSSL's `EC_POINT`, declared in `<openssl/ec.h>`.
@@ -284,54 +292,54 @@ pub type SSL_CIPHER = ssl_cipher_st;
 /// OpenSSL's `SSL_SESSION`, declared in `<openssl/ssl.h>`.
 pub type SSL_SESSION = ssl_session_st;
 /// OpenSSL's `SSL_verify_cb`, declared in `<openssl/ssl.h>`.
-pub type SSL_verify_cb = ::std::option::Option<
+pub type SSL_verify_cb = ::core::option::Option<
     // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
     unsafe extern "C" fn(
-        preverify_ok: ::std::os::raw::c_int,
+        preverify_ok: ::core::ffi::c_int,
         x509_ctx: *mut X509_STORE_CTX,
-    ) -> ::std::os::raw::c_int,
+    ) -> ::core::ffi::c_int,
 >;
 /// OpenSSL's `SSL_CTX_alpn_select_cb_func`, declared in `<openssl/ssl.h>`.
-pub type SSL_CTX_alpn_select_cb_func = ::std::option::Option<
+pub type SSL_CTX_alpn_select_cb_func = ::core::option::Option<
     // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
     unsafe extern "C" fn(
         ssl: *mut SSL,
-        out: *mut *const ::std::os::raw::c_uchar,
-        outlen: *mut ::std::os::raw::c_uchar,
-        in_: *const ::std::os::raw::c_uchar,
-        inlen: ::std::os::raw::c_uint,
-        arg: *mut ::std::os::raw::c_void,
-    ) -> ::std::os::raw::c_int,
+        out: *mut *const ::core::ffi::c_uchar,
+        outlen: *mut ::core::ffi::c_uchar,
+        in_: *const ::core::ffi::c_uchar,
+        inlen: ::core::ffi::c_uint,
+        arg: *mut ::core::ffi::c_void,
+    ) -> ::core::ffi::c_int,
 >;
 /// OpenSSL's `SSL_psk_find_session_cb_func`, declared in `<openssl/ssl.h>`.
-pub type SSL_psk_find_session_cb_func = ::std::option::Option<
+pub type SSL_psk_find_session_cb_func = ::core::option::Option<
     // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
     unsafe extern "C" fn(
         ssl: *mut SSL,
-        identity: *const ::std::os::raw::c_uchar,
+        identity: *const ::core::ffi::c_uchar,
         identity_len: usize,
         sess: *mut *mut SSL_SESSION,
-    ) -> ::std::os::raw::c_int,
+    ) -> ::core::ffi::c_int,
 >;
 /// OpenSSL's `SSL_psk_use_session_cb_func`, declared in `<openssl/ssl.h>`.
-pub type SSL_psk_use_session_cb_func = ::std::option::Option<
+pub type SSL_psk_use_session_cb_func = ::core::option::Option<
     // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
     unsafe extern "C" fn(
         ssl: *mut SSL,
         md: *const EVP_MD,
-        id: *mut *const ::std::os::raw::c_uchar,
+        id: *mut *const ::core::ffi::c_uchar,
         idlen: *mut usize,
         sess: *mut *mut SSL_SESSION,
-    ) -> ::std::os::raw::c_int,
+    ) -> ::core::ffi::c_int,
 >;
 /// OpenSSL's `SSL_client_hello_cb_fn`, declared in `<openssl/ssl.h>`.
-pub type SSL_client_hello_cb_fn = ::std::option::Option<
+pub type SSL_client_hello_cb_fn = ::core::option::Option<
     // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
     unsafe extern "C" fn(
         s: *mut SSL,
-        al: *mut ::std::os::raw::c_int,
-        arg: *mut ::std::os::raw::c_void,
-    ) -> ::std::os::raw::c_int,
+        al: *mut ::core::ffi::c_int,
+        arg: *mut ::core::ffi::c_void,
+    ) -> ::core::ffi::c_int,
 >;
 /// OpenSSL's `OTHERNAME`, declared in `<openssl/x509v3.h>`.
 pub type OTHERNAME = otherName_st;
@@ -503,17 +511,17 @@ pub struct ossl_param_bld_st {
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
 pub struct ossl_dispatch_st {
-    pub function_id: ::std::os::raw::c_int,
+    pub function_id: ::core::ffi::c_int,
     // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
-    pub function: ::std::option::Option<unsafe extern "C" fn()>,
+    pub function: ::core::option::Option<unsafe extern "C" fn()>,
 }
 /// OpenSSL's `ossl_param_st`, defined in `<openssl/core.h>`.
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
 pub struct ossl_param_st {
-    pub key: *const ::std::os::raw::c_char,
-    pub data_type: ::std::os::raw::c_uint,
-    pub data: *mut ::std::os::raw::c_void,
+    pub key: *const ::core::ffi::c_char,
+    pub data_type: ::core::ffi::c_uint,
+    pub data: *mut ::core::ffi::c_void,
     pub data_size: usize,
     pub return_size: usize,
 }
@@ -540,10 +548,10 @@ pub struct bio_method_st {
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
 pub struct asn1_string_st {
-    pub length: ::std::os::raw::c_int,
-    pub type_: ::std::os::raw::c_int,
-    pub data: *mut ::std::os::raw::c_uchar,
-    pub flags: ::std::os::raw::c_long,
+    pub length: ::core::ffi::c_int,
+    pub type_: ::core::ffi::c_int,
+    pub data: *mut ::core::ffi::c_uchar,
+    pub flags: ::core::ffi::c_long,
 }
 /// OpenSSL's `struct ASN1_VALUE_st`, declared (opaque) in `<openssl/asn1.h>`.
 #[repr(C)]
@@ -555,7 +563,7 @@ pub struct ASN1_VALUE_st {
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct asn1_type_st {
-    pub type_: ::std::os::raw::c_int,
+    pub type_: ::core::ffi::c_int,
     pub value: asn1_type_st__bindgen_ty_1,
 }
 /// OpenSSL's `struct stack_st_ASN1_OBJECT`, declared (opaque) in `<openssl/asn1.h>`.
@@ -656,7 +664,7 @@ pub struct EDIPartyName_st {
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct GENERAL_NAME_st {
-    pub type_: ::std::os::raw::c_int,
+    pub type_: ::core::ffi::c_int,
     pub d: GENERAL_NAME_st__bindgen_ty_1,
 }
 /// OpenSSL's `struct stack_st_GENERAL_NAME`, declared (opaque) in `<openssl/x509v3.h>`.
@@ -898,56 +906,57 @@ pub const X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS: i32 = 4;
     reason = "bindgen's layout assertion of ossl_dispatch_st: it subtracts the expected offset 0 as it does every other, so that the index fails the build on a mismatch"
 )]
 const _: () = {
-    ["Size of ossl_dispatch_st"][::std::mem::size_of::<ossl_dispatch_st>() - 16usize];
-    ["Alignment of ossl_dispatch_st"][::std::mem::align_of::<ossl_dispatch_st>() - 8usize];
+    ["Size of ossl_dispatch_st"][::core::mem::size_of::<ossl_dispatch_st>() - 16usize];
+    ["Alignment of ossl_dispatch_st"][::core::mem::align_of::<ossl_dispatch_st>() - 8usize];
     ["Offset of field: ossl_dispatch_st::function_id"]
-        [::std::mem::offset_of!(ossl_dispatch_st, function_id) - 0usize];
+        [::core::mem::offset_of!(ossl_dispatch_st, function_id) - 0usize];
     ["Offset of field: ossl_dispatch_st::function"]
-        [::std::mem::offset_of!(ossl_dispatch_st, function) - 8usize];
+        [::core::mem::offset_of!(ossl_dispatch_st, function) - 8usize];
 };
 #[expect(
     clippy::identity_op,
     reason = "bindgen's layout assertion of ossl_param_st: it subtracts the expected offset 0 as it does every other, so that the index fails the build on a mismatch"
 )]
 const _: () = {
-    ["Size of ossl_param_st"][::std::mem::size_of::<ossl_param_st>() - 40usize];
-    ["Alignment of ossl_param_st"][::std::mem::align_of::<ossl_param_st>() - 8usize];
-    ["Offset of field: ossl_param_st::key"][::std::mem::offset_of!(ossl_param_st, key) - 0usize];
+    ["Size of ossl_param_st"][::core::mem::size_of::<ossl_param_st>() - 40usize];
+    ["Alignment of ossl_param_st"][::core::mem::align_of::<ossl_param_st>() - 8usize];
+    ["Offset of field: ossl_param_st::key"][::core::mem::offset_of!(ossl_param_st, key) - 0usize];
     ["Offset of field: ossl_param_st::data_type"]
-        [::std::mem::offset_of!(ossl_param_st, data_type) - 8usize];
-    ["Offset of field: ossl_param_st::data"][::std::mem::offset_of!(ossl_param_st, data) - 16usize];
+        [::core::mem::offset_of!(ossl_param_st, data_type) - 8usize];
+    ["Offset of field: ossl_param_st::data"]
+        [::core::mem::offset_of!(ossl_param_st, data) - 16usize];
     ["Offset of field: ossl_param_st::data_size"]
-        [::std::mem::offset_of!(ossl_param_st, data_size) - 24usize];
+        [::core::mem::offset_of!(ossl_param_st, data_size) - 24usize];
     ["Offset of field: ossl_param_st::return_size"]
-        [::std::mem::offset_of!(ossl_param_st, return_size) - 32usize];
+        [::core::mem::offset_of!(ossl_param_st, return_size) - 32usize];
 };
 #[expect(
     clippy::identity_op,
     reason = "bindgen's layout assertion of crypto_ex_data_st: it subtracts the expected offset 0 as it does every other, so that the index fails the build on a mismatch"
 )]
 const _: () = {
-    ["Size of crypto_ex_data_st"][::std::mem::size_of::<crypto_ex_data_st>() - 16usize];
-    ["Alignment of crypto_ex_data_st"][::std::mem::align_of::<crypto_ex_data_st>() - 8usize];
+    ["Size of crypto_ex_data_st"][::core::mem::size_of::<crypto_ex_data_st>() - 16usize];
+    ["Alignment of crypto_ex_data_st"][::core::mem::align_of::<crypto_ex_data_st>() - 8usize];
     ["Offset of field: crypto_ex_data_st::ctx"]
-        [::std::mem::offset_of!(crypto_ex_data_st, ctx) - 0usize];
+        [::core::mem::offset_of!(crypto_ex_data_st, ctx) - 0usize];
     ["Offset of field: crypto_ex_data_st::sk"]
-        [::std::mem::offset_of!(crypto_ex_data_st, sk) - 8usize];
+        [::core::mem::offset_of!(crypto_ex_data_st, sk) - 8usize];
 };
 #[expect(
     clippy::identity_op,
     reason = "bindgen's layout assertion of asn1_string_st: it subtracts the expected offset 0 as it does every other, so that the index fails the build on a mismatch"
 )]
 const _: () = {
-    ["Size of asn1_string_st"][::std::mem::size_of::<asn1_string_st>() - 24usize];
-    ["Alignment of asn1_string_st"][::std::mem::align_of::<asn1_string_st>() - 8usize];
+    ["Size of asn1_string_st"][::core::mem::size_of::<asn1_string_st>() - 24usize];
+    ["Alignment of asn1_string_st"][::core::mem::align_of::<asn1_string_st>() - 8usize];
     ["Offset of field: asn1_string_st::length"]
-        [::std::mem::offset_of!(asn1_string_st, length) - 0usize];
+        [::core::mem::offset_of!(asn1_string_st, length) - 0usize];
     ["Offset of field: asn1_string_st::type_"]
-        [::std::mem::offset_of!(asn1_string_st, type_) - 4usize];
+        [::core::mem::offset_of!(asn1_string_st, type_) - 4usize];
     ["Offset of field: asn1_string_st::data"]
-        [::std::mem::offset_of!(asn1_string_st, data) - 8usize];
+        [::core::mem::offset_of!(asn1_string_st, data) - 8usize];
     ["Offset of field: asn1_string_st::flags"]
-        [::std::mem::offset_of!(asn1_string_st, flags) - 16usize];
+        [::core::mem::offset_of!(asn1_string_st, flags) - 16usize];
 };
 #[expect(
     clippy::identity_op,
@@ -955,61 +964,61 @@ const _: () = {
 )]
 const _: () = {
     ["Size of asn1_type_st__bindgen_ty_1"]
-        [::std::mem::size_of::<asn1_type_st__bindgen_ty_1>() - 8usize];
+        [::core::mem::size_of::<asn1_type_st__bindgen_ty_1>() - 8usize];
     ["Alignment of asn1_type_st__bindgen_ty_1"]
-        [::std::mem::align_of::<asn1_type_st__bindgen_ty_1>() - 8usize];
+        [::core::mem::align_of::<asn1_type_st__bindgen_ty_1>() - 8usize];
     ["Offset of field: asn1_type_st__bindgen_ty_1::ptr"]
-        [::std::mem::offset_of!(asn1_type_st__bindgen_ty_1, ptr) - 0usize];
+        [::core::mem::offset_of!(asn1_type_st__bindgen_ty_1, ptr) - 0usize];
     ["Offset of field: asn1_type_st__bindgen_ty_1::boolean"]
-        [::std::mem::offset_of!(asn1_type_st__bindgen_ty_1, boolean) - 0usize];
+        [::core::mem::offset_of!(asn1_type_st__bindgen_ty_1, boolean) - 0usize];
     ["Offset of field: asn1_type_st__bindgen_ty_1::asn1_string"]
-        [::std::mem::offset_of!(asn1_type_st__bindgen_ty_1, asn1_string) - 0usize];
+        [::core::mem::offset_of!(asn1_type_st__bindgen_ty_1, asn1_string) - 0usize];
     ["Offset of field: asn1_type_st__bindgen_ty_1::object"]
-        [::std::mem::offset_of!(asn1_type_st__bindgen_ty_1, object) - 0usize];
+        [::core::mem::offset_of!(asn1_type_st__bindgen_ty_1, object) - 0usize];
     ["Offset of field: asn1_type_st__bindgen_ty_1::integer"]
-        [::std::mem::offset_of!(asn1_type_st__bindgen_ty_1, integer) - 0usize];
+        [::core::mem::offset_of!(asn1_type_st__bindgen_ty_1, integer) - 0usize];
     ["Offset of field: asn1_type_st__bindgen_ty_1::enumerated"]
-        [::std::mem::offset_of!(asn1_type_st__bindgen_ty_1, enumerated) - 0usize];
+        [::core::mem::offset_of!(asn1_type_st__bindgen_ty_1, enumerated) - 0usize];
     ["Offset of field: asn1_type_st__bindgen_ty_1::bit_string"]
-        [::std::mem::offset_of!(asn1_type_st__bindgen_ty_1, bit_string) - 0usize];
+        [::core::mem::offset_of!(asn1_type_st__bindgen_ty_1, bit_string) - 0usize];
     ["Offset of field: asn1_type_st__bindgen_ty_1::octet_string"]
-        [::std::mem::offset_of!(asn1_type_st__bindgen_ty_1, octet_string) - 0usize];
+        [::core::mem::offset_of!(asn1_type_st__bindgen_ty_1, octet_string) - 0usize];
     ["Offset of field: asn1_type_st__bindgen_ty_1::printablestring"]
-        [::std::mem::offset_of!(asn1_type_st__bindgen_ty_1, printablestring) - 0usize];
+        [::core::mem::offset_of!(asn1_type_st__bindgen_ty_1, printablestring) - 0usize];
     ["Offset of field: asn1_type_st__bindgen_ty_1::t61string"]
-        [::std::mem::offset_of!(asn1_type_st__bindgen_ty_1, t61string) - 0usize];
+        [::core::mem::offset_of!(asn1_type_st__bindgen_ty_1, t61string) - 0usize];
     ["Offset of field: asn1_type_st__bindgen_ty_1::ia5string"]
-        [::std::mem::offset_of!(asn1_type_st__bindgen_ty_1, ia5string) - 0usize];
+        [::core::mem::offset_of!(asn1_type_st__bindgen_ty_1, ia5string) - 0usize];
     ["Offset of field: asn1_type_st__bindgen_ty_1::generalstring"]
-        [::std::mem::offset_of!(asn1_type_st__bindgen_ty_1, generalstring) - 0usize];
+        [::core::mem::offset_of!(asn1_type_st__bindgen_ty_1, generalstring) - 0usize];
     ["Offset of field: asn1_type_st__bindgen_ty_1::bmpstring"]
-        [::std::mem::offset_of!(asn1_type_st__bindgen_ty_1, bmpstring) - 0usize];
+        [::core::mem::offset_of!(asn1_type_st__bindgen_ty_1, bmpstring) - 0usize];
     ["Offset of field: asn1_type_st__bindgen_ty_1::universalstring"]
-        [::std::mem::offset_of!(asn1_type_st__bindgen_ty_1, universalstring) - 0usize];
+        [::core::mem::offset_of!(asn1_type_st__bindgen_ty_1, universalstring) - 0usize];
     ["Offset of field: asn1_type_st__bindgen_ty_1::utctime"]
-        [::std::mem::offset_of!(asn1_type_st__bindgen_ty_1, utctime) - 0usize];
+        [::core::mem::offset_of!(asn1_type_st__bindgen_ty_1, utctime) - 0usize];
     ["Offset of field: asn1_type_st__bindgen_ty_1::generalizedtime"]
-        [::std::mem::offset_of!(asn1_type_st__bindgen_ty_1, generalizedtime) - 0usize];
+        [::core::mem::offset_of!(asn1_type_st__bindgen_ty_1, generalizedtime) - 0usize];
     ["Offset of field: asn1_type_st__bindgen_ty_1::visiblestring"]
-        [::std::mem::offset_of!(asn1_type_st__bindgen_ty_1, visiblestring) - 0usize];
+        [::core::mem::offset_of!(asn1_type_st__bindgen_ty_1, visiblestring) - 0usize];
     ["Offset of field: asn1_type_st__bindgen_ty_1::utf8string"]
-        [::std::mem::offset_of!(asn1_type_st__bindgen_ty_1, utf8string) - 0usize];
+        [::core::mem::offset_of!(asn1_type_st__bindgen_ty_1, utf8string) - 0usize];
     ["Offset of field: asn1_type_st__bindgen_ty_1::set"]
-        [::std::mem::offset_of!(asn1_type_st__bindgen_ty_1, set) - 0usize];
+        [::core::mem::offset_of!(asn1_type_st__bindgen_ty_1, set) - 0usize];
     ["Offset of field: asn1_type_st__bindgen_ty_1::sequence"]
-        [::std::mem::offset_of!(asn1_type_st__bindgen_ty_1, sequence) - 0usize];
+        [::core::mem::offset_of!(asn1_type_st__bindgen_ty_1, sequence) - 0usize];
     ["Offset of field: asn1_type_st__bindgen_ty_1::asn1_value"]
-        [::std::mem::offset_of!(asn1_type_st__bindgen_ty_1, asn1_value) - 0usize];
+        [::core::mem::offset_of!(asn1_type_st__bindgen_ty_1, asn1_value) - 0usize];
 };
 #[expect(
     clippy::identity_op,
     reason = "bindgen's layout assertion of asn1_type_st: it subtracts the expected offset 0 as it does every other, so that the index fails the build on a mismatch"
 )]
 const _: () = {
-    ["Size of asn1_type_st"][::std::mem::size_of::<asn1_type_st>() - 16usize];
-    ["Alignment of asn1_type_st"][::std::mem::align_of::<asn1_type_st>() - 8usize];
-    ["Offset of field: asn1_type_st::type_"][::std::mem::offset_of!(asn1_type_st, type_) - 0usize];
-    ["Offset of field: asn1_type_st::value"][::std::mem::offset_of!(asn1_type_st, value) - 8usize];
+    ["Size of asn1_type_st"][::core::mem::size_of::<asn1_type_st>() - 16usize];
+    ["Alignment of asn1_type_st"][::core::mem::align_of::<asn1_type_st>() - 8usize];
+    ["Offset of field: asn1_type_st::type_"][::core::mem::offset_of!(asn1_type_st, type_) - 0usize];
+    ["Offset of field: asn1_type_st::value"][::core::mem::offset_of!(asn1_type_st, value) - 8usize];
 };
 /// OpenSSL's `POINT_CONVERSION_COMPRESSED`, an enumerator of `point_conversion_form_t`, defined in `<openssl/ec.h>`.
 pub const point_conversion_form_t_POINT_CONVERSION_COMPRESSED: point_conversion_form_t = 2;
@@ -1022,39 +1031,39 @@ pub const point_conversion_form_t_POINT_CONVERSION_HYBRID: point_conversion_form
     reason = "bindgen's layout assertion of X509_algor_st: it subtracts the expected offset 0 as it does every other, so that the index fails the build on a mismatch"
 )]
 const _: () = {
-    ["Size of X509_algor_st"][::std::mem::size_of::<X509_algor_st>() - 16usize];
-    ["Alignment of X509_algor_st"][::std::mem::align_of::<X509_algor_st>() - 8usize];
+    ["Size of X509_algor_st"][::core::mem::size_of::<X509_algor_st>() - 16usize];
+    ["Alignment of X509_algor_st"][::core::mem::align_of::<X509_algor_st>() - 8usize];
     ["Offset of field: X509_algor_st::algorithm"]
-        [::std::mem::offset_of!(X509_algor_st, algorithm) - 0usize];
+        [::core::mem::offset_of!(X509_algor_st, algorithm) - 0usize];
     ["Offset of field: X509_algor_st::parameter"]
-        [::std::mem::offset_of!(X509_algor_st, parameter) - 8usize];
+        [::core::mem::offset_of!(X509_algor_st, parameter) - 8usize];
 };
 const _: () = {
-    ["Size of v3_ext_ctx"][::std::mem::size_of::<v3_ext_ctx>() - 64usize];
-    ["Alignment of v3_ext_ctx"][::std::mem::align_of::<v3_ext_ctx>() - 8usize];
+    ["Size of v3_ext_ctx"][::core::mem::size_of::<v3_ext_ctx>() - 64usize];
+    ["Alignment of v3_ext_ctx"][::core::mem::align_of::<v3_ext_ctx>() - 8usize];
 };
 #[expect(
     clippy::identity_op,
     reason = "bindgen's layout assertion of otherName_st: it subtracts the expected offset 0 as it does every other, so that the index fails the build on a mismatch"
 )]
 const _: () = {
-    ["Size of otherName_st"][::std::mem::size_of::<otherName_st>() - 16usize];
-    ["Alignment of otherName_st"][::std::mem::align_of::<otherName_st>() - 8usize];
+    ["Size of otherName_st"][::core::mem::size_of::<otherName_st>() - 16usize];
+    ["Alignment of otherName_st"][::core::mem::align_of::<otherName_st>() - 8usize];
     ["Offset of field: otherName_st::type_id"]
-        [::std::mem::offset_of!(otherName_st, type_id) - 0usize];
-    ["Offset of field: otherName_st::value"][::std::mem::offset_of!(otherName_st, value) - 8usize];
+        [::core::mem::offset_of!(otherName_st, type_id) - 0usize];
+    ["Offset of field: otherName_st::value"][::core::mem::offset_of!(otherName_st, value) - 8usize];
 };
 #[expect(
     clippy::identity_op,
     reason = "bindgen's layout assertion of EDIPartyName_st: it subtracts the expected offset 0 as it does every other, so that the index fails the build on a mismatch"
 )]
 const _: () = {
-    ["Size of EDIPartyName_st"][::std::mem::size_of::<EDIPartyName_st>() - 16usize];
-    ["Alignment of EDIPartyName_st"][::std::mem::align_of::<EDIPartyName_st>() - 8usize];
+    ["Size of EDIPartyName_st"][::core::mem::size_of::<EDIPartyName_st>() - 16usize];
+    ["Alignment of EDIPartyName_st"][::core::mem::align_of::<EDIPartyName_st>() - 8usize];
     ["Offset of field: EDIPartyName_st::nameAssigner"]
-        [::std::mem::offset_of!(EDIPartyName_st, nameAssigner) - 0usize];
+        [::core::mem::offset_of!(EDIPartyName_st, nameAssigner) - 0usize];
     ["Offset of field: EDIPartyName_st::partyName"]
-        [::std::mem::offset_of!(EDIPartyName_st, partyName) - 8usize];
+        [::core::mem::offset_of!(EDIPartyName_st, partyName) - 8usize];
 };
 #[expect(
     clippy::identity_op,
@@ -1062,56 +1071,58 @@ const _: () = {
 )]
 const _: () = {
     ["Size of GENERAL_NAME_st__bindgen_ty_1"]
-        [::std::mem::size_of::<GENERAL_NAME_st__bindgen_ty_1>() - 8usize];
+        [::core::mem::size_of::<GENERAL_NAME_st__bindgen_ty_1>() - 8usize];
     ["Alignment of GENERAL_NAME_st__bindgen_ty_1"]
-        [::std::mem::align_of::<GENERAL_NAME_st__bindgen_ty_1>() - 8usize];
+        [::core::mem::align_of::<GENERAL_NAME_st__bindgen_ty_1>() - 8usize];
     ["Offset of field: GENERAL_NAME_st__bindgen_ty_1::ptr"]
-        [::std::mem::offset_of!(GENERAL_NAME_st__bindgen_ty_1, ptr) - 0usize];
+        [::core::mem::offset_of!(GENERAL_NAME_st__bindgen_ty_1, ptr) - 0usize];
     ["Offset of field: GENERAL_NAME_st__bindgen_ty_1::otherName"]
-        [::std::mem::offset_of!(GENERAL_NAME_st__bindgen_ty_1, otherName) - 0usize];
+        [::core::mem::offset_of!(GENERAL_NAME_st__bindgen_ty_1, otherName) - 0usize];
     ["Offset of field: GENERAL_NAME_st__bindgen_ty_1::rfc822Name"]
-        [::std::mem::offset_of!(GENERAL_NAME_st__bindgen_ty_1, rfc822Name) - 0usize];
+        [::core::mem::offset_of!(GENERAL_NAME_st__bindgen_ty_1, rfc822Name) - 0usize];
     ["Offset of field: GENERAL_NAME_st__bindgen_ty_1::dNSName"]
-        [::std::mem::offset_of!(GENERAL_NAME_st__bindgen_ty_1, dNSName) - 0usize];
+        [::core::mem::offset_of!(GENERAL_NAME_st__bindgen_ty_1, dNSName) - 0usize];
     ["Offset of field: GENERAL_NAME_st__bindgen_ty_1::x400Address"]
-        [::std::mem::offset_of!(GENERAL_NAME_st__bindgen_ty_1, x400Address) - 0usize];
+        [::core::mem::offset_of!(GENERAL_NAME_st__bindgen_ty_1, x400Address) - 0usize];
     ["Offset of field: GENERAL_NAME_st__bindgen_ty_1::directoryName"]
-        [::std::mem::offset_of!(GENERAL_NAME_st__bindgen_ty_1, directoryName) - 0usize];
+        [::core::mem::offset_of!(GENERAL_NAME_st__bindgen_ty_1, directoryName) - 0usize];
     ["Offset of field: GENERAL_NAME_st__bindgen_ty_1::ediPartyName"]
-        [::std::mem::offset_of!(GENERAL_NAME_st__bindgen_ty_1, ediPartyName) - 0usize];
-    ["Offset of field: GENERAL_NAME_st__bindgen_ty_1::uniformResourceIdentifier"]
-        [::std::mem::offset_of!(GENERAL_NAME_st__bindgen_ty_1, uniformResourceIdentifier) - 0usize];
+        [::core::mem::offset_of!(GENERAL_NAME_st__bindgen_ty_1, ediPartyName) - 0usize];
+    ["Offset of field: GENERAL_NAME_st__bindgen_ty_1::uniformResourceIdentifier"][::core::mem::offset_of!(
+        GENERAL_NAME_st__bindgen_ty_1,
+        uniformResourceIdentifier
+    ) - 0usize];
     ["Offset of field: GENERAL_NAME_st__bindgen_ty_1::iPAddress"]
-        [::std::mem::offset_of!(GENERAL_NAME_st__bindgen_ty_1, iPAddress) - 0usize];
+        [::core::mem::offset_of!(GENERAL_NAME_st__bindgen_ty_1, iPAddress) - 0usize];
     ["Offset of field: GENERAL_NAME_st__bindgen_ty_1::registeredID"]
-        [::std::mem::offset_of!(GENERAL_NAME_st__bindgen_ty_1, registeredID) - 0usize];
+        [::core::mem::offset_of!(GENERAL_NAME_st__bindgen_ty_1, registeredID) - 0usize];
     ["Offset of field: GENERAL_NAME_st__bindgen_ty_1::ip"]
-        [::std::mem::offset_of!(GENERAL_NAME_st__bindgen_ty_1, ip) - 0usize];
+        [::core::mem::offset_of!(GENERAL_NAME_st__bindgen_ty_1, ip) - 0usize];
     ["Offset of field: GENERAL_NAME_st__bindgen_ty_1::dirn"]
-        [::std::mem::offset_of!(GENERAL_NAME_st__bindgen_ty_1, dirn) - 0usize];
+        [::core::mem::offset_of!(GENERAL_NAME_st__bindgen_ty_1, dirn) - 0usize];
     ["Offset of field: GENERAL_NAME_st__bindgen_ty_1::ia5"]
-        [::std::mem::offset_of!(GENERAL_NAME_st__bindgen_ty_1, ia5) - 0usize];
+        [::core::mem::offset_of!(GENERAL_NAME_st__bindgen_ty_1, ia5) - 0usize];
     ["Offset of field: GENERAL_NAME_st__bindgen_ty_1::rid"]
-        [::std::mem::offset_of!(GENERAL_NAME_st__bindgen_ty_1, rid) - 0usize];
+        [::core::mem::offset_of!(GENERAL_NAME_st__bindgen_ty_1, rid) - 0usize];
     ["Offset of field: GENERAL_NAME_st__bindgen_ty_1::other"]
-        [::std::mem::offset_of!(GENERAL_NAME_st__bindgen_ty_1, other) - 0usize];
+        [::core::mem::offset_of!(GENERAL_NAME_st__bindgen_ty_1, other) - 0usize];
 };
 #[expect(
     clippy::identity_op,
     reason = "bindgen's layout assertion of GENERAL_NAME_st: it subtracts the expected offset 0 as it does every other, so that the index fails the build on a mismatch"
 )]
 const _: () = {
-    ["Size of GENERAL_NAME_st"][::std::mem::size_of::<GENERAL_NAME_st>() - 16usize];
-    ["Alignment of GENERAL_NAME_st"][::std::mem::align_of::<GENERAL_NAME_st>() - 8usize];
+    ["Size of GENERAL_NAME_st"][::core::mem::size_of::<GENERAL_NAME_st>() - 16usize];
+    ["Alignment of GENERAL_NAME_st"][::core::mem::align_of::<GENERAL_NAME_st>() - 8usize];
     ["Offset of field: GENERAL_NAME_st::type_"]
-        [::std::mem::offset_of!(GENERAL_NAME_st, type_) - 0usize];
-    ["Offset of field: GENERAL_NAME_st::d"][::std::mem::offset_of!(GENERAL_NAME_st, d) - 8usize];
+        [::core::mem::offset_of!(GENERAL_NAME_st, type_) - 0usize];
+    ["Offset of field: GENERAL_NAME_st::d"][::core::mem::offset_of!(GENERAL_NAME_st, d) - 8usize];
 };
 /// The anonymous union inside OpenSSL's `asn1_type_st`, defined in `<openssl/asn1.h>`.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub union asn1_type_st__bindgen_ty_1 {
-    pub ptr: *mut ::std::os::raw::c_char,
+    pub ptr: *mut ::core::ffi::c_char,
     pub boolean: ASN1_BOOLEAN,
     pub asn1_string: *mut ASN1_STRING,
     pub object: *mut ASN1_OBJECT,
@@ -1137,7 +1148,7 @@ pub union asn1_type_st__bindgen_ty_1 {
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub union GENERAL_NAME_st__bindgen_ty_1 {
-    pub ptr: *mut ::std::os::raw::c_char,
+    pub ptr: *mut ::core::ffi::c_char,
     pub otherName: *mut OTHERNAME,
     pub rfc822Name: *mut ASN1_IA5STRING,
     pub dNSName: *mut ASN1_IA5STRING,
@@ -1169,12 +1180,12 @@ impl<T: Copy + Default, const N: usize> Default for __BindgenOpaqueArray8<[T; N]
 // through them is an `unsafe` block of its own, with its own comment.
 unsafe extern "C" {
     /// OpenSSL's `OPENSSL_sk_num`, declared in `<openssl/stack.h>`.
-    pub fn OPENSSL_sk_num(arg1: *const OPENSSL_STACK) -> ::std::os::raw::c_int;
+    pub fn OPENSSL_sk_num(arg1: *const OPENSSL_STACK) -> ::core::ffi::c_int;
     /// OpenSSL's `OPENSSL_sk_value`, declared in `<openssl/stack.h>`.
     pub fn OPENSSL_sk_value(
         arg1: *const OPENSSL_STACK,
-        arg2: ::std::os::raw::c_int,
-    ) -> *mut ::std::os::raw::c_void;
+        arg2: ::core::ffi::c_int,
+    ) -> *mut ::core::ffi::c_void;
     /// OpenSSL's `OPENSSL_sk_new_null`, declared in `<openssl/stack.h>`.
     pub fn OPENSSL_sk_new_null() -> *mut OPENSSL_STACK;
     /// OpenSSL's `OPENSSL_sk_free`, declared in `<openssl/stack.h>`.
@@ -1182,59 +1193,59 @@ unsafe extern "C" {
     /// OpenSSL's `OPENSSL_sk_push`, declared in `<openssl/stack.h>`.
     pub fn OPENSSL_sk_push(
         st: *mut OPENSSL_STACK,
-        data: *const ::std::os::raw::c_void,
-    ) -> ::std::os::raw::c_int;
+        data: *const ::core::ffi::c_void,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `OPENSSL_sk_pop`, declared in `<openssl/stack.h>`.
-    pub fn OPENSSL_sk_pop(st: *mut OPENSSL_STACK) -> *mut ::std::os::raw::c_void;
+    pub fn OPENSSL_sk_pop(st: *mut OPENSSL_STACK) -> *mut ::core::ffi::c_void;
     /// OpenSSL's `OpenSSL_version_num`, declared in `<openssl/crypto.h>`.
-    pub fn OpenSSL_version_num() -> ::std::os::raw::c_ulong;
+    pub fn OpenSSL_version_num() -> ::core::ffi::c_ulong;
     /// OpenSSL's `CRYPTO_get_ex_new_index`, declared in `<openssl/crypto.h>`.
     pub fn CRYPTO_get_ex_new_index(
-        class_index: ::std::os::raw::c_int,
-        argl: ::std::os::raw::c_long,
-        argp: *mut ::std::os::raw::c_void,
+        class_index: ::core::ffi::c_int,
+        argl: ::core::ffi::c_long,
+        argp: *mut ::core::ffi::c_void,
         new_func: CRYPTO_EX_new,
         dup_func: CRYPTO_EX_dup,
         free_func: CRYPTO_EX_free,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `CRYPTO_free`, declared in `<openssl/crypto.h>`.
     pub fn CRYPTO_free(
-        ptr: *mut ::std::os::raw::c_void,
-        file: *const ::std::os::raw::c_char,
-        line: ::std::os::raw::c_int,
+        ptr: *mut ::core::ffi::c_void,
+        file: *const ::core::ffi::c_char,
+        line: ::core::ffi::c_int,
     );
     /// OpenSSL's `OPENSSL_cleanse`, declared in `<openssl/crypto.h>`.
-    pub fn OPENSSL_cleanse(ptr: *mut ::std::os::raw::c_void, len: usize);
+    pub fn OPENSSL_cleanse(ptr: *mut ::core::ffi::c_void, len: usize);
     /// OpenSSL's `CRYPTO_memcmp`, declared in `<openssl/crypto.h>`.
     pub fn CRYPTO_memcmp(
-        in_a: *const ::std::os::raw::c_void,
-        in_b: *const ::std::os::raw::c_void,
+        in_a: *const ::core::ffi::c_void,
+        in_b: *const ::core::ffi::c_void,
         len: usize,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `OPENSSL_init_crypto`, declared in `<openssl/crypto.h>`.
     pub fn OPENSSL_init_crypto(
         opts: u64,
         settings: *const OPENSSL_INIT_SETTINGS,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `BIO_set_flags`, declared in `<openssl/bio.h>`.
-    pub fn BIO_set_flags(b: *mut BIO, flags: ::std::os::raw::c_int);
+    pub fn BIO_set_flags(b: *mut BIO, flags: ::core::ffi::c_int);
     /// OpenSSL's `BIO_clear_flags`, declared in `<openssl/bio.h>`.
-    pub fn BIO_clear_flags(b: *mut BIO, flags: ::std::os::raw::c_int);
+    pub fn BIO_clear_flags(b: *mut BIO, flags: ::core::ffi::c_int);
     /// OpenSSL's `BIO_new`, declared in `<openssl/bio.h>`.
     pub fn BIO_new(type_: *const BIO_METHOD) -> *mut BIO;
     /// OpenSSL's `BIO_set_data`, declared in `<openssl/bio.h>`.
-    pub fn BIO_set_data(a: *mut BIO, ptr: *mut ::std::os::raw::c_void);
+    pub fn BIO_set_data(a: *mut BIO, ptr: *mut ::core::ffi::c_void);
     /// OpenSSL's `BIO_get_data`, declared in `<openssl/bio.h>`.
-    pub fn BIO_get_data(a: *mut BIO) -> *mut ::std::os::raw::c_void;
+    pub fn BIO_get_data(a: *mut BIO) -> *mut ::core::ffi::c_void;
     /// OpenSSL's `BIO_set_init`, declared in `<openssl/bio.h>`.
-    pub fn BIO_set_init(a: *mut BIO, init: ::std::os::raw::c_int);
+    pub fn BIO_set_init(a: *mut BIO, init: ::core::ffi::c_int);
     /// OpenSSL's `BIO_ctrl`, declared in `<openssl/bio.h>`.
     pub fn BIO_ctrl(
         bp: *mut BIO,
-        cmd: ::std::os::raw::c_int,
-        larg: ::std::os::raw::c_long,
-        parg: *mut ::std::os::raw::c_void,
-    ) -> ::std::os::raw::c_long;
+        cmd: ::core::ffi::c_int,
+        larg: ::core::ffi::c_long,
+        parg: *mut ::core::ffi::c_void,
+    ) -> ::core::ffi::c_long;
     /// OpenSSL's `BIO_free_all`, declared in `<openssl/bio.h>`.
     pub fn BIO_free_all(a: *mut BIO);
     /// OpenSSL's `BIO_s_mem`, declared in `<openssl/bio.h>`.
@@ -1242,66 +1253,61 @@ unsafe extern "C" {
     /// OpenSSL's `BIO_s_secmem`, declared in `<openssl/bio.h>`.
     pub fn BIO_s_secmem() -> *const BIO_METHOD;
     /// OpenSSL's `BIO_new_mem_buf`, declared in `<openssl/bio.h>`.
-    pub fn BIO_new_mem_buf(
-        buf: *const ::std::os::raw::c_void,
-        len: ::std::os::raw::c_int,
-    ) -> *mut BIO;
+    pub fn BIO_new_mem_buf(buf: *const ::core::ffi::c_void, len: ::core::ffi::c_int) -> *mut BIO;
     /// OpenSSL's `BIO_meth_new`, declared in `<openssl/bio.h>`.
     pub fn BIO_meth_new(
-        type_: ::std::os::raw::c_int,
-        name: *const ::std::os::raw::c_char,
+        type_: ::core::ffi::c_int,
+        name: *const ::core::ffi::c_char,
     ) -> *mut BIO_METHOD;
     /// OpenSSL's `BIO_meth_free`, declared in `<openssl/bio.h>`.
     pub fn BIO_meth_free(biom: *mut BIO_METHOD);
     /// OpenSSL's `BIO_meth_set_write`, declared in `<openssl/bio.h>`.
     pub fn BIO_meth_set_write(
         biom: *mut BIO_METHOD,
-        write: ::std::option::Option<
+        write: ::core::option::Option<
             // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
             unsafe extern "C" fn(
                 arg1: *mut BIO,
-                arg2: *const ::std::os::raw::c_char,
-                arg3: ::std::os::raw::c_int,
-            ) -> ::std::os::raw::c_int,
+                arg2: *const ::core::ffi::c_char,
+                arg3: ::core::ffi::c_int,
+            ) -> ::core::ffi::c_int,
         >,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `BIO_meth_set_read`, declared in `<openssl/bio.h>`.
     pub fn BIO_meth_set_read(
         biom: *mut BIO_METHOD,
-        read: ::std::option::Option<
+        read: ::core::option::Option<
             // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
             unsafe extern "C" fn(
                 arg1: *mut BIO,
-                arg2: *mut ::std::os::raw::c_char,
-                arg3: ::std::os::raw::c_int,
-            ) -> ::std::os::raw::c_int,
+                arg2: *mut ::core::ffi::c_char,
+                arg3: ::core::ffi::c_int,
+            ) -> ::core::ffi::c_int,
         >,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `BIO_meth_set_ctrl`, declared in `<openssl/bio.h>`.
     pub fn BIO_meth_set_ctrl(
         biom: *mut BIO_METHOD,
-        ctrl: ::std::option::Option<
+        ctrl: ::core::option::Option<
             // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
             unsafe extern "C" fn(
                 arg1: *mut BIO,
-                arg2: ::std::os::raw::c_int,
-                arg3: ::std::os::raw::c_long,
-                arg4: *mut ::std::os::raw::c_void,
-            ) -> ::std::os::raw::c_long,
+                arg2: ::core::ffi::c_int,
+                arg3: ::core::ffi::c_long,
+                arg4: *mut ::core::ffi::c_void,
+            ) -> ::core::ffi::c_long,
         >,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `BIO_meth_set_destroy`, declared in `<openssl/bio.h>`.
     pub fn BIO_meth_set_destroy(
         biom: *mut BIO_METHOD,
-        destroy: ::std::option::Option<
-            // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
-            unsafe extern "C" fn(arg1: *mut BIO) -> ::std::os::raw::c_int,
-        >,
-    ) -> ::std::os::raw::c_int;
+        // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
+        destroy: ::core::option::Option<unsafe extern "C" fn(arg1: *mut BIO) -> ::core::ffi::c_int>,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `BN_set_flags`, declared in `<openssl/bn.h>`.
-    pub fn BN_set_flags(b: *mut BIGNUM, n: ::std::os::raw::c_int);
+    pub fn BN_set_flags(b: *mut BIGNUM, n: ::core::ffi::c_int);
     /// OpenSSL's `BN_get_flags`, declared in `<openssl/bn.h>`.
-    pub fn BN_get_flags(b: *const BIGNUM, n: ::std::os::raw::c_int) -> ::std::os::raw::c_int;
+    pub fn BN_get_flags(b: *const BIGNUM, n: ::core::ffi::c_int) -> ::core::ffi::c_int;
     /// OpenSSL's `BN_CTX_new`, declared in `<openssl/bn.h>`.
     pub fn BN_CTX_new() -> *mut BN_CTX;
     /// OpenSSL's `BN_CTX_secure_new`, declared in `<openssl/bn.h>`.
@@ -1311,50 +1317,50 @@ unsafe extern "C" {
     /// OpenSSL's `BN_rand`, declared in `<openssl/bn.h>`.
     pub fn BN_rand(
         rnd: *mut BIGNUM,
-        bits: ::std::os::raw::c_int,
-        top: ::std::os::raw::c_int,
-        bottom: ::std::os::raw::c_int,
-    ) -> ::std::os::raw::c_int;
+        bits: ::core::ffi::c_int,
+        top: ::core::ffi::c_int,
+        bottom: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `BN_num_bits`, declared in `<openssl/bn.h>`.
-    pub fn BN_num_bits(a: *const BIGNUM) -> ::std::os::raw::c_int;
+    pub fn BN_num_bits(a: *const BIGNUM) -> ::core::ffi::c_int;
     /// OpenSSL's `BN_new`, declared in `<openssl/bn.h>`.
     pub fn BN_new() -> *mut BIGNUM;
     /// OpenSSL's `BN_secure_new`, declared in `<openssl/bn.h>`.
     pub fn BN_secure_new() -> *mut BIGNUM;
     /// OpenSSL's `BN_bin2bn`, declared in `<openssl/bn.h>`.
     pub fn BN_bin2bn(
-        s: *const ::std::os::raw::c_uchar,
-        len: ::std::os::raw::c_int,
+        s: *const ::core::ffi::c_uchar,
+        len: ::core::ffi::c_int,
         ret: *mut BIGNUM,
     ) -> *mut BIGNUM;
     /// OpenSSL's `BN_bn2bin`, declared in `<openssl/bn.h>`.
-    pub fn BN_bn2bin(a: *const BIGNUM, to: *mut ::std::os::raw::c_uchar) -> ::std::os::raw::c_int;
+    pub fn BN_bn2bin(a: *const BIGNUM, to: *mut ::core::ffi::c_uchar) -> ::core::ffi::c_int;
     /// OpenSSL's `BN_bn2binpad`, declared in `<openssl/bn.h>`.
     pub fn BN_bn2binpad(
         a: *const BIGNUM,
-        to: *mut ::std::os::raw::c_uchar,
-        tolen: ::std::os::raw::c_int,
-    ) -> ::std::os::raw::c_int;
+        to: *mut ::core::ffi::c_uchar,
+        tolen: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `BN_sub`, declared in `<openssl/bn.h>`.
-    pub fn BN_sub(r: *mut BIGNUM, a: *const BIGNUM, b: *const BIGNUM) -> ::std::os::raw::c_int;
+    pub fn BN_sub(r: *mut BIGNUM, a: *const BIGNUM, b: *const BIGNUM) -> ::core::ffi::c_int;
     /// OpenSSL's `BN_add`, declared in `<openssl/bn.h>`.
-    pub fn BN_add(r: *mut BIGNUM, a: *const BIGNUM, b: *const BIGNUM) -> ::std::os::raw::c_int;
+    pub fn BN_add(r: *mut BIGNUM, a: *const BIGNUM, b: *const BIGNUM) -> ::core::ffi::c_int;
     /// OpenSSL's `BN_mul`, declared in `<openssl/bn.h>`.
     pub fn BN_mul(
         r: *mut BIGNUM,
         a: *const BIGNUM,
         b: *const BIGNUM,
         ctx: *mut BN_CTX,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `BN_is_negative`, declared in `<openssl/bn.h>`.
-    pub fn BN_is_negative(b: *const BIGNUM) -> ::std::os::raw::c_int;
+    pub fn BN_is_negative(b: *const BIGNUM) -> ::core::ffi::c_int;
     /// OpenSSL's `BN_nnmod`, declared in `<openssl/bn.h>`.
     pub fn BN_nnmod(
         r: *mut BIGNUM,
         a: *const BIGNUM,
         m: *const BIGNUM,
         ctx: *mut BN_CTX,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `BN_mod_add`, declared in `<openssl/bn.h>`.
     pub fn BN_mod_add(
         r: *mut BIGNUM,
@@ -1362,7 +1368,7 @@ unsafe extern "C" {
         b: *const BIGNUM,
         m: *const BIGNUM,
         ctx: *mut BN_CTX,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `BN_mod_sub`, declared in `<openssl/bn.h>`.
     pub fn BN_mod_sub(
         r: *mut BIGNUM,
@@ -1370,7 +1376,7 @@ unsafe extern "C" {
         b: *const BIGNUM,
         m: *const BIGNUM,
         ctx: *mut BN_CTX,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `BN_mod_mul`, declared in `<openssl/bn.h>`.
     pub fn BN_mod_mul(
         r: *mut BIGNUM,
@@ -1378,13 +1384,13 @@ unsafe extern "C" {
         b: *const BIGNUM,
         m: *const BIGNUM,
         ctx: *mut BN_CTX,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `BN_add_word`, declared in `<openssl/bn.h>`.
-    pub fn BN_add_word(a: *mut BIGNUM, w: ::std::os::raw::c_ulong) -> ::std::os::raw::c_int;
+    pub fn BN_add_word(a: *mut BIGNUM, w: ::core::ffi::c_ulong) -> ::core::ffi::c_int;
     /// OpenSSL's `BN_set_word`, declared in `<openssl/bn.h>`.
-    pub fn BN_set_word(a: *mut BIGNUM, w: ::std::os::raw::c_ulong) -> ::std::os::raw::c_int;
+    pub fn BN_set_word(a: *mut BIGNUM, w: ::core::ffi::c_ulong) -> ::core::ffi::c_int;
     /// OpenSSL's `BN_cmp`, declared in `<openssl/bn.h>`.
-    pub fn BN_cmp(a: *const BIGNUM, b: *const BIGNUM) -> ::std::os::raw::c_int;
+    pub fn BN_cmp(a: *const BIGNUM, b: *const BIGNUM) -> ::core::ffi::c_int;
     /// OpenSSL's `BN_free`, declared in `<openssl/bn.h>`.
     pub fn BN_free(a: *mut BIGNUM);
     /// OpenSSL's `BN_mod_exp`, declared in `<openssl/bn.h>`.
@@ -1394,23 +1400,17 @@ unsafe extern "C" {
         p: *const BIGNUM,
         m: *const BIGNUM,
         ctx: *mut BN_CTX,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `BN_ucmp`, declared in `<openssl/bn.h>`.
-    pub fn BN_ucmp(a: *const BIGNUM, b: *const BIGNUM) -> ::std::os::raw::c_int;
+    pub fn BN_ucmp(a: *const BIGNUM, b: *const BIGNUM) -> ::core::ffi::c_int;
     /// OpenSSL's `BN_bn2hex`, declared in `<openssl/bn.h>`.
-    pub fn BN_bn2hex(a: *const BIGNUM) -> *mut ::std::os::raw::c_char;
+    pub fn BN_bn2hex(a: *const BIGNUM) -> *mut ::core::ffi::c_char;
     /// OpenSSL's `BN_bn2dec`, declared in `<openssl/bn.h>`.
-    pub fn BN_bn2dec(a: *const BIGNUM) -> *mut ::std::os::raw::c_char;
+    pub fn BN_bn2dec(a: *const BIGNUM) -> *mut ::core::ffi::c_char;
     /// OpenSSL's `BN_hex2bn`, declared in `<openssl/bn.h>`.
-    pub fn BN_hex2bn(
-        a: *mut *mut BIGNUM,
-        str_: *const ::std::os::raw::c_char,
-    ) -> ::std::os::raw::c_int;
+    pub fn BN_hex2bn(a: *mut *mut BIGNUM, str_: *const ::core::ffi::c_char) -> ::core::ffi::c_int;
     /// OpenSSL's `BN_dec2bn`, declared in `<openssl/bn.h>`.
-    pub fn BN_dec2bn(
-        a: *mut *mut BIGNUM,
-        str_: *const ::std::os::raw::c_char,
-    ) -> ::std::os::raw::c_int;
+    pub fn BN_dec2bn(a: *mut *mut BIGNUM, str_: *const ::core::ffi::c_char) -> ::core::ffi::c_int;
     /// OpenSSL's `BN_mod_inverse`, declared in `<openssl/bn.h>`.
     pub fn BN_mod_inverse(
         ret: *mut BIGNUM,
@@ -1425,26 +1425,26 @@ unsafe extern "C" {
     /// OpenSSL's `ASN1_STRING_free`, declared in `<openssl/asn1.h>`.
     pub fn ASN1_STRING_free(a: *mut ASN1_STRING);
     /// OpenSSL's `ASN1_STRING_type_new`, declared in `<openssl/asn1.h>`.
-    pub fn ASN1_STRING_type_new(type_: ::std::os::raw::c_int) -> *mut ASN1_STRING;
+    pub fn ASN1_STRING_type_new(type_: ::core::ffi::c_int) -> *mut ASN1_STRING;
     /// OpenSSL's `ASN1_STRING_set`, declared in `<openssl/asn1.h>`.
     pub fn ASN1_STRING_set(
         str_: *mut ASN1_STRING,
-        data: *const ::std::os::raw::c_void,
-        len: ::std::os::raw::c_int,
-    ) -> ::std::os::raw::c_int;
+        data: *const ::core::ffi::c_void,
+        len: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `ASN1_STRING_length`, declared in `<openssl/asn1.h>`.
-    pub fn ASN1_STRING_length(x: *const ASN1_STRING) -> ::std::os::raw::c_int;
+    pub fn ASN1_STRING_length(x: *const ASN1_STRING) -> ::core::ffi::c_int;
     /// OpenSSL's `ASN1_STRING_get0_data`, declared in `<openssl/asn1.h>`.
-    pub fn ASN1_STRING_get0_data(x: *const ASN1_STRING) -> *const ::std::os::raw::c_uchar;
+    pub fn ASN1_STRING_get0_data(x: *const ASN1_STRING) -> *const ::core::ffi::c_uchar;
     /// OpenSSL's `ASN1_INTEGER_free`, declared in `<openssl/asn1.h>`.
     pub fn ASN1_INTEGER_free(a: *mut ASN1_INTEGER);
     /// OpenSSL's `ASN1_TIME_diff`, declared in `<openssl/asn1.h>`.
     pub fn ASN1_TIME_diff(
-        pday: *mut ::std::os::raw::c_int,
-        psec: *mut ::std::os::raw::c_int,
+        pday: *mut ::core::ffi::c_int,
+        psec: *mut ::core::ffi::c_int,
         from: *const ASN1_TIME,
         to: *const ASN1_TIME,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `ASN1_OCTET_STRING_new`, declared in `<openssl/asn1.h>`.
     pub fn ASN1_OCTET_STRING_new() -> *mut ASN1_OCTET_STRING;
     /// OpenSSL's `ASN1_OCTET_STRING_free`, declared in `<openssl/asn1.h>`.
@@ -1452,51 +1452,51 @@ unsafe extern "C" {
     /// OpenSSL's `ASN1_OCTET_STRING_set`, declared in `<openssl/asn1.h>`.
     pub fn ASN1_OCTET_STRING_set(
         str_: *mut ASN1_OCTET_STRING,
-        data: *const ::std::os::raw::c_uchar,
-        len: ::std::os::raw::c_int,
-    ) -> ::std::os::raw::c_int;
+        data: *const ::core::ffi::c_uchar,
+        len: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `ASN1_TIME_free`, declared in `<openssl/asn1.h>`.
     pub fn ASN1_TIME_free(a: *mut ASN1_TIME);
     /// OpenSSL's `ASN1_TIME_set`, declared in `<openssl/asn1.h>`.
     pub fn ASN1_TIME_set(s: *mut ASN1_TIME, t: time_t) -> *mut ASN1_TIME;
     /// OpenSSL's `ASN1_TIME_check`, declared in `<openssl/asn1.h>`.
-    pub fn ASN1_TIME_check(t: *const ASN1_TIME) -> ::std::os::raw::c_int;
+    pub fn ASN1_TIME_check(t: *const ASN1_TIME) -> ::core::ffi::c_int;
     /// OpenSSL's `BN_to_ASN1_INTEGER`, declared in `<openssl/asn1.h>`.
     pub fn BN_to_ASN1_INTEGER(bn: *const BIGNUM, ai: *mut ASN1_INTEGER) -> *mut ASN1_INTEGER;
     /// OpenSSL's `ASN1_INTEGER_to_BN`, declared in `<openssl/asn1.h>`.
     pub fn ASN1_INTEGER_to_BN(ai: *const ASN1_INTEGER, bn: *mut BIGNUM) -> *mut BIGNUM;
     /// OpenSSL's `ASN1_STRING_to_UTF8`, declared in `<openssl/asn1.h>`.
     pub fn ASN1_STRING_to_UTF8(
-        out: *mut *mut ::std::os::raw::c_uchar,
+        out: *mut *mut ::core::ffi::c_uchar,
         in_: *const ASN1_STRING,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `ASN1_TIME_print`, declared in `<openssl/asn1.h>`.
-    pub fn ASN1_TIME_print(bp: *mut BIO, tm: *const ASN1_TIME) -> ::std::os::raw::c_int;
+    pub fn ASN1_TIME_print(bp: *mut BIO, tm: *const ASN1_TIME) -> ::core::ffi::c_int;
     /// OpenSSL's `OSSL_PARAM_locate_const`, declared in `<openssl/params.h>`.
     pub fn OSSL_PARAM_locate_const(
         p: *const OSSL_PARAM,
-        key: *const ::std::os::raw::c_char,
+        key: *const ::core::ffi::c_char,
     ) -> *const OSSL_PARAM;
     /// OpenSSL's `OSSL_PARAM_construct_int`, declared in `<openssl/params.h>`.
     pub fn OSSL_PARAM_construct_int(
-        key: *const ::std::os::raw::c_char,
-        buf: *mut ::std::os::raw::c_int,
+        key: *const ::core::ffi::c_char,
+        buf: *mut ::core::ffi::c_int,
     ) -> OSSL_PARAM;
     /// OpenSSL's `OSSL_PARAM_construct_uint`, declared in `<openssl/params.h>`.
     pub fn OSSL_PARAM_construct_uint(
-        key: *const ::std::os::raw::c_char,
-        buf: *mut ::std::os::raw::c_uint,
+        key: *const ::core::ffi::c_char,
+        buf: *mut ::core::ffi::c_uint,
     ) -> OSSL_PARAM;
     /// OpenSSL's `OSSL_PARAM_construct_utf8_string`, declared in `<openssl/params.h>`.
     pub fn OSSL_PARAM_construct_utf8_string(
-        key: *const ::std::os::raw::c_char,
-        buf: *mut ::std::os::raw::c_char,
+        key: *const ::core::ffi::c_char,
+        buf: *mut ::core::ffi::c_char,
         bsize: usize,
     ) -> OSSL_PARAM;
     /// OpenSSL's `OSSL_PARAM_construct_octet_string`, declared in `<openssl/params.h>`.
     pub fn OSSL_PARAM_construct_octet_string(
-        key: *const ::std::os::raw::c_char,
-        buf: *mut ::std::os::raw::c_void,
+        key: *const ::core::ffi::c_char,
+        buf: *mut ::core::ffi::c_void,
         bsize: usize,
     ) -> OSSL_PARAM;
     /// OpenSSL's `OSSL_PARAM_construct_end`, declared in `<openssl/params.h>`.
@@ -1510,11 +1510,11 @@ unsafe extern "C" {
         group: *const EC_GROUP,
         order: *mut BIGNUM,
         ctx: *mut BN_CTX,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EC_GROUP_get_curve_name`, declared in `<openssl/ec.h>`.
-    pub fn EC_GROUP_get_curve_name(group: *const EC_GROUP) -> ::std::os::raw::c_int;
+    pub fn EC_GROUP_get_curve_name(group: *const EC_GROUP) -> ::core::ffi::c_int;
     /// OpenSSL's `EC_GROUP_new_by_curve_name`, declared in `<openssl/ec.h>`.
-    pub fn EC_GROUP_new_by_curve_name(nid: ::std::os::raw::c_int) -> *mut EC_GROUP;
+    pub fn EC_GROUP_new_by_curve_name(nid: ::core::ffi::c_int) -> *mut EC_GROUP;
     /// OpenSSL's `EC_POINT_new`, declared in `<openssl/ec.h>`.
     pub fn EC_POINT_new(group: *const EC_GROUP) -> *mut EC_POINT;
     /// OpenSSL's `EC_POINT_free`, declared in `<openssl/ec.h>`.
@@ -1524,7 +1524,7 @@ unsafe extern "C" {
         group: *const EC_GROUP,
         p: *const EC_POINT,
         form: point_conversion_form_t,
-        buf: *mut ::std::os::raw::c_uchar,
+        buf: *mut ::core::ffi::c_uchar,
         len: usize,
         ctx: *mut BN_CTX,
     ) -> usize;
@@ -1532,10 +1532,10 @@ unsafe extern "C" {
     pub fn EC_POINT_oct2point(
         group: *const EC_GROUP,
         p: *mut EC_POINT,
-        buf: *const ::std::os::raw::c_uchar,
+        buf: *const ::core::ffi::c_uchar,
         len: usize,
         ctx: *mut BN_CTX,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EC_POINT_mul`, declared in `<openssl/ec.h>`.
     pub fn EC_POINT_mul(
         group: *const EC_GROUP,
@@ -1544,14 +1544,14 @@ unsafe extern "C" {
         q: *const EC_POINT,
         m: *const BIGNUM,
         ctx: *mut BN_CTX,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `ECDSA_SIG_free`, declared in `<openssl/ec.h>`.
     pub fn ECDSA_SIG_free(sig: *mut ECDSA_SIG);
     /// OpenSSL's `d2i_ECDSA_SIG`, declared in `<openssl/ec.h>`.
     pub fn d2i_ECDSA_SIG(
         a: *mut *mut ECDSA_SIG,
-        in_: *mut *const ::std::os::raw::c_uchar,
-        len: ::std::os::raw::c_long,
+        in_: *mut *const ::core::ffi::c_uchar,
+        len: ::core::ffi::c_long,
     ) -> *mut ECDSA_SIG;
     /// OpenSSL's `ECDSA_SIG_get0_r`, declared in `<openssl/ec.h>`.
     pub fn ECDSA_SIG_get0_r(sig: *const ECDSA_SIG) -> *const BIGNUM;
@@ -1559,121 +1559,118 @@ unsafe extern "C" {
     pub fn ECDSA_SIG_get0_s(sig: *const ECDSA_SIG) -> *const BIGNUM;
     /// OpenSSL's `ERR_get_error_all`, declared in `<openssl/err.h>`.
     pub fn ERR_get_error_all(
-        file: *mut *const ::std::os::raw::c_char,
-        line: *mut ::std::os::raw::c_int,
-        func: *mut *const ::std::os::raw::c_char,
-        data: *mut *const ::std::os::raw::c_char,
-        flags: *mut ::std::os::raw::c_int,
-    ) -> ::std::os::raw::c_ulong;
+        file: *mut *const ::core::ffi::c_char,
+        line: *mut ::core::ffi::c_int,
+        func: *mut *const ::core::ffi::c_char,
+        data: *mut *const ::core::ffi::c_char,
+        flags: *mut ::core::ffi::c_int,
+    ) -> ::core::ffi::c_ulong;
     /// OpenSSL's `ERR_lib_error_string`, declared in `<openssl/err.h>`.
-    pub fn ERR_lib_error_string(code: ::std::os::raw::c_ulong) -> *const ::std::os::raw::c_char;
+    pub fn ERR_lib_error_string(code: ::core::ffi::c_ulong) -> *const ::core::ffi::c_char;
     /// OpenSSL's `ERR_reason_error_string`, declared in `<openssl/err.h>`.
-    pub fn ERR_reason_error_string(code: ::std::os::raw::c_ulong) -> *const ::std::os::raw::c_char;
+    pub fn ERR_reason_error_string(code: ::core::ffi::c_ulong) -> *const ::core::ffi::c_char;
     /// OpenSSL's `OBJ_dup`, declared in `<openssl/objects.h>`.
     pub fn OBJ_dup(a: *const ASN1_OBJECT) -> *mut ASN1_OBJECT;
     /// OpenSSL's `OBJ_nid2ln`, declared in `<openssl/objects.h>`.
-    pub fn OBJ_nid2ln(n: ::std::os::raw::c_int) -> *const ::std::os::raw::c_char;
+    pub fn OBJ_nid2ln(n: ::core::ffi::c_int) -> *const ::core::ffi::c_char;
     /// OpenSSL's `OBJ_nid2sn`, declared in `<openssl/objects.h>`.
-    pub fn OBJ_nid2sn(n: ::std::os::raw::c_int) -> *const ::std::os::raw::c_char;
+    pub fn OBJ_nid2sn(n: ::core::ffi::c_int) -> *const ::core::ffi::c_char;
     /// OpenSSL's `OBJ_obj2nid`, declared in `<openssl/objects.h>`.
-    pub fn OBJ_obj2nid(o: *const ASN1_OBJECT) -> ::std::os::raw::c_int;
+    pub fn OBJ_obj2nid(o: *const ASN1_OBJECT) -> ::core::ffi::c_int;
     /// OpenSSL's `OBJ_txt2obj`, declared in `<openssl/objects.h>`.
     pub fn OBJ_txt2obj(
-        s: *const ::std::os::raw::c_char,
-        no_name: ::std::os::raw::c_int,
+        s: *const ::core::ffi::c_char,
+        no_name: ::core::ffi::c_int,
     ) -> *mut ASN1_OBJECT;
     /// OpenSSL's `OBJ_obj2txt`, declared in `<openssl/objects.h>`.
     pub fn OBJ_obj2txt(
-        buf: *mut ::std::os::raw::c_char,
-        buf_len: ::std::os::raw::c_int,
+        buf: *mut ::core::ffi::c_char,
+        buf_len: ::core::ffi::c_int,
         a: *const ASN1_OBJECT,
-        no_name: ::std::os::raw::c_int,
-    ) -> ::std::os::raw::c_int;
+        no_name: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `OBJ_sn2nid`, declared in `<openssl/objects.h>`.
-    pub fn OBJ_sn2nid(s: *const ::std::os::raw::c_char) -> ::std::os::raw::c_int;
+    pub fn OBJ_sn2nid(s: *const ::core::ffi::c_char) -> ::core::ffi::c_int;
     /// OpenSSL's `OBJ_find_sigid_algs`, declared in `<openssl/objects.h>`.
     pub fn OBJ_find_sigid_algs(
-        signid: ::std::os::raw::c_int,
-        pdig_nid: *mut ::std::os::raw::c_int,
-        ppkey_nid: *mut ::std::os::raw::c_int,
-    ) -> ::std::os::raw::c_int;
+        signid: ::core::ffi::c_int,
+        pdig_nid: *mut ::core::ffi::c_int,
+        ppkey_nid: *mut ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_MD_get_type`, declared in `<openssl/evp.h>`.
-    pub fn EVP_MD_get_type(md: *const EVP_MD) -> ::std::os::raw::c_int;
+    pub fn EVP_MD_get_type(md: *const EVP_MD) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_MD_get_size`, declared in `<openssl/evp.h>`.
-    pub fn EVP_MD_get_size(md: *const EVP_MD) -> ::std::os::raw::c_int;
+    pub fn EVP_MD_get_size(md: *const EVP_MD) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_CIPHER_get_block_size`, declared in `<openssl/evp.h>`.
-    pub fn EVP_CIPHER_get_block_size(cipher: *const EVP_CIPHER) -> ::std::os::raw::c_int;
+    pub fn EVP_CIPHER_get_block_size(cipher: *const EVP_CIPHER) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_CIPHER_get_key_length`, declared in `<openssl/evp.h>`.
-    pub fn EVP_CIPHER_get_key_length(cipher: *const EVP_CIPHER) -> ::std::os::raw::c_int;
+    pub fn EVP_CIPHER_get_key_length(cipher: *const EVP_CIPHER) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_CIPHER_get_iv_length`, declared in `<openssl/evp.h>`.
-    pub fn EVP_CIPHER_get_iv_length(cipher: *const EVP_CIPHER) -> ::std::os::raw::c_int;
+    pub fn EVP_CIPHER_get_iv_length(cipher: *const EVP_CIPHER) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_CIPHER_get_flags`, declared in `<openssl/evp.h>`.
-    pub fn EVP_CIPHER_get_flags(cipher: *const EVP_CIPHER) -> ::std::os::raw::c_ulong;
+    pub fn EVP_CIPHER_get_flags(cipher: *const EVP_CIPHER) -> ::core::ffi::c_ulong;
     /// OpenSSL's `EVP_CIPHER_fetch`, declared in `<openssl/evp.h>`.
     pub fn EVP_CIPHER_fetch(
         ctx: *mut OSSL_LIB_CTX,
-        algorithm: *const ::std::os::raw::c_char,
-        properties: *const ::std::os::raw::c_char,
+        algorithm: *const ::core::ffi::c_char,
+        properties: *const ::core::ffi::c_char,
     ) -> *mut EVP_CIPHER;
     /// OpenSSL's `EVP_CIPHER_up_ref`, declared in `<openssl/evp.h>`.
-    pub fn EVP_CIPHER_up_ref(cipher: *mut EVP_CIPHER) -> ::std::os::raw::c_int;
+    pub fn EVP_CIPHER_up_ref(cipher: *mut EVP_CIPHER) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_CIPHER_free`, declared in `<openssl/evp.h>`.
     pub fn EVP_CIPHER_free(cipher: *mut EVP_CIPHER);
     /// OpenSSL's `EVP_CIPHER_CTX_get0_cipher`, declared in `<openssl/evp.h>`.
     pub fn EVP_CIPHER_CTX_get0_cipher(ctx: *const EVP_CIPHER_CTX) -> *const EVP_CIPHER;
     /// OpenSSL's `EVP_CIPHER_CTX_get_block_size`, declared in `<openssl/evp.h>`.
-    pub fn EVP_CIPHER_CTX_get_block_size(ctx: *const EVP_CIPHER_CTX) -> ::std::os::raw::c_int;
+    pub fn EVP_CIPHER_CTX_get_block_size(ctx: *const EVP_CIPHER_CTX) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_CIPHER_CTX_get_key_length`, declared in `<openssl/evp.h>`.
-    pub fn EVP_CIPHER_CTX_get_key_length(ctx: *const EVP_CIPHER_CTX) -> ::std::os::raw::c_int;
+    pub fn EVP_CIPHER_CTX_get_key_length(ctx: *const EVP_CIPHER_CTX) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_CIPHER_CTX_get_iv_length`, declared in `<openssl/evp.h>`.
-    pub fn EVP_CIPHER_CTX_get_iv_length(ctx: *const EVP_CIPHER_CTX) -> ::std::os::raw::c_int;
+    pub fn EVP_CIPHER_CTX_get_iv_length(ctx: *const EVP_CIPHER_CTX) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_MD_CTX_new`, declared in `<openssl/evp.h>`.
     pub fn EVP_MD_CTX_new() -> *mut EVP_MD_CTX;
     /// OpenSSL's `EVP_MD_CTX_free`, declared in `<openssl/evp.h>`.
     pub fn EVP_MD_CTX_free(ctx: *mut EVP_MD_CTX);
     /// OpenSSL's `EVP_MD_CTX_copy_ex`, declared in `<openssl/evp.h>`.
-    pub fn EVP_MD_CTX_copy_ex(
-        out: *mut EVP_MD_CTX,
-        in_: *const EVP_MD_CTX,
-    ) -> ::std::os::raw::c_int;
+    pub fn EVP_MD_CTX_copy_ex(out: *mut EVP_MD_CTX, in_: *const EVP_MD_CTX) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_DigestInit_ex`, declared in `<openssl/evp.h>`.
     pub fn EVP_DigestInit_ex(
         ctx: *mut EVP_MD_CTX,
         type_: *const EVP_MD,
         impl_: *mut ENGINE,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_DigestUpdate`, declared in `<openssl/evp.h>`.
     pub fn EVP_DigestUpdate(
         ctx: *mut EVP_MD_CTX,
-        d: *const ::std::os::raw::c_void,
+        d: *const ::core::ffi::c_void,
         cnt: usize,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_DigestFinal_ex`, declared in `<openssl/evp.h>`.
     pub fn EVP_DigestFinal_ex(
         ctx: *mut EVP_MD_CTX,
-        md: *mut ::std::os::raw::c_uchar,
-        s: *mut ::std::os::raw::c_uint,
-    ) -> ::std::os::raw::c_int;
+        md: *mut ::core::ffi::c_uchar,
+        s: *mut ::core::ffi::c_uint,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_Digest`, declared in `<openssl/evp.h>`.
     pub fn EVP_Digest(
-        data: *const ::std::os::raw::c_void,
+        data: *const ::core::ffi::c_void,
         count: usize,
-        md: *mut ::std::os::raw::c_uchar,
-        size: *mut ::std::os::raw::c_uint,
+        md: *mut ::core::ffi::c_uchar,
+        size: *mut ::core::ffi::c_uint,
         type_: *const EVP_MD,
         impl_: *mut ENGINE,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_DigestFinalXOF`, declared in `<openssl/evp.h>`.
     pub fn EVP_DigestFinalXOF(
         ctx: *mut EVP_MD_CTX,
-        out: *mut ::std::os::raw::c_uchar,
+        out: *mut ::core::ffi::c_uchar,
         outlen: usize,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_MD_fetch`, declared in `<openssl/evp.h>`.
     pub fn EVP_MD_fetch(
         ctx: *mut OSSL_LIB_CTX,
-        algorithm: *const ::std::os::raw::c_char,
-        properties: *const ::std::os::raw::c_char,
+        algorithm: *const ::core::ffi::c_char,
+        properties: *const ::core::ffi::c_char,
     ) -> *mut EVP_MD;
     /// OpenSSL's `EVP_MD_free`, declared in `<openssl/evp.h>`.
     pub fn EVP_MD_free(md: *mut EVP_MD);
@@ -1682,47 +1679,47 @@ unsafe extern "C" {
         ctx: *mut EVP_CIPHER_CTX,
         cipher: *const EVP_CIPHER,
         impl_: *mut ENGINE,
-        key: *const ::std::os::raw::c_uchar,
-        iv: *const ::std::os::raw::c_uchar,
-    ) -> ::std::os::raw::c_int;
+        key: *const ::core::ffi::c_uchar,
+        iv: *const ::core::ffi::c_uchar,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_DecryptInit_ex`, declared in `<openssl/evp.h>`.
     pub fn EVP_DecryptInit_ex(
         ctx: *mut EVP_CIPHER_CTX,
         cipher: *const EVP_CIPHER,
         impl_: *mut ENGINE,
-        key: *const ::std::os::raw::c_uchar,
-        iv: *const ::std::os::raw::c_uchar,
-    ) -> ::std::os::raw::c_int;
+        key: *const ::core::ffi::c_uchar,
+        iv: *const ::core::ffi::c_uchar,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_CipherUpdate`, declared in `<openssl/evp.h>`.
     pub fn EVP_CipherUpdate(
         ctx: *mut EVP_CIPHER_CTX,
-        out: *mut ::std::os::raw::c_uchar,
-        outl: *mut ::std::os::raw::c_int,
-        in_: *const ::std::os::raw::c_uchar,
-        inl: ::std::os::raw::c_int,
-    ) -> ::std::os::raw::c_int;
+        out: *mut ::core::ffi::c_uchar,
+        outl: *mut ::core::ffi::c_int,
+        in_: *const ::core::ffi::c_uchar,
+        inl: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_CipherFinal`, declared in `<openssl/evp.h>`.
     pub fn EVP_CipherFinal(
         ctx: *mut EVP_CIPHER_CTX,
-        outm: *mut ::std::os::raw::c_uchar,
-        outl: *mut ::std::os::raw::c_int,
-    ) -> ::std::os::raw::c_int;
+        outm: *mut ::core::ffi::c_uchar,
+        outl: *mut ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_DigestSign`, declared in `<openssl/evp.h>`.
     pub fn EVP_DigestSign(
         ctx: *mut EVP_MD_CTX,
-        sigret: *mut ::std::os::raw::c_uchar,
+        sigret: *mut ::core::ffi::c_uchar,
         siglen: *mut usize,
-        tbs: *const ::std::os::raw::c_uchar,
+        tbs: *const ::core::ffi::c_uchar,
         tbslen: usize,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_DigestVerify`, declared in `<openssl/evp.h>`.
     pub fn EVP_DigestVerify(
         ctx: *mut EVP_MD_CTX,
-        sigret: *const ::std::os::raw::c_uchar,
+        sigret: *const ::core::ffi::c_uchar,
         siglen: usize,
-        tbs: *const ::std::os::raw::c_uchar,
+        tbs: *const ::core::ffi::c_uchar,
         tbslen: usize,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_DigestSignInit`, declared in `<openssl/evp.h>`.
     pub fn EVP_DigestSignInit(
         ctx: *mut EVP_MD_CTX,
@@ -1730,13 +1727,13 @@ unsafe extern "C" {
         type_: *const EVP_MD,
         engine: *mut ENGINE,
         pkey: *mut EVP_PKEY,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_DigestSignFinal`, declared in `<openssl/evp.h>`.
     pub fn EVP_DigestSignFinal(
         ctx: *mut EVP_MD_CTX,
-        sigret: *mut ::std::os::raw::c_uchar,
+        sigret: *mut ::core::ffi::c_uchar,
         siglen: *mut usize,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_DigestVerifyInit`, declared in `<openssl/evp.h>`.
     pub fn EVP_DigestVerifyInit(
         ctx: *mut EVP_MD_CTX,
@@ -1744,25 +1741,25 @@ unsafe extern "C" {
         type_: *const EVP_MD,
         engine: *mut ENGINE,
         pkey: *mut EVP_PKEY,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_DigestVerifyFinal`, declared in `<openssl/evp.h>`.
     pub fn EVP_DigestVerifyFinal(
         ctx: *mut EVP_MD_CTX,
-        sig: *const ::std::os::raw::c_uchar,
+        sig: *const ::core::ffi::c_uchar,
         siglen: usize,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_EncodeBlock`, declared in `<openssl/evp.h>`.
     pub fn EVP_EncodeBlock(
-        t: *mut ::std::os::raw::c_uchar,
-        f: *const ::std::os::raw::c_uchar,
-        n: ::std::os::raw::c_int,
-    ) -> ::std::os::raw::c_int;
+        t: *mut ::core::ffi::c_uchar,
+        f: *const ::core::ffi::c_uchar,
+        n: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_DecodeBlock`, declared in `<openssl/evp.h>`.
     pub fn EVP_DecodeBlock(
-        t: *mut ::std::os::raw::c_uchar,
-        f: *const ::std::os::raw::c_uchar,
-        n: ::std::os::raw::c_int,
-    ) -> ::std::os::raw::c_int;
+        t: *mut ::core::ffi::c_uchar,
+        f: *const ::core::ffi::c_uchar,
+        n: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_CIPHER_CTX_new`, declared in `<openssl/evp.h>`.
     pub fn EVP_CIPHER_CTX_new() -> *mut EVP_CIPHER_CTX;
     /// OpenSSL's `EVP_CIPHER_CTX_free`, declared in `<openssl/evp.h>`.
@@ -1770,45 +1767,44 @@ unsafe extern "C" {
     /// OpenSSL's `EVP_CIPHER_CTX_ctrl`, declared in `<openssl/evp.h>`.
     pub fn EVP_CIPHER_CTX_ctrl(
         ctx: *mut EVP_CIPHER_CTX,
-        type_: ::std::os::raw::c_int,
-        arg: ::std::os::raw::c_int,
-        ptr: *mut ::std::os::raw::c_void,
-    ) -> ::std::os::raw::c_int;
+        type_: ::core::ffi::c_int,
+        arg: ::core::ffi::c_int,
+        ptr: *mut ::core::ffi::c_void,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_md_null`, declared in `<openssl/evp.h>`.
     pub fn EVP_md_null() -> *const EVP_MD;
     /// OpenSSL's `EVP_PKEY_get_id`, declared in `<openssl/evp.h>`.
-    pub fn EVP_PKEY_get_id(pkey: *const EVP_PKEY) -> ::std::os::raw::c_int;
+    pub fn EVP_PKEY_get_id(pkey: *const EVP_PKEY) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PKEY_get_bits`, declared in `<openssl/evp.h>`.
-    pub fn EVP_PKEY_get_bits(pkey: *const EVP_PKEY) -> ::std::os::raw::c_int;
+    pub fn EVP_PKEY_get_bits(pkey: *const EVP_PKEY) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PKEY_up_ref`, declared in `<openssl/evp.h>`.
-    pub fn EVP_PKEY_up_ref(pkey: *mut EVP_PKEY) -> ::std::os::raw::c_int;
+    pub fn EVP_PKEY_up_ref(pkey: *mut EVP_PKEY) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PKEY_free`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_free(pkey: *mut EVP_PKEY);
     /// OpenSSL's `EVP_PKEY_eq`, declared in `<openssl/evp.h>`.
-    pub fn EVP_PKEY_eq(a: *const EVP_PKEY, b: *const EVP_PKEY) -> ::std::os::raw::c_int;
+    pub fn EVP_PKEY_eq(a: *const EVP_PKEY, b: *const EVP_PKEY) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PBE_scrypt`, declared in `<openssl/evp.h>`.
     pub fn EVP_PBE_scrypt(
-        pass: *const ::std::os::raw::c_char,
+        pass: *const ::core::ffi::c_char,
         passlen: usize,
-        salt: *const ::std::os::raw::c_uchar,
+        salt: *const ::core::ffi::c_uchar,
         saltlen: usize,
         N: u64,
         r: u64,
         p: u64,
         maxmem: u64,
-        key: *mut ::std::os::raw::c_uchar,
+        key: *mut ::core::ffi::c_uchar,
         keylen: usize,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PKEY_CTX_new`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_CTX_new(pkey: *mut EVP_PKEY, engine: *mut ENGINE) -> *mut EVP_PKEY_CTX;
     /// OpenSSL's `EVP_PKEY_CTX_new_id`, declared in `<openssl/evp.h>`.
-    pub fn EVP_PKEY_CTX_new_id(id: ::std::os::raw::c_int, engine: *mut ENGINE)
-    -> *mut EVP_PKEY_CTX;
+    pub fn EVP_PKEY_CTX_new_id(id: ::core::ffi::c_int, engine: *mut ENGINE) -> *mut EVP_PKEY_CTX;
     /// OpenSSL's `EVP_PKEY_CTX_new_from_name`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_CTX_new_from_name(
         libctx: *mut OSSL_LIB_CTX,
-        name: *const ::std::os::raw::c_char,
-        propquery: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
+        propquery: *const ::core::ffi::c_char,
     ) -> *mut EVP_PKEY_CTX;
     /// OpenSSL's `EVP_PKEY_CTX_free`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_CTX_free(ctx: *mut EVP_PKEY_CTX);
@@ -1816,143 +1812,141 @@ unsafe extern "C" {
     pub fn EVP_PKEY_CTX_set_params(
         ctx: *mut EVP_PKEY_CTX,
         params: *const OSSL_PARAM,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PKEY_CTX_settable_params`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_CTX_settable_params(ctx: *const EVP_PKEY_CTX) -> *const OSSL_PARAM;
     /// OpenSSL's `EVP_PKEY_new_mac_key`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_new_mac_key(
-        type_: ::std::os::raw::c_int,
+        type_: ::core::ffi::c_int,
         engine: *mut ENGINE,
-        key: *const ::std::os::raw::c_uchar,
-        keylen: ::std::os::raw::c_int,
+        key: *const ::core::ffi::c_uchar,
+        keylen: ::core::ffi::c_int,
     ) -> *mut EVP_PKEY;
     /// OpenSSL's `EVP_PKEY_new_raw_private_key`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_new_raw_private_key(
-        type_: ::std::os::raw::c_int,
+        type_: ::core::ffi::c_int,
         engine: *mut ENGINE,
-        priv_: *const ::std::os::raw::c_uchar,
+        priv_: *const ::core::ffi::c_uchar,
         len: usize,
     ) -> *mut EVP_PKEY;
     /// OpenSSL's `EVP_PKEY_new_raw_public_key_ex`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_new_raw_public_key_ex(
         libctx: *mut OSSL_LIB_CTX,
-        keytype: *const ::std::os::raw::c_char,
-        propq: *const ::std::os::raw::c_char,
-        pub_: *const ::std::os::raw::c_uchar,
+        keytype: *const ::core::ffi::c_char,
+        propq: *const ::core::ffi::c_char,
+        pub_: *const ::core::ffi::c_uchar,
         len: usize,
     ) -> *mut EVP_PKEY;
     /// OpenSSL's `EVP_PKEY_new_raw_public_key`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_new_raw_public_key(
-        type_: ::std::os::raw::c_int,
+        type_: ::core::ffi::c_int,
         engine: *mut ENGINE,
-        pub_: *const ::std::os::raw::c_uchar,
+        pub_: *const ::core::ffi::c_uchar,
         len: usize,
     ) -> *mut EVP_PKEY;
     /// OpenSSL's `EVP_PKEY_get_raw_private_key`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_get_raw_private_key(
         pkey: *const EVP_PKEY,
-        priv_: *mut ::std::os::raw::c_uchar,
+        priv_: *mut ::core::ffi::c_uchar,
         len: *mut usize,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PKEY_get_raw_public_key`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_get_raw_public_key(
         pkey: *const EVP_PKEY,
-        pub_: *mut ::std::os::raw::c_uchar,
+        pub_: *mut ::core::ffi::c_uchar,
         len: *mut usize,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PKEY_encrypt_init`, declared in `<openssl/evp.h>`.
-    pub fn EVP_PKEY_encrypt_init(ctx: *mut EVP_PKEY_CTX) -> ::std::os::raw::c_int;
+    pub fn EVP_PKEY_encrypt_init(ctx: *mut EVP_PKEY_CTX) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PKEY_encrypt`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_encrypt(
         ctx: *mut EVP_PKEY_CTX,
-        out: *mut ::std::os::raw::c_uchar,
+        out: *mut ::core::ffi::c_uchar,
         outlen: *mut usize,
-        in_: *const ::std::os::raw::c_uchar,
+        in_: *const ::core::ffi::c_uchar,
         inlen: usize,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PKEY_derive_init`, declared in `<openssl/evp.h>`.
-    pub fn EVP_PKEY_derive_init(ctx: *mut EVP_PKEY_CTX) -> ::std::os::raw::c_int;
+    pub fn EVP_PKEY_derive_init(ctx: *mut EVP_PKEY_CTX) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PKEY_derive_set_peer`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_derive_set_peer(
         ctx: *mut EVP_PKEY_CTX,
         peer: *mut EVP_PKEY,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PKEY_derive`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_derive(
         ctx: *mut EVP_PKEY_CTX,
-        key: *mut ::std::os::raw::c_uchar,
+        key: *mut ::core::ffi::c_uchar,
         keylen: *mut usize,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PKEY_encapsulate_init`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_encapsulate_init(
         ctx: *mut EVP_PKEY_CTX,
         params: *const OSSL_PARAM,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PKEY_encapsulate`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_encapsulate(
         ctx: *mut EVP_PKEY_CTX,
-        wrappedkey: *mut ::std::os::raw::c_uchar,
+        wrappedkey: *mut ::core::ffi::c_uchar,
         wrappedkeylen: *mut usize,
-        genkey: *mut ::std::os::raw::c_uchar,
+        genkey: *mut ::core::ffi::c_uchar,
         genkeylen: *mut usize,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PKEY_decapsulate_init`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_decapsulate_init(
         ctx: *mut EVP_PKEY_CTX,
         params: *const OSSL_PARAM,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PKEY_decapsulate`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_decapsulate(
         ctx: *mut EVP_PKEY_CTX,
-        unwrapped: *mut ::std::os::raw::c_uchar,
+        unwrapped: *mut ::core::ffi::c_uchar,
         unwrappedlen: *mut usize,
-        wrapped: *const ::std::os::raw::c_uchar,
+        wrapped: *const ::core::ffi::c_uchar,
         wrappedlen: usize,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PKEY_fromdata_init`, declared in `<openssl/evp.h>`.
-    pub fn EVP_PKEY_fromdata_init(ctx: *mut EVP_PKEY_CTX) -> ::std::os::raw::c_int;
+    pub fn EVP_PKEY_fromdata_init(ctx: *mut EVP_PKEY_CTX) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PKEY_fromdata`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_fromdata(
         ctx: *mut EVP_PKEY_CTX,
         ppkey: *mut *mut EVP_PKEY,
-        selection: ::std::os::raw::c_int,
+        selection: ::core::ffi::c_int,
         param: *mut OSSL_PARAM,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PKEY_get_bn_param`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_get_bn_param(
         pkey: *const EVP_PKEY,
-        key_name: *const ::std::os::raw::c_char,
+        key_name: *const ::core::ffi::c_char,
         bn: *mut *mut BIGNUM,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PKEY_get_octet_string_param`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_get_octet_string_param(
         pkey: *const EVP_PKEY,
-        key_name: *const ::std::os::raw::c_char,
-        buf: *mut ::std::os::raw::c_uchar,
+        key_name: *const ::core::ffi::c_char,
+        buf: *mut ::core::ffi::c_uchar,
         max_buf_sz: usize,
         out_sz: *mut usize,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PKEY_keygen_init`, declared in `<openssl/evp.h>`.
-    pub fn EVP_PKEY_keygen_init(ctx: *mut EVP_PKEY_CTX) -> ::std::os::raw::c_int;
+    pub fn EVP_PKEY_keygen_init(ctx: *mut EVP_PKEY_CTX) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PKEY_keygen`, declared in `<openssl/evp.h>`.
-    pub fn EVP_PKEY_keygen(
-        ctx: *mut EVP_PKEY_CTX,
-        ppkey: *mut *mut EVP_PKEY,
-    ) -> ::std::os::raw::c_int;
+    pub fn EVP_PKEY_keygen(ctx: *mut EVP_PKEY_CTX, ppkey: *mut *mut EVP_PKEY)
+    -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PKEY_get_group_name`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_get_group_name(
         pkey: *const EVP_PKEY,
-        name: *mut ::std::os::raw::c_char,
+        name: *mut ::core::ffi::c_char,
         name_sz: usize,
         gname_len: *mut usize,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_KDF_free`, declared in `<openssl/kdf.h>`.
     pub fn EVP_KDF_free(kdf: *mut EVP_KDF);
     /// OpenSSL's `EVP_KDF_fetch`, declared in `<openssl/kdf.h>`.
     pub fn EVP_KDF_fetch(
         libctx: *mut OSSL_LIB_CTX,
-        algorithm: *const ::std::os::raw::c_char,
-        properties: *const ::std::os::raw::c_char,
+        algorithm: *const ::core::ffi::c_char,
+        properties: *const ::core::ffi::c_char,
     ) -> *mut EVP_KDF;
     /// OpenSSL's `EVP_KDF_CTX_new`, declared in `<openssl/kdf.h>`.
     pub fn EVP_KDF_CTX_new(kdf: *mut EVP_KDF) -> *mut EVP_KDF_CTX;
@@ -1961,12 +1955,12 @@ unsafe extern "C" {
     /// OpenSSL's `EVP_KDF_derive`, declared in `<openssl/kdf.h>`.
     pub fn EVP_KDF_derive(
         ctx: *mut EVP_KDF_CTX,
-        key: *mut ::std::os::raw::c_uchar,
+        key: *mut ::core::ffi::c_uchar,
         keylen: usize,
         params: *const OSSL_PARAM,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `X509_verify_cert`, declared in `<openssl/x509_vfy.h>`.
-    pub fn X509_verify_cert(ctx: *mut X509_STORE_CTX) -> ::std::os::raw::c_int;
+    pub fn X509_verify_cert(ctx: *mut X509_STORE_CTX) -> ::core::ffi::c_int;
     /// OpenSSL's `X509_STORE_new`, declared in `<openssl/x509_vfy.h>`.
     pub fn X509_STORE_new() -> *mut X509_STORE;
     /// OpenSSL's `X509_STORE_free`, declared in `<openssl/x509_vfy.h>`.
@@ -1977,7 +1971,7 @@ unsafe extern "C" {
     pub fn X509_STORE_set1_param(
         xs: *mut X509_STORE,
         pm: *const X509_VERIFY_PARAM,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `X509_STORE_CTX_new`, declared in `<openssl/x509_vfy.h>`.
     pub fn X509_STORE_CTX_new() -> *mut X509_STORE_CTX;
     /// OpenSSL's `X509_STORE_CTX_free`, declared in `<openssl/x509_vfy.h>`.
@@ -1988,24 +1982,24 @@ unsafe extern "C" {
         trust_store: *mut X509_STORE,
         target: *mut X509,
         untrusted: *mut stack_st_X509,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `X509_STORE_CTX_cleanup`, declared in `<openssl/x509_vfy.h>`.
     pub fn X509_STORE_CTX_cleanup(ctx: *mut X509_STORE_CTX);
     /// OpenSSL's `X509_STORE_CTX_get0_cert`, declared in `<openssl/x509_vfy.h>`.
     pub fn X509_STORE_CTX_get0_cert(ctx: *const X509_STORE_CTX) -> *mut X509;
     /// OpenSSL's `X509_STORE_add_cert`, declared in `<openssl/x509_vfy.h>`.
-    pub fn X509_STORE_add_cert(xs: *mut X509_STORE, x: *mut X509) -> ::std::os::raw::c_int;
+    pub fn X509_STORE_add_cert(xs: *mut X509_STORE, x: *mut X509) -> ::core::ffi::c_int;
     /// OpenSSL's `X509_STORE_CTX_get_ex_data`, declared in `<openssl/x509_vfy.h>`.
     pub fn X509_STORE_CTX_get_ex_data(
         ctx: *const X509_STORE_CTX,
-        idx: ::std::os::raw::c_int,
-    ) -> *mut ::std::os::raw::c_void;
+        idx: ::core::ffi::c_int,
+    ) -> *mut ::core::ffi::c_void;
     /// OpenSSL's `X509_STORE_CTX_get_error`, declared in `<openssl/x509_vfy.h>`.
-    pub fn X509_STORE_CTX_get_error(ctx: *const X509_STORE_CTX) -> ::std::os::raw::c_int;
+    pub fn X509_STORE_CTX_get_error(ctx: *const X509_STORE_CTX) -> ::core::ffi::c_int;
     /// OpenSSL's `X509_STORE_CTX_set_error`, declared in `<openssl/x509_vfy.h>`.
-    pub fn X509_STORE_CTX_set_error(ctx: *mut X509_STORE_CTX, s: ::std::os::raw::c_int);
+    pub fn X509_STORE_CTX_set_error(ctx: *mut X509_STORE_CTX, s: ::core::ffi::c_int);
     /// OpenSSL's `X509_STORE_CTX_get_error_depth`, declared in `<openssl/x509_vfy.h>`.
-    pub fn X509_STORE_CTX_get_error_depth(ctx: *const X509_STORE_CTX) -> ::std::os::raw::c_int;
+    pub fn X509_STORE_CTX_get_error_depth(ctx: *const X509_STORE_CTX) -> ::core::ffi::c_int;
     /// OpenSSL's `X509_STORE_CTX_get_current_cert`, declared in `<openssl/x509_vfy.h>`.
     pub fn X509_STORE_CTX_get_current_cert(ctx: *const X509_STORE_CTX) -> *mut X509;
     /// OpenSSL's `X509_STORE_CTX_set_current_cert`, declared in `<openssl/x509_vfy.h>`.
@@ -2017,67 +2011,64 @@ unsafe extern "C" {
     /// OpenSSL's `X509_VERIFY_PARAM_free`, declared in `<openssl/x509_vfy.h>`.
     pub fn X509_VERIFY_PARAM_free(param: *mut X509_VERIFY_PARAM);
     /// OpenSSL's `X509_VERIFY_PARAM_get_purpose`, declared in `<openssl/x509_vfy.h>`.
-    pub fn X509_VERIFY_PARAM_get_purpose(param: *const X509_VERIFY_PARAM) -> ::std::os::raw::c_int;
+    pub fn X509_VERIFY_PARAM_get_purpose(param: *const X509_VERIFY_PARAM) -> ::core::ffi::c_int;
     /// OpenSSL's `X509_VERIFY_PARAM_set_auth_level`, declared in `<openssl/x509_vfy.h>`.
     pub fn X509_VERIFY_PARAM_set_auth_level(
         param: *mut X509_VERIFY_PARAM,
-        auth_level: ::std::os::raw::c_int,
+        auth_level: ::core::ffi::c_int,
     );
     /// OpenSSL's `X509_VERIFY_PARAM_set_time`, declared in `<openssl/x509_vfy.h>`.
     pub fn X509_VERIFY_PARAM_set_time(param: *mut X509_VERIFY_PARAM, t: time_t);
     /// OpenSSL's `X509_VERIFY_PARAM_set1_host`, declared in `<openssl/x509_vfy.h>`.
     pub fn X509_VERIFY_PARAM_set1_host(
         param: *mut X509_VERIFY_PARAM,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         namelen: usize,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `X509_VERIFY_PARAM_set_hostflags`, declared in `<openssl/x509_vfy.h>`.
     pub fn X509_VERIFY_PARAM_set_hostflags(
         param: *mut X509_VERIFY_PARAM,
-        flags: ::std::os::raw::c_uint,
+        flags: ::core::ffi::c_uint,
     );
     /// OpenSSL's `X509_VERIFY_PARAM_set1_ip`, declared in `<openssl/x509_vfy.h>`.
     pub fn X509_VERIFY_PARAM_set1_ip(
         param: *mut X509_VERIFY_PARAM,
-        ip: *const ::std::os::raw::c_uchar,
+        ip: *const ::core::ffi::c_uchar,
         iplen: usize,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `X509_verify_cert_error_string`, declared in `<openssl/x509.h>`.
-    pub fn X509_verify_cert_error_string(
-        n: ::std::os::raw::c_long,
-    ) -> *const ::std::os::raw::c_char;
+    pub fn X509_verify_cert_error_string(n: ::core::ffi::c_long) -> *const ::core::ffi::c_char;
     /// OpenSSL's `X509_verify`, declared in `<openssl/x509.h>`.
-    pub fn X509_verify(a: *mut X509, r: *mut EVP_PKEY) -> ::std::os::raw::c_int;
+    pub fn X509_verify(a: *mut X509, r: *mut EVP_PKEY) -> ::core::ffi::c_int;
     /// OpenSSL's `X509_sign`, declared in `<openssl/x509.h>`.
-    pub fn X509_sign(x: *mut X509, pkey: *mut EVP_PKEY, md: *const EVP_MD)
-    -> ::std::os::raw::c_int;
+    pub fn X509_sign(x: *mut X509, pkey: *mut EVP_PKEY, md: *const EVP_MD) -> ::core::ffi::c_int;
     /// OpenSSL's `X509_digest`, declared in `<openssl/x509.h>`.
     pub fn X509_digest(
         data: *const X509,
         type_: *const EVP_MD,
-        md: *mut ::std::os::raw::c_uchar,
-        len: *mut ::std::os::raw::c_uint,
-    ) -> ::std::os::raw::c_int;
+        md: *mut ::core::ffi::c_uchar,
+        len: *mut ::core::ffi::c_uint,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `X509_ALGOR_get0`, declared in `<openssl/x509.h>`.
     pub fn X509_ALGOR_get0(
         paobj: *mut *const ASN1_OBJECT,
-        pptype: *mut ::std::os::raw::c_int,
-        ppval: *mut *const ::std::os::raw::c_void,
+        pptype: *mut ::core::ffi::c_int,
+        ppval: *mut *const ::core::ffi::c_void,
         algor: *const X509_ALGOR,
     );
     /// OpenSSL's `X509_gmtime_adj`, declared in `<openssl/x509.h>`.
-    pub fn X509_gmtime_adj(s: *mut ASN1_TIME, adj: ::std::os::raw::c_long) -> *mut ASN1_TIME;
+    pub fn X509_gmtime_adj(s: *mut ASN1_TIME, adj: ::core::ffi::c_long) -> *mut ASN1_TIME;
     /// OpenSSL's `d2i_PUBKEY`, declared in `<openssl/x509.h>`.
     pub fn d2i_PUBKEY(
         a: *mut *mut EVP_PKEY,
-        in_: *mut *const ::std::os::raw::c_uchar,
-        len: ::std::os::raw::c_long,
+        in_: *mut *const ::core::ffi::c_uchar,
+        len: ::core::ffi::c_long,
     ) -> *mut EVP_PKEY;
     /// OpenSSL's `i2d_PUBKEY`, declared in `<openssl/x509.h>`.
     pub fn i2d_PUBKEY(
         a: *const EVP_PKEY,
-        out: *mut *mut ::std::os::raw::c_uchar,
-    ) -> ::std::os::raw::c_int;
+        out: *mut *mut ::core::ffi::c_uchar,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `X509_EXTENSION_free`, declared in `<openssl/x509.h>`.
     pub fn X509_EXTENSION_free(a: *mut X509_EXTENSION);
     /// OpenSSL's `X509_NAME_new`, declared in `<openssl/x509.h>`.
@@ -2087,14 +2078,14 @@ unsafe extern "C" {
     /// OpenSSL's `d2i_X509_NAME`, declared in `<openssl/x509.h>`.
     pub fn d2i_X509_NAME(
         a: *mut *mut X509_NAME,
-        in_: *mut *const ::std::os::raw::c_uchar,
-        len: ::std::os::raw::c_long,
+        in_: *mut *const ::core::ffi::c_uchar,
+        len: ::core::ffi::c_long,
     ) -> *mut X509_NAME;
     /// OpenSSL's `i2d_X509_NAME`, declared in `<openssl/x509.h>`.
     pub fn i2d_X509_NAME(
         a: *const X509_NAME,
-        out: *mut *mut ::std::os::raw::c_uchar,
-    ) -> ::std::os::raw::c_int;
+        out: *mut *mut ::core::ffi::c_uchar,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `X509_new`, declared in `<openssl/x509.h>`.
     pub fn X509_new() -> *mut X509;
     /// OpenSSL's `X509_free`, declared in `<openssl/x509.h>`.
@@ -2102,14 +2093,11 @@ unsafe extern "C" {
     /// OpenSSL's `d2i_X509`, declared in `<openssl/x509.h>`.
     pub fn d2i_X509(
         a: *mut *mut X509,
-        in_: *mut *const ::std::os::raw::c_uchar,
-        len: ::std::os::raw::c_long,
+        in_: *mut *const ::core::ffi::c_uchar,
+        len: ::core::ffi::c_long,
     ) -> *mut X509;
     /// OpenSSL's `i2d_X509`, declared in `<openssl/x509.h>`.
-    pub fn i2d_X509(
-        a: *const X509,
-        out: *mut *mut ::std::os::raw::c_uchar,
-    ) -> ::std::os::raw::c_int;
+    pub fn i2d_X509(a: *const X509, out: *mut *mut ::core::ffi::c_uchar) -> ::core::ffi::c_int;
     /// OpenSSL's `X509_get0_signature`, declared in `<openssl/x509.h>`.
     pub fn X509_get0_signature(
         psig: *mut *const ASN1_BIT_STRING,
@@ -2117,61 +2105,60 @@ unsafe extern "C" {
         x: *const X509,
     );
     /// OpenSSL's `X509_set_version`, declared in `<openssl/x509.h>`.
-    pub fn X509_set_version(x: *mut X509, version: ::std::os::raw::c_long)
-    -> ::std::os::raw::c_int;
+    pub fn X509_set_version(x: *mut X509, version: ::core::ffi::c_long) -> ::core::ffi::c_int;
     /// OpenSSL's `X509_set_serialNumber`, declared in `<openssl/x509.h>`.
-    pub fn X509_set_serialNumber(x: *mut X509, serial: *mut ASN1_INTEGER) -> ::std::os::raw::c_int;
+    pub fn X509_set_serialNumber(x: *mut X509, serial: *mut ASN1_INTEGER) -> ::core::ffi::c_int;
     /// OpenSSL's `X509_get_serialNumber`, declared in `<openssl/x509.h>`.
     pub fn X509_get_serialNumber(x: *mut X509) -> *mut ASN1_INTEGER;
     /// OpenSSL's `X509_set_issuer_name`, declared in `<openssl/x509.h>`.
-    pub fn X509_set_issuer_name(x: *mut X509, name: *const X509_NAME) -> ::std::os::raw::c_int;
+    pub fn X509_set_issuer_name(x: *mut X509, name: *const X509_NAME) -> ::core::ffi::c_int;
     /// OpenSSL's `X509_get_issuer_name`, declared in `<openssl/x509.h>`.
     pub fn X509_get_issuer_name(a: *const X509) -> *mut X509_NAME;
     /// OpenSSL's `X509_set_subject_name`, declared in `<openssl/x509.h>`.
-    pub fn X509_set_subject_name(x: *mut X509, name: *const X509_NAME) -> ::std::os::raw::c_int;
+    pub fn X509_set_subject_name(x: *mut X509, name: *const X509_NAME) -> ::core::ffi::c_int;
     /// OpenSSL's `X509_get_subject_name`, declared in `<openssl/x509.h>`.
     pub fn X509_get_subject_name(a: *const X509) -> *mut X509_NAME;
     /// OpenSSL's `X509_getm_notBefore`, declared in `<openssl/x509.h>`.
     pub fn X509_getm_notBefore(x: *const X509) -> *mut ASN1_TIME;
     /// OpenSSL's `X509_set1_notBefore`, declared in `<openssl/x509.h>`.
-    pub fn X509_set1_notBefore(x: *mut X509, tm: *const ASN1_TIME) -> ::std::os::raw::c_int;
+    pub fn X509_set1_notBefore(x: *mut X509, tm: *const ASN1_TIME) -> ::core::ffi::c_int;
     /// OpenSSL's `X509_getm_notAfter`, declared in `<openssl/x509.h>`.
     pub fn X509_getm_notAfter(x: *const X509) -> *mut ASN1_TIME;
     /// OpenSSL's `X509_set1_notAfter`, declared in `<openssl/x509.h>`.
-    pub fn X509_set1_notAfter(x: *mut X509, tm: *const ASN1_TIME) -> ::std::os::raw::c_int;
+    pub fn X509_set1_notAfter(x: *mut X509, tm: *const ASN1_TIME) -> ::core::ffi::c_int;
     /// OpenSSL's `X509_set_pubkey`, declared in `<openssl/x509.h>`.
-    pub fn X509_set_pubkey(x: *mut X509, pkey: *mut EVP_PKEY) -> ::std::os::raw::c_int;
+    pub fn X509_set_pubkey(x: *mut X509, pkey: *mut EVP_PKEY) -> ::core::ffi::c_int;
     /// OpenSSL's `X509_up_ref`, declared in `<openssl/x509.h>`.
-    pub fn X509_up_ref(x: *mut X509) -> ::std::os::raw::c_int;
+    pub fn X509_up_ref(x: *mut X509) -> ::core::ffi::c_int;
     /// OpenSSL's `X509_get_pubkey`, declared in `<openssl/x509.h>`.
     pub fn X509_get_pubkey(x: *mut X509) -> *mut EVP_PKEY;
     /// OpenSSL's `X509_subject_name_hash`, declared in `<openssl/x509.h>`.
-    pub fn X509_subject_name_hash(x: *mut X509) -> ::std::os::raw::c_ulong;
+    pub fn X509_subject_name_hash(x: *mut X509) -> ::core::ffi::c_ulong;
     /// OpenSSL's `X509_print`, declared in `<openssl/x509.h>`.
-    pub fn X509_print(bp: *mut BIO, x: *mut X509) -> ::std::os::raw::c_int;
+    pub fn X509_print(bp: *mut BIO, x: *mut X509) -> ::core::ffi::c_int;
     /// OpenSSL's `X509_NAME_entry_count`, declared in `<openssl/x509.h>`.
-    pub fn X509_NAME_entry_count(name: *const X509_NAME) -> ::std::os::raw::c_int;
+    pub fn X509_NAME_entry_count(name: *const X509_NAME) -> ::core::ffi::c_int;
     /// OpenSSL's `X509_NAME_get_index_by_NID`, declared in `<openssl/x509.h>`.
     pub fn X509_NAME_get_index_by_NID(
         name: *const X509_NAME,
-        nid: ::std::os::raw::c_int,
-        lastpos: ::std::os::raw::c_int,
-    ) -> ::std::os::raw::c_int;
+        nid: ::core::ffi::c_int,
+        lastpos: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `X509_NAME_get_entry`, declared in `<openssl/x509.h>`.
     pub fn X509_NAME_get_entry(
         name: *const X509_NAME,
-        loc: ::std::os::raw::c_int,
+        loc: ::core::ffi::c_int,
     ) -> *mut X509_NAME_ENTRY;
     /// OpenSSL's `X509_NAME_add_entry_by_NID`, declared in `<openssl/x509.h>`.
     pub fn X509_NAME_add_entry_by_NID(
         name: *mut X509_NAME,
-        nid: ::std::os::raw::c_int,
-        type_: ::std::os::raw::c_int,
-        bytes: *const ::std::os::raw::c_uchar,
-        len: ::std::os::raw::c_int,
-        loc: ::std::os::raw::c_int,
-        set: ::std::os::raw::c_int,
-    ) -> ::std::os::raw::c_int;
+        nid: ::core::ffi::c_int,
+        type_: ::core::ffi::c_int,
+        bytes: *const ::core::ffi::c_uchar,
+        len: ::core::ffi::c_int,
+        loc: ::core::ffi::c_int,
+        set: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `X509_NAME_ENTRY_get_object`, declared in `<openssl/x509.h>`.
     pub fn X509_NAME_ENTRY_get_object(ne: *const X509_NAME_ENTRY) -> *mut ASN1_OBJECT;
     /// OpenSSL's `X509_NAME_ENTRY_get_data`, declared in `<openssl/x509.h>`.
@@ -2180,123 +2167,123 @@ unsafe extern "C" {
     pub fn X509_add_ext(
         x: *mut X509,
         ex: *mut X509_EXTENSION,
-        loc: ::std::os::raw::c_int,
-    ) -> ::std::os::raw::c_int;
+        loc: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `X509_get_ext_d2i`, declared in `<openssl/x509.h>`.
     pub fn X509_get_ext_d2i(
         x: *const X509,
-        nid: ::std::os::raw::c_int,
-        crit: *mut ::std::os::raw::c_int,
-        idx: *mut ::std::os::raw::c_int,
-    ) -> *mut ::std::os::raw::c_void;
+        nid: ::core::ffi::c_int,
+        crit: *mut ::core::ffi::c_int,
+        idx: *mut ::core::ffi::c_int,
+    ) -> *mut ::core::ffi::c_void;
     /// OpenSSL's `X509_EXTENSION_create_by_OBJ`, declared in `<openssl/x509.h>`.
     pub fn X509_EXTENSION_create_by_OBJ(
         ex: *mut *mut X509_EXTENSION,
         obj: *const ASN1_OBJECT,
-        crit: ::std::os::raw::c_int,
+        crit: ::core::ffi::c_int,
         data: *mut ASN1_OCTET_STRING,
     ) -> *mut X509_EXTENSION;
     /// OpenSSL's `PEM_read_bio`, declared in `<openssl/pem.h>`.
     pub fn PEM_read_bio(
         bp: *mut BIO,
-        name: *mut *mut ::std::os::raw::c_char,
-        header: *mut *mut ::std::os::raw::c_char,
-        data: *mut *mut ::std::os::raw::c_uchar,
-        len: *mut ::std::os::raw::c_long,
-    ) -> ::std::os::raw::c_int;
+        name: *mut *mut ::core::ffi::c_char,
+        header: *mut *mut ::core::ffi::c_char,
+        data: *mut *mut ::core::ffi::c_uchar,
+        len: *mut ::core::ffi::c_long,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `PEM_write_bio`, declared in `<openssl/pem.h>`.
     pub fn PEM_write_bio(
         bp: *mut BIO,
-        name: *const ::std::os::raw::c_char,
-        hdr: *const ::std::os::raw::c_char,
-        data: *const ::std::os::raw::c_uchar,
-        len: ::std::os::raw::c_long,
-    ) -> ::std::os::raw::c_int;
+        name: *const ::core::ffi::c_char,
+        hdr: *const ::core::ffi::c_char,
+        data: *const ::core::ffi::c_uchar,
+        len: ::core::ffi::c_long,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `PEM_read_bio_X509`, declared in `<openssl/pem.h>`.
     pub fn PEM_read_bio_X509(
         out: *mut BIO,
         x: *mut *mut X509,
         cb: pem_password_cb,
-        u: *mut ::std::os::raw::c_void,
+        u: *mut ::core::ffi::c_void,
     ) -> *mut X509;
     /// OpenSSL's `PEM_write_bio_X509`, declared in `<openssl/pem.h>`.
-    pub fn PEM_write_bio_X509(out: *mut BIO, x: *const X509) -> ::std::os::raw::c_int;
+    pub fn PEM_write_bio_X509(out: *mut BIO, x: *const X509) -> ::core::ffi::c_int;
     /// OpenSSL's `PEM_read_bio_PrivateKey`, declared in `<openssl/pem.h>`.
     pub fn PEM_read_bio_PrivateKey(
         out: *mut BIO,
         x: *mut *mut EVP_PKEY,
         cb: pem_password_cb,
-        u: *mut ::std::os::raw::c_void,
+        u: *mut ::core::ffi::c_void,
     ) -> *mut EVP_PKEY;
     /// OpenSSL's `PEM_read_bio_PUBKEY`, declared in `<openssl/pem.h>`.
     pub fn PEM_read_bio_PUBKEY(
         out: *mut BIO,
         x: *mut *mut EVP_PKEY,
         cb: pem_password_cb,
-        u: *mut ::std::os::raw::c_void,
+        u: *mut ::core::ffi::c_void,
     ) -> *mut EVP_PKEY;
     /// OpenSSL's `PEM_write_bio_PUBKEY`, declared in `<openssl/pem.h>`.
-    pub fn PEM_write_bio_PUBKEY(out: *mut BIO, x: *const EVP_PKEY) -> ::std::os::raw::c_int;
+    pub fn PEM_write_bio_PUBKEY(out: *mut BIO, x: *const EVP_PKEY) -> ::core::ffi::c_int;
     /// OpenSSL's `PEM_write_bio_PrivateKey_traditional`, declared in `<openssl/pem.h>`.
     pub fn PEM_write_bio_PrivateKey_traditional(
         bp: *mut BIO,
         x: *const EVP_PKEY,
         enc: *const EVP_CIPHER,
-        kstr: *const ::std::os::raw::c_uchar,
-        klen: ::std::os::raw::c_int,
+        kstr: *const ::core::ffi::c_uchar,
+        klen: ::core::ffi::c_int,
         cb: pem_password_cb,
-        u: *mut ::std::os::raw::c_void,
-    ) -> ::std::os::raw::c_int;
+        u: *mut ::core::ffi::c_void,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `PEM_write_bio_PKCS8PrivateKey`, declared in `<openssl/pem.h>`.
     pub fn PEM_write_bio_PKCS8PrivateKey(
         arg1: *mut BIO,
         arg2: *const EVP_PKEY,
         arg3: *const EVP_CIPHER,
-        kstr: *const ::std::os::raw::c_char,
-        klen: ::std::os::raw::c_int,
+        kstr: *const ::core::ffi::c_char,
+        klen: ::core::ffi::c_int,
         cb: pem_password_cb,
-        u: *mut ::std::os::raw::c_void,
-    ) -> ::std::os::raw::c_int;
+        u: *mut ::core::ffi::c_void,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `i2d_PKCS8PrivateKey_bio`, declared in `<openssl/pem.h>`.
     pub fn i2d_PKCS8PrivateKey_bio(
         bp: *mut BIO,
         x: *const EVP_PKEY,
         enc: *const EVP_CIPHER,
-        kstr: *const ::std::os::raw::c_char,
-        klen: ::std::os::raw::c_int,
+        kstr: *const ::core::ffi::c_char,
+        klen: ::core::ffi::c_int,
         cb: pem_password_cb,
-        u: *mut ::std::os::raw::c_void,
-    ) -> ::std::os::raw::c_int;
+        u: *mut ::core::ffi::c_void,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `RAND_bytes`, declared in `<openssl/rand.h>`.
     pub fn RAND_bytes(
-        buf: *mut ::std::os::raw::c_uchar,
-        num: ::std::os::raw::c_int,
-    ) -> ::std::os::raw::c_int;
+        buf: *mut ::core::ffi::c_uchar,
+        num: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `RAND_priv_bytes`, declared in `<openssl/rand.h>`.
     pub fn RAND_priv_bytes(
-        buf: *mut ::std::os::raw::c_uchar,
-        num: ::std::os::raw::c_int,
-    ) -> ::std::os::raw::c_int;
+        buf: *mut ::core::ffi::c_uchar,
+        num: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PKEY_CTX_set_rsa_padding`, declared in `<openssl/rsa.h>`.
     pub fn EVP_PKEY_CTX_set_rsa_padding(
         ctx: *mut EVP_PKEY_CTX,
-        pad_mode: ::std::os::raw::c_int,
-    ) -> ::std::os::raw::c_int;
+        pad_mode: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PKEY_CTX_set_rsa_pss_saltlen`, declared in `<openssl/rsa.h>`.
     pub fn EVP_PKEY_CTX_set_rsa_pss_saltlen(
         ctx: *mut EVP_PKEY_CTX,
-        saltlen: ::std::os::raw::c_int,
-    ) -> ::std::os::raw::c_int;
+        saltlen: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PKEY_CTX_set_rsa_mgf1_md`, declared in `<openssl/rsa.h>`.
     pub fn EVP_PKEY_CTX_set_rsa_mgf1_md(
         ctx: *mut EVP_PKEY_CTX,
         md: *const EVP_MD,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PKEY_CTX_set_rsa_oaep_md`, declared in `<openssl/rsa.h>`.
     pub fn EVP_PKEY_CTX_set_rsa_oaep_md(
         ctx: *mut EVP_PKEY_CTX,
         md: *const EVP_MD,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `OSSL_PARAM_BLD_new`, declared in `<openssl/param_build.h>`.
     pub fn OSSL_PARAM_BLD_new() -> *mut OSSL_PARAM_BLD;
     /// OpenSSL's `OSSL_PARAM_BLD_to_param`, declared in `<openssl/param_build.h>`.
@@ -2306,65 +2293,65 @@ unsafe extern "C" {
     /// OpenSSL's `OSSL_PARAM_BLD_push_uint`, declared in `<openssl/param_build.h>`.
     pub fn OSSL_PARAM_BLD_push_uint(
         bld: *mut OSSL_PARAM_BLD,
-        key: *const ::std::os::raw::c_char,
-        val: ::std::os::raw::c_uint,
-    ) -> ::std::os::raw::c_int;
+        key: *const ::core::ffi::c_char,
+        val: ::core::ffi::c_uint,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `OSSL_PARAM_BLD_push_BN`, declared in `<openssl/param_build.h>`.
     pub fn OSSL_PARAM_BLD_push_BN(
         bld: *mut OSSL_PARAM_BLD,
-        key: *const ::std::os::raw::c_char,
+        key: *const ::core::ffi::c_char,
         bn: *const BIGNUM,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `OSSL_PARAM_BLD_push_utf8_string`, declared in `<openssl/param_build.h>`.
     pub fn OSSL_PARAM_BLD_push_utf8_string(
         bld: *mut OSSL_PARAM_BLD,
-        key: *const ::std::os::raw::c_char,
-        buf: *const ::std::os::raw::c_char,
+        key: *const ::core::ffi::c_char,
+        buf: *const ::core::ffi::c_char,
         bsize: usize,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `OSSL_PARAM_BLD_push_octet_string`, declared in `<openssl/param_build.h>`.
     pub fn OSSL_PARAM_BLD_push_octet_string(
         bld: *mut OSSL_PARAM_BLD,
-        key: *const ::std::os::raw::c_char,
-        buf: *const ::std::os::raw::c_void,
+        key: *const ::core::ffi::c_char,
+        buf: *const ::core::ffi::c_void,
         bsize: usize,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_CTX_clear_options`, declared in `<openssl/ssl.h>`.
     pub fn SSL_CTX_clear_options(ctx: *mut SSL_CTX, op: u64) -> u64;
     /// OpenSSL's `SSL_CTX_set_options`, declared in `<openssl/ssl.h>`.
     pub fn SSL_CTX_set_options(ctx: *mut SSL_CTX, op: u64) -> u64;
     /// OpenSSL's `SSL_select_next_proto`, declared in `<openssl/ssl.h>`.
     pub fn SSL_select_next_proto(
-        out: *mut *mut ::std::os::raw::c_uchar,
-        outlen: *mut ::std::os::raw::c_uchar,
-        in_: *const ::std::os::raw::c_uchar,
-        inlen: ::std::os::raw::c_uint,
-        client: *const ::std::os::raw::c_uchar,
-        client_len: ::std::os::raw::c_uint,
-    ) -> ::std::os::raw::c_int;
+        out: *mut *mut ::core::ffi::c_uchar,
+        outlen: *mut ::core::ffi::c_uchar,
+        in_: *const ::core::ffi::c_uchar,
+        inlen: ::core::ffi::c_uint,
+        client: *const ::core::ffi::c_uchar,
+        client_len: ::core::ffi::c_uint,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_CTX_set_alpn_protos`, declared in `<openssl/ssl.h>`.
     pub fn SSL_CTX_set_alpn_protos(
         ctx: *mut SSL_CTX,
-        protos: *const ::std::os::raw::c_uchar,
-        protos_len: ::std::os::raw::c_uint,
-    ) -> ::std::os::raw::c_int;
+        protos: *const ::core::ffi::c_uchar,
+        protos_len: ::core::ffi::c_uint,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_set_alpn_protos`, declared in `<openssl/ssl.h>`.
     pub fn SSL_set_alpn_protos(
         ssl: *mut SSL,
-        protos: *const ::std::os::raw::c_uchar,
-        protos_len: ::std::os::raw::c_uint,
-    ) -> ::std::os::raw::c_int;
+        protos: *const ::core::ffi::c_uchar,
+        protos_len: ::core::ffi::c_uint,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_CTX_set_alpn_select_cb`, declared in `<openssl/ssl.h>`.
     pub fn SSL_CTX_set_alpn_select_cb(
         ctx: *mut SSL_CTX,
         cb: SSL_CTX_alpn_select_cb_func,
-        arg: *mut ::std::os::raw::c_void,
+        arg: *mut ::core::ffi::c_void,
     );
     /// OpenSSL's `SSL_get0_alpn_selected`, declared in `<openssl/ssl.h>`.
     pub fn SSL_get0_alpn_selected(
         ssl: *const SSL,
-        data: *mut *const ::std::os::raw::c_uchar,
-        len: *mut ::std::os::raw::c_uint,
+        data: *mut *const ::core::ffi::c_uchar,
+        len: *mut ::core::ffi::c_uint,
     );
     /// OpenSSL's `SSL_CTX_set_psk_find_session_callback`, declared in `<openssl/ssl.h>`.
     pub fn SSL_CTX_set_psk_find_session_callback(
@@ -2376,21 +2363,21 @@ unsafe extern "C" {
     /// OpenSSL's `SSL_export_keying_material`, declared in `<openssl/tls1.h>`.
     pub fn SSL_export_keying_material(
         s: *mut SSL,
-        out: *mut ::std::os::raw::c_uchar,
+        out: *mut ::core::ffi::c_uchar,
         olen: usize,
-        label: *const ::std::os::raw::c_char,
+        label: *const ::core::ffi::c_char,
         llen: usize,
-        context: *const ::std::os::raw::c_uchar,
+        context: *const ::core::ffi::c_uchar,
         contextlen: usize,
-        use_context: ::std::os::raw::c_int,
-    ) -> ::std::os::raw::c_int;
+        use_context: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_get0_group_name`, declared in `<openssl/ssl.h>`.
-    pub fn SSL_get0_group_name(s: *mut SSL) -> *const ::std::os::raw::c_char;
+    pub fn SSL_get0_group_name(s: *mut SSL) -> *const ::core::ffi::c_char;
     /// OpenSSL's `SSL_CTX_set_cipher_list`, declared in `<openssl/ssl.h>`.
     pub fn SSL_CTX_set_cipher_list(
         arg1: *mut SSL_CTX,
-        str_: *const ::std::os::raw::c_char,
-    ) -> ::std::os::raw::c_int;
+        str_: *const ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_CTX_new`, declared in `<openssl/ssl.h>`.
     pub fn SSL_CTX_new(meth: *const SSL_METHOD) -> *mut SSL_CTX;
     /// OpenSSL's `SSL_CTX_free`, declared in `<openssl/ssl.h>`.
@@ -2400,7 +2387,7 @@ unsafe extern "C" {
     /// OpenSSL's `SSL_get_current_cipher`, declared in `<openssl/ssl.h>`.
     pub fn SSL_get_current_cipher(s: *const SSL) -> *const SSL_CIPHER;
     /// OpenSSL's `SSL_CIPHER_get_name`, declared in `<openssl/ssl.h>`.
-    pub fn SSL_CIPHER_get_name(c: *const SSL_CIPHER) -> *const ::std::os::raw::c_char;
+    pub fn SSL_CIPHER_get_name(c: *const SSL_CIPHER) -> *const ::core::ffi::c_char;
     /// OpenSSL's `SSL_set_bio`, declared in `<openssl/ssl.h>`.
     pub fn SSL_set_bio(s: *mut SSL, rbio: *mut BIO, wbio: *mut BIO);
     /// OpenSSL's `SSL_get_rbio`, declared in `<openssl/ssl.h>`.
@@ -2408,22 +2395,22 @@ unsafe extern "C" {
     /// OpenSSL's `SSL_CTX_set_ciphersuites`, declared in `<openssl/ssl.h>`.
     pub fn SSL_CTX_set_ciphersuites(
         ctx: *mut SSL_CTX,
-        str_: *const ::std::os::raw::c_char,
-    ) -> ::std::os::raw::c_int;
+        str_: *const ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_set_verify`, declared in `<openssl/ssl.h>`.
-    pub fn SSL_set_verify(s: *mut SSL, mode: ::std::os::raw::c_int, callback: SSL_verify_cb);
+    pub fn SSL_set_verify(s: *mut SSL, mode: ::core::ffi::c_int, callback: SSL_verify_cb);
     /// OpenSSL's `SSL_state_string_long`, declared in `<openssl/ssl.h>`.
-    pub fn SSL_state_string_long(s: *const SSL) -> *const ::std::os::raw::c_char;
+    pub fn SSL_state_string_long(s: *const SSL) -> *const ::core::ffi::c_char;
     /// OpenSSL's `SSL_SESSION_set_protocol_version`, declared in `<openssl/ssl.h>`.
     pub fn SSL_SESSION_set_protocol_version(
         s: *mut SSL_SESSION,
-        version: ::std::os::raw::c_int,
-    ) -> ::std::os::raw::c_int;
+        version: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_SESSION_set_cipher`, declared in `<openssl/ssl.h>`.
     pub fn SSL_SESSION_set_cipher(
         s: *mut SSL_SESSION,
         cipher: *const SSL_CIPHER,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_SESSION_new`, declared in `<openssl/ssl.h>`.
     pub fn SSL_SESSION_new() -> *mut SSL_SESSION;
     /// OpenSSL's `SSL_SESSION_free`, declared in `<openssl/ssl.h>`.
@@ -2433,29 +2420,25 @@ unsafe extern "C" {
     /// OpenSSL's `SSL_get_peer_cert_chain`, declared in `<openssl/ssl.h>`.
     pub fn SSL_get_peer_cert_chain(s: *const SSL) -> *mut stack_st_X509;
     /// OpenSSL's `SSL_CTX_set_verify`, declared in `<openssl/ssl.h>`.
-    pub fn SSL_CTX_set_verify(
-        ctx: *mut SSL_CTX,
-        mode: ::std::os::raw::c_int,
-        callback: SSL_verify_cb,
-    );
+    pub fn SSL_CTX_set_verify(ctx: *mut SSL_CTX, mode: ::core::ffi::c_int, callback: SSL_verify_cb);
     /// OpenSSL's `SSL_CTX_set_cert_verify_callback`, declared in `<openssl/ssl.h>`.
     pub fn SSL_CTX_set_cert_verify_callback(
         ctx: *mut SSL_CTX,
-        cb: ::std::option::Option<
+        cb: ::core::option::Option<
             // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
             unsafe extern "C" fn(
                 arg1: *mut X509_STORE_CTX,
-                arg2: *mut ::std::os::raw::c_void,
-            ) -> ::std::os::raw::c_int,
+                arg2: *mut ::core::ffi::c_void,
+            ) -> ::core::ffi::c_int,
         >,
-        arg: *mut ::std::os::raw::c_void,
+        arg: *mut ::core::ffi::c_void,
     );
     /// OpenSSL's `SSL_CTX_use_PrivateKey`, declared in `<openssl/ssl.h>`.
-    pub fn SSL_CTX_use_PrivateKey(ctx: *mut SSL_CTX, pkey: *mut EVP_PKEY) -> ::std::os::raw::c_int;
+    pub fn SSL_CTX_use_PrivateKey(ctx: *mut SSL_CTX, pkey: *mut EVP_PKEY) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_CTX_use_certificate`, declared in `<openssl/ssl.h>`.
-    pub fn SSL_CTX_use_certificate(ctx: *mut SSL_CTX, x: *mut X509) -> ::std::os::raw::c_int;
+    pub fn SSL_CTX_use_certificate(ctx: *mut SSL_CTX, x: *mut X509) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_CTX_check_private_key`, declared in `<openssl/ssl.h>`.
-    pub fn SSL_CTX_check_private_key(ctx: *const SSL_CTX) -> ::std::os::raw::c_int;
+    pub fn SSL_CTX_check_private_key(ctx: *const SSL_CTX) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_new`, declared in `<openssl/ssl.h>`.
     pub fn SSL_new(ctx: *mut SSL_CTX) -> *mut SSL;
     /// OpenSSL's `SSL_get0_param`, declared in `<openssl/ssl.h>`.
@@ -2464,61 +2447,61 @@ unsafe extern "C" {
     pub fn SSL_CTX_set_client_hello_cb(
         c: *mut SSL_CTX,
         cb: SSL_client_hello_cb_fn,
-        arg: *mut ::std::os::raw::c_void,
+        arg: *mut ::core::ffi::c_void,
     );
     /// OpenSSL's `SSL_client_hello_get0_ext`, declared in `<openssl/ssl.h>`.
     pub fn SSL_client_hello_get0_ext(
         s: *mut SSL,
-        type_: ::std::os::raw::c_uint,
-        out: *mut *const ::std::os::raw::c_uchar,
+        type_: ::core::ffi::c_uint,
+        out: *mut *const ::core::ffi::c_uchar,
         outlen: *mut usize,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_free`, declared in `<openssl/ssl.h>`.
     pub fn SSL_free(ssl: *mut SSL);
     /// OpenSSL's `SSL_accept`, declared in `<openssl/ssl.h>`.
-    pub fn SSL_accept(ssl: *mut SSL) -> ::std::os::raw::c_int;
+    pub fn SSL_accept(ssl: *mut SSL) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_connect`, declared in `<openssl/ssl.h>`.
-    pub fn SSL_connect(ssl: *mut SSL) -> ::std::os::raw::c_int;
+    pub fn SSL_connect(ssl: *mut SSL) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_read_ex`, declared in `<openssl/ssl.h>`.
     pub fn SSL_read_ex(
         ssl: *mut SSL,
-        buf: *mut ::std::os::raw::c_void,
+        buf: *mut ::core::ffi::c_void,
         num: usize,
         readbytes: *mut usize,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_write_ex`, declared in `<openssl/ssl.h>`.
     pub fn SSL_write_ex(
         s: *mut SSL,
-        buf: *const ::std::os::raw::c_void,
+        buf: *const ::core::ffi::c_void,
         num: usize,
         written: *mut usize,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_ctrl`, declared in `<openssl/ssl.h>`.
     pub fn SSL_ctrl(
         ssl: *mut SSL,
-        cmd: ::std::os::raw::c_int,
-        larg: ::std::os::raw::c_long,
-        parg: *mut ::std::os::raw::c_void,
-    ) -> ::std::os::raw::c_long;
+        cmd: ::core::ffi::c_int,
+        larg: ::core::ffi::c_long,
+        parg: *mut ::core::ffi::c_void,
+    ) -> ::core::ffi::c_long;
     /// OpenSSL's `SSL_CTX_ctrl`, declared in `<openssl/ssl.h>`.
     pub fn SSL_CTX_ctrl(
         ctx: *mut SSL_CTX,
-        cmd: ::std::os::raw::c_int,
-        larg: ::std::os::raw::c_long,
-        parg: *mut ::std::os::raw::c_void,
-    ) -> ::std::os::raw::c_long;
+        cmd: ::core::ffi::c_int,
+        larg: ::core::ffi::c_long,
+        parg: *mut ::core::ffi::c_void,
+    ) -> ::core::ffi::c_long;
     /// OpenSSL's `SSL_get_error`, declared in `<openssl/ssl.h>`.
-    pub fn SSL_get_error(s: *const SSL, ret_code: ::std::os::raw::c_int) -> ::std::os::raw::c_int;
+    pub fn SSL_get_error(s: *const SSL, ret_code: ::core::ffi::c_int) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_get_version`, declared in `<openssl/ssl.h>`.
-    pub fn SSL_get_version(s: *const SSL) -> *const ::std::os::raw::c_char;
+    pub fn SSL_get_version(s: *const SSL) -> *const ::core::ffi::c_char;
     /// OpenSSL's `TLS_server_method`, declared in `<openssl/ssl.h>`.
     pub fn TLS_server_method() -> *const SSL_METHOD;
     /// OpenSSL's `TLS_client_method`, declared in `<openssl/ssl.h>`.
     pub fn TLS_client_method() -> *const SSL_METHOD;
     /// OpenSSL's `SSL_do_handshake`, declared in `<openssl/ssl.h>`.
-    pub fn SSL_do_handshake(s: *mut SSL) -> ::std::os::raw::c_int;
+    pub fn SSL_do_handshake(s: *mut SSL) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_shutdown`, declared in `<openssl/ssl.h>`.
-    pub fn SSL_shutdown(s: *mut SSL) -> ::std::os::raw::c_int;
+    pub fn SSL_shutdown(s: *mut SSL) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_set_connect_state`, declared in `<openssl/ssl.h>`.
     pub fn SSL_set_connect_state(s: *mut SSL);
     /// OpenSSL's `SSL_set_accept_state`, declared in `<openssl/ssl.h>`.
@@ -2526,71 +2509,67 @@ unsafe extern "C" {
     /// OpenSSL's `SSL_CTX_load_verify_locations`, declared in `<openssl/ssl.h>`.
     pub fn SSL_CTX_load_verify_locations(
         ctx: *mut SSL_CTX,
-        CAfile: *const ::std::os::raw::c_char,
-        CApath: *const ::std::os::raw::c_char,
-    ) -> ::std::os::raw::c_int;
+        CAfile: *const ::core::ffi::c_char,
+        CApath: *const ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_get_session`, declared in `<openssl/ssl.h>`.
     pub fn SSL_get_session(ssl: *const SSL) -> *mut SSL_SESSION;
     /// OpenSSL's `SSL_get_verify_result`, declared in `<openssl/ssl.h>`.
-    pub fn SSL_get_verify_result(ssl: *const SSL) -> ::std::os::raw::c_long;
+    pub fn SSL_get_verify_result(ssl: *const SSL) -> ::core::ffi::c_long;
     /// OpenSSL's `SSL_SESSION_set1_master_key`, declared in `<openssl/ssl.h>`.
     pub fn SSL_SESSION_set1_master_key(
         sess: *mut SSL_SESSION,
-        in_: *const ::std::os::raw::c_uchar,
+        in_: *const ::core::ffi::c_uchar,
         len: usize,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_set_ex_data`, declared in `<openssl/ssl.h>`.
     pub fn SSL_set_ex_data(
         ssl: *mut SSL,
-        idx: ::std::os::raw::c_int,
-        data: *mut ::std::os::raw::c_void,
-    ) -> ::std::os::raw::c_int;
+        idx: ::core::ffi::c_int,
+        data: *mut ::core::ffi::c_void,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_get_ex_data`, declared in `<openssl/ssl.h>`.
-    pub fn SSL_get_ex_data(
-        ssl: *const SSL,
-        idx: ::std::os::raw::c_int,
-    ) -> *mut ::std::os::raw::c_void;
+    pub fn SSL_get_ex_data(ssl: *const SSL, idx: ::core::ffi::c_int) -> *mut ::core::ffi::c_void;
     /// OpenSSL's `SSL_CTX_set_ex_data`, declared in `<openssl/ssl.h>`.
     pub fn SSL_CTX_set_ex_data(
         ssl: *mut SSL_CTX,
-        idx: ::std::os::raw::c_int,
-        data: *mut ::std::os::raw::c_void,
-    ) -> ::std::os::raw::c_int;
+        idx: ::core::ffi::c_int,
+        data: *mut ::core::ffi::c_void,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_CTX_get_ex_data`, declared in `<openssl/ssl.h>`.
     pub fn SSL_CTX_get_ex_data(
         ssl: *const SSL_CTX,
-        idx: ::std::os::raw::c_int,
-    ) -> *mut ::std::os::raw::c_void;
+        idx: ::core::ffi::c_int,
+    ) -> *mut ::core::ffi::c_void;
     /// OpenSSL's `SSL_get_ex_data_X509_STORE_CTX_idx`, declared in `<openssl/ssl.h>`.
-    pub fn SSL_get_ex_data_X509_STORE_CTX_idx() -> ::std::os::raw::c_int;
+    pub fn SSL_get_ex_data_X509_STORE_CTX_idx() -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_CIPHER_find`, declared in `<openssl/ssl.h>`.
-    pub fn SSL_CIPHER_find(ssl: *mut SSL, ptr: *const ::std::os::raw::c_uchar)
-    -> *const SSL_CIPHER;
+    pub fn SSL_CIPHER_find(ssl: *mut SSL, ptr: *const ::core::ffi::c_uchar) -> *const SSL_CIPHER;
     /// OpenSSL's `SSL_CTX_set_num_tickets`, declared in `<openssl/ssl.h>`.
-    pub fn SSL_CTX_set_num_tickets(ctx: *mut SSL_CTX, num_tickets: usize) -> ::std::os::raw::c_int;
+    pub fn SSL_CTX_set_num_tickets(ctx: *mut SSL_CTX, num_tickets: usize) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_session_reused`, declared in `<openssl/ssl.h>`.
-    pub fn SSL_session_reused(s: *const SSL) -> ::std::os::raw::c_int;
+    pub fn SSL_session_reused(s: *const SSL) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_CTX_set_security_level`, declared in `<openssl/ssl.h>`.
-    pub fn SSL_CTX_set_security_level(ctx: *mut SSL_CTX, level: ::std::os::raw::c_int);
+    pub fn SSL_CTX_set_security_level(ctx: *mut SSL_CTX, level: ::core::ffi::c_int);
     /// OpenSSL's `OPENSSL_init_ssl`, declared in `<openssl/ssl.h>`.
     pub fn OPENSSL_init_ssl(
         opts: u64,
         settings: *const OPENSSL_INIT_SETTINGS,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_set_quic_tls_cbs`, declared in `<openssl/ssl.h>`.
     pub fn SSL_set_quic_tls_cbs(
         s: *mut SSL,
         qtdis: *const OSSL_DISPATCH,
-        arg: *mut ::std::os::raw::c_void,
-    ) -> ::std::os::raw::c_int;
+        arg: *mut ::core::ffi::c_void,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_set_quic_tls_transport_params`, declared in `<openssl/ssl.h>`.
     pub fn SSL_set_quic_tls_transport_params(
         s: *mut SSL,
-        params: *const ::std::os::raw::c_uchar,
+        params: *const ::core::ffi::c_uchar,
         params_len: usize,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `OSSL_set_max_threads`, declared in `<openssl/thread.h>`.
-    pub fn OSSL_set_max_threads(ctx: *mut OSSL_LIB_CTX, max_threads: u64) -> ::std::os::raw::c_int;
+    pub fn OSSL_set_max_threads(ctx: *mut OSSL_LIB_CTX, max_threads: u64) -> ::core::ffi::c_int;
     /// OpenSSL's `OSSL_get_max_threads`, declared in `<openssl/thread.h>`.
     pub fn OSSL_get_max_threads(ctx: *mut OSSL_LIB_CTX) -> u64;
     /// OpenSSL's `GENERAL_NAME_new`, declared in `<openssl/x509v3.h>`.
@@ -2601,8 +2580,8 @@ unsafe extern "C" {
     pub fn X509V3_EXT_nconf_nid(
         conf: *mut CONF,
         ctx: *mut X509V3_CTX,
-        ext_nid: ::std::os::raw::c_int,
-        value: *const ::std::os::raw::c_char,
+        ext_nid: ::core::ffi::c_int,
+        value: *const ::core::ffi::c_char,
     ) -> *mut X509_EXTENSION;
     /// OpenSSL's `X509V3_set_ctx`, declared in `<openssl/x509v3.h>`.
     pub fn X509V3_set_ctx(
@@ -2611,13 +2590,13 @@ unsafe extern "C" {
         subject: *mut X509,
         req: *mut X509_REQ,
         crl: *mut X509_CRL,
-        flags: ::std::os::raw::c_int,
+        flags: ::core::ffi::c_int,
     );
     /// OpenSSL's `X509V3_EXT_i2d`, declared in `<openssl/x509v3.h>`.
     pub fn X509V3_EXT_i2d(
-        ext_nid: ::std::os::raw::c_int,
-        crit: ::std::os::raw::c_int,
-        ext_struc: *mut ::std::os::raw::c_void,
+        ext_nid: ::core::ffi::c_int,
+        crit: ::core::ffi::c_int,
+        ext_struc: *mut ::core::ffi::c_void,
     ) -> *mut X509_EXTENSION;
     /// OpenSSL's `X509_get_extension_flags`, declared in `<openssl/x509v3.h>`.
     pub fn X509_get_extension_flags(x: *mut X509) -> u32;
