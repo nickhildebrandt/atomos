@@ -524,7 +524,8 @@ impl<S: Screen> Session<S> {
         let frames = FrameRecord::new(&shown, renderer, screen.hardware(), screen.now_us()?);
         let keymap = KeymapFile::new(keyboard.keymap_text()).map_err(Error::Keymap)?;
         let typing = keyboard.typing();
-        let desktop = Desktop::new(&display.handle(), outputs, keymap, typing, cursor::load());
+        let mut desktop = Desktop::new(&display.handle(), outputs, keymap, typing, cursor::load());
+        desktop.time_reads_by(screen.clock());
         let mut session = Self {
             display,
             clients: Clients::new()?,
@@ -2400,6 +2401,9 @@ impl<S: Screen> Session<S> {
             self.screen.renew();
         }
         let neutral = self.desktop.leaves_the_screen();
+        // What the clients' buffers may take of the frame: one allowance
+        // over every head's frames, by the time since the last.
+        self.desktop.grant_reads(now_us, interval_us);
         let started_us = self.screen.now_us()?;
         let rendered = self.screen.render(
             index,

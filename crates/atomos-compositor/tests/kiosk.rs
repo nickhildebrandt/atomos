@@ -13,6 +13,7 @@ mod common;
 use std::io::Read as _;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
+use std::rc::Rc;
 use std::time::Instant;
 
 use atomos_compositor::desktop::{Desktop, Ground, Suspension};
@@ -27,6 +28,7 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_SCREEN_OFF, COMPOSITOR_SCREEN_ON, COMPOSITOR_SESSION_AWAY,
     COMPOSITOR_SESSION_IN_FRONT, COMPOSITOR_SWITCH_NOT_MADE,
 };
+use atomos_monotonic::Now;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::socket::Accepted;
 use atomos_wayland_protocols::xdg_shell::client::{xdg_toplevel, xdg_wm_base};
@@ -353,8 +355,8 @@ struct Stubborn {
 }
 
 impl Screen for Stubborn {
-    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
-        self.inner.now_us()
+    fn clock(&self) -> Rc<dyn Now> {
+        self.inner.clock()
     }
 
     fn heads(&self) -> Vec<Head> {

@@ -42,7 +42,7 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_FRAME_RECORDS, COMPOSITOR_MONITORS_LAID_OUT, COMPOSITOR_SCREEN_FAILURE,
     COMPOSITOR_SCREEN_ON, COMPOSITOR_SESSION_AWAY, COMPOSITOR_SESSION_IN_FRONT,
 };
-use atomos_monotonic::Monotonic;
+use atomos_monotonic::{Monotonic, Now};
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland_protocols::atomos_motion::client::atomos_motion_manager_v1;
@@ -175,8 +175,8 @@ fn named(mut head: Head, name: &str, serial: u64) -> Head {
 }
 
 impl Screen for Pair {
-    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
-        self.inner.now_us()
+    fn clock(&self) -> Rc<dyn Now> {
+        self.inner.clock()
     }
 
     fn renderer(&mut self) -> &mut atomos_graphics::Renderer {

@@ -30,6 +30,7 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_SESSION_IN_FRONT,
 };
 use atomos_journal::{Priority, Said};
+use atomos_monotonic::Now;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::{Logical, Rectangle};
 
@@ -78,8 +79,8 @@ impl Recording {
 }
 
 impl Screen for Recording {
-    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
-        self.inner.now_us()
+    fn clock(&self) -> Rc<dyn Now> {
+        self.inner.clock()
     }
 
     fn heads(&self) -> Vec<Head> {
