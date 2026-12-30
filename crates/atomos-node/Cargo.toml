@@ -29,6 +29,9 @@ name = "isolation"
 # unpacked by the one bounded decoder (roadmap M4.80), by Debian's libzstd
 # and liblzma (decision 0039).
 atomos-archive-decoder = { workspace = true }
+# A pod at its bound of tasks judged by the runtime catalogue's one
+# evaluator of it, which `atomos status` judges it by too (decision 0302).
+atomos-catalogue = { workspace = true }
 # The certificate the machine shows the receiver, issued by the internal CA
 # (§12f), and its key, held as secrets are (decision 0074).
 atomos-cryptography = { workspace = true }

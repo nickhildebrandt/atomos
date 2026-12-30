@@ -4,11 +4,13 @@
 //! what is not a pod (roadmap M5.1, decisions 0148 and 0152): the base's
 //! floor of memory and the machine's tasks the workload's bound leaves,
 //! reserved from the
-//! pods (`system-reserved`), and the memory the pods are evicted to keep
-//! free (`eviction-hard`) -- worked out from the machine's own memory and
-//! the kernel's most tasks at every start of k3s, as `atomos-init` works out
-//! the slices' (decision 0152), and written as a drop-in of k3s's
-//! configuration that the kubelet reads.
+//! pods (`system-reserved`), the memory the pods are evicted to keep
+//! free (`eviction-hard`), and the most tasks one pod may hold
+//! (`pod-max-pids`, the configuration's `podPidsLimit`) and the most pods
+//! it runs (`max-pods`, `maxPods`) -- worked out from
+//! the machine's own memory and the kernel's most tasks at every start of
+//! k3s, as `atomos-init` works out the slices' (decision 0152), and written
+//! as a drop-in of k3s's configuration that the kubelet reads.
 //!
 //! It writes no control group: the controllers the kubelet requires of its
 //! root are delegated to k3s's unit by name, so that systemd, the one writer
@@ -28,10 +30,28 @@
 //! `atomos-init` bounds its slice at, as many processes as half of its
 //! throttle holds; and the kubelet keeps a twentieth of the memory free
 //! by evicting pods, never less than its own 100 MiB. What k3s itself
-//! takes, its control plane and etcd, is the same on every machine
-//! (measurement 0136), and k3s's settings reserve it (`kube-reserved`), not
-//! this. The kubelet sets the pods' group to what is left
+//! takes of the memory, its control plane and etcd, is the same on every
+//! machine (measurement 0136), and k3s's settings reserve it
+//! (`kube-reserved`'s `memory`), not this; the kubelet adds the `pid` this
+//! writes to it, as it adds every key of a repeated reservation. The
+//! kubelet sets the pods' group to what is left
 //! (`enforce-node-allocatable=pods`).
+//!
+//! The tasks are divided the same way, so that no pod can take another's
+//! or k3s's ([`Reserved::pod`]). The kubelet bounds the pods' group at what
+//! its capacity -- the kernel's most tasks, as it reads them -- leaves
+//! once it keeps `system-reserved` and `kube-reserved`: the base's tasks,
+//! and k3s's own, a share of the workload's bound ([`K3S_PARTS`]). As the
+//! base's are the kernel's less the workload's bound, the pods' group holds
+//! the workload's bound less k3s's own, and k3s keeps its own beside them
+//! in the slice they share, however many tasks the pods hold. What k3s
+//! holds grows with the pods it runs, a shim of containerd's for each in
+//! its own group, so the kubelet runs no more pods than k3s's own carries
+//! ([`Reserved::most_pods`]): a voter is never lost to its own pods. Each
+//! pod is bounded at a quarter of what the pods' group holds
+//! ([`POD_PARTS`]): a pod that reaches its bound -- a fork bomb, a program
+//! that starts threads without end -- is refused a further one by the
+//! kernel, and two such pods at once leave the others half of the slice.
 
 use std::path::Path;
 
@@ -40,6 +60,39 @@ const MIB: u64 = 1 << 20;
 
 /// The least memory the kubelet keeps free: its own default.
 const LEAST_FREE: u64 = 100 * MIB;
+
+/// k3s keeps one part in this many of the workload's bound of tasks for
+/// itself, beside its pods (`kube-reserved`'s `pid`): its one process --
+/// the API server, the scheduler, the controllers, etcd and the kubelet --
+/// with every thread the Go runtime starts for it, containerd's, and a
+/// shim of containerd's for each pod it runs, which run in k3s's own group,
+/// not the pod's (measurement 0488). A share, not a count: what k3s holds
+/// grows with the pods it runs, and the pods a machine runs with its
+/// memory, as the bound does. The pods' group holds the rest, so that a
+/// pod's bound never leaves k3s short of a thread: the Go runtime ends a
+/// program that cannot start one.
+pub const K3S_PARTS: u64 = 8;
+
+/// A pod is bounded at one part in this many of the tasks the pods' group
+/// holds: two pods at their bounds at once leave the others half of it,
+/// and a database's pod of 100 connections, some 150 tasks, holds well
+/// below its bound on the smallest member (the coordinator, 2026-12-28).
+pub const POD_PARTS: u64 = 4;
+
+/// What k3s holds of its tasks running no pod, at its most: its own
+/// process and containerd's, 21 and 27 at their peak on the smallest member
+/// with either of the kubelet's drivers of groups (measurement 0488).
+pub const K3S_ALONE: u64 = 27;
+
+/// What k3s holds more for each pod it runs, at its most: the pod's shim of
+/// containerd's, in k3s's group, 10 when it is idle, and k3s's own threads
+/// that grow with the pods -- 91 at the peak with five pods, so 13 a pod
+/// above [`K3S_ALONE`] (measurement 0488).
+pub const K3S_PER_POD: u64 = 13;
+
+/// The most pods the kubelet runs on any member: its own default
+/// (`maxPods`), which a member whose k3s's own carries more keeps.
+pub const MOST_PODS: u64 = 110;
 
 /// The kubelet's own thresholds of the disks, said beside the memory's: a
 /// threshold given replaces the kubelet's defaults, so each is said again.
@@ -51,9 +104,10 @@ const DISKS: &str =
 pub struct Machine {
     /// Its memory, in bytes (`MemTotal`).
     pub memory: u64,
-    /// The most tasks the kernel runs: the lesser of `kernel.pid_max` less
-    /// one, as process 0 holds no task, and `kernel.threads-max` -- what
-    /// systemd counts its root's tasks as.
+    /// The most tasks the kernel runs, as the kubelet counts its capacity
+    /// of them: the lesser of `kernel.pid_max` and `kernel.threads-max`
+    /// (`pidlimit.Stats`, Kubernetes' `pkg/kubelet/stats/pidlimit`), from
+    /// which it takes what it keeps to bound the pods' group.
     pub tasks: u64,
     /// What the image's slices beside the base and the workload keep of the
     /// memory, a whole percentage of it (`atomos_init::layers::kept`).
@@ -134,9 +188,7 @@ impl Machine {
                 what: "a number",
             })
         };
-        let tasks = number("sys/kernel/pid_max")?
-            .saturating_sub(1)
-            .min(number("sys/kernel/threads-max")?);
+        let tasks = number("sys/kernel/pid_max")?.min(number("sys/kernel/threads-max")?);
         let kept = atomos_init::layers::kept(image).map_err(Error::Kept)?;
         Ok(Self {
             memory,
@@ -160,6 +212,22 @@ pub struct Reserved {
     pub tasks: u64,
     /// The memory the kubelet keeps free, in bytes, evicting pods below it.
     pub free: u64,
+    /// k3s's own tasks: one part in [`K3S_PARTS`] of the workload's bound,
+    /// and one at the least.
+    pub k3s: u64,
+    /// The tasks the pods' group holds: the workload's bound less k3s's
+    /// own ([`Reserved::k3s`]), what the kubelet's capacity leaves once it
+    /// keeps the base's ([`Reserved::tasks`]) and k3s's.
+    pub pods: u64,
+    /// The most tasks one pod holds: one part in [`POD_PARTS`] of
+    /// [`Reserved::pods`], and one at the least, as the kubelet reads a
+    /// bound of none or fewer as no bound at all.
+    pub pod: u64,
+    /// The most pods the kubelet runs: as many as k3s's own tasks carry
+    /// beside its own ([`K3S_ALONE`], [`K3S_PER_POD`]), and never more than
+    /// the kubelet's own most ([`MOST_PODS`]). None where k3s's own does not
+    /// carry k3s alone: no pod is better than a voter lost.
+    pub most_pods: u64,
 }
 
 /// What the kubelet keeps of `machine` (decision 0152's rule).
@@ -167,6 +235,8 @@ pub struct Reserved {
 pub fn reserved(machine: Machine) -> Reserved {
     let free = (machine.memory / 20).max(LEAST_FREE);
     let laid = atomos_init::layers::of(machine.memory, machine.kept);
+    let k3s = (laid.tasks / K3S_PARTS).max(1);
+    let pods = laid.tasks.saturating_sub(k3s);
     Reserved {
         memory: machine
             .memory
@@ -174,6 +244,10 @@ pub fn reserved(machine: Machine) -> Reserved {
             .saturating_sub(free),
         tasks: machine.tasks.saturating_sub(laid.tasks),
         free,
+        k3s,
+        pods,
+        pod: (pods / POD_PARTS).max(1),
+        most_pods: (k3s.saturating_sub(K3S_ALONE) / K3S_PER_POD).min(MOST_PODS),
     }
 }
 
@@ -184,11 +258,15 @@ impl Reserved {
     pub fn drop_in(&self) -> String {
         format!(
             "# Written by atomos-node: what the kubelet keeps of this machine for its base\n\
+             # and for k3s, the most tasks a pod holds and the most pods it runs\n\
              # (decision 0152), from its memory and its tasks at this start.\n\
              kubelet-arg+:\n\
              \x20 - system-reserved=memory={},pid={}\n\
-             \x20 - eviction-hard=memory.available<{},{DISKS}\n",
-            self.memory, self.tasks, self.free
+             \x20 - kube-reserved=pid={}\n\
+             \x20 - eviction-hard=memory.available<{},{DISKS}\n\
+             \x20 - pod-max-pids={}\n\
+             \x20 - max-pods={}\n",
+            self.memory, self.tasks, self.k3s, self.free, self.pod, self.most_pods
         )
     }
 }
@@ -197,7 +275,7 @@ impl Reserved {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{MIB, Machine, reserved};
+    use super::{K3S_ALONE, K3S_PARTS, K3S_PER_POD, MIB, MOST_PODS, Machine, POD_PARTS, reserved};
 
     const GIB: u64 = 1 << 30;
 
@@ -235,7 +313,7 @@ mod tests {
             Machine::read(fewer.path(), fewer.path())
                 .expect("read")
                 .tasks,
-            32_767
+            32_768
         );
     }
 
@@ -291,9 +369,14 @@ mod tests {
         assert_eq!(laid.most, 16 * GIB - GIB - GIB - 2 * GIB);
         assert_eq!(kept.memory + kept.free, 4 * GIB);
         // The workload's tasks, as many processes as half of its throttle
-        // holds, are the pods'; the rest of the kernel's the base's.
+        // holds, are k3s's and the pods'; the rest of the kernel's the
+        // base's.
         assert_eq!(laid.tasks, 20_971);
         assert_eq!(kept.tasks, 4_194_304 - 20_971);
+        assert_eq!(
+            (kept.k3s, kept.pods, kept.pod, kept.most_pods),
+            (2_621, 18_350, 4_587, 110)
+        );
         assert_eq!(kept.free, 16 * GIB / 20);
         // A small machine keeps the kubelet's own least free.
         assert_eq!(
@@ -308,15 +391,94 @@ mod tests {
         assert_eq!(
             kept.drop_in(),
             "# Written by atomos-node: what the kubelet keeps of this machine for its base\n\
+             # and for k3s, the most tasks a pod holds and the most pods it runs\n\
              # (decision 0152), from its memory and its tasks at this start.\n\
-             kubelet-arg+:\n  - system-reserved=memory=3435973837,pid=4173333\n  - \
+             kubelet-arg+:\n  - system-reserved=memory=3435973837,pid=4173333\n  \
+             - kube-reserved=pid=2621\n  - \
              eviction-hard=memory.available<858993459,nodefs.available<10%,\
-             nodefs.inodesFree<5%,imagefs.available<15%,imagefs.inodesFree<5%\n"
+             nodefs.inodesFree<5%,imagefs.available<15%,imagefs.inodesFree<5%\n  \
+             - pod-max-pids=4587\n  - max-pods=110\n"
         );
+    }
+
+    /// Verifies: REQ-BOOT-225. Technique: boundary. Oracle: specification.
+    #[test]
+    fn the_tasks_are_divided_by_the_workload_s_bound_on_every_machine_s_size() {
+        // The smallest member a site's cluster takes, 2 GiB (decision
+        // 0148), as its kernel says it under QEMU (measurement 0488), and
+        // larger ones: k3s's own, the pods' and one pod's, from the
+        // workload's bound alone, and the most pods k3s's own carries.
+        for (memory, workload, k3s, pods, pod, most_pods) in [
+            (1_980_120 * 1024, 1_591, 198, 1_393, 348, 13),
+            (2 * GIB, 1_685, 210, 1_475, 368, 14),
+            (4 * GIB, 3_370, 421, 2_949, 737, 30),
+            (8 * GIB, 8_613, 1_076, 7_537, 1_884, 80),
+            (16 * GIB, 20_971, 2_621, 18_350, 4_587, 110),
+            (64 * GIB, 91_001, 11_375, 79_626, 19_906, 110),
+        ] {
+            let kept = reserved(Machine {
+                memory,
+                tasks: 15_147,
+                kept: 0,
+            });
+            assert_eq!(atomos_init::layers::of(memory, 0).tasks, workload);
+            assert_eq!(
+                (kept.k3s, kept.pods, kept.pod, kept.most_pods),
+                (k3s, pods, pod, most_pods),
+                "{memory}"
+            );
+            assert_eq!(kept.tasks, 15_147_u64.saturating_sub(workload));
+        }
+        // A database of 100 connections in one pod -- PostgreSQL's server,
+        // a process for each connection, its own dozen beside them (the
+        // checkpointer, the writers, the autovacuum launcher and its three
+        // workers, the archiver, a WAL sender, three I/O workers) and the
+        // operator's manager's threads, 150 at the most -- holds less than
+        // half of a pod's bound on the smallest member.
+        let smallest = reserved(Machine {
+            memory: 1_980_120 * 1024,
+            tasks: 15_147,
+            kept: 0,
+        });
+        assert!(150 * 2 <= smallest.pod, "{smallest:?}");
+        // As many pods as it runs leave k3s its own at its most.
+        assert!(K3S_ALONE + smallest.most_pods * K3S_PER_POD <= smallest.k3s);
+        // A machine whose workload holds one task gives k3s it, and each
+        // pod one, as the kubelet reads none as no bound; and runs no pod,
+        // as k3s's own does not carry k3s alone.
+        let least = reserved(Machine {
+            memory: 0,
+            tasks: 0,
+            kept: 0,
+        });
+        assert_eq!(
+            (least.k3s, least.pods, least.pod, least.most_pods),
+            (1, 0, 1, 0)
+        );
+        // The first pod is run where k3s's own carries k3s and one pod, and
+        // not one task below.
+        for (k3s, most_pods) in [
+            (K3S_ALONE + K3S_PER_POD - 1, 0),
+            (K3S_ALONE + K3S_PER_POD, 1),
+        ] {
+            let workload = k3s * K3S_PARTS;
+            let memory = (0_u64..=16 << 10)
+                .map(|mebibytes| mebibytes * MIB)
+                .find(|memory| atomos_init::layers::of(*memory, 0).tasks >= workload)
+                .expect("a memory");
+            let kept = reserved(Machine {
+                memory,
+                tasks: 15_147,
+                kept: 0,
+            });
+            assert_eq!(kept.k3s, k3s, "{memory}");
+            assert_eq!(kept.most_pods, most_pods, "{memory}");
+        }
     }
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-BOOT-225. Technique: property. Oracle: invariant.
         #[test]
         fn what_is_kept_never_takes_the_machine_whole(
             memory in 0_u64..(1 << 44),
@@ -324,20 +486,32 @@ mod tests {
             share in 0_u8..=100,
         ) {
             let kept = reserved(Machine { memory, tasks, kept: share });
+            let laid = atomos_init::layers::of(memory, share);
             // What the pods and k3s may hold is the workload's, and no
             // more.
-            let most = atomos_init::layers::of(memory, share).most;
-            prop_assert!(memory.saturating_sub(kept.memory).saturating_sub(kept.free) <= most);
-            prop_assert!(kept.memory + kept.free >= memory - most);
+            prop_assert!(memory.saturating_sub(kept.memory).saturating_sub(kept.free) <= laid.most);
+            prop_assert!(kept.memory + kept.free >= memory - laid.most);
             prop_assert!(kept.memory <= memory);
             prop_assert!(kept.tasks <= tasks);
             // What the pods are given beyond the reservation is the
             // workload's bound and no more.
-            prop_assert!(
-                tasks.saturating_sub(kept.tasks) <= atomos_init::layers::of(memory, share).tasks
-            );
-            prop_assert!(kept.tasks + atomos_init::layers::of(memory, share).tasks >= tasks);
+            prop_assert!(tasks.saturating_sub(kept.tasks) <= laid.tasks);
+            prop_assert!(kept.tasks + laid.tasks >= tasks);
             prop_assert!(kept.free >= 100 * MIB);
+            // k3s's and the pods' fill the workload's bound, and two pods
+            // at their bounds leave the others at least as many as they
+            // hold.
+            prop_assert_eq!(kept.k3s + kept.pods, laid.tasks);
+            prop_assert!(kept.k3s >= 1 && kept.pod >= 1);
+            prop_assert!(kept.k3s * K3S_PARTS <= laid.tasks.max(K3S_PARTS));
+            prop_assert!(kept.pod * POD_PARTS <= kept.pods.max(POD_PARTS));
+            prop_assert!(2 * kept.pod <= kept.pods.saturating_sub(2 * kept.pod).max(2));
+            // The pods it runs never leave k3s short of its own, and it
+            // runs the kubelet's most where k3s's own carries them.
+            prop_assert!(kept.most_pods <= MOST_PODS);
+            let carried = |pods: u64| K3S_ALONE + pods * K3S_PER_POD;
+            prop_assert!(kept.most_pods == 0 || carried(kept.most_pods) <= kept.k3s);
+            prop_assert!(kept.most_pods == MOST_PODS || carried(kept.most_pods + 1) > kept.k3s);
         }
     }
 }

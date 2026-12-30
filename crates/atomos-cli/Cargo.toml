@@ -303,7 +303,9 @@ serde = { features = ["derive"], workspace = true }
 atomos-activation = { workspace = true }
 # The archives the Archive Manager extracts in a person's session in the
 # QEMU desktop test -- its members, a set-user-ID one, one that climbs out
-# and a link out -- written by the one tar writer (decision 0135).
+# and a link out -- and the image's archives the QEMU test `pods_bombed`
+# hands a member, root's and dated the epoch, all written by the one tar
+# writer (decision 0135).
 atomos-archive = { workspace = true }
 # The recipe list every program an image carries is held to by its
 # DT_NEEDED in the effect stage (roadmap M24.8), the base line's, and the

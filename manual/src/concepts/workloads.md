@@ -157,7 +157,84 @@ the machine keeps the version it runs until administrators approve the
 update. `atomos publish` counts the same before it pushes, and says what
 the machine decides.
 
+## How many processes a pod may start
+
+Every process and every thread is a *task* of the kernel's, and a machine
+holds a bounded number of them. On a machine of the cluster, k3s and every
+pod share the workload's bound of tasks: as many processes as half of the
+workload's memory throttle holds, worked out of the machine's memory at
+every start ([control groups](../foundations/linux/isolating-a-process.md)). Without more, one pod
+that starts processes without end -- a fork bomb, a pool that grows a
+thread for every request -- would take every task the others need, and
+k3s's own, whose programs end where they cannot start a thread.
+
+So the kubelet divides the bound at every start of k3s, with no key to
+set:
+
+- an eighth of it is k3s's own, its control plane's, containerd's, and a
+  shim of containerd's for each pod it runs, kept from the pods;
+- the pods together hold the rest;
+- **each pod holds at most a quarter of what the pods hold**, so that even
+  two pods at their bounds at once leave the others half of it;
+- **the machine runs no more pods than k3s's own share carries**: k3s
+  holds up to 27 tasks of its own and up to 13 more for each pod it runs,
+  so the kubelet takes as many pods as fit beside those 27 in its eighth,
+  and never more than its own most of 110. A member is never lost to the
+  cluster's vote because its own pods left k3s without a thread.
+
+| The machine's memory | The workload's bound | Kept for k3s | The pods' | One pod's | Pods at most |
+|---|---:|---:|---:|---:|---:|
+| 2 GiB, the least a member takes | 1,591 | 198 | 1,393 | 348 | 13 |
+| 4 GiB | 3,370 | 421 | 2,949 | 737 | 30 |
+| 8 GiB | 8,613 | 1,076 | 7,537 | 1,884 | 80 |
+| 16 GiB | 20,971 | 2,621 | 18,350 | 4,587 | 110 |
+
+The 2 GiB row is the memory the kernel counts on such a machine, a little
+less than 2 GiB. A database of 100 connections in one pod holds about 150
+tasks -- PostgreSQL's server, a process for each connection, a dozen of
+its own, and its operator's manager -- under half of one pod's bound on
+the smallest member. A program that starts a thread for each of its
+requests reaches the bound first; give it a pool of its own size instead.
+
+A pod past the most a machine runs is not started there: the scheduler
+places it on a member with room, and where no member has any it waits,
+`Pending`, and `kubectl describe pod` says `Too many pods`. `atomos
+validate` cannot refuse a project for it: a member's memory is known only
+on the machine, once it runs.
+
+When a pod reaches its bound, the kernel refuses it the next process or
+thread: the program sees `fork` or `clone` fail (`EAGAIN`, "Resource
+temporarily unavailable") and decides itself what to do; nothing is
+ended. The other pods and k3s run on. The machine says the pod by name
+in its journal, at warning, the first time it finds the pod refused (by
+its identifier first where it was refused before its container's log was
+there, and by its name once it is):
+
+```text
+the pod shop/web-7d9c reached its bound of 348 tasks and was refused a further one (12 so far); the other pods and k3s run on
+```
+
+The entry is the catalogue's `pod-tasks-bounded`, with the pod's
+namespace, name and identifier, its bound and its refusals as fields of
+their own (`ATOMOS_POD_NAMESPACE`, `ATOMOS_POD_NAME`, `ATOMOS_POD_UID`,
+`ATOMOS_POD_TASKS_MAX`, `ATOMOS_POD_TASKS_REFUSED`), so that an
+administrator of the machine finds it by its identifier,
+`journalctl -b MESSAGE_ID=0df982d503c34f99911f780af2af6792`, and
+`journalctl -x` explains it.
+
+A pod that is started again is said again the first time its new group is
+refused; and when the machine's watch of the pods starts again -- after a
+restart of the machine, or of the watch after an error -- it says once
+more each pod still running that was refused before.
+
 ## What is not built yet
+
+`atomos status` judges each pod's refusals by the runtime catalogue's
+entry `pod-tasks-at-bound` once it reads the machines of a cluster (roadmap
+M17.45); until then the journal says it. Four pods at their bounds hold
+all of what the pods hold together: then any other pod asking for a task
+is refused, k3s keeps its own, and the kernel counts those refusals for
+the pods together, so no pod is said by name (roadmap M5.273).
 
 A workload's objects are derived and laid today, and what runs them comes
 row by row. Its image reaches a member only once the delivery of images

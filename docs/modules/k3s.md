@@ -42,10 +42,12 @@ What the build writes for a member:
   itself, in `/etc/unbound/atomos.d/20-pods.conf` (where the member serves
   that network, the network's own file binds the address and answers the
   member), and the firewall lets the pods' questions in from their bridge.
-- **Two units** through [`systemd-unit`](systemd-unit.md):
-  `atomos-k3s-authorities.service`, after the vault's gate and run once, and
+- **Three units** through [`systemd-unit`](systemd-unit.md):
+  `atomos-k3s-authorities.service`, after the vault's gate and run once,
   `k3s.service`, which requires it and which no start of the machine
-  waits for (decision 0148, amended 2026-12-27).
+  waits for (decision 0148, amended 2026-12-27), and
+  `atomos-pod-tasks.service` -- `atomos-node cluster-tasks`, which says
+  each pod that reaches its bound of tasks by name (below).
 - **The keyring's table** for it: the authorities' unit given the site's
   entry `k3s_<site>`, and nothing else.
 - **The workloads' objects**, `/etc/rancher/k3s/workloads.yaml`: a
@@ -154,7 +156,7 @@ roadmap M5.157.
   what is left once it keeps what is not the workload's -- the machine's
   memory less the `MemoryMax=` `atomos-init` lays over the workload's
   slice, by the same code, less what it keeps free -- and the kernel's
-  tasks less the workload's slice's (`system-reserved`), k3s's own memory (`kube-reserved`) and a twentieth
+  tasks less the workload's slice's (`system-reserved`), k3s's own memory and tasks (`kube-reserved`) and a twentieth
   of the memory free (`eviction-hard`) -- worked out per machine at every
   start by `atomos-node cluster-join`, which also enables every
   controller k3s's group has for its own children, k3s's subgroup
@@ -163,6 +165,52 @@ roadmap M5.157.
   k3s's own peak from its start.
   The layers' slices and floor are decision 0152's, built beside this
   module; the names are `atomos_config::layers`'s.
+- **Each pod's tasks** (decision 0152 as amended 2026-12-28, roadmap
+  M5.271). k3s and its pods share the workload's slice and its bound of
+  tasks, and k3s bounds no pod by itself. So the kubelet keeps an eighth
+  of the bound from the pods for k3s's own tasks, its process's, containerd's
+  and a shim of containerd's for each pod, which grow with the pods a
+  machine runs, as the bound grows with its memory
+  ([measurement 0488](../measurements/0488-k3s-s-own-tasks-and-a-pod-held-to-its-bound.md);
+  `kube-reserved`'s `pid`, added by `atomos-node cluster-join` to the
+  memory k3s's settings reserve), and with `system-reserved` the kernel's tasks
+  less the workload's bound, its pods' group holds the workload's bound
+  less k3s's own. Each pod is bounded at a quarter of that, one at the
+  least (`pod-max-pids`, worked out by `atomos-node cluster-join` at every
+  start): a pod at its bound is refused a further process or thread by
+  the kernel, and two pods at their bounds at once leave the others half
+  of the pods' group (the coordinator, 2026-12-28). k3s keeps its share
+  whatever the pods hold, and the kubelet runs no more pods than that
+  share carries (`max-pods`, worked out by the same function): k3s holds
+  27 tasks of its own and 13 more for each pod at their peaks (measurement
+  0488), so a member runs as many pods as fit beside the 27 in its eighth,
+  and never more than the kubelet's own most of 110 -- no voter is lost
+  for a thread its own pods took. A pod past that waits for a member with
+  room (`Pending`, `Too many pods`); a member's memory is known only on
+  the machine, so the project's check cannot count it beforehand.
+
+  | The machine's memory | The workload's bound | Kept for k3s | The pods' | One pod's | Pods at most |
+  |---|---:|---:|---:|---:|---:|
+  | 2 GiB, the least a member takes (`MemTotal` 1,980,120 kB) | 1,591 | 198 | 1,393 | 348 | 13 |
+  | 4 GiB | 3,370 | 421 | 2,949 | 737 | 30 |
+  | 8 GiB | 8,613 | 1,076 | 7,537 | 1,884 | 80 |
+  | 16 GiB | 20,971 | 2,621 | 18,350 | 4,587 | 110 |
+
+  `atomos-pod-tasks.service` --
+  a user of the moment reaching local sockets alone (journald's: its entries
+  keep their fields), in the agent's layer of the base
+  -- watches every pod's group (`pids.events`) and says a pod the first
+  time it finds it refused, at warning, and again where the watch starts
+  again while the pod runs: the catalogue's
+  `pod-tasks-bounded`, by the pod's namespace, name and identifier -- the
+  name and the namespace as the kubelet writes them into the name of each
+  container's log under `/var/log/containers`, beside the container's
+  identifier, whose group is in the pod's; `/var/log/pods` is root's alone
+  -- its bound and its refusals so far; a pod whose name cannot be read is
+  said by its identifier, and why. The runtime
+  catalogue's entry `pod-tasks-at-bound` judges the count, for `atomos
+  status`'s `applications.workloads` once it reads a member (roadmap
+  M17.45).
 - **The kubelet's controllers, from systemd alone** (roadmap M5.180,
   decision 0148): the kubelet refuses a root that lacks any controller of
   its list (`cpu`, `cpuset`, `hugetlb`, `memory`, `pids`) that the kernel
@@ -272,6 +320,7 @@ Claims of every member (`atomos_config::expectations::k3s`):
 | `k3s:pod_sources` | 3 | The firewall's set `pods_own`, which a frame from a pod's interface is held to, holds this member's subnet alone, as the cluster gave it to its node (`.spec.podCIDR`). Broken by emptying the set, mended by loading the unit's file again |
 | `k3s:granted_devices` | 3 | A device granted to a running container as KubeVirt's `virt-handler` grants a virtual machine's hotplugged volume -- a zvol of the member's pool, its node made in the container's `/dev`, the container's device program replaced by one that allows it (`atomos-testd grant-device`) -- is refused before the grant and opened after it, after a reload of systemd, a property set on the container's own unit where it is one, its resources updated by runc (`runc update`, as containerd's shim does for a resize), a property of the workload's slice set again, a unit run in that slice and a restart of k3s; the container placed where the kubelet places a best-effort pod's, by the driver and root it says. Broken by putting k3s back on systemd's driver (its unit handed `INVOCATION_ID` again, its kubelet's root a slice), under which the container is a scope of systemd's and a property set on it loses the grant -- the cluster's test holds it to failing there, by what the claim prints; mended by taking that away ([measurement 0408](../measurements/0408-a-granted-device-across-systemd-s-reapplying.md)) |
 | `k3s:below_the_base` | 3 | k3s and its pods in the workload's slice -- k3s's own processes in its unit's subgroup `supervisor`, the pods beside it -- the pods bounded, and the base serving while k3s is frozen and after its own processes are killed -- k3s, containerd and the containers' shims, not the pods' groups (the journal's and the network's daemons, atomos's own table of the ruleset); k3s ready again, its kubelet listening |
+| `k3s:pods_tasks` | 3 | The pods' group's `pids.max` (`kubepods` in k3s's own group) and the tasks the kubelet keeps for k3s (`kubeReserved`'s `pid`, as it says its configuration through `configz`) are the workload's `pids.max` together, the kubelet bounds each pod (`podPidsLimit`) at a quarter of the pods' group, and it runs as many pods (`maxPods`) as k3s's share carries beside its own 27 tasks at 13 a pod, 110 at the most. Broken by k3s started again with a later drop-in of its configuration that takes a pod's bound away (`pod-max-pids=-1`), mended by taking it away and starting k3s again |
 | `k3s:controllers` | 3 | What the kubelet requires on the member's kernel is exactly what k3s's unit is delegated (`hugetlb` off). After a `daemon-reload`, systemd reads the unit's delegation (`DelegateControllers`) as exactly those controllers, each one missing named. The kubelet's root has each of them, the kubelet answers through the API server's proxy, and its node is `Ready`; k3s is never stopped. Broken by a drop-in of `Delegate=no`, mended by taking it away, k3s running throughout |
 | `k3s:started` | 3 | How k3s started at this boot, read back from the journal: the authorities laid down, and how it joined |
 | `k3s:with_its_authorities` | 3 | The authorities laid down, started once the vault's gate had passed, and k3s begun after them. Broken by a credential the keyring gives nothing for: k3s's start has to fail at once, k3s stay down, and the failed start name the credential `cluster` in its journal |
@@ -306,6 +355,16 @@ asking its resolvers over TLS through its own Unbound: its pods are told
 of that resolver alone, which answers on the member's address, and
 nothing leaves for port 53 with the resolvers out of reach
 (`pods_asking::a_member_s_pods_are_told_of_its_own_resolver_alone_which_asks_nothing_in_the_clear`).
+A third boots the same smallest member, 2 GiB, and hands it an image the
+test builds -- one static program, imported into k3s's containerd and its
+pause image too, so that no registry is asked: two pods start processes
+without end beside a server pod, each is refused at its own bound and said
+by name in the journal, while the server still starts a child for every
+request, a third pod still starts and answers, and the API server is
+ready; its breaker takes a pod's bound away, and one bomb then fills the
+pods' group and the server is refused its child while the API server,
+k3s's own kept, answers
+(`pods_bombed::a_fork_bomb_in_a_pod_is_held_at_its_bound_while_the_other_pods_and_k3s_answer`).
 Where the firewall lets a pod's question in is proven by
 `atomos_ruleset`'s evaluation of the member's ruleset.
 The vault's reader of the entry is fuzzed (`read_cluster_authorities`) and

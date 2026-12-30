@@ -198,6 +198,10 @@ mod beside;
 // resolver alone (roadmap M5.245).
 #[path = "qemu/pods_asking.rs"]
 mod pods_asking;
+// A fork bomb in a pod of the smallest member, held at its own bound while
+// the other pods and k3s answer (decision 0152 as amended 2026-12-28).
+#[path = "qemu/pods_bombed.rs"]
+mod pods_bombed;
 // A unit a claim's breaker stops, held stopped while the claim is asked
 // (Q-230, measurement 0392).
 #[path = "qemu/held.rs"]
@@ -2693,13 +2697,14 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
     // Each claim of the running cluster broken -- k3s stopped, the labels'
     // or the workload objects' policy bound to warn alone, the autoscaler's
     // scale refused, the pods' set emptied, the kubelet started without
-    // atomos's resolver file, k3s put back on systemd's driver, the
-    // authorities' credential one the keyring gives nothing for (k3s's start
-    // refused at once and never tried again), or k3s's default dependencies
-    // given back (a target that wants it waiting for its readiness) -- asked
-    // failing, and mended: k3s started again, from etcd's data, the policy
-    // bound to refuse or taken away, the set loaded again, the configuration
-    // put back, k3s on its own driver again, or the drop-in taken away.
+    // atomos's resolver file or with no bound of a pod's tasks, k3s put
+    // back on systemd's driver, the authorities' credential one the keyring
+    // gives nothing for (k3s's start refused at once and never tried again),
+    // or k3s's default dependencies given back (a target that wants it
+    // waiting for its readiness) -- asked failing, and mended: k3s started
+    // again, from etcd's data, the policy bound to refuse or taken away, the
+    // set loaded again, the configuration put back, k3s on its own driver
+    // again, or the drop-in taken away.
     broken_and_mended(
         &said,
         &[
@@ -2719,6 +2724,7 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
             "k3s:pod_sources",
             "k3s:pods_resolver",
             "k3s:granted_devices",
+            "k3s:pods_tasks",
         ],
     );
     the_grant_was_lost_where_systemd_applied_the_scope(&said);

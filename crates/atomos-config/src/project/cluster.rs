@@ -177,6 +177,10 @@ pub const AUTHORITIES_UNIT: &str = "atomos-k3s-authorities.service";
 /// failed start names where the keyring gave it nothing.
 pub const AUTHORITIES_CREDENTIAL: &str = "cluster";
 
+/// The unit that says each pod of a member that reaches its bound of tasks
+/// (`atomos-node cluster-tasks`, decision 0152 as amended 2026-12-28).
+pub const POD_TASKS_UNIT: &str = "atomos-pod-tasks.service";
+
 /// Where k3s keeps the cluster's state on a member: etcd's data under
 /// `server/db`, what k3s unpacks of itself under `data`, and containerd's
 /// images under `agent` -- k3s's own place, which a member keeps on its
@@ -249,6 +253,35 @@ pub const PODS_ROOT: &str = "/workload.slice/k3s.service";
 /// The pods' control group, as the kubelet makes it below [`PODS_ROOT`]
 /// with the control-group file system's driver.
 pub const PODS_GROUP: &str = "workload.slice/k3s.service/kubepods";
+
+/// A pod is bounded at one part in this many of the tasks the pods' group
+/// holds, so that two pods at their bounds leave the others half of it
+/// (decision 0152 as amended 2026-12-28): the kubelet's `pod-max-pids`
+/// `atomos-node` works out at every start of k3s
+/// (`atomos_node::kubelet::POD_PARTS`, held equal by a test), which the
+/// claim `k3s:pods_tasks` asks of the running kubelet.
+pub const POD_PARTS: u64 = 4;
+
+/// What k3s holds of its tasks running no pod, at its most (measurement
+/// 0488): the most pods the kubelet runs are what k3s's own carries beside
+/// it (`atomos_node::kubelet::K3S_ALONE`, held equal by a test), which the
+/// claim `k3s:pods_tasks` asks of the running kubelet.
+pub const K3S_ALONE: u64 = 27;
+
+/// What k3s holds more for each pod it runs, at its most (measurement
+/// 0488; `atomos_node::kubelet::K3S_PER_POD`, held equal by a test).
+pub const K3S_PER_POD: u64 = 13;
+
+/// The kubelet's own most pods, which no member exceeds
+/// (`atomos_node::kubelet::MOST_PODS`, held equal by a test).
+pub const MOST_PODS: u64 = 110;
+
+/// The kubelet keeps one part in this many of the workload's bound of
+/// tasks for k3s (decision 0152 as amended 2026-12-28): its
+/// `kube-reserved` `pid` `atomos-node` works out at every start of k3s
+/// (`atomos_node::kubelet::K3S_PARTS`, held equal by a test), which the
+/// claim `k3s:pods_tasks` asks of the running kubelet.
+pub const K3S_PARTS: u64 = 8;
 
 /// The controllers of the kubelet's that systemd manages, delegated to
 /// k3s's unit by name (`Delegate=`). The kubelet refuses a root of control

@@ -24,10 +24,10 @@ use super::{
 use crate::layers::WORKLOAD;
 use crate::project::{
     API_PORT, AUTHORITIES_CREDENTIAL, AUTHORITIES_UNIT, CLUSTER_DATA, Cluster,
-    DELEGATED_CONTROLLERS, ETCD_CLIENT_PORT, ETCD_PEER_PORT, K3S_PROGRAM, K3S_SETTINGS,
-    K3S_SETTINGS_DROP_INS, K3S_SHA256, K3S_SUBGROUP, K3S_TLS, K3S_UNIT, KUBELET_PORT, PODS_FILE,
-    PODS_GROUP, PODS_RESOLVER, PODS_ROOT, PODS_SET, POLICY_MANIFEST, UNMANAGED_CONTROLLER,
-    WORKLOAD_OBJECTS_MANIFEST,
+    DELEGATED_CONTROLLERS, ETCD_CLIENT_PORT, ETCD_PEER_PORT, K3S_ALONE, K3S_PARTS, K3S_PER_POD,
+    K3S_PROGRAM, K3S_SETTINGS, K3S_SETTINGS_DROP_INS, K3S_SHA256, K3S_SUBGROUP, K3S_TLS, K3S_UNIT,
+    KUBELET_PORT, MOST_PODS, POD_PARTS, PODS_FILE, PODS_GROUP, PODS_RESOLVER, PODS_ROOT, PODS_SET,
+    POLICY_MANIFEST, UNMANAGED_CONTROLLER, WORKLOAD_OBJECTS_MANIFEST,
 };
 use crate::requirements::K3S;
 use crate::schema::Config;
@@ -348,6 +348,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         pod_sources(name, origin("sites.cluster")),
         pods_resolver(name, config.pods_resolver(), origin("sites.cluster")),
         granted_devices(name, origin("sites.cluster")),
+        pods_tasks(name, origin("sites.cluster")),
     ])
     .collect()
 }
@@ -1006,6 +1007,83 @@ fn pods_resolver(name: &str, address: Option<&str>, origin: Origin) -> Expectati
     }
 }
 
+/// The tasks of the member `$0`'s pods, as its kubelet says its
+/// configuration (`configz`), asked for two minutes at most while k3s may
+/// be starting again, and as the kernel bounds the pods' group `$1` and
+/// the workload's slice it lies in, its first part -- the pods' group in
+/// k3s's own, which systemd leaves unbounded (`TasksMax=infinity`): the
+/// pods' group and what the kubelet
+/// keeps for k3s (`kubeReserved`'s `pid`) are the workload's bound
+/// together, each pod is bounded (`podPidsLimit`) at one part in `$2`
+/// of the pods' group, one at the least, and the kubelet runs as many pods
+/// (`maxPods`) as k3s's own carries beside the `$4` it holds alone, `$5`
+/// for each, `$6` at the most (decision 0152 as amended 2026-12-28).
+const PODS_TASKS_CLAIM: &str = r#"end=$(($(date +%s) + 120))
+until said=$(/usr/bin/k3s kubectl --request-timeout=30s get --raw "/api/v1/nodes/$0/proxy/configz" 2>&1); do
+  [ "$(date +%s)" -lt "$end" ] || { echo "the kubelet did not say its configuration in two minutes: $said"; exit 1; }
+  sleep 2
+done
+pods=$(cat "/sys/fs/cgroup/$1/pids.max") workload=$(cat "/sys/fs/cgroup/${1%%/*}/pids.max")
+k3s=$(printf '%s' "$said" | grep -o '"kubeReserved":{[^}]*}' | grep -o '"pid":"[0-9]*"' | tr -dc 0-9)
+pod=$(printf '%s' "$said" | grep -o '"podPidsLimit":-\{0,1\}[0-9]*' | cut -d: -f2)
+[ -n "$k3s" ] || { echo "the kubelet keeps no tasks for k3s: $said"; exit 1; }
+kept=$((workload / $3)); [ "$kept" -ge 1 ] || kept=1
+[ "$k3s" = "$kept" ] || { echo "the kubelet keeps $k3s tasks for k3s, not $kept, one part in $3 of the workload's $workload"; exit 1; }
+[ "$((pods + k3s))" = "$workload" ] || { echo "the pods' group holds $pods tasks and the kubelet keeps $k3s for k3s, not the workload's $workload together"; exit 1; }
+wanted=$((pods / $2)); [ "$wanted" -ge 1 ] || wanted=1
+[ "$pod" = "$wanted" ] || { echo "the kubelet bounds a pod at ${pod:-nothing} tasks, not $wanted, one part in $2 of the pods' $pods"; exit 1; }
+most=$(printf '%s' "$said" | grep -o '"maxPods":[0-9]*' | cut -d: -f2)
+carried=0; [ "$k3s" -lt "$4" ] || carried=$(((k3s - $4) / $5)); [ "$carried" -le "$6" ] || carried=$6
+[ "$most" = "$carried" ] || { echo "the kubelet runs ${most:-any number of} pods, not $carried, what k3s's $k3s tasks carry beside its own $4 at $5 a pod, $6 at the most"; exit 1; }"#;
+
+/// How long the claim of the pods' tasks is given: two minutes for the
+/// kubelet to say its configuration and the last request's half minute.
+const PODS_TASKS_WITHIN: &str = "160";
+
+/// The drop-in of k3s's configuration the breaker of the pods' tasks
+/// lays after `atomos-node`'s, which takes a pod's bound away
+/// (`pod-max-pids=-1`, the kubelet's word for none): the last of a
+/// flag's words is the one the kubelet takes.
+const UNBOUNDED_PODS: &str = "/run/atomos-k3s/config.yaml.d/90-claim-pods-unbounded.yaml";
+
+/// The claim of the tasks of the member `name`'s pods (decision 0152 as
+/// amended 2026-12-28): the kubelet keeps k3s's part of the workload's
+/// bound, which with the pods' group is the workload's bound, each pod
+/// is bounded at its part of the pods' group, and the kubelet runs no more
+/// pods than k3s's part carries. Broken by k3s started again with a pod's bound taken
+/// away, and mended by k3s started again without that drop-in.
+fn pods_tasks(name: &str, origin: Origin) -> Expectation {
+    Expectation {
+        breaker: Breaker::TakesAVoter(Guarded::Commands {
+            breaks: format!(
+                "printf 'kubelet-arg+:\\n  - pod-max-pids=-1\\n' > {UNBOUNDED_PODS} && \
+                 systemctl restart {K3S_UNIT}"
+            ),
+            mends: format!("rm -f {UNBOUNDED_PODS} && systemctl restart {K3S_UNIT}"),
+        }),
+        id: "k3s:pods_tasks".to_owned(),
+        level: Level::Three,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: ["timeout".to_owned(), PODS_TASKS_WITHIN.to_owned()]
+                .into_iter()
+                .chain(shell(
+                    PODS_TASKS_CLAIM,
+                    &[
+                        name,
+                        PODS_GROUP,
+                        &POD_PARTS.to_string(),
+                        &K3S_PARTS.to_string(),
+                        &K3S_ALONE.to_string(),
+                        &K3S_PER_POD.to_string(),
+                        &MOST_PODS.to_string(),
+                    ],
+                ))
+                .collect(),
+        },
+    }
+}
+
 /// The claim that `listener` speaks TLS 1.3 alone, on `cluster`'s network.
 fn tls(cluster: &Cluster, listener: &Listener, origin: Origin) -> Expectation {
     let under = |file: &str| format!("{K3S_TLS}/{file}");
@@ -1475,6 +1553,7 @@ mod tests {
                 "k3s:pod_sources",
                 "k3s:pods_resolver",
                 "k3s:granted_devices",
+                "k3s:pods_tasks",
             ]
         );
         let argv = |id: &str| argv(&claims, id);
@@ -1608,6 +1687,7 @@ mod tests {
         for (id, takes) in [
             ("k3s:running", true),
             ("k3s:pods_resolver", true),
+            ("k3s:pods_tasks", true),
             ("k3s:pod_sources", false),
             ("k3s:with_its_authorities", true),
             ("k3s:apart_from_the_start", false),
@@ -2595,6 +2675,53 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-225. Technique: the claim's own words against
+    /// decision 0152 as amended 2026-12-28. Oracle: the kubelet's
+    /// configuration (`podPidsLimit`, `kubeReserved`) and the kernel's
+    /// `pids.max` of the pods' group and of the workload's slice above it.
+    #[test]
+    fn the_pods_tasks_are_the_workload_s_less_k3s_s_and_a_pod_holds_its_part() {
+        let claimed = argv(&one_member(), "k3s:pods_tasks");
+        assert_eq!(
+            [&claimed[..2], &claimed[5..]].concat(),
+            [
+                "timeout",
+                "160",
+                "node1",
+                "workload.slice/k3s.service/kubepods",
+                "4",
+                "8",
+                "27",
+                "13",
+                "110"
+            ]
+        );
+        for step in [
+            "get --raw \"/api/v1/nodes/$0/proxy/configz\"",
+            "pods=$(cat \"/sys/fs/cgroup/$1/pids.max\") workload=$(cat \"/sys/fs/cgroup/${1%%/*}/pids.max\")",
+            "grep -o '\"kubeReserved\":{[^}]*}' | grep -o '\"pid\":\"[0-9]*\"'",
+            "kept=$((workload / $3)); [ \"$kept\" -ge 1 ] || kept=1",
+            "[ \"$k3s\" = \"$kept\" ]",
+            "[ \"$((pods + k3s))\" = \"$workload\" ]",
+            "wanted=$((pods / $2)); [ \"$wanted\" -ge 1 ] || wanted=1",
+            "[ \"$pod\" = \"$wanted\" ]",
+            "grep -o '\"maxPods\":[0-9]*'",
+            "carried=0; [ \"$k3s\" -lt \"$4\" ] || carried=$(((k3s - $4) / $5)); [ \"$carried\" -le \"$6\" ] || carried=$6",
+            "[ \"$most\" = \"$carried\" ]",
+        ] {
+            assert!(claimed[4].contains(step), "{step}:\n{}", claimed[4]);
+        }
+        assert!(matches!(
+            &one_member().iter().find(|claim| claim.id == "k3s:pods_tasks").map(|claim| &claim.breaker),
+            Some(Breaker::TakesAVoter(super::Guarded::Commands { breaks, mends }))
+                if breaks == "printf 'kubelet-arg+:\\n  - pod-max-pids=-1\\n' > \
+                              /run/atomos-k3s/config.yaml.d/90-claim-pods-unbounded.yaml && \
+                              systemctl restart k3s.service"
+                    && mends == "rm -f /run/atomos-k3s/config.yaml.d/90-claim-pods-unbounded.yaml \
+                                 && systemctl restart k3s.service"
+        ));
+    }
+
     #[test]
     fn every_request_to_the_api_server_is_given_up_in_time() {
         // A frozen API server answers nothing: no claim waits for it for
@@ -2621,9 +2748,10 @@ mod tests {
         // The client of the readiness, the node, the voters, the layer,
         // the labels' policy's two, the workload objects' policy's one
         // function, the autoscaler's one function, the kubelet's health
-        // and its node after its controllers, the pods' sources and their
-        // resolver, and the granted device's node and kubelet.
-        assert_eq!(asked, 14);
+        // and its node after its controllers, the pods' sources, their
+        // resolver and their tasks, and the granted device's node and
+        // kubelet.
+        assert_eq!(asked, 15);
     }
 
     #[test]

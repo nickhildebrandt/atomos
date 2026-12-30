@@ -570,6 +570,31 @@ pub static UNIT_RESTARTING: Entry = Entry {
     }),
 };
 
+/// A pod of the cluster refused a task at its bound.
+pub static POD_TASKS_AT_BOUND: Entry = Entry {
+    id: "pod-tasks-at-bound",
+    category: Category::Reliability,
+    kind: Kind::Operational,
+    known: Known::Operation,
+    subject: Some("pod"),
+    title: "A pod reached its bound of tasks",
+    impact: None,
+    check: Some(&Check {
+        item: "applications.workloads",
+        evaluator: "pod_tasks_at_bound",
+        inputs: &["the max count of the pod's group's pids.events"],
+        rule: Rule::Bounds(&rows::POD_TASKS_REFUSED),
+        explanation: "A pod of the cluster asked for a further process or thread beyond the \
+                      most its member lets one pod hold -- a quarter of what the pods' group holds \
+                      -- and the kernel refused it. The program that asked saw its fork or \
+                      its thread fail; the other pods and k3s ran on.",
+        unreadable: Action::said(
+            "The pod's group could not be read: the member's messages say why, and \
+             `atomos-pod-tasks.service` says whether the pods are watched.",
+        ),
+    }),
+};
+
 /// Every runtime entry, in the order of their pages.
 pub static ENTRIES: &[&Entry] = &[
     &POOL_ROOM,
@@ -584,6 +609,7 @@ pub static ENTRIES: &[&Entry] = &[
     &TEMPERATURE_HIGH,
     &UNIT_FAILED,
     &UNIT_RESTARTING,
+    &POD_TASKS_AT_BOUND,
 ];
 
 /// The runtime entry `id`.

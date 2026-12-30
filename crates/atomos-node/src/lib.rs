@@ -28,6 +28,10 @@
 //! - [`cluster`]: what a member of a site's cluster does before k3s
 //!   starts on it -- the cluster's authorities laid down, and how it joins
 //!   (decision 0148).
+//! - [`kubelet`]: what the kubelet keeps of a member for its base and for
+//!   k3s, and the most tasks a pod holds (decision 0152).
+//! - [`pod_tasks`]: `atomos-node cluster-tasks`, each pod that reaches its
+//!   bound of tasks said by name.
 //!
 //! And its second part, the machine's metrics shipped (roadmap M7.2):
 //!
@@ -47,6 +51,7 @@ pub mod isolation;
 pub mod journal;
 pub mod kubelet;
 pub mod otlp;
+pub mod pod_tasks;
 pub mod pods;
 pub mod program;
 pub mod records;

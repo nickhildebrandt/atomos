@@ -213,8 +213,10 @@ pub const SESSION_MANAGER_UNIT: &str = "atomos-session-manager.service";
 pub const CEILING: &str = "X-AtomosExposure";
 
 /// The system services whose `AppArmor` profile is enforced (roadmap M4.9;
-/// decision 0323 as amended 2026-12-29) -- the ARC's sizing, and the device
-/// vault's two units (D-20261225-0413-3): each runs under its profile,
+/// decision 0323 as amended 2026-12-29) -- the ARC's sizing, the device
+/// vault's two units (D-20261225-0413-3), and the watch of a cluster
+/// member's pods' tasks (decision 0152 as amended 2026-12-28; the
+/// coordinator's note of 2026-12-30 05:32): each runs under its profile,
 /// loaded into the kernel by a unit of its own before it starts
 /// ([`atomos_program_manifest::facts::profile_loader`]) and attached by
 /// `AppArmorProfile=` without `-`, so that it never runs unconfined -- each
@@ -226,6 +228,7 @@ pub const ENFORCED: &[&str] = &[
     crate::schema::storage::ARC_UNIT,
     crate::schema::vault::RECORD_UNIT,
     crate::schema::vault::KEPT_UNIT,
+    crate::project::POD_TASKS_UNIT,
 ];
 
 /// The units of [`ENFORCED`] a machine of `config` runs.
@@ -1846,10 +1849,12 @@ fn confined_daemons(config: &Config) -> Vec<String> {
                 .map(|person| crate::schema::desktop::places_unit(&person.value)),
         );
     }
-    // And the unit that lays the cluster's authorities down, on a member
-    // of a site's cluster; k3s's own is held by its grant ([`Excepted`]).
+    // And the unit that lays the cluster's authorities down, and the watch
+    // of the pods' tasks, on a member of a site's cluster; k3s's own is
+    // held by its grant ([`Excepted`]).
     if config.cluster.is_some() {
         daemons.push(crate::project::AUTHORITIES_UNIT.to_owned());
+        daemons.push(crate::project::POD_TASKS_UNIT.to_owned());
     }
     if !config.networks.is_empty() {
         daemons.push(BACKEND_UNIT.to_owned());

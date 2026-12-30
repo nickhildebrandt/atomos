@@ -75,9 +75,11 @@
 use core::net::IpAddr;
 use std::fmt::Write as _;
 
+use atomos_config::layers::Layer;
 use atomos_config::project::{
     CLUSTER_DATA, CLUSTER_RESOLVER, K3S_PROGRAM, K3S_SETTINGS, K3S_SETTINGS_DROP_INS, K3S_SHA256,
-    K3S_SIZE, K3S_VERSION, POD_PREFIX, POD_RANGE, PODS_RESOLVER, PODS_ROOT, SERVICE_RANGE,
+    K3S_SIZE, K3S_VERSION, POD_PREFIX, POD_RANGE, PODS_GROUP, PODS_RESOLVER, PODS_ROOT,
+    SERVICE_RANGE,
 };
 use atomos_config::requirements::K3S;
 use atomos_config::schema::networks::Role;
@@ -96,8 +98,8 @@ use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_node::cluster::{CREDENTIAL, DROP_INS, RUNTIME, TOKEN};
 use atomos_program_manifest::{
-    Directories, Exception, Kind, Limits, Network, Patience, ProgramManifest, Recovery, Restart,
-    Root, User,
+    Directories, Enforcement, Exception, Kind, Limits, Network, Patience, ProgramManifest,
+    Recovery, Restart, Root, User,
 };
 
 use crate::systemd::{self, Stage};
@@ -190,6 +192,16 @@ pub const AUTHORITIES_UNIT: &str = "atomos-k3s-authorities";
 
 /// k3s's unit.
 pub const UNIT: &str = "k3s";
+
+/// The unit that says each pod that reaches its bound of tasks
+/// (`atomos-node cluster-tasks`, [`atomos_node::pod_tasks`]).
+pub const TASKS_UNIT: &str = "atomos-pod-tasks";
+
+/// Where the kubelet links each container's log, named by its pod's name
+/// and namespace and the container's identifier: what the pods are named
+/// by, and readable by all, where each pod's own directory of logs under
+/// `/var/log/pods` is root's alone (measurement 0488).
+pub const CONTAINER_LOGS: &str = "/var/log/containers";
 
 /// How k3s is started again after it failed: a crash, or a start that
 /// found no member to join yet -- the network's way, as a member that
@@ -292,7 +304,7 @@ impl Legacy for K3s {
             step = step.writes(Place::path(path));
         }
         step = step.writes(Place::path(table()));
-        for service in [authorities(), server(true, &[])] {
+        for service in [authorities(), server(true, &[]), tasks()] {
             for place in systemd::written_by(&service) {
                 step = step.writes(place);
             }
@@ -376,6 +388,7 @@ impl Legacy for K3s {
             )
             .map_err(|error| Error::tree(ID, "its part of the keyring's table", error))?;
         systemd::install(build.image, ID, &authorities())?;
+        systemd::install(build.image, ID, &tasks())?;
         systemd::install(build.image, ID, &server(founder, &others))
     }
 }
@@ -487,6 +500,54 @@ fn authorities() -> systemd::Service {
     service
 }
 
+/// The pods' group, as the kubelet makes it in k3s's own: what the unit of
+/// [`tasks`] watches and reads.
+fn pods_group() -> String {
+    format!("/sys/fs/cgroup/{PODS_GROUP}")
+}
+
+/// The unit that watches the pods' group and says each pod that reaches
+/// its bound of tasks by name (decision 0152 as amended 2026-12-28): a user
+/// of the moment reaching local sockets alone, reading the pods' groups and
+/// the names of their containers' logs, in the agent's layer of the base,
+/// so that a workload that holds every task it may still has its pods
+/// said. It runs under its `AppArmor` profile, enforced, from its first
+/// start (roadmap M4.9; the coordinator's note of 2026-12-30 05:32): the
+/// profile its manifest compiles to -- its program, the pods' group and the
+/// kubelet's directory of logs read, local sockets for journald's -- is all
+/// it does.
+fn tasks() -> systemd::Service {
+    systemd::Service::declared(ProgramManifest {
+        own: Some(&atomos_programs::NODE),
+        start: vec![
+            "cluster-tasks".to_owned(),
+            pods_group(),
+            CONTAINER_LOGS.to_owned(),
+        ],
+        kind: Kind::Exec,
+        restart: Restart::Recovering(RECOVERY),
+        user: User::Dynamic,
+        // Each made by the kubelet, the pods' group at its first start and
+        // the logs at the first pod's, after this one.
+        readable: vec![format!("-{}", pods_group()), format!("-{CONTAINER_LOGS}")],
+        apparmor: Enforcement::Enforced,
+        ..ProgramManifest::new(
+            TASKS_UNIT,
+            "Say each pod of the cluster that reaches its bound of tasks",
+        )
+        // journald's own socket alone: with no address family at all, an
+        // entry reaches the journal as the text of its standard error,
+        // without its catalogue's identifier and the pod's fields
+        // (measurement 0488).
+        .reaching(Network::Unix)
+    })
+    .in_layer(Layer::Agent)
+    .at_boot(
+        Stage::MultiUser,
+        "each pod that reaches its bound of tasks is said as it does, which nothing asks for",
+    )
+}
+
 /// k3s's unit: a server of the cluster, asking at every start how it joins
 /// -- as the `founder`, or not, the other members at `others`. It requires
 /// the authorities and starts after them: with its token, or not at all --
@@ -577,7 +638,8 @@ pub fn settings(name: &str, network: &str, address: &str) -> String {
          # joins is a drop-in of its start's own, in config.yaml.d.\n",
     );
     // k3s's own memory, its measured share, kept from the pods (decision
-    // 0148, measurement 0136).
+    // 0148, measurement 0136); `atomos-node` adds its tasks to it at every
+    // start, a share of the workload's bound (decision 0152).
     let kube_reserved = K3S.share(1);
     let _ = write!(
         out,
