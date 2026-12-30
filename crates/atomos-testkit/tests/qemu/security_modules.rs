@@ -23,7 +23,7 @@
 //! asks is the same of both: the kernel reads `lsm=` as it starts, before
 //! any policy.
 
-use atomos_config::expectations::KERNEL_COMMAND_LINE;
+use atomos_config::expectations::{PtraceScope, kernel_command_line};
 use atomos_testkit::qemu::workspace;
 
 use super::{Parts, busybox_guest_said, reported};
@@ -70,8 +70,10 @@ fn debian_s_kernel_starts_selinux_with_no_policy_by_the_word_and_apparmor_by_an_
     let at = workspace();
     let parts = Parts::fetched();
 
-    // A test image's line: the image's own words, then the fitting's.
-    let mut words = KERNEL_COMMAND_LINE.to_vec();
+    // A test image's line: the image's own words -- a machine's without a
+    // desktop session -- then the fitting's.
+    let line = kernel_command_line(PtraceScope::Administrators);
+    let mut words = line.clone();
     words.push(atomos_image_names::SELINUX_FIRST);
     let said = busybox_guest_said(&parts, &at.join("selinux"), GUEST, Vec::new(), &words);
     let probe = reported(&said);
@@ -103,13 +105,7 @@ fn debian_s_kernel_starts_selinux_with_no_policy_by_the_word_and_apparmor_by_an_
     // An image's own line: the kernel's order as Debian built it, of which
     // `AppArmor` is the exclusive module started -- `SELinux`, named after
     // it, is not -- and answers for the process, which no profile confines.
-    let said = busybox_guest_said(
-        &parts,
-        &at.join("shipped"),
-        GUEST,
-        Vec::new(),
-        KERNEL_COMMAND_LINE,
-    );
+    let said = busybox_guest_said(&parts, &at.join("shipped"), GUEST, Vec::new(), &line);
     let probe = reported(&said);
     assert_eq!(probe.get("started"), Some(&SHIPPED), "{said}");
     assert_eq!(probe.get("context"), Some(&"unconfined"), "{said}");

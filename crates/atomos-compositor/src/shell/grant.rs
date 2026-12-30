@@ -34,8 +34,10 @@
 //! the group of a system unit that delegates nothing, its `cgroup.procs`
 //! among it, is root's, so no process of the user's moves itself into
 //! it; only root makes a system unit or a drop-in of one, and no image has
-//! a polkitd to let anybody else; `kernel.yama.ptrace_scope` is 2, so no
-//! process of the user's traces a component; and neither the shell, the
+//! a polkitd to let anybody else; `kernel.yama.ptrace_scope` is 1 where a
+//! desktop session is configured (Q-577), under which a process traces
+//! only what it started, and PID 1 starts every component, so no process
+//! of the user's traces a component; and neither the shell, the
 //! greeter nor the clipboard history starts a program (`atomos-shell`'s
 //! `launch`, decision 0238), so everything in a role's group is that
 //! role's program.

@@ -1137,6 +1137,7 @@ fn bootable(
         deliver::Booted {
             virtual_machine: config.target.value == Target::Vm,
             desktop: config.desktop.is_some(),
+            ptrace: expectations::PtraceScope::of(config),
             cluster: config.cluster.is_some(),
             verity: &named,
         },

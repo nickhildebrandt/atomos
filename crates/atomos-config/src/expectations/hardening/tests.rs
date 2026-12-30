@@ -14,7 +14,7 @@ use super::{
     UNPROFILED, confined_daemons, confinement_of, enforced_among, enforced_on, pattern_matches,
     scan_service, setting_claimed, under_its_ceiling,
 };
-use crate::expectations::kernel_settings::kernel_settings;
+use crate::expectations::kernel_settings::{PtraceScope, kernel_settings};
 
 /// Verifies: REQ-SEC-234. Technique: exhaustive. Oracle: specification.
 #[test]
@@ -24,11 +24,17 @@ fn each_kernel_setting_is_written_as_systemd_sysctl_reads_it_and_claimed_under_i
     // for every interface, and each row is claimed under ids no other
     // row's claims take -- so that the claims of two rows never stand
     // for one another. Technique: exhaustive over the table of both
-    // roles. Oracle: sysctl.d(5)'s line form and the row's own fields.
+    // roles and both ptrace scopes. Oracle: sysctl.d(5)'s line form and
+    // the row's own fields.
     let origin = Origin::defaulted("hardening");
     let mut ids = std::collections::BTreeSet::new();
-    for forwards in [false, true] {
-        for setting in kernel_settings(forwards) {
+    for (forwards, ptrace) in [
+        (false, PtraceScope::Administrators),
+        (true, PtraceScope::Administrators),
+        (false, PtraceScope::Descendants),
+        (true, PtraceScope::Descendants),
+    ] {
+        for setting in kernel_settings(forwards, ptrace) {
             let (key, value) = setting.parameter();
             let key = key.as_str();
             match setting {
@@ -52,9 +58,9 @@ fn each_kernel_setting_is_written_as_systemd_sysctl_reads_it_and_claimed_under_i
                         .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'*')),
                 "{key} is a sysctl name"
             );
-            // The rows of one role, each claimed under ids of its own:
-            // the other role's are the same rows.
-            if !forwards {
+            // The rows of one role and one scope, each claimed under ids
+            // of its own: the others' are the same rows.
+            if !forwards && ptrace == PtraceScope::Administrators {
                 for claim in setting_claimed(setting, &origin) {
                     assert!(ids.insert(claim.id.clone()), "{} twice", claim.id);
                 }

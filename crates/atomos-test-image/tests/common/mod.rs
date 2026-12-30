@@ -295,6 +295,7 @@ pub(crate) fn booted(virtual_machine: bool, verity: &str) -> deliver::Booted<'_>
     deliver::Booted {
         virtual_machine,
         desktop: false,
+        ptrace: atomos_config::expectations::PtraceScope::Administrators,
         cluster: false,
         verity,
     }

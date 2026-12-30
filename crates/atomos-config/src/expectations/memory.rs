@@ -18,7 +18,7 @@ const DEVICE: &str = "/dev/zram0";
 
 /// What the kernel's command line of every image says of its memory,
 /// after the words that harden it
-/// ([`KERNEL_COMMAND_LINE`](super::KERNEL_COMMAND_LINE)), which these are
+/// ([`kernel_command_line`](super::kernel_command_line)), which these are
 /// not: [`HUGE_PAGES_ASKED`], claimed by what the running kernel reports
 /// (`memory:huge_pages_asked`). One list for every image: a machine's
 /// line says nothing of its memory that another's does not.

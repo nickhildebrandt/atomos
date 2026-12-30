@@ -22,6 +22,9 @@ use common::build;
 use common::files::{InImage, contents, text};
 use common::sandboxes::{Nothing, Recording};
 
+/// A function that makes one of the machines a test builds.
+type Machine = fn() -> atomos_config::schema::Config;
+
 /// A machine on a network it only uses.
 fn consumer() -> atomos_config::schema::Config {
     common::on(
@@ -34,6 +37,15 @@ fn consumer() -> atomos_config::schema::Config {
 fn with_udisks() -> atomos_config::schema::Config {
     common::alone(WITH_UDISKS)
 }
+
+/// A machine with a desktop session for Ada, a person.
+fn a_person_s_desktop() -> atomos_config::schema::Config {
+    common::alone(A_PERSON_S_DESKTOP)
+}
+
+/// Ada's account and her desktop session.
+const A_PERSON_S_DESKTOP: &str =
+    "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  users: [ada]\n";
 
 /// A machine that runs a network.
 fn provider() -> atomos_config::schema::Config {
@@ -464,17 +476,23 @@ fn every_setting_the_module_writes_is_one_the_running_machine_is_asked_for() {
     // and each row's own claims, found among those derived by their id and
     // asking the kernel for the row's key.
     use atomos_config::expectations::{
-        Check, KERNEL_SETTINGS_FILE, KernelSetting, kernel_settings,
+        Check, KERNEL_SETTINGS_FILE, KernelSetting, PtraceScope, kernel_settings,
     };
 
-    for (config, forwards) in [(consumer(), false), (provider(), true)] {
+    let machines: [(Machine, bool, PtraceScope); 3] = [
+        (consumer, false, PtraceScope::Administrators),
+        (provider, true, PtraceScope::Administrators),
+        (a_person_s_desktop, false, PtraceScope::Descendants),
+    ];
+    for (made, forwards, ptrace) in machines {
+        let config = made();
         let image = common::build_config(&config, &Nothing);
         let written = text(&image, KERNEL_SETTINGS_FILE);
         let settings: Vec<&str> = written
             .lines()
             .filter(|line| !line.starts_with('#'))
             .collect();
-        let mut table: Vec<String> = kernel_settings(forwards)
+        let mut table: Vec<String> = kernel_settings(forwards, ptrace)
             .map(KernelSetting::parameter)
             .map(|(key, value)| format!("{key} = {value}"))
             .collect();
@@ -497,7 +515,7 @@ fn every_setting_the_module_writes_is_one_the_running_machine_is_asked_for() {
                     )
             })
         };
-        for setting in kernel_settings(forwards) {
+        for setting in kernel_settings(forwards, ptrace) {
             match setting {
                 KernelSetting::Held { facet, key, value } => {
                     assert!(
@@ -582,6 +600,40 @@ fn a_machine_that_runs_a_network_forwards_and_one_that_joins_does_not() {
         "and it says so rather than leaving the line out"
     );
 }
+
+/// Verifies: REQ-SEC-131, REQ-SEC-132. Technique: partition. Oracle:
+/// specification (Q-577).
+#[test]
+fn a_desktop_session_s_machine_traces_what_it_starts_and_every_other_nothing() {
+    // Q-577: the scope the file holds is the one the configuration's
+    // contents decide, written once, beside nothing that says it again --
+    // 1 with a desktop session, 2 on a machine without one, a router's and
+    // a kiosk's among them.
+    let machines: [(Machine, &str); 4] = [
+        (a_person_s_desktop, "1"),
+        (consumer, "2"),
+        (provider, "2"),
+        (|| common::alone(A_KIOSK), "2"),
+    ];
+    for (made, value) in machines {
+        let config = made();
+        let image = common::build_config(&config, &Nothing);
+        let written = text(&image, expectations::KERNEL_SETTINGS_FILE);
+        let said: Vec<&str> = written
+            .lines()
+            .filter(|line| line.starts_with("kernel.yama."))
+            .collect();
+        assert_eq!(
+            said,
+            [format!("kernel.yama.ptrace_scope = {value}")],
+            "{written}"
+        );
+    }
+}
+
+/// A kiosk's one page, shown as the service account `kiosk`.
+const A_KIOSK: &str = "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  \
+                       url: \"https://example.com/lobby\"\n";
 
 #[test]
 fn the_step_says_which_of_the_two_it_is() {
@@ -733,15 +785,54 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         atomos_error::said(&error)
     );
 
-    // And one that says whether the machine forwards, and not whether
-    // udisks is there to read its mount options.
+    // And one that says whether the machine forwards, and not its ptrace
+    // scope -- or a value of it atomos never sets: 0, which lets every
+    // process of an account trace every other, and 3, which no reboot
+    // undoes (Q-577).
+    for scope in [None, Some("0"), Some("3")] {
+        let step = Step::new(
+            atomos_modules::hardening::ID,
+            "harden the kernel",
+            atomos_modulekit::limit::Limit::minutes(1),
+        )
+        .with("forwards", "false")
+        .with("udisks", "false");
+        let step = match scope {
+            Some(value) => step.with("ptrace_scope", value),
+            None => step,
+        };
+        let Err(error) = atomos_modules::hardening::Hardening.run(
+            &step,
+            &mut Build {
+                image: &mut image,
+                sources: &common::nothing_to_read(),
+                sandbox: &common::sandboxes::Nothing,
+                written: &atomos_modulekit::written::Written::default(),
+            },
+        ) else {
+            panic!("a step whose ptrace scope is {scope:?} should be refused");
+        };
+        let said = scope.map_or_else(|| "not there".to_owned(), |value| format!("{value:?}"));
+        assert!(
+            error.to_string().contains(&format!(
+                "a step whose ptrace scope is {said}, no scope atomos sets"
+            )),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert!(!image.exists(atomos_config::expectations::KERNEL_SETTINGS_FILE));
+    }
+
+    // And one that says whether the machine forwards and its ptrace scope,
+    // and not whether udisks is there to read its mount options.
     let Err(error) = atomos_modules::hardening::Hardening.run(
         &Step::new(
             atomos_modules::hardening::ID,
             "harden the kernel",
             atomos_modulekit::limit::Limit::minutes(1),
         )
-        .with("forwards", "false"),
+        .with("forwards", "false")
+        .with("ptrace_scope", "2"),
         &mut Build {
             image: &mut image,
             sources: &common::nothing_to_read(),
@@ -821,6 +912,7 @@ fn a_tree_that_refuses_the_write_says_which_file() {
             atomos_modulekit::limit::Limit::minutes(1),
         )
         .with("forwards", "false")
+        .with("ptrace_scope", "2")
         .with("udisks", "false"),
         &mut Build {
             image: &mut blocked,
@@ -859,6 +951,7 @@ fn a_cluster_setting_sysctl_d_cannot_hold_is_refused_and_nothing_written() {
             atomos_modulekit::limit::Limit::minutes(1),
         )
         .with("forwards", "false")
+        .with("ptrace_scope", "2")
         .with("udisks", "false")
         .with("cluster:-vm.overcommit_memory", "1"),
         &mut Build {
@@ -900,6 +993,7 @@ fn a_generator_whose_mask_cannot_be_linked_is_refused_saying_which_and_why() {
             atomos_modulekit::limit::Limit::minutes(1),
         )
         .with("forwards", "false")
+        .with("ptrace_scope", "2")
         .with("udisks", "false"),
         &mut Build {
             image: &mut image,
@@ -2052,6 +2146,7 @@ fn a_member_s_kubelet_keys_are_said_to_be_the_kubelet_s_in_their_file() {
                 atomos_modulekit::limit::Limit::minutes(1),
             )
             .with("forwards", "true")
+            .with("ptrace_scope", "2")
             .with("udisks", "false"),
             |step, (key, value)| step.with(format!("cluster:{key}"), *value),
         );

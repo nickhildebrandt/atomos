@@ -1374,6 +1374,7 @@ pub(crate) fn a_desktop_with_a_usb_port(at: &Path) -> Desktop {
         .expect("a blank stick");
     a_desktop_with(
         at,
+        "",
         "hardware: [audio]\n",
         |network| machine::Machine {
             disks: vec![beside(&stick, machine::Bus::Usb, 0)],
