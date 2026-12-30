@@ -78,10 +78,11 @@ fn a_part_says_what_its_unit_held_at_most_or_why_it_could_not_read_it() {
         "{told:?}"
     );
     assert_eq!(told.entries[0].fields, Vec::<(String, String)>::new());
-    let unread = atomos_peer::peak::Error::Unreadable {
+    let unread = atomos_peer::peak::Error::Peak(atomos_syscall_process::control_group::Error::Io {
         path: "/sys/fs/cgroup/base.slice/x.service/memory.peak".into(),
+        what: "read",
         source: std::io::Error::from_raw_os_error(2),
-    };
+    });
     let mut told = Recording::default();
     said_held(Err(unread), &mut told);
     assert_eq!(told.said(), [update::UNIT_MEMORY_PEAK_UNREAD.name]);

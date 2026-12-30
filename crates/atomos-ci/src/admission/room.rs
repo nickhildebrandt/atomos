@@ -12,7 +12,9 @@
 //!   administrator bounds it). What a group has left is its bound less what
 //!   it holds that the kernel cannot take back at once
 //!   (`atomos_syscall_process::control_group::Group::memory_held`, the one
-//!   reader of it), and every group from the run's to the root is read
+//!   reader of it), the least of them by the one rule of a group's room
+//!   that `atomos test` and the engine read theirs by too
+//!   (`control_group::tightest::tightest_of`), and every group from the run's to the root is read
 //!   (`atomos_syscall_process::control_group::bounded`), the root of a
 //!   control-group namespace among them, where the run lies in one. A
 //!   bound that cannot be read -- no group of the unified hierarchy named,
@@ -45,7 +47,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use atomos_syscall_process::control_group::{self, Group};
+use atomos_syscall_process::control_group::{self, Group, tightest::tightest_of};
 use atomos_syscall_process::meminfo::Meminfo;
 
 use crate::machine::{Kernel, Writeback, kernel_memory, placed, reserved_pages};
@@ -328,8 +330,8 @@ impl Host {
 
     /// How many processes of the run's own group and of the groups below
     /// it the kernel's out-of-memory killer has killed, any kind of it
-    /// (`memory.events`' `oom_kill`, counted up the hierarchy,
-    /// [`crate::control_groups::killed_for_memory`]): read as every test
+    /// (`memory.events`' `oom_kill`, counted up the hierarchy, read by
+    /// [`Group::memory_events`], its one reader): read as every test
     /// starts and ends, it says whether one was killed while the test ran
     /// -- a test in no group of its own runs in it, its machines with it.
     ///
@@ -338,8 +340,8 @@ impl Host {
     /// Where the group's `memory.events` cannot be read -- the machine's
     /// own root and a group the memory controller is not handed to have
     /// none -- or holds no count.
-    pub fn killed_for_memory(&self) -> Result<u64, crate::control_groups::Error> {
-        crate::control_groups::killed_for_memory(&self.group)
+    pub fn killed_for_memory(&self) -> Result<u64, control_group::Error> {
+        Ok(Group::at(&self.group).memory_events()?.oom_kill)
     }
 
     /// The group whose bound is the tightest, its own or shared, and its
@@ -413,14 +415,13 @@ impl Host {
         };
         let account = self.account()?;
         let available = said(account.bytes("MemAvailable"), "MemAvailable in kilobytes")?;
+        // The one rule of a group's room (`control_group::tightest`), over
+        // the bounds read as the run began.
         let least = |groups: &[(PathBuf, u64)]| -> Result<Option<u64>, Error> {
-            let mut least: Option<u64> = None;
-            for (group, bound) in groups {
-                let its =
-                    bound.saturating_sub(Group::at(group.as_path()).memory_held()?) / MEBIBYTE;
-                least = Some(least.map_or(its, |least| least.min(its)));
-            }
-            Ok(least)
+            let groups = groups
+                .iter()
+                .map(|(group, bound)| (Group::at(group), *bound));
+            Ok(tightest_of(groups)?.map(|tightest| tightest.left / MEBIBYTE))
         };
         let own = least(&self.own)?;
         let left = match (own, least(&self.shared)?) {

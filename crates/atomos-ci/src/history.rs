@@ -149,20 +149,15 @@ pub struct Load {
 impl Load {
     /// The load a core carries, as the load average `loadavg`,
     /// `/proc/loadavg`'s text, says it over the processors online that
-    /// `stat`, `/proc/stat`'s text, counts -- a `cpu<n>` line each: none
-    /// where either text is out of the kernel's form, or counts no
+    /// `stat`, `/proc/stat`'s text, counts -- a `cpu<n>` line each, read by
+    /// the one reader of the file (`atomos_syscall_process::processor_ticks`):
+    /// none where either text is out of the kernel's form, or counts no
     /// processor.
     #[must_use]
     pub fn per_core(loadavg: &str, stat: &str) -> Option<f64> {
         let load = crate::bench::host::load_of(loadavg)?;
-        let online = stat
-            .lines()
-            .filter(|line| {
-                line.strip_prefix("cpu")
-                    .is_some_and(|rest| rest.starts_with(|first: char| first.is_ascii_digit()))
-            })
-            .count();
-        let cores = u32::try_from(online).ok().filter(|cores| *cores > 0)?;
+        let online = atomos_syscall_process::processor_ticks::read(stat)?.processors;
+        let cores = u32::try_from(online).ok()?;
         Some(load / f64::from(cores))
     }
 }
@@ -867,10 +862,10 @@ mod tests {
         let loadavg = "6.00 5.10 4.00 3/912 40211\n";
         let stat = |cores: usize| -> String {
             let each = (0..cores)
-                .map(|core| format!("cpu{core} 1 2 3\n"))
+                .map(|core| format!("cpu{core} 1 2 3 4 5 6 7 8 0 0\n"))
                 .collect::<Vec<_>>()
                 .concat();
-            format!("cpu 4 5 6\n{each}cpufreq 1\nintr 7\n")
+            format!("cpu  4 5 6 7 8 9 10 11 0 0\n{each}cpufreq 1\nintr 7\n")
         };
         assert_eq!(Load::per_core(loadavg, &stat(4)), Some(1.5));
         assert_eq!(Load::per_core(loadavg, &stat(1)), Some(6.0));

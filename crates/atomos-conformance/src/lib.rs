@@ -87,6 +87,7 @@ mod hardening;
 mod helpers;
 mod inventory;
 mod journal_readers;
+mod kernel_files;
 mod language;
 mod legacy;
 mod lengths;
@@ -629,6 +630,7 @@ pub const RULES: &[Rule] = &[
     formats::FUZZ,
     starters::RULE,
     transient::RULE,
+    kernel_files::RULE,
     secrets::PRINTED,
     motion::RULE,
     globals::RULE,
@@ -1183,6 +1185,7 @@ mod tests {
         "C-FORMATS-2",
         "C-PROCESS-2",
         "C-PROCESS-3",
+        "C-FORMATS-4",
         "C-SECRET-1",
         "C-MOTION-1",
         "C-GLOBALS-1",
