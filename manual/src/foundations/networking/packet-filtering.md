@@ -177,8 +177,7 @@ several programs.
 - Every atomos machine has a firewall that no setting turns off: one
   nftables table, `inet atomos`, whose input and forward chains drop by
   policy, with every opening written beside the reason it exists.
-  [Closed by default](../../concepts/closed-by-default.md), a page still
-  planned, is to explain it.
+  [Closed by default](../../concepts/closed-by-default.md) explains it.
   The whole ruleset is one file with one writer, derived from the
   configuration and loaded at boot.
 - A route between two networks is a permission from one network to
