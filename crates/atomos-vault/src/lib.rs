@@ -49,6 +49,7 @@ mod device;
 mod early;
 mod escrow;
 mod format;
+pub mod generation;
 pub mod project;
 pub mod ssh;
 mod unlock;

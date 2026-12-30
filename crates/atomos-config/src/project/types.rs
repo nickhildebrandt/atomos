@@ -209,6 +209,13 @@ pub struct Project {
     /// Never in the file.
     #[serde(skip)]
     pub lone: bool,
+    /// The active generation of each entry of the project's vault, as its
+    /// lines say it in the clear (decision 0060 as amended 2026-12-30): what
+    /// a workload's pod template carries of each secret projected into it
+    /// ([`crate::workload::projection`]). Never in the file: given by
+    /// whoever reads the project beside its vault, empty where none is.
+    #[serde(skip)]
+    pub generations: crate::workload::projection::Generations,
 }
 
 impl Described for Project {
@@ -297,6 +304,7 @@ impl Described for Project {
                 volumes,
                 ends: _,
                 lone: _,
+                generations: _,
             }) => (
                 Some(name),
                 Some(description),

@@ -32,6 +32,11 @@
 //!   plane's -- its pods are bound to those nodes by their names, as k3s
 //!   names a node by its machine; spread, they go where the scheduler puts
 //!   them.
+//! - **Its secrets** ([`projection`], roadmap M5.37): one Secret,
+//!   `atomos-workload-secrets`, mounted whole at `/run/secrets` with every
+//!   file `0440` under the pod's group; its variables naming a file there
+//!   or holding a value of it; and the pod template's annotation of each
+//!   entry's generation, so that a new generation replaces the copies.
 //! - **A `HorizontalPodAutoscaler`** (decision 0431): Kubernetes' own
 //!   controller, which k3s runs, holds the copies between the fewest and
 //!   the most, and between them adds copies as their processor and memory
@@ -72,10 +77,12 @@
 //! workload's lines, so a workload taken out takes no data with it (§4.1
 //! item 2).
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use serde::Serialize;
 
+use super::projection::{self, Generations, Projection};
 use super::{Platform, Running, Trust};
 use crate::error::Error;
 use crate::schema::at;
@@ -197,8 +204,46 @@ pub struct Deployment {
 pub struct DeploymentSpec {
     /// The pods it owns.
     pub selector: Selector,
+    /// How its copies are replaced as its template changes -- a new
+    /// generation of a secret it is given above all
+    /// ([`projection::GENERATIONS`]).
+    pub strategy: Strategy,
     /// Each copy.
     pub template: Template,
+}
+
+/// How a Deployment's copies are replaced: one by one, each new copy ready
+/// before an old one goes -- never Kubernetes's default of a quarter at
+/// once, two of eight copies, which a workload's capacity is not sized for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Strategy {
+    /// `RollingUpdate`.
+    #[serde(rename = "type")]
+    pub kind: &'static str,
+    /// Its bounds.
+    pub rolling_update: RollingUpdate,
+}
+
+impl Strategy {
+    /// One by one: no copy fewer than asked, one more at the most.
+    pub const ONE_BY_ONE: Self = Self {
+        kind: "RollingUpdate",
+        rolling_update: RollingUpdate {
+            max_unavailable: 0,
+            max_surge: 1,
+        },
+    };
+}
+
+/// The bounds of a rolling replacement, in copies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RollingUpdate {
+    /// How many copies below the count asked may be missing: 0.
+    pub max_unavailable: u32,
+    /// How many copies above it may run meanwhile: 1.
+    pub max_surge: u32,
 }
 
 /// The pods a Deployment owns.
@@ -218,11 +263,15 @@ pub struct Template {
     pub spec: PodSpec,
 }
 
-/// A pod's labels.
+/// A pod's labels, and its annotations.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TemplateMetadata {
     /// The workload's labels.
     pub labels: Labels,
+    /// Its annotations: the generation of each entry projected into it
+    /// ([`projection::GENERATIONS`]), where it is given any.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub annotations: BTreeMap<&'static str, String>,
 }
 
 /// A workload's pod.
@@ -241,6 +290,9 @@ pub struct PodSpec {
     pub security_context: PodSecurity,
     /// The workload's one container.
     pub containers: Vec<Container>,
+    /// Its volumes: its Secret, where it is given one.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub volumes: Vec<projection::Volume>,
 }
 
 /// The nodes a pod may run on.
@@ -295,6 +347,10 @@ pub struct PodSecurity {
     pub run_as_non_root: bool,
     /// The runtime's default.
     pub seccomp_profile: Seccomp,
+    /// The group of the files of its volumes, which every process of the
+    /// pod holds: [`projection::FS_GROUP`], where it is given its Secret.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fs_group: Option<u32>,
 }
 
 /// A seccomp profile.
@@ -557,10 +613,16 @@ pub struct Container {
     /// Its program, where the workload names one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub command: Option<Vec<String>>,
+    /// Its variables that name or hold its secrets.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub env: Vec<projection::Variable>,
     /// Its memory.
     pub resources: Resources,
     /// What the restricted standard asks of a container.
     pub security_context: ContainerSecurity,
+    /// Its mounts: its Secret's directory, where it is given one.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub volume_mounts: Vec<projection::VolumeMount>,
 }
 
 /// A container's memory, as request and limit alike.
@@ -603,8 +665,9 @@ pub enum Addition {
     /// The confinement beyond the restricted standard: a read-only root,
     /// memory-backed scratch, the image's own user (roadmap M5.88).
     Confinement,
-    /// The projection into the container: `/bindings`, `/run/secrets`
-    /// (roadmap M5.89).
+    /// The projection into the container of what its references bind it
+    /// to: `/bindings` (roadmap M5.89). Its secrets, `/run/secrets`, are
+    /// the Deployment's own ([`projection`], roadmap M5.37).
     Projection,
     /// The ingress, its names and certificates (roadmap M5.92).
     Ingress,
@@ -669,16 +732,18 @@ pub const PROVIDERS: [Provider; 4] = [
     },
 ];
 
-/// The objects of `running`, derived from its value alone: its namespace,
-/// its Deployment and its autoscaler -- none where it mounts a volume,
-/// whose claim is not built (roadmap M19.29).
+/// The objects of `running`, derived from its value alone and from the
+/// active generation of each entry it projects, `generations`: its
+/// namespace, its Deployment -- its secrets projected ([`projection`]) --
+/// and its autoscaler; none where it mounts a volume, whose claim is not
+/// built (roadmap M19.29).
 ///
 /// # Errors
 ///
 /// [`Error::Invalid`] at the workload's name where a choice it needs --
 /// its copies, its memory -- is not written: [`super::choices`] refuses
 /// that before, for the project's lines; a module's are held to it here.
-pub fn of(running: &Running<'_>) -> Result<Vec<Object>, Error> {
+pub fn of(running: &Running<'_>, generations: &Generations) -> Result<Vec<Object>, Error> {
     let declaration = &running.declaration;
     let workload = declaration.declared;
     if !workload.mounts.is_empty() {
@@ -717,6 +782,7 @@ pub fn of(running: &Running<'_>) -> Result<Vec<Object>, Error> {
         managed_by: super::admission::MANAGER,
     };
     let namespace = namespace(declaration.trust, &name);
+    let projected = Projection::of(workload);
     let metadata = Metadata {
         name: name.clone(),
         namespace: Some(namespace.clone()),
@@ -730,9 +796,15 @@ pub fn of(running: &Running<'_>) -> Result<Vec<Object>, Error> {
             selector: Selector {
                 match_labels: Selected { name },
             },
+            strategy: Strategy::ONE_BY_ONE,
             template: Template {
                 metadata: TemplateMetadata {
                     labels: labels.clone(),
+                    annotations: projected
+                        .generations(generations)
+                        .map(|generations| (projection::GENERATIONS, generations))
+                        .into_iter()
+                        .collect(),
                 },
                 spec: PodSpec {
                     automount_service_account_token: false,
@@ -743,8 +815,10 @@ pub fn of(running: &Running<'_>) -> Result<Vec<Object>, Error> {
                         seccomp_profile: Seccomp {
                             kind: "RuntimeDefault",
                         },
+                        fs_group: projected.volume().map(|_| projection::FS_GROUP),
                     },
-                    containers: vec![container(workload, memory)],
+                    containers: vec![container(workload, memory, &projected)],
+                    volumes: projected.volume().into_iter().collect(),
                 },
             },
         },
@@ -793,8 +867,12 @@ pub fn autoscaler(metadata: Metadata, least: u32, most: u32) -> HorizontalPodAut
 }
 
 /// `workload`'s one container, its memory `memory` bytes as request and
-/// limit.
-fn container(workload: &crate::schema::workloads::Workload, memory: String) -> Container {
+/// limit, given what `projected` says of its secrets.
+fn container(
+    workload: &crate::schema::workloads::Workload,
+    memory: String,
+    projected: &Projection,
+) -> Container {
     Container {
         name: workload.name.value.clone(),
         image: workload.image.value.clone(),
@@ -803,6 +881,7 @@ fn container(workload: &crate::schema::workloads::Workload, memory: String) -> C
             .command
             .as_ref()
             .map(|command| command.value.words().to_vec()),
+        env: projected.variables.clone(),
         resources: Resources {
             requests: Memory {
                 memory: memory.clone(),
@@ -813,6 +892,7 @@ fn container(workload: &crate::schema::workloads::Workload, memory: String) -> C
             allow_privilege_escalation: false,
             capabilities: Capabilities { drop: vec!["ALL"] },
         },
+        volume_mounts: projected.mount().into_iter().collect(),
     }
 }
 
@@ -835,12 +915,13 @@ fn bound(machines: &std::collections::BTreeSet<String>) -> Affinity {
 }
 
 /// Every workload's objects of `platform`, by its trust class and then its
-/// name: an order of the names alone, whatever order they are declared in.
+/// name: an order of the names alone, whatever order they are declared in;
+/// each given the generations of the entries it projects, `generations`.
 ///
 /// # Errors
 ///
 /// As [`of`].
-pub fn all(platform: &Platform<'_>) -> Result<Vec<Object>, Error> {
+pub fn all(platform: &Platform<'_>, generations: &Generations) -> Result<Vec<Object>, Error> {
     let mut running: Vec<&Running<'_>> = platform.workloads.iter().collect();
     running.sort_by(|one, other| {
         (one.declaration.trust, &one.declaration.declared.name.value).cmp(&(
@@ -850,7 +931,7 @@ pub fn all(platform: &Platform<'_>) -> Result<Vec<Object>, Error> {
     });
     let mut objects = Vec::new();
     for one in running {
-        objects.extend(of(one)?);
+        objects.extend(of(one, generations)?);
     }
     Ok(objects)
 }

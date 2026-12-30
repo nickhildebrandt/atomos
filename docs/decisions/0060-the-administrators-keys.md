@@ -6,7 +6,8 @@ M18.28, recorded at Q-384), as
 [0057](0057-the-administrators-trust-model.md) left the formats to the
 builder; the recovery key's encoding amended 2026-12-24 (the recovery
 engine, roadmap M4.166); the blank sheet's command line amended
-2026-12-26 by [0285](0285-the-command-line-standard.md) (roadmap M3.43) ·
+2026-12-26 by [0285](0285-the-command-line-standard.md) (roadmap M3.43);
+the project vault's generations amended 2026-12-30 (roadmap M5.37) ·
 **Builds on:**
 [0057](0057-the-administrators-trust-model.md),
 [0040](0040-openssl-everywhere.md), [0019](0019-the-vault-sealed-whole.md)
@@ -168,6 +169,27 @@ M4.58): after the entries, the vault's compartments, a line each --
 sealed whole with the vault's key and bound to its name: a machine's vault
 and its passphrase in `machines/<machine>`
 ([projects](../planning/projects.md#the-compartments)).
+
+> **Amended 2026-12-30** (vaultsecrets; roadmap M5.37): an entry's value is
+> a generation of it, atomos's one generation model
+> (`atomos_vault::generation`). The first is written under the entry's
+> name alone, every later one under `<name>#<generation>`, each sealed
+> bound to its own line's name; a line atomos made says `generated` and,
+> where the generation is not active or its age is known, its state and
+> since when -- `staged@<seconds>`, `active@<seconds>`,
+> `superseded@<seconds>`, seconds since the Unix epoch. An entry holds one
+> generation, or two while a rotation overlaps them; a retired generation
+> has no line, and its number is never given again while the entry is
+> kept -- nor is the entry deleted, renamed or set by hand, so that no
+> number comes back. A person's entry has
+> one generation and no state: a value set by hand replaces it, and one
+> atomos made for a workload only atomos rotates, when an operator asks.
+> An instant is information, never evidence: a rotation's next phase waits
+> until every member of the cluster runs an image built with the one
+> before, as the record of the build of the version each was published
+> last says it (`vault_entries`, [the build's record](../build/manifest.md))
+> -- a version is the moment of its inputs, not of its build (Q-325), and
+> no clock tells what an image holds.
 
 **Admission is a chain to the first administrator.** The project's first
 administrator admits themselves; every other admission is signed by an

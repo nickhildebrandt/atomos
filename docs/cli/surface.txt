@@ -223,7 +223,7 @@ atomos key retire
     -p, --project <PATH>
 
 atomos key rotate
-    <KEY>  one of recovery|administrator|ca-root|wireguard|pair-authority|receiver|backup|ssh-host-authority
+    <KEY>  one of recovery|administrator|ca-root|wireguard|pair-authority|receiver|backup|ssh-host-authority|workload-secret
     -p, --project <PATH>
     --of <NAME>
     --at-once

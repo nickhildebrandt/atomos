@@ -545,7 +545,8 @@ fn rekeyed<'guard>(
 }
 
 /// Refused where `again` does not hold every entry `before` holds, as it
-/// holds it, and no other: a vault encrypted anew that lost or changed one.
+/// holds it -- every generation, its state and its value -- and no other:
+/// a vault encrypted anew that lost or changed one.
 pub(super) fn alike(before: &project::Vault, again: &project::Vault) -> Result<(), Error> {
     let same_names = again.names().eq(before.names());
     anyhow::ensure!(
@@ -553,10 +554,18 @@ pub(super) fn alike(before: &project::Vault, again: &project::Vault) -> Result<(
         "the vault encrypted anew holds other entries than it did"
     );
     for name in before.names() {
-        let same = atomos_cryptography::secret::equal(
-            again.get(name)?.expose_secret(),
-            before.get(name)?.expose_secret(),
-        ) && again.is_generated(name) == before.is_generated(name);
+        let generations = before.generations(name);
+        let mut same = again.generations(name) == generations
+            && again.is_generated(name) == before.is_generated(name);
+        for kept in generations.map_or_else(Vec::new, |kept| kept.kept()) {
+            same = same
+                && atomos_cryptography::secret::equal(
+                    again.get_generation(name, kept.generation)?.expose_secret(),
+                    before
+                        .get_generation(name, kept.generation)?
+                        .expose_secret(),
+                );
+        }
         anyhow::ensure!(
             same,
             "the entry {name:?} of the vault encrypted anew is another"
@@ -799,6 +808,26 @@ mod tests {
         assert!(
             said.contains("the compartment machines/gw of the vault encrypted anew is another"),
             "{said}"
+        );
+        // A rotation under way: every generation held, and its value.
+        let rotating = |staged: &[u8]| {
+            let mut vault = with(&[]);
+            vault
+                .put_made("made", &Buffer::from(b"one".as_slice()), 60)
+                .expect("made");
+            if !staged.is_empty() {
+                vault
+                    .stage("made", &Buffer::from(staged), 120)
+                    .expect("staged");
+            }
+            vault
+        };
+        let before = rotating(b"two");
+        alike(&before, &before.rekeyed(&public).expect("rekeyed")).expect("alike");
+        assert!(alike(&before, &rotating(b"")).is_err(), "a generation lost");
+        assert!(
+            alike(&before, &rotating(b"three")).is_err(),
+            "another value"
         );
     }
 
