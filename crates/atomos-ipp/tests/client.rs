@@ -10,6 +10,7 @@
 mod common;
 
 use std::io::Read;
+use std::sync::Arc;
 use std::time::Duration;
 
 use atomos_cryptography::tls::{self, Fingerprint};
@@ -21,6 +22,7 @@ use atomos_ipp::operation::Operation;
 use atomos_ipp::printer::State;
 use atomos_ipp::status::Status;
 use atomos_ipp::ticket::{Ticket, Unsupported};
+use atomos_testkit::http::{self, Answer, Asked, Cut, Greeting, Origin, Settings};
 use atomos_testkit::ipp::{self as simulator, Device, Faults};
 
 use common::ticket;
@@ -438,6 +440,82 @@ fn an_answer_as_long_as_the_longest_is_read_and_one_byte_longer_is_refused() {
         })),
         "the printer's answer could not be read whole within its bound: the answer is longer \
          than the 4194304 bytes it may be"
+    );
+}
+
+/// A printer over TLS that answers every request with ten bytes of an
+/// answer of a hundred, its whole length said, and then ends the
+/// connection as its cut says.
+struct Cutting {
+    tls: Arc<tls::Server>,
+    cut: Cut,
+}
+
+impl Origin for Cutting {
+    fn greeting(&self) -> Greeting {
+        Greeting::Tls(Arc::clone(&self.tls))
+    }
+
+    fn answer(&self, _: &Asked<'_>) -> Answer {
+        Answer::new(200)
+            .with("Content-Type", "application/ipp")
+            .with_body(vec![0; 100])
+            .cut_after(10, self.cut)
+    }
+}
+
+/// Verifies: REQ-PRINT-36, M0.516. Technique: fault-injection. Oracle:
+/// specification, the one bounded read's word on a body it did not read
+/// (`atomos_http_agent::Unread`), which the client's error carries whole,
+/// and decision 0261 (amended 2026-12-23): over TLS, a connection that
+/// ends without TLS's closure has cut its answer short.
+///
+/// An answer the printer holds back past the answer's bound is late, said
+/// with that bound; one whose connection the printer drops by a reset is
+/// cut short, as every end without TLS's closure is -- neither said as a
+/// printer out of reach.
+#[test]
+fn an_answer_held_back_is_late_and_one_whose_connection_is_reset_is_cut_short() {
+    let within = Duration::from_secs(2);
+    let described = |cut, bound| {
+        let tls = Arc::new(tls::Server::self_certified("localhost").expect("a certificate"));
+        let confirmed = tls.fingerprint();
+        let server = http::Server::start(
+            Cutting { tls, cut },
+            Settings::closing("a printer that fails its answers"),
+        );
+        let client =
+            atomos_https::Client::for_device(atomos_http_agent::policy::PRINTER, Some(confirmed));
+        let uri = format!("ipps://localhost:{}/ipp/print", server.address().port());
+        Printer::new(client, &uri)
+            .expect("an ipps address")
+            .with_bounds(bound, bound)
+            .describe("person")
+            .expect_err("unread")
+    };
+    let late = described(Cut::Still, within);
+    assert!(
+        matches!(late, Error::Unread(Unread::Late { within: given }) if given == within),
+        "{}",
+        atomos_error::said(&late)
+    );
+    assert_eq!(
+        atomos_error::said(&late),
+        "the printer's answer could not be read whole within its bound: the answer had not \
+         arrived whole within 2s"
+    );
+    let dropped = described(
+        Cut::Reset,
+        atomos_testkit::timeout::Timeout::Answer.duration(),
+    );
+    assert!(
+        matches!(dropped, Error::Unread(Unread::CutShort)),
+        "{}",
+        atomos_error::said(&dropped)
+    );
+    assert_eq!(
+        atomos_error::said(&dropped),
+        "the printer's answer could not be read whole within its bound: the answer was cut short"
     );
 }
 
