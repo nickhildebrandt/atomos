@@ -96,14 +96,16 @@ msgstr "Файл на дыску быў зменены"
 msgid "The file has been changed by another program."
 msgstr "Файл быў зменены іншай праграмай."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Your changes were not saved: another program changed the file since you opened or saved it."
-msgstr ""
+msgstr "Вашы змены не захаваныя: іншая праграма змяніла файл пасля таго, як вы яго адкрылі або захавалі."
 
 msgid "_Discard Changes and Reload"
 msgstr "_Скасаваць змены і перазагрузіць"
 
+# Taken from GNOME's evince catalogue (48.1, as Debian 13 ships it).
 msgid "Save a _Copy"
-msgstr ""
+msgstr "Захаваць _копію"
 
 msgid "Document Restored"
 msgstr "Дакумент адноўлены"

@@ -96,14 +96,16 @@ msgstr "Failas pakeistas diske"
 msgid "The file has been changed by another program."
 msgstr "Kita programa pakeitė fialą."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Your changes were not saved: another program changed the file since you opened or saved it."
-msgstr ""
+msgstr "Jūsų pakeitimai neįrašyti: kita programa pakeitė failą po to, kai jį atvėrėte arba įrašėte."
 
 msgid "_Discard Changes and Reload"
 msgstr "_Atmesti pakeitimus ir įkelti iš naujo"
 
+# Taken from GNOME's evince catalogue (48.1, as Debian 13 ships it).
 msgid "Save a _Copy"
-msgstr ""
+msgstr "Įrašyti _kopiją"
 
 msgid "Document Restored"
 msgstr "Dokumentas atkurtas"

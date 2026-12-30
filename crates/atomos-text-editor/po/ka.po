@@ -97,14 +97,16 @@ msgstr "დისკზე ფაილი შეიცვალა"
 msgid "The file has been changed by another program."
 msgstr "ფაილი სხვა პროგრამის მიერ შეიცვალა."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Your changes were not saved: another program changed the file since you opened or saved it."
-msgstr ""
+msgstr "თქვენი ცვლილებები არ შეინახა: სხვა პროგრამამ ფაილი შეცვალა მას შემდეგ, რაც ის გახსენით ან შეინახეთ."
 
 msgid "_Discard Changes and Reload"
 msgstr "_ცვლილებების გაუქმება და თავიდან ჩატვირთვა"
 
+# Taken from GNOME's evince catalogue (48.1, as Debian 13 ships it).
 msgid "Save a _Copy"
-msgstr ""
+msgstr "ა_სლის შენახვა"
 
 msgid "Document Restored"
 msgstr "დოკუმენტი აღდგენილია"
