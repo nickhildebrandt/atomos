@@ -67,6 +67,11 @@ const ACCEPTS_A_TURN: usize = 64;
 const RETRY_ACCEPT: Duration = Duration::from_millis(500);
 
 /// A thread's listener, as atomos-serving's accepting takes it.
+///
+/// The reactor's TCP accept stays here, the reactor's own, rather than on
+/// atomos-serving's `ListeningSocket`, which admits Unix and vsock sockets
+/// alone: until the brief 01-tcpaccepting joins it with accepting.rs, as
+/// the coordinator ruled on 2026-12-30 (decision 0381).
 struct Listening(OwnedFd);
 
 /// A connection a thread's listener accepted, and its peer's address.
@@ -278,6 +283,17 @@ pub(crate) fn make<S: Service>(
     settings: Arc<Settings<S>>,
     counts: Arc<Counts>,
 ) -> Result<Made<S>, Error> {
+    accepting_from(thread, (Listening(listener), shared), settings, counts)
+}
+
+/// [`make`], its listener any that hands a connection with its peer's
+/// address: a test's, whose accept fails as the test says.
+fn accepting_from<S: Service, L: Listener<Stream = Taken> + 'static>(
+    thread: usize,
+    (listener, shared): (L, bool),
+    settings: Arc<Settings<S>>,
+    counts: Arc<Counts>,
+) -> Result<Made<S>, Error> {
     let event_loop = EventLoop::on(Arc::clone(&settings.clock)).map_err(Error::Loop)?;
     let handle = event_loop.handle();
     let (ping, wakeup) = make_ping().map_err(Error::Loop)?;
@@ -286,7 +302,7 @@ pub(crate) fn make<S: Service>(
             worker.stopping = true;
         })
         .map_err(Error::Loop)?;
-    let accepting = Accepting::new(Listening(listener), &format!("reactor thread {thread}"))
+    let accepting = Accepting::new(listener, &format!("reactor thread {thread}"))
         .at_once(ACCEPTS_A_TURN)
         .pausing(RETRY_ACCEPT, RETRY_ACCEPT);
     let accepting = if shared {
@@ -1015,19 +1031,21 @@ fn later(at: Instant, by: Duration) -> Instant {
 
 #[cfg(test)]
 mod tests {
-    use std::io::{Read as _, Write as _};
+    use std::io::{self, Read as _, Write as _};
     use std::net::{Ipv4Addr, SocketAddr};
-    use std::os::fd::OwnedFd;
+    use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::path::Path;
     use std::sync::Arc;
     use std::time::Duration;
 
     use atomos_monotonic::{Monotonic, Moved, Now};
+    use atomos_serving::accepting::Listener;
     use atomos_serving::{Caps, Census};
     use atomos_syscall::net::{self, AddressFamily, SocketType, Waiting};
+    use atomos_syscall_process::Errno;
 
-    use super::{Awaiting, Made, Worker, make};
+    use super::{Awaiting, Listening, Made, Taken, Worker, accepting_from};
     use crate::counts::Counts;
     use crate::{Bounds, Cause, Handler, Io, Peer, Service, Settings, Sources, Verdict, sockets};
 
@@ -1106,6 +1124,18 @@ mod tests {
         census: Sources,
         clock: Arc<dyn Now + Send + Sync>,
     ) -> Made<S> {
+        made_listening(service, Listening(listener), bounds, census, clock)
+    }
+
+    /// A thread's loop and state of `service` under `bounds`, accepting
+    /// from `listener`, counting its sources in `census`, on `clock`.
+    fn made_listening<S: Service, L: Listener<Stream = Taken> + 'static>(
+        service: S,
+        listener: L,
+        bounds: Bounds,
+        census: Sources,
+        clock: Arc<dyn Now + Send + Sync>,
+    ) -> Made<S> {
         let settings = Arc::new(Settings {
             service,
             bounds,
@@ -1114,7 +1144,7 @@ mod tests {
             clock,
         });
         let counts = Arc::new(Counts::default());
-        make(0, (listener, false), settings, counts).expect("made")
+        accepting_from(0, (listener, false), settings, counts).expect("made")
     }
 
     /// Decision 0381's rest, by atomos-serving's accepting: a listener
@@ -1123,20 +1153,24 @@ mod tests {
     /// turn.
     #[test]
     fn a_listener_that_fails_rests_until_a_connection_of_its_thread_closes() {
-        // A socket that does not listen, ready at every wait as hung up:
-        // each accept fails (`EINVAL`), as one out of descriptors does.
-        let socket = net::socket_waiting(
-            AddressFamily::INET,
-            SocketType::STREAM,
-            None,
-            Waiting::Returns,
-        )
-        .expect("a socket");
+        // A listener out of descriptors, ready at every wait for the client
+        // that waits on it: each accept fails (`EMFILE`).
+        let loopback = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
+        let (mut listeners, address) =
+            sockets::listeners(loopback, 1, 16, None).expect("a listener");
+        let _client = std::net::TcpStream::connect(address).expect("connected");
+        let census = Sources::Addresses(Census::new(caps()));
         let Made {
             mut event_loop,
             mut worker,
             ..
-        } = made(socket, Bounds::default());
+        } = made_listening(
+            Closing,
+            Starved(Listening(listeners.remove(0))),
+            Bounds::default(),
+            census,
+            Arc::new(Monotonic),
+        );
         let mut turn = |worker: &mut Worker<Closing>| {
             event_loop
                 .dispatch(Some(Duration::ZERO), worker)
@@ -1158,6 +1192,51 @@ mod tests {
         assert_eq!(turn(&mut worker), 1);
         assert!(!worker.freed);
         assert_eq!(turn(&mut worker), 2);
+    }
+
+    /// A listening socket whose every `accept(2)` fails for want of a
+    /// descriptor.
+    struct Starved(Listening);
+
+    impl AsFd for Starved {
+        fn as_fd(&self) -> BorrowedFd<'_> {
+            self.0.as_fd()
+        }
+    }
+
+    impl Listener for Starved {
+        type Stream = Taken;
+
+        fn accept_stream(&self) -> io::Result<Option<Taken>> {
+            Err(Errno::MFILE.into())
+        }
+    }
+
+    /// A socket the kernel says listens no more -- one that never listened,
+    /// ready at every wait as hung up, whose accept fails `EINVAL` --
+    /// leaves the thread's loop at its first failure, counted as shut and
+    /// never as a refused accept, and is asked nothing again.
+    #[test]
+    fn a_socket_that_listens_no_more_leaves_the_thread_s_loop() {
+        let socket = net::socket_waiting(
+            AddressFamily::INET,
+            SocketType::STREAM,
+            None,
+            Waiting::Returns,
+        )
+        .expect("a socket");
+        let Made {
+            mut event_loop,
+            mut worker,
+            ..
+        } = made(socket, Bounds::default());
+        for _ in 0..2 {
+            event_loop
+                .dispatch(Some(Duration::ZERO), &mut worker)
+                .expect("dispatched");
+        }
+        let counts = worker.counts.read();
+        assert_eq!((counts.refused_accept, counts.listener_shut), (0, 1));
     }
 
     #[test]
@@ -1254,11 +1333,11 @@ mod tests {
             .expect("dispatched");
         assert_eq!(worker.counts.read().held, 1);
         assert_eq!(worker.timeout(), Some(head));
-        clock.advance(head.saturating_sub(Duration::from_nanos(1)));
+        clock.advance(head.saturating_sub(Moved::LEAST_STEP));
         worker.expire();
-        assert_eq!(worker.timeout(), Some(Duration::from_nanos(1)));
+        assert_eq!(worker.timeout(), Some(Moved::LEAST_STEP));
         assert_eq!(worker.counts.read().held, 1);
-        clock.advance(Duration::from_nanos(1));
+        clock.advance(Moved::LEAST_STEP);
         worker.expire();
         let counts = worker.counts.read();
         assert_eq!((counts.held, counts.expired), (0, 1));

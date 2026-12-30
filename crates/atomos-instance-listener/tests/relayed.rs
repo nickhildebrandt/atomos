@@ -3,28 +3,29 @@
 //! One connection's exchange against decision 0374: the instance's
 //! requests reach the issuer as Varlink calls naming the context ID the
 //! listener was given, its replies come back as the channel's answers, the
-//! exchange ends where the issuer's last answer, the instance's close, the
-//! bound of requests or the deadline says -- and bytes that are no frame of
-//! the channel, and replies that are no answer of it, reach neither side.
+//! exchange ends where the issuer's last answer, the instance's close or
+//! the bound of requests says -- and bytes that are no frame of the
+//! channel, and replies that are no answer of it, reach neither side. No
+//! step waits: each says what it awaits, and goes on once that came.
 
 mod common;
 
-use std::io::{BufReader, Read, Write};
+use std::io::{BufReader, ErrorKind, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::thread;
-use std::time::Instant;
 
 use atomos_instance_channel::issuer::{LONGEST, Unanswered};
 use atomos_instance_channel::{
     Answer, Challenge, Direction, Error, HEADER, Header, Issued, Kind, Octets, Proof, Reason,
     Refusal, Request,
 };
-use atomos_instance_listener::relay::{Ended, Fault, REQUESTS, relayed};
+use atomos_instance_listener::relay::{self, Awaits, Ended, Fault, Party, REQUESTS, Relay, Turn};
+use atomos_syscall::event::{self, PollFd, PollFlags};
+use atomos_syscall::time::Timespec;
 use atomos_testkit::timeout::Timeout;
-use atomos_varlink::client::Client;
-use atomos_varlink::connection;
+use atomos_varlink::connection::{self, Connection, Descriptors};
 
-use common::{Asked, asked, called, enrolment, enrolment_asked, sent};
+use common::{Asked, asked, called, enrolment, enrolment_asked, filled, sent};
 
 /// A proof.
 fn proof() -> Request {
@@ -69,7 +70,7 @@ fn issued_reply() -> Vec<u8> {
 }
 
 /// The issuer's refusal for `reason`, by its word.
-fn refused(reason: &str) -> Vec<u8> {
+fn refusal_reply(reason: &str) -> Vec<u8> {
     sent(&format!(
         r#"{{"error":"de.ts13.atomos.InstanceIssuer.Refused","parameters":{{"reason":"{reason}"}}}}"#
     ))
@@ -88,15 +89,41 @@ fn frame(stream: &mut impl Read, way: Direction) -> Vec<u8> {
     whole
 }
 
-/// The listener's end of a connection to an issuer, and the issuer's.
-fn issuer_pair() -> (Client, UnixStream) {
+/// The listener's end of a connection to an issuer, as the program makes
+/// it, and the issuer's.
+fn issuer_pair() -> (Connection, UnixStream) {
     let (listener_end, issuer_end) = UnixStream::pair().expect("a pair");
-    (Client::over(listener_end, LONGEST), issuer_end)
+    (
+        Connection::new(listener_end, LONGEST, Descriptors::Refused),
+        issuer_end,
+    )
 }
 
-/// A deadline no exchange of these tests comes near.
-fn deadline() -> Instant {
-    Instant::now() + Timeout::Answer.duration()
+/// The exchange of the instance `cid` over `instance` -- the listener's
+/// end of the instance's connection -- and `asking`, run to its end, each
+/// wait for what it awaits bounded as an answer's.
+fn relayed(instance: &UnixStream, cid: u32, mut asking: Connection) -> Result<Ended, Fault> {
+    let mut relay = Relay::new(cid);
+    loop {
+        let awaits = match relay.advanced(instance, &mut asking)? {
+            Turn::Waits(awaits) => awaits,
+            Turn::Ended(ended) => return Ok(ended),
+        };
+        let events = if awaits.writable() {
+            PollFlags::OUT
+        } else {
+            PollFlags::IN
+        };
+        let mut waited = match awaits.party() {
+            Party::Instance => [PollFd::new(instance, events)],
+            Party::Issuer => [PollFd::new(&asking, events)],
+        };
+        let ready = event::poll(
+            &mut waited,
+            Some(&Timespec::from(Timeout::Answer.duration())),
+        );
+        assert_eq!(ready, Ok(1), "{awaits:?} did not come");
+    }
 }
 
 /// An issuer that answers each call it reads with the next of `replies`,
@@ -121,8 +148,8 @@ fn issuer(stream: UnixStream, replies: Vec<Vec<u8>>) -> thread::JoinHandle<Vec<A
 /// Verifies: REQ-IDENTITY-310. Technique: scenario. Oracle: specification.
 #[test]
 fn an_enrolment_and_its_proof_reach_the_issuer_as_the_instance_s_and_its_answers_come_back() {
-    let (mut instance, mut instance_end) = UnixStream::pair().expect("a pair");
-    let (mut client, issuer_end) = issuer_pair();
+    let (mut instance, instance_end) = UnixStream::pair().expect("a pair");
+    let (asking, issuer_end) = issuer_pair();
     let issuing = issuer(issuer_end, vec![challenge_reply(), issued_reply()]);
     let instance_side = thread::spawn(move || {
         instance.write_all(&enrolment().encoded()).expect("sent");
@@ -131,10 +158,8 @@ fn an_enrolment_and_its_proof_reach_the_issuer_as_the_instance_s_and_its_answers
         let second = Answer::read(&frame(&mut instance, Direction::Answer)).expect("an answer");
         (first, second)
     });
-    let ended =
-        relayed(&mut instance_end, 2_145_716_117, &mut client, deadline()).expect("relayed");
+    let ended = relayed(&instance_end, 2_145_716_117, asking).expect("relayed");
     assert_eq!(ended, Ended::Answered);
-    drop(client);
     assert_eq!(
         instance_side.join().expect("the instance"),
         (challenge(), issued())
@@ -164,13 +189,13 @@ fn an_enrolment_and_its_proof_reach_the_issuer_as_the_instance_s_and_its_answers
 #[test]
 fn a_refusal_ends_the_exchange_a_close_ends_it_and_a_challenge_after_the_last_request_ends_it() {
     // A refusal at the first request: answered, the second never read.
-    let (mut instance, mut instance_end) = UnixStream::pair().expect("a pair");
-    let (mut client, issuer_end) = issuer_pair();
-    let issuing = issuer(issuer_end, vec![refused("unknown_instance")]);
+    let (mut instance, instance_end) = UnixStream::pair().expect("a pair");
+    let (asking, issuer_end) = issuer_pair();
+    let issuing = issuer(issuer_end, vec![refusal_reply("unknown_instance")]);
     instance.write_all(&enrolment().encoded()).expect("sent");
     instance.write_all(&proof().encoded()).expect("sent");
     assert_eq!(
-        relayed(&mut instance_end, 3, &mut client, deadline()).expect("relayed"),
+        relayed(&instance_end, 3, asking).expect("relayed"),
         Ended::Answered
     );
     assert_eq!(
@@ -179,38 +204,188 @@ fn a_refusal_ends_the_exchange_a_close_ends_it_and_a_challenge_after_the_last_re
             reason: Reason::UnknownInstance,
         }))
     );
-    drop(client);
     assert_eq!(issuing.join().expect("the issuer").len(), 1);
     // The instance closes after the challenge: closed, the issuer asked
     // once.
-    let (mut instance, mut instance_end) = UnixStream::pair().expect("a pair");
-    let (mut client, issuer_end) = issuer_pair();
+    let (mut instance, instance_end) = UnixStream::pair().expect("a pair");
+    let (asking, issuer_end) = issuer_pair();
     let issuing = issuer(issuer_end, vec![challenge_reply()]);
     instance.write_all(&enrolment().encoded()).expect("sent");
     instance.shutdown(std::net::Shutdown::Write).expect("shut");
     assert_eq!(
-        relayed(&mut instance_end, 3, &mut client, deadline()).expect("relayed"),
+        relayed(&instance_end, 3, asking).expect("relayed"),
         Ended::Closed
     );
-    drop(client);
     assert_eq!(issuing.join().expect("the issuer").len(), 1);
     // An issuer that challenges every request: the connection ends after
-    // its last.
-    let (mut instance, mut instance_end) = UnixStream::pair().expect("a pair");
-    let (mut client, issuer_end) = issuer_pair();
+    // its last, and what the instance sends past it is never read.
+    let (mut instance, instance_end) = UnixStream::pair().expect("a pair");
+    let (asking, issuer_end) = issuer_pair();
     let issuing = issuer(issuer_end, vec![challenge_reply(); REQUESTS]);
     for _ in 0..REQUESTS {
         instance.write_all(&enrolment().encoded()).expect("sent");
     }
-    instance
-        .write_all(&enrolment().encoded())
-        .expect("one more, never read");
+    let past = enrolment().encoded();
+    instance.write_all(&past).expect("one more, never read");
     assert_eq!(
-        relayed(&mut instance_end, 3, &mut client, deadline()).expect("relayed"),
+        relayed(&instance_end, 3, asking).expect("relayed"),
         Ended::Exhausted
     );
-    drop(client);
     assert_eq!(issuing.join().expect("the issuer").len(), REQUESTS);
+    instance_end
+        .set_nonblocking(true)
+        .expect("read without waiting");
+    let mut left = vec![0; past.len() + 1];
+    assert_eq!(
+        (&instance_end).read(&mut left).expect("still there"),
+        past.len()
+    );
+}
+
+/// Verifies: REQ-IDENTITY-310. Technique: state-transition. Oracle: specification.
+///
+/// Each step goes as far as what came lets it, and says what it awaits: a
+/// request is waited for until its header and then its body came whole,
+/// the call is sent as soon as the request is, the reply waited for until
+/// it came whole, and the answer sent at once; a challenge then awaits the
+/// next request.
+#[test]
+fn each_step_goes_as_far_as_what_came_and_says_what_it_awaits() {
+    let (mut instance, instance_end) = UnixStream::pair().expect("a pair");
+    let (mut asking, mut issuer_end) = issuer_pair();
+    let mut relay = Relay::new(3);
+    let mut step = |asking: &mut Connection| relay.advanced(&instance_end, asking);
+    assert_eq!(step(&mut asking).ok(), Some(Turn::Waits(Awaits::Request)));
+    let request = enrolment().encoded();
+    let (header, body) = request.split_at(HEADER);
+    instance.write_all(&header[..2]).expect("sent");
+    assert_eq!(step(&mut asking).ok(), Some(Turn::Waits(Awaits::Request)));
+    instance.write_all(&header[2..]).expect("sent");
+    assert_eq!(step(&mut asking).ok(), Some(Turn::Waits(Awaits::Request)));
+    instance.write_all(body).expect("sent");
+    // The call fits the socket: it is sent, and the reply awaited.
+    assert_eq!(step(&mut asking).ok(), Some(Turn::Waits(Awaits::Reply)));
+    let mut reading = BufReader::new(issuer_end.try_clone().expect("a second descriptor"));
+    assert_eq!(
+        asked(&called(&mut reading).expect("the call")),
+        enrolment_asked(3)
+    );
+    let reply = challenge_reply();
+    let (first, rest) = reply.split_at(reply.len() / 2);
+    issuer_end.write_all(first).expect("half the reply");
+    assert_eq!(step(&mut asking).ok(), Some(Turn::Waits(Awaits::Reply)));
+    issuer_end.write_all(rest).expect("the rest");
+    // The answer fits the socket: sent, and the next request awaited.
+    assert_eq!(step(&mut asking).ok(), Some(Turn::Waits(Awaits::Request)));
+    assert_eq!(
+        Answer::read(&frame(&mut instance, Direction::Answer)),
+        Ok(challenge())
+    );
+    for (awaits, party, writable) in [
+        (Awaits::Request, Party::Instance, false),
+        (Awaits::Call, Party::Issuer, true),
+        (Awaits::Reply, Party::Issuer, false),
+        (Awaits::Answer, Party::Instance, true),
+    ] {
+        assert_eq!((awaits.party(), awaits.writable()), (party, writable));
+    }
+}
+
+/// Verifies: REQ-IDENTITY-310. Technique: boundary. Oracle: specification.
+///
+/// A side that takes nothing is waited for: a call the issuer's socket has
+/// no room for awaits room, sent once the issuer reads, and an answer the
+/// instance's socket has no room for awaits room too, sent once the
+/// instance reads -- neither by a wait of the step's own.
+#[test]
+fn a_side_that_takes_nothing_is_awaited_for_room_and_sent_to_once_it_reads() {
+    let (mut instance, instance_end) = UnixStream::pair().expect("a pair");
+    let (listener_end, mut issuer_end) = UnixStream::pair().expect("a pair");
+    let call_room = filled(&listener_end);
+    let mut asking = Connection::new(listener_end, LONGEST, Descriptors::Refused);
+    let mut relay = Relay::new(3);
+    instance.write_all(&enrolment().encoded()).expect("sent");
+    assert_eq!(
+        relay.advanced(&instance_end, &mut asking).ok(),
+        Some(Turn::Waits(Awaits::Call))
+    );
+    // The issuer reads what filled its socket: the call is sent at the
+    // next step, and the reply awaited.
+    let mut reading = BufReader::new(issuer_end.try_clone().expect("a second descriptor"));
+    let mut room = vec![0; call_room];
+    reading.read_exact(&mut room).expect("what filled it");
+    assert_eq!(
+        relay.advanced(&instance_end, &mut asking).ok(),
+        Some(Turn::Waits(Awaits::Reply))
+    );
+    let call = called(&mut reading).expect("the call");
+    assert_eq!(asked(&call), enrolment_asked(3));
+    // The instance's socket full, the answer awaits room.
+    let answer_room = filled(&instance_end);
+    issuer_end
+        .write_all(&refusal_reply("unknown_instance"))
+        .expect("answered");
+    assert_eq!(
+        relay.advanced(&instance_end, &mut asking).ok(),
+        Some(Turn::Waits(Awaits::Answer))
+    );
+    let mut room = vec![0; answer_room];
+    instance.read_exact(&mut room).expect("what filled it");
+    assert_eq!(
+        relay.advanced(&instance_end, &mut asking).ok(),
+        Some(Turn::Ended(Ended::Answered))
+    );
+    assert_eq!(
+        Answer::read(&frame(&mut instance, Direction::Answer)),
+        Ok(Answer::Refusal(Refusal {
+            reason: Reason::UnknownInstance,
+        }))
+    );
+}
+
+/// Verifies: REQ-IDENTITY-310. Technique: fault-injection. Oracle:
+/// specification (unix(7): a write to a closed peer is `EPIPE`, a read
+/// from a peer that closed with bytes of ours unread `ECONNRESET`).
+///
+/// An instance that hangs up before its answer is sent, or that leaves
+/// its answer unread and closes, ends its exchange as its connection's
+/// failure -- with no signal (`MSG_NOSIGNAL`).
+#[test]
+fn an_instance_that_hangs_up_ends_its_exchange_as_its_connection_s_failure() {
+    let (mut instance, instance_end) = UnixStream::pair().expect("a pair");
+    let (asking, issuer_end) = issuer_pair();
+    let issuing = issuer(issuer_end, vec![refusal_reply("unknown_instance")]);
+    instance.write_all(&enrolment().encoded()).expect("sent");
+    drop(instance);
+    let fault = relayed(&instance_end, 3, asking).expect_err("its end");
+    assert!(
+        matches!(&fault, Fault::Instance(error) if error.kind() == ErrorKind::BrokenPipe),
+        "{fault:?}"
+    );
+    assert_eq!(issuing.join().expect("the issuer").len(), 1);
+    // A challenge left unread, and the connection closed.
+    let (mut instance, instance_end) = UnixStream::pair().expect("a pair");
+    let (asking, issuer_end) = issuer_pair();
+    let issuing = issuer(issuer_end, vec![challenge_reply()]);
+    instance.write_all(&enrolment().encoded()).expect("sent");
+    let closing = thread::spawn(move || {
+        // The answer has come once its first byte is readable, and is left
+        // unread.
+        let mut waited = [PollFd::new(&instance, PollFlags::IN)];
+        let ready = event::poll(
+            &mut waited,
+            Some(&Timespec::from(Timeout::Answer.duration())),
+        );
+        assert_eq!(ready, Ok(1));
+        drop(instance);
+    });
+    let fault = relayed(&instance_end, 3, asking).expect_err("its end");
+    closing.join().expect("closed");
+    assert!(
+        matches!(&fault, Fault::Instance(error) if error.kind() == ErrorKind::ConnectionReset),
+        "{fault:?}"
+    );
+    assert_eq!(issuing.join().expect("the issuer").len(), 1);
 }
 
 /// Verifies: REQ-IDENTITY-310. Technique: partition. Oracle: specification.
@@ -243,29 +418,96 @@ fn bytes_that_are_no_request_never_reach_the_issuer() {
         (cut_body, None),
         (b"atomo".to_vec(), None),
     ] {
-        let (mut instance, mut instance_end) = UnixStream::pair().expect("a pair");
-        let (mut client, mut issuer_end) = issuer_pair();
+        let (mut instance, instance_end) = UnixStream::pair().expect("a pair");
+        let (asking, mut issuer_end) = issuer_pair();
         instance.write_all(&sent).expect("sent");
         instance.shutdown(std::net::Shutdown::Write).expect("shut");
-        let fault = relayed(&mut instance_end, 3, &mut client, deadline()).expect_err("refused");
+        let fault = relayed(&instance_end, 3, asking).expect_err("refused");
         match (fault, refused) {
             (Fault::Request(error), Some(refused)) => assert_eq!(error, refused),
-            // A body cut short is the stream's end before the frame's.
+            // A frame cut short is the stream's end before the frame's.
             (Fault::Instance(error), None) => {
-                assert_eq!(error.kind(), std::io::ErrorKind::UnexpectedEof);
+                assert_eq!(error.kind(), ErrorKind::UnexpectedEof);
             }
             (other, refused) => panic!("{other:?} for {refused:?}"),
         }
-        drop(client);
         let mut heard = Vec::new();
         issuer_end.read_to_end(&mut heard).expect("read");
         assert_eq!(heard, Vec::<u8>::new(), "the issuer heard something");
     }
 }
 
+/// A stream whose every read fails as no other: a connection the kernel
+/// broke.
+struct Broken;
+
+impl Read for Broken {
+    fn read(&mut self, _room: &mut [u8]) -> Result<usize, std::io::Error> {
+        Err(ErrorKind::ConnectionReset.into())
+    }
+}
+
+/// Verifies: REQ-IDENTITY-310. Technique: partition. Oracle: specification.
+///
+/// A request read off a stream that is all the instance sent, as its raw
+/// fuzz target reads it (`receive_instance_stream`): each request whole
+/// and no byte past it, none at the stream's end; a frame cut short, a
+/// stream that would wait and one that fails are the stream's fault, and
+/// a header of no request the request's, its body never read.
+#[test]
+fn a_request_is_read_whole_off_a_stream_and_no_byte_past_it() {
+    let mut both = enrolment().encoded();
+    both.extend(proof().encoded());
+    let mut stream = both.as_slice();
+    assert_eq!(
+        relay::request(&mut stream).expect("read"),
+        Some(enrolment())
+    );
+    assert_eq!(stream, proof().encoded().as_slice());
+    assert_eq!(relay::request(&mut stream).expect("read"), Some(proof()));
+    assert_eq!(relay::request(&mut stream).expect("read"), None);
+    let cut = enrolment().encoded();
+    let fault = relay::request(&mut cut.get(..cut.len() - 1).expect("cut")).expect_err("cut");
+    assert!(
+        matches!(&fault, Fault::Instance(error) if error.kind() == ErrorKind::UnexpectedEof),
+        "{fault:?}"
+    );
+    let challenged = challenge().encoded();
+    let mut wrong = challenged.as_slice();
+    let fault = relay::request(&mut wrong).expect_err("no request");
+    assert!(
+        matches!(
+            &fault,
+            Fault::Request(Error::Direction {
+                kind: Kind::Challenge,
+                way: Direction::Request,
+            })
+        ),
+        "{fault:?}"
+    );
+    assert_eq!(
+        wrong.len(),
+        challenged.len() - HEADER,
+        "the body never read"
+    );
+    let (_instance, waiting) = UnixStream::pair().expect("a pair");
+    waiting.set_nonblocking(true).expect("made not to wait");
+    let fault = relay::request(&mut &waiting).expect_err("nothing came");
+    assert!(
+        matches!(&fault, Fault::Instance(error) if error.kind() == ErrorKind::WouldBlock),
+        "{fault:?}"
+    );
+    let fault = relay::request(&mut Broken).expect_err("broken");
+    assert!(
+        matches!(&fault, Fault::Instance(error) if error.kind() == ErrorKind::ConnectionReset),
+        "{fault:?}"
+    );
+}
+
 /// Verifies: REQ-IDENTITY-310. Technique: partition. Oracle: specification.
 /// A reply that is no answer of the channel -- a challenge of no
-/// parameters, an error that is no refusal, bytes that are no Varlink --
+/// parameters, an error that is no refusal, bytes that are no Varlink, a
+/// call where a reply is awaited, a reply past the connection's bound --
 /// and an issuer that closes: the exchange ends, and the instance hears
 /// nothing.
 #[test]
@@ -276,12 +518,17 @@ fn an_issuer_that_answers_no_answer_or_closes_ends_the_exchange_and_the_instance
             sent(r#"{"error":"org.varlink.service.MethodNotFound","parameters":{}}"#),
             "Failed",
         ),
-        (refused("no_such_reason"), "Reason"),
+        (refusal_reply("no_such_reason"), "Reason"),
         (sent("no message of Varlink"), "Message"),
+        (
+            sent(r#"{"method":"de.ts13.atomos.InstanceIssuer.Enrol","parameters":{}}"#),
+            "Call",
+        ),
+        (vec![b' '; LONGEST + 2], "Framing"),
         (Vec::new(), "Ended"),
     ] {
-        let (mut instance, mut instance_end) = UnixStream::pair().expect("a pair");
-        let (mut client, mut issuer_end) = issuer_pair();
+        let (mut instance, instance_end) = UnixStream::pair().expect("a pair");
+        let (asking, mut issuer_end) = issuer_pair();
         let issuing = thread::spawn(move || {
             let mut reading = BufReader::new(issuer_end.try_clone().expect("a second"));
             let call = called(&mut reading).expect("a call");
@@ -289,12 +536,14 @@ fn an_issuer_that_answers_no_answer_or_closes_ends_the_exchange_and_the_instance
             call
         });
         instance.write_all(&enrolment().encoded()).expect("sent");
-        let fault = relayed(&mut instance_end, 3, &mut client, deadline()).expect_err("refused");
+        let fault = relayed(&instance_end, 3, asking).expect_err("refused");
         let kind = match fault {
             Fault::Answer(Unanswered::Failed { .. }) => "Failed",
             Fault::Answer(Unanswered::Reason { .. }) => "Reason",
             Fault::Answer(_) => "Answer",
             Fault::Issuer(connection::Error::Message(_)) => "Message",
+            Fault::Issuer(connection::Error::Unexpected("call")) => "Call",
+            Fault::Issuer(connection::Error::Framing(_)) => "Framing",
             Fault::Issuer(connection::Error::Ended) => "Ended",
             other => panic!("{other:?}"),
         };
@@ -303,32 +552,35 @@ fn an_issuer_that_answers_no_answer_or_closes_ends_the_exchange_and_the_instance
             asked(&issuing.join().expect("the issuer")),
             enrolment_asked(3)
         );
-        drop((instance_end, client));
+        drop(instance_end);
         let mut heard = Vec::new();
         instance.read_to_end(&mut heard).expect("read");
         assert_eq!(heard, Vec::<u8>::new(), "the instance heard something");
     }
 }
 
-/// Verifies: REQ-IDENTITY-310. Technique: boundary. Oracle: specification.
-/// An issuer that does not answer by the exchange's deadline ends the
-/// exchange: the call is waited for no longer than what is left of it.
+/// Verifies: REQ-IDENTITY-310. Technique: partition. Oracle: specification.
+/// Each way an exchange ends early is said with whom it waited for.
 #[test]
-fn an_issuer_that_answers_after_the_deadline_ends_the_exchange() {
-    let (mut instance, mut instance_end) = UnixStream::pair().expect("a pair");
-    let (mut client, issuer_end) = issuer_pair();
-    instance.write_all(&enrolment().encoded()).expect("sent");
-    // The deadline has passed once the request is read: the call is sent,
-    // and its reply not waited for.
-    let fault = relayed(&mut instance_end, 3, &mut client, Instant::now()).expect_err("ended");
-    assert!(
-        matches!(fault, Fault::Issuer(connection::Error::TimedOut(_))),
-        "{fault:?}"
-    );
-    drop(client);
-    let mut reading = BufReader::new(issuer_end);
-    assert_eq!(
-        asked(&called(&mut reading).expect("the call, sent")),
-        enrolment_asked(3)
-    );
+fn each_early_end_says_whom_it_concerns() {
+    for (fault, line) in [
+        (
+            Fault::Late(Party::Instance),
+            "its deadline passed while it waited for the instance",
+        ),
+        (
+            Fault::Late(Party::Issuer),
+            "its deadline passed while it waited for the issuer",
+        ),
+        (
+            Fault::HungUp(Party::Issuer),
+            "the issuer hung up before its turn",
+        ),
+        (
+            Fault::Unwatched(atomos_event_loop::Error::Ended),
+            "the loop could not wait on its connections",
+        ),
+    ] {
+        assert!(atomos_error::said(&fault).starts_with(line), "{fault:?}");
+    }
 }

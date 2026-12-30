@@ -34,7 +34,9 @@
 //! with nothing to accept is no such thing by itself -- another holder of
 //! the socket may have taken the client first --, so the socket's state
 //! decides (`POLLRDHUP`), and a shut socket leaves the loop, said once
-//! ([`Accepted::Shut`]).
+//! ([`Accepted::Shut`]). So does a socket the kernel says is no listening
+//! one any more ([`BROKEN`]): no pause mends that, only a new socket, which
+//! the service manager gives the service it starts again.
 //!
 //! A failure that is a connection's own -- it ended, or its network
 //! failed, before it was taken -- is no failure of the socket's: accept(2)
@@ -49,9 +51,17 @@
 //! atomos-reactor's threads, 64 a turn and a rest of 500 ms ended by a
 //! close (decision 0381).
 //!
-//! A socket is a [`Listener`]: a Unix one, and atomos-reactor's threads
-//! give their own, one of a `SO_REUSEPORT` group; [`Accepting::exclusive`]
-//! makes a socket many loops wait on wake one of them.
+//! A socket is a [`Listener`]: a Unix one; a Unix or a vsock socket held
+//! by its descriptor ([`ListeningSocket`]), which hands each connection
+//! with the address the kernel wrote for its peer -- a virtual machine's
+//! context ID to the instance channel's listener; and atomos-reactor's
+//! threads give their own, one of a `SO_REUSEPORT` group. A TCP socket
+//! held by its descriptor is refused as it is handed ([`NotAdmitted`]):
+//! how TCP is accepted -- its peer's address, its census, its pauses -- is
+//! the brief 01-tcpaccepting's to lay (decision 0381), and until then no
+//! service comes to TCP through this door; atomos-reactor's threads accept
+//! TCP by their own. [`Accepting::exclusive`] makes a socket many loops
+//! wait on wake one of them.
 //!
 //! A program that answers one connection at a time on a thread of its own
 //! accepts by [`serve`] until it is on a loop: the same pauses and lines,
@@ -66,7 +76,7 @@
 use std::cell::Cell;
 use std::convert::Infallible;
 use std::io;
-use std::os::fd::{AsFd, BorrowedFd};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -79,6 +89,7 @@ use atomos_journal::message::Message;
 use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED, SOCKET_SHUT};
 use atomos_journal::{Priority, Said};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
+use atomos_syscall::net::{self, AddressFamily, SocketAddrAny, Waiting, sockopt};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 
@@ -99,8 +110,9 @@ pub const AT_ONCE: usize = 16;
 
 /// The failures that are the machine's or the process's want of something,
 /// which nothing but time or a person mends -- said at the error level; any
-/// other at the warning level.
-const WANTING: [Errno; 4] = [Errno::NFILE, Errno::NOMEM, Errno::MFILE, Errno::NOBUFS];
+/// other at the warning level. A holder that wants one after the accept, as
+/// it serves the connection, tells its socket so ([`Closing::wanted`]).
+pub const WANTING: [Errno; 4] = [Errno::NFILE, Errno::NOMEM, Errno::MFILE, Errno::NOBUFS];
 
 /// The failures that are a connection's own, and leave the socket as it
 /// was: `ECONNABORTED`, and the network errors accept(2) passes on from
@@ -118,9 +130,33 @@ pub const GONE: [Errno; 8] = [
     Errno::NONET,
 ];
 
+/// The failures that say the socket is no listening one any more: its
+/// descriptor closed under it (`EBADF`), no socket (`ENOTSOCK`), a socket
+/// that does not listen (`EINVAL`) or cannot (`EOPNOTSUPP`). Nothing but a
+/// new socket mends them, so the socket leaves the loop as a shut one does
+/// ([`Accepted::Shut`]) rather than pausing without end.
+pub const BROKEN: [Errno; 4] = [Errno::BADF, Errno::NOTSOCK, Errno::INVAL, Errno::OPNOTSUPP];
+
 /// Whether `error` is a connection's own failure ([`GONE`]).
 fn gone(error: &io::Error) -> bool {
     Errno::from_io_error(error).is_some_and(|errno| GONE.contains(&errno))
+}
+
+/// The line that says `socket` is no listening socket any more, `error`
+/// the kernel's word for it ([`BROKEN`]); none for any other failure.
+fn broken(socket: &str, error: &io::Error) -> Option<Said> {
+    Errno::from_io_error(error)
+        .is_some_and(|errno| BROKEN.contains(&errno))
+        .then(|| {
+            (
+                Priority::Warning,
+                &SOCKET_SHUT,
+                format!(
+                    "{socket}: the socket is no listening socket any more: {}",
+                    atomos_error::said(error)
+                ),
+            )
+        })
 }
 
 /// A run of failures to accept on one socket, as long as it lasts: the one
@@ -190,7 +226,8 @@ impl Failures {
 /// Each of `connections` answered by `answer`, in turn, for as long as they
 /// come: one that could not be accepted waited for by `pause`, as
 /// [`Failures`] has it, and said by `say` with the message it is an
-/// instance of.
+/// instance of -- until a failure says the socket is no listening one any
+/// more ([`BROKEN`]), which is said and ends the serving.
 pub fn serve<S>(
     connections: impl IntoIterator<Item = Result<S, io::Error>>,
     socket: &str,
@@ -210,6 +247,10 @@ pub fn serve<S>(
             // Gone before it was taken: the next is asked for.
             Err(error) if gone(&error) => {}
             Err(error) => {
+                if let Some((priority, message, line)) = broken(socket, &error) {
+                    say(priority, message, &line);
+                    return;
+                }
                 let (waited, said) = failures.failed(socket, &error);
                 if let Some((priority, message, line)) = said {
                     say(priority, message, &line);
@@ -250,6 +291,113 @@ impl Listener for UnixListener {
     }
 }
 
+/// A listening stream socket of the Unix or the vsock family, held by its
+/// descriptor -- one systemd handed the program, or one the program bound
+/// -- whose connections come with the address the kernel wrote for their
+/// peer as it accepted them ([`Taken`]): a vsock peer's context ID, which
+/// no peer says of itself. It does not wait: its maker made it so
+/// (`O_NONBLOCK`), as [`Accepting::new`] asks.
+///
+/// Its family is read once, as it is made (`SO_DOMAIN`), and any but the
+/// two is refused ([`NotAdmitted`]). A TCP socket above all: TCP's
+/// accepting is laid by the brief 01-tcpaccepting (decision 0381; the
+/// coordinator's ruling of 2026-12-30), and a door that took any family
+/// would let a TCP service onto the core before that way is decided.
+#[derive(Debug)]
+pub struct ListeningSocket(OwnedFd);
+
+/// Why a descriptor was not admitted as a [`ListeningSocket`]; the
+/// descriptor is closed with the refusal.
+#[derive(Debug, thiserror::Error)]
+pub enum NotAdmitted {
+    /// The kernel would not say the socket's family.
+    #[error("the socket's family could not be read")]
+    Unread(#[source] Errno),
+    /// An IPv4 socket, TCP's family here.
+    #[error(
+        "the socket is of AF_INET, IPv4's family, which is accepted not here but by the way \
+         the brief 01-tcpaccepting lays for TCP (decision 0381): hand a Unix or a vsock socket"
+    )]
+    Inet,
+    /// An IPv6 socket, TCP's family here.
+    #[error(
+        "the socket is of AF_INET6, IPv6's family, which is accepted not here but by the way \
+         the brief 01-tcpaccepting lays for TCP (decision 0381): hand a Unix or a vsock socket"
+    )]
+    Inet6,
+    /// A socket of another family than the two admitted and TCP's.
+    #[error(
+        "the socket is of another family, {}, than Unix and vsock, the two a listening socket \
+         of the serving core may be: hand a Unix or a vsock socket",
+        named(*.0)
+    )]
+    Other(AddressFamily),
+}
+
+/// `family` by its name where atomos-syscall names it, else by its number.
+fn named(family: AddressFamily) -> String {
+    match family {
+        AddressFamily::NETLINK => "AF_NETLINK".to_owned(),
+        AddressFamily::PACKET => "AF_PACKET".to_owned(),
+        AddressFamily::PPPOX => "AF_PPPOX".to_owned(),
+        other => format!("number {}", other.raw()),
+    }
+}
+
+impl TryFrom<OwnedFd> for ListeningSocket {
+    type Error = NotAdmitted;
+
+    /// `socket` admitted where it is a Unix or a vsock socket.
+    fn try_from(socket: OwnedFd) -> Result<Self, NotAdmitted> {
+        match sockopt::socket_domain(&socket).map_err(NotAdmitted::Unread)? {
+            AddressFamily::UNIX | AddressFamily::VSOCK => Ok(Self(socket)),
+            AddressFamily::INET => Err(NotAdmitted::Inet),
+            AddressFamily::INET6 => Err(NotAdmitted::Inet6),
+            other => Err(NotAdmitted::Other(other)),
+        }
+    }
+}
+
+impl AsFd for ListeningSocket {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.0.as_fd()
+    }
+}
+
+/// A connection a [`ListeningSocket`] accepted, and its peer's address as
+/// the kernel wrote it at the connection.
+#[derive(Debug)]
+pub struct Taken {
+    /// The connection, which does not wait (`SOCK_NONBLOCK`).
+    pub socket: OwnedFd,
+    /// Its peer's address.
+    pub peer: SocketAddrAny,
+}
+
+impl AsFd for Taken {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.socket.as_fd()
+    }
+}
+
+impl Listener for ListeningSocket {
+    type Stream = Taken;
+
+    /// The connection is made not to wait as it is accepted, in the same
+    /// call.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos-serving's one paused accept (decision 0381)"
+    )]
+    fn accept_stream(&self) -> Result<Option<Taken>, io::Error> {
+        match net::accept_from(&self.0, Waiting::Returns) {
+            Ok((socket, peer)) => Ok(Some(Taken { socket, peer })),
+            Err(Errno::AGAIN) => Ok(None),
+            Err(errno) => Err(errno.into()),
+        }
+    }
+}
+
 /// What accepting hands its callback.
 #[derive(Debug)]
 pub enum Accepted<S> {
@@ -267,8 +415,8 @@ pub enum Accepted<S> {
         /// The line, where there is one.
         said: Option<Said>,
     },
-    /// The socket was shut for reading, and leaves the loop: the line that
-    /// says so.
+    /// The socket was shut for reading, or is no listening socket any more
+    /// ([`BROKEN`]), and leaves the loop: the line that says so.
     Shut(Said),
 }
 
@@ -276,15 +424,41 @@ pub enum Accepted<S> {
 /// failure: a source of the loop, or a part of one made of more.
 #[derive(Debug)]
 pub struct Accepting<L: Listener> {
-    /// What the journal calls the socket.
-    name: String,
     socket: Generic<L, Infallible>,
     pause: Option<Timer>,
-    failures: Failures,
     /// The most connections one readiness accepts.
     at_once: usize,
-    /// Whether it pauses, shared with its holder's [`Closing`].
-    rest: Rc<Cell<Rest>>,
+    /// Its name, its run of failures and whether it pauses, shared with
+    /// its holder's [`Closing`].
+    shared: Rc<Shared>,
+}
+
+/// What a socket's accepting shares with its holder's [`Closing`].
+#[derive(Debug)]
+struct Shared {
+    /// What the journal calls the socket.
+    name: String,
+    failures: Cell<Failures>,
+    rest: Cell<Rest>,
+}
+
+impl Shared {
+    /// The failure `error`, counted in the run: its pause and its line, as
+    /// [`Failures::failed`] has them.
+    fn failed(&self, error: &io::Error) -> (Duration, Option<Said>) {
+        let mut failures = self.failures.get();
+        let failed = failures.failed(&self.name, error);
+        self.failures.set(failures);
+        failed
+    }
+
+    /// A connection accepted: the run's end, said where there was one.
+    fn accepted(&self) -> Option<Said> {
+        let mut failures = self.failures.get();
+        let said = failures.accepted(&self.name);
+        self.failures.set(failures);
+        said
+    }
 }
 
 /// Where a socket's accepting stands.
@@ -297,25 +471,45 @@ enum Rest {
     /// A connection closed while it paused: the pause ends at its next
     /// registration.
     Freed,
+    /// Its holder could not serve a connection for want of a descriptor
+    /// ([`Closing::wanted`]): a pause this long begins at its next
+    /// registration.
+    Wanting(Duration),
 }
 
-/// What tells a socket's accepting that one of its holder's connections
-/// closed: a descriptor is free again, and a pause ends at the socket's
-/// next registration -- its holder's `LoopHandle::update` of it -- rather
-/// than at its timer (nginx's rest after `EMFILE`, decision 0381).
+/// What tells a socket's accepting about its holder's connections: that
+/// one closed -- a descriptor is free again, and a pause ends at the
+/// socket's next registration, its holder's `LoopHandle::update` of it,
+/// rather than at its timer (nginx's rest after `EMFILE`, decision 0381)
+/// --, or that one could not be served for want of a descriptor, which
+/// pauses the socket as a failed `accept(2)` does.
 #[derive(Debug, Clone)]
-pub struct Closing(Rc<Cell<Rest>>);
+pub struct Closing(Rc<Shared>);
 
 impl Closing {
     /// A connection closed: whether the socket pauses, which its holder
     /// then ends by registering it again -- once for any number of closes.
     #[must_use = "a pause a close freed ends only once the socket is registered again"]
     pub fn closed(&self) -> bool {
-        let paused = self.0.get() == Rest::Paused;
+        let paused = self.0.rest.get() == Rest::Paused;
         if paused {
-            self.0.set(Rest::Freed);
+            self.0.rest.set(Rest::Freed);
         }
         paused
+    }
+
+    /// A connection the socket handed could not be served for want of what
+    /// `error` says -- a descriptor or memory its holder asked for after
+    /// the accept, which took the last --: a failure to accept like any,
+    /// counted in the socket's run, and paused for once its holder
+    /// registers the socket again (`LoopHandle::update`). The pause and the
+    /// line to say where the run says this failure, as
+    /// [`Accepted::Refused`] hands them.
+    #[must_use = "the line is the holder's to say, and the pause begins only once the socket is registered again"]
+    pub fn wanted(&self, error: &io::Error) -> (Duration, Option<Said>) {
+        let (pause, said) = self.0.failed(error);
+        self.0.rest.set(Rest::Wanting(pause));
+        (pause, said)
     }
 }
 
@@ -326,12 +520,14 @@ impl<L: Listener> Accepting<L> {
     #[must_use]
     pub fn new(listener: L, name: &str) -> Self {
         Self {
-            name: name.to_owned(),
             socket: Generic::new(listener),
             pause: None,
-            failures: Failures::default(),
             at_once: AT_ONCE,
-            rest: Rc::new(Cell::new(Rest::Accepting)),
+            shared: Rc::new(Shared {
+                name: name.to_owned(),
+                failures: Cell::new(Failures::default()),
+                rest: Cell::new(Rest::Accepting),
+            }),
         }
     }
 
@@ -347,8 +543,8 @@ impl<L: Listener> Accepting<L> {
     /// from [`FIRST_PAUSE`] to [`LONGEST_PAUSE`]: the same pause for each
     /// where the two are equal.
     #[must_use]
-    pub fn pausing(mut self, first: Duration, longest: Duration) -> Self {
-        self.failures = Failures::pausing(first, longest);
+    pub fn pausing(self, first: Duration, longest: Duration) -> Self {
+        self.shared.failures.set(Failures::pausing(first, longest));
         self
     }
 
@@ -362,16 +558,17 @@ impl<L: Listener> Accepting<L> {
         self
     }
 
-    /// What ends a pause once a connection of the holder's closed.
+    /// What tells the socket about its holder's connections: a close,
+    /// which ends a pause, and a want, which begins one.
     #[must_use]
     pub fn closing(&self) -> Closing {
-        Closing(Rc::clone(&self.rest))
+        Closing(Rc::clone(&self.shared))
     }
 
     /// The name the socket is said by.
     #[must_use]
     pub fn name(&self) -> &str {
-        &self.name
+        &self.shared.name
     }
 
     /// One connection accepted, or the socket's lack of one, or its failure,
@@ -383,7 +580,7 @@ impl<L: Listener> Accepting<L> {
     ) -> Option<PostAction> {
         match result {
             Ok(Some(stream)) => {
-                if let Some(said) = self.failures.accepted(&self.name) {
+                if let Some(said) = self.shared.accepted() {
                     callback(Accepted::Resumed(said));
                 }
                 callback(Accepted::Connection(stream));
@@ -391,15 +588,42 @@ impl<L: Listener> Accepting<L> {
             }
             Ok(None) => Some(PostAction::Continue),
             Err(error) => {
-                let (pause, said) = self.failures.failed(&self.name, &error);
+                let (pause, said) = self.shared.failed(&error);
                 callback(Accepted::Refused { pause, said });
                 self.pause = Some(Timer::from_duration(pause));
-                self.rest.set(Rest::Paused);
+                self.shared.rest.set(Rest::Paused);
                 // The socket stops asking until the pause has passed.
                 self.socket.pause();
                 Some(PostAction::Reregister)
             }
         }
+    }
+}
+
+impl<L: Listener> Accepting<L> {
+    /// A want its holder told ([`Closing::wanted`]) laid as a failure's
+    /// pause of `pause`: the socket out of the loop's set and the pause's
+    /// timer in it -- a pause that runs already begun again. Where the
+    /// kernel refuses to take the socket out, there is no pause: the
+    /// socket stays watched, and the refusal is handed back.
+    fn wanted(
+        &mut self,
+        pause: Duration,
+        poll: &mut Poll,
+        tokens: &mut TokenFactory,
+    ) -> Result<(), atomos_event_loop::Error> {
+        if self.pause.is_none() {
+            self.socket.pause();
+            if let Err(error) = self.socket.reregister(poll, tokens) {
+                self.socket.resume();
+                self.shared.rest.set(Rest::Accepting);
+                return Err(error);
+            }
+        }
+        self.shared.rest.set(Rest::Paused);
+        self.pause
+            .insert(Timer::from_duration(pause))
+            .register(poll, tokens)
     }
 }
 
@@ -413,7 +637,7 @@ impl<L: Listener> EventSource for Accepting<L> {
     /// connections accepted, [`AT_ONCE`] at the most or the holder's
     /// bound, a connection's own failure passed over, and handed to
     /// `callback` -- or the socket's end, where nothing waited and it was
-    /// shut.
+    /// shut, or where the kernel said it is no listening socket any more.
     ///
     /// Only the readiness's first `accept(2)` was told by the socket that a
     /// connection waits. Each later one asks whether another came, and
@@ -441,7 +665,7 @@ impl<L: Listener> EventSource for Accepting<L> {
             })?;
             if elapsed {
                 self.pause = None;
-                self.rest.set(Rest::Accepting);
+                self.shared.rest.set(Rest::Accepting);
                 self.socket.resume();
                 return Ok(PostAction::Reregister);
             }
@@ -464,13 +688,20 @@ impl<L: Listener> EventSource for Accepting<L> {
             if !first && result.is_err() {
                 return Ok(PostAction::Continue);
             }
+            if first
+                && let Err(error) = &result
+                && let Some(said) = broken(&self.shared.name, error)
+            {
+                callback(Accepted::Shut(said));
+                return Ok(PostAction::Remove);
+            }
             if first && matches!(result, Ok(None)) && shut(self.socket.get_ref()) {
                 callback(Accepted::Shut((
                     Priority::Warning,
                     &SOCKET_SHUT,
                     format!(
                         "{}: the socket was shut for reading, and accepts no connection any more",
-                        self.name
+                        self.shared.name
                     ),
                 )));
                 return Ok(PostAction::Remove);
@@ -489,25 +720,29 @@ impl<L: Listener> EventSource for Accepting<L> {
     /// source made of this one may register it at any time. A pause a
     /// close freed ([`Closing`]) ends here, its timer dropped -- once the
     /// socket is watched again: where the kernel refuses that, the pause
-    /// stands, and its timer, still in the loop, ends it.
+    /// stands, and its timer, still in the loop, ends it. A want its holder
+    /// told ([`Closing::wanted`]) begins its pause here.
     fn register(
         &mut self,
         poll: &mut Poll,
         tokens: &mut TokenFactory,
     ) -> Result<(), atomos_event_loop::Error> {
-        let freed = self.rest.get() == Rest::Freed && self.pause.is_some();
+        if let Rest::Wanting(pause) = self.shared.rest.get() {
+            return self.wanted(pause, poll, tokens);
+        }
+        let freed = self.shared.rest.get() == Rest::Freed && self.pause.is_some();
         if freed {
             self.socket.resume();
         }
         if let Err(error) = self.socket.reregister(poll, tokens) {
             if freed {
                 self.socket.pause();
-                self.rest.set(Rest::Paused);
+                self.shared.rest.set(Rest::Paused);
             }
             return Err(error);
         }
-        if self.rest.get() == Rest::Freed {
-            self.rest.set(Rest::Accepting);
+        if self.shared.rest.get() == Rest::Freed {
+            self.shared.rest.set(Rest::Accepting);
             self.pause = None;
         }
         if let Some(pause) = self.pause.as_mut() {
@@ -652,13 +887,14 @@ mod tests {
     use atomos_event_loop::EventLoop;
     use atomos_journal::Priority;
     use atomos_journal::message::Message;
-    use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
+    use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED, SOCKET_SHUT};
     use atomos_syscall_process::Errno;
     use atomos_testkit::timeout::Timeout;
     use tempfile::TempDir;
 
     use super::{
-        Accepted, Accepting, FIRST_PAUSE, Failures, GONE, LONGEST_PAUSE, Listener, Polled, serve,
+        Accepted, Accepting, BROKEN, FIRST_PAUSE, Failures, GONE, LONGEST_PAUSE, Listener,
+        ListeningSocket, Polled, Taken, serve,
     };
 
     /// What a process out of descriptors is told.
@@ -798,6 +1034,52 @@ mod tests {
         assert_eq!((answered, paused, said), (vec![1], vec![], 0));
     }
 
+    /// Verifies: REQ-SERVING-2. Technique: partition. Oracle: specification
+    /// (accept(2): `EBADF`, `ENOTSOCK`, `EINVAL`, `EOPNOTSUPP` -- no
+    /// listening socket).
+    ///
+    /// A thread that serves ends at the first failure that says its socket
+    /// is no listening one any more, said once and never paused for; the
+    /// connection after it is never asked for. The breaker beside it: a
+    /// want of a descriptor is paused for, and the next connection answered.
+    #[test]
+    fn a_thread_serves_no_more_once_its_socket_is_no_listening_one() {
+        for errno in BROKEN {
+            let connections = [Err(io::Error::from(errno)), Ok(1)];
+            let (mut answered, mut paused, mut said) = (Vec::new(), Vec::new(), Vec::new());
+            serve(
+                connections,
+                "keep",
+                |stream| answered.push(stream),
+                |pause: Duration| paused.push(pause),
+                |priority, message: &'static Message, line: &str| {
+                    said.push((priority, message.id, line.to_owned()));
+                },
+            );
+            assert_eq!((answered, paused), (vec![], vec![]), "{errno:?}");
+            assert_eq!(
+                said,
+                [(
+                    Priority::Warning,
+                    SOCKET_SHUT.id,
+                    format!(
+                        "keep: the socket is no listening socket any more: {}",
+                        atomos_error::said(&io::Error::from(errno))
+                    )
+                )]
+            );
+        }
+        let (mut answered, mut paused) = (Vec::new(), 0);
+        serve(
+            [Err(out_of_descriptors()), Ok(1)],
+            "keep",
+            |stream| answered.push(stream),
+            |_| paused += 1,
+            |_, _, _: &str| {},
+        );
+        assert_eq!((answered, paused), (vec![1], 1));
+    }
+
     /// Verifies: REQ-SERVING-2. Technique: boundary. Oracle: specification.
     #[test]
     fn a_run_paused_by_equal_bounds_waits_the_same_for_each_failure() {
@@ -900,6 +1182,124 @@ mod tests {
             .dispatch(Some(Duration::ZERO), &mut seen)
             .expect("dispatched");
         assert_eq!(seen, ["connection", "connection", "connection"]);
+    }
+
+    /// Verifies: REQ-SERVING-2. Technique: state-transition, fault-injection.
+    /// Oracle: specification.
+    ///
+    /// A connection its holder could not serve for want of a descriptor
+    /// pauses the socket as a failed accept does: counted in the run and
+    /// said as the run says it, nothing asked of the socket while the pause
+    /// stands -- a second want within it laying it anew --, and the run's
+    /// end said with the next connection accepted.
+    /// Where the kernel refuses to take the socket out of the loop's set,
+    /// there is no pause, and the refusal is handed to the holder.
+    #[test]
+    fn a_connection_its_holder_could_not_serve_for_want_pauses_the_socket() {
+        let (one, _) = UnixStream::pair().expect("a pair");
+        let (_directory, _client, scripted) = scripted([Ok(Some(one))]);
+        let refused = Rc::clone(&scripted.refused);
+        let long = Timeout::Answer.duration() * 4;
+        let accepting = Accepting::new(scripted, "scripted").pausing(long, long);
+        assert_eq!(accepting.name(), "scripted");
+        let closing = accepting.closing();
+        let mut event_loop = EventLoop::<Vec<&'static str>>::new().expect("a loop");
+        let handle = event_loop.handle();
+        let token = handle
+            .insert_source(accepting, |accepted, seen: &mut Vec<&'static str>| {
+                seen.push(match accepted {
+                    Accepted::Connection(_) => "connection",
+                    Accepted::Resumed(_) => "resumed",
+                    Accepted::Refused { .. } => "refused",
+                    Accepted::Shut(_) => "shut",
+                });
+            })
+            .expect("inserted");
+        let (pause, said) = closing.wanted(&out_of_descriptors());
+        assert_eq!(pause, long);
+        assert_eq!(
+            said.map(|(priority, message, _)| (priority, message.id)),
+            Some((Priority::Error, CONNECTION_NOT_ACCEPTED.id))
+        );
+        handle.update(token).expect("paused");
+        let mut seen = Vec::new();
+        event_loop
+            .dispatch(Some(Duration::ZERO), &mut seen)
+            .expect("dispatched");
+        assert_eq!(seen, Vec::<&str>::new(), "asked within its pause");
+        // A second want within the pause lays its pause anew: the socket
+        // stays out, said as the run's second failure.
+        let (pause, said) = closing.wanted(&out_of_descriptors());
+        assert_eq!(pause, long);
+        assert!(
+            said.is_some_and(|(_, _, line)| line.contains(", 2 time(s) in a row: ")),
+            "the second failure"
+        );
+        handle.update(token).expect("paused anew");
+        event_loop
+            .dispatch(Some(Duration::ZERO), &mut seen)
+            .expect("dispatched");
+        assert_eq!(seen, Vec::<&str>::new(), "asked within its pause");
+        // A close ends the pause: the waiting client is taken, the run's end
+        // said first.
+        assert!(closing.closed());
+        handle.update(token).expect("watched again");
+        event_loop
+            .dispatch(Some(Duration::ZERO), &mut seen)
+            .expect("dispatched");
+        assert_eq!(seen, ["resumed", "connection"]);
+        // The kernel will not take the socket out: no pause stands.
+        refused.set(true);
+        let _ = closing.wanted(&out_of_descriptors());
+        assert!(handle.update(token).is_err());
+        assert!(!closing.closed(), "a pause stands");
+    }
+
+    /// Verifies: REQ-SERVING-2. Technique: partition. Oracle: specification
+    /// (accept(2): `EBADF`, `ENOTSOCK`, `EINVAL`, `EOPNOTSUPP` -- no
+    /// listening socket).
+    ///
+    /// A socket the kernel says is no listening one any more leaves the
+    /// loop at its first such failure, said once, as a shut one does; the
+    /// breaker beside it, a want of a descriptor, pauses the socket and
+    /// keeps it.
+    #[test]
+    fn a_socket_that_is_no_listening_one_any_more_leaves_the_loop() {
+        let accepted = |errno: Errno| {
+            let (_directory, _client, scripted) = scripted([Err(io::Error::from(errno))]);
+            let mut event_loop = EventLoop::<Vec<Accepted<UnixStream>>>::new().expect("a loop");
+            event_loop
+                .handle()
+                .insert_source(
+                    Accepting::new(scripted, "scripted"),
+                    |accepted, seen: &mut Vec<Accepted<UnixStream>>| seen.push(accepted),
+                )
+                .expect("inserted");
+            let mut seen = Vec::new();
+            event_loop
+                .dispatch(Some(Duration::ZERO), &mut seen)
+                .expect("dispatched");
+            seen
+        };
+        for errno in BROKEN {
+            let seen = accepted(errno);
+            let [Accepted::Shut((priority, message, line))] = seen.as_slice() else {
+                panic!("{errno:?}: {seen:?}");
+            };
+            assert_eq!((*priority, message.id), (Priority::Warning, SOCKET_SHUT.id));
+            assert_eq!(
+                *line,
+                format!(
+                    "scripted: the socket is no listening socket any more: {}",
+                    atomos_error::said(&io::Error::from(errno))
+                )
+            );
+        }
+        let seen = accepted(Errno::MFILE);
+        assert!(
+            matches!(seen.as_slice(), [Accepted::Refused { .. }]),
+            "{seen:?}"
+        );
     }
 
     /// Verifies: REQ-SERVING-2. Technique: fault-injection. Oracle:
@@ -1059,5 +1459,174 @@ mod tests {
         assert_eq!(*message, &ACCEPTING_AGAIN);
         assert_eq!(line, "socket: accepting again, after 1 failure(s) in a row");
         drop(full);
+    }
+
+    /// A Unix stream socket bound at `name` in `directory`, which does not
+    /// wait.
+    fn unix_socket(directory: &TempDir, name: &str) -> std::os::fd::OwnedFd {
+        use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType, Waiting};
+
+        let socket = atomos_syscall::net::socket_waiting(
+            AddressFamily::UNIX,
+            SocketType::STREAM,
+            None,
+            Waiting::Returns,
+        )
+        .expect("a socket");
+        let address = SocketAddrUnix::new(directory.path().join(name)).expect("an address");
+        atomos_syscall::net::bind(&socket, &address).expect("bound");
+        socket
+    }
+
+    /// A client of the socket at `name` in `directory`, bound at a path of
+    /// its own, `client`, so that the kernel has an address to write for
+    /// it: the client and its address as the kernel holds it.
+    fn named_client(
+        directory: &TempDir,
+        name: &str,
+        client: &str,
+    ) -> (std::os::fd::OwnedFd, atomos_syscall::net::SocketAddrAny) {
+        use atomos_syscall::net::SocketAddrUnix;
+
+        let socket = unix_socket(directory, client);
+        // A Unix connection is made at once while the backlog has room,
+        // though the socket does not wait.
+        let address = SocketAddrUnix::new(directory.path().join(name)).expect("an address");
+        atomos_syscall::net::connect(&socket, &address).expect("connected");
+        let named = atomos_syscall::net::getsockname(&socket).expect("its address");
+        (socket, named)
+    }
+
+    /// Verifies: REQ-SERVING-2. Technique: partition. Oracle: specification
+    /// (accept(2): the address is the peer's, written at the connection).
+    ///
+    /// A socket held by its descriptor hands each connection with the
+    /// address the kernel wrote for its peer, made not to wait as it was
+    /// accepted -- through a loop as by itself --; none waiting is no
+    /// failure, and a socket that does not listen fails as the kernel says.
+    #[test]
+    fn a_socket_held_by_its_descriptor_hands_each_connection_with_its_peer_s_address() {
+        use atomos_syscall::fs::{OFlags, fcntl_getfl};
+        use atomos_syscall::net::SocketAddrAny;
+
+        // Shallow enough for a socket's address (§5d rule 31).
+        let directory = atomos_testkit::shallow::directory("accepting").expect("a directory");
+        let listener = unix_socket(&directory, "socket");
+        atomos_syscall::net::listen(&listener, 16).expect("listening");
+        let socket = ListeningSocket::try_from(listener).expect("a Unix socket admitted");
+        assert!(matches!(socket.accept_stream(), Ok(None)));
+        let (_first, first) = named_client(&directory, "socket", "first");
+        let Ok(Some(Taken {
+            socket: taken,
+            peer,
+        })) = socket.accept_stream()
+        else {
+            panic!("the waiting connection taken");
+        };
+        assert_eq!(peer, first, "the peer's address, as the kernel wrote it");
+        let flags = fcntl_getfl(&taken).expect("its flags");
+        assert!(flags.contains(OFlags::NONBLOCK), "{flags:?}");
+        // Through a loop: the socket waited on, its connection's peer named.
+        let (_second, second) = named_client(&directory, "socket", "second");
+        let mut event_loop = EventLoop::<Vec<Taken>>::new().expect("a loop");
+        event_loop
+            .handle()
+            .insert_source(
+                Accepting::new(socket, "held"),
+                |accepted, taken: &mut Vec<Taken>| {
+                    if let Accepted::Connection(connection) = accepted {
+                        taken.push(connection);
+                    }
+                },
+            )
+            .expect("inserted");
+        let mut taken = Vec::new();
+        event_loop
+            .dispatch(Some(Timeout::Answer.duration()), &mut taken)
+            .expect("dispatched");
+        let peers: Vec<SocketAddrAny> = taken
+            .iter()
+            .map(|connection| {
+                // The connection is its own descriptor.
+                assert_eq!(
+                    std::os::fd::AsRawFd::as_raw_fd(&connection.as_fd()),
+                    std::os::fd::AsRawFd::as_raw_fd(&connection.socket)
+                );
+                connection.peer
+            })
+            .collect();
+        assert_eq!(peers, [second]);
+        // A socket that does not listen fails as the kernel says.
+        let unlistening =
+            ListeningSocket::try_from(unix_socket(&directory, "unlistening")).expect("admitted");
+        assert!(unlistening.as_fd().try_clone_to_owned().is_ok());
+        assert_eq!(
+            unlistening
+                .accept_stream()
+                .map(|_| ())
+                .map_err(|error| error.raw_os_error()),
+            Err(Some(22))
+        );
+    }
+
+    /// What making a [`ListeningSocket`] of `socket` answered: `Ok(())`
+    /// where it was admitted, the refusal's text where it was not.
+    fn admitted(socket: std::os::fd::OwnedFd) -> Result<(), String> {
+        ListeningSocket::try_from(socket)
+            .map(|_| ())
+            .map_err(|refused| atomos_error::said(&refused))
+    }
+
+    /// Verifies: REQ-SERVING-13. Technique: partition. Oracle: specification
+    /// (the coordinator's ruling of 2026-12-30 on decision 0381: a socket
+    /// held by its descriptor is a Unix or a vsock one; TCP's accepting is
+    /// the brief 01-tcpaccepting's).
+    ///
+    /// A TCP listener handed as a socket held by its descriptor is refused
+    /// as it is made, IPv4's and IPv6's each by its family's name and with
+    /// the way TCP is accepted by; a socket of another family -- netlink's
+    /// -- is refused as of another family, named. The breaker beside them:
+    /// a Unix listener and a vsock socket are admitted.
+    #[test]
+    fn a_tcp_listener_handed_as_a_socket_held_by_its_descriptor_is_refused() {
+        use std::net::{Ipv4Addr, Ipv6Addr, TcpListener};
+        use std::os::fd::OwnedFd;
+
+        use atomos_syscall::net::{AddressFamily, SocketType, socket};
+
+        let way = "which is accepted not here but by the way the brief 01-tcpaccepting lays \
+                   for TCP (decision 0381): hand a Unix or a vsock socket";
+        let four = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
+        assert_eq!(
+            admitted(OwnedFd::from(four)),
+            Err(format!("the socket is of AF_INET, IPv4's family, {way}"))
+        );
+        // A listener on IPv6's loopback where the machine has one, else a
+        // socket of the family.
+        let six = TcpListener::bind((Ipv6Addr::LOCALHOST, 0)).map_or_else(
+            |_| socket(AddressFamily::INET6, SocketType::STREAM, None).expect("a socket"),
+            OwnedFd::from,
+        );
+        assert_eq!(
+            admitted(six),
+            Err(format!("the socket is of AF_INET6, IPv6's family, {way}"))
+        );
+        let netlink = socket(AddressFamily::NETLINK, SocketType::RAW, None).expect("a socket");
+        assert_eq!(
+            admitted(netlink),
+            Err(
+                "the socket is of another family, AF_NETLINK, than Unix and vsock, the two a \
+                 listening socket of the serving core may be: hand a Unix or a vsock socket"
+                    .to_owned()
+            )
+        );
+        // Admitted: a Unix listener, and a vsock socket, which the kernel
+        // makes without a vsock device.
+        let directory = atomos_testkit::shallow::directory("accepting").expect("a directory");
+        let unix = unix_socket(&directory, "socket");
+        atomos_syscall::net::listen(&unix, 1).expect("listening");
+        assert_eq!(admitted(unix), Ok(()));
+        let vsock = socket(AddressFamily::VSOCK, SocketType::STREAM, None).expect("a socket");
+        assert_eq!(admitted(vsock), Ok(()));
     }
 }

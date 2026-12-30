@@ -7,8 +7,9 @@
 
 //! The connections a service holds, counted in all and per source -- the
 //! user the kernel names at a Unix socket's `connect`, the address prefix
-//! of a TCP peer -- and held to the service's [`Caps`]: the one census of
-//! both drives, the serving loop's one thread and atomos-reactor's many.
+//! of a TCP peer, the context ID of a vsock peer's machine -- and held to
+//! the service's [`Caps`]: the one census of both drives, the serving
+//! loop's one thread and atomos-reactor's many.
 //!
 //! A connection admitted holds a [`Place`] in the census, which it gives
 //! back as it is dropped, however the connection ends. The census is
@@ -46,6 +47,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use atomos_peer::User;
+use atomos_syscall::net::SocketAddrVsock;
 
 use crate::Caps;
 
@@ -110,14 +112,53 @@ impl Source for Prefix {
     }
 }
 
+/// The source of a vsock peer: the context ID the host's kernel gave the
+/// peer's machine, as it wrote it in the peer's address at the connection
+/// (vsock(7)) -- a virtual machine's, which no guest says of itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ContextId(u32);
+
+impl From<SocketAddrVsock> for ContextId {
+    /// The context ID of `address`, a peer's as the kernel wrote it.
+    fn from(address: SocketAddrVsock) -> Self {
+        Self(address.cid())
+    }
+}
+
+impl ContextId {
+    /// The number.
+    #[must_use]
+    pub const fn cid(self) -> u32 {
+        self.0
+    }
+}
+
+impl Source for ContextId {
+    /// The virtual machines that hold connections to one service of their
+    /// node at once are a few dozen at the most -- the instance channel's
+    /// listener holds 16 --: 1,024 counters a row, 8 KiB in all. A machine
+    /// both of whose counters others hold is refused as though it held its
+    /// cap: with a cap of one and fifteen others held, at most
+    /// (15/1024)^2, about one admission in 4,660.
+    const COUNTERS: usize = 1 << 10;
+
+    const NAME: &'static str = "context ID";
+
+    fn number(&self) -> u128 {
+        u128::from(self.0)
+    }
+}
+
 /// Which cap a connection would have passed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum Full {
     /// The service holds its most connections.
     #[error("the service holds its most connections, {0}")]
     Total(NonZeroU32),
-    /// The connection's source holds the most connections allowed it.
-    #[error("the {source_name} holds the most connections allowed, {cap}")]
+    /// The connection's source is counted at the most connections allowed
+    /// it: its own, or -- rarely, a count-min table's way -- another
+    /// source's counted with it in both rows.
+    #[error("the {source_name} is counted at the most connections allowed, {cap}")]
     Source {
         /// What the source is: [`Source::NAME`].
         source_name: &'static str,
@@ -282,7 +323,7 @@ mod tests {
     use atomos_peer::User;
     use proptest::prelude::*;
 
-    use super::{Census, Full, Keyed, Prefix, Source};
+    use super::{Census, ContextId, Full, Keyed, Prefix, Source};
     use crate::Caps;
 
     /// The same hash for every census: a test's counters are where it can
@@ -372,7 +413,7 @@ mod tests {
         let _again = census.admit(&Uid(1), || false).expect("1 again");
         assert_eq!(
             user_full.to_string(),
-            "the user holds the most connections allowed, 2"
+            "the user is counted at the most connections allowed, 2"
         );
         assert_eq!(
             Full::Total(cap(3)).to_string(),
@@ -521,6 +562,39 @@ mod tests {
         };
         assert_ne!(order(&first), order(&other));
         assert_ne!(order(&first), order(&second));
+    }
+
+    /// Verifies: REQ-SERVING-3. Technique: boundary. Oracle: specification
+    /// (vsock(7): a peer's machine is its context ID, whatever its port).
+    ///
+    /// A virtual machine is counted by its context ID alone: a second
+    /// connection of one machine, from another port, is over a cap of one
+    /// while another machine is admitted -- and the place given back, the
+    /// machine is admitted again.
+    #[test]
+    fn a_virtual_machine_is_counted_by_its_context_id_whatever_its_port() {
+        use atomos_syscall::net::SocketAddrVsock;
+
+        let census = Census::<ContextId>::new(Caps::new(cap(16), cap(1)));
+        let machine = ContextId::from(SocketAddrVsock::new(3, 1_024));
+        assert_eq!(machine.cid(), 3);
+        assert_eq!(machine.number(), 3);
+        let first = census.admit(&machine, || false).expect("the first");
+        let again = ContextId::from(SocketAddrVsock::new(3, 2_048));
+        assert_eq!(again, machine);
+        assert_eq!(
+            census.admit(&again, || false).err(),
+            Some(Full::Source {
+                source_name: "context ID",
+                cap: cap(1)
+            })
+        );
+        let _other = census
+            .admit(&ContextId::from(SocketAddrVsock::new(4, 1_024)), || false)
+            .expect("another machine");
+        drop(first);
+        let _again = census.admit(&again, || false).expect("admitted again");
+        assert_eq!(total(&census), 2);
     }
 
     /// Verifies: REQ-SERVING-3. Technique: partition. Oracle: specification.
