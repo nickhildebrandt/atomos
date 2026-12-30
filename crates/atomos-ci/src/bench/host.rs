@@ -70,11 +70,11 @@ pub fn own_of(stat: &str) -> Option<f64> {
 
 /// Every processor's busy time from `/proc/stat`'s text, in seconds: all
 /// but idle and the wait for input and output, as the one reader of it
-/// says them ([`atomos_syscall_process::processor_time::machine`]).
+/// says them (`atomos_syscall_process::processor_ticks`).
 #[must_use]
 pub fn busy_of(stat: &str) -> Option<f64> {
     Some(tick_seconds(
-        atomos_syscall_process::processor_time::machine(stat)?.busy,
+        atomos_syscall_process::processor_ticks::read(stat)?.busy,
     ))
 }
 

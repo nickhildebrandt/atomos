@@ -12,8 +12,12 @@
 //!
 //! - **What a test needs** is the memory and the processors of every
 //!   machine it boots at once ([`Need`]): each as its QEMU is told, the
-//!   memory with what QEMU itself takes beside the guest's
-//!   ([`HYPERVISOR`]). The breaking run and a disturbance's restart boot
+//!   memory at what the machine is reserved at -- all it is given and what
+//!   its QEMU and its TPM hold beside it, by the display it shows on
+//!   (`atomos_qemu::reservation::needed`, measurement 0436), as its boot
+//!   reserves it at a run's broker and the CI admits it: one figure of a
+//!   machine's memory for `atomos test` and the CI. The breaking run and a
+//!   disturbance's restart boot
 //!   the same machines again, one boot after another, never beside them.
 //! - **What the host has** is measured once, at the start ([`Room`]): the
 //!   memory free -- the kernel's estimate of what programs can be given
@@ -43,7 +47,7 @@
 //! said before the first boot ([`Plan::said`]): which tests run beside
 //! which, and why no more.
 
-use std::num::NonZeroUsize;
+use std::num::{NonZeroU64, NonZeroUsize};
 use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -51,14 +55,8 @@ use std::time::Duration;
 
 use anyhow::{Context as _, Error};
 use atomos_output::Output;
-
-/// What QEMU takes of the host's memory beside the guest's own, for each
-/// machine, with the TPM it runs beside it: its code, the firmware's flash
-/// and variables, its devices' rings and the page tables of the guest's
-/// memory. Measured with a project's machines booted (measurement 0426):
-/// 34 to 42 MiB resident beyond the guest's memory, which the guest
-/// touches whole, and 8 MiB its TPM's -- rounded up.
-pub(super) const HYPERVISOR: u64 = 64 << 20;
+use atomos_qemu::machine::Display;
+use atomos_qemu::reservation::needed;
 
 /// The window the processors' idle share is measured over, once before
 /// the first boot: two seconds, two hundred ticks of each processor at the
@@ -72,7 +70,8 @@ pub(super) const WINDOW: Duration = Duration::from_secs(2);
 /// claims asked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Need {
-    /// Bytes: each machine's memory and [`HYPERVISOR`].
+    /// Bytes: each machine at what it is reserved at
+    /// (`atomos_qemu::reservation::needed`).
     pub(super) memory: u64,
     /// The processors QEMU is told, added up.
     pub(super) processors: u64,
@@ -82,10 +81,10 @@ pub(super) struct Need {
 
 impl Need {
     /// A test that boots machines of `machines` -- each its memory in
-    /// mebibytes and its processors -- and asks `claims` claims in each of
-    /// `rounds` rounds.
+    /// mebibytes, its processors and the display it shows on -- and asks
+    /// `claims` claims in each of `rounds` rounds.
     pub(super) fn of(
-        machines: impl IntoIterator<Item = (u64, u32)>,
+        machines: impl IntoIterator<Item = (NonZeroU64, u32, Display)>,
         claims: u64,
         rounds: u64,
     ) -> Self {
@@ -95,11 +94,10 @@ impl Need {
                 processors: 0,
                 asks: claims.saturating_mul(rounds),
             },
-            |need, (mebibytes, processors)| Self {
+            |need, (mebibytes, processors, display)| Self {
                 memory: need
                     .memory
-                    .saturating_add(mebibytes.saturating_mul(1 << 20))
-                    .saturating_add(HYPERVISOR),
+                    .saturating_add(needed(mebibytes, display).saturating_mul(1 << 20)),
                 processors: need.processors.saturating_add(u64::from(processors)),
                 ..need
             },
@@ -359,13 +357,15 @@ pub(super) fn run<T: Send>(plan: &Plan, work: impl Fn(usize) -> T + Sync) -> Vec
 
 #[cfg(test)]
 mod tests {
-    use std::num::NonZeroUsize;
+    use std::num::{NonZeroU64, NonZeroUsize};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Condvar, Mutex};
 
+    use atomos_qemu::machine::Display;
+    use atomos_qemu::reservation::{OWN, OWN_SHOWN};
     use proptest::prelude::*;
 
-    use super::{Bound, HYPERVISOR, Need, Plan, Room, planned, run};
+    use super::{Bound, Need, Plan, Room, planned, run};
 
     const GIB: u64 = 1 << 30;
 
@@ -381,13 +381,25 @@ mod tests {
         NonZeroUsize::new(count)
     }
 
-    /// Verifies: REQ-TEST-852. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-TEST-852. Technique: partition (a machine that shows
+    /// on a screen, one that does not). Oracle: specification -- each
+    /// machine at what its boot reserves it at
+    /// (`atomos_qemu::reservation::needed`, measurement 0436).
     #[test]
     fn a_test_needs_every_machine_it_boots_at_once_and_what_qemu_takes_beside_each() {
-        // The router of 3.5 GiB and a processor, the desk of 4 and two, the
-        // prober of 1.5 and one.
-        let need = Need::of([(3584, 1), (4096, 2), (1536, 1)], 40, 11);
-        assert_eq!(need.memory, 9 * GIB + 3 * HYPERVISOR);
+        // The router of 3.5 GiB and a processor, the desk of 4 and two,
+        // each on a screen, the prober of 1.5 and one, on none.
+        let mebibytes = |count| NonZeroU64::new(count).expect("some");
+        let need = Need::of(
+            [
+                (mebibytes(3584), 1, Display::OF_A_MACHINE),
+                (mebibytes(4096), 2, Display::OF_A_MACHINE),
+                (mebibytes(1536), 1, Display::None),
+            ],
+            40,
+            11,
+        );
+        assert_eq!(need.memory, 9 * GIB + (3 * OWN + 2 * OWN_SHOWN) * (1 << 20));
         assert_eq!(need.processors, 4);
         assert_eq!(need.asks, 440);
     }

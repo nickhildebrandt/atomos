@@ -21,7 +21,8 @@ atomos-accounts = { workspace = true }
 # The kernel: a socket's peer as a pidfd, and whether its process is still
 # there (decision 0125).
 atomos-syscall = { workspace = true }
-# The error number a call fails with, and a process's id (decision 0200).
+# The error number a call fails with, a process's id (decision 0200), and
+# the unit's memory.peak by the one reader of a group's memory (control_group).
 atomos-syscall-process = { workspace = true }
 thiserror = { workspace = true }
 

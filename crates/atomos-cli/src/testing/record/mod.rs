@@ -35,7 +35,8 @@ use std::time::SystemTime;
 
 use anyhow::{Context as _, Error, bail};
 use atomos_config::coverage::record::{self as surface, Connection};
-use atomos_hardware::free::{self, Ticks};
+use atomos_hardware::free;
+use atomos_syscall_process::processor_ticks::Ticks;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use atomos_test_world::answer::{Answer as Line, Said, Speaker, Taken, Verdict};
 use serde::Serialize;
@@ -380,7 +381,7 @@ impl From<Taken> for HostTook {
 }
 
 /// The run's host's own load since the run began, as its kernel accounts
-/// it (`/proc/stat`, the one reader of `atomos_hardware::free`): beside
+/// it (`/proc/stat`, read under its root by `atomos_hardware::free`): beside
 /// what each machine's host took from it ([`HostTook`]), what the host that
 /// ran them did meanwhile. Its processors' ticks -- hundredths of a second
 /// -- in every state, in work (steal among it), and as steal its own host
@@ -410,10 +411,10 @@ impl HostAccounted {
     /// The host's under `root` now, where its kernel says it: both
     /// figures of one reading of `/proc/stat`.
     fn now(root: &Path) -> Option<Self> {
-        let stat = std::fs::read_to_string(root.join("proc/stat")).ok()?;
+        let (ticks, accounted) = free::processors_read(root).ok()?;
         Some(Self {
-            ticks: free::ticks(&stat)?,
-            steal: free::accounted(&stat)?.steal,
+            ticks,
+            steal: accounted.steal,
         })
     }
 

@@ -2174,7 +2174,7 @@ mod formats {
 }
 
 mod hosts {
-    use atomos_hardware::free::Ticks;
+    use atomos_syscall_process::processor_ticks::Ticks;
     use atomos_test_world::answer::{Answer as Line, Speaker, Taken, Verdict};
 
     use super::super::{HostAccounted, HostLoad, HostTook, Phase, ctrf, kinds};

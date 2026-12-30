@@ -381,7 +381,7 @@ mod tests {
     /// it in the apps' slice.
     #[test]
     fn the_driver_lays_the_job_s_scope_in_its_own_slice() {
-        let words = crate::plan::FLAKES_SCOPE;
+        let words = crate::plan::DELEGATED_SCOPE;
         assert!(words.contains(&"--slice-inherit"), "{words:?}");
         assert!(
             !words.iter().any(|word| word.starts_with("--slice=")),

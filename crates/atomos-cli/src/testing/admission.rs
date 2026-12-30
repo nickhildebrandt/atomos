@@ -14,7 +14,8 @@
 //!   process may run on -- its affinity and its control group's quota, as
 //!   the standard library counts them -- the share no other program kept
 //!   busy while the main world ran, from the processors' time the kernel
-//!   counts ([`Spent`], [`atomos_syscall_process::processor_time`]) as the image's
+//!   counts ([`Spent`], [`atomos_syscall_process::processor_ticks`] and
+//!   [`atomos_syscall_process::processor_time`]) as the image's
 //!   test began and as its worlds of tests of steps are about to start: the
 //!   time they were idle, and the time this run spent itself -- its main
 //!   world's machines, which have stopped by then, among it. A host whose
@@ -29,7 +30,7 @@
 //!   (roadmap M0.493), so the worlds are not counted by it here. Where none
 //!   is named -- a person's `atomos test`, a test run by itself -- nothing
 //!   reserves it, and the host's room is what it has available
-//!   ([`atomos_engine::host::available_memory`]: `MemAvailable`, or what
+//!   ([`atomos_hardware::free::memory`]: `MemAvailable`, or what
 //!   this process's control group may still take, whichever is less).
 //! - **As many at once as all of it holds** ([`at_once`]), one at the least
 //!   -- a host too small for two still takes every world, one after the
@@ -44,7 +45,8 @@ use std::num::{NonZeroU32, NonZeroUsize};
 use std::path::Path;
 
 use anyhow::{Context as _, Error, anyhow};
-use atomos_syscall_process::processor_time::{self, Machine};
+use atomos_syscall_process::processor_ticks::{self, Ticks};
+use atomos_syscall_process::processor_time;
 
 /// Where the kernel says what time the processors spent.
 const STAT: &str = "proc/stat";
@@ -106,7 +108,7 @@ impl Room {
     /// The room of the machine whose root is `root`, of which this process
     /// may run on `processors`, its processors' time `earlier` and `later`
     /// ([`Room::of`]), and its memory what it has available
-    /// ([`atomos_engine::host::available_memory`]) -- none counted where it
+    /// ([`atomos_hardware::free::memory`]) -- none counted where it
     /// is `brokered`.
     ///
     /// # Errors
@@ -122,7 +124,7 @@ impl Room {
         let memory = if brokered {
             None
         } else {
-            Some(atomos_engine::host::available_memory(root).ok_or_else(|| {
+            Some(atomos_hardware::free::memory(root).ok().ok_or_else(|| {
                 anyhow!(
                     "the kernel says nothing of the memory it has available: {} holds no \
                      MemAvailable, or cannot be read",
@@ -166,14 +168,18 @@ impl Room {
 /// from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Spent {
-    pub(super) host: Machine,
+    pub(super) host: Ticks,
     pub(super) own: u64,
 }
 
 impl Default for Spent {
     fn default() -> Self {
         Self {
-            host: Machine { busy: 0, all: 0 },
+            host: Ticks {
+                busy: 0,
+                all: 0,
+                processors: 0,
+            },
             own: 0,
         }
     }
@@ -211,7 +217,7 @@ impl Spent {
     ///
     /// Where either does not say it as the kernel writes it.
     pub(super) fn of((stat, own): (&str, &str)) -> Result<Self, Error> {
-        let host = processor_time::machine(stat).ok_or_else(|| {
+        let host = processor_ticks::read(stat).ok_or_else(|| {
             anyhow!("/{STAT} does not begin with the processors' time, as the kernel writes it")
         })?;
         let own = processor_time::process(own)
@@ -306,29 +312,22 @@ impl super::Boot<'_> {
     /// Every machine a boot of the image starts, by name, with the memory
     /// it is given, the display it shows on and its processors: the
     /// project's other machines beside it, the image and, where one stands
-    /// beside it, the prober.
+    /// beside it, the prober -- the one list the plan counts too
+    /// ([`super::started`]).
     pub(super) fn machines(&self) -> Vec<Starting<'_>> {
-        let image = Starting {
-            name: self.display,
-            memory: self.memory.unwrap_or(self.carried.memory),
-            display: atomos_qemu::machine::Display::OF_A_MACHINE,
-            processors: self.carried.processors,
-        };
-        let prober = self.prober.map(|_| Starting {
-            name: "the prober",
-            memory: super::PROBER_MEMORY,
-            display: atomos_qemu::machine::Display::None,
-            processors: super::PROBER_PROCESSORS,
-        });
-        self.neighbours
-            .iter()
-            .map(|neighbour| Starting {
-                name: neighbour.name.as_str(),
-                memory: neighbour.carried.memory,
-                display: atomos_qemu::machine::Display::OF_A_MACHINE,
-                processors: neighbour.carried.processors,
+        let image = (
+            self.display,
+            self.memory.unwrap_or(self.carried.memory),
+            self.carried.processors,
+        );
+        super::started(image, self.prober.is_some(), self.neighbours)
+            .into_iter()
+            .map(|(name, memory, processors, display)| Starting {
+                name,
+                memory,
+                display,
+                processors,
             })
-            .chain([Some(image), prober].into_iter().flatten())
             .collect()
     }
 
@@ -365,7 +364,7 @@ impl super::Boot<'_> {
 mod tests {
     use std::num::{NonZeroU32, NonZeroUsize};
 
-    use atomos_syscall_process::processor_time::Machine;
+    use atomos_syscall_process::processor_ticks::Ticks;
 
     use super::{Need, Room, Spent, at_once, said};
 
@@ -382,7 +381,11 @@ mod tests {
     /// spent `own`.
     const fn at((busy, all, own): (u64, u64, u64)) -> Spent {
         Spent {
-            host: Machine { busy, all },
+            host: Ticks {
+                busy,
+                all,
+                processors: 1,
+            },
             own,
         }
     }
@@ -536,14 +539,15 @@ mod tests {
 
     /// Requirement rule 3.3 (roadmap M0.491): the processors' time is the
     /// host's from `/proc/stat` and the run's own, with the children it
-    /// reaped, from `/proc/self/stat`, by their one reader
-    /// ([`atomos_syscall_process::processor_time`]), and either misread is said,
+    /// reaped, from `/proc/self/stat`, by the one reader of each
+    /// ([`atomos_syscall_process::processor_ticks`],
+    /// [`atomos_syscall_process::processor_time`]), and either misread is said,
     /// naming its file. Technique: partition -- both as the kernel writes
     /// them, each malformed, a process's own and its children's past a
     /// count. Oracle: `proc_stat(5)` and `proc_pid_stat(5)`, added by hand.
     #[test]
     fn the_processors_time_is_the_host_s_and_the_run_s_own() {
-        let stat = "cpu  1 2 3 4 5 6 7 8 9 10\n";
+        let stat = "cpu  1 2 3 4 5 6 7 8 9 10\ncpu0 1 2 3 4 5 6 7 8 9 10\n";
         let own = "7 (atomos) S 1 2 3 4 5 6 7 8 9 10 40 12 300 7 20 0\n";
         assert_eq!(
             Spent::of((stat, own)).expect("read"),

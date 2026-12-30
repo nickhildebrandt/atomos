@@ -420,6 +420,71 @@ fn a_test_born_in_its_group_is_told_where_to_name_its_case() {
     }
 }
 
+/// Verifies: REQ-CI-492. Technique: example (a stand-in that starts, one
+/// that cannot be found). Oracle: systemd-run(1) -- the words it is asked
+/// with, the caller's variables and standard input handed on.
+///
+/// `cargo xtask control-groups scope`: the driver asks the user's service
+/// manager for the run's scope by becoming `systemd-run` -- here a
+/// stand-in on the path that says what it was asked and with which of the
+/// caller's variables -- which starts the driver in it to lay the run, its
+/// standard input handed on; one that cannot be started is said, with 1.
+#[test]
+fn a_run_s_scope_is_asked_for_by_the_driver_becoming_systemd_run() {
+    let fixture = Fixture::new(TOOLS);
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let stand_in = directory.path().join("systemd-run");
+    atomos_testkit::executable::write(
+        &stand_in,
+        "#!/bin/sh\nprintf '%s\\n' \"$*\" \"broker=$ATOMOS_MEMORY_BROKER\"\nexec cat\n",
+        0o755,
+    );
+    let path = format!(
+        "{}:{}",
+        directory.path().display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let asked = |path: &str| {
+        Said::from(
+            fixture
+                .command(&[
+                    "control-groups",
+                    "scope",
+                    "atomos-acceptance-7-1",
+                    "64",
+                    "memory.tsv",
+                    "commit",
+                    "3",
+                    "dir",
+                    "bin",
+                    "out",
+                ])
+                .env("PATH", path)
+                .env("ATOMOS_MEMORY_BROKER", "/run/broker")
+                .stdin(&b"60\ta\n"[..])
+                .output()
+                .expect("ran"),
+        )
+    };
+    let said = asked(&path);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    let mut lines = said.output.lines();
+    let words = lines.next().expect("what systemd-run was asked");
+    assert!(
+        words.starts_with(
+            "--user --scope --slice-inherit --quiet --collect --property=Delegate=yes \
+             --unit=atomos-acceptance-7-1.scope --property=CPUWeight=300 -- "
+        ) && words.ends_with(" control-groups laid 64 memory.tsv commit 3 dir bin out"),
+        "{said:?}"
+    );
+    assert_eq!(lines.next(), Some("broker=/run/broker"), "{said:?}");
+    assert_eq!(lines.next(), Some("60\ta"), "the tests handed on: {said:?}");
+    let nowhere = directory.path().join("nowhere");
+    let said = asked(nowhere.to_str().expect("a path in UTF-8"));
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(said.errors.contains("could not be started"), "{said:?}");
+}
+
 /// `cargo xtask acceptance` refuses a command line out of its form, and a
 /// list of tests that does not read, with 3; a history of what the tests
 /// held that cannot be read, and results that cannot be written, are said,

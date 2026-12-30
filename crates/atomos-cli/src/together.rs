@@ -90,13 +90,17 @@ pub(crate) fn at_once<T: Send>(
 
 /// What a run that builds several machines at once has: the processors this
 /// process may run on, and the memory the machine has available to it
-/// ([`atomos_engine::host::available_memory`]) -- all of it where that is
-/// not known.
+/// (`atomos_hardware::free::memory`: the machine's, or its control
+/// groups' room where that is less) -- all of it where that is not known.
+/// A bound that is there and cannot be read stops no build here: every
+/// step of a build reads it again before it starts and is refused, saying
+/// the group and why (`atomos_engine::sandbox::room::Free::now`), so that
+/// no build runs past it.
 fn budget() -> atomos_engine::actions::Budget {
     let cores = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
     atomos_engine::actions::Budget {
         cores: u64::try_from(cores).unwrap_or(u64::MAX),
-        memory_bytes: atomos_engine::host::available_memory(Path::new("/")).unwrap_or(u64::MAX),
+        memory_bytes: atomos_hardware::free::memory(Path::new("/")).unwrap_or(u64::MAX),
     }
 }
 

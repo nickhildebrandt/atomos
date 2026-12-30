@@ -11,13 +11,14 @@ use crate::{Fixture, TOOLS};
 #[test]
 fn the_control_groups_of_a_run_are_the_driver_s_task() {
     // A test's groups are ended by the acceptance runner itself
-    // (atomos_ci::admission, its tests); the command line lays the tree and
-    // bears a test into it, and says so where it is asked anything else.
+    // (atomos_ci::admission, its tests); the command line asks for the
+    // run's scope, lays the tree and bears a test into it, and says so
+    // where it is asked anything else.
     let fixture = Fixture::new(TOOLS);
     let said = fixture.xtask(&["control-groups", "lay"], &[]);
     assert_eq!(said.code, Some(3), "{said:?}");
     assert!(
-        said.errors.contains("control-groups takes lay <shell>"),
+        said.errors.contains("control-groups takes scope <unit>"),
         "{said:?}"
     );
 }
