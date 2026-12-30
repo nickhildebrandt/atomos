@@ -366,14 +366,19 @@ anyhow = "1.0.104"
 bitflags = "2.13.2"
 # Brotli's encoder, atomos-archive-encoder's alone (C-FORMATS-1): the
 # website's Brotli copies of its text files, beside the gzip ones (decision
-# 0237): the pure-Rust encoder with its standard library support, its one
-# default, named so that no other feature comes with it.
-brotli = { version = "9.1.6", default-features = false, features = ["std"] }
+# 0237): the pure-Rust encoder without any feature. Not its `std`, which
+# brings alloc-stdlib, a crate that ships no licence file and so cannot be
+# shipped (stage 3's package stage): the encoder hands brotli an allocator
+# of its own and drives its stream through brotli's own writer over any
+# output.
+brotli = { version = "9.1.6", default-features = false }
 # Brotli's decoder, atomos-archive-decoder's alone (C-FORMATS-1): the PDF
 # engine's BrotliDecode filter and the predefined CMaps (decision 0254),
-# the decoder half of brotli, the version brotli brings, without its
-# `unsafe` feature.
-brotli-decompressor = { version = "6.4.2", default-features = false, features = ["std"] }
+# the decoder half of brotli, the version brotli brings, without any
+# feature: not its `unsafe`, and not its `std`, which brings alloc-stdlib
+# (above); the decoder's allocator is its own, the one that counts what
+# a stream holds.
+brotli-decompressor = { version = "6.4.2", default-features = false }
 # bzip2 for the Archive Manager's .bz2 and .tar.bz2 (decision 0114) and
 # upstream's .tar.bz2 releases, atomos-archive-decoder's and -encoder's
 # alone (C-FORMATS-1): linked against the shared libbz2.so.1.0 through

@@ -1,7 +1,16 @@
 # 0237 -- The website's text files precompressed with Brotli, by the `brotli` crate
 
-**Date:** 2026-12-21 · **Status:** accepted (the owner approved the
+**Date:** 2026-12-21 · **Status:** amended; accepted (the owner approved the
 dependency, roadmap M14.49) · **Paragraphs:** §8b · decisions 0070, 0156
+
+> **Amended 2026-12-30** (block foldtrainq2; open-reds row 85, stage 3's
+> package and readme stages): `brotli` is built without any feature, `std`
+> left out with the rest, as `brotli-decompressor` is beside it. `std`
+> brought `alloc-stdlib`, which ships no licence file, so stage 3 refused
+> the lock. `atomos-archive-encoder` hands the encoder an allocator of its
+> own and drives brotli's own stream writer (`CompressorWriterCustomIo`)
+> over the stream's output, so a copy is the same bytes as before; item 2's
+> quality and window stand.
 
 ## Context
 

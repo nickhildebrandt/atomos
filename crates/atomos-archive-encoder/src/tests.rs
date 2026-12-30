@@ -218,6 +218,18 @@ mod built {
         );
     }
 
+    /// What brotli's own compression reads: the bytes, in pieces, by
+    /// brotli's way of naming a reader without the standard library.
+    #[cfg(feature = "brotli")]
+    struct Input<'a>(&'a [u8]);
+
+    #[cfg(feature = "brotli")]
+    impl brotli::CustomRead<std::io::Error> for Input<'_> {
+        fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+            std::io::Read::read(&mut self.0, into)
+        }
+    }
+
     /// Verifies: REQ-SEC-12. Technique: equivalence, round-trip. Oracle: reference.
     #[cfg(feature = "brotli")]
     #[test]
@@ -236,9 +248,26 @@ mod built {
                 lgwin: 22,
                 ..brotli::enc::BrotliEncoderParams::default()
             };
+            // brotli's own whole-stream compression, `BrotliCompress`'s
+            // body: buffers of 4096 bytes in and out, over the encoder's own
+            // allocator, as brotli without its `std` feature names it.
             let mut reference = Vec::new();
-            brotli::BrotliCompress(&mut &bytes[..], &mut reference, &parameters)
-                .expect("compressed");
+            brotli::BrotliCompressCustomIo(
+                &mut Input(&bytes),
+                &mut crate::library::Output(&mut reference),
+                &mut [0; 4096],
+                &mut [0; 4096],
+                &parameters,
+                crate::library::Heap,
+                &mut |_: &mut brotli::interface::PredictionModeContextMap<
+                    brotli::InputReferenceMut,
+                >,
+                      _: &mut [brotli::interface::StaticCommand],
+                      _: brotli::InputPair,
+                      _: &mut crate::library::Heap| (),
+                std::io::Error::from(std::io::ErrorKind::UnexpectedEof),
+            )
+            .expect("compressed");
             let encoding = Encoding::Brotli(Brotli {
                 quality: 11,
                 window: 22,

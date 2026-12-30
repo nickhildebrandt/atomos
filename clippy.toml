@@ -506,6 +506,10 @@ disallowed-methods = [
     { path = "brotli::CompressorWriter::new", reason = "a stream is encoded by atomos-archive-encoder alone; its decoder's crate and every other crate name none of the library's encoders (C-FORMATS-1, decisions 0114 and 0135 as amended 2026-12-24, roadmap M0.317)", allow-invalid = true },
     { path = "brotli::CompressorReader::new", reason = "a stream is encoded by atomos-archive-encoder alone; its decoder's crate and every other crate name none of the library's encoders (C-FORMATS-1, decisions 0114 and 0135 as amended 2026-12-24, roadmap M0.317)", allow-invalid = true },
     { path = "brotli::BrotliCompress", reason = "a stream is encoded by atomos-archive-encoder alone; its decoder's crate and every other crate name none of the library's encoders (C-FORMATS-1, decisions 0114 and 0135 as amended 2026-12-24, roadmap M0.317)", allow-invalid = true },
+    { path = "brotli::CompressorWriterCustomIo::new", reason = "a stream is encoded by atomos-archive-encoder alone; its decoder's crate and every other crate name none of the library's encoders (C-FORMATS-1, decisions 0114 and 0135 as amended 2026-12-24, roadmap M0.317)", allow-invalid = true },
+    { path = "brotli::CompressorReaderCustomIo::new", reason = "a stream is encoded by atomos-archive-encoder alone; its decoder's crate and every other crate name none of the library's encoders (C-FORMATS-1, decisions 0114 and 0135 as amended 2026-12-24, roadmap M0.317)", allow-invalid = true },
+    { path = "brotli::BrotliCompressCustomIo", reason = "a stream is encoded by atomos-archive-encoder alone; its decoder's crate and every other crate name none of the library's encoders (C-FORMATS-1, decisions 0114 and 0135 as amended 2026-12-24, roadmap M0.317)", allow-invalid = true },
+    { path = "brotli::BrotliCompressCustomIoCustomDict", reason = "a stream is encoded by atomos-archive-encoder alone; its decoder's crate and every other crate name none of the library's encoders (C-FORMATS-1, decisions 0114 and 0135 as amended 2026-12-24, roadmap M0.317)", allow-invalid = true },
 ]
 
 disallowed-types = [

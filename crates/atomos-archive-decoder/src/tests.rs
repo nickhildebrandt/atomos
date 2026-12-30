@@ -1742,14 +1742,19 @@ pub(crate) mod built {
                       its tests: the owner table grants this file"
         )]
         fn brotli_referenced(stream: &[u8]) -> Option<Vec<u8>> {
-            use brotli_decompressor::{
-                BrotliDecompressStream, BrotliResult, BrotliState, StandardAlloc,
+            use std::cell::Cell;
+            use std::rc::Rc;
+
+            use brotli_decompressor::{BrotliDecompressStream, BrotliResult, BrotliState};
+            // The decoder's own allocator, bounded by nothing: where the
+            // reference's cells come from, never what it is held to. The
+            // library's own, alloc-stdlib's, comes only with its `std`.
+            let left = Rc::new(Cell::new(u64::MAX));
+            let unbounded = || crate::brotli::Counted {
+                left: Rc::clone(&left),
+                refused: Rc::new(Cell::new(false)),
             };
-            let mut state = BrotliState::new_strict(
-                StandardAlloc::default(),
-                StandardAlloc::default(),
-                StandardAlloc::default(),
-            );
+            let mut state = BrotliState::new_strict(unbounded(), unbounded(), unbounded());
             let (mut available_in, mut offset, mut total) = (stream.len(), 0, 0);
             let mut out = Vec::new();
             let mut buffer = vec![0_u8; 1 << 16];
