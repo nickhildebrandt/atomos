@@ -267,6 +267,9 @@ fn own_runner(path: &[&str]) -> Option<Runner> {
         ["__workspaces"] => |invocation, _, output| workspaces(invocation, output),
         ["__claims", "counted"] => |invocation, _, output| claims::run(invocation, output),
         ["__coverage"] => |invocation, _, output| crate::coverage::run(invocation, output),
+        ["__properties"] => {
+            |invocation, _, output| crate::coverage::properties::run(invocation, output)
+        }
         ["__acceptance"] => |invocation, _, output| crate::admission::started(invocation, output),
         ["__affected"] => |invocation, _, output| crate::affected::run(invocation, output),
         ["__after-landing", "run" | "bisect" | "overdue"] => {
