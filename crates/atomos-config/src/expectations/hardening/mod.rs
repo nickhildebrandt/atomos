@@ -99,12 +99,26 @@ pub const KERNEL_COMMAND_LINE: &[&str] = &[
     // No page of code at the same address in every process; Debian's default.
     "vsyscall=none",
     // What a device reads and writes goes through the IOMMU, and a mapping
-    // taken back is gone at once rather than at the next batch. Intel's
-    // integrated GPU is the exception: Debian's kernel gives it a one-to-one
-    // domain, which `iommu.passthrough=0` does not reach; `intel_iommu=on`
-    // would translate it, and is to be measured per hardware.
+    // taken back is gone at once rather than at the next batch
+    // (REQ-PERIPHERAL-101): a device that reaches memory by DMA -- one on
+    // a Thunderbolt or USB4 port of a machine taken asleep, with every key
+    // in memory -- reaches only what a driver mapped for it, for as long.
     "iommu.passthrough=0",
     "iommu.strict=1",
+    // Intel's integrated GPU too: Debian's kernel enables Intel's IOMMU for
+    // every device but it (`CONFIG_INTEL_IOMMU_DEFAULT_ON_INTGPU_OFF`),
+    // which it leaves in a one-to-one domain `iommu.passthrough=0` does not
+    // reach; `on` translates it as every other device (`intel_iommu_setup`
+    // sets `dmar_map_intgpu`, Linux 6.12). Read by Intel's driver alone.
+    "intel_iommu=on",
+    // And before the IOMMU is on: the kernel's EFI stub clears the bus
+    // master bit of every PCI bridge as it leaves the firmware's boot
+    // services, which take down whatever protection the firmware gave, so
+    // that no device behind one reaches memory by DMA until the kernel
+    // set the IOMMU up and its driver let it again. Debian's kernel leaves
+    // it to the word (`CONFIG_EFI_DISABLE_PCI_DMA` is not set); the stub
+    // reads it and says nothing, and the kernel never reads it.
+    "efi=disable_early_pci_dma",
     // Nothing writes through `/proc/<pid>/mem` to what a process mapped
     // read-only -- a debugger's privilege, and a way past a process's own
     // protection of its code.

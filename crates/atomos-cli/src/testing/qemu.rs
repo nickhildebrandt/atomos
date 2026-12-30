@@ -602,7 +602,8 @@ impl Machine<'_> {
             // Its GPU's one monitor as QEMU makes it up: a configuration
             // says nothing of a monitor's size.
             monitors: None,
-            vbe_writes: None,
+            traced: None,
+            iommu: machine::Iommu::None,
             measurement: None,
             sound: Sound::None,
         }
@@ -1260,7 +1261,7 @@ pub(super) mod tests {
     use atomos_qemu::directory::Directory;
     use atomos_qemu::machine::{
         Accelerator, BLOCK, Bus, Capture, Card, Credential, Disk, Display, End, Format, Handed,
-        Identity, Network, Place, Port, Processor, Reboot, Serial, Sound, Start, Written,
+        Identity, Iommu, Network, Place, Port, Processor, Reboot, Serial, Sound, Start, Written,
         mebibytes,
     };
     use atomos_qemu::tpm::Tpm;
@@ -1638,7 +1639,8 @@ pub(super) mod tests {
                 ],
                 display: Display::None,
                 monitors: None,
-                vbe_writes: None,
+                traced: None,
+                iommu: Iommu::None,
                 measurement: None,
                 sound: Sound::None,
             }

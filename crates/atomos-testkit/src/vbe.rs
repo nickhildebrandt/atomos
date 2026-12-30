@@ -2,7 +2,7 @@
 
 //! The writes to QEMU's standard VGA card's VBE registers, as QEMU's trace
 //! keeps them where a machine is started to keep them
-//! (`atomos_qemu::machine::Machine::vbe_writes`): each a line
+//! (`atomos_qemu::machine::Machine::traced`, `Event::VbeWrite`): each a line
 //! `<pid>@<seconds>.<microseconds>:vga_vbe_write index 0x4, val 0x41`,
 //! stamped by the host's clock as QEMU took the write.
 //!

@@ -238,14 +238,21 @@ fn every_word_that_hardens_the_kernel_is_asked_of_the_running_kernel() {
             "vsyscall=none" => "hardening:kernel/vsyscall",
             "iommu.passthrough=0" => "hardening:kernel/iommu_translated",
             "iommu.strict=1" => "hardening:kernel/iommu_strict",
+            // What it is for, asked of the groups: Intel's integrated GPU
+            // translated as every other device.
+            "intel_iommu=on" => "hardening:kernel/devices_translated",
             "proc_mem.force_override=never" => "hardening:kernel/proc_mem",
             "kfence.sample_interval=100" => "hardening:kernel/kfence",
             "kfence.deferrable=1" => "hardening:kernel/kfence_deferrable",
             "ia32_emulation=0" => "hardening:kernel/ia32",
-            // The two the kernel reports nowhere: where a system call's stack
-            // starts, and whether a copy was checked, are the kernel's alone
-            // to see.
-            "randomize_kstack_offset=on" | "hardened_usercopy=1" => continue,
+            // The three the kernel reports nowhere: where a system call's
+            // stack starts, and whether a copy was checked, are the kernel's
+            // alone to see; and the EFI stub's, which says nothing and is
+            // gone when the kernel runs -- atomos-testkit's QEMU test reads
+            // what it did to a bridge in QEMU's own trace of the machine.
+            "randomize_kstack_offset=on" | "hardened_usercopy=1" | "efi=disable_early_pci_dma" => {
+                continue;
+            }
             other => panic!("{other}: a word of the command line no claim asks the kernel about"),
         };
         let claim = find(id);
@@ -288,6 +295,30 @@ fn every_word_that_hardens_the_kernel_is_asked_of_the_running_kernel() {
     // The rest are read once, as the kernel boots.
     for id in claimed.iter().filter(|id| **id != kfence.id) {
         assert!(matches!(find(id).breaker, Breaker::Unbreakable(..)), "{id}");
+    }
+}
+
+/// Verifies: REQ-PERIPHERAL-101. Technique: partition. Oracle:
+/// specification.
+///
+/// Every image boots with the words that keep a device's DMA from memory:
+/// the IOMMU translating strictly, Intel's integrated GPU with every other
+/// device, and the EFI stub clearing the bridges' bus master bit before the
+/// IOMMU is on. No QEMU machine has an integrated GPU, and no running
+/// kernel reports the stub's word, so only the line itself shows either
+/// gone.
+#[test]
+fn every_image_boots_with_the_words_that_keep_dma_from_memory() {
+    for word in [
+        "iommu.passthrough=0",
+        "iommu.strict=1",
+        "intel_iommu=on",
+        "efi=disable_early_pci_dma",
+    ] {
+        assert!(
+            KERNEL_COMMAND_LINE.contains(&word),
+            "{word} is not on the line"
+        );
     }
 }
 

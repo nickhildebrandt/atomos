@@ -184,6 +184,8 @@ pub(super) fn placed(described: &machine::Machine) -> BTreeMap<u8, (u16, u16)> {
             machine::Place::Nvme(slot) => put(*slot, (0x1b36, 0x0010)),
             // virtio-scsi, transitional.
             machine::Place::Scsi(slot) => put(*slot, (VIRTIO, 0x1004)),
+            // QEMU's `pcie-root-port`, the disk on the bus behind it.
+            machine::Place::Bridged(slot) => put(*slot, (0x1b36, 0x000c)),
             machine::Place::Sata(_) | machine::Place::Usb(_) => {}
         }
     }

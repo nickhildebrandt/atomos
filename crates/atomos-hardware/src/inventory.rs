@@ -917,7 +917,12 @@ fn ports(interfaces: &Path) -> Result<Vec<String>, Unread> {
 
 /// The names in `directory`, in their order; none where it is not there
 /// and `may_lack` says a machine may lack it.
-pub(crate) fn entries(directory: &Path, may_lack: bool) -> Result<Vec<OsString>, Unread> {
+///
+/// # Errors
+///
+/// The directory, or an entry of it, that could not be read
+/// ([`Unread::File`]).
+pub fn entries(directory: &Path, may_lack: bool) -> Result<Vec<OsString>, Unread> {
     let unread = |source| Unread::File {
         path: directory.to_path_buf(),
         source,

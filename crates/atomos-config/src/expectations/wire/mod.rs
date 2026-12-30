@@ -557,6 +557,7 @@ fn check(check: &Check) -> Vec<String> {
         Check::TimeZoneIs { zone } => vec!["timezone".to_owned(), zone.clone()],
         Check::ConsoleKeymapIs { layout } => vec!["keymap".to_owned(), layout.clone()],
         Check::MachineIdKept => vec!["machine-id-kept".to_owned()],
+        Check::DevicesTranslated => vec!["devices-translated".to_owned()],
         Check::SocketsAttributed { tunnels } => std::iter::once("sockets-attributed".to_owned())
             .chain(
                 tunnels

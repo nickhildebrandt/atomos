@@ -92,6 +92,12 @@ mod sandboxed;
 #[path = "qemu/blocked.rs"]
 mod blocked;
 
+// DMA kept from memory by the image's line: every device translated by the
+// IOMMU, strictly, and a bridged device kept from memory by the EFI stub
+// until the kernel lets it (REQ-PERIPHERAL-101): a seam of its own.
+#[path = "qemu/dma.rs"]
+mod dma;
+
 // The control group hierarchy favouring dynamic modifications where the
 // desktop's line asks it, and not where the line leaves the word out
 // (rule R22.51): a seam of its own.

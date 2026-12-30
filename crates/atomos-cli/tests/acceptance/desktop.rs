@@ -416,7 +416,10 @@ fn started_and_its_port(
                 monitors: monitors.cloned(),
                 // Where its card clears the screen at a mode set, the writes
                 // that time the black ([`BLACK_AT_THE_MODE_SET`]).
-                vbe_writes: (display == machine::Display::Vga).then(|| workspace.join(VBE_WRITES)),
+                traced: (display == machine::Display::Vga).then(|| machine::Traced {
+                    events: vec![machine::Event::VbeWrite],
+                    file: workspace.join(VBE_WRITES),
+                }),
                 processors,
                 ..its_hardware(workspace, network)
             },
