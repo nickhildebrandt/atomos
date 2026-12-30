@@ -35,7 +35,9 @@ use crate::acceptance::kept::{KEPT_CLAIMS, kept_in_its_project, vault_secret, wi
 use crate::acceptance::login::logged_in_as;
 use crate::acceptance::mirrored::a_mirror_absent_a_member_and_back;
 use crate::acceptance::natives::keeps_an_update_on_trial_whose_pool_lost_a_dataset;
-use crate::acceptance::pooled::asked_again::attacks_asked_again_measured;
+use crate::acceptance::pooled::asked_again::{
+    AT_THE_FLAGSHIP_S_SHAPE, ATTACKED, attacks_asked_again_measured,
+};
 use crate::acceptance::pooled::{
     a_move_s_place_taken_between_is_refused_on_openzfs,
     answers_the_backup_s_calls_as_openzfs_was_recorded, copies_measured,
@@ -410,7 +412,7 @@ fn the_fork_bomb_s_claim_holds_asked_again_after_its_mend_twenty_times_in_one_bo
     // bomb's claim asked, broken, mended and asked again in twenty rounds of
     // one boot, ten quiet and ten beside processes spinning in the workload,
     // on one processor and 16 GiB.
-    attacks_asked_again_measured(&workspace(), &["fork_bomb"], 20);
+    attacks_asked_again_measured(&workspace(), &["fork_bomb"], 20, ATTACKED);
 }
 
 #[test]
@@ -431,5 +433,18 @@ fn every_other_attack_s_claim_holds_asked_again_after_its_mend_four_times_in_one
             "disk_fill",
         ],
         4,
+        ATTACKED,
     );
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when exhaustion:memory_bomb's stall of the base, the layers' bounds or the kernel's reclaim are in question, ATOMOS_ASKED_AGAIN_HOST_LOAD, ATOMOS_ASKED_AGAIN_WORKLOAD and ATOMOS_ASKED_AGAIN_WARM naming the host's load, the workload's bounds and a warm cache it is asked under (measurement 0544)"]
+fn the_memory_bomb_s_claim_asked_again_at_the_flagship_s_shape_sixteen_times_in_one_boot() {
+    // Decision 0152's breaking round, as measurement 0456 asks it, at the
+    // shape the office's gateway is tested at, one processor and 1.25 GiB:
+    // the memory bomb's claim asked, broken, mended and asked again in
+    // sixteen rounds of one boot, eight quiet and eight beside processes
+    // spinning in the workload, each ask's stall of the base said with
+    // where the kernel held it.
+    attacks_asked_again_measured(&workspace(), &["memory_bomb"], 16, AT_THE_FLAGSHIP_S_SHAPE);
 }

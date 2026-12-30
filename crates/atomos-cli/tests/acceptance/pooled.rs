@@ -142,7 +142,7 @@ fn pooled_booted(
 /// How many processors and how much memory the pooled machine is started
 /// with.
 #[derive(Debug, Clone, Copy)]
-struct Shape {
+pub(crate) struct Shape {
     /// Its logical processors.
     processors: u32,
     /// Its memory, in mebibytes.
