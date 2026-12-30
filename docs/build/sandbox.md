@@ -403,10 +403,9 @@ warden -- and lays what the plan builds from where the plan names it:
                     their SHA-256
   /inputs/<recipe>  each input's artefact, read-only; a link input noexec
   /opt/llvm         the official LLVM, read-only
-  /tools /sysroot   a toolchain pass's places, as the pass before left them:
-                    writable, read back
   /source /build /crates /tmp           writable, empty
-  /destination /debug /effective        writable, empty, read back
+  /destination /debug /effective        writable, empty, read back --
+                    or, carried, as the toolchain's pass before left them
 ```
 
 The steps are taken inside, by the namespace's programs' process once the
@@ -447,7 +446,7 @@ program could read of the machine it runs on, and what it reads instead
 | The memory | 32 GiB, half of it free, no swap | `sysinfo(2)` answered by the listener; `/proc/meminfo` a file of the sandbox's own |
 | procfs's other files | `version`, `cmdline`, `loadavg`, `uptime`, and the kernel's settings a build reads under `sys/` (the release, the boot's ID, `pid_max`, the limits of files and maps, inotify's) | files of the sandbox's own, bound read-only over the kernel's where the build machine has them |
 | The account | id 0, `root`, of a passwd(5) and group(5) of that one account, its home `/tmp/home`, empty | the account's files bound over the root's; the home made empty in the build's own `/tmp` before the first program |
-| The environment | the build's own variables with `TZ=UTC`, `LANG` and `LC_ALL` `C.UTF-8`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `TMPDIR` and the hash seeds `PYTHONHASHSEED`, `PERL_HASH_SEED`, `PERL_PERTURB_KEYS` 0 over them, and `PATH` `/tools/bin:/opt/llvm/bin:/usr/bin` where the build names none -- the executor's rule and its search path; in the order of their names' bytes; the mask 022 | the programs' process starts each program with them; a `PATH` a recipe names is data its key holds |
+| The environment | the build's own variables with `TZ=UTC`, `LANG` and `LC_ALL` `C.UTF-8`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `TMPDIR` and the hash seeds `PYTHONHASHSEED`, `PERL_HASH_SEED`, `PERL_PERTURB_KEYS` 0 over them, and `PATH` `/opt/llvm/bin:/usr/bin` where the build names none -- the executor's rule and its search path; in the order of their names' bytes; the mask 022 | the programs' process starts each program with them; a `PATH` a recipe names is data its key holds |
 | The places | `/source` (the sources, mode 0644 and time 0), `/build`, `/destination` and `/tmp` -- the plan executor's names (`atomos_recipe::plan`), one layout whichever way a recipe builds -- directories of one file system in memory, bound at each; `/dev/shm` the sandbox's own | the file system is held to the room of the step the recipe is built for, as a run's upper layer is (Q-308, above): its bytes and its files, besides what the recipe's sources take -- each its bytes in whole pages, and a file -- and a mebibyte and 32 files for the sandbox's own places, never the build machine's disk; a room more than the build machine has free as the build starts is refused before anything is laid, and a build that writes past its room fails, saying it filled it |
 | The limits | open files 1024, raisable to 524288, the pair systemd gives every service; a stack of 8 MiB, raisable without bound, the kernel's pair; beside the program actions' others | a build machine whose hard limit of either is lower refuses the build by name, never shows it a lower one |
 

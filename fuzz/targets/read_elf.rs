@@ -84,6 +84,16 @@ fn exercise(data: &[u8]) {
             } else {
                 assert_eq!(comments, Err(error));
                 assert_eq!(atomos_elf::section(data, b".comment"), Err(error));
+                assert_eq!(atomos_elf::sections(data), Err(error));
+            }
+        }
+    }
+    // Each section read whole is the one its name finds, where it is the
+    // first of that name.
+    if let Ok(sections) = atomos_elf::sections(data) {
+        for (index, (name, bytes)) in sections.iter().enumerate() {
+            if sections[..index].iter().all(|(before, _)| before != name) {
+                assert_eq!(atomos_elf::section(data, name), Ok(Some(*bytes)));
             }
         }
     }
