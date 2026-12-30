@@ -27,6 +27,11 @@ use atomos_status::table::{self, ItemId, Spec};
 use atomos_status::{
     Agent, Fact, Item, Reading, Stated, Status, Tier, Timestamp, Value, Via, judge, wire,
 };
+use atomos_testkit::peers::readable_within;
+use atomos_time_interface::client::ANSWERED_WITHIN;
+use atomos_time_interface::server::Product;
+use atomos_time_interface::serving::Serving;
+use atomos_time_interface::{Standing, Synchronisation};
 
 /// How long a test waits for a reply that is already sent.
 const WITHIN: Duration = atomos_testkit::timeout::Timeout::Answer.duration();
@@ -807,18 +812,19 @@ impl atomos_node::status::Clock for Stepping {
 /// A socket systemd handed the agent, or why it handed none.
 type Handed = Result<std::os::fd::OwnedFd, std::io::Error>;
 
-/// Where the time service's record is under `root`: in a directory of its
-/// own, which the time service makes.
-fn record(root: &Path) -> PathBuf {
-    root.join("atomos-time").join("status")
+/// Where the time service's interface is under `root`: its socket, in a
+/// directory of its own, which the time service makes.
+fn interface(root: &Path) -> PathBuf {
+    root.join("atomos-time")
+        .join(atomos_time_interface::INTERFACE)
 }
 
-/// The machine's places under `root`: no power supply, no time record nor
+/// The machine's places under `root`: no power supply, no time service nor
 /// its directory, and its state the directory.
 fn places(root: &Path) -> atomos_node::status::readings::Places {
     atomos_node::status::readings::Places {
         sysfs: root.join("sys"),
-        time: record(root),
+        time: interface(root),
         state: root.to_owned(),
     }
 }
@@ -1032,35 +1038,45 @@ fn verdict_of(reply: &Json, id: &str) -> Json {
         .map_or(Json::Null, |item| item["verdict"].clone())
 }
 
-/// A record of a clock synchronised `offset` nanoseconds off, written at
-/// the tests' first moment, at `path`.
-fn recorded(path: &Path, offset: i64) {
-    let updated = i64::try_from(at(0).as_nanosecond()).expect("a moment of the record");
-    atomos_time_record::write(
-        path,
-        &atomos_time_record::Status {
-            synchronised: true,
-            offset: Some(offset),
-            updated: Some(updated),
-            ..atomos_time_record::Status::default()
+/// The time service serving `now` at `socket`, on a thread of the test's,
+/// as `atomos-time serve` serves its interface.
+fn served(socket: &Path, now: Synchronisation) -> Serving {
+    Serving::started(
+        UnixListener::bind(socket).expect("the time service's socket"),
+        Product {
+            name: "a test",
+            version: "0",
         },
+        now,
+        Box::new(|_| {}),
     )
-    .expect("the record written");
+    .expect("served")
 }
 
-/// Verifies: REQ-STATUS-18. Technique: state-transition -- no record nor
-/// its directory, the directory made and the record written, the record
-/// written again. Oracle: the brief (evaluated on a schedule and on
-/// events: the time service's record judged as soon as it is written,
-/// never a round later).
+/// A clock synchronised `offset` nanoseconds off, as the time service says
+/// it, taken at the tests' first moment.
+fn synchronised(offset: i64) -> Synchronisation {
+    Synchronisation {
+        standing: Standing::Synchronised,
+        offset: Some(offset),
+        updated: Some(i64::try_from(at(0).as_nanosecond()).expect("a moment")),
+        ..Synchronisation::default()
+    }
+}
+
+/// Verifies: REQ-STATUS-18. Technique: state-transition -- no service, a
+/// service that says the clock synchronised, then two seconds off, the
+/// service gone, and started again. Oracle: the brief (evaluated on a
+/// schedule and on events: what the time service says judged as soon as
+/// it says it, never a round later) and the coordinator's ruling on
+/// nodestatus (the clock read through the time service's interface alone).
 #[test]
-fn the_time_record_is_judged_as_soon_as_it_is_written() {
+fn what_the_time_service_says_is_judged_as_soon_as_it_says_it() {
     let agent = Running::started(Still(at(0)));
     let mut stream = agent.connect();
     // The verdict asked until it is `wanted`, at most until the deadline:
-    // a call that came in the round that read the record before it was
-    // written is answered from that reading, and the next from the record
-    // written, which the round told of it read again.
+    // a call that came in the round before the service said it is answered
+    // from that round, and the next from what it said.
     let deadline = std::time::Instant::now() + WITHIN;
     let mut get = |wanted: &str| loop {
         call(&mut stream, "Get", json!({"category": "time"}), false);
@@ -1069,22 +1085,21 @@ fn the_time_record_is_judged_as_soon_as_it_is_written() {
             break verdict;
         }
     };
-    let path = record(agent.root.path());
-    let directory = path.parent().expect("its directory");
-    // No record: the clock unknown.
+    let socket = interface(agent.root.path());
+    std::fs::create_dir(socket.parent().expect("its directory")).expect("the directory made");
+    // No service: the clock unknown.
     let mut verdicts = vec![get("unknown")];
-    std::fs::create_dir(directory).expect("the directory made");
-    recorded(&path, 0);
+    let serving = served(&socket, synchronised(0));
     verdicts.push(get("fine"));
     // Two seconds off: the clock's fault, judged at once.
-    recorded(&path, 2_000_000_000);
+    serving.publish(synchronised(2_000_000_000));
     verdicts.push(get("fault"));
-    // The time service stopped, its directory taken away, and made again
-    // as it starts: its record followed still.
-    std::fs::remove_dir_all(directory).expect("the directory taken away");
+    // The service stopped, its socket refusing: nothing known of the clock.
+    drop(serving);
     verdicts.push(get("unknown"));
-    std::fs::create_dir(directory).expect("the directory made again");
-    recorded(&path, 0);
+    // Started again on a socket made anew: followed still.
+    std::fs::remove_file(&socket).expect("the old socket taken away");
+    let _serving = served(&socket, synchronised(0));
     verdicts.push(get("fine"));
     let (code, heard, _) = agent.stopped();
     assert_eq!(code, 0, "{:?}", heard.entries);
@@ -1096,27 +1111,59 @@ fn the_time_record_is_judged_as_soon_as_it_is_written() {
     );
 }
 
-/// Verifies: REQ-STATUS-18. Technique: partition -- a record whose
-/// directory cannot be watched. Oracle: decision 0302 (what cannot be done
-/// is said; the record is still read each round).
+/// Verifies: REQ-STATUS-18. Technique: fault injection -- a time service
+/// that takes the connection and the call and never answers. Oracle: the
+/// coordinator's ruling on nodestatus (a time service that does not answer
+/// is unknown to the agent within its deadline, never fine) and the
+/// client's bound, `ANSWERED_WITHIN`.
 #[test]
-fn a_record_that_cannot_be_watched_is_said_and_read_each_round() {
-    let agent = Running::started_at(Still(at(0)), |root| {
-        // A file where a directory above the record's would be: neither
-        // the record's directory nor the one above it can be watched.
-        std::fs::write(root.join("run"), b"").expect("a file");
-        atomos_node::status::readings::Places {
-            time: record(&root.join("run")),
-            ..places(root)
+fn a_time_service_that_does_not_answer_is_unknown_within_its_deadline() {
+    let agent = Running::started(Still(at(0)));
+    let socket = interface(agent.root.path());
+    std::fs::create_dir(socket.parent().expect("its directory")).expect("the directory made");
+    let listener = UnixListener::bind(&socket).expect("a socket that never answers");
+    listener
+        .set_nonblocking(true)
+        .expect("a socket that does not wait");
+    let mut silent =
+        Polled::new(Accepting::new(listener, "a silent time service")).expect("its own loop");
+    // The agent's connection, taken as every server of atomos's takes one.
+    let mut taken = loop {
+        assert!(readable_within(&silent, WITHIN), "no connection in time");
+        let connection =
+            (silent.taken().expect("taken").into_iter()).find_map(|accepted| match accepted {
+                Accepted::Connection(stream) => Some(stream),
+                _ => None,
+            });
+        if let Some(stream) = connection {
+            break stream;
         }
-    });
-    // Read still: no record, nothing known of the clock.
+    };
+    taken
+        .set_nonblocking(false)
+        .expect("a connection that waits");
+    // Its call, read whole, and never answered.
+    let mut byte = [0_u8; 1];
+    loop {
+        assert!(readable_within(&taken, WITHIN), "no call in time");
+        taken.read_exact(&mut byte).expect("its call");
+        if byte[0] == 0 {
+            break;
+        }
+    }
+    // The agent gives up on it at its deadline: the connection ended.
+    assert!(
+        readable_within(&taken, ANSWERED_WITHIN + WITHIN),
+        "waited past its deadline"
+    );
+    assert_eq!(taken.read(&mut byte).expect("the end"), 0, "ended");
     let mut stream = agent.connect();
     call(&mut stream, "Get", json!({"category": "time"}), false);
-    assert_eq!(verdict_of(&reply(&mut stream), "time"), "unknown");
+    let time = reply(&mut stream);
+    assert_eq!(verdict_of(&time, "time"), "unknown", "{time}");
+    assert!(time.to_string().contains("gave no answer"), "{time}");
     let (code, heard, _) = agent.stopped();
     assert_eq!(code, 0, "{:?}", heard.entries);
-    assert!(holds(&heard, "cannot be watched"), "{:?}", heard.entries);
 }
 
 /// Root's check in the agent's service, in the test's namespace where the
