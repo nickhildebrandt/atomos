@@ -55,6 +55,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use atomos_objects::{Aggregate, Line, Name, NormalPath, Object, ProjectPath, TreePath};
+use atomos_unit_file::written::Part;
 
 use crate::declaration::Resource;
 use crate::footprint::{Footprint, Read, Resolved};
@@ -70,6 +71,12 @@ pub enum Body {
     Directory,
     /// A symbolic link, with its target as written into the link.
     Link(TreePath),
+    /// A unit's file, typed: its sections in the order they are written,
+    /// each directive's value systemd's own text. A realiser says a unit
+    /// so and renders nothing: the unit module of `atomos-modules` alone
+    /// renders a unit's text and writes it, as the base module that owns
+    /// the kind lays what is realised of it (M3.340; roadmap M3.325).
+    Unit(Vec<Part>),
 }
 
 /// One entry of a patch: what is at a path, its mode and its owner by
