@@ -42,11 +42,13 @@ pinned() {
 }
 
 # Judged once, as the lane's user: as the namespace's root, TShark warns
-# before it says its version.
+# before it says its version. The script runs itself again by its path from
+# its directory, as `bash make-fixtures.sh` names it by no path unshare can
+# find.
 if [[ "${1:-}" != inside ]]; then
     pinned tcpdump 4.99.5
     pinned tshark 4.4.19
-    exec unshare --user --map-root-user --net --mount --fork "$0" inside
+    exec unshare --user --map-root-user --net --mount --fork "$here/${0##*/}" inside
 fi
 
 work="$(mktemp -d)"
