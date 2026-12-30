@@ -8,7 +8,7 @@
 
 mod common;
 
-use atomos_paint::kurbo::{Affine, Point, Rect, Shape as _};
+use atomos_geometry::{Affine, Point, Rect, Shape as _};
 use atomos_paint::list::paint::Paint;
 use atomos_paint::list::{Item, Kind};
 use atomos_pdf_interpret::Interpretation;

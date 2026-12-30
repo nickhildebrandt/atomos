@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What fills or strokes an item (ISO 32000-2 §8.7): a colour, a gradient
-//! the rasteriser draws natively, a shading the producer evaluates, or a
+//! by its geometry and stops, a shading the producer evaluates, or a
 //! tiling pattern whose cell is a list of its own.
 
 use std::fmt;
 use std::sync::Arc;
 
-use vello_cpu::kurbo::{Affine, Point, Rect};
+use atomos_geometry::{Affine, Point, Rect};
 
 use super::DisplayList;
 use super::colour::Colour;

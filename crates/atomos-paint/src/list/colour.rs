@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A colour in its source space (decision 0254 §3): the components as the
-//! producer gave them and the space they are in, converted into the
-//! rasteriser's sRGB only at the item that is drawn, so that CMYK,
+//! producer gave them and the space they are in, converted into sRGB
+//! only at the item that is drawn, so that CMYK,
 //! overprint and high-bit paths (roadmap M22.210) extend the list without
 //! changing its shape.
 
