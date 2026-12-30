@@ -458,6 +458,8 @@ fn whole(pointer: &str) -> String {
 pub struct Verified {
     /// The changeset taken.
     changeset: Changeset,
+    /// The address of the chain its signature verified with.
+    x5u: String,
 }
 
 /// Why a changeset is not taken.
@@ -559,7 +561,7 @@ pub fn verify(
     let at = i64::try_from(now_milliseconds / 1000).unwrap_or(i64::MAX);
     let signed = changeset.signed(collection).map_err(Untaken::Unwritten)?;
     let mut tried = Vec::new();
-    let mut verified = false;
+    let mut verified = None;
     for signature in &changeset.signatures {
         let why = match chains.get(&signature.x5u) {
             None => Why::NoChain,
@@ -572,7 +574,7 @@ pub fn verify(
                 at,
             ) {
                 Ok(()) => {
-                    verified = true;
+                    verified = Some(signature.x5u.clone());
                     break;
                 }
                 Err(unverified) => Why::Unverified(unverified),
@@ -580,12 +582,12 @@ pub fn verify(
         };
         tried.push((signature.x5u.clone(), why));
     }
-    if !verified {
+    let Some(x5u) = verified else {
         return Err(Untaken::Unsigned {
             collection: format!("{}/{}", collection.bucket, collection.name),
             tried: Tried(tried),
         });
-    }
+    };
     let moment = changeset.timestamp;
     let skew = u64::try_from(SKEW.as_millis()).unwrap_or(u64::MAX);
     if moment > now_milliseconds.saturating_add(skew) {
@@ -597,7 +599,7 @@ pub fn verify(
     if let Some(held) = held.filter(|held| moment < *held) {
         return Err(Untaken::Older { moment, held });
     }
-    Ok(Verified { changeset })
+    Ok(Verified { changeset, x5u })
 }
 
 /// `moment` in milliseconds since 1970; nought before.
@@ -651,6 +653,13 @@ impl Verified {
     #[must_use]
     pub fn changeset(&self) -> &Changeset {
         &self.changeset
+    }
+
+    /// The address of the chain its signature verified with: the one
+    /// chain of its signatures' worth keeping.
+    #[must_use]
+    pub fn x5u(&self) -> &str {
+        &self.x5u
     }
 
     /// The record `id`, where `bytes` are the attachment its signed record
