@@ -513,6 +513,18 @@ entries! {
     /// TLS, rather than a certificate (DAS-206).
     DATABASE_PASSWORD = "database-password", Security, Held(Medium), Configuration, Some("database"),
         "A database takes a password from an outside system";
+    /// A workload's variable that holds a secret's value itself (`secret:
+    /// vault:<entry>`, research `platform-services.md` §6.3): inherited by
+    /// every child process, readable in `/proc/<pid>/environ` by the same
+    /// user, printed by many frameworks' error pages -- where a file of it
+    /// would do (roadmap M5.37).
+    SECRET_IN_ENVIRONMENT = "secret-in-environment", Security, Held(Medium), Configuration, Some("workload"),
+        "A workload's variable holds a secret's value";
+    /// A workload's secret under a variable's name its web framework puts
+    /// into the pages it serves, by design (`VITE_`, `NEXT_PUBLIC_`, ...;
+    /// `projectsecrets` §2.2).
+    SECRET_IN_PUBLIC_VARIABLE = "secret-in-public-variable", Security, Held(High), Configuration, Some("workload"),
+        "A workload's secret goes under a name its framework makes public";
     /// A key-value store, a bucket or a volume written out of the backup
     /// (`backed_up: false`): what it holds is gone with its disks.
     NOT_BACKED_UP = "not-backed-up", Reliability, Held(High), Configuration, Some("entry"),

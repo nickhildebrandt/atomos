@@ -671,6 +671,12 @@ it is one of a closed set, `block` where it holds others.
 | `workloads.uses` | list | list of block | none: it calls no other workload |
 | `workloads.uses.workload` | fact | text | Refused: the workload it calls, by its name |
 | `workloads.uses.restore` | choice | `together`, `apart` | choice-not-written: where both workloads keep data that is backed up, whether they come back to one instant; `together` is recommended; refused written elsewhere |
+| `workloads.environment` | list | list of block | none: no variable of its environment takes a secret of the project's vault |
+| `workloads.environment.name` | identity | text | Refused: the variable, as the image reads it, by its name |
+| `workloads.environment.secret_file` | fact | secret | none: the variable holds the value itself, `secret`; exactly one of the two is written |
+| `workloads.environment.secret` | fact | secret | none: the variable holds its file's path, `secret_file`; exactly one of the two is written |
+| `workloads.secret_files` | fact | list of secret | none: it reads no secret as a file without a variable |
+| `workloads.generated` | fact | list of secret | none: the build makes no entry of the vault for it |
 | `workloads.own_access` | removed | none | none: refused wherever it is written, as nothing reads it before the per-service restore (roadmap M10.30, M10.31) |
 | `workloads.metrics` | part | block | none: its folder, dashboard and data sources are there all the same (decision 0278 section 1) |
 | `workloads.metrics.port` | fact | count | Refused: where it serves them; a fact of the program |

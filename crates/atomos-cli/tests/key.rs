@@ -361,6 +361,16 @@ fn a_flag_of_another_kind_of_key_is_refused_naming_both() {
             "--at-once",
             "wireguard",
         ),
+        (
+            &["rotate", "workload-secret", "--recovery-key-file", "r"],
+            "--recovery-key-file",
+            "workload-secret",
+        ),
+        (
+            &["rotate", "workload-secret", "--of", "x", "--at-once"],
+            "--at-once",
+            "workload-secret",
+        ),
     ] {
         let mut line = vec!["key"];
         line.extend_from_slice(arguments);
@@ -376,6 +386,17 @@ fn a_flag_of_another_kind_of_key_is_refused_naming_both() {
     assert!(!at.join("atomos.project.keys/gw/pcr-policy.key").exists());
     assert!(!at.join("atomos.project.keys/desk").exists());
     assert!(!at.join("r").exists() && !at.join("s").exists());
+}
+
+/// Partition of the project a workload's secret is rotated in (class P):
+/// one with no vault is refused, saying so, before anything is asked --
+/// the rotation itself is the unit tests' of `generations`.
+#[test]
+fn a_workload_s_secret_is_rotated_in_a_project_that_has_a_vault() {
+    let at = project_without_gw_s_policy_key("workload-secret");
+    let (ok, said) = run(&at, &["key", "rotate", "workload-secret"], &[]);
+    assert!(!ok, "{said}");
+    assert!(said.contains("there is no vault at"), "{said}");
 }
 
 /// The rehearsals of `admin set` and `key create recovery` (class S, the
