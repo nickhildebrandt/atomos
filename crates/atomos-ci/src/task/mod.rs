@@ -2065,6 +2065,9 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
             log,
             crate::replay::BOUNDS,
         ),
+        // ProVerif's models handed to it in a path of the run's own,
+        // removed after.
+        Work::Models => crate::protocol_models::run(root, &within.run.join("models"), log),
         Work::Deps(job) => crate::deps::run(
             *job,
             root,

@@ -62,6 +62,7 @@ on 8 cores and the machine's memory
                              the test programs of its scope run in rounds under the conditions, the driver's own program in a delegated scope: systemd-run --user --scope --slice-inherit --quiet --collect --property=Delegate=yes -- cargo xtask job flakes/rounds
 
 left out, not in the feature tier:
+  models                 run in: release
   mechanism              run in: release
   fuzz                   in no tier: the router's VM runs it, by its name
   effect                 run in: release

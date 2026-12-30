@@ -2,9 +2,10 @@
 # defaults, in one list (decision 0200; the owner, 2026-12-20). Every run of
 # `cargo xtask ci` looks first at the rows its stages need and starts no job
 # on a machine that lacks one; `cargo xtask setup` installs what it lacks --
-# the packages, Vale, the devices' access and the settings by ci/host-setup.sh
-# as root, the programs cargo installs and the toolchain's targets rustup
-# adds as the person -- and docs/host-tools.md is written from it.
+# the packages, Vale, ProVerif, the devices' access and the settings by
+# ci/host-setup.sh as root, the programs cargo installs and the toolchain's
+# targets rustup adds as the person -- and docs/host-tools.md is written
+# from it.
 #
 # A row: its kind (toolchain, package, cargo, program, device, setting,
 # target, memory), its name, the version pinned or - (a toolchain's is its
@@ -40,7 +41,7 @@
 toolchain	rust	-	all	crates/atomos-ci/src/tools/mod.rs (rustc)	the release of Rust rust-toolchain.toml pins, with the components and the profile it names, which every cargo of every stage runs under (CONTRIBUTING section 2): rustup installs it, handed by name what that file names, as the person, and a scheduled job installs it itself before it builds and builds under it alone
 package	git	-	all	crates/atomos-ci/src/affected.rs	the tree, its index and its history are read through Git
 package	python3	-	all	crates/atomos-ci/src/affected.rs	the stages not yet ported run their checks in Python (ci/*.py)
-package	curl	-	all	crates/atomos-ci/src/password_lists.rs	Vale and the toolchain's release are fetched with it, and the mechanism stage's sources of the lists of compromised passwords where its cache lacks them (decision 0270)
+package	curl	-	all	crates/atomos-ci/src/password_lists.rs	Vale, ProVerif's source release and the toolchain's release are fetched with it, and the mechanism stage's sources of the lists of compromised passwords where its cache lacks them (decision 0270)
 package	build-essential	-	all	crates/atomos-sysroot/tests/link.rs (cc)	the C compiler and linker every Rust program is linked by, the driver's own among them
 package	coreutils	-	bench	crates/atomos-ci/src/bench/mod.rs (df)	df, by which the bench reads the room on the disk it writes into before it lays anything out (roadmap M15.49)
 package	pkg-config	-	compile	crates/atomos-base-line/tests/keys.rs	every -sys crate asks it for Debian's library (CONTRIBUTING section 3)
@@ -149,13 +150,14 @@ package	dbus-user-session	-	effect,measurements	ci/legacy.sh (XDG_RUNTIME_DIR/bu
 package	clang-19	-	deps,tests	crates/atomos-syscall/src/raw/bpf.rs	clang -E, which says which header defines each macro of the C libraries' bindings when they are generated again (decision 0261), and the compiler atomos-ingress's oracle compiles its XDP program with, as Debian's clang-19 compiles it
 package	clang-tools-19	-	deps	crates/atomos-ci/src/binding/generator.rs (c-index-test)	c-index-test, which says which header declares each item of the C libraries' bindings when they are generated again (decision 0261)
 package	graphviz	-	docbuild,coverage,effect,package,measurements,bench	ci/manual-diagrams.sh (dot)	dot, which draws the manual's diagrams, in docbuild and in the manual `cargo xtask release programs` builds beside the programs, which the package carries (decision 0087)
-package	util-linux	-	replay,tests,contract	crates/atomos-ci/src/replay.rs (prlimit)	prlimit, which ends each fuzz target the replay runs past its bound of the processor (CONTRIBUTING section 7), with which atomos-ci's tests/conservation.rs ends a program as its profiling runtime writes (measurement 0180), under whose memory-lock limit of nought atomos-syscall-process's and atomos-secret's tests run a program that is refused secret memory by name, and under whose limit of 64 KiB atomos-cli's tests/validate.rs runs a build that is refused before its first step; unshare and setpriv, by which the runner of the test steps' programs starts each in a network of its own and with no capability (decision 0144, CONTRIBUTING section 5d rule 33); and unshare, which also starts a program under memcheck in a user namespace of its test's own, where vgdb reaches it however it guards itself (atomos_testkit::retained)
+package	util-linux	-	replay,models,tests,contract	crates/atomos-ci/src/replay.rs (prlimit)	prlimit, which ends each fuzz target the replay runs, and each run of ProVerif the models stage makes, past its bound of the processor (CONTRIBUTING section 7), with which atomos-ci's tests/conservation.rs ends a program as its profiling runtime writes (measurement 0180), under whose memory-lock limit of nought atomos-syscall-process's and atomos-secret's tests run a program that is refused secret memory by name, and under whose limit of 64 KiB atomos-cli's tests/validate.rs runs a build that is refused before its first step; unshare and setpriv, by which the runner of the test steps' programs starts each in a network of its own and with no capability (decision 0144, CONTRIBUTING section 5d rule 33); and unshare, which also starts a program under memcheck in a user namespace of its test's own, where vgdb reaches it however it guards itself (atomos_testkit::retained)
 package	e2fsprogs	-	tests	crates/atomos-ci/src/shares.rs (debugfs)	debugfs, with which the coverage stage reads the measured machines' records off their shares, and mkfs.ext4, with which atomos-ci's tests/conservation.rs lays such a share (measurement 0180)
 package	iproute2	-	tests,contract	crates/atomos-ci/src/programs/network.rs (ip)	ip, by which the runner of the test steps' programs brings up the loopback of a program's own network (decision 0144), and the addresses and links of the network oracles' namespaces
 package	dpkg-dev	-	package	ci/release-package.sh (dpkg-shlibdeps)	dpkg-shlibdeps, which reads the release package's dependencies from the command line's ELF (decision 0069)
 package	mmdebstrap	-	package	ci/package-check.sh	the new Debian 13 the release package is installed on and lintian runs in (decision 0069)
 package	xz-utils	-	package	ci/package-check.sh (xz)	xz, which ci/package-check.sh reads the package's members with (decision 0069)
 package	diffoscope-minimal	-	package	crates/atomos-ci/src/release/evidence.rs (diffoscope)	diffoscope, whose report on the first artefact two builds of one commit made differently `cargo xtask release compare --evidence` keeps, never where the key is; the archives through libarchive, the programs through build-essential's binutils (decision 0115)
+package	ocaml	-	models	ci/host-setup.sh (ocamlopt)	the OCaml compiler with which ci/host-setup.sh builds ProVerif, a program Debian does not package
 package	llvm	-	sanitizers	crates/atomos-ci/src/sanitizers/mod.rs (llvm-symbolizer)	llvm-symbolizer, which both sanitizers' runtimes start to name a report's frames: without it a frame is a module and an offset, no function, and the planted breakers go unseen (measurement 0390)
 cargo	cargo-deny	0.20.2	deps,tests	crates/atomos-ci/src/deps/mod.rs (deny)	licences, bans, duplicates and advisories (CONTRIBUTING section 4); the deps stage's tests judge its constructions by it
 cargo	cargo-audit	0.22.2	deps	crates/atomos-ci/src/deps/mod.rs (audit)	known vulnerabilities (CONTRIBUTING section 4)
@@ -166,6 +168,7 @@ cargo	cargo-afl	0.18.2	fuzz	crates/atomos-ci/src/continuous/programs.rs (afl)	th
 cargo	cargo-mutants	27.1.0	mutation	ci/legacy.sh (mutants)	the mutants of the code, the router VM's, installed as the person there, who has no root (decision 0059)
 cargo	cargo-deb	3.8.0	package	ci/release-package.sh (deb)	the release's Debian package (decision 0069)
 program	vale	3.31.0	docs,docbuild	crates/atomos-ci/src/style.rs	the manual's style (decision 0073), installed by ci/install-vale.sh, which Debian does not package
+program	proverif	2.05	models	crates/atomos-ci/src/protocol_models.rs	the formal models of the protocols atomos composes itself, proven with their breakers in stage 3 (CONTRIBUTING section 7, D-20261224-1337); Debian does not package it, so ci/host-setup.sh builds it from its maker's source release with Debian's OCaml, the archive held to its SHA-256, and installs it into /usr/local/bin; GPL-2.0-or-later, a tool of the checks no release ships
 device	/dev/kvm	-	effect,measurements,readme,bench	crates/atomos-engine/src/host.rs (kvm)	every acceptance test's machines run under KVM (section 15.9)
 device	/dev/udmabuf	-	tests	crates/atomos-compositor/tests/dmabuf.rs	the DMA-BUFs the compositor's, the importer's and the protocol's tests make of memory, as a client without a GPU does (decision 0113)
 setting	subordinate-ids	-	tests,effect,measurements,bench	crates/atomos-ci/src/tools/mod.rs	a range of 65536 subordinate IDs the build sandbox maps (decision 0055)

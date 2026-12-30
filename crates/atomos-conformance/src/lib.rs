@@ -75,6 +75,7 @@ pub mod fix;
 mod flat;
 mod float_ranges;
 mod form;
+pub mod formal_models;
 pub mod formats;
 pub mod generated;
 mod generated_code;
@@ -504,8 +505,9 @@ pub enum Set {
     /// shares, a program that ends read by the identifier it says its lines
     /// under, every literal duration of a test a pause or its subject listed,
     /// the accuracy statement, every property test's failing cases kept beside
-    /// it, a format of ours naming itself with no number, and the escape
-    /// ledger in the words of a fault.
+    /// it, a format of ours naming itself with no number, the escape ledger
+    /// in the words of a fault, and every formal model's announcements in
+    /// their form.
     Lint,
     /// The `unsafe` stage's: `unsafe` where §3 grants it, and the gtk-rs
     /// macros the desktop's rulebook allows.
@@ -642,6 +644,7 @@ pub const RULES: &[Rule] = &[
     budgets::ROWS,
     surfaces::RULE,
     lengths::RULE,
+    formal_models::RULE,
     lists::subjects::RULE,
     binaries::RULE,
     macros::RULE,
@@ -1193,6 +1196,7 @@ mod tests {
         "C-BUDGETS-1",
         "C-SURFACE-1",
         "C-LENGTH-1",
+        "C-MODELS-1",
         "C-LISTS-3",
         "C-BINARIES-1",
         "C-MACROS-1",

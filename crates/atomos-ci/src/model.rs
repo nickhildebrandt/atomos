@@ -85,6 +85,10 @@ pub enum Stage {
     /// its corpus: an ordinary regression test, never fuzzing (§7,
     /// decision 0059).
     Replay,
+    /// The formal models of the protocols atomos composes itself, run by
+    /// `ProVerif`, each with its guards' breakers (§7; the owner's
+    /// D-20261224-1337): stage 3's, as a run takes minutes.
+    Models,
     /// The tests of the crates a block changed and of those depending on
     /// them.
     Affected,
@@ -127,7 +131,7 @@ pub enum Stage {
 impl Stage {
     /// Every stage, in the order they run: cheap and fast first, so that a
     /// typo fails in seconds rather than after a machine was booted.
-    pub const ALL: [Self; 26] = [
+    pub const ALL: [Self; 27] = [
         Self::Commit,
         Self::Format,
         Self::Lint,
@@ -139,6 +143,7 @@ impl Stage {
         Self::Clippy,
         Self::Docbuild,
         Self::Replay,
+        Self::Models,
         Self::Affected,
         Self::Mechanism,
         Self::Coverage,
@@ -171,6 +176,7 @@ impl Stage {
             Self::Clippy => "clippy",
             Self::Docbuild => "docbuild",
             Self::Replay => "replay",
+            Self::Models => "models",
             Self::Affected => "affected",
             Self::Mechanism => "mechanism",
             Self::Coverage => "coverage",
@@ -210,6 +216,7 @@ impl Stage {
             Self::Affected => &[Tier::Feature],
             Self::Flakes => &[Tier::Feature, Tier::Release],
             Self::Mechanism
+            | Self::Models
             | Self::Effect
             | Self::Package
             | Self::Readme
@@ -395,11 +402,14 @@ mod tests {
                 "clippy", "docbuild", "replay", "affected", "coverage", "flakes"
             ]
         );
-        assert_eq!(in_tier(Tier::Release).len(), 21);
+        assert_eq!(in_tier(Tier::Release).len(), 22);
         // The absolute budgets are judged strictly where the machine is the
         // run's alone: stage 3's last stage, on the release machine.
         assert_eq!(Stage::Budgets.tiers(), [Tier::Release]);
         assert_eq!(in_tier(Tier::Release).last(), Some(&"budgets"));
+        // The formal models are proven in stage 3, where their minutes
+        // belong (docs/ci.md, "The stages").
+        assert_eq!(Stage::Models.tiers(), [Tier::Release]);
         // The corpora are replayed in stages 2 and 3, and fuzzed in none.
         assert_eq!(Stage::Replay.tiers(), [Tier::Feature, Tier::Release]);
         // A change's tests repeated in stage 2, every test in stage 3.

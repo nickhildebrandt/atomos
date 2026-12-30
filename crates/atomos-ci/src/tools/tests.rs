@@ -1070,6 +1070,37 @@ fn a_cargo_package_whose_program_is_named_otherwise_is_looked_for_as_that_progra
     assert_eq!(package[0].program(), "bindgen-cli");
 }
 
+/// Verifies: REQ-CI-676. Technique: equivalence partitioning of what a
+/// program says. Oracle: specification -- `ProVerif` knows no `--version`:
+/// it is asked `-help`, whose first line names its version before a full
+/// stop, which is not part of it; another version is said as found.
+#[test]
+fn a_program_that_names_its_version_in_its_help_is_asked_for_its_help() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    atomos_testkit::executable::write(
+        directory.path().join("proverif"),
+        "#!/bin/sh\n[ \"$#:$1\" = '1:-help' ] && echo 'Proverif 2.05. Cryptographic protocol verifier'\n",
+        0o755,
+    );
+    let host = Host {
+        path: vec![directory.path().to_owned()],
+        ..Host::default()
+    };
+    let tools =
+        read("program\tproverif\t2.05\tmodels\tci/host-setup.sh\tthe models\n").expect("a row");
+    assert_eq!(lacking(&tools, &[Stage::Models], &host), []);
+    let older =
+        read("program\tproverif\t2.04\tmodels\tci/host-setup.sh\tthe models\n").expect("a row");
+    let lacked = lacking(&older, &[Stage::Models], &host);
+    assert!(
+        lacked[0]
+            .found
+            .ends_with("says \"Proverif 2.05. Cryptographic protocol verifier\", not 2.04"),
+        "{lacked:?}"
+    );
+    assert_eq!(lacked[0].tool.install(), "sudo bash ci/host-setup.sh");
+}
+
 #[test]
 fn the_preflight_names_what_the_stages_need_and_the_machine_lacks() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
