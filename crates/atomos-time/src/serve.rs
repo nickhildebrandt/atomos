@@ -71,7 +71,7 @@ use atomos_ntp::server::request::{self, Reply};
 use atomos_ntp::time::{NtpDuration, NtpTimestamp};
 use atomos_secret::credential;
 use atomos_syscall::io::retry_on_intr;
-use atomos_syscall::net::{AddressFamily, RecvFlags, SocketType, recvmsg, sockopt};
+use atomos_syscall::net::{self, AddressFamily, RecvFlags, SocketType, recvmsg, sockopt};
 use atomos_syscall::time::{ClockId, Timespec, clock_gettime};
 use atomos_syscall_process::Errno;
 use atomos_time_record::{LeapSecond, Status};
@@ -489,7 +489,7 @@ pub fn run(
 }
 
 /// `sockets` served with the time the record at `record` says, the key
-/// exchange's under `server` -- the stream sockets are its, and closed
+/// exchange's under `server` -- the stream sockets are its, and shut
 /// where there is none --, the cookies sealed under `keys`, which are
 /// turned over as they fall due ([`ROTATED_EVERY`] on a machine): until a
 /// socket's thread ends, which ends it, said, with a failure for systemd
@@ -515,10 +515,18 @@ pub fn serve(
     });
     let mut streams = sockets.streams;
     if exchanges.is_none() {
-        // Closed at once where there is no key exchange, so that a client
-        // asking for one is refused rather than left waiting for an answer
-        // that never comes.
-        streams.clear();
+        // Shut, then closed, at once where there is no key exchange, so
+        // that a client asking for one is refused rather than left waiting
+        // for an answer that never comes. A close alone ends no listener
+        // while another descriptor of it is open -- one a child forked
+        // before the close holds until its exec -- and the kernel goes on
+        // taking connections nobody accepts; a shutdown is the socket's,
+        // every descriptor's, and refuses them from then on (CONTRIBUTING
+        // §5d rule 37). It fails only for a socket that does not listen
+        // (`ENOTCONN`), which refuses a connection all the same.
+        for listener in streams.drain(..) {
+            let _ = net::shutdown(&listener, net::Shutdown::Read);
+        }
     }
     let (ended, ends) = channel();
     let how = if exchanges.is_some() {
