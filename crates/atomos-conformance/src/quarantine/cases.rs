@@ -1403,6 +1403,28 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
+    Pair {
+        name: "a landed red of security of the base's whose test the change traces out of \
+               security, its row kept",
+        says: "the change loses REQ-NET-2, the requirement of security it verified there",
+        base: &[
+            sorted!(
+                "atomos-ingress/lib/atomos_ingress/rules::tests::a_port_opens\tsrc/rules.rs:9: a port",
+                "class: other, a slow port\t"
+            ),
+            SPECIFICATION,
+            port!("    /// Verifies: REQ-NET-2.\n"),
+        ],
+        tree: &[
+            sorted!(
+                "atomos-ingress/lib/atomos_ingress/rules::tests::a_port_opens\tsrc/rules.rs:9: a port",
+                "class: other, a slow port\t"
+            ),
+            SPECIFICATION,
+            port!("    /// Verifies: REQ-NET-1.\n"),
+        ],
+        today: TODAY,
+    },
 ];
 
 /// A quarantine of `a_file_opens` of atomos-files' window tests: a part no
@@ -1518,6 +1540,25 @@ pub(super) const SECURITY_PASSERS: &[Pair] = &[
         says: "",
         base: &[],
         tree: &[SPECIFICATION],
+        today: TODAY,
+    },
+    Pair {
+        name: "a landed red of security of the base's whose test the change traces out of \
+               security, its row going with it",
+        says: "",
+        base: &[
+            sorted!(
+                "atomos-ingress/lib/atomos_ingress/rules::tests::a_port_opens\tsrc/rules.rs:9: a port",
+                "class: other, a slow port\t"
+            ),
+            SPECIFICATION,
+            port!("    /// Verifies: REQ-NET-2.\n"),
+        ],
+        tree: &[
+            ("ci/quarantine.tsv", list!()),
+            SPECIFICATION,
+            port!("    /// Verifies: REQ-NET-1.\n"),
+        ],
         today: TODAY,
     },
 ];
