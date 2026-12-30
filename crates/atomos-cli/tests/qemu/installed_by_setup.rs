@@ -757,19 +757,6 @@ const DESKTOP: (&str, &str) = (
     "\nlocation:\n  lookup: beacondb\n",
 );
 
-/// How many bands of sixteen rows of `picture` -- a line of the console's
-/// smallest font each -- hold anything but black: the lines of text drawn.
-fn lit_lines(picture: &atomos_testkit::screen::Picture) -> usize {
-    picture
-        .pixels
-        .chunks(picture.width.max(1) * 16)
-        .filter(|band| {
-            band.iter()
-                .any(|pixel| pixel.iter().any(|value| *value > 0x20))
-        })
-        .count()
-}
-
 #[test]
 fn a_desktop_machine_started_into_setup_draws_setup_s_lines_on_its_screen() {
     // Decision 0269 point 3 as amended 2026-12-28 (C27-b): a machine whose
@@ -815,9 +802,9 @@ fn a_desktop_machine_started_into_setup_draws_setup_s_lines_on_its_screen() {
     // strand S: the stub's three lines from 4.2 s to 900 s).
     let before = machine.screen().expect("the screen as the entry is chosen");
     assert!(
-        lit_lines(&before) < 12,
+        before.console_lines() < 12,
         "{} line(s) lit before Setup started, kept at {:?}",
-        lit_lines(&before),
+        before.console_lines(),
         machine.keep(&before, "before.ppm")
     );
     // The consoles' lines drawn: nothing else on this medium puts the
@@ -829,11 +816,11 @@ fn a_desktop_machine_started_into_setup_draws_setup_s_lines_on_its_screen() {
     let drawn = crate::acceptance::desktop::first_screen_that(
         &machine,
         "Setup's lines drawn on the screen",
-        |picture| lit_lines(picture) >= 12,
+        |picture| picture.console_lines() >= 12,
     );
     eprintln!(
         "{} line(s) lit, kept at {:?}",
-        lit_lines(&drawn),
+        drawn.console_lines(),
         machine.keep(&drawn, "drawn.ppm")
     );
     drop(machine);
