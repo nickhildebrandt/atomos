@@ -3116,7 +3116,8 @@ the workspace (`atomos_ci::sanitizers::selection`):
 | 3 | no | no | yes | the target over its corpus | -- |
 | 4 | no | no | no | -- | -- |
 
-A crate holds `unsafe` where §3's allowlist names it (seven crates,
+A crate holds `unsafe` where §3's table of binding crates names it
+(`atomos_conformance::bindings`, read through
 `atomos_conformance::exception_crates`); it binds a foreign library where
 one of its own dependencies, normal or development, links a C library or
 reaches one through normal dependencies outside the workspace, at any
