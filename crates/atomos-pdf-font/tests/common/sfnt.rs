@@ -10,7 +10,7 @@
 //! the glyph it was drawn from -- and, the box being no glyph of any other
 //! program's, the face too.
 
-use kurbo::Rect;
+use atomos_geometry::Rect;
 
 /// A `cmap` subtable a face may have (section 5.2.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

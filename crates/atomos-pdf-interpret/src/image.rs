@@ -49,7 +49,7 @@ use std::sync::{Arc, Weak};
 
 use atomos_budget::{Budget, Reservation, Stop};
 use atomos_checksum::fnv;
-use atomos_paint::kurbo::{Affine, Rect, Shape as _};
+use atomos_geometry::{Affine, Rect, Shape as _};
 use atomos_paint::list::colour::{Colour, ColourSpace};
 use atomos_paint::list::image::{Image, Source};
 use atomos_paint::list::paint::Paint;
