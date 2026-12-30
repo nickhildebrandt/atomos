@@ -56,7 +56,7 @@ mod support {
         ConnectionHandle, Event, FixedLengthConnectionIdParser, Instant, Lost, MIN_INITIAL_SIZE,
         PartialDecode, TransportErrorCode, VarInt, cid_generator,
         coding::WriteCoded,
-        connection::{Connection, packet_builder::PacketBuilder},
+        connection::{Connection, packet_builder::PacketBuilder, timer::Timer},
         frame::FrameType,
         packet::SpaceId,
         tests::pair::{Pair, TestEndpoint, version},
@@ -68,6 +68,32 @@ mod support {
         let mut pair = Pair::default();
         let (client, server) = pair.connect();
         pair.drive();
+        (pair, client, server)
+    }
+
+    /// [`connected`], the client between two key updates: free to begin
+    /// the next. Either end's first key phase is drawn 10 to 999 packets
+    /// long (`Connection::new`), so the handshake may already have updated
+    /// the keys, and until the old ones are dropped no next update begins
+    /// (RFC 9001 section 6.5). So the client updates them where the
+    /// handshake did not, has the update acknowledged under the new keys,
+    /// and drops the old ones when their time is out.
+    pub(super) fn connected_between_key_updates() -> (Pair, ConnectionHandle, ConnectionHandle) {
+        let (mut pair, client, server) = connected();
+        let connection = pair.client_connection(client);
+        connection.force_key_update();
+        connection.ping();
+        pair.drive();
+        // Where the handshake's update was acknowledged just before, its
+        // old keys may have been dropped on the way already.
+        if let Some(discard) = pair.client_connection(client).timers.get(Timer::KeyDiscard) {
+            pair.time = discard;
+            pair.drive();
+        }
+        assert!(
+            pair.client_connection(client).prev_crypto.is_none(),
+            "no key update under way"
+        );
         (pair, client, server)
     }
 
@@ -996,7 +1022,8 @@ mod keys {
     use bytes::BytesMut;
 
     use super::support::{
-        assert_lost_for, connected, deliver, frame, lost, packet, packet_with, take_in,
+        assert_lost_for, connected, connected_between_key_updates, deliver, frame, lost, packet,
+        packet_with, take_in,
     };
     use crate::{
         FixedLengthConnectionIdParser, Lost, PartialDecode, TransportErrorCode, cid_generator,
@@ -1218,11 +1245,12 @@ mod keys {
         assert!(!connection.key_phase);
         assert!(connection.prev_crypto.is_none());
 
-        let (mut pair, client, _) = connected();
+        let (mut pair, client, _) = connected_between_key_updates();
         let connection = pair.client_connection(client);
+        let phase = connection.key_phase;
         connection.force_key_update();
         connection.force_key_update();
-        assert!(connection.key_phase, "one update, not two");
+        assert_eq!(connection.key_phase, !phase, "one update, not two");
         assert!(connection.prev_crypto.is_some());
     }
 
@@ -1233,7 +1261,7 @@ mod keys {
     /// the old ones.
     #[test]
     fn a_key_update_without_the_next_keys_ends_the_connection_with_internal_error() {
-        let (mut pair, client, _) = connected();
+        let (mut pair, client, _) = connected_between_key_updates();
         let connection = pair.client_connection(client);
         // The keys the provider would not make.
         connection.next_crypto = None;
@@ -1249,7 +1277,7 @@ mod keys {
     /// `INTERNAL_ERROR` and nothing goes under the worn keys.
     #[test]
     fn a_probe_due_when_the_next_keys_cannot_be_made_is_not_sent() {
-        let (mut pair, client, _) = connected();
+        let (mut pair, client, _) = connected_between_key_updates();
         let now = pair.time;
         let connection = pair.client_connection(client);
         connection.path_changed(now);
