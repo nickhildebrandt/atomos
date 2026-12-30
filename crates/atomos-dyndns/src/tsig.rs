@@ -43,6 +43,19 @@ pub enum Unkeyed {
     /// Its name is the root, which names no key.
     #[error("the key's name is the root")]
     Root,
+    /// Its secret is shorter than the MAC's floor
+    /// ([`mac::FLOOR`]): said by its length, never its value.
+    #[error(
+        "the TSIG secret is {length} bytes; at least {least} are needed (REQ-CRYPTO-166): ask \
+         the DNS provider for a secret of at least {least} bytes -- `tsig-keygen -a hmac-sha256` \
+         makes one that long -- put its base64 into the project's vault with `atomos vault set \
+         <entry>`, the entry dyndns.key names, and build the machine again",
+        least = mac::FLOOR
+    )]
+    Short {
+        /// How many bytes it is.
+        length: usize,
+    },
     /// Its secret could not be held as a key.
     #[error("the key: {why}")]
     Secret {
@@ -52,19 +65,26 @@ pub enum Unkeyed {
 }
 
 impl Key {
-    /// The key `name`, from the secret's bytes: the provider's, of the
-    /// length it gave them, which is not atomos's to fix -- a key whose
-    /// length a protocol's peer fixes (EX-5), taken by
-    /// [`mac::Key::over`] and named in the policy's row of the MAC.
+    /// The key `name`, from the secret's bytes, decoded: the provider's,
+    /// of the length it gave them, which is not atomos's to fix -- a key
+    /// whose length a protocol's peer fixes (EX-5), taken by
+    /// [`mac::Key::over`] and named in the policy's row of the MAC -- but
+    /// held to the MAC's floor ([`mac::FLOOR`]) here, where the program
+    /// reads it, before anything is keyed (REQ-CRYPTO-166), as the build
+    /// and `atomos test` hold it where they read the vault.
     ///
     /// # Errors
     ///
-    /// [`Unkeyed`], with why, where the name is none or the root, or the
-    /// secret could not be held as a key: one of no bytes.
+    /// [`Unkeyed`], with why, where the name is none or the root, the
+    /// secret is shorter than the floor, or it could not be held as a key.
     pub fn new(name: &str, secret: &atomos_secret::Bytes) -> Result<Self, Unkeyed> {
         let name = name.parse::<Name>()?;
         if name.is_root() {
             return Err(Unkeyed::Root);
+        }
+        let length = secret.expose_secret().len();
+        if length < mac::FLOOR {
+            return Err(Unkeyed::Short { length });
         }
         Ok(Self {
             name: name.lowercased(),
@@ -204,6 +224,9 @@ pub fn verify(answer: &[u8], key: &Key, request: &[u8], now: u64) -> Result<(), 
 
 #[cfg(test)]
 mod tests {
+    use atomos_cryptography::digest::Sha2;
+    use atomos_cryptography::mac;
+
     use super::{Key, Unkeyed, sign, verify};
     use crate::update;
 
@@ -243,14 +266,17 @@ mod tests {
         assert!(Key::new("Office-Update.Example.net.", &secret).is_ok());
     }
 
-    /// Verifies: REQ-CRYPTO-17, REQ-CRYPTO-281. Technique: boundary. Oracle: specification.
+    /// Verifies: REQ-CRYPTO-166, REQ-CRYPTO-17. Technique: boundary. Oracle: specification.
     ///
-    /// A provider's secret is taken at the length the provider gave it,
-    /// not atomos's own 256 bits: one of 16 bytes, and of one, keys and
-    /// signs an update with HMAC-SHA256 (RFC 8945 section 6), and one of
-    /// no bytes, which authenticates nothing, is refused as a key.
+    /// The program holds a provider's secret, decoded, to the MAC's floor
+    /// before anything is keyed: 31 bytes refused, said by the length and
+    /// the act that makes a longer one and never the value, and 32 taken,
+    /// signing an update with HMAC-SHA256 (RFC 8945 section 6); a secret
+    /// of 16 bytes, of one and of none refused alike. The MAC itself still
+    /// keys a foreign length ([`mac::Key::over`]): the floor is the
+    /// reading's, not the MAC's.
     #[test]
-    fn a_provider_s_secret_is_taken_at_its_length_and_one_of_no_bytes_is_not() {
+    fn a_provider_s_secret_under_the_mac_s_floor_is_refused_before_it_is_keyed() {
         let message = update::message(
             1,
             "example.com",
@@ -258,14 +284,33 @@ mod tests {
             std::net::Ipv4Addr::new(203, 0, 113, 7),
         )
         .expect("a message");
-        for secret in [&b"0123456789abcdef"[..], b"0"] {
-            let key = Key::new("office-update.example.net", &atomos_secret::bytes(secret))
-                .expect("a provider's key");
-            let (_, mac) = sign(&message, &key, 1_760_000_000).expect("signed");
-            assert_eq!(mac.len(), 32);
+        let named = "office-update.example.net";
+        let key = Key::new(named, &atomos_secret::bytes(&[0x5a; 32])).expect("32 bytes");
+        let (_, tag) = sign(&message, &key, 1_760_000_000).expect("signed");
+        assert_eq!(tag.len(), 32);
+        let Err(refused) = Key::new(named, &atomos_secret::bytes(&[0x5a; 31])) else {
+            panic!("31 bytes taken");
+        };
+        assert!(matches!(refused, Unkeyed::Short { length: 31 }));
+        let said = refused.to_string();
+        for part in [
+            "the TSIG secret is 31 bytes; at least 32 are needed (REQ-CRYPTO-166)",
+            "ask the DNS provider for a secret of at least 32 bytes",
+            "`tsig-keygen -a hmac-sha256`",
+            "`atomos vault set <entry>`",
+        ] {
+            assert!(said.contains(part), "{part:?} in {said}");
         }
-        let refused = Key::new("office-update.example.net", &atomos_secret::bytes(&[]));
-        assert!(matches!(refused, Err(Unkeyed::Secret { .. })));
+        assert!(!said.contains("ZZZZ"), "{said}");
+        for (secret, length) in [(&[7; 16][..], 16), (&b"0"[..], 1), (&b""[..], 0)] {
+            assert!(matches!(
+                Key::new(named, &atomos_secret::bytes(secret)),
+                Err(Unkeyed::Short { length: found }) if found == length
+            ));
+        }
+        for foreign in [&[7; 16][..], &b"0"[..]] {
+            assert!(mac::Key::over(Sha2::Sha256, foreign).is_ok());
+        }
     }
 
     #[test]

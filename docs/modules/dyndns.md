@@ -71,7 +71,7 @@ The block is the schema's
 | `dyndns.username` | string | with `dyndns2` | The account |
 | `dyndns.password` | `vault:<entry>` | with `dyndns2` | The account's password |
 | `dyndns.key_name` | DNS name | with `rfc2136` | The name the key has on the server |
-| `dyndns.key` | `vault:<entry>` | with `rfc2136` | The key, base64, as `tsig-keygen` prints its secret |
+| `dyndns.key` | `vault:<entry>` | with `rfc2136` | The key, base64, as `tsig-keygen` prints its secret; 32 bytes at least, decoded |
 | `dyndns.address_from` | `https://` URL | none | Behind somebody else's NAT: where to ask what the public address is; the answer is the address alone |
 
 Decided here and not offered:
@@ -241,6 +241,16 @@ check; `address_from` is how it learns the public one.
 
 **The key is base64**, as `tsig-keygen` prints its `secret`; anything else
 stops the program as it starts, saying so.
+
+**The key is 32 bytes at least**, counted as its base64 decodes, not as it is
+written: 44 characters of base64 for 32 bytes. HMAC-SHA-256's key is held to
+256 bits (REQ-CRYPTO-166), where the build reads the project's vault, where
+`atomos test` reads the test's copy, and where the program reads its
+credential, each before anything is keyed. A shorter one is refused with its
+length, never its value: ask the provider for a longer one --
+`tsig-keygen -a hmac-sha256` makes 32 bytes -- and put it in with
+`atomos vault set <entry>`. No exception is written for a provider whose keys
+are shorter.
 
 **The primary takes updates over TLS.** The check refuses a primary written with
 port 53, DNS's in the clear. A server that answers on port 53 alone is told
