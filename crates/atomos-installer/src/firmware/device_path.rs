@@ -35,7 +35,7 @@ use std::path::{Path, PathBuf};
 use atomos_hardware::sysfs;
 use atomos_image::load_option::{DIRECT, Node};
 
-use super::boot_entry::Efivars;
+use super::boot_entry::BootEntries;
 
 /// Why the firmware's path to a disk is not named: what the kernel shows
 /// of it, or a way to it no firmware path is named for here, said as a
@@ -73,14 +73,14 @@ pub fn of(devices: &Path, (major, minor): (u32, u32)) -> Result<Vec<Node>, Unnam
 /// The nodes an entry names the disk the kernel numbers `numbers` by, as
 /// `devices` links to it ([`of`]): its path, where the firmware confirms
 /// it -- an entry it made itself for a disk it can start names the disk by
-/// the very same path ([`Efivars::named_by_the_firmware`]) -- with that
+/// the very same path ([`BootEntries::named_by_the_firmware`]) -- with that
 /// entry's number; none, the short form, with why, where the path cannot
 /// be named or is not so confirmed. A path no firmware entry confirms is
 /// never written: a wrong one starts nothing, where the short form starts
 /// the disk on any firmware that keeps it (CONTRIBUTING section 7, "What
 /// the installer binds, it proves").
 pub fn confirmed(
-    efivars: &Efivars<'_>,
+    efivars: &BootEntries<'_>,
     devices: &Path,
     numbers: (u32, u32),
 ) -> (Vec<Node>, Result<u16, Unnamed>) {
@@ -111,7 +111,7 @@ pub fn said(named: &Result<u16, Unnamed>) -> String {
     match named {
         Ok(number) => format!(
             "it names the disk as the firmware's own entry {} does",
-            atomos_image::boot_order::entry(*number)
+            atomos_uefi_variables::Name::boot_entry(*number)
         ),
         Err(why) => short_form(&why.0),
     }
@@ -450,7 +450,7 @@ mod tests {
 
     /// [`super::confirmed`], why a path is not named said as its text.
     fn confirmed(
-        efivars: &super::super::boot_entry::Efivars<'_>,
+        efivars: &super::super::boot_entry::BootEntries<'_>,
         devices: &Path,
         numbers: (u32, u32),
     ) -> (Vec<Node>, Result<u16, String>) {
@@ -804,6 +804,24 @@ mod tests {
         );
     }
 
+    /// `option` laid in `stand_in` as the boot entry numbered `number`.
+    fn laid_in(
+        stand_in: &atomos_uefi_variables::StandIn,
+        number: u16,
+        option: &atomos_image::load_option::LoadOption,
+    ) {
+        use atomos_uefi_variables::{Attributes, Name, Value, Variable, Vendor};
+        stand_in
+            .laid(
+                &Variable::new(Name::boot_entry(number), Vendor::GLOBAL),
+                &Value::new(
+                    Attributes::PERSISTENT_RUNTIME,
+                    option.bytes().expect("small"),
+                ),
+            )
+            .expect("laid");
+    }
+
     #[test]
     fn a_path_is_written_only_where_the_firmware_s_own_entry_confirms_it() {
         // CONTRIBUTING section 7: the firmware's own entry for the disk --
@@ -811,10 +829,10 @@ mod tests {
         // more -- confirms the path; an entry of anybody else's with the
         // same path does not, nor does none; a disk not named, and
         // variables that cannot be read, give the short form too.
-        use atomos_image::boot_order::VENDOR;
         use atomos_image::load_option::{ACTIVE, LoadOption, MADE_BY_THE_FIRMWARE};
+        use atomos_uefi_variables::{Name, StandIn, Variable, Variables, Vendor};
 
-        use super::super::boot_entry::Efivars;
+        use super::super::boot_entry::BootEntries;
 
         let sysfs = Sysfs::new();
         root(&sysfs);
@@ -822,22 +840,22 @@ mod tests {
         let disk = vec![Node::pci_root(0), Node::pci(5, 0)];
         let efivars = sysfs.directory.path().join("efivars");
         std::fs::create_dir(&efivars).expect("made");
-        let entry = |name: &str, optional: &[u8]| {
-            let mut whole = 7u32.to_le_bytes().to_vec();
-            whole.extend(
-                LoadOption {
+        let stand_in = StandIn::at(&efivars);
+        let laid = |number: u16, option: &LoadOption| laid_in(&stand_in, number, option);
+        let entry = |number: u16, optional: &[u8]| {
+            laid(
+                number,
+                &LoadOption {
                     attributes: ACTIVE,
                     description: "UEFI Misc Device 2".to_owned(),
                     path: disk.clone(),
                     beyond: Vec::new(),
                     optional: optional.to_vec(),
-                }
-                .bytes()
-                .expect("small"),
+                },
             );
-            std::fs::write(efivars.join(format!("{name}-{VENDOR}")), whole).expect("written");
         };
-        let read = Efivars::at(&efivars);
+        let variables = stand_in.variables();
+        let read = BootEntries::of(&variables);
         let unconfirmed = Err(
             "no entry the firmware made itself names the disk PciRoot(0x0)/Pci(0x5,0x0), as the \
              kernel shows it, so the firmware does not confirm it"
@@ -847,34 +865,31 @@ mod tests {
             confirmed(&read, &sysfs.devices(), (254, 16)),
             (Vec::new(), unconfirmed.clone())
         );
-        entry("Boot0004", b"somebody's");
+        entry(4, b"somebody's");
         assert_eq!(
             confirmed(&read, &sysfs.devices(), (254, 16)),
             (Vec::new(), unconfirmed.clone())
         );
         // An entry of the firmware's own whose path ends otherwise, or goes
         // on with a node more -- a disk behind this one: not this disk's.
-        let firmware_s = |name: &str, after: Vec<Node>| {
-            let mut whole = 7u32.to_le_bytes().to_vec();
-            whole.extend(
-                LoadOption {
+        let firmware_s = |number: u16, after: Vec<Node>| {
+            laid(
+                number,
+                &LoadOption {
                     attributes: ACTIVE,
                     description: "SanDisk Portable SSD".to_owned(),
                     path: [disk.clone(), after].concat(),
                     beyond: Vec::new(),
                     optional: MADE_BY_THE_FIRMWARE.to_vec(),
-                }
-                .bytes()
-                .expect("small"),
+                },
             );
-            std::fs::write(efivars.join(format!("{name}-{VENDOR}")), whole).expect("written");
         };
-        firmware_s("Boot0003", vec![Node::usb(0, 0)]);
+        firmware_s(3, vec![Node::usb(0, 0)]);
         assert_eq!(confirmed(&read, &sysfs.devices(), (254, 16)).1, unconfirmed);
         // As firmware that names the partition and file after the disk makes
         // its own -- HP's may: the disk's path confirmed by it.
         firmware_s(
-            "Boot0003",
+            3,
             vec![
                 Node::HardDrive(atomos_image::load_option::HardDrive::of_a_gpt(
                     1,
@@ -890,8 +905,9 @@ mod tests {
             (disk.clone(), Ok(3))
         );
         // And as EDK2's boot manager makes it, the disk and no more.
-        std::fs::remove_file(efivars.join(format!("Boot0003-{VENDOR}"))).expect("removed");
-        entry("Boot0002", &MADE_BY_THE_FIRMWARE);
+        std::fs::remove_file(variables.file(&Variable::new(Name::boot_entry(3), Vendor::GLOBAL)))
+            .expect("removed");
+        entry(2, &MADE_BY_THE_FIRMWARE);
         assert_eq!(confirmed(&read, &sysfs.devices(), (254, 16)), (disk, Ok(2)));
         assert_eq!(
             confirmed(&read, &sysfs.devices(), (7, 0)),
@@ -903,13 +919,13 @@ mod tests {
                 ))
             )
         );
-        let missing = sysfs.directory.path().join("missing");
-        let (none, why) = confirmed(&Efivars::at(&missing), &sysfs.devices(), (254, 16));
+        let missing = Variables::at(sysfs.directory.path().join("missing"));
+        let (none, why) = confirmed(&BootEntries::of(&missing), &sysfs.devices(), (254, 16));
         assert!(
             none.is_empty()
                 && why
                     .as_ref()
-                    .is_err_and(|why| why.starts_with("reading the firmware's variables in")),
+                    .is_err_and(|why| why.starts_with("listing the firmware's variables in")),
             "{why:?}"
         );
     }

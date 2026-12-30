@@ -177,7 +177,7 @@ impl Machine {
             variable.extend_from_slice(&unit.to_le_bytes());
         }
         std::fs::write(
-            variables.join(atomos_init::slot::LOADER_BOOT_COUNT_PATH),
+            variables.join(atomos_uefi_variables::Variable::LOADER_BOOT_COUNT_PATH.file_name()),
             variable,
         )
         .expect("written");

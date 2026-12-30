@@ -432,22 +432,19 @@ impl std::fmt::Display for SecureBoot {
     }
 }
 
-/// The state the variables `SecureBoot` and `SetupMode` say, each as
-/// efivarfs reads one -- its four bytes of attributes, then its data, one
-/// byte of `0` or `1` -- or none where the firmware defines none. None
-/// where either is anything else.
+/// The state the variables `SecureBoot` and `SetupMode` say, each a
+/// switch -- its data one byte of `0` or `1` -- or none where the firmware
+/// defines none. None where either is anything else.
 #[must_use]
-pub fn secure_boot(secure_boot: Option<&[u8]>, setup_mode: Option<&[u8]>) -> Option<SecureBoot> {
-    let flag = |variable: &[u8]| match variable {
-        [_, _, _, _, 0] => Some(false),
-        [_, _, _, _, 1] => Some(true),
-        _ => None,
-    };
+pub fn secure_boot(
+    secure_boot: Option<&atomos_uefi_variables::Value>,
+    setup_mode: Option<&atomos_uefi_variables::Value>,
+) -> Option<SecureBoot> {
     let Some(secure_boot) = secure_boot else {
         return setup_mode.is_none().then_some(SecureBoot::Absent);
     };
-    let enforced = flag(secure_boot)?;
-    let setup = setup_mode.map_or(Some(false), flag)?;
+    let enforced = secure_boot.switch()?;
+    let setup = setup_mode.map_or(Some(false), atomos_uefi_variables::Value::switch)?;
     Some(match (setup, enforced) {
         (true, _) => SecureBoot::SetupMode,
         (false, true) => SecureBoot::On,
@@ -458,6 +455,8 @@ pub fn secure_boot(secure_boot: Option<&[u8]>, setup_mode: Option<&[u8]>) -> Opt
 #[cfg(test)]
 pub(crate) mod tests {
     use std::fmt::Write as _;
+
+    use atomos_uefi_variables::{Attributes, Value};
 
     use super::{
         RuntimeStatus, SecureBoot, ZoneCapability, acpi_address, ata_identify, block_size, byte,
@@ -842,8 +841,13 @@ pub(crate) mod tests {
 
     #[test]
     fn secure_boot_is_read_from_both_variables() {
-        let on: &[u8] = b"\x06\0\0\0\x01";
-        let off: &[u8] = b"\x06\0\0\0\0";
+        let value = |data: &[u8]| {
+            Value::new(
+                Attributes::BOOTSERVICE_ACCESS | Attributes::RUNTIME_ACCESS,
+                data.to_vec(),
+            )
+        };
+        let (on, off) = (&value(&[1]), &value(&[0]));
         assert_eq!(secure_boot(None, None), Some(SecureBoot::Absent));
         assert_eq!(secure_boot(Some(on), Some(off)), Some(SecureBoot::On));
         assert_eq!(secure_boot(Some(on), None), Some(SecureBoot::On));
@@ -854,9 +858,9 @@ pub(crate) mod tests {
         );
         assert_eq!(secure_boot(Some(on), Some(on)), Some(SecureBoot::SetupMode));
         // A variable of other data, or a mode without Secure Boot.
-        assert_eq!(secure_boot(Some(b"\x06\0\0\0\x02"), None), None);
-        assert_eq!(secure_boot(Some(b"\x06\0\0\0\x01\x00"), None), None);
-        assert_eq!(secure_boot(Some(on), Some(b"")), None);
+        assert_eq!(secure_boot(Some(&value(&[2])), None), None);
+        assert_eq!(secure_boot(Some(&value(&[1, 0])), None), None);
+        assert_eq!(secure_boot(Some(on), Some(&value(&[]))), None);
         assert_eq!(secure_boot(None, Some(off)), None);
     }
 

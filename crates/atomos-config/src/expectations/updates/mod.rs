@@ -54,6 +54,7 @@
 use atomos_brake::class::Class;
 use atomos_brake::limits::Scope;
 use atomos_tpm_model::NvIndex;
+use atomos_uefi_variables::{EFIVARS, Variable, Vendor};
 
 use super::delivery::THE_COMMAND_LINE;
 use super::{Breaker, Check, Expectation, Level, Origin};
@@ -219,7 +220,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                  [ \"$root\" = \"/dev/block/$(cat /sys/class/block/$data/dev)\" ] || \
                  {{ echo \"systemd is told the root is on $root\"; exit 1; }}",
                 selected(&format!(
-                    "{EFIVARS}/LoaderEntrySelected-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
+                    "{EFIVARS}/{}",
+                    Variable::LOADER_ENTRY_SELECTED.file_name()
                 ))
             )),
         },
@@ -376,7 +378,7 @@ fn hardware_claims(origin: &Origin) -> Vec<Expectation> {
         ),
         held(
             "updates:hardware_secure_boot",
-            "TemporaryFileSystem=/sys/firmware/efi/efivars:ro\n",
+            &format!("TemporaryFileSystem={EFIVARS}:ro\n"),
         ),
         held(
             "updates:hardware_disks",
@@ -847,9 +849,6 @@ fn confined(
     }
 }
 
-/// Where the firmware's variables are on a machine: efivarfs.
-const EFIVARS: &str = "/sys/firmware/efi/efivars";
-
 /// The shell that says what the firmware's variable in `file` holds, its
 /// text without the attributes before it or the noughts of its UTF-16:
 /// read whole by `cat` and cut in a pipe, never by `tail` from the file,
@@ -887,8 +886,8 @@ fn selected(file: &str) -> String {
 /// this says so on the first version already. What it found, said.
 fn unpinned(efivars: &str, esp: &str) -> String {
     format!(
-        "for name in LoaderEntryOneShot LoaderEntryDefault; do \
-         file={efivars}/$name-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f; \
+        "for name in {} {}; do \
+         file={efivars}/$name-{}; \
          [ -e \"$file\" ] || continue; \
          entry=$({}); \
          case \"$entry\" in ''|'*'|'atomos_*') ;; \
@@ -901,6 +900,9 @@ fn unpinned(efivars: &str, esp: &str) -> String {
          {{ echo 'loader.conf names an empty default'; exit 1; }};; \
          *) echo \"loader.conf names $entry as the default, which the boot loader starts \
          rather than the newest version\"; exit 1;; esac",
+        Variable::LOADER_ENTRY_ONE_SHOT.name(),
+        Variable::LOADER_ENTRY_DEFAULT.name(),
+        Vendor::BOOT_LOADER_INTERFACE.word(),
         variable("$file")
     )
 }

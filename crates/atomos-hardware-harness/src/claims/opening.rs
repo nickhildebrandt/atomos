@@ -24,7 +24,7 @@
 //!   session -- until the unit is started again.
 //! - IMA's measurements of this start, and how many are of kernel modules
 //!   ([`MEASUREMENTS`]).
-//! - The firmware's Secure Boot state, by its variable ([`SECURE_BOOT`]).
+//! - The firmware's Secure Boot state, by its variable `SecureBoot`.
 //!
 //! The vault's openers are not read: the keyring's start is no word that
 //! the vault opened, and a vault opened by a passphrase waits on a person.
@@ -38,6 +38,7 @@
 //! fails the claim.
 
 use atomos_node::journal::file::Entry;
+use atomos_uefi_variables::{EFIVARS, Value, Variable, Variables};
 
 use crate::command::Settings;
 use crate::journal_reader::{self, BATCH, BATCHES, Journals};
@@ -79,24 +80,25 @@ pub const PCR_CHANGED: &str = "ErrorCode (0x00000128)";
 /// IMA's list of what it measured since the start, a line each.
 pub const MEASUREMENTS: &str = "/sys/kernel/security/ima/ascii_runtime_measurements";
 
-/// The firmware's Secure Boot state: four bytes of attributes, then one
-/// byte, 1 where it is on.
-pub const SECURE_BOOT: &str =
-    "/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c";
-
 /// The endings of a kernel module's file, as IMA names what it measured.
 const MODULE_FILES: [&str; 4] = [".ko", ".ko.xz", ".ko.zst", ".ko.gz"];
 
 /// Why the firmware's Secure Boot state is not known.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The variable could not be read: the firmware is no UEFI's, or
-    /// keeps no such variable.
-    #[error("{path} could not be read", path = SECURE_BOOT)]
-    Unread(#[source] std::io::Error),
-    /// The variable is shorter than its attributes and its state.
-    #[error("{path} holds {0} byte(s), and its state is the fifth", path = SECURE_BOOT)]
-    Short(usize),
+    /// The variable could not be read.
+    #[error(transparent)]
+    Unread(#[from] atomos_uefi_variables::Error),
+    /// The firmware keeps no such variable: it is no UEFI's, or has no
+    /// Secure Boot.
+    #[error("the firmware has no variable {}", Variable::SECURE_BOOT)]
+    Absent,
+    /// The variable holds no state: its data is empty.
+    #[error(
+        "{} holds no data, and its state is its first byte",
+        Variable::SECURE_BOOT
+    )]
+    Empty,
 }
 
 /// What one entry of the journal tells of an opening.
@@ -188,16 +190,20 @@ pub fn measured(list: &str) -> Measured {
     }
 }
 
-/// The Secure Boot state the firmware's variable of `bytes` holds.
+/// The Secure Boot state the firmware's variable `SecureBoot`, as `value`
+/// it holds, says: on where its one byte is 1.
 ///
 /// # Errors
 ///
-/// [`Error::Short`] where it is shorter than its attributes and its state.
-pub fn secure_boot(bytes: &[u8]) -> Result<bool, Error> {
-    bytes
-        .get(4)
+/// [`Error::Absent`] where there is no variable, [`Error::Empty`] where it
+/// holds no data.
+pub fn secure_boot(value: Option<&Value>) -> Result<bool, Error> {
+    value
+        .ok_or(Error::Absent)?
+        .data()
+        .first()
         .map(|state| *state == 1)
-        .ok_or(Error::Short(bytes.len()))
+        .ok_or(Error::Empty)
 }
 
 /// The lines of this boot's journal that tell of an opening, oldest
@@ -223,9 +229,10 @@ pub fn run(machine: &Machine, _settings: &Settings) -> Record {
         .text(MEASUREMENTS)
         .map(|list| measured(&list))
         .map_err(|error| atomos_error::said(&error));
-    let secure_boot = std::fs::read(machine.path(SECURE_BOOT))
-        .map_err(Error::Unread)
-        .and_then(|bytes| secure_boot(&bytes))
+    let secure_boot = Variables::at(machine.path(EFIVARS))
+        .read(&Variable::SECURE_BOOT)
+        .map_err(Error::from)
+        .and_then(|value| secure_boot(value.as_ref()))
         .map_err(|error| atomos_error::said(&error));
     let journal = read(machine).map_err(|error| atomos_error::said(&error));
     judged(journal, ima, secure_boot)
@@ -403,13 +410,18 @@ mod tests {
     use atomos_node::journal::file::Entry;
 
     use super::{
-        DONE, Error, FAILED, Kind, Line, MEASUREMENTS, Measured, OPENINGS, PCR_CHANGED,
-        SECURE_BOOT, STARTED, STARTING, judged, measured, of_an_opening, read, run, secure_boot,
+        DONE, Error, FAILED, Kind, Line, MEASUREMENTS, Measured, OPENINGS, PCR_CHANGED, STARTED,
+        STARTING, judged, measured, of_an_opening, read, run, secure_boot,
     };
     use crate::command::Settings;
     use crate::journal_reader::{BOOT_ID, JOURNALS, MACHINE_ID};
     use crate::machine::Machine;
     use crate::record::{Measure, Unit, Verdict};
+
+    /// The firmware's Secure Boot state, as efivarfs has it: four bytes of
+    /// attributes, then one byte, 1 where it is on.
+    const SECURE_BOOT: &str =
+        "/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c";
 
     /// The host key's opening unit.
     const HOST_KEY: &str = OPENINGS[0];
@@ -520,6 +532,8 @@ mod tests {
     }
 
     mod measurements {
+        use atomos_uefi_variables::{Attributes, Value, Variables};
+
         use super::{Error, Measured, SECURE_BOOT, measured, secure_boot};
 
         /// Verifies: 0065 (what is measured while an opening runs).
@@ -546,15 +560,36 @@ mod tests {
         /// then a byte.
         /// The fifth byte is the state; a variable without one says so.
         #[test]
-        fn the_secure_boot_variable_s_fifth_byte_is_its_state() {
-            assert!(secure_boot(&[6, 0, 0, 0, 1]).expect("read"));
-            assert!(!secure_boot(&[6, 0, 0, 0, 0]).expect("read"));
-            let short = secure_boot(&[6, 0, 0, 0]).expect_err("short");
-            assert!(matches!(short, Error::Short(4)), "{short:?}");
+        fn the_secure_boot_variable_s_first_byte_of_data_is_its_state() {
+            let value = |data: &[u8]| {
+                Value::new(
+                    Attributes::BOOTSERVICE_ACCESS | Attributes::RUNTIME_ACCESS,
+                    data.to_vec(),
+                )
+            };
+            assert!(secure_boot(Some(&value(&[1]))).expect("read"));
+            assert!(!secure_boot(Some(&value(&[0]))).expect("read"));
+            let empty = secure_boot(Some(&value(&[]))).expect_err("empty");
+            assert!(matches!(empty, Error::Empty), "{empty:?}");
+            let name = SECURE_BOOT.rsplit('/').next().expect("a name");
             assert_eq!(
-                short.to_string(),
-                format!("{SECURE_BOOT} holds 4 byte(s), and its state is the fifth")
+                empty.to_string(),
+                format!("{name} holds no data, and its state is its first byte")
             );
+            let absent = secure_boot(None).expect_err("absent");
+            assert_eq!(
+                absent.to_string(),
+                format!("the firmware has no variable {name}")
+            );
+            // A variable that does not read: a directory in its place.
+            let directory = tempfile::tempdir().expect("a directory");
+            std::fs::create_dir(directory.path().join(name)).expect("made");
+            let unread = Error::from(
+                Variables::at(directory.path())
+                    .read(&atomos_uefi_variables::Variable::SECURE_BOOT)
+                    .expect_err("a directory"),
+            );
+            assert!(unread.to_string().starts_with("reading "), "{unread}");
         }
     }
 

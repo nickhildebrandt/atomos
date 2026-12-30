@@ -6,14 +6,14 @@
 //! of extents and the console's requests are atomos's own.
 //!
 //! What is done to an open file through its descriptor: its status flags,
-//! its offset, its blocks, the cache of its pages, a copy and a
-//! clone of its contents, and a file in memory.
+//! its inode's flags, its offset, its blocks, the cache of its pages, a
+//! copy and a clone of its contents, and a file in memory.
 
 use std::os::fd::{AsFd, OwnedFd};
 
 use atomos_syscall_process::Errno;
 
-use super::{Advice, FallocateFlags, MemfdFlags, OFlags, SeekFrom};
+use super::{Advice, FallocateFlags, IFlags, MemfdFlags, OFlags, SeekFrom};
 use crate::io::kernel_offset;
 use crate::path::Argument;
 use crate::raw;
@@ -36,6 +36,32 @@ pub fn fcntl_getfl(file: impl AsFd) -> Result<OFlags, Errno> {
 /// What the kernel answered.
 pub fn fcntl_setfl(file: impl AsFd, flags: OFlags) -> Result<(), Errno> {
     raw::fs::fcntl(file.as_fd(), libc::F_SETFL, flags.bits().cast_signed()).map(drop)
+}
+
+/// `ioctl(FS_IOC_GETFLAGS)`: the flags of an open file's inode.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::NOTTY`] for a file whose file
+/// system keeps no such flags, a pipe.
+pub fn ioctl_getflags(file: impl AsFd) -> Result<IFlags, Errno> {
+    raw::io::ioctl_written(file.as_fd(), raw::fs::InodeFlagsRead(0))
+        .map(|read| IFlags::from_bits_retain(read.0))
+}
+
+/// `ioctl(FS_IOC_SETFLAGS)`: the flags of an open file's inode set to
+/// `flags` -- the file need not be open for writing, and an immutable one
+/// cannot be. A change of [`IFlags::IMMUTABLE`] asks for
+/// `CAP_LINUX_IMMUTABLE`; efivarfs takes no flag but that one.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::PERM`] for a change of
+/// [`IFlags::IMMUTABLE`] without the capability, [`Errno::NOTTY`] for a
+/// file whose file system keeps no such flags, [`Errno::OPNOTSUPP`] for a
+/// flag it does not take.
+pub fn ioctl_setflags(file: impl AsFd, flags: IFlags) -> Result<(), Errno> {
+    raw::io::ioctl_written(file.as_fd(), raw::fs::InodeFlagsGiven(flags.bits())).map(drop)
 }
 
 /// `ioctl(BLKSSZGET)`: a block device's logical block size, the unit I/O
@@ -279,7 +305,7 @@ mod tests {
 
     use atomos_syscall_process::Errno;
 
-    use super::super::{Advice, CWD, FallocateFlags, MemfdFlags, Mode, OFlags, SeekFrom};
+    use super::super::{Advice, CWD, FallocateFlags, IFlags, MemfdFlags, Mode, OFlags, SeekFrom};
 
     fn temporary() -> (tempfile::TempDir, std::fs::File) {
         let directory = tempfile::tempdir().expect("a directory");
@@ -293,6 +319,27 @@ mod tests {
             .expect("made"),
         );
         (directory, file)
+    }
+
+    #[test]
+    fn an_inode_s_flags_are_read_and_set_through_a_descriptor_open_for_reading() {
+        // Requirement: the immutable flag is read and set through any open
+        // descriptor of the file, as efivarfs's variables take it
+        // (atomos-uefi-variables). Technique: example on the test's own
+        // file system, whose files are not immutable, and a pipe, which
+        // keeps no flags. Oracle: ioctl_iflags(2) -- a set the kernel had
+        // read is taken back unchanged without a capability, and a change
+        // of the immutable flag asks for CAP_LINUX_IMMUTABLE, which a test
+        // never has.
+        let (directory, _file) = temporary();
+        let reading = std::fs::File::open(directory.path().join("file")).expect("opened");
+        let flags = super::ioctl_getflags(&reading).expect("read");
+        assert!(!flags.contains(IFlags::IMMUTABLE), "{flags:?}");
+        super::ioctl_setflags(&reading, flags).expect("taken back unchanged");
+        assert_eq!(super::ioctl_getflags(&reading), Ok(flags));
+        let (reader, _writer) = std::io::pipe().expect("a pipe");
+        assert_eq!(super::ioctl_getflags(&reader), Err(Errno::NOTTY));
+        assert_eq!(super::ioctl_setflags(&reader, flags), Err(Errno::NOTTY));
     }
 
     #[test]

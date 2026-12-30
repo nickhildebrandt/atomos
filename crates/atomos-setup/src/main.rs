@@ -46,6 +46,7 @@ use atomos_installer::install::{Destination, Target, Unwritten};
 use atomos_installer::installation::stop::{AtItsStop, Stop};
 use atomos_installer::installation::{self, Disks, FrontEnd, Here, Image, Settings};
 use atomos_output::Output;
+use atomos_uefi_variables::Variables;
 
 /// Where `atomos-init` mounted the ESP the machine started from, which
 /// holds the UKI that started it, its boot loader and its settings.
@@ -230,7 +231,7 @@ type Ask<'a> = &'a dyn Fn(&str, &str) -> Result<bool, atomos_tui::Error>;
 /// while it waits for a disk ([`one_shot`]).
 struct Setup<'o> {
     /// The firmware's variables.
-    efivars: PathBuf,
+    efivars: Variables,
     /// The entry systemd-boot started, and the version it installs.
     entry: (String, String),
     /// The next start, while Setup holds it.
@@ -246,12 +247,12 @@ struct Setup<'o> {
 }
 
 impl<'o> Setup<'o> {
-    /// Setup on the machine whose firmware's variables are at `efivars`,
+    /// Setup on the machine whose firmware's variables are `efivars`,
     /// started as the entry `entry` of `version`, saying what it does on
     /// `output`, asking a person as `ask` asks and, where a stop ends it,
     /// keeping how far it came in `said`.
     fn new(
-        efivars: PathBuf,
+        efivars: Variables,
         (entry, version): (String, String),
         (output, said, ask): (&'o Output, &AtItsStop, Ask<'o>),
     ) -> Self {
@@ -430,7 +431,7 @@ struct Read {
     /// What the image declares its installation is held to and lays out.
     declared: declared::Declared,
     /// The firmware's variables.
-    efivars: PathBuf,
+    efivars: Variables,
     /// Where the settings are on the ESP.
     settings_at: PathBuf,
     /// The settings.
@@ -453,7 +454,7 @@ impl Read {
             "what the image declares its installation is held to and lays out",
         )?)?;
         installation::not_keyed_yet(&declared.machine, declared.keyed)?;
-        let efivars = root.join(atomos_init::esp::EFIVARS.trim_start_matches('/'));
+        let efivars = Variables::under(root);
         let (origin, entry) = started::Origin::read(&efivars, &declared.machine)?;
         let settings_at = origin.settings(&esp);
         let settings = read(
@@ -513,7 +514,7 @@ fn written(
     let here = Here {
         root,
         processor,
-        efivars,
+        efivars: efivars.clone(),
         mounts: &mounts,
     };
     let mut front = Setup::new(
@@ -593,6 +594,7 @@ mod tests {
     use std::collections::BTreeMap;
     use std::path::Path;
 
+    use atomos_uefi_variables::Variables;
     use proptest::strategy::Strategy as _;
 
     use super::{AtItsStop, ESP, Error, STAGED, installed};
@@ -717,8 +719,8 @@ mod tests {
         crate::started::tests::made(
             &root
                 .path()
-                .join(atomos_init::esp::EFIVARS.trim_start_matches('/'))
-                .join(atomos_init::slot::LOADER_ENTRY_SELECTED),
+                .join(atomos_uefi_variables::EFIVARS.trim_start_matches('/'))
+                .join(atomos_uefi_variables::Variable::LOADER_ENTRY_SELECTED.file_name()),
             &crate::started::tests::variable("atomos_20261223t0900z.efi@setup"),
         );
         let settings = said(run(root.path(), &BTreeMap::new()).expect_err("no settings"));
@@ -900,7 +902,9 @@ mod tests {
             settings.as_bytes(),
         );
         crate::started::tests::made(
-            &laid.efivars.join(atomos_init::slot::LOADER_ENTRY_SELECTED),
+            &laid
+                .efivars
+                .join(atomos_uefi_variables::Variable::LOADER_ENTRY_SELECTED.file_name()),
             &crate::started::tests::variable("box.conf"),
         );
         let ended = run(&directory.path().join("root"), &named).expect_err("no boot entry");
@@ -1061,7 +1065,7 @@ mod tests {
         ask: super::Ask<'o>,
     ) -> super::Setup<'o> {
         super::Setup::new(
-            std::path::PathBuf::from("/nowhere"),
+            Variables::at("/nowhere"),
             ("box.conf".to_owned(), "20261230t0800z".to_owned()),
             (output, said, ask),
         )
@@ -1544,13 +1548,13 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let one_shot = directory
             .path()
-            .join(atomos_init::slot::LOADER_ENTRY_ONE_SHOT);
+            .join(atomos_uefi_variables::Variable::LOADER_ENTRY_ONE_SHOT.file_name());
         let settings = atomos_settings::Settings::read("hostname: box\n").expect("settings");
         let whose = atomos_installer::install::Destination::This;
         let output = atomos_output::Output::new(false);
         let said = AtItsStop::new(String::new());
         let mut setup = super::Setup::new(
-            directory.path().to_path_buf(),
+            Variables::at(directory.path()),
             (
                 "atomos_20261223t0900z.efi@setup".to_owned(),
                 "20261223t0900z".to_owned(),
@@ -1584,7 +1588,7 @@ mod tests {
         expected.extend([7, 0, 0, 0]);
         assert_eq!(std::fs::read(&one_shot).expect("written"), expected);
         let mut nowhere = super::Setup::new(
-            directory.path().join("nothing"),
+            Variables::at(directory.path().join("nothing")),
             (
                 "atomos_20261223t0900z.efi@setup".to_owned(),
                 "20261223t0900z".to_owned(),
@@ -1592,13 +1596,16 @@ mod tests {
             (&output, &said, &nobody),
         );
         let said = atomos_error::said(&nowhere.waiting(&["S1"]).expect_err("no variables"));
-        assert!(said.starts_with("making "), "{said}");
+        assert!(
+            said.starts_with("naming atomos Setup the next start: making "),
+            "{said}"
+        );
         // Where somebody chose the next start before, it is left to them,
         // and a stop while Setup waits says nothing of it.
         std::fs::write(&one_shot, b"theirs").expect("chosen before");
         let theirs = AtItsStop::new("before".to_owned());
         let mut left = super::Setup::new(
-            directory.path().to_path_buf(),
+            Variables::at(directory.path()),
             (
                 "atomos_20261223t0900z.efi@setup".to_owned(),
                 "20261223t0900z".to_owned(),

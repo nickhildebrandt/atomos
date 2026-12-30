@@ -150,8 +150,8 @@ pub struct Here<'a> {
     pub root: &'a Path,
     /// What its processor answers of itself, as CPUID says.
     pub processor: Processor,
-    /// Where its firmware's variables would be.
-    pub efivars: &'a Path,
+    /// Its firmware's variables, where efivarfs would have them.
+    pub efivars: atomos_uefi_variables::Variables,
     /// Its mount table.
     pub mounts: &'a Path,
 }
@@ -469,7 +469,7 @@ pub fn installed(
     install::read_back(&targets, written, image.uki.1, &machine, output)?;
     // Last, once every disk holds what it starts (decision 0102).
     let entries = install::entries_first(
-        &Firmware::read(here.efivars, here.mounts),
+        &Firmware::read(&here.efivars, here.mounts),
         &whose,
         (&layouts, &targets),
         &devices,

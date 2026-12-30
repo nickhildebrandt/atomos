@@ -1775,17 +1775,17 @@ fn a_boot_loader_told_to_start_another_entry_keeps_a_version_from_being_written(
     // version written would never be started, or never kept -- so nothing
     // is written, and the cause is said.
     let machine = Machine::new(None);
-    let mut pinned = vec![7, 0, 0, 0];
-    for unit in format!("atomos_{RUNNING}.efi").encode_utf16().chain([0]) {
-        pinned.extend_from_slice(&unit.to_le_bytes());
-    }
+    let pinned = atomos_uefi_variables::Value::text_of(
+        atomos_uefi_variables::Attributes::PERSISTENT_RUNTIME,
+        &format!("atomos_{RUNNING}.efi"),
+    );
     machine.write(
         &format!(
             "{}/{}",
-            atomos_update::machine::EFIVARS,
-            atomos_init::slot::LOADER_ENTRY_DEFAULT
+            atomos_uefi_variables::EFIVARS.trim_start_matches('/'),
+            atomos_uefi_variables::Variable::LOADER_ENTRY_DEFAULT.file_name()
         ),
-        &pinned,
+        pinned.bytes(),
     );
     let (esp, slot_b) = (machine.esp_hashed(), machine.slot_b());
     let handing = Handing::of(Update::of(NEWER, &machine.key).served(&machine.key));

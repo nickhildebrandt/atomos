@@ -103,6 +103,7 @@ atomos_hardware::sysfs::pci_word	read_hardware_parts	-	a part's identifiers as i
 atomos_hardware::smbios::read	read_hardware_parts	-	a memory module as the firmware describes it in SMBIOS
 atomos_hardware::signatures::read	read_hardware_parts	-	the Secure Boot signature databases as the firmware keeps them
 atomos_hardware::gpu_metrics::read	read_gpu_metrics	-	an AMD GPU's binary metrics as amdgpu hands them over
+atomos_uefi_variables::Value::read	read_uefi_variable	check_boot_entry,read_esp,read_hardware	the firmware's variables as efivarfs reads them out: what the firmware keeps, and what any writer of a variable put there -- systemd-boot's, another system's installer, a person with the right
 atomos_hardware::uevent::Announcement::read	read_kernel_announcements	-	the kernel's announcement of a device off its netlink socket, which wakes the health watch
 atomos_peer::status::read	read_proc_status	-	a process's /proc/<pid>/status, whose Name line whoever runs the process chooses: the System Monitor's rows and the Console's colour
 atomos_pdf_syntax::document::Document::read	read_pdf_revisions	-	a PDF document a person opens

@@ -32,6 +32,7 @@ use atomos_kernel_modules::tree::Tree;
 use atomos_kernel_modules::{Name, aliases, dependencies, soft};
 use atomos_syscall::net::netlink::uevent::{self, Heard};
 use atomos_syscall_process::replacement::{Attributes, Existing, Replacement};
+use atomos_uefi_variables::{Value, Variable, Variables};
 
 use crate::sys;
 
@@ -126,17 +127,15 @@ pub(crate) enum Error {
         /// What the system said.
         why: std::io::Error,
     },
-    /// The firmware's variable could not be read.
-    #[error("reading {name}: {why}")]
-    VariableUnread {
-        /// The variable, as efivarfs names it: its name, `-`, its vendor's
-        /// GUID.
-        name: String,
-        /// What the system said.
-        why: std::io::Error,
-    },
+    /// The firmware's variable could not be read: said by the variable's
+    /// own file.
+    #[error("{}", atomos_error::said(.0))]
+    VariableUnread(atomos_uefi_variables::Error),
     /// The firmware's variable holds no partition's GUID.
-    #[error("{} does not hold a partition's GUID", esp::LOADER_DEVICE_PART_UUID)]
+    #[error(
+        "{} does not hold a partition's GUID",
+        Variable::LOADER_DEVICE_PART_UUID
+    )]
     Unguided,
     /// No disk showed the partition in time.
     #[error(
@@ -433,11 +432,11 @@ fn kept(lower: &Path, root: &Path) -> Result<Kept, Error> {
         modules.load(module)?;
     }
     let started = esp::Started {
-        version: variable(&modules, slot::LOADER_ENTRY_SELECTED)
+        version: variable(&modules, &Variable::LOADER_ENTRY_SELECTED)
             .ok()
             .flatten()
             .and_then(|entry| slot::version(&entry).ok()),
-        counted: variable(&modules, slot::LOADER_BOOT_COUNT_PATH)
+        counted: variable(&modules, &Variable::LOADER_BOOT_COUNT_PATH)
             .ok()
             .flatten()
             .and_then(|path| slot::counted_file(&path))
@@ -773,41 +772,28 @@ fn read_id(file: &Path, content: &[u8]) -> Result<(String, bool), Error> {
 /// The partition GUID the firmware's variable names, or nothing on a machine
 /// that did not boot from a disk -- or not through EFI at all.
 fn booted_from(modules: &Modules) -> Result<Option<[u8; 16]>, Error> {
-    variable(modules, esp::LOADER_DEVICE_PART_UUID)?
+    variable(modules, &Variable::LOADER_DEVICE_PART_UUID)?
         .map(|variable| esp::partition_guid(&variable).ok_or(Error::Unguided))
         .transpose()
 }
 
-/// The EFI variable `name`, as efivarfs gives it -- or nothing on a machine
-/// that has none, or that did not boot through EFI at all.
-pub(crate) fn variable(modules: &Modules, name: &str) -> Result<Option<Vec<u8>>, Error> {
-    let efivars = Path::new(esp::EFIVARS);
+/// The firmware's `variable` -- or nothing on a machine that has none, or
+/// that did not boot through EFI at all: efivarfs mounted for the reading,
+/// and let go of again.
+pub(crate) fn variable(modules: &Modules, variable: &Variable) -> Result<Option<Value>, Error> {
+    let efivars = Path::new(atomos_uefi_variables::EFIVARS);
     if !efivars.exists() {
         return Ok(None);
     }
     modules.load(esp::EFIVARS_MODULE)?;
     sys::mount("efivarfs", efivars, "efivarfs", "")
         .map_err(|why| Error::VariablesUnmounted { why })?;
-    let read = read_variable(efivars, name);
+    let read = Variables::at(efivars).read(variable);
     // systemd mounts them again itself, with the options it chooses.
     let unmounted = sys::unmount(efivars);
-    let read = read?;
+    let read = read.map_err(Error::VariableUnread)?;
     unmounted.map_err(|why| Error::VariablesStillMounted { why })?;
     Ok(read)
-}
-
-/// The EFI variable `name` in `efivars`, where efivarfs is mounted: its
-/// bytes, nothing where it is not set, and a refusal named by the
-/// variable read.
-fn read_variable(efivars: &Path, name: &str) -> Result<Option<Vec<u8>>, Error> {
-    match std::fs::read(efivars.join(name)) {
-        Ok(variable) => Ok(Some(variable)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(why) => Err(Error::VariableUnread {
-            name: name.to_owned(),
-            why,
-        }),
-    }
 }
 
 /// The slot holding the system `root` names, as the devices of its system
@@ -1173,8 +1159,7 @@ mod tests {
     use atomos_fat::medium::{Medium, Source};
 
     use super::{
-        Error, Kernel, Modules, Priority, each_forgotten, esp, made, read_or_make, read_variable,
-        repairs,
+        Error, Kernel, Modules, Priority, each_forgotten, esp, made, read_or_make, repairs,
     };
 
     /// The size of the ESP the tests make.
@@ -1364,33 +1349,6 @@ mod tests {
         let left: Vec<&str> = done.left.iter().map(|(name, _)| name.as_str()).collect();
         assert_eq!(left, ["1.NEW", "2.NEW"], "each set tried");
         assert!(matches!(done.left[0].1, atomos_fat::edit::Error::Io(_)));
-    }
-
-    #[test]
-    fn a_variable_that_does_not_read_is_said_by_its_own_name() {
-        let efivars = tempfile::Builder::new()
-            .prefix("atomos-init-machine-id-")
-            .tempdir()
-            .expect("a directory of the test's own");
-        let name = atomos_init::slot::LOADER_BOOT_COUNT_PATH;
-        assert!(matches!(read_variable(efivars.path(), name), Ok(None)));
-        std::fs::write(efivars.path().join(name), b"\x06\0\0\0a\0\0\0").expect("written");
-        assert_eq!(
-            read_variable(efivars.path(), name).expect("read"),
-            Some(b"\x06\0\0\0a\0\0\0".to_vec())
-        );
-        // A variable efivarfs refuses -- here a directory in its place --
-        // is said by its own name, not by another variable's.
-        std::fs::remove_file(efivars.path().join(name)).expect("removed");
-        std::fs::create_dir(efivars.path().join(name)).expect("made");
-        let refused = read_variable(efivars.path(), name)
-            .expect_err("a directory reads as no variable")
-            .to_string();
-        assert!(
-            refused.starts_with(&format!("reading {name}: ")),
-            "{refused}"
-        );
-        assert!(!refused.contains(esp::LOADER_DEVICE_PART_UUID), "{refused}");
     }
 
     #[test]

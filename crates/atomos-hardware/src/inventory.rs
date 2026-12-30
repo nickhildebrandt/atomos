@@ -61,6 +61,7 @@ use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
+use atomos_uefi_variables::{Variable, Variables};
 use serde::Serialize;
 
 use crate::capability::Capability;
@@ -95,13 +96,6 @@ pub(crate) const TPMS: &str = "sys/class/tpm";
 
 /// Where the kernel says UEFI started it, under the root.
 const EFI: &str = "sys/firmware/efi";
-
-/// The EFI global variables that say whether the firmware has Secure Boot
-/// and enforces it, under the root.
-const SECURE_BOOT: [&str; 2] = [
-    "sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c",
-    "sys/firmware/efi/efivars/SetupMode-8be4df61-93ca-11d2-aa0d-00e098032b8c",
-];
 
 /// The block devices, under the root.
 pub(crate) const BLOCKS: &str = "sys/block";
@@ -171,6 +165,10 @@ pub enum Unread {
         #[source]
         source: std::io::Error,
     },
+    /// A variable of the firmware's that could not be read
+    /// ([`atomos_uefi_variables`]).
+    #[error(transparent)]
+    Variable(#[from] atomos_uefi_variables::Error),
     /// What the kernel wrote there is not what the kernel writes.
     #[error("{} says {said:?}, which is not what the kernel writes there", path.display())]
     Malformed {
@@ -221,6 +219,7 @@ impl Unread {
             | Self::MemoryDevice { path, .. }
             | Self::SignatureLists { path, .. }
             | Self::Oversized { path, .. } => path,
+            Self::Variable(error) => error.path(),
         }
     }
 }
@@ -800,18 +799,12 @@ fn tpm2(tpms: &Path) -> Result<bool, Unread> {
 /// Whether the firmware of the machine under `root` has Secure Boot and
 /// enforces it, as its variables say.
 pub(crate) fn secure_boot(root: &Path) -> Result<SecureBoot, Unread> {
-    let [enforced, setup] = SECURE_BOOT.map(|variable| {
-        let at = root.join(variable);
-        match std::fs::read(&at) {
-            Ok(bytes) => Ok(Some(bytes)),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(source) => Err(Unread::File { path: at, source }),
-        }
-    });
-    let (enforced, setup) = (enforced?, setup?);
-    crate::sysfs::secure_boot(enforced.as_deref(), setup.as_deref()).ok_or_else(|| {
+    let variables = Variables::under(root);
+    let enforced = variables.read(&Variable::SECURE_BOOT)?;
+    let setup = variables.read(&Variable::SETUP_MODE)?;
+    crate::sysfs::secure_boot(enforced.as_ref(), setup.as_ref()).ok_or_else(|| {
         malformed(
-            &root.join(SECURE_BOOT[0]),
+            &variables.file(&Variable::SECURE_BOOT),
             &format!("{enforced:?} and SetupMode {setup:?}"),
         )
     })
@@ -970,6 +963,7 @@ pub(crate) mod tests {
     use std::collections::BTreeMap;
     use std::path::Path;
 
+    use atomos_uefi_variables::Variable;
     use proptest::prelude::*;
 
     use super::{Disk, Inventory, SecureBoot, Unread};
@@ -1004,6 +998,11 @@ pub(crate) mod tests {
         Reading::NotReported(
             "the kernel lists no flaws of the processor (it lists them on x86 since 4.15)".into(),
         )
+    }
+
+    /// Where `variable` is under a machine's root.
+    fn variable(variable: &Variable) -> String {
+        format!("sys/firmware/efi/efivars/{variable}")
     }
 
     /// Writes `contents` at `path` under `root`, its directories made.
@@ -1109,8 +1108,8 @@ pub(crate) mod tests {
         std::fs::create_dir_all(at.join("sys/kernel/iommu_groups/0/devices")).expect("made");
         put(at, "sys/class/tpm/tpm0/tpm_version_major", "2\n");
         std::fs::create_dir_all(at.join("sys/class/tpm/tpmrm0")).expect("made");
-        put(at, super::SECURE_BOOT[0], b"\x06\0\0\0\x01");
-        put(at, super::SECURE_BOOT[1], b"\x06\0\0\0\0");
+        put(at, &variable(&Variable::SECURE_BOOT), b"\x06\0\0\0\x01");
+        put(at, &variable(&Variable::SETUP_MODE), b"\x06\0\0\0\0");
         virtio_disks(at);
         for (name, sectors, removable) in [
             ("vda", "41943040", "0"),
@@ -1254,11 +1253,19 @@ pub(crate) mod tests {
     #[test]
     fn secure_boot_off_or_in_setup_mode_is_had_and_said() {
         let root = machine();
-        put(root.path(), super::SECURE_BOOT[0], b"\x06\0\0\0\0");
+        put(
+            root.path(),
+            &variable(&Variable::SECURE_BOOT),
+            b"\x06\0\0\0\0",
+        );
         let read = Inventory::of(root.path(), &processor()).expect("read");
         assert_eq!(read.secure_boot, SecureBoot::Off);
         assert!(read.had().contains(&Capability::SecureBoot));
-        put(root.path(), super::SECURE_BOOT[1], b"\x06\0\0\0\x01");
+        put(
+            root.path(),
+            &variable(&Variable::SETUP_MODE),
+            b"\x06\0\0\0\x01",
+        );
         let read = Inventory::of(root.path(), &processor()).expect("read");
         assert_eq!(read.secure_boot, SecureBoot::SetupMode);
     }
@@ -1284,7 +1291,11 @@ pub(crate) mod tests {
             ("sys/devices/system/cpu/online", "1-0\n", "cpu/online"),
             ("sys/block/vdb/size", "-1\n", "vdb/size"),
             ("sys/class/net/enp0s2/type", "ether\n", "enp0s2/type"),
-            (super::SECURE_BOOT[0], "\x06\0\0\0\x02", "SecureBoot-"),
+            (
+                variable(&Variable::SECURE_BOOT).as_str(),
+                "\x06\0\0\0\x02",
+                "SecureBoot-",
+            ),
         ] {
             let root = machine();
             put(root.path(), path, contents);
@@ -1318,8 +1329,8 @@ pub(crate) mod tests {
             );
         }
         // A directory that is a file does not list, whether a machine may
-        // lack it or not; nor does a variable that is a directory read.
-        for listed in ["sys/block", "sys/class/tpm", super::SECURE_BOOT[1]] {
+        // lack it or not.
+        for listed in ["sys/block", "sys/class/tpm"] {
             let root = machine();
             let at = root.path().join(listed);
             if at.is_dir() {
@@ -1337,6 +1348,21 @@ pub(crate) mod tests {
                 atomos_error::said(&error)
             );
         }
+        // Nor does a variable that is a directory read.
+        let root = machine();
+        let setup = root.path().join(variable(&Variable::SETUP_MODE));
+        std::fs::remove_file(&setup).expect("removed");
+        std::fs::create_dir_all(&setup).expect("made");
+        let error = Inventory::of(root.path(), &processor()).expect_err("a directory");
+        assert!(
+            matches!(
+                error,
+                Unread::Variable(atomos_uefi_variables::Error::Read { .. })
+            ),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert_eq!(error.path(), setup);
         // A file that is a directory does not read.
         let root = machine();
         std::fs::remove_file(root.path().join("sys/devices/system/cpu/online")).expect("removed");

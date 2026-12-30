@@ -69,6 +69,8 @@ atomos-syscall-process = { workspace = true }
 # The one way a test starts a program, atomos_testkit::run::command: no
 # bus of the machine's reaches it (CONTRIBUTING.md §7).
 atomos-testkit = { workspace = true }
+# The vendors' GUIDs as efivarfs writes them, the stored ones held to them.
+atomos-uefi-variables = { workspace = true }
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
