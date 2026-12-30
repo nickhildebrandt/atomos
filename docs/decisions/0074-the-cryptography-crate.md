@@ -28,7 +28,10 @@ TOTP's HMAC-SHA-1, WebAuthn's ES256, EdDSA and RS256 -- verification only),
 [0368](0368-one-cms-atomos-cryptography-cms.md) (a module, `cms`, and the
 crate's private `der`),
 and the block codecowners (2026-12-25, archreview-r2, r25 and r56: SSH's wire
-encoding, the key formats' one owner, `ssh::wire`)
+encoding, the key formats' one owner, `ssh::wire`),
+[0291](0291-one-device-identity-admitted-once-proven-at-every-contact.md) (2026-12-24, D-20261224-1337, recorded 2026-12-30:
+a standing exception, the dual signature of a device's attestation, a bare
+ML-DSA-87 signature beside the TPM's)
 
 The standard's section 3.0 cites "decision 0067" for the one-policy rule;
 its section 3 says that number stands for the next free one. This is that
