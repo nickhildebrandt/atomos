@@ -1579,7 +1579,6 @@
               "microphone",
               "camera",
               "serial",
-              "tpm",
               "kvm",
               "tun",
               "gpio"
@@ -1590,7 +1589,6 @@
               "microphone": "The sound cards' capture devices: a microphone, a line in.",
               "camera": "The cameras and video capture devices.",
               "serial": "The serial lines: the machine's own, and those of USB adapters.",
-              "tpm": "The TPM, through the kernel's resource manager.",
               "kvm": "Hardware virtualisation: what a virtual machine runs on.",
               "tun": "The tunnel device a VPN sends its packets through.",
               "gpio": "The GPIO controllers: the pins of a board."
