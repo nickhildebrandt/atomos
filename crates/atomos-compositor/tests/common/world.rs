@@ -31,6 +31,7 @@ use atomos_display_scale::Scale;
 use atomos_journal::Priority;
 use atomos_journal::message::Message;
 use atomos_testkit::timeout::Timeout;
+use atomos_wayland::access::SandboxIdentity;
 use atomos_wayland::compositor::COMPOSITOR_VERSION;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland::socket::Accepted;
@@ -131,6 +132,18 @@ fn memory() -> std::fs::File {
         )
         .expect("a memfd"),
     )
+}
+
+/// A memory file of `length` bytes, every four of them `pixel`
+/// (ARGB8888, little-endian), made by whole copies, not byte by byte: the
+/// tests of the reads' share make sixteen buffers of 33 MB.
+pub(crate) fn filled(length: i32, pixel: u32) -> std::fs::File {
+    let mut file = memory();
+    let bytes = usize::try_from(length).expect("a length");
+    let mut pixels = pixel.to_le_bytes().repeat(bytes.div_ceil(4));
+    pixels.truncate(bytes);
+    file.write_all(&pixels).expect("the pixels written");
+    file
 }
 
 /// What the client has been told.
@@ -459,6 +472,26 @@ impl<S: Screen> World<S> {
         self.introduced(connection, queue)
     }
 
+    /// A client of the sandboxed app `org.example.Flood`'s instance
+    /// `instance`, connected and introduced: a holder of its own
+    /// (`atomos_wayland::clients::connections::Holder::Sandbox`), whereas
+    /// every other client of the tests' one process shares one.
+    pub(crate) fn sandboxed(&mut self, instance: &str) -> Guest {
+        let (client, server) = UnixStream::pair().expect("a socket pair");
+        self.session.accept_sandboxed(
+            Accepted::Client {
+                stream: server,
+                process: None,
+            },
+            SandboxIdentity {
+                engine: Some(String::from("de.ts13.atomos.sandbox")),
+                app_id: Some(String::from("org.example.Flood")),
+                instance_id: Some(String::from(instance)),
+            },
+        );
+        self.guest_on(client)
+    }
+
     /// A component of the shell in `role`, connected on a socket of its
     /// own, served in that role as the compositor serves a connection its
     /// unit judged a component's, and introduced.
@@ -551,6 +584,20 @@ impl<S: Screen> World<S> {
             .expect("the clients read");
         let now_us = self.now_us();
         self.session.advance(now_us).expect("the session's frame");
+        if let Some(guard) = self.connection.prepare_read() {
+            // Nothing to read is not an error here.
+            let _read = guard.read();
+        }
+        if self.queue.dispatch_pending(&mut self.told).is_err() {
+            // The compositor ended the client: the test asks why.
+            self.told.ended = true;
+        }
+    }
+
+    /// Reads what the session sent the client so far, the session left
+    /// alone: as a client reads between the session's turns, so that no
+    /// frame is drawn before the test's next commits are sent.
+    pub(crate) fn read_sent(&mut self) {
         if let Some(guard) = self.connection.prepare_read() {
             // Nothing to read is not an error here.
             let _read = guard.read();
@@ -936,15 +983,21 @@ impl<S: Screen> World<S> {
         stride: i32,
         pixel: u32,
     ) -> wl_buffer::WlBuffer {
+        self.buffer_in(&filled(stride * height, pixel), width, height, stride)
+    }
+
+    /// A buffer of `width` x `height` pixels, its rows `stride` bytes
+    /// apart, in `file`, which holds them (ARGB8888): the buffers of many
+    /// connections in one memory, as a program's clients may share it.
+    pub(crate) fn buffer_in(
+        &self,
+        file: &std::fs::File,
+        width: i32,
+        height: i32,
+        stride: i32,
+    ) -> wl_buffer::WlBuffer {
         let shm: wl_shm::WlShm = self.bind("wl_shm", 1);
         let length = stride * height;
-        let mut file = memory();
-        // Made by whole copies, not byte by byte: the tests of the reads'
-        // share make sixteen buffers of 33 MB.
-        let bytes = usize::try_from(length).expect("a length");
-        let mut pixels = pixel.to_le_bytes().repeat(bytes.div_ceil(4));
-        pixels.truncate(bytes);
-        file.write_all(&pixels).expect("the pixels written");
         let handle = self.handle();
         let pool = shm.create_pool(file.as_fd(), length, &handle, ());
         let buffer = pool.create_buffer(
