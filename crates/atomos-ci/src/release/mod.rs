@@ -20,10 +20,10 @@
 //!   OUTBOX` ([`REQUEST`]) -- the lane on the publishing builder, started
 //!   by its unit: the release build checked, held to the publication's
 //!   precondition ([`held`]), its request written into the outbox for the
-//!   owner to carry to his signing computer, and the answer he carries back
-//!   verified and the signed release laid out whole for the web space
-//!   ([`lane`]), what the commit cites of a standard replaced or not checked
-//!   for long named ([`cited`]);
+//!   owner to copy to his own computer and sign there himself, and the
+//!   answer he copies back verified and the signed release laid out whole
+//!   for the web space ([`lane`]), what the commit cites of a standard
+//!   replaced or not checked for long named ([`cited`]);
 //! - `cargo xtask build programs [--measured] [--unchanged] [--tested]
 //!   [--target DIRECTORY] [--messages FILE]`
 //!   ([`atomos_task_grammar::release::BUILD_PROGRAMS`]) -- every program a
@@ -41,12 +41,13 @@
 //! epoch generator's root `release` and written down for the release's
 //! shell steps.
 //!
-//! The release key never comes here: it is the owner's one file on his
-//! signing computer, where the release signer, `atomos-release-signer`,
-//! answers the request he brought (decision 0115 as amended on 2026-12-28,
-//! D-20261227-1526-9). No machine fetches a request, and nothing of
-//! atomos's serves the release: the laid-out directory is copied as it is
-//! to ordinary web space.
+//! The release key never comes here: it is the owner's one file on his own
+//! computer, where he signs each version himself by the release signer's
+//! command, `atomos-release-signer sign`, on the request he copied there
+//! (decision 0115 as amended on 2026-12-28 and 2026-12-30,
+//! D-20261227-1526-9, D-20261229-1147-8). No machine fetches a request,
+//! nothing signs without him, and nothing of atomos's serves the release:
+//! the laid-out directory is copied as it is to ordinary web space.
 //!
 //! Exit: 0 built, agreed, or signed and laid out; 1 refused or failed;
 //! 2 attested and held (not signed, and why); 3 a usage error; 4 asked, and
@@ -270,10 +271,12 @@ fn built(
     (revision, builds): (&str, &Path),
     rehearsal: bool,
 ) -> ExitCode {
+    let runs = build::runs(root);
     let asked = build::Asked {
         root,
         environment,
         tested_by,
+        runs: &runs,
         revision,
         builds,
         within: build::WITHIN,
@@ -377,14 +380,14 @@ fn said_outcome(output: &Output, outcome: Result<Outcome, lane::Error>) -> ExitC
         }
         Ok(Outcome::Requested(request)) => {
             output.note(&format!(
-                "asked: carry {} to the signing computer, and its answer back beside it",
+                "asked: copy {} to your own computer, sign it there with atomos-release-signer sign, and copy its answer back beside it",
                 request.display()
             ));
             ExitCode::from(PENDING)
         }
         Ok(Outcome::Waiting(request)) => {
             output.note(&format!(
-                "asked before, and not answered yet: {} waits to be carried to the signing computer, or its answer to be carried back",
+                "asked before, and not answered yet: {} waits to be signed by the owner at his own computer, or its answer to be copied back",
                 request.display()
             ));
             ExitCode::from(PENDING)
@@ -421,7 +424,7 @@ mod tests {
         format!("{code:?}")
     }
 
-    /// Verifies: REQ-SIGN-204, REQ-SIGN-205. Technique: partition. Oracle:
+    /// Verifies: REQ-SIGN-205. Technique: partition. Oracle:
     /// the release command's documented statuses (0 signed and laid out,
     /// 1 refused or failed, 2 held, 4 pending).
     #[test]
@@ -702,7 +705,7 @@ mod tests {
             refused(&["__release", "request", "main", "/1"]),
             Refusal::MissingOperand("OUTBOX")
         );
-        // The signer is a program of its own, on the signing computer.
+        // The signature is the owner's own command, at his own computer.
         assert!(matches!(
             refused(&["__release", "sign", "/x"]),
             Refusal::UnknownCommand { word, .. } if word == "sign"
