@@ -1933,7 +1933,7 @@ mod tests {
             .expect("started");
         started.after_its_end();
         let began = started.began();
-        let judging = ["CARGO_MAKEFLAGS", "MAKEFLAGS", "MFLAGS"]
+        let judging = atomos_syscall_process::jobserver::VARIABLES
             .into_iter()
             .fold(Program::new("/bin/sh"), Program::env_remove)
             .args(["-c", "printf '%s' \"$CARGO_MAKEFLAGS\" > \"$0\""])

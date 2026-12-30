@@ -116,7 +116,7 @@ pub enum Error {
     /// none names one.
     #[error(
         "told to draw on the run's jobserver, and none of {} names one",
-        pool::VARIABLES.join(", ")
+        atomos_syscall_process::jobserver::VARIABLES.join(", ")
     )]
     Unpooled,
     /// What `--jobserver` says is neither of its words.

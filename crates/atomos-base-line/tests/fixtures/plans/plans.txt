@@ -690,10 +690,12 @@ environment SOURCE_DATE_EPOCH=1798267012
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
-environment PKG_CONFIG_LIBDIR=
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/ninja/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/ninja/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/ninja/usr/lib
+environment PKG_CONFIG_LIBDIR=/inputs/ninja/usr/lib/pkgconfig:/inputs/ninja/usr/share/pkgconfig
+environment CMAKE_PREFIX_PATH=/inputs/ninja/usr
+environment NINJA=/inputs/ninja/usr/bin/ninja
 run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Denable_tools=false -Denable_tests=false
 hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
     buildtype release
@@ -2366,10 +2368,12 @@ environment SOURCE_DATE_EPOCH=1780044610
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
-environment PKG_CONFIG_LIBDIR=
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/ninja/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/ninja/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/ninja/usr/lib
+environment PKG_CONFIG_LIBDIR=/inputs/ninja/usr/lib/pkgconfig:/inputs/ninja/usr/share/pkgconfig
+environment CMAKE_PREFIX_PATH=/inputs/ninja/usr
+environment NINJA=/inputs/ninja/usr/bin/ninja
 run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Damdgpu=enabled -Dtests=false
 hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
     buildtype release
@@ -2491,10 +2495,12 @@ environment SOURCE_DATE_EPOCH=1797013151
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
-environment PKG_CONFIG_LIBDIR=
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/ninja/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/ninja/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/ninja/usr/lib
+environment PKG_CONFIG_LIBDIR=/inputs/ninja/usr/lib/pkgconfig:/inputs/ninja/usr/share/pkgconfig
+environment CMAKE_PREFIX_PATH=/inputs/ninja/usr
+environment NINJA=/inputs/ninja/usr/bin/ninja
 run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Dasm=enabled -Dentrypoint-patching=disabled -Dx11=disabled -Dglx=disabled -Dgles1=false
 hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
     buildtype release
@@ -2567,10 +2573,12 @@ environment SOURCE_DATE_EPOCH=1786727419
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
-environment PKG_CONFIG_LIBDIR=
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/ninja/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/ninja/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/ninja/usr/lib
+environment PKG_CONFIG_LIBDIR=/inputs/ninja/usr/lib/pkgconfig:/inputs/ninja/usr/share/pkgconfig
+environment CMAKE_PREFIX_PATH=/inputs/ninja/usr
+environment NINJA=/inputs/ninja/usr/bin/ninja
 run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Druntime=no -Dbuiltin=true -Ddocs=false -Dtests=false
 hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
     buildtype release
@@ -2835,11 +2843,12 @@ environment SOURCE_DATE_EPOCH=1783498558
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libdrm/usr/include
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libdrm/usr/include
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/libdrm/usr/lib
-environment PKG_CONFIG_LIBDIR=/inputs/libdrm/usr/lib/pkgconfig:/inputs/libdrm/usr/share/pkgconfig
-environment CMAKE_PREFIX_PATH=/inputs/libdrm/usr
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libdrm/usr/include -I/inputs/ninja/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libdrm/usr/include -I/inputs/ninja/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/libdrm/usr/lib -L/inputs/ninja/usr/lib
+environment PKG_CONFIG_LIBDIR=/inputs/libdrm/usr/lib/pkgconfig:/inputs/libdrm/usr/share/pkgconfig:/inputs/ninja/usr/lib/pkgconfig:/inputs/ninja/usr/share/pkgconfig
+environment CMAKE_PREFIX_PATH=/inputs/libdrm/usr:/inputs/ninja/usr
+environment NINJA=/inputs/ninja/usr/bin/ninja
 run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Dwith_x11=no -Dwith_glx=no -Dwith_wayland=no -Dwith_win32=no
 hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
     buildtype release
@@ -3694,11 +3703,12 @@ environment SOURCE_DATE_EPOCH=1797891068
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/spirv-llvm-translator/usr/include -I/inputs/spirv-tools/usr/include
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/spirv-llvm-translator/usr/include -I/inputs/spirv-tools/usr/include
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/spirv-llvm-translator/usr/lib -L/inputs/spirv-tools/usr/lib
-environment PKG_CONFIG_LIBDIR=/inputs/spirv-llvm-translator/usr/lib/pkgconfig:/inputs/spirv-llvm-translator/usr/share/pkgconfig:/inputs/spirv-tools/usr/lib/pkgconfig:/inputs/spirv-tools/usr/share/pkgconfig
-environment CMAKE_PREFIX_PATH=/inputs/spirv-llvm-translator/usr:/inputs/spirv-tools/usr
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/spirv-llvm-translator/usr/include -I/inputs/spirv-tools/usr/include -I/inputs/ninja/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/spirv-llvm-translator/usr/include -I/inputs/spirv-tools/usr/include -I/inputs/ninja/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/spirv-llvm-translator/usr/lib -L/inputs/spirv-tools/usr/lib -L/inputs/ninja/usr/lib
+environment PKG_CONFIG_LIBDIR=/inputs/spirv-llvm-translator/usr/lib/pkgconfig:/inputs/spirv-llvm-translator/usr/share/pkgconfig:/inputs/spirv-tools/usr/lib/pkgconfig:/inputs/spirv-tools/usr/share/pkgconfig:/inputs/ninja/usr/lib/pkgconfig:/inputs/ninja/usr/share/pkgconfig
+environment CMAKE_PREFIX_PATH=/inputs/spirv-llvm-translator/usr:/inputs/spirv-tools/usr:/inputs/ninja/usr
+environment NINJA=/inputs/ninja/usr/bin/ninja
 run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Dplatforms= -Dgallium-drivers= -Dvulkan-drivers= -Dglx=disabled -Dopengl=false -Dmesa-clc=enabled -Dinstall-mesa-clc=true -Dllvm=enabled -Dshared-llvm=disabled -Dcpp_rtti=false -Dspirv-tools=enabled -Dzlib=disabled
 hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
     buildtype release
@@ -3746,11 +3756,12 @@ environment SOURCE_DATE_EPOCH=1797891068
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libdrm/usr/include -I/inputs/libglvnd/usr/include -I/inputs/libva/usr/include -I/inputs/wayland/usr/include -I/inputs/wayland-protocols/usr/include -I/inputs/elfutils/usr/include -I/inputs/zstd/usr/include -I/inputs/expat/usr/include -I/inputs/zlib-rs/usr/include -I/inputs/mesa-clc/usr/include
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libdrm/usr/include -I/inputs/libglvnd/usr/include -I/inputs/libva/usr/include -I/inputs/wayland/usr/include -I/inputs/wayland-protocols/usr/include -I/inputs/elfutils/usr/include -I/inputs/zstd/usr/include -I/inputs/expat/usr/include -I/inputs/zlib-rs/usr/include -I/inputs/mesa-clc/usr/include
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/libdrm/usr/lib -L/inputs/libglvnd/usr/lib -L/inputs/libva/usr/lib -L/inputs/wayland/usr/lib -L/inputs/wayland-protocols/usr/lib -L/inputs/elfutils/usr/lib -L/inputs/zstd/usr/lib -L/inputs/expat/usr/lib -L/inputs/zlib-rs/usr/lib -L/inputs/mesa-clc/usr/lib
-environment PKG_CONFIG_LIBDIR=/inputs/libdrm/usr/lib/pkgconfig:/inputs/libdrm/usr/share/pkgconfig:/inputs/libglvnd/usr/lib/pkgconfig:/inputs/libglvnd/usr/share/pkgconfig:/inputs/libva/usr/lib/pkgconfig:/inputs/libva/usr/share/pkgconfig:/inputs/wayland/usr/lib/pkgconfig:/inputs/wayland/usr/share/pkgconfig:/inputs/wayland-protocols/usr/lib/pkgconfig:/inputs/wayland-protocols/usr/share/pkgconfig:/inputs/elfutils/usr/lib/pkgconfig:/inputs/elfutils/usr/share/pkgconfig:/inputs/zstd/usr/lib/pkgconfig:/inputs/zstd/usr/share/pkgconfig:/inputs/expat/usr/lib/pkgconfig:/inputs/expat/usr/share/pkgconfig:/inputs/zlib-rs/usr/lib/pkgconfig:/inputs/zlib-rs/usr/share/pkgconfig:/inputs/mesa-clc/usr/lib/pkgconfig:/inputs/mesa-clc/usr/share/pkgconfig
-environment CMAKE_PREFIX_PATH=/inputs/libdrm/usr:/inputs/libglvnd/usr:/inputs/libva/usr:/inputs/wayland/usr:/inputs/wayland-protocols/usr:/inputs/elfutils/usr:/inputs/zstd/usr:/inputs/expat/usr:/inputs/zlib-rs/usr:/inputs/mesa-clc/usr
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libdrm/usr/include -I/inputs/libglvnd/usr/include -I/inputs/libva/usr/include -I/inputs/wayland/usr/include -I/inputs/wayland-protocols/usr/include -I/inputs/elfutils/usr/include -I/inputs/zstd/usr/include -I/inputs/expat/usr/include -I/inputs/zlib-rs/usr/include -I/inputs/mesa-clc/usr/include -I/inputs/ninja/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libdrm/usr/include -I/inputs/libglvnd/usr/include -I/inputs/libva/usr/include -I/inputs/wayland/usr/include -I/inputs/wayland-protocols/usr/include -I/inputs/elfutils/usr/include -I/inputs/zstd/usr/include -I/inputs/expat/usr/include -I/inputs/zlib-rs/usr/include -I/inputs/mesa-clc/usr/include -I/inputs/ninja/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/libdrm/usr/lib -L/inputs/libglvnd/usr/lib -L/inputs/libva/usr/lib -L/inputs/wayland/usr/lib -L/inputs/wayland-protocols/usr/lib -L/inputs/elfutils/usr/lib -L/inputs/zstd/usr/lib -L/inputs/expat/usr/lib -L/inputs/zlib-rs/usr/lib -L/inputs/mesa-clc/usr/lib -L/inputs/ninja/usr/lib
+environment PKG_CONFIG_LIBDIR=/inputs/libdrm/usr/lib/pkgconfig:/inputs/libdrm/usr/share/pkgconfig:/inputs/libglvnd/usr/lib/pkgconfig:/inputs/libglvnd/usr/share/pkgconfig:/inputs/libva/usr/lib/pkgconfig:/inputs/libva/usr/share/pkgconfig:/inputs/wayland/usr/lib/pkgconfig:/inputs/wayland/usr/share/pkgconfig:/inputs/wayland-protocols/usr/lib/pkgconfig:/inputs/wayland-protocols/usr/share/pkgconfig:/inputs/elfutils/usr/lib/pkgconfig:/inputs/elfutils/usr/share/pkgconfig:/inputs/zstd/usr/lib/pkgconfig:/inputs/zstd/usr/share/pkgconfig:/inputs/expat/usr/lib/pkgconfig:/inputs/expat/usr/share/pkgconfig:/inputs/zlib-rs/usr/lib/pkgconfig:/inputs/zlib-rs/usr/share/pkgconfig:/inputs/mesa-clc/usr/lib/pkgconfig:/inputs/mesa-clc/usr/share/pkgconfig:/inputs/ninja/usr/lib/pkgconfig:/inputs/ninja/usr/share/pkgconfig
+environment CMAKE_PREFIX_PATH=/inputs/libdrm/usr:/inputs/libglvnd/usr:/inputs/libva/usr:/inputs/wayland/usr:/inputs/wayland-protocols/usr:/inputs/elfutils/usr:/inputs/zstd/usr:/inputs/expat/usr:/inputs/zlib-rs/usr:/inputs/mesa-clc/usr:/inputs/ninja/usr
+environment NINJA=/inputs/ninja/usr/bin/ninja
 run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Dplatforms=wayland -Dgallium-drivers=iris,radeonsi,virgl -Dvulkan-drivers=intel,amd -Dvulkan-layers=device-select -Degl=enabled -Dgbm=enabled -Dgles2=enabled -Dglx=disabled -Dglvnd=enabled -Dgallium-va=enabled -Dvideo-codecs=av1dec,av1enc,vp9dec,jpegdec -Dllvm=disabled -Damd-use-llvm=false -Dmesa-clc=system -Dshader-cache=enabled -Dzstd=enabled -Dexpat=enabled -Dallow-kcmp=enabled -Dintel-rt=enabled
 hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
     buildtype release
@@ -3979,6 +3990,28 @@ output development file /usr/lib/pkgconfig/panelw.pc 0644
 output development file /usr/lib/pkgconfig/menuw.pc 0644
 output development file /usr/lib/pkgconfig/formw.pc 0644
 effective /effective/switches read from /source/config.log, Dickey autoconf's config.log
+== ninja 1.13.2 (v1.13.2, cmake build)
+tuning: kept -- its project's release: CMake's Release, with its own link-time optimisation; no measurement has been made for this recipe
+switch -DBUILD_TESTING=OFF -- CMakeLists.txt:252-253@v1.13.2 CMakeLists.txt:260-271@v1.13.2 -- decision D-20261225-0414-8 -- held: BUILD_TESTING OFF
+environment SOURCE_DATE_EPOCH=1763655980
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment ASMFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment PKG_CONFIG_LIBDIR=
+environment DESTDIR=/destination
+run in /source: cmake -S /source -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=Release -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF -DBUILD_TESTING=OFF
+hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and keep what it took as /effective/switches:
+    CMAKE_BUILD_TYPE Release
+    BUILD_TESTING OFF
+run in /source: cmake --build /build
+run in /source: cmake --install /build
+separate the debug information of every ELF file under /destination
+output development file /usr/bin/ninja 0755
+effective /effective/switches read from /build/CMakeCache.txt, CMake's CMakeCache.txt
 == openh264 2.7.0 (v2.7.0, meson build)
 tuning: kept -- its project's release: meson's buildtype release; no measurement has been made for this recipe
 switch -Dtests=disabled -- meson_options.txt:1@v2.7.0 meson.build:202@v2.7.0 -- decision D-20261225-0414-8 -- held: tests disabled
@@ -3986,10 +4019,12 @@ environment SOURCE_DATE_EPOCH=1792655395
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
-environment PKG_CONFIG_LIBDIR=
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/ninja/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/ninja/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/ninja/usr/lib
+environment PKG_CONFIG_LIBDIR=/inputs/ninja/usr/lib/pkgconfig:/inputs/ninja/usr/share/pkgconfig
+environment CMAKE_PREFIX_PATH=/inputs/ninja/usr
+environment NINJA=/inputs/ninja/usr/bin/ninja
 run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Dtests=disabled
 hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
     buildtype release
@@ -4119,10 +4154,12 @@ environment SOURCE_DATE_EPOCH=1768341728
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
-environment PKG_CONFIG_LIBDIR=
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/ninja/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/ninja/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/ninja/usr/lib
+environment PKG_CONFIG_LIBDIR=/inputs/ninja/usr/lib/pkgconfig:/inputs/ninja/usr/share/pkgconfig
+environment CMAKE_PREFIX_PATH=/inputs/ninja/usr
+environment NINJA=/inputs/ninja/usr/bin/ninja
 run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Dintrinsics=enabled -Drtcd=enabled -Dtests=disabled
 hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
     buildtype release
@@ -4528,10 +4565,12 @@ environment SOURCE_DATE_EPOCH=1797518573
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
-environment PKG_CONFIG_LIBDIR=
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/ninja/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/ninja/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/ninja/usr/lib
+environment PKG_CONFIG_LIBDIR=/inputs/ninja/usr/lib/pkgconfig:/inputs/ninja/usr/share/pkgconfig
+environment CMAKE_PREFIX_PATH=/inputs/ninja/usr
+environment NINJA=/inputs/ninja/usr/bin/ninja
 run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Dmode=release -Dexperimental=disabled -Dsplit-bin=true -Dinitrd=false -Dcompat-sysv-interfaces=false -Ddefault-user-shell=/bin/sh -Dinstall-sysconfdir=false -Dstatus-unit-format-default=description -Dsysupdated=disabled -Dbinfmt=false -Dcoredump=false -Denvironment-d=false -Dfirstboot=false -Dhibernate=false -Dhostnamed=false -Dkernel-install=false -Dldconfig=false -Dmachined=false -Dnetworkd=false -Dnss-myhostname=false -Doomd=false -Dportabled=false -Dquotacheck=false -Dstoragetm=false -Dsysext=false -Dsysinstall=false -Dtimesyncd=false -Duserdb=false -Dutmp=false -Dvarlink-monitord=false -Dxdg-autostart=false -Dima=false -Dipe=false -Dsmack=false -Didn=false -Dresolve=true -Dmountfsd=true -Dnsresourced=true -Dacl=enabled -Dapparmor=enabled -Dblkid=enabled -Dbootloader=enabled -Dbpf-framework=enabled -Dkmod=enabled -Dlibcrypt=enabled -Dlibmount=enabled -Dmeasure=enabled -Dnss-resolve=enabled -Dopenssl=enabled -Dpam=enabled -Dpcre2=enabled -Dpolkit=enabled -Dreport=enabled -Dseccomp=enabled -Dselinux=enabled -Dsleep=enabled -Dtpm2=enabled -Dxkbcommon=enabled -Dzstd=enabled -Ddefault-compression=zstd -Ddns-over-tls=false -Ddefault-mdns=resolve -Ddefault-llmnr=no -Ddns-servers= -Dvmlinux-h=disabled -Dsbat-distro= -Dbashcompletiondir=no -Dzshcompletiondir=no -Drpmmacrosdir=no -Dsshconfdir=no -Dsshdconfdir=no -Dshellprofiledir=no -Ddbus-interfaces-dir=no -Dadm-gid=4 -Daudio-gid=29 -Dcdrom-gid=24 -Dclock-gid=16 -Ddialout-gid=20 -Ddisk-gid=6 -Dempower-gid=14 -Dinput-gid=17 -Dkmem-gid=15 -Dkvm-gid=18 -Dlp-gid=7 -Drender-gid=19 -Dsgx-gid=23 -Dtape-gid=26 -Dtty-gid=5 -Dusers-gid=100 -Dutmp-gid=43 -Dvideo-gid=44 -Dwheel-gid=11 -Dsystem-alloc-uid-min=100 -Dsystem-uid-max=999 -Dsystem-alloc-gid-min=100 -Dsystem-gid-max=999 -Dsystemd-journal-gid=921 -Dsystemd-resolve-uid=127 -Dtests=false
 hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
     buildtype release
@@ -5193,11 +5232,12 @@ environment SOURCE_DATE_EPOCH=1793289692
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/wayland/usr/include
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/wayland/usr/include
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/wayland/usr/lib
-environment PKG_CONFIG_LIBDIR=/inputs/wayland/usr/lib/pkgconfig:/inputs/wayland/usr/share/pkgconfig
-environment CMAKE_PREFIX_PATH=/inputs/wayland/usr
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/wayland/usr/include -I/inputs/ninja/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/wayland/usr/include -I/inputs/ninja/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/wayland/usr/lib -L/inputs/ninja/usr/lib
+environment PKG_CONFIG_LIBDIR=/inputs/wayland/usr/lib/pkgconfig:/inputs/wayland/usr/share/pkgconfig:/inputs/ninja/usr/lib/pkgconfig:/inputs/ninja/usr/share/pkgconfig
+environment CMAKE_PREFIX_PATH=/inputs/wayland/usr:/inputs/ninja/usr
+environment NINJA=/inputs/ninja/usr/bin/ninja
 run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Dtests=false
 hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
     buildtype release
@@ -5219,11 +5259,12 @@ environment SOURCE_DATE_EPOCH=1784215525
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libffi/usr/include -I/inputs/expat/usr/include
-environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libffi/usr/include -I/inputs/expat/usr/include
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/libffi/usr/lib -L/inputs/expat/usr/lib
-environment PKG_CONFIG_LIBDIR=/inputs/libffi/usr/lib/pkgconfig:/inputs/libffi/usr/share/pkgconfig:/inputs/expat/usr/lib/pkgconfig:/inputs/expat/usr/share/pkgconfig
-environment CMAKE_PREFIX_PATH=/inputs/libffi/usr:/inputs/expat/usr
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libffi/usr/include -I/inputs/expat/usr/include -I/inputs/ninja/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libffi/usr/include -I/inputs/expat/usr/include -I/inputs/ninja/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/libffi/usr/lib -L/inputs/expat/usr/lib -L/inputs/ninja/usr/lib
+environment PKG_CONFIG_LIBDIR=/inputs/libffi/usr/lib/pkgconfig:/inputs/libffi/usr/share/pkgconfig:/inputs/expat/usr/lib/pkgconfig:/inputs/expat/usr/share/pkgconfig:/inputs/ninja/usr/lib/pkgconfig:/inputs/ninja/usr/share/pkgconfig
+environment CMAKE_PREFIX_PATH=/inputs/libffi/usr:/inputs/expat/usr:/inputs/ninja/usr
+environment NINJA=/inputs/ninja/usr/bin/ninja
 run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Ddocumentation=false -Ddtd_validation=false -Dtests=false
 hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
     buildtype release

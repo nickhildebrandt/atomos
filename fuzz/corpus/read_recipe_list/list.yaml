@@ -170,6 +170,12 @@ wayland:
 wayland-protocols:
   recipe: [wayland-protocols]
 
+# The build tool every meson recipe of the line runs, a `run` input of each
+# (the coordinator, 2026-12-30 16:50; roadmap M15.122): ninja from 1.13
+# takes its jobs from the run's job server. Nothing of it is shipped.
+ninja-build:
+  recipe: [ninja]
+
 # OpenZFS, whose libzfs, libzfs_core and libnvpair atomos-pools links: built
 # by the `zfs` module's own recipe (atomos_modulekit::recipes::OpenZfs) from
 # the release atomos pins (atomos_zfs_model::pin, decision 0054) and laid by
