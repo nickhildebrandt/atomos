@@ -1192,7 +1192,7 @@ fn ran_because(
 ) -> Option<Summary> {
     let archive = built.manifest.archive.as_ref();
     why_ran(&atomos_engine::miss::explained(
-        &built.manifest.steps,
+        (&built.manifest.steps, &built.manifest.epochs),
         archive.and_then(|archive| archive.state.as_deref()),
         earlier,
     ))

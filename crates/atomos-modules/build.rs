@@ -20,12 +20,15 @@
 //! 2. **The crates beneath it** -- every crate its reach names, and every
 //!    crate those link, directly or through another, worked out from the
 //!    lock and the manifests rather than listed: of a crate the workspace
-//!    builds from a path, every file it compiles -- its `src/`, its `data/`,
-//!    its manifest and build script, and what its source includes from
-//!    elsewhere in the repository, as atomos-config's desktop schema reads
-//!    the manual's `SUMMARY.md`; of a crate from a registry, its version and
-//!    checksum as the lock pins it; this crate's own manifest, build script
-//!    and `data/`; and the toolchain the workspace pins. A change to how the
+//!    builds from a path, every file its library compiles -- the library's
+//!    module tree from its root, never its program's `src/main.rs` or a
+//!    module only that declares, its `data/`, its manifest and build
+//!    script, and what its source includes from elsewhere in the
+//!    repository, as atomos-config's desktop schema reads the manual's
+//!    `SUMMARY.md`; of a crate from a registry, its version and checksum as
+//!    the lock pins it; this crate's own manifest, build script and `data/`;
+//!    the workspace's manifest as far as it can change what is compiled;
+//!    and the toolchain the workspace pins. A change to how the
 //!    image tree accepts a write, how the schema becomes a step, a table the
 //!    configuration compiles in or a linked crate's new version changes the
 //!    results of every module whose code reaches it; a version bumped of a
@@ -75,12 +78,15 @@ fn main() {
     }
 
     let mut arms = String::new();
+    let mut parted = String::new();
+    let mut parts = Parts::default();
     let mut installing = Vec::new();
     let mut made_of = String::new();
     for (module, id) in &identifiers {
         let derived = epochs
             .of(&[module])
             .unwrap_or_else(|error| atomos_epoch::stop(&error, "The modules' cache epochs"));
+        let _ = writeln!(parted, "        {id:?} => {},", parts.listed(&derived));
         // Whether its steps can install packages: whether it reaches the one
         // module that does (§5a). Reaching it for anything at all counts — a
         // module that installs only sometimes is one that installs, which is
@@ -103,6 +109,7 @@ fn main() {
         .of(&[atomos_epoch::source::ROOT])
         .unwrap_or_else(|error| atomos_epoch::stop(&error, "The modules' cache epochs"));
     made_of.push_str(&fallback.comments("_"));
+    let fallback_parts = parts.listed(&fallback);
     print!("{}", epochs.instructions());
 
     let generated = format!(
@@ -116,6 +123,16 @@ fn main() {
          pub(crate) fn of(module: atomos_modulekit::module::ModuleId) -> [u8; 32] {{\n\
          \x20   match module.word() {{\n{arms}        _ => {},\n    }}\n}}\n\
          \n\
+         {statics}\
+         /// What a module's epoch is made of, part by part\n\
+         /// (`atomos_epoch::Derived::parts`): what a build's record keeps, so\n\
+         /// that the next build says which part moved. Each part one static,\n\
+         /// which every module whose epoch has it shares.\n\
+         pub(crate) fn parts(\n\
+         \x20   module: atomos_modulekit::module::ModuleId,\n\
+         ) -> &'static [&'static atomos_modulekit::registry::Part] {{\n\
+         \x20   match module.word() {{\n{parted}        _ => {fallback_parts},\n    }}\n}}\n\
+         \n\
          /// Whether a module's steps can install packages (Q-082): whether it\n\
          /// reaches the package module, worked out here from the same graph as\n\
          /// the epochs. A module that is not in the table is taken to install:\n\
@@ -123,6 +140,7 @@ fn main() {
          pub(crate) fn installs(module: atomos_modulekit::module::ModuleId) -> bool {{\n\
          \x20   !matches!(module.word(), {not_installing})\n}}\n",
         atomos_epoch::literal(&fallback.epoch),
+        statics = parts.statics(),
         not_installing = not_installing(&identifiers, &installing),
     );
     atomos_epoch::generate(
@@ -131,6 +149,57 @@ fn main() {
         &generated,
     )
     .unwrap_or_else(|error| atomos_epoch::stop(&error, "The modules' cache epochs"));
+}
+
+/// Every part of the modules' epochs, each once: the parts of two modules'
+/// epochs are often the same -- a crate beneath both -- and each is one
+/// static in the generated file, which every module's list, a static of
+/// its own, names.
+#[derive(Default)]
+struct Parts {
+    /// Each part's static, by the part's name and SHA-256.
+    named: BTreeMap<(String, [u8; 32]), String>,
+    /// How many lists there are.
+    lists: usize,
+    /// Each static, in the order the parts were first named.
+    written: String,
+}
+
+impl Parts {
+    /// The parts of `derived`, as a reference to the static that lists
+    /// references to their statics.
+    fn listed(&mut self, derived: &atomos_epoch::Derived) -> String {
+        let mut listed = Vec::new();
+        for (part, digest) in &derived.parts {
+            let next = format!("PART_{}", self.named.len());
+            let name = self
+                .named
+                .entry((part.clone(), *digest))
+                .or_insert_with(|| {
+                    let _ = writeln!(
+                        self.written,
+                        "static {next}: atomos_modulekit::registry::Part = ({part:?}, {});",
+                        atomos_epoch::literal(digest)
+                    );
+                    next
+                });
+            listed.push(format!("&{name}"));
+        }
+        let list = format!("PARTS_{}", self.lists);
+        self.lists += 1;
+        let _ = writeln!(
+            self.written,
+            "static {list}: [&atomos_modulekit::registry::Part; {}] = [{}];",
+            listed.len(),
+            listed.join(", ")
+        );
+        format!("&{list}")
+    }
+
+    /// Every part's static, in the order they were first named.
+    fn statics(&self) -> &str {
+        &self.written
+    }
 }
 
 /// The module every other one installs packages through (§5a), by its file.

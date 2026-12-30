@@ -14307,14 +14307,24 @@ A global version invalidates every cached layer on every release, which makes
 the cache nearly worthless; a per-module epoch invalidates only what actually
 changed.
 
-The epoch is **computed, never maintained**: at compile time, from the module's
-own source, the modules it reaches, the crates underneath -- every crate
-their code names and every crate those link, worked out from the lock and
-the manifests: of a crate of the workspace, every file it compiles, its
-`src/`, its `data/`, its manifest and build script and what its source
-includes from elsewhere; of a crate from a registry, the version the lock
-pins (decision 0159) -- the workspace's manifest, the toolchain the
-workspace pins, the features cargo resolves, and the package version.
+The epoch is **computed, never maintained**: at compile time, from the
+module's own source, the modules it reaches, the crates underneath -- every
+crate their code names and every crate those link, worked out from the lock
+and the manifests: of a crate of the workspace, every file its library
+compiles -- the library's module tree from its root, `src/lib.rs` or
+`[lib]`'s `path`, as rustc finds each declared module's file, never the
+program's `src/main.rs` or a module only that declares; a file `include!`
+compiles in read as the includer's own, and a module whose file a build may
+look for elsewhere -- a `#[path]`, a `path` a `#[cfg_attr]` sets, one
+declared in included code or by a macro -- refused (REQ-BUILD-262) --, its
+`data/`, its manifest and build script and what its source includes from
+elsewhere; of a crate from a registry, the version the lock pins (decision
+0159, amended 2026-12-30) -- the workspace's manifest in one spelling
+without its `members`, `exclude`, `[workspace.lints]` and a path entry's
+`path` and `version`, which change nothing a crate compiles to, the
+toolchain the workspace pins, the features cargo resolves, and the package
+version. An epoch is a key of named parts, as a recipe's key is, so that a
+build says which part of an epoch moved where a step ran because one did.
 Cargo unifies a crate's features across what one build links, so a member
 a module does not reach can change what it links: the features each build
 root that builds the crate turns on in it and in every crate beneath are in

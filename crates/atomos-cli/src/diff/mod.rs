@@ -29,6 +29,14 @@
 //! which it refuses -- a checkout older than a change of the
 //! configuration's form, say -- is said with what refused it, every other
 //! machine is compared all the same, and the command fails at its end.
+//!
+//! Both sides are planned by this one atomos, so each module's epoch -- in
+//! every step's own key -- is the same on both: a step whose own key is
+//! another changed with the configuration, never with an epoch, and is
+//! said as a build says a step that changed, in its words
+//! (`atomos_engine::miss::Miss`). Which part of an epoch moved is said by
+//! the build that ran under it, from the record of the one before
+//! (REQ-ENGINE-11): only two builds by two atomos have two epochs.
 
 mod compared;
 
