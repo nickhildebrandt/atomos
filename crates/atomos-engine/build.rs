@@ -55,6 +55,11 @@ const KEPT: [(&str, &[&str], &str); 4] = [
     ),
 ];
 
+/// The kind of result whose epoch's parts a build's record keeps beside
+/// its number: the steps', so that a build whose steps ran because the code
+/// that runs a step changed says which part of it did (`crate::miss`).
+const PARTED: &str = "STEPS";
+
 fn main() {
     let mut epochs = atomos_epoch::Epochs::read(
         atomos_epoch::workspace_directory(),
@@ -80,6 +85,20 @@ fn main() {
             "pub(crate) const {constant}: [u8; 32] = {};",
             atomos_epoch::literal(&epoch)
         );
+        if constant == PARTED {
+            let parts: Vec<String> = derived
+                .parts
+                .iter()
+                .map(|(part, digest)| format!("({part:?}, {})", atomos_epoch::literal(digest)))
+                .collect();
+            let _ = writeln!(
+                generated,
+                "/// What [`{constant}`] is made of, part by part \
+                 (`atomos_epoch::Derived::parts`): what a build's record keeps.\n\
+                 pub(crate) const {constant}_PARTS: &[(&str, [u8; 32])] = &[{}];",
+                parts.join(", ")
+            );
+        }
     }
     print!("{}", epochs.instructions());
     let out = std::env::var_os("OUT_DIR");
