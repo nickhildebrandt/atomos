@@ -6363,7 +6363,10 @@ again to write it (`atomos_syscall_process::file::openat2`,
     never `super::*`.
 30. **A helper two test files of one crate need** (C-TESTCODE-3) is in `tests/common/`, a
     topic a file of its own there. A helper two crates' tests need is in
-    `atomos-testkit`, unless the testkit depends on the crate. **A test's
+    `atomos-testkit`, unless the testkit depends on the crate. A program
+    a test builds with `rustc` is one whole file in the crate's
+    `tests/programs/`, which no module takes in and a test names by its
+    path; its `main` is no helper, its other items are. **A test's
     body is written once in the workspace** (C-TESTCODE-19): two tests
     whose bodies are one -- what follows the name, its parameters, its
     result and its block, read as the lexer reads it, without comments, documentation and
