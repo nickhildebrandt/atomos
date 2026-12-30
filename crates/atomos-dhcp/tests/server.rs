@@ -23,6 +23,7 @@ use atomos_dhcp::server::{
     Server,
 };
 use atomos_packet::arp::{Operation, Packet};
+use atomos_syscall_process::random::Seeded;
 use proptest::prelude::{any, prop_assert_eq, proptest};
 
 use common::{Constant, Counting};
@@ -2600,13 +2601,8 @@ fn without_its_probes_on_the_wire_the_property_fails_over_the_same_runs() {
     // The property's own runs, drawn from one seeded stream rather than by
     // proptest: none fails with the probes on the wire, and some do with
     // them off -- what holds the property to the probe.
-    let mut seed: u64 = 0x0dd5_eed5;
-    let mut next = move || {
-        seed = seed
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
-        seed >> 33
-    };
+    let mut stream = Seeded::new(0x0dd5_eed5);
+    let mut next = move || stream.draw() >> 33;
     let runs: Vec<(usize, Vec<Step>)> = (0..200)
         .map(|_| {
             let machines = 2 + usize::try_from(next() % 4).unwrap_or(0);
