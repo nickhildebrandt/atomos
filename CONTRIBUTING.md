@@ -2803,7 +2803,9 @@ inherited from the workspace, each by the crate it is:
   is written in, on `atomos-dbus`, over which the boot's check of the
   version's own administration and update networks asks NetworkManager
   whether each profile is loaded and what became of its device
-  (REQ-UPDATE-247, decision 0150), and on `atomos-journal`, `atomos-error`
+  (REQ-UPDATE-247, decision 0150) and the restart reads logind's sessions
+  and inhibitors (M9.63), on `atomos-event-loop`, the one loop its restart
+  waits on (decision 0149), and on `atomos-journal`, `atomos-error`
   and `atomos-version`, as every program of atomos does. It runs on the
   target, as the units of the `updates` module ask it (decision 0067).
   `atomos-update-interface` depends on nothing of this project, on `hex`

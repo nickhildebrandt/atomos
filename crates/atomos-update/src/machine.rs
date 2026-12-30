@@ -83,6 +83,9 @@ pub enum Restart {
 }
 
 impl Restart {
+    /// Every reason, in the order [`Machine::restarts`] lists them.
+    pub const ALL: [Self; 3] = [Self::Written, Self::Risked, Self::Trial];
+
     /// Its file in [`RESTART`].
     #[must_use]
     pub const fn file(self) -> &'static str {
@@ -92,6 +95,18 @@ impl Restart {
             Self::Trial => "trial",
         }
     }
+}
+
+/// A version written and not yet run, and when it must be running: what
+/// the reason to start the machine again into it says ([`Machine::waiting`],
+/// M9.63).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Waiting {
+    /// The version.
+    pub version: String,
+    /// Its deadline, as its manifest signs it: none for a version not
+    /// marked security-critical.
+    pub deadline: Option<crate::deadline::Deadline>,
 }
 
 /// Where udev links each slot's partitions of the disk the machine started
@@ -182,6 +197,26 @@ pub enum Error {
         /// Why.
         #[source]
         source: atomos_init::verity::identifier::Error,
+    },
+    /// A reason of a version written whose lines are no version and
+    /// deadline ([`Machine::waiting`]).
+    #[error("{} does not say a version written and its deadline", path.display())]
+    Waiting {
+        /// The reason's file.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: atomos_setting_lines::Error,
+    },
+    /// A reason of a version written that says a value of no form.
+    #[error("line {line} of {} says no {setting}", path.display())]
+    Unwaited {
+        /// The reason's file.
+        path: PathBuf,
+        /// Its number, from one.
+        line: usize,
+        /// The setting: `version` or `deadline`.
+        setting: &'static str,
     },
     /// A file it records could not be written.
     #[error("writing {}", path.display())]
@@ -632,10 +667,10 @@ impl Machine {
     }
 
     /// Every reason to start the machine again taken away from [`RESTART`]:
-    /// what each run that decides one does first, so that a reason a run
-    /// cut short left -- one that ended before the unit it left it for was
-    /// started -- starts the machine again for no later run's success, a
-    /// refusal's among them (decisions 0067 and 0098).
+    /// what each push's writer does as it first changes the free slot, and
+    /// no sooner, so that no reason of the version it overwrites starts the
+    /// machine again, and a push refused before leaves a version written
+    /// and its restart alone (decision 0067, amended 2026-12-29).
     ///
     /// # Errors
     ///
@@ -654,6 +689,25 @@ impl Machine {
             std::fs::remove_file(&path).map_err(|source| Error::Write { path, source })?;
         }
         Ok(())
+    }
+
+    /// The reason `reason` taken away from [`RESTART`], where one is left:
+    /// what the fallback does first, so that its reason a run cut short
+    /// left starts the machine again for no later run's success -- and a
+    /// version a push wrote, whose restart waits for its moment (M9.63),
+    /// keeps its own.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Write`] where it is left and could not be taken away.
+    pub fn restart_cleared_of(&self, reason: Restart) -> Result<(), Error> {
+        let path = self.path(RESTART).join(reason.file());
+        match std::fs::remove_file(&path) {
+            Err(source) if source.kind() != std::io::ErrorKind::NotFound => {
+                Err(Error::Write { path, source })
+            }
+            _ => Ok(()),
+        }
     }
 
     /// `reason` to start the machine again left in [`RESTART`], said as
@@ -678,6 +732,98 @@ impl Machine {
         .map_err(|source| Error::Write { path, source })
     }
 
+    /// The reason `reason` -- [`Restart::Written`] or [`Restart::Risked`]
+    /// -- to start the machine again into the version `waiting` names, left
+    /// in [`RESTART`] with that version and the deadline its manifest
+    /// signs, a line each as [`atomos_setting_lines`] writes them: what the
+    /// unit that waits for the restart's moment and the report read
+    /// ([`Machine::waiting`], M9.63), the manifest being kept nowhere once
+    /// the version is written. The other of the two is taken away first,
+    /// so that a version pushed again with the quorum kept leaves no
+    /// `risked` of an earlier push that risked it, nor the other way round.
+    /// Written whole beside it and put in its place, readable by all -- the
+    /// wait runs as an account of its own (`atomos-restart`) -- so that it
+    /// never reads one half written.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Write`] where the other could not be taken away, or this
+    /// one could not be left.
+    pub fn restart_into(&self, reason: Restart, waiting: &Waiting) -> Result<(), Error> {
+        let other = if reason == Restart::Risked {
+            Restart::Written
+        } else {
+            Restart::Risked
+        };
+        self.restart_cleared_of(other)?;
+        let path = self.path(RESTART).join(reason.file());
+        let mut writer = atomos_setting_lines::Writer::default();
+        // A version and a deadline as their readers take them hold no
+        // character a line refuses; one that does is no reason left.
+        writer
+            .setting("version", &waiting.version)
+            .and_then(|writer| writer.setting("deadline", &crate::deadline::said(waiting.deadline)))
+            .map_err(|refused| Error::Write {
+                path: path.clone(),
+                source: std::io::Error::new(std::io::ErrorKind::InvalidInput, refused),
+            })?;
+        let lines = writer.finish();
+        replace(
+            &path,
+            Attributes::mode(0o644),
+            Existing::Replaced,
+            |mut file| file.write_all(lines.as_bytes()),
+        )
+        .map_err(|source| Error::Write { path, source })
+    }
+
+    /// The version written and not yet run and its deadline, as the reason
+    /// to start the machine again into it says them ([`Machine::restart_into`]):
+    /// none where no version's reason is left -- only the trial's, or none.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Read`] where the reason is left and does not read,
+    /// [`Error::Waiting`] and [`Error::Unwaited`] where its lines are no
+    /// version and deadline.
+    pub fn waiting(&self) -> Result<Option<Waiting>, Error> {
+        for reason in [Restart::Written, Restart::Risked] {
+            let path = self.path(RESTART).join(reason.file());
+            let bytes = match std::fs::read(&path) {
+                Ok(bytes) => bytes,
+                Err(source) if source.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(source) => return Err(Error::Read { path, source }),
+            };
+            let waiting = (|| {
+                let mut lines = atomos_setting_lines::read(&bytes)?;
+                let version = lines.one("version")?;
+                let deadline = lines.one("deadline")?;
+                lines.end()?;
+                Ok::<_, atomos_setting_lines::Error>((version, deadline))
+            })();
+            let (version, deadline) = waiting.map_err(|source| Error::Waiting {
+                path: path.clone(),
+                source,
+            })?;
+            let unwaited = |said: atomos_setting_lines::Setting<'_>, setting| Error::Unwaited {
+                path: path.clone(),
+                line: said.line,
+                setting,
+            };
+            if !atomos_update_interface::is_version(version.value) {
+                return Err(unwaited(version, "version"));
+            }
+            let Some(at) = crate::deadline::read(deadline.value) else {
+                return Err(unwaited(deadline, "deadline"));
+            };
+            return Ok(Some(Waiting {
+                version: version.value.to_owned(),
+                deadline: at,
+            }));
+        }
+        Ok(None)
+    }
+
     /// The reasons to start the machine again left in [`RESTART`]: what the
     /// admission of a restart on a server of a cluster reads (roadmap
     /// M5.244) -- a file of another name is no reason, and left out.
@@ -693,7 +839,7 @@ impl Machine {
                 path: directory.clone(),
                 source,
             })?;
-        Ok([Restart::Written, Restart::Risked, Restart::Trial]
+        Ok(Restart::ALL
             .into_iter()
             .filter(|reason| {
                 listed
