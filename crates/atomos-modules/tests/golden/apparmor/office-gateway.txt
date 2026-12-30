@@ -833,10 +833,10 @@ profile "atomos-pool-create-system" {
   network unix stream,
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-pools mr,
-  # ReadWritePaths=/efi/EFI/atomos
-  /efi/EFI/atomos rwkl,
-  /efi/EFI/atomos/ rwkl,
-  /efi/EFI/atomos/** rwkl,
+  # ReadWritePaths=/efi/EFI/ATOMOS
+  /efi/EFI/ATOMOS rwkl,
+  /efi/EFI/ATOMOS/ rwkl,
+  /efi/EFI/ATOMOS/** rwkl,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
   owner /tmp/** rwkl,

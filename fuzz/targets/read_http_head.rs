@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Verifies: REQ-HTTP-2, REQ-HTTP-3. Technique: property. Oracle: invariant.
+//!
 //! The one reader of HTTP/1.1's heads (§7: every parser boundary; decision
 //! 0336): the bytes read as a request's head and as a response's, as the
 //! HTTPS client reads a proxy's answer, the test daemon a server's under

@@ -191,10 +191,6 @@ const OPENED: &str = "/etc/ssh/ssh_host_ed25519_key.opened";
 /// The unit that makes the sealed key's directory ([`directory_of_the_sealed_key`]).
 const SSH_HOST_KEY_DIRECTORY_UNIT: &str = "atomos-ssh-host-key-directory";
 
-/// The ESP's directory of atomos's, where `atomos-init` keeps the machine ID
-/// and the sealed key's directory is made.
-const ESP_DIRECTORY: &str = "/efi/EFI/atomos";
-
 /// Where `atomos-init` hands systemd the image's signed PCR policy
 /// (decision 0065): the public key a secret is sealed to, and the
 /// signature that opens it.
@@ -1199,7 +1195,14 @@ fn directory_of_the_sealed_key() -> Service {
         "Make the directory of the ESP this machine's sealed SSH host key is kept in",
     )
     .running(&["/usr/bin/mkdir", SSH_HOST_KEY_DIRECTORY]);
-    program.writable = vec![ESP_DIRECTORY.to_owned()];
+    // The ESP's directory of atomos's, where `atomos-init` keeps the
+    // machine ID and the sealed key's directory is made: by its one
+    // spelling, as the kernel names it.
+    program.writable = vec![format!(
+        "{}/{}",
+        atomos_image_names::ESP,
+        atomos_image_names::ESP_DIRECTORY
+    )];
     let mut directory = Service::declared(of_the_sealed_key(program, false)).in_layer(Layer::Trust);
     directory.conditions = vec![(
         "ConditionPathIsDirectory".to_owned(),

@@ -23,8 +23,11 @@ source = "crates.io"
 version = "0.4.21"
 
 [[package.metadata.atomos.origin.upstream]]
-checksum = "cab9375d563e483ef4fa1268fbd7c0fefc0e39598920872e1e7eff4f05210b57"
-follows = "0.7.2"
+checksum = "c52bf72dd94070b2931265ffa590a5a6db92a6878e1795ce0c5591196edb0704"
+# Followed past 0.7.3 by 4c4ba58 (ureq-proto issue 82, not released): its
+# client's and its server's tests carried as one property, any split of
+# writes reads back whole (tests/content.rs; ATTRIBUTION.md).
+follows = "0.7.3"
 licence = "MIT OR Apache-2.0"
 name = "ureq-proto"
 source = "crates.io"
@@ -59,8 +62,8 @@ atomos-testkit = { workspace = true }
 # never linked by the crate itself.
 httparse = { workspace = true }
 # Its readers and writers held to their laws over any head and any input
-# (§7); the afl targets are fuzz/targets/read_http_head.rs and the
-# read_http_*.rs of its messages.
+# (§7); the afl targets are fuzz/targets/read_http_head.rs, the
+# read_http_*.rs of its messages and read_names.rs of its challenges.
 proptest = { workspace = true }
 
 [features]

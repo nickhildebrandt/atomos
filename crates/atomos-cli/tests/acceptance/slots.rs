@@ -1928,6 +1928,15 @@ pub(crate) fn counted(disk: &Path, version: &str, named: &[(&str, &str)]) {
 /// `disk`'s ESP, where the partition table says it lies; the qcow2 disk
 /// read out raw for them with `qemu-img` and written back.
 pub(crate) fn on_the_esp(disk: &Path, steps: &[(&str, Vec<String>)]) {
+    on_the_esp_making(disk, &[], steps);
+}
+
+/// [`on_the_esp`], each of `directories` -- an mtools path, a directory
+/// before what is below it -- made first where `mdir` finds it not there:
+/// `mmd` refuses a name that is there, even told to skip it (mtools 4, its
+/// status 1), and FAT finds a name in whichever case, so a directory the
+/// image's writer laid already is never made twice.
+pub(crate) fn on_the_esp_making(disk: &Path, directories: &[&str], steps: &[(&str, Vec<String>)]) {
     use std::io::Read as _;
     let raw = disk.with_extension("raw");
     let converted = |from: &Path, (format, to): (&str, &Path)| {
@@ -1956,13 +1965,23 @@ pub(crate) fn on_the_esp(disk: &Path, steps: &[(&str, Vec<String>)]) {
         .find(|partition| partition.kind == Kind::EfiSystem.guid())
         .expect("an ESP");
     let esp = format!("{}@@{}", raw.display(), esp.extent.first() * sector.bytes());
-    for (tool, arguments) in steps {
-        let out = atomos_testkit::run::command(tool)
+    let ran = |tool: &str, arguments: &[String]| {
+        atomos_testkit::run::command(tool)
             .arg("-i")
             .arg(&esp)
             .args(arguments)
             .output()
-            .expect("mtools run");
+            .expect("mtools run")
+    };
+    for directory in directories {
+        let asked = [(*directory).to_owned()];
+        if !ran("/usr/bin/mdir", &asked).status.success() {
+            let out = ran("/usr/bin/mmd", &asked);
+            assert!(out.status.success(), "/usr/bin/mmd {directory}: {out:?}");
+        }
+    }
+    for (tool, arguments) in steps {
+        let out = ran(tool, arguments);
         assert!(out.status.success(), "{tool} {arguments:?}: {out:?}");
     }
     converted(&raw, ("qcow2", disk));

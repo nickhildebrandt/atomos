@@ -24,6 +24,10 @@ atomos-hardware = { workspace = true }
 # A GPT's entries, read by PID 1's own reader, which finds the ESP with it.
 atomos-init = { workspace = true }
 atomos-journal = { workspace = true }
+# The record writer's own mount points, as the kernel names them, read
+# where a write is refused as on a read-only file system: whether it names
+# atomos's directory on the ESP otherwise than the unit's place.
+atomos-mounts = { workspace = true }
 # The memory the kernel counts, which the ARC's most is a share of, by
 # sysinfo(2): ProcSubset=pid shows the ARC's unit no /proc/meminfo.
 atomos-syscall = { workspace = true }

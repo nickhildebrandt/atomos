@@ -83,9 +83,9 @@ impl Machine {
             policy_key: at("run/systemd/tpm2-pcr-public-key.pem"),
             handed: at("run/atomos-init/ssh-host-key.tpm"),
             sealed_now: at("run/atomos-ssh-host-key-seal/host.tpm"),
-            sealed: at("efi/EFI/atomos/ssh/host.tpm"),
-            record: at("efi/EFI/atomos/ssh/host.rec"),
-            mark: at("efi/EFI/atomos/ssh/host.new"),
+            sealed: at("efi/EFI/ATOMOS/ssh/host.tpm"),
+            record: at("efi/EFI/ATOMOS/ssh/host.rec"),
+            mark: at("efi/EFI/ATOMOS/ssh/host.new"),
             public: at("etc/ssh/ssh_host_ed25519_key.pub"),
             recorded: at("run/atomos-init/ssh-host-key-recorded"),
             root: directory.path().to_owned(),
@@ -1050,7 +1050,7 @@ fn a_step_the_file_system_refuses_is_said_and_puts_no_key() {
     let machine = Machine::first();
     let failure = {
         let places = Places {
-            record: machine.path("efi/EFI/atomos/gone/host.rec"),
+            record: machine.path("efi/EFI/ATOMOS/gone/host.rec"),
             ..machine.places.clone()
         };
         keep(&places).expect_err("refused")
@@ -1063,7 +1063,7 @@ fn a_step_the_file_system_refuses_is_said_and_puts_no_key() {
         atomos_error::said(&failure).starts_with(&format!(
             "the record of the key could not be put at {}, and the key made at this start is \
              not sealed: ",
-            machine.path("efi/EFI/atomos/gone/host.rec").display()
+            machine.path("efi/EFI/ATOMOS/gone/host.rec").display()
         )),
         "{}",
         atomos_error::said(&failure)

@@ -20,6 +20,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use atomos_error::said;
+use atomos_fnmatch::Flags;
 use atomos_journal::Priority;
 use atomos_journal::message::build::{FILE_ATTRIBUTE_LEFT_OUT, PROGRAM_WROTE};
 use atomos_test_harness::{Failed, Threads, Trial};
@@ -1323,9 +1324,10 @@ fn dpkg_finished(status: &str, package: &str) -> bool {
 /// base-files and the rest of the required ones, the extractor lays and
 /// `filtered` prunes with the package facility's own matcher before dpkg
 /// installs them again: a path that matcher took away wrongly, dpkg brings
-/// back; one it kept wrongly, dpkg leaves as it is, and [`fnmatch`], a copy
-/// of that matcher, predicts it kept too -- for that half of the root's
-/// packages the oracle is the copy, not dpkg.
+/// back; one it kept wrongly, dpkg leaves as it is, and the one matcher,
+/// `atomos_fnmatch`, which the facility matches with too, predicts it kept
+/// -- for that half of the root's packages the oracle is that matcher,
+/// held to glibc's `fnmatch(3)` by its own oracle test, not dpkg.
 #[expect(
     clippy::disallowed_methods,
     reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
@@ -1368,7 +1370,9 @@ fn what_dpkg_leaves_out_of_packages_that_stay(
         filters
             .iter()
             .rev()
-            .find(|(glob, _)| fnmatch(glob.as_bytes(), path.as_bytes()))
+            .find(|(glob, _)| {
+                atomos_fnmatch::matches_bytes(glob.as_bytes(), path.as_bytes(), Flags::NONE)
+            })
             .is_some_and(|(_, excluded)| *excluded)
     };
     let status = text("/var/lib/dpkg/status");
@@ -1473,21 +1477,6 @@ fn what_of_apparmor_is_kept(
         ),
         !listed.is_empty() && sorted == wanted,
     )
-}
-
-/// `fnmatch(3)` with no flags, as dpkg matches its filters: `*` any run of
-/// characters, a `/` among them, `?` any one, and every other byte itself.
-fn fnmatch(glob: &[u8], path: &[u8]) -> bool {
-    match glob.split_first() {
-        None => path.is_empty(),
-        Some((b'*', rest)) => (0..=path.len()).any(|at| fnmatch(rest, &path[at..])),
-        Some((b'?', rest)) => path
-            .split_first()
-            .is_some_and(|(_, path)| fnmatch(rest, path)),
-        Some((one, rest)) => path
-            .split_first()
-            .is_some_and(|(first, path)| first == one && fnmatch(rest, path)),
-    }
 }
 
 /// A machine identity in a tree, if there is one.

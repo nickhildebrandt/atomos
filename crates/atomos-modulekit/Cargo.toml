@@ -30,6 +30,9 @@ atomos-database-terms = { workspace = true }
 # the kit's steps refuse when the tree will not take what they lay or take
 # out.
 atomos-error = { workspace = true }
+# A preset's patterns matched as systemd matches them, fnmatch(3) without
+# escapes: the one matcher of shell patterns.
+atomos-fnmatch = { workspace = true }
 # The order the modules run in, and the cycles that leave none: the one
 # dependency model's engine (decision 0159).
 atomos-graph = { workspace = true }

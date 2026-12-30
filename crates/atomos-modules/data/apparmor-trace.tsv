@@ -155,8 +155,8 @@ atomos-pool-create-data	read	/usr/share/zfs/compatibility.d/openzfs-2.4
 atomos-pool-import-data	execute	/usr/lib/atomos/atomos-pools
 atomos-pool-import-data	execute	/usr/sbin/zfs
 atomos-pool-import-data	execute	/usr/sbin/zpool
-atomos-pool-import-data	read	/efi/EFI/atomos/members.id
-atomos-pool-import-data	read	/efi/EFI/atomos/pools.id
+atomos-pool-import-data	read	/efi/EFI/ATOMOS/members.id
+atomos-pool-import-data	read	/efi/EFI/ATOMOS/pools.id
 atomos-pool-import-data	read	/etc/hostid
 atomos-pool-import-data	read	/sys/class/block/
 atomos-pool-import-data	read	/sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/

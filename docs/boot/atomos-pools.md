@@ -91,7 +91,7 @@ name.
 
 ## What it reads
 
-The list of the members on the ESP, `/efi/EFI/atomos/members.id`, a line per
+The list of the members on the ESP, `/efi/EFI/ATOMOS/members.id`, a line per
 member, `<pool>:<n> <partition GUID> <internal|external>`, written by
 whoever marked them — the `vm` target, `atomos install`, `atomos test`, the
 installer. None there, and it creates nothing, and says so; a line that is
@@ -172,7 +172,7 @@ independent of each other.
 ## The GUIDs it keeps
 
 The GUID ZFS drew for each pool the machine created, in
-`/efi/EFI/atomos/pools.id` — on the ESP the machine booted from, beside its
+`/efi/EFI/ATOMOS/pools.id` — on the ESP the machine booted from, beside its
 ID, which `atomos-init` mounts at `/efi` for an image that carries this
 program, root's alone — a line per pool, `<pool> <guid>`, in decimal. The
 ESP because it is the machine's own, outlasts a boot and is open before any

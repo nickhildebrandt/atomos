@@ -1,0 +1,17 @@
+const LIMIT: u32 = 3;
+
+fn first() -> u32 {
+    fn inner() -> u32 {
+        2
+    }
+    let a = || inner();
+    a() + LIMIT
+}
+
+impl Map {
+    const fn size(&self) -> usize { 0 }
+}
+
+proptest! {
+    fn holds(value in 0u8..) {}
+}

@@ -700,9 +700,9 @@ fn read_or_make(at: &Path) -> Result<(String, bool), Error> {
         Ok(content) => read_id(file, &content),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             let id = esp::fresh_machine_id(drawn()?);
-            // The ID's own directory, as [`esp::ID_FILE`] spells it: on
-            // FAT, [`esp::DIRECTORY`] in whichever case.
-            let directory = file.parent().unwrap_or(at).to_path_buf();
+            // The ID's own directory, spelt as [`esp::ID_FILE`] and every
+            // unit spell it: the kernel names it so from here on.
+            let directory = at.join(esp::DIRECTORY);
             std::fs::create_dir_all(&directory)
                 // The directory and its entry written out with the whole
                 // volume: the replacement syncs the directory it names the
