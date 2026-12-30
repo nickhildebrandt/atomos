@@ -19,6 +19,7 @@
 //! version 2); a full-screen one the output, above the top bar. The work
 //! area is the output less the top bar.
 
+use atomos_peer::unit::AppId;
 use atomos_wayland::access;
 use atomos_wayland::compositor::with_state;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
@@ -37,7 +38,7 @@ use super::responsiveness::Awaited;
 use super::restore::{Restoring, Settled};
 use super::shell::{ShellChange, ShellSurface, WindowNumber, next_number};
 use super::workspace::Workspaces;
-use super::{Changed, Desktop};
+use super::{Changed, Desktop, termination};
 use crate::restoration::{Identity, Record};
 
 /// A side of the work area a window is tiled to.
@@ -138,13 +139,22 @@ pub struct Window {
     pub attention: bool,
     /// The token handed back for it before it showed, judged as it shows.
     pub granted: Option<super::Granted>,
+    /// The app it is of: the app whose unit its client's process ran in as
+    /// it connected (`termination::app_of`), never the ID its toplevel
+    /// sets; none for a client of no app's unit. Its name raises it, the
+    /// shell is told it as the window's app, and the switcher groups it so.
+    pub app: Option<AppId>,
 }
 
 impl Window {
-    /// A window of `toplevel`, not yet shown, of a client of `role`: the
-    /// part of the shell it plays, if any, and how it is shown again are
-    /// its role's.
-    pub(super) const fn new(toplevel: ToplevelSurface, role: Option<ShellRole>) -> Self {
+    /// A window of `toplevel`, not yet shown, of a client of `role` and of
+    /// the app `app`: the part of the shell it plays, if any, and how it is
+    /// shown again are its role's.
+    pub(super) const fn new(
+        toplevel: ToplevelSurface,
+        role: Option<ShellRole>,
+        app: Option<AppId>,
+    ) -> Self {
         let part = match role {
             Some(role) => ShellSurface::of(role),
             None => None,
@@ -171,6 +181,7 @@ impl Window {
             displaced: false,
             attention: false,
             granted: None,
+            app,
         }
     }
 
@@ -339,6 +350,13 @@ impl Desktop {
     /// none for a public or a sandboxed client.
     pub(super) fn role_of(toplevel: &ToplevelSurface) -> Option<ShellRole> {
         access::role_of(&toplevel.wl_surface().client()?)
+    }
+
+    /// The app a window of `toplevel` is of, by where its client's process
+    /// ran as it connected ([`termination::app_of`]).
+    pub(super) fn app_of(toplevel: &ToplevelSurface) -> Option<AppId> {
+        let client = toplevel.wl_surface().client()?;
+        termination::app_of(client.get_data::<access::ClientAccess>()?.placed())
     }
 
     /// The first configure of a window: the size of the output it opens on
