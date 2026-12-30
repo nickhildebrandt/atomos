@@ -442,13 +442,34 @@ fn a_banner_and_the_overview(world: &mut World, application_id: u32) {
     });
     world.button(BTN_LEFT, false);
     assert!(world.session.desktop().is_overview_shown());
-    // Escape is the component's to answer: it leaves the overview when the
-    // component asks.
+    // Escape is the component's to answer, after a press on it as before
+    // one -- the keyboard stays the component's, wherever in it the press
+    // fell --: it leaves the overview when the component asks.
+    world.as_guest(&mut overview_guest, |world| {
+        world.told.take_heard();
+    });
+    world.told.take_heard();
     world.key(KEY_ESC, true);
     world.key(KEY_ESC, false);
     assert!(world.session.desktop().is_overview_shown());
+    world.as_guest(&mut overview_guest, |world| {
+        world.until(
+            |told| told.heard.contains(&format!("key {KEY_ESC} released")),
+            "Escape heard by the component",
+        );
+    });
     world.session.desktop_mut().set_overview(false);
     assert!(!world.session.desktop().is_overview_shown());
+    // Left, the keyboard is back with the window that had the focus before
+    // the overview opened (the brief 00-overviewescape, item 4).
+    assert_eq!(active(world), Some(application_id));
+    world.until(
+        |told| {
+            told.heard
+                .contains(&format!("keyboard enter {application_id} []"))
+        },
+        "the keyboard back with the application",
+    );
 }
 
 /// The switcher's component shown and told the switch.

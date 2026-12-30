@@ -1335,9 +1335,17 @@ fn a_launch_that_fails_is_said() {
         "the app test.atomos.Gone.desktop could not be launched: no desktop entry \
          test.atomos.Gone.desktop"
     );
-    // Not launched, the overview stays.
+    // Not launched, the overview stays, and says so to the person: the
+    // app's name and why.
     assert_eq!(commands(&asked), []);
     assert!(overview.is_visible());
+    until_undrained("the failure shown", || {
+        overview.launch_failure().is_visible()
+    });
+    assert_eq!(
+        overview.launch_failure().text(),
+        "Failed to launch “Gone”\nThe app is no longer installed"
+    );
     overview.destroy();
 }
 

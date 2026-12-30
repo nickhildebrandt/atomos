@@ -27,7 +27,8 @@
 //! ([`Overview::hold_ready`]) -- in gnome-shell the overview's actors are
 //! the shell's own, made as it starts. It has the keyboard while the
 //! overview shows: what is typed goes into the search at once, as in
-//! gnome-shell.
+//! gnome-shell, and Escape is the window's wherever the keyboard is in it
+//! (`Overview::escape`, the window's own).
 
 mod imp;
 
@@ -44,6 +45,7 @@ use crate::app_item::AppItem;
 use crate::caption;
 use crate::caption_item::CaptionItem;
 use crate::connection::Request;
+use crate::launch;
 use crate::messages;
 use crate::provided_item::ProvidedItem;
 use crate::search_section::SearchSection;
@@ -52,6 +54,21 @@ use crate::state::State;
 /// The space between the dash and a launch that failed, said above it, in
 /// logical pixels.
 pub const LAUNCH_FAILURE_SPACING: i32 = 12;
+
+/// The action Escape runs, bound on the window: the overview's one rule of
+/// Escape, wherever the keyboard is in it ([`Overview::escape`]).
+const ESCAPE: &str = "overview.escape";
+
+/// A launch's failure the overview says, while it says one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Failure {
+    /// The app that could not be launched, by its desktop file ID.
+    app: String,
+    /// Whether the overview was left since it was first said, or it came
+    /// after the overview it was asked in was left: the next leaving takes
+    /// it away.
+    carried: bool,
+}
 
 glib::wrapper! {
     /// The overview's window.
@@ -176,12 +193,12 @@ impl Overview {
 
     /// Opens or leaves. Left, the window stays shown, hidden by the
     /// compositor, and is made what the next opening shows: its search
-    /// cleared and focused, no failure said -- drawn now, while it is
-    /// hidden, so that the next opening's first frame shows it so.
+    /// cleared and focused, and a launch's failure said in the overview
+    /// left kept for the next opening, once ([`Overview::carry_failure`])
+    /// -- drawn now, while it is hidden, so that the next opening's first
+    /// frame shows it so.
     fn shown(&self, shown: bool) {
         if shown {
-            let imp = self.imp();
-            imp.opened.set(imp.opened.get().wrapping_add(1));
             // Held ready, it is shown already; a window that was not -- a
             // test's -- is shown now.
             if !self.is_visible() {
@@ -191,7 +208,24 @@ impl Overview {
             self.focus_search();
         } else {
             self.imp().entered.take();
+            self.carry_failure();
             self.prepare();
+        }
+    }
+
+    /// Escape in the overview, wherever its keyboard is: the search's own
+    /// Escape and the window's binding for every other place run this one
+    /// rule (gnome-shell's `_onStageKeyPress`, `js/ui/searchController.js`).
+    /// A text in the search is cleared, and the keyboard put back in it,
+    /// so that what is typed next is searched; with none, the overview is
+    /// left, whatever a launch asked in it still waits for.
+    fn escape(&self) {
+        let search = self.search();
+        if search.text().is_empty() {
+            self.state().leave_overview();
+        } else {
+            search.set_text("");
+            self.focus_search();
         }
     }
 
@@ -264,10 +298,25 @@ impl Overview {
         }
     }
 
+    /// A launch's failure the overview said, carried over the leaving: one
+    /// said in the overview just left is kept for the next opening, where
+    /// it is said once more, so that Escape, pressed at once, takes nothing
+    /// unread away; one that was carried already -- said in the opening
+    /// just left after the one it was asked in -- goes.
+    fn carry_failure(&self) {
+        let mut failed = self.imp().failed.borrow_mut();
+        match failed.as_mut() {
+            Some(failure) if failure.carried => *failed = None,
+            Some(failure) => failure.carried = true,
+            None => {}
+        }
+    }
+
     /// Makes the window what an opening shows: the search empty and
-    /// focused, and no launch's failure said.
+    /// focused, and a launch's failure said where one is kept for it.
     fn prepare(&self) {
-        self.launch_failure().set_visible(false);
+        let failed = self.imp().failed.borrow().is_some();
+        self.launch_failure().set_visible(failed);
         let search = self.search();
         search.set_text("");
         search.grab_focus();
@@ -275,58 +324,84 @@ impl Overview {
 
     /// Activates `item` with a launch context of this window's display,
     /// which carries the activation token; a failure is said to the
-    /// journal with its reason (R13.2), and to the person in the overview
-    /// they asked in, in gnome-shell's own words -- "Failed to launch
-    /// “%s”" -- since the session bus a notification would travel by may
-    /// be what is missing. Said only while the overview is still the one
-    /// opening they asked in: one left, or opened again, since then is
-    /// told nothing stale.
+    /// journal with its reason (R13.2), and to the person in the overview,
+    /// in gnome-shell's own words -- "Failed to launch “%s”" -- and why:
+    /// at once where it shows and was not left since the click
+    /// ([`State::closings`]), and again at the next opening; where it was
+    /// left since, at the next opening -- or in the one that shows --,
+    /// once. Said in the overview, not as a notification, since the
+    /// session bus a notification travels by may be what is missing, and
+    /// no banner draws one yet. The launch holds nothing open meanwhile:
+    /// Escape leaves, and takes the failure along to the next opening.
     fn activate(&self, item: &AppItem) {
         let context = WidgetExt::display(self).app_launch_context();
         let state = self.state();
         let item = item.clone();
-        let opened = self.imp().opened.get();
+        let asked = state.closings();
+        let launched = state.activate(&item, context.upcast_ref());
         glib::spawn_future_local(glib::clone!(
             #[weak_allow_none(rename_to = overview)]
             self,
             async move {
-                if let Err(error) = state.activate(&item, context.upcast_ref()).await {
-                    atomos_journal::say(
-                        Priority::Warning,
-                        &SHELL_APP_NOT_STARTED,
-                        format_args!(
-                            "the app {} could not be launched: {}",
-                            item.id(),
-                            atomos_error::said(&error)
-                        ),
-                    );
-                    if let Some(overview) =
-                        overview.filter(|overview| overview.is_open_since(opened))
-                    {
-                        overview.say_launch_failed(&item);
+                let outcome = launched.await;
+                let still = state.closings() == asked;
+                let Err(error) = outcome else {
+                    // Come up, the app leaves the overview it was asked
+                    // in, where a failure said before was seen; and a
+                    // failure of this app is no longer true.
+                    if let Some(overview) = overview {
+                        overview.came_up(&item, still);
                     }
+                    return;
+                };
+                atomos_journal::say(
+                    Priority::Warning,
+                    &SHELL_APP_NOT_STARTED,
+                    format_args!(
+                        "the app {} could not be launched: {}",
+                        item.id(),
+                        atomos_error::said(&error)
+                    ),
+                );
+                if let Some(overview) = overview {
+                    overview.say_launch_failed(&item, &error, !(still && state.overview()));
                 }
             }
         ));
     }
 
-    /// Whether the overview is shown, and not opened again since its
-    /// opening `opened`.
-    fn is_open_since(&self, opened: u64) -> bool {
-        self.state().overview() && self.imp().opened.get() == opened
-    }
-
-    /// Says to the person that `item` could not be launched, above the
-    /// dash, over the windows' area rather than in it: what is said moves
-    /// no window.
-    fn say_launch_failed(&self, item: &AppItem) {
+    /// Says to the person that `item` could not be launched, and why
+    /// (`error`), above the dash, over the windows' area rather than in
+    /// it: what is said moves no window. `carried`: said where the overview
+    /// it was asked in is gone, at the opening that shows or the next, and
+    /// taken away at the leaving after it ([`Overview::carry_failure`]).
+    fn say_launch_failed(&self, item: &AppItem, error: &launch::Error, carried: bool) {
         let label = self.launch_failure();
-        label.set_text(&filled(
-            &messages::text(&messages::LAUNCH_FAILED),
-            &[item.name()],
+        label.set_text(&format!(
+            "{}\n{}",
+            filled(&messages::text(&messages::LAUNCH_FAILED), &[item.name()]),
+            messages::text(&messages::launch_failure(error))
         ));
         label.set_margin_bottom(self.imp().dash.height() + LAUNCH_FAILURE_SPACING);
         label.set_visible(true);
+        self.imp().failed.replace(Some(Failure {
+            app: item.id(),
+            carried,
+        }));
+    }
+
+    /// `item` came up, asked in the overview that shows where `still`: a
+    /// failure said is taken away where the launch leaves that overview --
+    /// it was seen there -- or where it is `item`'s own, no longer true.
+    fn came_up(&self, item: &AppItem, still: bool) {
+        let mut failed = self.imp().failed.borrow_mut();
+        if failed
+            .as_ref()
+            .is_some_and(|failure| still || failure.app == item.id())
+        {
+            *failed = None;
+            self.launch_failure().set_visible(false);
+        }
     }
 
     /// The scale captions are drawn at, and the widest a title may be:
