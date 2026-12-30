@@ -195,13 +195,14 @@ impl View {
             })
     }
 
-    /// `chain` judged at `now`, its root told `anchor`: the one function
-    /// every path judges a peer by. A list whose file is no longer the one
-    /// read -- cut short or written over in place since -- answers not
-    /// known, as no list does, but for what OneCRL's tables, held in
-    /// memory, list ([`reader::Opened::intact`]). And whether the list
-    /// was so found unreadable where it lies.
-    fn judged(&self, chain: &Description, anchor: Anchor, now: Moment) -> (Judgement, bool) {
+    /// `chain` judged at `now`: the one function every path judges a peer
+    /// by. A list whose file is no longer the one read -- cut short or
+    /// written over in place since -- answers not known, as no list does,
+    /// but for what OneCRL's tables, held in memory, list
+    /// ([`reader::Opened::intact`]). And whether the list was so found
+    /// unreadable where it lies.
+    fn judged(&self, chain: &Chain<'_>, now: Moment) -> (Judgement, bool) {
+        let anchor = chain.anchor;
         let list = self.list.as_deref();
         let late = match anchor {
             Anchor::Public => list.filter(|list| list.late(now)).map(|list| Late::List {
@@ -210,11 +211,7 @@ impl View {
             Anchor::Project => self.stale(now),
             Anchor::Organisation => None,
         };
-        let verdict = crate::judge(
-            list,
-            self.standing.as_deref(),
-            &Chain::described(anchor, chain),
-        );
+        let verdict = crate::judge(list, self.standing.as_deref(), chain);
         let changed = anchor == Anchor::Public && list.is_some_and(|list| !list.place().intact());
         let unreadable = changed
             || matches!(
@@ -482,13 +479,20 @@ impl Machine {
         Ok(self.judged(&view, &described, SystemTime::now()))
     }
 
-    /// `chain` judged by `view` at `now`, and the list said where a chain
-    /// of the public web is judged by a list missing or late.
+    /// `chain` judged by `view` at `now`, its root told by `view`
+    /// ([`Machine::described`]).
     fn judged(&self, view: &View, chain: &Description, now: SystemTime) -> Judgement {
-        let now = Moment::at(now);
         let anchor = view.anchor(chain.root());
-        let (judgement, unreadable) = view.judged(chain, anchor, now);
-        if anchor == Anchor::Public {
+        self.described(view, &Chain::described(anchor, chain), now)
+    }
+
+    /// `chain`, as its description and its root make it, judged by `view`
+    /// at `now`, and the list said where a chain of the public web is
+    /// judged by a list missing, unreadable or late.
+    fn described(&self, view: &View, chain: &Chain<'_>, now: SystemTime) -> Judgement {
+        let now = Moment::at(now);
+        let (judgement, unreadable) = view.judged(chain, now);
+        if chain.anchor == Anchor::Public {
             self.say_list(view.list.as_deref(), unreadable, now);
         }
         judgement
