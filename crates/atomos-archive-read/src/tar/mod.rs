@@ -117,9 +117,7 @@ pub enum Error {
     /// (decision 0135, amended 2026-12-28): an archive that extractors read
     /// differently is none to trust.
     #[error(
-        "the tar archive gives the {} {name} a size of {size} bytes, though a {} has no data",
-        noun(*.kind),
-        noun(*.kind)
+        "the tar archive gives the {kind} {name} a size of {size} bytes, though a {kind} has no data"
     )]
     SizedWithoutData {
         /// The member.
@@ -223,6 +221,31 @@ pub struct Member {
     pub records: Vec<Record>,
 }
 
+/// The one record of a global pax header that changes no member after
+/// it: a comment, in which `git archive` writes its commit's name, and
+/// which POSIX's `pax` says every reader ignores.
+pub const COMMENT: &str = "comment";
+
+impl Member {
+    /// The keyword of this global header's first record but a
+    /// [`COMMENT`]: one that, applied, changes the members after it --
+    /// their names, owners, sizes -- so that a reader applying it reads
+    /// another archive than one passing it over. None for a global header
+    /// of comments alone, and for a member of any other kind. Every reader
+    /// that takes a global header as structure refuses an archive where
+    /// this is some, rather than decide for itself which records matter.
+    #[must_use]
+    pub fn applied_global_record(&self) -> Option<&str> {
+        if self.kind != Kind::GlobalHeader {
+            return None;
+        }
+        self.records
+            .iter()
+            .map(|(keyword, _)| keyword.as_str())
+            .find(|keyword| *keyword != COMMENT)
+    }
+}
+
 /// The members of a tar, one at a time.
 #[derive(Debug)]
 pub struct Reader<R> {
@@ -302,22 +325,6 @@ fn stored(
             kind,
             size: stated,
         })
-    }
-}
-
-/// What a member of `kind` is called in a sentence.
-fn noun(kind: Kind) -> &'static str {
-    match kind {
-        Kind::Regular => "regular file",
-        Kind::HardLink => "hard link",
-        Kind::Symlink => "symbolic link",
-        Kind::CharacterDevice => "character device",
-        Kind::BlockDevice => "block device",
-        Kind::Directory => "directory",
-        Kind::Fifo => "FIFO",
-        Kind::Contiguous => "contiguous file",
-        Kind::GlobalHeader => "global header",
-        Kind::Other(_) => "member",
     }
 }
 

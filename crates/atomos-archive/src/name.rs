@@ -27,6 +27,7 @@
 //! bytes, and a name that is not UTF-8 is written back as it was read; a
 //! caller that lays names as text asks for it ([`Name::text`]).
 
+use std::collections::BTreeSet;
 use std::fmt;
 
 /// The most bytes a name may have: Linux's `PATH_MAX`, the longest path
@@ -335,6 +336,61 @@ impl Name {
     }
 }
 
+/// The paths of an archive's members taken as one tree: a file's path
+/// once, and no path both a file's and a folder's -- a directory member's,
+/// or one a member lies below, `a` beside `a/b` or beside `a/b/`. Each is
+/// a [`Name`], checked before it is taken. Every reader that takes an
+/// archive's members as one tree -- a release's content pinned, an
+/// upstream's archive the watch compares -- asks this one set, rather than
+/// decide for itself which of two members a tree keeps
+/// ([decision 0135](../../../docs/decisions/0135-tar-and-zip-are-atomos-s-own.md) §7).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Paths {
+    /// Each file's path: a regular file's, a link's -- whatever is no
+    /// folder.
+    files: BTreeSet<Name>,
+    /// Each directory member's path but the root's.
+    folders: BTreeSet<Name>,
+}
+
+impl Paths {
+    /// Takes `file`, the path of a member that is no folder. False where a
+    /// file of that path was taken before: no tree holds a path twice.
+    #[must_use]
+    pub fn file(&mut self, file: Name) -> bool {
+        self.files.insert(file)
+    }
+
+    /// Takes `folder`, a directory member's path; the root, every
+    /// archive's folder, is none to take.
+    pub fn folder(&mut self, folder: Name) {
+        if !folder.is_root() {
+            self.folders.insert(folder);
+        }
+    }
+
+    /// The first file's path, in the order of its bytes, that is a
+    /// folder's too, as no file can be: a directory member's, or one a
+    /// file or a folder taken lies below.
+    #[must_use]
+    pub fn clash(&self) -> Option<&Name> {
+        self.files.iter().find(|file| {
+            let below = Name {
+                bytes: [file.bytes.as_slice(), b"/"].concat(),
+            };
+            // Every path below `file` sorts from `below` on, one after
+            // another: the first there is one, or none is.
+            let under = |paths: &BTreeSet<Name>| {
+                paths
+                    .range(&below..)
+                    .next()
+                    .is_some_and(|next| next.bytes.starts_with(&below.bytes))
+            };
+            self.folders.contains(*file) || under(&self.files) || under(&self.folders)
+        })
+    }
+}
+
 impl fmt::Display for Name {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         // A byte that is not UTF-8 is shown as the replacement character.
@@ -344,7 +400,7 @@ impl fmt::Display for Name {
 
 #[cfg(test)]
 mod tests {
-    use super::{Bounds, DEPTH, Form, NAME_BYTES, Name, Refusal};
+    use super::{Bounds, DEPTH, Form, NAME_BYTES, Name, Paths, Refusal};
 
     /// The name of `name`, which is one in either form.
     fn name(name: &str) -> Name {
@@ -652,6 +708,59 @@ mod tests {
             (Refusal::Outside, "one top directory"),
         ] {
             assert!(refusal.to_string().contains(says), "{refusal:?}");
+        }
+    }
+
+    /// Verifies: REQ-DEP-289, REQ-SIGN-201. Technique: decision-table. Oracle: specification.
+    ///
+    /// A tree holds a file's path once and no path as a file's and a
+    /// folder's: each row the files and the folders taken, and the path a
+    /// second file of it or the clash names -- a file beside a directory
+    /// member of its path, beside a file or a folder below it, at any
+    /// depth; a sibling whose name only begins as the file's (`a-b`,
+    /// `a.b`, sorting before and after `a/`) and the root folder clash
+    /// with nothing.
+    #[test]
+    fn a_tree_s_paths_hold_a_file_once_and_none_as_file_and_folder() {
+        type Row<'a> = (
+            &'a [&'a str],
+            &'a [&'a str],
+            Option<&'a str>,
+            Option<&'a str>,
+        );
+        let rows: [Row<'_>; 9] = [
+            (&["a", "b/c"], &["b"], None, None),
+            (&["a", "a"], &[], Some("a"), None),
+            (&["a"], &["a"], None, Some("a")),
+            (&["a", "a/b"], &[], None, Some("a")),
+            (&["a"], &["a/b/c"], None, Some("a")),
+            (&["x/a", "x/a/b"], &["x"], None, Some("x/a")),
+            (&["a", "a-b", "a.b", "a0"], &["a-c", "a1/c"], None, None),
+            (&["a", "a-b", "a/b"], &[], None, Some("a")),
+            (&["a"], &[""], None, None),
+        ];
+        // The root where a path is empty.
+        let name_or_root = |path: &str| {
+            if path.is_empty() {
+                Name::root()
+            } else {
+                name(path)
+            }
+        };
+        for (files, folders, twice, clash) in rows {
+            let mut paths = Paths::default();
+            let mut again = None;
+            for file in files {
+                if !paths.file(name_or_root(file)) {
+                    again = Some(*file);
+                }
+            }
+            for folder in folders {
+                paths.folder(name_or_root(folder));
+            }
+            assert_eq!(again, twice, "{files:?} {folders:?}");
+            let found = paths.clash().map(ToString::to_string);
+            assert_eq!(found.as_deref(), clash, "{files:?} {folders:?}");
         }
     }
 }
