@@ -21,6 +21,8 @@ use atomos_journal::{Journal, Priority};
 use atomos_peer::Refusal;
 use atomos_peer::unit::{self, Claim, Placement};
 use atomos_syscall_process::process::Signal;
+use atomos_systemd_client::anchor;
+use atomos_systemd_client::manager::Instance;
 use atomos_systemd_client::unit::{InstalledApp, NotGranted, described};
 use atomos_systemd_client::{manager, service as unit_service};
 
@@ -145,6 +147,15 @@ enum Unjudged {
 /// own unit ([`proven`]).
 #[derive(Debug, thiserror::Error)]
 enum Unproven {
+    /// The system bus, where PID 1 names the person's manager, could not
+    /// be reached.
+    #[error("the system bus could not be reached")]
+    System(#[source] connection::Error),
+    /// The person's service manager was not anchored: nobody holds
+    /// systemd's name on the session bus, or a program PID 1 does not name
+    /// as hers (attack-r19-1).
+    #[error("the person's service manager was not anchored")]
+    Unanchored(#[from] anchor::Refusal),
     /// The manager refused a question, or could not be asked.
     #[error("the service manager could not be asked")]
     Manager(#[from] atomos_systemd_client::Error),
@@ -173,14 +184,16 @@ enum Placed {
 /// `service` served on `bus`, its stop by `signals` and its runs' ends by
 /// `ended`, its entries said to `journal`, the folders the service manager
 /// `kept` handed back to the work they are of: until a stop signal came
-/// and every run has stopped -- which signal.
+/// and every run has stopped -- which signal. An app's claim is proven by
+/// the person's manager as PID 1 names it, asked on the system bus at
+/// `system` ([`proven`]).
 ///
 /// # Errors
 ///
 /// [`Error`] where its name is another's, the bus fails or the loop does.
 pub fn serve<R: Runner>(
     service: &mut Service<R>,
-    bus: &mut Connection,
+    (bus, system): (&mut Connection, &str),
     (signals, ended): (Signals, PingSource),
     kept: Vec<(String, OwnedFd)>,
     journal: &mut dyn Journal,
@@ -202,7 +215,7 @@ pub fn serve<R: Runner>(
     send(bus, &notices)?;
     let mut stop = None;
     loop {
-        let turned = turn(service, bus).and_then(|()| send(bus, &service.runs_ended()));
+        let turned = turn(service, bus, system).and_then(|()| send(bus, &service.runs_ended()));
         // What the turn said is said even where the bus failed within it:
         // a caller refused just before the bus closed is in the journal.
         for said in service.said() {
@@ -229,12 +242,16 @@ pub fn serve<R: Runner>(
 
 /// One turn of the bus: [`TURN`] messages at the most taken in, each
 /// answered.
-fn turn<R: Runner>(service: &mut Service<R>, bus: &mut Connection) -> Result<(), Error> {
+fn turn<R: Runner>(
+    service: &mut Service<R>,
+    bus: &mut Connection,
+    system: &str,
+) -> Result<(), Error> {
     for _ in 0..TURN {
         let Some(message) = bus.receive(Duration::ZERO)? else {
             break;
         };
-        handled(service, bus, message)?;
+        handled(service, (bus, system), message)?;
     }
     Ok(())
 }
@@ -243,7 +260,7 @@ fn turn<R: Runner>(service: &mut Service<R>, bus: &mut Connection) -> Result<(),
 /// it carries, and a watcher's going followed.
 fn handled<R: Runner>(
     service: &mut Service<R>,
-    bus: &mut Connection,
+    (bus, system): (&mut Connection, &str),
     mut message: Message,
 ) -> Result<(), Error> {
     if let Some(name) = service::left(&message) {
@@ -255,7 +272,7 @@ fn handled<R: Runner>(
     if message.kind() != Kind::MethodCall || message.path().map(AsRef::as_ref) != Some(PATH) {
         return Ok(());
     }
-    let judged = judged(bus, &message, service.uid(), service.processes())
+    let judged = judged((bus, system), &message, service.uid(), service.processes())
         .and_then(|caller| served(caller, &message, |app| service.serves(app)))
         .map_err(|error| atomos_error::said(&error));
     let descriptors = message.take_fds();
@@ -276,7 +293,7 @@ fn handled<R: Runner>(
 /// unit of the person's that runs as no app and in no session -- one
 /// another launcher made, say -- is no person's own program.
 fn judged(
-    bus: &mut Connection,
+    (bus, system): (&mut Connection, &str),
     call: &Message,
     uid: u32,
     processes: &Path,
@@ -324,7 +341,7 @@ fn judged(
         }
         Err(source) => return Err(Unjudged::NoApp { sender, source }),
     };
-    let installed = match proven(bus, uid, &placement, &claim) {
+    let installed = match proven((bus, system), uid, &placement, &claim) {
         Ok(installed) => installed,
         Err(source) => return Err(Unjudged::Unproven { sender, source }),
     };
@@ -336,30 +353,37 @@ fn judged(
 }
 
 /// The app `claim` names, proven by the person's service manager on `bus`
-/// (decision 0216 as amended 2026-12-27; decision 0274): the manager has
+/// (decision 0216 as amended 2026-12-27; decision 0274), as PID 1 names
+/// her manager over the system bus at `system`, anchored anew for each
+/// judgement (decision 0216 as amended 2026-12-30, attack-r19-1) and
+/// asked by its unique name alone, never by systemd's name, which any
+/// program of hers may take on her session bus: the manager has
 /// the unit `placement` names loaded, runs it in the very group the
 /// caller's process is in -- never a group of the unit's name the caller
 /// made elsewhere in user `uid`'s tree -- and describes it as the image
 /// installed it for a person's own manager (`Unit::granted`), so that no
 /// app is served by its unit's name alone.
 fn proven(
-    bus: &mut Connection,
+    (bus, system): (&mut Connection, &str),
     uid: u32,
     placement: &Placement,
     claim: &Claim,
 ) -> Result<InstalledApp, Unproven> {
-    let object = match manager::unit(&placement.unit).and_then(|call| call.on(bus, CALL)) {
+    let mut system = Connection::open(system, CALL).map_err(Unproven::System)?;
+    let manager = anchor::anchored(bus, &mut system, CALL)?;
+    let to = Instance::User(&manager);
+    let object = match manager::unit(to, &placement.unit).and_then(|call| call.on(bus, CALL)) {
         Ok(object) => object,
         Err(atomos_systemd_client::Error::NoSuchUnit { .. }) => {
             return Err(Unproven::Unloaded(placement.unit.clone()));
         }
         Err(error) => return Err(error.into()),
     };
-    let group = unit_service::CONTROL_GROUP.of(&object)?.on(bus, CALL)?;
+    let group = unit_service::CONTROL_GROUP.of(to, &object)?.on(bus, CALL)?;
     if group != in_the_manager(uid, placement) {
         return Err(Unproven::Elsewhere(placement.unit.clone()));
     }
-    let unit = described(&object)?.on(bus, CALL)?;
+    let unit = described(to, &object)?.on(bus, CALL)?;
     Ok(unit.granted(claim)?)
 }
 

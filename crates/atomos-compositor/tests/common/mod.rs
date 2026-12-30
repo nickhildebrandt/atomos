@@ -46,12 +46,28 @@ pub(crate) fn named(said: Vec<Said>) -> Vec<(Priority, &'static str, String)> {
 
 /// `entry` as the tests compare it: its priority, the name of its message
 /// and its text.
-pub(crate) fn entry_named(entry: &Entry<'_>) -> (Priority, &'static str, String) {
+pub(crate) fn entry_named(entry: &Entry<'_>) -> Named {
     (
         entry.priority,
         entry.identity.map_or("", |message| message.name),
         entry.message.to_owned(),
     )
+}
+
+/// An entry as the tests compare it ([`entry_named`]).
+pub(crate) type Named = (Priority, &'static str, String);
+
+/// An entry's fields of its own, each a name and its value.
+pub(crate) type Fields = Vec<(String, String)>;
+
+/// `entry` as [`entry_named`] gives it, and its fields of its own.
+pub(crate) fn entry_named_with_fields(entry: &Entry<'_>) -> (Named, Fields) {
+    let fields = entry
+        .fields
+        .iter()
+        .map(|(name, value)| (name.word().to_owned(), (*value).to_owned()))
+        .collect();
+    (entry_named(entry), fields)
 }
 
 /// `text` as a message sends it: a test's text, which holds no NUL.

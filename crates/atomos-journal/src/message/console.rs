@@ -9,6 +9,7 @@
 
 use super::Message;
 use super::declaration::messages;
+use crate::entry::FieldName;
 
 messages! {
     /// The directory a shell was asked to start in has no UTF-8 name: it
@@ -57,11 +58,19 @@ messages! {
                       tab's shell on the host, and the shell could not be \
                       started, for the reason the entry says: the service \
                       could not be reached or refused, or its terminal could \
-                      not be taken. The tab stays open and says why, and \
-                      runs nothing.",
+                      not be taken, or the person's service manager, which \
+                      places the service in its unit, was not anchored, or \
+                      an answer came from another connection than the one \
+                      asked -- its word in the entry's field \
+                      ATOMOS_CONSOLE_REFUSAL. The tab stays open and says \
+                      why, and runs nothing.",
         remedy: "Read the reason; where the service refused, its own entry \
-                 (console-host-call-refused) says why. Open a new tab to try \
-                 again.",
+                 (console-host-call-refused) says why. Where the word is \
+                 impostor, another program of the person's holds \
+                 systemd's name: find it as the name's owner on the \
+                 person's session bus; where it is forged, a program of \
+                 the person's answered in another's place. Open a new tab \
+                 to try again.",
         finding: None,
     };
 
@@ -143,3 +152,10 @@ messages! {
         finding: None,
     };
 }
+
+/// The field of [`CONSOLE_SHELL_NOT_STARTED`] that says, as a word, why the
+/// person's service manager was not anchored -- the anchoring's own
+/// (`atomos_systemd_client::anchor::Refusal::word`), or `forged` for an
+/// answer another connection sent in place of the one asked; absent where
+/// the shell was not started for another reason.
+pub const REFUSAL: FieldName = FieldName::new("ATOMOS_CONSOLE_REFUSAL");

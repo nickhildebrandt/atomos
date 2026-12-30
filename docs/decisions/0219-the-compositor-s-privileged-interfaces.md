@@ -75,7 +75,11 @@ this first slice ports, has three weaknesses:
    changes the portal's `ExecStart` are each refused. Only the manager's
    answer, or the bus's error for it, is read; another connection's with
    the question's serial is passed over. The manager is named by its
-   unique name alone, never a well-known one. Once it answers, the
+   unique name alone, never a well-known one. *(Amended 2026-12-30,
+   attack-r19-1, below: the owner of `org.freedesktop.systemd1` is asked
+   only once anchored -- its bus-handed pidfd the main process PID 1 runs
+   as `user@<uid>.service` -- and a holder PID 1 does not name is refused
+   as an `impostor`, never asked.)* Once it answers, the
    caller's process is judged again by the same pidfd -- still there, and
    in the unit asked about -- so that a process that left a transient unit
    of the name while the image's was started in its place is refused.
@@ -141,7 +145,8 @@ this first slice ports, has three weaknesses:
 
 - Within one user the unit is a hurdle, not a boundary (decision 0216):
   an unconfined process of the person may join the portal's unit's group
-  while it runs. Apps are confined and their bus filter lets them call no
+  while it runs *(measured 2026-12-30, attack-r19-4: from any unit of
+  hers; decision 0216, "the hurdle as measured")*. Apps are confined and their bus filter lets them call no
   method of the compositor; that is the boundary.
 - R22.35 is held whole for the compositor: the unit, not transient, its
   fragment and drop-ins under `/usr`, the pidfd alive after the check.
@@ -149,7 +154,9 @@ this first slice ports, has three weaknesses:
   as good as the hurdle above, and no better. What an unconfined process
   of the person could still do, each within the user and each closed by an
   app's confinement, not here: take `org.freedesktop.systemd1` before the
-  person's manager connects; put a bus of its own at the person's bus
+  person's manager connects *(closed here since 2026-12-30: the holder is
+  asked only where PID 1 names its process the person's manager, decision
+  0216 as amended that day)*; put a bus of its own at the person's bus
   socket and kill the compositor, which its unit starts again; or set
   the person's manager's environment (`LD_PRELOAD`) and start the
   installed portal again.
@@ -409,3 +416,48 @@ before.
   "rare": two ways of one act, and the rare one still freezes every
   client's frame while it runs; a native fence's descriptor where the
   driver has it: a second way, and none on the machines the tests run on.
+
+## Amended 2026-12-30: the manager anchored, never named (attack-r19-1)
+
+Point 3 asked the owner of `org.freedesktop.systemd1` on the session bus,
+by its unique name -- and any program of the person's could be that owner:
+the session bus lets it take the name, and the program answered that a
+transient unit of the portal's name was installed (finding attack-r19-1).
+The judgment now anchors the manager first, as decision 0216 says as
+amended this day: the bus's answer of who holds the name, the bus's
+credentials of that holder (its pidfd), and on the system bus the
+system's manager's `user@<uid>.service` and its `MainPID`, twice; the
+holder is asked only where its pidfd and the main process are one process
+by pidfs identity. Four questions on the session bus and three on the
+system bus, each sent and the loop going on, within the same bound
+(point 4); the compositor holds a second connection, to the system bus,
+beside the session's. A holder PID 1 does not name is refused before
+anything is asked of it, the refusal's field `ATOMOS_COMPOSITOR_REFUSAL`
+saying the anchoring's word (`impostor`, `manager-unheld`, ...). The
+session's start and its end ask the anchored manager alike: a start not
+asked because a holder PID 1 does not name holds the name is said with
+the word, never swallowed; while nobody holds it, the start waits for the
+manager to come onto the bus as before, and says that none came.
+
+- **Alternatives:** the manager anchored once as the interfaces open (a
+  manager re-executed comes back under another unique name, and the
+  anchoring costs three round trips on local sockets); the private socket
+  (decision 0216 as amended: in her runtime directory, the same anchor
+  needed).
+- **What checks the session's start** (the coordinator's ruling of
+  2026-12-30 17:10 on review finding 5): the compositor's integration
+  test `tests/starting.rs` carries the claim that a start is not
+  swallowed while a holder PID 1 does not name holds systemd's name -- it
+  is refused and said with the anchoring's word, and asked of the manager
+  once the anchoring admits it. The QEMU claim of the desktop session
+  (`acceptance/portal.rs`) proves the anchoring on the image for the
+  privileged interfaces, not for the start: the session has started
+  before a step can place an impostor, and a step that restarts the
+  compositor's unit would spend the claim's bound and the later steps'
+  footing. What a defect of the image alone would still hide there: the
+  start's own connection to the system bus on the image -- its
+  `DBUS_SYSTEM_BUS_ADDRESS` as the session's environment hands it, and
+  the system bus's policy for `GetUnit` and `MainPID` asked as the person
+  at that moment of the boot. The interfaces' step asks the same two
+  questions over the same kind of connection on the same image later in
+  the session, which bounds that risk; it does not remove it.

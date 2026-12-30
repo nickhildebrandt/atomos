@@ -13,7 +13,11 @@
 //! The same connection owns the person's service manager's name and
 //! answers the two calls the app checks the service's owner with
 //! (`GetUnitByPIDFD`, the `Unit` interface's `GetAll`): the unit the test
-//! sets, at first the service's own as the image installs it.
+//! sets, at first the service's own as the image installs it. The system's
+//! manager on the harness's system bus (atomos-testkit's
+//! [`SystemManager`]) names the test's process -- this connection's -- the
+//! person's manager, as the app anchors it; a test names another process
+//! for a program of the person's that took systemd's name.
 
 use std::fs::OpenOptions;
 use std::os::unix::process::ExitStatusExt;
@@ -35,6 +39,7 @@ use atomos_dbus::value::{Array, Value};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_systemd_client::unit::{ActiveState, LoadState, Unit};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit::user_manager::SystemManager;
 
 /// The person's service manager's name.
 const SYSTEMD: &str = "org.freedesktop.systemd1";
@@ -79,8 +84,10 @@ pub(crate) struct State {
     /// The unique name the service has on the bus now.
     pub(crate) owner: String,
     /// Where it is to end and start again, with another unique name: who
-    /// is told once it has.
-    restart: Option<std::sync::mpsc::Sender<()>>,
+    /// is told once it has, and whether it then holds systemd's name too.
+    restart: Option<(std::sync::mpsc::Sender<()>, bool)>,
+    /// Whether it holds systemd's name, as the person's manager does.
+    manager: bool,
     /// The shells started, each with its unit.
     children: Vec<(String, Child)>,
     /// The directory a shell starts in where none is asked.
@@ -106,10 +113,12 @@ pub(crate) enum Fault {
     AnswerAfterEnd,
 }
 
-/// The service: its state, shared with its thread.
+/// The service: its state, shared with its thread, and the system's
+/// manager.
 #[derive(Debug, Clone)]
 pub(crate) struct Host {
     state: Arc<Mutex<State>>,
+    system: Arc<SystemManager>,
 }
 
 impl Host {
@@ -117,6 +126,11 @@ impl Host {
     pub(crate) fn get() -> &'static Self {
         static HOST: OnceLock<Host> = OnceLock::new();
         HOST.get_or_init(start)
+    }
+
+    /// The system's manager, which names the person's manager's process.
+    pub(crate) fn system(&self) -> &SystemManager {
+        &self.system
     }
 
     /// The service's state, locked.
@@ -130,10 +144,22 @@ impl Host {
     /// the shells it started run on, and their ends are said by the new
     /// one, as a restarted service takes them up.
     pub(crate) fn restart(&self) {
+        self.started_again(true);
+    }
+
+    /// Ends the service and starts it again holding its own name alone:
+    /// nobody holds systemd's name until [`Host::reset`].
+    pub(crate) fn unheld(&self) {
+        self.started_again(false);
+    }
+
+    /// Ends the service and starts it again under another unique name,
+    /// holding systemd's name too where `manager`.
+    fn started_again(&self, manager: bool) {
         let (told, restarted) = std::sync::mpsc::channel();
         let before = {
             let mut state = self.state();
-            state.restart = Some(told);
+            state.restart = Some((told, manager));
             state.owner.clone()
         };
         restarted
@@ -148,8 +174,11 @@ impl Host {
     }
 
     /// Back to answering as at the start: nothing runs, nothing is
-    /// refused, no shell is left.
+    /// refused, no shell is left, and systemd's name is held.
     pub(crate) fn reset(&self) {
+        if !self.state().manager {
+            self.started_again(true);
+        }
         let mut state = self.state();
         state.opened.clear();
         state.status = 0;
@@ -158,6 +187,8 @@ impl Host {
         state.inspect_refusal = None;
         state.fault = Fault::None;
         state.unit = installed();
+        self.system.names(std::process::id());
+        self.system.loads(true);
         for (_, mut child) in state.children.drain(..) {
             let _ = child.kill();
             let _ = child.wait();
@@ -182,16 +213,19 @@ fn start() -> Host {
         unit: installed(),
         owner: String::new(),
         restart: None,
+        manager: true,
         children: Vec::new(),
         home: directory.path().to_path_buf(),
         _directory: Some(directory),
     }));
+    let system = std::env::var("DBUS_SYSTEM_BUS_ADDRESS").expect("the harness's system bus");
     let host = Host {
         state: state.clone(),
+        system: Arc::new(SystemManager::at(&system)),
     };
     let (owned, named) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let mut connection = named_on(&address, &state);
+        let mut connection = named_on(&address, &state, true);
         owned.send(()).expect("the test waits");
         while let Ok(received) = connection.receive(POLL) {
             let restart = std::mem::take(
@@ -200,9 +234,9 @@ fn start() -> Host {
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .restart,
             );
-            if let Some(told) = restart {
+            if let Some((told, manager)) = restart {
                 drop(connection);
-                connection = named_on(&address, &state);
+                connection = named_on(&address, &state, manager);
                 let _ = told.send(());
                 continue;
             }
@@ -223,16 +257,17 @@ fn start() -> Host {
     host
 }
 
-/// A connection to the bus at `address` that owns the service's name and
-/// the manager's, its unique name kept in `state`; taken once a service
-/// before it let them go.
-fn named_on(address: &str, state: &Mutex<State>) -> Connection {
+/// A connection to the bus at `address` that owns the service's name and,
+/// where `manager`, the manager's, its unique name kept in `state`; taken
+/// once a service before it let them go.
+fn named_on(address: &str, state: &Mutex<State>, manager: bool) -> Connection {
     let mut connection =
         Connection::open(address, Timeout::Answer.duration()).expect("the service's bus");
-    for name in [
+    let names = [
         interface::NAME,
         ReverseDomainName::standard(Standard::FreeDesktop, SYSTEMD),
-    ] {
+    ];
+    for name in names.into_iter().take(1 + usize::from(manager)) {
         // No flags: queued behind a service before it that has not let go
         // yet. 1 is DBUS_REQUEST_NAME_REPLY_PRIMARY_OWNER.
         if connection
@@ -243,10 +278,12 @@ fn named_on(address: &str, state: &Mutex<State>) -> Connection {
             acquired(&mut connection, name.word());
         }
     }
-    state
+    let mut state = state
         .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .owner = connection.unique_name().to_string();
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    state.owner = connection.unique_name().to_string();
+    state.manager = manager;
+    drop(state);
     connection
 }
 

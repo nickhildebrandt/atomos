@@ -37,6 +37,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use atomos_dbus::address::SYSTEM_BUS;
 use atomos_dbus::connection::{self, Connection};
 use atomos_directories::{Base, Directories};
 use atomos_journal::message::operations::{OPERATIONS_ENDED, OPERATIONS_STOPPED};
@@ -174,6 +175,11 @@ fn run(arguments: &[String], journal: &mut dyn Journal) -> Result<Signal, Error>
     let boot = Boot::of(Path::new(Boot::KERNEL))?;
     let program = std::env::current_exe().map_err(Error::Program)?;
     let uid = atomos_syscall::process::getuid().as_raw();
+    // The system bus, where PID 1 names the person's manager, which proves
+    // an app's claim: at its fixed place alone, never where a variable of
+    // the process says -- one program of the person's must not speak for
+    // another by naming a bus of its own (the anchoring's ruling,
+    // 2026-12-31).
     let mut bus = Connection::open(&address, CALL)?;
     let (ping, ended) = atomos_event_loop::make_ping()?;
     let mut service = Service::new(Setting {
@@ -191,7 +197,7 @@ fn run(arguments: &[String], journal: &mut dyn Journal) -> Result<Signal, Error>
     });
     Ok(serving::serve(
         &mut service,
-        &mut bus,
+        (&mut bus, SYSTEM_BUS),
         (signals, ended),
         kept,
         journal,

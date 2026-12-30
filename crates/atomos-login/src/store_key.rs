@@ -79,7 +79,7 @@ use atomos_syscall::net::{self, AddressFamily, SendFlags, SocketAddrUnix, Socket
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::file::{At, READ_UNFOLLOWED, openat};
 use atomos_syscall_process::replacement::{self, Attributes, Existing};
-use atomos_systemd_client::manager::{self, JobRemoved, Mode};
+use atomos_systemd_client::manager::{self, Instance, JobRemoved, Mode};
 use atomos_tpm::person::{self, Kept, Names};
 
 /// The store's unit, of which the person's is an instance by their user id
@@ -828,11 +828,11 @@ fn start_ended(
     let deadline = Instant::now() + within;
     let left = || deadline.saturating_duration_since(Instant::now());
     let mut connection = atomos_dbus::connection::Connection::open(address, left())?;
-    connection.add_match(&manager::jobs_removed()?, left())?;
+    connection.add_match(&manager::jobs_removed(Instance::System)?, left())?;
     // The manager's own unique name is what its signals are told by: the
     // sender of the answer that subscribes this connection to them, which
     // a bus always names.
-    let (message, answer) = manager::subscribe()?.into_parts();
+    let (message, answer) = manager::subscribe(Instance::System)?.into_parts();
     let reply = connection.call(&message, left())?;
     answer.read(&reply)?;
     let manager = reply.sender().map(ToString::to_string).ok_or(
@@ -840,7 +840,8 @@ fn start_ended(
             method: "Subscribe",
         },
     )?;
-    let job = manager::start_unit(unit, Mode::Replace)?.on(&mut connection, left())?;
+    let job =
+        manager::start_unit(Instance::System, unit, Mode::Replace)?.on(&mut connection, left())?;
     // A job's end that came before the start's answer was read is kept
     // for the connection's caller.
     let mut ended = None;
