@@ -26,8 +26,7 @@ use std::process::ExitCode;
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::world::{Input, Missed, Shown, WIDTH, World};
 use atomos_syscall::process::ChildStatus;
-use atomos_testkit::retained::Memcheck;
-use atomos_testkit::timeout::Timeout;
+use atomos_testkit::retained::{Memcheck, WITHIN};
 use atomos_wayland_protocols::role::ShellRole;
 
 mod common;
@@ -134,7 +133,7 @@ fn retained(menu: Menu) {
         )
     };
     world
-        .until("the panel shown", Timeout::Start, panel_shown)
+        .until("the panel shown", WITHIN, panel_shown)
         .unwrap_or_else(|missed| panic!("{}", failed(&missed)));
     let retention = memcheck
         .retention(common::component::pid_of(&child), WARM_UP, || {
@@ -154,7 +153,7 @@ fn retained(menu: Menu) {
     // serve is said there.
     let said_by_world = world.said();
     drop(world);
-    let status = common::component::ended_within(&child, Timeout::Start);
+    let status = common::component::ended_within(&child, WITHIN);
     let ended = format!(
         "the panel said: {}\nmemcheck said: {}\nthe world said: {said_by_world}",
         text_of(&said),
@@ -175,14 +174,14 @@ fn opened_used_and_closed(world: &World, menu: Menu) -> Result<(), Missed> {
         left_button(true),
         left_button(false),
     ]);
-    world.until("the menu shown", Timeout::Start, menu_shown)?;
+    world.until("the menu shown", WITHIN, menu_shown)?;
     world.input(
         menu.keys
             .into_iter()
             .chain([ESCAPE])
             .flat_map(|code| [key(code, true), key(code, false)]),
     );
-    world.until("the menu closed", Timeout::Start, |shown| {
+    world.until("the menu closed", WITHIN, |shown| {
         shown.menus.iter().all(|menu| !menu.mapped)
     })
 }
