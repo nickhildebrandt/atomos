@@ -25,7 +25,7 @@ pub const HEADER: &str = "\
 # that tested a mutant, a sanitizer's run that ran every unit and judged
 # its reports, both sanitizers' -- or -, none; the revision that run
 # tested; what it did; when the job's newest run ended, or -; and why that
-# run is or is not good. Written by `cargo xtask continuous import` alone,
+# run is or is not good. Written by `cargo xtask __continuous import` alone,
 # from the results it imports. A job whose last good run is old has
 # stopped working, whatever it found.
 # kind: data

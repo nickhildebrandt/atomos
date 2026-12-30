@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The stage every test program is started through, `cargo xtask programs
-//! enter`: the program bound to its runner, in its network, and nothing it
+//! The stage every test program is started through, `cargo xtask
+//! __programs enter`: the program bound to its runner, in its network, and nothing it
 //! starts outliving it unsaid (CONTRIBUTING §5d rule 33, §7 "A test leaves
 //! no process behind"; REQ-CI-672).
 //!
@@ -10,7 +10,7 @@
 //! killed itself, by the OOM killer or a timeout's KILL, the runner can end
 //! no program's group -- and it starts nothing where the runner died before
 //! the bond was made), and the program to itself the same way, through a
-//! second stage of the driver's own, `cargo xtask programs bond` ([`bond`]),
+//! second stage of the driver's own, `cargo xtask __programs bond` ([`bond`]),
 //! which turns into the program: the driver adds no system call between a
 //! fork and an exec ([`crate::process`]), so a bond is made by the process
 //! bound, after its start, and checked there.
@@ -71,10 +71,6 @@ pub const NOT_STARTED: u8 = 126;
 /// failed, as the stage did, the program having passed.
 pub const LEFT_RUNNING: u8 = 125;
 
-/// The task of the driver's own that binds the program to its stage
-/// ([`bond`]).
-pub const BOND: [&str; 2] = ["programs", "bond"];
-
 /// The signals the stage notes rather than ends by.
 const NOTED: [Signal; 3] = [Signal::INT, Signal::TERM, Signal::HUP];
 
@@ -114,20 +110,14 @@ pub enum Unstarted {
     Exec(std::io::Error),
 }
 
-/// `cargo xtask programs enter <runner> own|machine <low>-<high>|- --
-/// <program> [<argument>...]`: the program started as the module says, and
-/// waited for; the stage's status, the program's but where it left a
-/// process running ([`LEFT_RUNNING`]). Says why on its standard output -- the
-/// program's log -- through `output`, and ends with [`NOT_STARTED`] where
-/// the program is not started.
-pub fn enter(arguments: &[String], output: &Output) -> ExitCode {
-    let Some(entered) = network::entered(arguments) else {
-        output.error(
-            "programs enter takes <runner> own|machine <low>-<high>|- -- <program> [<argument>...]",
-        );
-        return ExitCode::from(crate::task::USAGE);
-    };
-    let mut child = match started(&entered) {
+/// `cargo xtask __programs enter`, as its tree read it ([`super::ENTER`]):
+/// the program `entered` names started as the module says, and waited for;
+/// the stage's status, the program's but where it left a process running
+/// ([`LEFT_RUNNING`]). Says why on its standard output -- the program's
+/// log -- through `output`, and ends with [`NOT_STARTED`] where the program
+/// is not started.
+pub fn enter(entered: &Entered, output: &Output) -> ExitCode {
+    let mut child = match started(entered) {
         Ok(child) => child,
         Err(error) => {
             output.answer(&format!(
@@ -176,7 +166,7 @@ fn started(entered: &Entered) -> Result<std::process::Child, Unstarted> {
     let driver = std::env::current_exe().map_err(Unstarted::Driver)?;
     let environment: Vec<(OsString, OsString)> = std::env::vars_os().collect();
     Ok(Program::new(driver)
-        .args(BOND)
+        .args([super::PROGRAMS.name, super::BOND.name])
         .arg(std::process::id().to_string())
         .arg("--")
         .args(words)
@@ -260,16 +250,14 @@ fn bind_to(parent: u32, role: &'static str) -> Result<(), Unstarted> {
     Ok(())
 }
 
-/// `cargo xtask programs bond <stage> -- <program> [<argument>...]`: this
-/// process bound to its stage, whose ID is `<stage>`, and turned into the
-/// program, with the environment it was handed. Says why on its standard
-/// output, through `output`, and ends with [`NOT_STARTED`] where it does
-/// not.
-pub fn bond(arguments: &[String], output: &Output) -> ExitCode {
-    let [stage, separator, program, handed @ ..] = arguments else {
-        return misused(output);
-    };
-    let Ok(stage) = stage.parse::<u32>() else {
+/// `cargo xtask __programs bond STAGE -- PROGRAM [ARGUMENT...]`, `stage`
+/// and the words after it `command`: this process bound to its stage, whose
+/// ID is `stage`, and turned into the program, with the environment it was
+/// handed. Says why on its standard output, through `output`, and ends
+/// with [`NOT_STARTED`] where it does not; with the usage status where
+/// `command` is no `--` and a program.
+pub fn bond(stage: u32, command: &[String], output: &Output) -> ExitCode {
+    let [separator, program, handed @ ..] = command else {
         return misused(output);
     };
     if separator != "--" {
@@ -293,7 +281,7 @@ pub fn bond(arguments: &[String], output: &Output) -> ExitCode {
 
 /// The bond's usage said through `output`, and the status of a misuse.
 fn misused(output: &Output) -> ExitCode {
-    output.error("programs bond takes <stage> -- <program> [<argument>...]");
+    output.error("cargo xtask __programs bond: takes STAGE -- PROGRAM [ARGUMENT...]");
     ExitCode::from(crate::task::USAGE)
 }
 

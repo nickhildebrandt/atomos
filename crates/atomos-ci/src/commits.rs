@@ -103,10 +103,63 @@ impl Said {
     }
 }
 
+/// What the commit stage is handed, by the flag that names it (CLI-024):
+/// a message's file (`--message`), a range of commits (`--commits`), or
+/// nothing, for the block. Never told apart by what the word names.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Messages {
+    /// The block's commits, and its staged change.
+    #[default]
+    Block,
+    /// The message in this file, as the commit-msg hook hands it.
+    File(std::path::PathBuf),
+    /// Each commit of this range.
+    Range(String),
+}
+
+impl Messages {
+    /// The flag a message's file is handed by.
+    pub const FILE: &'static str = "--message";
+    /// The flag a range is handed by.
+    pub const RANGE: &'static str = "--commits";
+
+    /// The words a job of the stage is handed: the flag and its value.
+    #[must_use]
+    pub fn words(&self) -> Vec<String> {
+        match self {
+            Self::Block => Vec::new(),
+            Self::File(file) => vec![Self::FILE.to_owned(), file.display().to_string()],
+            Self::Range(range) => vec![Self::RANGE.to_owned(), range.clone()],
+        }
+    }
+
+    /// What `words` hand the stage, read as [`Messages::words`] writes
+    /// them; none where they are no such words.
+    #[must_use]
+    pub fn of_words(words: &[String]) -> Option<Self> {
+        match words {
+            [] => Some(Self::Block),
+            [flag, file] if flag == Self::FILE => Some(Self::File(file.into())),
+            [flag, range] if flag == Self::RANGE => Some(Self::Range(range.clone())),
+            _ => None,
+        }
+    }
+}
+
+impl std::fmt::Display for Messages {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Block => formatter.write_str("the block's commit messages"),
+            Self::File(file) => write!(formatter, "the commit message in {}", file.display()),
+            Self::Range(range) => write!(formatter, "the commit messages of {range}"),
+        }
+    }
+}
+
 /// The commit stage over the repository at `root`, handed `arguments` --
-/// a message's file, a range, or nothing for the block -- what it found
-/// written to `log`, and how the job came out and how many commits it
-/// judged; `named` the base the run was
+/// [`Messages::words`]: a message's file, a range, or nothing for the
+/// block -- what it found written to `log`, and how the job came out and
+/// how many commits it judged; `named` the base the run was
 /// given ([`base::VARIABLE`]), none for the repository's own.
 #[must_use]
 pub fn run(root: &Path, log: File, arguments: &[String], named: Option<&str>) -> (Outcome, u64) {
@@ -123,10 +176,10 @@ pub fn run(root: &Path, log: File, arguments: &[String], named: Option<&str>) ->
     (outcome, said.judged)
 }
 
-/// What the stage says of `arguments`, `named` the base
-/// `ATOMOS_AFFECTED_BASE` names: a first argument that is a file readable
-/// as it is named, or under `root`, a message's; any other a range, which
-/// Git refuses where it names none.
+/// What the stage says of `arguments`, [`Messages::words`], `named` the
+/// base `ATOMOS_AFFECTED_BASE` names: a message's file read as it is
+/// named, or under `root`, and a finding where it is neither; a range,
+/// which Git refuses where it names none; the block.
 fn judged(root: &Path, arguments: &[String], named: Option<&str>) -> Said {
     judged_on(root, arguments, named, crate::rules::today())
 }
@@ -134,16 +187,46 @@ fn judged(root: &Path, arguments: &[String], named: Option<&str>) -> Said {
 /// [`judged`] on `today`, the day a message the hook is handed is written.
 fn judged_on(root: &Path, arguments: &[String], named: Option<&str>, today: Day) -> Said {
     let mut said = Said::default();
-    let message = arguments.first().and_then(|file| {
-        [Path::new(file).to_owned(), root.join(file)]
-            .into_iter()
-            .find_map(|path| std::fs::read(&path).ok().map(|bytes| (path, bytes)))
-    });
-    match (arguments.first(), message) {
-        (Some(file), Some((path, bytes))) => {
+    let Some(messages) = Messages::of_words(arguments) else {
+        said.fail(
+            &format!(
+                "the commit stage was handed {}, neither {} <FILE> nor {} <RANGE>",
+                arguments.join(" "),
+                Messages::FILE,
+                Messages::RANGE
+            ),
+            None,
+            "name the message's file with --message or the range with --commits (CLI-024)",
+        );
+        return said;
+    };
+    match messages {
+        Messages::File(file) => {
+            let read = std::fs::read(&file)
+                .map(|bytes| (file.clone(), bytes))
+                .or_else(|_| {
+                    std::fs::read(root.join(&file)).map(|bytes| (root.join(&file), bytes))
+                });
+            let (path, bytes) = match read {
+                Ok(read) => read,
+                Err(error) => {
+                    said.fail(
+                        &format!(
+                            "the message's file {} could not be read: {}",
+                            file.display(),
+                            atomos_error::said(&error)
+                        ),
+                        None,
+                        "name a file that holds the message, as the commit-msg hook hands it",
+                    );
+                    return said;
+                }
+            };
+            // A file that was read has a name: the path is said by it.
             let label = path
                 .file_name()
-                .map_or_else(|| file.clone(), |name| name.to_string_lossy().into_owned());
+                .unwrap_or(path.as_os_str())
+                .to_string_lossy();
             let message = trimmed(&String::from_utf8_lossy(&bytes));
             said.judged = 1;
             // The message the hook hands over: its change is the index's
@@ -158,12 +241,12 @@ fn judged_on(root: &Path, arguments: &[String], named: Option<&str>, today: Day)
                 Some(today),
             );
         }
-        (Some(range), None) => {
-            if let Some(judged) = commits_of(root, &mut said, range) {
+        Messages::Range(range) => {
+            if let Some(judged) = commits_of(root, &mut said, &range) {
                 said.note(&format!("{judged} commit(s) of {range} judged"));
             }
         }
-        (None, _) => block(root, &mut said, named),
+        Messages::Block => block(root, &mut said, named),
     }
     said
 }
@@ -618,7 +701,11 @@ fn changed(root: &Path, before: &str, after: Option<&str>) -> Result<Vec<Changed
 }
 
 /// Each app's list of languages among `changed`, `before` against
-/// `after`, a commit, or the index where it is none.
+/// `after`, a commit, or the index where it is none: Git asked a fixed
+/// few times whatever the number of lists -- which crates remain, and
+/// each side's lists, read in one batch -- since a change that touches
+/// every app's list (a generated mark renamed) would otherwise start Git
+/// five times a list, more than the commit stage's whole time.
 ///
 /// # Errors
 ///
@@ -629,22 +716,117 @@ fn changes(
     before: &str,
     after: Option<&str>,
 ) -> Result<Vec<ListChange>, Error> {
-    let mut lists = Vec::new();
-    for (path, krate) in changed
+    let lists: Vec<(&String, InCrate<'_>)> = changed
         .iter()
         .filter_map(|path| Some((&path.path, list_of(&path.path)?)))
-    {
-        let app = krate.folder.to_owned();
-        let app_remains = tracked(root, after, &format!("{}/Cargo.toml", krate.directory))?;
-        lists.push(ListChange {
-            before: listed(root, Some(before), path)?,
-            after: listed(root, after, path)?,
-            path: path.clone(),
-            app,
-            app_remains,
-        });
+        .collect();
+    if lists.is_empty() {
+        return Ok(Vec::new());
     }
-    Ok(lists)
+    let manifests: Vec<String> = lists
+        .iter()
+        .map(|(_, krate)| format!("{}/Cargo.toml", krate.directory))
+        .collect();
+    let paths: Vec<&str> = lists.iter().map(|(path, _)| path.as_str()).collect();
+    let remaining = tracked_of(
+        root,
+        after,
+        &manifests.iter().map(String::as_str).collect::<Vec<_>>(),
+    )?;
+    let mut was = listed_of(root, Some(before), &paths)?;
+    let mut is = listed_of(root, after, &paths)?;
+    Ok(lists
+        .into_iter()
+        .zip(manifests)
+        .map(|((path, krate), manifest)| ListChange {
+            before: was.remove(path).unwrap_or_default(),
+            after: is.remove(path).unwrap_or_default(),
+            path: path.clone(),
+            app: krate.folder.to_owned(),
+            app_remains: remaining.contains(&manifest),
+        })
+        .collect())
+}
+
+/// Which of `paths` are tracked at `commit`, or in the index where there
+/// is none, asked of Git once.
+///
+/// # Errors
+///
+/// Git could not say.
+fn tracked_of(
+    root: &Path,
+    commit: Option<&str>,
+    paths: &[&str],
+) -> Result<std::collections::BTreeSet<String>, Error> {
+    let asking: Vec<&str> = match commit {
+        Some(commit) => vec![
+            "--literal-pathspecs",
+            "ls-tree",
+            "-z",
+            "--name-only",
+            commit,
+            "--",
+        ],
+        None => vec!["--literal-pathspecs", "ls-files", "-z", "--cached", "--"],
+    };
+    let said = repository::asked(root, &[asking.as_slice(), paths].concat(), None)?;
+    Ok(repository::names(&said).into_iter().collect())
+}
+
+/// The languages each of the lists at `paths` names at `commit`, or in
+/// the index where there is none, by its path; a list that is not there
+/// names none and is left out. Git is asked twice: which are there, then
+/// every one of them in one batch (none where none is there).
+///
+/// # Errors
+///
+/// Git could not say.
+fn listed_of(
+    root: &Path,
+    commit: Option<&str>,
+    paths: &[&str],
+) -> Result<BTreeMap<String, Vec<String>>, Error> {
+    let there: Vec<String> = tracked_of(root, commit, paths)?.into_iter().collect();
+    let objects: Vec<u8> = there
+        .iter()
+        .flat_map(|path| [commit.unwrap_or_default(), ":", path, "\n"])
+        .flat_map(str::bytes)
+        .collect();
+    let said = repository::asked(root, &["cat-file", "--batch"], Some(objects))?;
+    Ok(there
+        .into_iter()
+        .zip(blobs(&said)?)
+        .map(|(path, text)| (path, rules::languages(&text)))
+        .collect())
+}
+
+/// The texts of what `git cat-file --batch` answered, in its order: each a
+/// line `<object> blob <size>`, then that many bytes and a line end.
+///
+/// # Errors
+///
+/// A line that names no blob -- `<name> missing`, an object gone as from a
+/// damaged clone -- is Git's refusal of that object.
+fn blobs(answer: &[u8]) -> Result<Vec<String>, Error> {
+    let mut texts = Vec::new();
+    let mut rest = answer;
+    while let Some(end) = rest.iter().position(|byte| *byte == b'\n') {
+        let (header, after) = rest.split_at(end);
+        let header = String::from_utf8_lossy(header);
+        let mut words = header.split(' ').skip(1);
+        let (Some("blob"), Some(Ok(size))) = (words.next(), words.next().map(str::parse::<usize>))
+        else {
+            return Err(Error::Refused {
+                asked: "git cat-file --batch".to_owned(),
+                said: header.into_owned(),
+            });
+        };
+        let body = after.get(1..=size).unwrap_or_default();
+        texts.push(String::from_utf8_lossy(body).into_owned());
+        rest = after.get(size + 2..).unwrap_or_default();
+    }
+    Ok(texts)
 }
 
 /// What the pin names at `commit`, or in the index where there is none, as
@@ -698,21 +880,6 @@ fn tracked(root: &Path, commit: Option<&str>, path: &str) -> Result<bool, Error>
     Ok(!said.is_empty())
 }
 
-/// The languages the list at `path` names at `commit`, or in the index
-/// where there is none; none where it is not there.
-///
-/// # Errors
-///
-/// Git could not say.
-fn listed(root: &Path, commit: Option<&str>, path: &str) -> Result<Vec<String>, Error> {
-    if !tracked(root, commit, path)? {
-        return Ok(Vec::new());
-    }
-    let object = format!("{}:{path}", commit.unwrap_or_default());
-    let text = repository::asked(root, &["cat-file", "blob", &object], None)?;
-    Ok(rules::languages(&String::from_utf8_lossy(&text)))
-}
-
 /// The commit `name` names, where it names one; where Git could not look,
 /// a finding: `--quiet` makes Git say nothing where the name names no
 /// commit, and why where it could not read the repository.
@@ -758,7 +925,7 @@ fn trimmed(message: &str) -> String {
 mod tests {
     use std::path::Path;
 
-    use super::{Day, Said, change, judged, judged_on, run, trailers_of};
+    use super::{Day, Messages, Said, change, judged, judged_on, run, trailers_of};
     use crate::run::Outcome;
 
     /// The trailer that names the languages a commit drops.
@@ -768,6 +935,68 @@ mod tests {
     const FAULT: &str = "Fault-type: build, incorrect\nTrigger: normal-mode\n\
                          Impact: maintainability\nFault-class: integration\nFound-by: review\n\
                          Should-find: review";
+
+    /// Verifies: M3.221, CLI-024 -- what the commit stage is handed is
+    /// named by its flag, never told apart by what the word names.
+    /// Technique: partition -- a message's file that is missing, a range
+    /// that is also a file's name, words of neither form; round trip of
+    /// the words. Oracle: specification (docs/cli/standard.md CLI-024).
+    #[test]
+    fn a_message_s_file_and_a_range_are_named_by_their_flag_alone() {
+        let directory = repository();
+        let root = directory.path();
+        // A missing message's file is said as one, not listed as commits.
+        let said = judged(root, &Messages::File("missing.txt".into()).words(), None);
+        assert_eq!(said.findings, 1, "{}", text(&said));
+        assert!(
+            said.lines[0].starts_with("  FAIL  the message's file missing.txt could not be read: "),
+            "{}",
+            text(&said)
+        );
+        // A range is a range, though a file of its name lies in the root.
+        std::fs::write(root.join("main"), "fix: not a message\n\nWhy.\n").expect("written");
+        let said = judged(root, &Messages::Range("main".to_owned()).words(), None);
+        assert!(
+            said.lines.iter().any(|line| line.contains("main"))
+                && !text(&said).contains("fix: not a message"),
+            "{}",
+            text(&said)
+        );
+        assert!(!text(&said).contains("main: "), "{}", text(&said));
+        // Words of neither form are a finding, never a guess.
+        let said = judged(root, &["main".to_owned()], None);
+        assert_eq!(said.findings, 1, "{}", text(&said));
+        assert!(
+            said.lines[0].contains("neither --message <FILE> nor --commits <RANGE>"),
+            "{}",
+            text(&said)
+        );
+        // The words round-trip.
+        for messages in [
+            Messages::Block,
+            Messages::File("a b/MESSAGE".into()),
+            Messages::Range("HEAD~2..HEAD".to_owned()),
+        ] {
+            assert_eq!(
+                Messages::of_words(&messages.words()),
+                Some(messages.clone())
+            );
+        }
+        assert_eq!(Messages::of_words(&["--message".to_owned()]), None);
+        assert_eq!(
+            Messages::of_words(&["--range".to_owned(), "a".to_owned()]),
+            None
+        );
+        assert_eq!(
+            Messages::Range("a..b".to_owned()).to_string(),
+            "the commit messages of a..b"
+        );
+        assert_eq!(
+            Messages::File("M".into()).to_string(),
+            "the commit message in M"
+        );
+        assert_eq!(Messages::Block.to_string(), "the block's commit messages");
+    }
 
     /// Git asked in `root`, by a person of the test's own; what it said.
     fn git(root: &Path, arguments: &[&str]) -> String {
@@ -919,7 +1148,7 @@ mod tests {
         let root = directory.path();
         let named = format!("fix: it out\n\n{TRAILER}: atomos-alpha it\n{FAULT}\n");
         std::fs::write(root.join("MESSAGE"), &named).expect("written");
-        let arguments = ["MESSAGE".to_owned()];
+        let arguments = Messages::File("MESSAGE".into()).words();
         // No commit yet: the message alone is judged, one commit's work.
         let alone = judged(root, &arguments, None);
         assert_eq!((alone.findings, alone.judged), (0, 1));
@@ -937,7 +1166,7 @@ mod tests {
         let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
         let file = elsewhere.path().join("COMMIT_EDITMSG");
         std::fs::write(&file, "Added a thing\n").expect("written");
-        let said = judged(root, &[file.to_string_lossy().into_owned()], None);
+        let said = judged(root, &Messages::File(file.clone()).words(), None);
         assert!(
             text(&said).contains(
                 "  FAIL  COMMIT_EDITMSG: subject is not a Conventional Commit (\u{a7}9)\n        \
@@ -1130,11 +1359,19 @@ mod tests {
         // Its work, which its time is judged for: each commit it judged.
         assert_eq!(said.judged, 3);
         // A range named: each of its commits.
-        let said = judged(root, &["HEAD~1..HEAD".to_owned()], None);
+        let said = judged(
+            root,
+            &Messages::Range("HEAD~1..HEAD".to_owned()).words(),
+            None,
+        );
         assert_eq!(said.findings, 0, "{}", text(&said));
         assert_eq!(said.lines, ["        1 commit(s) of HEAD~1..HEAD judged"]);
         assert_eq!(said.judged, 1);
-        let said = judged(root, &["nowhere..HEAD".to_owned()], None);
+        let said = judged(
+            root,
+            &Messages::Range("nowhere..HEAD".to_owned()).words(),
+            None,
+        );
         assert!(
             said.lines[0].starts_with("  FAIL  the commits of nowhere..HEAD could not be listed")
         );
@@ -1310,7 +1547,7 @@ mod tests {
         let kept = std::fs::read(&object).expect("read");
         std::fs::remove_file(&object).expect("removed");
         std::fs::write(&object, "not an object").expect("written");
-        let said = judged(root, &[message.to_string_lossy().into_owned()], None);
+        let said = judged(root, &Messages::File(message.clone()).words(), None);
         assert!(
             said.lines
                 .iter()
@@ -1337,7 +1574,7 @@ mod tests {
         // Nor are a message's trailers, which Git reads there too: a
         // finding, never a message without trailers.
         std::fs::write(root.join("MESSAGE"), "fix: x\n\nWhy.\n").expect("written");
-        let said = judged(root, &["MESSAGE".to_owned()], None);
+        let said = judged(root, &Messages::File("MESSAGE".into()).words(), None);
         assert_eq!(said.findings, 1, "{}", text(&said));
         assert!(
             said.lines[0].starts_with("  FAIL  MESSAGE: its trailers could not be read: "),
@@ -1628,7 +1865,7 @@ mod tests {
         );
         let raise = "build: raise the toolchain to Rust 1.101.0\n\nCurrent stable.\n";
         std::fs::write(root.join(".git/MESSAGE"), raise).expect("written");
-        let arguments = [".git/MESSAGE".to_owned()];
+        let arguments = Messages::File(".git/MESSAGE".into()).words();
         laid(root, "rust-toolchain.toml", &pin("1.101.0"));
         assert_eq!(judged(root, &arguments, None).findings, 0);
         commit(root, raise);
@@ -1677,7 +1914,7 @@ mod tests {
                 ],
             );
         };
-        let range = ["HEAD~1..HEAD".to_owned()];
+        let range = Messages::Range("HEAD~1..HEAD".to_owned()).words();
         empty("docs: a credit\n\nWhy.\n\nCo-Authored-By: Claude <noreply@example.org>");
         let said = text(&judged(root, &range, None));
         assert!(
@@ -1737,7 +1974,7 @@ mod tests {
         let root = directory.path();
         laid(root, "README", "a\n");
         commit(root, "docs: the base");
-        let range = ["HEAD~1..HEAD".to_owned()];
+        let range = Messages::Range("HEAD~1..HEAD".to_owned()).words();
         laid(root, "a.rs", "fn a() {}\n");
         written(root, "fix: a\n\nWhy.\n", "2026-12-31T23:00:00+00:00");
         let before = judged(root, &range, None);
@@ -1762,7 +1999,7 @@ mod tests {
         let directory = repository();
         let root = directory.path();
         std::fs::write(root.join("MESSAGE"), "fix: a\n\nWhy.\n").expect("written");
-        let arguments = ["MESSAGE".to_owned()];
+        let arguments = Messages::File("MESSAGE".into()).words();
         let day = |text| Day::written(text).expect("a day");
         let before = judged_on(root, &arguments, None, day("2026-12-31"));
         assert_eq!(before.findings, 0, "{}", text(&before));
@@ -1791,7 +2028,7 @@ mod tests {
         let root = directory.path();
         laid(root, "docs/escapes.md", &ledger(&["ESC-1"]));
         commit(root, "docs: the ledger");
-        let range = ["HEAD~1..HEAD".to_owned()];
+        let range = Messages::Range("HEAD~1..HEAD".to_owned()).words();
         // Found where it should be: no entry, no Escape.
         laid(root, "a.rs", "fn a() {}\n");
         commit(root, &format!("fix: a\n\nWhy.\n\n{FAULT}\n"));
@@ -1878,7 +2115,7 @@ mod tests {
             format!("fix: b\n\nWhy.\n\n{ESCAPED}\nEscape: ESC-2\n"),
         )
         .expect("written");
-        let arguments = [".git/MESSAGE".to_owned()];
+        let arguments = Messages::File(".git/MESSAGE".into()).words();
         let said = judged(root, &arguments, None);
         assert_eq!(said.findings, 1, "{}", text(&said));
         assert!(
@@ -1907,7 +2144,7 @@ mod tests {
             root,
             &format!("fix: c\n\nWhy.\n\n{ESCAPED}\nEscape: ESC-2\n"),
         );
-        let said = judged(root, &["HEAD~1..HEAD".to_owned()], None);
+        let said = judged(root, &Messages::Range("HEAD~1..HEAD".into()).words(), None);
         assert_eq!(said.findings, 1, "{}", text(&said));
         assert!(
             said.lines[0].contains("an entry docs/escapes.md held before it"),

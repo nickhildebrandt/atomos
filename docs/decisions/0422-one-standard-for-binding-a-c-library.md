@@ -135,12 +135,12 @@ most out of a situation that stays `unsafe`.
 
 ### 3. Generation
 
-1. **Declarations are generated, never written**: `cargo xtask binding`
-   (atomos-ci's `binding`, decision 0261 as amended 2026-12-24) runs the
-   pinned bindgen over the crate's `bindings.h` for exactly the symbols of
-   its `bindings.list` and writes `src/raw/ffi.rs`, checked in; the `deps`
-   stage's job `deps/binding` writes it again and fails a byte of
-   difference. The generator's table, `BINDINGS`, names each generated
+1. **Declarations are generated, never written**: `cargo xtask build
+   binding` (atomos-ci's `binding`, decision 0261 as amended 2026-12-24)
+   runs the pinned bindgen over the crate's `bindings.h` for exactly the
+   symbols of its `bindings.list` and writes `src/raw/ffi.rs`, checked in;
+   the `deps` stage's job `deps/binding` writes it again and fails a byte
+   of difference. The generator's table, `BINDINGS`, names each generated
    binding by its row of the table of binding crates.
 2. **From the library atomos ships**: the headers are a component of the
    project's sysroot (`atomos-sysroot`, roadmap M24.8), the release and its
@@ -376,22 +376,22 @@ crates says, per crate, where its library runs.
    cannot name the crate's own `pub(crate)` owners, so the twin needs a
    form of its own. Until then a missing verdict is held by construction
    (an owner holds a `NonNull`, neither `Send` nor `Sync`).
-6. **The sanitizers stage** (M0.135, `cargo xtask ci sanitizers`) runs
-   every binding crate's tests under AddressSanitizer and LeakSanitizer,
-   and ThreadSanitizer for the binding crates, through the stable
-   toolchain's targets: its selection reads the table of binding crates. A
-   binding block runs it before it is handed over. The Rust side alone
-   instrumented sees the border -- every allocation and free and the `mem*`
-   and `str*` calls through ASan's interceptors -- but not the library's
-   own loads and stores past a buffer Rust handed it, nor its threads'
-   races (measurement 0182). So the stage links each bound library's
-   **instrumented build**: the sysroot builds every bound component a
-   second time with `-fsanitize=address` (and `thread`) for this stage
-   only, never shipped (04-bindingsysroot). Each row of the table of
-   binding crates says whether its C side runs instrumented, and where it
-   does not, why (when this record is written: none does -- the Debian
-   packages and the sysroot's OpenZFS are uninstrumented builds until
-   04-bindingsysroot; glibc stands outside AddressSanitizer, whose
+6. **The sanitizers stage** (M0.135, `cargo xtask schedule run
+   sanitizers`) runs every binding crate's tests under AddressSanitizer
+   and LeakSanitizer, and ThreadSanitizer for the binding crates, through
+   the stable toolchain's targets: its selection reads the table of
+   binding crates. A binding block runs it before it is handed over. The
+   Rust side alone instrumented sees the border -- every allocation and
+   free and the `mem*` and `str*` calls through ASan's interceptors -- but
+   not the library's own loads and stores past a buffer Rust handed it,
+   nor its threads' races (measurement 0182). So the stage links each
+   bound library's **instrumented build**: the sysroot builds every bound
+   component a second time with `-fsanitize=address` (and `thread`) for
+   this stage only, never shipped (04-bindingsysroot). Each row of the
+   table of binding crates says whether its C side runs instrumented, and
+   where it does not, why (when this record is written: none does -- the
+   Debian packages and the sysroot's OpenZFS are uninstrumented builds
+   until 04-bindingsysroot; glibc stands outside AddressSanitizer, whose
    interceptors stand in for it); a new binding names its row's value.
 7. **Allocation failure**: where the library takes an allocator
    (OpenSSL's `CRYPTO_set_mem_functions`, zstd's `ZSTD_customMem`,

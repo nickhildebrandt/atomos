@@ -2,7 +2,7 @@
 # M22.193), each pinned at a commit, a release or a date, in the order a
 # file two of them give is kept under the first: read by
 # atomos_pdf_lab::manifest; the survey writes corpus.tsv from them
-# (`cargo xtask pdf-lab survey`). Of the Altona Test Suite the pages the
+# (`cargo xtask corpus update`). Of the Altona Test Suite the pages the
 # ECI publishes are here. The Ghent Workgroup's PDF Output Suite (its
 # terms ask permission to reproduce its files) and the full Altona Test
 # Suite 2.0 (sold) wait for the owner, and are not fetched.

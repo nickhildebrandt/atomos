@@ -309,7 +309,7 @@ mod tests {
         );
         assert!(absent.is_err_and(|why| atomos_error::said(&why).ends_with(
             "atomos-device-signer is not there. The effect stage builds it; running this \
-                 test by hand needs\n  cargo xtask release programs --tested"
+                 test by hand needs\n  cargo xtask build programs --tested"
         )));
         std::fs::write(&signer, b"").expect("written");
         assert_eq!(located("atomos-device-signer", at.path()), Ok(signer));
@@ -342,7 +342,7 @@ mod tests {
         );
         assert!(absent.is_err_and(|why| atomos_error::said(&why).ends_with(
             "atomos-hardware-harness is not there. The effect stage builds it; running this \
-                 test by hand needs\n  cargo xtask release programs --tested"
+                 test by hand needs\n  cargo xtask build programs --tested"
         )));
         std::fs::write(&harness, b"").expect("written");
         assert_eq!(located("atomos-hardware-harness", at.path()), Ok(harness));

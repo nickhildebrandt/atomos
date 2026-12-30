@@ -200,7 +200,7 @@ impl fmt::Display for Finding {
             } => write!(
                 formatter,
                 "{path} {variant}: query {query} is {found}, not {expected} ({RULE}); \
-                 reproduce it: cargo xtask ci --tier release models"
+                 reproduce it: cargo xtask publish models"
             ),
             Self::Counted {
                 path,
@@ -219,7 +219,7 @@ impl fmt::Display for Finding {
                 let reproduce = if variant == "as written" {
                     format!("proverif {path}")
                 } else {
-                    "cargo xtask ci --tier release models".to_owned()
+                    "cargo xtask publish models".to_owned()
                 };
                 write!(
                     formatter,
@@ -629,11 +629,11 @@ process 0
             [
                 format!(
                     "models/link/m.pv as written: query agreement is cannot be proved, not true \
-                     ({RULE}); reproduce it: cargo xtask ci --tier release models"
+                     ({RULE}); reproduce it: cargo xtask publish models"
                 ),
                 format!(
                     "models/link/m.pv as written: query executable is true, not false ({RULE}); \
-                     reproduce it: cargo xtask ci --tier release models"
+                     reproduce it: cargo xtask publish models"
                 ),
             ]
         );
