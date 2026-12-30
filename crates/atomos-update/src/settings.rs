@@ -5,9 +5,11 @@
 //! [`atomos_setting_lines`] reads and writes every such file (decision
 //! 0367) -- the project and the machine an update must be signed for, and
 //! on a server of a site's cluster the cluster, whose quorum its restarts
-//! are admitted by (roadmap M5.244) -- written by the build with
-//! [`Settings::written`] and read by the program with [`read`]. A
-//! project's, a machine's and a cluster's name hold no white space: a
+//! are admitted by (roadmap M5.244); and, where versions are pushed, how
+//! it restarts into one it wrote (M9.63): `restart session` on a machine
+//! with a desktop, `restart unattended` on one without -- written by the
+//! build with [`Settings::written`] and read by the program with [`read`].
+//! A project's, a machine's and a cluster's name hold no white space: a
 //! value with any is refused, the updater's own rule -- by the writer too,
 //! which holds what it writes to [`read`] and writes nothing it refuses.
 
@@ -28,6 +30,9 @@ pub struct Settings {
     /// restart is admitted only while the others keep the quorum without
     /// it. None on a machine of no cluster.
     pub cluster: Option<String>,
+    /// How it restarts into a version it wrote: none where nothing is
+    /// pushed to it.
+    pub restart: Option<crate::restart::Policy>,
 }
 
 /// Why the settings do not read.
@@ -37,6 +42,12 @@ pub enum Error {
     /// one out, or says one an update has not.
     #[error(transparent)]
     Lines(#[from] atomos_setting_lines::Error),
+    /// A restart that is neither `session` nor `unattended`.
+    #[error("line {line} of the update's settings says no restart: `session` or `unattended`")]
+    Restart {
+        /// Its number, from one.
+        line: usize,
+    },
     /// A name with white space in it.
     #[error("line {line} of the update's settings names its {setting} with white space in it")]
     Spaced {
@@ -61,11 +72,18 @@ pub fn read(input: &[u8]) -> Result<Settings, Error> {
         .optional("cluster")?
         .map(|said| unspaced(said, "cluster"))
         .transpose()?;
+    let restart = lines
+        .optional("restart")?
+        .map(|said| {
+            crate::restart::Policy::read(said.value).ok_or(Error::Restart { line: said.line })
+        })
+        .transpose()?;
     lines.end()?;
     Ok(Settings {
         project,
         machine,
         cluster,
+        restart,
     })
 }
 
@@ -112,6 +130,9 @@ impl Settings {
         if let Some(cluster) = &self.cluster {
             writer.setting("cluster", cluster)?;
         }
+        if let Some(restart) = self.restart {
+            writer.setting("restart", &restart.to_string())?;
+        }
         let text = writer.finish();
         read(text.as_bytes()).map_err(Unwritable::Refused)?;
         Ok(text)
@@ -138,6 +159,7 @@ machine gw\n";
             project: "office".to_owned(),
             machine: "gw".to_owned(),
             cluster: None,
+            restart: None,
         };
         let written = settings.written().expect("written");
         assert_eq!(written, "project office\nmachine gw\n");
@@ -150,6 +172,7 @@ machine gw\n";
                 project: "office\n".to_owned(),
                 machine: "gw".to_owned(),
                 cluster: None,
+                restart: None,
             }
             .written(),
             Err(Unwritable::Line(_))
@@ -167,10 +190,27 @@ machine gw\n";
             project: "office".to_owned(),
             machine: "gw".to_owned(),
             cluster: Some("lab".to_owned()),
+            restart: None,
         };
         let written = server.written().expect("written");
         assert_eq!(written, "project office\nmachine gw\ncluster lab\n");
         assert_eq!(read(written.as_bytes()), Ok(server));
+        // Where versions are pushed: how it restarts.
+        let unattended = Settings {
+            project: "office".to_owned(),
+            machine: "gw".to_owned(),
+            cluster: None,
+            restart: Some(crate::restart::Policy::Unattended),
+        };
+        let written = unattended.written().expect("written");
+        assert_eq!(written, "project office\nmachine gw\nrestart unattended\n");
+        assert_eq!(read(written.as_bytes()), Ok(unattended));
+        assert_eq!(
+            read(format!("{WRITTEN}restart session\n").as_bytes())
+                .expect("read")
+                .restart,
+            Some(crate::restart::Policy::Session)
+        );
     }
 
     /// Verifies: REQ-SETTINGLINES-7. Technique: partition. Oracle:
@@ -182,6 +222,7 @@ machine gw\n";
             project: "office".to_owned(),
             machine: "g w".to_owned(),
             cluster: None,
+            restart: None,
         }
         .written()
         .expect_err("refused");
@@ -250,6 +291,31 @@ machine gw\n";
                 setting: "cluster"
             }
         );
+        // A restart of no form -- the windows' it once was among them --
+        // one said twice, and a zone, which no settings say.
+        assert_eq!(
+            refused("project p\nmachine m\nrestart whenever\n"),
+            Error::Restart { line: 3 }
+        );
+        assert_eq!(
+            refused("project p\nmachine m\nrestart whenever\n").to_string(),
+            "line 3 of the update's settings says no restart: `session` or `unattended`"
+        );
+        assert_eq!(
+            refused("project p\nmachine m\nrestart daily 02:00-04:00\n"),
+            Error::Restart { line: 3 }
+        );
+        assert_eq!(
+            refused("project p\nmachine m\nrestart unattended\nrestart session\n"),
+            Error::Lines(Lines::Repeated {
+                line: 4,
+                name: "restart"
+            })
+        );
+        assert!(matches!(
+            refused("project p\nmachine m\ntimezone Europe/Berlin\n"),
+            Error::Lines(_)
+        ));
     }
 
     proptest::proptest! {
@@ -264,7 +330,7 @@ machine gw\n";
             machine in "[^\\p{Cc}\\s]{1,30}",
             cluster in proptest::option::of("[^\\p{Cc}\\s]{1,30}"),
         ) {
-            let settings = Settings { project, machine, cluster };
+            let settings = Settings { project, machine, cluster, restart: None };
             let written = settings.written().expect("written");
             proptest::prop_assert_eq!(read(written.as_bytes()), Ok(settings));
         }
@@ -280,7 +346,12 @@ machine gw\n";
             project in "[a-z \\t\\n\\r\\x00\\u{85}\\u{a0}\\u{e9}#]{0,6}",
             machine in "[a-z \\t\\n\\r\\x00\\u{85}\\u{a0}\\u{e9}#]{0,6}",
         ) {
-            let settings = Settings { project, machine, cluster: None };
+            let settings = Settings {
+                project,
+                machine,
+                cluster: None,
+                restart: None,
+            };
             let by_hand = format!("project {}\nmachine {}\n", settings.project, settings.machine);
             if let Ok(written) = settings.written() {
                 proptest::prop_assert_eq!(read(written.as_bytes()), Ok(settings));

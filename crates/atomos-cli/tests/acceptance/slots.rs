@@ -68,6 +68,7 @@ pub(crate) use super::said::{
     writes_said,
 };
 pub(crate) use chosen::started_into_once_the_version_before_was_chosen;
+pub(crate) use marked::pushed_started_and_marked_good;
 pub(crate) use unlike::spoiled_past_its_parity;
 
 /// What the second build adds, so that its system is another, with another
@@ -625,12 +626,16 @@ pub(crate) fn version_built(
     fitted: Fitted,
     version: &str,
 ) -> (Vec<u8>, String) {
-    version_built_braked(
-        (&FLIPPED, at),
-        added,
-        (fitted, version),
-        &Braking::default(),
-    )
+    version_built_of((&FLIPPED, at), added, (fitted, version))
+}
+
+/// [`version_built`] of `slotted`.
+pub(crate) fn version_built_of(
+    (slotted, at): (&Slotted, &Path),
+    added: &str,
+    (fitted, version): (Fitted, &str),
+) -> (Vec<u8>, String) {
+    version_built_braked((slotted, at), added, (fitted, version), &Braking::default())
 }
 
 /// [`version_built`] of `slotted`, its project saying what `braking` says
@@ -1111,6 +1116,12 @@ fn as_published((slotted, at): (&Slotted, &Path)) -> PathBuf {
             .expect("the record says what the image needs"),
         expires: atomos_vault::administrator::Day::today()
             .days_later(atomos_update::manifest::VALID_DAYS),
+        // As `atomos publish` signs every version until 05-updateclass
+        // computes the class: none marked security-critical (M9.63).
+        deadline: atomos_update::deadline::of(
+            jiff::Timestamp::now(),
+            atomos_update::deadline::Class::Ordinary,
+        ),
         declared,
     };
     let kept = at.join("as-published.manifest");
@@ -2826,85 +2837,6 @@ impl Updated {
     }
 }
 
-/// A newer version pushed onto a machine whose disk is laid out in, and
-/// presented in, `sector` sectors -- by the installer, where `laying` says
-/// so: written, started after the restart, marked good and kept, the
-/// publication waiting for it.
-pub(crate) fn pushed_started_and_marked_good(at: &Path, laid: (Size, Laying)) {
-    let update = updated_on(at, Update::AsBuilt, laid);
-    let Started { machine, port } = update.started(at);
-    // Each start told by the root hash atomos-init reads its system against,
-    // the root hash of the signed command line of the UKI it started (decision
-    // 0078 as amended 2026-12-23): the update's another than the version
-    // before's.
-    let (before, started) = (update.verified_before(), update.verified_after());
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
-    // Taken before the update that restarts it is pushed: what its daemon
-    // says from here on is the update's start's.
-    let from = machine.transcript().len();
-    let publishing = update.publishing(port);
-    let said = plain(&machine.waiting_for(
-        &format!("{started:?}, or {before:?} again"),
-        Timeout::Scenario.duration(),
-        |said| {
-            let said = plain(said);
-            said.contains(&started) || said.matches(&before).count() > 1
-        },
-    ));
-    let (first, after) = (said.find(&before), said.find(&started));
-    let again = format!(
-        "restarted into {} again, not {}",
-        update.before, update.after
-    );
-    assert!(after.is_some(), "{again}:\n{}", tail(&said));
-    assert!(first.is_some() && first < after, "{}", tail(&said));
-    assert!(
-        has_entry(&said, "update-written", &[&update.after, "tester"]),
-        "{}",
-        tail(&said)
-    );
-    let said = machine
-        .waiting_for(
-            &format!("TESTD summary after {started:?}"),
-            Timeout::Boot.duration(),
-            |said| said.transcript()[from..].contains("TESTD summary"),
-        )
-        .plain();
-    let booted = of_the_start(&said, &started, from);
-    held_with_the_updater(
-        &booted,
-        &[
-            "updates:slot",
-            "updates:blessed",
-            "updates:floor",
-            "updates:recorded",
-            "updates:unpinned",
-            "target:root/slot",
-        ],
-    );
-    assert!(
-        !booted.contains("reboot: Restarting system"),
-        "{}",
-        tail(&booted)
-    );
-    assert_eq!(writes_said(&said), 1);
-    let (published, publication) = publishing.ended(Timeout::Scenario);
-    assert!(published, "{publication}");
-    // The report the machine's reporter read in its own sandbox says the
-    // update runs only where the root hash it read of the verified root is
-    // the one `atomos publish` reads in the pushed UKI's `.cmdline` -- and
-    // the writer, which reads it the same way, told the update apart from
-    // the version that ran.
-    assert!(
-        publication.contains(&format!(
-            "{} runs {}, marked good",
-            update.slotted.machine(),
-            update.after
-        )),
-        "{publication}"
-    );
-}
-
 /// The Boot Loader Interface's vendor: systemd-boot's variables,
 /// `LoaderEntryOneShot` among them.
 const LOADER_VARIABLE: atomos_qemu::variables::Guid = atomos_qemu::variables::Guid::new(
@@ -2941,3 +2873,9 @@ mod unlike;
 // CONTRIBUTING.md §5d rule 10).
 #[path = "slots_copied.rs"]
 mod copied;
+
+// A newer version pushed, started after the restart and marked good, on a
+// disk of either sector size (split from this file, CONTRIBUTING.md §5d
+// rule 10).
+#[path = "slots_marked.rs"]
+mod marked;

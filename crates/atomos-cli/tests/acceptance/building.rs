@@ -482,7 +482,12 @@ fn admits_an_administrator(source: &Path) -> bool {
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
-fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &[&str]) -> Vec<u8> {
+pub(crate) fn built_by(
+    build: Run,
+    (at, configuration): (&Path, &str),
+    test: bool,
+    typed: &[&str],
+) -> Vec<u8> {
     let out = answering(build, typed)
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
