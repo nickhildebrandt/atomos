@@ -41,6 +41,7 @@ use atomos_journal::message::document_scanner::{
     DOCUMENT_SCANNER_SCAN_REFUSED,
 };
 use atomos_scanner_interface::service::{self, Scan};
+use atomos_system_clock::SystemClock;
 
 use crate::drafting::{Drafted, Drafts};
 use crate::messages;
@@ -63,18 +64,21 @@ glib::wrapper! {
 
 impl Window {
     /// A window of `application`, keeping its state in `settings`, scanning
-    /// through `scanning`. The scanners are looked for at once.
+    /// through `scanning` and dating a document saved by `clock`'s time in
+    /// the machine's zone. The scanners are looked for at once.
     #[must_use]
     pub fn new(
         application: &adw::Application,
         settings: &gio::Settings,
         scanning: Scanning,
+        clock: SystemClock,
     ) -> Self {
         let window: Self = glib::Object::builder()
             .property("application", application)
             .property("settings", settings)
             .build();
         window.imp().service.replace(scanning);
+        window.imp().clock.replace(clock);
         window.add_setting_actions();
         window.restore_draft();
         window.browse();
@@ -1118,7 +1122,7 @@ impl Window {
         let _ = settings.set_string(keys::SAVE_DIRECTORY, &gio::File::for_path(directory).uri());
         let saving = Saving {
             quality: u8::try_from(settings.int(keys::JPEG_QUALITY).clamp(1, 100)).unwrap_or(75),
-            created: created(),
+            created: created(&self.imp().clock.borrow().zoned()),
             identifier: identifier(),
         };
         let pages = self.pages();
@@ -1282,30 +1286,19 @@ fn pixels(value: f64) -> u32 {
     value.round().max(0.0) as u32
 }
 
-/// The local time now, as a PDF says when it was made.
-fn created() -> Created {
-    let now = glib::DateTime::now_local().ok();
-    let part = |value: i32| u8::try_from(value).unwrap_or(0);
-    now.map_or(
-        Created {
-            year: 1970,
-            month: 1,
-            day: 1,
-            hour: 0,
-            minute: 0,
-            second: 0,
-            offset: 0,
-        },
-        |now| Created {
-            year: u16::try_from(now.year()).unwrap_or(1970),
-            month: part(now.month()),
-            day: part(now.day_of_month()),
-            hour: part(now.hour()),
-            minute: part(now.minute()),
-            second: part(now.second()),
-            offset: i16::try_from(now.utc_offset().as_minutes()).unwrap_or(0),
-        },
-    )
+/// `now`, the clock's time in the machine's zone, as a PDF says when it
+/// was made: to the minute of its zone's offset; a year before the common
+/// era, which a PDF's date cannot write, as nought.
+fn created(now: &jiff::ZonedDateTime) -> Created {
+    Created {
+        year: u16::try_from(now.year()).unwrap_or(0),
+        month: now.month().unsigned_abs(),
+        day: now.day().unsigned_abs(),
+        hour: now.hour().unsigned_abs(),
+        minute: now.minute().unsigned_abs(),
+        second: now.second().unsigned_abs(),
+        offset: i16::try_from(now.offset().seconds() / 60).unwrap_or(0),
+    }
 }
 
 /// Sixteen bytes of GLib's random numbers, a PDF's identifier.

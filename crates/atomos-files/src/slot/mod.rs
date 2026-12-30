@@ -24,6 +24,7 @@ use adw::subclass::prelude::*;
 use atomos_desktop_kit::motion::{self, Reload};
 use atomos_desktop_kit::operations::DELAY;
 use atomos_files_model::location::Location;
+use atomos_system_clock::SystemClock;
 
 use crate::browser::{Browser, State};
 use crate::item::Item;
@@ -45,13 +46,14 @@ glib::wrapper! {
 
 impl Slot {
     /// A tab of the person's home folder's files, its views following
-    /// `settings`, its thumbnails asked of `thumbnails`; it shows nothing
-    /// until it is sent somewhere ([`Browser::go`], [`Browser::resume`]).
+    /// `settings`, its thumbnails asked of `thumbnails`, its dates written by
+    /// `clock`; it shows nothing until it is sent somewhere ([`Browser::go`],
+    /// [`Browser::resume`]).
     #[must_use]
-    pub fn new(settings: &gio::Settings, thumbnails: &Queue) -> Self {
+    pub fn new(settings: &gio::Settings, thumbnails: &Queue, clock: SystemClock) -> Self {
         let slot: Self = glib::Object::builder()
             .property("settings", settings)
-            .property("browser", Browser::new(&glib::home_dir()))
+            .property("browser", Browser::new(&glib::home_dir(), clock))
             .build();
         slot.set_thumbnails(thumbnails);
         slot

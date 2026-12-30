@@ -27,12 +27,14 @@ fn oslo_s_hours_begin_now_and_run_48_hours() {
     assert_eq!(first.label(&Clock::TwentyFourHour).to_string(), "Now");
     let second = &shown.points[1];
     assert!(!second.now);
-    assert_eq!(second.label(&Clock::TwentyFourHour).to_string(), "03:00");
-    let twelve = Clock::TwelveHour {
-        am: "AM".to_owned(),
-        pm: "PM".to_owned(),
-    };
-    assert_eq!(second.label(&twelve).to_string(), " 3\u{2236}00 AM");
+    assert_eq!(
+        second.label(&Clock::TwentyFourHour).to_string(),
+        "03\u{2236}00"
+    );
+    assert_eq!(
+        second.label(&Clock::TwelveHour).to_string(),
+        "3\u{2236}00 AM"
+    );
     assert_eq!(second.symbol.code(), "cloudy");
     assert_eq!(first.temperature_percentile_10, Some(2.5));
     assert_eq!(first.probability, Some(0.7));

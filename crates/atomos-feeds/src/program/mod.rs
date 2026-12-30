@@ -620,11 +620,11 @@ fn asked(
             journal,
             Priority::Info,
             format_args!(
-                "{}: {} entries, asked {} minutes ago, and again {} minutes after that",
+                "{}: {} entries, asked {} ago, and again {} after that",
                 feed.word(),
                 recent.entries,
-                context.now.saturating_sub(recent.fetched) / 60,
-                feed.interval() / 60
+                span(context.now.saturating_sub(recent.fetched)),
+                span(feed.interval())
             ),
         );
         return Asked::default();
@@ -666,8 +666,8 @@ fn asked(
         }
         Ok(Outcome::Waiting(until)) => {
             let why = format!(
-                "its publisher asked to be left alone for {} more minutes",
-                until.saturating_sub(context.now).div_ceil(60)
+                "its publisher asked to be left alone for {} more",
+                span(until.saturating_sub(context.now))
             );
             if waiting.is_none()
                 && let Err(error) = kept::wait(&context.directory, feed, until)
@@ -1083,6 +1083,18 @@ fn versions(settings: &Settings, directory: &Path) -> String {
     )
 }
 
+/// `seconds` as a span a person reads, by the one writer of a duration
+/// (`1 h 5 min`, `3 d 4 h`): how long ago a version was fetched, how long
+/// a publisher asks to be left alone.
+pub(crate) fn span(seconds: u64) -> String {
+    atomos_time_notation::duration::span(
+        std::time::Duration::from_secs(seconds),
+        atomos_time_notation::duration::Precision::Seconds,
+        &atomos_gettext::English,
+        '.',
+    )
+}
+
 /// Say that `feed`'s publisher could not be believed now, for `why`, with
 /// what is kept of it in its place -- and withdraw that where it is past
 /// [`Feed::oldest`]: what changed.
@@ -1108,8 +1120,8 @@ fn unbelieved(
             journal,
             Priority::Warning,
             format_args!(
-                "{word}: {why}; the version fetched {} hours ago is kept, {} entries",
-                age / 3600,
+                "{word}: {why}; the version fetched {} ago is kept, {} entries",
+                span(age),
                 before.entries
             ),
         );
@@ -1120,9 +1132,9 @@ fn unbelieved(
             journal,
             Priority::Error,
             format_args!(
-                "{word}: {why}; its last version was withdrawn {} hours ago, and it blocks \
+                "{word}: {why}; its last version was withdrawn {} ago, and it blocks \
                  nothing",
-                context.now.saturating_sub(before.since) / 3600
+                span(context.now.saturating_sub(before.since))
             ),
         );
         return Changes::default();
@@ -1146,14 +1158,14 @@ fn unbelieved(
                      again",
                     match before.until.filter(|until| *until <= context.now) {
                         Some(_) => format!(
-                            "every indicator of the version fetched {} hours ago has ended \
+                            "every indicator of the version fetched {} ago has ended \
                              (valid_until)",
-                            age / 3600
+                            span(age)
                         ),
                         None => format!(
-                            "the version fetched {} days ago is older than the {} days a \
+                            "the version fetched {} ago is older than the {} days a \
                              version of it is believed",
-                            age / 86_400,
+                            span(age),
                             feed.oldest() / 86_400
                         ),
                     },
@@ -1174,8 +1186,8 @@ fn unbelieved(
                 journal,
                 Priority::Error,
                 format_args!(
-                    "{word}: {why}; the version fetched {} days ago could not be withdrawn: {}",
-                    age / 86_400,
+                    "{word}: {why}; the version fetched {} ago could not be withdrawn: {}",
+                    span(age),
                     atomos_error::said(&failure)
                 ),
             );
@@ -1494,7 +1506,7 @@ mod tests {
             said,
             "<4>atomos-feeds: urlhaus: what was fetched is no response policy zone of \
              blocked names: line 5, \"$INCLUDE /etc/shadow\", is a directive other than `$TTL \
-             <seconds>`; the version fetched 3 hours ago is kept, 1 entries\n\
+             <seconds>`; the version fetched 3\u{a0}h ago is kept, 1 entries\n\
              <6>atomos-feeds: feodo: 1 entries, the zone changed\n"
         );
         assert_eq!(world.zone(Feed::Urlhaus), good);
@@ -1506,7 +1518,7 @@ mod tests {
         assert!(
             said.starts_with("<3>atomos-feeds: urlhaus: ")
                 && said.contains(
-                    "the version fetched 2 days ago is older than the 2 days a version of it \
+                    "the version fetched 2\u{a0}d 1\u{a0}h ago is older than the 2 days a version of it \
                      is believed, and is withdrawn: it blocks nothing but its canary"
                 ),
             "{said}"
@@ -1530,7 +1542,7 @@ mod tests {
         assert!(
             said.contains("urlhaus: ")
                 && said
-                    .contains("its last version was withdrawn 2 hours ago, and it blocks nothing"),
+                    .contains("its last version was withdrawn 2\u{a0}h ago, and it blocks nothing"),
             "{said}"
         );
         assert!(!world.changed());
@@ -1714,13 +1726,13 @@ mod tests {
         assert_eq!(status, 0);
         assert_eq!(
             said,
-            "<3>atomos-feeds: threatfox: its publisher asked to be left alone for 10 more \
-             minutes; no version is kept, and it blocks nothing\n"
+            "<3>atomos-feeds: threatfox: its publisher asked to be left alone for 10\u{a0}min \
+             more; no version is kept, and it blocks nothing\n"
         );
         assert_eq!(kept::waiting(&world.state(), Feed::Threatfox), Some(1_600));
         // Asked nothing meanwhile.
         let (_, said) = world.run(1_300);
-        assert!(said.contains("for 5 more minutes"), "{said}");
+        assert!(said.contains("for 5\u{a0}min more"), "{said}");
         assert_eq!(world.published.heard().len(), 1);
         world.serve(Feed::Threatfox, &published_zone(&["c2.example.net"]));
         let (_, said) = world.run(1_600);
@@ -1745,7 +1757,11 @@ mod tests {
             said.contains("<3>atomos-feeds: threatfox: the version kept: "),
             "{said}"
         );
-        assert!(said.contains("for 60 more minutes; the version fetched 0 hours ago is kept"));
+        assert!(
+            said.contains(
+                "for 1\u{a0}h more; the version fetched 1\u{a0}min 40\u{a0}s ago is kept"
+            )
+        );
     }
 
     #[test]
@@ -2149,10 +2165,10 @@ mod tests {
         assert_eq!(
             said,
             "<6>atomos-feeds: feodo: 2 entries, the zone as it was\n\
-             <6>atomos-feeds: drop: 1 entries, asked 59 minutes ago, and again 1440 minutes \
-             after that\n\
-             <6>atomos-feeds: countries: 2 entries, asked 59 minutes ago, and again 1440 \
-             minutes after that\n"
+             <6>atomos-feeds: drop: 1 entries, asked 59\u{a0}min 59\u{a0}s ago, and again \
+             1\u{a0}d after that\n\
+             <6>atomos-feeds: countries: 2 entries, asked 59\u{a0}min 59\u{a0}s ago, and again \
+             1\u{a0}d after that\n"
         );
         assert!(!world.requests().join(LISTED).exists());
         assert!(!world.changed());

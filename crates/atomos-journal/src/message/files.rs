@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The messages of atomos-files, the Files app of the atomos Desktop: the
-//! results it offers the shell's search, and the stars that follow files
-//! moved. What it says as every app does -- its translations, its search
-//! provider, the actions other apps offer on its files (decision 0329), its
-//! work on a worker thread, its page of the manual -- is
-//! [`super::desktop`]'s.
+//! results it offers the shell's search, the stars that follow files
+//! moved, and the clock it dates files by (decision 0331). What it says as
+//! every app does -- its translations, its search provider, the actions
+//! other apps offer on its files (decision 0329), its work on a worker
+//! thread, its page of the manual -- is [`super::desktop`]'s.
 
 use super::Message;
 use super::declaration::messages;
@@ -46,6 +46,57 @@ messages! {
         remedy: "See whether the person's data directory \
                  (~/.local/share) can be written and the disk has room; \
                  then star the files moved again.",
+        finding: None,
+    };
+
+    /// The kernel refused Files its clock or a timer on it: the dates Files
+    /// shows may stay in a zone the machine left.
+    FILES_KERNEL_CLOCK_REFUSED = Message {
+        id: 0xfb41_6640_3a62_4e8f_b831_c7fa_4c3e_98bc,
+        name: "files-kernel-clock-refused",
+        subject: "The kernel refused Files a clock or a timer",
+        explanation: "Files dates the files it lists by the desktop's one \
+                      system clock (decision 0331), which watches the \
+                      kernel's wall clock by a timer to learn when the time \
+                      is set. The kernel refused the timer or a reading of a \
+                      clock, with the error the entry says. At Files' start \
+                      it does not open; later, the dates it shows may be \
+                      written by a clock that no longer follows the \
+                      machine's.",
+        remedy: "Start Files again. Where it stays, the kernel refuses its \
+                 timers to the session -- a limit of open files reached, \
+                 say: report the entry as a defect of atomos.",
+        finding: None,
+    };
+
+    /// The machine's time zone could not be read or watched: Files keeps
+    /// the zone it has.
+    FILES_ZONE_NOT_FOLLOWED = Message {
+        id: 0x8ed9_c6b9_9f3e_4064_b2c1_f978_2d8f_89e3,
+        name: "files-zone-not-followed",
+        subject: "Files could not follow the machine's time zone",
+        explanation: "Files dates the files it lists in the machine's time \
+                      zone, which it reads again whenever /etc/localtime \
+                      changes. The zone could not be read after a change, or \
+                      the file could not be watched -- the entry says which, \
+                      with the cause. Files keeps the zone it had; a file not \
+                      watched leaves every later change unseen until Files \
+                      starts again.",
+        remedy: "See that /etc/localtime names a zone of the system's time \
+                 zone database; then start Files again.",
+        finding: None,
+    };
+
+    /// The machine's time zone changed, and Files dates in it from now on.
+    FILES_ZONE_CHANGED = Message {
+        id: 0x63c0_c82a_273b_46fd_8075_ceae_0c25_6e17,
+        name: "files-zone-changed",
+        subject: "Files dates in a new time zone of the machine's",
+        explanation: "The machine's time zone (/etc/localtime) changed, and \
+                      Files read it again: a folder listed from now on is \
+                      dated in the zone the entry names, by its name in the \
+                      time zone database.",
+        remedy: "Nothing.",
         finding: None,
     };
 }

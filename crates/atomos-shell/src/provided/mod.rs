@@ -27,37 +27,21 @@ mod imp;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use atomos_desktop_kit::translation;
+use atomos_desktop_kit::{calendar, numbers};
 use atomos_journal::Priority;
 use atomos_journal::message::shell::{SHELL_PROVIDER_ACTION_FAILED, SHELL_PROVIDER_NOT_ANSWERED};
 use atomos_shell_interface::interface::ITEMS_CHANGED;
 use atomos_shell_interface::items;
-use atomos_shell_model::clock::{self, Format};
 use atomos_shell_model::provided::{self, Action, Item, Kind, Provider, Time};
-use atomos_syscall::time::ClockId;
+use atomos_time_notation::clock::Format;
+use atomos_time_notation::duration::{self, Precision};
 use gio::prelude::*;
 use glib::subclass::prelude::*;
 
-use crate::messages::DOMAIN;
 use crate::provided_item::ProvidedItem;
 use crate::providers::{self, Declared};
 use crate::search_section::SearchSection;
-use crate::wall_clock::{WallClock, local};
-
-/// What `CLOCK_BOOTTIME` says now, in nanoseconds: the system's
-/// ([`boot_time`]), or a test's.
-pub type BootClock = fn() -> i64;
-
-/// `CLOCK_BOOTTIME` now, in nanoseconds; nought where the kernel refused
-/// it, which it does for no kernel atomos runs on.
-#[must_use]
-pub fn boot_time() -> i64 {
-    atomos_syscall::time::clock_gettime(ClockId::Boottime).map_or(0, |time| {
-        time.tv_sec
-            .saturating_mul(1_000_000_000)
-            .saturating_add(time.tv_nsec)
-    })
-}
+use crate::wall_clock::WallClock;
 
 /// A provider followed: the watch of its name and its signals, both ended
 /// when it is dropped.
@@ -102,14 +86,9 @@ impl Provided {
         Self::default()
     }
 
-    /// Reads `CLOCK_BOOTTIME` by `clock` from now on: a test's fixed time.
-    pub fn set_boot_clock(&self, clock: BootClock) {
-        self.imp().boot_clock.set(clock);
-        self.shown_again();
-    }
-
-    /// Shows the date menu's clocks by `clock`'s time and format, written
-    /// again whenever its own text changes.
+    /// Shows the date menu's clocks by `clock`'s time and format, and the
+    /// live items' counts by its time since boot -- the system's, or a
+    /// test's fixed clock --, written again whenever its own text changes.
     pub fn set_clock(&self, clock: &WallClock) {
         clock.connect_text_notify(glib::clone!(
             #[weak(rename_to = model)]
@@ -314,8 +293,13 @@ impl Provided {
     /// count runs.
     pub fn shown_again(&self) {
         let imp = self.imp();
-        let now = (imp.boot_clock.get())();
         let clock = imp.clock.borrow().clone();
+        // The time since boot in nanoseconds, the counts' clock; none
+        // before the clock is set.
+        let now = clock
+            .as_ref()
+            .and_then(WallClock::since_boot)
+            .map(|since| i64::try_from(since.as_nanos()).unwrap_or(i64::MAX));
         let mut next: Option<i64> = None;
         for store in [&imp.live_items, &imp.date_entries] {
             for item in store.iter::<ProvidedItem>().flatten() {
@@ -324,7 +308,7 @@ impl Provided {
                 if item.text() != text {
                     item.set_text(text);
                 }
-                if let Some(change) = held.next_change(now) {
+                if let Some(change) = now.and_then(|now| held.next_change(now)) {
                     next = Some(next.map_or(change, |next| next.min(change)));
                 }
             }
@@ -525,9 +509,10 @@ fn ordered<'a>(
 /// The text shown beside `item` at `now`: a count's time, a clock's time
 /// or a moment's time of day by `clock`'s format -- the hours and minutes
 /// alone -- or nothing: a zone or a moment the system cannot place.
-fn text_of(item: &Item, now: i64, clock: Option<&WallClock>) -> String {
-    if let Some(counted) = item.counted(now) {
-        return provided::clock_text(counted);
+fn text_of(item: &Item, now: Option<i64>, clock: Option<&WallClock>) -> String {
+    if let Some(counted) = now.and_then(|now| item.counted(now)) {
+        let counted = std::time::Duration::from_nanos(counted.max(0).unsigned_abs());
+        return duration::running(counted, Precision::Seconds, numbers::radix());
     }
     match (&item.time, clock) {
         (Some(Time::Zone(zone)), Some(clock)) => jiff::tz::TimeZone::get(zone)
@@ -538,15 +523,10 @@ fn text_of(item: &Item, now: i64, clock: Option<&WallClock>) -> String {
     }
 }
 
-/// The time of day `instant` falls at in `zone`, in `clock`'s 12- or
-/// 24-hour format: the hours and minutes alone.
+/// The time of day `instant` falls at in `zone`, on `clock`'s 12- or
+/// 24-hour clock: the hours and minutes alone.
 fn time_of_day(instant: jiff::Timestamp, zone: &jiff::tz::TimeZone, clock: &WallClock) -> String {
-    let format = Format {
-        twelve_hours: clock.format().twelve_hours,
-        ..Format::default()
-    };
-    let translated = translation::message(DOMAIN, &format.message());
-    local(instant, zone)
-        .and_then(|time| time.format(&clock::prepared(&translated)).ok())
-        .map_or_default(|formatted| clock::finished(formatted.trim()))
+    let format = Format::time_of_day(clock.format().twelve_hours);
+    let at = instant.to_zoned_datetime(zone.clone()).datetime();
+    atomos_time_notation::clock::written(format, at, &calendar::Notation, &calendar::words())
 }

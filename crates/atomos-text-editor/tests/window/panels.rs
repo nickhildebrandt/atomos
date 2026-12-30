@@ -833,16 +833,6 @@ fn popover_keys() {
     window.destroy();
 }
 
-/// How long ago `days` days and `minutes` minutes before now is, in words.
-fn age_of(days: i32, minutes: i32) -> (glib::DateTime, String) {
-    let used = glib::DateTime::now_local()
-        .and_then(|now| now.add_days(-days))
-        .and_then(|then| then.add_minutes(-minutes))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let recent = Recent::new(&gio::File::for_path("/srv/aged.txt"), Some(&used));
-    (used, recent.age())
-}
-
 /// A recent document is titled by its file's name, or its address where
 /// it has none, placed by its folder
 /// (an address where the file is remote, nothing where it has none), keyed
@@ -905,48 +895,32 @@ fn recent_words() {
         "each change was told once"
     );
 
-    assert_eq!(age_of(0, 0).1, translated(messages::JUST_NOW));
-    assert_eq!(age_of(0, 60).1, translated(messages::AN_HOUR_AGO));
-    // Earlier the same day and later than an hour ago, at a fixed noon, so
-    // that the test holds in the first hours of a day too.
-    let noon = glib::DateTime::from_local(2026, 6, 15, 12, 0, 0.0)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let morning = noon
-        .add_minutes(-91)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    assert_eq!(
-        atomos_text_editor::recent::age_at(&morning, &noon),
-        translated(atomos_text_editor::recent::TODAY)
-    );
-    let night = noon
-        .add_hours(-13)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    assert_eq!(
-        atomos_text_editor::recent::age_at(&night, &noon),
-        translated(messages::YESTERDAY)
-    );
-    assert_eq!(age_of(1, 0).1, translated(messages::YESTERDAY));
-    let (used, words) = age_of(3, 0);
-    assert_eq!(Some(words.as_str()), used.format("%A").ok().as_deref());
-    let (used, words) = age_of(40, 0);
-    assert_eq!(Some(words.as_str()), used.format("%OB").ok().as_deref());
-    assert_eq!(age_of(400, 0).1, translated(messages::A_YEAR_AGO));
-    assert_eq!(
-        age_of(3 * 365, 0).1,
-        messages::counted(messages::YEARS_AGO, 3, &["3"])
-    );
-    assert_eq!(
-        age_of(-1, 0).1,
-        "",
-        "an age ahead of the clock has no words"
-    );
-    // The first moment of the calendar, written fourteen hours east, lies
-    // before it in any zone west of that: it has no local time.
-    let east = glib::TimeZone::from_offset(14 * 3600);
-    let first = glib::DateTime::new(&east, 1, 1, 1, 0, 0, 0.0)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let ancient = Recent::new(&gio::File::for_path("/srv/ancient.txt"), Some(&first));
-    assert_eq!(ancient.age(), "", "a time with no local time has no words");
+    // Its age, by the desktop's one scheme of ages, at a fixed noon: the
+    // time of day today, "Yesterday", the week's weekday, then the date.
+    let moment = |text: &str| {
+        text.parse::<jiff::Timestamp>()
+            .unwrap_or_else(|error| panic!("{}", said(&error)))
+    };
+    let noon = moment("2026-06-15T12:00:00Z");
+    let utc = jiff::tz::TimeZone::UTC;
+    for (used, expected) in [
+        ("2026-06-15T11:59:00Z", "11\u{2236}59"),
+        ("2026-06-15T00:00:00Z", "00\u{2236}00"),
+        ("2026-06-14T23:59:00Z", "Yesterday"),
+        ("2026-06-12T12:00:00Z", "Friday"),
+        ("2026-06-08T12:00:00Z", "June 8"),
+        ("2023-06-15T12:00:00Z", "June 15 2023"),
+    ] {
+        assert_eq!(
+            atomos_text_editor::recent::age_at(moment(used).as_second(), noon, &utc),
+            expected,
+            "{used}"
+        );
+    }
+    // A document used now is today's, written by its time of day.
+    let now = glib::DateTime::now_local().unwrap_or_else(|error| panic!("{}", said(&error)));
+    let used = Recent::new(&gio::File::for_path("/srv/aged.txt"), Some(&now));
+    assert!(used.age().contains('\u{2236}'), "{}", used.age());
 }
 
 /// The printer GTK's file backend prints to, by its name.

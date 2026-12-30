@@ -3,7 +3,8 @@
 //! The messages of atomos-camera, the Camera of the atomos Desktop: its
 //! window's states, the Camera portal it reaches the cameras by, the
 //! cameras it lists and shows, the way their frames take, the QR codes it
-//! reads, and the pictures and videos it takes. What every app says alike
+//! reads, the pictures and videos it takes, and the clock it names them by
+//! (decision 0331). What every app says alike
 //! -- its translations, a setting not written -- is
 //! [`super::desktop`]'s; the microphones it shares with the Sound Recorder
 //! say [`super::microphones`]'s.
@@ -276,6 +277,45 @@ messages! {
         remedy: "See that an app is installed for the type -- pictures, videos \
                  or web pages -- and that it starts on its own; then try \
                  again.",
+        finding: None,
+    };
+
+    /// The kernel refused the Camera its clock or a timer on it: the
+    /// Camera does not open, or names its captures by a clock that may
+    /// stay in a zone the machine left.
+    CAMERA_KERNEL_CLOCK_REFUSED = Message {
+        id: 0xcece_077f_df40_4765_b83f_fd7e_5a76_abad,
+        name: "camera-kernel-clock-refused",
+        subject: "The kernel refused the Camera a clock or a timer",
+        explanation: "The Camera names a picture's or a video's file by the \
+                      time it was taken, read from the desktop's one system \
+                      clock (decision 0331), which watches the kernel's wall \
+                      clock by a timer to learn when the time is set. The \
+                      kernel refused the timer or a reading of a clock, with \
+                      the error the entry says. At the Camera's start it does \
+                      not open; later, a capture may be named by a clock that \
+                      no longer follows the machine's.",
+        remedy: "Start the Camera again. Where it stays, the kernel refuses \
+                 its timers to the session -- a limit of open files reached, \
+                 say: report the entry as a defect of atomos.",
+        finding: None,
+    };
+
+    /// The machine's time zone could not be read or watched: the Camera
+    /// keeps the zone it has.
+    CAMERA_ZONE_NOT_FOLLOWED = Message {
+        id: 0x699b_86f3_4afd_4eff_8c5a_52ae_3d15_bd84,
+        name: "camera-zone-not-followed",
+        subject: "The Camera could not follow the machine's time zone",
+        explanation: "The Camera names a capture's file by its time in the \
+                      machine's time zone, which it reads again whenever \
+                      /etc/localtime changes. The zone could not be read after \
+                      a change, or the file could not be watched -- the entry \
+                      says which, with the cause. The Camera keeps the zone it \
+                      had; a file not watched leaves every later change unseen \
+                      until the Camera starts again.",
+        remedy: "See that /etc/localtime names a zone of the system's time \
+                 zone database; then start the Camera again.",
         finding: None,
     };
 }

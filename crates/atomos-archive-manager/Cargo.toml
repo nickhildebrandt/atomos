@@ -64,9 +64,15 @@ atomos-programs = { workspace = true }
 # The folder an archive's member is opened from, removed with its window
 # (atomos_syscall_process::temporary::TemporaryDirectory).
 atomos-syscall-process = { workspace = true }
+# The desktop's one scheme of ages, an entry's and the archive's change
+# (roadmap M22.352).
+atomos-time-notation = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 gtk = { workspace = true }
+# The instant an entry was changed and the machine's zone, which its age is
+# counted in.
+jiff = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

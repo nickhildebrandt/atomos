@@ -16,6 +16,7 @@ mod imp;
 use atomos_clocks_model::TimeZone;
 use atomos_clocks_model::clock_face;
 use atomos_clocks_model::world;
+use atomos_desktop_kit::calendar;
 use atomos_places::Place;
 use atomos_places::sun;
 use glib::prelude::*;
@@ -74,7 +75,7 @@ impl WorldItem {
         let now = clock.timestamp();
         let words = clock.words();
         let format = clock.format();
-        let reading = world::read(place, zone, &clock.zone(), now, words.radix);
+        let reading = world::read(place, zone, &clock.zone(), now, &calendar::Notation);
         let day = reading.day.as_ref().map_or_default(messages::text);
         let difference = messages::text(&reading.difference);
         let subtitle = if day.is_empty() {
@@ -86,7 +87,7 @@ impl WorldItem {
         let written = |time: Option<jiff::civil::Time>| {
             time.map_or_else(
                 || NO_TIME.to_owned(),
-                |time| clock_face::written(time, format, false, &words),
+                |time| clock_face::written(time, format, false, &calendar::Notation, &words),
             )
         };
         let sunrise = written(rise);
@@ -94,12 +95,12 @@ impl WorldItem {
         let changes = [
             (
                 &imp.time_label,
-                clock_face::written(reading.time, format, false, &words),
+                clock_face::written(reading.time, format, false, &calendar::Notation, &words),
                 "time-label",
             ),
             (
                 &imp.time_label_seconds,
-                clock_face::written(reading.time, format, true, &words),
+                clock_face::written(reading.time, format, true, &calendar::Notation, &words),
                 "time-label-seconds",
             ),
             (&imp.day_label, day, "day-label"),

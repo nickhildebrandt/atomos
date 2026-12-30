@@ -187,6 +187,7 @@ impl Dataset {
             thumbnailer: super::thumbnailer_path(),
             mount_table: self.table(),
             installed: super::fixture("file-actions"),
+            clock: super::clock(),
         };
         let window = Window::new(
             &super::registered(),
@@ -300,38 +301,54 @@ fn pressed(shown: &VersionsDialog, place: usize, label: &str) {
     button.emit_clicked();
 }
 
-/// Moment `at` of [`MOMENTS`] -- the 20th or 21st of December 2026, 02:00
-/// UTC -- in the local zone, written by GLib's `format`. The tests run in
-/// whichever zone the gate gives them (CONTRIBUTING.md, the passes that
-/// find flakes), so what they expect of a local time is placed in it.
-fn local(at: usize, format: &str) -> String {
-    let day = 20 + i32::try_from(at).unwrap_or_else(|error| panic!("{}", said(&error)));
-    glib::DateTime::from_utc(2026, 12, day, 2, 0, 0.0)
-        .and_then(|time| time.to_local())
-        .and_then(|time| time.format(format))
-        .map_or_else(|error| panic!("{}", said(&error)), String::from)
+/// What the dialog says of the moments of [`MOMENTS`] -- the 20th and
+/// 21st of December 2026, 02:00 UTC -- in one language, in the zone of the
+/// tests' clock, UTC (`super::clock`), whatever zone the gate gives the
+/// process (roadmap M22.352).
+struct Said {
+    /// The first moment by both its names: its date and time, and its name
+    /// on the command line.
+    first_kept: &'static str,
+    /// The day of each moment, named by itself: its group's title.
+    days: [&'static str; 2],
+    /// The time of day of both: each row's title.
+    time: &'static str,
 }
 
-/// The dialog's tree, its scratch folder written `<scratch>` and each local
-/// time and day of the moments by what it is: the golden holds the tree's
-/// shape and names in every zone, the tests compare the times themselves.
-fn tree_of(shown: &VersionsDialog, dataset: &Dataset) -> String {
+/// [`Said`] in English, the scheme's own words.
+const ENGLISH: Said = Said {
+    first_kept: "December 20 2026, 02\u{2236}00 (20261220T020000Z)",
+    days: ["December 20 2026", "December 21 2026"],
+    time: "02\u{2236}00",
+};
+
+/// [`Said`] in German, by the notation's German catalogue: the day before
+/// the month, the moment's two names joined as English joins them.
+const GERMAN: Said = Said {
+    first_kept: "20. Dezember 2026, 02\u{2236}00 (20261220T020000Z)",
+    days: ["20. Dezember 2026", "21. Dezember 2026"],
+    time: "02\u{2236}00",
+};
+
+/// The dialog's tree, its scratch folder written `<scratch>` and each
+/// moment, day and time of day as `said` has them written by what it is:
+/// the golden holds the tree's shape and names, the tests compare the
+/// times themselves.
+fn tree_of(shown: &VersionsDialog, dataset: &Dataset, said: &Said) -> String {
     let mut tree =
         accessibility::tree(shown).replace(&*dataset.scratch.path().to_string_lossy(), "<scratch>");
+    let quoted = |text: &str| format!("\"{}\"", text.escape_default());
     for (local, written) in [
-        (local(0, "%A, %-e %B %Y, %R"), "<first moment>".to_owned()),
         (
-            format!("\"{}\"", local(0, "%A, %-e %B %Y")),
-            "<first day>".to_owned(),
+            said.first_kept.escape_default().to_string(),
+            "<first moment>",
         ),
-        (
-            format!("\"{}\"", local(1, "%A, %-e %B %Y")),
-            "<second day>".to_owned(),
-        ),
-        (format!("\"{}\"", local(0, "%R")), "<time>".to_owned()),
+        (quoted(said.days[0]), "<first day>"),
+        (quoted(said.days[1]), "<second day>"),
+        (quoted(said.time), "<time>"),
     ] {
         assert!(tree.contains(&local), "{local} is not in the tree:\n{tree}");
-        tree = tree.replace(&local, &written);
+        tree = tree.replace(&local, written);
     }
     tree
 }
@@ -399,16 +416,26 @@ fn listed() {
         super::changed()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |since| i64::try_from(since.as_secs()).unwrap_or(0)),
+        &super::clock(),
     );
     assert_eq!(
         rows(&shown),
         [
-            (local(1, "%R"), format!("21 bytes \u{b7} {modified}")),
-            (local(0, "%R"), format!("12 bytes \u{b7} {modified}")),
+            (
+                ENGLISH.time.to_owned(),
+                format!("21 bytes \u{b7} {modified}")
+            ),
+            (
+                ENGLISH.time.to_owned(),
+                format!("12 bytes \u{b7} {modified}")
+            ),
         ]
     );
-    accessibility::compare(&tree_of(&shown, &dataset), &golden("versions", "tree.txt"))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    accessibility::compare(
+        &tree_of(&shown, &dataset, &ENGLISH),
+        &golden("versions", "tree.txt"),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(accessibility::unnamed(&shown), Vec::<String>::new());
     assert_eq!(
         buttons_offered(&shown),
@@ -554,7 +581,7 @@ fn versions_in_german() {
     select(&window, &["report.txt"]);
     act(&window, "win.versions", None);
     let shown = versions_dialog(&window);
-    let tree = tree_of(&shown, &dataset);
+    let tree = tree_of(&shown, &dataset, &GERMAN);
     let unnamed = accessibility::unnamed(&shown);
     dismissed(&window);
     window.destroy();
@@ -581,7 +608,7 @@ fn none() {
         page.description().map(String::from),
         Some(format!(
             "Earlier versions are kept from {}.",
-            local(0, "%A, %-e %B %Y, %R")
+            ENGLISH.first_kept
         ))
     );
     dismissed(&window);
@@ -621,7 +648,7 @@ fn browsed() {
         banner.title(),
         format!(
             "This folder as it was on {}. Its files are read-only.",
-            local(0, "%A, %-e %B %Y, %R")
+            ENGLISH.first_kept
         )
     );
     select(&window, &["gone.txt"]);

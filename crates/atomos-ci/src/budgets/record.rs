@@ -207,9 +207,9 @@ pub enum Unfound {
     },
     /// The last run of the step ended more than [`WITHIN`] ago.
     #[error(
-        "the last run of the budgets step ended {} h ago, at {ended} s since the epoch: more \
+        "the last run of the budgets step ended {} ago, at {ended} s since the epoch: more \
          than a day, so a day passed without the absolute budgets judged",
-        age.as_secs() / 3600
+        ago(*age)
     )]
     Stale {
         /// When it ended, in seconds since the epoch.
@@ -246,14 +246,25 @@ impl Last {
     pub fn said(&self) -> String {
         format!(
             "every absolute budget of {} judged within its bound in the last run of the budgets \
-             step, {} h ago (at {} s since the epoch) on the tree {}: {}",
+             step, {} ago (at {} s since the epoch) on the tree {}: {}",
             super::LIST,
-            self.age.as_secs() / 3600,
+            ago(self.age),
             self.ended,
             self.tree,
             self.judged
         )
     }
+}
+
+/// An age as the check says it: its whole minutes, as a span by the one
+/// writer of a duration (`1 h`, `1 d`, roadmap M22.352).
+fn ago(age: Duration) -> String {
+    atomos_time_notation::duration::span(
+        Duration::from_secs(age.as_secs() / 60 * 60),
+        atomos_time_notation::duration::Precision::Seconds,
+        &atomos_gettext::English,
+        '.',
+    )
 }
 
 /// Every absolute budget of the test `listed` found judged within its
@@ -640,8 +651,19 @@ mod tests {
             last.map(|last| last.said()),
             Ok(format!(
                 "every absolute budget of ci/budgets.tsv judged within its bound in the last run \
-                 of the budgets step, 1 h ago (at {} s since the epoch) on the tree t: 2",
+                 of the budgets step, 1\u{a0}h ago (at {} s since the epoch) on the tree t: \
+                 2",
                 at(3600)
+            ))
+        );
+        // An age is said in its whole minutes: ninety seconds as a minute.
+        assert_eq!(
+            found_of_both(&record_of_run(at(90), &both)).map(|last| last.said()),
+            Ok(format!(
+                "every absolute budget of ci/budgets.tsv judged within its bound in the last run \
+                 of the budgets step, 1\u{a0}min ago (at {} s since the epoch) on the tree t: \
+                 2",
+                at(90)
             ))
         );
         // No record at all, or one with no run of the step: red.
@@ -687,7 +709,7 @@ mod tests {
         assert_eq!(
             found_of_both(&record_of_run(at(day + 1), &both)),
             Err(vec![format!(
-                "the last run of the budgets step ended 24 h ago, at {} s since the epoch: more \
+                "the last run of the budgets step ended 1\u{a0}d ago, at {} s since the epoch: more \
                  than a day, so a day passed without the absolute budgets judged",
                 at(day + 1)
             )])

@@ -549,18 +549,6 @@ msgstr "%u de %u"
 msgid "A_bout Text Editor"
 msgstr "A prepaus _de l'Editor de tèxte"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Fa environ %u an"
-msgstr[1] "Fa environ %u ans"
-
-msgid "About a year ago"
-msgstr "Fa environ un an"
-
-msgid "An hour ago"
-msgstr "Fa una ora"
-
 msgid "Clear File History?"
 msgstr "Escafar lo fichièr d’istoric ?"
 
@@ -607,9 +595,6 @@ msgstr "La coloracion sintaxica es desactivada per las linhas fòrça longas d�
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
 msgstr "La coloracion sintaxica es desactivada per aqueste document de talha granda"
-
-msgid "Just now"
-msgstr "Ara meteis"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -725,10 +710,6 @@ msgstr "I a de documents non enregistrats"
 msgid "This action cannot be undone"
 msgstr "Impossible d'anullar aquesta accion"
 
-# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
-msgid "Today"
-msgstr "Uèi"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "Suprimir los espacis de fin de linha"
@@ -744,9 +725,6 @@ msgstr "Afichar e modificar de fichièrs de tèxt"
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Ièr"
 
 msgid "Zoom In"
 msgstr "Zoom avant"

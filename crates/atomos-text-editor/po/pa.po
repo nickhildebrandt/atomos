@@ -502,18 +502,6 @@ msgstr "%2$u ਵਿੱਚੋਂ %1$u"
 msgid "A_bout Text Editor"
 msgstr "ਲਿਖਤ ਸੰਪਾਦਕ ਬਾਰੇ(_b)"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "ਲਗਭਗ %u ਸਾਲ ਪਹਿਲਾਂ"
-msgstr[1] "ਲਗਭਗ %u ਸਾਲ ਪਹਿਲਾਂ"
-
-msgid "About a year ago"
-msgstr "ਲਗਭਗ ਸਾਲ ਪਹਿਲਾਂ"
-
-msgid "An hour ago"
-msgstr "ਘੰਟਾ ਪਹਿਲਾਂ"
-
 msgid "Clear File History?"
 msgstr "ਫ਼ਾਇਲ ਅਤੀਤ ਨੂੰ ਮਿਟਾਉਣਾ ਹੈ?"
 
@@ -556,9 +544,6 @@ msgstr ""
 
 msgid "Highlighting is off for this large document"
 msgstr ""
-
-msgid "Just now"
-msgstr "ਹੁਣੇ ਹੀ"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -661,9 +646,6 @@ msgstr "ਨਾ-ਸੰਭਾਲੇ ਹੋਏ ਦਸਤਾਵੇਜ਼ ਹਨ"
 msgid "This action cannot be undone"
 msgstr "ਇਸ ਕਾਰਵਾਈ ਨੂੰ ਵਾਪਸ ਨਹੀਂ ਲਿਆ ਜਾ ਸਕਦਾ ਹੈ।"
 
-msgid "Today"
-msgstr ""
-
 msgid "Trim Trailing Whitespace"
 msgstr ""
 
@@ -678,9 +660,6 @@ msgstr "ਲਿਖਤ ਫਾਇਲਾਂ ਨੂੰ ਵੇਖੋ ਅਤੇ ਸੋ�
 
 msgid "Windows (CR+LF)"
 msgstr "ਵਿੰਡੋਜ਼ (CR+LF)"
-
-msgid "Yesterday"
-msgstr "ਕੱਲ੍ਹ"
 
 msgid "Zoom In"
 msgstr "ਜ਼ੂਮ ਇਨ"

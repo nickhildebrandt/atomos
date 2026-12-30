@@ -462,6 +462,22 @@ The Camera hands the last capture of its gallery to the app that opens its type,
 
 What to do: See that an app is installed for the type -- pictures, videos or web pages -- and that it starts on its own; then try again.
 
+-- cece077fdf404765b83ffd7e5a76abad
+Subject: The kernel refused the Camera a clock or a timer
+Defined-By: atomos
+
+The Camera names a picture's or a video's file by the time it was taken, read from the desktop's one system clock (decision 0331), which watches the kernel's wall clock by a timer to learn when the time is set. The kernel refused the timer or a reading of a clock, with the error the entry says. At the Camera's start it does not open; later, a capture may be named by a clock that no longer follows the machine's.
+
+What to do: Start the Camera again. Where it stays, the kernel refuses its timers to the session -- a limit of open files reached, say: report the entry as a defect of atomos.
+
+-- 699b86f34afd4eff8c5a52ae3d15bd84
+Subject: The Camera could not follow the machine's time zone
+Defined-By: atomos
+
+The Camera names a capture's file by its time in the machine's time zone, which it reads again whenever /etc/localtime changes. The zone could not be read after a change, or the file could not be watched -- the entry says which, with the cause. The Camera keeps the zone it had; a file not watched leaves every later change unseen until the Camera starts again.
+
+What to do: See that /etc/localtime names a zone of the system's time zone database; then start the Camera again.
+
 -- 9404acfa90c0407ea9652395d71c8500
 Subject: The clipboard history stopped
 Defined-By: atomos
@@ -1958,6 +1974,22 @@ The Document Scanner reads back, as it starts, the draft of the document a run b
 
 What to do: Where the entry names a cause of the disk, see to it, and start the Document Scanner again before scanning anew. A draft of another form is a defect of atomos: report it.
 
+-- 9c564358afb54159975ed056980dff8f
+Subject: The kernel refused the Document Scanner a clock or a timer
+Defined-By: atomos
+
+The Document Scanner writes into a PDF it saves when it was made, read from the desktop's one system clock (decision 0331), which watches the kernel's wall clock by a timer to learn when the time is set. The kernel refused the timer or a reading of a clock, with the error the entry says. At the Document Scanner's start it does not open; later, a document may be dated by a clock that no longer follows the machine's.
+
+What to do: Start the Document Scanner again. Where it stays, the kernel refuses its timers to the session -- a limit of open files reached, say: report the entry as a defect of atomos.
+
+-- e746faf3f420409ea3e22ad458273730
+Subject: The Document Scanner could not follow the machine's time zone
+Defined-By: atomos
+
+The Document Scanner dates a PDF it saves in the machine's time zone, which it reads again whenever /etc/localtime changes. The zone could not be read after a change, or the file could not be watched -- the entry says which, with the cause. The Document Scanner keeps the zone it had; a file not watched leaves every later change unseen until it starts again.
+
+What to do: See that /etc/localtime names a zone of the system's time zone database; then start the Document Scanner again.
+
 -- 8855fb9067e5400fa3b8b00eca3328a5
 Subject: The exchange rates' program was started wrongly
 Defined-By: atomos
@@ -2061,6 +2093,30 @@ Defined-By: atomos
 Files keeps the files the person starred in a list in the person's data directory, and carries a star along as a file or a folder above it is moved or renamed. The list could not be read or written, for the reason the entry says: the move stands, but the files moved no longer show their stars, and Starred does not list them.
 
 What to do: See whether the person's data directory (~/.local/share) can be written and the disk has room; then star the files moved again.
+
+-- fb4166403a624e8fb831c7fa4c3e98bc
+Subject: The kernel refused Files a clock or a timer
+Defined-By: atomos
+
+Files dates the files it lists by the desktop's one system clock (decision 0331), which watches the kernel's wall clock by a timer to learn when the time is set. The kernel refused the timer or a reading of a clock, with the error the entry says. At Files' start it does not open; later, the dates it shows may be written by a clock that no longer follows the machine's.
+
+What to do: Start Files again. Where it stays, the kernel refuses its timers to the session -- a limit of open files reached, say: report the entry as a defect of atomos.
+
+-- 8ed9c6b99f3e4064b2c1f9782d8f89e3
+Subject: Files could not follow the machine's time zone
+Defined-By: atomos
+
+Files dates the files it lists in the machine's time zone, which it reads again whenever /etc/localtime changes. The zone could not be read after a change, or the file could not be watched -- the entry says which, with the cause. Files keeps the zone it had; a file not watched leaves every later change unseen until Files starts again.
+
+What to do: See that /etc/localtime names a zone of the system's time zone database; then start Files again.
+
+-- 63c0c82a273b46fd8075ceae0c256e17
+Subject: Files dates in a new time zone of the machine's
+Defined-By: atomos
+
+The machine's time zone (/etc/localtime) changed, and Files read it again: a folder listed from now on is dated in the zone the entry names, by its name in the time zone database.
+
+What to do: Nothing.
 
 -- 7a64f7094a224093ac10fad28e78cc86
 Subject: The forecasts service could not start

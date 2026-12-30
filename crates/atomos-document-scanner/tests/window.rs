@@ -116,7 +116,14 @@ thread_local! {
     /// The Document Scanner: one per process, as `GApplication` exports one
     /// object per identifier on the bus. Its windows are the tests'.
     static APPLICATION: adw::Application =
-        application::application(Scanning::at(&application_socket()));
+        application::application(Scanning::at(&application_socket()), &clock());
+}
+
+/// The machine's clock, as the program makes it: in the zone the machine
+/// is in, followed.
+pub(crate) fn clock() -> atomos_system_clock::SystemClock {
+    application::clock(jiff::tz::TimeZone::system())
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
 }
 
 /// The Document Scanner, registered: its startup has run.
@@ -190,7 +197,21 @@ pub(crate) fn opened(service: &ScanService) -> Window {
 /// A window of `settings` scanning through `service`, shown, once it waits
 /// for nothing.
 pub(crate) fn opened_with(service: &ScanService, settings: &gio::Settings) -> Window {
-    let window = Window::new(&registered(), settings, Scanning::at(service.socket()));
+    opened_by(service, settings, clock())
+}
+
+/// [`opened_with`], dating a document saved by `clock`.
+pub(crate) fn opened_by(
+    service: &ScanService,
+    settings: &gio::Settings,
+    clock: atomos_system_clock::SystemClock,
+) -> Window {
+    let window = Window::new(
+        &registered(),
+        settings,
+        Scanning::at(service.socket()),
+        clock,
+    );
     window.present();
     idle(&window);
     window

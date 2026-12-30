@@ -48,6 +48,9 @@ atomos-debian = { workspace = true }
 atomos-engine = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The one lookup's English, which a span is said in by the one writer of
+# times (roadmap M22.352, R9-1).
+atomos-gettext = { workspace = true }
 # The one client's driver: its policy, its requests, its bounded read and
 # its failures, which the HTTPS client below asks with (decision 0405).
 atomos-http-agent = { workspace = true }
@@ -63,6 +66,9 @@ atomos-output = { workspace = true }
 # The image's bill of materials, the package URLs it names its packages by
 # and OSV's records, each read by its one reader (decision 0281).
 atomos-security-documents = { workspace = true }
+# How long ago a feed was confirmed, by the one writer of a duration
+# (roadmap M22.352).
+atomos-time-notation = { workspace = true }
 # NVD's and FIRST's feeds are gzip files, and Debian's tracker is served
 # gzip-encoded: Debian's zlib, as every other reader of a compressed file in
 # atomos takes it.

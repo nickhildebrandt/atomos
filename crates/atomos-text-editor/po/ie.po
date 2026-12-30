@@ -501,18 +501,6 @@ msgstr "%u ex %u"
 msgid "A_bout Text Editor"
 msgstr "_Pri li Redactor de textus"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Ante ca. %u annu"
-msgstr[1] "Ante ca. %u annus"
-
-msgid "About a year ago"
-msgstr "Ante circa un annu"
-
-msgid "An hour ago"
-msgstr "Ante un hor"
-
 msgid "Clear File History?"
 msgstr ""
 
@@ -556,9 +544,6 @@ msgstr ""
 
 msgid "Highlighting is off for this large document"
 msgstr ""
-
-msgid "Just now"
-msgstr "Nu"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -661,9 +646,6 @@ msgstr "Hay íngardat documentes"
 msgid "This action cannot be undone"
 msgstr ""
 
-msgid "Today"
-msgstr ""
-
 msgid "Trim Trailing Whitespace"
 msgstr ""
 
@@ -678,9 +660,6 @@ msgstr "Vider e redacter files textual"
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Yer"
 
 msgid "Zoom In"
 msgstr ""

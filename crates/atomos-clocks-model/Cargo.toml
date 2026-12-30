@@ -38,6 +38,9 @@ atomos-places = { workspace = true }
 # The kernel's randomness, which the identifiers' key is drawn from once
 # (decision 0074: an identifier is no secret).
 atomos-syscall-process = { workspace = true }
+# The desktop's one way to write a time of day, a date and a span, with
+# the words of the calendar every locale names them by (roadmap M22.352).
+atomos-time-notation = { workspace = true }
 # Instants, civil times and the zones of the system's tz database, with
 # their transitions and how a wall-clock time in a gap or a fold resolves
 # (decision 0107).

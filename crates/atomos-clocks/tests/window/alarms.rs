@@ -168,7 +168,7 @@ fn row_of_alarm(window: &Window, item: &AlarmItem) -> AlarmRow {
 
 /// A time as the clocks write it in the 24-hour format.
 fn written(hour: u8, minute: u8) -> String {
-    format!("{hour:02}\u{200e}\u{2236}{minute:02}")
+    format!("{hour:02}\u{2236}{minute:02}")
 }
 
 /// The window, its dialog laid out and drawn, held to the goldens of
@@ -404,7 +404,7 @@ fn twelve_hour() {
     let item = face.alarms().remove(0);
     clock.set_twelve_hour(true);
     bus_drained();
-    assert_eq!(item.time_label(), "09\u{200e}\u{2236}05\u{2009}PM");
+    assert_eq!(item.time_label(), "9\u{2236}05 PM");
     let setup = new_dialog(&window);
     assert_eq!(setup.period(), Some(Period::Am));
     let hours = part::<gtk::SpinButton>(&setup, "h_spinbutton");

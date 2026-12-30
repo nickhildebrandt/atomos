@@ -504,18 +504,6 @@ msgstr "%u ɣef %u"
 msgid "A_bout Text Editor"
 msgstr "Ɣef Umaẓrag n Weḍris"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Azal n %u useggas aya"
-msgstr[1] "Azal n %u n iseggasen aya"
-
-msgid "About a year ago"
-msgstr "Azal n useggas aya"
-
-msgid "An hour ago"
-msgstr "Yiwen usrag aya"
-
 msgid "Clear File History?"
 msgstr "Sfeḍ amazray n ufaylu?"
 
@@ -558,9 +546,6 @@ msgstr ""
 
 msgid "Highlighting is off for this large document"
 msgstr ""
-
-msgid "Just now"
-msgstr "Tura kan"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -663,9 +648,6 @@ msgstr ""
 msgid "This action cannot be undone"
 msgstr ""
 
-msgid "Today"
-msgstr ""
-
 msgid "Trim Trailing Whitespace"
 msgstr ""
 
@@ -680,9 +662,6 @@ msgstr "Wali rnu ẓreg ifuyla n yiḍrisen"
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Iḍelli"
 
 msgid "Zoom In"
 msgstr "Semɣer"

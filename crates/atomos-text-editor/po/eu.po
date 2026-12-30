@@ -546,18 +546,6 @@ msgstr "%u / %u"
 msgid "A_bout Text Editor"
 msgstr "Testu-editoreari b_uruz"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Duela urte %u inguru"
-msgstr[1] "Duela %u urte inguru"
-
-msgid "About a year ago"
-msgstr "Duela urtebete"
-
-msgid "An hour ago"
-msgstr "Duela ordubete"
-
 msgid "Clear File History?"
 msgstr "Garbitu fitxategi-historia?"
 
@@ -604,9 +592,6 @@ msgstr "Nabarmentzea desaktibatuta dago dokumentu honen lerro oso luzeengatik"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
 msgstr "Nabarmentzea desaktibatuta dago dokumentu handi honetan"
-
-msgid "Just now"
-msgstr "Orain"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -722,10 +707,6 @@ msgstr "Gorde gabeko dokumentuak daude"
 msgid "This action cannot be undone"
 msgstr "Ekintza hau ezin da desegin"
 
-# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
-msgid "Today"
-msgstr "Gaur"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "Kendu amaierako zuriuneak"
@@ -741,9 +722,6 @@ msgstr "Bistaratu eta editatu testu-fitxategiak"
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Atzo"
 
 msgid "Zoom In"
 msgstr "Handiagotu"

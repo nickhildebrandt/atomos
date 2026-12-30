@@ -266,27 +266,13 @@ msgstr "الغروب"
 msgid "Current timezone"
 msgstr "المنطقة الزمنية الحالية"
 
-#. Translators: The (possibly fractical) number hours in the past
-#. (relative to local) the clock/location is
-msgid "%s hour behind"
-msgid_plural "%s hours behind"
-msgstr[0] "متأخِّر أقل من ساعة"
-msgstr[1] "متأخِّر ساعة"
-msgstr[2] "متأخِّر ساعتين"
-msgstr[3] "متأخِّر %s ساعات"
-msgstr[4] "متأخِّر %s ساعة"
-msgstr[5] "متأخِّر %s ساعة"
+#. Translators: How far a place's clock is behind the local one: %s is a span, written already, "4 h 45 min".
+msgid "%s behind"
+msgstr ""
 
-#. Translators: The (possibly fractical) number hours in the
-#. future (relative to local) the clock/location is
-msgid "%s hour ahead"
-msgid_plural "%s hours ahead"
-msgstr[0] "متقدِّم أقل من ساعة"
-msgstr[1] "متقدِّم ساعة"
-msgstr[2] "متقدِّم ساعتين"
-msgstr[3] "متقدِّم %s ساعات"
-msgstr[4] "متقدِّم %s ساعة"
-msgstr[5] "متقدِّم %s ساعة"
+#. Translators: How far a place's clock is ahead of the local one: %s is a span, written already, "4 h 45 min".
+msgid "%s ahead"
+msgstr ""
 
 #. Translators: This is used in the repeat toggle for Monday
 msgctxt "Alarm|Repeat-On|Monday"

@@ -506,19 +506,6 @@ msgstr "%u od %u"
 msgid "A_bout Text Editor"
 msgstr "O u_ređivaču teksta"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Oko %u godine"
-msgstr[1] "Oko %u godine"
-msgstr[2] "Oko %u godina"
-
-msgid "About a year ago"
-msgstr "Oko jedne godine"
-
-msgid "An hour ago"
-msgstr "Prije jednog sata"
-
 msgid "Clear File History?"
 msgstr ""
 
@@ -561,9 +548,6 @@ msgstr ""
 
 msgid "Highlighting is off for this large document"
 msgstr ""
-
-msgid "Just now"
-msgstr "Upravo sada"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -666,9 +650,6 @@ msgstr "Postoje nespremljeni dokumenti"
 msgid "This action cannot be undone"
 msgstr ""
 
-msgid "Today"
-msgstr ""
-
 msgid "Trim Trailing Whitespace"
 msgstr ""
 
@@ -683,9 +664,6 @@ msgstr "Pregledaj i uredi tekstne datoteke"
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Jučer"
 
 msgid "Zoom In"
 msgstr ""

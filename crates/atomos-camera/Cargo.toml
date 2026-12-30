@@ -72,6 +72,11 @@ atomos-microphones = { workspace = true }
 atomos-namespace = { workspace = true }
 # The QR codes the viewfinder shows, read in the code mode (decision 0265).
 atomos-qr = { workspace = true }
+# The desktop's one system clock (decision 0331): a capture's file named
+# by its time in the machine's zone.
+atomos-system-clock = { workspace = true }
+# The desktop's one running face, the recording's time (roadmap M22.352).
+atomos-time-notation = { workspace = true }
 # Whether the compositor takes DMA-BUFs (`zwp_linux_dmabuf_v1`, `wl_drm`):
 # where it does not, Mesa draws the window with the processor, and the
 # journal's line says so.
@@ -88,6 +93,8 @@ gstreamer-base = { workspace = true }
 # format).
 gstreamer-video = { workspace = true }
 gtk = { workspace = true }
+# The machine's zone, and the clock's time in it a capture is named by.
+jiff = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

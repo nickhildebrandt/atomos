@@ -48,6 +48,18 @@ pub const SOCKET: &str = atomos_namespace::varlink_socket!("atomos-login", "Logi
 /// far shorter, and a client that sends more is cut off.
 pub const LONGEST: usize = 64 * 1024;
 
+/// A wait of `seconds` as a person reads it, the desktop's and the command
+/// line's one span in words (roadmap M22.352): `30 s`, `2 min`, `1 h`.
+#[must_use]
+pub fn wait(seconds: u64) -> String {
+    atomos_time_notation::duration::span(
+        std::time::Duration::from_secs(seconds),
+        atomos_time_notation::duration::Precision::Seconds,
+        &atomos_gettext::English,
+        '.',
+    )
+}
+
 /// What the daemon says of itself to `org.varlink.service.GetInfo`.
 static INFO: LazyLock<Info> = LazyLock::new(|| Info {
     vendor: "atomos".to_owned(),
@@ -291,7 +303,7 @@ pub enum Error {
         notes: Vec<Note>,
     },
     /// `LockedOut`.
-    #[error("too many failed attempts; the next is taken in {seconds} s")]
+    #[error("too many failed attempts; the next is taken in {}", wait(*seconds))]
     LockedOut {
         /// How long until the next attempt is taken.
         seconds: u64,
@@ -678,7 +690,7 @@ mod tests {
             "the caller may not ask this",
             "no person of this machine has the account \"x\"",
             "the authentication failed",
-            "too many failed attempts; the next is taken in 9 s",
+            "too many failed attempts; the next is taken in 9\u{a0}s",
             "what the authentication needs could not be reached",
             "no authentication is under way",
             "the person is not authenticated",

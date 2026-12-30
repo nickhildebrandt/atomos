@@ -547,18 +547,6 @@ msgstr "%Iu از %Iu"
 msgid "A_bout Text Editor"
 msgstr "_دربارهٔ ویرایشگر متن"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "حدود %Iu سال پیش"
-msgstr[1] "حدود %Iu سال پیش"
-
-msgid "About a year ago"
-msgstr "حدود یک سال پیش"
-
-msgid "An hour ago"
-msgstr "ساعتی پیش"
-
 msgid "Clear File History?"
 msgstr "پاک‌سازی تاریخچهٔ پرونده؟"
 
@@ -605,9 +593,6 @@ msgstr "برجسته‌سازی برای خط‌های بسیار بلند ای�
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
 msgstr "برجسته‌سازی برای این سند بزرگ خاموش است"
-
-msgid "Just now"
-msgstr "هم‌اکنون"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -723,10 +708,6 @@ msgstr "سندهای ذخیره نشده‌ای وجود دارند"
 msgid "This action cannot be undone"
 msgstr "این کنش بازگشت‌پذیر نیست"
 
-# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
-msgid "Today"
-msgstr "امروز"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "پیرایش فاصله‌های انتهایی"
@@ -742,9 +723,6 @@ msgstr "نمایش و ویرایش پرونده‌های متنی"
 
 msgid "Windows (CR+LF)"
 msgstr "ویندوز (CR+LF)"
-
-msgid "Yesterday"
-msgstr "دیروز"
 
 msgid "Zoom In"
 msgstr "بزرگ‌نمایی"

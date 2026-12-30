@@ -199,15 +199,15 @@ fn out_of_date(taken: &[Taken], now: SystemTime) -> Option<Warning> {
     Some(Warning::new(&warnings::FEEDS_OUT_OF_DATE, text))
 }
 
-/// `age`, as a person says how long ago: in whole hours below three days,
-/// where a day either way is half the age, and in whole days from there.
+/// `age`, as a person says how long ago: a span by the one writer of a
+/// duration, in its two largest units (`5 h 12 min`, `3 d 4 h`).
 fn ago(age: Duration) -> String {
-    let hours = age.as_secs() / 3_600;
-    match hours {
-        1 => "1 hour".to_owned(),
-        0 | 2..72 => format!("{hours} hours"),
-        _ => format!("{} days", hours / 24),
-    }
+    atomos_time_notation::duration::span(
+        age,
+        atomos_time_notation::duration::Precision::Seconds,
+        &atomos_gettext::English,
+        '.',
+    )
 }
 
 /// The warnings that feeds of `taken` are frozen at their source: content
@@ -631,7 +631,7 @@ mod tests {
         assert!(
             text.starts_with(
                 "feeds-out-of-date first-epss was last confirmed current by its publisher "
-            ) && text.ends_with(", 3 days ago: the report is of what was known then"),
+            ) && text.ends_with(", 3\u{a0}d ago: the report is of what was known then"),
             "{text}"
         );
         let one = judged(
@@ -639,14 +639,14 @@ mod tests {
             &[taken("cisa-kev", Some(now - day - Duration::from_secs(60)))],
             now,
         );
-        assert!(said(&one)[0].contains(", 24 hours ago"), "{:?}", said(&one));
-        // In hours below three days, where a day either way is half the age.
+        assert!(said(&one)[0].contains(", 1\u{a0}d ago"), "{:?}", said(&one));
+        // In its two largest units, cut.
         for (age, said) in [
-            (Duration::from_secs(3_599), "0 hours"),
-            (Duration::from_hours(1), "1 hour"),
-            (Duration::from_hours(71), "71 hours"),
-            (Duration::from_hours(72), "3 days"),
-            (Duration::from_hours(47 + 24 * 3), "4 days"),
+            (Duration::from_secs(3_599), "59\u{a0}min 59\u{a0}s"),
+            (Duration::from_hours(1), "1\u{a0}h"),
+            (Duration::from_hours(71), "2\u{a0}d 23\u{a0}h"),
+            (Duration::from_hours(72), "3\u{a0}d"),
+            (Duration::from_hours(47 + 24 * 3), "4\u{a0}d 23\u{a0}h"),
         ] {
             assert_eq!(super::ago(age), said);
         }
@@ -696,7 +696,7 @@ mod tests {
             said(&claim),
             [
                 "feeds-out-of-date osv-debian-13's content is of 2024-10-04T15:53:24Z by the \
-                 newest modified of its ecosystem's records, 807 days before its publisher \
+                 newest modified of its ecosystem's records, 807\u{a0}d 2\u{a0}h before its publisher \
                  confirmed it 2026-12-20T17:59:07Z: older than the 2 days OSV's archive is ever \
                  left unchanged, it is frozen at its source -- the report is of what was known \
                  then"
@@ -752,7 +752,7 @@ mod tests {
         );
         assert!(
             said(&kev)[0].contains(
-                " by its dateReleased, 22 days before its publisher confirmed it \
+                " by its dateReleased, 22\u{a0}d before its publisher confirmed it \
                  2026-12-20T18:00:07Z: older than the 21 days CISA's catalogue is ever left"
             ),
             "{:?}",
@@ -803,7 +803,7 @@ mod tests {
         );
         assert!(
             said(&google)[0].contains(
-                "by the newest release it lists, 29 days before its publisher confirmed it \
+                "by the newest release it lists, 29\u{a0}d before its publisher confirmed it \
                  2026-12-20T18:00:07Z: older than the 28 days Google's release dashboard is \
                  ever left"
             ),
@@ -845,7 +845,7 @@ mod tests {
             said(&quiet),
             [
                 "feeds-out-of-date the content of NVD's 3 year feeds, nvd-2004 to nvd-2026, is of \
-                 2026-12-17T18:00:07Z by NVD's newest publication, 3 days before its publisher \
+                 2026-12-17T18:00:07Z by NVD's newest publication, 3\u{a0}d before its publisher \
                  confirmed it 2026-12-20T18:00:07Z: older than the 2 days NVD is ever left \
                  unchanged, it is frozen at its source -- the report is of what was known then"
             ]

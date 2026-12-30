@@ -370,9 +370,10 @@ PAM):
   `bindtextdomain(3)` and `bind_textdomain_codeset(3)`, which bind an app
   of the atomos Desktop's message domain to its catalogues and to UTF-8
   (the owner, 2026-12-20; decision 0120), in place of the `gettext-rs`
-  crate; and the locale's radix, digit group separator and first weekday,
-  read as GNOME reads them with `nl_langinfo` -- `RADIXCHAR`, `THOUSEP`,
-  `_NL_TIME_WEEK_1STDAY` and `_NL_TIME_FIRST_WEEKDAY` -- in place of six
+  crate; and the locale's radix, digit group separator, first weekday and
+  digits, read as GNOME and GLib read them with `nl_langinfo` --
+  `RADIXCHAR`, `THOUSEP`, `_NL_TIME_WEEK_1STDAY`, `_NL_TIME_FIRST_WEEKDAY`
+  and `_NL_CTYPE_OUTDIGIT0_MB` to `_NL_CTYPE_OUTDIGIT9_MB` -- in place of six
   scrapings of other programs' texts ([decision
   0331](docs/decisions/0331-the-desktop-s-one-system-clock-and-the-locale-s-conventions.md)):
   one reading, `newlocale(3)` into an object of its own, `nl_langinfo_l(3)`
@@ -381,7 +382,11 @@ PAM):
   `THOUSEP` and `_NL_TIME_FIRST_WEEKDAY` (2026-12-22, D-20261222-2056-13,
   item 14.2 (a)), and beside it `newlocale(3)`, `nl_langinfo_l(3)`,
   `freelocale(3)` and the week's first day, `_NL_TIME_WEEK_1STDAY`, and
-  nothing else (2026-12-24, D-20261224-0545-3): one safe type owns the
+  nothing else (2026-12-24, D-20261224-0545-3); the ten digits,
+  `_NL_CTYPE_OUTDIGIT0_MB` to `_NL_CTYPE_OUTDIGIT9_MB`, each copied to its
+  zero byte and taken only as one character of UTF-8, by the coordinator's
+  ruling of 2026-12-27 under that grant and D-20261227-1526-33 (decision
+  0331): one safe type owns the
   locale object, made by `newlocale` and freed on its drop; no
   `setlocale(3)` and no `uselocale(3)` anywhere; and a test reads two
   languages from two threads at once. Each binding function makes one call, and each
@@ -2066,7 +2071,7 @@ can test.
 | `atomos-database-terms` | What a workload's database and its migrations are called, said once for the configuration, the modules' migration declarations and atomos-db: a workload's role names, each hyphen an underscore, within PostgreSQL's identifiers; a migration's phase, a contract naming the expand it completes; and the one rule that a contract completes an expand that runs before it |
 | `atomos-db` | What every atomos service shares of its PostgreSQL database (roadmap M5.29): its migrations as data, each marked expand or contract and held to their order, the statements that prepare a database and its roles, every SQLSTATE's answer and retry as one table, the checked jsonb document, and the ledger's tables |
 | `atomos-reactor` | The one engine that moves bytes for atomos's servers and proxies: a thread per processor, each with its own listener and event loop, every connection's buffers and deadlines bounded, TLS without blocking, and datagrams steered to the thread that holds their connection |
-| `atomos-gettext` | GNU gettext's message catalogues: a PO file read and held complete, the MO file the C library looks a translation up in written and read back, and the order of the catalogues the C library looks a locale's message up in |
+| `atomos-gettext` | GNU gettext's message catalogues: a PO file read and held complete, the MO file the C library looks a translation up in written and read back, the order of the catalogues the C library looks a locale's message up in, and the one lookup of a message a shared library is handed |
 | `atomos-activation` | An app reached by D-Bus activation, as the Desktop Entry Specification has it: the bus name and object path a desktop file ID makes, and a launcher's `Activate`, `Open` and `ActivateAction` with the activation token, on GIO alone (decision 0239) |
 | `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, command search, layout widths, translations and settings, on GTK 4 and libadwaita |
 | `atomos-motion` | The desktop's one motion (decision 0257): the one duration, the pulse and the two curves -- what fades and what moves -- a leaf on nothing, which the kit gives libadwaita's animations and the compositor computes its frames by |
@@ -2143,7 +2148,7 @@ can test.
 | `atomos-cyclonedx` | A bill of materials held to CycloneDX's own JSON Schema: the schema as CycloneDX published it, pinned by its hashes, and the part of JSON Schema draft 7 it uses, and the same part of 2020-12, the dialect of the release document's schema (decision 0314), every other keyword refused |
 | `atomos-cyclonedx-form` | CycloneDX's JSON form, once: the members of a document atomos writes or reads as types, seven of CycloneDX's closed enumerations by one word each, and the one writer of CycloneDX (decision 0046, D-20261226-2153), which the one reader reads into (decision 0281) -- a leaf on serde and atomos-json |
 | `atomos-report-oracles` | The reports of atomos test held to their formats' own specifications: CTRF 0.4's normative schema written out, CTRF Stream's lifecycle and TAP 14's grammar, each reader held to its specification's own examples |
-| `atomos-textdomain` | The C library's locale: a message domain bound to the directory its catalogues are under and its messages to UTF-8, by bindtextdomain(3) and bind_textdomain_codeset(3), and the locale's radix, digit group separator and first weekday read by nl_langinfo_l(3), behind a safe interface |
+| `atomos-textdomain` | The C library's locale: a message domain bound to the directory its catalogues are under and its messages to UTF-8, by bindtextdomain(3) and bind_textdomain_codeset(3), the locale's radix, digit group separator, first weekday and digits read by nl_langinfo_l(3), behind a safe interface, and which locale a category is in, as POSIX orders the environment's variables |
 | `atomos-text-editor-model` | The Text Editor's model, without a screen: the settings a document discovers from its modelines, its EditorConfig files and its language, and the session, drafts and recent documents kept between runs, every input bounded |
 | `atomos-text-editor` | The Text Editor of the atomos Desktop: GNOME Text Editor ported to Rust on GTK 4, libadwaita and GtkSourceView |
 | `atomos-graph` | The one dependency model's engine (decision 0159): nodes of the caller's own types, the relations atomos names, and the analyses every graph of atomos is read by -- an order in levels with every cycle and why, closures and the chain that explains each, list scheduling by a priority under resources with a schedule's lower bounds, and k-of-n structure functions with their minimal cut sets -- pure, and the same to the byte for the same graph |
@@ -2219,6 +2224,7 @@ can test.
 | `atomos-test-harness` | The test harness of the targets of harness = false: a test program's tests chosen, run and said as libtest does, with libtest's options read by atomos-arguments, on the program's main thread where its tests need it (adopted from libtest-mimic) |
 | `atomos-roadmap` | The workspace's one reader of the roadmap, docs/planning/roadmap.md: its rows by their id, line, part and Done, a Done's share in per cent, and the rows its table of what was dropped or changed names -- for the repository's rules and the manual's build, depending on nothing of the workspace |
 | `atomos-quic` | QUIC's transport without input or output, adopted from quinn-proto (decision 0382): packets, frames, streams, loss recovery and congestion control, address validation and the amplification limit, connection IDs that carry their HMAC, the Retry token sealed; its packet protection and handshake the QUIC provider of `atomos-cryptography`; and the link attestation's pre-filter in front of an endpoint, silent to everyone without the project's contact key |
+| `atomos-time-notation` | atomos's one writer of times for a person, the desktop's and the command line's, on no GTK and no GLib: the time of day by gnome-desktop's sixteen translatable layouts on either clock, a date and a moment's age by one scheme -- the time today, "Yesterday", the weekday within the week, then the date, its year where it is not this year --, and a duration, its running face and its span in words, each in the crate's own message domain (roadmap M22.352) |
 | `atomos-unit-file` | systemd's unit files read and written once (systemd.syntax(7)): units, drop-ins and the managers' configuration read as systemd's parser reads them -- sections in order, assignments at their place, continued lines and comments -- and refused where systemd loads nothing; a command line's words and prefixes; and the typed form every unit is written from, rendered in one fixed order; a leaf |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
@@ -4537,7 +4543,10 @@ inherited from the workspace, each by the crate it is:
   and `atomos-dbus`, the one client of the manager writing and reading the
   message GDBus carries (decision 0150, amended 2026-12-23);
   where it watches the machine's clocks, on `atomos-system-clock`, the
-  desktop's one watch of them (decision 0331); an
+  desktop's one watch of them (decision 0331); where it writes a time of
+  day, a date, an age or a duration, on `atomos-time-notation`, the
+  desktop's one writer of them, which the kit's `calendar` reads in the
+  person's words (roadmap M22.352); an
   app whose data a system service of the lower layer holds, on
   `atomos-varlink`, over which it asks it -- the Weather its forecasts
   (decision 0206) -- and the Clocks and the Weather on `atomos-places`,
@@ -15110,7 +15119,9 @@ and the fifth narrowed to dpkg when apt left:
    `nl_langinfo` on 2026-12-22 (D-20261222-2056-13, item 14.2 (a)) and to
    `newlocale(3)`, `nl_langinfo_l(3)`, `freelocale(3)` and the item
    `_NL_TIME_WEEK_1STDAY` on 2026-12-24 (D-20261224-0545-3; §3, decision
-   0331); OS the owner's of 2026-12-22, decision 0261; MC the owner's of
+   0331), and to the items `_NL_CTYPE_OUTDIGIT0_MB` to
+   `_NL_CTYPE_OUTDIGIT9_MB` by the coordinator's ruling of 2026-12-27 under
+   it and D-20261227-1526-33; OS the owner's of 2026-12-22, decision 0261; MC the owner's of
    2026-12-26 under his rule for C libraries, in the coordinator's ruling,
    decision 0399).
 2. **Withdrawn 2026-12-20** with the live installer image (reconciliation

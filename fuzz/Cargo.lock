@@ -366,6 +366,7 @@ dependencies = [
  "atomos-synthetic",
  "atomos-syscall-process",
  "atomos-test-world",
+ "atomos-time-notation",
  "atomos-toolchain-file",
  "atomos-tsv",
  "jiff",
@@ -385,6 +386,7 @@ dependencies = [
  "atomos-palette",
  "atomos-places",
  "atomos-syscall-process",
+ "atomos-time-notation",
  "jiff",
  "thiserror",
 ]
@@ -954,6 +956,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
+ "atomos-gettext",
  "atomos-http-agent",
  "atomos-https",
  "atomos-ip-address",
@@ -966,6 +969,7 @@ dependencies = [
  "atomos-setting-lines",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-time-notation",
  "atomos-unbound-control",
  "atomos-uri",
  "atomos-version",
@@ -1765,6 +1769,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-error",
+ "atomos-gettext",
  "atomos-journal",
  "atomos-json",
  "atomos-namespace",
@@ -1776,6 +1781,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-systemd-client",
+ "atomos-time-notation",
  "atomos-varlink",
  "atomos-version",
  "serde",
@@ -1860,10 +1866,12 @@ dependencies = [
  "atomos-config",
  "atomos-database-terms",
  "atomos-error",
+ "atomos-gettext",
  "atomos-graph",
  "atomos-ingress-definition",
  "atomos-objects",
  "atomos-programs",
+ "atomos-time-notation",
  "atomos-unit-file",
  "thiserror",
 ]
@@ -2115,9 +2123,11 @@ version = "0.1.0"
 dependencies = [
  "atomos-catalogue",
  "atomos-error",
+ "atomos-gettext",
  "atomos-json",
  "atomos-syscall-process",
  "atomos-terminal-text",
+ "atomos-time-notation",
  "serde",
  "thiserror",
  "tracing",
@@ -2660,12 +2670,14 @@ dependencies = [
  "atomos-engine",
  "atomos-epoch",
  "atomos-error",
+ "atomos-gettext",
  "atomos-http-agent",
  "atomos-https",
  "atomos-intake",
  "atomos-json",
  "atomos-output",
  "atomos-security-documents",
+ "atomos-time-notation",
  "flate2",
  "hex",
  "jiff",
@@ -2890,6 +2902,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-gettext",
  "atomos-matching",
+ "atomos-time-notation",
  "thiserror",
 ]
 
@@ -3163,6 +3176,14 @@ name = "atomos-time-interface"
 version = "0.1.0"
 
 [[package]]
+name = "atomos-time-notation"
+version = "0.1.0"
+dependencies = [
+ "atomos-gettext",
+ "jiff",
+]
+
+[[package]]
 name = "atomos-time-record"
 version = "0.1.0"
 dependencies = [
@@ -3410,6 +3431,7 @@ dependencies = [
  "atomos-json",
  "atomos-matching",
  "atomos-places",
+ "atomos-time-notation",
  "jiff",
  "thiserror",
 ]

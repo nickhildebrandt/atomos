@@ -500,18 +500,6 @@ msgstr "%u का %u"
 msgid "A_bout Text Editor"
 msgstr "पाठ संपादक के बारे में (_A)"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "लगभग %u वर्ष पहले"
-msgstr[1] "लगभग %u वर्षों पहले"
-
-msgid "About a year ago"
-msgstr "लगभग एक वर्ष पहले"
-
-msgid "An hour ago"
-msgstr "एक घंटा पहले"
-
 msgid "Clear File History?"
 msgstr ""
 
@@ -554,9 +542,6 @@ msgstr ""
 
 msgid "Highlighting is off for this large document"
 msgstr ""
-
-msgid "Just now"
-msgstr "बस अभी"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -659,9 +644,6 @@ msgstr "सहेजे न गए दस्तावेज़ हैं"
 msgid "This action cannot be undone"
 msgstr ""
 
-msgid "Today"
-msgstr ""
-
 msgid "Trim Trailing Whitespace"
 msgstr ""
 
@@ -676,9 +658,6 @@ msgstr "पाठ फाइलें देखें और संपादि�
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "बिता कल"
 
 msgid "Zoom In"
 msgstr "बड़ा करें"

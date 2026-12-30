@@ -116,17 +116,6 @@ pub const TAB: Message = Message::new("Tab");
 /// A document without a language.
 pub const PLAIN_TEXT: Message = Message::new("Plain Text");
 
-/// How long ago a recent document was opened: within the minute.
-pub const JUST_NOW: Message = Message::new("Just now");
-/// Within the hour.
-pub const AN_HOUR_AGO: Message = Message::new("An hour ago");
-/// The day before.
-pub const YESTERDAY: Message = Message::new("Yesterday");
-/// About a year before.
-pub const A_YEAR_AGO: Message = Message::new("About a year ago");
-/// Years before, `%u` how many.
-pub const YEARS_AGO: Message = Message::counted("About %u year ago", "About %u years ago");
-
 /// A failure of the session's file, said in an alert over the window as
 /// the program quits (new in the port: upstream kept it to its log).
 pub const SESSION_UNSAVED: Message = Message::new("The session could not be saved");
@@ -474,11 +463,6 @@ pub fn all() -> Vec<Message> {
         SPACE,
         TAB,
         PLAIN_TEXT,
-        JUST_NOW,
-        AN_HOUR_AGO,
-        YESTERDAY,
-        A_YEAR_AGO,
-        YEARS_AGO,
         SESSION_UNSAVED,
         DRAFT_UNKEPT,
         DRAFTS_FULL,
@@ -501,7 +485,6 @@ pub fn all() -> Vec<Message> {
     all.extend(crate::language_dialog::messages());
     all.extend(crate::print::messages());
     all.extend(crate::properties::messages());
-    all.extend(crate::recent::messages());
     all.extend(crate::save_changes::messages());
     all.extend(crate::search_bar::messages());
     all.sort();
@@ -520,14 +503,6 @@ pub fn translated(message: Message) -> String {
 #[must_use]
 pub fn filled(message: Message, arguments: &[&str]) -> String {
     let template = translation::message(DOMAIN, &message);
-    atomos_gettext::filled(&template, &owned(arguments))
-}
-
-/// A counted message in the user's language, in the form the language uses
-/// for `count`, its placeholders filled with `arguments`.
-#[must_use]
-pub fn counted(message: Message, count: u64, arguments: &[&str]) -> String {
-    let template = translation::counted(DOMAIN, &message, count);
     atomos_gettext::filled(&template, &owned(arguments))
 }
 
@@ -558,7 +533,6 @@ pub fn note(message: Message) -> Option<&'static str> {
         COULD_NOT_RUN => {
             Some("translators: %s is what an app offers to do with a file, such as Open in Console")
         }
-        YEARS_AGO => Some("translators: %u is the number of years"),
         DRAFT_UNKEPT => Some(
             "translators: the first %s is replaced with the document title, the second %s with why its changes could not be written",
         ),
@@ -575,24 +549,5 @@ pub fn note(message: Message) -> Option<&'static str> {
             "translators: the first %s is replaced with the file's size, the second %s with the largest size opened, both as GLib writes sizes, such as \u{201c}1.1 GB\u{201d}",
         ),
         _ => crate::print::note(message).or_else(|| crate::search_bar::note(message)),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{Message, YEARS_AGO, counted};
-
-    /// A counted message takes the form its count asks, filled; without a
-    /// catalogue, English's.
-    #[test]
-    fn a_counted_message_takes_the_form_of_its_count() {
-        assert_eq!(counted(YEARS_AGO, 1, &["1"]), "About 1 year ago");
-        assert_eq!(counted(YEARS_AGO, 3, &["3"]), "About 3 years ago");
-        let unpaired = Message::new("%u time");
-        assert_eq!(
-            counted(unpaired, 2, &["2"]),
-            "2 time",
-            "a message without a plural form is its own plural"
-        );
     }
 }

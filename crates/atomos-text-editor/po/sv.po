@@ -551,18 +551,6 @@ msgstr "%u av %u"
 msgid "A_bout Text Editor"
 msgstr "_Om Textredigerare"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Ungefär %u år sedan"
-msgstr[1] "Ungefär %u år sedan"
-
-msgid "About a year ago"
-msgstr "Ungefär ett år sedan"
-
-msgid "An hour ago"
-msgstr "En timme sedan"
-
 msgid "Clear File History?"
 msgstr "Töm filhistorik?"
 
@@ -609,9 +597,6 @@ msgstr "Syntaxfärgning är avstängd för detta dokuments mycket långa rader"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
 msgstr "Syntaxfärgning är avstängd för detta stora dokument"
-
-msgid "Just now"
-msgstr "Just nu"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -727,10 +712,6 @@ msgstr "Det finns osparade dokument"
 msgid "This action cannot be undone"
 msgstr "Denna åtgärd kan inte ångras"
 
-# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
-msgid "Today"
-msgstr "I dag"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "Ta bort avslutande blanktecken"
@@ -746,9 +727,6 @@ msgstr "Visa och redigera textfiler"
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "I går"
 
 msgid "Zoom In"
 msgstr "Zooma in"

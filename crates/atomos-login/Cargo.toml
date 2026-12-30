@@ -31,6 +31,9 @@ atomos-cryptography = { workspace = true }
 atomos-dbus = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The one lookup's English, which a span is said in by the one writer of
+# times (roadmap M22.352, R9-1).
+atomos-gettext = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
 atomos-json = { workspace = true }
@@ -60,6 +63,8 @@ atomos-syscall-process = { workspace = true }
 # systemd asked to start a person's session, through the one client of its
 # manager.
 atomos-systemd-client = { workspace = true }
+# The one span in words a wait is said in (roadmap M22.352).
+atomos-time-notation = { workspace = true }
 # Varlink (decision 0136): the messages read and written, and
 # `org.varlink.service` answered.
 atomos-varlink = { workspace = true }

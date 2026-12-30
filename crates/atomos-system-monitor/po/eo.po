@@ -364,22 +364,6 @@ msgstr "loka konektilo"
 msgid "unknown type"
 msgstr "nekonata tipo"
 
-#. xgettext: weeks, days
-msgid "%uw%ud"
-msgstr "%us%ut"
-
-#. xgettext: days, hours (0 -> 23)
-msgid "%ud%02uh"
-msgstr "%ut%02uh"
-
-#. xgettext: hours (0 -> 23), minutes, seconds
-msgid "%u:%02u:%02u"
-msgstr "%u:%02u:%02u"
-
-#. xgettext: minutes, seconds, centiseconds
-msgid "%u:%02u.%02u"
-msgstr "%u:%02u.%02u"
-
 msgid "Keyboard Shortcuts"
 msgstr ""
 
@@ -724,21 +708,6 @@ msgstr "Ŝalti al procezoj"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Ŝalti al dosiersistemoj"
-
-msgid "Today %l∶%M %p"
-msgstr "Hodiaŭ %l:%M %p"
-
-msgid "Yesterday %l∶%M %p"
-msgstr "Hieraŭ %l:%M %p"
-
-msgid "%a %l∶%M %p"
-msgstr "%a %l:%M %p"
-
-msgid "%b %d %l∶%M %p"
-msgstr "%-d-a de %b %l:%M %p"
-
-msgid "%b %d %Y"
-msgstr "%-d-a de %b %Y"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"

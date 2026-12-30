@@ -2809,7 +2809,7 @@ pub(super) mod tests {
         )
         .expect_err("it did not end")
         .to_string();
-        assert_eq!(refused, "it did not end in 0.0 s");
+        assert_eq!(refused, "it did not end in 0.0\u{a0}s");
         assert!(
             !Path::new(&format!("/proc/{pid}")).exists(),
             "stopped and waited for"

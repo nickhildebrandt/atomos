@@ -551,18 +551,6 @@ msgstr "%u de %u"
 msgid "A_bout Text Editor"
 msgstr "Q_uant a l'Editor de text"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Fa aproximadament %u any"
-msgstr[1] "Fa aproximadament %u anys"
-
-msgid "About a year ago"
-msgstr "Fa aproximadament un any"
-
-msgid "An hour ago"
-msgstr "Fa una hora"
-
 msgid "Clear File History?"
 msgstr "Voleu netejar l'historial de fitxers?"
 
@@ -609,9 +597,6 @@ msgstr "El ressaltat està desactivat per a les línies molt llargues d'aquest d
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
 msgstr "El ressaltat està desactivat per a aquest document gran"
-
-msgid "Just now"
-msgstr "Ara mateix"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -727,10 +712,6 @@ msgstr "Hi ha documents sense desar"
 msgid "This action cannot be undone"
 msgstr "Aquesta acció no es pot desfer"
 
-# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
-msgid "Today"
-msgstr "Avui"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "Elimina els espais en blanc finals"
@@ -746,9 +727,6 @@ msgstr "Visualitza i edita fitxers de text"
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Ahir"
 
 msgid "Zoom In"
 msgstr "Apropa"

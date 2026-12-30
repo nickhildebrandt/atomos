@@ -548,18 +548,6 @@ msgstr "%u el %u"
 msgid "A_bout Text Editor"
 msgstr "_Pri Tekstredaktilo"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Proksimume antaŭ %u jaro"
-msgstr[1] "Proksimume antaŭ %u jaroj"
-
-msgid "About a year ago"
-msgstr "Proksimume antaŭ jaro"
-
-msgid "An hour ago"
-msgstr "Antaŭ unu horo"
-
 msgid "Clear File History?"
 msgstr "Ĉu forigi dosierhistorion?"
 
@@ -606,9 +594,6 @@ msgstr "Emfazo estas malŝaltita por la tre longaj linioj de ĉi tiu dokumento"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
 msgstr "Emfazo estas malŝaltita por ĉi tiu granda dokumento"
-
-msgid "Just now"
-msgstr "Nur nun"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -724,10 +709,6 @@ msgstr "Estas nekonservitaj dokumentoj"
 msgid "This action cannot be undone"
 msgstr "Tiu ago ne povas esti malfarita"
 
-# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
-msgid "Today"
-msgstr "Hodiaŭ"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "Forigi finajn blankspacojn"
@@ -743,9 +724,6 @@ msgstr "Vidi kaj redakti tekstajn dosierojn"
 
 msgid "Windows (CR+LF)"
 msgstr "Vindozo (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Hieraŭ"
 
 msgid "Zoom In"
 msgstr "Enzomi"

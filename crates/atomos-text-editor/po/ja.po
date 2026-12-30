@@ -547,17 +547,6 @@ msgstr "%u / %u"
 msgid "A_bout Text Editor"
 msgstr "テキストエディターについて(_B)"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "およそ %u 年前"
-
-msgid "About a year ago"
-msgstr "およそ 1 年前"
-
-msgid "An hour ago"
-msgstr "1 時間前"
-
 msgid "Clear File History?"
 msgstr "履歴を消去"
 
@@ -604,9 +593,6 @@ msgstr "この文書の行が非常に長いため、強調表示をオフにし
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
 msgstr "この文書は大きいため、強調表示をオフにしています"
-
-msgid "Just now"
-msgstr "たった今"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -722,10 +708,6 @@ msgstr "保存されていない文書があります"
 msgid "This action cannot be undone"
 msgstr "この操作は元に戻せません"
 
-# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
-msgid "Today"
-msgstr "今日"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "行末の空白を削除"
@@ -741,9 +723,6 @@ msgstr "テキストファイルの閲覧と編集"
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "昨日"
 
 msgid "Zoom In"
 msgstr "拡大"

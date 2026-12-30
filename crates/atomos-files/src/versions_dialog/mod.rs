@@ -23,7 +23,9 @@
 //! is undone as a copy or a trashing is. The buttons, repeated in every
 //! row, have no access key -- GTK would cycle between them, not press one
 //! -- and each is named for assistive technology by its version's day and
-//! time.
+//! time. Every day and time is written by the desktop's one scheme in the
+//! zone of Files's clock (`crate::format`, roadmap M22.352): a moment by
+//! both its names, its date and time and its name on the command line.
 
 mod imp;
 
@@ -36,7 +38,9 @@ use atomos_files_model::location::Location;
 use atomos_files_model::trash::Trash;
 use atomos_files_model::versions::{self, Error, Kind, Unkept, Version, Versions};
 use atomos_gettext::Message;
+use atomos_system_clock::SystemClock;
 
+use crate::format;
 use crate::messages::{self, counted, filled, translated};
 use crate::window::Window;
 
@@ -97,12 +101,15 @@ fn unkept(why: Unkept) -> String {
     })
 }
 
-/// Since when versions are kept, and how many are not shown, in the
-/// person's language: the page's description.
-fn description(found: &Versions) -> String {
+/// Since when versions are kept, by `clock`, and how many are not shown,
+/// in the person's language: the page's description.
+fn description(found: &Versions, clock: &SystemClock) -> String {
     let mut said = found.kept_from.as_ref().map_or_else(
         || translated(messages::NONE_KEPT),
-        |moment| filled(messages::KEPT_FROM, &[&day_and_time(moment.seconds())]),
+        |moment| {
+            let kept = format::kept(moment.seconds(), &moment.to_string(), clock);
+            filled(messages::KEPT_FROM, &[&kept])
+        },
     );
     if found.withheld > 0 {
         said.push(' ');
@@ -113,23 +120,6 @@ fn description(found: &Versions) -> String {
         ));
     }
     said
-}
-
-/// The local day and time of `seconds` of the Unix clock, as the dialog and
-/// the banner say when a version was kept: the weekday, the day, month and
-/// year, and the time.
-#[must_use]
-pub fn day_and_time(seconds: i64) -> String {
-    local(seconds, "%A, %-e %B %Y, %R")
-}
-
-/// The local time of `seconds` of the Unix clock in GLib's `format`; empty
-/// where GLib cannot place it.
-fn local(seconds: i64, format: &str) -> String {
-    glib::DateTime::from_unix_local(seconds)
-        .ok()
-        .and_then(|time| time.format(format).ok())
-        .map_or_default(String::from)
 }
 
 impl VersionsDialog {
@@ -151,7 +141,9 @@ impl VersionsDialog {
     /// Shows `found`, the versions of `path`, offering what `window` does
     /// with each.
     fn listed(&self, window: &Window, path: &Path, found: &Versions) {
-        let said = description(found);
+        // The window's machine's clock, which its tabs' listings read.
+        let clock = window.clock();
+        let said = description(found, &clock);
         if found.versions.is_empty() {
             self.none(String::new(), Some(said));
             return;
@@ -167,13 +159,13 @@ impl VersionsDialog {
             path.symlink_metadata().is_ok_and(|now| !now.is_dir())
                 && Trash::home(&glib::user_data_dir()).takes(path)
         });
-        let day = |version: &Version| local(version.moment.seconds(), "%A, %-e %B %Y");
+        let day = |version: &Version| format::kept_day(version.moment.seconds(), &clock);
         let mut rows = Vec::with_capacity(found.versions.len());
         for kept in found.versions.chunk_by(|one, next| day(one) == day(next)) {
             let group = adw::PreferencesGroup::new();
             group.set_title(&kept.first().map_or_default(day));
             for version in kept {
-                let row = self.row(window, path, version, copied);
+                let row = self.row(window, path, version, copied, &clock);
                 group.add(&row);
                 rows.push(row);
             }
@@ -188,19 +180,20 @@ impl VersionsDialog {
         }
     }
 
-    /// The row of `version` of `path`: activated it opens; where `copied`
-    /// says it may be copied back, its buttons restore it, and, a file's
-    /// version, replace the file now where `copied` says it may be put in
-    /// the trash.
+    /// The row of `version` of `path`, its times by `clock`: activated it
+    /// opens; where `copied` says it may be copied back, its buttons
+    /// restore it, and, a file's version, replace the file now where
+    /// `copied` says it may be put in the trash.
     fn row(
         &self,
         window: &Window,
         path: &Path,
         version: &Version,
         copied: Option<bool>,
+        clock: &SystemClock,
     ) -> adw::ActionRow {
         let row = adw::ActionRow::new();
-        row.set_title(&local(version.moment.seconds(), "%R"));
+        row.set_title(&format::time_of_day(version.moment.seconds(), clock));
         let size = match version.kind {
             Kind::File { bytes } => glib::format_size(bytes).to_string(),
             Kind::Folder { entries } => counted(
@@ -211,7 +204,7 @@ impl VersionsDialog {
         };
         row.set_subtitle(&format!(
             "{size} \u{b7} {}",
-            crate::format::date(version.modified)
+            format::date(version.modified, clock)
         ));
         row.set_activatable(true);
         let folder = matches!(version.kind, Kind::Folder { .. });
@@ -236,7 +229,7 @@ impl VersionsDialog {
             return row;
         };
         let into = path.parent().map_or_default(Path::to_path_buf);
-        let kept_at = day_and_time(version.moment.seconds());
+        let kept_at = format::kept(version.moment.seconds(), &version.moment.to_string(), clock);
         let restore = button(messages::RESTORE, messages::RESTORE_VERSION, &kept_at);
         let kept = version.path.clone();
         restore.connect_clicked(glib::clone!(
@@ -272,8 +265,8 @@ impl VersionsDialog {
 
 /// A row's flat button labelled `label`, centred on the row's line, with
 /// no access key -- each row has its own -- and named for assistive
-/// technology by `named` of `kept_at`, the day and time of the row's
-/// version.
+/// technology by `named` of `kept_at`, the moment the row's version was
+/// kept.
 fn button(label: Label, named: Message, kept_at: &str) -> gtk::Button {
     let button = gtk::Button::new();
     label::set_button(&button, label, translated);
@@ -287,13 +280,24 @@ fn button(label: Label, named: Message, kept_at: &str) -> gtk::Button {
 mod tests {
     use atomos_files_model::versions::{Unkept, Versions};
 
-    use super::{day_and_time, description, local, unkept};
+    use super::{description, unkept};
+    use crate::application::unset_clock as clock;
+    use crate::format;
 
-    /// A time GLib cannot place is said as nothing.
+    /// A moment that is no instant is said as nothing; the epoch by both
+    /// its names, its day and its time of day.
     #[test]
-    fn a_time_glib_cannot_place_is_said_as_nothing() {
-        assert_eq!(local(i64::MAX, "%R"), "");
-        assert_ne!(day_and_time(0), "");
+    fn a_moment_that_is_no_instant_is_said_as_nothing() {
+        let clock = clock();
+        assert_eq!(format::kept(i64::MAX, "max", &clock), "");
+        assert_eq!(format::kept_day(i64::MAX, &clock), "");
+        assert_eq!(format::time_of_day(i64::MAX, &clock), "");
+        assert_eq!(
+            format::kept(0, "19700101T000000Z", &clock),
+            "January 1 1970, 00\u{2236}00 (19700101T000000Z)"
+        );
+        assert_eq!(format::kept_day(0, &clock), "January 1 1970");
+        assert_eq!(format::time_of_day(0, &clock), "00\u{2236}00");
     }
 
     /// Each reason none are offered is said in words of its own.
@@ -319,7 +323,7 @@ mod tests {
     #[test]
     fn the_description_says_none_are_kept_so_far_and_how_many_are_withheld() {
         assert_eq!(
-            description(&Versions::default()),
+            description(&Versions::default(), &clock()),
             "No earlier versions have been kept here so far."
         );
         let withheld = Versions {
@@ -327,7 +331,7 @@ mod tests {
             ..Versions::default()
         };
         assert_eq!(
-            description(&withheld),
+            description(&withheld, &clock()),
             "No earlier versions have been kept here so far. \
              2 earlier versions are not shown: they were not yours to read then."
         );

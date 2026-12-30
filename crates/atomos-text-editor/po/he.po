@@ -558,20 +558,6 @@ msgstr "%u מתוך %u"
 msgid "A_bout Text Editor"
 msgstr "על _אודות עורך טקסט"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "בערך לפני שנה"
-msgstr[1] "בערך לפני שנתיים"
-msgstr[2] "בערך לפני %u שנים"
-msgstr[3] "בערך לפני %u שנים"
-
-msgid "About a year ago"
-msgstr "לפני כשנה"
-
-msgid "An hour ago"
-msgstr "לפני שעה"
-
 msgid "Clear File History?"
 msgstr "לנקות את היסטוריית הקבצים?"
 
@@ -618,9 +604,6 @@ msgstr "ההדגשה כבויה עבור השורות הארוכות מאוד ש
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
 msgstr "ההדגשה כבויה עבור מסמך גדול זה"
-
-msgid "Just now"
-msgstr "רק עכשיו"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -736,10 +719,6 @@ msgstr "ישנם מסמכים שלא נשמרו"
 msgid "This action cannot be undone"
 msgstr "פעולת זו לא ניתנת לביטול"
 
-# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
-msgid "Today"
-msgstr "היום"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "הסרת רווחים בסוף השורות"
@@ -755,9 +734,6 @@ msgstr "הצגת ועריכת קובצי טקסט"
 
 msgid "Windows (CR+LF)"
 msgstr "חלונות (CR+LF)"
-
-msgid "Yesterday"
-msgstr "אתמול"
 
 msgid "Zoom In"
 msgstr "התקרבות"

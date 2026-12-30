@@ -63,9 +63,14 @@ atomos-scanner-interface = { workspace = true }
 # A saved document and the draft's index replaced whole, the one way
 # (atomos_syscall_process::replacement::replace).
 atomos-syscall-process = { workspace = true }
+# The desktop's one system clock (decision 0331): a document saved dated
+# by its time in the machine's zone.
+atomos-system-clock = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 gtk = { workspace = true }
+# The machine's zone, and the clock's time in it a document is dated by.
+jiff = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
@@ -79,6 +84,9 @@ atomos-desktop-testkit = { workspace = true }
 atomos-json = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The desktop's one writer of spans, which each page delay of the interface
+# definition is held to (roadmap M22.352).
+atomos-time-notation = { workspace = true }
 # The scan service the window tests stand up in its place: Varlink,
 # answering de.ts13.atomos.Scanner as the service does.
 atomos-varlink = { workspace = true }

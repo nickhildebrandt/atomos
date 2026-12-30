@@ -241,7 +241,7 @@ impl ProcessesPage {
         let imp = self.imp();
         imp.own_uid.set(own_uid);
         let units = self.units();
-        let now = glib::DateTime::now_local().ok();
+        let now = Some(jiff::ZonedDateTime::now());
         let mut next: HashMap<(u32, u64), Value> = table
             .into_iter()
             .map(|value| ((value.pid, value.start_ticks), value))
@@ -279,7 +279,7 @@ impl ProcessesPage {
     /// Writes every process's texts anew, in the units now chosen.
     fn rewritten(&self) {
         let units = self.units();
-        let now = glib::DateTime::now_local().ok();
+        let now = Some(jiff::ZonedDateTime::now());
         for item in self.imp().items.borrow().values() {
             item.rewritten(units, now.as_ref());
         }

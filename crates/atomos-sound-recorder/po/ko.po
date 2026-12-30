@@ -91,7 +91,7 @@ msgstr ""
 msgid "Delete"
 msgstr "삭제"
 
-msgid "Seek 10s Backward"
+msgid "Seek 10 s Backward"
 msgstr ""
 
 msgid "Play"
@@ -100,7 +100,7 @@ msgstr "재생"
 msgid "Pause"
 msgstr "일시 중지"
 
-msgid "Seek 10s Forward"
+msgid "Seek 10 s Forward"
 msgstr ""
 
 msgid "Export"
@@ -139,38 +139,6 @@ msgstr "결과가 없습니다"
 
 msgid "Try a different search"
 msgstr ""
-
-msgid "Yesterday"
-msgstr "어제"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "%d일 전"
-
-msgid "Last week"
-msgstr "지난주"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "%d주 전"
-
-msgid "Last month"
-msgstr "지난달"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "%d달 전"
-
-msgid "Last year"
-msgstr "작년"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "%d년 전"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"

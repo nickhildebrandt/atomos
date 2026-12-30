@@ -102,8 +102,8 @@ msgstr "Hernoemen"
 msgid "Delete"
 msgstr "Verwijderen"
 
-msgid "Seek 10s Backward"
-msgstr "10s terugspoelen"
+msgid "Seek 10 s Backward"
+msgstr "10 s terugspoelen"
 
 msgid "Play"
 msgstr "Afspelen"
@@ -111,8 +111,8 @@ msgstr "Afspelen"
 msgid "Pause"
 msgstr "Pauzeren"
 
-msgid "Seek 10s Forward"
-msgstr "10s doorspoelen"
+msgid "Seek 10 s Forward"
+msgstr "10 s doorspoelen"
 
 msgid "Export"
 msgstr "Exporteren"
@@ -155,42 +155,6 @@ msgstr "Geen resultaten gevonden"
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Try a different search"
 msgstr "Probeer een andere zoekopdracht"
-
-msgid "Yesterday"
-msgstr "Gisteren"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "%d dag geleden"
-msgstr[1] "%d dagen geleden"
-
-msgid "Last week"
-msgstr "Vorige week"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "%d week geleden"
-msgstr[1] "%d weken geleden"
-
-msgid "Last month"
-msgstr "Vorige maand"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "%d maand geleden"
-msgstr[1] "%d maanden geleden"
-
-msgid "Last year"
-msgstr "Vorig jaar"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "%d jaar geleden"
-msgstr[1] "%d jaar geleden"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"

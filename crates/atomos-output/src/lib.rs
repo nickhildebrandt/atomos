@@ -728,7 +728,7 @@ mod tests {
             .map(|line| {
                 let line = line.trim_end();
                 match line.rsplit_once("  ") {
-                    Some((left, right)) if right.ends_with(" s") || right == "cached" => {
+                    Some((left, right)) if right.ends_with("\u{a0}s") || right == "cached" => {
                         left.trim_end().to_owned()
                     }
                     _ => line.to_owned(),
@@ -773,8 +773,9 @@ mod tests {
         );
         assert_eq!(
             said(&kept).lines().nth(1).map(str::len),
-            Some(100 + 2),
-            "spread across the width, the check mark two bytes more than its column"
+            Some(100 + 2 + 1),
+            "spread across the width, the check mark two bytes more than its column and the \
+             no-break space of the time one"
         );
     }
 

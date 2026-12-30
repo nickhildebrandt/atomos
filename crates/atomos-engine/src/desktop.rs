@@ -116,7 +116,8 @@ fn compiled() -> String {
 /// declares -- its desktop entry, its settings schema and their compiled
 /// form, where any declares one, its D-Bus activation file, an icon named
 /// by its identifier in the `hicolor` theme, and a message catalogue of its
-/// domain, its name.
+/// domain, its name; and a catalogue of a library with a domain of its own
+/// ([`atomos_programs::CATALOGUE_LIBRARIES`], roadmap M22.352).
 fn placed(programs: &[&'static Program], file: &str) -> Option<Placed> {
     if let Some(program) = programs.iter().find(|program| file == under(program.path)) {
         return Some(Placed::Program(program));
@@ -127,10 +128,26 @@ fn placed(programs: &[&'static Program], file: &str) -> Option<Placed> {
             .any(|program| program.carries(atomos_programs::Datum::Schema))
             .then_some(Placed::Data);
     }
+    if of_library(file) {
+        return Some(Placed::Data);
+    }
     programs
         .iter()
         .any(|program| of_program(program, file))
         .then_some(Placed::Data)
+}
+
+/// Whether `file` is a message catalogue, in a language, of a library with
+/// a domain of its own.
+fn of_library(file: &str) -> bool {
+    file.strip_prefix("usr/share/locale/")
+        .and_then(|rest| rest.split_once('/'))
+        .is_some_and(|(language, _)| {
+            !language.is_empty()
+                && atomos_programs::CATALOGUE_LIBRARIES.iter().any(|library| {
+                    under(&atomos_programs::catalogue_place(library, language)) == file
+                })
+        })
 }
 
 /// Whether `file` is data `program` declares.
@@ -498,6 +515,9 @@ pub(crate) mod tests {
             format!("usr/share/icons/hicolor/48x48/apps/{identifier}.png"),
             format!("usr/share/icons/hicolor/symbolic/apps/{identifier}-symbolic.svg"),
             "usr/share/locale/pt_BR/LC_MESSAGES/atomos-text-editor.mo".to_owned(),
+            // The catalogue of the desktop's one writer of times, a library
+            // with a domain of its own.
+            "usr/share/locale/de/LC_MESSAGES/atomos-time-notation.mo".to_owned(),
         ] {
             assert_eq!(placed(&programs, &data), Some(Placed::Data), "{data}");
         }
@@ -513,6 +533,8 @@ pub(crate) mod tests {
             // A catalogue of no app's domain, and one of no language.
             "usr/share/locale/de/LC_MESSAGES/sudo.mo",
             "usr/share/locale//LC_MESSAGES/atomos-calculator.mo",
+            "usr/share/locale//LC_MESSAGES/atomos-time-notation.mo",
+            "usr/share/locale/de/LC_MESSAGES/atomos-time-notation.po",
             "usr/share/locale/de",
             "etc/passwd",
             // AppStream's metadata, which the bundle does not carry: there

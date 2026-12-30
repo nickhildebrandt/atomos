@@ -55,9 +55,15 @@ atomos-namespace = { workspace = true }
 # The model: the processes, the resources and the file systems, read from
 # the kernel and signalled, without a screen.
 atomos-system-monitor-model = { workspace = true }
+# The desktop's one scheme of ages, a process's start, and its one span in
+# words, a process's processor time (roadmap M22.352).
+atomos-time-notation = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 gtk = { workspace = true }
+# The instant now in the machine's zone, which a process's start is dated
+# from.
+jiff = { workspace = true }
 
 [dev-dependencies]
 # The headless display, the harness, the reference pictures and the

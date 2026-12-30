@@ -549,19 +549,6 @@ msgstr "%u z %u"
 msgid "A_bout Text Editor"
 msgstr "O _aplikaci Textový editor"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Zhruba před %u rokem"
-msgstr[1] "Zhruba před %u roky"
-msgstr[2] "Zhruba před %u lety"
-
-msgid "About a year ago"
-msgstr "Zhruba před rokem"
-
-msgid "An hour ago"
-msgstr "Před hodinou"
-
 msgid "Clear File History?"
 msgstr "Vymazat historii souborů?"
 
@@ -608,9 +595,6 @@ msgstr "Zvýrazňování je kvůli velmi dlouhým řádkům tohoto dokumentu vyp
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
 msgstr "Zvýrazňování je pro tento velký dokument vypnuto"
-
-msgid "Just now"
-msgstr "Právě teď"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -726,10 +710,6 @@ msgstr "Jsou zde neuložené dokumenty"
 msgid "This action cannot be undone"
 msgstr "Tuto akci nelze vrátit zpět"
 
-# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
-msgid "Today"
-msgstr "dnes"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "Odstranit koncové mezery"
@@ -745,9 +725,6 @@ msgstr "Prohlížet a upravovat textové soubory"
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Včera"
 
 msgid "Zoom In"
 msgstr "Přiblížit"

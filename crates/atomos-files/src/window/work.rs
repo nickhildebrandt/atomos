@@ -235,12 +235,12 @@ impl Window {
         };
         let history = self.history();
         let trash = Trash::home(&glib::user_data_dir());
+        let now = self.civil_now();
         self.run(
             &title,
             Scope::Write,
             Vec::new(),
             move |cancel, progress| {
-                let now = civil_now();
                 let total = paths.len();
                 let mut trashed = Vec::with_capacity(total);
                 for path in &paths {
@@ -321,6 +321,7 @@ impl Window {
         let history = self.history();
         let asking = self.asking();
         let trash = Trash::home(&glib::user_data_dir());
+        let now = self.civil_now();
         self.run(
             &title,
             Scope::Write,
@@ -336,7 +337,7 @@ impl Window {
                     &version,
                     &present,
                     &trash,
-                    &civil_now(),
+                    &now,
                     &appendix,
                     &Bounds::DEFAULT,
                     cancel,
@@ -701,6 +702,7 @@ impl Window {
         let history = self.history();
         let title = labelled(&record, true);
         let trash = Trash::home(&glib::user_data_dir());
+        let now = self.civil_now();
         self.run(
             &title,
             Scope::Write,
@@ -712,7 +714,6 @@ impl Window {
                     first: &first,
                     nth: &nth,
                 };
-                let now = civil_now();
                 concluded(
                     undo::redo(&record, &trash, &now, &appendix, cancel, progress),
                     false,
@@ -970,26 +971,6 @@ fn count(count: usize) -> u64 {
     u64::try_from(count).unwrap_or(u64::MAX)
 }
 
-/// The local time now, as the trash specification writes a deletion;
-/// the epoch's where GLib cannot tell it.
-fn civil_now() -> jiff::civil::DateTime {
-    let now = glib::DateTime::now_local().ok();
-    now.and_then(|now| {
-        let part = |value: i32| i8::try_from(value).ok();
-        jiff::civil::DateTime::new(
-            i16::try_from(now.year()).ok()?,
-            part(now.month())?,
-            part(now.day_of_month())?,
-            part(now.hour())?,
-            part(now.minute())?,
-            part(now.second())?,
-            0,
-        )
-        .ok()
-    })
-    .unwrap_or_default()
-}
-
 /// The name a person reads of `path`.
 fn display_name(path: &Path) -> String {
     path.file_name().map_or_else(
@@ -1018,7 +999,7 @@ mod tests {
 
     use atomos_files_model::operation::Progress;
 
-    use super::{Finished, civil_now, display_name, fraction, joined, starring_failure};
+    use super::{Finished, display_name, fraction, joined, starring_failure};
 
     /// How far an operation is: by bytes where they are known, by items
     /// otherwise, nothing of nothing.
@@ -1040,12 +1021,6 @@ mod tests {
     fn a_name_is_the_last_part_of_a_path() {
         assert_eq!(display_name(Path::new("/srv/report.txt")), "report.txt");
         assert_eq!(display_name(Path::new("/")), "/");
-    }
-
-    /// The local time now is a time of this era.
-    #[test]
-    fn the_time_now_is_read() {
-        assert!(civil_now().year() >= 2024);
     }
 
     /// The work's end is handed on as it is; a panic is said as a failure

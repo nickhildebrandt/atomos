@@ -83,12 +83,12 @@ Window AtomosWeatherWindow [named]
                                     Generic GtkBox
                                       Generic GtkBox
                                         Label GtkLabel "Sonnenaufgang" [named]
-                                        Label GtkLabel "09:18" [named]
+                                        Label GtkLabel "09\u{2236}18" [named]
                                   ListItem AdwActionRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
                                         Label GtkLabel "Sonnenuntergang" [named]
-                                        Label GtkLabel "15:11" [named]
+                                        Label GtkLabel "15\u{2236}11" [named]
                         Generic GtkBox
                           Label GtkLabel "Vor 5 Minuten aktualisiert." [named]
                           Label GtkLabel "Wetterdaten von MET Norway, lizenziert unter CC BY 4.0" [named]

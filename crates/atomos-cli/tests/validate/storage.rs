@@ -12,7 +12,7 @@ use super::{atomos, directory, one};
 fn as_golden(at: &std::path::Path, out: &std::process::Output) -> String {
     let directory = at.display().to_string();
     let timed = |line: &str| -> String {
-        let Some(rest) = line.strip_suffix(" s") else {
+        let Some(rest) = line.strip_suffix("\u{a0}s") else {
             return line.to_owned();
         };
         match rest.rsplit_once(' ') {
@@ -20,7 +20,7 @@ fn as_golden(at: &std::path::Path, out: &std::process::Output) -> String {
                 if !seconds.is_empty()
                     && seconds.chars().all(|c| c.is_ascii_digit() || c == '.') =>
             {
-                format!("{before} [..] s")
+                format!("{before} [..]\u{a0}s")
             }
             _ => line.to_owned(),
         }

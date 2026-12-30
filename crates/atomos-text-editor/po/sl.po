@@ -557,20 +557,6 @@ msgstr "%u of %u"
 msgid "A_bout Text Editor"
 msgstr "_O programu"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Pred približno %u leti."
-msgstr[1] "Pred približno %u letom."
-msgstr[2] "Pred približno %u letoma."
-msgstr[3] "Pred približno %u. leti."
-
-msgid "About a year ago"
-msgstr "Pred enim letom"
-
-msgid "An hour ago"
-msgstr "Pred 1 uro"
-
 msgid "Clear File History?"
 msgstr "Ali želite počistiti zgodovino datotek?"
 
@@ -617,9 +603,6 @@ msgstr "Poudarjanje skladnje je zaradi zelo dolgih vrstic dokumenta izklopljeno"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
 msgstr "Poudarjanje skladnje je za ta velik dokument izklopljeno"
-
-msgid "Just now"
-msgstr "Ravnokar"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -735,10 +718,6 @@ msgstr "Odprti so neshranjeni dokumenti"
 msgid "This action cannot be undone"
 msgstr "Tega dejanja ni mogoče razveljaviti"
 
-# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
-msgid "Today"
-msgstr "Danes"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "Odstrani presledke na koncu vrstic"
@@ -754,9 +733,6 @@ msgstr "Pregledovanje in urejanje besedilnih datotek"
 
 msgid "Windows (CR+LF)"
 msgstr "Okna (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Včeraj"
 
 msgid "Zoom In"
 msgstr "Približaj"

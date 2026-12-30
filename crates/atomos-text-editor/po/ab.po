@@ -498,18 +498,6 @@ msgstr ""
 msgid "A_bout Text Editor"
 msgstr ""
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] ""
-msgstr[1] ""
-
-msgid "About a year ago"
-msgstr ""
-
-msgid "An hour ago"
-msgstr ""
-
 msgid "Clear File History?"
 msgstr ""
 
@@ -551,9 +539,6 @@ msgid "Highlighting is off for this document’s very long lines"
 msgstr ""
 
 msgid "Highlighting is off for this large document"
-msgstr ""
-
-msgid "Just now"
 msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
@@ -657,9 +642,6 @@ msgstr ""
 msgid "This action cannot be undone"
 msgstr ""
 
-msgid "Today"
-msgstr ""
-
 msgid "Trim Trailing Whitespace"
 msgstr ""
 
@@ -674,9 +656,6 @@ msgstr ""
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Иацы"
 
 msgid "Zoom In"
 msgstr ""

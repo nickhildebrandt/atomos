@@ -11,6 +11,7 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_files_model::location::Location;
 use atomos_files_model::navigation::Navigation;
+use atomos_system_clock::SystemClock;
 
 use super::State;
 use crate::item::Item;
@@ -94,6 +95,10 @@ pub struct Browser {
     pub(super) monitor: RefCell<Option<gio::FileMonitor>>,
     /// A reading again the monitor asked for, not yet begun.
     pub(super) pending: RefCell<Option<glib::SourceId>>,
+    /// The clock its items' dates are written by, given by
+    /// [`super::Browser::new`] (before that the unset one,
+    /// [`crate::application::unset_clock`]).
+    pub(super) clock: RefCell<SystemClock>,
 }
 
 impl Default for Browser {
@@ -130,6 +135,7 @@ impl Default for Browser {
             generation: Cell::new(0),
             monitor: RefCell::default(),
             pending: RefCell::default(),
+            clock: RefCell::new(crate::application::unset_clock()),
         }
     }
 }

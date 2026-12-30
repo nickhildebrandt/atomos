@@ -18,6 +18,7 @@ use atomos_document_scanner_model::options::ScanType;
 use atomos_document_scanner_model::page::Page;
 use atomos_document_scanner_model::scanner::{Capabilities, Scanner};
 use atomos_scanner_interface::service::Stopper;
+use atomos_system_clock::SystemClock;
 
 use crate::drafting::Drafted;
 use crate::page_item::PageItem;
@@ -70,6 +71,11 @@ pub struct Window {
     pub(super) scanning: Cell<bool>,
     /// The scan service.
     pub(super) service: RefCell<Scanning>,
+    /// The clock a document saved is dated by: the machine's, given as the
+    /// window is made; until then a clock at the epoch in UTC that tells no
+    /// one, so that no reader of it has an absent case -- as Files' window
+    /// holds its own.
+    pub(super) clock: RefCell<SystemClock>,
     /// The document.
     pub(super) book: RefCell<Book>,
     /// The pages as the list shows them.
@@ -123,6 +129,12 @@ impl Default for Window {
             settings: OnceCell::default(),
             scanning: Cell::default(),
             service: RefCell::default(),
+            clock: RefCell::new(SystemClock::fixed(
+                jiff::Timestamp::UNIX_EPOCH,
+                std::time::Duration::ZERO,
+                jiff::tz::TimeZone::UTC,
+                drop,
+            )),
             book: RefCell::default(),
             pages: gtk::SingleSelection::new(Some(store.clone())),
             store,

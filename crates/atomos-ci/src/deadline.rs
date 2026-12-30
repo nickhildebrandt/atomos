@@ -1212,35 +1212,35 @@ mod tests {
         let said = |within, basis| Deadline { within, basis }.to_string();
         assert_eq!(
             said(seconds(900), Basis::Measured { runs: 5 }),
-            "15 min 00 s (three times the most its last 5 runs here took)"
+            "15\u{a0}min (three times the most its last 5 runs here took)"
         );
         assert_eq!(
             said(seconds(30), Basis::Measured { runs: 1 }),
-            "30.0 s (three times what its one run here took)"
+            "30.0\u{a0}s (three times what its one run here took)"
         );
         assert_eq!(
             said(seconds(1_800), Basis::Hung),
-            "30 min 00 s (held down, as runs of it here hung)"
+            "30\u{a0}min (held down, as runs of it here hung)"
         );
         assert_eq!(
             said(seconds(1_800), Basis::Unmeasured),
-            "30 min 00 s (never measured here)"
+            "30\u{a0}min (never measured here)"
         );
         assert_eq!(
             said(seconds(300), Basis::Floor),
-            "5 min 00 s (the least it is given)"
+            "5\u{a0}min (the least it is given)"
         );
         assert_eq!(
             said(seconds(2_100), Basis::Elsewhere { runs: 7 }),
-            "35 min 00 s (never measured here; three times the most its 7 runs kept elsewhere took)"
+            "35\u{a0}min (never measured here; three times the most its 7 runs kept elsewhere took)"
         );
         assert_eq!(
             said(seconds(1_809), Basis::Elsewhere { runs: 1 }),
-            "30 min 09 s (never measured here; three times what its one run kept elsewhere took)"
+            "30\u{a0}min 9\u{a0}s (never measured here; three times what its one run kept elsewhere took)"
         );
         assert_eq!(
             said(seconds(900), Basis::Step),
-            "15 min 00 s (never measured here; its step's deadline, the most it is given)"
+            "15\u{a0}min (never measured here; its step's deadline, the most it is given)"
         );
     }
 

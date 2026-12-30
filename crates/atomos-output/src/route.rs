@@ -481,8 +481,9 @@ impl Drop for Route {
     }
 }
 
-/// What the end of a step's line says of an ending that took `took`:
-/// `failed after 18.2 s`, `no answer after 8.1 s`.
+/// What the end of a step's line says of an ending that took `took`, its
+/// time by the one writer of a duration ([`look::duration`]): `failed after
+/// 18.2 s`, `no answer after 8.1 s`, a no-break space before the unit.
 fn after(ending: StepOutcome, took: Duration) -> String {
     format!("{ending} after {}", look::duration(took))
 }
@@ -692,7 +693,7 @@ mod tests {
                 lines[1].starts_with(&format!("   {} Ask gw01's resolver", look.dim("[1/2]"))),
                 "{said}"
             );
-            let end = look.warn("no answer after 0.0 s");
+            let end = look.warn("no answer after 0.0\u{a0}s");
             assert!(lines[1].ends_with(&end), "{said}");
             assert!(!lines[1].contains("failed"), "{said}");
             assert!(
@@ -738,7 +739,7 @@ mod tests {
             .find(|line| line.contains("Ask gw01's resolver"))
             .expect("its line");
         assert!(
-            asked.trim_end().ends_with("no answer after 0.0 s"),
+            asked.trim_end().ends_with("no answer after 0.0\u{a0}s"),
             "{screen:?}"
         );
         assert!(
@@ -754,7 +755,7 @@ mod tests {
         let text = String::from_utf8_lossy(&drawn);
         let look = crate::Look::new(true);
         assert!(
-            text.contains(&look.warn("no answer after 0.0 s")),
+            text.contains(&look.warn("no answer after 0.0\u{a0}s")),
             "{text:?}"
         );
     }

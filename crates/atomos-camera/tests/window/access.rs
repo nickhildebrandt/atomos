@@ -218,6 +218,7 @@ fn unserved_after_closing() {
         &fresh_settings(),
         places(root.path()),
         TESTED,
+        super::clock(),
     );
     window.present();
     window.open();
@@ -399,8 +400,13 @@ fn early() {
     super::portal::answer(Answers::Granted);
     let settings = fresh_settings();
     let application = super::registered();
-    let window =
-        atomos_camera::window::Window::new(&application, &settings, places(root.path()), TESTED);
+    let window = atomos_camera::window::Window::new(
+        &application,
+        &settings,
+        places(root.path()),
+        TESTED,
+        super::clock(),
+    );
     window.present();
     window.open();
     closed(&window);

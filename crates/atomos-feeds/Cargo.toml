@@ -30,6 +30,9 @@ atomos-cryptography = { workspace = true }
 # resolver is asked and its answer.
 atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
+# The one lookup's English, which a span is said in by the one writer of
+# times (roadmap M22.352, R9-1).
+atomos-gettext = { workspace = true }
 # The one client's driver: its policy, its requests, its bounded read and
 # its failures, which the HTTPS client below asks with (decision 0405).
 atomos-http-agent = { workspace = true }
@@ -67,6 +70,9 @@ atomos-setting-lines = { workspace = true }
 # for: atomos-syscall's (decision 0125).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# How long ago a version was fetched, by the one writer of a duration
+# (roadmap M22.352).
+atomos-time-notation = { workspace = true }
 # The resolver told to read its zones again over its control socket, by
 # atomos's own client (decision 0313).
 atomos-unbound-control = { workspace = true }

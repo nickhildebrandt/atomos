@@ -83,7 +83,7 @@ fn rain_beginning_within_twelve_hours_is_named_with_its_hour() {
     assert_eq!(at.timestamp(), instant(midnight() + 13 * 3600));
     assert_eq!(
         found[0].text(&Clock::TwentyFourHour, METRIC).to_string(),
-        "Rain expected from 13:00"
+        "Rain expected from 13\u{2236}00"
     );
     assert!(
         at_hour_is_quiet(&forecast, 0),
@@ -161,7 +161,7 @@ fn snow_and_sleet_ending_and_beginning_are_told_apart() {
     );
     assert_eq!(
         found[0].text(&Clock::TwentyFourHour, METRIC).to_string(),
-        "Snow ending around 05:00"
+        "Snow ending around 05\u{2236}00"
     );
     let sleet = made(1, &|_| 1.0, &|hour| {
         if hour >= 3 { "lightsleet" } else { "fog" }
@@ -170,7 +170,7 @@ fn snow_and_sleet_ending_and_beginning_are_told_apart() {
         at(&sleet, 0)[0]
             .text(&Clock::TwentyFourHour, METRIC)
             .to_string(),
-        "Sleet expected from 03:00"
+        "Sleet expected from 03\u{2236}00"
     );
     let raining = made(1, &|_| 4.0, &|hour| {
         if hour < 2 {
@@ -183,7 +183,7 @@ fn snow_and_sleet_ending_and_beginning_are_told_apart() {
         at(&raining, 0)[0]
             .text(&Clock::TwentyFourHour, METRIC)
             .to_string(),
-        "Rain ending around 02:00"
+        "Rain ending around 02\u{2236}00"
     );
     let sleeting = made(1, &|_| 4.0, &|hour| {
         if hour < 2 { "sleet" } else { "cloudy" }
@@ -192,7 +192,7 @@ fn snow_and_sleet_ending_and_beginning_are_told_apart() {
         at(&sleeting, 0)[0]
             .text(&Clock::TwentyFourHour, METRIC)
             .to_string(),
-        "Sleet ending around 02:00"
+        "Sleet ending around 02\u{2236}00"
     );
     let snow = made(1, &|_| -4.0, &|hour| {
         if hour >= 2 { "heavysnow" } else { "cloudy" }
@@ -201,7 +201,7 @@ fn snow_and_sleet_ending_and_beginning_are_told_apart() {
         at(&snow, 0)[0]
             .text(&Clock::TwentyFourHour, METRIC)
             .to_string(),
-        "Snow expected from 02:00"
+        "Snow expected from 02\u{2236}00"
     );
     let always = made(1, &|_| 4.0, &|_| "rain");
     assert!(

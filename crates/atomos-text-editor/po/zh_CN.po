@@ -543,17 +543,6 @@ msgstr "%u 共 %u"
 msgid "A_bout Text Editor"
 msgstr "关于文本编辑器(_B)"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "大约 %u 年前"
-
-msgid "About a year ago"
-msgstr "大约一年前"
-
-msgid "An hour ago"
-msgstr "一小时前"
-
 msgid "Clear File History?"
 msgstr "清理文件历史？"
 
@@ -600,9 +589,6 @@ msgstr "此文档的行过长，已关闭高亮"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
 msgstr "此文档过大，已关闭高亮"
-
-msgid "Just now"
-msgstr "刚才"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -718,10 +704,6 @@ msgstr "存在未保存的文档"
 msgid "This action cannot be undone"
 msgstr "此操作无法撤消"
 
-# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
-msgid "Today"
-msgstr "今天"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "删除行尾空白"
@@ -737,9 +719,6 @@ msgstr "查看和编辑文本文件"
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "昨天"
 
 msgid "Zoom In"
 msgstr "放大"

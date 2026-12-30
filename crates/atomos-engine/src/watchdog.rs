@@ -608,7 +608,7 @@ mod tests {
         });
         assert_eq!(more, Duration::from_millis(657_600));
         let limit = Limit::minutes(2).and(more);
-        assert_eq!(limit.to_string(), "12 min 58 s");
+        assert_eq!(limit.to_string(), "12\u{a0}min 58\u{a0}s");
         assert_eq!(
             super::allowance(crate::index::Weight::default()),
             Duration::ZERO
@@ -650,7 +650,7 @@ mod tests {
         };
         assert_eq!(
             overran.to_string(),
-            "step \"Install OpenSSH server\" (module ssh) exceeded its limit of 2 min: package \
+            "step \"Install OpenSSH server\" (module ssh) exceeded its limit of 2\u{a0}min: package \
              openssh-server, script postinst (/var/lib/dpkg/info/openssh-server.postinst) was \
              running, and was ended"
         );
@@ -661,7 +661,7 @@ mod tests {
         };
         assert!(
             long.to_string()
-                .ends_with("of 2 h 0 min (a measured reason): the build's own work was running, which cannot be interrupted, so the build ends"),
+                .ends_with("of 2\u{a0}h (a measured reason): the build's own work was running, which cannot be interrupted, so the build ends"),
             "{long}"
         );
     }
@@ -836,7 +836,7 @@ mod tests {
         };
         assert_eq!(
             overran.to_string(),
-            "stage \"Compress\" exceeded its limit of 30 s: `xz -9` (process 42) was running, \
+            "stage \"Compress\" exceeded its limit of 30\u{a0}s: `xz -9` (process 42) was running, \
              and was ended"
         );
     }
@@ -1081,12 +1081,12 @@ mod tests {
         };
         assert_eq!(
             overran.to_string(),
-            "step \"Install the desktop\" (module desktop) exceeded its limit of 2 min, besides \
-             the 38 min it waited for the build's files: the build was waiting for \
+            "step \"Install the desktop\" (module desktop) exceeded its limit of 2\u{a0}min, \
+             besides the 38\u{a0}min it waited for the build's files: the build was waiting for \
              https://archive.test/pool/l/libllvm19.deb (25978316 bytes): 1000000 bytes came, of \
-             its files or from their host, in 43 min 20 s, 384 bytes a second, and none for 42 \
-             min 40 s, past the 42 min 30 s its fetcher goes without one and still fetches; a \
-             wait cannot be interrupted, so the build ends"
+             its files or from their host, in 43\u{a0}min 20\u{a0}s, 384 bytes a second, and \
+             none for 42\u{a0}min 40\u{a0}s, past the 42\u{a0}min 30\u{a0}s its fetcher goes \
+             without one and still fetches; a wait cannot be interrupted, so the build ends"
         );
     }
 

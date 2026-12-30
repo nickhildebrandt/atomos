@@ -9,13 +9,18 @@ use std::path::Path;
 use std::rc::Rc;
 
 use adw::prelude::*;
-use atomos_camera::application::PROGRAM;
+use atomos_camera::application::{self, PROGRAM};
 use atomos_camera::keys;
 use atomos_camera::messages::{self, translated};
 use atomos_camera::settings::{self, keys as setting};
 use atomos_desktop_kit::layout::{MINIMUM_HEIGHT, MINIMUM_WIDTH};
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::{accessibility, conformance, layout, picture};
+use atomos_journal::Priority;
+use atomos_journal::message::camera::CAMERA_KERNEL_CLOCK_REFUSED;
+use atomos_system_clock::{Event, Fault};
+use jiff::tz::TimeZone;
 
 use super::{
     Answers, FRONT, TESTED, closed, drained, fixture, fresh_settings, golden, opened, opened_with,
@@ -48,6 +53,15 @@ pub(crate) fn application_tests() -> Vec<Test> {
         Test::new("the_primary_menu_is_the_kit_s_standard_group", menu),
         Test::new("the_viewfinder_works_at_the_smallest_size", narrowest),
         Test::new("the_command_line_says_its_version", version),
+        Test::new("the_camera_says_what_its_clock_tells_it", clock_told),
+        Test::new(
+            "a_machine_whose_clock_cannot_be_watched_starts_no_camera",
+            clockless,
+        ),
+        Test::new(
+            "the_camera_s_clock_is_in_the_machine_s_zone_from_the_start",
+            zoned,
+        ),
         Test::new("the_command_line_without_settings_fails", without_settings),
         Test::new(
             "refused_translations_leave_the_messages_english",
@@ -130,6 +144,7 @@ fn disconnected() {
         &fresh_settings(),
         places(root.path()),
         TESTED,
+        super::clock(),
     );
     window.open();
     assert_eq!(window.state(), atomos_camera_model::capture::State::Failed);
@@ -363,4 +378,59 @@ fn compiled_schema() {
         &fixture("settings"),
         std::path::Path::new(env!("CARGO_TARGET_TMPDIR")),
     );
+}
+
+/// Requirement: what the Camera's clock tells it is said where it is a
+/// fault, with its cause, and asks nothing else of it -- each capture
+/// reads the clock anew (decision 0331; clarity round 56, N56-1).
+/// Technique: a tick, a setting of the time, a change of zone and a fault
+/// told to the Camera's listener. Oracle: the fault said by the one writer
+/// of an error, and nothing before it.
+fn clock_told() {
+    application::told(Event::Wall);
+    application::told(Event::WallSet);
+    application::told(Event::Zone);
+    drained();
+    assert_eq!(
+        journal::recorded()
+            .entries
+            .iter()
+            .map(|entry| entry.text.clone())
+            .collect::<Vec<_>>(),
+        Vec::<String>::new()
+    );
+    let refused = || Fault::Arm(std::io::Error::other("refused"));
+    application::told(Event::Fault(refused()));
+    let fault = journal::awaited(Sought::Text(&atomos_error::said(&refused())));
+    assert_eq!(fault.message, Some(&CAMERA_KERNEL_CLOCK_REFUSED));
+    assert_eq!(fault.priority, Priority::Warning);
+}
+
+/// Requirement: where the machine's clock cannot be watched, the Camera
+/// has no clock to start on and says why (decision 0331). Technique: the
+/// start handed the kernel's refusal of a timer, and a clock. Oracle: no
+/// clock and the failure said; the clock where one was made.
+fn clockless() {
+    let refused = atomos_system_clock::Error::Timer(std::io::Error::other("refused"));
+    assert!(application::watched(Err(refused)).is_none());
+    let said = journal::awaited(Sought::Failure("the clock could not be watched"));
+    assert_eq!(said.message, Some(&CAMERA_KERNEL_CLOCK_REFUSED));
+    assert_eq!(said.priority, Priority::Error);
+    let clock = application::watched(application::clock(TimeZone::UTC))
+        .unwrap_or_else(|| panic!("the clock was not watched"));
+    clock.stop();
+}
+
+/// Requirement: the Camera's clock is in the machine's zone from its
+/// start, so that its first capture, before the zone's file is read again
+/// off the main thread, is named in it, never in UTC (decision 0331).
+/// Technique: the running system's clock made in Berlin's zone. Oracle:
+/// the zone it was given.
+fn zoned() {
+    let berlin = TimeZone::get("Europe/Berlin").unwrap_or_else(|error| panic!("{}", said(&error)));
+    let clock =
+        application::clock(berlin.clone()).unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(clock.zone(), berlin);
+    // The zone's file read again is followed no further here.
+    clock.stop();
 }

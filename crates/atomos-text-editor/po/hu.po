@@ -548,18 +548,6 @@ msgstr "%u / %u"
 msgid "A_bout Text Editor"
 msgstr "A S_zövegszerkesztő névjegye"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Körülbelül %u évvel ezelőtt"
-msgstr[1] "Körülbelül %u évvel ezelőtt"
-
-msgid "About a year ago"
-msgstr "Körülbelül egy évvel ezelőtt"
-
-msgid "An hour ago"
-msgstr "Egy órával ezelőtt"
-
 msgid "Clear File History?"
 msgstr "Törli a fájlelőzményeket?"
 
@@ -606,9 +594,6 @@ msgstr "A kiemelés ki van kapcsolva a dokumentum nagyon hosszú sorai miatt"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
 msgstr "A kiemelés ki van kapcsolva ennél a nagy dokumentumnál"
-
-msgid "Just now"
-msgstr "Épp most"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -724,10 +709,6 @@ msgstr "Mentetlen dokumentumok vannak"
 msgid "This action cannot be undone"
 msgstr "Ezt a műveletet nem lehet visszavonni"
 
-# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
-msgid "Today"
-msgstr "Ma"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "Záró üres karakterek eltávolítása"
@@ -743,9 +724,6 @@ msgstr "Szövegfájlok megtekintése és szerkesztése"
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Tegnap"
 
 msgid "Zoom In"
 msgstr "Nagyítás"

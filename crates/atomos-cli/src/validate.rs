@@ -552,7 +552,7 @@ mod tests {
             vec![[
                 "2. Build the toolchain".to_owned(),
                 "toolchain".to_owned(),
-                "2 h 0 min".to_owned(),
+                "2\u{a0}h".to_owned(),
                 "a toolchain built from source".to_owned(),
             ]]
         );

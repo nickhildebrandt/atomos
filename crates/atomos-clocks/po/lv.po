@@ -266,21 +266,13 @@ msgstr "Saulriets"
 msgid "Current timezone"
 msgstr "Pašreizējā laika josla"
 
-#. Translators: The (possibly fractical) number hours in the past
-#. (relative to local) the clock/location is
-msgid "%s hour behind"
-msgid_plural "%s hours behind"
-msgstr[0] "%s stundu atpakaļ"
-msgstr[1] "%s stundas atpakaļ"
-msgstr[2] "%s stundu atpakaļ"
+#. Translators: How far a place's clock is behind the local one: %s is a span, written already, "4 h 45 min".
+msgid "%s behind"
+msgstr ""
 
-#. Translators: The (possibly fractical) number hours in the
-#. future (relative to local) the clock/location is
-msgid "%s hour ahead"
-msgid_plural "%s hours ahead"
-msgstr[0] "%s stundu priekšā"
-msgstr[1] "%s stundas priekšā"
-msgstr[2] "%s stundu priekšā"
+#. Translators: How far a place's clock is ahead of the local one: %s is a span, written already, "4 h 45 min".
+msgid "%s ahead"
+msgstr ""
 
 #. Translators: This is used in the repeat toggle for Monday
 msgctxt "Alarm|Repeat-On|Monday"

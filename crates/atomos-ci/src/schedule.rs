@@ -439,8 +439,10 @@ pub fn installed(libexec: &Path, units: &Path) -> Vec<(PathBuf, String)> {
 /// modules the schedule's code calls (starting a program, the task's exit
 /// codes, the model of the stages, the toolchain's stage, JSON, Git, today's
 /// date) and the crates beneath every program of the driver (`atomos-error`,
-/// `atomos-json`, `atomos-output`, `atomos-syscall-process`, and
-/// `atomos-directories`, where a person's directories are) are not the
+/// `atomos-json`, `atomos-output`, `atomos-syscall-process`,
+/// `atomos-directories`, where a person's directories are,
+/// `atomos-time-notation`, whose spans `atomos-output` writes, and
+/// `atomos-gettext`, whose English those spans are in) are not the
 /// schedule's own: a change to them renews no machine's program.
 pub const CODE: [(&str, &[u8]); 18] = [
     (
@@ -2134,9 +2136,11 @@ mod tests {
             "crates/atomos-conformance/src/origin/cases",
             "crates/atomos-directories/",
             "crates/atomos-error/",
+            "crates/atomos-gettext/",
             "crates/atomos-json/",
             "crates/atomos-output/",
             "crates/atomos-syscall-process/",
+            "crates/atomos-time-notation/",
             "crates/atomos-tsv/",
         ];
         let named = |file: &str| {
