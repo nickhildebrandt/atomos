@@ -8,6 +8,7 @@
 //! a section header, which a program stripped of them lacks.
 
 use super::Error;
+use super::image::Image;
 
 /// Program header types: a segment the loader maps.
 pub(super) const PT_LOAD: u32 = 1;
@@ -74,8 +75,8 @@ pub(super) struct Header {
     pub(super) align: u64,
 }
 
-/// Every program header of `binary`, whose file header [`super::judged`]
-/// has judged ELF64 for x86-64.
+/// Every program header of `image`, whose file header, `header`,
+/// [`super::judged`] has judged ELF64 for x86-64.
 ///
 /// # Errors
 ///
@@ -83,25 +84,29 @@ pub(super) struct Header {
 /// [`Error::HeaderSize`] for program headers of another size than 56
 /// bytes, and [`Error::HeadersOutside`] for a program header past the
 /// file.
-pub(super) fn program_headers(binary: &[u8]) -> Result<Vec<Header>, Error> {
+pub(super) fn program_headers(image: Image<'_>, header: &[u8]) -> Result<Vec<Header>, Error> {
     let stops = Error::HeaderCut;
-    let offset = u64_at(binary, 0x20).ok_or(stops)?;
-    let size = u64::from(u16_at(binary, 0x36).ok_or(stops)?);
-    let count = u64::from(u16_at(binary, 0x38).ok_or(stops)?);
+    let offset = u64_at(header, 0x20).ok_or(stops)?;
+    let size = u64::from(u16_at(header, 0x36).ok_or(stops)?);
+    let count = u64::from(u16_at(header, 0x38).ok_or(stops)?);
     if size != 56 {
         return Err(Error::HeaderSize);
     }
+    if count == 0 {
+        return Ok(Vec::new());
+    }
     let outside = Error::HeadersOutside;
-    (0..count)
-        .map(|index| {
-            let at = index
-                .checked_mul(size)
-                .and_then(|from| offset.checked_add(from))
-                .and_then(|at| usize::try_from(at).ok())
-                .ok_or(outside)?;
-            let header = binary
-                .get(at..at.checked_add(56).ok_or(outside)?)
-                .ok_or(outside)?;
+    // The table read as one place: it is outside the file where any of its
+    // headers is.
+    let table = count
+        .checked_mul(size)
+        .and_then(|length| image.slice(offset, length))
+        .ok_or(outside)?;
+    table
+        .as_chunks::<56>()
+        .0
+        .iter()
+        .map(|header| {
             Ok(Header {
                 kind: u32_at(header, 0).ok_or(outside)?,
                 flags: u32_at(header, 4).ok_or(outside)?,
@@ -117,18 +122,18 @@ pub(super) fn program_headers(binary: &[u8]) -> Result<Vec<Header>, Error> {
 /// An entry of the dynamic section: its tag and its value.
 pub(super) type Entry = (u64, u64);
 
-/// The entries of `binary`'s dynamic section, as the loader reads them: its
+/// The entries of `image`'s dynamic section, as the loader reads them: its
 /// tags and values up to `DT_NULL`; `None` for a static program, which has
 /// none.
 ///
 /// # Errors
 ///
 /// [`Error::DynamicOutside`] for a section past the file.
-pub(super) fn entries(binary: &[u8], headers: &[Header]) -> Result<Option<Vec<Entry>>, Error> {
+pub(super) fn entries(image: Image<'_>, headers: &[Header]) -> Result<Option<Vec<Entry>>, Error> {
     let Some(dynamic) = headers.iter().find(|header| header.kind == PT_DYNAMIC) else {
         return Ok(None);
     };
-    let section = slice(binary, dynamic.offset, dynamic.size).ok_or(Error::DynamicOutside)?;
+    let section = (image.slice(dynamic.offset, dynamic.size)).ok_or(Error::DynamicOutside)?;
     let mut entries = Vec::new();
     for entry in section.as_chunks::<16>().0 {
         let (tag, value) = (le64(&entry[..8]), le64(&entry[8..]));
@@ -144,7 +149,7 @@ pub(super) fn entries(binary: &[u8], headers: &[Header]) -> Result<Option<Vec<En
 /// ([`entries`]), with the program headers that say where an address lies
 /// in the file.
 pub(super) struct Dynamic<'a> {
-    binary: &'a [u8],
+    binary: Image<'a>,
     headers: &'a [Header],
     entries: &'a [Entry],
 }
@@ -152,7 +157,7 @@ pub(super) struct Dynamic<'a> {
 impl<'a> Dynamic<'a> {
     /// The dynamic section of `binary` whose `entries` were read from it,
     /// and whose program headers are `headers`.
-    pub(super) fn new(binary: &'a [u8], headers: &'a [Header], entries: &'a [Entry]) -> Self {
+    pub(super) fn new(binary: Image<'a>, headers: &'a [Header], entries: &'a [Entry]) -> Self {
         Self {
             binary,
             headers,
@@ -191,7 +196,7 @@ impl<'a> Dynamic<'a> {
                 address >= header.address && end <= header.address.saturating_add(header.size)
             })
             .and_then(|header| header.offset.checked_add(address - header.address))
-            .and_then(|at| slice(self.binary, at, length))
+            .and_then(|at| self.binary.slice(at, length))
     }
 
     /// The bytes from the address `address` to the end of the segment that
@@ -205,11 +210,8 @@ impl<'a> Dynamic<'a> {
                 address >= header.address && address < header.address.saturating_add(header.size)
             })?;
         let skipped = address - header.address;
-        slice(
-            self.binary,
-            header.offset.checked_add(skipped)?,
-            header.size - skipped,
-        )
+        self.binary
+            .slice(header.offset.checked_add(skipped)?, header.size - skipped)
     }
 
     /// The table of names (`DT_STRTAB`, `DT_STRSZ`).
@@ -236,7 +238,7 @@ impl<'a> Dynamic<'a> {
             .offset
             .checked_add(table - segment.address)
             .ok_or(Error::NamesOutside)?;
-        slice(self.binary, at, size)
+        (self.binary.slice(at, size))
             .map(Strings)
             .ok_or(Error::NamesOutside)
     }
@@ -256,13 +258,6 @@ impl<'a> Strings<'a> {
         let end = rest.iter().position(|byte| *byte == 0)?;
         std::str::from_utf8(&rest[..end]).ok()
     }
-}
-
-/// The `size` bytes of `bytes` from `offset`, `None` where they run past.
-pub(super) fn slice(bytes: &[u8], offset: u64, size: u64) -> Option<&[u8]> {
-    let start = usize::try_from(offset).ok()?;
-    let end = start.checked_add(usize::try_from(size).ok()?)?;
-    bytes.get(start..end)
 }
 
 /// The little-endian `u16` at `at` of `bytes`, which the file header
