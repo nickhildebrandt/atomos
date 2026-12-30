@@ -169,22 +169,27 @@ impl Pin {
 
     /// The file of the library `name` -- `zfs` for `libzfs.so` -- this
     /// component lays, with its SHA-256: the development link a linker looks
-    /// for, followed through the links of its own directory to the file it
-    /// names. None where the component lays no such library, or where its
-    /// links lead to no file of the pin.
+    /// for in the first directory of [`crate::LIBRARIES`] that holds it,
+    /// followed through the links of that directory to the file it names.
+    /// None where the component lays no such library, or where its links
+    /// lead to no file of the pin.
     #[must_use]
     pub fn library(&self, name: &str) -> Option<(&str, &[u8; 32])> {
         if !is_name(name) {
             return None;
         }
-        let mut path = format!("{}/lib{name}.so", crate::LIBRARIES);
+        let directory = crate::LIBRARIES.into_iter().find(|directory| {
+            self.entries
+                .contains_key(&format!("{directory}/lib{name}.so"))
+        })?;
+        let mut path = format!("{directory}/lib{name}.so");
         // Each step takes another entry: as many steps as there are entries
         // reach every file a chain of links can, and a chain longer than
         // that is a loop.
         for _ in 0..self.entries.len() {
             match self.entries.get_key_value(&path)? {
                 (file, Entry::File { sha256, .. }) => return Some((file.as_str(), sha256)),
-                (_, Entry::Link { target }) => path = format!("{}/{target}", crate::LIBRARIES),
+                (_, Entry::Link { target }) => path = format!("{directory}/{target}"),
             }
         }
         None
@@ -422,6 +427,54 @@ mod tests {
         for name in ["loop", "gone", "uutil", "zfs/../zfs", ""] {
             assert_eq!(pin.library(name), None, "{name:?}");
         }
+    }
+
+    #[test]
+    fn a_library_of_the_line_s_layout_is_found_in_usr_lib_and_multiarch_comes_first() {
+        // Requirement: a component the line's recipes build lays its
+        // libraries in the line's `/usr/lib` (atomos_base_line::BASE), and
+        // `link` takes them there (mediacodec, the FFmpeg component).
+        // Technique: a chain of links in `usr/lib`; the same name in both
+        // directories. Oracle: `crate::LIBRARIES`' order, multiarch first.
+        let file = |byte: u8| Entry::File {
+            mode: 0o644,
+            sha256: [byte; 32],
+        };
+        let link = |target: &str| Entry::Link {
+            target: target.to_owned(),
+        };
+        let entries = BTreeMap::from([
+            (
+                "usr/lib/libavcodec.so".to_owned(),
+                link("libavcodec.so.63.24.100"),
+            ),
+            (
+                "usr/lib/libavcodec.so.63".to_owned(),
+                link("libavcodec.so.63.24.100"),
+            ),
+            ("usr/lib/libavcodec.so.63.24.100".to_owned(), file(0x02)),
+            ("usr/lib/libz.so".to_owned(), link("libz.so.1")),
+            ("usr/lib/libz.so.1".to_owned(), file(0x03)),
+            (
+                "usr/lib/x86_64-linux-gnu/libz.so".to_owned(),
+                link("libz.so.1.3"),
+            ),
+            (
+                "usr/lib/x86_64-linux-gnu/libz.so.1.3".to_owned(),
+                file(0x04),
+            ),
+        ]);
+        let pin = Pin::new("ffmpeg", "9.1", KEY, entries);
+        assert_eq!(
+            pin.library("avcodec"),
+            Some(("usr/lib/libavcodec.so.63.24.100", &[0x02; 32]))
+        );
+        assert_eq!(
+            pin.library("z"),
+            Some(("usr/lib/x86_64-linux-gnu/libz.so.1.3", &[0x04; 32])),
+            "multiarch is looked in first"
+        );
+        assert_eq!(pin.library("avformat"), None);
     }
 
     #[test]

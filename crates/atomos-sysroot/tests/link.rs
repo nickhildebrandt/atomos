@@ -185,6 +185,61 @@ fn the_linker_is_pointed_at_links_to_the_sysroot_s_libraries_and_nothing_else() 
 }
 
 #[test]
+fn a_library_a_component_lays_in_both_directories_is_linked_from_multiarch() {
+    // Requirement: a component of the line's layout (`usr/lib`) beside
+    // Debian's multiarch one is linked as the loader would find it, the
+    // multiarch file first, and the directory is still made (roadmap M24.8,
+    // amended 2026-12-30). Technique: one name laid in both directories.
+    // Oracle: `Pin::library`, which takes multiarch's first.
+    let directory = tempfile::tempdir().expect("a directory");
+    let file = |bytes: &[u8]| Content::File {
+        bytes: bytes.to_vec(),
+        mode: 0o755,
+    };
+    let made = BTreeMap::from([
+        ("usr/lib/libz.so.1".to_owned(), file(b"\x7fELF line")),
+        (
+            "usr/lib/libavutil.so".to_owned(),
+            Content::Link("libavutil.so.61".to_owned()),
+        ),
+        (
+            "usr/lib/libavutil.so.61".to_owned(),
+            file(b"\x7fELF avutil"),
+        ),
+        (
+            "usr/lib/x86_64-linux-gnu/libz.so.1".to_owned(),
+            file(b"\x7fELF multiarch"),
+        ),
+    ]);
+    let entries = made
+        .iter()
+        .map(|(path, content)| (path.clone(), content.entry()))
+        .collect();
+    let pin = Pin::new("ffmpeg", "9.1", [0x2b; 32], entries);
+    let root = directory.path().join("sysroot");
+    laid::lay(
+        &root,
+        &[Made {
+            pin: &pin,
+            made: &made,
+            step_address: pin.step_address,
+        }],
+    )
+    .expect("laid");
+    let out = directory.path().join("out");
+    directives(std::slice::from_ref(&pin), &["avutil"], (&root, &out)).expect("linkable");
+    let view = out.join(LINKED);
+    assert_eq!(
+        std::fs::read_link(view.join("libz.so.1")).expect("a link"),
+        root.join("usr/lib/x86_64-linux-gnu/libz.so.1")
+    );
+    assert_eq!(
+        std::fs::read_link(view.join("libavutil.so.61")).expect("a link"),
+        root.join("usr/lib/libavutil.so.61")
+    );
+}
+
+#[test]
 fn a_changed_sysroot_an_unknown_library_or_none_ends_the_build_in_one_sentence() {
     // Requirement: a missing or stale sysroot fails with one sentence
     // naming the command that lays it (zfssysroot, item 3). Technique: one

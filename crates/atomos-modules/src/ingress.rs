@@ -985,10 +985,7 @@ fn key(epoch: &[u8; 32], packages: &[Package], pinned: &str) -> [u8; 32] {
 /// installed, the one store's ([`Facility::kept_environment`]) -- and the
 /// object held to the digest `pinned`: the results, the object alone.
 fn compiled(facility: &dyn Facility, named: &[String], pinned: &str) -> Result<Rootfs, Error> {
-    let (environment, _) = facility.kept_environment(
-        (named, &[(apt::ID, crate::epochs::of(apt::ID))]),
-        &apt::lay_environment,
-    )?;
+    let (environment, _) = apt::kept_environment(facility, named)?;
     let sources: Vec<Source<'_>> = SOURCES
         .iter()
         .map(|(name, contents)| Source { name, contents })

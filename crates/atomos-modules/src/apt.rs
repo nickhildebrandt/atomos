@@ -89,6 +89,7 @@ use atomos_config::schema::Config;
 use atomos_debian::status;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
+use atomos_modulekit::facility::Facility;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::packages::{BUILT, Built, Installation, Variant};
@@ -1030,6 +1031,23 @@ pub fn lay_environment(
 ) -> Result<(), Error> {
     lay(build, variant)?;
     install(build, &Request::of(packages)?)
+}
+
+/// A Debian environment with `named` installed, laid by
+/// [`lay_environment`] -- the one store's copy, where an earlier build kept
+/// one of the same packages ([`Facility::kept_environment`]), kept under
+/// this module's epoch: what OpenZFS's and the XDP program's recipes are
+/// built in, and the sysroot's part of the base line
+/// (`atomos-manual-build`).
+///
+/// # Errors
+///
+/// As [`Facility::kept_environment`].
+pub fn kept_environment(
+    facility: &dyn Facility,
+    named: &[String],
+) -> Result<(Rootfs, atomos_modulekit::facility::Made), Error> {
+    facility.kept_environment((named, &[(ID, crate::epochs::of(ID))]), &lay_environment)
 }
 
 /// A package atomos built itself (decision 0056): its bytes, what its
