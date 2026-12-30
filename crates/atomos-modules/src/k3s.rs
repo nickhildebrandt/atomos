@@ -713,10 +713,11 @@ plugins:
 /// version, by its Pod Security labels -- the level each mode enforces,
 /// audits and warns at, and the version of it -- refused, not warned of
 /// (decision 0148). None is excepted, by name least of all: whoever may
-/// make a namespace may name it as they please. `KubeVirt`'s and CDI's
-/// come with their operators (roadmap M11), excepted by the identity of
-/// their installer -- `request.userInfo` of the operators' service accounts
-/// in a match condition -- never by a namespace's name. `kube-system` is
+/// make a namespace may name it as they please. `KubeVirt`'s comes with
+/// its operator (roadmap M11), excepted by the identity of its installer
+/// -- `request.userInfo` of the operator's service account in a match
+/// condition -- never by a namespace's name; CDI is not installed
+/// (D-20261230-1710), so none is excepted for it. `kube-system` is
 /// none: none of k3s's components runs there as a pod, and k3s labels it
 /// with nothing. Every write that carries a namespace's labels is asked:
 /// the namespace's own and its `status` and `finalize` subresources'.
