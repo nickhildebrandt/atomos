@@ -370,74 +370,36 @@ fn attributes(text: &str) -> Vec<(String, String)> {
     attributes
 }
 
-/// `text` with its character references read: XML's five, `&nbsp;`, and
-/// any by its number; another stays as it is written.
+/// The most bytes a reference is read in after its `&`: the longest of
+/// XML's -- a character's number, eight digits after an `#x` -- and its
+/// `;`, so that a text of many `&` is read once.
+const REFERENCE_MOST: usize = 12;
+
+/// `text` with its character references read: XML's five and any by its
+/// number (`atomos_xml::reference`), and `&nbsp;`, the one of HTML's a
+/// Netscape file is written with; another stays as it is written.
 fn unescaped(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(at) = rest.find('&') {
         out.push_str(&rest[..at]);
-        let after = &rest[at + 1..];
-        // A reference's name is at most ten characters: its `;` is looked
-        // for that far alone, so that a text of many `&` is read once.
-        let end = after.bytes().take(11).position(|byte| byte == b';');
-        let read = end.and_then(|end| reference(&after[..end]).map(|character| (character, end)));
-        if let Some((character, end)) = read {
+        let from = &rest[at..];
+        let mut most = (REFERENCE_MOST + 1).min(from.len());
+        while !from.is_char_boundary(most) {
+            most -= 1;
+        }
+        if let Ok((character, length)) = atomos_xml::reference(&from[..most]) {
             out.push(character);
-            rest = &after[end + 1..];
+            rest = &from[length..];
+        } else if let Some(after) = from.strip_prefix("&nbsp;") {
+            out.push('\u{a0}');
+            rest = after;
         } else {
             out.push('&');
-            rest = after;
+            rest = &from[1..];
         }
     }
     out.push_str(rest);
-    out
-}
-
-/// The character a reference's `name` -- what stands between its `&` and
-/// its `;` -- reads as.
-fn reference(name: &str) -> Option<char> {
-    match name {
-        "amp" => Some('&'),
-        "lt" => Some('<'),
-        "gt" => Some('>'),
-        "quot" => Some('"'),
-        "apos" => Some('\''),
-        "nbsp" => Some('\u{a0}'),
-        _ => {
-            let number = name.strip_prefix('#')?;
-            let value = match number.strip_prefix(['x', 'X']) {
-                Some(hexadecimal) => u32::from_str_radix(hexadecimal, 16).ok()?,
-                None => number.parse::<u32>().ok()?,
-            };
-            char::from_u32(value).filter(|character| *character != '\0')
-        }
-    }
-}
-
-/// `text` escaped for an attribute's value or an element's text: markup's
-/// four characters and the apostrophe as their references, and every space
-/// a reader would change or drop -- white space but a space between two
-/// other characters -- by its number, so that it reads back as itself.
-fn escaped(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let last = text.chars().count().saturating_sub(1);
-    for (index, character) in text.chars().enumerate() {
-        match character {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#39;"),
-            ' ' if index != 0 && index != last => out.push(' '),
-            other if other.is_whitespace() || other.is_control() => {
-                out.push_str("&#");
-                out.push_str(&u32::from(other).to_string());
-                out.push(';');
-            }
-            other => out.push(other),
-        }
-    }
     out
 }
 
@@ -465,10 +427,10 @@ pub fn written(bookmarks: &Bookmarks, favourites: &str) -> String {
         let _ = writeln!(
             out,
             "    <DT><A HREF=\"{}\" ADD_DATE=\"{}\" TAGS=\"{}\">{}</A>",
-            escaped(bookmark.address().text()),
+            atomos_xml::escaped_spaces(bookmark.address().text()),
             bookmark.added().seconds(),
-            escaped(&tags.join(",")),
-            escaped(bookmark.title()),
+            atomos_xml::escaped_spaces(&tags.join(",")),
+            atomos_xml::escaped_spaces(bookmark.title()),
         );
     }
     out.push_str("</DL><p>\n");

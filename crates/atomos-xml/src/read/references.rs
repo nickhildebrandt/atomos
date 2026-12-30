@@ -26,7 +26,7 @@ const MOST_DIGITS: usize = 8;
 /// text ends inside,
 /// [`Invalid::Character`] for a number that names no character XML holds,
 /// [`Invalid::Entity`] for an entity of the document's own.
-pub(crate) fn reference(text: &str) -> Result<(char, usize), Invalid> {
+pub fn reference(text: &str) -> Result<(char, usize), Invalid> {
     let malformed = || Invalid::Syntax(Malformed::Written(Construct::Reference));
     let body = text.get(1..).unwrap_or_default();
     let Some(end) = memchr::memchr(b';', body.as_bytes()) else {
