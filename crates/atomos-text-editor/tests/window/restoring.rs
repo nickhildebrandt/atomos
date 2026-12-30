@@ -12,6 +12,8 @@
 //! Each test keeps a session of its own under a scratch directory, joined to
 //! the application, so that the process's own session is left as it was.
 
+#[path = "restoring/opening.rs"]
+mod opening;
 #[path = "restoring/session_file.rs"]
 mod session_file;
 
@@ -154,6 +156,7 @@ pub(super) fn restoring_tests() -> Vec<Test> {
     ]
     .into_iter()
     .chain(reading_tests())
+    .chain(opening::opening_tests())
     .collect()
 }
 
