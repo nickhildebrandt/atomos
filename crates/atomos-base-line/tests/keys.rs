@@ -139,7 +139,8 @@ fn an_input_is_linked_or_run_once_and_cited() {
     // The line's inputs a build loads: Mesa runs wayland-scanner and
     // mesa_clc, wayland-protocols runs wayland-scanner, and MPFR's
     // configure runs a program printing libgmp's version (the review of
-    // 02-giacfamily, finding 1).
+    // 02-giacfamily, finding 1); and every meson recipe runs the line's
+    // ninja (REQ-BUILD-783).
     let line = atomos_base_line::recipes().expect("the line");
     let loaded: Vec<(&str, &str)> = (line.iter())
         .flat_map(|each| {
@@ -151,10 +152,22 @@ fn an_input_is_linked_or_run_once_and_cited() {
     assert_eq!(
         loaded,
         [
+            ("dav1d", "ninja"),
+            ("libdrm", "ninja"),
+            ("libglvnd", "ninja"),
+            ("libpsl", "ninja"),
+            ("libva", "ninja"),
+            ("mesa-clc", "ninja"),
             ("mesa", "wayland"),
             ("mesa", "mesa-clc"),
+            ("mesa", "ninja"),
             ("mpfr", "gmp"),
-            ("wayland-protocols", "wayland")
+            ("openh264", "ninja"),
+            ("opus", "ninja"),
+            ("systemd", "ninja"),
+            ("wayland-protocols", "wayland"),
+            ("wayland-protocols", "ninja"),
+            ("wayland", "ninja")
         ]
     );
     let refused = |more: &str| atomos_error::said(&xz_with(more).expect_err("refused"));

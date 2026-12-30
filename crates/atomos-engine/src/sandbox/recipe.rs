@@ -87,8 +87,15 @@ pub(super) const MOUNTED: [&str; 3] = ["proc", "sys", "dev"];
 
 /// The files the sandbox binds over the recipe's root's own: the one
 /// account's databases ([`super::hermetic::files`]), made in it, where
-/// missing, before it becomes read-only.
+/// missing, before it becomes read-only -- and the run's job server
+/// ([`jobserver`]).
 const BOUND_OVER: [&str; 2] = ["etc/passwd", "etc/group"];
+
+/// Where the run's job server is bound in a recipe's root, as a path in it:
+/// [`atomos_recipe_runner::JOBSERVER`], the one path every build is told.
+pub(super) fn jobserver() -> &'static str {
+    atomos_recipe_runner::JOBSERVER.trim_start_matches('/')
+}
 
 /// Lay `recipe` down in `place`, as the builder: its root, every mode as it
 /// says and every path the builder's own, with the places the sandbox mounts
@@ -118,7 +125,7 @@ pub(super) fn laid(
     for inside in MOUNTED {
         mount_point(&root, inside)?;
     }
-    for inside in BOUND_OVER {
+    for inside in BOUND_OVER.into_iter().chain([jobserver()]) {
         file_to_mount_on(&root, inside)?;
     }
     std::fs::create_dir(place.join(MACHINE))?;
@@ -172,7 +179,7 @@ pub(super) fn one_name(name: &str) -> Result<&str, std::io::Error> {
 /// A file to bind over at `relative` in `root`, made empty where missing,
 /// in a directory [`mount_point`] makes: refused where it is anything but
 /// a file -- a link above all, which would put the bind wherever it led.
-fn file_to_mount_on(root: &Path, relative: &str) -> Result<(), std::io::Error> {
+pub(super) fn file_to_mount_on(root: &Path, relative: &str) -> Result<(), std::io::Error> {
     let (directory, name) = relative.rsplit_once('/').unwrap_or(("", relative));
     let parent = if directory.is_empty() {
         root.to_path_buf()
@@ -187,7 +194,7 @@ fn file_to_mount_on(root: &Path, relative: &str) -> Result<(), std::io::Error> {
             std::io::ErrorKind::InvalidInput,
             format!(
                 "the recipe's root has /{relative} as something other than a file, which the \
-                 sandbox binds the one account's database over"
+                 sandbox binds a file of its own over"
             ),
         )),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => std::fs::write(&path, b""),
@@ -359,6 +366,20 @@ fn sources_copied(sources: &Path, build: &Path) -> Result<(), Error> {
             .map_err(at(&to))?;
     }
     Ok(())
+}
+
+/// The run's job server, the named pipe at `pipe` on the build machine,
+/// bound at [`atomos_recipe_runner::JOBSERVER`] in `merged`, the root to
+/// be -- before the root is changed, while the pipe is still in sight:
+/// read and written by every program, and nothing run from it.
+pub(super) fn the_jobserver_bound(pipe: &Path, merged: &Path) -> Result<(), Error> {
+    bound(
+        pipe,
+        &merged.join(jobserver()),
+        atomos_syscall::mount::MountFlags::NOSUID
+            | atomos_syscall::mount::MountFlags::NODEV
+            | atomos_syscall::mount::MountFlags::NOEXEC,
+    )
 }
 
 /// `source` bound at `target`, then made `flags` there besides what the

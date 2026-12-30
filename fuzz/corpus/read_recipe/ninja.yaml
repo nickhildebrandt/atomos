@@ -1,0 +1,71 @@
+# ninja 1.13.2: the build tool meson's builds run, a `run` input of every
+# meson recipe of the line (the coordinator, 2026-12-30 16:50; roadmap
+# M15.122), whose plan names it to meson (atomos_recipe::plan::NINJA). From
+# 1.13 it is a client of a GNU make jobserver, the named form among them
+# (src/ninja.cc:1549-1611, src/jobserver-posix.cc:81-100), so a meson
+# build takes its jobs from the run's pool; the build environment's ninja
+# is Debian 13's 1.12.1, which takes none and runs two jobs at the one
+# processor the sandbox shows (measurement 0556).
+# Unsigned: ninja's release is the tag v1.13.2 alone, and its release
+# process signs nothing (RELEASING.md). The file is Debian's copy of the
+# tag's archive, ninja-build_1.13.2.orig.tar.gz, which Debian's signed .dsc
+# of ninja-build 1.13.2 names by this SHA-256 (read by the coordinator,
+# 2026-12-30): its pax header names commit
+# 3441b633c2fe2c494e958780ba0f4227b1327634, and every member is of
+# 2025-11-20T16:26:20Z, the commit's time (read on atomos-build18,
+# 2026-12-30).
+# Its tests, on by CTest's default (CMakeLists.txt:252-253), are switched
+# off: a foreign project's own suite is neither built nor run
+# (D-20261225-0414-8), and its build would fetch GoogleTest
+# (CMakeLists.txt:260-271).
+name: ninja
+version: 1.13.2
+tag: v1.13.2
+released: 2025-11-20T16:26:20Z
+licence:
+  expression: Apache-2.0
+  verified_in: ["COPYING:1-202"]
+source:
+  url: https://deb.debian.org/debian/pool/main/n/ninja-build/ninja-build_1.13.2.orig.tar.gz
+  sha256: 974d6b2f4eeefa25625d34da3cb36bdcebe7fbce40f4c16ac0835fd1c0cbae17
+  size: 292385
+  unsigned:
+    reason: "ninja publishes no signature: its release v1.13.2 is a tag on commit 3441b633c2fe2c494e958780ba0f4227b1327634, and its release process signs no file (RELEASING.md). The source is Debian's copy of the tag's archive, which Debian's signed .dsc of ninja-build 1.13.2 names by this SHA-256 (read by the coordinator, 2026-12-30)."
+    announced: https://github.com/ninja-build/ninja/releases/tag/v1.13.2
+watch:
+  github: ninja-build/ninja
+  fixes_in: series
+build:
+  cmake:
+    switches:
+      - disable: BUILD_TESTING
+        verified_in: ["CMakeLists.txt:252-253", "CMakeLists.txt:260-271"]
+        reason: {decision: D-20261225-0414-8}
+profile:
+  # Tuning row (M24.55): CMake's Release, the plan's, with the link-time
+  # optimisation the release's own CMakeLists.txt turns on for it where
+  # the compiler takes it (CMakeLists.txt:11-20); basebuildplan section 5.2
+  # names no measurement for it.
+  kept: "its project's release: CMake's Release, with its own link-time optimisation; no measurement has been made for this recipe"
+# No suite of the release's own is run (D-20261225-0414-8): its tests are not
+# built (BUILD_TESTING, CMakeLists.txt:252-253).
+outputs:
+  runtime: []
+  development:
+    - file: /usr/bin/ninja
+      mode: "0755"
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# the release is GitHub's archive of the tag v1.13.2, byte for byte (the
+# same SHA-256, read 2026-12-31), so the export is the release and the
+# commit's own tree: the repository has no .gitattributes. The tag is
+# lightweight: its object is the commit. tree is the tag's commit's tree,
+# whose directory SWHID the record prints; export_tree is git's tree of
+# the export (git write-tree of the archive's files, 2026-12-31).
+tag_tree:
+  object: 3441b633c2fe2c494e958780ba0f4227b1327634
+  commit: 3441b633c2fe2c494e958780ba0f4227b1327634
+  tree: 70dd1324a3997a3ce38bfe70a8291b2ef4a0bf65
+  export_tree: 70dd1324a3997a3ce38bfe70a8291b2ef4a0bf65
+  url: https://github.com/ninja-build/ninja/archive/refs/tags/v1.13.2.tar.gz
+  content: dc0ad8b335dc599c97ff936b4b0bf2529082c79ab36002ac6e1512e730be4643

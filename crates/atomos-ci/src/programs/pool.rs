@@ -38,17 +38,13 @@ use std::ffi::CString;
 use std::fs::File;
 use std::io::{Read as _, Write as _};
 use std::os::unix::fs::FileTypeExt as _;
-use std::path::PathBuf;
 use std::time::Instant;
 
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::file::{At, OpenHow, openat2};
+use atomos_syscall_process::jobserver::{self, Named, VARIABLES};
 
 use super::schedule::{self, Pending, ROOM};
-
-/// The variables a jobserver is named in, in the order a client reads
-/// them: cargo's, then make's.
-pub const VARIABLES: [&str; 3] = ["CARGO_MAKEFLAGS", "MAKEFLAGS", "MFLAGS"];
 
 /// Whether variable `name` is withheld from every program the runner
 /// starts: one of the jobserver's [`VARIABLES`], whose descriptors are the
@@ -59,43 +55,6 @@ pub const VARIABLES: [&str; 3] = ["CARGO_MAKEFLAGS", "MAKEFLAGS", "MFLAGS"];
 #[must_use]
 pub fn withheld(name: &str) -> bool {
     VARIABLES.contains(&name) || name == crate::inputs::JOBSERVER
-}
-
-/// Where a jobserver is, as its variable names it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Named {
-    /// A pipe whose two ends the process holds, by their numbers.
-    Pipe {
-        /// The end its tokens are read from.
-        read: i32,
-        /// The end they are given back to.
-        write: i32,
-    },
-    /// A named pipe, by its path.
-    Fifo(PathBuf),
-}
-
-/// The jobserver `flags` name -- the value of a variable of [`VARIABLES`]
-/// -- by its last `--jobserver-auth=`, or else its last
-/// `--jobserver-fds=`, as GNU make reads them; none where neither names
-/// one.
-#[must_use]
-pub fn named(flags: &str) -> Option<Named> {
-    let last = |prefix: &str| {
-        flags
-            .split_ascii_whitespace()
-            .filter_map(|word| word.strip_prefix(prefix))
-            .next_back()
-    };
-    let value = last("--jobserver-auth=").or_else(|| last("--jobserver-fds="))?;
-    if let Some(path) = value.strip_prefix("fifo:") {
-        return (!path.is_empty()).then(|| Named::Fifo(PathBuf::from(path)));
-    }
-    let (read, write) = value.split_once(',')?;
-    Some(Named::Pipe {
-        read: read.parse().ok().filter(|end| *end >= 0)?,
-        write: write.parse().ok().filter(|end| *end >= 0)?,
-    })
 }
 
 /// The most tokens [`tokens_for`] ever counts: more cores than any machine
@@ -325,12 +284,7 @@ impl Pool {
     /// [`Error::Opened`]: the one named could not be opened -- its ends are
     /// not the process's, its pipe is gone.
     pub fn of_environment() -> Result<Option<Self>, Error> {
-        let flags = VARIABLES
-            .iter()
-            .find_map(|variable| std::env::var(variable).ok());
-        flags
-            .as_deref()
-            .and_then(named)
+        jobserver::inherited()
             .map(|named| Self::opened(&named))
             .transpose()
     }
@@ -447,44 +401,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Named, Pool, named, tokened, tokens_for, within};
-
-    /// Verifies: REQ-CI-665. Technique: equivalence partitioning of the
-    /// flags' forms -- a pipe by `--jobserver-auth=`, by the older
-    /// `--jobserver-fds=`, a named pipe, both forms with the last winning,
-    /// none, a malformed one. Oracle: GNU make's manual, "Sharing Job
-    /// Slots with GNU make" -- the last `--jobserver-auth=` names it.
-    #[test]
-    fn the_jobserver_is_the_last_the_flags_name() {
-        assert_eq!(
-            named(" -j --jobserver-fds=3,4 --jobserver-auth=3,4"),
-            Some(Named::Pipe { read: 3, write: 4 })
-        );
-        assert_eq!(
-            named("-j --jobserver-fds=5,6"),
-            Some(Named::Pipe { read: 5, write: 6 })
-        );
-        assert_eq!(
-            named("--jobserver-auth=3,4 --jobserver-auth=fifo:/run/jobs"),
-            Some(Named::Fifo("/run/jobs".into()))
-        );
-        assert_eq!(
-            named("--jobserver-auth=fifo:/run/jobs --jobserver-fds=3,4"),
-            Some(Named::Fifo("/run/jobs".into())),
-            "the auth form before the older one"
-        );
-        for none in [
-            "",
-            "-j8",
-            "--jobserver-auth=",
-            "--jobserver-auth=fifo:",
-            "--jobserver-auth=3",
-            "--jobserver-auth=a,4",
-            "--jobserver-auth=-1,4",
-        ] {
-            assert_eq!(named(none), None, "{none:?}");
-        }
-    }
+    use super::{Named, Pool, tokened, tokens_for, within};
 
     /// Verifies: REQ-CI-665. Technique: boundary values of the cores
     /// needed. Oracle: specification -- one token is the runner's own, the

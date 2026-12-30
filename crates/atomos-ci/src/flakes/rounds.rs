@@ -975,8 +975,10 @@ fn finished(
 mod tests {
     use std::os::fd::AsRawFd as _;
 
+    use atomos_syscall_process::jobserver::Named;
+
     use super::{Admission, Pressure};
-    use crate::programs::pool::{self, Named, Pool};
+    use crate::programs::pool::{self, Pool};
     use crate::programs::schedule::Pending;
 
     /// Verifies: REQ-CI-6111. Technique: state transition of the tokens

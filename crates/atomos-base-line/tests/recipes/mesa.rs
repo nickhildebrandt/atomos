@@ -58,7 +58,7 @@ fn mesa_builds_the_supported_hardware_s_drivers_for_wayland_without_llvm() {
         .filter(|input| input.used == atomos_recipe::input::Use::Run)
         .map(|input| input.recipe.as_str())
         .collect();
-    assert_eq!(run, ["wayland", "mesa-clc"]);
+    assert_eq!(run, ["wayland", "mesa-clc", "ninja"]);
     let clc = recipe("mesa-clc");
     assert_eq!(clc.source, mesa.source, "the same release");
     assert!(clc.outputs.runtime.is_empty(), "a build tool ships nothing");
