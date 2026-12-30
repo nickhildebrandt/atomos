@@ -20,6 +20,9 @@ atomos-archive = { workspace = true }
 # The ZIP container, read by atomos's one ZIP reader (decision 0135), under
 # its bounds.
 atomos-archive-read = { workspace = true }
+# The budget a drawing's path data is read under: a work unit a command,
+# as many as the figures left (decision 0254).
+atomos-budget = { workspace = true }
 # The SHA-256 of a layer's rendered pixels, which tells a layer another
 # program repainted from one atomos wrote (decision 0074).
 atomos-cryptography = { workspace = true }
@@ -30,6 +33,9 @@ atomos-namespace = { workspace = true }
 # A layer's PNG chunks, walked by the one reader of a PNG's framing
 # (decision 0251), each held to its length, its letters and its CRC-32.
 atomos-png = { workspace = true }
+# A drawing's path data, read by the one reader of SVG's path data (the
+# coordinator's ruling R10 (a) under decision 0423) and held to the subset.
+atomos-svg = { workspace = true }
 # The layer stack and the drawings, read by atomos's one XML reader:
 # namespaces resolved by their URI, no document type and no entity of its
 # own.

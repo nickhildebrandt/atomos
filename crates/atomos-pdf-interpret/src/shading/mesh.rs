@@ -22,7 +22,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use atomos_budget::{Budget, Reservation};
-use atomos_paint::kurbo::{Affine, Point, Rect};
+use atomos_geometry::{Affine, Point, Rect};
 use atomos_paint::list::colour::{Colour, ColourSpace};
 use atomos_paint::list::paint::{Paint, Shading};
 use atomos_pdf_syntax::context::Context;

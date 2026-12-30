@@ -18,9 +18,10 @@ use std::fmt::Write as _;
 use std::sync::Arc;
 
 use atomos_budget::{Budget, Limits as BudgetLimits, Store};
+use atomos_geometry::{Cap, Join};
 use atomos_paint::list::colour::{Colour, ColourSpace, Mapping};
 use atomos_paint::list::paint::Paint;
-use atomos_paint::list::stroke::{Cap, Join, Stroke};
+use atomos_paint::list::stroke::Stroke;
 use atomos_paint::list::{Blend, Kind};
 use atomos_pdf_interpret::Interpretation;
 use atomos_pdf_interpret::finding::MOST_FINDINGS;

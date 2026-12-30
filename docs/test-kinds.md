@@ -278,7 +278,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-pdf-write | yes | yes | yes | yes |
 | atomos-unbound-control | yes | yes | yes | yes |
 | atomos-resample | no -- its filter and transfer are private behind `resized`, and held through it by the crate's tests: the light averaged, a transparent pixel's colour kept out, the bands' pixels the same in any number | yes | yes | yes |
-| atomos-paint | no -- every module is held through the public interface the PDF engine, the drawing kit and the image editor draw by: tiles against the whole page, blend modes against the W3C formulas, groups, glyphs, images, paints and stops | yes | yes | yes |
+| atomos-paint | no -- every module is held through the public interface the PDF engine, the drawing kit and the image editor make lists by: the frozen pictures of the removed rasteriser against the scenes the tests draw, blend modes against the W3C formulas, the list's bounds and its colours converted at the item | yes | no -- it computes no property of its own beyond its bounds, which the fuzz target `paint_display_list` holds over lists of every shape; the pictures are frozen, drawn by no code of its own | yes |
 | atomos-scene | yes | yes | yes | yes |
 | atomos-renderer | yes | yes | yes | no -- it reads no input from outside its process: it draws the scene its own application built, which `atomos-scene`'s reader and its fuzz target `read_scene` hold where a scene is read |
 | atomos-pdf-lab | yes | yes | yes | yes |
@@ -372,7 +372,9 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-identity | yes | yes | yes | no -- it reads no serialized form: an act, a name and a published configuration are typed values its callers make, the names by the configuration's reader of names (fuzzed there); the management API's reader of a request is roadmap M9.17's |
 | atomos-concordance | yes | no -- one judgement over what images carry and one reader of a run's directory, held by its unit and property tests and by its callers' integration tests: the acceptance tests' join of every image a run builds, two machines of one project held to it, and the CI's driver's verdict over two parts' runs | yes | yes |
 | atomos-quic | yes | yes | yes | yes |
+| atomos-geometry | yes | yes | yes | yes |
 | atomos-mime | yes | yes | yes | yes |
+| atomos-svg | yes | yes | yes | yes |
 | atomos-unit-file | yes | yes | yes | yes |
 | atomos-hexadecimal | yes | no -- a codec over bytes and text, held against the standard library's formatting and parsing by its unit, property and doc tests, and by the 94 crates that write and read hexadecimal through it | yes | yes |
 | atomos-selinux-policy | yes | yes | yes | yes |

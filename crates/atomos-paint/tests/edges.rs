@@ -1,29 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The edges of drawing: transforms that flatten the plane, the shapes a
-//! knockout group erases by, glyphs whose coverage misses the block or
-//! the budget, and a departure named once however often it is met
-//! (REQ-PAINT-11, REQ-PAINT-12, REQ-PAINT-13).
+//! The edges of drawing, as the removed rasteriser drew them and their
+//! frozen pictures hold them: transforms that flatten the plane, the
+//! shapes a knockout group erases by, a glyph far off the region, and a
+//! departure named once however often it is met (REQ-PAINT-16); a list's
+//! bounds and a space's components (REQ-PAINT-5).
 
 mod common;
 
 use std::sync::Arc;
 
-use atomos_budget::{Budget, Limits, Stop, Store};
 use atomos_error::said;
-use atomos_paint::kurbo::{Affine, BezPath, Point, Rect, Shape as _};
+use atomos_geometry::{Affine, BezPath, Point, Rect, Shape as _};
 use atomos_paint::list::colour::{ColourSpace, IccSpace};
 use atomos_paint::list::glyph::{Font, Glyph, GlyphRun, Rendering};
 use atomos_paint::list::image::Image;
 use atomos_paint::list::paint::{Extend, Geometry, Gradient, Paint, Pattern};
 use atomos_paint::list::stroke::Stroke;
 use atomos_paint::list::{Blend, FillRule, Item, Kind};
-use atomos_paint::raster::{Approximation, Rasteriser, Tile};
 use atomos_resample::{Layout, Raster};
 
-use common::{
-    Boxes, Pixels, ample, drawn, filled, group, item, list, onto, pixel, request, rgb, transforms,
-};
+use common::frozen::{Approximation, Tile, on_white, pixels_of, tile_of};
+use common::{Boxes, Pixels, filled, group, item, list, onto, pixel, rgb, transforms};
 
 /// Every pixel of `pixels` white.
 fn white(pixels: &[u8]) -> bool {
@@ -34,11 +32,10 @@ fn white(pixels: &[u8]) -> bool {
         .all(|pixel| *pixel == [255, 255, 255, 255])
 }
 
-/// The tile of `request`'s region of `items`, drawn with ample room.
+/// The tile of `items`, `width` pixels wide and 16 high, as its frozen
+/// record says.
 fn drawn_tile(items: Vec<Item>, width: u32) -> Tile {
-    ample()
-        .draw(&list(items), &request(0, 0, width, 16))
-        .unwrap_or_else(|stop| panic!("stopped: {}", said(&stop)))
+    tile_of(&list(items), &on_white(0, 0, width, 16))
 }
 
 /// `items` in a knockout group, isolated.
@@ -76,7 +73,7 @@ fn black_fill() -> Rendering {
     }
 }
 
-/// Verifies: REQ-PAINT-12. Technique: equivalence partitioning (a clip, a fill and a stencil's paint whose transforms flatten the plane). Oracle: specification (a transform without an inverse maps nothing onto the page: nothing is drawn).
+/// Verifies: REQ-PAINT-16. Technique: equivalence partitioning (a clip, a fill and a stencil's paint whose transforms flatten the plane). Oracle: specification (a transform without an inverse maps nothing onto the page: nothing is drawn).
 #[test]
 fn what_a_transform_flattens_draws_nothing() {
     let flat = Affine::new([1.0, 1.0, 1.0, 1.0, 0.0, 0.0]);
@@ -126,11 +123,14 @@ fn what_a_transform_flattens_draws_nothing() {
         45,
     );
     for item in [clip, fill, stencil] {
-        assert!(white(&drawn(&list(vec![item]), &request(0, 0, 16, 16))));
+        assert!(white(&pixels_of(
+            &list(vec![item]),
+            &on_white(0, 0, 16, 16)
+        )));
     }
 }
 
-/// Verifies: REQ-PAINT-13. Technique: decision table over what a knockout group holds (a group, a glyph run, a stencil, an item off the block). Oracle: specification (ISO 32000-2 §11.4.6.2: each item replaces what is beneath it where it has shape).
+/// Verifies: REQ-PAINT-16. Technique: decision table over what a knockout group holds (a group, a glyph run, a stencil, an item off the block). Oracle: specification (ISO 32000-2 §11.4.6.2: each item replaces what is beneath it where it has shape).
 #[test]
 fn a_knockout_group_erases_by_every_kind_of_shape() {
     let red = || filled(Rect::new(0.0, 0.0, 16.0, 16.0), rgb(1.0, 0.0, 0.0));
@@ -190,9 +190,9 @@ fn a_knockout_group_erases_by_every_kind_of_shape() {
     assert_eq!(pixel(&pixels, 16, 8, 8), [255, 0, 0, 255]);
 }
 
-/// Verifies: REQ-PAINT-6, REQ-PAINT-11. Technique: boundary value analysis (a glyph of a run that lies off the block; a budget that holds the block and the tile but not a glyph's coverage). Oracle: specification (a glyph off the block marks nothing there; a coverage the budget refuses stops the tile).
+/// Verifies: REQ-PAINT-16. Technique: boundary value analysis (a glyph of a run that lies off the block). Oracle: specification (the glyph on the region drawn where it lies).
 #[test]
-fn a_glyph_s_coverage_is_drawn_where_it_lies_and_within_the_budget() {
+fn a_glyph_s_coverage_is_drawn_where_it_lies() {
     // Two glyphs, one on the block and one far off it: the run's bounds
     // meet the block, the far glyph does not and is not drawn there.
     let pixels = drawn_tile(
@@ -201,21 +201,9 @@ fn a_glyph_s_coverage_is_drawn_where_it_lies_and_within_the_budget() {
     )
     .pixels;
     assert_eq!(pixel(&pixels, 16, 1, 1), [0, 0, 0, 255]);
-    let block = 256 * 256 * 4;
-    let tile_bytes = 16 * 16 * 4;
-    let budget = Budget::new(Limits {
-        bytes: block + tile_bytes + 1024,
-        work: 1 << 20,
-    });
-    let tight = Rasteriser::new(budget.clone(), Store::new(&budget));
-    let refused = tight.draw(
-        &list(vec![boxes_at(&[(0.0, 0.0)], 100.0, black_fill())]),
-        &request(0, 0, 16, 16),
-    );
-    assert!(matches!(refused, Err(Stop::Exhausted(_))), "{refused:?}");
 }
 
-/// Verifies: REQ-PAINT-13. Technique: boundary value analysis (one approximation met by two glyphs of a block, and by two blocks of a tile). Oracle: specification (a tile names every item drawn approximately once).
+/// Verifies: REQ-PAINT-16. Technique: boundary value analysis (one approximation met by two glyphs of a block, and by two blocks of a tile). Oracle: specification (a tile names every item drawn approximately once).
 #[test]
 fn a_departure_is_named_once_however_often_it_is_met() {
     let overlapping = Pattern {
@@ -243,7 +231,7 @@ fn a_departure_is_named_once_however_often_it_is_met() {
     );
 }
 
-/// Verifies: REQ-PAINT-5, REQ-PAINT-12. Technique: worked example (a list's bounds; an ICC space shown). Oracle: specification (a list's bounds are its items'; a space shows its components and nothing of its transform).
+/// Verifies: REQ-PAINT-5. Technique: worked example (a list's bounds; an ICC space shown). Oracle: specification (a list's bounds are its items'; a space shows its components and nothing of its transform).
 #[test]
 fn a_list_s_bounds_are_its_items_and_a_space_shows_its_components() {
     let page = list(vec![
@@ -276,5 +264,8 @@ fn a_list_s_bounds_are_its_items_and_a_space_shows_its_components() {
         },
         rgb(0.0, 0.0, 0.0),
     );
-    assert!(white(&drawn(&list(vec![dashed]), &request(0, 0, 16, 16))));
+    assert!(white(&pixels_of(
+        &list(vec![dashed]),
+        &on_white(0, 0, 16, 16)
+    )));
 }

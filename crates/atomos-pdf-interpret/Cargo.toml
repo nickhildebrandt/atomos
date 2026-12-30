@@ -30,8 +30,11 @@ atomos-budget = { workspace = true }
 # FNV-1a, the workspace's one: an image's identity from its bytes and a
 # Type 3 glyph list's key from what the glyph inherits.
 atomos-checksum = { workspace = true }
-# The one display list a page is interpreted into, and its geometry
-# (decision 0254 section 3).
+# atomos's one plane geometry (decision 0423): the paths, rectangles and
+# transforms a page's content is drawn in.
+atomos-geometry = { workspace = true }
+# The one display list a page is interpreted into (decision 0254 section
+# 3).
 atomos-paint = { workspace = true }
 # The fonts a page's text is shown in: glyphs, advances and their Unicode
 # (decision 0254 section 5).
