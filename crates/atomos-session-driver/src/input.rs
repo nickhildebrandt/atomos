@@ -19,10 +19,11 @@
 //!   Escape to S, Tab among them, which udev's `input_id` reads a full
 //!   keyboard by, so that libinput takes it as one, and Return, the left
 //!   Ctrl and the letters D, F, G, K and L above them -- and [`MORE_KEYS`]:
-//!   the letters Z to M and the space bar, so that every letter of a name
-//!   is typed, the shell's Alt and Super, the keys `files-resize` types and
-//!   the keys the apps' shortcuts name that lie past L; it has no
-//!   autorepeat (`EV_REP`), so that a key held is pressed once;
+//!   the letters Z to M, the full stop and the space bar, so that every
+//!   letter of a name and of the harness's typed prose is typed, the
+//!   shell's Alt and Super, the keys `files-resize` types and the keys the
+//!   apps' shortcuts name that lie past L; it has no autorepeat
+//!   (`EV_REP`), so that a key held is pressed once;
 //! - a **placing pointer**, a mouse whose two axes are absolute and span
 //!   the screen's logical space unit by unit, and a left button: libinput
 //!   maps an absolute pointer's axis onto the space it is given --
@@ -46,11 +47,11 @@ use std::path::PathBuf;
 use atomos_syscall::uinput::{
     ABSOLUTE_X, ABSOLUTE_Y, Axis, BUS_VIRTUAL, BUTTON_LEFT, BUTTON_TOOL_DOUBLETAP,
     BUTTON_TOOL_FINGER, BUTTON_TOOL_QUADTAP, BUTTON_TOOL_TRIPLETAP, BUTTON_TOUCH, Description,
-    Device, Emitter, Event, KEY_B, KEY_C, KEY_COMMA, KEY_DOWN, KEY_ESCAPE, KEY_F10, KEY_HOME,
-    KEY_L, KEY_LEFT, KEY_LEFT_ALT, KEY_LEFT_META, KEY_LEFT_SHIFT, KEY_M, KEY_N, KEY_RIGHT,
-    KEY_SPACE, KEY_UP, KEY_V, KEY_X, KEY_Z, Kind, MULTITOUCH_POSITION_X, MULTITOUCH_POSITION_Y,
-    MULTITOUCH_SLOT, MULTITOUCH_TRACKING_ID, PROPERTY_BUTTONPAD, PROPERTY_POINTER, RELATIVE_X,
-    RELATIVE_Y, SWITCH_LID,
+    Device, Emitter, Event, KEY_B, KEY_C, KEY_COMMA, KEY_DOT, KEY_DOWN, KEY_ESCAPE, KEY_F10,
+    KEY_HOME, KEY_L, KEY_LEFT, KEY_LEFT_ALT, KEY_LEFT_META, KEY_LEFT_SHIFT, KEY_M, KEY_N,
+    KEY_RIGHT, KEY_SPACE, KEY_UP, KEY_V, KEY_X, KEY_Z, Kind, MULTITOUCH_POSITION_X,
+    MULTITOUCH_POSITION_Y, MULTITOUCH_SLOT, MULTITOUCH_TRACKING_ID, PROPERTY_BUTTONPAD,
+    PROPERTY_POINTER, RELATIVE_X, RELATIVE_Y, SWITCH_LID,
 };
 use atomos_syscall_process::Errno;
 
@@ -230,12 +231,13 @@ pub fn lid_description() -> Description {
 }
 
 /// The keyboard's keys past L, in ascending order: Shift, the letters Z to
-/// M and the space bar, so that every letter of a name the session driver
-/// types is typed; the shell's Alt and Super (`overview`,
-/// `window-switcher`), Home and the left and right arrows
-/// (`files-resize`); and the keys the apps' shortcuts name that lie past
-/// L -- B, N, the comma, F10 and the arrows up and down (`app-motion`).
-pub const MORE_KEYS: [u16; 18] = [
+/// M, the full stop and the space bar, so that every letter of a name the
+/// session driver types and of the harness's prose (`typing`) is typed;
+/// the shell's Alt and Super (`overview`, `window-switcher`), Home and the
+/// left and right arrows (`files-resize`); and the keys the apps' shortcuts
+/// name that lie past L -- B, N, the comma, F10 and the arrows up and down
+/// (`app-motion`).
+pub const MORE_KEYS: [u16; 19] = [
     KEY_LEFT_SHIFT,
     KEY_Z,
     KEY_X,
@@ -245,6 +247,7 @@ pub const MORE_KEYS: [u16; 18] = [
     KEY_N,
     KEY_M,
     KEY_COMMA,
+    KEY_DOT,
     KEY_LEFT_ALT,
     KEY_SPACE,
     KEY_F10,

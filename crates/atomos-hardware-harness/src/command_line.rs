@@ -441,9 +441,21 @@ pub static UNDRIVEN_GRAPHICS: Command = claimed(
     &ROOT_ALONE,
     "Measure whether an NVIDIA card no driver takes sleeps, cut from its power",
 );
+/// `typing`.
+pub static TYPING: Command = claimed(
+    Claim::Typing,
+    &TIMED,
+    "Measure what the desktop spends while prose is typed into the text editor",
+);
+/// `scrolling`.
+pub static SCROLLING: Command = claimed(
+    Claim::Scrolling,
+    &TIMED,
+    "Measure what the desktop spends while a folder of Files is scrolled with two fingers",
+);
 
 /// The claims' commands, in the order of [`Claim::ALL`].
-pub static CLAIMS: [&Command; 44] = [
+pub static CLAIMS: [&Command; 46] = [
     &SUSPEND,
     &POWER,
     &THERMAL,
@@ -488,6 +500,8 @@ pub static CLAIMS: [&Command; 44] = [
     &SEAL_OPENING,
     &RESTORE_RATE,
     &UNDRIVEN_GRAPHICS,
+    &TYPING,
+    &SCROLLING,
 ];
 
 /// What a bomb of the `storm` claim describes it is.
@@ -656,7 +670,7 @@ pub static SCRIPT: Command = Command {
 
 /// Every command beneath the root: the claims, then `capture`, `list`,
 /// `sweep` and `script`, and the storm's bombs, which no person sees.
-static COMMANDS: [&Command; 50] = [
+static COMMANDS: [&Command; 52] = [
     &SUSPEND,
     &POWER,
     &THERMAL,
@@ -701,6 +715,8 @@ static COMMANDS: [&Command; 50] = [
     &SEAL_OPENING,
     &RESTORE_RATE,
     &UNDRIVEN_GRAPHICS,
+    &TYPING,
+    &SCROLLING,
     &CAPTURE,
     &LIST,
     &SWEEP,
