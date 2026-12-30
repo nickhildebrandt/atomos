@@ -470,7 +470,7 @@ fn a_refresh_waits_for_the_one_running() {
     let mut waiting = at.start(&[&at.checkout()], false);
     #[expect(
         clippy::disallowed_methods,
-        reason = "the case's subject: two seconds in which the refresh waiting for the lock is not to end, an absence no event tells"
+        reason = "test subject: two seconds in which the refresh waiting for the lock is not to end, an absence no event tells"
     )]
     std::thread::sleep(Duration::from_secs(2));
     assert!(

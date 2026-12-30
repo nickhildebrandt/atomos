@@ -36,7 +36,7 @@ pub const BUSY_WHOLE: Duration = Duration::from_secs(5);
 pub fn napped(step: Duration) {
     #[expect(
         clippy::disallowed_methods,
-        reason = "the last reference to a pool raises no event: the pool is asked again after it"
+        reason = "sampling: the last reference to a pool raises no event: the pool is asked again after it"
     )]
     std::thread::sleep(step);
 }

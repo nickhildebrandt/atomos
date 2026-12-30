@@ -92,7 +92,7 @@ impl Patience for Sleeping {
     fn wait(&self, pause: Duration) -> bool {
         #[expect(
             clippy::disallowed_methods,
-            reason = "a product's backoff, really waited: the client's patience, the pauses it asks for recorded by the case"
+            reason = "test subject: a product's backoff, really waited: the client's patience, the pauses it asks for recorded by the case"
         )]
         std::thread::sleep(pause);
         self.pauses.borrow_mut().push(pause);
@@ -801,7 +801,7 @@ fn pages_from_a_feeder_are_asked_for_a_second_after_the_last_arrived_where_the_q
         if let Some(held_back) = held_back {
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the case's subject: a page held back half a second and a second, the feeder's lateness the client waits out"
+                reason = "test subject: a page held back half a second and a second, the feeder's lateness the client waits out"
             )]
             std::thread::sleep(held_back);
         }

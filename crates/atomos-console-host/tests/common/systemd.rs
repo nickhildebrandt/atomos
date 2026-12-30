@@ -369,7 +369,7 @@ fn answer(connection: &mut Connection, state: &Mutex<State>, call: &Message) {
         // timer cannot miss.
         #[expect(
             clippy::disallowed_methods,
-            reason = "answered late on purpose: past the service's patience, the test's subject"
+            reason = "test subject: answered late on purpose: past the service's patience, the test's subject"
         )]
         std::thread::sleep(manager::PATIENCE + manager::PATIENCE / 10);
     }

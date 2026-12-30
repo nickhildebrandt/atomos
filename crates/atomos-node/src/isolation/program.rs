@@ -266,7 +266,7 @@ pub fn serve(
 fn paused(pause: Duration) {
     #[expect(
         clippy::disallowed_methods,
-        reason = "the observer's pace: the least time between two rounds, and the beat after a \
+        reason = "sampling: the observer's pace: the least time between two rounds, and the beat after a \
                   wait that failed -- each a time chosen, which no event ends"
     )]
     std::thread::sleep(pause);

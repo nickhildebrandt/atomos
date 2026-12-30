@@ -613,7 +613,7 @@ fn flooded(
             );
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the flood's pace: each discovery sent at its due time for the rate \
+                reason = "test subject: the flood's pace: each discovery sent at its due time for the rate \
                           asked, the time itself what is measured"
             )]
             std::thread::sleep(due.saturating_sub(started.elapsed()));

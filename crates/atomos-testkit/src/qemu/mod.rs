@@ -1375,7 +1375,7 @@ fn socket_opened(program: &str, socket: &Path, patience: Duration) {
         // does not accept once the patience is spent.
         #[expect(
             clippy::disallowed_methods,
-            reason = "the kit's timed wait for a program to listen on its socket: the kernel says nothing when a socket starts to listen, so whether it accepts is asked again"
+            reason = "debt (ci/pauses.tsv): the kit's timed wait for a program to listen on its socket: the kernel says nothing when a socket starts to listen, so whether it accepts is asked again"
         )]
         std::thread::sleep(Duration::from_millis(20));
         assert!(
@@ -1797,7 +1797,7 @@ fn connected(
             }
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the kit's timed wait for QEMU to listen on its serial socket: the kernel says nothing when a socket starts to listen, so the connection is tried again"
+                reason = "debt (ci/pauses.tsv): the kit's timed wait for QEMU to listen on its serial socket: the kernel says nothing when a socket starts to listen, so the connection is tried again"
             )]
             Err(_) => std::thread::sleep(std::time::Duration::from_millis(20)),
         }

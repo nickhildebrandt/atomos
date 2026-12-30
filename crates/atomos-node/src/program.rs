@@ -592,7 +592,7 @@ fn waited(supervisor: &mut dyn Supervisor, wait: Duration, beat: Duration) {
         let step = left.min(beat);
         #[expect(
             clippy::disallowed_methods,
-            reason = "the shipper's pauses, cut into the watchdog's beats: a retry's backoff, \
+            reason = "debt (ci/polls.tsv): the shipper's pauses, cut into the watchdog's beats: a retry's backoff, \
                       the linger that lets journald write the rest, a look where the journal's \
                       directory cannot be watched -- each a time chosen, which no event ends"
         )]

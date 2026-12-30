@@ -354,7 +354,7 @@ fn started_by<T>(
                 }
                 #[expect(
                     clippy::disallowed_methods,
-                    reason = "the kit's timed wait for a server to listen on its port: the kernel says nothing when a socket starts to listen, so its socket list is asked again"
+                    reason = "debt (ci/pauses.tsv): the kit's timed wait for a server to listen on its port: the kernel says nothing when a socket starts to listen, so its socket list is asked again"
                 )]
                 _ if Instant::now() < deadline => std::thread::sleep(BETWEEN_LOOKS),
                 Ok(Holding::NotYet) => {
@@ -1430,7 +1430,7 @@ mod tests {
                 |port| {
                     #[expect(
                         clippy::disallowed_methods,
-                        reason = "the case's subject: a server whose start takes twice the looks' time, which only the clock passing makes"
+                        reason = "test subject: a server whose start takes twice the looks' time, which only the clock passing makes"
                     )]
                     std::thread::sleep(patience * 2);
                     Ok(port)

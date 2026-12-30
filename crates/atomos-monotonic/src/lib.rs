@@ -72,8 +72,9 @@ impl Clock for Monotonic {
     fn pause(&self, pause: Duration) {
         #[expect(
             clippy::disallowed_methods,
-            reason = "the one seam a wait's pause is taken through (§5d rule 28): each caller's \
-                      pause says why where it calls it, and a test moves the clock instead"
+            reason = "debt (ci/polls.tsv): the one seam a bounded poll's pause is taken through \
+                      (§5d rule 28), a test's clock moved instead: the callers' pauses carry no \
+                      class the rules read until the seam takes one"
         )]
         std::thread::sleep(pause);
     }

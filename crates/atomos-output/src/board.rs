@@ -103,7 +103,7 @@ impl Board {
                 while !stop.load(Ordering::Acquire) {
                     #[expect(
                         clippy::disallowed_methods,
-                        reason = "the indicator's next frame and the time it shows, drawn each \
+                        reason = "human time: the indicator's next frame and the time it shows, drawn each \
                                   tick: an animation's period, which no event marks"
                     )]
                     std::thread::sleep(TICK);
