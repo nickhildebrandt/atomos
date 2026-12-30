@@ -487,6 +487,10 @@ mod tests {
         "PPPIOCNEWUNIT",
         "PPPIOCSNPMODE",
         "PPPIOCGIDLE64",
+        // and a unit's number asked of a descriptor handed as a unit, so a
+        // line's engine knows its unit is one (decision 0145's amendment
+        // of 2026-12-30);
+        "PPPIOCGUNIT",
         // the time service's (decision 0207): a datagram sent, by the
         // Network Manager's `send` above (a socket shut is the broker's
         // `shutdown` above); the ioctls
@@ -554,6 +558,12 @@ mod tests {
         // tests' own (decision 0200); `unshare` and the card's index and
         // flags read moved beneath beside it, their `unsafe` unchanged.
         "set_interface_flags",
+        // and its MTU read and set, `SIOCGIFMTU` and `SIOCSIFMTU`, by
+        // which the Network Manager sets a PPP unit's MTU from its session
+        // (decision 0145, item 3).
+        "SIOCGIFMTU",
+        "SIOCGIFMTU's answer read",
+        "SIOCSIFMTU",
         // whether the kernel holds its clock synchronised, `adjtimex(2)`
         // asked with `modes` 0, which sets nothing: the build machine's
         // requirement `build.clock` (M15.54).

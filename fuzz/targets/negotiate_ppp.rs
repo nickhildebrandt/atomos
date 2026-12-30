@@ -133,7 +133,7 @@ fn take(sides: &mut [Side; 2], side: usize, outputs: Vec<Output>) {
         match output {
             Output::Send(packet) => {
                 let read = control::read(&packet).expect("a packet it wrote reads");
-                if read.code == 1 {
+                if read.code == control::code::CONFIGURE_REQUEST {
                     sides[side].unanswered += 1;
                     assert!(sides[side].unanswered <= MAX_CONFIGURE + 1);
                 }

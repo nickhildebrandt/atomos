@@ -1,14 +1,71 @@
 # A link's engine (roadmap M21.6): the process that speaks one link's
 # protocols with no capability, started by systemd for each connection the
-# reconciler makes. The reconciler calls Serve once, with the link's sockets
-# beside the call, one for each slot it names in order; the engine places
-# each at its slot, confines itself, and answers with the link's facts as
-# they change, for as long as the connection lasts.
+# reconciler makes. The reconciler calls Serve once, with the link's
+# descriptors beside the call, one for each slot it names in order; the
+# engine places each at its slot, confines itself, and answers with the
+# link's facts as they change, for as long as the connection lasts. A
+# connection carries that one call.
 interface de.ts13.atomos.NetworkManager.Engine
 
-# A slot of a socket handed to an engine: the link's LLDP frames, which it
-# receives alone.
-type Slot (neighbours)
+# A slot of a descriptor handed to an engine: the link's LLDP frames, which
+# it receives alone; a PPPoE line's discovery and session frames, which it
+# receives and sends by the link alone; the line's unit, which it asks how
+# long nothing was received.
+type Slot (neighbours, discovery, session, unit)
+
+# A session a concentrator confirmed (RFC 2516): its number, the
+# concentrator's hardware address in hexadecimal, its name made safe to
+# print, whether a payload of 1500 was agreed (RFC 4638), and the round
+# trip of its discovery in milliseconds.
+type Session (
+  session: int,
+  concentrator: string,
+  name: string,
+  largerPayload: bool,
+  roundTrip: int
+)
+
+# A session a machine left behind, to be ended with its PADT (quirk Q-6).
+type LeftBehind (session: int, concentrator: string)
+
+# A PPPoE line the engine dials (decision 0145): its network, the card's
+# hardware address in hexadecimal, the account, the credential its
+# password is in, the methods it admits -- chap, or pap where PAP is
+# acknowledged --, whether a payload of 1500 is offered, the concentrator
+# that carried IP last, the session the kernel still carries, taken up in
+# place of a dial, and a session left behind.
+type Line (
+  network: string,
+  hardware: string,
+  account: string,
+  password: string,
+  authentication: string,
+  largerPayload: bool,
+  preferred: ?string,
+  resumed: ?Session,
+  leftBehind: ?LeftBehind
+)
+
+# A method a session agreed or was refused: its word, and its number for
+# CHAP's algorithm no RFC names and another protocol.
+type Method (kind: string, number: ?int)
+
+# A session authenticated: the method agreed, none where the concentrator
+# asked none, and what the concentrator said.
+type Authenticated (method: ?Method, message: string)
+
+# A line's fact (decision 0145): exactly one of its fields. Waits and ages
+# in milliseconds; a failure and a notice by their kind's word, with what
+# the kind carries; withdrawn an empty object.
+type LineFact (
+  discovered: ?Session,
+  link: ?(mru: int, mtu: int),
+  authenticated: ?Authenticated,
+  ipv4: ?(local: string, peer: ?string, nameServers: []string),
+  withdrawn: ?object,
+  noted: ?object,
+  ended: ?(failure: object, redial: ?int, age: ?int)
+)
 
 # What a chassis's identifier is (IEEE 802.1AB-2016, table 8-2).
 type ChassisSubtype (
@@ -64,15 +121,18 @@ type NeighbourGone (
 # One fact of the link: exactly one of its fields.
 type Fact (
   neighbour: ?Neighbour,
-  neighbourGone: ?NeighbourGone
+  neighbourGone: ?NeighbourGone,
+  line: ?LineFact
 )
 
-# Serves `link` with the sockets beside the call, one for each of `slots`
-# in order; each reply the facts that changed, the first those the engine
-# holds when it is confined. A call that wants no stream, a link's name the
-# plan could not hold, a slot named twice, or sockets of another count than
-# its slots is answered with org.varlink.service.InvalidParameter.
-method Serve(link: string, slots: []Slot) -> (facts: []Fact)
+# Serves `link` with the descriptors beside the call, one for each of
+# `slots` in order, and dials `line` over it where one is given; each reply
+# the facts that changed, the first those the engine holds when it is
+# confined. A call that wants no stream, a link's name the plan could not
+# hold, a slot named twice, descriptors of another count than its slots, or
+# a line without its three slots or they without it is answered with
+# org.varlink.service.InvalidParameter.
+method Serve(link: string, slots: []Slot, line: ?Line) -> (facts: []Fact)
 
 # The sockets cannot be served as asked: one cannot be placed at its slot.
 error Refused (reason: string)

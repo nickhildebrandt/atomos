@@ -40,7 +40,9 @@ use atomos_netlink::OperationalState;
 use atomos_netlink::route::{KernelKind, KernelLink, Observed};
 use atomos_network_manager::control::Fact;
 use atomos_network_manager::engine::confinement::{LIMITS, allow_list, restrictions};
-use atomos_network_manager::engine::confinement::{START_SYSTEM_CALLS, SYSTEM_CALLS};
+use atomos_network_manager::engine::confinement::{
+    LINE_SYSTEM_CALLS, START_SYSTEM_CALLS, SYSTEM_CALLS,
+};
 use atomos_network_manager::engine::interface::{REFUSED, serve_call};
 use atomos_network_manager::engine::lldp::MOST_MANAGEMENT_ADDRESSES;
 use atomos_network_manager::engine::neighbours::MOST;
@@ -53,6 +55,7 @@ use atomos_syscall::net::filter::{Filter, Instruction};
 use atomos_syscall::net::{
     self, AddressFamily, RecvFlags, SendFlags, SocketAddrLink, SocketType, Waiting, eth,
 };
+use atomos_syscall::ppp;
 use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
@@ -212,9 +215,36 @@ fn attempt(what: &str, confined: bool) -> ! {
         CONNECTION,
         "the connection's number"
     );
-    let slot = place(lldp_socket("a0", Waiting::Blocks), Slot::Neighbours).expect("placed");
+    // A line's attempt holds its socket at a line's slot, and a unit's
+    // stand-in at the unit's: the build machines' kernels have no PPP, and
+    // the filter judges a call by its descriptor's number alone. An
+    // unlined attempt holds them as a line's does, confined by the list of
+    // an engine of neighbours.
+    let unlined = what.starts_with("unlined-");
+    let line = what.starts_with("line-") || unlined;
+    let slot = place(
+        lldp_socket("a0", Waiting::Blocks),
+        if line {
+            Slot::Discovery
+        } else {
+            Slot::Neighbours
+        },
+    )
+    .expect("placed");
+    let unit = line.then(|| {
+        place(
+            OwnedFd::from(std::io::pipe().expect("a pipe").0),
+            Slot::Unit,
+        )
+        .expect("placed")
+    });
     if confined {
-        let list = allow_list().expect("the engine's list");
+        let served: &[Slot] = if line && !unlined {
+            &Slot::LINE
+        } else {
+            &[Slot::Neighbours]
+        };
+        let list = allow_list(served).expect("the engine's list");
         layers::confine(&Confinement {
             limits: LIMITS,
             system_calls: &list,
@@ -224,12 +254,15 @@ fn attempt(what: &str, confined: bool) -> ! {
     }
     let frame = attempted_frame();
     let outcome = match what {
-        "send" => net::send(&slot, &frame).map(drop),
+        "send" | "line-send" | "unlined-send" => net::send(&slot, &frame).map(drop),
+        "unlined-random" => atomos_syscall_process::random::fill(&mut [0; 8]),
         "write" => std::io::Write::write(&mut std::fs::File::from(slot), &frame)
             .map(drop)
             .map_err(|error| Errno::from_io_error(&error).unwrap_or(Errno::IO)),
-        "sendto" => net::sendto(&slot, &frame, &lldp_address("b0")).map(drop),
+        "sendto" | "line-sendto" => net::sendto(&slot, &frame, &lldp_address("b0")).map(drop),
         "sendmsg" => net::sendmsg_to(&slot, &frame, &[], &lldp_address("b0")).map(drop),
+        "line-ioctl" => ppp::get_channel(unit.as_ref().expect("the unit's stand-in")).map(drop),
+        "line-ioctl-elsewhere" => ppp::get_channel(&slot).map(drop),
         "bind" => {
             net::bind(&slot, &lldp_address("b0")).and_then(|()| net::send(&slot, &frame).map(drop))
         }
@@ -298,6 +331,50 @@ fn a_confined_engine_ends_at_every_way_its_slot_could_send() {
         lldp_socket("a0", Waiting::Blocks),
     ];
     for what in ["send", "write", "sendto", "sendmsg", "bind"] {
+        let (lines, status) = ended(attempt_started(what, true));
+        assert_eq!(lines, [CONFINED], "{what}");
+        assert_eq!(status.signal(), Some(SIGSYS), "{what}: {status:?}");
+        for (sender, observer) in senders.iter().zip(&observers) {
+            net::send(sender, &sentinel()).expect("the sentinel sent");
+            assert_eq!(frame_heard(observer), sentinel(), "{what}");
+        }
+    }
+}
+
+/// Verifies: REQ-NET-179. Technique: partition. Oracle: observation.
+///
+/// Confined as the engine confines itself, a line's slot sends a frame by
+/// the card it is bound to -- `a1` hears it --, and ends the process by
+/// `SIGSYS` where `sendto` names `b0`; any `ioctl` but `PPPIOCGIDLE` ends
+/// it on the unit's slot, and an `ioctl` on any other descriptor. An
+/// engine of neighbours makes none of a line's calls: a socket it holds at
+/// a line's slot ends it at its send, and so does drawing randomness
+/// (roadmap M21.6: the filter keyed by the slots served). After each, the
+/// first frame `b1` and `a1` hear is the sentinel sent after it.
+fn a_confined_line_engine_sends_by_its_card_alone_and_asks_its_unit_one_request() {
+    two_wires();
+    let observers = [
+        lldp_socket("b1", Waiting::Returns),
+        lldp_socket("a1", Waiting::Returns),
+    ];
+    let senders = [
+        lldp_socket("b0", Waiting::Blocks),
+        lldp_socket("a0", Waiting::Blocks),
+    ];
+    let (lines, _) = ended(attempt_started("line-send", true));
+    assert_eq!(
+        lines,
+        [CONFINED.to_owned(), format!("{ATTEMPTED} Ok(())")],
+        "line-send"
+    );
+    assert_eq!(frame_heard(&observers[1]), attempted_frame(), "line-send");
+    for what in [
+        "line-sendto",
+        "line-ioctl",
+        "line-ioctl-elsewhere",
+        "unlined-send",
+        "unlined-random",
+    ] {
         let (lines, status) = ended(attempt_started(what, true));
         assert_eq!(lines, [CONFINED], "{what}");
         assert_eq!(status.signal(), Some(SIGSYS), "{what}: {status:?}");
@@ -578,7 +655,7 @@ fn engine_started(directory: &std::path::Path) -> (Connection, Child, Reply) {
     let (mut connection, child) = engine_connected(directory);
     let socket = lldp_socket("a0", Waiting::Returns);
     connection.send(
-        &serve_call(&name("a0"), &[Slot::Neighbours]).json(),
+        &serve_call(&name("a0"), &[Slot::Neighbours], None).json(),
         vec![socket],
     );
     assert!(connection.flush().expect("sent"));
@@ -768,7 +845,7 @@ fn an_engine_ends_at_a_message_sent_with_its_call() {
     two_wires();
     let directory = tempfile::tempdir().expect("a directory");
     let (mut connection, mut child) = engine_connected(directory.path());
-    let call = serve_call(&name("a0"), &[Slot::Neighbours]).json();
+    let call = serve_call(&name("a0"), &[Slot::Neighbours], None).json();
     connection.send(&call, vec![lldp_socket("a0", Waiting::Returns)]);
     connection.send(&call, Vec::new());
     assert!(connection.flush().expect("sent"));
@@ -776,6 +853,46 @@ fn an_engine_ends_at_a_message_sent_with_its_call() {
     let said = engine_said(&mut child);
     assert_eq!(status.code(), Some(1), "{status:?}: {said}");
     assert!(said.contains("second message"), "{said}");
+}
+
+/// Verifies: REQ-NET-167. Technique: fault-injection -- a line's call to an
+/// engine given no credentials. Oracle: specification (decision 0145, item
+/// 1: the password read from the engine's credentials before it is
+/// confined).
+///
+/// An engine called to dial a line whose password it cannot read refuses
+/// the call saying why, and ends before it confines itself.
+fn an_engine_that_cannot_read_its_line_s_password_refuses_its_call() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let (mut connection, mut child) = engine_connected(directory.path());
+    let line = atomos_network_manager::engine::interface::Line {
+        network: name("wan"),
+        hardware: [0x02, 0, 0, 0, 0, 0x01],
+        account: "atomos".to_owned(),
+        password: atomos_network_plan::SecretReference::try_from("pppoe_password".to_owned())
+            .expect("an entry's name"),
+        authentication: atomos_network_plan::Authentication::Chap,
+        larger_payload: false,
+        preferred: None,
+        resumed: None,
+        left_behind: None,
+    };
+    let descriptor = || OwnedFd::from(std::io::pipe().expect("a pipe").0);
+    connection.send(
+        &serve_call(&name("a0"), &Slot::LINE, Some(&line)).json(),
+        vec![descriptor(), descriptor(), descriptor()],
+    );
+    assert!(connection.flush().expect("sent"));
+    let refused = reply(&mut connection);
+    assert_eq!(refused.error.as_deref(), Some(REFUSED), "{refused:?}");
+    let status = child.wait().expect("ended");
+    let said = engine_said(&mut child);
+    assert_eq!(status.code(), Some(1), "{status:?}: {said}");
+    assert!(
+        said.contains("the line's password cannot be read"),
+        "{said}"
+    );
+    assert!(!said.contains("confined"), "{said}");
 }
 
 /// Verifies: REQ-NET-10. Technique: partition. Oracle: specification.
@@ -806,7 +923,7 @@ fn an_engine_ends_without_a_call_it_can_serve() {
     assert!(ended(&mut child).contains("no call came within 10s"));
     let (mut connection, mut child) = engine_connected_with(directory.path(), Some(12));
     connection.send(
-        &serve_call(&name("a0"), &[Slot::Neighbours]).json(),
+        &serve_call(&name("a0"), &[Slot::Neighbours], None).json(),
         vec![lldp_socket("a0", Waiting::Returns)],
     );
     assert!(connection.flush().expect("sent"));
@@ -829,7 +946,7 @@ fn an_engine_refuses_a_call_whose_sockets_are_not_its_slots() {
     let directory = tempfile::tempdir().expect("a directory");
     let (mut connection, mut child) = engine_connected(directory.path());
     connection.send(
-        &serve_call(&name("a0"), &[Slot::Neighbours]).json(),
+        &serve_call(&name("a0"), &[Slot::Neighbours], None).json(),
         Vec::new(),
     );
     assert!(connection.flush().expect("sent"));
@@ -1030,8 +1147,36 @@ impl Host for Spawning {
     fn socket(&mut self, slot: Slot, index: u32) -> Result<OwnedFd, Errno> {
         Machine {
             socket: self.directory.join("unused"),
+            notify: None,
         }
         .socket(slot, index)
+    }
+
+    fn line(
+        &mut self,
+        _: &str,
+    ) -> Result<Box<dyn atomos_network_manager::hosting::line::Line>, Errno> {
+        // The namespace tests dial no line: the build machines' kernels
+        // have no PPP.
+        Err(Errno::NOENT)
+    }
+
+    fn kept_line(
+        &mut self,
+        card: &str,
+        _: OwnedFd,
+        _: Option<(atomos_network_pppoe::Established, OwnedFd)>,
+    ) -> Result<Box<dyn atomos_network_manager::hosting::line::Line>, Errno> {
+        self.line(card)
+    }
+
+    fn keep(
+        &mut self,
+        _: &str,
+        _: Option<std::os::fd::BorrowedFd<'_>>,
+    ) -> Result<(), std::io::Error> {
+        // No line, nothing of one kept.
+        Ok(())
     }
 }
 
@@ -1044,6 +1189,7 @@ fn kernel_of(cards: &[&str]) -> Observed {
             .map(|card| KernelLink {
                 index: index_of(card),
                 name: (*card).to_owned(),
+                hardware: None,
                 kind: KernelKind::Veth,
                 master: None,
                 parent: None,
@@ -1129,6 +1275,7 @@ fn a_reconciler_hosts_an_engine_that_hears_its_link_alone() {
             engines: std::rc::Rc::clone(&children),
         }),
         [name("a0")],
+        [],
     );
     let both = kernel_of(&["a0", "b0"]);
     assert_eq!(engines.steer(&both, Instant::now()), Heard::default());
@@ -1280,7 +1427,7 @@ fn the_engine_s_list_is_its_trace() {
     let (stream, _) = listener.accept().expect("its connection");
     let mut connection = Connection::new(stream, 64 * 1024, Descriptors::Refused);
     connection.send(
-        &serve_call(&name("a0"), &[Slot::Neighbours]).json(),
+        &serve_call(&name("a0"), &[Slot::Neighbours], None).json(),
         vec![card],
     );
     assert!(connection.flush().expect("sent"));
@@ -1316,7 +1463,7 @@ fn the_engine_s_list_is_its_trace() {
     let list = AllowList::read(SYSTEM_CALLS).expect("the list");
     atomos_testkit::golden::held_by(
         beside(LIST_FILE),
-        list_text(&list.regenerated(&made)),
+        list_text(&list.regenerated(&made), LIST_HEADING),
         |golden| {
             let text = std::str::from_utf8(golden).ok()?;
             let golden = AllowList::read(text).ok()?;
@@ -1328,7 +1475,7 @@ fn the_engine_s_list_is_its_trace() {
                     call_words(&comparison.new),
                     call_words(&comparison.unused),
                 ))
-            } else if text != list_text(&golden) {
+            } else if text != list_text(&golden, LIST_HEADING) {
                 Judged::Differs(format!(
                     "{LIST_FILE} is not written as the engine's list is: under its heading, \
                      each restricted call's restriction above it"
@@ -1394,14 +1541,33 @@ const LIST_HEADING: &str = "# The system calls a link's engine makes once it is 
 # A call with a reason after it is the margin, allowed though the trace need not show it.
 ";
 
+/// The heading of a line's list, `data/engine-line-system-calls`.
+const LINE_HEADING: &str =
+    "# The calls a PPPoE line's engine makes beside data/engine-system-calls'
+# (decision 0145, item 8): added to the engine's list only where its call
+# hands it a line's three slots, so that an engine of a link's neighbours
+# may make none of them. Each is a line engine's trace's, taken in a guest
+# whose kernel has PPP (atomos-testkit's qemu::pppoe_line, 2026-12-30).
+";
+
 /// Each call the engine runs restricted, as its list says why above it:
 /// the conditions themselves are the program's
 /// (`engine::confinement::restrictions`), which the list's file never
 /// holds.
-const RESTRICTED: [(&str, &str); 3] = [
+const RESTRICTED: [(&str, &str); 5] = [
     (
         "fcntl",
         "fcntl runs only as F_GETFD (restricted to its second argument's value)",
+    ),
+    (
+        "ioctl",
+        "ioctl runs only as PPPIOCGIDLE on a line's unit (restricted to its number and its \
+         request)",
+    ),
+    (
+        "sendto",
+        "sendto: a PPPoE line's frame sent on its discovery or session slot, by the card the \
+         socket is bound to (restricted to their numbers, and to no address named)",
     ),
     (
         "sendmsg",
@@ -1414,11 +1580,11 @@ const RESTRICTED: [(&str, &str); 3] = [
     ),
 ];
 
-/// `list` as the engine's file holds it: its calls under the engine's
-/// heading ([`LIST_HEADING`]), each restricted call's restriction on the
-/// line above it ([`RESTRICTED`]).
-fn list_text(list: &AllowList) -> String {
-    let mut text = String::from(LIST_HEADING);
+/// `list` as an engine's file holds it: its calls under `heading` -- the
+/// engine's ([`LIST_HEADING`]) or a line's ([`LINE_HEADING`]) --, each
+/// restricted call's restriction on the line above it ([`RESTRICTED`]).
+fn list_text(list: &AllowList, heading: &str) -> String {
+    let mut text = String::from(heading);
     for line in list
         .to_string()
         .lines()
@@ -1442,24 +1608,32 @@ fn list_text(list: &AllowList) -> String {
 /// Verifies: REQ-PERM-186. Technique: specification-based. Oracle: the
 /// program's own restrictions.
 ///
-/// The calls the engine's list says are restricted are those the engine
-/// restricts, each once.
+/// The calls the engine's lists say are restricted are those a line's
+/// engine restricts, each once, each said in the list that holds it; the
+/// line's list is written as the engine's is, under its own heading.
 fn the_list_says_the_restriction_of_every_call_the_engine_restricts() {
-    let restricted: BTreeSet<&str> = restrictions()
+    let restricted: BTreeSet<&str> = restrictions(&Slot::LINE)
         .expect("the restrictions")
         .iter()
         .map(|restriction| restriction.call.word())
         .collect();
     let said: BTreeSet<&str> = RESTRICTED.iter().map(|(call, _)| *call).collect();
     assert_eq!(said, restricted);
-    let list = AllowList::read(SYSTEM_CALLS).expect("the list");
-    assert_eq!(SYSTEM_CALLS, list_text(&list));
-    for (call, why) in RESTRICTED {
-        let above = format!("# {why}\n{call}");
-        assert!(
-            SYSTEM_CALLS.contains(&above),
-            "{call} without its restriction"
-        );
+    for (text, heading) in [
+        (SYSTEM_CALLS, LIST_HEADING),
+        (LINE_SYSTEM_CALLS, LINE_HEADING),
+    ] {
+        let list = AllowList::read(text).expect("the list");
+        assert_eq!(text, list_text(&list, heading));
+        for (call, why) in RESTRICTED {
+            let listed = list.entries().iter().any(|entry| entry.call.word() == call);
+            let above = format!("# {why}\n{call}");
+            assert_eq!(
+                text.contains(&above),
+                listed,
+                "{call} without its restriction"
+            );
+        }
     }
 }
 
@@ -1500,7 +1674,7 @@ fn from_its_start(numbers: &[i32]) -> Vec<SystemCall> {
 }
 
 /// The tests, by name.
-const TESTS: [(&str, fn()); 14] = [
+const TESTS: [(&str, fn()); 16] = [
     (
         "a_reconciler_hosts_an_engine_that_hears_its_link_alone",
         a_reconciler_hosts_an_engine_that_hears_its_link_alone,
@@ -1530,6 +1704,10 @@ const TESTS: [(&str, fn()); 14] = [
         an_engine_ends_at_a_message_sent_with_its_call,
     ),
     (
+        "an_engine_that_cannot_read_its_line_s_password_refuses_its_call",
+        an_engine_that_cannot_read_its_line_s_password_refuses_its_call,
+    ),
+    (
         "a_link_of_more_neighbours_than_the_table_holds_is_said_once",
         a_link_of_more_neighbours_than_the_table_holds_is_said_once,
     ),
@@ -1556,6 +1734,10 @@ const TESTS: [(&str, fn()); 14] = [
     (
         "a_confined_engine_reads_its_slot_and_answers_on_its_connection",
         a_confined_engine_reads_its_slot_and_answers_on_its_connection,
+    ),
+    (
+        "a_confined_line_engine_sends_by_its_card_alone_and_asks_its_unit_one_request",
+        a_confined_line_engine_sends_by_its_card_alone_and_asks_its_unit_one_request,
     ),
 ];
 

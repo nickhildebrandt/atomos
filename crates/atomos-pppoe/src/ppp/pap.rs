@@ -5,16 +5,19 @@
 //! that answers it with a message, read and written -- inside a control
 //! packet's data ([`super::control`]).
 
+use super::Unfitting;
 use crate::bounded::Bounded;
 
 /// The codes (RFC 1334 section 2.2).
 pub mod code {
+    use crate::ppp::control::Code;
+
     /// Authenticate-Request.
-    pub const REQUEST: u8 = 1;
+    pub const REQUEST: Code = Code::new(1);
     /// Authenticate-Ack.
-    pub const ACK: u8 = 2;
+    pub const ACK: Code = Code::new(2);
     /// Authenticate-Nak.
-    pub const NAK: u8 = 3;
+    pub const NAK: Code = Code::new(3);
 }
 
 /// The most bytes a Peer-ID or a Password carries: what its length byte
@@ -104,16 +107,56 @@ pub fn message(data: &[u8]) -> &[u8] {
     }
 }
 
+/// How long an Authenticate-Request's data is that carries `request`: each
+/// field after its length byte.
+#[must_use]
+pub fn length(request: Request<'_>) -> usize {
+    2 + request.account.slice().len() + request.password.slice().len()
+}
+
+/// `request`'s account and password, each after its length, written over
+/// `data` as far as it goes: the one writer of a request, which both forms
+/// hand a slice of its length.
+fn fill(request: Request<'_>, data: &mut [u8]) {
+    let written = [request.account, request.password]
+        .into_iter()
+        .flat_map(|field| {
+            std::iter::once(field.length_byte()).chain(field.slice().iter().copied())
+        });
+    for (slot, byte) in data.iter_mut().zip(written) {
+        *slot = byte;
+    }
+}
+
+/// An Authenticate-Request's data, `request`'s account and password each
+/// after its length, written into `data`, which is as long as it
+/// ([`length`]): the form that writes the password once, into a buffer the
+/// caller holds -- the one it sends, and wipes.
+///
+/// # Errors
+///
+/// [`Unfitting`], for a slice of another length, which is left as it was.
+pub fn write_into(request: Request<'_>, data: &mut [u8]) -> Result<(), Unfitting> {
+    let length = length(request);
+    if data.len() != length {
+        return Err(Unfitting {
+            length: data.len(),
+            least: length,
+            most: length,
+        });
+    }
+    fill(request, data);
+    Ok(())
+}
+
 /// An Authenticate-Request's data: `request`'s account and password, each
-/// after its length.
+/// after its length, in a `Vec` of its own -- for a reader's round trip and
+/// a test's oracle, as nothing wipes it; a request that is sent is written
+/// by [`write_into`].
 #[must_use]
 pub fn write(request: Request<'_>) -> Vec<u8> {
-    let carried = [request.account, request.password];
-    let mut data = Vec::with_capacity(carried.iter().map(|value| 1 + value.slice().len()).sum());
-    for value in carried {
-        data.push(value.length_byte());
-        data.extend(value.slice());
-    }
+    let mut data = vec![0; length(request)];
+    fill(request, &mut data);
     data
 }
 
@@ -131,8 +174,11 @@ mod tests {
     use proptest::collection::vec;
     use proptest::num::u8 as byte;
 
-    use super::{Error, Field, LONGEST, Request, message, read, write, write_message};
+    use super::{
+        Error, Field, LONGEST, Request, length, message, read, write, write_into, write_message,
+    };
     use crate::bounded;
+    use crate::ppp::Unfitting;
 
     #[test]
     fn a_request_is_never_printed_with_its_password() {
@@ -183,15 +229,18 @@ mod tests {
         // at the most. Technique: boundary (0, 255, 256); oracle:
         // specification -- the RFC's one-byte length field.
         let longest = [b'p'; 255];
-        for length in [0, LONGEST] {
-            let field = Field::new(&longest[..length]).expect("within a length byte");
-            let written = write(Request {
+        for long in [0, LONGEST] {
+            let field = Field::new(&longest[..long]).expect("within a length byte");
+            let request = Request {
                 account: field,
                 password: field,
-            });
-            assert_eq!(written.len(), 2 + 2 * length);
-            assert_eq!(usize::from(written[0]), length);
-            assert_eq!(usize::from(written[1 + length]), length);
+            };
+            let mut written = vec![0; length(request)];
+            write_into(request, &mut written).expect("a slice of its length");
+            assert_eq!(written.len(), 2 + 2 * long);
+            assert_eq!(usize::from(written[0]), long);
+            assert_eq!(usize::from(written[1 + long]), long);
+            assert_eq!(read(&written), Ok(request));
         }
         assert_eq!(
             Field::new(&[b'p'; 256][..]),
@@ -206,6 +255,36 @@ mod tests {
             255,
             "a message's length byte says its 255 bytes"
         );
+    }
+
+    /// Verifies: REQ-NET-113, REQ-NET-151. Technique: boundary. Oracle:
+    /// specification. The password is written once, into a slice the
+    /// caller holds, and only into one of the request's length: a slice
+    /// empty, one byte too short and one byte too long is refused and left
+    /// as it was (RFC 1334 section 2.2.1: two fields, each after its length
+    /// byte).
+    #[test]
+    fn a_request_is_written_into_a_slice_of_its_length_and_no_other() {
+        let request = Request {
+            account: Field::fixed(b"me"),
+            password: Field::fixed(b"hunter2"),
+        };
+        assert_eq!(length(request), 11);
+        for wrong in [0, 10, 12] {
+            let mut data = vec![0xee; wrong];
+            assert_eq!(
+                write_into(request, &mut data),
+                Err(Unfitting {
+                    length: wrong,
+                    least: 11,
+                    most: 11
+                })
+            );
+            assert!(data.iter().all(|byte| *byte == 0xee), "left as it was");
+        }
+        let mut data = [0; 11];
+        assert_eq!(write_into(request, &mut data), Ok(()));
+        assert_eq!(&data, b"\x02me\x07hunter2");
     }
 
     proptest::proptest! {
@@ -224,7 +303,9 @@ mod tests {
                 account: Field::new(account.as_slice()).expect("within a length byte"),
                 password: Field::new(password.as_slice()).expect("within a length byte"),
             };
-            let written = write(request);
+            let mut written = vec![0; length(request)];
+            write_into(request, &mut written).expect("a slice of its length");
+            proptest::prop_assert_eq!(&written, &write(request));
             proptest::prop_assert_eq!(read(&written), Ok(request));
             let _ = read(&account);
             let _ = message(&account);
