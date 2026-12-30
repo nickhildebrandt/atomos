@@ -397,21 +397,21 @@ pub const BLESS: &str = "write it with ATOMOS_BLESS=1 and look at it";
 #[must_use]
 pub enum Held {
     /// No pixel differs from the reference by more than the slack; where
-    /// the run blesses, the reference is the picture byte for byte.
+    /// the run blesses, the reference is left as it is.
     Same,
     /// So many pixels differ from the reference by more than the slack;
     /// `None` where the two are not the same size.
     Differing(Option<usize>),
-    /// Blessing: the picture was not its reference byte for byte, and was
-    /// written as it; so many of its pixels differed by more than the slack
-    /// -- `None` where the two are not the same size, or no reference
-    /// could be read.
+    /// Blessing: the picture differed from its reference beyond the slack,
+    /// or there was none, and was written as it; so many of its pixels
+    /// differed by more than the slack -- `None` where the two are not the
+    /// same size, or no reference could be read.
     Written(Option<usize>),
 }
 
 impl Held {
-    /// Whether the picture is its reference now: the same, or written as
-    /// it.
+    /// Whether the picture holds to its reference now: within the slack,
+    /// or written as it.
     #[must_use]
     pub const fn holds(self) -> bool {
         !matches!(self, Self::Differing(_))
@@ -442,13 +442,14 @@ impl std::fmt::Display for Held {
 /// gzip: how many of its pixels differ from the reference's by more than
 /// `slack` in some channel. The reference is a golden of the one
 /// compare-or-bless ([`golden::compared`]), in the mode the run was asked
-/// for: where the run blesses, a picture that is not its reference byte for
-/// byte -- by one pixel within the slack too, or with no reference to be
-/// held to -- is written as its reference, so that every reference is one
-/// real capture. Blessing only writes: the picture is held to the
-/// reference at the slack as a run that does not bless holds it, so that
-/// both say the same count of it, and a reference that is the picture is
-/// left as it is.
+/// for: where the run blesses, a picture that differs from its reference
+/// beyond the slack, or has none to be held to, is written as its
+/// reference, so that every reference is one real capture. Blessing only
+/// writes: the picture is held to the reference at the slack as a run that
+/// does not bless holds it, so that both say the same count of it, and a
+/// reference the picture holds to -- the same pixels, or none beyond the
+/// slack -- is left as it is: a picture is held to the capture it was
+/// blessed from, and does not drift by blessing within the slack.
 ///
 /// # Errors
 ///
@@ -1106,12 +1107,12 @@ mod tests {
         /// Blessing only writes (metamorphic, against the oracle of a run
         /// that does not bless): of the same picture and reference, a run
         /// that blesses says the count the plain run says, and writes the
-        /// picture wherever it is not the reference pixel for pixel -- one
-        /// within the slack too, which the plain run calls the same -- so
-        /// that the reference then is the picture, which a plain run at no
-        /// slack finds the same; a reference that is the
-        /// picture is left byte for byte, and one that is not there is
-        /// written by the blessing run alone.
+        /// picture wherever the plain run finds it other -- beyond the
+        /// slack, or of another size -- so that the reference then is the
+        /// picture, which a plain run at no slack finds the same; a
+        /// reference the plain run finds the same -- within the slack too
+        /// -- is left byte for byte, and one that is not there is written
+        /// by the blessing run alone.
         #[test]
         fn a_blessing_run_holds_a_picture_as_a_plain_run_does_and_only_writes(
             (width, height) in (1_usize..=4, 1_usize..=4),
@@ -1129,14 +1130,12 @@ mod tests {
                 std::fs::write(&file, &bytes).expect("a reference");
                 bytes
             });
-            let identical = super::reference(&file, super::BLESS).ok().as_ref() == Some(&picture);
             let plain = super::held_or_blessed(&picture, &file, slack, Mode::Compare);
             let blessed =
                 super::held_or_blessed(&picture, &file, slack, Mode::Bless).expect("blessed");
             let said = match plain {
                 Ok(Held::Differing(count)) => Held::Written(count),
-                Ok(_) if identical => Held::Same,
-                Ok(_) => Held::Written(Some(0)),
+                Ok(_) => Held::Same,
                 Err(_) => Held::Written(None),
             };
             prop_assert_eq!(blessed, said);
@@ -1453,8 +1452,9 @@ mod tests {
              reference: look at it"
         );
         assert_eq!(super::reference(&file, super::BLESS).expect("read"), other);
-        // One step off in blue: the same at the slack, and blessed it is
-        // written all the same, so that the reference is what was drawn.
+        // One step off in blue: the same at the slack, and blessed the
+        // reference is left as it is, so that it does not drift by blessings
+        // within the slack.
         let near = super::Picture {
             pixels: vec![[255, 31, 50]],
             ..other.clone()
@@ -1463,18 +1463,16 @@ mod tests {
             super::held_or_blessed(&near, &file, 8, Mode::Compare).expect("held"),
             Held::Same
         );
-        let rewritten = super::held_or_blessed(&near, &file, 8, Mode::Bless).expect("blessed");
-        assert_eq!(rewritten, Held::Written(Some(0)));
-        assert_eq!(
-            rewritten.to_string(),
-            "0 pixel(s) differed from its reference beyond the slack, and it is written as its \
-             reference: look at it"
-        );
-        assert_eq!(super::reference(&file, super::BLESS).expect("read"), near);
-        // Blessed again, the reference that is the picture is left as it is.
         let bytes = std::fs::read(&file).expect("its bytes");
         assert_eq!(
             super::held_or_blessed(&near, &file, 8, Mode::Bless).expect("blessed"),
+            Held::Same
+        );
+        assert_eq!(std::fs::read(&file).expect("its bytes"), bytes);
+        assert_eq!(super::reference(&file, super::BLESS).expect("read"), other);
+        // Blessed again, the reference that is the picture is left as it is.
+        assert_eq!(
+            super::held_or_blessed(&other, &file, 8, Mode::Bless).expect("blessed"),
             Held::Same
         );
         assert_eq!(std::fs::read(&file).expect("its bytes"), bytes);

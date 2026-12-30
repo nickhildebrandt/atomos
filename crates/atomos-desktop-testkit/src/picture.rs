@@ -8,9 +8,9 @@
 //! texture, as GDK writes it as a PNG file, [`compare`]d with a PNG file of
 //! the target's `tests/golden/<id>/` by the workspace's one
 //! compare-or-bless, [`atomos_testkit::golden`] (§5d rule 32), blessed only
-//! by `ATOMOS_BLESS=1`, which writes every picture that is not its
-//! reference byte for byte -- one within the tolerance too -- and leaves
-//! one that is.
+//! by `ATOMOS_BLESS=1`, which writes every picture that differs from its
+//! reference beyond the tolerance, or has none, and leaves one within it:
+//! a picture is held to the capture it was blessed from.
 //!
 //! Two pictures are the same when no channel of any pixel differs by more
 //! than [`TOLERANCE`]: the display's fonts are pinned and unhinted and the
@@ -535,8 +535,9 @@ fn evidence() -> Option<PathBuf> {
 /// Holds a picture -- the PNG file GDK writes of it -- to its reference, a
 /// PNG file: the same bytes, or alike where the two are of one size and no
 /// channel of a pixel differs by more than [`TOLERANCE`]; or, with
-/// `ATOMOS_BLESS=1`, writes it as the reference where it is not that
-/// reference's bytes, as [`atomos_testkit::golden::compared`] does. The
+/// `ATOMOS_BLESS=1`, writes it as the reference where it differs beyond
+/// [`TOLERANCE`] or has none, and leaves one it is alike, as
+/// [`atomos_testkit::golden::compared`] does. The
 /// pictures of a comparison that fails are kept as [`compare_keeping`]
 /// keeps them, in `atomos-pictures/` of the CI driver's run directory,
 /// which [`atomos_testkit::driver_run::VARIABLE`] names, and outside a run

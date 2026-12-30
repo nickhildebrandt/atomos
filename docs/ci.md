@@ -37,6 +37,7 @@ cargo xtask fold check --base develop HEAD     # a pin's translations held to it
 cargo xtask bless atomos-calculator translations   # a test's goldens written, and listed
 cargo xtask generate             # every file ci/generated.tsv names written again by its command
 cargo xtask generate --check wayland   # one generator's files compared, nothing written
+cargo xtask generate --settled   # every generator run twice: the second run writes nothing, or fails naming what it wrote
 cargo xtask ci coverage --write-gaps   # ci/coverage-gaps.tsv written from what was measured
 cargo xtask binding atomos-pam  # a C library's binding written again from its headers; every one where none is named
 cargo xtask deadlines <history> <tier> <floor> <unmeasured> <counted>  # the deadline of each name on standard input
