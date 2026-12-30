@@ -143,4 +143,8 @@ exclude_re = [
     # bits, its type and its number each in bits of their own -- or-ing and
     # xor-ing them are one.
     'atomos-syscall/src/raw/drm\.rs:\d+:\d+: replace \| with \^ in read_write$',
+    # A router pair's members never share a priority (the router refuses a
+    # configuration where they do), so the partner's configured priority
+    # above the member's own and at least as high are one.
+    'atomos-vrrp/src/router\.rs:\d+:\d+: replace > with >= in Router::heard$',
 ]
