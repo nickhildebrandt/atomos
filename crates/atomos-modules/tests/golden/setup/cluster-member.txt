@@ -161,6 +161,7 @@ X-AtomosStopAnswered=atomos-setup blocks SIGTERM and reads it from a signal desc
 User=root
 Group=root
 PrivatePIDs=yes
+LoadCredential=kernel-command-line:/proc/cmdline
 RuntimeDirectory=atomos-setup
 RuntimeDirectoryPreserve=yes
 RuntimeDirectoryMode=0700

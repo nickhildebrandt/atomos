@@ -424,7 +424,8 @@ impl Machine {
     }
 
     /// The hardware the machine has, read from what its kernel says under
-    /// the root and what its processor answers, `processor`, and recorded in
+    /// the root, its command line at `command_line` (`None` where nothing
+    /// handed it), and what its processor answers, `processor`, and recorded in
     /// [`atomos_hardware::inventory::RECORDED`] for the writer: the last
     /// record taken away first, so that a reading that fails leaves none --
     /// never one of an earlier reading the machine no longer matches -- and
@@ -437,6 +438,7 @@ impl Machine {
     /// [`Error::Write`].
     pub fn record_hardware(
         &self,
+        command_line: Option<&Path>,
         processor: &atomos_hardware::cpuid::Processor,
     ) -> Result<atomos_hardware::inventory::Inventory, Error> {
         let at = self
@@ -451,7 +453,7 @@ impl Machine {
             }
             _ => {}
         }
-        let read = atomos_hardware::inventory::Inventory::of(&self.root, processor)?;
+        let read = atomos_hardware::inventory::Inventory::of(&self.root, command_line, processor)?;
         let lines = read.lines();
         replace(
             &at,

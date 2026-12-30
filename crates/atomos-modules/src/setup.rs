@@ -165,10 +165,11 @@ pub fn declared(config: &Config) -> Declared {
 /// each time the kernel or udev reports a block device in `/dev`, the
 /// host's, watched as files are (`atomos_installer::attached`). What it
 /// says, and the summary it ends with, go to the console as well, where
-/// whoever installs reads them. Done, the machine starts again
-/// ([`restart`]) -- from the
-/// disks it wrote, first in the firmware's boot order; failed, it stays in
-/// Setup, the reason said.
+/// whoever installs reads them. Its manager hands it the kernel's
+/// command line, which its `ProcSubset=pid` hides
+/// ([`atomos_hardware::vulnerability::COMMAND_LINE_HANDED`]). Done, the
+/// machine starts again ([`restart`]) -- from the disks it wrote, first in
+/// the firmware's boot order; failed, it stays in Setup, the reason said.
 fn service() -> Service {
     let mut program = ProgramManifest::new(
         SERVICE,
@@ -198,6 +199,14 @@ fn service() -> Service {
     program.standard_error = Output::JournalAndConsole;
     program.standard_output = Output::JournalAndConsole;
     program.limits.time = Some(INSTALL_LIMIT.to_owned());
+    // The kernel's command line -- whether it was started with
+    // mitigations=off, which decides a processor's flaw the kernel says --,
+    // hidden from it by ProcSubset=pid and handed to it by its manager.
+    program.proc_reads = vec![atomos_hardware::vulnerability::COMMAND_LINE.to_owned()];
+    program.credentials = vec![(
+        atomos_hardware::vulnerability::COMMAND_LINE_HANDED.to_owned(),
+        atomos_hardware::vulnerability::COMMAND_LINE.to_owned(),
+    )];
     let mut service = Service::declared(program).in_layer(Layer::Agent).with(
         SETUP_TARGET,
         "a machine started from atomos Setup's medium is installed as it reaches its setup",
