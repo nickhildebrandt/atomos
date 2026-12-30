@@ -38,16 +38,18 @@ const READ_OF_THE_MACHINE: &str = "set -e
      cat /source/source.txt > /destination/source
      stat -c %Y /source/source.txt > /destination/source-time
      umask > /destination/umask
+     stat -c %F /run/jobserver > /destination/jobserver
      /usr/bin/busybox cat /proc/$$/environ > /destination/environment
      :";
 
 /// The environment the program of [`READ_OF_THE_MACHINE`] sees, in its
 /// order, given `PATH`, `TZ`, `HOME`, `USER`, `LANG` and `PYTHONHASHSEED`.
-const SEEN_ENVIRONMENT: [&str; 12] = [
+const SEEN_ENVIRONMENT: [&str; 13] = [
     "HOME=/tmp/home",
     "LANG=C.UTF-8",
     "LC_ALL=C.UTF-8",
     "LOGNAME=root",
+    "MAKEFLAGS=--jobserver-auth=fifo:/run/jobserver",
     "PATH=/usr/bin:/bin",
     "PERL_HASH_SEED=0",
     "PERL_PERTURB_KEYS=0",
@@ -58,11 +60,12 @@ const SEEN_ENVIRONMENT: [&str; 12] = [
     "USER=root",
 ];
 
-/// Verifies: REQ-BUILD-721, REQ-BUILD-722, REQ-BUILD-723. Technique: the
-/// requirement's scenario -- a program reads each thing basebuildplan §4
-/// names of the machine (the kernel's names, procfs's files, the
-/// processors, the memory, the account, its home, the places it writes,
-/// its environment) -- and partition across build machines: every value
+/// Verifies: REQ-BUILD-721, REQ-BUILD-722, REQ-BUILD-723, REQ-BUILD-783.
+/// Technique: the requirement's scenario -- a program reads each thing
+/// basebuildplan §4 names of the machine (the kernel's names, procfs's
+/// files, the processors, the memory, the account, its home, the places it
+/// writes, its environment, the run's job server at its one path) -- and
+/// partition across build machines: every value
 /// is a constant, whatever this machine's kernel, processors and memory
 /// are. Oracle: the floor's release, Linux 6.6 (Q-308); the machine the
 /// sandbox's own description (`Sandbox::described`) records for the same
@@ -128,6 +131,7 @@ pub(super) fn a_recipe_sees_the_description_s_machine(work: &Path) {
         ("/source", "the source".to_owned()),
         ("/source-time", "0".to_owned()),
         ("/umask", "0022".to_owned()),
+        ("/jobserver", "fifo".to_owned()),
     ] {
         assert_eq!(read(file), seen, "{file}");
     }
@@ -320,6 +324,7 @@ pub(super) fn the_environment_is_fixed_in_one_order_whatever_the_build_gives(wor
         ("LANG", "C.UTF-8"),
         ("LC_ALL", "C.UTF-8"),
         ("LOGNAME", "root"),
+        ("MAKEFLAGS", "--jobserver-auth=fifo:/run/jobserver"),
         ("PERL_HASH_SEED", "0"),
         ("PERL_PERTURB_KEYS", "0"),
         ("PYTHONHASHSEED", "0"),

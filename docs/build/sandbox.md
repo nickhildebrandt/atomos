@@ -434,8 +434,9 @@ nothing is refused.
 The steps are taken inside, by the namespace's programs' process once the
 root is its own, with the code of `atomos-recipe-runner`: a program --
 `Run`, `Capture` -- started by its path, no shell, with the plan's variables
-and the facility's (`PATH`, `HOME`, the parallelism, `LC_ALL=C.UTF-8`,
-`TZ=UTC`) and no other; every other step in Rust -- the release unpacked
+and the facility's (`PATH`, `HOME`, `LC_ALL=C.UTF-8`, `TZ=UTC`), with the
+run's job server in `MAKEFLAGS` over them all from the sandbox (below), and
+no other; every other step in Rust -- the release unpacked
 with its one top directory stripped and every member's time kept -- and
 held to unpacking to no more than 4 GiB (`LARGEST_UNPACKED`, the bound its
 signature is checked within: a pinned digest proves whose release it is,
@@ -465,13 +466,52 @@ program could read of the machine it runs on, and what it reads instead
 | --- | --- | --- |
 | The kernel's names | Linux, release `6.6.0`, version `#1 SMP PREEMPT_DYNAMIC Mon Oct 30 00:00:00 UTC 2023`, `x86_64`, host name `localhost`, domain `(none)` | `uname(2)` waits in the filter's listener, which writes the names into the caller's buffer and answers `0`; the host and domain names are the UTS namespace's own |
 | The kernel's calls | Linux 6.6's table and no later call -- not 454 to 462 (`futex_wake`, `futex_wait`, `futex_requeue`, `statmount`, `listmount`, the three `lsm_` calls, `mseal`) | the program actions' filter answers every number past the floor's table `ENOSYS` ([decision 0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md) as amended 2026-12-26); the floor is Q-308's, the oldest kernel a build machine runs, and one constant (`atomos_syscall::seccomp::FLOOR`) gives the filter its calls and the build its release. A build machine whose kernel is older is refused by name before anything is laid. `uretprobe` (335) the filter never sees (below) |
-| The processors | one, of x86-64's third level | `sched_getaffinity(2)` answered by the listener; `/proc/cpuinfo` and `/proc/stat` files of the sandbox's own. Parallelism is the job server's, never a count of processors |
+| The processors | one, of x86-64's third level | `sched_getaffinity(2)` answered by the listener; `/proc/cpuinfo` and `/proc/stat` files of the sandbox's own. Parallelism is the job server's, never a count of processors (below) |
+| The job server | the run's one GNU make jobserver, a named pipe at `/run/jobserver`, and `MAKEFLAGS=--jobserver-auth=fifo:/run/jobserver` over whatever the build gives, with no count | the pipe bound into the root by the programs' process before the root is changed; every recipe's build holds one token of it from its start to its end, and make, ninja from 1.13, cargo and rustc take every further job from it (roadmap M15.122, below) |
 | The memory | 32 GiB, half of it free, no swap | `sysinfo(2)` answered by the listener; `/proc/meminfo` a file of the sandbox's own |
 | procfs's other files | `version`, `cmdline`, `loadavg`, `uptime`, and the kernel's settings a build reads under `sys/` (the release, the boot's ID, `pid_max`, the limits of files and maps, inotify's) | files of the sandbox's own, bound read-only over the kernel's where the build machine has them |
 | The account | id 0, `root`, of a passwd(5) and group(5) of that one account, its home `/tmp/home`, empty | the account's files bound over the root's; the home made empty in the build's own `/tmp` before the first program |
 | The environment | the build's own variables with `TZ=UTC`, `LANG` and `LC_ALL` `C.UTF-8`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `TMPDIR` and the hash seeds `PYTHONHASHSEED`, `PERL_HASH_SEED`, `PERL_PERTURB_KEYS` 0 over them, and `PATH` `/tools/bin:/opt/llvm/bin:/usr/bin` where the build names none -- the executor's rule and its search path; in the order of their names' bytes; the mask 022 | the programs' process starts each program with them; a `PATH` a recipe names is data its key holds |
 | The places | `/source` (the sources, mode 0644 and time 0), `/build`, `/destination` and `/tmp` -- the plan executor's names (`atomos_recipe::plan`), one layout whichever way a recipe builds -- directories of one file system in memory, bound at each; `/dev/shm` the sandbox's own | the file system is held to the room of the step the recipe is built for, as a run's upper layer is (Q-308, above): its bytes and its files, besides what the recipe's sources take -- each its bytes in whole pages, and a file -- and a mebibyte and 32 files for the sandbox's own places, never the build machine's disk; a room more than the build machine has free as the build starts is refused before anything is laid, and a build that writes past its room fails, saying it filled it |
 | The limits | open files 1024, raisable to 524288, the pair systemd gives every service; a stack of 8 MiB, raisable without bound, the kernel's pair; beside the program actions' others | a build machine whose hard limit of either is lower refuses the build by name, never shows it a lower one |
+
+**The job server.** A run's recipes take their jobs from one pool
+(`atomos_engine::jobs`; roadmap M15.122; basebuildplan §2.1 as amended
+2026-12-24): where the run is handed a GNU make jobserver by a named pipe
+(make 4.4's `fifo:` form, in `CARGO_MAKEFLAGS`, `MAKEFLAGS` or `MFLAGS`),
+the engine is its client, as cargo is, so that no second admission
+stands beside the one that handed it (cioneworld §4.3 item 5); where it
+is handed none, it makes its own in a directory of its own in the
+engine's work directory, beside its sandboxes' directories -- held by its
+lock as theirs are, and made under the lock beside them all, so that no
+sandbox clears it while it lives, and bound into none of them but by its
+pipe; a killed run's is cleared with what a killed build left --, of a
+token for each core the machine gives the run as the CI's
+driver counts them (`atomos_syscall_process::machine`), and removes it
+once no recipe holds it. A jobserver handed by a pipe's two descriptors has no path a build
+could be shown, and is refused by name. The CI's driver serves such a
+pipe today, and its runner hands it to no test program, so a build a
+test starts makes its own pool (roadmap M15.122, what is left).
+Every client runs one job without a token: the engine's own is the first
+recipe's, and it takes a token for each further recipe it starts, holding
+it until the build ends, so that `n` tokens run `n` jobs at most, the
+builds' first jobs among them. A recipe's build is told the pool by one
+path and one `MAKEFLAGS`, the same on every machine, so that a machine of
+64 processors and one of 4 give it the same command lines and differ only
+in how many tokens come; the one processor it is shown keeps whatever
+counts processors from running more than its token. Every meson recipe
+runs the line's ninja 1.13.2, a `run` input of each, which its plan names
+to meson by `NINJA` (`atomos_recipe::plan::NINJA`; the coordinator,
+2026-12-30 16:50): from 1.13 ninja takes its jobs from the pool, where the
+build environment's 1.12.1 takes none and runs two jobs at the one
+processor. The sandbox's test of a meson build on that ninja lays the
+line's own and comes with the line's first production run (roadmap
+M24.105); until then measurement 0556 is its evidence. A tool that asks no job server and counts for itself -- go,
+pahole, Chromium's GN and its bundled ninja 1.12.1 -- runs one job; it is
+to be given a fixed number of its plan, keyed with it (a recipe's
+`parallelism: <n>`, the coordinator's ruling of 2026-12-30 16:50; roadmap
+M15.122, a block of its own once Linux's BTF bytes at `-jN` are
+compared), never a count of the build machine's.
 
 **The description.** What a build sees is read back by the sandbox itself,
 from inside, where the programs run, as a program would read it -- the
