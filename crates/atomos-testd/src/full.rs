@@ -513,13 +513,9 @@ fn stepped(
 
 /// Every place filled in turn, each said as `TESTD full <place> <bytes>`, or with
 /// why after a tab -- a pool's steps before it, each as it ends -- and
-/// `TESTD full done` after the last.
-pub(crate) fn fill_each() {
-    each_filled(
-        MACHINE,
-        &places(MACHINE),
-        &mut crate::transcript::Lines::default(),
-    );
+/// `TESTD full done` after the last, said into `transcript`.
+pub(crate) fn fill_each(transcript: &crate::transcript::Transcript) {
+    each_filled(MACHINE, &places(MACHINE), &mut transcript.lines());
 }
 
 /// [`fill_each`], of `places`, by `programs`, said to `out`.

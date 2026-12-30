@@ -15,6 +15,11 @@
 //! not inherited by what it runs, as the standard library opens every file
 //! (`O_CLOEXEC`) -- so that it is the port's one writer. Each record is
 //! written whole under one lock, so that two threads' records never mix.
+//!
+//! The transcript is a value, never the process's: the daemon makes the
+//! one of its port as it begins and hands it to whatever says a line, and a
+//! test makes its own, so that what one test says never lands in
+//! another's.
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -30,9 +35,18 @@ const PORTS: &str = "/sys/class/virtio-ports";
 /// Where the kernel makes each port's node.
 const NODES: &str = "/dev";
 
-/// The port, once [`begin`] found and opened it, and the number its next
-/// record takes.
-static PORT: Mutex<Option<Port>> = Mutex::new(None);
+/// A transcript: what says a line is handed the one it says it into. The
+/// daemon makes the one of its port as it begins ([`Transcript::begun`]) and
+/// hands it to everything that says a line; a test makes its own, so that
+/// no test's lines land in another's. One with no port says its lines on
+/// the standard output alone ([`Transcript::default`]).
+#[derive(Default)]
+pub(crate) struct Transcript {
+    /// The port, once found and opened, and the number its next record
+    /// takes; none where there is no port, or once a record could not be
+    /// written to it.
+    port: Mutex<Option<Port>>,
+}
 
 /// The open port and the number of its next record.
 struct Port {
@@ -56,74 +70,92 @@ fn node(ports: &Path, nodes: &Path, name: &str) -> Option<PathBuf> {
         .map(|port| nodes.join(port.file_name()))
 }
 
-/// Begin the transcript of this start: the port opened, its records to be
-/// numbered from 1. Where the machine has no such port nothing is written
-/// but the standard output; where it has one that does not open, why is
-/// said there.
-pub(crate) fn begin() {
-    begin_at(Path::new(PORTS), Path::new(NODES));
-}
-
-/// [`begin`], the ports listed under `ports` and their nodes made under
-/// `nodes`.
-fn begin_at(ports: &Path, nodes: &Path) {
-    let Some(node) = node(ports, nodes, NAME) else {
-        return;
-    };
-    match std::fs::OpenOptions::new().write(true).open(&node) {
-        Ok(port) => begin_on(Box::new(port)),
-        Err(why) => console(&format!(
-            "TESTD transcript unwritten\t{}: {why}",
-            node.display()
-        )),
+impl Transcript {
+    /// The transcript of this start: the port opened, its records to be
+    /// numbered from 1. Where the machine has no such port nothing is
+    /// written but the standard output; where it has one that does not
+    /// open, why is said there.
+    pub(crate) fn begun() -> Self {
+        Self::begun_at(Path::new(PORTS), Path::new(NODES))
     }
-}
 
-/// Begin the transcript on `written`: the port, or a test's stand-in.
-fn begin_on(written: Box<dyn std::io::Write + Send>) {
-    *PORT.lock().unwrap_or_else(PoisonError::into_inner) = Some(Port { written, next: 1 });
-}
-
-/// Say `text`, a line or several: on the standard output, and each line as
-/// a record of the transcript where it was begun. A record that cannot be
-/// written ends the transcript -- a record lost would leave its judge a
-/// gap it could not tell from one never said -- and why is said on the
-/// standard output; the judge finds the transcript ended there.
-pub(crate) fn say(text: &str) {
-    let mut port = PORT.lock().unwrap_or_else(PoisonError::into_inner);
-    for line in atomos_test_world::transcript::lines(text) {
-        console(line);
-        let Some(open) = port.as_mut() else {
-            continue;
+    /// [`Transcript::begun`], the ports listed under `ports` and their nodes
+    /// made under `nodes`.
+    fn begun_at(ports: &Path, nodes: &Path) -> Self {
+        let Some(node) = node(ports, nodes, NAME) else {
+            return Self::default();
         };
-        let number = open.next;
-        let record = atomos_test_world::transcript::record(number, line);
-        match open.written.write_all(record.as_bytes()) {
-            Ok(()) => open.next += 1,
+        match std::fs::OpenOptions::new().write(true).open(&node) {
+            Ok(port) => Self::on(Box::new(port)),
             Err(why) => {
-                *port = None;
-                console(&format!("TESTD transcript ended\trecord {number}: {why}"));
+                console(&format!(
+                    "TESTD transcript unwritten\t{}: {why}",
+                    node.display()
+                ));
+                Self::default()
             }
+        }
+    }
+
+    /// The transcript on `written`: the port, or a test's stand-in.
+    fn on(written: Box<dyn std::io::Write + Send>) -> Self {
+        Self {
+            port: Mutex::new(Some(Port { written, next: 1 })),
+        }
+    }
+
+    /// Say `text`, a line or several: on the standard output, and each line
+    /// as a record of the transcript where it has a port. A record that
+    /// cannot be written ends the transcript -- a record lost would leave
+    /// its judge a gap it could not tell from one never said -- and why is
+    /// said on the standard output; the judge finds the transcript ended
+    /// there. Each record is written whole under the transcript's lock, so
+    /// that two threads' records never mix.
+    pub(crate) fn say(&self, text: &str) {
+        let mut port = self.port.lock().unwrap_or_else(PoisonError::into_inner);
+        for line in atomos_test_world::transcript::lines(text) {
+            console(line);
+            let Some(open) = port.as_mut() else {
+                continue;
+            };
+            let number = open.next;
+            let record = atomos_test_world::transcript::record(number, line);
+            match open.written.write_all(record.as_bytes()) {
+                Ok(()) => open.next += 1,
+                Err(why) => {
+                    *port = None;
+                    console(&format!("TESTD transcript ended\trecord {number}: {why}"));
+                }
+            }
+        }
+    }
+
+    /// Lines written to it, each said into it as it ends ([`Lines`]).
+    pub(crate) fn lines(&self) -> Lines<'_> {
+        Lines {
+            transcript: self,
+            begun: Vec::new(),
         }
     }
 }
 
-/// What is written to it said ([`say`]) a line at a time, as each line
-/// ends: for what writes its lines to a writer, the places
-/// [`crate::full`] fills among them. A line not ended when it is dropped
-/// is said then.
-#[derive(Debug, Default)]
-pub(crate) struct Lines {
+/// What is written to it said into its transcript ([`Transcript::say`]) a
+/// line at a time, as each line ends: for what writes its lines to a writer,
+/// the places [`crate::full`] fills among them. A line not ended when it is
+/// dropped is said then.
+pub(crate) struct Lines<'transcript> {
+    /// The transcript each line is said into.
+    transcript: &'transcript Transcript,
     /// What was written of a line not yet ended.
     begun: Vec<u8>,
 }
 
-impl std::io::Write for Lines {
+impl std::io::Write for Lines<'_> {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         self.begun.extend_from_slice(bytes);
         while let Some(end) = self.begun.iter().position(|byte| *byte == b'\n') {
             let line: Vec<u8> = self.begun.drain(..=end).collect();
-            say(&String::from_utf8_lossy(&line));
+            self.transcript.say(&String::from_utf8_lossy(&line));
         }
         Ok(bytes.len())
     }
@@ -133,10 +165,10 @@ impl std::io::Write for Lines {
     }
 }
 
-impl Drop for Lines {
+impl Drop for Lines<'_> {
     fn drop(&mut self) {
         if !self.begun.is_empty() {
-            say(&String::from_utf8_lossy(&self.begun));
+            self.transcript.say(&String::from_utf8_lossy(&self.begun));
         }
     }
 }
@@ -154,7 +186,7 @@ fn console(line: &str) {
 mod tests {
     use std::sync::{Arc, Mutex};
 
-    use super::{PORT, begin_on, node, say};
+    use super::{Transcript, node};
 
     /// A port that keeps what is written to it, or refuses every write.
     #[derive(Clone, Default)]
@@ -204,9 +236,6 @@ mod tests {
         }
     }
 
-    /// The transcript is the process's one; its tests take turns.
-    static TURN: Mutex<()> = Mutex::new(());
-
     #[test]
     fn the_port_is_found_by_the_name_the_kernel_gives_it() {
         // Oracle: the kernel's layout, /sys/class/virtio-ports/<port>/name
@@ -247,22 +276,18 @@ mod tests {
     #[test]
     fn every_line_said_is_a_record_numbered_from_one_that_its_judge_reads_back() {
         // Oracle: the one reader, atomos_test_world::transcript::read.
-        let _turn = TURN
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let kept = Kept::default();
-        begin_on(Box::new(kept.clone()));
-        say("TESTD round 1");
-        say("TESTD ok a:b [x]\t\ttook=1\nTESTD summary 1 answered, 0 failed\n");
+        let transcript = Transcript::on(Box::new(kept.clone()));
+        transcript.say("TESTD round 1");
+        transcript.say("TESTD ok a:b [x]\t\ttook=1\nTESTD summary 1 answered, 0 failed\n");
         {
             use std::io::Write as _;
-            let mut lines = super::Lines::default();
+            let mut lines = transcript.lines();
             write!(lines, "TESTD full / 4096\nTESTD full").expect("written");
             lines.flush().expect("flushed");
             write!(lines, " done").expect("written");
         }
-        say("TESTD way 9.9.9.9 wan");
-        *PORT.lock().expect("the port") = None;
+        transcript.say("TESTD way 9.9.9.9 wan");
         let written = kept.written.lock().expect("kept").clone();
         assert!(
             written.starts_with(b"1 13 TESTD round 1\n2 "),
@@ -283,13 +308,10 @@ mod tests {
         // bytes are written, for as long as the test holds it. Oracle: the
         // one reader -- every line said, numbered, none dropped: the daemon
         // waits on a full port, and never goes past a line silently.
-        let _turn = TURN
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let kept = Kept::default();
         let (full, filled) = std::sync::mpsc::channel();
         let (read, reading) = std::sync::mpsc::channel();
-        begin_on(Box::new(Slow {
+        let transcript = Transcript::on(Box::new(Slow {
             kept: kept.clone(),
             room: 4096,
             full: Some(full),
@@ -298,15 +320,13 @@ mod tests {
         let lines: Vec<String> = (1..=200)
             .map(|n| format!("TESTD ok a:{n} [x:1]\t\ttook=1\tasked={}", "q".repeat(48)))
             .collect();
-        let saying = {
-            let lines = lines.clone();
-            std::thread::spawn(move || lines.iter().for_each(|line| say(line)))
-        };
-        filled.recv().expect("the port filled");
-        assert!(!saying.is_finished(), "it went on past a full port");
-        read.send(()).expect("read again");
-        saying.join().expect("said");
-        *PORT.lock().expect("the port") = None;
+        std::thread::scope(|scope| {
+            let saying = scope.spawn(|| lines.iter().for_each(|line| transcript.say(line)));
+            filled.recv().expect("the port filled");
+            assert!(!saying.is_finished(), "it went on past a full port");
+            read.send(()).expect("read again");
+            saying.join().expect("said");
+        });
         let expected: String = lines
             .iter()
             .flat_map(|line| [line.as_str(), "\n"])
@@ -319,31 +339,57 @@ mod tests {
     }
 
     #[test]
+    fn two_transcripts_said_into_at_once_each_hold_their_own_lines_and_no_other_s() {
+        // The breaker of a transcript the process shares: two sayers on two
+        // threads at once, as two tests of one binary are. Oracle: the one
+        // reader -- each holds its own lines, numbered from 1, and none of
+        // the other's.
+        let (one, other) = (Kept::default(), Kept::default());
+        let (first, second) = (
+            Transcript::on(Box::new(one.clone())),
+            Transcript::on(Box::new(other.clone())),
+        );
+        let said = |word: &str| -> Vec<String> {
+            (1..=100).map(|n| format!("TESTD {word} {n}")).collect()
+        };
+        std::thread::scope(|scope| {
+            scope.spawn(|| said("round").iter().for_each(|line| first.say(line)));
+            scope.spawn(|| said("rebooting").iter().for_each(|line| second.say(line)));
+        });
+        for (kept, word) in [(one, "round"), (other, "rebooting")] {
+            let expected: String = said(word)
+                .iter()
+                .flat_map(|line| [line.as_str(), "\n"])
+                .collect();
+            assert_eq!(
+                atomos_test_world::transcript::read(&kept.written.lock().expect("kept"))
+                    .and_then(atomos_test_world::transcript::Transcript::ended),
+                Ok(expected),
+                "{word}"
+            );
+        }
+    }
+
+    #[test]
     fn a_record_the_port_refuses_ends_the_transcript() {
         // The breaker: the port refuses a write. Nothing is written after it,
         // so that no later record stands where the refused one is missing.
-        let _turn = TURN
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        begin_on(Box::new(Kept {
+        let transcript = Transcript::on(Box::new(Kept {
             refuses: true,
             ..Kept::default()
         }));
-        say("TESTD round 1");
-        assert!(PORT.lock().expect("the port").is_none(), "ended");
+        transcript.say("TESTD round 1");
+        assert!(transcript.port.lock().expect("the port").is_none(), "ended");
         // Said on the standard output alone from now on.
-        say("TESTD summary 0 answered, 0 failed");
-        assert!(PORT.lock().expect("the port").is_none());
+        transcript.say("TESTD summary 0 answered, 0 failed");
+        assert!(transcript.port.lock().expect("the port").is_none());
     }
 
     #[test]
     fn a_start_without_the_port_says_its_lines_on_its_standard_output_alone() {
-        let _turn = TURN
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        *PORT.lock().expect("the port") = None;
-        say("TESTD summary 0 answered, 0 failed");
-        assert!(PORT.lock().expect("the port").is_none());
+        let transcript = Transcript::default();
+        transcript.say("TESTD summary 0 answered, 0 failed");
+        assert!(transcript.port.lock().expect("the port").is_none());
     }
 
     #[test]
@@ -351,28 +397,28 @@ mod tests {
         // Technique: equivalence partitioning: no such port, a port whose
         // node opens, one whose node does not. A file stands in for the
         // node.
-        let _turn = TURN
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let ports = tempfile::tempdir().expect("a directory");
         let nodes = tempfile::tempdir().expect("a directory");
-        super::begin_at(ports.path(), nodes.path());
-        assert!(PORT.lock().expect("the port").is_none(), "no port given");
+        let transcript = Transcript::begun_at(ports.path(), nodes.path());
+        assert!(
+            transcript.port.lock().expect("the port").is_none(),
+            "no port given"
+        );
         std::fs::create_dir(ports.path().join("vport2p1")).expect("a port");
         std::fs::write(
             ports.path().join("vport2p1/name"),
             "de.ts13.atomos.transcript\n",
         )
         .expect("its name");
-        super::begin_at(ports.path(), nodes.path());
+        let transcript = Transcript::begun_at(ports.path(), nodes.path());
         assert!(
-            PORT.lock().expect("the port").is_none(),
+            transcript.port.lock().expect("the port").is_none(),
             "its node not made"
         );
         std::fs::write(nodes.path().join("vport2p1"), "").expect("its node");
-        super::begin_at(ports.path(), nodes.path());
-        say("TESTD round 1");
-        *PORT.lock().expect("the port") = None;
+        let transcript = Transcript::begun_at(ports.path(), nodes.path());
+        transcript.say("TESTD round 1");
+        drop(transcript);
         assert_eq!(
             std::fs::read_to_string(nodes.path().join("vport2p1")).expect("written"),
             "1 13 TESTD round 1\n"

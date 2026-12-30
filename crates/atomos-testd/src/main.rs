@@ -204,8 +204,9 @@ fn main() -> ExitCode {
         return ended;
     }
     // Every line the daemon says from here on is a record of its
-    // transcript too, where whoever runs the machine gave it the port.
-    transcript::begin();
+    // transcript too, where whoever runs the machine gave it the port:
+    // made here, once, and handed to whatever says a line.
+    let transcript = transcript::Transcript::begun();
     // The machine's boot, read before the daemon does anything: its unit is
     // ordered after the target the machine starts into (`measured`).
     let measuring = measured::Measuring::started(measured::Places::machine());
@@ -227,14 +228,14 @@ fn main() -> ExitCode {
     let contents = match asked_of(&path, unasked, handed_deferred) {
         Ok(contents) => contents,
         Err(nothing) => {
-            transcript::say(&atomos_error::said(&nothing));
+            transcript.say(&atomos_error::said(&nothing));
             return ExitCode::FAILURE;
         }
     };
 
     // The machine's early bound of tasks, read before any claim reloads
     // systemd and makes every bound anew (roadmap M4.231).
-    transcript::say(&early::said(
+    transcript.say(&early::said(
         &early::on_the_machine,
         std::path::Path::new(early::GROUPS),
     ));
@@ -265,7 +266,7 @@ fn main() -> ExitCode {
     // A start whose cluster's other members are all gone, as the start
     // before was told on its line: none of the cluster's claims asked, each
     // said so (decision 0148, amended 2026-12-27).
-    let say = |line: &str| transcript::say(line);
+    let say = |line: &str| transcript.say(line);
     let alone = alone::this_start(&alone::MACHINE, &say);
     // The machine under test's round, where its test defers it, once the
     // line asks it -- a prober's never: it is asked on its own line. A start
@@ -297,12 +298,16 @@ fn main() -> ExitCode {
     let breakers = std::fs::read_to_string(breaking::BREAKERS).unwrap_or_default();
     let broke = !breaking::asked()
         || asked::present()
-        || breaking::run_over(&rounded, &held, &breakers, systemd::MACHINE);
+        || breaking::run_over(&rounded, &held, &breakers, systemd::MACHINE, &transcript);
 
     // A machine handed another machine's claims, networks and wires is the
     // prober on the other end of them (Q-144): it asks what that machine
     // could only say was asked elsewhere.
-    let probed = probe::probed(handed, probe::run_handed);
+    let probed = probe::probed(
+        handed,
+        |handed| probe::run_handed(handed, &transcript),
+        &transcript,
+    );
 
     // Asked on its line, where whoever runs the machine has one to the
     // daemon: a round of its own each time -- the machine after something was
@@ -321,6 +326,7 @@ fn main() -> ExitCode {
         restart: RESTART,
         reboot: REBOOT,
         alone: &alone::MACHINE,
+        transcript: &transcript,
     };
     asked::serve(opened, |command| on_the_line(command, &mut line));
     if failed == 0 && probed && broke {
@@ -358,6 +364,8 @@ struct Line<'a> {
     reboot: &'a [&'a str],
     /// What marks a start alone, and reads a unit's state and start.
     alone: &'a alone::Machine<'a>,
+    /// What the daemon says its lines into.
+    transcript: &'a transcript::Transcript,
 }
 
 /// The daemon's answer to `command` on its line, where whoever runs the
@@ -368,7 +376,7 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
     match command {
         asked::Command::Round => {
             line.rounds += 1;
-            transcript::say(&format!("TESTD round {}", line.rounds));
+            line.transcript.say(&format!("TESTD round {}", line.rounds));
             // A round on the line is no start: its attacks are not made
             // again.
             let _ = round(
@@ -377,54 +385,74 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
                 &Monotonic,
                 asked,
                 None,
-                &|said: &str| transcript::say(said),
+                &|said: &str| line.transcript.say(said),
             );
         }
         asked::Command::Breaking if breaking::asked() => {
-            let _ = breaking::run_over(line.rounded, line.held, line.breaking, systemd::MACHINE);
+            let _ = breaking::run_over(
+                line.rounded,
+                line.held,
+                line.breaking,
+                systemd::MACHINE,
+                line.transcript,
+            );
         }
         // An act among a test's steps, and the mark before each.
         asked::Command::Step(step) => {
-            transcript::say(&line.stepping.answered(step, line.journal, line.restart));
+            line.transcript
+                .say(&line.stepping.answered(step, line.journal, line.restart));
         }
-        asked::Command::Break(id) => reply("broke", &id, line.one_by_one.broke(line.claims, &id)),
-        asked::Command::Mend(id) => reply("mended", &id, line.one_by_one.mended(&id)),
+        asked::Command::Break(id) => reply(
+            "broke",
+            &id,
+            line.one_by_one.broke(line.claims, &id),
+            line.transcript,
+        ),
+        asked::Command::Mend(id) => {
+            reply("mended", &id, line.one_by_one.mended(&id), line.transcript);
+        }
         // Started again cleanly, as an operator would: the daemon answers
         // on the way up as at the first boot. Said first, as nothing is
         // after.
-        asked::Command::Reboot => rebooted(line.reboot),
+        asked::Command::Reboot => rebooted(line.reboot, line.transcript),
         // Started again so, its next start marked as one whose cluster's
         // other members are gone; where the mark is not set, said, and not
         // started again.
         asked::Command::Alone => match alone::marked(line.alone) {
-            Ok(()) => rebooted(line.reboot),
-            Err(why) => transcript::say(&format!("TESTD alone failed\t{why}")),
+            Ok(()) => rebooted(line.reboot, line.transcript),
+            Err(why) => line.transcript.say(&format!("TESTD alone failed\t{why}")),
         },
         // Whether the other voters keep the quorum without this one, once
         // another member that was stopped goes on, waited for whole
         // (decision 0148, amended 2026-12-26).
-        asked::Command::Quorum => reply("quorum", "whole", quorum::whole()),
+        asked::Command::Quorum => reply("quorum", "whole", quorum::whole(), line.transcript),
         // A unit's state, and its start waited for: what is read of k3s
         // while its cluster's other members are gone, and once one is back
         // (decision 0148, amended 2026-12-27).
-        asked::Command::State(unit) => transcript::say(&alone::state(line.alone, &unit)),
+        asked::Command::State(unit) => line.transcript.say(&alone::state(line.alone, &unit)),
         asked::Command::Ready(unit) => {
             reply(
                 atomos_test_world::answer::READY,
                 &unit,
                 alone::ready(line.alone, &unit),
+                line.transcript,
             );
         }
         // Its access points, on a machine that joins a WLAN: off the air,
         // and on it again.
-        asked::Command::Aired(on) => reply("air", if on { "on" } else { "off" }, radios::aired(on)),
+        asked::Command::Aired(on) => reply(
+            "air",
+            if on { "on" } else { "off" },
+            radios::aired(on),
+            line.transcript,
+        ),
         // Each place it writes to full, and emptied again (Q-265).
-        asked::Command::Full => full::fill_each(),
+        asked::Command::Full => full::fill_each(line.transcript),
         // Which way out the world is reached by now (Q-272).
-        asked::Command::Way(address) => way::tell(address),
+        asked::Command::Way(address) => way::tell(address, line.transcript),
         // What woke a unit over a span of the machine's own time
         // (measurement 0373), said once the span is out.
-        asked::Command::Woken(unit, seconds) => transcript::say(&woken::said(
+        asked::Command::Woken(unit, seconds) => line.transcript.say(&woken::said(
             &unit,
             woken::measured(
                 std::path::Path::new(woken::UNITS),
@@ -436,25 +464,27 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
         )),
         // One claim asked once, as the round asks it: what a link carries
         // while a way out is gone (Q-274).
-        asked::Command::Ask(id) => asked_once(line.claims, &id, line.stepping.marked()),
+        asked::Command::Ask(id) => {
+            asked_once(line.claims, &id, line.stepping.marked(), line.transcript);
+        }
         // What one call answers -- what the machine holds, read out: how
         // full its connection table is, around a flood (measurement 0097),
         // and what each part held at most, once a test asked everything of it
         // (decision 0099) -- said; the prober's commands, and the breaking
         // run on a boot that asks for none, nothing.
-        asked => transcript::say(&asked::answered(&asked, READ_FROM)),
+        asked => line.transcript.say(&asked::answered(&asked, READ_FROM)),
     }
 }
 
 /// The machine started again, cleanly, by `reboot` -- a program and its
 /// arguments, as `systemctl reboot` ([`REBOOT`]): said first, as nothing is
 /// after -- or, where it did not, why.
-fn rebooted(reboot: &[&str]) {
-    transcript::say("TESTD rebooting");
+fn rebooted(reboot: &[&str], transcript: &transcript::Transcript) {
+    transcript.say("TESTD rebooting");
     match answer::output_within(reboot, REBOOTING) {
         Ok(ran) if ran.worked => {}
-        Ok(ran) => transcript::say(&format!("TESTD rebooting failed\t{}", ran.said.trim())),
-        Err(why) => transcript::say(&format!("TESTD rebooting failed\t{why}")),
+        Ok(ran) => transcript.say(&format!("TESTD rebooting failed\t{}", ran.said.trim())),
+        Err(why) => transcript.say(&format!("TESTD rebooting failed\t{why}")),
     }
 }
 
@@ -704,8 +734,8 @@ fn said_accepting(
 
 /// What came of breaking or mending the claim `id`, answered on the
 /// daemon's line ([`said`]).
-fn reply(word: &str, id: &str, came: Result<(), String>) {
-    transcript::say(&said(word, id, came));
+fn reply(word: &str, id: &str, came: Result<(), String>, transcript: &transcript::Transcript) {
+    transcript.say(&said(word, id, came));
 }
 
 /// What came of breaking or mending the claim `id`, as the daemon says it:
@@ -920,7 +950,7 @@ fn round(
         say(&line);
     }
     say(&summary);
-    evidence::said("the round");
+    evidence::said("the round", say);
     sockets::said("the round", claims);
     // What was not judged is not passed: counted with what failed.
     (held, failed + unjudged)
@@ -943,14 +973,19 @@ fn read_out(
 /// The claim `id` asked once and said, or said to be none of the machine's
 /// -- a step's `journal` of the lines since the journal's end was `marked`,
 /// where it was, just before the act the step follows.
-fn asked_once(claims: &[claim::Claim], id: &str, marked: Option<&str>) {
+fn asked_once(
+    claims: &[claim::Claim],
+    id: &str,
+    marked: Option<&str>,
+    transcript: &transcript::Transcript,
+) {
     match claim::by_id(claims, id) {
         Some(claim) => {
             let started = std::time::Instant::now();
             let answer = fixtures::ask_since(claim, marked);
-            transcript::say(&told(claim, &answer, started.elapsed()));
+            transcript.say(&told(claim, &answer, started.elapsed()));
         }
-        None => transcript::say(
+        None => transcript.say(
             &atomos_test_world::answer::Answer {
                 reason: "not asked: no such claim".to_owned(),
                 at: Some(answer::now()),
@@ -1195,6 +1230,7 @@ mod tests {
             restart: &restart,
             reboot: &["/nonexistent/systemctl", "reboot"],
             alone: &NOWHERE_ALONE,
+            transcript: &crate::transcript::Transcript::default(),
         };
         for command in [
             crate::asked::Command::Step(crate::asked::StepCommand::Restart("a.service".to_owned())),
@@ -1266,6 +1302,7 @@ mod tests {
             restart: &unasked,
             reboot: &reboots,
             alone: &marks,
+            transcript: &crate::transcript::Transcript::default(),
         };
         // A round of its own: counted, and of no claim here.
         super::on_the_line(crate::asked::Command::Round, &mut line);
@@ -1642,8 +1679,9 @@ mod tests {
             crate::claim::read("links:carries/ber-ham\t4\tlinks.between:3\tfile-exists\t/\n");
         // Said on the daemon's line: that it holds, and that the other is
         // none of the machine's.
-        super::asked_once(&claims, "links:carries/ber-ham", None);
-        super::asked_once(&claims, "links:carries/ber-muc", None);
+        let transcript = crate::transcript::Transcript::default();
+        super::asked_once(&claims, "links:carries/ber-ham", None, &transcript);
+        super::asked_once(&claims, "links:carries/ber-muc", None, &transcript);
         assert_eq!(claims.len(), 1);
     }
 
@@ -1819,7 +1857,12 @@ mod tests {
             "TESTD mended dns:x\tno such claim"
         );
         // And answered so on the daemon's line, its standard output.
-        super::reply("broke", "dns:x", Ok(()));
+        super::reply(
+            "broke",
+            "dns:x",
+            Ok(()),
+            &crate::transcript::Transcript::default(),
+        );
     }
 
     #[test]
