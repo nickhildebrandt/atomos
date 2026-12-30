@@ -133,7 +133,9 @@ claims: suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency,
         seal-opening (how this start opened what the TPM seals: run once after
         each start), restore-rate (a scratch file of /srv/work written for --seconds, at most
         --samples MiB, and read back past the cache), undriven-graphics (an NVIDIA card no
-        driver takes asleep and cut from its power), and rollback, which judges a trial
+        driver takes asleep and cut from its power), typing and scrolling (the desktop's
+        energy while prose is typed into the text editor, or a folder of Files scrolled with
+        two fingers, for --seconds, 300 by default), and rollback, which judges a trial
         reboot --rollback left on the machine and takes it away; the firmware's and the
         TPM's: boot-authority, unlock-policy, tpm-parameters
 topics: firmware, display, frames (--samples: each latency claim's motions,
@@ -164,7 +166,7 @@ pub const USAGE_STATUS: u8 = crate::task::USAGE;
 pub const AGAIN: u8 = 75;
 
 /// The claims the harness asks, by the words it takes them by.
-pub const CLAIMS: [&str; 37] = [
+pub const CLAIMS: [&str; 39] = [
     "suspend",
     "power",
     "thermal",
@@ -202,6 +204,8 @@ pub const CLAIMS: [&str; 37] = [
     "seal-opening",
     "restore-rate",
     "undriven-graphics",
+    "typing",
+    "scrolling",
 ];
 
 /// The claims that take `--app`: the app they open at once after Super.
@@ -353,6 +357,23 @@ const POLL: Duration = Duration::from_secs(2);
 /// late it began, and the later ones come once a [`RESTING_POLL`]
 /// (measurement 0337).
 const RESTING: [&str; 2] = ["idle-lit", "idle-blanked"];
+
+/// The claims that measure the machine under a workload the harness
+/// plays, whose looks would be measured with it as a resting claim's
+/// would: looked at as [`RESTING`] are, after the workload and
+/// [`WORKLOAD_OPENING`].
+const WORKING: [&str; 2] = ["typing", "scrolling"];
+
+/// The measured workloads' time where none is given, in seconds: the
+/// harness's `data/bounds`.
+pub const WORKLOAD_SECONDS: u32 = 300;
+
+/// What a measured workload is given besides its time and the touch's
+/// settling, in seconds, for its scene: the scratch laid out, its devices
+/// taken by the compositor (ten seconds each at most), the overview's
+/// search, the program's reading of the scratch (ten seconds at most) and
+/// the readings.
+pub const WORKLOAD_OPENING: u32 = 120;
 
 /// How often a resting claim's unit is looked at once its rest has passed.
 const RESTING_POLL: Duration = Duration::from_mins(1);
@@ -579,7 +600,7 @@ pub enum Error {
     AppUntaken(&'static str),
     /// A claim the harness does not ask.
     #[error(
-        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, gestures, clicks, overview, window-switcher, files-resize, files-resize-reference, typed-at-once, clicked-at-once, app-motion, click-after-drag, lid, camera, camera-path, camera-record, sound, wifi, idle-memory, rollback, idle-lit, idle-blanked, attack-surface, app-memory, boot-authority, unlock-policy, tpm-parameters, storm, seal-opening, restore-rate or undriven-graphics)"
+        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, gestures, clicks, overview, window-switcher, files-resize, files-resize-reference, typed-at-once, clicked-at-once, app-motion, click-after-drag, lid, camera, camera-path, camera-record, sound, wifi, idle-memory, rollback, idle-lit, idle-blanked, attack-surface, app-memory, boot-authority, unlock-policy, tpm-parameters, storm, seal-opening, restore-rate, undriven-graphics, typing or scrolling)"
     )]
     Claim(String),
     /// A topic the harness does not capture.
@@ -1166,22 +1187,27 @@ struct Looks {
 }
 
 /// The looks at the unit of `label` -- a claim or a topic -- run with
-/// `numbers` and given `within` where said. A resting claim's first comes
-/// once its rest has passed however late it began -- after the touch's
-/// settling, a blanked run's longest wait for blanking, its rest and a
+/// `numbers` and given `within` where said. A resting claim's or a
+/// measured workload's first comes once its rest has passed however late
+/// it began -- after the touch's settling, a blanked run's longest wait for
+/// blanking or a workload's [`WORKLOAD_OPENING`], its rest and a
 /// [`RESTING_POLL`] for its start and its readings -- then one a minute,
 /// and its time is that and [`RESTING_GRACE`]; every other's at once and every
 /// [`POLL`], in what its numbers size.
 fn looks(label: &str, numbers: &Numbers, within: Option<Duration>) -> Looks {
-    if RESTING.contains(&label) {
-        let blanking = if label == "idle-blanked" {
-            IDLE_BLANKING
-        } else {
-            0
+    if RESTING.contains(&label) || WORKING.contains(&label) {
+        let before = match label {
+            "idle-blanked" => IDLE_BLANKING,
+            "typing" | "scrolling" => WORKLOAD_OPENING,
+            _ => 0,
         };
-        let rest = numbers.seconds.unwrap_or(IDLE_SECONDS);
-        let quiet = Duration::from_secs(u64::from(rest) + u64::from(IDLE_SETTLING + blanking))
-            + RESTING_POLL;
+        let rest = numbers.seconds.unwrap_or(if WORKING.contains(&label) {
+            WORKLOAD_SECONDS
+        } else {
+            IDLE_SECONDS
+        });
+        let quiet =
+            Duration::from_secs(u64::from(rest) + u64::from(IDLE_SETTLING + before)) + RESTING_POLL;
         Looks {
             quiet,
             every: RESTING_POLL,
@@ -2376,6 +2402,7 @@ mod tests {
         assert_eq!(bound("idle-seconds"), Some(super::IDLE_SECONDS));
         assert_eq!(bound("idle-blanking"), Some(super::IDLE_BLANKING));
         assert_eq!(bound("idle-settling"), Some(super::IDLE_SETTLING));
+        assert_eq!(bound("workload-seconds"), Some(super::WORKLOAD_SECONDS));
     }
 
     /// Technique: equivalence classes. Oracle: measurement 0337 -- no look
@@ -2417,6 +2444,20 @@ mod tests {
                 within: given,
             }
         );
+        // A measured workload is looked at after its time, the settling
+        // and its scene's opening: never while it plays.
+        let working = seconds(super::WORKLOAD_SECONDS + IDLE_SETTLING + super::WORKLOAD_OPENING)
+            + RESTING_POLL;
+        for workload in ["typing", "scrolling"] {
+            assert_eq!(
+                looks(workload, &Numbers::default(), None),
+                Looks {
+                    quiet: working,
+                    every: RESTING_POLL,
+                    within: working + RESTING_GRACE,
+                }
+            );
+        }
         assert_eq!(
             looks("power", &short, None),
             Looks {

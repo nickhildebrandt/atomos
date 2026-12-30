@@ -31,6 +31,7 @@ use crate::energy::{self, Reading};
 use crate::interrupts;
 use crate::machine::{self, Machine};
 use crate::pace::{Pace, Wall};
+use crate::power_counters::{self, Counters};
 use crate::record::{Measure, Record, Unit, Verdict};
 
 /// The claim's word.
@@ -149,11 +150,17 @@ pub fn measured(machine: &Machine, settings: &Settings, pace: &mut impl Pace) ->
         measures: Vec::new(),
         evidence: Vec::new(),
     };
-    let start = Start::of(machine, pace);
+    let counted = Counted::of(machine, pace);
+    let settling = counted.settling(Duration::ZERO);
+    if !settling.is_zero() {
+        pace.pause(settling);
+    }
+    let start = Start::of(machine, pace, counted);
     let opening = apps_running(machine);
     pace.pause(Duration::from_secs(u64::from(seconds)));
     let closing = apps_running(machine);
     start.ended(machine, pace, &mut record);
+    stated(machine, &mut record);
     if record.measures.is_empty() {
         record.verdict = Verdict::Unmet;
     }
@@ -175,27 +182,69 @@ pub fn measured(machine: &Machine, settings: &Settings, pace: &mut impl Pace) ->
     record
 }
 
-/// What an idle reads at its start -- the package's counter, the
-/// interrupts, the batteries -- to be measured against at its end: written
-/// once for `power` and for the desktop's idle workloads
-/// ([`super::idle`]).
+/// How much longer than the GPU's autosuspend delay a span's settling
+/// waits, so that a GPU the counters' reading woke has suspended again
+/// before the span opens.
+pub const SETTLED_AFTER: Duration = Duration::from_secs(1);
+
+/// The machine's power counters ([`crate::power_counters`]) read before a
+/// span's settling wait, and how long that reading keeps the GPU awake
+/// ([`power_counters::awake_after`]).
+#[derive(Debug)]
+pub struct Counted {
+    counters: Counters,
+    awake: Result<Duration, power_counters::Unsettled>,
+}
+
+impl Counted {
+    /// `machine`'s counters read now, by `pace`'s clock.
+    pub fn of(machine: &Machine, pace: &mut impl Pace) -> Self {
+        let at = pace.now();
+        Self {
+            awake: power_counters::awake_after(machine),
+            counters: Counters::of(machine, at),
+        }
+    }
+
+    /// How long to wait before the span opens: `least`, or
+    /// [`SETTLED_AFTER`] longer than the GPU's autosuspend delay where
+    /// that is longer. A delay not read waits `least`, and the span's end
+    /// says the run `invalid` ([`Start::ended`]).
+    #[must_use]
+    pub fn settling(&self, least: Duration) -> Duration {
+        match &self.awake {
+            Ok(awake) if !awake.is_zero() => least.max(*awake + SETTLED_AFTER),
+            _ => least,
+        }
+    }
+}
+
+/// What a measured span reads at its start -- the package's counter, the
+/// interrupts, the batteries, and the machine's power counters read
+/// before its settling ([`Counted`]) -- to be measured against at its end:
+/// written once for `power`, for the desktop's idle workloads
+/// ([`super::idle`]) and for its measured workloads
+/// ([`super::workload`]).
 #[derive(Debug)]
 pub struct Start {
     at: i64,
     package: Result<Reading, machine::Error>,
     counted: Result<u64, Uncounted>,
     charged: Vec<Battery>,
+    counters: Counted,
 }
 
 impl Start {
-    /// `machine` read now, by `pace`'s clock.
-    pub fn of(machine: &Machine, pace: &mut impl Pace) -> Self {
+    /// `machine` read now, by `pace`'s clock, the span opening; its power
+    /// counters `counted` before.
+    pub fn of(machine: &Machine, pace: &mut impl Pace, counted: Counted) -> Self {
         let at = pace.now();
         Self {
             at,
             package: Reading::of(machine, at),
             counted: interrupts(machine),
             charged: batteries(machine),
+            counters: counted,
         }
     }
 
@@ -206,7 +255,7 @@ impl Start {
         let milliseconds = (end - self.at) / 1_000_000;
         record
             .evidence
-            .push(format!("the machine was left alone for {milliseconds} ms"));
+            .push(format!("the machine was measured for {milliseconds} ms"));
         match self
             .package
             .and_then(|before| Ok((before, Reading::of(machine, end)?)))
@@ -242,8 +291,42 @@ impl Start {
             )),
         }
         battery(record, &self.charged, &batteries(machine), milliseconds);
+        if let Err(unsettled) = &self.counters.awake {
+            record.verdict = Verdict::Invalid;
+            record.evidence.push(atomos_error::said(unsettled));
+        }
+        counted(
+            &self.counters.counters,
+            &Counters::of(machine, pace.now()),
+            record,
+        );
         milliseconds
     }
+}
+
+/// The machine's power counters from `before` to `after` measured into
+/// `record`, with what could not be said; that none was read where none
+/// was.
+fn counted(before: &Counters, after: &Counters, record: &mut Record) {
+    if before.counters.is_empty() {
+        record.evidence.push(
+            "no counter of the processors', the platform's or the devices' power states could be read"
+                .to_owned(),
+        );
+        return;
+    }
+    let (measures, unsaid) = before.measured(after);
+    record.measures.extend(measures);
+    record.evidence.extend(unsaid);
+}
+
+/// What the display engine says of its state and which devices the
+/// runtime figures count, said into `record` once a run's last figure is
+/// taken: the display engine's files hold the GPU awake to answer
+/// ([`power_counters::statuses`]).
+pub fn stated(machine: &Machine, record: &mut Record) {
+    record.evidence.extend(power_counters::statuses(machine));
+    record.evidence.extend(power_counters::devices(machine));
 }
 
 /// The batteries' drain from `before` to `after`, `milliseconds` apart,
@@ -437,10 +520,11 @@ mod tests {
         assert_eq!(
             record.evidence,
             [
-                "the machine was left alone for 10000 ms",
+                "the machine was measured for 10000 ms",
                 "the processor package's power was not measured: /sys/class/powercap/intel-rapl:0/energy_uj could not be read: No such file or directory (os error 2)",
                 "the interrupts were not counted: /proc/interrupts could not be read: No such file or directory (os error 2)",
                 "the machine has no battery",
+                "no counter of the processors', the platform's or the devices' power states could be read",
                 "no app ran as the window opened or as it closed"
             ]
         );
@@ -511,6 +595,125 @@ mod tests {
         }
     }
 
+    /// A clock that keeps its pauses and, at each, writes the GPU's RC6
+    /// residency `rc6` says for it, in turn.
+    struct Waits {
+        machine: Machine,
+        now: i64,
+        pauses: Vec<Duration>,
+        rc6: Vec<&'static str>,
+    }
+
+    impl Pace for Waits {
+        fn now(&mut self) -> i64 {
+            self.now
+        }
+
+        fn pause(&mut self, duration: Duration) {
+            self.now += i64::try_from(duration.as_nanos()).expect("short");
+            self.pauses.push(duration);
+            if !self.rc6.is_empty() {
+                let residency = self.rc6.remove(0);
+                self.machine.write(RC6, residency).expect("written");
+            }
+        }
+    }
+
+    /// The GPU's RC6 residency of the tests' card.
+    const RC6: &str = "/sys/class/drm/card1/gt/gt0/rc6_residency_ms";
+
+    /// The autosuspend delay of the tests' card's device.
+    const DELAY: &str = "/sys/class/drm/card1/device/power/autosuspend_delay_ms";
+
+    /// Verifies: M22.750's counters read outside the span, the GPU their
+    /// reading woke asleep again before it opens (the coordinator's ruling
+    /// on the review's finding 2). Technique: a GPU in RC6 throughout the
+    /// settling and awake throughout the span. Oracle: the residency over
+    /// the counters' span, read before the settling; the settling, the
+    /// device's own delay and a second more.
+    #[test]
+    fn the_counters_are_read_before_a_settling_that_outlasts_the_gpu_s_autosuspend_delay() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = laid_out(directory.path(), "Discharging\n");
+        std::fs::create_dir_all(machine.path("/sys/class/drm/card1/gt/gt0")).expect("laid out");
+        std::fs::create_dir_all(machine.path("/sys/class/drm/card1/device/power"))
+            .expect("laid out");
+        // The device's delay in milliseconds, the span's seconds.
+        let (delay, seconds) = (10_000, 10);
+        let span = Duration::from_secs(u64::from(seconds));
+        machine.write(RC6, "0\n").expect("written");
+        machine
+            .write(DELAY, &format!("{delay}\n"))
+            .expect("written");
+        let mut pace = Waits {
+            machine: machine.clone(),
+            now: 0,
+            pauses: Vec::new(),
+            // In RC6 the 11 s of the settling, out of it the 10 s of the
+            // span.
+            rc6: vec!["11000\n", "11000\n"],
+        };
+        let record = measured(
+            &machine,
+            &Settings {
+                seconds: Some(seconds),
+                ..Settings::default()
+            },
+            &mut pace,
+        );
+        assert_eq!(
+            pace.pauses,
+            [Duration::from_millis(delay) + super::SETTLED_AFTER, span]
+        );
+        // 11 s of RC6 in the counters' 21 s: read before the settling.
+        assert_eq!(
+            value(&record, "gpu-card1-gt0-rc6-residency"),
+            Some((523, Unit::PerMille)),
+            "{record:?}"
+        );
+        assert_ne!(record.verdict, Verdict::Invalid, "{record:?}");
+        // A delay the device does not say leaves the span unknown.
+        std::fs::remove_file(machine.path(DELAY)).expect("removed");
+        let record = measured(
+            &machine,
+            &Settings {
+                seconds: Some(seconds),
+                ..Settings::default()
+            },
+            &mut Waits {
+                machine: machine.clone(),
+                now: 0,
+                pauses: Vec::new(),
+                rc6: Vec::new(),
+            },
+        );
+        assert_eq!(record.verdict, Verdict::Invalid, "{record:?}");
+        assert!(
+            record.evidence.iter().any(|said| said.starts_with(
+                "/sys/class/drm/card1/device/power/autosuspend_delay_ms could not be read: how long reading the GPU's RC6 keeps it awake is not known"
+            )),
+            "{record:?}"
+        );
+        // A device that never suspends at runtime keeps nothing awake.
+        machine.write(DELAY, "-1\n").expect("written");
+        let mut pace = Waits {
+            machine: machine.clone(),
+            now: 0,
+            pauses: Vec::new(),
+            rc6: Vec::new(),
+        };
+        let record = measured(
+            &machine,
+            &Settings {
+                seconds: Some(seconds),
+                ..Settings::default()
+            },
+            &mut pace,
+        );
+        assert_ne!(record.verdict, Verdict::Invalid, "{record:?}");
+        assert_eq!(pace.pauses, [span]);
+    }
+
     #[test]
     fn the_claim_is_asked_for_the_seconds_given() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -523,10 +726,10 @@ mod tests {
         );
         assert_eq!(record.verdict, Verdict::Unmet);
         let left_alone: i64 = record.evidence[0]
-            .strip_prefix("the machine was left alone for ")
+            .strip_prefix("the machine was measured for ")
             .and_then(|said| said.strip_suffix(" ms"))
             .and_then(|milliseconds| milliseconds.parse().ok())
-            .expect("the time left alone said first");
+            .expect("the time measured said first");
         // The wall clock's pause of the second given, and not of the minute
         // asked where none is: the record says the time that passed, at
         // least that second -- a lower bound, which load only lengthens --

@@ -106,6 +106,7 @@ pub(crate) mod transfer;
 pub(crate) mod vaulted;
 pub(crate) mod versions;
 pub(crate) mod vm;
+pub(crate) mod workloads;
 pub(crate) mod zone_change;
 
 /// The variables that say where a session's runtime directory and bus

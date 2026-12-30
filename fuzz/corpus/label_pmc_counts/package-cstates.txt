@@ -1,0 +1,7 @@
+Package C2 : 109241978
+Package C3 : 1308012
+Package C6 : 5042240
+Package C7 : 0
+Package C8 : 486419900
+Package C9 : 0
+Package C10 : 0

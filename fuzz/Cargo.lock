@@ -1533,6 +1533,7 @@ dependencies = [
  "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-varlink",
  "atomos-version",
  "memchr",
  "serde",

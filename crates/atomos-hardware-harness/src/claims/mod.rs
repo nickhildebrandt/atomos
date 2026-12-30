@@ -32,15 +32,18 @@ pub mod renderer;
 pub mod resize;
 pub mod restore;
 pub mod rollback;
+pub mod scrolling;
 pub mod sound;
 pub mod storm;
 pub mod surface;
 pub mod suspend;
 pub mod thermal;
 pub mod tpm_parameters;
+pub mod typing;
 pub mod undriven_graphics;
 pub mod unlock_policy;
 pub mod wifi;
+pub mod workload;
 
 use crate::command::{Claim, Settings};
 use crate::guard;
@@ -111,6 +114,8 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
         Claim::SealOpening => opening::run(machine, settings),
         Claim::RestoreRate => restore::run(machine, settings),
         Claim::UndrivenGraphics => undriven_graphics::run(machine, settings),
+        Claim::Typing => typing::run(machine, settings),
+        Claim::Scrolling => scrolling::run(machine, settings),
     }
 }
 
@@ -168,6 +173,8 @@ mod tests {
                 Claim::UndrivenGraphics,
                 include_str!("undriven_graphics.rs"),
             ),
+            (Claim::Typing, include_str!("power.rs")),
+            (Claim::Scrolling, include_str!("power.rs")),
         ];
         assert_eq!(sources.map(|(claim, _)| claim), Claim::ALL);
         for (claim, source) in sources {

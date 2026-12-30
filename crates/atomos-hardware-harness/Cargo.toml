@@ -140,6 +140,10 @@ atomos-syscall = { workspace = true }
 # one seeded stream, which the restore claim draws its files from
 # (CONTRIBUTING.md §5d rule 28).
 atomos-syscall-process = { workspace = true }
+# atomos-power asked the profile in force (its `GetState`) by the one
+# Varlink client atomos has (decision 0202), for the measured workloads'
+# records.
+atomos-varlink = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }

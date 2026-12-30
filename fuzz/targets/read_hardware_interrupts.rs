@@ -4,8 +4,9 @@
 //! boundary; decision 0263): the processors' header, and each source's
 //! counts summed without overflow.
 //!
-//! What reads names at least one processor, and its total is every
-//! source's count together, saturated.
+//! What reads names at least one processor, its total is every source's
+//! count together, saturated, and each description is its words with one
+//! space between each.
 //!
 //! Checksums: none.
 
@@ -21,8 +22,18 @@ fn exercise(data: &[u8]) {
     let sum = read
         .sources
         .iter()
-        .fold(0_u64, |total, (_, count)| total.saturating_add(*count));
+        .fold(0_u64, |total, source| total.saturating_add(source.count));
     assert_eq!(read.total(), sum);
+    for source in &read.sources {
+        assert_eq!(
+            source.description,
+            source
+                .description
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+    }
 }
 
 /// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
