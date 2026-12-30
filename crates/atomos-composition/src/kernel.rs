@@ -36,16 +36,30 @@ use crate::node::{File, Interface, Node, Tree};
 use crate::reason::{Derivation, Reason};
 use crate::record::Builder;
 
-/// Why a kernel's modules are not drawn.
+/// Why a kernel's modules are not drawn. The refusal names the place or
+/// the module it refused, which it holds as a field: the kernel tree's
+/// own, never a declaration's text.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Undrawn {
     /// A module's place below the directory makes no path of the tree.
-    #[error(transparent)]
-    Place(#[from] Unspelled),
+    #[error("a module's place in the kernel's tree, {place:?}, makes no path of the tree")]
+    Place {
+        /// The place, as the tree names it.
+        place: String,
+        /// Why it is no path.
+        #[source]
+        cause: Unspelled,
+    },
     /// A module the tree names is no kernel module's name: one the kernel
     /// would not load by it.
-    #[error(transparent)]
-    Module(#[from] Invalid),
+    #[error("the module {module:?} the kernel's tree names is no kernel module's name")]
+    Module {
+        /// The module, as the tree names it.
+        module: String,
+        /// Why it is no kernel module's name.
+        #[source]
+        cause: Invalid,
+    },
 }
 
 /// A kernel's module tree in a tree of files.
@@ -75,9 +89,13 @@ impl KernelModules<'_> {
         let hard = Relation::Requires(Strength::Hard);
         let soft = Relation::Requires(Strength::Soft);
         for module in self.modules.dependencies().modules() {
+            let place = format!("{}/{}", self.directory.text(), module.path);
             let file = Node::File(File {
                 tree: self.tree.clone(),
-                path: TreePath::read(&format!("{}/{}", self.directory.text(), module.path))?,
+                path: TreePath::read(&place).map_err(|cause| Undrawn::Place {
+                    place: place.clone(),
+                    cause,
+                })?,
             });
             builder.node(file.clone());
             let mut edge = |relation, to: Interface, derivation, evidence: String| {
@@ -142,6 +160,11 @@ impl KernelModules<'_> {
 }
 
 /// The interface of a module's name.
-fn kmod(name: &Name) -> Result<Interface, Invalid> {
-    ModuleName::read(name.as_str()).map(Interface::KernelModule)
+fn kmod(name: &Name) -> Result<Interface, Undrawn> {
+    ModuleName::read(name.as_str())
+        .map(Interface::KernelModule)
+        .map_err(|cause| Undrawn::Module {
+            module: name.as_str().to_owned(),
+            cause,
+        })
 }

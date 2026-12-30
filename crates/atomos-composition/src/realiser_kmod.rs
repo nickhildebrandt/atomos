@@ -39,7 +39,7 @@ fn placed(instance: &Instance, resource: &Resource) -> Result<Placed, Refusal> {
     let Resource::KernelModule(KernelModule { name, setting }) = resource else {
         return Err(Refusal::Mixed {
             kind: ResourceKind::KernelModule,
-            resource: resource.canonical(),
+            found: resource.kind(),
         });
     };
     let object = |aspect| Object::KernelModule {
@@ -58,9 +58,9 @@ fn placed(instance: &Instance, resource: &Resource) -> Result<Placed, Refusal> {
             line: format!("options {name} {options}"),
         }),
         Setting::Block => Err(Refusal::Unmet(format!(
-            "{} is no line of {}'s {} files: a module is kept from loading however it is asked \
-             for by the kernel's command line alone (module_blacklist=)",
-            resource.canonical(),
+            "the blocking of the module {name} is no line of {}'s {} files: a module is kept from \
+             loading however it is asked for by the kernel's command line alone \
+             (module_blacklist=)",
             instance.name,
             ResourceKind::KernelModule.word(),
         ))),
@@ -97,7 +97,7 @@ mod tests {
             realise(&instance, std::slice::from_ref(&other)),
             Err(Refusal::Mixed {
                 kind: ResourceKind::KernelModule,
-                resource: other.canonical(),
+                found: other.kind(),
             })
         );
     }

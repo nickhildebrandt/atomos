@@ -239,11 +239,15 @@ fn a_base_no_lay_notes_is_refused() {
         ),
         (
             recipes("Systemd", "263"),
-            "a layer that notes a base laid from \"Systemd\", which is no recipe's name",
+            "a layer that notes a base laid from a recipe's name that is none: it is not \
+             lower-case letters, digits and single hyphens, beginning with a letter and ending \
+             in none of -, at most 64 characters",
         ),
         (
             recipes("systemd", "1:263"),
-            "a layer that notes a base laid from \"1:263\", which is no recipe's version",
+            "a layer that notes a base laid from a recipe's version that is none: it is not \
+             ASCII letters, digits and . _ + ~ -, beginning with a letter or a digit, at most 128 \
+             characters",
         ),
     ] {
         let mut image = Rootfs::new();

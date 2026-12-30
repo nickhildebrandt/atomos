@@ -42,7 +42,6 @@ impl Status {
     pub fn new(code: u16) -> Result<Self, Invalid> {
         if !(100..=599).contains(&code) {
             return Err(Invalid {
-                text: code.to_string(),
                 what: "status",
                 why: "it is not from 100 to 599",
             });
@@ -124,11 +123,7 @@ impl Effect {
     /// spelling than its canonical text.
     pub fn read(text: &str) -> Result<Self, NoTerm> {
         let effect: Self = term::read(text)?;
-        if effect.canonical() != text {
-            return Err(NoTerm {
-                why: format!("{text} is not the effect's one spelling"),
-            });
-        }
+        term::spelled(text, &effect.canonical(), "the effect")?;
         Ok(effect)
     }
 }
@@ -288,81 +283,90 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-RESOURCE-13. Technique: syntax, each production mutated
-    /// once. Oracle: specification.
+    /// Verifies: REQ-RESOURCE-13, REQ-RESOURCE-85. Technique: syntax, each
+    /// production mutated once. Oracle: specification -- each refusal names
+    /// the line, the column and the path of the part refused, the kind
+    /// found and what was expected, never what the text holds there.
     #[test]
-    fn a_text_that_spells_no_effect_is_refused_saying_why() {
+    fn a_text_that_spells_no_effect_is_refused_saying_where_and_why() {
         // Syntax, each production mutated. Oracle: the grammar.
         let url = "https://x";
+        let number =
+            "an atom that is no number in decimal without a leading zero that 16 bits hold";
         let cases = [
             (
                 format!("(publish r {})", "ab".repeat(31)),
-                "its length is 31, not that of a SHA-256 digest of 32 bytes".to_owned(),
+                "line 1, column 12, at publish.image: its length is 31, not that of a SHA-256 \
+                 digest of 32 bytes"
+                    .to_owned(),
             ),
             (
                 format!("(publish r {})", "AB".repeat(32)),
-                format!(
-                    "{} is not lower-case hexadecimal digits, two to a byte",
-                    "AB".repeat(32)
-                ),
+                "line 1, column 12, at publish.image: an atom that is not lower-case hexadecimal \
+                 digits, two to a byte"
+                    .to_owned(),
             ),
             (
                 "(publish r)".to_owned(),
-                "(publish r) has too few fields".to_owned(),
+                "line 1, column 1, at publish: too few fields: 1, where 2 written".to_owned(),
             ),
             (
                 "(deliver r)".to_owned(),
-                "deliver is none of the words publish, request".to_owned(),
+                "line 1, column 1: a word that is none of the words publish, request".to_owned(),
             ),
             (
                 format!("(request s FETCH {url} () 200 () none)"),
-                "FETCH is none of the words GET, POST, PUT, PATCH, DELETE".to_owned(),
+                "line 1, column 12, at request.method: a word that is none of the words GET, \
+                 POST, PUT, PATCH, DELETE"
+                    .to_owned(),
             ),
             (
                 format!("(request s GET {url} () 600 () none)"),
-                "\"600\" is no status: it is not from 100 to 599".to_owned(),
+                "line 1, column 29, at request.expected: the value is no status: it is not from \
+                 100 to 599"
+                    .to_owned(),
             ),
             (
                 format!("(request s GET {url} () 70000 () none)"),
-                "70000 is no number in decimal without a leading zero that 16 bits hold".to_owned(),
+                format!("line 1, column 29, at request.expected: {number}"),
             ),
             (
                 format!("(request s GET {url} () 200 () (digest k))"),
-                "digest is none of the words none, bearer, basic".to_owned(),
+                "line 1, column 36, at request.authentication: a word that is none of the words \
+                 none, bearer, basic"
+                    .to_owned(),
             ),
             (
                 format!("(request s GET {url} () 200 () (bearer k j))"),
-                "(bearer k j) has too many fields".to_owned(),
+                "line 1, column 46, at request.authentication.bearer: too many fields: 2, where 1 \
+                 written"
+                    .to_owned(),
             ),
             (
                 "(request s GET http://x () 200 () none)".to_owned(),
-                "\"http://x\" is no https URL: it does not start with https://".to_owned(),
+                "line 1, column 16, at request.url: the value is no https URL: it does not start \
+                 with https://"
+                    .to_owned(),
             ),
             (
                 "(request s GET https://x () 200 () none) ".to_owned(),
-                "\"(request s GET https://x () 200 () none) \" is no term: something follows \
-                 the term"
-                    .to_owned(),
+                "line 1, column 41: no term: something follows the term".to_owned(),
             ),
             (
                 format!(
                     "(request s GET {url} ((map (b (integer 1)) (a (integer 2)))) 200 () none)"
                 ),
-                format!(
-                    "(request s GET {url} ((map (b (integer 1)) (a (integer 2)))) 200 () none) \
-                     is not the effect's one spelling"
-                ),
+                "line 1, column 33: the effect is not written in its one spelling".to_owned(),
             ),
             (
                 "(publish \"r\" x)".to_owned(),
-                "\"(publish \\\"r\\\" x)\" is no term: an atom is quoted that is written bare"
-                    .to_owned(),
+                "line 1, column 10: no term: an atom is quoted that is written bare".to_owned(),
             ),
         ];
-        for (text, why) in cases {
+        for (text, said) in cases {
             assert_eq!(
-                Effect::read(&text).map_err(|error| error.why),
-                Err(why),
+                Effect::read(&text).map_err(|refusal| refusal.to_string()),
+                Err(said),
                 "{text}"
             );
         }

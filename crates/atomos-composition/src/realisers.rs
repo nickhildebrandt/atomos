@@ -289,7 +289,7 @@ impl Realisers {
         if let Some(other) = resources.iter().find(|resource| resource.kind() != kind) {
             return Err(Refusal::Mixed {
                 kind,
-                resource: other.canonical(),
+                found: other.kind(),
             });
         }
         let realiser = match self.by_kind.get(&kind) {

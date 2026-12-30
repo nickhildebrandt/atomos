@@ -370,12 +370,17 @@ pub enum Refusal {
     )]
     Alone(ResourceKind),
     /// A set asked to be realised as one kind holds a resource of another.
-    #[error("{resource} is no resource of the kind {}, the set's", kind.word())]
+    #[error(
+        "a resource of the kind {} is no resource of the kind {}, the set's",
+        found.word(),
+        kind.word()
+    )]
     Mixed {
         /// The set's kind.
         kind: ResourceKind,
-        /// The resource of another, as its canonical text.
-        resource: String,
+        /// The kind of the resource of another, said in place of the
+        /// resource, whose parameters may hold a secret (C-SECRET-1).
+        found: ResourceKind,
     },
     /// What the realisation read cannot make the resource: an owner the
     /// composition has no account for, say.

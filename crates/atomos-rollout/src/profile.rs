@@ -147,10 +147,7 @@ impl FromStr for Profile {
         [Self::Normal, Self::Emergency]
             .into_iter()
             .find(|profile| profile.word() == word)
-            .ok_or_else(|| Unknown {
-                kind: "profile",
-                word: word.to_owned(),
-            })
+            .ok_or(Unknown { kind: "profile" })
     }
 }
 
@@ -197,13 +194,15 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-UPDATE-217. Technique: partition. Oracle: relation.
+    /// Verifies: REQ-UPDATE-217. Technique: partition. Oracle: relation,
+    /// and a refusal naming the kind, never the word it read (C-SECRET-1).
     #[test]
     fn each_word_reads_back_as_its_own_value_and_nothing_else_reads() {
         for profile in [Profile::Normal, Profile::Emergency] {
             assert_eq!(profile.word().parse(), Ok(profile));
         }
-        let refused = "urgent".parse::<Profile>().expect_err("refused");
-        assert_eq!(refused.to_string(), "\"urgent\" is no profile");
+        let refused = "Q7URGENT".parse::<Profile>().expect_err("refused");
+        assert_eq!(refused.to_string(), "a word that is no profile");
+        assert!(!format!("{refused:?}").contains("Q7URGENT"));
     }
 }

@@ -131,12 +131,17 @@ pub enum Unkeyed {
     Unversioned(Name),
     /// A set of one kind holding a resource of another, which its kind's
     /// realiser does not make.
-    #[error("{resource} is no resource of the kind {}, the set's", kind.word())]
+    #[error(
+        "a resource of the kind {} is no resource of the kind {}, the set's",
+        found.word(),
+        kind.word()
+    )]
     Mixed {
         /// The set's kind.
         kind: ResourceKind,
-        /// The resource of another, as its canonical text.
-        resource: String,
+        /// The kind of the resource of another, said in place of the
+        /// resource, whose parameters may hold a secret (C-SECRET-1).
+        found: ResourceKind,
     },
 }
 
@@ -235,7 +240,7 @@ fn set_by_epoch(
     if let Some(other) = members.iter().find(|member| member.kind() != kind) {
         return Err(Unkeyed::Mixed {
             kind,
-            resource: other.canonical(),
+            found: other.kind(),
         });
     }
     let realiser = epoch(kind).ok_or(Unkeyed::Unrealised(kind))?;
@@ -1048,7 +1053,7 @@ mod tests {
             set_of(ours, "90-atomos", &[first.clone(), unit.clone()]),
             Err(Unkeyed::Mixed {
                 kind: ResourceKind::Sysctl,
-                resource: unit.canonical(),
+                found: unit.kind(),
             })
         );
         assert_eq!(
@@ -1058,12 +1063,12 @@ mod tests {
         assert_eq!(
             Unkeyed::Mixed {
                 kind: ResourceKind::Sysctl,
-                resource: unit.canonical(),
+                found: unit.kind(),
             }
             .to_string(),
             format!(
-                "{} is no resource of the kind sysctl, the set's",
-                unit.canonical()
+                "a resource of the kind {} is no resource of the kind sysctl, the set's",
+                unit.kind().word()
             )
         );
     }
