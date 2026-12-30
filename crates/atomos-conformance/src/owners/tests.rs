@@ -240,11 +240,15 @@ fn a_lift_is_held_to_a_row_of_a_product_s_code_in_its_product_alone() {
     let lifting = "#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn f() {\n    let _ = std::fs::read(\"a\");\n}\n";
     let held = |path: &str| {
         super::lifted::covered(
+            &Tree::new(),
             path,
             lifting.as_bytes(),
             &table,
             Kind::Method,
-            &super::lifted::Renames::new(),
+            (
+                &super::lifted::Renames::new(),
+                &super::lifted::Macros::default(),
+            ),
         )
         .findings
         .iter()
