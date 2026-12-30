@@ -24,6 +24,9 @@ atomos-journal = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The datagram the authority's journal says, read back as the one entry it
+# holds by the one reader of its framing (roadmap M7.114).
+atomos-journal-export = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
