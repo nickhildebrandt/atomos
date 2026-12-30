@@ -13,13 +13,15 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use atomos_node::otlp::{self, Record, Request, Value};
 use atomos_node::records::{UID, uid};
 use atomos_qemu::machine::{Card, Network};
-use atomos_testkit::qemu::{Machine, card, plain};
+use atomos_testkit::qemu::{Machine, Said, booted_from, card, credential, described, plain};
 use atomos_testkit::received::Received;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
-use super::building::{built_answering, its_raw_disk};
-use super::kept::{machine_vault, vault_secret};
+use super::building::{
+    built_answering, enrolled_firmware, its_raw_disk, laying, setup_credential, started_from,
+};
+use super::kept::{machine_vault, vault_secret, with_ssh_forwarded};
 use super::login::logged_in_as;
 use super::vaulted::{PASSPHRASE, admitted};
 use crate::common::fixtures::edited;
@@ -40,6 +42,10 @@ const RECEIVER: &str = "telemetry.shipped.example.com";
 /// The receiver the fixture's project names, in whose place the test
 /// writes its own port.
 const NAMED: &str = "https://telemetry.shipped.example.com:4318";
+
+/// The security receiver's name under the fixture's domain, where a test
+/// names one (roadmap M7.55): a SIEM of the test's own, on the host too.
+const SIEM: &str = "siem.shipped.example.com";
 
 /// What the shipper says, at a warning, when the receiver did not take a
 /// batch: once, as the receiver stops taking it.
@@ -117,6 +123,8 @@ pub(crate) struct Built {
     /// the project's CA, for its name under the project's domain -- the one
     /// the shipper takes it by.
     pub(crate) receiver: (String, String),
+    /// The security receiver's, likewise, where the project names one.
+    pub(crate) siem: Option<(String, String)>,
 }
 
 /// The fixture's project in `at`, shipping to the receiver's name at
@@ -125,22 +133,49 @@ pub(crate) struct Built {
 /// makes the project's vault, its internal CA's root and the machine's
 /// certificate, which it keeps beside the project's keys, public.
 pub(crate) fn shipping_built(at: &Path, port: u16) -> Built {
+    built_shipping(at, port, None)
+}
+
+/// The same, the project naming a security receiver as well, at
+/// [`SIEM`]'s name on `security`, the test's own port (roadmap M7.55) --
+/// its finding `receiver-outside-retention` acknowledged as `atomos
+/// validate` says it to copy.
+pub(crate) fn securing_built(at: &Path, port: u16, security: u16) -> Built {
+    built_shipping(at, port, Some(security))
+}
+
+/// [`shipping_built`] and [`securing_built`]: the security receiver at
+/// `security` where it is one.
+fn built_shipping(at: &Path, port: u16, security: Option<u16>) -> Built {
     std::fs::create_dir_all(at).expect("a directory for the project");
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join(SHIPPED);
     let project = std::fs::read_to_string(fixture.join(atomos_config::project::FILE))
         .expect("the fixture's project");
+    let secured = security.map_or_else(String::new, |security| {
+        format!("  security:\n    to: https://{SIEM}:{security}\n")
+    });
     std::fs::write(
         at.join(atomos_config::project::FILE),
         edited(
             &project,
             &format!("  to: {NAMED}\n"),
-            &format!("  to: https://{RECEIVER}:{port}\n"),
+            &format!("  to: https://{RECEIVER}:{port}\n{secured}"),
         ),
     )
     .expect("the project");
     let machine = at.join(MACHINE);
     std::fs::copy(fixture.join(MACHINE), &machine).expect("the machine");
     admitted(at.as_os_str());
+    if security.is_some() {
+        crate::common::administrator::acknowledging(
+            at,
+            MACHINE,
+            &[crate::common::administrator::Acknowledged {
+                warning: "receiver-outside-retention",
+                because: "the test's SIEM keeps nothing past the test",
+            }],
+        );
+    }
     built_answering(
         at,
         &machine.display().to_string(),
@@ -163,6 +198,16 @@ pub(crate) fn shipping_built(at: &Path, port: u16) -> Built {
         .servers(now)
         .and_then(|servers| servers.server(&[RECEIVER], now))
         .expect("the receiver's certificate");
+    let siem = security.map(|_| {
+        let siem = root
+            .servers(now)
+            .and_then(|servers| servers.server(&[SIEM], now))
+            .expect("the security receiver's certificate");
+        (
+            siem.certificate().to_owned(),
+            siem.key().expose_secret().to_owned(),
+        )
+    });
     Built {
         own,
         vault: machine_vault(at, "shipped"),
@@ -172,7 +217,43 @@ pub(crate) fn shipping_built(at: &Path, port: u16) -> Built {
             receiver.certificate().to_owned(),
             receiver.key().expose_secret().to_owned(),
         ),
+        siem,
     }
+}
+
+/// The shipping machine built in `at` ([`shipping_built`] or
+/// [`securing_built`], which left `built`), its test image laying `laid`
+/// over its root at boot where there is anything to lay ([`laying`]),
+/// started on QEMU's user network -- where the host is its receivers -- in
+/// 2 GiB, with its sshd forwarded: the machine, and the host's port of its
+/// sshd.
+pub(crate) fn shipping_started(
+    at: &Path,
+    built: &Built,
+    laid: &[atomos_test_image::fitting::Laid],
+) -> (Machine, u16) {
+    if !laid.is_empty() {
+        laying(at, &at.join(MACHINE), laid);
+    }
+    with_ssh_forwarded(|network| {
+        Machine::start(
+            &enrolled_firmware(&at.join("keys"), at),
+            at,
+            &atomos_qemu::machine::Machine {
+                memory: atomos_qemu::machine::mebibytes(2048),
+                disks: vec![booted_from(&started_from(at))],
+                cards: vec![shipped_card(network)],
+                // Beside its passphrase, the image's key the stand-in for
+                // atomos Setup installs its vault with at the first start
+                // (D-20261224-0120).
+                credentials: vec![
+                    credential("atomos.vault", &built.own),
+                    setup_credential(at, &built.vault, &built.own),
+                ],
+                ..described(at)
+            },
+        )
+    })
 }
 
 /// Every request `received` answered with 200, read as the shipper wrote
@@ -195,7 +276,7 @@ fn records(received: &Received) -> Vec<Record> {
 }
 
 /// The text of `record`'s attribute `key`, where it has one.
-fn attribute<'a>(record: &'a Record, key: &str) -> Option<&'a str> {
+pub(crate) fn attribute<'a>(record: &'a Record, key: &str) -> Option<&'a str> {
     record
         .attributes
         .iter()
@@ -203,6 +284,57 @@ fn attribute<'a>(record: &'a Record, key: &str) -> Option<&'a str> {
             Value::String(text) if name == key => Some(text.as_str()),
             _ => None,
         })
+}
+
+/// The number of `record`'s attribute `key`, where it has one: an OCSF
+/// class's numbers are integers (roadmap M7.55).
+pub(crate) fn integer_attribute(record: &Record, key: &str) -> Option<i64> {
+    record
+        .attributes
+        .iter()
+        .find_map(|(name, value)| match value {
+            Value::Int(number) if name == key => Some(*number),
+            _ => None,
+        })
+}
+
+/// Each of `units` runs under its ceiling, as the machine said in `said`:
+/// its claims `hardening:confined/<unit>` and `hardening:running/<unit>`
+/// answered.
+pub(crate) fn each_runs_confined(said: &Said, units: &[&str]) {
+    let reported = super::booted::reported(said);
+    for unit in units {
+        for claim in [
+            format!("hardening:confined/{unit}"),
+            format!("hardening:running/{unit}"),
+        ] {
+            assert!(
+                reported
+                    .iter()
+                    .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
+                "{claim} was not answered:\n{}",
+                tail(said)
+            );
+        }
+    }
+}
+
+/// Every record of `events` is an event of the OCSF class `class` (roadmap
+/// M7.55), and names the entry it is: its `ocsf.metadata.uid` is its
+/// [`UID`].
+pub(crate) fn every_record_is_an_event_of(events: &[Record], class: i64) {
+    for event in events {
+        assert_eq!(
+            integer_attribute(event, "ocsf.class_uid"),
+            Some(class),
+            "a record of no class of the table: {event:?}"
+        );
+        let named = attribute(event, "ocsf.metadata.uid");
+        assert!(
+            named.is_some() && named == attribute(event, UID),
+            "{event:?}"
+        );
+    }
 }
 
 /// Whether `record` is the shipper's own line.
@@ -219,6 +351,7 @@ pub(crate) fn shipper_said<'a>(records: &'a [Record], text: &str) -> Vec<&'a Rec
             the_shipper_s(record)
                 && match &record.body {
                     Value::String(said) => said.contains(text),
+                    Value::Int(said) => said.to_string().contains(text),
                     Value::Bytes(said) => String::from_utf8_lossy(said).contains(text),
                 }
         })
@@ -384,6 +517,7 @@ fn said_since(records: &[Record], since: SystemTime) -> String {
         let at = i128::from(record.observed_time_unix_nano) - i128::from(since);
         let said = match &record.body {
             Value::String(said) => said.clone(),
+            Value::Int(said) => said.to_string(),
             Value::Bytes(said) => String::from_utf8_lossy(said).into_owned(),
         };
         let _ = writeln!(

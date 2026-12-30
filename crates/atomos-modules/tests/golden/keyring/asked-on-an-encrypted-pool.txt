@@ -252,6 +252,7 @@ profile "atomos-keyring" {
   /etc/atomos/credentials.d/ r,
   /etc/atomos/credentials.d/atomos-time-serve r,
   /etc/atomos/credentials.d/ssh r,
+  /etc/atomos/credentials.d/telemetry r,
   /etc/atomos/credentials.d/updates r,
   /etc/ssl/openssl.cnf r,
   /usr/lib/atomos/vault r,
