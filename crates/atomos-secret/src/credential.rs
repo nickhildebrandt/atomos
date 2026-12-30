@@ -7,7 +7,7 @@
 //! handed it over or a program keeps it in a file of its own.
 //!
 //! **The open.** A credential is opened by its name as it is, never looked
-//! at first: `openat(2)` with [`READ_UNFOLLOWED`] --
+//! at first: by [`regular`], `openat(2)` with `READ_UNFOLLOWED` --
 //! `O_NOFOLLOW`, so that a symbolic link at the name is refused by the open
 //! itself ([`Error::Linked`]), whenever it was put there; `O_NONBLOCK`, so
 //! that a named pipe opens at once rather than waiting for a writer;
@@ -33,15 +33,12 @@
 //! fixed length kept in a file is read by [`key`]: a secret is never a plain
 //! `String` on its way in.
 
-use std::ffi::CString;
 use std::fs::{File, Metadata};
 use std::io::{self, Read};
-use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
-use atomos_syscall_process::Errno;
-use atomos_syscall_process::file::{At, READ_UNFOLLOWED, openat};
+use atomos_syscall_process::file::{Irregular, regular};
 
 use crate::{Bytes, SecretBox, SecretString, Zeroize as _};
 
@@ -307,8 +304,10 @@ pub fn key<const N: usize>(
 }
 
 /// The credential `name` in `directory`, opened as it is -- through no link
-/// at its name, without waiting ([`READ_UNFOLLOWED`]) -- and what its
-/// descriptor says it is: a regular file, else [`Error::Irregular`].
+/// at its name, without waiting, held to being a regular file
+/// ([`regular`]) -- and what its descriptor says of it: a link is
+/// [`Error::Linked`], anything else but a regular file
+/// [`Error::Irregular`].
 fn opened(directory: Option<&Path>, name: &str) -> Result<(File, Metadata), Error> {
     let directory = directory.ok_or(Error::Ungiven)?;
     if name.is_empty() || name == "." || name == ".." || name.contains(['/', '\0']) {
@@ -320,33 +319,26 @@ fn opened(directory: Option<&Path>, name: &str) -> Result<(File, Metadata), Erro
         name: name.to_owned(),
         source,
     };
-    let path = CString::new(directory.join(name).as_os_str().as_bytes())
-        .map_err(|error| unread(error.into()))?;
-    let file = match openat(At::WorkingDirectory, &path, READ_UNFOLLOWED, 0) {
-        Ok(opened) => File::from(opened),
-        Err(Errno::NOENT) => {
+    let file = match regular(&directory.join(name)) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
             return Err(Error::Absent {
                 name: name.to_owned(),
             });
         }
-        Err(Errno::LOOP) => {
-            return Err(Error::Linked {
-                name: name.to_owned(),
+        Err(error) => {
+            return Err(match Irregular::of(&error) {
+                Some(Irregular::Link) => Error::Linked {
+                    name: name.to_owned(),
+                },
+                Some(_) => Error::Irregular {
+                    name: name.to_owned(),
+                },
+                None => unread(error),
             });
         }
-        Err(Errno::NXIO) => {
-            return Err(Error::Irregular {
-                name: name.to_owned(),
-            });
-        }
-        Err(error) => return Err(unread(error.into())),
     };
     let metadata = file.metadata().map_err(unread)?;
-    if !metadata.is_file() {
-        return Err(Error::Irregular {
-            name: name.to_owned(),
-        });
-    }
     Ok((file, metadata))
 }
 
@@ -519,8 +511,12 @@ mod tests {
         assert_eq!(read("inner"), "hun\nter2");
     }
 
-    /// Every way a credential is not there, or not one, is its own error,
-    /// naming the credential and never its contents.
+    /// Verifies: REQ-VAULT-47. Technique: fault-injection -- no credentials
+    /// directory, a credential absent, a name that is none, a directory in
+    /// its place, a file its reader may not read and one that is no text.
+    /// Oracle: specification (decision 0156 as amended 2026-12-22): every
+    /// way a credential is not there, or not one, is its own error, naming
+    /// the credential and never its contents.
     #[test]
     fn a_credential_not_handed_over_is_said_by_its_name() {
         let directory = laid(&[("binary", &[0xff, 0xfe, b's', b'e', b'c'])]);
@@ -548,6 +544,26 @@ mod tests {
             irregular.to_string(),
             "the credential `folder` is no regular file"
         );
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let unpermitted = directory.path().join("unpermitted");
+            std::fs::write(&unpermitted, "a secret of its own").expect("written");
+            std::fs::set_permissions(&unpermitted, std::fs::Permissions::from_mode(0o000))
+                .expect("unreadable");
+            let unread = bytes(at, "unpermitted").expect_err("unreadable");
+            assert!(
+                matches!(&unread, Error::Unread { name, source }
+                    if name == "unpermitted"
+                        && source.kind() == std::io::ErrorKind::PermissionDenied),
+                "{unread:?}"
+            );
+            assert_eq!(
+                unread.to_string(),
+                "the credential `unpermitted` could not be read"
+            );
+            std::fs::set_permissions(&unpermitted, std::fs::Permissions::from_mode(0o600))
+                .expect("readable again");
+        }
         let untext = text(at, "binary").expect_err("no text");
         assert!(matches!(&untext, Error::Untext { name } if name == "binary"));
         assert!(
@@ -560,10 +576,11 @@ mod tests {
         );
     }
 
-    /// open(2) with `O_NOFOLLOW`: a link at the name is refused with
-    /// `ELOOP`, whether it leads to a regular file or to itself, and
-    /// nothing it leads to is read. Technique: equivalence partitioning of
-    /// what a link leads to. Oracle: open(2).
+    /// Verifies: REQ-VAULT-47. Technique: fault-injection -- a symbolic link
+    /// at a credential's name, to a regular file and to itself; partition
+    /// of what a link leads to. Oracle: open(2) with `O_NOFOLLOW`: a link at
+    /// the name is refused with `ELOOP`, whether it leads to a regular file
+    /// or to itself, and nothing it leads to is read.
     #[test]
     fn a_link_at_a_credential_s_name_is_refused_never_followed() {
         let directory = laid(&[("key", &[7; 32])]);
@@ -589,12 +606,12 @@ mod tests {
         );
     }
 
-    /// open(2) with `O_NONBLOCK`: a named pipe with no writer opens at
-    /// once, and what its descriptor says refuses it, within the bound a
-    /// thread's answer has, never a wait for a writer that never comes.
-    /// Technique: equivalence partitioning of what is no regular file --
-    /// a named pipe, a socket (`ENXIO` at the open), a directory. Oracle:
-    /// open(2).
+    /// Verifies: REQ-VAULT-47. Technique: fault-injection -- in a
+    /// credential's place, each thing that is no regular file: a named pipe
+    /// nobody writes, a socket (`ENXIO` at the open), a directory. Oracle:
+    /// open(2) with `O_NONBLOCK`: a named pipe with no writer opens at once,
+    /// and what its descriptor says refuses it, within the bound a thread's
+    /// answer has, never a wait for a writer that never comes.
     #[test]
     fn a_named_pipe_or_a_socket_is_refused_without_waiting() {
         let directory = laid(&[]);
@@ -693,9 +710,10 @@ mod tests {
         );
     }
 
-    /// A file that says it is empty and is not -- a file of the kernel's,
-    /// which says nought and holds a line -- holds more than its buffer:
-    /// refused, never grown.
+    /// Verifies: REQ-VAULT-48. Technique: fault-injection -- a file that
+    /// holds more than it says when its size is asked: a file of the
+    /// kernel's, which says nought and holds a line. Oracle: specification:
+    /// it holds more than its buffer and is refused, never grown.
     #[test]
     fn a_file_longer_than_it_says_is_refused_rather_than_grown() {
         let kernel = Path::new("/proc/self");

@@ -13,6 +13,8 @@
 //! signs it, written as systemd-measure writes it.
 
 mod common;
+#[path = "common/lockout.rs"]
+mod lockout;
 
 use std::path::Path;
 
@@ -343,73 +345,7 @@ fn the_anchor_key_signs_where_the_tpm_is_in_dictionary_attack_lockout() {
     let directory = atomos_testkit::shallow::directory("tpm-lockout").expect("a directory");
     let machine = Machine::in_its_moment(directory.path(), PARENTS[0]);
     let (blob, public) = made(&machine);
-    let guarded = directory.path().join("guarded.ctx");
-    machine.tpm.tool(
-        "tpm2_createprimary",
-        &[
-            "-C",
-            "o",
-            "-G",
-            "ecc256",
-            "-a",
-            "fixedtpm|fixedparent|sensitivedataorigin|userwithauth|sign",
-            "-p",
-            "the right one",
-            "-c",
-            &guarded.display().to_string(),
-        ],
-    );
-    machine.tpm.tool("tpm2_flushcontext", &["-t"]);
-    let digest = directory.path().join("digest");
-    std::fs::write(&digest, [0u8; 32]).expect("written");
-    // One failure locks the TPM out, as a machine's does after its own
-    // number of them (swtpm's 3 failures count slower than one a try).
-    machine.tpm.tool(
-        "tpm2_dictionarylockout",
-        &["-s", "-n", "1", "-t", "600", "-l", "600"],
-    );
-    let sign = |password: &str| {
-        let signed = atomos_testkit::run::command("tpm2_sign")
-            .env("TPM2TOOLS_TCTI", machine.tpm.tcti())
-            .args([
-                "-c",
-                &guarded.display().to_string(),
-                "-p",
-                password,
-                "-g",
-                "sha256",
-                "-d",
-            ])
-            .arg(&digest)
-            .args(["-o", "/dev/null"])
-            .output()
-            .expect("tpm2_sign runs");
-        machine.tpm.tool("tpm2_flushcontext", &["-t"]);
-        signed
-    };
-    let in_lockout = || {
-        let said = machine.tpm.asked("tpm2_getcap", &["properties-variable"]);
-        String::from_utf8_lossy(&said.stdout)
-            .lines()
-            .any(|line| line.contains("inLockout") && line.trim_end().ends_with('1'))
-    };
-    for _ in 0..4 {
-        if in_lockout() {
-            break;
-        }
-        assert!(
-            !sign("a wrong one").status.success(),
-            "a wrong authorization signed"
-        );
-    }
-    assert!(in_lockout(), "the TPM never locked out");
-    // The oracle that it is: the key without noDA refused with its right
-    // authorization: TPM_RC_LOCKOUT, 0x921.
-    let refused = sign("the right one");
-    assert!(
-        String::from_utf8_lossy(&refused.stderr).contains("Esys_Sign(0x921)"),
-        "{refused:?}"
-    );
+    lockout::locked_out(&machine.tpm, directory.path());
     let message = b"atomos journal boot start v1\0in lockout";
     let signature = signed(&machine, &blob, message).expect("signed in lockout");
     assert!(ecdsa_verified(public.curve, &public.spki, message, &signature).expect("checked"));
