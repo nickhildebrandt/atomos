@@ -114,6 +114,7 @@ mod pages;
 mod panics;
 pub mod pathspec;
 mod pauses;
+mod pictures;
 mod places;
 mod preconditions;
 mod processor;
@@ -653,6 +654,7 @@ pub const RULES: &[Rule] = &[
     reached::RULE,
     records::RULE,
     places::RULE,
+    pictures::RULE,
     accuracy::RULE,
     properties::RULE,
     catalogue::RULE,
@@ -1214,6 +1216,7 @@ mod tests {
         "C-SCHEMA-1",
         "C-RECORDS-1",
         "C-REFUSALS-1",
+        "C-PICTURES-1",
         "C-ACCURACY-1",
         "C-TESTCODE-5",
         "C-BEHAVIOUR-1",
