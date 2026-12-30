@@ -16,10 +16,10 @@ mod common;
 
 use std::path::Path;
 
+use atomos_geometry::Rect;
 use atomos_pdf_font::substitute::SystemFonts;
 use atomos_pdf_syntax::diagnostic::Code;
 use atomos_testkit::golden;
-use kurbo::Rect;
 
 use common::cff::{Type1, Type1Form};
 use common::sfnt::rectangle;

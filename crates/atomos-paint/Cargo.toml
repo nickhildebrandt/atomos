@@ -6,50 +6,45 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The one display list of the PDF engine and the drawing kit (decision 0254): paths, clips, images, glyph runs, shadings, patterns and transparency groups, each item with its provenance and its colours in their source space, drawn on the CPU by vello_cpu in blocks of a fixed grid, within the document's budget and its request's generation"
+description = "The one display list of the PDF engine and the drawing kit (decisions 0254 and 0423): paths, clips, images, glyph runs, shadings, patterns and transparency groups, each item with its provenance, its colours in their source space and its geometry atomos-geometry's, for the graphics card to draw through tile programs (decision 0423)"
 
 [package.metadata.atomos]
 domain = "desktop/libraries"
 
 [package.metadata.atomos.origin]
-kind = "studied"
-
-[[package.metadata.atomos.origin.upstream]]
-licence = "Apache-2.0 OR MIT"
-name = "hayro"
-source = "git+https://github.com/LaurenzV/hayro"
-version = "abc33a272b68c018b12c9f56b918925fe97e54d4"
+kind = "own"
 
 [dependencies]
-# The document's budget, its request's generation and the one store the
-# glyph coverage and the images' textures are entries of (decision 0254).
+# The document's budget and the one store an ICC space's transform is an
+# entry of (decision 0254).
 atomos-budget = { workspace = true }
 # A colour of an ICC-based space converted at its item, by the one reader
 # of ICC profiles (decision 0254 §3, ci/formats.tsv).
 atomos-colour = { workspace = true }
-# The one resampler: an image drawn smaller than it was decoded (decision
-# 0247 §8).
+# The geometry of the list's items: atomos's one plane geometry (decision
+# 0423 point 5).
+atomos-geometry = { workspace = true }
+# The one resampler's raster, which an image source hands its pixels
+# over in (decision 0247 §8).
 atomos-resample = { workspace = true }
-# The rasteriser: exact-area anti-aliasing on sparse strips, in safe Rust
-# above fearless_simd (decision 0254 §2, Q9).
-vello_cpu = { workspace = true }
 
 [dev-dependencies]
+# The frozen scenes' pictures read back from their gzip, within bounds.
+atomos-archive-decoder = { workspace = true }
+# The compression methods' names, the one type of each, which the decoder
+# selects gzip by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { workspace = true }
 # A stop the tests did not expect, said with its causes (§5d rule 39).
 atomos-error = { workspace = true }
-# The one definition of a median a tile's measured draws are said in
-# (decision 0343).
-atomos-statistics = { workspace = true }
-# The address space's limit lowered, so that the pool meets a thread the
-# system will not make.
-atomos-syscall-process = { workspace = true }
-# The tests' floats drawn within their bounds (§5d rule 34), and the
-# golden pictures of the imaging model's cases held to their references.
+# The golden pictures of the imaging model's cases held to their
+# references.
 atomos-testkit = { workspace = true }
+# An image's pixels written in hexadecimal in a frozen scene's list, by
+# the one place bytes become hexadecimal (decision 0053).
+hex = { workspace = true }
 # The profiles of the tests' ICC-based colours, written by the ICC engine
 # itself, beside the one reader (`tests:` of ci/formats.tsv).
 moxcms = { workspace = true }
-proptest = { workspace = true }
 
 [lints]
 workspace = true
