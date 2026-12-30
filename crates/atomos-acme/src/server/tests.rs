@@ -44,7 +44,7 @@ fn server(meta: Meta) -> Server {
             nonce_lifetime: NONCE_LIFETIME,
             retry_after: 3,
         },
-        mac::Key::new(&atomos_secret::Bytes::from(vec![9; 32])).expect("a key"),
+        mac::Key::new(&atomos_secret::SecretBox::new(Box::new([9; 32]))).expect("a key"),
     )
 }
 
@@ -704,7 +704,7 @@ fn an_account_is_made_only_as_the_directory_s_terms_and_binding_say() {
     };
     let server = server(meta);
     let mut store = Memory::default();
-    let secret = mac::Key::new(&atomos_secret::Bytes::from(vec![5; 32])).expect("a key");
+    let secret = mac::Key::new(&atomos_secret::SecretBox::new(Box::new([5; 32]))).expect("a key");
     let authority = Open {
         bindings: [("cluster".to_owned(), secret)].into(),
         ..Open::default()

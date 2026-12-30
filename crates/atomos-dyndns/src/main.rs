@@ -1011,7 +1011,7 @@ mod tests {
             ..request.signature.clone()
         };
         let tag: [u8; atomos_cryptography::mac::LENGTH] =
-            atomos_cryptography::mac::Key::new(&atomos_secret::bytes(&SECRET))
+            atomos_cryptography::mac::Key::over(atomos_cryptography::digest::Sha2::Sha256, &SECRET)
                 .expect("a key")
                 .sign(
                     &atomos_dns::tsig::covered(

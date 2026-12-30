@@ -92,8 +92,8 @@ fn a_retry_token_is_fresh_up_to_its_lifetime_and_not_a_millisecond_beyond() {
 /// makes another.
 #[test]
 fn a_reset_token_is_the_ids_mac_under_the_key() {
-    let one = mac::Key::new(&atomos_secret::bytes(&[1; 32])).expect("a key");
-    let two = mac::Key::new(&atomos_secret::bytes(&[2; 32])).expect("a key");
+    let one = mac::Key::new(&atomos_secret::Key::new(Box::new([1; 32]))).expect("a key");
+    let two = mac::Key::new(&atomos_secret::Key::new(Box::new([2; 32]))).expect("a key");
     let id = ConnectionId::new(&[3; 16]);
     let token = ResetToken::new(&one, &id).expect("a token");
     let expected: [u8; 16] = hex::decode("cb06682c4ec11cadac0ec7afa563a7a3")

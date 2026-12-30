@@ -8,6 +8,15 @@
 //! TLS 1.3's PSK binder under its suite's). atomos's own integrity is an
 //! AEAD or a signature; this is for the protocols that fix it.
 //!
+//! A key is at least 256 bits, as the policy's row says: one of atomos's
+//! own -- drawn, or written into a vault by atomos -- is
+//! [`atomos_secret::KEY`] bytes by its type ([`Key::new`]), so that no
+//! shorter one can be handed over. A key whose length a protocol fixes is
+//! taken at that length by [`Key::over`] (EX-5), and each such protocol is
+//! named in the policy's row ([`policy::Purpose::Mac`]): DNS's TSIG secret
+//! a provider gives, `SigV4`'s chain from a secret access key, TLS 1.3's
+//! finished key for a PSK binder, and TPM 2.0's credential keys.
+//!
 //! The one route of every HMAC a protocol names in atomos (the HMAC
 //! inside a key derivation function OpenSSL computes whole, such as HKDF,
 //! is that function's): a key is made once, as an OpenSSL MAC context
@@ -29,6 +38,14 @@ use crate::secret;
 
 /// How long a MAC of the policy's profile is, in bytes ([`policy::MAC`]).
 pub const LENGTH: usize = policy::MAC.digest.length();
+
+/// A key of atomos's own is a secret of [`atomos_secret::KEY`] bytes by
+/// its type ([`Key::new`]): no fewer bits than the policy's floor, held
+/// here at build time.
+const _: () = assert!(
+    atomos_secret::KEY * 8 >= policy::MAC.floor,
+    "a key of atomos's own reaches the policy's floor"
+);
 
 /// OpenSSL would not hold the secret as a key or would not MAC with it, or
 /// a tag was asked longer than the key's MAC.
@@ -73,19 +90,43 @@ impl std::fmt::Debug for Key {
 }
 
 impl Key {
-    /// The key whose secret is `secret`, of the policy's profile
-    /// ([`policy::MAC`]): HMAC-SHA-256.
+    /// A key of atomos's own whose secret is `secret`, of the policy's
+    /// profile ([`policy::MAC`]): HMAC-SHA-256 under [`atomos_secret::KEY`]
+    /// bytes, 256 bits, by the secret's type -- the policy's floor, which
+    /// no shorter secret reaches, and no shorter one builds. For a key
+    /// atomos makes: drawn from the private generator, or written into a
+    /// vault by atomos.
+    ///
+    /// ```
+    /// use atomos_cryptography::mac::Key;
+    ///
+    /// let own = atomos_secret::SecretBox::new(Box::new([7_u8; 32]));
+    /// assert!(Key::new(&own).is_ok());
+    /// ```
+    ///
+    /// A secret of 128 bits is none of atomos's own:
+    ///
+    /// ```compile_fail
+    /// use atomos_cryptography::mac::Key;
+    ///
+    /// let short = atomos_secret::SecretBox::new(Box::new([7_u8; 16]));
+    /// assert!(Key::new(&short).is_ok());
+    /// ```
     ///
     /// # Errors
     ///
-    /// [`Refused`], where `secret` is empty or OpenSSL would not hold it.
-    pub fn new(secret: &atomos_secret::Bytes) -> Result<Self, Refused> {
+    /// [`Refused`], where OpenSSL would not hold it.
+    pub fn new(secret: &atomos_secret::Key) -> Result<Self, Refused> {
         Self::of(secret.expose_secret(), policy::MAC)
     }
 
-    /// The key whose secret is `secret`, its MACs over `digest`, where a
-    /// protocol fixes the digest: the policy's row of that digest
-    /// ([`policy::MAC`], [`policy::MAC_SHA384`], [`policy::MAC_SHA512`]).
+    /// The key whose secret is `secret`, of the length a protocol fixes,
+    /// its MACs over `digest`, where a protocol fixes the digest: the
+    /// policy's row of that digest ([`policy::MAC`], [`policy::MAC_SHA384`],
+    /// [`policy::MAC_SHA512`]). For a key whose length is the protocol's
+    /// or its peer's, never atomos's (EX-5), each such protocol named in
+    /// the policy's row ([`policy::Purpose::Mac`]); a key atomos makes is
+    /// [`Key::new`]'s.
     ///
     /// # Errors
     ///
@@ -340,7 +381,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{Key, LENGTH, Refused};
-    use crate::policy::Digest;
+    use crate::digest::Sha2;
+    use crate::policy::{self, Digest};
 
     /// The route every MAC of atomos took before this module keyed a
     /// context once (develop f5500f95ea8's `mac.rs`): an HMAC key made of
@@ -566,16 +608,20 @@ mod tests {
 
     /// Verifies: REQ-CRYPTO-281. Technique: boundary. Oracle: specification.
     ///
-    /// A key of no bytes authenticates nothing and is refused; a whole tag
-    /// is the digest's length, shorter or longer refused by name, and a
-    /// truncated one no longer than it.
+    /// A key of no bytes authenticates nothing and is refused, and one of
+    /// a byte, as a protocol may give it, is taken; a whole tag is the
+    /// digest's length, shorter or longer refused by name, and a truncated
+    /// one no longer than it.
     #[test]
     fn a_secret_of_no_bytes_and_a_tag_not_the_mac_s_length_are_refused() {
-        let refused = Key::new(&bytes(&[])).expect_err("no key");
-        assert_eq!(
-            crate::Refused::from(refused).to_string(),
-            "an HMAC key of no bytes, which authenticates nothing"
-        );
+        for digest in DIGESTS {
+            let refused = Key::over(digest.sha2(), &[]).expect_err("no key");
+            assert_eq!(
+                crate::Refused::from(refused).to_string(),
+                "an HMAC key of no bytes, which authenticates nothing"
+            );
+            assert!(Key::over(digest.sha2(), &[1]).is_ok(), "{digest:?}");
+        }
         let key = key(Digest::Sha256, b"k");
         for refused in [
             key.sign::<48>(b"m").expect_err("longer than the MAC"),
@@ -695,11 +741,13 @@ mod tests {
     /// `SigV4`'s chain of MACs derives the signing key AWS documents
     /// ("Examples of how to derive a signing key": the secret below,
     /// 20120215, us-east-1, iam), and a chain over SHA-512 keeps its
-    /// digest and derives what the route before derives.
+    /// digest and derives what the route before derives. The chain's
+    /// first key is `AWS4` and the secret access key, 44 bytes here: a
+    /// length the protocol fixes, taken by [`Key::over`].
     #[test]
     fn a_chain_of_macs_derives_aws_s_documented_sigv4_signing_key() {
         let secret = b"AWS4wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY";
-        let signing = Key::new(&bytes(secret))
+        let signing = Key::over(Sha2::Sha256, secret)
             .and_then(|key| key.chained(b"20120215"))
             .and_then(|key| key.chained(b"us-east-1"))
             .and_then(|key| key.chained(b"iam"))
@@ -724,6 +772,33 @@ mod tests {
                 .chained(b"a step")
                 .sign(b"m")
         );
+    }
+
+    /// Verifies: REQ-CRYPTO-281. Technique: boundary, differential. Oracle: specification.
+    ///
+    /// A key of atomos's own is [`atomos_secret::KEY`] bytes by its type,
+    /// the policy's floor of 256 bits (roadmap M4.39), and is the policy's
+    /// HMAC-SHA-256: its MACs are those of a key of the same bytes taken at
+    /// a protocol's length ([`Key::over`]), and every byte of it counts --
+    /// a key of the same bytes but its last MACs otherwise. A shorter
+    /// secret does not build ([`Key::new`]'s `compile_fail` example, its
+    /// twin of 32 bytes beside it).
+    #[test]
+    fn a_key_of_our_own_is_256_bits_by_its_type_and_macs_as_its_bytes_do() {
+        assert_eq!(policy::MAC.floor, 256);
+        assert_eq!(atomos_secret::KEY * 8, policy::MAC.floor);
+        let secret: [u8; atomos_secret::KEY] =
+            std::array::from_fn(|index| u8::try_from(index).expect("small"));
+        let own = Key::new(&atomos_secret::SecretBox::new(Box::new(secret))).expect("a key");
+        assert_eq!(own.digest(), policy::MAC.digest);
+        assert_eq!(
+            whole(&own, b"m"),
+            whole(&key(Digest::Sha256, &secret), b"m")
+        );
+        let mut last = secret;
+        last[atomos_secret::KEY - 1] ^= 1;
+        let other = Key::new(&atomos_secret::SecretBox::new(Box::new(last))).expect("a key");
+        assert_ne!(whole(&own, b"m"), whole(&other, b"m"));
     }
 
     /// Verifies: REQ-CRYPTO-281. Technique: partition. Oracle: specification.
@@ -796,7 +871,7 @@ mod tests {
                 "SigV4's key derived and a string signed",
                 10_000,
                 Box::new(|| {
-                    let signing = Key::new(&prefixed)
+                    let signing = Key::over(Sha2::Sha256, prefixed.expose_secret())
                         .and_then(|key| key.chained(b"20120215"))
                         .and_then(|key| key.chained(b"us-east-1"))
                         .and_then(|key| key.chained(b"s3"))

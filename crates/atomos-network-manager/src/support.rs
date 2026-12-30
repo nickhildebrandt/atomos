@@ -62,8 +62,9 @@ pub const BOUND: usize = 8 * 1024 * 1024;
 /// by chance with a probability below one in 10^9 for a million values.
 pub const PSEUDONYM: usize = 8;
 
-/// The bytes of the key a snapshot's pseudonyms are made under.
-pub const KEY: usize = 32;
+/// The bytes of the key a snapshot's pseudonyms are made under: a MAC key
+/// of atomos's own, 256 bits.
+pub const KEY: usize = atomos_secret::KEY;
 
 /// The forms of the document.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -150,18 +151,19 @@ impl Pseudonyms {
     ///
     /// [`Withheld`]: no randomness, or a key OpenSSL would not hold.
     pub fn drawn() -> Result<Self, Withheld> {
-        let mut secret = atomos_secret::bytes(&[0; KEY]);
+        let mut secret = atomos_secret::Key::default();
         atomos_cryptography::random::private(secret.expose_secret_mut())
             .map_err(Withheld::Randomness)?;
         Self::under(&secret)
     }
 
-    /// Pseudonyms under the key `secret`.
+    /// Pseudonyms under the key `secret`, of [`KEY`] bytes by its type: a
+    /// MAC key of atomos's own.
     ///
     /// # Errors
     ///
     /// [`Withheld::Pseudonym`]: a key OpenSSL would not hold.
-    pub fn under(secret: &atomos_secret::Bytes) -> Result<Self, Withheld> {
+    pub fn under(secret: &atomos_secret::Key) -> Result<Self, Withheld> {
         let key = mac::Key::new(secret).map_err(Withheld::Pseudonym)?;
         Ok(Self { key })
     }
