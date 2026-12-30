@@ -43,12 +43,14 @@
 //!
 //! **The verdict.** Above the row's shift -- `+1 %` of the instructions,
 //! `+0 %` for a count that may not grow at all, one the scenario's own
-//! inputs fix -- the scenario fails, unless the row's cell,
-//! `accepted: +<n> %`, accepts the shift: a cell holds for the change that
-//! writes it, as long as the base's row lacks it, and is spent once it has
-//! landed, the row's own shift judging again and the failure saying to
-//! take the cell out. The verdict names an accepting cell with its
-//! justification, and a cell the count grew past as exceeded. A failure of
+//! inputs fix -- the scenario fails, unless the row's cell, the decided
+//! trade `accepted: +<n> % by <decision> for <row> until <day>`, accepts
+//! the shift: a cell holds for the change that writes it, as long as the
+//! base's row lacks its trade -- its bound or a looser one, by its
+//! decision -- and is spent once it has landed, the row's own
+//! shift judging again and the failure saying to take the cell out. The
+//! verdict names an accepting cell with its decision and justification,
+//! and a cell the count grew past as exceeded. A failure of
 //! instructions names the functions whose instructions changed most, from
 //! `callgrind_annotate` of both sides, so that the cause comes with the
 //! verdict.
@@ -80,7 +82,8 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use atomos_conformance::budgets::{self as table, Tested, Unit};
+use atomos_conformance::Day;
+use atomos_conformance::budgets::{self as table, Standing, Tested, Unit};
 
 use crate::flakes::rounds::Unit as Program;
 use crate::model::Tier;
@@ -234,15 +237,13 @@ pub struct Scenario {
     /// The shift above the base's count it is held to, in thousandths of
     /// a per cent: `1000` for `+1 %`.
     pub bound: u64,
-    /// The shift its row's cell accepts beside its own, in thousandths of
-    /// a per cent: `accepted: +<n> %`, held for the change that writes it.
-    pub accepted: Option<u64>,
+    /// Its row's cell, the decided trade it accepts beside its own shift:
+    /// `accepted: +<n> % by <decision> for <row> until <day>`, held for the
+    /// change that writes it.
+    pub cell: Option<table::Accepted>,
     /// The files and directories its test reads, from the repository's
     /// root: `inputs:`, a part of its key.
     pub inputs: Vec<String>,
-    /// What justifies a shift accepted: the owner's grant the row cites,
-    /// or the measurement record that set it.
-    pub justified: String,
     /// Why the row stands, as its why says.
     pub why: String,
 }
@@ -268,22 +269,14 @@ pub fn read(text: &str) -> Result<Vec<Scenario>, Error> {
         ) else {
             continue;
         };
-        let accepted = budget
-            .accepted
-            .as_ref()
-            .and_then(|accepted| accepted.shift.shift_thousandths());
         scenarios.push(Scenario {
             line: budget.line,
             id: budget.id,
             tested,
             unit: budget.unit,
             bound,
-            accepted,
+            cell: budget.accepted,
             inputs: budget.inputs,
-            justified: budget.granted.map_or_else(
-                || format!("measurement {}", budget.measurement),
-                |grant| format!("the owner's grant {grant}"),
-            ),
             why: budget.why,
         });
     }
@@ -471,10 +464,8 @@ pub enum Verdict {
         base: u64,
         /// The candidate's.
         candidate: u64,
-        /// The cell's shift, in thousandths of a per cent.
-        cell: u64,
-        /// What justifies it.
-        justified: String,
+        /// The cell that accepts it, which its decision justifies.
+        cell: table::Accepted,
     },
     /// Above the row's shift, and no cell accepts it.
     Grew {
@@ -482,7 +473,8 @@ pub enum Verdict {
         base: u64,
         /// The candidate's.
         candidate: u64,
-        /// The row's cell, where it holds one: spent, or exceeded too.
+        /// The row's cell, where it holds one: spent, lapsed, or exceeded
+        /// too.
         cell: Option<Cell>,
     },
     /// Not compared: the keys differ in the toolchain or the inputs.
@@ -492,14 +484,20 @@ pub enum Verdict {
 }
 
 /// What became of a row's cell where its count grew past the row's shift.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Cell {
-    /// The base's row holds it already: it landed, and accepts nothing
-    /// more. Its shift, in thousandths of a per cent.
-    Spent(u64),
-    /// It holds for this change, and the count grew past it too. Its
-    /// shift, in thousandths of a per cent.
-    Exceeded(u64),
+    /// The base's row holds its trade already: it landed, and accepts
+    /// nothing more.
+    Spent(table::Accepted),
+    /// Its last day has passed: it accepts nothing.
+    Lapsed {
+        /// The cell.
+        cell: table::Accepted,
+        /// The day it was judged on.
+        today: Day,
+    },
+    /// It holds for this change, and the count grew past it too.
+    Exceeded(table::Accepted),
 }
 
 impl Verdict {
@@ -550,10 +548,11 @@ pub fn per_cent(thousandths: u64) -> String {
     }
 }
 
-/// The verdict on `scenario`, counted `base` on the change's base and
-/// `candidate` on the tree, the base's row holding the cell `landed`: the
-/// row's cell accepts a shift for the change that writes it, while the
-/// base's row lacks it, and is spent once it has landed. Counts of two
+/// The verdict on `scenario` on `today`, counted `base` on the change's
+/// base and `candidate` on the tree, the base's row holding the cell
+/// `landed`: the row's cell accepts a shift for the change that writes it,
+/// while the base's row lacks its trade and until its last day, and is
+/// spent once it has landed ([`table::Accepted::standing`]). Counts of two
 /// processors' models it refuses: the guard of every caller that brings
 /// counts of two runs, where this stage's one run brings one model.
 #[must_use]
@@ -561,7 +560,7 @@ pub fn judged(
     scenario: &Scenario,
     base: &Counted,
     candidate: &Counted,
-    landed: Option<u64>,
+    (landed, today): (Option<&table::Accepted>, Day),
 ) -> Verdict {
     if let Some(differs) = base.key.differs(&candidate.key) {
         return if matches!(differs, Differs::Processor { .. }) {
@@ -577,17 +576,28 @@ pub fn judged(
             candidate: now,
         };
     }
-    let cell = match scenario.accepted {
-        Some(cell) if landed == Some(cell) => Some(Cell::Spent(cell)),
-        Some(cell) if within(before, now, cell) => {
-            return Verdict::Accepted {
-                base: before,
-                candidate: now,
-                cell,
-                justified: scenario.justified.clone(),
-            };
+    let cell = match &scenario.cell {
+        Some(written) => {
+            // The table's own rule holds a counted row's cell to a shift
+            // (C-BUDGETS-1): one read here as none accepts nothing beyond
+            // the row's own.
+            let shift = written.bound.shift_thousandths().unwrap_or(scenario.bound);
+            match written.standing(landed, today) {
+                Standing::Spent(_) => Some(Cell::Spent(written.clone())),
+                Standing::Lapsed(_) => Some(Cell::Lapsed {
+                    cell: written.clone(),
+                    today,
+                }),
+                Standing::Holds(_) if within(before, now, shift) => {
+                    return Verdict::Accepted {
+                        base: before,
+                        candidate: now,
+                        cell: written.clone(),
+                    };
+                }
+                Standing::Holds(_) => Some(Cell::Exceeded(written.clone())),
+            }
         }
-        Some(cell) => Some(Cell::Exceeded(cell)),
         None => None,
     };
     Verdict::Grew {
@@ -621,12 +631,10 @@ pub fn said(scenario: &Scenario, verdict: &Verdict) -> String {
             base,
             candidate,
             cell,
-            justified,
         } => format!(
             "{what}: {base} on the base, {candidate} on the candidate, {}, above its {bound} and \
-             accepted by its cell, accepted: {}, justified by {justified}: {}",
+             accepted by its cell, {cell}: {}",
             shift(*base, *candidate),
-            per_cent(*cell),
             scenario.why
         ),
         Verdict::Grew {
@@ -636,19 +644,22 @@ pub fn said(scenario: &Scenario, verdict: &Verdict) -> String {
         } => {
             let cell = match cell {
                 Some(Cell::Spent(cell)) => format!(
-                    "; its cell, accepted: {}, is the base's row's already, spent when it \
-                     landed: take it out of the row",
-                    per_cent(*cell)
+                    "; its cell, {cell}, is the base's row's already, spent when it landed: take \
+                     it out of the row"
                 ),
-                Some(Cell::Exceeded(cell)) => {
-                    format!(" and above its cell's accepted: {} too", per_cent(*cell))
-                }
+                Some(Cell::Lapsed { cell, today }) => format!(
+                    "; its cell, {cell}, is past its last day, it is {today}, and accepts nothing: \
+                     {}",
+                    table::RENEWED
+                ),
+                Some(Cell::Exceeded(cell)) => format!(" and above its cell, {cell}, too"),
                 None => String::new(),
             };
             format!(
                 "{what}: {base} on the base, {candidate} on the candidate, {}, above its \
-                 {bound}{cell}: find the cause below, mend it, or accept the shift in the row, \
-                 accepted: +<n> %, with its justification (C-BUDGETS-2)",
+                 {bound}{cell}: find the cause below, mend it, or accept the shift in the row's \
+                 cell, accepted: +<n> % by <decision> for <row> until <day>, with its \
+                 justification (C-BUDGETS-2)",
                 shift(*base, *candidate)
             )
         }
@@ -1349,6 +1360,7 @@ fn judged_all(
     let judging = Judging {
         cells: cells_of(&base_tree.root, say),
         deadline,
+        today: crate::verdict::today(),
     };
     Ok(counted_and_judged(
         &chosen,
@@ -1400,36 +1412,30 @@ fn built_trees(
 
 /// What the scenarios are judged by beyond their counts.
 struct Judging {
-    /// The shift each counted row of the base's table accepts in its cell,
-    /// by the row's id: a cell landed already, spent.
-    cells: BTreeMap<String, u64>,
+    /// The cell of each counted row of the base's table, by the row's id:
+    /// a cell landed already, spent.
+    cells: BTreeMap<String, table::Accepted>,
     /// When the stage's time ends ([`Setting::allowed`]).
     deadline: Instant,
+    /// The day the cells are judged on.
+    today: Day,
 }
 
 /// The cells of the counted rows of the base's table, in the tree at
-/// `root`, by their ids: each row read alone, the rows the candidate's
-/// reader refuses, and a table it cannot read, having none, said.
-fn cells_of(root: &Path, say: &mut dyn FnMut(&str)) -> BTreeMap<String, u64> {
-    let Ok(text) = std::fs::read_to_string(root.join(LIST)) else {
-        say(&format!("the base holds no {LIST}: no cell of it is spent"));
-        return BTreeMap::new();
-    };
-    let (read, refused): (Vec<_>, Vec<_>) = table::read(&text).into_iter().partition(Result::is_ok);
-    if !refused.is_empty() {
-        say(&format!(
-            "the candidate's reader refuses {} of the rows of the base's {LIST}: no cell of them \
-             is spent",
-            refused.len()
-        ));
+/// `root`, by their ids: each row read alone, and what of the table holds
+/// no cell -- the table not there, or rows the candidate's reader refuses
+/// -- said ([`table::Before`], the bench's rule too).
+fn cells_of(root: &Path, say: &mut dyn FnMut(&str)) -> BTreeMap<String, table::Accepted> {
+    let text = std::fs::read_to_string(root.join(LIST)).ok();
+    let before = table::Before::read(text.as_deref(), "the change's base");
+    if let Some(said) = &before.said {
+        say(said);
     }
-    read.into_iter()
-        .filter_map(Result::ok)
+    before
+        .rows
+        .into_values()
         .filter(table::Budget::is_counted)
-        .filter_map(|budget| {
-            let cell = budget.accepted?.shift.shift_thousandths()?;
-            Some((budget.id, cell))
-        })
+        .filter_map(|budget| Some((budget.id, budget.accepted?)))
         .collect()
 }
 
@@ -1599,12 +1605,8 @@ fn counted_and_judged(
             files: measured.files.clone(),
         };
         let (before, now) = (counted(base_tree, before), counted(candidate, now));
-        let verdict = judged(
-            scenario,
-            &before,
-            &now,
-            judging.cells.get(&scenario.id).copied(),
-        );
+        let landed = judging.cells.get(&scenario.id);
+        let verdict = judged(scenario, &before, &now, (landed, judging.today));
         let line = said(scenario, &verdict);
         if verdict.fails() {
             fail(line, say);
