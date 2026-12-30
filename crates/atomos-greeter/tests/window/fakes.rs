@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex, Once};
 use std::time::Duration;
 
 use adw::prelude::*;
+use atomos_cryptography::tpm::Lockout;
 use atomos_desktop_testkit::wait::until_undrained;
 use atomos_greeter::greeter::Greeter;
 use atomos_greeter::program;
@@ -26,8 +27,10 @@ use atomos_json::{Value, json};
 use atomos_login::caller::Caller;
 use atomos_login::server::{self, Daemon as Served};
 use atomos_login::session::Sessions;
+use atomos_login::store_key::{self, Hand, Keys, Unhanded};
 use atomos_password_policy::blocklist::Blocklist;
 use atomos_password_policy::throttle::Throttle;
+use atomos_secret::{KEY, Key, SecretBox, SecretString};
 use atomos_testkit::own_time::Within;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::message::{self, Message};
@@ -537,6 +540,62 @@ pub(crate) struct Daemon {
     served: Arc<Served>,
 }
 
+/// The TPM as the greeter's tests stand it in: each person's record, and
+/// the naming key, kept by the number its file's text names, opened for
+/// any password -- the daemon asks it only with a password PAM accepted
+/// --, and no failure ever counted.
+#[derive(Default)]
+struct Sealer(Mutex<Vec<[u8; KEY]>>);
+
+impl store_key::Sealer for Sealer {
+    fn seal(&self, store: &Key, _: &SecretString) -> Result<String, atomos_tpm::Error> {
+        let mut kept = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        kept.push(*store.expose_secret());
+        Ok(format!("stand-in {}\n", kept.len() - 1))
+    }
+
+    fn open(&self, kept: &str, _: &SecretString) -> Result<Key, atomos_tpm::Error> {
+        let number: usize = kept
+            .strip_prefix("stand-in ")
+            .and_then(|number| number.trim_end().parse().ok())
+            .unwrap_or_else(|| panic!("no stand-in's text: {kept:?}"));
+        let key = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)[number];
+        Ok(SecretBox::new(Box::new(key)))
+    }
+
+    fn names(&self, naming: &Key) -> Result<String, atomos_tpm::Error> {
+        self.seal(naming, &SecretString::from(""))
+    }
+
+    fn naming(&self, names: &str) -> Result<Key, atomos_tpm::Error> {
+        self.open(names, &SecretString::from(""))
+    }
+
+    fn lockout(&self) -> Result<Lockout, atomos_tpm::Error> {
+        Ok(Lockout {
+            counter: 0,
+            max_tries: 32,
+            interval: Duration::from_mins(15),
+        })
+    }
+}
+
+/// Every person's store as the greeter's tests stand it in: each key
+/// taken.
+struct Stores;
+
+impl Hand for Stores {
+    fn hand(&self, _: u32, _: &Key) -> Result<(), Unhanded> {
+        Ok(())
+    }
+}
+
 impl Drop for Daemon {
     /// The test's directory kept until the daemon is done with it: no
     /// connection served and no transaction running, an answer's timeout
@@ -593,6 +652,8 @@ impl Daemon {
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
             sessions: Box::new(Shared(Arc::clone(&started))),
             clock: || NOW,
+            store_keys: Keys::new(root.join("persons"), Box::new(Sealer::default())),
+            stores: Box::new(Stores),
             answer_within: Timeout::Answer.duration(),
             step_within: Timeout::Answer.duration(),
             silent_within: Timeout::Answer.duration(),

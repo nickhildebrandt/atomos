@@ -92,10 +92,36 @@ escrowed to the project (M10.16).
    (`atomos-machine`), and an enrolment naming any other is refused; so the one kind a collection
    admits is an atomos machine, and a rule that keeps items from other kinds meets none. A roster entry
    still names its kind (point 6).
-4. **Keys.** C1 holds by construction: the store key S is random per person and machine, unwrapped by
+4. **Keys.** C1 holds by construction: the store key S is the person's alone (random per person and machine until
+   the amendment of 2026-12-30 below), unwrapped by
    the login daemon beside K from a blob of its own (Argon2id over the password and a TPM secret under
-   dictionary-attack protection, 0270's wait applied first), never escrowed, dropped at suspend;
-   nothing of the store derives from K. Collection keys are wrapped to every current device of every
+   dictionary-attack protection, 0270's wait applied first), never escrowed, dropped at suspend and
+   when the person's last session on the machine ends;
+   nothing of the store derives from K. *Amended 2026-12-30* (D-20261230-0108-4, block storekey):
+   one record per person and machine, R -- 32 random bytes made at the person's first sign-in on
+   their first machine and carried on import to a new one, where it gets new wraps (until the import
+   is built, each machine makes its own at the first sign-in), wrapped by Argon2id over the password
+   and the TPM secret under dictionary-attack protection, as above --,
+   from which S and K both derive, each by HKDF-SHA256 through `atomos_cryptography::derive` under a
+   label of its own, `atomos person store key` for S and `atomos person home key` for K
+   (`atomos_tpm::person::STORE_KEY`, `HOME_KEY`): neither is computed from the other, and R is wiped
+   once they are derived. Every unlock after a sleep opens the record again. "Nothing of the store
+   derives from K" fell with its reason, K's escrow, which D-20261225-0846 withdrew; never two
+   records of one person. The record's form names each wrap of R by a line of its own, so that a
+   second -- the recovery code's -- follows the password's once it is built. The records lie side by
+   side in `/var/lib/atomos-persons`: the state pool's dataset `atomos-persons` where the machine has
+   one, the same path on the machine's own disk where it has none (D-20261230-0009-3: a store sealed
+   under its own key inside a dataset is no second storage layer). Each is named by HMAC-SHA-256 of
+   the person's user id under the machine's naming key, 32 random bytes sealed once by this TPM with
+   an empty authorization value, which never fails and so is never counted, so that the names tell
+   nobody without this TPM whose they are. The records lie in a kept state place, which no backup sends
+   (D-20261230-0806-14), and none opens on another machine -- each needs this TPM --; after a lost
+   machine the person's way back is their recovery code, through the record's second wrap. A naming key whose file is gone or
+   does not open while records lie beside it is said, and nothing is touched: the daemon never makes a
+   new naming key beside records it would name none of; one this TPM says is another's is set aside
+   with every record, never deleted. Every guess at the password nothing online vetted goes to the TPM
+   only while the TPM's own count of failures stands below four, read and tried under one lock --
+   one count, the TPM's own (D-20261230-0240-6 as D-20261230-0939 rules it, REQ-VAULT-356). Collection keys are wrapped to every current device of every
    member and to every member's recovery key, each wrap naming its recipient's suite from a closed list
    (today HPKE ML-KEM-1024 + P-384, HKDF-SHA-384, AES-256-GCM); synchronised entries are sealed with
    AES-256-GCM under a key derived once per entry with a fresh salt drawn inside the seal; signatures
@@ -244,7 +270,8 @@ enrolment and of the roster entry.
 - 0274 amended (dated): its `secrets` row takes no project grant, on any machine (point 2).
 - 0242 amended (dated): point 3 (no project grant of a person's secrets), point 1 (the store a system unit under its own account; the Secret Service a
   front end), point 4 (the store's format is the chain; items carry kind, owner, class), point 5 (S, not
-  derived from K, never escrowed), point 6 (an owner receives its own item without asking; a release to
+  derived from K, never escrowed; *amended 2026-12-30*, D-20261230-0108-4: S and K both derived from
+  the person's one record R, neither from the other; S never escrowed), point 6 (an owner receives its own item without asking; a release to
   any other program goes through the dialog, only where the item's class allows it; nothing to "unlock"
   beyond the login), point 10 (network secrets are items owned by the Network Manager).
 - 0245 point 2 amended (dated): a person's Wi-Fi passphrase or 802.1X credential is a synchronised
@@ -256,7 +283,8 @@ enrolment and of the roster entry.
   four letters).
 - 0270's row of the Secret Service amended (dated): its store key is S (point 4).
 - M6.27 amended (dated): a second wrapped blob, S, unwrapped beside K and never escrowed. M10.16 amended
-  (dated): K's escrow never reaches the store.
+  (dated): K's escrow never reaches the store. *Amended 2026-12-30* (D-20261230-0108-4): no second
+  blob -- one record R per person and machine, S and K derived from it (point 4).
 - decided.md "### Chromium" amended (dated): trap (2) is the Safe Storage key from the store; "a policy
   file of the operator's own ... overrides everything" becomes the module's typed policies with the
   table above. decided.md's line that person certificates are gone: issued certificates per device
@@ -272,7 +300,11 @@ enrolment and of the roster entry.
 
 - **Application secrets local and credentials synchronised as two things** (passwordmanagerdesign): the
   division Nick refused.
-- **The store key derived from K:** K's escrow would open the store, against C1.
+- **The store key derived from K:** K's escrow would open the store, against C1. *Amended 2026-12-30*
+  (D-20261230-0108-4): the reason fell with K's escrow (D-20261225-0846); S is still not derived
+  from K, but S and K side by side from one record R. A record of S alone beside K's -- the form the
+  block storekey first built -- was dropped: two records of one person, each to seal anew at every
+  change of password and to recover apart.
 - **A dialog that may release anything once confirmed:** a careless "Allow" hands over a Safe Storage key
   or a passkey's private key; classes as types make it impossible.
 - **A consent window per terminal until lock** (sudo's, 1Password's): every program started in that
