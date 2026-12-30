@@ -76,6 +76,10 @@ struct Planted {
     made: String,
     /// Ends it.
     then: String,
+    /// The shift its table holds every wall time to, an A/B regression;
+    /// none where it keeps the repository's rows, which count the wall time
+    /// with its gate off.
+    wall: Option<String>,
 }
 
 impl Planted {
@@ -85,7 +89,14 @@ impl Planted {
             timed: TIMED.to_owned(),
             made: PLACES.to_owned(),
             then: format!("sleep {sleep}; exit {status}"),
+            wall: None,
         }
+    }
+
+    /// Its table holding every wall time to `shift`, a gate.
+    fn walled(mut self, shift: &str) -> Self {
+        self.wall = Some(shift.to_owned());
+        self
     }
 
     /// Its timeline written by `timed` instead.
@@ -133,13 +144,33 @@ impl Planted {
             0o755,
         );
         // The repository's own table of budgets, every scenario's
-        // shift, which the candidate is judged by.
+        // shifts, which the candidate is judged by -- its wall times'
+        // made gates held to the planted version's own shift, where it
+        // has one.
         std::fs::create_dir_all(root.join("ci")).expect("made");
-        std::fs::copy(
-            concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/budgets.tsv"),
+        let table =
+            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/budgets.tsv"))
+                .expect("the repository's table of budgets");
+        let walled: Vec<String> = table
+            .lines()
+            .map(|line| {
+                let mut columns: Vec<&str> = line.split('\t').collect();
+                if let Some(wall) = &self.wall
+                    && columns.get(2) == Some(&"wall-seconds")
+                    && columns.get(7).is_some_and(|instrument| instrument.starts_with("bench:"))
+                {
+                    columns[4] = "ab-regression";
+                    columns[5] = wall;
+                    columns[10] = "crates/atomos-ci/src/bench/tests.rs::a_candidate_whose_run_waits_longer_fails_by_its_wall_time_once_measured_again";
+                }
+                columns.join("\t")
+            })
+            .collect();
+        std::fs::write(
             root.join(atomos_conformance::budgets::LIST),
+            walled.join("\n") + "\n",
         )
-        .expect("the repository's table of budgets copied");
+        .expect("the table of budgets written");
         // The schema's reference project, which the candidate's
         // instructions are counted over where every scenario is asked.
         let reference = root.join(super::instructions::PROJECT);
@@ -329,6 +360,600 @@ fn a_candidate_clearly_slower_fails_once_measured_again_and_says_so_with_the_loa
     );
     assert_eq!(file("left-out.tsv"), "scenario\tcause\n");
     laid_out_and_seeded_once(root.path(), 12);
+}
+
+/// Verifies: the owner's 2 % (decision 0279, question 12.1).
+#[test]
+fn a_candidate_whose_run_waits_longer_fails_by_its_wall_time_once_measured_again() {
+    // Technique: fault injection, the breaker of every wall time's row
+    // of ci/budgets.tsv: a deliberate sleep in the candidate's run, ten
+    // times the version before's, its processor's work the same.
+    // Oracle: question 12.1's criterion -- the estimate above +2 % and
+    // the 95 % interval above no change, measured again and slower
+    // again -- the CI's exit status 1, while the processor time, which
+    // a sleep does not spend, is held.
+    let root = tempfile::tempdir().expect("a directory");
+    let before = Planted::new("0.05", 0)
+        .busy(50_000)
+        .walled("+2 %")
+        .checkout(&root.path().join("before"));
+    let candidate = Planted::new("0.5", 0)
+        .busy(50_000)
+        .walled("+2 %")
+        .checkout(&root.path().join("candidate"));
+    let (status, file) = benched(&asked(root.path(), (&before, &candidate), &["lobby-cold"]));
+    let verdicts = file("verdicts.tsv");
+    assert_eq!(status, 1, "{verdicts}");
+    for pass in ["first", "again"] {
+        let line = |measure: &str| {
+            verdicts
+                .lines()
+                .find(|line| line.starts_with(&format!("lobby-cold\t{pass}\t{measure}\t")))
+                .unwrap_or_default()
+                .to_owned()
+        };
+        let wall = line("wall");
+        let fields: Vec<&str> = wall.split('\t').collect();
+        let confidence: f64 = fields
+            .get(9)
+            .and_then(|field| field.parse().ok())
+            .expect("the interval's confidence");
+        assert!(
+            (0.95..0.99).contains(&confidence),
+            "the 95 % interval, at least 95 % attained: {verdicts}"
+        );
+        assert_eq!(fields.get(10), Some(&"0.02"), "the owner's 2 %: {verdicts}");
+        assert!(wall.ends_with("\tslower\tslower"), "{verdicts}");
+        assert!(line("cpu").ends_with("\theld"), "{verdicts}");
+    }
+    assert_eq!(
+        file("runs.tsv").lines().count(),
+        1 + 24,
+        "six rounds of two, twice"
+    );
+    assert_eq!(file("left-out.tsv"), "scenario\tcause\n");
+}
+
+/// Verifies: the coordinator's ruling of 2026-12-26 on question 12.1 --
+/// a wall time counted and not gated says its shift, its runs' spread, and
+/// whether its runs resolve the owner's 2 % or how many rounds would.
+#[test]
+fn a_wall_time_counted_and_not_gated_says_its_shift_its_spread_and_the_rounds_it_would_ask() {
+    // Technique: equivalence classes of what the count has to say -- a
+    // shift its runs resolve, one they do not, and none, where a run took
+    // nought. Oracle: the bench's sentence (docs/ci.md, "said").
+    let scenario = super::scenario::named("lobby-cold").expect("the lobby's cold build");
+    let shift = atomos_statistics::Shift {
+        factor: 1.1,
+        low: 0.98,
+        high: 1.22,
+        confidence: 0.95,
+    };
+    let before = [1.0, 1.1, 0.9];
+    let candidate = [1.1, 1.21, 0.99];
+    let classes = [
+        (
+            Some(shift),
+            Some(140),
+            "lobby-cold: its wall time counted, not gated (its row a measurement): \u{d7}1.100 \
+             [0.980, 1.220] at 95 %, its runs spread 14.1 %; 140 rounds a version would resolve 2 \
+             % on this machine's noise",
+        ),
+        (
+            Some(shift),
+            None,
+            "lobby-cold: its wall time counted, not gated (its row a measurement): \u{d7}1.100 \
+             [0.980, 1.220] at 95 %, its runs spread 14.1 %; resolved against 2 %",
+        ),
+        (
+            None,
+            None,
+            "lobby-cold: its wall time counted, not gated (its row a measurement): a run took \
+             nought at 95 %, its runs spread 14.1 %; resolved against 2 %",
+        ),
+    ];
+    for (shift, wanted, said) in classes {
+        assert_eq!(
+            super::counted(scenario, shift, (&before, &candidate), wanted),
+            said
+        );
+    }
+}
+
+/// Verifies: the coordinator's ruling of 2026-12-26 on question 12.1 --
+/// the wall time counted with its gate off until measurement 0428 shows
+/// the release machine resolves it.
+#[test]
+fn a_wall_time_whose_row_is_a_measurement_is_counted_and_said_and_fails_nothing() {
+    // Technique: example, the repository's own table, whose wall times'
+    // rows are measurements: a candidate whose run waits ten times the
+    // version before's, its processor's work the same. Oracle: rule 45 --
+    // a measurement is never a gate -- and the ruling: the CI's status 0,
+    // the wall time said with its shift and its spread, no second stage.
+    let root = tempfile::tempdir().expect("a directory");
+    let before = Planted::new("0.05", 0)
+        .busy(50_000)
+        .checkout(&root.path().join("before"));
+    let candidate = Planted::new("0.5", 0)
+        .busy(50_000)
+        .checkout(&root.path().join("candidate"));
+    let (status, file) = benched(&asked(root.path(), (&before, &candidate), &["lobby-cold"]));
+    let verdicts = file("verdicts.tsv");
+    assert_eq!(status, 0, "{verdicts}");
+    let wall = verdicts
+        .lines()
+        .find(|line| line.starts_with("lobby-cold\tfirst\twall\t"))
+        .unwrap_or_default();
+    assert!(wall.ends_with("\tslower\tsaid"), "{verdicts}");
+    assert!(!verdicts.contains("\tagain\t"), "{verdicts}");
+    assert_eq!(
+        file("runs.tsv").lines().count(),
+        1 + 12,
+        "six rounds of two"
+    );
+    assert_eq!(file("left-out.tsv"), "scenario\tcause\n");
+}
+
+/// The planted run's end: `sleep` the first of every two of its own
+/// runs, `other` the second.
+fn alternating(sleep: &str, other: &str) -> String {
+    format!(
+        "n=$(cat runs 2>/dev/null || echo 0); echo $((n + 1)) > runs; \
+             if [ $((n % 2)) -eq 0 ]; then sleep {sleep}; else sleep {other}; fi"
+    )
+}
+
+/// The rounds a version both tests of the second stage give each
+/// scenario's first: the bench's fewest.
+const FIRST_ROUNDS: usize = 6;
+
+/// Verifies: decision 0279, question 12.1 -- enough rounds that the
+/// shift is told from noise.
+#[test]
+fn a_wall_time_its_runs_cannot_resolve_is_measured_on_and_said_not_resolved() {
+    // Technique: equivalence classes of the rounds a wall time's noise
+    // asks for -- a candidate whose runs alternate a short and a long
+    // wait, a ratio of eight (or five), so that its interval stays far
+    // wider than its shift however many rounds it takes: within the most
+    // the bench takes (a shift of 100 %: some 20 to 28), beyond it and up
+    // to four times it (20 %: some 54 to 184, held to fifty), and beyond
+    // that (2 %: thousands, no second stage at all). The waits are tens of
+    // milliseconds apart, beyond the bench's look at a run's end every
+    // 20 ms, and the version before runs the same counter, so that its
+    // processor time is the candidate's. Oracle: the sample size
+    // re-estimated after Stein (1945) -- recomputed from the first six
+    // rounds runs.tsv writes, within a round of their rounding to the
+    // millisecond -- the second stage's rounds measured up to fifty,
+    // numbered on after the first's, and none where the first asks for
+    // more than 200 (the coordinator, 2026-12-26); and question 12.1: an
+    // interval still wider than the shift resolves nothing, said in
+    // left-out.tsv by its fixed cause, the CI's status for a run with a
+    // skip (decision 0424).
+    let root = tempfile::tempdir().expect("a directory");
+    let classes = [
+        ("within", "+100 %", 1.0, ["0.15", "0.05", "0.4"], 7..=49),
+        ("held", "+20 %", 0.2, ["0.05", "0.02", "0.1"], 51..=200),
+        (
+            "futile",
+            "+2 %",
+            0.02,
+            ["0.05", "0.02", "0.1"],
+            201..=usize::MAX,
+        ),
+    ];
+    for (name, shift, least, [wait, short, long], asks) in classes {
+        let before = Planted::new("0", 0)
+            .then(&alternating(wait, wait))
+            .walled(shift)
+            .checkout(&root.path().join(format!("{name}-before")));
+        let candidate = Planted::new("0", 0)
+            .then(&alternating(short, long))
+            .walled(shift)
+            .checkout(&root.path().join(format!("{name}-candidate")));
+        let (status, file) = benched(&asked(
+            &root.path().join(name),
+            (&before, &candidate),
+            &["lobby-cold"],
+        ));
+        let verdicts = file("verdicts.tsv");
+        assert_eq!(status, super::LEFT_OUT_STATUS, "{name}: {verdicts}");
+        assert_eq!(
+            file("left-out.tsv"),
+            format!("scenario\tcause\nlobby-cold\t{}\n", super::UNRESOLVED),
+            "{name}"
+        );
+        assert!(
+            verdicts
+                .lines()
+                .any(|line| line.starts_with("lobby-cold\tfirst\twall\t")
+                    && line.ends_with("\tunresolved")),
+            "{name}: {verdicts}"
+        );
+        let runs = file("runs.tsv");
+        let wanted = first_stage_asks(&runs, least);
+        assert!(asks.contains(&wanted), "{name}: {wanted} rounds asked");
+        if wanted > super::FUTILE {
+            assert_eq!(
+                runs.lines().count(),
+                1 + 2 * FIRST_ROUNDS,
+                "{name}: no second stage: {runs}"
+            );
+        } else {
+            let taken = second_stage(&runs);
+            assert!(
+                taken.abs_diff(wanted.min(50)) <= 2,
+                "{name}: {taken} rounds a version, the noise's {wanted}"
+            );
+        }
+    }
+}
+
+/// Verifies: decision 0279, question 12.1 -- enough rounds that the
+/// shift is told from noise.
+#[test]
+fn a_wall_time_its_first_rounds_cannot_resolve_is_held_once_its_noise_is_measured_out() {
+    // Technique: example, the same waits in both versions, each run's
+    // drawn by its own count from eleven between 60 and 260 ms, 20 ms
+    // apart as the bench looks at a run's end: six rounds leave the
+    // interval some 40 % wide either side of no change, past a shift of
+    // 30 %, and the 26 to 50 rounds the noise asks for bring it within
+    // some 17 %. Oracle: the sample size re-estimated after Stein (1945),
+    // recomputed from the first six rounds runs.tsv writes, and question
+    // 12.1 -- a wall time resolved and not slower is held: the CI's status
+    // 0, nothing left out, a first pass alone.
+    let root = tempfile::tempdir().expect("a directory");
+    let spread = "n=$(cat runs 2>/dev/null || echo 0); echo $((n + 1)) > runs; \
+                  sleep \"$(printf '0.%03d' $((60 + n * 7 % 11 * 20)))\"";
+    let [before, candidate] = ["before", "candidate"].map(|version| {
+        Planted::new("0", 0)
+            .then(spread)
+            .walled("+30 %")
+            .checkout(&root.path().join(version))
+    });
+    let (status, file) = benched(&asked(root.path(), (&before, &candidate), &["lobby-cold"]));
+    let verdicts = file("verdicts.tsv");
+    assert_eq!(status, 0, "{verdicts}");
+    assert_eq!(file("left-out.tsv"), "scenario\tcause\n");
+    let wall = verdicts
+        .lines()
+        .find(|line| line.starts_with("lobby-cold\tfirst\twall\t"))
+        .unwrap_or_default();
+    assert!(wall.ends_with("\tsame\theld"), "{verdicts}");
+    assert!(!verdicts.contains("\tagain\t"), "{verdicts}");
+    let runs = file("runs.tsv");
+    let wanted = first_stage_asks(&runs, 0.3);
+    assert!(
+        second_stage(&runs).abs_diff(wanted.min(50)) <= 2,
+        "the noise's {wanted}: {runs}"
+    );
+}
+
+/// The rounds a version the wall times of the first six rounds of `runs`,
+/// a runs.tsv of one scenario, ask for against a shift of `least`, as the
+/// bench sizes its second stage: nought where they resolve it.
+fn first_stage_asks(runs: &str, least: f64) -> usize {
+    let mut walls = [Vec::new(), Vec::new()];
+    for line in runs.lines().skip(1) {
+        let fields: Vec<&str> = line.split('\t').collect();
+        let round: usize = fields[2].parse().expect("a round");
+        if round < FIRST_ROUNDS {
+            let version = usize::from(fields[1] == "candidate");
+            walls[version].push(fields[3].parse::<f64>().expect("a wall time"));
+        }
+    }
+    let confidence = atomos_statistics::Criterion::Estimate.confidence();
+    atomos_statistics::compared(&walls[0], &walls[1], confidence)
+        .ok()
+        .and_then(|shift| shift.rounds_to_resolve(least, FIRST_ROUNDS))
+        .unwrap_or_default()
+}
+
+/// The rounds a version `runs`, a runs.tsv of one scenario, took: whole
+/// rounds, each version first as often, numbered from nought on without a
+/// gap from the first stage into the second.
+fn second_stage(runs: &str) -> usize {
+    let rounds: Vec<(&str, usize)> = runs
+        .lines()
+        .skip(1)
+        .map(|line| {
+            let mut fields = line.split('\t').skip(1);
+            let version = fields.next().expect("version");
+            let round = fields.next().and_then(|round| round.parse().ok());
+            (version, round.expect("a round's number"))
+        })
+        .collect();
+    let taken = rounds.len() / 2;
+    assert!(taken > FIRST_ROUNDS, "a second stage: {runs}");
+    assert_eq!(taken % 2, 0, "whole rounds, each version first as often");
+    for (index, pair) in rounds.chunks(2).enumerate() {
+        assert_eq!(
+            [pair[0].1, pair[1].1],
+            [index, index],
+            "round {index} numbered on, both versions in it: {runs}"
+        );
+        let first = if index % 2 == 0 {
+            "before"
+        } else {
+            "candidate"
+        };
+        assert_eq!(pair[0].0, first, "round {index} in turn: {runs}");
+    }
+    taken
+}
+
+/// Requirement: decision 0279, question 12.1 -- a scenario fails only
+/// where the same time is slower in both passes, and a wall time the first
+/// pass left not resolved is not passed by a second that finds it slower.
+#[test]
+fn measured_again_only_a_time_slower_in_both_passes_fails_and_an_unresolved_wall_time_stays_so() {
+    // Technique: decision table over the second pass -- what the first
+    // found of each time against what the second finds -- on runs whose
+    // times are given, six a version, half again as long where a time is
+    // slower. Oracle: the bench's rule of measuring again (docs/ci.md,
+    // "Measured again before it fails").
+    let scenario = super::scenario::named("lobby-cold").expect("the lobby's cold build");
+    let bound = super::bounds::Judged {
+        processor: super::bounds::Bounded {
+            least: 0.03,
+            accepted: None,
+            gates: true,
+        },
+        wall: super::bounds::Bounded {
+            least: 0.02,
+            accepted: None,
+            gates: true,
+        },
+    };
+    let runs = |[wall, cpu]: [f64; 2]| -> Vec<super::Measurement> {
+        [1.0, 1.01, 0.99, 1.005, 0.995, 1.002]
+            .into_iter()
+            .map(|spread| super::Measurement {
+                wall: 60.0 * spread * wall,
+                host: super::host::Shared {
+                    cpu: 200.0 * spread * cpu,
+                    others: 0.0,
+                    load: 0.0,
+                },
+                phases: Vec::new(),
+                timed: Vec::new(),
+                machine: None,
+                images: Vec::new(),
+            })
+            .collect()
+    };
+    let unresolved = super::Came::LeftOut(super::UNRESOLVED.to_owned());
+    // What the first pass found: the measures slower, wall not resolved;
+    // the candidate's factors now, wall and cpu; how it comes out, and the
+    // gate's words of the second pass, wall's and cpu's.
+    let table = [
+        (
+            (["wall"].as_slice(), false),
+            [1.5, 1.0],
+            super::Came::Slower,
+            ["slower", "held"],
+        ),
+        (
+            (["wall"].as_slice(), false),
+            [1.0, 1.5],
+            super::Came::Held,
+            ["held", "held"],
+        ),
+        (
+            (["cpu"].as_slice(), true),
+            [1.5, 1.0],
+            unresolved,
+            ["unresolved", "held"],
+        ),
+        (
+            (["cpu"].as_slice(), false),
+            [1.5, 1.5],
+            super::Came::Slower,
+            ["held", "slower"],
+        ),
+    ];
+    let output = atomos_output::Output::new(false);
+    for ((slowed, was_unresolved), factors, came, words) in table {
+        let mut rows = super::Rows::default();
+        let first = super::Found {
+            slowed: slowed.iter().map(|&name| name.to_owned()).collect(),
+            unresolved: was_unresolved,
+        };
+        let (judged, _) = super::judged(
+            scenario,
+            (&[runs([1.0, 1.0]), runs(factors)], false),
+            (&bound, &super::Pass::Again(6, first.clone())),
+            (&output, &mut rows),
+        );
+        assert_eq!(judged, came, "{first:?}, {factors:?}");
+        for (measure, word) in ["wall", "cpu"].into_iter().zip(words) {
+            assert!(
+                rows.verdicts.lines().any(|line| line
+                    .starts_with(&format!("lobby-cold\tagain\t{measure}\t"))
+                    && line.ends_with(&format!("\t{word}"))),
+                "{first:?}, {factors:?}: {}",
+                rows.verdicts
+            );
+        }
+    }
+}
+
+/// Requirement: decision 0279, question 12.1, with C-BUDGETS-2's
+/// acceptance -- a wall time a shift accepted for this release passes is
+/// resolved against that shift, not held as not resolved by its row's own.
+#[test]
+fn a_wall_time_within_a_shift_accepted_for_this_release_is_resolved_against_it() {
+    // Technique: example and its control, on given runs: the candidate's
+    // wall time some 10 % slower, its 95 % interval 0.98 to 1.22, judged
+    // with an acceptance of 15 % and without one. Oracle: the review's
+    // case -- the interval's half-width, 0.11 in the logarithm, within
+    // ln 1.15 (0.14) and beyond ln 1.02: undecided against the row's own
+    // 2 %, and so judged against the accepted shift, which decides it and
+    // is said as needed; not resolved without it.
+    let scenario = super::scenario::named("lobby-cold").expect("the lobby's cold build");
+    let made = |walls: [f64; 6]| -> Vec<super::Measurement> {
+        walls
+            .into_iter()
+            .map(|wall| super::Measurement {
+                wall: 60.0 * wall,
+                host: super::host::Shared {
+                    cpu: 200.0,
+                    others: 0.0,
+                    load: 0.0,
+                },
+                phases: Vec::new(),
+                timed: Vec::new(),
+                machine: None,
+                images: Vec::new(),
+            })
+            .collect()
+    };
+    let runs = [
+        made([1.0, 1.01, 0.99, 1.005, 0.995, 1.002]),
+        made([0.88, 1.12, 0.90, 1.10, 0.92, 1.08].map(|wall| 1.1 * wall)),
+    ];
+    let output = atomos_output::Output::new(false);
+    for (accepted, came, word) in [
+        (Some(0.15), super::Came::Held, "accepted"),
+        (
+            None,
+            super::Came::LeftOut(super::UNRESOLVED.to_owned()),
+            "unresolved",
+        ),
+    ] {
+        let bound = super::bounds::Judged {
+            processor: super::bounds::Bounded {
+                least: 0.03,
+                accepted: None,
+                gates: true,
+            },
+            wall: super::bounds::Bounded {
+                least: 0.02,
+                accepted: accepted.map(|least| super::bounds::Accepted {
+                    least,
+                    justified: "measurement 0428".to_owned(),
+                    reason: "a longer build for a faster machine".to_owned(),
+                }),
+                gates: true,
+            },
+        };
+        let mut rows = super::Rows::default();
+        let (judged, _) = super::judged(
+            scenario,
+            (&runs, false),
+            (&bound, &super::Pass::First),
+            (&output, &mut rows),
+        );
+        assert_eq!(judged, came, "{accepted:?}");
+        assert!(
+            rows.verdicts
+                .lines()
+                .any(|line| line.starts_with("lobby-cold\tfirst\twall\t")
+                    && line.ends_with(&format!("\tundecided\t{word}"))),
+            "{accepted:?}: {}",
+            rows.verdicts
+        );
+    }
+}
+
+/// What measurement 0428 records of the build machine's wall time, the
+/// same version twice: a scenario a line -- its rounds a version, its
+/// median wall time, the median of the threads others kept busy, its runs'
+/// spread, its 95 % interval, the rounds a version that would resolve the
+/// owner's 2 % (none where its runs resolve it), and the seconds its runs
+/// took together; then its processor time's spread and the rounds that
+/// would resolve 2 % of it by the same criterion, the figure of what
+/// comparing processor time in the wall time's place would ask for; and
+/// the spread of the wall time's ratio within a round, the candidate's over
+/// the version before's, with the rounds a paired comparison of those
+/// ratios would take to tell 2 % from none at 5 % with a power of 80 %,
+/// the figure of what a paired order would ask for.
+const RECORDED_0428: &str = "\
+office-warm\t24\t11.2\t1.5\t0.011\t0.995\t1.012\t-\t573\t0.010\t-\t0.018\t7
+laptop-cold\t10\t82.7\t2.9\t0.083\t0.830\t1.079\t902\t1906\t0.024\t100\t0.052\t54
+laptop-warm\t24\t21.0\t36.4\t0.185\t0.896\t1.086\t1154\t1052\t0.095\t344\t0.145\t422
+lobby-cold\t10\t74.2\t39.3\t0.213\t0.919\t1.302\t1580\t1487\t0.063\t374\t0.162\t526
+lobby-warm\t24\t14.7\t57.2\t0.315\t0.905\t1.219\t2776\t720\t0.185\t1070\t0.097\t190
+";
+
+/// Requirement: measurement 0428's table regenerates from its runs, the
+/// bench's own `runs.tsv` kept beside the test, by the bench's own
+/// computation (CONTRIBUTING §13: a measurement says how to regenerate
+/// it).
+#[test]
+fn measurement_0428_is_what_its_runs_say() {
+    use std::fmt::Write as _;
+    /// A scenario's times, the version before's and the candidate's.
+    type Times = [Vec<f64>; 2];
+    // Technique: golden data -- the runs atomos-build20 made of five
+    // scenarios, the same version as both, on 2026-12-26. Oracle: the
+    // record's table, each figure atomos-statistics' as the bench asks it:
+    // `spread_within`, `compared` at 95 %, `rounds_to_resolve` against 2 %
+    // and a sample's spread and median.
+    let runs = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/bench/0428-build20-runs.tsv"
+    ))
+    .expect("the runs");
+    let mut scenarios: Vec<(&str, Times, Times, Vec<f64>)> = Vec::new();
+    for line in runs.lines().skip(1) {
+        let fields: Vec<&str> = line.split('\t').collect();
+        if fields[9] != "done" {
+            continue;
+        }
+        let at = scenarios
+            .iter()
+            .position(|(name, ..)| *name == fields[0])
+            .unwrap_or_else(|| {
+                scenarios.push((fields[0], Times::default(), Times::default(), Vec::new()));
+                scenarios.len() - 1
+            });
+        let version = usize::from(fields[1] == "candidate");
+        let round: usize = fields[2].parse().expect("a round");
+        let scenario = &mut scenarios[at];
+        assert_eq!(scenario.1[version].len(), round, "the rounds in order");
+        scenario.1[version].push(fields[3].parse().expect("a wall time"));
+        scenario.2[version].push(fields[4].parse().expect("a processor time"));
+        scenario
+            .3
+            .push(fields[5].parse().expect("the others' threads"));
+    }
+    let confidence = atomos_statistics::Criterion::Estimate.confidence();
+    let judged = |[before, candidate]: &Times| {
+        let shift = atomos_statistics::compared(before, candidate, confidence).expect("times");
+        let wanted = shift
+            .rounds_to_resolve(0.02, before.len())
+            .map_or_else(|| "-".to_owned(), |wanted| wanted.to_string());
+        let spread = atomos_statistics::spread_within(before, candidate).expect("runs");
+        (spread, shift, wanted)
+    };
+    let mut said = String::new();
+    for (name, walls, busy, others) in &scenarios {
+        let (spread, shift, wanted) = judged(walls);
+        let (busy_spread, _, busy_wanted) = judged(busy);
+        let all: Vec<f64> = walls.concat();
+        let ratios: Vec<f64> = walls[0]
+            .iter()
+            .zip(&walls[1])
+            .map(|(before, candidate)| (candidate / before).ln())
+            .collect();
+        let paired = atomos_statistics::Sample::new(&ratios)
+            .expect("rounds")
+            .spread();
+        let paired_rounds = ((1.960 + 0.842) * paired / 1.02_f64.ln()).powi(2).ceil();
+        writeln!(
+            said,
+            "{name}\t{}\t{:.1}\t{:.1}\t{spread:.3}\t{:.3}\t{:.3}\t{wanted}\t{:.0}\t\
+                 {busy_spread:.3}\t{busy_wanted}\t{paired:.3}\t{paired_rounds:.0}",
+            walls[0].len(),
+            super::median(&all),
+            super::median(others),
+            shift.low,
+            shift.high,
+            all.iter().sum::<f64>()
+        )
+        .expect("said");
+    }
+    assert_eq!(said, RECORDED_0428);
 }
 
 /// The versions as the bench laid them out under `root`'s `into`: the
@@ -1239,7 +1864,8 @@ proptest::proptest! {
             unit,
             gates: true,
             least: 0.10,
-            programs: true,
+            criterion: atomos_statistics::Criterion::Interval,
+            row: None,
             values: values.map(|values| values.iter().copied().map(Some).collect()),
         };
         let word = |measure: super::Measure| measure.verdict();
@@ -1271,7 +1897,8 @@ fn a_measure_some_run_did_not_say_is_said_and_never_compared() {
         unit: super::Unit::Bytes,
         gates: false,
         least: 0.1,
-        programs: false,
+        criterion: atomos_statistics::Criterion::Interval,
+        row: None,
         values: [before, vec![Some(1.0); 6]],
     };
     let mut missing = vec![Some(1.0); 6];
@@ -1503,33 +2130,42 @@ fn the_synthetic_project_is_written_where_asked_and_never_over_a_directory() {
 
 #[test]
 fn a_scenario_measured_without_its_row_of_the_candidate_s_table_is_refused() {
-    // Technique: fault injection, the candidate's row taken out.
-    // Oracle: C-BUDGETS-1 -- every scenario has its row -- and the
-    // bench's refusal, before anything is laid out; a scenario that
-    // waits for a row of the roadmap needs none.
+    // Technique: fault injection, each of the candidate's two rows of
+    // the scenario taken out in turn. Oracle: C-BUDGETS-1 -- every
+    // scenario has a row of each of its times -- and the bench's
+    // refusal, naming the time, before anything is laid out; a scenario
+    // that waits for a row of the roadmap needs none.
     let root = tempfile::tempdir().expect("a directory");
-    let version = Planted::new("0", 0).checkout(&root.path().join("version"));
-    let table = version.join(atomos_conformance::budgets::LIST);
-    let text = std::fs::read_to_string(&table).expect("the table");
-    let kept: Vec<&str> = text
-        .lines()
-        .filter(|line| !line.starts_with("bench-lobby-cold\t"))
-        .collect();
-    std::fs::write(&table, kept.join("\n") + "\n").expect("written");
+    let lobby = super::scenario::named("lobby-cold").expect("named");
+    for (row, time) in [
+        ("bench-lobby-cold\t", "processor time"),
+        ("bench-lobby-cold-wall\t", "wall time"),
+    ] {
+        let version = Planted::new("0", 0).checkout(&root.path().join(time));
+        let table = version.join(atomos_conformance::budgets::LIST);
+        let text = std::fs::read_to_string(&table).expect("the table");
+        let kept: Vec<&str> = text.lines().filter(|line| !line.starts_with(row)).collect();
+        std::fs::write(&table, kept.join("\n") + "\n").expect("written");
+        let asked = asked(
+            &root.path().join(format!("{time} asked")),
+            (&version, &version),
+            &["lobby-cold"],
+        );
+        let refused = super::planned(&[lobby], &asked)
+            .err()
+            .map(|error| atomos_error::said(&error));
+        assert!(
+            refused.as_deref().is_some_and(
+                |said| said.contains(&format!("lobby-cold has no row of its {time}'s shift"))
+            ),
+            "{refused:?}"
+        );
+    }
+    let version = Planted::new("0", 0).checkout(&root.path().join("whole"));
     let asked = asked(
         &root.path().join("a"),
         (&version, &version),
         &["lobby-cold"],
-    );
-    let lobby = super::scenario::named("lobby-cold").expect("named");
-    let refused = super::planned(&[lobby], &asked)
-        .err()
-        .map(|error| atomos_error::said(&error));
-    assert!(
-        refused
-            .as_deref()
-            .is_some_and(|said| said.contains("lobby-cold")),
-        "{refused:?}"
     );
     let waiting = super::scenario::ALL
         .iter()

@@ -1459,8 +1459,9 @@ that goes first changing every round -- A B, B A, A B -- so that a load that
 rises or falls over the bench weighs on both alike; the rounds are even, so
 that each goes first as often. Six rounds a version for a scenario of
 minutes, twelve for one of seconds (`--rounds`, `--warm-rounds`, each an
-even count from 6 to 50). A run has an hour; one that overruns it is ended
-and fails as its version's.
+even count from 6 to 50), and more, up to fifty, where a scenario's wall
+time asks for them (the verdict, below). A run has an hour; one that
+overruns it is ended and fails as its version's.
 
 **Room first.** Each seed is a project's cache with everything fetched and
 its images, and every run takes a copy of one. Before it lays anything
@@ -1472,56 +1473,101 @@ system disk on 2026-12-23. So the bench writes below a machine's large
 disk -- the release tier into `target/bench/run` -- never into a home
 directory on its system disk.
 
-**The verdict**, per scenario: the shift between the versions in the
+**The verdict**, per scenario and per time, its processor time and its
+wall time, each by its own row: the shift between the versions in the
 logarithm of time, estimated by Hodges and Lehmann -- the median of every
 difference between a candidate's run and one of the version before's -- and
-bounded by the exact distribution-free 99 % interval of the
-Wilcoxon-Mann-Whitney test. A scenario is **slower** where the whole
-interval of its **processor time** lies above its least change that counts
--- 3 %, and 10 % for a run of seconds, whose spread is larger --,
-**faster** where it lies wholly below, which is said, **same** only where
-the whole interval lies within the least change either way, an
-equivalence shown, and **undecided** where it reaches past it: a change of
-that size neither shown nor ruled out, which passes the gate as `same`
-does ([decision 0343](decisions/0343-the-statistics-of-every-measurement.md);
-the estimators are `atomos-statistics`', which every measurement is said
-in). The wall time is said
-beside it with its own interval and never gates: on a shared build machine
-it varies with the others' load far beyond what a change shows, while the
-processor time of the same work varies by a few per cent
-([measurement 0191](measurements/0191-the-bench-s-baseline.md)). Why not a
-bootstrap: from six values its interval covers less than it claims, and it
-needs random numbers, so the same times could give two verdicts. Phases are
-said, never judged: compared one by one, a few dozen of them would find a
-difference by chance in every run.
+bounded by the exact distribution-free interval of the
+Wilcoxon-Mann-Whitney test. Each time has its criterion:
+
+- **Processor time** is **slower** where the whole 99 % interval lies above
+  its least change that counts -- 3 %, and 10 % for a run of seconds, whose
+  spread is larger --, **faster** where it lies wholly below, which is
+  said, **same** only where the whole interval lies within the least change
+  either way, an equivalence shown, and **undecided** where it reaches past
+  it: a change of that size neither shown nor ruled out, which passes the
+  gate as `same` does ([decision
+  0343](decisions/0343-the-statistics-of-every-measurement.md); the
+  estimators are `atomos-statistics`', which every measurement is said in;
+  [measurement 0191](measurements/0191-the-bench-s-baseline.md): the
+  processor time of the same work varies by a few per cent on a shared
+  machine).
+- **Wall time**, what a person waits for, is **slower** where the estimate
+  lies above the owner's 2 % and its 95 % interval above no change at all
+  (decision 0279, question 12.1, decided 2026-12-22): a slowdown both large
+  enough to matter and told from noise. It is **same** where its interval
+  ends within the 2 %, or is no wider than the 2 % either side of its
+  estimate, and **undecided** where a wider interval reaches past the 2 %:
+  its runs cannot tell such a slowdown from noise, and the bench takes **as
+  many rounds more as their noise asks for**, up to fifty a version, and
+  judges all of them: a sample size re-estimated from the first rounds' own
+  spread, after Stein (1945), and never from where the estimate fell -- the
+  classical sample size of a two-sided test at 5 % with a power of 80 % to
+  tell a shift of 2 % from none, which brings the interval to some 0.7 of
+  the 2 % either side. A true shift below the 2 % is decided as surely as
+  none, and held. A wall time still undecided then is **not resolved**:
+  said, with the rounds that would resolve it, as a skip of the stage,
+  never as a pass. Where the first rounds ask for more than 200, four times
+  the most the bench takes, it says so at once, with no second stage that
+  could not resolve it. **The wall time's gate is off**, and comes into
+  force with [measurement
+  0428](measurements/0428-the-bench-s-wall-time-against-itself.md)'s table,
+  taken by the release lane on the release machine as a release runs,
+  where it shows that machine resolves it (the coordinator, 2026-12-26 and
+  2026-12-30): until then its rows are measurements, and the bench counts
+  each wall time -- its shift against the 2 %, the spread of its runs and
+  the rounds that would resolve it -- and fails nothing by it.
+
+Every other quantity a run says -- a machine's moments and memory, an
+image's bytes -- is said beside them with its own interval and never
+gates. Why not a bootstrap: from six values its interval covers less than
+it claims, and it needs random numbers, so the same times could give two
+verdicts. Phases are said, never judged: compared one by one, a few dozen
+of them would find a difference by chance in every run.
 
 **Measured again before it fails.** A scenario slower is measured again, as
-many rounds more, numbered on; it fails only where that is slower too. With
-nothing changed, a scenario of six rounds comes out slower by chance at most
-4 times in 924 (the share of the runs' arrangements its 99 % interval leaves
-out above), whatever its noise, and slower twice at most once in some
-53 000; measurement 0191 gives the rate for a whole release run from the
-noise it measured.
+many rounds more, numbered on, and as many more again as its wall time's
+noise asks for; it fails only where the same time is slower again. A wall
+time the first pass left not resolved that only the second finds slower
+stays not resolved. With nothing changed, a scenario's processor time of six
+rounds comes out slower by chance at most 4 times in 924 (the share of the
+runs' arrangements its 99 % interval leaves out above), whatever its noise,
+and slower twice at most once in some 53 000; measurement 0191 gives the
+rate for a whole release run from the noise it measured. Its wall time,
+judged on a 95 % interval and an estimate above the 2 %, comes out slower by
+chance in at most one pass in 25 on a 2 % noise, and so twice in at most one
+in 625 (the Monte Carlo test of `atomos_statistics`' shift,
+`the_rounds_the_first_stage_asks_for_resolve_a_shift_below_the_least_and_find_one_beyond`).
+A true shift just below the 2 % is judged slower more often -- one of 1.5 %
+in about a third of the passes on a 2 % noise, and so about one in ten
+measured again: the owner's criterion puts its line at the estimate, and the
+second pass is what holds such a shift.
 
-**Each scenario's shift is a row of the candidate's
-[`ci/budgets.tsv`](#the-table-of-budgets)**: an A/B regression whose
-instrument is `bench:<scenario>`, its bound the least change its verdict
-counts (`+3 %` for a run of minutes, `+10 %` for one of seconds), its unit
-the time it judges -- processor seconds for every scenario today. The
-bench reads the table of the version it measures, so that a change and its
-bounds are judged together, and refuses a scenario without its row.
+**Each scenario's two shifts are rows of the candidate's
+[`ci/budgets.tsv`](#the-table-of-budgets)**: A/B regressions whose
+instrument is `bench:<scenario>`, each its bound the least change its
+verdict counts, its unit the time it judges -- `bench-<scenario>` processor
+seconds (`+3 %` for a run of minutes, `+10 %` for one of seconds),
+`bench-<scenario>-wall` wall seconds (`+2 %`), a measurement while its gate
+is off, which C-BUDGETS-1 takes as its row too. The bench reads the table of
+the version it measures, so that a change and its bounds are judged
+together, and refuses a scenario without both rows.
 
-**A slowdown on purpose** -- an example grown, a feature that costs time --
-is accepted for one release beside its row's own shift, which stands:
-`accepted: +<n> % for <the commit of main in full>`, processor time, so
-only by the owner's grant, `granted: Q-<n>`, a question settled on the
-change's base that names the table and the row (C-BUDGETS-2). Where the
-bench's `--base` is that commit and the interval does not lie wholly above
-the accepted shift, the scenario is held and said as accepted, and fails
-nothing; without `--base` it is judged by the row's own shift. An
-acceptance holds for its release before alone: once `main` moves, the
-bench refuses to run until it is taken out -- nothing is accepted for
-good, and no base but `main` is compared with.
+**A slowdown on purpose** -- an example grown, a feature that costs time, a
+build made longer for the running machine's speed (§11a) -- is accepted for
+one release beside its row's own shift, which stands: `accepted: +<n> % for
+<the commit of main in full>`; for processor time only by the owner's grant,
+`granted: Q-<n>`, a question settled on the change's base that names the
+table and the row; for wall time by a measurement record the change brings,
+named in the row's measurement column (C-BUDGETS-2). Where the bench's
+`--base` is that commit and the time is not slower by its own criterion
+against the accepted shift, the scenario is held and said as accepted, and
+fails nothing -- and a wall time's resolution is judged against the accepted
+shift too, so that a slowdown accepted is never held as not resolved;
+without `--base` it is judged by the row's own shift. An acceptance holds
+for its release before alone: once `main` moves, the bench refuses to run
+until it is taken out -- nothing is accepted for good, and no base but
+`main` is compared with.
 
 ### The table of budgets
 
@@ -1539,20 +1585,23 @@ picture loader's first frame. The budgets still written elsewhere -- the
 apps' start bounds of the desktop's R22.9, the fuzz seed's budget and the
 tests' durations (`ci/test-durations.tsv`) -- move into it by roadmap
 M0.391; a new budget is a row of it. Its classes are rule 45's: a
-**count gate** (steps, bytes, packages, frames, system calls, files,
-entries, an exponent; `= n`, `<= n` or `level`), a **cpu gate**
-(processor seconds; `<= n` or `level`, the judge's moving level), an **A/B
-regression** (the bench's version before against the candidate; `+n %`)
-and a **measurement** (a person's wait on the wall clock, recorded on a
-quiet machine, or a quantity no instrument judges yet, as the synthetic
-project's exponents; never a gate; `-`). A cpu gate holds an exponent of
-processor time as well. A gate never counts the wall clock.
+**count gate** (steps, bytes, packages, an image's components, frames,
+system calls, files, entries, an exponent; `= n`, `<= n` or `level`), a
+**cpu gate** (processor seconds; `<= n` or `level`, the judge's moving
+level), an **A/B regression** (the bench's version before against the
+candidate; `+n %`) and a **measurement** (a person's wait on the wall clock,
+recorded on a quiet machine, or a quantity no instrument judges yet, as the
+synthetic project's exponents; never a gate; `-`). A cpu gate holds an
+exponent of processor time as well. A gate never counts the wall clock
+alone: an A/B regression does, its two versions taken in turn on one
+machine, so that a load falls on both.
 
 The lint stage holds it: every row in its form, on a measurement record of
 `docs/measurements/`, its instrument -- `bench:<scenario>` or
 `crates/<crate>/<file>.rs::<function>` -- and its breaker, a `#[test]`
 that proves the gate fails beyond its bound, held by the tree, and every
-scenario of the bench with one row (C-BUDGETS-1); and, against the
+scenario of the bench with one row of its processor time and one of its
+wall time (C-BUDGETS-1); and, against the
 change's base, a looser bound, another unit or instrument, a gate made a
 measurement or a shift accepted for a release only with its justification
 -- the reason a count's change cites in its why where the count follows
@@ -1568,7 +1617,33 @@ not is a loosening that takes the owner's grant. A new row's `accepted:`
 takes the grant as an old row's does.
 
 Its programs read it through `atomos_conformance::budgets`, the one
-reader: the bench each scenario's shift, the driver stage 1's bound.
+reader: the bench each scenario's shifts, the driver stage 1's bound, the
+acceptance tests the warm rebuilds' and the images' counts.
+
+**Every example image's components** are a count gate (decision 0279,
+question 12.4, decided 2026-12-22): rows `components-<example>-<machine>`,
+`<=` the components the image held when the row was measured -- Debian's
+packages and what atomos laid itself, its programs, objects and trees, as
+the build's record names them ([measurement
+0429](measurements/0429-the-components-of-every-example-image.md)) -- marked
+`follows: configuration`. Every example's first build at every landing (the
+effect stage's `the_example_<name>_is_built_from_a_checkout`) holds each
+machine's record to its row, so that a component an image did not have fails
+until its change raises the row with its reason in the row's why; the
+image's bytes are said beside the count, never gated: the owner's "every
+codec ships". The count is the interim's: once the composition record
+(M15.60) is written into the image, its components are counted there, and
+each added one carries its why-chain from the dependency model rather than a
+row's sentence (roadmap M0.471). **Debian's archive is a cause of its own**:
+the effect stage builds the examples against the archive as it is, with no
+lock list committed, so that a point release or a security update can bring
+a package the image did not have, in every lane's landing at once. The
+refusal names what came in and what went out since the count, against the
+composition counted then --
+`crates/atomos-cli/tests/golden/components/<example>-<machine>`, as many
+lines as the row's bound, which `ATOMOS_BLESS=1` writes again -- so that the
+archive's cause is read off the message, and the row is raised with that
+reason. Once the committed lock list exists, the count follows it.
 
 **The synthetic heavy user project** is how a budget is held as a project
 grows (STD-PERF-03): `cargo xtask bench --synthetic <scale> --into <dir>`
@@ -1593,12 +1668,14 @@ store and every module enabled once are not in it yet (roadmap M0.323).
 
 
 **The exit status** is the CI's: 0 every scenario compared and none slower;
-1 a scenario slower twice, the candidate's instructions more than their row
-allows, or the candidate failed -- its example missing, its seed or a run
-failed, a place of the cache missing, a timeline that does not read, its
-instructions not counted; 4 none slower and a scenario not compared, as a run
-with a skip ([decision 0424](decisions/0424-how-a-change-lands.md)); 3 a usage
-error. What could not be compared fails no candidate, and is no pass either: each such
+1 a scenario's processor time or its wall time slower twice, the
+candidate's instructions more than their row allows, or the candidate
+failed -- its example missing, its seed or a run failed, a place of the
+cache missing, a timeline that does not read, its instructions not
+counted; 4 none slower and a scenario not compared, or its wall time not
+resolved, as a run with a skip ([decision
+0424](decisions/0424-how-a-change-lands.md)); 3 a usage error. What could
+not be compared fails no candidate, and is no pass either: each such
 scenario is written to `left-out.tsv` with its cause, one of a fixed set,
 and the stage says each as a skip -- a skip no row of `ci/skips-allowed.tsv`
 allows holds `main`, and each row is the owner's to consent to (Q-322):
@@ -1611,6 +1688,7 @@ allows holds `main`, and each row is the owner's to consent to (Q-322):
 | `bench: <scenario> not compared: neither version could be seeded for it` | both seeds failed |
 | `bench: <scenario> not compared: the archive moved between the two versions' seeds` | their lock lists pin unlike states |
 | `bench: <scenario> not compared: measured, not judged: the runs of one version found the cache differently` | runs that did unlike work |
+| `bench: <scenario> not compared: measured, not resolved: its wall time's interval is wider than its shift on this noise` | the rounds its noise asked for, at most fifty, left its interval wider than its 2 % either side, or the first rounds asked for more than 200 (a wall time's gate on) |
 
 A scenario that waits for a row of the roadmap is said as a skip of its
 own, `bench: <scenario> not measured until <row>: <why>` -- today
@@ -1697,7 +1775,9 @@ of every run), `readings.tsv` (what a run's machine said coming up took --
 each unit's `pss_bytes` -- and each image's
 `image_bytes` a cold build wrote), `verdicts.tsv` (a scenario's pass,
 measure, its unit, medians, factor, interval, verdict -- bytes are `larger`
-or `smaller` -- and whether it gates), `left-out.tsv` and
+or `smaller` -- and its gate: held, slower, accepted, unresolved, or said
+for a wall time counted with its gate off and every measure that never
+gates), `left-out.tsv` and
 `outstanding.tsv` (a scenario not measured, its row and why), each written
 again after every scenario, and each run's log and timeline under
 `runs/<scenario>/<round>-<version>/`; the seeds and the archive's copy,
@@ -1714,9 +1794,13 @@ and why:
   gate. [Measurement 0191](measurements/0191-the-bench-s-baseline.md), the
   same version twice on a loaded build machine, tells what the processor
   time resolves there.
-- **Processor time gates, wall time is said**: the research judged both;
+- **Both times judged, each by its criterion**: the research judged both;
   0191 measured wall times varying by up to a factor of 3.3 between rounds
-  under the other lanes' load.
+  under the other lanes' load, so the wall time is judged only from
+  question 12.1's answer on, with the rounds its noise asks for and its
+  verdict said not resolved where they do not suffice, rather than a pass
+  -- and its gate stays off, the time counted, until measurement 0428's
+  table, taken by the release lane, shows the release machine resolves it.
 - **No committed lock list**: each version's seed writes its own, from the
   archive the bench holds still -- a lock list kept beside each example
   would pin one archive state for every bench, and is a change of the

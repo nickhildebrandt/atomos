@@ -4436,23 +4436,26 @@ feature_gated_steps() {
 # programs built as the effect stage builds them -- and the version before
 # `main`, the last release, and nothing else: each scenario is judged by
 # its row of the candidate's ci/budgets.tsv, and a slowdown the candidate
-# means to make is a shift that row accepts by the owner's grant, written
-# against this release (`base:`) and spent when the next one moves main,
-# never by comparing with another version. The version before is cloned beside this tree, on its
-# disk, sharing its objects -- outside it, as cargo reads the configuration
-# of every directory above the one it runs in, and this tree's must not
-# build the version before -- and its programs built there by its own
-# `cargo xtask release programs` into its own target, as it was released;
-# removed when the bench is done. The runs, their logs, timelines and the
-# verdicts go to target/bench/run. A scenario slower in processor time
-# beyond its least change and its accepted factor, measured again and
-# slower again, the candidate's `atomos validate` executing more
-# instructions than its row allows (validate-instructions-reference), or a
-# run of the candidate's that failed, fails the stage.
-# What was not compared --
-# the release before that cannot be built, a scenario it could not run,
-# one blocked or measured and not judged -- is a skip, by a cause of a fixed
-# set (docs/ci.md): a skip no row of ci/skips-allowed.tsv allows holds main,
+# means to make is a shift that row accepts -- by the owner's grant for
+# processor time, by a measurement record the change brings for wall time
+# -- written against this release (`base:`) and spent when the next one
+# moves main, never by comparing with another version. The version before
+# is cloned beside this tree, on its disk, sharing its objects -- outside
+# it, as cargo reads the configuration of every directory above the one it
+# runs in, and this tree's must not build the version before -- and its
+# programs built there by its own `cargo xtask release programs` into its
+# own target, as it was released; removed when the bench is done. The
+# runs, their logs, timelines and the verdicts go to target/bench/run. A
+# scenario slower in its processor time -- or in its wall time, where that
+# row is a gate and not a measurement -- beyond the least change of its row
+# and its accepted factor, measured again and slower again, the candidate's
+# `atomos validate` executing more instructions than its row allows
+# (validate-instructions-reference), or a run of the candidate's that
+# failed, fails the stage. What was not compared -- the release before
+# that cannot be built, a scenario it could not run, one blocked, measured
+# and not judged, or whose wall time, its row a gate, its rounds did not
+# resolve -- is a skip, by a cause of a fixed set (docs/ci.md): a skip no
+# row of ci/skips-allowed.tsv allows holds main,
 # and each row is the owner's to consent to (Q-322).
 stage_bench() {
     if ! have_workspace; then skip "bench: no workspace yet"; return; fi
@@ -4511,7 +4514,7 @@ stage_bench() {
     # (decision 0424: a skip has its own code).
     case "$status" in
         0|4) ;;
-        *) fail "bench: the candidate is slower than main in processor time, measured twice, executes more instructions in atomos validate than ci/budgets.tsv's validate-instructions-reference allows, or a run of it failed, or the bench could not run (status $status; above, and $(rel "$run") holds every run)" ;;
+        *) fail "bench: the candidate is slower than main in processor or wall time, measured twice, executes more instructions in atomos validate than ci/budgets.tsv's validate-instructions-reference allows, or a run of it failed, or the bench could not run (status $status; above, and $(rel "$run") holds every run)" ;;
     esac
 }
 

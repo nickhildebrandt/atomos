@@ -33,27 +33,38 @@
 //!   phase. A test keeps the consoles `atomos test` writes and reads what
 //!   coming up took the machine under test, as its daemon says it
 //!   ([`readings`]); a cold build says the bytes of every image it wrote.
-//! - **The verdict**, per scenario, on the time its row of the table of
-//!   budgets names, `ci/budgets.tsv` ([`bounds`]; decision 0279 section
-//!   4), and for a test on the machine's processor time too, until its test
-//!   daemon started: the shift between the versions and its exact 99 %
-//!   interval
-//!   ([`atomos_statistics::compared`]); slower where the whole interval is
-//!   above the measure's least change -- the row's shift for the programs'
-//!   time (3 %, 10 % for a run of seconds), [`scenario::MACHINE_LEAST`] for
-//!   a machine's start -- the same only where it lies wholly within it
-//!   either way, and undecided where it reaches past it. Every row judges
-//!   processor time today: on a shared machine the wall time varies with
-//!   the others' load far more than any change resolves (measurement 0191),
-//!   and is said beside it with its own interval, as is every other quantity
-//!   a run says. A scenario slower is measured again, as many rounds more,
-//!   and fails the bench only where that is slower too: so that one run's
-//!   chance -- each judged scenario's, at most half a percent -- does not
-//!   hold a release. A shift the owner granted for this release before (its
-//!   row's `accepted: +<n> % for <commit>`, the bench's `--base`) is said
-//!   with its grant.
-//!   Phases are said, never judged: compared one by one, a few dozen of
-//!   them would find a difference by chance in every run.
+//! - **The verdict**, per scenario, on each of its two times, the programs'
+//!   processor time and wall time, each by its own row of the table of
+//!   budgets, `ci/budgets.tsv` ([`bounds`]; decision 0279 section 4), and
+//!   for a test on the machine's processor time too, until its test daemon
+//!   started: the shift between the versions and its exact interval
+//!   ([`atomos_statistics::compared`]), judged by the measure's
+//!   [`Criterion`]. A processor time is slower where its whole 99 %
+//!   interval is above its least change -- the row's shift for the
+//!   programs' time (3 %, 10 % for a run of seconds; measurement 0191),
+//!   [`scenario::MACHINE_LEAST`] for a machine's start -- the same only
+//!   where it lies wholly within it either way, and undecided where it
+//!   reaches past it. The wall time, what a person waits for, is slower
+//!   where its estimate is above the row's shift (the owner's 2 %) and its
+//!   95 % interval above no change (decision 0279, question 12.1), and
+//!   undecided where its interval reaches past the shift and is wider than
+//!   it either side: the rounds' own noise then sizes as many more as
+//!   decide it, up to fifty, none where it asks for more than 200
+//!   (`FUTILE`), and a wall time still undecided is not resolved, said and
+//!   written to `left-out.tsv`. While its row is a measurement -- the gate
+//!   off until measurement 0428's table, taken on the release machine as a
+//!   release runs, shows that machine resolves the 2 % -- the wall time is
+//!   counted against the owner's 2 % and said with its runs' spread and the
+//!   rounds a version that would resolve it, and fails nothing (gate word
+//!   `said`). Every other quantity a run says is said beside them with its
+//!   own interval. A scenario slower is measured again, as many rounds more
+//!   and as many as its wall time's noise asks for, and fails the bench
+//!   only where the same time is slower again: so that one pass's chance
+//!   does not hold a release. A shift accepted for this release before (its
+//!   row's `accepted: +<n> % for <commit>`, the bench's `--base`) judges its
+//!   time where the row's own shift would fail it, and is said with its
+//!   grant. Phases are said, never judged: compared one by one, a few dozen
+//!   of them would find a difference by chance in every run.
 //! - **The archive held still**: every run of either version fetches
 //!   Debian's archive through the bench's own copy of it ([`archive`]),
 //!   which keeps the first answer of each address, so that the archive
@@ -70,7 +81,8 @@
 //! The exit status is the CI's: 0 every scenario compared and none slower,
 //! 1 a scenario slower, the candidate's instructions more than their row
 //! allows, or a candidate's run failed, 4 none slower and one not
-//! compared, as a run with a skip, 3 a usage error. What could not be
+//! compared or its wall time not resolved, as a run with a skip, 3 a usage
+//! error. What could not be
 //! compared -- one the version before could not run, one measured and not judged -- fails no
 //! candidate, and is no pass either: each is written to `left-out.tsv`
 //! with its cause, one of a fixed set, which the bench stage says as a
@@ -94,10 +106,10 @@ use std::fmt::Write as _;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_output::{Output, Summary, Table};
-use atomos_statistics::{Level, Sample, Verdict, compared};
+use atomos_statistics::{Criterion, Level, Sample, Verdict, compared};
 
 use crate::process::{self, Program};
 use scenario::{Lock, MACHINE_LEAST, Rounds, Scenario, Start};
@@ -119,7 +131,8 @@ usage: cargo xtask bench --before <checkout> --candidate <checkout> --into <dire
   --into <directory>      where the runs, their logs, timelines and caches go: a directory
                           not there yet, or empty
   --rounds <n>            runs a version of each scenario of minutes, an even count from 6
-                          to 50, so that each version goes first as often (default 6)
+                          to 50, so that each version goes first as often (default 6); more,
+                          up to 50, where its wall time's noise asks for them
   --warm-rounds <n>       runs a version of each scenario of seconds, likewise (default 12)
   --scenario <name>       this scenario alone; named again, these alone (default: all)
   --base <commit>         the release before's commit in full, which a shift the
@@ -141,13 +154,21 @@ usage: cargo xtask bench --before <checkout> --candidate <checkout> --into <dire
                           directory, counted by Valgrind's callgrind and judged by the
                           checkout's ci/budgets.tsv, validate-instructions-reference
 
-exit: 0 none slower, 1 slower twice in the time its row judges, a candidate's run failed or
-more instructions than the row of the count allows, 2 none slower and a scenario not
-compared (left-out.tsv says why), 3 usage
+exit: 0 none slower, 1 a processor or a wall time slower twice, a candidate's run failed or
+more instructions than the row of the count allows, 4 none slower and a scenario not
+compared or its wall time not resolved (left-out.tsv says why), 3 usage
 ";
 
-/// The confidence of every interval.
+/// The confidence of every interval but a wall time's: the processor's
+/// ([`Criterion::Interval`]).
 pub const CONFIDENCE: Level = Level::percent::<99>();
+
+/// The most rounds a version a first stage may ask for and be given a
+/// second: beyond it the wall time is said not resolved at once, with no
+/// second stage, whose fifty rounds could not bring its interval within the
+/// shift (the coordinator, 2026-12-26: four times the most the bench
+/// takes).
+const FUTILE: usize = 200;
 
 /// The longest a run may take before it is ended and failed: an hour, as
 /// the effect stage gives an acceptance test it never measured.
@@ -608,16 +629,18 @@ pub enum Error {
     /// spent.
     #[error(transparent)]
     Bounds(#[from] bounds::Error),
-    /// A scenario measured has no row of its shift in the candidate's
-    /// table of budgets.
+    /// A scenario measured has no row of one of its times' shifts in the
+    /// candidate's table of budgets.
     #[error(
-        "{scenario} has no row of its shift, bench:{scenario}, in {}: the bench judges a \
+        "{scenario} has {missing}, bench:{scenario}, in {}: the bench judges each time of a \
          scenario by its row alone",
         table.display()
     )]
     Unbudgeted {
         /// The scenario.
         scenario: &'static str,
+        /// The time without its row.
+        missing: bounds::Missing,
         /// The table.
         table: PathBuf,
     },
@@ -732,22 +755,45 @@ const ARCHIVE_MOVED: &str = "the archive moved between the two versions' seeds";
 const CACHE_DIFFERED: &str =
     "measured, not judged: the runs of one version found the cache differently";
 
+/// What the bench says of a scenario whose wall time's interval is still
+/// wider than its shift either side once it took the rounds its noise asked
+/// for, up to the most it takes: a slowdown of that size could hide in the
+/// machine's noise (decision 0279, question 12.1: enough rounds that the
+/// shift is told from noise).
+const UNRESOLVED: &str =
+    "measured, not resolved: its wall time's interval is wider than its shift on this noise";
+
+/// What a pass found of a scenario's measures that gate: which it found
+/// slower, by their names, and whether its wall time was left undecided.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+struct Found {
+    /// The names of the measures found slower.
+    slowed: Vec<String>,
+    /// Whether the wall time was not resolved.
+    unresolved: bool,
+}
+
 /// Whether a scenario's runs are its first, or measured again to confirm
 /// that it is slower.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Pass {
-    /// Its first runs.
+    /// Its first runs: the rounds asked, and as many more as its wall
+    /// time's noise asks for, up to the most the bench takes.
     First,
-    /// As many again, numbered on after the first.
-    Again,
+    /// As many again as the first took, numbered on after them, and as
+    /// many more as its wall time's noise asks for, with what the first
+    /// found: a measure fails only where both passes find it slower, and a
+    /// wall time the first left not resolved stays so where only the
+    /// second finds it slower.
+    Again(usize, Found),
 }
 
 impl Pass {
     /// How `verdicts.tsv` writes it.
-    fn word(self) -> &'static str {
+    fn word(&self) -> &'static str {
         match self {
             Self::First => "first",
-            Self::Again => "again",
+            Self::Again(..) => "again",
         }
     }
 }
@@ -930,16 +976,17 @@ fn awaited(output: &Output, rows: &mut Rows) {
 enum Planned {
     /// Not measured until its row lands.
     Waiting(&'static Scenario, scenario::Outstanding),
-    /// Measured, and judged by its bound.
-    Measured(&'static Scenario, bounds::Bounded),
+    /// Measured, and each of its times judged by its bound.
+    Measured(&'static Scenario, bounds::Judged),
 }
 
-/// The scenarios `chosen`, each with its bound read from the candidate's
+/// The scenarios `chosen`, each with its bounds read from the candidate's
 /// table of budgets where it is measured.
 ///
 /// # Errors
 ///
-/// The table not read, or a scenario measured that has no row of it.
+/// The table not read, or a scenario measured that has no row of one of
+/// its times.
 fn planned(chosen: &[&'static Scenario], asked: &Asked) -> Result<Vec<Planned>, Error> {
     let table = asked.candidate.join(atomos_conformance::budgets::LIST);
     let bounded = bounds::read(&table, asked.base.as_deref())?;
@@ -950,9 +997,12 @@ fn planned(chosen: &[&'static Scenario], asked: &Asked) -> Result<Vec<Planned>, 
             None => bounded
                 .get(scenario.name)
                 .cloned()
-                .map(|bound| Planned::Measured(scenario, bound))
-                .ok_or_else(|| Error::Unbudgeted {
+                .unwrap_or_default()
+                .whole()
+                .map(|judged| Planned::Measured(scenario, judged))
+                .map_err(|missing| Error::Unbudgeted {
                     scenario: scenario.name,
+                    missing,
                     table: table.clone(),
                 }),
         })
@@ -974,23 +1024,41 @@ fn status(came: &[Came]) -> ExitCode {
 }
 
 /// `scenario` measured, and measured again where it came out slower: slower
-/// only where both runs of it say so, so that one run's chance does not hold
-/// a release.
+/// only where both passes find the same measure slower, so that one pass's
+/// chance does not hold a release.
 fn confirmed(
-    (scenario, bound): (&'static Scenario, &bounds::Bounded),
+    (scenario, bound): (&'static Scenario, &bounds::Judged),
     judging: &Judging<'_>,
     rows: &mut Rows,
 ) -> Result<Came, Error> {
-    let first = measured_scenario((scenario, bound), judging, Pass::First, rows)?;
+    let began = Instant::now();
+    let came = passes((scenario, bound), judging, rows)?;
+    // What a release spends on it: said, so that a stage's time is read
+    // scenario by scenario (measurement 0428).
+    judging.output.note(&format!(
+        "{}: measured in {:.0} s",
+        scenario.name,
+        began.elapsed().as_secs_f64()
+    ));
+    Ok(came)
+}
+
+/// `scenario`'s passes: its first, and where it came out slower its second.
+fn passes(
+    (scenario, bound): (&'static Scenario, &bounds::Judged),
+    judging: &Judging<'_>,
+    rows: &mut Rows,
+) -> Result<Came, Error> {
+    let (first, taken, found) = measured_scenario((scenario, bound), judging, &Pass::First, rows)?;
     if first != Came::Slower {
         return Ok(first);
     }
     judging.output.note(&format!(
-        "{}: slower in processor time -- measured again, as many rounds more, before it fails",
+        "{}: slower -- measured again, as many rounds more, before it fails",
         scenario.name
     ));
     Ok(
-        match measured_scenario((scenario, bound), judging, Pass::Again, rows)? {
+        match measured_scenario((scenario, bound), judging, &Pass::Again(taken, found), rows)?.0 {
             Came::Held => {
                 judging.output.note(&format!(
                     "{}: not slower when measured again: the first runs' chance, and held",
@@ -1876,30 +1944,101 @@ fn seeds_of(scenario: &Scenario, judging: &Judging<'_>) -> Result<Vec<PathBuf>, 
 }
 
 /// The runs of one scenario, the versions in turn, each ended at the
-/// deadline, compared: how it came out, its summary said. Its rounds are
-/// numbered from nought, and on after the first where it is measured again.
+/// deadline, compared: how it came out, its summary said, the rounds a
+/// version it took and which of its measures it found slower. Its rounds
+/// are numbered from nought, and on after the first pass's where it is
+/// measured again. A pass whose wall time gates and is undecided takes as
+/// many rounds more as the noise of its runs asks for to decide it
+/// ([`atomos_statistics::Shift::rounds_to_resolve`]), up to the most the
+/// bench takes ([`ROUNDS`]) and none where it asks for more than
+/// [`FUTILE`], and is judged on all of them.
 fn measured_scenario(
-    (scenario, bound): (&'static Scenario, &bounds::Bounded),
+    (scenario, bound): (&'static Scenario, &bounds::Judged),
     judging: &Judging<'_>,
-    pass: Pass,
+    pass: &Pass,
     rows: &mut Rows,
-) -> Result<Came, Error> {
+) -> Result<(Came, usize, Found), Error> {
     let (arms, output) = (judging.arms, judging.output);
     let seeded = match seeds_of(scenario, judging) {
         Ok(seeded) => seeded,
-        Err(came) => return Ok(came),
+        Err(came) => return Ok((came, 0, Found::default())),
     };
-    let rounds = judging.rounds(scenario);
-    let first = if pass == Pass::Again { rounds } else { 0 };
+    let (first, mut rounds) = match pass {
+        Pass::First => (0, judging.rounds(scenario)),
+        Pass::Again(taken, _) => (*taken, *taken),
+    };
     let into = &judging.asked.into;
-    let mut runs: [Vec<Measurement>; 2] = [Vec::new(), Vec::new()];
-    let mut claimed = false;
-    for round in first..first + rounds {
+    let mut taken = Taken::default();
+    let mut numbered = first..first + rounds;
+    // The rounds asked, and once as many more as the wall time's noise
+    // asks for, up to the most the bench takes: two stages, never more.
+    for second in [false, true] {
+        if let Some(came) = took(
+            (scenario, &seeded),
+            numbered.clone(),
+            judging,
+            (&mut taken, rows),
+        )? {
+            return Ok((came, numbered.end - first, Found::default()));
+        }
+        rounds = numbered.end - first;
+        if let Some(came) = unjudged(scenario, (arms, &taken.runs, taken.claimed), (into, output)) {
+            return Ok((came, rounds, Found::default()));
+        }
+        let Some(wanted) = (!second && !taken.claimed && bound.wall.gates)
+            .then(|| wall_rounds(&taken.runs, &bound.wall, rounds))
+            .flatten()
+            .filter(|&wanted| wanted <= FUTILE)
+            .map(|wanted| wanted.min(*ROUNDS.end()))
+            .filter(|&wanted| wanted > rounds)
+        else {
+            break;
+        };
+        output.note(&format!(
+            "{}: its wall time's interval at {rounds} rounds a version is wider than its shift of \
+             {:.0} % -- measured to {wanted}, as many as its runs' noise asks for to resolve it, \
+             up to the most the bench takes",
+            scenario.name,
+            bound.wall.resolving() * 100.0
+        ));
+        numbered = first + rounds..first + wanted;
+    }
+    let (came, found) = judged(
+        scenario,
+        (&taken.runs, taken.claimed),
+        (bound, pass),
+        (output, rows),
+    );
+    Ok((came, rounds, found))
+}
+
+/// The runs a scenario's versions made, and whether a test among them
+/// stopped at a claim that did not hold.
+#[derive(Debug, Default)]
+struct Taken {
+    /// Each version's runs, the version before's first.
+    runs: [Vec<Measurement>; 2],
+    /// Whether a run's claims did not all hold.
+    claimed: bool,
+}
+
+/// The rounds `numbered` of `scenario`, run from each version's seed in
+/// `seeded`, the versions in turn, into `taken`, each run said in `rows`:
+/// how the scenario comes out where a run failed, and none where every
+/// run ended.
+fn took(
+    (scenario, seeded): (&'static Scenario, &[PathBuf]),
+    numbered: std::ops::Range<usize>,
+    judging: &Judging<'_>,
+    (taken, rows): (&mut Taken, &mut Rows),
+) -> Result<Option<Came>, Error> {
+    let (into, output) = (&judging.asked.into, judging.output);
+    for round in numbered {
         // A B, then B A: whichever went first goes second the next round,
         // and as often as the other, the rounds being even.
         let order = if round % 2 == 0 { [0, 1] } else { [1, 0] };
         for index in order {
-            let arm = &arms[index];
+            let arm = &judging.arms[index];
             let directory = into
                 .join("runs")
                 .join(scenario.name)
@@ -1933,27 +2072,77 @@ fn measured_scenario(
             }
             match ended {
                 Ended::Done => {}
-                Ended::Claimed => claimed = true,
+                Ended::Claimed => taken.claimed = true,
                 Ended::Failed(why) => {
                     output.note(&format!(
                         "{}: the {} version's run {round} failed: {why}",
                         scenario.name, arm.word
                     ));
-                    return Ok(fell(arm));
+                    return Ok(Some(fell(arm)));
                 }
             }
-            runs[index].push(measured);
+            taken.runs[index].push(measured);
         }
     }
-    if let Some(came) = unjudged(scenario, (arms, &runs, claimed), (into, output)) {
-        return Ok(came);
-    }
-    Ok(judged(
-        scenario,
-        (&runs, claimed),
-        (bound, pass),
-        (output, rows),
-    ))
+    Ok(None)
+}
+
+/// The rounds a version the wall time of `runs`, `rounds` a version, needs
+/// to decide its verdict against `bound` -- its own shift, or the one it
+/// accepts for this release: none where it is decided, or a run took
+/// nought.
+fn wall_rounds(
+    runs: &[Vec<Measurement>; 2],
+    bound: &bounds::Bounded,
+    rounds: usize,
+) -> Option<usize> {
+    let [before, candidate] =
+        [0, 1].map(|index| runs[index].iter().map(|run| run.wall).collect::<Vec<f64>>());
+    compared(&before, &candidate, Criterion::Estimate.confidence())
+        .ok()?
+        .rounds_to_resolve(bound.resolving(), rounds)
+}
+
+/// What the bench says of `scenario`'s wall time counted and not gated, its
+/// row a measurement: its `shift`, the spread of its runs `times`, and the
+/// rounds a version that would decide the owner's shift, `wanted`, none
+/// where its runs decide it.
+fn counted(
+    scenario: &Scenario,
+    shift: Option<atomos_statistics::Shift>,
+    times: (&[f64], &[f64]),
+    wanted: Option<usize>,
+) -> String {
+    let spread = atomos_statistics::spread_within(times.0, times.1).unwrap_or_default();
+    let shift = shift.map_or_else(
+        || String::from("a run took nought"),
+        |shift| {
+            format!(
+                "\u{d7}{:.3} [{:.3}, {:.3}]",
+                shift.factor, shift.low, shift.high
+            )
+        },
+    );
+    let decided = wanted.map_or_else(
+        || {
+            format!(
+                "resolved against {:.0} %",
+                bounds::COUNTED_WALL_SHIFT * 100.0
+            )
+        },
+        |wanted| {
+            format!(
+                "{wanted} rounds a version would resolve {:.0} % on this machine's noise",
+                bounds::COUNTED_WALL_SHIFT * 100.0
+            )
+        },
+    );
+    format!(
+        "{}: its wall time counted, not gated (its row a measurement): {shift} at 95 %, its runs \
+         spread {:.1} %; {decided}",
+        scenario.name,
+        spread * 100.0,
+    )
 }
 
 /// Why runs of `scenario` compare nothing, where they do not: runs of one
@@ -2063,16 +2252,20 @@ struct Measure {
     name: String,
     /// Its unit.
     unit: Unit,
-    /// Whether its verdict gates: processor time alone (CONTRIBUTING.md
-    /// §5d rule 45) -- the programs', and a test's machine's start.
+    /// Whether its verdict gates: processor time (CONTRIBUTING.md §5d rule
+    /// 45) -- the programs', and a test's machine's start -- and the
+    /// programs' wall time where its row is an A/B regression.
     gates: bool,
     /// The least relative change its verdict counts: the shift of the
     /// scenario's row of the table of budgets, or for the machine under test
     /// [`MACHINE_LEAST`].
     least: f64,
-    /// Whether it is the programs' time, which the scenario's row judges
-    /// and whose shift it may accept for one release.
-    programs: bool,
+    /// How its shift is judged: by its interval, or a wall time by its
+    /// estimate.
+    criterion: Criterion,
+    /// The row of the table of budgets that judges it, for the programs'
+    /// times, whose shift it may accept for one release.
+    row: Option<bounds::Bounded>,
     /// The version before's values and the candidate's.
     values: [Vec<Option<f64>>; 2],
 }
@@ -2090,23 +2283,24 @@ impl Measure {
     /// machine whose units hold nothing.
     fn shift(&self) -> Option<atomos_statistics::Shift> {
         let [before, candidate] = self.said();
-        compared(&before?, &candidate?, CONFIDENCE).ok()
+        compared(&before?, &candidate?, self.criterion.confidence()).ok()
     }
 
     /// The verdict against its least change, in the words of its unit, or
     /// `unjudged` where there is no shift.
     fn verdict(&self) -> &'static str {
         self.shift().map_or("unjudged", |shift| {
-            self.unit.verdict(shift.verdict(self.least))
+            self.unit.verdict(shift.judged(self.least, self.criterion))
         })
     }
 }
 
 /// The quantities of `scenario`'s `runs`: the wall time and the processor
-/// time of the programs the run started, the one the scenario's row of the
-/// table of budgets names, `bound`, gating by the row's shift unless a
-/// test's claims did not all hold (`claimed`), its runs then having done
-/// unlike work, and the other said; for a test, the processor time its machine spent coming up until
+/// time of the programs the run started, each judged by its own row of the
+/// table of budgets, `bound`, by its own criterion, gating by the row's
+/// shift -- the wall time's where its row is an A/B regression and not a
+/// measurement -- unless a test's claims did not all hold (`claimed`), its
+/// runs then having done unlike work; for a test, the processor time its machine spent coming up until
 /// its daemon started -- the boot to `multi-user.target`, read before any
 /// claim was asked, and gating so -- and, said, that moment's clock, the
 /// processor time and clock once every claim was answered, and its units'
@@ -2114,7 +2308,7 @@ impl Measure {
 fn measures(
     scenario: &Scenario,
     (runs, claimed): (&[Vec<Measurement>; 2], bool),
-    bound: &bounds::Bounded,
+    bound: &bounds::Judged,
 ) -> Vec<Measure> {
     let of = |name: &str,
               unit: Unit,
@@ -2124,26 +2318,28 @@ fn measures(
         unit,
         gates,
         least,
-        programs: false,
+        criterion: Criterion::Interval,
+        row: None,
         values: [0, 1].map(|index| runs[index].iter().map(value).collect()),
     };
-    let programs = bound.least;
+    let programs = bound.processor.least;
     let mut measures = vec![
         Measure {
-            programs: true,
+            criterion: Criterion::Estimate,
+            row: Some(bound.wall.clone()),
             ..of(
                 "wall",
                 Unit::Seconds,
-                (!claimed && !bound.processor, programs),
+                (!claimed && bound.wall.gates, bound.wall.least),
                 &|run| Some(run.wall),
             )
         },
         Measure {
-            programs: true,
+            row: Some(bound.processor.clone()),
             ..of(
                 "cpu",
                 Unit::Seconds,
-                (!claimed && bound.processor, programs),
+                (!claimed && bound.processor.gates, programs),
                 &|run| Some(run.host.cpu),
             )
         },
@@ -2203,68 +2399,102 @@ fn measures(
 }
 
 /// A scenario's runs compared and said: slower where a measure that gates
-/// ([`measures`]) is beyond its least change -- for the programs' time the
-/// shift of the scenario's row of the table of budgets, `bound`, and any
-/// shift that row accepts for this release before; every other measure
-/// said beside it, with its interval, and never judged -- the other time
-/// (measurement 0191: on a shared machine the wall time varies with the
-/// others' load far beyond what a change shows), a machine's moment and
-/// memory, an image's bytes.
+/// ([`measures`]) is beyond its least change by its criterion -- for the
+/// programs' times the shift of each one's row of the table of budgets,
+/// `bound`, or where that alone would fail it, the shift the row accepts for
+/// this release before -- and, measured again, slower in the first pass
+/// too; else not resolved where the wall time is undecided, which its runs
+/// cannot tell from noise, or where only the second pass finds slower a
+/// wall time the first left not resolved; else held. A wall time whose row
+/// is a measurement is counted and said ([`counted`]), and every other
+/// measure said beside them, with its interval, and never judged -- a
+/// machine's moment and memory, an image's bytes. With it, what it found of
+/// each measure.
 fn judged(
     scenario: &Scenario,
     (runs, claimed): (&[Vec<Measurement>; 2], bool),
-    (bound, pass): (&bounds::Bounded, Pass),
+    (bound, pass): (&bounds::Judged, &Pass),
     (output, rows): (&Output, &mut Rows),
-) -> Came {
+) -> (Came, Found) {
     let mut summary = Summary::new(match pass {
         Pass::First => format!("Bench {}", scenario.name),
-        Pass::Again => format!("Bench {}, measured again", scenario.name),
+        Pass::Again(..) => format!("Bench {}, measured again", scenario.name),
     });
-    let mut came = Came::Held;
-    let mut used = None;
+    let mut found = Found::default();
+    let mut wanted_most = None;
+    let mut used = Vec::new();
+    let rounds = runs[0].len();
     let mut table = summary.table(["Measure", "Before", "Candidate", "Change"]);
     for measure in measures(scenario, (runs, claimed), bound) {
         // Every run's value, or none: a measure some run did not say is
         // said as such, never compared on the runs that did.
         let shift = measure.shift();
-        let verdict = shift.map(|shift| shift.verdict(measure.least));
-        // Where the row's own shift alone fails the programs' time, the
-        // shift the row accepts for this release judges it, and says that
-        // it was needed.
-        let accepted = bound
-            .accepted
+        let wall = measure.criterion == Criterion::Estimate;
+        // Where the row's own shift alone fails it -- slower, or a wall time
+        // undecided -- the shift the row accepts for this release judges it,
+        // and says that it was needed.
+        let own = shift.map(|shift| shift.judged(measure.least, measure.criterion));
+        let fails = matches!(own, Some(Verdict::Slower))
+            || (wall && matches!(own, Some(Verdict::Undecided)));
+        let accepted = measure
+            .row
             .as_ref()
-            .filter(|_| measure.programs)
-            .zip(shift)
-            .filter(|_| matches!(verdict, Some(Verdict::Slower)))
-            .map(|(accepted, shift)| (accepted, shift.verdict(accepted.least)));
-        let gate = match (measure.gates, verdict, accepted) {
-            (false, ..) => "said",
-            (true, Some(Verdict::Slower), Some((accepted, judged)))
-                if !matches!(judged, Verdict::Slower) =>
-            {
-                used = Some(accepted);
-                "accepted"
+            .and_then(|row| row.accepted.as_ref())
+            .filter(|_| fails);
+        let least = accepted.map_or(measure.least, |accepted| accepted.least);
+        let verdict = shift.map(|shift| shift.judged(least, measure.criterion));
+        // Measured again, only a measure the first pass found slower fails.
+        let first_slowed = match pass {
+            Pass::First => true,
+            Pass::Again(_, first) => first.slowed.contains(&measure.name),
+        };
+        let first_unresolved = matches!(pass, Pass::Again(_, first) if first.unresolved);
+        let gate = match verdict {
+            // Its row a measurement: counted, said, and failing nothing.
+            _ if measure.row.as_ref().is_some_and(|row| !row.gates) => {
+                let [before, candidate] = measure.said().map(Option::unwrap_or_default);
+                let wanted = shift.and_then(|shift| shift.rounds_to_resolve(measure.least, rounds));
+                output.note(&counted(scenario, shift, (&before, &candidate), wanted));
+                "said"
             }
-            (true, Some(Verdict::Slower), _) => {
-                came = Came::Slower;
+            _ if !measure.gates => "said",
+            Some(Verdict::Slower) if first_slowed => {
+                found.slowed.push(measure.name.clone());
                 "slower"
             }
-            (true, ..) => "held",
+            Some(Verdict::Slower) if wall && first_unresolved => {
+                found.unresolved = true;
+                "unresolved"
+            }
+            Some(Verdict::Slower) => {
+                output.note(&format!(
+                    "{}: its {} slower only when measured again, not in its first runs: the \
+                     second runs' chance, and held",
+                    scenario.name, measure.name
+                ));
+                "held"
+            }
+            Some(Verdict::Undecided) if wall => {
+                found.unresolved = true;
+                wanted_most = shift.and_then(|shift| shift.rounds_to_resolve(least, rounds));
+                "unresolved"
+            }
+            _ => match accepted {
+                Some(accepted) => {
+                    used.push((measure.name.clone(), measure.least, accepted.clone()));
+                    "accepted"
+                }
+                None => "held",
+            },
         };
         said((scenario, pass), &measure, gate, (rows, &mut table));
     }
-    if let Some(accepted) = used.filter(|_| came == Came::Held) {
-        output.note(&format!(
-            "{}: slower than its own shift of {:.0} %, and held within the {:.0} % ci/budgets.tsv \
-             accepts for this release by {}: {}",
-            scenario.name,
-            bound.least * 100.0,
-            accepted.least * 100.0,
-            accepted.justified,
-            accepted.reason
-        ));
-    }
+    let came = came_of(
+        scenario,
+        (&found, &used),
+        (rounds, wanted_most, bound.wall.resolving()),
+        output,
+    );
     let others: Vec<f64> = runs.iter().flatten().map(|run| run.host.others).collect();
     let loads: Vec<f64> = runs.iter().flatten().map(|run| run.host.load).collect();
     summary.section("The machine's other load over the runs");
@@ -2281,13 +2511,74 @@ fn judged(
     ]);
     phases_said(runs, &mut summary);
     output.summary(&summary);
-    came
+    (came, found)
+}
+
+/// How `scenario` came out of a pass that `found` what it did of its
+/// measures, the shifts accepted for this release it `used` said where
+/// nothing failed: slower, not resolved -- at `rounds` a version, its noise
+/// asking for `wanted`, against the wall time's shift `least` -- or held.
+fn came_of(
+    scenario: &Scenario,
+    (found, used): (&Found, &[(String, f64, bounds::Accepted)]),
+    (rounds, wanted, least): (usize, Option<usize>, f64),
+    output: &Output,
+) -> Came {
+    if !found.slowed.is_empty() {
+        return Came::Slower;
+    }
+    for (measure, own, accepted) in used {
+        output.note(&format!(
+            "{}: its {measure} beyond its own shift of {:.0} %, and held within the {:.0} % \
+             ci/budgets.tsv accepts for this release by {}: {}",
+            scenario.name,
+            own * 100.0,
+            accepted.least * 100.0,
+            accepted.justified,
+            accepted.reason
+        ));
+    }
+    if found.unresolved {
+        output.note(&unresolved_said(scenario, (rounds, wanted), least));
+        return Came::LeftOut(UNRESOLVED.to_owned());
+    }
+    Came::Held
+}
+
+/// What the bench says of `scenario` whose wall time is not resolved at
+/// `rounds` a version against its shift `least`: with the rounds a version
+/// its noise asks for, `wanted`, or, where its interval was within the
+/// shift, as only the second pass's slowdown of a wall time the first left
+/// not resolved.
+fn unresolved_said(
+    scenario: &Scenario,
+    (rounds, wanted): (usize, Option<usize>),
+    least: f64,
+) -> String {
+    wanted.map_or_else(
+        || {
+            format!(
+                "{}: measured, not resolved -- its wall time not resolved in its first runs, and \
+                 slower only when measured again",
+                scenario.name
+            )
+        },
+        |wanted| {
+            format!(
+                "{}: measured, not resolved -- its wall time's interval at {rounds} rounds a \
+                 version is wider than its shift of {:.0} %; about {wanted} rounds a version \
+                 would resolve it on this machine's noise",
+                scenario.name,
+                least * 100.0
+            )
+        },
+    )
 }
 
 /// One measure of a scenario's runs said: its row of `verdicts.tsv` and
 /// of the scenario's summary, its gate's word `gate`.
 fn said(
-    (scenario, pass): (&Scenario, Pass),
+    (scenario, pass): (&Scenario, &Pass),
     measure: &Measure,
     gate: &str,
     (rows, table): (&mut Rows, &mut Table<'_, 4>),
