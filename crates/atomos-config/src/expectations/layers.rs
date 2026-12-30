@@ -19,6 +19,8 @@
 //! nothing of its own is asked too, and so that a breaker has one unit to
 //! lay its drop-in over.
 
+use std::sync::LazyLock;
+
 use atomos_feeds::sets::TABLE;
 use atomos_test_world::answer::{HOSTED, Taken};
 
@@ -624,6 +626,10 @@ pub(super) const KILLED_AFTER: u32 = 30;
 /// ([`super::exhaustion`]).
 pub(super) const ENDING: u32 = 60;
 
+/// [`prelude`], made once: every claim's script begins with the same
+/// words, which need not be made anew for each claim of each machine.
+static PRELUDE: LazyLock<String> = LazyLock::new(prelude);
+
 /// The argument vector a claim's script runs as, under a timeout of
 /// `seconds` of its own, killed [`KILLED_AFTER`] seconds after that.
 pub(super) fn bash(seconds: u32, script: &str) -> Vec<String> {
@@ -633,7 +639,7 @@ pub(super) fn bash(seconds: u32, script: &str) -> Vec<String> {
         seconds.to_string(),
         "bash".to_owned(),
         "-c".to_owned(),
-        format!("{}{script}", prelude()),
+        [PRELUDE.as_str(), script].concat(),
     ]
 }
 
