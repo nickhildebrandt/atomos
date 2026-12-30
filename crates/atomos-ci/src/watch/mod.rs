@@ -38,7 +38,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use atomos_conformance::origin::declaration::{self, Kind, Source};
+use atomos_cargo_workspace::origin::{self, Kind, Source};
 use atomos_conformance::origin::{KEPT, Mapped, sums, units};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use jiff::civil::Date;
@@ -82,7 +82,7 @@ pub enum Error {
         manifest: String,
         /// Why.
         #[source]
-        error: declaration::Error,
+        error: origin::Error,
     },
     /// A record of `ci/adopted/` is out of its form.
     #[error("{file} is out of its form: {why}")]
@@ -189,7 +189,7 @@ pub fn watched(root: &Path) -> Result<Vec<Watched>, Error> {
     let manifests = crate::adopted::manifests(root).map_err(Error::Manifests)?;
     let mut grouped: BTreeMap<Group, Vec<String>> = BTreeMap::new();
     for (manifest, text) in &manifests {
-        let origin = declaration::read(text).map_err(|error| Error::Undeclared {
+        let origin = origin::read(text).map_err(|error| Error::Undeclared {
             manifest: manifest.clone(),
             error,
         })?;

@@ -1,0 +1,41 @@
+[package]
+name = "atomos-jinja"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The template engine: Jinja2's language, atomos's own (decision 0030)"
+
+[package.metadata.atomos]
+domain = "build"
+
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "509eeb2603a84eccabb4d75f6ec8ba23b46bbf441aaeb863d6b83a5887fd51e4"
+follows = "f42734b6e4458aa3bfc8c7b8a05ea4eb84f474db"
+licence = "Apache-2.0"
+name = "minijinja"
+published = "3.1.0"
+source = "git+https://github.com/mitsuhiko/minijinja"
+version = "f42734b6e4458aa3bfc8c7b8a05ea4eb84f474db"
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it
+# (§5d rule 39).
+atomos-error = { workspace = true }
+# The recorded cases are JSON lines (tests/fixtures/jinja2), and the oracle answers in
+# them. Already in the workspace's build.
+atomos-json = { workspace = true }
+# The one way a test starts a program, atomos_testkit::run::command: no
+# bus of the machine's reaches it (CONTRIBUTING.md §7).
+atomos-testkit = { workspace = true }
+# Properties the engine holds for any value or template, checked inside
+# every `cargo test` (CONTRIBUTING §7). Already in the build.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

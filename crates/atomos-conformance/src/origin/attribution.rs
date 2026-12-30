@@ -13,9 +13,9 @@
 //! must have is its kind's ([`Heading::required`]). Read by the Markdown
 //! parser every page of the repository is read with.
 
+use atomos_cargo_workspace::origin::Kind;
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
-use super::declaration::Kind;
 use super::lines::{self, Change, Listed, Named, Tested, Untaken};
 
 /// The head's columns, in their order.
