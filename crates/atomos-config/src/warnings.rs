@@ -1572,7 +1572,10 @@ pub fn held(
 /// # Errors
 ///
 /// As [`held`].
-pub fn acknowledged(path: &str, config: &crate::schema::Config) -> Result<(), crate::error::Error> {
+pub fn acknowledged(
+    path: &str,
+    config: &crate::expectations::Claimed,
+) -> Result<(), crate::error::Error> {
     held(
         path,
         config,
@@ -1588,11 +1591,12 @@ pub fn acknowledged(path: &str, config: &crate::schema::Config) -> Result<(), cr
 /// says that nothing builds yet -- what `validate` and `build` hold it to
 /// before anything is built -- and what its own tests leave: the
 /// information that one repeats a derived claim, and an application of its
-/// own no test asks ([`crate::coverage::findings`]); each raised at a line
-/// of the project's file with the project named among its facts
+/// own no test asks ([`crate::coverage::findings`]), read off the
+/// configuration's one derivation of its claims; each raised at a line of
+/// the project's file with the project named among its facts
 /// ([`Warning::in_the_project`]).
 #[must_use]
-pub fn of_the_configuration(config: &crate::schema::Config) -> Vec<Warning> {
+pub fn of_the_configuration(config: &crate::expectations::Claimed) -> Vec<Warning> {
     crate::risk::judged(
         config,
         crate::caveats::derive(config)

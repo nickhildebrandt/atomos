@@ -19,6 +19,7 @@ mod backup;
 mod base;
 pub mod blocklist;
 mod bus;
+mod claimed;
 mod cryptography;
 mod delivery;
 mod desktop;
@@ -79,6 +80,7 @@ use crate::schema::Config;
 use crate::schema::dns::RESOLVER_UNIT;
 use crate::schema::firewall::Port;
 
+pub use claimed::Claimed;
 pub use desktop::{
     CONTROL_GROUP_FILE_SYSTEM, CONTROL_GROUP_HIERARCHY, DESKTOP_COMMAND_LINE,
     FAVOURED_DYNAMIC_MODIFICATIONS, FAVOURED_MOUNT_OPTION, UNMAPPED_CONSOLES,
@@ -2514,7 +2516,8 @@ fn installed(package: &str) -> Check {
 /// Derive everything the configuration claims about the finished system.
 ///
 /// The result is deterministic: the same configuration yields the same
-/// expectations in the same order (§13).
+/// expectations in the same order (§13). A reader within a command reads
+/// the one derivation of [`Claimed`], the configuration's.
 #[must_use]
 pub fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();

@@ -573,10 +573,12 @@ mod tests {
         let config = machine(project, gateway);
         assert_eq!(assess(&config).level, Severity::High);
         let severity = |id: &str| {
-            crate::warnings::of_the_configuration(&config)
-                .into_iter()
-                .find(|warning| warning.id() == id)
-                .and_then(|warning| warning.severity)
+            crate::warnings::of_the_configuration(&crate::expectations::Claimed::new(
+                config.clone(),
+            ))
+            .into_iter()
+            .find(|warning| warning.id() == id)
+            .and_then(|warning| warning.severity)
         };
         // Critical and low of their own, each raised a step by the
         // exposure, against a household's tier.
@@ -821,7 +823,7 @@ mod tests {
             serves: bool, hosts: bool, exposed: bool, pooled: bool,
         ) {
             let weighed = |config: &crate::schema::Config| {
-                crate::warnings::of_the_configuration(config)
+                crate::warnings::of_the_configuration(&crate::expectations::Claimed::new(config.clone()))
                     .into_iter()
                     .map(|warning| (warning.id(), warning.subject.clone(), warning.severity))
                     .collect::<Vec<_>>()

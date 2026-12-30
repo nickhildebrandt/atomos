@@ -1037,7 +1037,11 @@ fn a_build_that_cannot_install_says_so_before_it_downloads_anything() {
     // 45).
     let (refused, took) = atomos_testkit::own_time::own_time(|| {
         atomos_engine::build::assemble(
-            (&config, &three(), &Sources::new("/nonexistent")),
+            (
+                &config.clone().into(),
+                &three(),
+                &Sources::new("/nonexistent"),
+            ),
             (&atomos_modulekit::sandbox::Refusing, common::db_signer()),
             &Cache::none(),
             &atomos_engine::material::Given::new(),

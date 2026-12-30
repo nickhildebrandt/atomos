@@ -1110,7 +1110,7 @@ fn holds_game(speaks: &str, acknowledged_for: &str) -> bool {
         "a game server, public by design",
     );
     let config = game(speaks, &format!("acknowledge:\n{acknowledgement}"));
-    match atomos_config::warnings::acknowledged("game.atomos.yaml", &config) {
+    match atomos_config::warnings::acknowledged("game.atomos.yaml", &config.clone().into()) {
         Ok(()) => false,
         Err(atomos_config::error::Error::Unacknowledged(unacknowledged)) => unacknowledged
             .findings

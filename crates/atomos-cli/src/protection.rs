@@ -47,14 +47,14 @@ fn show(arguments: &ProtectionShowArguments, output: &Output) -> Result<(), Erro
         // Bound as `validate` binds it, by the build's one function: the
         // matrix of the image a build given no `--keys` or settings file
         // makes (Q-052), read off the claims `validate` lists.
-        let (claimed, ()) = crate::claiming::bound(
+        let (protection, ()) = crate::claiming::bound(
             &display,
             &mut read,
             &crate::claiming::Binding::beside(place, None),
             |_| Ok(()),
         )?;
         route.plan();
-        answer.push(shown(&display, &claimed.protection));
+        answer.push(shown(&display, &protection));
     }
     reading::remind(output, &reminders);
     for summary in &answer {

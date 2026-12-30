@@ -67,7 +67,7 @@ fn a_machine_is_named_by_its_entry_and_a_file_of_its_own_by_nothing() {
 /// command that reads the project anew has it.
 fn assembled(project: &Path, name: &str) -> atomos_config::schema::Config {
     super::resolution(project)
-        .and_then(|project| Ok(project.machine(name)?.machine.config))
+        .and_then(|project| Ok(project.machine(name)?.machine.config.into_config()))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())))
 }
 
@@ -1038,7 +1038,7 @@ fn a_command_reads_its_project_once_whatever_it_asks_of_it() {
         let project = located.project.as_ref().expect("every machine of it");
         // Nothing of a machine's is read before a machine is asked for.
         assert_eq!((ran(at, "project"), ran(at, machines[0])), (1, 0));
-        crate::module::needs_met(&located.places)
+        crate::module::needs_met(&located.places, &atomos_modulekit::proofs::Kept::new())
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())))
             .expect("nothing unmet");
         let output = atomos_output::Output::new(false);
@@ -1283,6 +1283,47 @@ fn what_the_machines_need_is_judged_until_it_is_met_and_then_held() {
     assert_eq!(judged, [2, 2]);
 }
 
+/// Verifies: REQ-BUILD-696, REQ-BUILD-774. Technique: concurrency -- the
+/// machines of a project built at once, each asking on a thread of its own
+/// at the same moment. Oracle: Q-464 and simpler-r34-4: what the machines
+/// need is judged once for the command, however many of its threads ask,
+/// and each of them is told it is met.
+#[test]
+fn the_machines_built_at_once_judge_what_they_need_once() {
+    const THREADS: usize = 8;
+    let directory = tempfile::tempdir().expect("a directory");
+    let project = super::resolution(&described(directory.path(), 3))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+    let judged = std::sync::atomic::AtomicUsize::new(0);
+    let together = std::sync::Barrier::new(THREADS);
+    let verdicts: Vec<Result<(), &'static str>> = std::thread::scope(|scope| {
+        let askers: Vec<_> = (0..THREADS)
+            .map(|_| {
+                scope.spawn(|| {
+                    together.wait();
+                    project
+                        .met(|machines| {
+                            judged.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                            assert_eq!(machines.len(), 3, "every machine judged");
+                            Ok(Ok(()))
+                        })
+                        .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())))
+                })
+            })
+            .collect();
+        askers
+            .into_iter()
+            .map(|asker| asker.join().expect("an asker"))
+            .collect()
+    });
+    assert_eq!(verdicts, vec![Ok(()); THREADS], "each told it is met");
+    assert_eq!(
+        judged.load(std::sync::atomic::Ordering::SeqCst),
+        1,
+        "judged once for the command"
+    );
+}
+
 /// A project of `count` machines, `m0` to `m<count - 1>`, each
 /// described as itself, in `at`: its file.
 fn described(at: &Path, count: usize) -> PathBuf {
@@ -1368,7 +1409,7 @@ proptest::proptest! {
             let asked = project
                 .machine(&format!("m{machine}"))
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
-            proptest::prop_assert_eq!(&format!("{:?}", asked.machine.config), &expected[machine]);
+            proptest::prop_assert_eq!(&format!("{:?}", *asked.machine.config), &expected[machine]);
         }
     }
 }

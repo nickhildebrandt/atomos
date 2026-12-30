@@ -42,6 +42,9 @@ atomos-objects = { workspace = true }
 # The programs of atomos's own a module runs, as the one table of them
 # places each (crates/atomos-programs).
 atomos-programs = { workspace = true }
+# The proofs of the firewall's ruleset one command keeps, handed to every
+# module it asks (D-20261230-0330): a pure leaf.
+atomos-ruleset = { workspace = true }
 # A unit's `[Install]` read by the one reader of systemd's unit files: a
 # leaf.
 atomos-unit-file = { workspace = true }

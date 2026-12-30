@@ -107,7 +107,7 @@ pub(crate) fn held_acknowledged(at: &Path, because: &str) {
     for (file, config) in every_machine(&project) {
         let said = atomos_config::warnings::said(
             &config,
-            atomos_config::warnings::of_the_configuration(&config),
+            atomos_config::warnings::of_the_configuration(&config.clone().into()),
             None,
         );
         for held in said
@@ -162,7 +162,7 @@ pub(crate) fn acknowledging(at: &Path, file: &str, findings: &[Acknowledged]) {
             .into_iter()
             .find(|(path, _)| path.ends_with(file))
             .unwrap_or_else(|| panic!("{file} is no machine of {}", project.display()));
-        let raised: Vec<_> = atomos_config::warnings::of_the_configuration(&config)
+        let raised: Vec<_> = atomos_config::warnings::of_the_configuration(&config.clone().into())
             .into_iter()
             .filter(|warning| warning.id() == one.warning)
             .collect();

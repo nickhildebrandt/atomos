@@ -249,7 +249,7 @@ fn a_plan_s_modules_are_the_ones_its_configuration_asks_for_work() {
     )
     .expect("registers");
     let modules = |text: &str| {
-        let asked = plan::Answers::of(&common::config(text), &registry, &Generated::unknown())
+        let asked = common::answers(&common::config(text), &registry, &Generated::unknown())
             .expect("its steps");
         let planned = asked.derive(&registry, &nothing()).expect("a plan");
         let of_the_plan: std::collections::BTreeSet<_> =
@@ -329,7 +329,7 @@ fn every_module_is_asked_once_for_whatever_is_planned_of_a_configuration() {
     let asked = || count.load(std::sync::atomic::Ordering::SeqCst);
     let config = common::config("");
 
-    let answers = plan::Answers::of(&config, &registry, &Generated::unknown()).expect("its steps");
+    let answers = common::answers(&config, &registry, &Generated::unknown()).expect("its steps");
     assert_eq!(asked(), 1);
     let aux = answers.gather(&sources).expect("gathered");
     assert_eq!(aux.len(), 1, "what its step reads, gathered of the answers");
@@ -353,13 +353,12 @@ fn every_module_is_asked_once_for_whatever_is_planned_of_a_configuration() {
     assert_eq!(answers.modules(&registry).iter().count(), 1);
     assert_eq!(asked(), 1, "gathering, deriving and the modules ask nobody");
 
-    let prepared = atomos_engine::build::prepare(
+    let prepared = common::prepared(
         &config,
         &registry,
         &sources,
         atomos_engine::material::Material::default(),
-    )
-    .expect("prepared");
+    );
     assert_eq!(asked(), 2, "a build's preparation asks once");
     assert_eq!(prepared.plan(), &first);
 }
@@ -392,8 +391,8 @@ fn answers_derived_with_another_registry_name_the_module_nobody_asked() {
     )
     .expect("registers");
     let config = common::config(TWO_USERS);
-    let of_users = plan::Answers::of(&config, &users, &Generated::unknown()).expect("its steps");
-    let of_both = plan::Answers::of(&config, &both, &Generated::unknown()).expect("its steps");
+    let of_users = common::answers(&config, &users, &Generated::unknown()).expect("its steps");
+    let of_both = common::answers(&config, &both, &Generated::unknown()).expect("its steps");
     // The registry's order is its levels', each by name: `always`, then
     // `users`. Asked of `users` alone, `always` was never asked; asked of
     // both, `users` is an answer the registry of `always` alone lacks.
@@ -423,8 +422,8 @@ fn answers_derived_with_other_generated_material_are_refused() {
     let key = |key: &str| Generated::of([("host".to_owned(), key.to_owned())]);
     let config = common::config(TWO_USERS);
     let registry = with_users(1);
-    let one = plan::Answers::of(&config, &registry, &key("ssh-ed25519 AAAAone")).expect("asked");
-    let none = plan::Answers::of(&config, &registry, &Generated::unknown()).expect("asked");
+    let one = common::answers(&config, &registry, &key("ssh-ed25519 AAAAone")).expect("asked");
+    let none = common::answers(&config, &registry, &Generated::unknown()).expect("asked");
     for (answers, aux) in [
         (&one, Auxiliary::generating(key("ssh-ed25519 AAAAother"))),
         (&one, nothing()),

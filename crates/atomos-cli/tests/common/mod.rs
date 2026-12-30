@@ -535,3 +535,20 @@ pub(crate) fn utf16(text: &str) -> Vec<u8> {
         .flat_map(u16::to_le_bytes)
         .collect()
 }
+
+/// What `registry`'s modules answer `config`
+/// ([`atomos_engine::plan::Answers`]), asked as a command of its own asks:
+/// its claims derived of it once, no proof of its ruleset made before.
+pub(crate) fn answers(
+    config: &atomos_config::schema::Config,
+    registry: &atomos_modulekit::registry::Registry,
+    generated: &atomos_modulekit::material::Generated,
+) -> Result<atomos_engine::plan::Answers, atomos_engine::plan::Error> {
+    let claimed = atomos_config::expectations::Claimed::new(config.clone());
+    let proofs = atomos_modulekit::proofs::Kept::new();
+    atomos_engine::plan::Answers::of(
+        &atomos_modulekit::module::Asking::new(&claimed, &proofs),
+        registry,
+        generated,
+    )
+}

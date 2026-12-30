@@ -351,13 +351,12 @@ fn a_prepared_build_is_the_record_s_only_with_the_same_plan() {
     let config = common::config("");
     let sources = atomos_modulekit::sources::Sources::new("/nonexistent");
     let prepared = || {
-        atomos_engine::build::prepare(
+        common::prepared(
             &config,
             &with_debian(),
             &sources,
             atomos_engine::material::Material::default(),
         )
-        .expect("prepared")
     };
     let mut recorded = record_of(&Asked::Nothing, Vec::new());
     assert!(prepared().from_record(recorded.clone(), "gw", &[]).is_ok());

@@ -30,7 +30,7 @@
 //! told from the rules themselves: a route's crossing and its ports, an
 //! echo, a narrowing.
 
-use atomos_config::expectations::{Check, Expectation};
+use atomos_config::expectations::{Check, Claimed, Expectation};
 use atomos_config::schema::Config;
 use atomos_config::schema::firewall::{Port, Protocol};
 use atomos_config::schema::networks::Network;
@@ -98,15 +98,17 @@ pub(super) struct Asked {
 
 /// The claims of who reaches what `config`'s image makes, in the claims'
 /// order, each with its question: those of a conversation from a network
-/// to the machine or across it, a step of a test of steps aside.
-pub(super) fn asked(config: &Config) -> Vec<Asked> {
-    atomos_config::expectations::derive(config)
-        .into_iter()
+/// to the machine or across it, a step of a test of steps aside -- read
+/// from the configuration's one derivation of its claims.
+pub(super) fn asked(config: &Claimed) -> Vec<Asked> {
+    config
+        .claims()
+        .iter()
         .filter(|claim| !of_a_test_s_steps(claim))
         .filter_map(|claim| {
             let (expected, question) = question(config, &claim.check)?;
             Some(Asked {
-                claim: claim.id,
+                claim: claim.id.clone(),
                 expected,
                 question,
             })
@@ -296,9 +298,11 @@ mod tests {
     //! contradicts and the rule that decides; what depends on a set filled
     //! at run time, and a test's steps, are the run's to answer.
 
+    use atomos_config::expectations::Claimed;
     use atomos_config::schema::Config;
     use atomos_modulekit::material::Generated;
-    use atomos_modulekit::module::Legacy as _;
+    use atomos_modulekit::module::{Asking, Legacy as _};
+    use atomos_modulekit::proofs::Kept;
     use atomos_modulekit::step::Step;
     use atomos_ruleset::evaluation::{By, Decision};
     use atomos_ruleset::reach::{Answer, Verdict, Way};
@@ -349,22 +353,34 @@ mod tests {
             .clone()
     }
 
+    /// What `text`, the ruleset `step` writes for `config` or a mutant of
+    /// it, is held to as planning holds it, `config` asked as a command of
+    /// its own.
+    fn held_alone(
+        config: &Config,
+        step: &Step,
+        text: &str,
+    ) -> Result<Vec<Reach>, atomos_modulekit::module::Error> {
+        let claimed = Claimed::new(config.clone());
+        proof::held(&Asking::new(&claimed, &Kept::new()), step, text)
+    }
+
     /// What `text`, the ruleset `step` writes for `config`, answers each of
     /// its claims, proved and held as planning does.
     fn answered(config: &Config, step: &Step, text: &str) -> Vec<Reach> {
-        proof::held(config, step, text).expect("the ruleset is proved and its claims held")
+        held_alone(config, step, text).expect("the ruleset is proved and its claims held")
     }
 
     /// Why planning refuses the mutant `text` of `config`'s ruleset.
     fn refused_by_the_plan(config: &Config, step: &Step, text: &str) -> String {
-        atomos_error::said(&proof::held(config, step, text).expect_err("the mutant is refused"))
+        atomos_error::said(&held_alone(config, step, text).expect_err("the mutant is refused"))
     }
 
     /// Why the mutant `text` of `config`'s ruleset is refused by its claims
     /// alone, the proof aside: for a mutant the proof refutes first.
     fn refused(config: &Config, step: &Step, text: &str) -> String {
         let ruleset = rules::read(text).expect("the mutant reads");
-        let claims = asked(config);
+        let claims = asked(&Claimed::new(config.clone()));
         let questions: Vec<_> = claims.iter().map(|asked| asked.question.clone()).collect();
         let answers = atomos_ruleset::reach::answers(
             &ruleset,

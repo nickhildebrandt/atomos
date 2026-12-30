@@ -28,12 +28,14 @@
 use std::fmt;
 
 use atomos_config::error::Location;
+use atomos_config::expectations::Claimed;
 use atomos_config::schema::Config;
 
 use crate::build::Build;
 use crate::declare::{Declarations, Input};
 use crate::material::Generated;
 use crate::migration::Migrations;
+use crate::proofs::Kept;
 use crate::step::Step;
 
 /// A program of atomos's own that a module runs on the machine, and the mode
@@ -611,6 +613,42 @@ pub trait Module: Sync {
     }
 }
 
+/// One asking of a configuration's modules within a command: the
+/// configuration with its claims, derived once for every reader of them
+/// ([`Claimed`]), and the proofs of the firewall's ruleset the command has
+/// made, each kept for its whole key ([`Kept`]; the coordinator's ruling
+/// D-20261230-0330). What the engine hands every module it asks
+/// ([`Legacy::steps_asked`]) -- one value of the command's, never a static;
+/// a module that reads none of it keeps its [`Legacy::steps`] of the
+/// configuration alone, which the default asks.
+#[derive(Debug, Clone, Copy)]
+pub struct Asking<'c> {
+    /// The configuration, with its claims.
+    claimed: &'c Claimed,
+    /// The proofs the command has made.
+    proofs: &'c Kept,
+}
+
+impl<'c> Asking<'c> {
+    /// `claimed` asked, with the proofs its command made, `proofs`.
+    #[must_use]
+    pub const fn new(claimed: &'c Claimed, proofs: &'c Kept) -> Self {
+        Self { claimed, proofs }
+    }
+
+    /// The configuration, with its claims.
+    #[must_use]
+    pub const fn claimed(&self) -> &'c Claimed {
+        self.claimed
+    }
+
+    /// The proofs the command has made.
+    #[must_use]
+    pub const fn proofs(&self) -> &'c Kept {
+        self.proofs
+    }
+}
+
 /// The older two questions a module answers until it declares its work
 /// ([`Module::declare`]): **before anything is built**, which steps the
 /// configuration asks of it, and **then**, for each step the cache does not
@@ -663,6 +701,20 @@ pub trait Module: Sync {
 /// # fn unused(_: &mut Build<'_>) {}
 /// ```
 pub trait Legacy: Sync {
+    /// The legacy steps this configuration asks of this module, asked as the
+    /// engine asks within one command ([`Asking`]): by default its
+    /// [`Legacy::steps`] of the configuration, for a module that reads
+    /// nothing the command keeps. The firewall reads the configuration's
+    /// claims of who reaches what from their one derivation, and keeps its
+    /// proof for the command.
+    ///
+    /// # Errors
+    ///
+    /// As [`Legacy::steps`].
+    fn steps_asked(&self, asking: &Asking<'_>, generated: &Generated) -> Result<Vec<Step>, Error> {
+        self.steps(asking.claimed(), generated)
+    }
+
     /// The legacy steps this configuration asks of this module.
     ///
     /// A pure function: no filesystem, no clock, no network. The plan has to
@@ -780,5 +832,70 @@ mod tests {
             let doubled = format!("{name}--{digits}");
             prop_assert!(!kebab_case(doubled.as_bytes()));
         }
+    }
+
+    /// A module that names the machine it is asked of, in its one step.
+    struct Naming;
+
+    impl super::Legacy for Naming {
+        fn steps(
+            &self,
+            config: &atomos_config::schema::Config,
+            _: &crate::material::Generated,
+        ) -> Result<Vec<crate::step::Step>, Error> {
+            Ok(vec![crate::step::Step::new(
+                ModuleId::new("naming"),
+                config.name.value.to_string(),
+                crate::limit::Limit::minutes(1),
+            )])
+        }
+
+        fn run(&self, _: &crate::step::Step, _: &mut crate::build::Build<'_>) -> Result<(), Error> {
+            Ok(())
+        }
+    }
+
+    /// Verifies: REQ-BUILD-774. Technique: partition -- a module that
+    /// reads nothing the command keeps, asked through an asking. Oracle:
+    /// specification -- the asking hands the module the configuration it
+    /// was made of and the command's store, and a module that keeps
+    /// nothing answers it as it answers the configuration alone.
+    #[test]
+    fn an_asking_answers_a_module_as_its_configuration_alone_does() {
+        use super::Legacy as _;
+        let config =
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("a configuration");
+        let claimed = atomos_config::expectations::Claimed::new(config.clone());
+        let proofs = crate::proofs::Kept::new();
+        let asking = super::Asking::new(&claimed, &proofs);
+        assert!(std::ptr::eq(asking.claimed(), std::ptr::from_ref(&claimed)));
+        assert!(std::ptr::eq(asking.proofs(), std::ptr::from_ref(&proofs)));
+        let generated = crate::material::Generated::unknown();
+        assert_eq!(
+            Naming.steps_asked(&asking, &generated).expect("its steps"),
+            Naming.steps(&config, &generated).expect("its steps")
+        );
+        assert_eq!(
+            proofs.made(),
+            0,
+            "a module that keeps nothing proves nothing"
+        );
+        // And it does what it planned, as every module does.
+        let step = Naming
+            .steps_asked(&asking, &generated)
+            .expect("its steps")
+            .remove(0);
+        let (mut image, sources) = (
+            crate::rootfs::Rootfs::new(),
+            crate::sources::Sources::new("."),
+        );
+        let written = crate::written::Written::default();
+        let mut build = crate::build::Build {
+            image: &mut image,
+            sources: &sources,
+            sandbox: &crate::sandbox::Refusing,
+            written: &written,
+        };
+        Naming.run(&step, &mut build).expect("it runs");
     }
 }

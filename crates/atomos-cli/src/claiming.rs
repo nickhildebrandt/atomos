@@ -12,25 +12,21 @@
 //! show` -- derive them here, by [`bound`], once each has bound the
 //! configuration the one way: what one of them says of a machine, the
 //! others say of the same files, and an image built of them with no
-//! `--keys` or `--settings` of its own carries. [`derived`] is this
-//! module's: none of them can derive claims of a configuration bound
-//! otherwise. `atomos doc show` lists the claims of each machine as the
-//! project assembles it, unbound (its collector of chapter 30).
+//! `--keys` or `--settings` of its own carries. The claims are the bound
+//! configuration's own, derived once for every reader of them -- the
+//! summary, the firewall's proof, the findings, the image
+//! ([`atomos_config::expectations::Claimed`]) -- and its matrix is read off
+//! them here ([`derived`]), this module's: none of them can read a matrix of
+//! a configuration bound otherwise. `atomos doc show` lists the claims of
+//! each machine as the project assembles it, unbound (its collector of
+//! chapter 30).
 
 use std::path::{Path, PathBuf};
 
 use anyhow::Error;
+use atomos_config::protection::matrix::Matrix;
 
 use crate::reading::{self, Place, Read};
-
-/// What a configuration claims: the claims its image carries, and its
-/// protection matrix read off them (Q-494).
-pub(crate) struct Claimed {
-    /// The claims it derives.
-    pub(crate) claims: Vec<atomos_config::expectations::Expectation>,
-    /// Its protection matrix, per network and flow class.
-    pub(crate) protection: atomos_config::protection::matrix::Matrix,
-}
 
 /// Where [`bound`] binds a configuration from: the places the instance's
 /// keys are looked for, the machine's own keys, and its settings file.
@@ -68,7 +64,7 @@ impl<'a> Binding<'a> {
 /// ([`crate::ssh_hosts::bound`], whose finding of a certificate that ends
 /// soon is `read`'s), then what `made` makes, then the sockets the
 /// configuration names and those of the settings file
-/// ([`crate::machine::bound`]); its claims and matrix derived once, of the
+/// ([`crate::machine::bound`]); its matrix read off its claims, of the
 /// configuration as bound. Each of these changes what the image claims: a
 /// root it trusts, a host certificate, a VLAN a socket carries untagged
 /// (Q-052, Q-494, decision 0268).
@@ -91,7 +87,7 @@ pub(crate) fn bound<T>(
     read: &mut Read,
     binding: &Binding<'_>,
     made: impl FnOnce(&mut Read) -> Result<T, Error>,
-) -> Result<(Claimed, T), Error> {
+) -> Result<(Matrix, T), Error> {
     let keys: Vec<&Path> = binding.keys.iter().map(PathBuf::as_path).collect();
     reading::trusting(&mut read.config, &keys)?;
     read.lagging = crate::ssh_hosts::bound(&mut read.config, &keys, &binding.machine_keys)?;
@@ -100,17 +96,16 @@ pub(crate) fn bound<T>(
     Ok((derived(display, &read.config)?, made))
 }
 
-/// What the configuration claims, derived once, of the configuration as
-/// [`bound`] binds it.
+/// The protection matrix of the configuration as [`bound`] binds it, read
+/// off its claims: their one derivation, which every other reader of them
+/// reads.
 ///
 /// # Errors
 ///
 /// A cell a class of flow requires that nothing accounts for: atomos's own
 /// fault, refused (Q-494).
-fn derived(display: &str, config: &atomos_config::schema::Config) -> Result<Claimed, Error> {
-    let claims = atomos_config::expectations::derive(config);
-    let protection = read_off(display, config, &claims)?;
-    Ok(Claimed { claims, protection })
+fn derived(display: &str, config: &atomos_config::expectations::Claimed) -> Result<Matrix, Error> {
+    read_off(display, config, config.claims())
 }
 
 /// The protection matrix of `config`, read off its `claims`.
@@ -123,7 +118,7 @@ fn read_off(
     display: &str,
     config: &atomos_config::schema::Config,
     claims: &[atomos_config::expectations::Expectation],
-) -> Result<atomos_config::protection::matrix::Matrix, Error> {
+) -> Result<Matrix, Error> {
     atomos_config::protection::matrix::of(config, claims).map_err(|contradiction| {
         anyhow::anyhow!("{display}: {}", atomos_error::said(&contradiction))
     })
@@ -133,7 +128,10 @@ fn read_off(
 mod tests {
     use std::path::Path;
 
-    use super::{Binding, Claimed, bound, derived, read_off};
+    use atomos_config::expectations::Claimed;
+    use atomos_config::protection::matrix::Matrix;
+
+    use super::{Binding, bound, derived, read_off};
     use crate::reading::{Place, Read, Reading};
 
     /// Verifies: REQ-FIREWALL-72. Technique: fault-injection. Oracle: specification.
@@ -208,12 +206,11 @@ mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let (place, display, mut read) = gateway(directory.path());
-        let judged = |claimed: &Claimed, network: &str| {
+        let judged = |(config, protection): (&Claimed, &Matrix), network: &str| {
             let id = format!("ingress:judged/{network}");
             (
-                claimed.claims.iter().any(|claim| claim.id == id),
-                claimed
-                    .protection
+                config.claims().iter().any(|claim| claim.id == id),
+                protection
                     .rows
                     .iter()
                     .flat_map(|row| &row.cells)
@@ -222,13 +219,13 @@ mod tests {
         };
         // Unbound, every VLAN is a tag on its socket.
         let unbound = derived(&display, &read.config).expect("it claims");
-        assert_eq!(judged(&unbound, "dmz"), (true, true));
-        let (claimed, ()) = bound(&display, &mut read, &Binding::beside(&place, None), |_| {
+        assert_eq!(judged((&read.config, &unbound), "dmz"), (true, true));
+        let (protection, ()) = bound(&display, &mut read, &Binding::beside(&place, None), |_| {
             Ok(())
         })
         .expect("it binds");
-        assert_eq!(judged(&claimed, "dmz"), (false, false));
-        assert_eq!(judged(&claimed, "voice"), (true, true));
+        assert_eq!(judged((&read.config, &protection), "dmz"), (false, false));
+        assert_eq!(judged((&read.config, &protection), "voice"), (true, true));
     }
 
     /// Verifies: REQ-FIREWALL-72, REQ-LOGIN-106. Technique: state-transition, fault-injection. Oracle: specification.
@@ -246,16 +243,14 @@ mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let (place, display, mut read) = gateway(directory.path());
-        let trusted = |claimed: &Claimed| {
-            claimed
-                .claims
+        let trusted = |config: &Claimed| {
+            config
+                .claims()
                 .iter()
                 .any(|claim| claim.id == "trust:root_installed")
         };
         assert!(read.config.trust.is_some(), "the gateway serves NTS");
-        assert!(!trusted(
-            &derived(&display, &read.config).expect("it claims")
-        ));
+        assert!(!trusted(&read.config));
         let root = "-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----\n";
         let authority = atomos_vault::ssh::HostAuthority::made()
             .and_then(|authority| authority.public())
@@ -276,7 +271,7 @@ mod tests {
         .expect_err("refused");
         assert_eq!(atomos_error::said(refused.as_ref()), "nothing made");
         assert!(read.config.machine.is_none(), "bound on no socket");
-        let (claimed, seen) = bound(&display, &mut read, &binding, |read| {
+        let (_, seen) = bound(&display, &mut read, &binding, |read| {
             Ok((
                 read.config
                     .trust
@@ -289,6 +284,6 @@ mod tests {
         .expect("it binds");
         assert_eq!(seen, (Some(root.to_owned()), Some(authority), false));
         assert!(read.config.machine.is_some(), "bound on its sockets");
-        assert!(trusted(&claimed), "the root it trusts is claimed");
+        assert!(trusted(&read.config), "the root it trusts is claimed");
     }
 }

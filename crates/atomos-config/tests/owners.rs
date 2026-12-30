@@ -61,7 +61,7 @@ fn site_of(people: u32) -> String {
 
 /// The finding of a sole owner `config` raises, if it raises one.
 fn sole_owner(config: &Config) -> Option<atomos_config::warnings::Warning> {
-    atomos_config::warnings::of_the_configuration(config)
+    atomos_config::warnings::of_the_configuration(&config.clone().into())
         .into_iter()
         .find(|warning| warning.id() == SOLE)
 }
@@ -232,7 +232,7 @@ fn a_large_project_s_machines_raise_its_one_finding_alike() {
 
 /// The finding `id` on the owners `config` raises, if it raises one.
 fn owners_finding(config: &Config, id: &str) -> Option<atomos_config::warnings::Warning> {
-    atomos_config::warnings::of_the_configuration(config)
+    atomos_config::warnings::of_the_configuration(&config.clone().into())
         .into_iter()
         .find(|warning| warning.id() == id)
 }
@@ -484,7 +484,7 @@ fn an_entry_no_administrator_admitted_is_said_not_in_force() {
     let blocks = format!("{}{one}{entry}", site_of(4));
     let config = read_gw(&blocks, false);
     let said: Vec<atomos_config::warnings::Warning> =
-        atomos_config::warnings::of_the_configuration(&config)
+        atomos_config::warnings::of_the_configuration(&config.clone().into())
             .into_iter()
             .filter(|warning| warning.id() == "administrator-not-admitted")
             .collect();
@@ -506,14 +506,16 @@ fn an_entry_no_administrator_admitted_is_said_not_in_force() {
         said[0].text
     );
     assert!(said[0].digest().is_none(), "operational, never held");
-    assert!(atomos_config::warnings::acknowledged("gw.atomos.yaml", &config).is_ok());
+    assert!(
+        atomos_config::warnings::acknowledged("gw.atomos.yaml", &config.clone().into()).is_ok()
+    );
     // Admitted, nothing is said of anyone.
     let two = read_gw(
         &format!("{}{}", site_of(4), administrators(&["ada", "bert"])),
         false,
     );
     assert!(
-        atomos_config::warnings::of_the_configuration(&two)
+        atomos_config::warnings::of_the_configuration(&two.clone().into())
             .iter()
             .all(|warning| warning.id() != "administrator-not-admitted")
     );
@@ -563,7 +565,7 @@ fn administrators_stay_whole_from_one_to_several_through_a_plane_and_back() {
     assert_eq!(owners_of(&back), both);
     for config in [&alone, &several, &managed, &back] {
         assert!(
-            atomos_config::warnings::of_the_configuration(config)
+            atomos_config::warnings::of_the_configuration(&config.clone().into())
                 .iter()
                 .all(|warning| warning.id() != "administrator-not-admitted")
         );

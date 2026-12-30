@@ -133,7 +133,7 @@ fn a_feed_of_addresses_left_out_is_a_risk_the_project_acknowledges() {
     let config = club_gateway(&club("threats: []\n", false), true).expect("assembled");
     assert_eq!(left_out(&config), [Feed::Feodo, Feed::Drop]);
     let Err(Error::Unacknowledged(refused)) =
-        atomos_config::warnings::acknowledged("gw.atomos.yaml", &config)
+        atomos_config::warnings::acknowledged("gw.atomos.yaml", &config.clone().into())
     else {
         panic!("refused until it is acknowledged");
     };
@@ -151,7 +151,7 @@ fn a_feed_of_addresses_left_out_is_a_risk_the_project_acknowledges() {
     let config = club_gateway(&club("threats: []\n", true), true).expect("assembled");
     let said = atomos_config::warnings::said(
         &config,
-        atomos_config::warnings::of_the_configuration(&config),
+        atomos_config::warnings::of_the_configuration(&config.clone().into()),
         None,
     );
     assert!(

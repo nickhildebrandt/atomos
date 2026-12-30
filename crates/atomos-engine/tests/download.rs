@@ -763,7 +763,7 @@ fn a_pinned_download_keys_its_step_and_a_plan_that_fetches_nothing_keys_it_unres
         fetch: &unasked,
         files: &unasked,
     };
-    let asked = atomos_engine::plan::Answers::of(
+    let asked = common::answers(
         &config,
         &registry,
         &atomos_modulekit::material::Generated::unknown(),
@@ -816,13 +816,12 @@ fn a_build_says_the_stage_that_pins_its_downloads_and_fails_there_naming_the_dow
         &[],
     );
     let config = common::config("");
-    let prepared = atomos_engine::build::prepare(
+    let prepared = common::prepared(
         &config,
         &registry,
         &atomos_modulekit::sources::Sources::new("/nonexistent"),
         atomos_engine::material::Material::default(),
-    )
-    .expect("prepared");
+    );
     assert!(
         prepared
             .stages(&config)
@@ -833,7 +832,7 @@ fn a_build_says_the_stage_that_pins_its_downloads_and_fails_there_naming_the_dow
     );
     let refused = atomos_engine::build::assemble(
         (
-            &config,
+            &config.clone().into(),
             &registry,
             &atomos_modulekit::sources::Sources::new("/nonexistent"),
         ),

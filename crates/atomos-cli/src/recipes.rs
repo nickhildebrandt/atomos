@@ -108,8 +108,15 @@ fn made(
             &atomos_engine::material::Given::new(),
         )
         .context("making the material the plan is keyed with")?;
-        atomos_engine::build::prepare(config, registry, &sources, material)
-            .with_context(|| format!("{display}: working out what to build"))
+        // A command of its own for this machine: no proof made before.
+        let proofs = atomos_modulekit::proofs::Kept::new();
+        atomos_engine::build::prepare(
+            &atomos_modulekit::module::Asking::new(config, &proofs),
+            registry,
+            &sources,
+            material,
+        )
+        .with_context(|| format!("{display}: working out what to build"))
     })?;
     let prepared = prepared
         .fetching(crate::fetching::shared()?)

@@ -38,7 +38,7 @@ fn gw_read(blocks: &str, serving: bool) -> Config {
 /// What of the brake holds `config` until it is acknowledged, as
 /// `validate` says it.
 fn holding(config: &Config) -> Option<atomos_config::warnings::Stopped> {
-    match atomos_config::warnings::acknowledged("gw.atomos.yaml", config) {
+    match atomos_config::warnings::acknowledged("gw.atomos.yaml", &config.clone().into()) {
         Ok(()) => None,
         Err(Error::Unacknowledged(unacknowledged)) => unacknowledged
             .findings

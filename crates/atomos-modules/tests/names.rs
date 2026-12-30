@@ -38,7 +38,11 @@ fn every_name_the_archive_does_not_have_is_refused_before_anything_runs() {
     let registry = atomos_modules::registry().expect("it registers");
 
     let refused = build::assemble(
-        (&config, &registry, &Sources::new("/nonexistent")),
+        (
+            &config.clone().into(),
+            &registry,
+            &Sources::new("/nonexistent"),
+        ),
         (
             &Unreached,
             &atomos_engine::secure_boot::Signer::of_a_test_run().expect("a key of the run's own"),

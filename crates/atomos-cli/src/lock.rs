@@ -462,6 +462,8 @@ fn file(pin: &Pin) -> String {
 ///
 /// What stopped it.
 pub(crate) fn command(what: &Pins, yes: bool, output: &Output) -> Result<ExitCode, Error> {
+    // The command's own proofs, for every machine it builds.
+    let proofs = atomos_modulekit::proofs::Kept::new();
     raise(what, yes, output, |place, asked, inputs, asking| {
         // A raise binds no machine to its sockets: what it installs is the
         // same either way.
@@ -470,7 +472,7 @@ pub(crate) fn command(what: &Pins, yes: bool, output: &Output) -> Result<ExitCod
             asked,
             inputs,
             Wanted::WhatShips,
-            (output, asking),
+            (output, asking, &proofs),
             (Afterwards::Untold, None),
         )
     })

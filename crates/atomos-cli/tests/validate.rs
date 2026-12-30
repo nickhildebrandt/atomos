@@ -1725,7 +1725,7 @@ fn the_plan_shows_the_beginning_of_each_key() {
 
     let config = runner();
     let registry = atomos_modules::registry().expect("it registers");
-    let asked = atomos_engine::plan::Answers::of(
+    let asked = common::answers(
         &config,
         &registry,
         &atomos_modulekit::material::Generated::unknown(),
