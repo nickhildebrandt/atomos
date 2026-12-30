@@ -8,9 +8,11 @@
     reason = "each test file uses a part of what is shared, and some all of it"
 )]
 
+use std::sync::LazyLock;
+
 use atomos_display_scale::Scale;
 use atomos_monitor::arrangement::Rectangle;
-use atomos_monitor::layout::Facts;
+use atomos_monitor::layout::{Facts, Known, Layouts};
 use atomos_monitor::set::{Recognised, Set, recognise};
 use atomos_monitor::{Candidate, Identity};
 use proptest::prelude::{Strategy, prop};
@@ -131,6 +133,18 @@ pub(crate) fn held_to_golden(written: &[u8], name: &str) {
         .join("tests/golden")
         .join(name);
     atomos_testkit::golden::held(path, written);
+}
+
+/// The layouts of a machine that remembers nothing.
+static NOTHING: LazyLock<Layouts> = LazyLock::new(Layouts::default);
+
+/// What is known where a person whose layouts are `layouts` is in front of
+/// a machine that remembers nothing.
+pub(crate) fn own(layouts: &Layouts) -> Known<'_> {
+    Known {
+        person: layouts,
+        machine: &NOTHING,
+    }
 }
 
 /// The scale of `hundred_twentieths`, one the crate allows.

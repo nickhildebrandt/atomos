@@ -12,7 +12,9 @@
 //! ends says what follows ([`Trial::end`]):
 //!
 //! - **confirmed**: the new configuration is kept, and what was asked for
-//!   is handed back to be remembered for its set ([`Parted::remember`]);
+//!   is handed back to be remembered for its set, as the person's own and
+//!   as the machine's last used ([`crate::layout::Layouts::remember`]): a
+//!   layout the person met as the machine's becomes theirs so;
 //! - **refused by the kernel**: the previous one is applied again at once,
 //!   and that is said -- the last configuration that worked;
 //! - **not confirmed in time**: the previous one is applied again;
@@ -24,7 +26,7 @@
 //! ending hands it back, so nothing of a change taken back can be
 //! remembered.
 
-use crate::configuration::Parted;
+use crate::layout::Layout;
 use crate::set::Set;
 
 /// How long a change by hand waits for its confirmation, in microseconds.
@@ -52,7 +54,7 @@ pub enum Then<C> {
         /// The set it was asked for.
         set: Set,
         /// What was asked for.
-        asked: Parted,
+        asked: Layout,
     },
     /// The configuration shown before is applied again; nothing is
     /// remembered.
@@ -67,7 +69,7 @@ pub enum Then<C> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Trial<C> {
     set: Set,
-    asked: Parted,
+    asked: Layout,
     previous: C,
     deadline: i64,
 }
@@ -76,7 +78,7 @@ impl<C> Trial<C> {
     /// A trial of `asked`, a change to `set`, begun at `now`, `previous`
     /// what was shown before it.
     #[must_use]
-    pub const fn begin(set: Set, asked: Parted, previous: C, now: i64) -> Self {
+    pub const fn begin(set: Set, asked: Layout, previous: C, now: i64) -> Self {
         Self {
             set,
             asked,
@@ -87,7 +89,7 @@ impl<C> Trial<C> {
 
     /// What was asked for.
     #[must_use]
-    pub const fn asked(&self) -> &Parted {
+    pub const fn asked(&self) -> &Layout {
         &self.asked
     }
 

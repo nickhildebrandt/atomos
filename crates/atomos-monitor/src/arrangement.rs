@@ -3,15 +3,15 @@
 //! Where the monitors stand beside one another, written without a scale
 //! (decision 0341).
 //!
-//! The arrangement is the machine's (decision 0294 point 5): where the
-//! monitors stand on the desk is the same for every person. A monitor's
-//! logical size is not: it is its mode over the scale, and the scale is each
-//! person's. So the arrangement is not kept as positions in logical pixels,
-//! which would hold for one person's scales alone and leave a gap or an
-//! overlap at another's, but as what stays true at every scale: each
-//! monitor after the first is [`Attachment::Beside`] one before it, on a
-//! [`Side`] of it, aligned along that side at its start, its centre, its
-//! end, or at a fraction of the side's length ([`Alignment`]).
+//! A monitor's logical size is its mode over its scale, and a set's
+//! arrangement outlives the scales it was made at: a scale changed by hand,
+//! a mode no longer offered and chosen anew at another scale. So the
+//! arrangement is not kept as positions in logical pixels, which would hold
+//! for one set of scales alone and leave a gap or an overlap at another,
+//! but as what stays true at every scale: each monitor after the first is
+//! [`Attachment::Beside`] one before it, on a [`Side`] of it, aligned along
+//! that side at its start, its centre, its end, or at a fraction of the
+//! side's length ([`Alignment`]).
 //!
 //! [`Arrangement::lay_out`] places the monitors for the logical sizes a
 //! person's scales give: the first at the origin, each other beside its
@@ -102,7 +102,7 @@ impl Side {
     /// Every side.
     pub const ALL: [Self; 4] = [Self::Left, Self::Right, Self::Above, Self::Below];
 
-    /// The word it is written with in the machine's layouts.
+    /// The word it is written with in the layouts' file.
     #[must_use]
     pub const fn word(self) -> &'static str {
         match self {
@@ -138,7 +138,7 @@ pub enum Alignment {
 }
 
 impl Alignment {
-    /// The word it is written with in the machine's layouts; an offset's
+    /// The word it is written with in the layouts' file; an offset's
     /// two numbers follow it.
     #[must_use]
     pub const fn word(self) -> &'static str {
