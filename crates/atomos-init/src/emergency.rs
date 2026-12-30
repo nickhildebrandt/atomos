@@ -33,7 +33,7 @@ use std::ffi::OsStr;
 
 use atomos_terminal_text::Foreign;
 
-use crate::boot::{Again, NextStep, SETUP_TARGET, cannot_start, minutes};
+use crate::boot::{Again, Cause, NextStep, SETUP_TARGET, cannot_start, minutes};
 use crate::slot::RESCUE_UNITS;
 
 /// One of systemd's two modes of a start that cannot go on.
@@ -206,7 +206,7 @@ pub fn said(
         (Mode::Emergency, Some(because)) => cannot_start(
             STARTING,
             &because,
-            &NextStep::after(setup, trial.cloned(), false),
+            &NextStep::after(setup, trial.cloned(), Cause::Version),
         ),
         (_, because) => format!(
             "atomos-init: {} mode was asked for, and {}{}",

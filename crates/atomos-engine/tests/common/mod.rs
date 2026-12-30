@@ -202,10 +202,14 @@ pub(crate) fn init() -> Vec<u8> {
 /// signed PCR policy, which is worked out for systemd 257's stub alone
 /// (decision 0065).
 pub(crate) fn stub() -> Vec<u8> {
+    stub_naming(b"#### LoaderInfo: systemd-stub 257.13-1~deb13u1 ####")
+}
+
+/// [`stub`], its `.sdmagic` holding `magic`: a stub of another release.
+pub(crate) fn stub_naming(magic: &[u8]) -> Vec<u8> {
     // The assembler is exercised in full by atomos-image's own tests; what
     // this needs is a file it accepts, so the smallest real one is built by
     // borrowing the shape from there.
-    const MAGIC: &[u8] = b"#### LoaderInfo: systemd-stub 257.13-1~deb13u1 ####";
     // Its headers end where Debian 13's stub's do, at 0x600: room for the
     // section headers of every image's UKI, its profiles' among them.
     let mut pe = vec![0u8; 0x800];
@@ -232,12 +236,12 @@ pub(crate) fn stub() -> Vec<u8> {
     // the file holds of it and where.
     let entry = 0x98 + 240;
     pe[entry..entry + 8].copy_from_slice(b".sdmagic");
-    let loaded = u32::try_from(MAGIC.len()).expect("short");
+    let loaded = u32::try_from(magic.len()).expect("short");
     pe[entry + 8..entry + 12].copy_from_slice(&loaded.to_le_bytes());
     pe[entry + 12..entry + 16].copy_from_slice(&0x1000u32.to_le_bytes());
     pe[entry + 16..entry + 20].copy_from_slice(&0x200u32.to_le_bytes());
     pe[entry + 20..entry + 24].copy_from_slice(&0x600u32.to_le_bytes());
-    pe[0x600..0x600 + MAGIC.len()].copy_from_slice(MAGIC);
+    pe[0x600..0x600 + magic.len()].copy_from_slice(magic);
     pe
 }
 
