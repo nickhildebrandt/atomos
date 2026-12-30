@@ -15,10 +15,12 @@ mod common;
 
 use std::num::NonZeroU8;
 
+use atomos_program_manifest::facts::DISCONNECTED;
 use atomos_program_manifest::{
-    ABI, Access, AddressFamily, Capability, Class, Command, Device, Enforcement, Exception, Grant,
-    Handed, Kind, Mounting, Network, Observed, PersonBus, PersonsOwn, Pids, Preserved, Profile,
-    ProgramManifest, Root, Rule, Screen, Session, Shown, Slice, SocketType, User,
+    ABI, Access, AddressFamily, Capability, Class, Command, Device, Disconnected, Enforcement,
+    Exception, Grant, Handed, Kind, Mounting, Network, Observed, PersonBus, PersonsOwn, Pids,
+    Preserved, Profile, ProgramManifest, Root, Rule, Screen, Session, Shown, Slice, SocketType,
+    User,
 };
 
 use common::plain;
@@ -494,6 +496,114 @@ fn a_program_that_tells_its_manager_it_is_ready_writes_the_notify_socket_alone()
             "{kind:?}"
         );
     }
+}
+
+/// Verifies: STD-SEC-38, M4.9, M4.60. Technique: partition over root's
+/// cases. Oracle: specification (`apparmor.d(5)`: a connection to a socket
+/// by its path is a write of the path; D-20261230-0038-3).
+///
+/// The barrier before the pools, the one case that asks systemd's measuring
+/// service, may write that service's socket alone; no other case may.
+#[test]
+fn only_the_case_that_asks_for_a_measurement_writes_the_measuring_service_s_socket() {
+    let barrier = ProgramManifest {
+        user: User::Root(Root::Barrier),
+        ..plain()
+    };
+    assert_eq!(
+        grant(&profile_of(&barrier), "It asks systemd's measuring service"),
+        [file(
+            atomos_program_manifest::PCR_EXTENSION,
+            Access::WriteOnly
+        )]
+    );
+    for case in [
+        Root::Vault,
+        Root::EarlyKey,
+        Root::Storage,
+        Root::DeviceVault,
+    ] {
+        let program = ProgramManifest {
+            user: User::Root(case),
+            ..plain()
+        };
+        assert!(
+            profile_of(&program).rules().all(|rule| !matches!(
+                rule,
+                Rule::File { path, .. } if path == atomos_program_manifest::PCR_EXTENSION
+            )),
+            "{case:?}"
+        );
+    }
+}
+
+/// Verifies: STD-SEC-38, M4.9, M4.60. Technique: partition over the walls
+/// of a program's own. Oracle: specification (`apparmor.d(5)`, `AppArmor` 4:
+/// `attach_disconnected.path=`; the coordinator's ruling of 2026-12-30
+/// 14:55).
+///
+/// A program that reaches what no mount of its own namespace holds, in a
+/// PID namespace or a `/run` of its own, has such names attached beneath
+/// their one place and may read that place alone; a profile without the
+/// rule attaches nothing; and a program in no walls of its own cannot take
+/// the rule.
+#[test]
+fn a_name_no_mount_holds_is_attached_and_read_at_its_one_place_in_walls_of_its_own_alone() {
+    let reached = Some(Disconnected::SystemdAtItsEnd);
+    let barrier = ProgramManifest {
+        user: User::Root(Root::Barrier),
+        disconnected: reached,
+        ..plain()
+    };
+    let profile = profile_of(&barrier);
+    assert_eq!(
+        grant(&profile, "systemd's program asks the kind"),
+        [Rule::Disconnected]
+    );
+    let text = profile.text();
+    assert!(
+        text.contains(&format!(
+            "profile \"thing\" flags=(attach_disconnected, attach_disconnected.path={DISCONNECTED}) {{\n"
+        )),
+        "{text}"
+    );
+    assert!(text.contains(&format!("\n  {DISCONNECTED} r,\n")), "{text}");
+    // Without the rule: no flags, nothing read there.
+    let unreached = profile_of(&ProgramManifest {
+        disconnected: None,
+        ..barrier
+    });
+    assert!(unreached.rules().all(|rule| *rule != Rule::Disconnected));
+    let text = unreached.text();
+    assert!(text.contains("profile \"thing\" {\n"), "{text}");
+    assert!(!text.contains(DISCONNECTED), "{text}");
+    // Walls of its own: a PID namespace, or a `/run`, of its own.
+    for walled in [
+        ProgramManifest {
+            pids: Pids::Own,
+            disconnected: reached,
+            ..plain()
+        },
+        ProgramManifest {
+            own_run: Some(Vec::new()),
+            disconnected: reached,
+            ..plain()
+        },
+    ] {
+        assert_eq!(
+            grant(&profile_of(&walled), "systemd's program asks the kind"),
+            [Rule::Disconnected]
+        );
+    }
+    // Neither: refused, naming the place.
+    let unwalled = ProgramManifest {
+        disconnected: reached,
+        ..plain()
+    };
+    let refused = unwalled
+        .profile(&Handed::default(), &[])
+        .expect_err("refused");
+    assert_eq!(refused.path, DISCONNECTED);
 }
 
 /// Verifies: STD-SEC-38, M4.9. Technique: partition. Oracle: specification.

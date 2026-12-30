@@ -179,6 +179,10 @@ atomos-ip-address = { workspace = true }
 # itself, for whoever asks with -v: an entry of the build side's events
 # (decision 0023 as amended 2026-12-28).
 atomos-journal = { workspace = true }
+# The parameters of a Varlink method a unit asks by `varlinkctl` -- the
+# barrier before the pools' measurement -- written by the one JSON
+# (decision 0007 as amended).
+atomos-json = { workspace = true }
 # A kernel module's `.modinfo`, its name as the kernel compares one and the
 # modules built in, read by the one reader of the kernel's modules (roadmap
 # M15.71): what the kernel step proves a module tree whole by.
@@ -323,7 +327,6 @@ atomos-http = { workspace = true }
 # the ESP's places, which the updates and keyring modules write for: the two
 # held together, as the dyndns module's are.
 atomos-init = { workspace = true }
-atomos-json = { workspace = true }
 # The libraries the keyring is linked against, which the keyring module's
 # oracle asks Debian about: held in one place with the program's own test.
 atomos-keyring = { workspace = true }

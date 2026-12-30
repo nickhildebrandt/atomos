@@ -320,8 +320,10 @@ pub(super) fn not_by_its_path<W: AsRef<str> + std::fmt::Debug>(words: &[W]) -> O
 /// image's signed PCR policy ([`atomos_program_manifest::PCR_POLICY`]) and
 /// logind's records ([`atomos_program_manifest::SESSION_RECORDS`]), each
 /// itself and nothing above it, alone. The manager's sockets, and each
-/// user manager's, are never a caller's to show, and the notify socket and
-/// the bus are the unit module's (`run_shown`).
+/// user manager's, are never a caller's to show, and the notify socket, the
+/// bus and systemd's measuring service
+/// ([`atomos_program_manifest::PCR_EXTENSION`]) are the unit module's
+/// (`run_shown`).
 fn shown_by_its_caller(shown: &Shown) -> bool {
     let path = shown.path.as_str();
     let within = |directory: &str| {
@@ -372,7 +374,7 @@ fn unsayable_run(service: &Service) -> Option<String> {
             "{:?} is the manager's, a user manager's or the bus's: of /run/systemd a caller \
              shows the password agents' directory ({}) and, to read, the image's signed PCR \
              policy ({}) and logind's records ({}) alone, and the unit module shows the notify \
-             socket and the bus by the service's kind and case",
+             socket, the bus and systemd's measuring service by the service's kind and case",
             path.path,
             atomos_program_manifest::PASSWORD_QUESTIONS,
             atomos_program_manifest::PCR_POLICY.join(" "),

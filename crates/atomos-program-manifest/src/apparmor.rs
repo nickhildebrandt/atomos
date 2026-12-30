@@ -34,9 +34,10 @@
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
+use crate::facts::DISCONNECTED;
 use crate::{
-    AddressFamily, Capability, Device, Exception, Kind, Mounting, Preserved, ProgramManifest, Root,
-    Slice, User,
+    AddressFamily, Capability, Device, Exception, Kind, Mounting, PCR_EXTENSION, Pids, Preserved,
+    ProgramManifest, Root, Slice, User,
 };
 
 /// The policy ABI every profile is written against: what `AppArmor` 4.0 and
@@ -203,6 +204,42 @@ pub enum Rule {
     SignalFromItsManager,
     /// Signals between its own processes, all under this profile.
     SignalWithin,
+    /// What no mount of its own namespace holds, which `AppArmor` names by
+    /// no path -- a disconnected one -- and so refuses whatever the profile
+    /// grants: attached beneath [`DISCONNECTED`] by the profile's flags
+    /// (`attach_disconnected.path=`, `AppArmor` 4, `apparmor.d(5)`), its
+    /// kind and its names read there, and nothing beneath it
+    /// ([`Disconnected`]).
+    Disconnected,
+}
+
+/// Why a program reaches what no mount of its own namespace holds
+/// ([`ProgramManifest::disconnected`], [`Rule::Disconnected`]): taken by a
+/// program in walls of its own -- a PID namespace or a `/run` of its own --
+/// that does so, never by every profile (the coordinator's ruling of
+/// 2026-12-30 14:55).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Disconnected {
+    /// systemd's own programs ask the kind (`stat(2)`) of such a thing as
+    /// they end, one for each of the two walls: `varlinkctl` in the barrier
+    /// before the pools, its denials seen under QEMU with each wall taken
+    /// away in turn (2026-12-30), and `systemd-creds` in
+    /// atomos-ssh-host-key-seal's trace.
+    SystemdAtItsEnd,
+}
+
+impl Disconnected {
+    /// Why, as its profile says it.
+    #[must_use]
+    pub const fn because(self) -> &'static str {
+        match self {
+            Self::SystemdAtItsEnd => {
+                "systemd's program asks the kind of what no mount of its own namespace holds as it \
+                 ends (its own PID namespace, its own /run), attached beneath a place of no file \
+                 (attach_disconnected.path)."
+            }
+        }
+    }
 }
 
 /// A group of a profile's rules, and why it has them: the manifest's field
@@ -443,6 +480,7 @@ impl Profile {
         grants.push(compiler.network());
         grants.extend(Compiler::handed_sockets(&handed.sockets));
         grants.extend(compiler.mounts()?);
+        grants.extend(compiler.disconnected()?);
         grants.push(Compiler::signals());
         grants.push(Compiler::read_by());
         grants.extend(compiler.observed(observed)?);
@@ -473,9 +511,16 @@ impl Profile {
     /// its reason. The same profile makes the same bytes (§13).
     #[must_use]
     pub fn text(&self) -> String {
+        // A name no mount holds is attached only where a rule reads it
+        // ([`Rule::Disconnected`]), and then beneath its own place.
+        let flags = if self.rules().any(|rule| *rule == Rule::Disconnected) {
+            format!(" flags=(attach_disconnected, attach_disconnected.path={DISCONNECTED})")
+        } else {
+            String::new()
+        };
         let mut out = format!(
             "# The profile of the {name} service, named as its unit is.\nabi <{ABI}>,\n\n\
-             profile \"{name}\" {{\n",
+             profile \"{name}\"{flags} {{\n",
             name = self.name
         );
         for grant in &self.grants {
@@ -513,6 +558,7 @@ fn line(rule: &Rule, name: &str) -> String {
         Rule::ReadBy => "ptrace (readby),".to_owned(),
         Rule::SignalFromItsManager => "signal (receive) peer=unconfined,".to_owned(),
         Rule::SignalWithin => format!("signal (send, receive) peer=\"{name}\","),
+        Rule::Disconnected => format!("{DISCONNECTED} r,"),
     }
 }
 
@@ -803,6 +849,25 @@ impl Compiler<'_> {
                 rules,
             });
         }
+        // The measuring service it asks over that service's socket, which
+        // its unit shows it of the machine's `/run` (`Root`'s case that asks
+        // for a measurement, roadmap M4.60): `AppArmor` asks a connection to
+        // a socket by its path as a write of the path.
+        if let User::Root(case) = program.user
+            && case.asks_for_a_measurement()
+        {
+            grants.push(Grant {
+                because: format!(
+                    "It asks systemd's measuring service to measure, over its socket \
+                     (BindReadOnlyPaths={PCR_EXTENSION})."
+                ),
+                rules: vec![Rule::File {
+                    owner: false,
+                    path: PCR_EXTENSION.to_owned(),
+                    access: Access::WriteOnly,
+                }],
+            });
+        }
         if matches!(program.kind, Kind::Notify | Kind::Holding)
             || program.kept_descriptors.is_some()
         {
@@ -1063,6 +1128,36 @@ impl Compiler<'_> {
                 },
                 Rule::Umount { at },
             ],
+        }))
+    }
+
+    /// What no mount of its own namespace holds, read where its profile
+    /// attaches it ([`Disconnected`]): for a program in walls of its own
+    /// alone -- a PID namespace of its own (`PrivatePIDs=yes`) or a `/run` of
+    /// its own (`TemporaryFileSystem=/run`) --, where such a thing is.
+    fn disconnected(&self) -> Result<Option<Grant>, Unsayable> {
+        let Some(why) = self.program.disconnected else {
+            return Ok(None);
+        };
+        let program = self.program;
+        let (own_pids, own_run) = match program.user {
+            User::Root(case) => (
+                case.shares_processes().is_none(),
+                program.own_run.is_some() || case.local_sockets(),
+            ),
+            _ => (program.pids == Pids::Own, program.own_run.is_some()),
+        };
+        if !(own_pids || own_run) {
+            return Err(Unsayable {
+                program: program.name.clone(),
+                path: DISCONNECTED.to_owned(),
+                why: "a name no mount holds is attached for a program in walls of its own alone: \
+                      a PID namespace or a /run of its own",
+            });
+        }
+        Ok(Some(Grant {
+            because: why.because().to_owned(),
+            rules: vec![Rule::Disconnected],
         }))
     }
 

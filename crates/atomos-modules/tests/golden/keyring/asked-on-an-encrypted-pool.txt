@@ -255,6 +255,48 @@ profile "atomos-keyring" {
   /usr/lib/atomos/vault r,
   /usr/share/zoneinfo/Etc/UTC r,
 }
+== /etc/apparmor.d/atomos-pcrphase-pools  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-pcrphase-pools service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-pcrphase-pools service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-pcrphase-pools" flags=(attach_disconnected, attach_disconnected.path=/atomos-disconnected) {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/bin/varlinkctl mr,
+  # It asks systemd's measuring service to measure, over its socket (BindReadOnlyPaths=/run/systemd/io.systemd.PCRExtend).
+  /run/systemd/io.systemd.PCRExtend w,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=AF_UNIX
+  network unix dgram,
+  network unix seqpacket,
+  unix,
+  dbus,
+  # systemd's program asks the kind of what no mount of its own namespace holds as it ends (its own PID namespace, its own /run), attached beneath a place of no file (attach_disconnected.path).
+  /atomos-disconnected r,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-pcrphase-pools",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
 == /etc/apparmor.d/atomos-vault-opened  file, 0644, 0:0
 # Written by atomos: the AppArmor profile of the atomos-vault-opened service, compiled from its manifest as its unit is (decision 0323).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -511,6 +553,7 @@ BindsTo=atomos-keyring.service
 Wants=keyboard-setup.service
 After=atomos-pool-import-data.service keyboard-setup.service
 Before=atomos-early-key.service shutdown.target
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 
 [Service]
 Type=notify
@@ -522,11 +565,11 @@ ExecStart=/usr/lib/atomos/atomos-keyring --keyboard us early passphrase
 Restart=no
 SuccessExitStatus=69
 TimeoutStartSec=infinity
-# As root (§12b): this unit derives the early key of the first pool's encrypted datasets, which is root's, before the local filesystems are mounted.
+# As root (§12b): this unit opens the vault's unlock key, and derives from it the early key of the first pool's encrypted datasets where it has any, both root's, before the local filesystems are mounted.
 User=root
 Group=root
 PrivateUsers=yes
-X-AtomosMachinePIDs=it reads which unit asks it for the early key from /proc/<pid>, the process the kernel names by its pidfd
+X-AtomosMachinePIDs=it reads which unit asks it for the early key or the unlock key from /proc/<pid>, the process the kernel names by its pidfd
 RuntimeDirectory=atomos-early
 RuntimeDirectoryMode=0700
 TemporaryFileSystem=/run
@@ -643,6 +686,72 @@ X-AtomosExposure=0.7
 WantedBy=multi-user.target
 X-AtomosStartedBecause=the vault is opened as the machine starts, and its secrets are asked of it at any time
 == /etc/systemd/system/atomos-keyring.service.wants/atomos-ask-password-serial.path  link to ../atomos-ask-password-serial.path, 0777, 0:0
+== /etc/systemd/system/atomos-pcrphase-pools.service  file, 0644, 0:0
+# Written by atomos: the atomos-pcrphase-pools service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Measure the phase atomos-pools into PCR 11 before any pool is read
+DefaultDependencies=no
+FailureAction=halt
+Requires=systemd-pcrextend.socket
+Conflicts=shutdown.target
+After=tpm2.target systemd-pcrextend.socket systemd-tpm2-setup-early.service systemd-pcrmachine.service systemd-pcrfs-root.service
+Before=shutdown.target
+ConditionSecurity=measured-uki
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
+Wants=atomos-apparmor-profiles.service
+After=atomos-apparmor-profiles.service
+
+[Service]
+Type=oneshot
+Slice=base-storage.slice
+StandardError=journal+console
+# By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
+UnsetEnvironment=JOURNAL_STREAM
+RemainAfterExit=yes
+ExecStart=/usr/bin/varlinkctl call /run/systemd/io.systemd.PCRExtend io.systemd.PCRExtend.Extend {\"pcr\":11,\"text\":\"atomos-pools\"}
+Restart=no
+KillSignal=SIGKILL
+# As root (§12b): this unit asks systemd's measuring service to measure a phase word into PCR 11, which answers root alone, over a socket that is root's alone.
+User=root
+Group=root
+PrivateUsers=yes
+PrivatePIDs=yes
+TemporaryFileSystem=/run
+BindReadOnlyPaths=/run/systemd/io.systemd.PCRExtend
+TimeoutStartSec=1min
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+AppArmorProfile=atomos-pcrphase-pools
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=1.0
 == /etc/systemd/system/atomos-vault-opened.service  file, 0644, 0:0
 # Written by atomos: the atomos-vault-opened service.
 # Changes here are replaced on the next build; change the configuration instead.

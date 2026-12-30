@@ -65,8 +65,9 @@
 use atomos_config::layers::Layer;
 use atomos_config::schema::storage::{EARLY_KEY_UNIT, import_unit};
 use atomos_config::schema::vault::{
-    DECIDED, DEVICE_VAULT_MOUNT, DEVICE_VAULT_REFUSED, EARLY_UNIT, GIVE, KEPT_UNIT,
-    KEYBOARD_OPTION, KEYRING_UNIT, MEASURED_STATE_CHANGED, OPENED_UNIT, RECORD_UNIT, Unlock,
+    BARRIER_UNIT, DECIDED, DEVICE_VAULT_MOUNT, DEVICE_VAULT_REFUSED, EARLY_UNIT, GIVE, KEPT_UNIT,
+    KEYBOARD_OPTION, KEYRING_UNIT, MEASURED_STATE_CHANGED, OPENED_UNIT, POOLS_PHASE, RECORD_UNIT,
+    Unlock,
 };
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -75,8 +76,9 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    Capability, Device, Enforcement, Failing, Kind, Network, Output, PASSWORD_QUESTIONS,
-    PCR_POLICY, Patience, ProgramManifest, Restart, Root, Shown, SystemCalls, User,
+    Capability, Device, Disconnected, Enforcement, Failing, Kind, Network, Output,
+    PASSWORD_QUESTIONS, PCR_POLICY, Patience, ProgramManifest, Restart, Root, Shown, SystemCalls,
+    User,
 };
 
 use crate::apt::{self, Request};
@@ -349,10 +351,13 @@ const WALL_AGENT: &str = "systemd-ask-password-wall.service";
 /// keyring's, keeping the device vault where it is kept -- on the pool
 /// `device_vault` -- with the unit that tells the keyring what that pool's
 /// record says of it and the device vault's gate; the vault's gate, failing as
-/// `failed` says a failed check does on this machine; the early key's, where
-/// the first pool -- `early` -- is encrypted; and the serial line's password
-/// agent, where a person types the passphrase -- in the layout `keyboard`,
-/// which the question names.
+/// `failed` says a failed check does on this machine; the early unit, where
+/// the first pool -- `early` -- is encrypted, and wherever the TPM opens the
+/// vault, which then opens its seal, before any pool is read, and hands the
+/// keyring the unlock key (REQ-VAULT-117); the barrier before the pools, on a
+/// machine with a pool (roadmap M4.60); and the serial line's password agent,
+/// where a person types the passphrase -- in the layout `keyboard`, which the
+/// question names.
 fn services(
     way: Unlock,
     device_vault: Option<&str>,
@@ -367,7 +372,12 @@ fn services(
     if let Some(pool) = device_vault {
         services.extend([record(pool), kept()]);
     }
-    services.extend(early.map(|pool| early_key(way, pool, keyboard)));
+    if early.is_some() || way == Unlock::Tpm {
+        services.push(early_unit(way, early, keyboard));
+    }
+    if device_vault.is_some() {
+        services.push(barrier(way));
+    }
     if way == Unlock::Passphrase {
         services.push(serial_agent());
     }
@@ -386,9 +396,10 @@ fn services(
 /// swapped or dumped. Of `/run` one of its own, as every case of root's that
 /// may open a local socket sees ([`Root::local_sockets`]): the password
 /// agents' directory shown to write where a person is asked, and the
-/// image's signed PCR policy to read where the TPM opens the vault, which
-/// each opens the vault's seal by itself (decision 0258 as amended
-/// 2026-12-23).
+/// image's signed PCR policy to read where the TPM opens the vault: the
+/// early unit opens the vault's seal by it, and the keyring holds a seal to
+/// it to say why, where it was handed nothing, never opening one (decision
+/// 0258 as amended 2026-12-29).
 fn holding_a_key(mut program: ProgramManifest, case: Root, way: Unlock) -> ProgramManifest {
     program.kind = Kind::Notify;
     program.user = User::Root(case);
@@ -408,13 +419,15 @@ fn holding_a_key(mut program: ProgramManifest, case: Root, way: Unlock) -> Progr
             program.start_patience = Some(Patience::ItsReadiness);
         }
         Unlock::Tpm => {
-            // Opened from its seal by this program itself, in the moment
-            // before `sysinit.target` ([`holding`]), and never a question
-            // (Q-484, decision 0258 as amended 2026-12-23): the TPM in its
-            // role, and the image's signed PCR policy shown to read of its
-            // `/run`. A TPM that does not answer holds `sysinit.target` up a
-            // minute at most, then the unit fails, said:
-            // the opening has a minute, as the early unit's has.
+            // Opened with the unlock key the early unit opened from the
+            // seal and handed on, and never a question (Q-484, decision 0258
+            // as amended 2026-12-29); where it was handed nothing, the seal
+            // is loaded and held to the moment to say why -- never opened by
+            // this program (REQ-VAULT-117): the TPM in its role, and the
+            // image's signed PCR policy shown to read of its `/run`. A TPM
+            // that does not answer holds `sysinit.target` up a minute at
+            // most, then the unit fails, said: the start has a minute, as
+            // the early unit's has.
             // Each file of the policy left out where it is not there:
             // `atomos-init` hands on what the UKI carries, and an image
             // that carries no policy hands on none
@@ -437,17 +450,18 @@ fn holding_a_key(mut program: ProgramManifest, case: Root, way: Unlock) -> Progr
 }
 
 /// The unit of `program`, a program [`holding_a_key`] opened `way`: where
-/// the TPM opens it, in the moment before `sysinit.target`, after every
-/// unit of systemd's that measures into a PCR before then (decision 0258 as
-/// amended 2026-12-23) -- without default dependencies, the unit module
+/// the TPM opens it, in the moment before `sysinit.target`, after `waited`
+/// -- systemd's units that measure into a PCR before then, and what makes
+/// the storage root key (decision 0258 as amended 2026-12-23) -- without
+/// default dependencies, the unit module
 /// saying what they would of a shutdown, as of every early unit.
-fn holding(program: ProgramManifest, way: Unlock) -> Service {
+fn holding(program: ProgramManifest, way: Unlock, waited: &[&str]) -> Service {
     let mut service = Service::declared(program);
     if way == Unlock::Tpm {
         service.ordering = systemd::Ordering::Early;
         service.after.extend(
             std::iter::once("tpm2.target")
-                .chain(systemd::EARLY_TPM_UNITS)
+                .chain(waited.iter().copied())
                 .map(str::to_owned),
         );
         service.before.push("sysinit.target".to_owned());
@@ -479,13 +493,17 @@ fn holding(program: ProgramManifest, way: Unlock) -> Service {
 /// shown before it starts ([`BUS_DIRECTORY_RULE`]; decision 0327 as amended
 /// 2026-12-28).
 fn keyring(way: Unlock, device_vault: bool, keyboard: &str) -> Service {
-    let mut service = holding(manifest(way, device_vault, keyboard), way)
-        .in_layer(Layer::Trust)
-        .at_boot(
-            Stage::MultiUser,
-            "the vault is opened as the machine starts, and its secrets are asked of it at any \
+    let mut service = holding(
+        manifest(way, device_vault, keyboard),
+        way,
+        &systemd::EARLY_TPM_UNITS,
+    )
+    .in_layer(Layer::Trust)
+    .at_boot(
+        Stage::MultiUser,
+        "the vault is opened as the machine starts, and its secrets are asked of it at any \
              time",
-        );
+    );
     // After the system bus but where the TPM opens the vault: that is
     // before `sysinit.target`, which the bus comes after, and an order after
     // the bus as well would be a cycle, which systemd breaks by dropping a
@@ -508,6 +526,14 @@ fn keyring(way: Unlock, device_vault: bool, keyboard: &str) -> Service {
         );
         service.after.push(mount.clone());
         service.wants.push(mount);
+    }
+    // Where the TPM opens the vault, the early unit opens its seal -- before
+    // any pool is read -- and hands the keyring the unlock key (roadmap
+    // M4.60, REQ-VAULT-117): wanted, and waited for, by the keyring, which,
+    // without an encrypted pool, is the one unit that wants it.
+    if way == Unlock::Tpm {
+        service.after.push(EARLY_UNIT.to_owned());
+        service.wants.push(EARLY_UNIT.to_owned());
     }
     service
 }
@@ -532,17 +558,16 @@ fn manifest(way: Unlock, device_vault: bool, keyboard: &str) -> ProgramManifest 
     // A `/dev` of its own where it is granted no device: the TPM's way
     // grants it the TPM.
     program.private_devices = program.devices.is_empty();
-    if way.hands_on_the_unlock_key() {
-        // The unlock key the early unit opened the vault with, where there
-        // is one, given on its socket in its runtime directory (Q-399,
-        // decision 0258 as amended 2026-12-23) -- on the way the early unit
-        // reads too, so that what it holds is taken and it ends: a machine
-        // without one opens the vault itself.
-        program
-            .own_run
-            .get_or_insert_with(Vec::new)
-            .push(Shown::read(atomos_config::schema::vault::EARLY_DIRECTORY));
-    }
+    // The unlock key the early unit opened the vault with, where there is
+    // one, given on its socket in its runtime directory (Q-399, decision
+    // 0258 as amended 2026-12-23; roadmap M4.60), whichever way it opened
+    // -- so that what it holds is taken and it ends, and the vault opens once
+    // a start: a machine without one opens the vault itself, by a person or
+    // the hypervisor's credential; on the TPM's way there is always one.
+    program
+        .own_run
+        .get_or_insert_with(Vec::new)
+        .push(Shown::read(atomos_config::schema::vault::EARLY_DIRECTORY));
     if device_vault {
         // Made by another unit, which may not have mounted it.
         program.writable.push(format!("-{DEVICE_VAULT_MOUNT}"));
@@ -741,36 +766,57 @@ fn gated(service: &mut Service) {
 
 /// The early unit (Q-399): `atomos-keyring early`, opening the vault the way
 /// it opens -- `way` -- before the local filesystems are mounted, deriving
-/// the early key from the unlock key that opened it, and giving it to the
-/// unit that loads it into the datasets of the pool `pool`, once that pool
-/// is imported. Nothing is read from the pool: the key is kept nowhere. A
-/// `/dev` of its own where it is granted no device: the TPM's way grants it
-/// the TPM, whose seal it opens itself. An unlock key the TPM opens, or a
-/// passphrase the hypervisor handed over, needs no person: the start has a
-/// minute. Where the machine's measured state keeps the vault shut, it
-/// ends with [`MEASURED_STATE_CHANGED`], declared its success, and the unit
-/// that loads the key is not started, by its condition on the socket that
-/// gives it (Q-499).
-fn early_key(way: Unlock, pool: &str, keyboard: &str) -> Service {
+/// the early key from the unlock key that opened it and giving it to the
+/// unit that loads it into the datasets of the pool `pool` -- where the
+/// state pool is encrypted, and `None` where it is not -- and giving the
+/// keyring the unlock key, so that a start opens the vault once. Nothing is
+/// read from the pool: the key is kept nowhere. A `/dev` of its own where it
+/// is granted no device: the TPM's way grants it the TPM, whose seal it
+/// opens -- the one unit that does (REQ-VAULT-117). An unlock key the TPM
+/// opens, or a passphrase the hypervisor handed over, needs no person: the
+/// start has a minute. Where
+/// the machine's measured state keeps the vault shut, it ends with
+/// [`MEASURED_STATE_CHANGED`], declared its success, and the unit that
+/// loads the key is not started, by its condition on the socket that gives
+/// it (Q-499).
+///
+/// Where the TPM opens the vault it opens the seal before any pool is read
+/// -- before the barrier that ends the moment it opens in, which every
+/// pool's creation and import wait for ([`barrier`], roadmap M4.60) -- and
+/// so it is written for a machine with a pool whether the pool is
+/// encrypted or not. On the passphrase's and the hypervisor's ways nothing
+/// of the vault is sealed to the moment, and it starts once its pool is
+/// imported: a pool that is not there asks nobody for a passphrase, nor
+/// holds a key for nothing.
+fn early_unit(way: Unlock, pool: Option<&str>, keyboard: &str) -> Service {
     let name = EARLY_UNIT.trim_end_matches(".service");
     let mut arguments = asking_under(way, keyboard);
     arguments.extend(["early", way.word()]);
+    if pool.is_none() {
+        arguments.push(atomos_vault::WITHOUT_EARLY_KEY);
+    }
+    let what = if pool.is_some() {
+        "Derive this machine's early key, which its vault needs first (Q-399)"
+    } else {
+        "Open this machine's vault before any pool is read, for the keyring"
+    };
     let mut program = holding_a_key(
-        ProgramManifest::new(
-            name,
-            "Derive this machine's early key, which its vault needs first (Q-399)",
-        )
-        .program(&atomos_programs::KEYRING, &arguments),
+        ProgramManifest::new(name, what).program(&atomos_programs::KEYRING, &arguments),
         Root::EarlyKey,
         way,
     );
-    // The early key that does not open leaves the encrypted journal's
-    // dataset unmounted, and journald would write beneath it: storage's own
-    // failure, which stops the machine (decision 0152 §7 and its
-    // Consequences) -- but where the machine's measured state keeps the
-    // vault shut, which ends it with the status declared its success
-    // (Q-499).
-    program.failing = Failing::Halts;
+    if pool.is_some() {
+        // The early key that does not open leaves the encrypted journal's
+        // dataset unmounted, and journald would write beneath it: storage's
+        // own failure, which stops the machine (decision 0152 §7 and its
+        // Consequences) -- but where the machine's measured state keeps the
+        // vault shut, which ends it with the status declared its success
+        // (Q-499). Without an early key nothing waits for it but the
+        // keyring, which opens the vault by its own way where it was given
+        // nothing -- on the TPM's, says why the seal stays shut, never
+        // opening it -- and runs without it where it does not open (Q-499).
+        program.failing = Failing::Halts;
+    }
     program.private_devices = program.devices.is_empty();
     program.declared_status = Some(MEASURED_STATE_CHANGED);
     if way != Unlock::Passphrase {
@@ -781,27 +827,132 @@ fn early_key(way: Unlock, pool: &str, keyboard: &str) -> Service {
             .trim_start_matches("/run/")
             .to_owned(),
     ];
-    // Started only where the pool it is for is there: a pool that is not
-    // asks nobody for a passphrase, nor holds a key for nothing.
-    let imported = import_unit(pool);
-    let mut service = holding(program, way).in_layer(Layer::Storage);
-    service.after.push(imported.clone());
-    service.before.push(EARLY_KEY_UNIT.to_owned());
-    service.ordering = systemd::Ordering::Early;
-    service.requires = vec![imported];
-    if way.hands_on_the_unlock_key() {
-        // The unlock key it holds for the keyring is held no longer than the
-        // keyring runs (`BindsTo=`, systemd.unit(5)): a keyring that fails,
-        // or is stopped, stops this unit at once, its key with it -- and
-        // with no order after it, which would be a cycle, a keyring yet to
-        // start stops nothing. The keyring starts after the system bus, so
-        // after the local filesystems, the encrypted journal's among them,
-        // whose key this unit gave before: nothing of the early key is cut
-        // short so.
-        service.bound_to = vec![KEYRING_UNIT.to_owned()];
+    // Before the pools, after what the opening needs alone
+    // ([`systemd::BEFORE_THE_POOLS`]).
+    let mut service = holding(program, way, &systemd::BEFORE_THE_POOLS).in_layer(Layer::Storage);
+    if let Some(pool) = pool {
+        service.before.push(EARLY_KEY_UNIT.to_owned());
+        if way != Unlock::Tpm {
+            let imported = import_unit(pool);
+            service.after.push(imported.clone());
+            service.requires = vec![imported];
+        }
     }
+    service.ordering = systemd::Ordering::Early;
+    // Nothing of the vault's in atomos Setup, whose start measures another
+    // PCR 11 than the one the seal's policy is signed for, and where no
+    // vault is open (the setup module): the mounts that need the early key
+    // pull it in there as well, and are kept from starting themselves.
+    service.conditions = vec![systemd::outside_setup()];
+    // The unlock key it holds for the keyring is held no longer than the
+    // keyring runs (`BindsTo=`, systemd.unit(5)): a keyring that fails, or
+    // is stopped, stops this unit at once, its key with it -- and with no
+    // order after it, which would be a cycle, a keyring yet to start stops
+    // nothing. The keyring starts after the local filesystems -- after the
+    // system bus, or, where the TPM opens the vault, after the device
+    // vault's mount --, the encrypted journal's among them, whose key this
+    // unit gave before: nothing of the early key is cut short so.
+    service.bound_to = vec![KEYRING_UNIT.to_owned()];
     service
 }
+
+/// The barrier before the pools (roadmap M4.60; decision 0065 as amended
+/// 2026-12-29): [`POOLS_PHASE`] measured into PCR 11 by systemd's own
+/// `systemd-pcrextend`, as systemd's own barrier measures `sysinit`, once
+/// every unit of systemd's that measures into a PCR before it has -- and,
+/// where the TPM opens the vault, once the early unit has opened its seal --
+/// and before any pool is created or imported, each of which requires it
+/// and waits for it ([`atomos_config::schema::vault::BARRIER_UNIT`]). So the
+/// moment the image's signed PCR policy opens the vault's seal in is over
+/// before the machine reads storage nobody signed: whatever a pool on the
+/// disks does to the kernel as it is read meets a TPM that opens the seal
+/// for nobody, root included. Where it cannot measure, the moment stays
+/// open while the pools are read, so the machine stops
+/// (`FailureAction=halt`), as at `sysinit`'s barrier.
+///
+/// Asked of systemd's measuring service over Varlink
+/// ([`atomos_program_manifest::PCR_EXTENSION`], `varlinkctl call`) rather
+/// than run here: systemd-pcrextend appends each measurement to systemd's
+/// record with the boot's identifier, which it reads from `/proc/sys` --
+/// hidden by the baseline's `ProcSubset=pid` -- after it has marked the
+/// record as being written (the sticky bit, systemd 257), so run in this
+/// unit's walls it measured, left the record marked unfinished and every
+/// later measurement unrecorded, `sysinit`'s among them (seen under QEMU,
+/// 2026-12-29); and in a PID namespace of its own it takes itself for a
+/// container's, and `--graceful` measures nothing and succeeds. The
+/// service runs in systemd's own unit for it, among the machine's
+/// processes, and answers with the measurement made or its error, which
+/// fails this unit. Where systemd's stub did not measure the image there is
+/// no moment to end (`ConditionSecurity=measured-uki`, as the service's
+/// socket has). Root's ([`Root::Barrier`]): the service answers root alone.
+/// Never in atomos Setup, where no pool is read.
+fn barrier(way: Unlock) -> Service {
+    // The method's parameters as one JSON object, written by the one JSON
+    // (decision 0007 as amended): `{"pcr":11,"text":"atomos-pools"}`.
+    let extension = atomos_json::json!({"pcr": 11, "text": POOLS_PHASE}).to_string();
+    let mut program = ProgramManifest::new(
+        BARRIER_UNIT.trim_end_matches(".service"),
+        "Measure the phase atomos-pools into PCR 11 before any pool is read",
+    )
+    .running(&[
+        VARLINKCTL,
+        "call",
+        atomos_program_manifest::PCR_EXTENSION,
+        EXTEND_METHOD,
+        &extension,
+    ]);
+    program.kind = Kind::Standing;
+    program.restart = Restart::Never;
+    program.user = User::Root(Root::Barrier);
+    program.network = Network::Unix;
+    program.failing = Failing::Halts;
+    program.standard_error = Output::JournalAndConsole;
+    program.limits.time = Some(BARRIER_LIMIT.to_owned());
+    // Its own profile, from this manifest, enforced from its first start and
+    // loaded by its own loader before it (the coordinator's ruling of
+    // 2026-12-30 00:38, D-20261230-0038-3): `varlinkctl`, the libraries
+    // every program reads, and the measuring service's socket, which the
+    // profile grants a case that asks for a measurement
+    // (`Root::asks_for_a_measurement`). It never runs unconfined: where the
+    // profile is not loaded, systemd does not start it, and the pools wait.
+    program.apparmor = Enforcement::Enforced;
+    // `varlinkctl` asks the kind of what no mount of its namespace holds as
+    // it ends, once for its own PID namespace and once for its own `/run`
+    // (under QEMU, 2026-12-30): read where its profile attaches such names,
+    // and nowhere else (the coordinator's ruling of 2026-12-30 14:55).
+    program.disconnected = Some(Disconnected::SystemdAtItsEnd);
+    let mut service = Service::declared(program).in_layer(Layer::Storage);
+    service.ordering = systemd::Ordering::Early;
+    service.requires = vec![MEASURING_SOCKET.to_owned()];
+    service.after = ["tpm2.target", MEASURING_SOCKET]
+        .into_iter()
+        .chain(systemd::BEFORE_THE_POOLS)
+        .chain((way == Unlock::Tpm).then_some(EARLY_UNIT))
+        .map(str::to_owned)
+        .collect();
+    service.conditions = vec![
+        ("ConditionSecurity".to_owned(), "measured-uki".to_owned()),
+        systemd::outside_setup(),
+    ];
+    service
+}
+
+/// systemd's client of a Varlink service, which calls a method and fails
+/// where the service answers with an error.
+const VARLINKCTL: &str = "/usr/bin/varlinkctl";
+
+/// The method of systemd's measuring service that extends a PCR by a text
+/// (`io.systemd.PCRExtend`, systemd 257: `pcr`, and `text` or `data`).
+const EXTEND_METHOD: &str = "io.systemd.PCRExtend.Extend";
+
+/// The socket unit of systemd's measuring service, which listens on
+/// [`atomos_program_manifest::PCR_EXTENSION`] before `sockets.target`,
+/// after `tpm2.target`, where systemd's stub measured the image.
+const MEASURING_SOCKET: &str = "systemd-pcrextend.socket";
+
+/// How long the barrier may take: one extension of one PCR, which a TPM that
+/// does not answer holds no longer.
+const BARRIER_LIMIT: &str = "1min";
 
 /// The serial line's password agent, systemd's own, beside the console's
 /// (Q-115): run once for the questions there are, while there are any --
@@ -879,8 +1030,8 @@ mod tests {
     use atomos_program_manifest::{ProgramManifest, Root, Shown};
 
     use super::{
-        DEVICE_VAULT, EARLY_POOL, KEPT, Keyring, NOT_KEPT, UNLOCK, early_key, holding_a_key,
-        keyring, serial_watch, services,
+        DEVICE_VAULT, EARLY_POOL, KEPT, Keyring, NOT_KEPT, UNLOCK, barrier, early_unit,
+        holding_a_key, keyring, serial_watch, services,
     };
 
     /// Where the unit module writes a unit.
@@ -926,7 +1077,8 @@ mod tests {
             for (holder, case) in [
                 (keyring(way, false, LAYOUT), Root::Vault),
                 (keyring(way, true, LAYOUT), Root::Vault),
-                (early_key(way, "data", LAYOUT), Root::EarlyKey),
+                (early_unit(way, Some("data"), LAYOUT), Root::EarlyKey),
+                (early_unit(way, None, LAYOUT), Root::EarlyKey),
             ] {
                 let own = shown(&holder.program);
                 assert!(
@@ -937,9 +1089,10 @@ mod tests {
                 );
             }
         }
-        // Where the TPM opens the vault, each opens the seal itself by the
-        // image's signed PCR policy, which both read and neither writes
-        // (decision 0258 as amended 2026-12-23).
+        // Where the TPM opens the vault, the early unit opens the seal by the
+        // image's signed PCR policy and the keyring holds one to it to say
+        // why it was handed nothing; both read it and neither writes it
+        // (decision 0258 as amended 2026-12-29).
         let policy = atomos_program_manifest::PCR_POLICY.map(Shown::read);
         assert_eq!(held(Root::Vault, Unlock::Tpm), policy);
         assert_eq!(held(Root::EarlyKey, Unlock::Tpm), policy);
@@ -1070,8 +1223,8 @@ mod tests {
         // A vault that does not open stops nothing else.
         assert!(set(unit, "FailureAction").is_empty(), "{unit}");
         assert!(set(unit, "OnFailure").is_empty(), "{unit}");
-        // The TPM's opens the seal itself in the one moment the image's
-        // signed policy opens it, before sysinit.target, after every unit
+        // The TPM's starts in the one moment the image's signed policy
+        // opens the seal in, before sysinit.target, after every unit
         // of systemd's that measures into a PCR before then, without
         // systemd's default dependencies, which would order it after
         // (decision 0258 as amended 2026-12-23).
@@ -1083,7 +1236,8 @@ mod tests {
                 vec![
                     "After=tpm2.target systemd-tpm2-setup-early.service \
                      systemd-tpm2-setup.service systemd-pcrmachine.service \
-                     systemd-pcrfs-root.service systemd-tmpfiles-setup.service",
+                     systemd-pcrfs-root.service systemd-tmpfiles-setup.service \
+                     atomos-early-unlock.service",
                 ],
             ),
             // Where it asks a person, after the console's keymap is
@@ -1099,10 +1253,12 @@ mod tests {
         };
         assert_eq!(set(unit, "Before"), before, "{unit}");
         assert_eq!(set(unit, "After"), after, "{unit}");
-        let wants = if way == Unlock::Passphrase {
-            "Wants=systemd-tmpfiles-setup.service keyboard-setup.service"
-        } else {
-            "Wants=systemd-tmpfiles-setup.service"
+        // And, for the TPM, the early unit that opens its seal and hands it
+        // the unlock key (REQ-VAULT-117); the keymap's loader where it asks.
+        let wants = match way {
+            Unlock::Tpm => "Wants=systemd-tmpfiles-setup.service atomos-early-unlock.service",
+            Unlock::Passphrase => "Wants=systemd-tmpfiles-setup.service keyboard-setup.service",
+            Unlock::Hypervisor => "Wants=systemd-tmpfiles-setup.service",
         };
         assert_eq!(set(unit, "Wants"), [wants], "{unit}");
         assert_eq!(
@@ -1224,10 +1380,11 @@ mod tests {
                 "{unit}"
             );
             assert!(set(&unit, "ImportCredential").len() <= 1, "{unit}");
-            // The TPM's: nothing handed to it by another unit, nothing of
-            // `/run` it writes, the image's signed PCR policy shown to read,
-            // which it opens the seal by itself -- never a question (decision
-            // 0258 as amended 2026-12-23, Q-484).
+            // The TPM's: nothing of `/run` it writes, the image's signed
+            // PCR policy shown to read, which the early unit opens the seal
+            // by and the keyring holds one to, to say why it was handed
+            // nothing -- never a question (decision 0258 as amended
+            // 2026-12-29, Q-484).
             assert!(!holds(&unit, "BindPaths=-/run/atomos-vault"), "{unit}");
             for policy in [
                 "BindReadOnlyPaths=-/run/systemd/tpm2-pcr-public-key.pem",
@@ -1297,15 +1454,24 @@ mod tests {
             ] {
                 assert!(holds(&unit, &wanted), "{wanted:?} in:\n{unit}");
             }
-            // The mount wanted, beside systemd's tmpfiles -- and the keymap's
+            // The mount wanted, beside systemd's tmpfiles -- and, for the
+            // TPM, the early unit that opens its seal before any pool is
+            // read and hands it the unlock key (roadmap M4.60); the keymap's
             // loader where it asks.
-            let wanted = if way == Unlock::Passphrase {
-                "Wants=systemd-tmpfiles-setup.service \
-                 var-lib-atomos\\x2dkeyring-vault.mount keyboard-setup.service"
-            } else {
-                "Wants=systemd-tmpfiles-setup.service var-lib-atomos\\x2dkeyring-vault.mount"
+            let wants = match way {
+                Unlock::Tpm => {
+                    "Wants=systemd-tmpfiles-setup.service \
+                     var-lib-atomos\\x2dkeyring-vault.mount atomos-early-unlock.service"
+                }
+                Unlock::Passphrase => {
+                    "Wants=systemd-tmpfiles-setup.service \
+                     var-lib-atomos\\x2dkeyring-vault.mount keyboard-setup.service"
+                }
+                Unlock::Hypervisor => {
+                    "Wants=systemd-tmpfiles-setup.service var-lib-atomos\\x2dkeyring-vault.mount"
+                }
             };
-            assert_eq!(set(&unit, "Wants"), [wanted], "{unit}");
+            assert_eq!(set(&unit, "Wants"), [wants], "{unit}");
             assert!(set(&unit, "Requires").is_empty(), "{unit}");
             // After the bus and the mount -- and, for the TPM, after every
             // unit of systemd's that measures into a PCR before
@@ -1316,7 +1482,7 @@ mod tests {
                     "After=tpm2.target systemd-tpm2-setup-early.service \
                      systemd-tpm2-setup.service systemd-pcrmachine.service \
                      systemd-pcrfs-root.service systemd-tmpfiles-setup.service \
-                     var-lib-atomos\\x2dkeyring-vault.mount"
+                     var-lib-atomos\\x2dkeyring-vault.mount atomos-early-unlock.service"
                 }
                 Unlock::Hypervisor => {
                     "After=dbus.service systemd-tmpfiles-setup.service \
@@ -1343,21 +1509,14 @@ mod tests {
             };
             assert_eq!(set(&unit, "BindPaths"), shown, "{unit}");
             // The unlock key the early unit opened the vault with, taken
-            // where there is one, on every way but the TPM's, whose seal the
-            // keyring opens itself (Q-399, decision 0258 as amended
-            // 2026-12-23): the way the early unit holds it for the keyring
-            // is the way the keyring is shown its socket, so that it is
+            // where there is one, on every way -- the TPM's too, whose seal
+            // the early unit opens before any pool is read (Q-399, decision
+            // 0258 as amended 2026-12-23; roadmap M4.60) -- so that it is
             // taken and the early unit ends.
-            let shown_early = match way {
-                Unlock::Hypervisor | Unlock::Passphrase => true,
-                Unlock::Tpm => false,
-            };
-            assert_eq!(
+            assert!(
                 holds(&unit, "BindReadOnlyPaths=-/run/atomos-early"),
-                shown_early,
                 "{unit}"
             );
-            assert_eq!(shown_early, way.hands_on_the_unlock_key(), "{unit}");
         }
     }
 
@@ -1406,6 +1565,29 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    /// Requirement: the review of block earlywindow (finding 6) -- the
+    /// barrier before the pools says a ceiling of 1.0 at most on every way
+    /// a vault opens at boot: root's, as systemd's measuring service answers
+    /// root alone, in a user namespace of its own with no capability and a
+    /// local socket alone, which its derived score holds it to; a wall taken
+    /// away would cross it. Technique: boundary value, the bound against the
+    /// unit's derived ceiling. Oracle: the ceiling as `systemd-analyze
+    /// security` scores it (the unit module's oracles hold the derivation
+    /// to it).
+    #[test]
+    fn the_barrier_before_the_pools_says_a_ceiling_of_1_0_at_most() {
+        use crate::systemd::exposure::{Exposure, said};
+        for way in AT_BOOT {
+            let image = installed(way, true, Some("data"));
+            let name = atomos_config::schema::vault::BARRIER_UNIT;
+            let ceiling = said(&unit(&image, name));
+            assert!(
+                ceiling.is_some_and(|ceiling| ceiling <= Exposure(10)),
+                "{name}, {way:?}: {ceiling:?}"
+            );
         }
     }
 
@@ -1619,26 +1801,27 @@ mod tests {
         assert_eq!(decided, atomos_pools_model::datasets::things::SOCKET);
     }
 
-    /// Requirement: Q-399 as amended 2026-12-23 -- the early key is derived
-    /// as the vault opens, once its pool is imported, before the local
-    /// filesystems and before the unit that loads the key it gives, confined
-    /// as the keyring is, nothing read from the pool and no device but the
-    /// TPM where it opens the seal. Technique: equivalence partitioning over
-    /// the ways a vault opens at boot. Oracle: systemd.unit(5)
-    /// (`DefaultDependencies=no`, ordering, `BindsTo=`), systemd.service(5)
-    /// (`TimeoutStartSec=`) and systemd.exec(5) (`DeviceAllow=`,
-    /// `PrivateDevices=`, `RuntimeDirectoryMode=`).
+    /// Requirement: Q-399 as amended 2026-12-23 and roadmap M4.60 -- the
+    /// early key is derived as the vault opens, before the local
+    /// filesystems and before the unit that loads the key it gives -- where
+    /// the TPM opens the vault before any pool is read, and otherwise once
+    /// its pool is imported --, confined as the keyring is, nothing read
+    /// from the pool and no device but the TPM where it opens the seal, and
+    /// the unlock key held for the keyring on every way. Technique:
+    /// equivalence partitioning over the ways a vault opens at boot. Oracle:
+    /// systemd.unit(5) (`DefaultDependencies=no`, ordering, `BindsTo=`),
+    /// systemd.service(5) (`TimeoutStartSec=`) and systemd.exec(5)
+    /// (`DeviceAllow=`, `PrivateDevices=`, `RuntimeDirectoryMode=`).
     #[test]
     fn the_early_key_opens_the_way_the_vault_does_before_the_local_filesystems() {
         for way in AT_BOOT {
             let image = installed(way, true, Some("data"));
             let unit = unit(&image, atomos_config::schema::vault::EARLY_UNIT);
             for wanted in [
-                // Before the local filesystems, once the pool is imported, and
-                // before the unit that loads the key it gives; ended by a
-                // shutdown, as every early unit is.
+                // Before the local filesystems, and before the unit that
+                // loads the key it gives; ended by a shutdown, as every early
+                // unit is.
                 "DefaultDependencies=no".to_owned(),
-                "Requires=atomos-pool-import-data.service".to_owned(),
                 // Ready once the key is open, and a key that does not open
                 // stops the machine, the reason on its console: storage's own
                 // failure (decision 0152), in the storage layer's slice --
@@ -1676,8 +1859,8 @@ mod tests {
             ] {
                 assert!(holds(&unit, &wanted), "{wanted:?} in:\n{unit}");
             }
-            // No device but, for the TPM, the TPM, in its role, which opens
-            // the seal itself; a `/dev` of its own otherwise.
+            // No device but, for the TPM, the TPM, in its role, whose seal
+            // it opens; a `/dev` of its own otherwise.
             let devices: Vec<&str> = match way {
                 Unlock::Tpm => vec!["DeviceAllow=/dev/tpmrm0 rw"],
                 Unlock::Hypervisor | Unlock::Passphrase => vec![],
@@ -1713,21 +1896,26 @@ mod tests {
                 Unlock::Passphrase => "TimeoutStartSec=infinity",
             };
             assert_eq!(set(&unit, "TimeoutStartSec"), [patience], "{unit}");
-            // Once the pool is imported, before the unit that loads the key
-            // -- and, for the TPM, after every unit of systemd's that
-            // measures into a PCR before sysinit.target, and before it: the
-            // moment it opens the seal itself in (decision 0258 as amended
-            // 2026-12-23).
-            let (after, before) = match way {
+            // For the TPM, after every unit of systemd's that measures into
+            // a PCR before sysinit.target, and before it -- the moment it
+            // opens the seal in -- and before any pool is read: nothing of a
+            // pool's ordered before it, and the barrier that ends the
+            // moment after it (roadmap M4.60). Otherwise once the pool is
+            // imported, which it requires. Before the unit that loads the
+            // key, whichever way.
+            let (after, before, requires) = match way {
+                // Not after `systemd-tpm2-setup.service`, which makes nothing
+                // the opening needs (`systemd::BEFORE_THE_POOLS`).
                 Unlock::Tpm => (
                     "After=tpm2.target systemd-tpm2-setup-early.service \
-                     systemd-tpm2-setup.service systemd-pcrmachine.service \
-                     systemd-pcrfs-root.service atomos-pool-import-data.service",
+                     systemd-pcrmachine.service systemd-pcrfs-root.service",
                     "Before=sysinit.target atomos-early-key.service shutdown.target",
+                    vec![],
                 ),
                 Unlock::Hypervisor => (
                     "After=atomos-pool-import-data.service",
                     "Before=atomos-early-key.service shutdown.target",
+                    vec!["Requires=atomos-pool-import-data.service"],
                 ),
                 // Where it asks a person, once the console's keymap is
                 // loaded, which needs no root of its own: Debian's unit runs
@@ -1735,25 +1923,179 @@ mod tests {
                 Unlock::Passphrase => (
                     "After=atomos-pool-import-data.service keyboard-setup.service",
                     "Before=atomos-early-key.service shutdown.target",
+                    vec!["Requires=atomos-pool-import-data.service"],
                 ),
             };
             assert_eq!(set(&unit, "After"), [after], "{unit}");
             assert_eq!(set(&unit, "Before"), [before], "{unit}");
+            assert_eq!(set(&unit, "Requires"), requires, "{unit}");
             // The unlock key held for the keyring no longer than the keyring
-            // runs, on every way that hands it on -- the one answer the
-            // keyring's bind of the early unit's directory reads too -- and
-            // nothing bound where nothing is handed on.
-            let bound: Vec<&str> = match way {
-                Unlock::Hypervisor | Unlock::Passphrase => vec!["BindsTo=atomos-keyring.service"],
-                Unlock::Tpm => vec![],
-            };
-            assert_eq!(set(&unit, "BindsTo"), bound, "{unit}");
-            assert_eq!(!bound.is_empty(), way.hands_on_the_unlock_key(), "{unit}");
+            // runs, on every way: the keyring's bind of the early unit's
+            // directory is there on every way too.
+            assert_eq!(
+                set(&unit, "BindsTo"),
+                ["BindsTo=atomos-keyring.service"],
+                "{unit}"
+            );
             // Ended by a shutdown, as every early unit is.
             assert!(holds(&unit, "Conflicts=shutdown.target"), "{unit}");
+            // Nothing of the vault's in atomos Setup.
+            assert_eq!(
+                set(&unit, "ConditionKernelCommandLine"),
+                ["ConditionKernelCommandLine=!systemd.unit=atomos-setup.target"],
+                "{unit}"
+            );
             // Pulled in by what needs it, never started for nothing.
             assert!(!unit.contains("[Install]"), "{unit}");
         }
+    }
+
+    /// Requirement: REQ-BOOT-124, REQ-VAULT-117 and roadmap M4.60 -- where
+    /// the TPM opens the vault of a machine whose pool is not encrypted, or
+    /// that has none, the early unit opens the seal -- before any pool is
+    /// read -- all the same, derives no early key and gives the keyring the
+    /// unlock key alone; it halts nothing where it fails, as nothing but
+    /// the keyring waits for it. Technique: equivalence partitioning -- the
+    /// TPM's way with no early key, a pool and none. Oracle: the unit as
+    /// systemd reads it.
+    #[test]
+    fn the_tpm_s_early_unit_without_an_early_key_opens_the_seal_for_the_keyring_alone() {
+        for device_vault in [false, true] {
+            the_tpm_s_early_unit_without_an_early_key(device_vault);
+        }
+    }
+
+    /// [`the_tpm_s_early_unit_without_an_early_key_opens_the_seal_for_the_keyring_alone`]
+    /// on a machine with a pool where `device_vault`, and without one.
+    fn the_tpm_s_early_unit_without_an_early_key(device_vault: bool) {
+        let image = installed(Unlock::Tpm, device_vault, None);
+        let unit = unit(&image, atomos_config::schema::vault::EARLY_UNIT);
+        for wanted in [
+            "ExecStart=/usr/lib/atomos/atomos-keyring early tpm without-early-key",
+            "DefaultDependencies=no",
+            "Type=notify",
+            "SuccessExitStatus=69",
+            "BindsTo=atomos-keyring.service",
+            "DeviceAllow=/dev/tpmrm0 rw",
+            "Before=sysinit.target shutdown.target",
+        ] {
+            assert!(holds(&unit, wanted), "{wanted:?} in:\n{unit}");
+        }
+        assert!(set(&unit, "FailureAction").is_empty(), "{unit}");
+        assert!(set(&unit, "Requires").is_empty(), "{unit}");
+        assert!(!unit.contains("atomos-early-key.service"), "{unit}");
+    }
+
+    /// Requirement: REQ-BOOT-124, REQ-VAULT-113 and roadmap M4.60 -- the
+    /// barrier before the pools has systemd's own measuring service measure
+    /// `atomos-pools` into PCR 11, after that service's socket, systemd's
+    /// early TPM units and, where the TPM opens the vault, the early unit;
+    /// halts the machine where it fails; is skipped where systemd's stub
+    /// measured no image and in atomos Setup; and is root's, with no TPM of
+    /// its own, a local socket alone, and of `/run` the service's socket
+    /// alone -- under its own `AppArmor` profile, enforced, which its loader
+    /// loads before it (D-20261230-0038-3), and which attaches what no mount
+    /// of its namespace holds beneath one place and reads it there alone
+    /// (the coordinator's ruling of 2026-12-30 14:55). Technique: equivalence
+    /// partitioning over the ways a vault opens. Oracle: systemd 257's
+    /// `io.systemd.PCRExtend` interface (`pcr` and `text`, `varlinkctl(1)`
+    /// `call`), systemd.unit(5) (`ConditionSecurity=measured-uki`,
+    /// `Requires=`), systemd.exec(5) (`AppArmorProfile=`) and decision
+    /// 0065's barrier (`FailureAction=halt`).
+    #[test]
+    fn the_barrier_before_the_pools_measures_its_phase_after_the_seal_s_opening() {
+        for way in AT_BOOT {
+            let image = installed(way, true, Some("data"));
+            let unit = unit(&image, atomos_config::schema::vault::BARRIER_UNIT);
+            for wanted in [
+                "ExecStart=/usr/bin/varlinkctl call /run/systemd/io.systemd.PCRExtend \
+                 io.systemd.PCRExtend.Extend {\\\"pcr\\\":11,\\\"text\\\":\\\"atomos-pools\\\"}",
+                "Type=oneshot",
+                "RemainAfterExit=yes",
+                "Restart=no",
+                "FailureAction=halt",
+                "DefaultDependencies=no",
+                "Conflicts=shutdown.target",
+                "ConditionSecurity=measured-uki",
+                "StandardError=journal+console",
+                "Slice=base-storage.slice",
+                "User=root",
+                "CapabilityBoundingSet=",
+                "NoNewPrivileges=yes",
+                "ProtectSystem=strict",
+                "DevicePolicy=closed",
+                "TimeoutStartSec=1min",
+                "PrivateNetwork=yes",
+                "PrivateUsers=yes",
+                "PrivatePIDs=yes",
+                "ProtectProc=invisible",
+                "RestrictAddressFamilies=AF_UNIX",
+                "BindReadOnlyPaths=/run/systemd/io.systemd.PCRExtend",
+                "Requires=systemd-pcrextend.socket",
+            ] {
+                assert!(holds(&unit, wanted), "{wanted:?} in:\n{unit}");
+            }
+            // No TPM of its own: the service reaches it.
+            assert!(!unit.contains("tpmrm0"), "{unit}");
+            assert!(!unit.contains("SupplementaryGroups=tss"), "{unit}");
+            assert!(set(&unit, MACHINE_PIDS).is_empty(), "{unit}");
+            let after = if way == Unlock::Tpm {
+                "After=tpm2.target systemd-pcrextend.socket systemd-tpm2-setup-early.service \
+                 systemd-pcrmachine.service systemd-pcrfs-root.service atomos-early-unlock.service"
+            } else {
+                "After=tpm2.target systemd-pcrextend.socket systemd-tpm2-setup-early.service \
+                 systemd-pcrmachine.service systemd-pcrfs-root.service"
+            };
+            assert_eq!(
+                set(&unit, "After"),
+                [after, "After=atomos-apparmor-profiles.service"],
+                "{unit}"
+            );
+            assert_eq!(
+                set(&unit, "Requires"),
+                ["Requires=systemd-pcrextend.socket"],
+                "{unit}"
+            );
+            runs_enforced(&unit, "atomos-pcrphase-pools");
+            // Its profile attaches what no mount of its namespace holds
+            // beneath that one place, and reads it there alone.
+            let path = "/etc/apparmor.d/atomos-pcrphase-pools";
+            let profile = String::from_utf8(
+                image
+                    .read(path)
+                    .unwrap_or_else(|| panic!("{path} is written"))
+                    .to_vec(),
+            )
+            .expect("a profile is text");
+            let place = atomos_program_manifest::facts::DISCONNECTED;
+            assert!(
+                profile.contains(&format!(
+                    "profile \"atomos-pcrphase-pools\" flags=(attach_disconnected, \
+                     attach_disconnected.path={place}) {{"
+                )) && profile.contains(&format!("\n  {place} r,\n")),
+                "{profile}"
+            );
+            // Pulled in by the pools' creation and import, which require it.
+            assert!(!unit.contains("[Install]"), "{unit}");
+            assert_eq!(
+                set(&unit, "ConditionKernelCommandLine"),
+                ["ConditionKernelCommandLine=!systemd.unit=atomos-setup.target"],
+                "{unit}"
+            );
+        }
+        // Without a pool, nothing is read before sysinit: no barrier but
+        // systemd's own.
+        for way in AT_BOOT {
+            let image = installed(way, false, None);
+            assert!(
+                !image.exists(&format!(
+                    "{UNITS}/{}",
+                    atomos_config::schema::vault::BARRIER_UNIT
+                )),
+                "{way:?}"
+            );
+        }
+        assert_eq!(barrier(Unlock::Tpm).program.name, "atomos-pcrphase-pools");
     }
 
     /// Requirement: Q-499, roadmap M7.34 and the coordinator's ruling of
@@ -1954,16 +2296,18 @@ mod tests {
             .find(|step| step.inputs.contains_key(UNLOCK))
     }
 
-    /// Requirement: Q-399 and Q-128 -- the early unit is written only where
-    /// the first pool is encrypted, and the device vault is kept wherever
-    /// there is a pool, for every way the vault opens (decision 0258).
-    /// Technique: equivalence partitioning over the way the vault opens and
-    /// the pool (none, plain, encrypted), and decision table over the inputs
-    /// the step carries. Oracle: Q-399 and Q-128 as decided -- the step's
-    /// inputs, and the early unit present exactly where the pool is
-    /// encrypted.
+    /// Requirement: Q-399, Q-128, REQ-VAULT-117 and roadmap M4.60 -- the
+    /// early unit is written where the first pool is encrypted, and
+    /// wherever the TPM opens the vault, which opens its seal before any
+    /// pool is read; the device vault is kept, and the barrier before the
+    /// pools written, wherever there is a pool, for every way the vault
+    /// opens (decision 0258). Technique: equivalence partitioning over the
+    /// way the vault opens and the pool (none, plain, encrypted), and
+    /// decision table over the inputs the step carries. Oracle: Q-399,
+    /// Q-128 and M4.60 as decided -- the step's inputs, and the early unit
+    /// and the barrier present exactly where they say.
     #[test]
-    fn the_early_unit_is_written_where_the_first_pool_is_encrypted_alone() {
+    fn the_early_unit_is_written_where_the_first_pool_is_encrypted_or_its_seal_is_the_tpm_s() {
         for way in AT_BOOT {
             for pool in [Pool::None, Pool::Plain, Pool::Encrypted] {
                 let step = units_step(&configured(way, pool))
@@ -1986,7 +2330,15 @@ mod tests {
                         "{UNITS}/{}",
                         atomos_config::schema::vault::EARLY_UNIT
                     )),
-                    pool == Pool::Encrypted,
+                    pool == Pool::Encrypted || way == Unlock::Tpm,
+                    "{way:?} on {pool:?}"
+                );
+                assert_eq!(
+                    image.exists(&format!(
+                        "{UNITS}/{}",
+                        atomos_config::schema::vault::BARRIER_UNIT
+                    )),
+                    pool != Pool::None,
                     "{way:?} on {pool:?}"
                 );
             }
