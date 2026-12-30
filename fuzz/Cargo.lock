@@ -4103,6 +4103,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-error",
  "atomos-etcd",
+ "atomos-event-loop",
  "atomos-fat",
  "atomos-gettext",
  "atomos-hardware",
@@ -4129,6 +4130,7 @@ dependencies = [
  "atomos-update-interface",
  "atomos-vault",
  "atomos-version",
+ "jiff",
  "thiserror",
 ]
 
