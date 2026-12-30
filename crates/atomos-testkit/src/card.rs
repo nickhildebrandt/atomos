@@ -28,6 +28,13 @@
 //! lock -- the card brought up, which it is -- is answered only after the
 //! link watch let the lock go, and then the queue is the card's.
 //!
+//! **An address, too.** An address of IPv6 put on a card is there at once
+//! -- a socket binds it -- but what is sent to it is delivered only once
+//! the kernel's worker of address configuration made its local route, a
+//! worker of every namespace of the machine that a loaded machine delays
+//! as well; so [`addressed`] waits for the announcement of that route
+//! (`crate::network_namespace`'s `Rtnetlink::addressed`).
+//!
 //! Everything here acts in the calling thread's network namespace and
 //! needs `CAP_NET_ADMIN` there: a test that runs itself again as root of a
 //! user and network namespace of its own, or a target whose `main` is
@@ -37,14 +44,9 @@ use std::io::{BufRead as _, BufReader, ErrorKind, Read as _, Seek as _, SeekFrom
 use std::net::IpAddr;
 use std::os::unix::process::CommandExt as _;
 use std::process::{Child, Command, ExitStatus, Output, Stdio};
-use std::time::Instant;
 
 use atomos_netlink::route::{self, KernelLink, LINK_ANNOUNCEMENTS};
-use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::MemfdFlags;
-use atomos_syscall::net::netlink::{self, SocketAddrNetlink};
-use atomos_syscall::net::{RecvFlags, Waiting};
-use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Pid, Signal};
 use netlink_packet_core::{NLM_F_CREATE, NLM_F_EXCL};
@@ -62,12 +64,6 @@ use crate::timeout::Timeout;
 /// the bound of an answer.
 pub const WITHIN: Timeout = Timeout::Answer;
 
-/// The longest datagram of the kernel's announcements of links read: one
-/// link's message, its statistics and kind's information among it, is a
-/// few kilobytes; the rest of a longer one is cut, and only its coming
-/// counts.
-const ANNOUNCEMENT: usize = 16 * 1024;
-
 /// Why a card does not transmit, or was not made: the card, the step that
 /// failed, and what the kernel said -- or, for a card that never came to
 /// transmit, the state it was last seen in.
@@ -83,11 +79,11 @@ pub struct Error {
 }
 
 /// What turns a failure of `step` on `card` into an [`Error`].
-fn failed<E: std::error::Error>(card: &str, step: &str) -> impl FnOnce(E) -> Error {
+fn failed<E: std::error::Error>(card: &str, step: &str) -> impl Fn(E) -> Error {
     let (card, step) = (card.to_owned(), step.to_owned());
     move |error| Error {
-        card,
-        step,
+        card: card.clone(),
+        step: step.clone(),
         why: atomos_error::said(&error),
     }
 }
@@ -112,42 +108,38 @@ pub fn transmitting(name: &str) -> Result<(), Error> {
 ///
 /// As [`transmitting`], the card not transmitting within `within`.
 pub fn transmitting_within(name: &str, within: std::time::Duration) -> Result<(), Error> {
-    let announced = netlink::socket(netlink::ROUTE, Waiting::Returns)
-        .map_err(failed(name, "a socket of the kernel's announcements"))?;
-    atomos_syscall::net::bind(&announced, &SocketAddrNetlink::new(0, LINK_ANNOUNCEMENTS))
-        .map_err(failed(name, "the announcements of links joined"))?;
+    let announced = network_namespace::announcements(LINK_ANNOUNCEMENTS)
+        .map_err(failed(name, "the kernel's announcements of links joined"))?;
     let mut kernel = Rtnetlink::new().map_err(failed(name, "a route netlink socket"))?;
-    let deadline = Instant::now() + within;
-    let mut announcement = vec![0_u8; ANNOUNCEMENT];
-    loop {
-        let card = asked(&mut kernel, name)?;
-        if card.transmits() {
-            // The request under the routing lock: the card brought up,
-            // which it is, answered once the link watch let the lock go.
-            return kernel
-                .asked(
-                    RouteNetlinkMessage::SetLink(network_namespace::up(card.index)),
-                    0,
-                    drop,
-                )
-                .map_err(failed(name, "a request under the routing lock"));
-        }
-        let left = deadline.saturating_duration_since(Instant::now());
-        let mut watched = [PollFd::new(&announced, PollFlags::IN)];
-        let came = atomos_syscall::event::poll(&mut watched, Some(&Timespec::from(left)))
-            .map_err(failed(name, "the announcements waited for"))?;
-        if came == 0 {
-            return Err(Error {
-                card: name.to_owned(),
-                step: format!("transmitting within {within:?}"),
-                why: said(&card),
-            });
-        }
-        // What came is read away; the card is asked again.
-        while atomos_syscall::net::recv(&announced, &mut announcement, RecvFlags::DONTWAIT).is_ok()
-        {
-        }
-    }
+    let mut seen = None;
+    // The card asked again after each announcement, whatever it says.
+    let transmitting = network_namespace::heard_until(
+        &announced,
+        within,
+        |_| {
+            let card = asked(&mut kernel, name)?;
+            let index = card.transmits().then_some(card.index);
+            seen = Some(card);
+            Ok(index)
+        },
+        failed(name, "the announcements waited for"),
+    )?;
+    let Some(index) = transmitting else {
+        return Err(Error {
+            card: name.to_owned(),
+            step: format!("transmitting within {within:?}"),
+            why: seen.as_ref().map_or_else(String::new, said),
+        });
+    };
+    // The request under the routing lock: the card brought up, which it
+    // is, answered once the link watch let the lock go.
+    kernel
+        .asked(
+            RouteNetlinkMessage::SetLink(network_namespace::up(index)),
+            0,
+            drop,
+        )
+        .map_err(failed(name, "a request under the routing lock"))
 }
 
 /// The card `name`, as the kernel says it now.
@@ -365,14 +357,16 @@ pub fn up(name: &str) -> Result<(), Error> {
         .map_err(failed(name, "brought up"))
 }
 
-/// `address` with its prefix of `length` bits put on the card `name`:
-/// one of IPv6 without duplicate detection, a card of a test's own having
-/// no other holder to find.
+/// `address` with its prefix of `length` bits put on the card `name`, and
+/// waited for until what is sent to it is delivered here -- until the
+/// kernel announces its local route --: one of IPv6 without duplicate
+/// detection, a card of a test's own having no other holder to find.
 ///
 /// # Errors
 ///
-/// [`Error`] where no card of the name is there, or the kernel refused the
-/// address: one there already, a length past the family's.
+/// [`Error`] where no card of the name is there, the kernel refused the
+/// address -- one there already, a length past the family's --, or its
+/// local route was not announced within [`WITHIN`] (`TimedOut`).
 pub fn addressed(name: &str, address: IpAddr, length: u8) -> Result<(), Error> {
     let mut kernel = Rtnetlink::new().map_err(failed(name, "a route netlink socket"))?;
     let card = asked(&mut kernel, name)?;
@@ -389,11 +383,7 @@ pub fn addressed(name: &str, address: IpAddr, length: u8) -> Result<(), Error> {
     message.attributes.push(AddressAttribute::Local(address));
     message.attributes.push(AddressAttribute::Address(address));
     kernel
-        .asked(
-            RouteNetlinkMessage::NewAddress(message),
-            NLM_F_CREATE | NLM_F_EXCL,
-            drop,
-        )
+        .addressed(address, message)
         .map_err(failed(name, &format!("{address}/{length} put on it")))
 }
 
