@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# The C library's symbols that src/raw/ffi.rs declares, beside the `libc`
+# crate's: the functions glibc's headers declare and the `libc` crate does
+# not (decision 0422 section 1.3) -- one per line, sorted (C locale).
+vsnprintf
