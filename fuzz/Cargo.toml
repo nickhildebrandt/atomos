@@ -431,6 +431,10 @@ atomos-network-pppoe = { path = "../crates/atomos-network-pppoe" }
 # of the main workspace turns on, `fuzzing-only`, C-CRYPTO-3); and the
 # system driven over rounds of answers (`drive_ntp_system`).
 atomos-ntp = { path = "../crates/atomos-ntp", features = ["harness"] }
+# A kernel setting's name as the build writes it into a claim and the test
+# daemon reads it under `/proc/sys`, its components and its glob
+# (`read_kernel_setting_name`, decision 0275).
+atomos-objects = { path = "../crates/atomos-objects" }
 # A registry's answers, a `Content-Range` as the fetch scheduler reads it
 # (`read_content_range`), and an answer to a part of a file as it judges it
 # (`judge_partial_answer`).
@@ -577,7 +581,9 @@ atomos-test-world = { path = "../crates/atomos-test-world" }
 # a TCP segment as the prober reads it off a wire (`read_tcp_segment`),
 # a desktop session's manual pages as its claims read them
 # (`read_manual_page`), and libwayland's log of a client's messages as
-# `read-cost` reads it (`follow_wayland_log`): the test daemon's library,
+# `read-cost` reads it (`follow_wayland_log`), a kernel setting's value as
+# the kernel prints one and the breaker's other value for it
+# (`read_kernel_setting_name`): the test daemon's library,
 # which holds those alone.
 atomos-testd = { path = "../crates/atomos-testd" }
 # What two targets drive of the test kit (`drive_compositor`,
@@ -1418,6 +1424,10 @@ path = "targets/read_manual_page.rs"
 [[bin]]
 name = "read_etcd_answers"
 path = "targets/read_etcd_answers.rs"
+
+[[bin]]
+name = "read_kernel_setting_name"
+path = "targets/read_kernel_setting_name.rs"
 
 [[bin]]
 name = "read_dns_frames"

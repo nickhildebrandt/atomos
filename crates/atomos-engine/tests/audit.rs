@@ -1232,6 +1232,41 @@ fn starting(units: &[(&str, &str)]) -> Rootfs {
     tree
 }
 
+/// A tree as [`starting`] lays it, with a package's service `name` saying
+/// `unit` that the machine enables, and `drop_in`, where there is one, a
+/// drop-in over it written for the machine: laid as the package manager
+/// lays a package, systemd's directories open to it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
+fn packaged(name: &str, unit: &str, drop_in: Option<&str>) -> Rootfs {
+    let mut tree = starting(&[]);
+    tree.put(
+        "/etc/systemd/system/multi-user.target.wants",
+        Entry::directory(0o755),
+    )
+    .expect("made");
+    let mut laid = vec![
+        (
+            format!("usr/lib/systemd/system/{name}"),
+            Entry::file(unit, 0o644),
+        ),
+        (
+            format!("etc/systemd/system/multi-user.target.wants/{name}"),
+            Entry::symlink(format!("/usr/lib/systemd/system/{name}")),
+        ),
+    ];
+    if let Some(drop_in) = drop_in {
+        laid.push((
+            format!("etc/systemd/system/{name}.d/90-atomos.conf"),
+            Entry::file(drop_in, 0o644),
+        ));
+    }
+    tree.undergo(&[], laid).expect("laid as a package lays it");
+    tree
+}
+
 #[test]
 fn a_service_that_starts_what_the_image_does_not_have_is_refused() {
     let refused = |units: &[(&str, &str)]| match audit::fit_to_ship(&starting(units)) {
@@ -2953,3 +2988,7 @@ mod consoles;
 
 #[path = "audit/ending.rs"]
 mod ending;
+
+/// A command a drop-in empties: never asked of the unit it empties it in.
+#[path = "audit/drop_ins.rs"]
+mod drop_ins;

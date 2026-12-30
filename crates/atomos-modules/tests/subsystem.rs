@@ -238,11 +238,11 @@ fn the_subsystem_changes_the_backend_s_step_and_what_the_firewall_holds_back_and
         (
             BTreeMap::from([
                 ("firewall", "NetworkManager.service".to_owned()),
-                ("hardening", "procps".to_owned()),
+                ("hardening", String::new()),
             ]),
             BTreeMap::from([
                 ("firewall", NETWORK_MANAGER_UNIT.to_owned()),
-                ("hardening", format!("{APPARMOR} procps")),
+                ("hardening", APPARMOR.to_owned()),
                 ("memory", NETWORK_MANAGER_UNIT.to_owned()),
             ])
         )

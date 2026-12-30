@@ -820,6 +820,50 @@ fn drop_in_directories(name: &str, kind: &str) -> Vec<String> {
     out
 }
 
+/// The keys of the `[Service]` section of the service `name` that a
+/// drop-in over it assigns empty -- from any of the machine's manager's
+/// directories, of the unit's name, its type's or a prefix's, the one of the
+/// directory that takes precedence where two share a name: what the unit's
+/// own file assigned them systemd takes back, a command list emptied
+/// (systemd.service(5), "Command lines") -- a package's `ExecReload=` a
+/// module's drop-in clears, say. A drop-in's own lines after its empty one
+/// are its own, asked of it as every drop-in is.
+pub(crate) fn emptied_by_drop_ins(image: &Rootfs, name: &str) -> BTreeSet<String> {
+    let entries = image.entries();
+    let mut drop_ins: BTreeMap<&str, (&str, &[u8])> = BTreeMap::new();
+    for directory in Manager::System.directories().iter().rev() {
+        for within in drop_in_directories(name, "service") {
+            let prefix = format!("{directory}{within}/");
+            for (file, entry) in entries.range(prefix.clone()..) {
+                let Some(own) = file.strip_prefix(&prefix) else {
+                    break;
+                };
+                if !own.contains('/')
+                    && std::path::Path::new(own)
+                        .extension()
+                        .is_some_and(|extension| extension == "conf")
+                    && let Content::File(contents) = &entry.content
+                {
+                    drop_ins.insert(own, (file, contents));
+                }
+            }
+        }
+    }
+    drop_ins
+        .into_values()
+        .flat_map(|(file, contents)| {
+            lines_of(
+                file,
+                &String::from_utf8_lossy(contents),
+                "Service",
+                Read::After,
+            )
+        })
+        .filter(|line| line.value.trim().is_empty())
+        .map(|line| line.key)
+        .collect()
+}
+
 /// Every service unit of the machine's manager in the image, as systemd
 /// loads it ([`Loaded`]): the one of the directory that takes precedence
 /// before another's of the same name, `/etc/systemd/system` before a

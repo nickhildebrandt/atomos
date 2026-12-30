@@ -24,7 +24,7 @@ pub const FORWARDING: &str = "net.ipv4.ip_forward";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KernelSetting {
     /// One setting by its whole name, held at a value: claimed as
-    /// `hardening:<facet>`, `sysctl -n` of it.
+    /// `hardening:<facet>`, read under `/proc/sys` by the test daemon.
     Held {
         /// What its claim is called after `hardening:`.
         facet: &'static str,

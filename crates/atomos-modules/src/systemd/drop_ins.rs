@@ -824,6 +824,11 @@ pub struct Changed<'a> {
     /// the package's own: a reload of nftables' ruleset, which empties the
     /// firewall's sets, has them filled again.
     pub reloaded: &'a [&'a [&'a str]],
+    /// Whether the package's reload is cleared (an empty `ExecReload=`)
+    /// before what `reloaded` adds: a daemon whose configuration the image
+    /// fixes and nothing reloads, whose package reloads it with a program
+    /// the image does not carry -- smartmontools' `/bin/kill`.
+    pub reload_cleared: bool,
 }
 
 /// Whether `unit` is a unit's name as systemd spells one.
@@ -898,6 +903,7 @@ pub fn place(rootfs: &mut Rootfs, unit: &str, layer: Layer) -> Result<(), Error>
             environment: &[],
             groups: &[],
             reloaded: &[],
+            reload_cleared: false,
         },
     )
 }
@@ -1264,6 +1270,20 @@ fn vault_and_device_vault(part: &mut Part, changed: &Changed<'_>) {
     }
 }
 
+/// Whether `changed` says anything of the unit's `[Service]` section: a
+/// slice, a command, a credential, the environment, groups or a reload.
+fn says_of_the_service(changed: &Changed<'_>) -> bool {
+    changed.slice.is_some()
+        || !changed.start.is_empty()
+        || !changed.start_before.is_empty()
+        || !changed.then.is_empty()
+        || !changed.credentials.is_empty()
+        || !changed.environment.is_empty()
+        || !changed.groups.is_empty()
+        || !changed.reloaded.is_empty()
+        || changed.reload_cleared
+}
+
 /// Lay a [`Changed`] over a unit the image already has, in a drop-in of this
 /// project's own.
 ///
@@ -1326,15 +1346,7 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         }
         drop_in.push(unit);
     }
-    if changed.slice.is_some()
-        || !changed.start.is_empty()
-        || !changed.start_before.is_empty()
-        || !changed.then.is_empty()
-        || !changed.credentials.is_empty()
-        || !changed.environment.is_empty()
-        || !changed.groups.is_empty()
-        || !changed.reloaded.is_empty()
-    {
+    if says_of_the_service(changed) {
         let mut service = Part::new("Service");
         if let Some(layer) = changed.slice {
             service.directive("Slice", layer.slice());
@@ -1358,6 +1370,9 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         }
         if !changed.groups.is_empty() {
             service.directive("SupplementaryGroups", changed.groups.join(" "));
+        }
+        if changed.reload_cleared {
+            service.directive("ExecReload", "");
         }
         for reloaded in changed.reloaded {
             service.directive("ExecReload", command(reloaded));

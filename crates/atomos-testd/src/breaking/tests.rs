@@ -117,7 +117,10 @@ fn quick(claim: &Claim, declared: Option<&Declared>) -> Broken {
     )
 }
 
-fn scratch(name: &str) -> tempfile::TempDir {
+/// A directory of the test's own, named for it, which goes with the test:
+/// the breakers of a kind of their own (`super::setting`) lay their trees
+/// in it too.
+pub(super) fn scratch(name: &str) -> tempfile::TempDir {
     tempfile::Builder::new()
         .prefix(&format!("atomos-breaking-{name}-"))
         .tempdir()

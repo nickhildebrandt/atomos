@@ -155,7 +155,9 @@ atomos-ntp = { workspace = true }
 # A listener and a bus name of the inventory of the machine's sockets
 # said as the one vocabulary keys them (decision 0275; roadmap M3.165:
 # `listen:`, `dbus:`), the leaf of owned objects the composition's
-# declarations are keyed in too (roadmap M3.170).
+# declarations are keyed in too (roadmap M3.170); and a kernel setting's
+# name, as `sysctl.d(5)` spells it and its glob matches (`SysctlKey`,
+# `src/setting.rs`): the one reading the build writes the claims with.
 atomos-objects = { workspace = true }
 # The frames the ingress probes forge and the flood sends, and the SYN the
 # prober sends and the answer it reads, by the one reader and writer of a

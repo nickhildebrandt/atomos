@@ -65,27 +65,29 @@ Plan gw from docs/listings/diff/project/gw.atomos.yaml · 6 steps
 ┌─ Changes to gw ──────────────────────────────────────────────────────────────────────────────────┐
 │ Baseline     docs/listings/diff/baseline/gw.atomos.yaml                                          │
 │ Project      docs/listings/diff/project/gw.atomos.yaml                                           │
-│ Build steps  10 run anew, 0 gone; 13 keep their keys, and a build takes their results from the   │
+│ Build steps  11 run anew, 0 gone; 12 keep their keys, and a build takes their results from the   │
 │              cache where it holds them                                                           │
 ├─ Build ──────────────────────────────────────────────────────────────────────────────────────────┤
 │ Step  Does                          Why                           From                           │
-│ 14.   Install packages: tcpdump     a new step                    packages:10                    │
-│ 15.   Set hostname: gw              built on "Install packages:                                  │
+│ 13.   Install packages: tcpdump     a new step                    packages:10                    │
+│ 14.   Set hostname: gw              built on "Install packages:                                  │
 │                                     tcpdump", which is new                                       │
-│ 16.   Configure the journal: in     the step changed; was                                        │
+│ 15.   Configure the journal: in     the step changed; was                                        │
 │       memory, 30 days               "Configure the journal: in                                   │
 │                                     memory, 90 days"                                             │
-│ 17.   Write atomos Setup's target,  built on "Install packages:                                  │
+│ 16.   Write atomos Setup's target,  built on "Install packages:                                  │
 │       its install program's         tcpdump", which is new                                       │
 │       service and what the image                                                                 │
 │       declares its installation                                                                  │
 │       lays out                                                                                   │
-│ 18.   Write OS identification: gw   built on "Install packages:   atomos.project.yaml:           │
+│ 17.   Write OS identification: gw   built on "Install packages:   atomos.project.yaml:           │
 │                                     tcpdump", which is new        machines.name:16               │
-│ 19.   Set system locale: C.UTF-8    built on "Install packages:   locale:6                       │
+│ 18.   Set system locale: C.UTF-8    built on "Install packages:   locale:6                       │
 │                                     tcpdump", which is new                                       │
-│ 20.   Set timezone: UTC             built on "Install packages:   atomos.project.yaml:           │
+│ 19.   Set timezone: UTC             built on "Install packages:   atomos.project.yaml:           │
 │                                     tcpdump", which is new        sites.timezone:8               │
+│ 20.   Harden kernel settings        built on "Install packages:                                  │
+│                                     tcpdump", which is new                                       │
 │ 21.   Place the base and the        built on "Install packages:                                  │
 │       workload in slices, PID 1     tcpdump", which is new                                       │
 │       beside the base                                                                            │
@@ -122,7 +124,7 @@ $ atomos diff -p docs/listings/diff/project --baseline docs/listings/diff/baseli
         "steps": [
           {
             "change": "added",
-            "position": 14,
+            "position": 13,
             "module": "packages",
             "summary": "Install packages: tcpdump",
             "declared": {
@@ -133,7 +135,7 @@ $ atomos diff -p docs/listings/diff/project --baseline docs/listings/diff/baseli
           },
 ...
         ],
-        "kept": 13,
+        "kept": 12,
         "packages": [
           {
             "change": "added",

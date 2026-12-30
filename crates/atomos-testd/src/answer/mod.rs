@@ -27,6 +27,7 @@ pub(crate) use running::{
 
 mod attack;
 mod command;
+mod kernel_setting;
 mod password;
 mod running;
 
@@ -350,6 +351,9 @@ pub(crate) fn asked(claim: &Claim, asking: &Asking) -> Answer {
         return answer;
     }
     if let Some(answer) = crate::pool_services::about(kind, &fields, asking) {
+        return answer;
+    }
+    if let Some(answer) = kernel_setting::of_the_machine(kind, &fields) {
         return answer;
     }
     if let Some(answer) = about_the_room(kind, &fields) {

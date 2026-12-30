@@ -2188,10 +2188,29 @@ fn started_by_link(
 fn starts_what_the_image_has(image: &Rootfs, path: &str, contents: &[u8]) -> Result<(), Carries> {
     let entries = image.entries();
     let text = String::from_utf8_lossy(contents);
+    // A unit's own command a drop-in over it empties is never run: the
+    // drop-in's lines are asked as its own.
+    let emptied = match path.rsplit_once('/') {
+        Some((_, name)) if name.ends_with(".service") => {
+            crate::units::emptied_by_drop_ins(image, name)
+        }
+        _ => std::collections::BTreeSet::new(),
+    };
     // A line only the machine decides is not this rule's to judge; a line
     // systemd refuses is, once what it reads before it is judged.
     let (started, _, refused) = crate::edges::started(image, path, &text);
-    for crate::edges::Started { program, found, .. } in started {
+    for crate::edges::Started {
+        line,
+        program,
+        found,
+    } in started
+    {
+        if line
+            .split_once('=')
+            .is_some_and(|(key, _)| emptied.contains(key.trim()))
+        {
+            continue;
+        }
         // Walked by the one walk: a path that goes round the image's links
         // is refused with the links, never read as no file.
         let walked = match &found {
