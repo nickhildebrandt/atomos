@@ -2195,9 +2195,9 @@ What to do: See whether the file system the entry names is still mounted and its
 Subject: The forecasts service could not start
 Defined-By: atomos
 
-atomos-forecasts is started by systemd for its socket, atomos-forecasts.socket, with the cache directory systemd makes for it, reads the machine's accounts, whose persons it holds forecasts for, and takes no argument but --version. It ended at once, for the reason the entry says: it was given an argument, systemd handed it no socket or named no cache directory, or the accounts could not be read -- read as none, they would take every person's forecasts away. No forecast is answered until it starts.
+atomos-forecasts is started by systemd for its socket, atomos-forecasts.socket, with the state directory systemd makes for it, reads the machine's accounts, whose persons it holds forecasts for, and takes no argument but --version. It ended at once, for the reason the entry says: it was given an argument, systemd handed it no socket or named no state directory, or the accounts could not be read -- read as none, they would take every person's forecasts away. No forecast is answered until it starts.
 
-What to do: Where a person started it by hand, nothing: it is started by its socket. Otherwise read the cause; a unit that hands it no socket or no cache directory is a fault of the version, and accounts that cannot be read a fault of the machine.
+What to do: Where a person started it by hand, nothing: it is started by its socket. Otherwise read the cause; a unit that hands it no socket or no state directory is a fault of the version, and accounts that cannot be read a fault of the machine.
 
 -- a76c6ea8a50842ddb0ca2387e956dadf
 Subject: A connection to the forecasts service was turned away
@@ -2221,7 +2221,7 @@ Defined-By: atomos
 
 Each start of the forecasts service sweeps its cache, taking away what no person needs any more. The cache directory, or an entry of it, could not be read or taken away, for the reason the entry says: what it holds stays until a later start sweeps it. The service serves on.
 
-What to do: See that /var/cache/atomos-forecasts and what is in it belong to the service's user and can be written; remove an entry the service did not make while it is stopped.
+What to do: See that /var/lib/atomos-forecasts and what is in it belong to the service's user and can be written; remove an entry the service did not make while it is stopped.
 
 -- 02fd476f44b6446fb9f73ca91801317f
 Subject: The forecasts service's state could not be read
@@ -2229,7 +2229,7 @@ Defined-By: atomos
 
 The forecasts service keeps what its limits are judged by -- the cells asked of MET Norway in the last hour, each one's wait after a failure, and MET's own request to wait -- in a file beside its cache. It could not be read, for the reason the entry says. Its limits fail closed: for an hour, the longest any of them remembers, MET is asked nothing, and that is kept so that no start lifts it. What is held is answered all the same.
 
-What to do: Nothing, where the file was damaged once: the hour ends by itself. Where it happens at every start, see that /var/cache/atomos-forecasts can be written and keeps what is written.
+What to do: Nothing, where the file was damaged once: the hour ends by itself. Where it happens at every start, see that /var/lib/atomos-forecasts can be written and keeps what is written.
 
 -- 4a679bae87a142888efbaf58e52091e0
 Subject: The forecasts service's state could not be kept
@@ -2237,7 +2237,7 @@ Defined-By: atomos
 
 The forecasts service keeps each change of its state -- a cell asked, a wait, MET Norway's request to wait -- before it asks MET, so that a start does not forget a limit. The change could not be written, for the reason the entry says: it holds in memory and is written with the next change, and the call that made it is answered Unavailable with the cause state, unless a forecast is held for its caller.
 
-What to do: See that /var/cache/atomos-forecasts can be written and the disk has room.
+What to do: See that /var/lib/atomos-forecasts can be written and the machine's memory, which holds it, has room.
 
 -- f57d9e49b178418389ba7bcc8cc81ff7
 Subject: A forecast held for a person could not be read
@@ -2245,7 +2245,7 @@ Defined-By: atomos
 
 The forecasts service holds each person's forecasts in a file of the person's own in its cache. One could not be read, for the reason the entry says by the file's role and the kind of the fault alone -- never by the person or the place. A call for the forecast held is answered that none is held; a call for a forecast fetches it again, where the limits allow, and writes the file anew.
 
-What to do: Nothing, where it happens once. Where it stays, see that /var/cache/atomos-forecasts belongs to the service's user and can be read.
+What to do: Nothing, where it happens once. Where it stays, see that /var/lib/atomos-forecasts belongs to the service's user and can be read.
 
 -- bdc3f884f1534b24bff7545f7d61acd3
 Subject: A forecast held for a person could not be written
@@ -2253,7 +2253,7 @@ Defined-By: atomos
 
 The forecasts service writes a person's forecast to the person's file in its cache when MET Norway gives it -- said as an error where that fails: the forecast is answered, and asked again at the next call -- and marks the file asked when the person asks for it again -- said as a warning where that fails: the forecast is taken away a day after it was last marked. The entry says which, by the file's role and the kind of the fault alone.
 
-What to do: See that /var/cache/atomos-forecasts can be written and the disk has room.
+What to do: See that /var/lib/atomos-forecasts can be written and the machine's memory, which holds it, has room.
 
 -- 2e57a0682fa843f0912d0c8a029b1418
 Subject: A forecast was not fetched, past the service's bounds

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The service's memory at its worst, held to the ceiling its unit sets
-//! (`MemoryMax=`, read from the unit itself): as many calls at once as the
+//! (`MemoryMax=`, the desktop module's, which its test holds equal to
+//! [`atomos_forecasts_interface::ceilings::MEMORY_MEBIBYTES`]): as many calls at once as the
 //! program answers, each for a cell of its own, each fetched and answered
 //! with the largest answer the service reads -- a mebibyte unpacked, a
 //! forecast of the most steps held, padded with what the reader passes over
@@ -22,8 +23,8 @@ use atomos_cryptography::tls::Server;
 use atomos_forecasts::cell::Cell;
 use atomos_forecasts::fetch::{Fetcher, LARGEST_TRANSFER};
 use atomos_forecasts::interface::Request;
-use atomos_forecasts::program::{CONNECTIONS, CONNECTIONS_A_USER, SERVICE_UNIT};
 use atomos_forecasts::service::{Answer, Service};
+use atomos_forecasts_interface::ceilings::{CONNECTIONS, CONNECTIONS_A_USER, MEMORY_MEBIBYTES};
 use atomos_forecasts_interface::forecast::{LARGEST, STEPS};
 use atomos_json::{Value, json};
 use atomos_testkit::http::{self, Asked, Greeting, Origin, Settings};
@@ -203,34 +204,6 @@ fn measured(directory: &Path) {
     std::fs::write(directory.join("peak"), peak.trim()).expect("written");
 }
 
-/// The unit's `MemoryMax=`, in bytes: a number with `K`, `M` or `G` after
-/// it, each 1024 times the one before, as systemd reads it.
-fn memory_max(unit: &str) -> u64 {
-    let value = unit
-        .lines()
-        .find_map(|line| line.strip_prefix("MemoryMax="))
-        .expect("the unit's MemoryMax=");
-    let (number, factor) = match value.as_bytes().last() {
-        Some(b'K') => (&value[..value.len() - 1], 1 << 10),
-        Some(b'M') => (&value[..value.len() - 1], 1 << 20),
-        Some(b'G') => (&value[..value.len() - 1], 1 << 30),
-        _ => (value, 1),
-    };
-    number.parse::<u64>().expect("a number") * factor
-}
-
-#[test]
-fn the_unit_s_memory_ceiling_is_read_in_bytes() {
-    for (unit, bytes) in [
-        ("[Service]\nMemoryMax=96M\n", 96 << 20),
-        ("MemoryMax=2G", 2 << 30),
-        ("MemoryMax=512K", 512 << 10),
-        ("MemoryMax=4096", 4_096),
-    ] {
-        assert_eq!(memory_max(unit), bytes, "{unit}");
-    }
-}
-
 #[test]
 fn as_many_fetches_of_the_largest_answer_at_once_as_answered_stay_under_the_unit_s_memory_ceiling()
 {
@@ -240,7 +213,7 @@ fn as_many_fetches_of_the_largest_answer_at_once_as_answered_stay_under_the_unit
     }
     let answer = largest(LARGEST);
     assert_eq!(answer.len(), LARGEST);
-    let ceiling = memory_max(SERVICE_UNIT);
+    let ceiling = MEMORY_MEBIBYTES << 20;
     let peaks: Vec<(&str, usize, u64)> = [
         ("compressed", packed(&answer)),
         ("stored", largest_stored()),

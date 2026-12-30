@@ -1404,33 +1404,51 @@ fn the_scan_service_s_unit_says_a_ceiling_within_sc_18() {
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
 fn systemd_analyze_scores_the_scan_service_under_its_ceiling() {
     use atomos_config::schema::desktop::SCAND_UNIT;
+    let score = scored_under_its_ceiling(
+        &scan_service_s_unit(),
+        SCAND_UNIT,
+        "atomos-scand.socket",
+        atomos_programs::SCAND.path,
+    );
+    // The score read back into the run's evidence.
+    eprintln!("{SCAND_UNIT}: {score}");
+}
 
-    let image = scan_service_s_unit();
-    let unit = text(&image, &format!("/etc/systemd/system/{SCAND_UNIT}"));
-    let ceiling = atomos_modules::systemd::exposure::said(&unit).expect("a ceiling");
+/// `systemd-analyze security`'s overall level of `unit`, beside its
+/// `socket`, as `image` holds them, scored offline in a tree of its own
+/// with the ceiling the unit says as its `--threshold`, `program` there
+/// for the unit to start; a score over the ceiling fails the test.
+fn scored_under_its_ceiling(
+    image: &atomos_modulekit::rootfs::Rootfs,
+    unit: &str,
+    socket: &str,
+    program: &str,
+) -> String {
+    let written = text(image, &format!("/etc/systemd/system/{unit}"));
+    let ceiling = atomos_modules::systemd::exposure::said(&written).expect("a ceiling");
     let temporary = tempfile::Builder::new()
-        .prefix("atomos-scand-unit-")
+        .prefix("atomos-scored-unit-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
     let root = temporary.path();
     let units = root.join("etc/systemd/system");
     std::fs::create_dir_all(&units).expect("made");
-    for unit in [SCAND_UNIT, "atomos-scand.socket"] {
+    for laid in [unit, socket] {
         std::fs::write(
-            units.join(unit),
-            text(&image, &format!("/etc/systemd/system/{unit}")),
+            units.join(laid),
+            text(image, &format!("/etc/systemd/system/{laid}")),
         )
         .expect("the unit");
     }
-    let program = root.join(&atomos_programs::SCAND.path[1..]);
-    std::fs::create_dir_all(program.parent().expect("a directory")).expect("made");
-    std::fs::write(&program, b"").expect("the program");
+    let started = root.join(&program[1..]);
+    std::fs::create_dir_all(started.parent().expect("a directory")).expect("made");
+    std::fs::write(&started, b"").expect("the program");
     let out = atomos_testkit::run::command("systemd-analyze")
         .arg("security")
         .arg("--offline=true")
         .arg(format!("--root={}", root.display()))
         .arg(format!("--threshold={}", ceiling.0))
-        .arg(SCAND_UNIT)
+        .arg(unit)
         .env("LANG", "C")
         .output()
         .expect("systemd-analyze runs");
@@ -1438,9 +1456,226 @@ fn systemd_analyze_scores_the_scan_service_under_its_ceiling() {
     let score = said
         .lines()
         .find(|line| line.contains("Overall exposure level"))
-        .unwrap_or_else(|| panic!("no overall level in:\n{said}"));
+        .unwrap_or_else(|| panic!("no overall level in:\n{said}"))
+        .to_owned();
     assert!(out.status.success(), "over {ceiling}: {score}");
-    eprintln!("{score}");
+    score
+}
+
+/// Requirement: a desktop that takes the Weather carries its forecast
+/// service -- its unit, its socket and its hourly timer, enabled -- and one
+/// that leaves the Weather out carries none of them, as no machine without
+/// a desktop does (decision 0206; the owner, 2026-12-22: an application
+/// not chosen leaves nothing behind). Technique: equivalence partitioning,
+/// a desktop of every application, one without the Weather and a machine
+/// with no desktop. Oracle: the table of programs' need edges
+/// (`atomos_programs::desktop_of`).
+#[test]
+fn a_desktop_lays_the_forecast_service_where_it_takes_the_weather() {
+    let laid = [
+        "/etc/systemd/system/atomos-forecasts.service",
+        "/etc/systemd/system/atomos-forecasts.socket",
+        "/etc/systemd/system/sockets.target.wants/atomos-forecasts.socket",
+        "/etc/systemd/system/atomos-forecasts.timer",
+        "/etc/systemd/system/timers.target.wants/atomos-forecasts.timer",
+    ];
+    for (source, carried) in [
+        (desktop(""), true),
+        (choosing("  without: [weather]\n"), false),
+        (String::new(), false),
+    ] {
+        assert_eq!(
+            atomos_config::schema::desktop::forecasts(&common::alone(&source)),
+            carried,
+            "{source}"
+        );
+        let image = build(&source, &Recording::default());
+        for path in laid {
+            assert_eq!(image.exists(path), carried, "{path} of {source}");
+        }
+    }
+}
+
+/// Requirement: the forecast service's unit is what decision 0206 says --
+/// a user of the moment over IPv4 alone, its forecasts in a state
+/// directory of its own alone, held to the program's measured ceilings,
+/// handed its socket where the configuration claims it, and started every
+/// hour by its timer, whose start sweeps; under its own profile, enforced,
+/// loaded before its socket listens (roadmap M4.9). Technique: the one value each,
+/// from each side. Oracle: the service's own ceilings
+/// (`atomos_forecasts_interface::ceilings`), the interface's socket
+/// (`atomos_forecasts_interface::SOCKET`) and the state model's rebuilt
+/// place (decision 0094).
+#[test]
+fn the_forecast_service_is_where_the_configuration_claims_it_under_the_program_s_ceilings() {
+    use atomos_config::schema::desktop::{FORECASTS_SOCKET, FORECASTS_STATE, FORECASTS_UNIT};
+    use atomos_modules::desktop::{
+        FORECASTS_MEMORY, FORECASTS_SERVICE, FORECASTS_TASKS, forecast_service,
+    };
+
+    assert_eq!(FORECASTS_SOCKET, atomos_forecasts_interface::SOCKET);
+    assert_eq!(FORECASTS_UNIT, format!("{FORECASTS_SERVICE}.service"));
+    assert_eq!(
+        FORECASTS_MEMORY,
+        format!(
+            "{}M",
+            atomos_forecasts_interface::ceilings::MEMORY_MEBIBYTES
+        )
+    );
+    assert_eq!(
+        usize::try_from(FORECASTS_TASKS).ok(),
+        Some(atomos_forecasts_interface::ceilings::TASKS)
+    );
+    let service = forecast_service();
+    assert_eq!(service.program.argv(), [atomos_programs::FORECASTS.path]);
+    assert_eq!(service.program.directories.state, [FORECASTS_STATE]);
+    assert!(matches!(
+        atomos_config::state::class(FORECASTS_STATE),
+        Some(atomos_config::state::Class::Rebuilt(_))
+    ));
+    let image = build(&desktop(""), &Recording::default());
+    let unit = text(&image, &format!("/etc/systemd/system/{FORECASTS_UNIT}"));
+    for line in [
+        "ExecStart=/usr/lib/atomos/atomos-forecasts",
+        "DynamicUser=yes",
+        "StateDirectory=atomos-forecasts",
+        "StateDirectoryMode=0700",
+        "RestrictAddressFamilies=AF_UNIX AF_INET",
+        "PrivateDevices=yes",
+        "MemoryMax=96M",
+        "TasksMax=25",
+        "StandardInput=socket",
+        "Requires=atomos-forecasts.socket",
+        // Its own profile, enforced: loaded before it starts, never
+        // unconfined (roadmap M4.9).
+        "AppArmorProfile=atomos-forecasts",
+        "Requires=atomos-profile@atomos-forecasts.service",
+        "After=atomos-profile@atomos-forecasts.service",
+    ] {
+        assert!(
+            unit.lines().any(|written| written == line),
+            "{line}\n{unit}"
+        );
+    }
+    let socket = text(&image, "/etc/systemd/system/atomos-forecasts.socket");
+    assert!(
+        socket
+            .lines()
+            .any(|line| line == format!("ListenStream={FORECASTS_SOCKET}")),
+        "{socket}"
+    );
+    // Its socket listens once the profile is loaded, so that the kernel
+    // holds the profile from the machine's start, whether or not anyone
+    // asked yet; and no connection starts the service before it.
+    for line in [
+        "SocketMode=0666",
+        "Requires=atomos-profile@atomos-forecasts.service",
+        "After=atomos-profile@atomos-forecasts.service",
+    ] {
+        assert!(socket.lines().any(|said| said == line), "{line}\n{socket}");
+    }
+    assert!(image.exists("/etc/systemd/system/atomos-profile@atomos-forecasts.service"));
+    let timer = text(&image, "/etc/systemd/system/atomos-forecasts.timer");
+    for line in [
+        "OnCalendar=hourly",
+        "Persistent=yes",
+        "Unit=atomos-forecasts.service",
+    ] {
+        assert!(
+            timer.lines().any(|written| written == line),
+            "{line}\n{timer}"
+        );
+    }
+}
+
+/// Requirement: SC-18 -- the forecast service's unit is held at 2.0 at
+/// most: the ceiling it says, derived from its walls, which the booted
+/// machine holds it to (`hardening:confined/atomos-forecasts.service`), is
+/// within it. Technique: boundary value, the requirement's bound. Oracle:
+/// SC-18.
+#[test]
+fn the_forecast_service_s_unit_says_a_ceiling_within_sc_18() {
+    use atomos_config::schema::desktop::FORECASTS_UNIT;
+    let unit = text(
+        &build(&desktop(""), &Recording::default()),
+        &format!("/etc/systemd/system/{FORECASTS_UNIT}"),
+    );
+    let ceiling = atomos_modules::systemd::exposure::said(&unit).expect("a ceiling");
+    assert!(
+        ceiling.0 <= 20,
+        "{FORECASTS_UNIT} says {ceiling}, over SC-18's 2.0"
+    );
+}
+
+/// Requirement: the forecast service's unit scores under the ceiling it
+/// says, which the booted machine holds it to
+/// (`hardening:confined/atomos-forecasts.service`). Technique: an
+/// independent oracle -- systemd's own scoring of the unit as the build
+/// writes it. Oracle: `systemd-analyze security`'s own `--threshold`,
+/// which fails a unit over it.
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_analyze_scores_the_forecast_service_under_its_ceiling() {
+    use atomos_config::schema::desktop::FORECASTS_UNIT;
+    let score = scored_under_its_ceiling(
+        &build(&desktop(""), &Recording::default()),
+        FORECASTS_UNIT,
+        "atomos-forecasts.socket",
+        atomos_programs::FORECASTS.path,
+    );
+    // The score read back into the run's evidence.
+    eprintln!("{FORECASTS_UNIT}: {score}");
+}
+
+/// Requirement: systemd reads every word of the forecast service's units
+/// as written. Technique: an independent oracle, systemd's own verifier of
+/// the socket, the service and the timer as the build writes them, the
+/// program the one built. Oracle: `systemd-analyze verify`.
+#[test]
+#[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
+fn systemd_verifies_the_forecast_service_s_socket_unit_and_timer() {
+    let image = build(&desktop(""), &Recording::default());
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-desktop-forecasts-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let directory = temporary.path();
+    // The loader of its profile too, which its socket and its unit require.
+    let paths: Vec<std::path::PathBuf> = [
+        "atomos-forecasts.socket",
+        "atomos-forecasts.service",
+        "atomos-forecasts.timer",
+        "atomos-profile@atomos-forecasts.service",
+    ]
+    .iter()
+    .map(|name| {
+        let path = directory.join(name);
+        // The program the unit starts stood in for by the build machine's
+        // `env`, as verify asks that the program is there.
+        let written = text(&image, &format!("/etc/systemd/system/{name}")).replace(
+            "ExecStart=/usr/lib/atomos/atomos-forecasts",
+            "ExecStart=/usr/bin/env",
+        );
+        std::fs::write(&path, written).expect("the unit");
+        path
+    })
+    .collect();
+    let argv = atomos_testkit::systemd::verify(&paths);
+    let out = atomos_testkit::run::command(&argv[0])
+        .args(&argv[1..])
+        .output()
+        .expect("systemd-analyze runs");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    // Verify says nothing of units it reads whole, and exits 0.
+    assert!(
+        out.status.success() && said.trim().is_empty(),
+        "the verifier ({}):\n{said}",
+        out.status
+    );
 }
 
 /// Requirement: every image with a desktop session carries the person's

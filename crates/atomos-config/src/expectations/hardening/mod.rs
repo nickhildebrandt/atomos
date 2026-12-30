@@ -40,7 +40,7 @@ use super::{
 };
 use crate::accounts::{MACHINE_PIDS, STOP_ANSWERED};
 use crate::schema::Config;
-use crate::schema::desktop::SCAND_UNIT;
+use crate::schema::desktop::{FORECASTS_UNIT, SCAND_UNIT};
 use crate::schema::dns::RESOLVER_UNIT;
 use crate::schema::hardware::SUPPLICANT_UNIT;
 use crate::schema::networks::{BACKEND_UNIT, Role};
@@ -213,8 +213,9 @@ pub const SESSION_MANAGER_UNIT: &str = "atomos-session-manager.service";
 pub const CEILING: &str = "X-AtomosExposure";
 
 /// The system services whose `AppArmor` profile is enforced (roadmap M4.9;
-/// decision 0323 as amended 2026-12-29) -- the ARC's sizing, and the device
-/// vault's two units (D-20261225-0413-3): each runs under its profile,
+/// decision 0323 as amended 2026-12-29) -- the ARC's sizing, the device
+/// vault's two units (D-20261225-0413-3), and the Weather's forecast service
+/// (decision 0206), which brings its own: each runs under its profile,
 /// loaded into the kernel by a unit of its own before it starts
 /// ([`atomos_program_manifest::facts::profile_loader`]) and attached by
 /// `AppArmorProfile=` without `-`, so that it never runs unconfined -- each
@@ -226,6 +227,7 @@ pub const ENFORCED: &[&str] = &[
     crate::schema::storage::ARC_UNIT,
     crate::schema::vault::RECORD_UNIT,
     crate::schema::vault::KEPT_UNIT,
+    FORECASTS_UNIT,
 ];
 
 /// The units of [`ENFORCED`] a machine of `config` runs.
@@ -1884,6 +1886,9 @@ fn confined_daemons(config: &Config) -> Vec<String> {
     daemons.extend(sizing(config));
     // And the scan service, where the machine runs it (decision 0224).
     daemons.extend(scan_service(crate::schema::desktop::scans(config)));
+    // And the forecast service, where the desktop takes the Weather
+    // (decision 0206).
+    daemons.extend(forecast_service(crate::schema::desktop::forecasts(config)));
     daemons
 }
 
@@ -1891,6 +1896,12 @@ fn confined_daemons(config: &Config) -> Vec<String> {
 /// ([`crate::schema::desktop::scans`]).
 fn scan_service(runs: bool) -> Option<String> {
     runs.then(|| SCAND_UNIT.to_owned())
+}
+
+/// The forecast service's unit and its ceiling, where the machine `runs` it
+/// ([`crate::schema::desktop::forecasts`]).
+fn forecast_service(runs: bool) -> Option<String> {
+    runs.then(|| FORECASTS_UNIT.to_owned())
 }
 
 /// The daemons of the radios `config` declares, each with its ceiling: the

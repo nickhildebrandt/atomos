@@ -92,9 +92,10 @@ pub(super) fn compiled(service: &Service) -> Result<Option<SystemFile>, Error> {
 /// of its own) -- root's ([`Root::Policy`]), holding `CAP_MAC_ADMIN` and
 /// nothing else, run once at each start, early, with the service's own
 /// layer, and started by nothing but the service, whose unit requires it and
-/// is ordered after it. A profile the parser refuses, or one it cannot
-/// load, fails the loader, and the service with it: it never runs
-/// unconfined.
+/// is ordered after it -- and, for a service a socket starts, that socket,
+/// which listens only once the profile is loaded ([`super::sockets`]). A
+/// profile the parser refuses, or one it cannot load, fails the loader, and
+/// the service with it: it never runs unconfined.
 pub(super) fn loader(service: &Service) -> Option<Service> {
     let name = service.program.loader()?;
     let profile = path_of(&service.program.name);

@@ -27,12 +27,14 @@
 
 use std::collections::BTreeMap;
 use std::convert::Infallible;
+use std::os::fd::OwnedFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use atomos_error::said;
+use atomos_forecasts_interface::ceilings::{CONNECTIONS, CONNECTIONS_A_USER};
 use atomos_forecasts_interface::reply::Refusal;
 use atomos_journal::Priority;
 use atomos_journal::message::forecasts::{
@@ -50,18 +52,6 @@ use crate::cache::Cache;
 use crate::fetch::Fetcher;
 use crate::interface::{self, LONGEST};
 use crate::service::{Journal, Service, machine_clock};
-
-/// The socket unit the desktop module installs: systemd listens at
-/// `atomos_forecasts_interface::SOCKET`, every person's apps may connect.
-pub const SOCKET_UNIT: &str = include_str!("../data/atomos-forecasts.socket");
-
-/// The service unit it starts: a user of the moment, its cache directory,
-/// the hardening baseline of every atomos unit and the network.
-pub const SERVICE_UNIT: &str = include_str!("../data/atomos-forecasts.service");
-
-/// The timer unit that starts it hourly, so that a forecast a person last
-/// asked for a day ago is taken away within the hour after.
-pub const TIMER_UNIT: &str = include_str!("../data/atomos-forecasts.timer");
 
 /// How long the program waits for a connection before it ends.
 pub const IDLE: Duration = Duration::from_secs(60);
@@ -88,45 +78,50 @@ pub const SERVING: Serving = Serving {
     longest: LONGEST_RUN,
 };
 
-/// The most connections answered at once.
-pub const CONNECTIONS: usize = 16;
-
-/// The most connections of one user's answered at once.
-pub const CONNECTIONS_A_USER: usize = 8;
-
 /// How long a connection may say nothing before it is ended.
 pub const QUIET: Duration = Duration::from_secs(60);
 
 /// How long a caller may take to take its reply.
 pub const SENDING: Duration = Duration::from_secs(10);
 
+/// The socket systemd listens on for the service and hands it as its
+/// standard input (`StandardInput=socket`, the desktop module's unit), as
+/// a listener: a Unix socket, or an error saying what it is not.
+///
+/// # Errors
+///
+/// What the kernel said of `socket`, or that it is no Unix socket.
+pub fn listener(socket: OwnedFd) -> Result<UnixListener, std::io::Error> {
+    if atomos_syscall::net::sockopt::socket_domain(&socket)?
+        != atomos_syscall::net::AddressFamily::UNIX
+    {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "it is no Unix socket",
+        ));
+    }
+    Ok(UnixListener::from(socket))
+}
+
 /// The program, on `listener`, with its cache in `cache` (systemd's
-/// `CACHE_DIRECTORY`) for the persons of the accounts `passwd` holds
+/// `STATE_DIRECTORY`) for the persons of the accounts `passwd` holds
 /// ([`crate::accounts::PASSWD`] on a machine), ended once nobody connected
 /// for `idle` ([`IDLE`] on a machine): the exit status. It asks MET itself,
 /// by the machine's clock. Accounts that cannot be read end it before it
 /// sweeps: read as none, they would take every person's forecasts away.
 #[must_use]
 pub fn run(
-    listener: Option<UnixListener>,
+    listener: &UnixListener,
     (cache, passwd): (Option<PathBuf>, &Path),
     serving: Serving,
     journal: &Journal,
 ) -> u8 {
-    let Some(listener) = listener else {
-        journal.lock().say(
-            Priority::Error,
-            &FORECASTS_SERVICE_NOT_STARTED,
-            "it is started by its socket alone, and systemd handed it none",
-        );
-        return 1;
-    };
     let Some(cache) = cache else {
         journal.lock().say(
             Priority::Error,
             &FORECASTS_SERVICE_NOT_STARTED,
-            "it keeps its forecasts in the cache directory systemd names, and systemd named none \
-             (CACHE_DIRECTORY)",
+            "it keeps its forecasts in the state directory systemd names, and systemd named none \
+             (STATE_DIRECTORY)",
         );
         return 1;
     };
@@ -154,7 +149,7 @@ pub fn run(
         journal.clone(),
     );
     let service = Arc::new(service);
-    serve(&listener, &service, serving, journal);
+    serve(listener, &service, serving, journal);
     service.stopped();
     0
 }
@@ -490,7 +485,7 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
     use atomos_varlink::connection::{Connection, Descriptors};
 
-    use super::{CONNECTIONS, CONNECTIONS_A_USER, Opened, Over, admit, answered, sent};
+    use super::{CONNECTIONS, CONNECTIONS_A_USER, Opened, Over, admit, answered, listener, sent};
     use crate::accounts::Accounts;
     use crate::cache::Cache;
     use crate::fetch::Fetcher;
@@ -764,5 +759,37 @@ mod tests {
             |_| panic!("no thread past the bound"),
         );
         assert!(answer_of(theirs).contains("de.ts13.atomos.Forecasts.TooMany"));
+    }
+
+    // Requirement: the service serves on the Unix socket systemd hands it
+    // as its standard input and on nothing else (decision 0206 as amended
+    // 2026-12-29). Technique: equivalence partitioning -- a Unix listener,
+    // a socket of another family, a descriptor of no socket. Oracle:
+    // socket(7) and unix(7), what each descriptor is.
+    #[test]
+    fn a_unix_socket_alone_is_taken_as_its_listener() {
+        let at = atomos_testkit::shallow::directory("forecasts").expect("a directory");
+        let path = at.path().join("s");
+        let bound = std::os::unix::net::UnixListener::bind(&path).expect("bound");
+        let taken = listener(std::os::fd::OwnedFd::from(bound)).expect("taken");
+        assert_eq!(
+            taken
+                .local_addr()
+                .expect("its address")
+                .as_pathname()
+                .map(std::path::Path::to_path_buf),
+            Some(path)
+        );
+        let other = std::net::UdpSocket::bind("127.0.0.1:0").expect("bound");
+        let refused = listener(std::os::fd::OwnedFd::from(other)).expect_err("refused");
+        assert_eq!(refused.to_string(), "it is no Unix socket");
+        let file = std::fs::File::open("/dev/null").expect("a file");
+        let refused = listener(std::os::fd::OwnedFd::from(file)).expect_err("refused");
+        assert_eq!(
+            refused.raw_os_error(),
+            Some(88),
+            "ENOTSOCK: {}",
+            atomos_error::said(&refused)
+        );
     }
 }

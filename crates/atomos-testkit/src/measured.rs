@@ -291,8 +291,9 @@ mod tests {
     /// builds and is not there, one it builds for no test, a tool a
     /// machine's test runs built and not there, a tool no machine's test
     /// runs, no program. Oracle: the table's `atomos-device-signer` (built
-    /// for machines' tests), `atomos-init` (carried), `atomos-weather`
-    /// (neither), `atomos-hardware-harness` (a tool a machine's test runs)
+    /// for machines' tests), `atomos-init` (carried),
+    /// `atomos-document-scanner` (neither), `atomos-hardware-harness` (a
+    /// tool a machine's test runs)
     /// and the manifests' `atomos-xtask` (a tool of the host's alone), and
     /// the command that builds each.
     #[test]
@@ -322,10 +323,10 @@ mod tests {
                 built_by: atomos_programs::BUILT_BY.to_owned(),
             })
         );
-        std::fs::write(at.path().join("atomos-weather"), b"").expect("written");
+        std::fs::write(at.path().join("atomos-document-scanner"), b"").expect("written");
         assert_eq!(
-            located("atomos-weather", at.path()),
-            Err(Untaken::BuiltForNoTest("atomos-weather"))
+            located("atomos-document-scanner", at.path()),
+            Err(Untaken::BuiltForNoTest("atomos-document-scanner"))
         );
         assert_eq!(
             located("atomos-nothing", at.path()),

@@ -1354,7 +1354,7 @@ at the rates that measurement assumes.
 | crates/atomos-forecasts/ | major | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | the forecasts service, fetching MET Norway's answers from outside; a fault is a missing forecast |
 | crates/atomos-forecasts/src/accounts.rs | major | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | part of the forecasts service; a fault is a missing or stale forecast |
 | crates/atomos-forecasts/src/answer.rs | major | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | the one reader of MET Norway's GeoJSON answer, fuzzed; a misread is refused |
-| crates/atomos-forecasts/src/cache.rs | critical | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | each person's forecasts kept apart in the cache directory; a fault discloses one person's places to another |
+| crates/atomos-forecasts/src/cache.rs | critical | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | each person's forecasts kept apart in the state directory; a fault discloses one person's places to another |
 | crates/atomos-forecasts/src/cell.rs | major | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | the cell of about 2 km a position falls in, the one place MET is asked for; a fault asks for the wrong place, visibly |
 | crates/atomos-forecasts/src/fetch.rs | major | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | part of the forecasts service; a fault is a missing or stale forecast |
 | crates/atomos-forecasts/src/interface.rs | major | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md); [0136](../decisions/0136-varlink-synchronous-for-the-network-manager-s-model.md) | the one reader of what reaches the service on its Varlink socket; a misread is refused |
@@ -2806,7 +2806,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/received.rs | minor | M7.5 | a test's OTLP receiver |
 | crates/atomos-testkit/src/repository.rs | minor | CONTRIBUTING §5d rule 50 | the one way a test makes a Git repository, its housekeeping off |
 | crates/atomos-testkit/src/retained/ | minor | CONTRIBUTING §7 | what a program keeps of work it repeats, found by Valgrind's memcheck over repetitions; its open descriptors as memcheck lists them |
-| crates/atomos-testkit/src/run.rs | minor | CONTRIBUTING §7 | a program a test runs to its end |
+| crates/atomos-testkit/src/run/ | minor | CONTRIBUTING §7 | a program a test runs to its end |
 | crates/atomos-testkit/src/said_lines.rs | minor | CONTRIBUTING §5d | the lines a program says, searched under one deadline |
 | crates/atomos-testkit/src/screen.rs | minor | CONTRIBUTING §7 | a machine's screen and keys |
 | crates/atomos-testkit/src/secure_boot.rs | minor | M8.51 | the db keys a test signs UKIs with, a project's, its next and another project's |

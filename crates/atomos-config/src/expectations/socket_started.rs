@@ -3,10 +3,11 @@
 //! The units held under a ceiling that a socket starts, claimed by their
 //! sockets: such a unit runs only while it is asked, so a running machine
 //! is asked whether its socket is active and listens where it is to, not
-//! whether the unit runs (decision 0224). The scan service is the one.
+//! whether the unit runs (decision 0224). The scan service and the
+//! Weather's forecast service are such units (decision 0206).
 
 use super::{Check, Expectation, Level, Origin, Section, dropped_in};
-use crate::schema::desktop::{SCAND_SOCKET, SCAND_UNIT};
+use crate::schema::desktop::{FORECASTS_SOCKET, FORECASTS_UNIT, SCAND_SOCKET, SCAND_UNIT};
 
 /// A socket that starts a unit held under a ceiling, at its first
 /// connection: the unit runs only while it is asked, and ends once nobody
@@ -29,12 +30,20 @@ impl Starting {
 }
 
 /// Every unit held under a ceiling that its socket starts: the scan
-/// service, whose socket is a stream (decision 0224).
-const STARTED_BY_A_SOCKET: [Starting; 1] = [Starting {
-    unit: SCAND_UNIT,
-    path: SCAND_SOCKET,
-    kind: "Stream",
-}];
+/// service (decision 0224) and the forecast service, which its hourly timer
+/// starts too (decision 0206), each socket a stream.
+const STARTED_BY_A_SOCKET: [Starting; 2] = [
+    Starting {
+        unit: SCAND_UNIT,
+        path: SCAND_SOCKET,
+        kind: "Stream",
+    },
+    Starting {
+        unit: FORECASTS_UNIT,
+        path: FORECASTS_SOCKET,
+        kind: "Stream",
+    },
+];
 
 /// The socket that starts `unit`, where a socket does.
 pub(super) fn started_by(unit: &str) -> Option<Starting> {

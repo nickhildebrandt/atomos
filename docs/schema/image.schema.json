@@ -303,7 +303,8 @@
               "files",
               "sound_recorder",
               "system_monitor",
-              "text_editor"
+              "text_editor",
+              "weather"
             ],
             "x-atomos-words": {
               "archive_manager": "Archive Manager: Create and modify an archive.",
@@ -314,7 +315,8 @@
               "files": "Files: Access and organize files.",
               "sound_recorder": "Sound Recorder: Record sound via the microphone and play it back.",
               "system_monitor": "System Monitor: View current processes and monitor system state.",
-              "text_editor": "Text Editor: View and edit text files."
+              "text_editor": "Text Editor: View and edit text files.",
+              "weather": "Weather: Show weather conditions and forecast."
             },
             "x-atomos-value": "word"
           },
@@ -335,7 +337,8 @@
               "files",
               "sound_recorder",
               "system_monitor",
-              "text_editor"
+              "text_editor",
+              "weather"
             ],
             "x-atomos-words": {
               "archive_manager": "Archive Manager: Create and modify an archive.",
@@ -346,7 +349,8 @@
               "files": "Files: Access and organize files.",
               "sound_recorder": "Sound Recorder: Record sound via the microphone and play it back.",
               "system_monitor": "System Monitor: View current processes and monitor system state.",
-              "text_editor": "Text Editor: View and edit text files."
+              "text_editor": "Text Editor: View and edit text files.",
+              "weather": "Weather: Show weather conditions and forecast."
             },
             "x-atomos-value": "word"
           },

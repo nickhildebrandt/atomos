@@ -2944,6 +2944,7 @@ dependencies = [
  "atomos-epoch",
  "atomos-error",
  "atomos-feeds",
+ "atomos-forecasts-interface",
  "atomos-hardware",
  "atomos-http",
  "atomos-image",

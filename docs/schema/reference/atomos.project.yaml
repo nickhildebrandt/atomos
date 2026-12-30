@@ -866,52 +866,52 @@ revoked_host_keys:
 administrators:
   - name: ada
     mail: ada@example.org
-    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID9llSiT/ZHgNFLlwSD5roOZZaUFu+qqLl1c1IGnOvEy
-    created: 2026-12-28
-    expires: 2027-12-28
+    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHHuYfZQqhP2Hs/83HRBnRvN6Tz5F5JC8tXDvF6UY8Hz
+    created: 2026-12-30
+    expires: 2027-12-30
     rights:
       - right: full
     admitted:
       by: ada
       signature: |
         -----BEGIN SSH SIGNATURE-----
-        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgnBy9R5ECzqB6Wx2XSSW0k4VDM2
-        lCDREWpdZ81Ba1B2EAAAAUYXRvbW9zLWFkbWluaXN0cmF0b3IAAAAAAAAABnNoYTUxMgAA
-        AFMAAAALc3NoLWVkMjU1MTkAAABAB58bhsNT/JM+cAO5THQWiGQq3QBKWM5rU3y97Gw2TO
-        zt/gDmun3HbgO5G3qFSwd46JL5OSfcz14bv+6Ryw+zAg==
+        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgZToVIXcN8Noy+P8R95ykAzO3UJ
+        gumZKFPScT2vbv398AAAAUYXRvbW9zLWFkbWluaXN0cmF0b3IAAAAAAAAABnNoYTUxMgAA
+        AFMAAAALc3NoLWVkMjU1MTkAAABAjEaX25d2HKzmj1XDrAwv36QUZhhyUebQuEs76m7ujz
+        gEVeb9PbdZz7ucNTqpegnXb1jxSDb4OUCbqtWuNrDQAQ==
         -----END SSH SIGNATURE-----
     renewed:
-      - key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJwcvUeRAs6gelsdl0kltJOFQzNpQg0RFqXWfNQWtQdh
-        created: 2026-12-28
-        expires: 2027-12-28
+      - key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGU6FSF3DfDaMvj/EfecpAMzt1CYLpmShT0nE9r279/f
+        created: 2026-12-30
+        expires: 2027-12-30
         signature: |
           -----BEGIN SSH SIGNATURE-----
-          U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgnBy9R5ECzqB6Wx2XSSW0k4VDM2
-          lCDREWpdZ81Ba1B2EAAAAcYXRvbW9zLWFkbWluaXN0cmF0b3ItcmVuZXdhbAAAAAAAAAAG
-          c2hhNTEyAAAAUwAAAAtzc2gtZWQyNTUxOQAAAECpF5TnITLegKa0OkFUNR0yYAj4E8UReM
-          gup7IlWtCS3qRVmhFhMwFsiG/TxQJemV+ABfKxyg4B4U+9eFXxsyEK
+          U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgZToVIXcN8Noy+P8R95ykAzO3UJ
+          gumZKFPScT2vbv398AAAAcYXRvbW9zLWFkbWluaXN0cmF0b3ItcmVuZXdhbAAAAAAAAAAG
+          c2hhNTEyAAAAUwAAAAtzc2gtZWQyNTUxOQAAAEDq2lxxAM7Tkhi81srPTd3VAHx7ZC0+81
+          ZqkIXhv897fDU3Csc7vDwJsFF/u84MAGhlZn2d+x6YRPU2R0TQP0wO
           -----END SSH SIGNATURE-----
   - name: bert
     mail: bert@example.org
-    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHe0xfVY2oZn4OQUQ3iMsQ+hBSA6gsujn2vTOfedFVz1
-    created: 2026-12-28
-    expires: 2027-12-28
+    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPY+nK/JPsWTmi+hS3uNETpVAvsCizPOzbkl7SVNFOZz
+    created: 2026-12-30
+    expires: 2027-12-30
     rights:
       - right: full
     admitted:
       by: ada
       signature: |
         -----BEGIN SSH SIGNATURE-----
-        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgP2WVKJP9keA0UuXBIPmug5llpQ
-        W76qouXVzUgac68TIAAAAUYXRvbW9zLWFkbWluaXN0cmF0b3IAAAAAAAAABnNoYTUxMgAA
-        AFMAAAALc3NoLWVkMjU1MTkAAABAwCTff3WUN2cza3bx4gTxsOHNL1IZ0BF9ZLnfaathbY
-        SOY6aroIVk1hiovYyc6rrHrUvxnjVtDETDpfpkcE81DQ==
+        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgce5h9lCqE/Yez/zcdEGdG83pPP
+        kXkkLy1cO8XpRjwfMAAAAUYXRvbW9zLWFkbWluaXN0cmF0b3IAAAAAAAAABnNoYTUxMgAA
+        AFMAAAALc3NoLWVkMjU1MTkAAABAgvAZHkggH4lpTFXcpAYR7kgLGYJsp4Iic+Vek6+ozq
+        ecx98n2KX/js7Ad9eYvn/+VasNm7j2uq3pqQ2somV7Cg==
         -----END SSH SIGNATURE-----
   - name: carl
     mail: carl@example.org
-    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID1go7NUxwQsZq/yfXTRwxkqgl/BqnBCPqN3/K+fyLhx
-    created: 2026-12-28
-    expires: 2027-12-28
+    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJCjYiZfkMOmatHLgXiRZvpRmcaN1+I+IOLTDEy9X+xK
+    created: 2026-12-30
+    expires: 2027-12-30
     rights:
       - right: rollout
         machines:
@@ -920,16 +920,16 @@ administrators:
       by: recovery
       signature: |
         -----BEGIN SSH SIGNATURE-----
-        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgqIpuIagz79gxxzj+2AEURX/c+Q
-        znOQLFM9W43FujepsAAAAUYXRvbW9zLWFkbWluaXN0cmF0b3IAAAAAAAAABnNoYTUxMgAA
-        AFMAAAALc3NoLWVkMjU1MTkAAABApBvuY9B59B29NAOO/o0niHmu/he90KUNmItR5t6Jk9
-        p2p1zE1BuMXDS2WxbF9dLPdOZ7H4vBYF2ioO827gWjBA==
+        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAg8RMSS4eKlOIKLIQiqGghQWcSyr
+        yXfaltbxc9N/CjdqUAAAAUYXRvbW9zLWFkbWluaXN0cmF0b3IAAAAAAAAABnNoYTUxMgAA
+        AFMAAAALc3NoLWVkMjU1MTkAAABAV4imJ1oMgYYpuykSRd+zgF46bvMw3iCiw9hCnr4OZ9
+        L2qSbHT1TVjNhzuu8ZDjGx2nFd2VKNK9yT9ijz4jfeBw==
         -----END SSH SIGNATURE-----
   - name: dora
     mail: dora@service.example.net
-    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE6F2cZYd2SZZF8g+W/oSXMznI/QsAKr40LBS8VJerN0
-    created: 2026-12-28
-    expires: 2027-12-28
+    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICqhm/+D4P7NCG0n3EXPDr7PPkurg00YUf5l7U6s09dB
+    created: 2026-12-30
+    expires: 2027-12-30
     external: true
     rights:
       - right: diagnostics
@@ -940,58 +940,58 @@ administrators:
       by: ada
       signature: |
         -----BEGIN SSH SIGNATURE-----
-        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgP2WVKJP9keA0UuXBIPmug5llpQ
-        W76qouXVzUgac68TIAAAAUYXRvbW9zLWFkbWluaXN0cmF0b3IAAAAAAAAABnNoYTUxMgAA
-        AFMAAAALc3NoLWVkMjU1MTkAAABAF8NfGf0wlBhto9SkBef7p+puVZR67gESqjFQx5cdgx
-        Yq7mBVTKZeHYF+XjMn/c5FFhIB+HFVa21oK2Cpvj1fAg==
+        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgce5h9lCqE/Yez/zcdEGdG83pPP
+        kXkkLy1cO8XpRjwfMAAAAUYXRvbW9zLWFkbWluaXN0cmF0b3IAAAAAAAAABnNoYTUxMgAA
+        AFMAAAALc3NoLWVkMjU1MTkAAABAQjNEiY1s4KF3RPOgfTEqG9jByotHOCQVL0KTsZkTIE
+        y5tbS2bVB6lculg0rs96njqdIJo2WEZIK9IRr9QlKrDA==
         -----END SSH SIGNATURE-----
 
 recovery:
-  key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHIldGrtQ+QiPfDl6IXWcyw5YEwG2vAtXN5+2Cn2OTYy
-  created: 2026-12-28
+  key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIONX0xbojM14bMzAI3Axjlgnw3TrvhTaKuUfauJt+DqJ
+  created: 2026-12-30
   scope: reference
   made:
     by: ada
     signature: |
       -----BEGIN SSH SIGNATURE-----
-      U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgP2WVKJP9keA0UuXBIPmug5llpQ
-      W76qouXVzUgac68TIAAAATYXRvbW9zLXJlY292ZXJ5LWtleQAAAAAAAAAGc2hhNTEyAAAA
-      UwAAAAtzc2gtZWQyNTUxOQAAAEAd1ZskNNF0ZRmNsHuSqoo84ScOqyUm1g38tLqTa6zLNz
-      Fh3O8a9sJLIWYWiDItIh3hQdTn0JHWOKFAE+h2/voB
+      U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgce5h9lCqE/Yez/zcdEGdG83pPP
+      kXkkLy1cO8XpRjwfMAAAATYXRvbW9zLXJlY292ZXJ5LWtleQAAAAAAAAAGc2hhNTEyAAAA
+      UwAAAAtzc2gtZWQyNTUxOQAAAEAH+/DO2ke4WDiLCt7S7aann4KwMoezzEhR/dbT/9CZfN
+      X9i4qucAOCXWcIsUfOIOmMEJUM6OUJeF86xYj8G68I
       -----END SSH SIGNATURE-----
   used:
-    - on: 2026-12-28
+    - on: 2026-12-30
       admitted: carl
-      fingerprint: SHA256:mGeWdqQE5Cb2kC/IgBaMYWGJMhL/hgg/L18TAvSJTE4
-      admission: SHA256:MlUR468T/rNYg+fgR4Rd8MbRx1v02qvIh12qG3KogUQ
+      fingerprint: SHA256:Kd5idpT3c9k2NKNZ8w+/yTHN6cfTn4OB5LO3sJNq6go
+      admission: SHA256:uRm1HDjqvyWpk26DLUV5nDPqc38TDRZEmXHvNz7EzNs
       signature: |
         -----BEGIN SSH SIGNATURE-----
-        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgqIpuIagz79gxxzj+2AEURX/c+Q
-        znOQLFM9W43FujepsAAAATYXRvbW9zLXJlY292ZXJ5LXVzZQAAAAAAAAAGc2hhNTEyAAAA
-        UwAAAAtzc2gtZWQyNTUxOQAAAEATvsqjRrDdhc4nYqUUWsT2c6RKVT7MwMECarFzQ45WWV
-        T3xokGopPlwKpJ99kcaQMj8yjF4tKB6ypeEq1mGOMN
+        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAg8RMSS4eKlOIKLIQiqGghQWcSyr
+        yXfaltbxc9N/CjdqUAAAATYXRvbW9zLXJlY292ZXJ5LXVzZQAAAAAAAAAGc2hhNTEyAAAA
+        UwAAAAtzc2gtZWQyNTUxOQAAAEAoQzg+cmLRMR7Ap7PxiG00X41SLH1b+lfZffu8vuT9Z0
+        DvbiCLSHfgDaHa1fqZ6Sg6mt7DR7HLq7rT3nH0ZKIH
         -----END SSH SIGNATURE-----
       confirmed:
         by: bert
         because: ada was away for a month, and nobody else could admit carl in time
         signature: |
           -----BEGIN SSH SIGNATURE-----
-          U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgd7TF9Vjahmfg5BRDeIyxD6EFID
-          qCy6Ofa9M5950VXPUAAAAcYXRvbW9zLXJlY292ZXJ5LWNvbmZpcm1hdGlvbgAAAAAAAAAG
-          c2hhNTEyAAAAUwAAAAtzc2gtZWQyNTUxOQAAAEBZhIGsj/kuTG8ACccfsHzoAne3GJ0RS+
-          oGSMv0OYvYhI98rSw9RDKoWhKLv2obU6zZdSKUPKdh776rv8rD3OwE
+          U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAg9j6cr8k+xZOaL6FLe40ROlUC+w
+          KLM87NuSXtJU0U5nMAAAAcYXRvbW9zLXJlY292ZXJ5LWNvbmZpcm1hdGlvbgAAAAAAAAAG
+          c2hhNTEyAAAAUwAAAAtzc2gtZWQyNTUxOQAAAEBOABI7cza0qSOE4QYaygx/95PBu2OEP/
+          zBNVBRnAZvb+gURz9UFumm1UXRUCJlL2SCFRSzt/3vYkDgocOHkFQH
           -----END SSH SIGNATURE-----
   rotated:
-    - key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKiKbiGoM+/YMcc4/tgBFEV/3PkM5zkCxTPVuNxbo3qb
-      created: 2026-12-28
+    - key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPETEkuHipTiCiyEIqhoIUFnEsq8l32pbW8XPTfwo3al
+      created: 2026-12-30
       scope: reference
-      replaced: 2026-12-28
+      replaced: 2026-12-30
       uses: 1
       by: ada
       signature: |
         -----BEGIN SSH SIGNATURE-----
-        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgP2WVKJP9keA0UuXBIPmug5llpQ
-        W76qouXVzUgac68TIAAAAYYXRvbW9zLXJlY292ZXJ5LXJvdGF0aW9uAAAAAAAAAAZzaGE1
-        MTIAAABTAAAAC3NzaC1lZDI1NTE5AAAAQJLSwiK0k2ZhlmqiaSkT6KZC1UcHLaCvW3ltHU
-        yCy4nvzNTeiCUPaOjxEMH+uaRO3o6JD5v7v2CdMHKADPtrNgA=
+        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgce5h9lCqE/Yez/zcdEGdG83pPP
+        kXkkLy1cO8XpRjwfMAAAAYYXRvbW9zLXJlY292ZXJ5LXJvdGF0aW9uAAAAAAAAAAZzaGE1
+        MTIAAABTAAAAC3NzaC1lZDI1NTE5AAAAQBxV+ncFdG1RaJlD3gVhPWGAUTwFDuaWSyQgi+
+        kbCmfksJZf//NqRUHzuy9Pql7/XCqNWolUvBje9Vvft1Y0RwY=
         -----END SSH SIGNATURE-----

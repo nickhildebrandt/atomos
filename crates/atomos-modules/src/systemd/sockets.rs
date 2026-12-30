@@ -78,7 +78,9 @@ impl Service {
 /// one socket, framed as `listening` says, its directory everyone's to
 /// enter, the socket handed whole to the one process it starts. A service
 /// [`Ordering::Early`] has its socket listening before `sysinit.target`,
-/// without systemd's default dependencies, which would order it after.
+/// without systemd's default dependencies, which would order it after; one
+/// whose profile is enforced has it listening once its profile's loader
+/// ran, and requires it.
 fn socket_unit(service: &Service, listening: &Listening) -> Unit {
     let mut what = Part::new("Unit");
     what.directive(
@@ -88,6 +90,17 @@ fn socket_unit(service: &Service, listening: &Listening) -> Unit {
     if service.ordering == Ordering::Early {
         what.directive("DefaultDependencies", "no")
             .directive("Before", "sysinit.target sockets.target");
+    }
+    if let Some(loader) = service.program.loader() {
+        // A service whose profile is enforced: its socket listens once the
+        // profile is loaded, so that the kernel holds it from the machine's
+        // start on, as every profile a unit names (decision 0323, amended
+        // 2026-12-29, its first condition), whether or not a connection
+        // started the service yet; a profile that is not loaded fails the
+        // loader, and the socket with it, which then starts nothing.
+        let loader = format!("{loader}.service");
+        what.directive("Requires", &loader)
+            .directive("After", loader);
     }
     let mut socket = Part::new("Socket");
     socket
@@ -106,4 +119,53 @@ fn socket_unit(service: &Service, listening: &Listening) -> Unit {
     let mut unit = Unit::new();
     unit.push(what).push(socket).push(install);
     unit
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_program_manifest::{Enforcement, ProgramManifest};
+
+    use super::{Framing, Listening, Service, socket_unit};
+
+    /// A service listening on a socket, its profile `enforced` or laid.
+    fn listening(apparmor: Enforcement) -> Service {
+        Service::declared(ProgramManifest {
+            apparmor,
+            ..ProgramManifest::new("atomos-thing", "A thing").running(&["/usr/bin/thing"])
+        })
+    }
+
+    /// Verifies: STD-SEC-77, M4.9. Technique: partition over the
+    /// enforcement. Oracle: decision 0323 as amended 2026-12-29 (every
+    /// profile a unit names loaded), systemd.unit(5)'s `Requires=` and
+    /// `After=`.
+    ///
+    /// The socket of a service whose profile is enforced requires that
+    /// profile's loader and listens after it; a socket whose service's
+    /// profile is laid alone names no loader.
+    #[test]
+    fn a_socket_listens_once_its_service_s_enforced_profile_is_loaded() {
+        let at = Listening {
+            path: "/run/atomos-thing/socket".to_owned(),
+            mode: 0o666,
+            owner: None,
+            framing: Framing::Stream,
+        };
+        let enforced = socket_unit(&listening(Enforcement::Enforced), &at)
+            .text()
+            .expect("it says itself");
+        for line in [
+            "Requires=atomos-profile@atomos-thing.service",
+            "After=atomos-profile@atomos-thing.service",
+        ] {
+            assert!(
+                enforced.lines().any(|said| said == line),
+                "{line}: {enforced}"
+            );
+        }
+        let laid = socket_unit(&listening(Enforcement::Laid), &at)
+            .text()
+            .expect("it says itself");
+        assert!(!laid.contains("atomos-profile@"), "{laid}");
+    }
 }

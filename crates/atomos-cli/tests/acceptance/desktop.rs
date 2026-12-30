@@ -1498,25 +1498,48 @@ pub(crate) fn quoted(names: &[String]) -> String {
 
 /// A value of a person's setting, as dconf keeps it.
 #[derive(Debug, Clone, Copy)]
-pub(crate) enum Setting {
+pub(crate) enum Setting<'a> {
     /// A boolean, `b`.
     Boolean(bool),
     /// A string, `s` -- an enumeration's too, by its nick.
     String(&'static str),
+    /// A list of strings, `as`.
+    Strings(&'a [&'a str]),
 }
 
-impl Setting {
+impl Setting<'_> {
     /// The value as a `GVariant` variant: its own bytes -- a boolean's one,
-    /// a string's with its closing zero -- a zero, and its type.
+    /// a string's with its closing zero, a list's strings each with its
+    /// closing zero and then each one's end as its framing offset, a byte
+    /// each -- a zero, and its type.
     fn variant(self) -> Vec<u8> {
         let mut bytes = match self {
             Self::Boolean(value) => vec![u8::from(value)],
             Self::String(value) => [value.as_bytes(), &[0]].concat(),
+            Self::Strings(values) => {
+                let mut list = Vec::new();
+                let mut ends = Vec::new();
+                for value in values {
+                    list.extend_from_slice(value.as_bytes());
+                    list.push(0);
+                    ends.push(list.len());
+                }
+                assert!(
+                    list.len() + ends.len() < usize::from(u8::MAX),
+                    "{values:?} is too long for offsets of a byte"
+                );
+                list.extend(
+                    ends.into_iter()
+                        .map(|end| u8::try_from(end).expect("an offset below the bound")),
+                );
+                list
+            }
         };
         bytes.push(0);
-        bytes.push(match self {
-            Self::Boolean(_) => b'b',
-            Self::String(_) => b's',
+        bytes.extend_from_slice(match self {
+            Self::Boolean(_) => b"b",
+            Self::String(_) => b"s",
+            Self::Strings(_) => b"as",
         });
         bytes
     }
@@ -1526,7 +1549,7 @@ impl Setting {
 /// by its dconf path and its value: what makes an app draw one picture, the
 /// same at any moment, where it would draw another by a timer or by the
 /// time of day.
-const FOR_THE_PICTURES: [(&str, Setting); 3] = [
+const FOR_THE_PICTURES: [(&str, Setting<'static>); 3] = [
     // `org.gnome.desktop.interface`'s `cursor-blink`, off: GTK reads it
     // through GSettings, the schema being on the machine, and draws the
     // caret of a text it has the focus in shown, never hidden -- as every
@@ -1570,18 +1593,11 @@ pub(crate) fn her_settings_for_the_pictures(machine: &Machine, port: u16, key: &
 
 /// Sets `ada`'s `setting`, a key by its dconf path, to `value`, as a
 /// settings app writes it: through dconf's service on her bus.
-pub(crate) fn her_setting(port: u16, key: &Path, setting: &str, value: Setting) {
-    let change = changeset(setting, value);
-    let bytes: Vec<String> = change.iter().map(u8::to_string).collect();
+pub(crate) fn her_setting(port: u16, key: &Path, setting: &str, value: Setting<'_>) {
     let tag = as_ada(
         port,
         key,
-        &format!(
-            "busctl --user call ca.desrt.dconf /ca/desrt/dconf/Writer/user \
-             ca.desrt.dconf.Writer Change ay {} {}",
-            change.len(),
-            bytes.join(" ")
-        ),
+        &setting_changed(setting, value),
         &format!("ada's {setting} could not be set"),
     );
     // The writer answers the change's tag, a string, once it is written.
@@ -1589,6 +1605,21 @@ pub(crate) fn her_setting(port: u16, key: &Path, setting: &str, value: Setting) 
         tag.starts_with("s \""),
         "dconf's writer answered {setting}'s change other than with its tag: {tag}"
     );
+}
+
+/// The call that sets `ada`'s `setting`, a key by its dconf path, to
+/// `value`, as a settings app writes it: dconf's writer's `Change` on her
+/// bus, a command of her shell -- for a scene that runs it beside what
+/// listens for its effect.
+pub(crate) fn setting_changed(setting: &str, value: Setting<'_>) -> String {
+    let change = changeset(setting, value);
+    let bytes: Vec<String> = change.iter().map(u8::to_string).collect();
+    format!(
+        "busctl --user call ca.desrt.dconf /ca/desrt/dconf/Writer/user \
+         ca.desrt.dconf.Writer Change ay {} {}",
+        change.len(),
+        bytes.join(" ")
+    )
 }
 
 /// A change of one key, as dconf's writer takes it
@@ -1600,7 +1631,7 @@ pub(crate) fn her_setting(port: u16, key: &Path, setting: &str, value: Setting) 
 /// maybe's closing zero, and the key's end as the entry's one framing
 /// offset; the array is the entry and its end, its one framing offset. Each
 /// offset is a byte, which holds for an array of up to 255 bytes.
-fn changeset(key: &str, value: Setting) -> Vec<u8> {
+fn changeset(key: &str, value: Setting<'_>) -> Vec<u8> {
     let mut entry = key.as_bytes().to_vec();
     entry.push(0);
     let key_end = entry.len();
@@ -2566,8 +2597,10 @@ fn a_unit_s_name_reaches_a_command_as_written() {
 fn a_change_of_a_setting_is_serialised_as_glib_serialises_it() {
     // GLib 2.84's own bytes of each `a{smv}` (`g_variant_get_data`), the
     // independent oracle: `{'/org/gnome/desktop/interface/cursor-blink':
-    // <false>}`, the same with `true`, whose one byte differs, and
-    // `{'/de/ts13/atomos/Clocks/panel': <'alarm'>}`.
+    // <false>}`, the same with `true`, whose one byte differs,
+    // `{'/de/ts13/atomos/Clocks/panel': <'alarm'>}`, and the Weather's
+    // places, `{'/de/ts13/atomos/Weather/places': <['DE/Bavaria/Munich']>}`
+    // and `<@as []>`.
     let caret = "/org/gnome/desktop/interface/cursor-blink";
     let mut caret_off = caret.as_bytes().to_vec();
     caret_off.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 98, 0, 42, 53]);
@@ -2585,6 +2618,18 @@ fn a_change_of_a_setting_is_serialised_as_glib_serialises_it() {
         0, 0, 0, 0, 0, 0, 0, 100, 105, 115, 107, 115, 0, 0, 115, 0, 42, 58,
     ]);
     assert_eq!(changeset(page, Setting::String("disks")), disks);
+    let places = "/de/ts13/atomos/Weather/places";
+    let mut munich = places.as_bytes().to_vec();
+    munich.extend_from_slice(&[0, 0]);
+    munich.extend_from_slice(b"DE/Bavaria/Munich");
+    munich.extend_from_slice(&[0, 18, 0, 97, 115, 0, 31, 56]);
+    assert_eq!(
+        changeset(places, Setting::Strings(&["DE/Bavaria/Munich"])),
+        munich
+    );
+    let mut none = places.as_bytes().to_vec();
+    none.extend_from_slice(&[0, 0, 0, 97, 115, 0, 31, 37]);
+    assert_eq!(changeset(places, Setting::Strings(&[])), none);
     // What the test sends is those bytes: the caret off, the Alarms page,
     // the File Systems.
     assert_eq!(

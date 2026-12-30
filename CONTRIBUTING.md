@@ -16080,7 +16080,7 @@ entries and no others -- the sixteenth's none since its start of the
 greeter ended (block greeterunit), and the nineteenth's two files come
 with the blocks that write them -- and more that are test
 environment, never on a build path: `atomos-testkit/src/qemu/mod.rs` starts QEMU for the
-acceptance tests, `atomos-testkit/src/run.rs` runs a program a test runs
+acceptance tests, `atomos-testkit/src/run/mod.rs` runs a program a test runs
 to its end -- `atomos` as a reader of the manual runs it -- and ends its
 process group at its deadline, `atomos-desktop-testkit/src/display.rs` starts, each
 under `setpriv --pdeathsig KILL` and by that one program, the headless

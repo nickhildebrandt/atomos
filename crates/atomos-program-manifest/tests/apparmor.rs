@@ -18,7 +18,7 @@ use std::num::NonZeroU8;
 use atomos_program_manifest::{
     ABI, Access, AddressFamily, Capability, Class, Command, Device, Enforcement, Exception, Grant,
     Handed, Kind, Mounting, Network, Observed, PersonBus, PersonsOwn, Pids, Preserved, Profile,
-    ProgramManifest, Root, Rule, Screen, Session, Shown, Slice, SocketType, User,
+    ProgramManifest, Root, Rule, Screen, Session, Shown, Slice, SocketType, Trust, User,
 };
 
 use common::plain;
@@ -46,6 +46,97 @@ fn grant<'a>(profile: &'a atomos_program_manifest::Profile, because: &str) -> &'
         .iter()
         .find(|grant| grant.because.starts_with(because))
         .map_or(&[], |grant| grant.rules.as_slice())
+}
+
+/// The paths of the resolver and of the machine's trust store
+/// (decision 0323, amended 2026-12-30): what `getaddrinfo(3)` reads by
+/// `nsswitch.conf(5)`, `host.conf(5)`, `hosts(5)`, `gai.conf(5)` and
+/// `resolv.conf(5)` -- and where a machine that joins networks links the
+/// last --, the hashed roots and the certificates they link to, OpenSSL's
+/// configuration and the project's declared exceptions.
+const SYSTEM_STORE: [&str; 12] = [
+    "/etc/nsswitch.conf",
+    "/etc/host.conf",
+    "/etc/hosts",
+    "/etc/gai.conf",
+    "/etc/resolv.conf",
+    "/run/NetworkManager/resolv.conf",
+    "/etc/ssl/certs/",
+    "/etc/ssl/certs/**",
+    "/usr/share/ca-certificates/**",
+    "/usr/local/share/ca-certificates/**",
+    "/etc/ssl/openssl.cnf",
+    "/etc/atomos/cryptographic-exceptions",
+];
+
+/// Verifies: STD-SEC-38, M4.9. Technique: partition over the trust, a
+/// program that reaches the Internet each way. Oracle: decision 0323 as
+/// amended 2026-12-30 (the coordinator's ruling of 12:40): a program whose
+/// manifest names the machine's trust store reads the resolver's files and
+/// the store, read only, in one rule; one that does not, none of them.
+///
+/// A program that trusts the machine's store is granted the resolver's
+/// files and the store, each read only, under one reason; one that reaches
+/// the Internet and trusts only its own is granted not one of those paths.
+#[test]
+fn the_resolver_and_the_trust_store_are_read_only_by_a_program_that_trusts_the_machine_s_store() {
+    let reaching = |trust: Trust| ProgramManifest {
+        network: Network::Internet,
+        trust,
+        ..plain()
+    };
+    let trusting = profile_of(&reaching(Trust::SystemStore));
+    assert_eq!(
+        grant(
+            &trusting,
+            "Its servers reached by name and trusted by the machine's store"
+        ),
+        SYSTEM_STORE.map(|path| file(path, Access::Read))
+    );
+    for path in SYSTEM_STORE {
+        assert!(
+            trusting.text().contains(&format!("  {path} r,\n")),
+            "{path}"
+        );
+    }
+    let own = profile_of(&reaching(Trust::Own));
+    for rule in own.rules() {
+        if let Rule::File { path, .. } = rule {
+            assert!(!SYSTEM_STORE.contains(&path.as_str()), "{path}");
+        }
+    }
+    assert_eq!(
+        plain().trust,
+        Trust::Own,
+        "the closed end trusts nothing of the machine's"
+    );
+}
+
+/// Verifies: STD-SEC-38, M4.9. Technique: partition over the accounts.
+/// Oracle: decision 0323 as amended 2026-12-30 -- a program that says it
+/// reads the machine's accounts reads `/etc/passwd`, read only, in one
+/// rule; one that does not, not at all.
+///
+/// A program whose manifest says it reads the accounts is granted
+/// `/etc/passwd` alone, read only, under one reason; the closed end says
+/// nothing of them and is granted no such file.
+#[test]
+fn the_accounts_are_read_only_by_a_program_that_says_it_reads_them() {
+    let reading = profile_of(&ProgramManifest {
+        accounts: true,
+        ..plain()
+    });
+    assert_eq!(
+        grant(&reading, "The machine's accounts"),
+        [file("/etc/passwd", Access::Read)]
+    );
+    assert!(reading.text().contains("  /etc/passwd r,\n"));
+    assert!(!plain().accounts, "the closed end reads no accounts");
+    assert!(
+        profile_of(&plain())
+            .rules()
+            .all(|rule| !matches!(rule, Rule::File { path, .. } if path == "/etc/passwd"))
+    );
 }
 
 /// Verifies: STD-SEC-38, M4.9. Technique: partition. Oracle: specification.
