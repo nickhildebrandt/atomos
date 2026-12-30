@@ -334,9 +334,10 @@ use atomos_testkit::served::Served;
 use atomos_testkit::timeout::Timeout;
 
 use acceptance::atomos_test::{
-    FIREWALL_ANSWERS, THE_FLAGSHIP_ATTACKS, THE_FLAGSHIP_BREAKS, atomos_test_run, atomos_test_told,
-    broken_and_mended, every_claim_of_the_member_held, held_when_first_told, left_unbroken,
-    not_asked, only_the_flagship_s_attacks_not_asked, release_tier, the_prober_held_its_own_claims,
+    FIREWALL_ANSWERS, THE_FLAGSHIP_ATTACKS, THE_FLAGSHIP_BREAKS, atomos_test_narrowed,
+    atomos_test_run, atomos_test_told, broken_and_mended, every_claim_of_the_member_held,
+    held_when_first_told, left_unbroken, not_asked, only_the_flagship_s_attacks_not_asked,
+    release_tier, the_prober_held_its_own_claims,
 };
 use acceptance::booted::{
     beside_its_own, claim_held, every_claim_it_makes_about_itself, hashed_by, it_handed_over,
@@ -2017,6 +2018,18 @@ fn every_test_of_steps_is_a_test_of_its_own() {
         acceptance::threats::STEPS.len() + 1,
         "a call of `step_taken` a step, and this pattern's own"
     );
+}
+
+#[test]
+fn the_release_tier_asks_each_of_the_guarding_gateway_s_claims_once_and_disturbs_it_once() {
+    // The release tier leaves out nothing a merge leaves out to save its
+    // time, and does nothing twice: the gateway's tests of steps stay narrow
+    // in it, and what they leave out is asked by the test of the feeds
+    // alone. Nothing is built or booted.
+    // Technique: a partition held by data. Oracle: the claims the gateway's
+    // project derives, each left out by all but one of its nine tests as
+    // each says it in the release tier, and the disturbances by all but one.
+    acceptance::threats::each_asked_once_in_the_release_tier(&workspace());
 }
 
 // --- the flagship, bound ----------------------------------------------------
