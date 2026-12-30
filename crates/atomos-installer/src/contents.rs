@@ -350,17 +350,18 @@ mod tests {
                 file.write_all_at(&table.back, DISK - table.back.len() as u64)
                     .expect("written");
                 if let Some(files) = esp.as_ref().filter(|files| !files.is_empty()) {
-                    let files: Vec<atomos_image::fat::File<'_>> = files
+                    let files: Vec<atomos_fat::write::File<'_>> = files
                         .iter()
-                        .map(|(path, contents)| atomos_image::fat::File { path, contents })
+                        .map(|(path, contents)| atomos_fat::write::File { path, contents })
                         .collect();
-                    let volume = atomos_image::fat::write(
+                    let volume = atomos_fat::write::write(
                         &files,
-                        (
-                            u32::try_from(ESP.0 / per).expect("small"),
-                            u32::try_from(ESP.1 / per).expect("small"),
-                        ),
-                        sector,
+                        atomos_fat::write::Layout {
+                            hidden: u32::try_from(ESP.0 / per).expect("small"),
+                            sectors: u32::try_from(ESP.1 / per).expect("small"),
+                            sector: sector.fat(),
+                        },
+                        &atomos_fat::write::Format::ESP,
                     )
                     .expect("a volume");
                     for piece in &volume.pieces {
@@ -534,14 +535,16 @@ mod tests {
         answered: u64,
     }
 
-    impl atomos_fat::medium::Medium for Failing {
+    impl atomos_fat::medium::Source for Failing {
         fn load(&self, bytes: &mut [u8], at: u64) -> Result<(), std::io::Error> {
             if at + bytes.len() as u64 > self.answered {
                 return Err(std::io::Error::from_raw_os_error(5));
             }
             self.file.read_exact_at(bytes, at)
         }
+    }
 
+    impl atomos_fat::medium::Medium for Failing {
         fn store(&self, _: &[u8], _: u64) -> Result<(), std::io::Error> {
             Err(std::io::Error::from_raw_os_error(30))
         }

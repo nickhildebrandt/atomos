@@ -582,22 +582,23 @@ fn installed_for(file: &Path, machine: &str) {
     disk.write_all_at(&table.back, bytes - table.back.len() as u64)
         .expect("written");
     let settings = format!("hostname: {machine}\npools:\n  - pool: data\n    disks: [{SERIAL}]\n");
-    let volume = atomos_image::fat::write(
+    let volume = atomos_fat::write::write(
         &[
-            atomos_image::fat::File {
+            atomos_fat::write::File {
                 path: "EFI/ATOMOS/MACHINE.ID",
                 contents: b"0123456789abcdef0123456789abcdef\n",
             },
-            atomos_image::fat::File {
+            atomos_fat::write::File {
                 path: "EFI/ATOMOS/SETTINGS.YML",
                 contents: settings.as_bytes(),
             },
         ],
-        (
-            u32::try_from(LAID_ESP.0 / per).expect("small"),
-            u32::try_from(LAID_ESP.1 / per).expect("small"),
-        ),
-        sector,
+        atomos_fat::write::Layout {
+            hidden: u32::try_from(LAID_ESP.0 / per).expect("small"),
+            sectors: u32::try_from(LAID_ESP.1 / per).expect("small"),
+            sector: sector.fat(),
+        },
+        &atomos_fat::write::Format::ESP,
     )
     .expect("a volume");
     for piece in &volume.pieces {
