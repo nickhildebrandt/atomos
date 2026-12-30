@@ -2,8 +2,8 @@
 
 //! The words a session file holds, each a type that holds only what it
 //! may: a draft's identifier, a document's URI, an encoding's name, a
-//! language's identifier, a spelling dictionary's language and a draft's
-//! title.
+//! language's identifier, a spelling dictionary's language, a draft's
+//! title and the stamp of a draft's file.
 //!
 //! Upstream kept each as a bare string and trusted it: the draft identifier
 //! read from `session.gvariant` became a path below the drafts directory
@@ -50,6 +50,12 @@ pub const LONGEST_ENCODING: usize = 40;
 /// bytes long, and a dictionary's code (`en_GB-ise`, `ca_ES-valencia`)
 /// fewer; the bound keeps a damaged file from holding more.
 pub const LONGEST_LANGUAGE: usize = 128;
+
+/// The longest stamp of a file, in bytes: its entity tag -- a local
+/// file's is its modification time, some 20 bytes; a remote backend's an
+/// HTTP entity tag or a revision --, its size, and a local file's device
+/// and inode, some 60 bytes more, with room to spare.
+pub const LONGEST_STAMP: usize = 256;
 
 /// Why a word is not a value of its type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -447,4 +453,55 @@ pub enum Language {
     Plain,
     /// The language of this identifier.
     Id(LanguageId),
+}
+
+/// What a draft's file was when the person last read or saved it: the
+/// stamp the program gives a file -- its entity tag, its size and a local
+/// file's device and inode, as GIO says them -- which a restored draft is
+/// compared with, so that a file changed since is told to the person
+/// before a save writes over it (new in the port, roadmap M22.737;
+/// upstream took the file as it found it at the restore). The program's
+/// own text, opaque here: printable ASCII, never empty, at most
+/// [`LONGEST_STAMP`] bytes.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Stamp(String);
+
+impl Stamp {
+    /// The stamp as it is written.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl FromStr for Stamp {
+    type Err = Malformed;
+
+    fn from_str(word: &str) -> Result<Self, Malformed> {
+        checked(word, LONGEST_STAMP, |character| {
+            character == ' ' || character.is_ascii_graphic()
+        })?;
+        Ok(Self(word.to_owned()))
+    }
+}
+
+impl TryFrom<String> for Stamp {
+    type Error = Malformed;
+
+    fn try_from(word: String) -> Result<Self, Malformed> {
+        word.parse()
+    }
+}
+
+impl From<Stamp> for String {
+    fn from(stamp: Stamp) -> Self {
+        stamp.0
+    }
+}
+
+impl fmt::Display for Stamp {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
 }

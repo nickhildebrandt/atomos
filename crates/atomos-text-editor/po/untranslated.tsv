@@ -2,6 +2,8 @@
 # The messages new in the port that a language of LINGUAS does not translate yet: context, identifier, the release that translates them.
 # A working state, never an exemption: the list is empty at every release, and atomos-ci's release refuses one that is not (the rulebook, R9.5).
 	Open in _Files	new in the port: the item of the folder pane's row menu that shows a row's file or folder in Files (roadmap M12.22), the menu being new; eo carries its translation of "_Open in Files" with the access key on the word for Files; translated by the next release
+	Your changes were not saved: another program changed the file since you opened or saved it.	new in the port (roadmap M22.737): the info bar of a file another program changed, once a save by hand was refused over the change; translated by the next release
+	Save a _Copy	new in the port (roadmap M22.737): the act of the info bar of a refused save; Evince's catalogues translate it in every shipped language but Norwegian Nynorsk, taken by the next release
 	Folder	new in the port: the accessible name of the folder's utility pane, the region that holds the tree (roadmap M12.22, M22.184), the pane being new
 shortcut window	Close Window	new in the port: the kit's one wording of a start-up or common shortcut row; each catalogue carries its translation of the row the kit's replaced, else a sibling app's of the same words, and a language without either leaves it untranslated
 	Could be read only in part and is gone: only the part that was read is saved	new in the port (roadmap M12.96): the question at closing says of a remnant that only the part read is saved; translated by the next release

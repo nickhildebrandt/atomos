@@ -102,8 +102,16 @@ msgstr "Datei wurde auf dem Datenträger geändert"
 msgid "The file has been changed by another program."
 msgstr "Die Datei wurde durch ein anderes Programm geändert."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Your changes were not saved: another program changed the file since you opened or saved it."
+msgstr "Ihre Änderungen wurden nicht gespeichert: Ein anderes Programm hat die Datei geändert, seit Sie sie geöffnet oder gespeichert haben."
+
 msgid "_Discard Changes and Reload"
 msgstr "Änderungen verwerfen und _neu laden"
+
+# Taken from GNOME's evince catalogue (48.1, as Debian 13 ships it).
+msgid "Save a _Copy"
+msgstr "Eine Kopie _speichern"
 
 msgid "Document Restored"
 msgstr "Dokument wiederhergestellt"

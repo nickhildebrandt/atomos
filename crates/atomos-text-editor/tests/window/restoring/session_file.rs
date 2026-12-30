@@ -99,7 +99,7 @@ pub(super) fn write_state(directory: &Path, state: &State) {
 }
 
 /// The session file under `directory`, where it is there and read.
-pub(super) fn read_state(directory: &Path) -> Option<State> {
+pub(crate) fn read_state(directory: &Path) -> Option<State> {
     std::fs::read(directory.join(model::FILE_NAME))
         .ok()
         .and_then(|bytes| model::read(&bytes).ok())

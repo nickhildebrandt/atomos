@@ -229,6 +229,15 @@
                                 <property name="wrap-mode">word-char</property>
                               </object>
                             </child>
+                            <child>
+                              <object class="GtkLabel" id="overwrite_refused_label">
+                                <property name="label" translatable="yes">Your changes were not saved: another program changed the file since you opened or saved it.</property>
+                                <property name="visible">false</property>
+                                <property name="xalign">0</property>
+                                <property name="wrap">true</property>
+                                <property name="wrap-mode">word-char</property>
+                              </object>
+                            </child>
                           </object>
                         </child>
                         <child>
@@ -248,6 +257,15 @@
                             <property name="halign">end</property>
                             <property name="valign">center</property>
                             <property name="action-name">page.reload</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton" id="save_copy_button">
+                            <property name="label" translatable="yes">Save a _Copy</property>
+                            <property name="visible">false</property>
+                            <property name="use-underline">true</property>
+                            <property name="valign">center</property>
+                            <property name="action-name">page.save-as</property>
                           </object>
                         </child>
                       </object>
