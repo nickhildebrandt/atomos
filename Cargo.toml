@@ -85,6 +85,7 @@ members = [
     "crates/atomos-ci",
     "crates/atomos-conformance",
     "crates/atomos-manual-build",
+    "crates/atomos-manual-pictures",
     "crates/atomos-cryptography",
     "crates/atomos-scan",
     "crates/atomos-update",
@@ -827,6 +828,7 @@ atomos-network-pppoe = { path = "crates/atomos-network-pppoe", version = "0.1.0"
 atomos-netlink = { path = "crates/atomos-netlink", version = "0.1.0" }
 atomos-ruleset = { path = "crates/atomos-ruleset", version = "0.1.0" }
 atomos-yaml = { path = "crates/atomos-yaml", version = "0.1.0" }
+atomos-manual-pictures = { path = "crates/atomos-manual-pictures", version = "0.1.0" }
 atomos-yaml-edit = { path = "crates/atomos-yaml-edit", version = "0.1.0" }
 atomos-ingress = { path = "crates/atomos-ingress", version = "0.1.0" }
 atomos-ingress-definition = { path = "crates/atomos-ingress-definition", version = "0.1.0" }
