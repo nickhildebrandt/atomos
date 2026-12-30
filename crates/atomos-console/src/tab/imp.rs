@@ -82,6 +82,10 @@ pub struct Tab {
     /// The unique name of the service that started it, checked as the
     /// image's.
     pub(super) owner: RefCell<Option<String>>,
+    /// The system bus the person's manager is anchored on, which the
+    /// service's owner is checked by: its window's, given as the shell
+    /// starts.
+    pub(super) system_bus: RefCell<String>,
     /// The listening for the ends of shells.
     pub(super) ends: RefCell<Option<gio::SignalSubscription>>,
     /// The ends heard before the shell's unit was known: each sender,

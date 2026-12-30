@@ -16,6 +16,7 @@ use std::time::Duration;
 use atomos_dbus::authentication::{Begun, Guid, Server};
 use atomos_dbus::message::Message;
 use atomos_dbus::value::Value;
+use atomos_namespace::ReverseDomainName;
 
 use crate::peers::{readable, waiting};
 use crate::timeout::Timeout;
@@ -154,6 +155,20 @@ impl Client {
             .and_then(|answer| answer.with_body(body))
             .expect("an answer");
         self.send(&answer);
+    }
+
+    /// `call` refused with the error `name` saying `text`, from the bus --
+    /// as a bus refuses a call of its own methods, which a client believes
+    /// from the bus alone.
+    ///
+    /// # Panics
+    ///
+    /// Where the refusal cannot be made or sent.
+    pub fn refuse(&mut self, call: &Message, name: ReverseDomainName, text: &str) {
+        let refusal = Message::error(call, name, text)
+            .and_then(|refusal| refusal.with_sender("org.freedesktop.DBus"))
+            .expect("a refusal");
+        self.send(&refusal);
     }
 
     /// `bytes` written as they are.

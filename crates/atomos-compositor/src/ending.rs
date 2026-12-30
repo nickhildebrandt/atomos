@@ -35,7 +35,11 @@
 //!    thread of its own, so that the loop goes on serving the clients while
 //!    the bus answers, once the session's start is closed
 //!    ([`Interlock::close`]): a start in flight answered first, and none
-//!    asked after.
+//!    asked after. The manager asked is the holder of systemd's name that
+//!    the system's manager names as hers, anchored first
+//!    ([`atomos_systemd_client::anchor`], attack-r19-1): a program of the
+//!    person's that took the name is refused, said with the anchoring's
+//!    word in the entry's field `REFUSAL`, and swallows no end.
 //! 3. **The apps waited for**: the loop turns on until the last client
 //!    that is no part of the shell's has left ([`Session::app_count`]), or
 //!    [`ENDING`] has passed, or the manager refused; a client still
@@ -61,10 +65,11 @@ use atomos_event_loop::{EventLoop, Received, RegistrationToken};
 use atomos_journal::entry::Entry;
 use atomos_journal::message::compositor::{
     COMPOSITOR_CLIENTS_LEFT, COMPOSITOR_CLIENTS_LEFT_CONNECTED, COMPOSITOR_MANAGER_SILENT,
-    COMPOSITOR_NESTED, COMPOSITOR_SESSION_END_NOT_ASKED, COMPOSITOR_SESSION_ENDING,
+    COMPOSITOR_NESTED, COMPOSITOR_SESSION_END_NOT_ASKED, COMPOSITOR_SESSION_ENDING, REFUSAL,
 };
 use atomos_journal::{Journal, Priority, Said};
-use atomos_systemd_client::manager::{self, Mode};
+use atomos_systemd_client::anchor;
+use atomos_systemd_client::manager::{self, Instance, Mode};
 
 use crate::session::{self, Screen, Session};
 use crate::starting::Interlock;
@@ -80,9 +85,10 @@ pub const TARGET: &str = "graphical-session.target";
 /// compositor.
 pub const ENDING: Duration = Duration::from_secs(5);
 
-/// The longest opening the connection to the session's bus takes, and
-/// again the longest the manager's answer takes, on their own thread: the
-/// session's bus answers within milliseconds.
+/// The longest opening the connection to the session's bus takes, again
+/// the longest opening the one to the system bus takes, again the longest
+/// the manager's anchoring takes, and again the longest its answer takes,
+/// on their own thread: each bus answers within milliseconds.
 pub const ASKING: Duration = Duration::from_secs(1);
 
 /// What a compositor that is not its session's display server says as it
@@ -97,6 +103,14 @@ pub enum Error {
     /// The session's bus could not be reached.
     #[error("the session's bus could not be reached")]
     Bus(#[from] connection::Error),
+    /// The system bus, where the person's manager is anchored, could not
+    /// be reached.
+    #[error("the system bus could not be reached")]
+    System(#[source] connection::Error),
+    /// The holder of systemd's name on the session's bus was not anchored
+    /// as the person's manager.
+    #[error("the person's service manager was not anchored")]
+    Unanchored(#[from] anchor::Refusal),
     /// The manager refused, or could not be asked.
     #[error("the person's service manager did not stop {TARGET}")]
     Manager(#[from] atomos_systemd_client::Error),
@@ -111,9 +125,9 @@ enum Answer {
     Refused,
 }
 
-/// The manager's answer once it came, with the line that says it: taken by
-/// the wait.
-type Told = Rc<RefCell<Option<(Answer, Said)>>>;
+/// The manager's answer once it came, with the line that says it and the
+/// anchoring's word where it refused: taken by the wait.
+type Told = Rc<RefCell<Option<(Answer, Said, Option<&'static str>)>>>;
 
 /// What the wait does next.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -124,22 +138,27 @@ enum Next {
     End(Option<Said>),
 }
 
-/// Asks the person's service manager on the bus at `address` to end the
-/// graphical session: `StopUnit` of [`TARGET`], the job replacing any other
-/// of the unit's.
+/// Asks the person's service manager on the session's bus at `address`,
+/// anchored on the system bus at `system`, to end the graphical session:
+/// `StopUnit` of [`TARGET`], the job replacing any other of the unit's.
 ///
 /// # Errors
 ///
-/// [`Error`] where the bus cannot be reached or the manager refuses.
-pub fn ask(address: &str) -> Result<(), Error> {
+/// [`Error`] where a bus cannot be reached, the manager is not anchored, or
+/// it refuses.
+pub fn ask((address, system): (&str, &str)) -> Result<(), Error> {
     let mut connection = Connection::open(address, ASKING)?;
-    manager::stop_unit(TARGET, Mode::Replace)?.on(&mut connection, ASKING)?;
+    let mut system = Connection::open(system, ASKING).map_err(Error::System)?;
+    let manager = anchor::anchored(&mut connection, &mut system, ASKING)?;
+    manager::stop_unit(Instance::User(&manager), TARGET, Mode::Replace)?
+        .on(&mut connection, ASKING)?;
     Ok(())
 }
 
 /// Ends `session`, turned by `event_loop`, as the module says: its
 /// `listening` socket removed, its graphical session asked to end through
-/// the session's bus at `bus` where there is one, once `start` is closed,
+/// the session's bus at `bus` where there is one, the person's manager
+/// anchored on the system bus at `system`, once `start` is closed,
 /// and its clients waited for; every entry said through `record`, but the
 /// debug detail, which `journal` takes ([`Session::say_said`]).
 ///
@@ -151,7 +170,7 @@ pub fn end<S: Screen + 'static>(
     session: &mut Session<S>,
     event_loop: &mut EventLoop<Session<S>>,
     listening: RegistrationToken,
-    (bus, start): (Option<&str>, &Interlock),
+    (bus, system, start): (Option<&str>, &str, &Interlock),
     mut record: impl FnMut(&Entry<'_>),
     journal: &mut dyn Journal,
 ) -> Result<(), session::Error> {
@@ -163,14 +182,19 @@ pub fn end<S: Screen + 'static>(
         record(&Entry::new(Priority::Info, &COMPOSITOR_NESTED, NESTED));
         return Ok(());
     }
-    let told = asked(event_loop, address.to_owned(), start.clone())?;
+    let told = asked(
+        event_loop,
+        (address.to_owned(), system.to_owned()),
+        start.clone(),
+    )?;
     let connected = session.app_count();
     let asked_us = now_us()?;
     let mut answer = None;
     loop {
         session.say_said(&mut record, journal);
-        if let Some((state, (priority, message, line))) = told.borrow_mut().take() {
-            record(&Entry::new(priority, message, &line));
+        if let Some((state, (priority, message, line), word)) = told.borrow_mut().take() {
+            let word: Vec<_> = word.map(|word| (REFUSAL, word)).into_iter().collect();
+            record(&Entry::new(priority, message, &line).with(&word));
             answer = Some(state);
         }
         let waited_us = now_us()?.saturating_sub(asked_us);
@@ -234,12 +258,13 @@ fn next(answer: Option<Answer>, connected: usize, left: usize, waited_us: i64) -
     }))
 }
 
-/// Asks, on a thread of its own, the person's service manager on the bus
-/// at `address` to end the graphical session, once `start` is closed; what
-/// it answered comes in the loop of `event_loop`, into what this answers.
+/// Asks, on a thread of its own, the person's service manager on the
+/// session's bus at `address`, anchored on the system bus at `system`, to
+/// end the graphical session, once `start` is closed; what it answered
+/// comes in the loop of `event_loop`, into what this answers.
 fn asked<S: Screen + 'static>(
     event_loop: &EventLoop<Session<S>>,
-    address: String,
+    (address, system): (String, String),
     start: Interlock,
 ) -> Result<Told, session::Error> {
     let told: Told = Rc::new(RefCell::new(None));
@@ -261,14 +286,14 @@ fn asked<S: Screen + 'static>(
             // The one value of a channel of one is never refused as full;
             // the loop may be gone by then, and nobody is left to tell.
             start.close();
-            let _sent = sender.send(ask(&address));
+            let _sent = sender.send(ask((&address, &system)));
         })?;
     Ok(told)
 }
 
-/// What the manager's answer `asked` means for the wait, and the line that
-/// says it.
-fn answered_as(asked: Result<(), Error>) -> (Answer, Said) {
+/// What the manager's answer `asked` means for the wait, the line that
+/// says it, and the anchoring's word where it refused.
+fn answered_as(asked: Result<(), Error>) -> (Answer, Said, Option<&'static str>) {
     match asked {
         Ok(()) => (
             Answer::Ending,
@@ -279,6 +304,7 @@ fn answered_as(asked: Result<(), Error>) -> (Answer, Said) {
                     "the person's graphical session ends: {TARGET} stops in their service manager"
                 ),
             ),
+            None,
         ),
         Err(error) => (
             Answer::Refused,
@@ -291,6 +317,10 @@ fn answered_as(asked: Result<(), Error>) -> (Answer, Said) {
                     atomos_error::said(&error)
                 ),
             ),
+            match error {
+                Error::Unanchored(refusal) => Some(refusal.word()),
+                Error::Bus(_) | Error::System(_) | Error::Manager(_) => None,
+            },
         ),
     }
 }
@@ -308,7 +338,8 @@ mod tests {
 
     #[test]
     fn an_answer_ends_the_session_or_says_why_it_cannot() {
-        let (answer, (priority, message, line)) = answered_as(Ok(()));
+        let (answer, (priority, message, line), word) = answered_as(Ok(()));
+        assert_eq!(word, None);
         assert_eq!(
             (answer, priority, message.name),
             (
@@ -325,7 +356,8 @@ mod tests {
                 text: String::from("no manager"),
             },
         ));
-        let (answer, (priority, message, line)) = answered_as(Err(refused));
+        let (answer, (priority, message, line), word) = answered_as(Err(refused));
+        assert_eq!(word, None);
         assert_eq!(
             (answer, priority, message.name),
             (
@@ -348,6 +380,21 @@ mod tests {
             "the person's graphical session could not be asked to end, and its clients end with \
              the compositor: the session's bus could not be reached: the bus closed the connection"
         );
+        let unreached = Error::System(connection::Error::Closed);
+        assert_eq!(
+            answered_as(Err(unreached)).1.2,
+            "the person's graphical session could not be asked to end, and its clients end with \
+             the compositor: the system bus could not be reached: the bus closed the connection"
+        );
+        // A program of the person's holding systemd's name: refused, said
+        // with the anchoring's word.
+        let impostor = Error::Unanchored(atomos_systemd_client::anchor::Refusal::Impostor {
+            holder: String::from(":1.32"),
+            uid: 1000,
+            main: 900,
+        });
+        let (answer, _, word) = answered_as(Err(impostor));
+        assert_eq!((answer, word), (Answer::Refused, Some("impostor")));
     }
 
     #[test]

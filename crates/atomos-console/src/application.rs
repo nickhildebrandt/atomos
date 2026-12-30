@@ -18,6 +18,7 @@
 //! which every terminal follows.
 
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_console_model::command_line::{self, Refusal};
@@ -125,30 +126,53 @@ pub fn started(registered: Result<(), glib::Error>) {
 }
 
 /// The Console's application, its options and actions in place: the kit
-/// hands every start the settings its launch opened.
+/// hands every start the settings its launch opened. Its windows' tabs'
+/// service is checked by the person's manager anchored on the system bus
+/// at its fixed place, [`atomos_dbus::address::SYSTEM_BUS`], never where a
+/// variable of the environment says.
 #[must_use]
 pub fn application() -> adw::Application {
+    application_on(atomos_dbus::address::SYSTEM_BUS)
+}
+
+/// The Console's application as [`application`] makes it, its windows'
+/// tabs' service checked by the person's manager anchored on the system
+/// bus at `system`: a test's own.
+#[must_use]
+pub fn application_on(system: &str) -> adw::Application {
+    let system: Rc<str> = Rc::from(system);
     let application = program::application(
         &PROGRAM,
         gio::ApplicationFlags::HANDLES_COMMAND_LINE | gio::ApplicationFlags::HANDLES_OPEN,
     );
     options(&application);
     application.connect_startup(|_| started(resources::register()));
-    program::connect_command_line(&application, |application, settings, command_line| {
-        opened(application, command_line, settings);
-        glib::ExitCode::SUCCESS
-    });
-    program::connect_open(&application, |application, settings, folders, _| {
-        opened_in(application, settings, folders);
-    });
-    program::connect_activate(&application, |application, settings| {
-        if let Some(window) = application.active_window() {
-            window.present();
-        } else {
-            window(application, settings, false, None, None, None);
+    program::connect_command_line(&application, {
+        let system = Rc::clone(&system);
+        move |application, settings, command_line| {
+            opened(application, command_line, settings, &system);
+            glib::ExitCode::SUCCESS
         }
     });
-    program::connect_startup(&application, actions);
+    program::connect_open(&application, {
+        let system = Rc::clone(&system);
+        move |application, settings, folders, _| {
+            opened_in(application, settings, folders, &system);
+        }
+    });
+    program::connect_activate(&application, {
+        let system = Rc::clone(&system);
+        move |application, settings| {
+            if let Some(window) = application.active_window() {
+                window.present();
+            } else {
+                window(application, settings, false, None, None, None, &system);
+            }
+        }
+    });
+    program::connect_startup(&application, move |application, settings| {
+        actions(application, settings, &system);
+    });
     application
 }
 
@@ -216,11 +240,13 @@ fn options(application: &adw::Application) {
 }
 
 /// Opens what a command line asks for: a tab in the window last used with
-/// `--tab`, else a window, in its directory, running its command.
+/// `--tab`, else a window, in its directory, running its command; a new
+/// window's tabs checked on the system bus at `system`.
 fn opened(
     application: &adw::Application,
     command_line: &gio::ApplicationCommandLine,
     settings: &gio::Settings,
+    system: &str,
 ) {
     let options = command_line.options_dict();
     let directory = options
@@ -241,17 +267,25 @@ fn opened(
         directory,
         command,
         title.as_deref(),
+        system,
     );
 }
 
 /// Folders a launcher hands over (`Open`, decision 0239): a tab in each,
 /// the first in a new window and the rest beside it, as upstream's
 /// `kgx_application_open` (`src/kgx-application.c:208-228`) opens them. A
-/// file outside the file system, which has no path, opens none.
-fn opened_in(application: &adw::Application, settings: &gio::Settings, folders: &[gio::File]) {
+/// file outside the file system, which has no path, opens none. The new
+/// window's tabs are checked on the system bus at `system`.
+fn opened_in(
+    application: &adw::Application,
+    settings: &gio::Settings,
+    folders: &[gio::File],
+    system: &str,
+) {
     let mut opened: Option<Window> = None;
     for folder in folders.iter().filter_map(gio::File::path) {
-        let window = opened.get_or_insert_with(|| Window::new(application, settings));
+        let window =
+            opened.get_or_insert_with(|| Window::on_system_bus(application, settings, system));
         window.add_tab(Some(folder), None, None);
     }
     if let Some(window) = opened {
@@ -260,7 +294,8 @@ fn opened_in(application: &adw::Application, settings: &gio::Settings, folders: 
 }
 
 /// A tab in the window last used where `tab` asks and one is open, else
-/// a window, in `directory`, running `command`, titled `title`.
+/// a window, its tabs checked on the system bus at `system`, in
+/// `directory`, running `command`, titled `title`.
 fn window(
     application: &adw::Application,
     settings: &gio::Settings,
@@ -268,6 +303,7 @@ fn window(
     directory: Option<PathBuf>,
     command: Option<Vec<String>>,
     title: Option<&str>,
+    system: &str,
 ) {
     let active = application.active_window().and_downcast::<Window>();
     if let Some(window) = active.filter(|_| tab) {
@@ -275,28 +311,31 @@ fn window(
         window.present();
         return;
     }
-    let window = Window::new(application, settings);
+    let window = Window::on_system_bus(application, settings, system);
     window.add_tab(directory, command, title);
     window.present();
 }
 
 /// The application's own actions: a window or a tab from the desktop
-/// entry, and the zoom, which follows the settings the launch opened from
-/// the start on.
-fn actions(application: &adw::Application, settings: &gio::Settings) {
+/// entry, a new window's tabs checked on the system bus at `system`, and
+/// the zoom, which follows the settings the launch opened from the start
+/// on.
+fn actions(application: &adw::Application, settings: &gio::Settings, system: &Rc<str>) {
     let new_window = gio::ActionEntry::builder("new-window")
         .activate({
             let settings = settings.clone();
+            let system = Rc::clone(system);
             move |application: &adw::Application, _, _| {
-                window(application, &settings, false, None, None, None);
+                window(application, &settings, false, None, None, None, &system);
             }
         })
         .build();
     let new_tab = gio::ActionEntry::builder("new-tab")
         .activate({
             let settings = settings.clone();
+            let system = Rc::clone(system);
             move |application: &adw::Application, _, _| {
-                window(application, &settings, true, None, None, None);
+                window(application, &settings, true, None, None, None, &system);
             }
         })
         .build();
@@ -306,6 +345,7 @@ fn actions(application: &adw::Application, settings: &gio::Settings) {
         .parameter_type(Some(glib::VariantTy::STRING_ARRAY))
         .activate({
             let settings = settings.clone();
+            let system = Rc::clone(system);
             move |application: &adw::Application, _, parameter| {
                 let folders: Vec<gio::File> = parameter
                     .and_then(glib::Variant::get::<Vec<String>>)
@@ -313,7 +353,7 @@ fn actions(application: &adw::Application, settings: &gio::Settings) {
                     .iter()
                     .map(|uri| gio::File::for_uri(uri))
                     .collect();
-                opened_in(application, &settings, &folders);
+                opened_in(application, &settings, &folders, &system);
             }
         })
         .build();
