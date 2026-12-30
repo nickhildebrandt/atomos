@@ -23,9 +23,17 @@
 //!   reader keeps what a table carried in by hand takes away apart from
 //!   what it grants ([`standing::Standing::follow`]).
 //!
+//! - **the machine's source** ([`machine`]): the two parts as the machine
+//!   keeps them in its files, read when a program makes its source and
+//!   again at each event of their directories, beside the handshakes and
+//!   never inside one, and asked by atomos-cryptography's check of every
+//!   TLS handshake through its `Revocation` trait -- the cryptography crate
+//!   holds the check, this crate the parts (the coordinator's ruling of
+//!   2026-12-30).
+//!
 //! [`judge`] is the one call: a verified chain, described by the hashes
 //! of its certificates ([`Chain`]), against both parts, answered by a
-//! [`Verdict`] -- revoked, by which source and as of which moment; not
+//! [`Verdict`](atomos_cryptography::tls::revocation::Verdict) -- revoked, by which source and as of which moment; not
 //! revoked, as of which moment; or not known, and why. Nothing is asked
 //! over the network, and nothing is hashed here: every digest is the
 //! caller's, computed by atomos-cryptography over OpenSSL (decision 0261).
@@ -38,7 +46,8 @@
 //!
 //! ```
 //! use atomos_revocation::list::{self, Contents, List};
-//! use atomos_revocation::{Anchor, Certificate, Chain, Leaf, Moment, Source, Verdict, judge};
+//! use atomos_cryptography::tls::revocation::{Certificate, Moment, Source, Verdict};
+//! use atomos_revocation::{Anchor, Chain, Leaf, judge};
 //!
 //! let leaf = Certificate { subject_key: [1; 32], issuer_serial: [2; 32], subject_and_key: [3; 32] };
 //! let intermediate =
@@ -70,10 +79,11 @@
 mod bytes;
 pub mod crlite;
 pub mod list;
+pub mod machine;
 pub mod standing;
 mod verdict;
 
-pub use verdict::{Anchor, Certificate, Chain, Leaf, Moment, Reason, Source, Verdict, judge};
+pub use verdict::{Anchor, Chain, Leaf, judge};
 
 /// Why bytes were not read as a list, a filter or a table: each refusal
 /// with the byte it was refused at.
@@ -222,6 +232,17 @@ pub enum Unread {
         /// Where the count lies.
         at: usize,
     },
+    /// A read of the bytes where they lie that failed: the file's, as
+    /// the system answered.
+    #[error("at byte {at}: {field} could not be read: {kind}")]
+    Failed {
+        /// Where the read began.
+        at: usize,
+        /// The field read.
+        field: &'static str,
+        /// What the system answered.
+        kind: std::io::ErrorKind,
+    },
     /// A filter of the list that does not read.
     #[error("filter {index} of the list, at byte {at}: {unread}")]
     Filter {
@@ -306,6 +327,14 @@ mod tests {
             (
                 Unread::Reach { at: 11 },
                 "at byte 11: a block reaches more than one window past its column",
+            ),
+            (
+                Unread::Failed {
+                    at: 12,
+                    field,
+                    kind: std::io::ErrorKind::UnexpectedEof,
+                },
+                "at byte 12: a field could not be read: unexpected end of file",
             ),
             (
                 Unread::Long {

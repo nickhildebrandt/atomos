@@ -16,6 +16,7 @@ use std::sync::{Arc, mpsc};
 
 use atomos_archive_encoder::{Encoder, Encoding};
 use atomos_archive_methods::Gzip;
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_forecasts::accounts::Accounts;
 use atomos_forecasts::cache::Cache;
 use atomos_forecasts::cell::Cell;
@@ -220,14 +221,24 @@ pub(crate) fn status(status: u16) -> Document {
     }
 }
 
+/// Nothing judged by revocation: every server of these tests is the
+/// test's own.
+pub(crate) fn unchecked() -> Checked {
+    Checked::Not(Unchecked::TestAuthority)
+}
+
 /// A fetcher that asks `published`, trusting it alone, under the
 /// forecasts' policy, its host handed in.
 pub(crate) fn fetcher(published: &Published) -> Fetcher {
     let url = published.url(PATH);
     Fetcher::new(
-        atomos_https::Client::trusting_only(atomos_http_agent::policy::FORECASTS, published.pem())
-            .expect("a client")
-            .reaching(&url),
+        atomos_https::Client::trusting_only(
+            atomos_http_agent::policy::FORECASTS,
+            published.pem(),
+            unchecked(),
+        )
+        .expect("a client")
+        .reaching(&url),
         &url,
     )
 }

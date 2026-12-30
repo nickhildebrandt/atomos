@@ -93,6 +93,8 @@ mod tests {
     use std::os::unix::net::UnixListener;
     use std::path::{Path, PathBuf};
 
+    use atomos_cryptography::tls::revocation::{Checked, Unchecked};
+
     use crate::program::{Context, run};
 
     /// A context whose resolver's control socket is `control`, and nothing
@@ -108,11 +110,17 @@ mod tests {
             floor: directory.join("floor"),
             control,
             forgetting: Box::new(|_| Ok(0)),
-            client: atomos_https::Client::new(atomos_http_agent::policy::FEEDS),
+            client: atomos_https::Client::new(
+                atomos_http_agent::policy::FEEDS,
+                Checked::Not(Unchecked::TestAuthority),
+            ),
             now: 0,
             url: Box::new(crate::feed::Feed::urls),
             resolving: Box::new(|_| Vec::new()),
-            data: crate::data::run::Context::of_the_machine(0),
+            data: crate::data::run::Context::of_the_machine(
+                0,
+                Checked::Not(Unchecked::TestAuthority),
+            ),
         }
     }
 

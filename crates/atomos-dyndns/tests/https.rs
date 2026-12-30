@@ -10,6 +10,7 @@
 use std::net::{Ipv4Addr, TcpListener};
 use std::time::Duration;
 
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_dyndns::dyndns2::{self, LATER, Outcome};
 use atomos_dyndns::{address, service};
 use atomos_http::Request;
@@ -55,6 +56,7 @@ fn provider_client(base: &str) -> atomos_https::Client {
         atomos_http_agent::policy::DYNDNS
             .plain("a test's provider on the loopback")
             .within(Timeout::Answer.duration()),
+        Checked::Not(Unchecked::TestAuthority),
     )
     .reaching(base)
 }

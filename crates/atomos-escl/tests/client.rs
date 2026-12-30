@@ -12,6 +12,7 @@ use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_escl::Malformed;
 use atomos_escl::capabilities::{Input, Mode};
 use atomos_escl::client::{Error, Job, Page, Patience, Scanner};
@@ -34,14 +35,18 @@ const PLAIN: Policy = policy::SCANNER.plain("a test's simulated scanner on the l
 
 /// A client of the scan service's policy, over plain HTTP.
 fn plain() -> Client {
-    Client::new(PLAIN)
+    Client::new(PLAIN, Checked::Not(Unchecked::TestAuthority))
 }
 
 /// A client trusting `simulated`'s certificate alone, of the scan
 /// service's policy.
 fn trusting(simulated: &simulator::Scanner) -> Client {
-    Client::trusting_only(policy::SCANNER, simulated.certificate())
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    Client::trusting_only(
+        policy::SCANNER,
+        simulated.certificate(),
+        Checked::Not(Unchecked::TestAuthority),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// A client of `simulated`, with `quirks`.
@@ -208,8 +213,12 @@ fn a_pinned_scanner_is_read_over_tls_and_an_impostor_is_not() {
             .expect("a scanner");
     let pinned = simulated.certificate().to_owned();
     let pinning = || {
-        Client::trusting_only(policy::SCANNER, &pinned)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        Client::trusting_only(
+            policy::SCANNER,
+            &pinned,
+            Checked::Not(Unchecked::TestAuthority),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     };
     let scanner = Scanner::new(pinning(), &simulated.base());
     assert!(simulated.base().starts_with("https://localhost:"));
@@ -723,7 +732,11 @@ fn every_request_after_the_capabilities_names_the_port_where_the_quirk_says_so()
             .and_then(|rest| rest.split_once('/'))
             .and_then(|(port, _)| port.parse().ok())
             .expect("the simulator's port");
-        let client = Client::connecting_to(PLAIN, SocketAddr::from(([127, 0, 0, 1], port)));
+        let client = Client::connecting_to(
+            PLAIN,
+            SocketAddr::from(([127, 0, 0, 1], port)),
+            Checked::Not(Unchecked::TestAuthority),
+        );
         Scanner::new(client, "http://localhost/eSCL").with_quirks(quirks)
     };
     // Without the quirk the job names no port, and is refused every time:

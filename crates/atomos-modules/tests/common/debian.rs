@@ -29,7 +29,7 @@ pub(crate) struct Debian {
 impl Debian {
     /// The archive the package module names, asked now.
     pub(crate) fn asked() -> Self {
-        let client = atomos_oci::fetch::Fetcher::default();
+        let client = atomos_oci::fetch::Fetcher::alone(super::checked());
         let fetch = |url: &str| {
             client
                 .bytes(url, 64 << 20)
@@ -66,7 +66,7 @@ impl Debian {
 
 /// A file from the network, of at most `most` bytes, as a build fetches one.
 pub(crate) fn downloaded(url: &str, most: u64) -> Result<Vec<u8>, Unfetched> {
-    atomos_oci::fetch::Fetcher::default()
+    atomos_oci::fetch::Fetcher::alone(super::checked())
         .bytes(url, most)
         .map_err(Unfetched::from)
 }

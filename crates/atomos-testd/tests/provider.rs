@@ -21,6 +21,7 @@ use std::process::{Child, Stdio};
 
 use atomos_config::expectations::wire::Keeper;
 use atomos_config::schema::dyndns::Protocol;
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_dyndns::dyndns2::{self, Outcome};
 use atomos_dyndns::{service, tsig, update};
 use atomos_testkit::listening::{self, Transport};
@@ -249,6 +250,7 @@ fn the_provider_takes_what_nsupdate_and_the_program_sign_and_signs_its_answers()
         atomos_engine::world::authority()
             .expect("the world's authority")
             .as_bytes(),
+        Checked::Not(Unchecked::TestAuthority),
     )
     .expect("a client");
     // SECRET's bytes: 0 to 31.
@@ -345,6 +347,7 @@ fn the_provider_takes_the_update_the_program_sends_over_its_https() {
         &authority,
         &certified,
         &atomos_cryptography::tls::Exceptions::default(),
+        Checked::Not(Unchecked::TestAuthority),
     )
     .expect("the world's authority trusted")
     .reaching(&server);

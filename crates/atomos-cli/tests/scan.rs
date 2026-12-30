@@ -18,6 +18,7 @@ mod common;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_scan::feeds::{Addresses, Kept};
 use atomos_scan::fetch::{Keeper, Taking};
 use atomos_testkit::published::{Published, YEARS};
@@ -32,9 +33,13 @@ fn fixtures() -> PathBuf {
 
 /// The scan's client, trusting `published` alone and reaching its host.
 fn client(published: &Published) -> atomos_https::Client {
-    atomos_https::Client::trusting_only(atomos_http_agent::policy::SCAN, published.pem())
-        .expect("a client")
-        .reaching(&published.url("/"))
+    atomos_https::Client::trusting_only(
+        atomos_http_agent::policy::SCAN,
+        published.pem(),
+        Checked::Not(Unchecked::TestAuthority),
+    )
+    .expect("a client")
+    .reaching(&published.url("/"))
 }
 
 /// A cache at `at` holding every feed of the fixtures, as a scan with the

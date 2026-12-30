@@ -804,6 +804,7 @@ pub(crate) mod tests {
 
     use atomos_config::expectations::wire::Keeper;
     use atomos_config::schema::dyndns::Protocol;
+    use atomos_cryptography::tls::revocation::{Checked, Unchecked};
     use atomos_dns::message::{
         self, CLASS_ANY, CLASS_IN, CLASS_NONE, Data, Flag, Flags, Message, OPCODE_QUERY,
         OPCODE_UPDATE, Question, RCODE_FORMERR, RCODE_NOERROR, RCODE_NOTAUTH, RCODE_NOTIMP,
@@ -1099,6 +1100,7 @@ pub(crate) mod tests {
             authority.as_bytes(),
             &certified,
             &Exceptions::default(),
+            Checked::Not(Unchecked::TestAuthority),
         )
         .expect("a client")
         .connect(
@@ -1491,14 +1493,16 @@ pub(crate) mod tests {
             |pause| paused.push(pause.as_millis()),
         );
         assert_eq!(paused, [10, 20, 10]);
-        let mut client =
-            atomos_cryptography::tls::Client::trusting_only(server.certificate().as_bytes())
-                .expect("a client")
-                .connect(
-                    "ns1.example.net",
-                    Uninterrupted::new(client, Timeout::Answer.duration()),
-                )
-                .expect("the zone server's TLS");
+        let mut client = atomos_cryptography::tls::Client::trusting_only(
+            server.certificate().as_bytes(),
+            Checked::Not(Unchecked::TestAuthority),
+        )
+        .expect("a client")
+        .connect(
+            "ns1.example.net",
+            Uninterrupted::new(client, Timeout::Answer.duration()),
+        )
+        .expect("the zone server's TLS");
         let asked = question("example.com", TYPE_SOA);
         atomos_dns::tcp::write(&mut client, &asked).expect("asked");
         let reply = atomos_dns::tcp::read(&mut client)
@@ -1586,16 +1590,19 @@ pub(crate) mod tests {
             })
         });
         let client = || {
-            atomos_cryptography::tls::Client::trusting_only(certificate.as_bytes())
-                .expect("a client")
-                .connect(
-                    "ns1.example.net",
-                    Uninterrupted::new(
-                        std::net::TcpStream::connect(address).expect("connected"),
-                        Timeout::Answer.duration(),
-                    ),
-                )
-                .expect("the zone server's TLS")
+            atomos_cryptography::tls::Client::trusting_only(
+                certificate.as_bytes(),
+                Checked::Not(Unchecked::TestAuthority),
+            )
+            .expect("a client")
+            .connect(
+                "ns1.example.net",
+                Uninterrupted::new(
+                    std::net::TcpStream::connect(address).expect("connected"),
+                    Timeout::Answer.duration(),
+                ),
+            )
+            .expect("the zone server's TLS")
         };
         let mut asking = client();
         let asked = question("example.com", TYPE_SOA);
