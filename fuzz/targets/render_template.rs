@@ -13,14 +13,15 @@
 //! escaped but in an `autoescape` block, as a configuration renders. The rest
 //! is the template.
 //!
-//! It runs on the fuzz workspace's one fixed stack (C-FUZZ-1): a nesting
-//! the parser fails to bound overflows it within a few thousand levels, an
-//! input of some kilobytes -- where on a main thread's 8 MiB it took a
-//! hundred thousand, 1.7 MB, past AFL's largest input of 1 MB, which is how
-//! an unbounded `elif` chain went unfound (archreview r30). The deepest
-//! nesting the parser allows needs at most 448 KiB with the engine
-//! optimised, as `cargo afl` and the `replay` stage's build both optimise
-//! it (`fuzz/Cargo.toml`; measurement 0247, 2026-12-24).
+//! It runs on the fuzz workspace's one fixed stack of 512 KiB (C-FUZZ-1): a
+//! nesting the engine fails to bound overflows it within a few thousand
+//! levels, an input of some kilobytes -- where on a main thread's 8 MiB it
+//! took a hundred thousand, 1.7 MB, past AFL's largest input of 1 MB, which
+//! is how an unbounded `elif` chain went unfound (archreview r30). The
+//! deepest nesting the bounds allow needs at most 368 KiB in the
+//! `replay` stage's build and 460 KiB in AFL's, with the engine optimised
+//! as both optimise it (`fuzz/Cargo.toml`; measurement 0546); AddressSanitizer's
+//! build, whose frames are some 35 times larger, runs on 16 MiB.
 //!
 //! The fuel is lower than a build's, so that one input is milliseconds and
 //! AFL gets through millions of them; the bounds on text and lists are the

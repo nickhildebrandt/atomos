@@ -353,6 +353,28 @@ mod tests {
         );
     }
 
+    /// The fuzz workspace's build script names AddressSanitizer's target as
+    /// this job builds for it: by that name alone the harness knows the build
+    /// whose frames need its larger stack (`atomos_fuzz::STACK_BYTES`), and a
+    /// name that drifted from the job's would put every input of that build
+    /// back on 512 KiB, where the template engine's inputs at its bounds
+    /// overflow (measurement 0546).
+    ///
+    /// Verifies: REQ-CI-609. Technique: partition. Oracle: specification. Escape: ESC-19.
+    #[test]
+    fn the_fuzz_build_script_names_address_sanitizer_s_target_as_the_job_builds_it() {
+        let script = include_str!("../../../../fuzz/build.rs");
+        let named = format!(
+            "const ADDRESS_SANITIZER: &str = \"{}\";",
+            Sanitizer::Address.target()
+        );
+        assert_eq!(
+            script.lines().filter(|line| *line == named).count(),
+            1,
+            "fuzz/build.rs names no {named}"
+        );
+    }
+
     /// Verifies: REQ-CI-436. Technique: equivalence partitioning of the
     /// crates under ThreadSanitizer -- one the named list holds, of no
     /// exception and no binding, and one it does not -- and inspection of
