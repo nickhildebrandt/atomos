@@ -57,6 +57,8 @@ mod unlock;
 use std::collections::BTreeMap;
 
 use atomos_cryptography::password::{Cost, Header, SealedKey};
+use atomos_cryptography::policy::keys::KeyKind;
+
 use atomos_cryptography::{derive, random, seal};
 use atomos_secret::{Buffer, KEY, Key, SecretBox};
 
@@ -92,8 +94,7 @@ pub fn usable_name(name: &str) -> Result<(), Error> {
 ///
 /// [`Error::Unusable`] if the machine cannot produce randomness.
 pub fn random_passphrase() -> Result<SecretBox<str>, Error> {
-    let mut bytes = SecretBox::new(Box::new([0u8; 32]));
-    random::private(bytes.expose_secret_mut())?;
+    let bytes = random::key(KeyKind::MachinePassphrase)?;
     Ok(SecretBox::new(
         atomos_hexadecimal::encode(bytes.expose_secret()).into_boxed_str(),
     ))
@@ -195,7 +196,7 @@ impl Vault {
         Ok(Self {
             header,
             unlock,
-            keyed: Keyed::new()?,
+            keyed: Keyed::new(KeyKind::MachineVault)?,
         })
     }
 
@@ -639,7 +640,7 @@ impl DeviceVault {
     pub fn create(key: DeviceVaultKey) -> Result<Self, Error> {
         Ok(Self {
             wrapping: key,
-            keyed: Keyed::new()?,
+            keyed: Keyed::new(KeyKind::RuntimeVault)?,
         })
     }
 
@@ -731,14 +732,10 @@ struct Keyed {
 }
 
 impl Keyed {
-    /// No entries, and a master key nobody has seen.
-    fn new() -> Result<Self, Error> {
-        // Made in its box, as a derived key is.
-        let mut made = Ok(());
-        let master = SecretBox::init_with_mut(|key: &mut [u8; KEY]| {
-            made = random::private(key);
-        });
-        made?;
+    /// No entries, and a master key nobody has seen, of `kind`: a machine
+    /// vault's or a runtime vault's.
+    fn new(kind: KeyKind) -> Result<Self, Error> {
+        let master = random::key(kind)?;
         Ok(Self {
             master,
             entries: BTreeMap::new(),

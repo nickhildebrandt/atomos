@@ -36,7 +36,8 @@ use atomos_config::expectations::world::CLOCKS;
 /// the claims' own, so that what they ask and what answers are one list.
 use atomos_config::expectations::world::NAMES;
 use atomos_cryptography::certificate::{Certificate, Issuer};
-use atomos_cryptography::key::{Kind, PrivateKey};
+use atomos_cryptography::key::PrivateKey;
+use atomos_cryptography::policy::keys::KeyKind;
 use atomos_cryptography::tls::trust::Hashed;
 // The record types the zone holds, by the numbers DNS's one codec names
 // them by (RFC 1035, RFC 4034).
@@ -330,7 +331,7 @@ fn clock(now: SystemTime, clocks: &[String]) -> Result<String, Error> {
     let signer = clock_key()?;
     let issued_by = Certificate::read_pem(authority()?.as_bytes())
         .map_err(failed("reading the world's authority"))?;
-    let key = PrivateKey::generate(Kind::Ed25519).map_err(failed("making the clock's key"))?;
+    let key = PrivateKey::made(KeyKind::TestWorld).map_err(failed("making the clock's key"))?;
     let since = |moment: SystemTime| {
         i64::try_from(
             moment

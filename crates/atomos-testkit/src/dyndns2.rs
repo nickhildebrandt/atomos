@@ -27,7 +27,8 @@ use std::fmt;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use atomos_cryptography::certificate::Issuer;
-use atomos_cryptography::key::{Kind, PrivateKey};
+use atomos_cryptography::key::PrivateKey;
+use atomos_cryptography::policy::keys::KeyKind;
 use atomos_cryptography::tls::{Error, Server};
 use atomos_device_simulator::{Answer, DeviceServer, DeviceState, LOOPBACK, Manner, Request};
 use atomos_pki::profile::{self, Profile, Unissued};
@@ -73,13 +74,13 @@ impl Credentials {
             at(now.saturating_sub(BEFORE.as_secs())),
             at(now.saturating_add(AFTER.as_secs())),
         );
-        let signer = PrivateKey::generate(Kind::Ed25519)?;
+        let signer = PrivateKey::made(KeyKind::TestWorld)?;
         let named = Profile::WorldAuthority {
             name: "atomos test dyndns2 provider authority",
         };
         let public = signer.public()?;
         let authority = profile::issue(&named, &public, Issuer::Itself(&signer), from, until)?;
-        let key = PrivateKey::generate(Kind::Ed25519)?;
+        let key = PrivateKey::made(KeyKind::TestWorld)?;
         let served = Profile::WorldServer {
             name: "atomos test dyndns2 provider",
             names: &[ADDRESS],

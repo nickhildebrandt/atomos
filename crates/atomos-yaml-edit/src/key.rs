@@ -39,9 +39,10 @@ use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use atomos_cryptography::policy::keys::KeyKind;
 use atomos_cryptography::{random, seal};
 use atomos_directories::{Base, Directories};
-use atomos_secret::{KEY, SecretBox, credential};
+use atomos_secret::{KEY, credential};
 
 use super::Error;
 
@@ -113,18 +114,14 @@ fn unkeyed(path: &Path, source: std::io::Error) -> Error {
 }
 
 impl JournalKey {
-    /// A key of 32 bytes from the private generator, held in memory alone.
+    /// A key of 32 bytes from the private generator, held in memory alone:
+    /// the register's [`KeyKind::EditorJournal`].
     ///
     /// # Errors
     ///
-    /// [`Error::Unsealed`], where the machine produced no randomness.
+    /// [`Error::Unmade`], where the machine produced no randomness.
     pub fn generated() -> Result<Self, Error> {
-        let mut made = Ok(());
-        let key = SecretBox::init_with_mut(|key: &mut [u8; KEY]| {
-            made = random::private(key);
-        });
-        made.map_err(seal::Error::from)?;
-        Ok(Self(key))
+        Ok(Self(random::key(KeyKind::EditorJournal)?))
     }
 
     /// The seal of `about` under this key: its nonce and its tag.

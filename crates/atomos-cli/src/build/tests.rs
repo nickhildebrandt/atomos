@@ -140,7 +140,7 @@ fn a_build_ends_with_the_hardware_its_image_needs() {
                 &[atomos_engine::material::Want {
                     name: "ssh-gw".to_owned(),
                     comment: "gw".to_owned(),
-                    kind: atomos_engine::material::Kind::Ssh,
+                    kind: atomos_cryptography::policy::keys::KeyKind::AccountSsh,
                 }],
                 &atomos_engine::material::Given::new(),
             )
@@ -197,14 +197,14 @@ fn a_version_asked_for_is_a_minute_written_as_one_or_refused() {
 
 #[test]
 fn a_build_s_material_is_kept_with_its_peers_files_or_said_where_it_could_not_be() {
-    use atomos_engine::material::{Given, Kind, Material, Want};
+    use atomos_engine::material::{Given, Material, Want};
     let config =
         atomos_config::recommended::alone("gw.atomos.yaml", "gw", "target: vm\n").expect("parses");
     let material = Material::produced(
         &[Want {
             name: "ssh-nick".to_owned(),
             comment: "nick@gw".to_owned(),
-            kind: Kind::Ssh,
+            kind: atomos_cryptography::policy::keys::KeyKind::AccountSsh,
         }],
         &Given::new(),
     )
