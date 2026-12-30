@@ -11,7 +11,10 @@
 //! Every read runs off the main thread (R12.4) and listens to the flag the
 //! next place, query or reload raises (R12.3); a result that comes back
 //! for a place no longer shown is dropped. A folder shown is watched, and
-//! read again a moment after it changes (R22.4).
+//! read again a moment after it changes (R22.4); a place read again keeps
+//! its items, each told what its file is now, so that the selection, the
+//! keyboard's item and the place scrolled to stay the person's
+//! (`atomos_files_model::reread`).
 
 mod imp;
 
@@ -28,6 +31,7 @@ use atomos_files_model::location::Location;
 use atomos_files_model::messages::Text;
 use atomos_files_model::navigation::Navigation;
 use atomos_files_model::order::{self, Sorted};
+use atomos_files_model::reread;
 use atomos_files_model::search::{self, Hit, Query, SearchBounds};
 use atomos_files_model::starred::Starred;
 use atomos_files_model::trash::Trash;
@@ -390,9 +394,9 @@ impl Browser {
                 match read
                     .unwrap_or_else(|_| Err(translated(atomos_files_model::messages::TROUBLE)))
                 {
-                    Ok(read) => browser.listed(&read, true),
+                    Ok(read) => browser.read_listed(read),
                     Err(why) => {
-                        browser.imp().store.remove_all();
+                        browser.unlisted();
                         browser.set_failure(why);
                         browser.set_state(State::Failed);
                     }
@@ -405,20 +409,62 @@ impl Browser {
     /// `first` batch.
     fn listed(&self, read: &[(Read, bool)], first: bool) {
         let imp = self.imp();
-        let items: Vec<Item> = read
-            .iter()
-            .map(|((path, entry, content_type, location), starred)| {
-                let item = Item::new(path, entry, content_type, location);
-                item.set_starred(*starred);
-                item
-            })
-            .collect();
+        let items: Vec<Item> = read.iter().map(item_of).collect();
         if first {
             imp.store.splice(0, imp.store.n_items(), &items);
         } else {
             imp.store.extend_from_slice(&items);
         }
         self.stated();
+    }
+
+    /// Lists what a reading of the place shown found. The items of another
+    /// place, or of a search, are replaced whole. The items of the place
+    /// read again stay the items shown (`atomos_files_model::reread`): each
+    /// read otherwise told what it is now, those gone taken away, the new
+    /// listed after the rest -- so that what the person did to them, the
+    /// selection, the item that has the keyboard and the place scrolled
+    /// to, stays theirs, and no other item takes a place gone.
+    fn read_listed(&self, read: Vec<(Read, bool)>) {
+        let imp = self.imp();
+        let place = self.place();
+        if imp.listed.borrow().as_ref() != Some(&place) {
+            self.listed(&read, true);
+            imp.records.replace(read);
+            imp.listed.replace(Some(place));
+            return;
+        }
+        let mut records = imp.records.take();
+        let changes = reread::changes(&records, read, path_of);
+        for (position, ((_, entry, content_type, location), starred)) in &changes.changed {
+            let position = u32::try_from(*position).unwrap_or(u32::MAX);
+            if let Some(item) = imp.store.item(position).and_downcast::<Item>() {
+                item.reread(entry, content_type, location);
+                item.set_starred(*starred);
+                // Said to the views as the same item again: they find its
+                // place in their order and ask its thumbnail anew, and a
+                // selection keeps it, as it keeps an item sorted anew.
+                imp.store.splice(position, 1, &[item]);
+            }
+        }
+        for position in &changes.gone {
+            imp.store
+                .remove(u32::try_from(*position).unwrap_or(u32::MAX));
+        }
+        let new: Vec<Item> = changes.new.iter().map(item_of).collect();
+        imp.store.extend_from_slice(&new);
+        changes.apply(&mut records);
+        imp.records.replace(records);
+        self.stated();
+    }
+
+    /// Takes every item away, the place they were read of forgotten: a
+    /// search lists its own, a place that failed none.
+    fn unlisted(&self) {
+        let imp = self.imp();
+        imp.store.remove_all();
+        imp.records.take();
+        imp.listed.replace(None);
     }
 
     /// Says what the view shows: its items, or why there are none.
@@ -441,8 +487,7 @@ impl Browser {
     /// kit's worker (R12.5), so that a window closed while it searches lets
     /// the browser go on the main thread, and the search stops (R12.3).
     fn searched(&self, folder: PathBuf, query: Query, cancel: Arc<AtomicBool>, generation: u64) {
-        let imp = self.imp();
-        imp.store.remove_all();
+        self.unlisted();
         let bounds = SearchBounds {
             hidden: self.show_hidden(),
             results: SEARCH_RESULTS,
@@ -576,6 +621,19 @@ fn sorted<'a>(item: &Item, name: &'a str, kind: &'a str) -> Sorted<'a> {
         modified: (modified != i64::MIN).then_some(modified),
         kind,
     }
+}
+
+/// The item of what was read, `read`, starred or not.
+fn item_of(((path, entry, content_type, location), starred): &(Read, bool)) -> Item {
+    let item = Item::new(path, entry, content_type, location);
+    item.set_starred(*starred);
+    item
+}
+
+/// The path of what was read, `record`: the key a reading again finds an
+/// item shown by.
+fn path_of(record: &(Read, bool)) -> &PathBuf {
+    &record.0.0
 }
 
 /// `read`, each marked whether it is starred in `kept`, the list of

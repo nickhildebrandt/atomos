@@ -1594,11 +1594,32 @@ fn a_right_held_on_a_machine_makes_no_login_there_and_its_people_log_in_as_decla
         .collect();
     eprintln!("sshd -T allowusers: {allowed:?}");
     assert_eq!(allowed, ["ada", "root"], "{read}");
-    // What it has said so far: sshd's penalties are read against it.
+    // What it has said so far: sshd's penalties are read against it. Every
+    // connection from 10.0.2.2 before was let in, so the address carries no
+    // penalty yet.
     let before = plain(&machine.said());
+    assert!(
+        !before.contains("srclimit_penalise: ipv4: new 10.0.2.2/32"),
+        "sshd penalised 10.0.2.2 before the refusals:\n{}",
+        tail(&before)
+    );
 
-    // dora's key, for a name no declaration makes, through a connection
-    // whose source port is known: refused by key, as sshd refuses any.
+    // dora's key as each declared account: no key of hers is on the
+    // machine. These first, while 10.0.2.2 carries nothing: ada's refusal
+    // then opens the penalty of a failed authentication that sshd says,
+    // whatever the machine's pace; a refusal within an open penalty adds
+    // to it unsaid (sshd_config(5), `PerSourcePenalties`), and the name no
+    // account has is to sshd no authentication at all, whose second-long
+    // penalty, were it first, would take the others in unsaid (2026-12-30).
+    let declared = ["ada", "root"];
+    for user in declared {
+        assert!(
+            refused_by_key(user, port, &dora),
+            "dora was not refused as {user}"
+        );
+    }
+    // And for a name no declaration makes, through a connection whose
+    // source port is known: refused by key, as sshd refuses any.
     let (denied, said, source) = refused_through_a_relay(RETIRED_PRINCIPAL, port, &dora);
     eprintln!(
         "dora as {RETIRED_PRINCIPAL}, source port {source}: {}",
@@ -1608,14 +1629,6 @@ fn a_right_held_on_a_machine_makes_no_login_there_and_its_people_log_in_as_decla
         denied,
         "dora was not refused as {RETIRED_PRINCIPAL}: {said}"
     );
-    // And as each declared account: no key of hers is on the machine.
-    let declared = ["ada", "root"];
-    for user in declared {
-        assert!(
-            refused_by_key(user, port, &dora),
-            "dora was not refused as {user}"
-        );
-    }
     // ada logs in still: the refusals were sshd's, of that key -- asked
     // once, as no penalty of theirs refuses her.
     let penalties = sshd_penalties::let_in_past_the_refusals(
@@ -1627,6 +1640,18 @@ fn a_right_held_on_a_machine_makes_no_login_there_and_its_people_log_in_as_decla
         1 + declared.len(),
     );
     eprintln!("{penalties}");
+    // The order kept: the first penalty sshd opened of 10.0.2.2 is the one
+    // ada's refused key opened, whatever the machine's pace -- the retired
+    // name refused first opens one of no authentication, and the refusals
+    // are then green only where its second ran out before hers.
+    let said = plain(&machine.said());
+    let first = said
+        .lines()
+        .find(|line| line.contains("srclimit_penalise: ipv4: new 10.0.2.2/32"));
+    assert!(
+        first.is_some_and(|line| line.contains("for penalty: failed authentication")),
+        "the first penalty sshd opened of 10.0.2.2 is not ada's refused key's: {first:?}"
+    );
     // sshd's journal of this boot: that connection, by its source port,
     // was for a user the machine does not have. Its lines are read by the
     // name its process says them under, not by `ssh.service`: the process
