@@ -1839,7 +1839,13 @@ fn summary_of(
         let processor = done.processor.map_or_else(String::new, |spent| {
             format!("{} of the processor", atomos_output::duration(spent))
         });
-        table.row([job.id(), how(&done.outcome), time, processor]);
+        // A pass that did not reach all it does says so beside it
+        // (crate::inputs::NOTE): never read as one that did.
+        let outcome = done.note.as_ref().map_or_else(
+            || how(&done.outcome),
+            |note| format!("{}: {note}", how(&done.outcome)),
+        );
+        table.row([job.id(), outcome, time, processor]);
     }
     let skipped = said_of(plan, done, |outcome| match outcome {
         Outcome::Skipped(reasons) | Outcome::Quarantined { skips: reasons, .. } => Some(reasons),
