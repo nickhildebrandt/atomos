@@ -16,7 +16,9 @@ coordinator chose within the order and the owner approved for now; A19's
 "answered" read by the coordinator (2026-12-26) as the questions that govern
 what can start, so it lands while F6 (b) to (e) hold only M22.488, M22.610
 and M22.611; open with the owner: F2's reading of what the processor computes, F3 (a) to (c),
-F4, F5 (b), F6 (b) to (e), F8 (a) to (d) and F9, each marked below ·
+F4, F5 (b), F6 (b) to (e), F8 (a) to (d) and F9, each marked below; point
+6's order amended 2026-12-30 by the coordinator (D-20261230-0739), its
+verdict fine-grained signals ·
 **Research:** the uikit study of 2026-12-26 (block uikitdesign over six
 strands: inventory, frameworks, drawing, text, system, tools), kept with the
 project's coordination records; the design's sections are cited as
@@ -185,13 +187,54 @@ is stated here as decided.
    their structure, not for a licence. The confirmation of this reading is
    F8 (d), open.
 6. **The programming model.** A view is a plain Rust function of the
-   application's state. Scopes re-run only when a value they selected
+   application's state. ~~Scopes re-run only when a value they selected
    changes, and a keyed difference writes only changed properties into a
    retained tree that owns layout, focus, editing, scrolling and animation
-   (frameworks §7's rules, by construction where the types carry them).
-   Fine-grained signals are built beside it on the Calculator and taken if
-   they are 10 % or more better in counted work per input. The rulebook's
-   Model (R3, R4) stays whole; its ViewModel layer goes.
+   (frameworks §7's rules, by construction where the types carry them).~~
+   Only changed properties are written into a retained tree that owns
+   layout, focus, editing, scrolling and animation (frameworks §7's rules,
+   by construction where the types carry them). ~~Fine-grained signals are
+   built beside it on the Calculator and taken if they are 10 % or more
+   better in counted work per input.~~ The rulebook's Model (R3, R4) stays
+   whole; its ViewModel layer goes.
+   **Amended 2026-12-30** (the coordinator, in writing, 07:39,
+   D-20261230-0739, and the coordinator's rulings of the same day on its
+   review; the verdict measured by block uiverdictbc; the struck sentences
+   above are what it changed, the sentence after the first the one that
+   replaces it): the order, not the measure. Scopes that re-run when a value they
+   selected changes (frameworks' candidate C, built first in
+   `atomos-view`) and fine-grained signals whose bindings write the
+   property they feed (candidate B) were weighed before any port, on two
+   throw-away forms written in both: a display with 24 keys and a history
+   of 2,000 entries of which 40 rows are shown, and a settings page of 20
+   rows with a dialog. The measure stayed counted work per input --
+   allocations, computations run and nodes written, from the input to the
+   end of its flush -- and the threshold 10 %, written down before the
+   run: signals are taken if their work is at most 0.9 times the scopes'
+   on both forms. Measured on `atomos-view` as it stood on 2026-12-30
+   (without its list component or a property bound straight to its node)
+   against an adaptation of the uikit prototype's signals core (bindings,
+   a selector, a keyed list and a shown branch), with the same nodes
+   written by both for every input, signals cost 0.17 of the scopes' work
+   on the keypad and history, where the margin lies in allocations (0.97
+   without them), and 0.11 on the settings page; processor time, the
+   second measure and deciding nothing, pointed the same way. **Views are
+   therefore driven by fine-grained signals** whose bindings write the
+   view runtime's own changes into the same retained tree, and they are
+   the one surface an author writes: the block that builds signals into
+   `atomos-view` removes the scope surface for authors. Frameworks §7's
+   rules for that tree, for lists, time and tests stand, and so do its
+   rules 1 and 3 (state is plain Rust the runtime owns; a handler gets
+   `&mut` of the state it was declared on); its rules for scopes are
+   restated for signals by that block. The measured B held its state in
+   signals and its handlers closed over handles, so it did not carry
+   rule 3: the block that builds signals counts its B under rules 1 and
+   3 on both forms' scripts before the first port, and if the threshold
+   then falls the other way, the coordinator hears it before any port
+   starts. The Calculator is built in that form, and its proof still
+   judges the whole library: a contradiction of this verdict beyond the
+   threshold in the Calculator's counts goes to the coordinator before
+   the second port lands.
 7. **Drawing.** One renderer of atomos's own on GLES 3 through
    `atomos-graphics`: instanced quads with distance functions in their edge
    bands, and masks from one atlas per application, rasterised by a port of
