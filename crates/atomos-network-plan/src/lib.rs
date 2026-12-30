@@ -46,6 +46,7 @@ mod names;
 mod renewal;
 mod sockets;
 mod stack;
+mod tunnels;
 
 pub use authentication::{Authentication, PAP_ACKNOWLEDGEMENT, Refused};
 pub use entities::{
@@ -60,3 +61,4 @@ pub use names::{
 pub use renewal::{DAY, LEARNT, NEVER, Renewal, Span, Unrenewable, Veto, Work, minute_of_day};
 pub use sockets::{A_SOCKET, is_hardware_address, is_pci_path, is_socket};
 pub use stack::OrderedPlan;
+pub use tunnels::{RULE_TUNNELS, TUNNEL_TABLES, TUNNELS_AT_MOST, tunnel_place, tunnel_routing};

@@ -121,6 +121,7 @@ mod crossing;
 mod proof;
 mod reach;
 mod resolver;
+mod tunnels;
 
 use std::fmt::Write as _;
 
@@ -300,7 +301,7 @@ table inet atomos {
 
 \tchain forward {
 \t\ttype filter hook forward priority filter; policy drop;
-{{ limits }}
+{{ carried }}{{ limits }}
 \t\tct state established,related accept
 \t\tct state invalid drop
 {{ blocked }}
@@ -313,7 +314,7 @@ table inet atomos {
 \t\t# Outbound is allowed. What this machine says is its own business;
 \t\t# what reaches it is not.
 \t\ttype filter hook output priority filter; policy accept;
-{{ browse_asked }}{{ walled }}\t}
+{{ carried_sent }}{{ browse_asked }}{{ walled }}\t}
 {{ translation }}}
 {{ floor }}{{ pods }}";
 
@@ -350,6 +351,8 @@ const SLOTS: &[&str] = &[
     "walled",
     "walled_counted",
     "pods",
+    "carried",
+    "carried_sent",
 ];
 
 /// How often the kernel collects the scan service's browse's expired
@@ -851,6 +854,8 @@ impl Legacy for Firewall {
         .with("ceiling_sets", ceiling_sets(config))
         .with("ceilings", ceilings(config))
         .with("named_limits", named_limits(config))
+        .with("carried", tunnels::carried(config, &[]))
+        .with("carried_sent", tunnels::carried(config, &["lo"]))
         .with("limits", limits(config))
         .with("forwarding", forwarding(config))
         .with("translation", translation(config))
@@ -2219,11 +2224,10 @@ fn arrival(config: &Config) -> String {
 }
 
 /// The bridge k3s's pods are on, a member of a cluster's: flannel's.
-const PODS_BRIDGE: &str = "cni0";
+const PODS_BRIDGE: &str = atomos_config::project::POD_BRIDGE;
 
-/// The tunnel the pods' packets cross between members by: flannel's
-/// `wireguard-native` backend's interface, of the name flannel gives it.
-const PODS_TUNNEL: &str = "flannel-wg";
+/// The tunnel the pods' packets cross between members by: flannel's.
+const PODS_TUNNEL: &str = atomos_config::project::POD_TUNNEL;
 
 /// The interfaces a pod's packet to another pod crosses a member by, each
 /// as the ruleset names it, and the pairs a pod's packet goes in and out

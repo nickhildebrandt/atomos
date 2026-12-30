@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The messages of the node agent, `atomos-node`: its observer of a
-//! network kept apart (`atomos-node observe-isolation`, roadmap M5.74).
+//! network kept apart (`atomos-node observe-isolation`, roadmap M5.74),
+//! and its observer of the ways out a lease numbers (`atomos-node
+//! observe-overlap`, attack-r7-1).
 
 use super::Message;
 use super::declaration::messages;
@@ -63,6 +65,57 @@ messages! {
                  ports apart. Where nothing was changed, the kernel forgot the \
                  device that reached this machine, and the leak is said again \
                  when it reaches it directly once more.",
+        finding: None,
+    };
+
+    /// A way out's network, as its lease numbers it, overlaps what a
+    /// tunnel of the project carries (attack-r7-1): raised once for the
+    /// pair by `atomos-node observe-overlap`, and ended by
+    /// [`TUNNEL_OVERLAP_CLEARED`].
+    TUNNEL_OVERLAP = Message {
+        id: 0x4ec7_98e8_c3b2_fe13_a1c8_7900_0d00_2e7e,
+        name: "tunnel-overlap",
+        subject: "A way out's network overlaps what a tunnel carries",
+        explanation: "The address a way out of this machine was handed by its \
+                      provider's DHCP server lies in a network that overlaps a \
+                      prefix a tunnel of the project carries -- a link's other \
+                      site, or an access's network. What a tunnel carries is \
+                      asked before every route of a lease, and the firewall lets \
+                      it leave by the tunnel alone, so that no provider's route \
+                      takes it out in the clear: that part of the way out's \
+                      network is therefore reached through the tunnel while it is \
+                      up, and nowhere while it is down -- the provider's router, \
+                      its DNS server and the lease's renewal among it, where they \
+                      lie there. ATOMOS_WAY_OUT names the way out, \
+                      ATOMOS_WAY_OUT_NETWORK its network as the lease says it, \
+                      ATOMOS_TUNNEL the tunnel and ATOMOS_CARRIED the prefix it \
+                      carries. It is said once for each such pair in a run of the \
+                      observer, until the way out's address no longer overlaps \
+                      it; a new run says it again while it lasts. Nothing is \
+                      changed: the tunnel keeps its prefixes first.",
+        remedy: "Number the project's networks apart from what the provider hands \
+                 out on that way out: give the network the tunnel carries -- the \
+                 other site's network a link carries, or the access's own -- an \
+                 address range no provider of the project's ways out uses, or have \
+                 the provider's router hand out another range. Until then, the \
+                 overlapping part of the way out's network is reached through the \
+                 tunnel, or not at all.",
+        finding: None,
+    };
+
+    /// A way out's network no longer overlaps what a tunnel carries: the
+    /// end of a [`TUNNEL_OVERLAP`] of the pair.
+    TUNNEL_OVERLAP_CLEARED = Message {
+        id: 0x265c_4ab9_8b56_e4ec_8091_ccd6_7f15_d058,
+        name: "tunnel-overlap-cleared",
+        subject: "A way out's network no longer overlaps what a tunnel carries",
+        explanation: "The overlap said earlier between the way out \
+                      ATOMOS_WAY_OUT names and the prefix ATOMOS_CARRIED of the \
+                      tunnel ATOMOS_TUNNEL has ended: no address the way out holds \
+                      now lies in a network that overlaps it -- its lease ended, or \
+                      it was handed another range.",
+        remedy: "Nothing. A lease that numbers the way out into the prefix again \
+                 raises the overlap again.",
         finding: None,
     };
 }

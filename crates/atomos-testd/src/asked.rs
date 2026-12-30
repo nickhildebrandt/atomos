@@ -71,6 +71,11 @@ pub(crate) enum Command {
     Gone(Service),
     /// `back <service>`: and given back.
     Back(Service),
+    /// `lease <carrier>`: the DHCP servers of the prober answer with routes
+    /// of their own aimed at what the machine's tunnels carry, by the
+    /// option the carrier names -- `lease plain` with none -- once the
+    /// machine renewed its lease from them (attack-r7-1).
+    Lease(Option<crate::dhcp::Carrier>),
     /// `full`: each place the machine writes to filled until a write is
     /// refused, held a moment, and emptied -- a disturbance (Q-265).
     Full,
@@ -114,6 +119,11 @@ pub(crate) enum ReadOut {
     /// sets' elements, the neighbours -- read as the prober says a claim it
     /// asked across the machine failed.
     Network,
+    /// `routes`: every IPv4 route the kernel holds that forwards, of every
+    /// table -- asked by the `routes` disturbance once a lease's hostile
+    /// routes are to be in, and once a peer is let in from more than its
+    /// link carries (attack-r7-1).
+    Routes,
 }
 
 /// What a line asks for among a test's steps (decision 0277 §3).
@@ -224,6 +234,7 @@ pub(crate) fn answered(
         | Command::At(..)
         | Command::Gone(_)
         | Command::Back(_)
+        | Command::Lease(_)
         | Command::Full
         | Command::Aired(_)
         | Command::Way(_)
@@ -247,6 +258,7 @@ pub(crate) fn command(line: &str) -> Option<Command> {
             "tracked" => Some(Command::ReadOut(ReadOut::Tracked)),
             "memory" => Some(Command::ReadOut(ReadOut::Memory)),
             "network" => Some(Command::ReadOut(ReadOut::Network)),
+            crate::routes::ROUTES => Some(Command::ReadOut(ReadOut::Routes)),
             "mark" => Some(Command::Step(StepCommand::Mark)),
             _ => None,
         },
@@ -267,6 +279,12 @@ pub(crate) fn command(line: &str) -> Option<Command> {
                 return None;
             }
             Some(Command::At(network.to_owned(), address.parse().ok()?))
+        }
+        Some((atomos_test_world::answer::LEASE, atomos_test_world::answer::PLAIN)) => {
+            Some(Command::Lease(None))
+        }
+        Some((atomos_test_world::answer::LEASE, carrier)) => {
+            crate::dhcp::Carrier::named(carrier).map(|carrier| Command::Lease(Some(carrier)))
         }
         Some(("air", "off")) => Some(Command::Aired(false)),
         Some(("air", "on")) => Some(Command::Aired(true)),
@@ -694,6 +712,8 @@ mod tests {
                 Some(Command::Back(Service::Dhcp)),
                 Some(Command::Gone(Service::Dns)),
                 Some(Command::Back(Service::Dns)),
+                Some(Command::Lease(Some(crate::dhcp::Carrier::Classless))),
+                Some(Command::Lease(None)),
                 Some(Command::Aired(false)),
                 Some(Command::Aired(true)),
                 Some(Command::Full),
@@ -701,6 +721,7 @@ mod tests {
                 Some(Command::ReadOut(ReadOut::Tracked)),
                 Some(Command::ReadOut(ReadOut::Memory)),
                 Some(Command::ReadOut(ReadOut::Network)),
+                Some(Command::ReadOut(ReadOut::Routes)),
                 Some(Command::Coverage(atomos_test_world::coverage::Ask {
                     unit: "greeter.service".to_owned(),
                     places: vec!["/srv/greeter".to_owned()],
@@ -779,6 +800,10 @@ mod tests {
                         && said.ends_with("TESTD network done\n"),
                     "{said:?}"
                 ),
+                Command::ReadOut(ReadOut::Routes) => assert!(
+                    said.starts_with("TESTD routes") && said.lines().count() == 1,
+                    "{said:?}"
+                ),
                 Command::Coverage(ask) => assert!(
                     said.starts_with(&atomos_test_world::coverage::unrecorded(&ask.unit, ""))
                         && said.lines().count() == 1,
@@ -809,6 +834,8 @@ mod tests {
             "touch a",
             "reboot now",
             "alone now",
+            "lease",
+            "lease static",
             "state",
             "state a.service b.service",
             "ready",

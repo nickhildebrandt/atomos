@@ -1084,7 +1084,7 @@ fn way_out(config: &Config, network: &Network) -> Vec<Expectation> {
     let away = nobodys(config);
     out.push(Expectation {
         // The one address asked about sent nowhere.
-        breaker: unreachable(&away),
+        breaker: unreachable(&away.to_string()),
         id: format!("networks:way_out/{}", network.name.value),
         level: Level::Three,
         // Of the router's line, where a fixed address names it (Q-275); of
@@ -1105,12 +1105,19 @@ fn way_out(config: &Config, network: &Network) -> Vec<Expectation> {
         // cannot pass on `wan_lte`.
         // Through the provider's router, where a fixed address names it
         // (Q-275).
-        check: Check::CommandOutputContains {
-            argv: vec!["ip".to_owned(), "route".to_owned(), "get".to_owned(), away],
-            needle: match &network.gateway {
-                Some(gateway) => format!(" via {} dev {} ", gateway.value, network.name.value),
-                None => format!(" dev {} ", network.name.value),
-            },
+        // Asked of the kernel's rules and tables, as a packet would be.
+        check: Check::Routed {
+            asked: vec![super::RouteAsked {
+                destination: away,
+                arriving: None,
+                mark: None,
+                leaves: network.name.value.clone(),
+                via: network
+                    .gateway
+                    .as_ref()
+                    .and_then(|gateway| gateway.value.parse().ok()),
+                found: None,
+            }],
         },
     });
     out
@@ -1148,20 +1155,20 @@ fn ordered(config: &Config, network: &Network) -> Vec<Expectation> {
             id: format!("networks:priority/{name}"),
             level: Level::Three,
             origin: origin.clone(),
-            // A whole word of the line: `metric 100` is not `metric 1000`.
-            // And the path, not only the route: what is marked for its table
+            // The path and the route at once: what is marked for its table
             // -- the answers its address sends -- leaves by it, to an
-            // address only a default route leads to.
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "ip -4 route show table {table} default dev {name} | grep -Eq ' metric \
-                         {metric}( |$)' && ip -4 route get {away} mark {table} | grep -qF ' dev \
-                         {name} '"
-                    ),
-                ],
+            // address only a default route leads to, answered by the
+            // default of its table at its metric, asked of the kernel's
+            // rules and tables as the packet would be.
+            check: Check::Routed {
+                asked: vec![super::RouteAsked {
+                    destination: away,
+                    arriving: None,
+                    mark: Some(table),
+                    leaves: name.clone(),
+                    via: None,
+                    found: Some((table, Some(metric))),
+                }],
             },
         },
         Expectation {
@@ -1184,7 +1191,7 @@ fn ordered(config: &Config, network: &Network) -> Vec<Expectation> {
 /// documentation ranges keep for nobody (RFC 5737) that no declared network
 /// holds -- one that does is answered on that network, or by the machine
 /// itself.
-fn nobodys(config: &Config) -> String {
+fn nobodys(config: &Config) -> std::net::IpAddr {
     const NOBODYS: [[u8; 4]; 3] = [[192, 0, 2, 1], [198, 51, 100, 1], [203, 0, 113, 1]];
     let held = |address: [u8; 4]| {
         config.networks.iter().any(|network| {
@@ -1195,11 +1202,11 @@ fn nobodys(config: &Config) -> String {
                 .is_some_and(|fixed| fixed.holds(address.into()))
         })
     };
-    let [a, b, c, d] = NOBODYS
+    NOBODYS
         .into_iter()
         .find(|address| !held(*address))
-        .unwrap_or(NOBODYS[0]);
-    format!("{a}.{b}.{c}.{d}")
+        .unwrap_or(NOBODYS[0])
+        .into()
 }
 
 /// What `networks:wifi_sae_agreed/` runs, the interface its first argument:

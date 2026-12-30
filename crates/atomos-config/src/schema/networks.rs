@@ -180,6 +180,11 @@ pub struct Network {
 /// roadmap M5.74).
 pub const OBSERVER_UNIT: &str = "atomos-node-isolation.service";
 
+/// The unit of `atomos-node observe-overlap`, which watches the ways out a
+/// lease numbers for a network that overlaps what a tunnel of the project
+/// carries ([`crate::schema::Config::observed_for_overlap`], attack-r7-1).
+pub const OVERLAP_UNIT: &str = "atomos-node-overlap.service";
+
 /// How far apart two ways out's default routes are for one place between
 /// their priorities (Q-272): a round hundred, NetworkManager's own for a
 /// wired network.
@@ -207,6 +212,52 @@ pub const RULE_MARKED: u32 = 34_000;
 /// -- and its table whole, in the order the priorities say: the first's
 /// default while its link is up, the next's when it is not.
 pub const RULE_IN_ITS_PLACE: u32 = 35_000;
+
+// A tunnel's table is clear of every place's, a priority's byte past
+// `ROUTE_TABLES`, and its rule asked before every place's, which a lease's
+// routes on one of several ways out are in (attack-r7-1).
+const _: () = assert!(
+    ROUTE_TABLES + 255 < atomos_network_plan::TUNNEL_TABLES
+        && atomos_network_plan::RULE_TUNNELS + atomos_network_plan::TUNNELS_AT_MOST
+            < RULE_NEIGHBOURS
+);
+
+/// A `WireGuard` tunnel of a machine and the prefixes it carries
+/// ([`crate::schema::Config::carried`]): what no route of a DHCP lease may
+/// take traffic for, however specific (attack-r7-1, `TunnelVision`,
+/// CVE-2024-3661). Each prefix is in a routing table of the tunnel's own,
+/// asked by a rule before `main` (`atomos_network_plan::TUNNEL_TABLES`,
+/// `atomos_network_plan::RULE_TUNNELS`), and refused by the firewall on every
+/// link but the tunnel's, so that a tunnel not up sends its prefixes
+/// nowhere else either. A cluster member's pods' tunnel, flannel's, is one
+/// too: its routes are flannel's own, in `main`, and the firewall's refusal
+/// is what holds its pods' range (the coordinator's ruling on attack-r7-1's
+/// finding, 2026-12-30, form (c)).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Carried {
+    /// The tunnel's interface.
+    pub interface: String,
+    /// The prefixes it carries, each its network's.
+    pub prefixes: Vec<Prefix>,
+    /// The other links what it carries may leave by, each as nftables
+    /// names an interface -- a name, or the start of names and a `*`:
+    /// none for a tunnel of the project's; for the pods' tunnel, the
+    /// bridge a member's own pods are on and their own interfaces.
+    pub beside: Vec<String>,
+}
+
+impl Carried {
+    /// What the tunnel `interface` carries among `carried`: nothing for an
+    /// interface that is no tunnel's.
+    #[must_use]
+    pub fn of(carried: &[Self], interface: &str) -> Vec<Prefix> {
+        carried
+            .iter()
+            .filter(|tunnel| tunnel.interface == interface)
+            .flat_map(|tunnel| tunnel.prefixes.iter().copied())
+            .collect()
+    }
+}
 
 /// The network backend's unit, NetworkManager's: the unit the
 /// networkmanager module changes and the firewall module holds back until

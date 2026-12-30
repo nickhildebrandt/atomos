@@ -859,11 +859,114 @@ impl Config {
     /// so each filters by reverse path loosely.
     #[must_use]
     pub fn tunnels(&self) -> Vec<String> {
-        self.wireguard
-            .iter()
-            .map(|access| self.tunnel_of(access))
-            .chain(self.links.iter().map(|link| link.name.clone()))
+        self.tunnelled()
+            .into_iter()
+            .map(|carried| carried.interface)
             .collect()
+    }
+
+    /// Every tunnel of this machine with the prefixes it carries: each
+    /// `WireGuard` tunnel of the project's, in the order of
+    /// [`Config::tunnels`], and then, on a member of a cluster, its pods'
+    /// tunnel. The one list the firewall's refusal of each tunnel's prefixes
+    /// on every other link is written from, and a project tunnel's routes in
+    /// its own table and its rule (attack-r7-1). A network of the VPN's own
+    /// carries its network's prefix, which holds its peers' addresses; a
+    /// tunnel beside a wire each peer's address alone, the wire's prefix
+    /// being the wire's; a link between sites the networks the other end
+    /// provides; the pods' tunnel, flannel's `wireguard-native` between the
+    /// members, the cluster's pods' range ([`crate::project::POD_PREFIX`]),
+    /// which also leaves by the member's own pods' bridge and their own
+    /// interfaces. Flannel routes that range in `main` itself, where a
+    /// lease's narrower route would win: the firewall's refusal is what
+    /// holds it (the coordinator's ruling of 2026-12-30, form (c); the switch
+    /// to the atomos Network Manager restores the routing). Never a
+    /// default: no tunnel carries one, so no route of a tunnel's table is
+    /// one a rule's `suppress_prefixlength 0` would pass over.
+    #[must_use]
+    pub fn carried(&self) -> Vec<networks::Carried> {
+        let mut carried = self.tunnelled();
+        if self.cluster.is_some() {
+            carried.push(networks::Carried {
+                interface: crate::project::POD_TUNNEL.to_owned(),
+                prefixes: vec![crate::project::POD_PREFIX],
+                beside: vec![
+                    crate::project::POD_BRIDGE.to_owned(),
+                    format!("{}*", crate::project::POD_INTERFACE_PREFIX),
+                ],
+            });
+        }
+        carried
+    }
+
+    /// The routing table of this machine's tunnel `interface` and the
+    /// priority of the rule that asks it, by its place among the project's
+    /// tunnels of this machine ([`Config::tunnelled`]) as both writers of
+    /// its routing place it (`atomos_network_plan::tunnel_routing`). None
+    /// for an interface that is no such tunnel's, and for one past the
+    /// thousand a machine's rules have room for, which the profiles refuse.
+    #[must_use]
+    pub fn tunnel_routing(&self, interface: &str) -> Option<(u32, u32)> {
+        let tunnels = self.tunnelled();
+        let place = atomos_network_plan::tunnel_place(
+            tunnels.iter().map(|tunnel| tunnel.interface.as_str()),
+            interface,
+        )?;
+        atomos_network_plan::tunnel_routing(place)
+    }
+
+    /// Every `WireGuard` tunnel of the project's on this machine, with the
+    /// prefixes it carries ([`Config::carried`]), in the order of
+    /// [`Config::tunnels`]: the tunnels whose routes are in a table of their
+    /// own, asked before every table a lease's route can be in -- what a
+    /// lease aiming routes past them leaves alone, as the pods' tunnel's,
+    /// held by the firewall alone, it does not.
+    #[must_use]
+    pub fn tunnelled(&self) -> Vec<networks::Carried> {
+        let accesses = self.wireguard.iter().map(|access| {
+            let interface = self.tunnel_of(access);
+            let own = self.networks.iter().find(|network| {
+                network.name.value == access.network.value && self.is_tunnel(network)
+            });
+            let prefixes = match own {
+                Some(network) => network
+                    .address
+                    .value
+                    .fixed()
+                    .map(networks::Fixed::network)
+                    .into_iter()
+                    .collect(),
+                // A peer's address that is no IPv4 address is refused by the
+                // coherence check (`coherence::wireguard`) before anything
+                // is written of it, so none is passed over here.
+                None => access
+                    .peers
+                    .value
+                    .iter()
+                    .filter_map(|peer| peer.address.value.parse::<std::net::Ipv4Addr>().ok())
+                    .map(|address| atomos_ip_address::Prefix::host(address.into()))
+                    .collect(),
+            };
+            networks::Carried {
+                interface,
+                prefixes,
+                beside: Vec::new(),
+            }
+        });
+        let links = self.links.iter().map(|link| networks::Carried {
+            interface: link.name.clone(),
+            // Written by the project's reading from each far network's typed
+            // address (`project::links`), so each reads back.
+            prefixes: link
+                .peer
+                .carries
+                .iter()
+                .filter_map(|range| range.parse::<atomos_ip_address::Prefix>().ok())
+                .map(atomos_ip_address::Prefix::network)
+                .collect(),
+            beside: Vec::new(),
+        });
+        accesses.chain(links).collect()
     }
 
     /// The pool this machine keeps its device vault on (Q-128): the one
@@ -986,15 +1089,44 @@ impl Config {
             .collect()
     }
 
+    /// The ways out whose address a DHCP lease hands them, in the order of
+    /// [`Self::ways_out`], each with every tunnel's carried prefixes
+    /// ([`Self::carried`]): what `atomos-node observe-overlap` watches for a
+    /// network, numbered by the lease, that overlaps what a tunnel carries
+    /// (attack-r7-1). None where the machine has no such way out, or no
+    /// tunnel that carries anything: the network a fixed address names is
+    /// the configuration's, which says it.
+    #[must_use]
+    pub fn observed_for_overlap(
+        &self,
+    ) -> Option<(Vec<&networks::Network>, Vec<networks::Carried>)> {
+        let leased: Vec<&networks::Network> = self
+            .ways_out()
+            .into_iter()
+            .filter(|network| network.address.value == networks::Addressing::Dhcp)
+            .collect();
+        let carried: Vec<networks::Carried> = self
+            .carried()
+            .into_iter()
+            .filter(|tunnel| !tunnel.prefixes.is_empty())
+            .collect();
+        (!leased.is_empty() && !carried.is_empty()).then_some((leased, carried))
+    }
+
     /// Whether its image carries `atomos-node`, the agent every machine of
     /// a project runs where it has a job for it: shipping the journal
     /// ([`Self::ships_its_journal`]); observing a network kept apart
-    /// ([`Self::observed_apart`]); or, on a member of a site's cluster,
-    /// laying the cluster's authorities down and telling k3s how it joins
-    /// (decision 0148) -- whose vault opens at boot, as a member's must.
+    /// ([`Self::observed_apart`]); observing its leased ways out for an
+    /// overlap with what a tunnel carries ([`Self::observed_for_overlap`]);
+    /// or, on a member of a site's cluster, laying the cluster's
+    /// authorities down and telling k3s how it joins (decision 0148) --
+    /// whose vault opens at boot, as a member's must.
     #[must_use]
     pub fn runs_node(&self) -> bool {
-        self.ships_its_journal() || self.cluster.is_some() || !self.observed_apart().is_empty()
+        self.ships_its_journal()
+            || self.cluster.is_some()
+            || !self.observed_apart().is_empty()
+            || self.observed_for_overlap().is_some()
     }
 
     /// How many days the journal keeps an entry: the security evidence's

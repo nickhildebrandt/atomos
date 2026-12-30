@@ -19,7 +19,7 @@
 //! the other end let in and routed to of where `between` names it, the rest
 //! -- and a port its name leads to -- of its name.
 
-use super::{Breaker, Check, Expectation, Level, Origin, unreachable};
+use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::project::LinkEnd;
 use crate::schema::Config;
 
@@ -45,6 +45,58 @@ fn another_port(config: &Config, link: &LinkEnd) -> u16 {
                 && !config.links.iter().any(|link| link.port == *candidate)
         })
         .unwrap_or(link.port)
+}
+
+/// The lookups of a link's `routed` claim: the other end's address, sent,
+/// and every prefix the link carries ([`super::carried_by`]), sent and
+/// forwarded from a client of the first network of this end's that crosses
+/// it -- its last host, a client's as much as any.
+fn routed(config: &Config, link: &LinkEnd) -> Vec<super::RouteAsked> {
+    let device = link.name.as_str();
+    let client = link.sends.first().and_then(|own| {
+        let network = config
+            .networks
+            .iter()
+            .find(|network| network.name.value == *own)?;
+        let fixed = network.address.value.fixed()?;
+        // A client's address: the network's last host, or the one before it
+        // where that is the machine's own -- which, as a source arriving on
+        // a link, the kernel would refuse as a martian. A network of four
+        // addresses or fewer has no room for one beside the machine.
+        if fixed.prefix() > 29 {
+            return None;
+        }
+        let last = u32::from(fixed.last()) - 1;
+        let client = if last == u32::from(fixed.host()) {
+            last - 1
+        } else {
+            last
+        };
+        Some((
+            own.as_str(),
+            std::net::IpAddr::from(std::net::Ipv4Addr::from(client)),
+        ))
+    });
+    let theirs = link
+        .peer
+        .address
+        .parse()
+        .map(|destination| super::RouteAsked {
+            destination,
+            arriving: None,
+            mark: None,
+            leaves: device.to_owned(),
+            via: None,
+            found: None,
+        });
+    theirs
+        .into_iter()
+        .chain(super::carried_by(
+            device,
+            &crate::schema::networks::Carried::of(&config.carried(), device),
+            client,
+        ))
+        .collect()
 }
 
 /// Every claim of one end of one link.
@@ -110,14 +162,21 @@ fn claimed(config: &Config, link: &LinkEnd) -> Vec<Expectation> {
             "routed",
             &between,
             Level::Two,
-            // What is sent to the other end leaves through the tunnel.
-            Check::CommandOutputContains {
-                argv: ["ip", "-4", "-o", "route", "get", theirs]
-                    .map(str::to_owned)
-                    .to_vec(),
-                needle: format!(" dev {device} "),
+            // What is sent to the other site leaves through the tunnel: to
+            // the other end, and to each network it provides, from either
+            // end of it -- sent by this machine, and forwarded from a client
+            // of this end's first network -- asked of the kernel's rules and
+            // tables, which no route of a DHCP lease's answers first
+            // (attack-r7-1).
+            Check::Routed {
+                asked: routed(config, link),
             },
-            unreachable(theirs),
+            // The tunnel taken down, as before its key is answered: the
+            // other site is then no longer routed through it.
+            Breaker::Commands {
+                breaks: format!("nmcli connection down {device}"),
+                mends: format!("nmcli connection up {device}"),
+            },
         ),
         // Its reverse path, the firewall's to filter loosely.
         super::firewall::loosely_filtered(device, origin.clone()),
@@ -135,4 +194,127 @@ fn claimed(config: &Config, link: &LinkEnd) -> Vec<Expectation> {
             super::dropped_on_the_way_out(&format!("oifname '\"{device}\"'")),
         ),
     ]
+    .into_iter()
+    .chain(sealed(config, link, &between))
+    .chain(tabled(config, link, &between))
+    .chain([allowed(link, &between)])
+    .collect()
+}
+
+/// The metric NetworkManager gives a `WireGuard` profile's routes, its
+/// default for the device's type: what develop's peer routes had in `main`
+/// (measured on a booted end, 2026-12-30), and so what the breaker of
+/// [`tabled`] gives them there.
+const PEER_METRIC: u32 = 50;
+
+/// Where a link's prefixes are answered: by the link's own table, asked by
+/// its rule before `main` (attack-r7-1 item 3) -- the other end's address
+/// and each network it provides, by the route of that table, whatever
+/// metric its writer gave it. None for a link past the thousand a
+/// machine's rules have room for, which the profiles refuse. Broken by
+/// develop's form, laid on the running machine: the link's rule taken
+/// away and its prefixes routed in `main` at NetworkManager's metric -- what
+/// the `routes` disturbance lays under each hostile lease, to show that
+/// `links:routed` fails there and holds under a lease of no routes.
+fn tabled(config: &Config, link: &LinkEnd, between: &Origin) -> Option<Expectation> {
+    let device = link.name.as_str();
+    let (table, priority) = config.tunnel_routing(device)?;
+    let carried = crate::schema::networks::Carried::of(&config.carried(), device);
+    let asked = routed(config, link)
+        .into_iter()
+        .filter(|asked| asked.arriving.is_none())
+        .map(|asked| super::RouteAsked {
+            found: Some((table, None)),
+            ..asked
+        })
+        .collect();
+    let added: Vec<String> = carried
+        .iter()
+        .map(|prefix| format!("ip route add {prefix} dev {device} metric {PEER_METRIC}"))
+        .collect();
+    let removed: Vec<String> = carried
+        .iter()
+        .map(|prefix| format!("ip route del {prefix} dev {device} metric {PEER_METRIC}"))
+        .collect();
+    Some(Expectation {
+        id: format!("links:tabled/{device}"),
+        level: Level::Two,
+        origin: between.clone(),
+        check: Check::Routed { asked },
+        breaker: Breaker::Commands {
+            breaks: std::iter::once(format!("ip rule del priority {priority}"))
+                .chain(added)
+                .collect::<Vec<_>>()
+                .join(" && "),
+            mends: removed
+                .into_iter()
+                .chain([format!(
+                    "ip rule add priority {priority} table {table} proto static"
+                )])
+                .collect::<Vec<_>>()
+                .join(" && "),
+        },
+    })
+}
+
+/// A prefix of the private space (RFC 1918) none of the test world's
+/// networks is in, nor its addresses on the internet, which the breaker of
+/// `links:allowed` lets the other end send from besides: no route of it may
+/// lead into the link.
+pub const BEYOND: &str = "10.123.0.0/24";
+
+/// The other end let in from exactly the networks it provides, and from no
+/// other: what its routes are written from is the configuration's, never
+/// what a peer's allowed addresses name (`peer-routes=false`). Broken by
+/// the profile's peer allowed [`BEYOND`] too and the profile brought up
+/// again, as a peer written outside atomos would be -- under which the
+/// `routes` disturbance asks that the link still carries the other site and
+/// that `BEYOND` has no route through it. Mended by the line as it was, the
+/// profile brought up again.
+fn allowed(link: &LinkEnd, between: &Origin) -> Expectation {
+    let device = link.name.as_str();
+    let file = super::networks::keyfile(device);
+    let up = format!("nmcli connection load {file} && nmcli connection up {device}");
+    Expectation {
+        id: format!("links:allowed/{device}"),
+        level: Level::Two,
+        origin: between.clone(),
+        check: Check::WireguardPeer {
+            device: device.to_owned(),
+            key: Some(link.peer.key.clone().unwrap_or_default()),
+            exactly: true,
+            allowed: link.peer.carries.clone(),
+        },
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "sed -i 's#^allowed-ips=\\(.*\\);$#allowed-ips=\\1;{BEYOND};#' {file} && {up}"
+            ),
+            mends: format!("sed -i 's#;{BEYOND};$#;#' {file} && {up}"),
+        },
+    }
+}
+
+/// What the link carries refused on the machine's first way out, whether
+/// the tunnel is up or not (attack-r7-1 item 5): a packet to the other end,
+/// sent out of the way out by force, is dropped by the firewall's rule
+/// that lets what a tunnel carries leave by it alone -- the one rule for
+/// every way out, `oifname != <tunnel>` -- and the sender is told so. None
+/// for a machine with no way out. Broken by that rule taken out of the
+/// `output` chain.
+fn sealed(config: &Config, link: &LinkEnd, between: &Origin) -> Option<Expectation> {
+    let device = link.name.as_str();
+    let way_out = config.ways_out().first()?.name.value.clone();
+    let destination = link.peer.address.parse().ok()?;
+    Some(Expectation {
+        id: format!("links:sealed/{device}"),
+        level: Level::Two,
+        origin: between.clone(),
+        check: Check::SentRefused {
+            link: way_out,
+            destination,
+        },
+        // The one rule of `output` that names the link: what it carries,
+        // dropped on every other (the firewall module's `carried`).
+        breaker: super::firewall::without_rules("output", &format!("\"{device}\"")),
+    })
 }

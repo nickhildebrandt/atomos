@@ -85,7 +85,7 @@ atomos_picture::protocol::read	read_picture_message	-	the confined picture decod
 atomos_archive_reader::serve	serve_archive	-	the confined archive reader's requests and the archive a person opened
 atomos_time::steering::Request::read	read_steer_message	-	a request on the clock's steering socket
 atomos_wake_interface::protocol::read	read_wake_request	-	a request on the wake broker's socket: any program of the person's
-atomos_netlink::Answer::read	read_route_netlink	read_generic_netlink, read_nl80211_message, read_wireguard_device	the kernel's netlink answers, framed and read for every family: the route family's by the raw target, the generic controller's, nl80211's -- which a Wi-Fi network's beacons fill -- and WireGuard's device dump beside it, each raw through the same reader
+atomos_netlink::Answer::read	read_route_netlink	read_generic_netlink, read_nl80211_message, read_wireguard_device, read_route_lookup	the kernel's netlink answers, framed and read for every family: the route family's by the raw target, the generic controller's, nl80211's -- which a Wi-Fi network's beacons fill -- and WireGuard's device dump beside it, each raw through the same reader
 atomos_syscall::net::netlink::udev::Event::read	read_udev_event	-	udev's announcements of devices, to the compositor and to the Network Manager
 atomos_monitor::edid::read	read_edid	-	a monitor's EDID, as the monitor sends it
 atomos_usb::descriptor::read	read_usb_descriptors	-	a USB device's descriptors, as the device sends them
