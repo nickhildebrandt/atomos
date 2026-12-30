@@ -56,6 +56,18 @@
 //! [`FileChange::Created`] says it is there, and its own watch is made
 //! then -- the program then reads what it holds already, as at any start.
 //!
+//! **Reads, where asked.** A directory watched with its reads
+//! ([`FileWatch::directory_with_reads`]) is told besides each file in it
+//! opened for reading alone and closed ([`FileChange::Read`]), and each
+//! listing of the directory itself ended ([`FileChange::Listed`]):
+//! `IN_CLOSE_NOWRITE`, of a name or of the directory. That is how a test
+//! knows a program has read what it waits on, with nothing to wait for a
+//! while. It is asked of the kernel only by a watch that wants it -- every
+//! read in the directory wakes the loop -- and a watch that did not ask
+//! tells none, though it shares the kernel's watch of the directory with
+//! one that did. A listing the watch itself makes, to wait a rename out,
+//! is one of them.
+//!
 //! **Changes lost.** The kernel's queue holds
 //! `/proc/sys/fs/inotify/max_queued_events` events; where it overflows,
 //! what came after is lost, and [`FileChange::Lost`] says so, in its place
@@ -107,6 +119,10 @@ const WATCHED: WatchFlags = WatchFlags::CREATE
     .union(WatchFlags::ONLYDIR)
     .union(WatchFlags::EXCL_UNLINK);
 
+/// What a directory's watch with its reads is told besides
+/// ([`FileWatch::directory_with_reads`]).
+const READS: WatchFlags = WATCHED.union(WatchFlags::CLOSE_NOWRITE);
+
 /// What the directory itself telling it says: the watch has ended.
 const ENDED: EventFlags = EventFlags::DELETE_SELF
     .union(EventFlags::MOVE_SELF)
@@ -134,6 +150,13 @@ pub enum FileChange {
     MetadataChanged(OsString),
     /// A file open for writing closed: the writes told before are done.
     ChangesDone(OsString),
+    /// A file, or a directory in it, open for reading alone closed: told
+    /// only by a watch with its reads ([`FileWatch::directory_with_reads`]).
+    Read(OsString),
+    /// The watched directory itself, open for reading alone -- to list its
+    /// names -- closed: told only by a watch with its reads, as
+    /// [`Self::Read`] is.
+    Listed,
     /// A name moved to another in the directory, a rename's two halves
     /// told as one. Where `to` named a file before, it was replaced: a
     /// directory's watch keeps no listing, and the kernel does not say so.
@@ -205,6 +228,8 @@ pub struct FileWatch {
     /// The events read and not yet told: from a rename's first half whose
     /// second may still come.
     held: Vec<Event>,
+    /// Whether reads are told ([`FileWatch::directory_with_reads`]).
+    reads: bool,
 }
 
 /// The watched directory: its path, through which it is looked at, and
@@ -286,7 +311,20 @@ impl FileWatch {
     /// `fcntl`, for its own descriptor of the instance, where the process
     /// holds as many descriptors as it may.
     pub fn directory(path: &Path) -> Result<Self, Error> {
-        Self::watching(path, None)
+        Self::watching(path, None, false)
+    }
+
+    /// The directory at `path` watched for what happens to its names, as
+    /// [`Self::directory`] watches it, and for what is read in it: each
+    /// file in it read and closed ([`FileChange::Read`]), and each listing
+    /// of it ended ([`FileChange::Listed`]) -- the module's "Reads, where
+    /// asked".
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Self::directory`].
+    pub fn directory_with_reads(path: &Path) -> Result<Self, Error> {
+        Self::watching(path, None, true)
     }
 
     /// The file at `path` watched for what happens to its name, through
@@ -307,15 +345,16 @@ impl FileWatch {
             .parent()
             .filter(|parent| !parent.as_os_str().is_empty())
             .unwrap_or(Path::new("."));
-        Self::watching(directory, Some(name.to_os_string()))
+        Self::watching(directory, Some(name.to_os_string()), false)
     }
 
     /// The directory at `path` watched, and in it the file `name` where it
-    /// is given. A relative path is looked up from the working directory
-    /// at each look.
-    fn watching(path: &Path, name: Option<OsString>) -> Result<Self, Error> {
+    /// is given, with its `reads` where asked. A relative path is looked up
+    /// from the working directory at each look.
+    fn watching(path: &Path, name: Option<OsString>, reads: bool) -> Result<Self, Error> {
         let (wake, again) = crate::make_ping()?;
-        let subscription = Subscription::of(path, WATCHED, wake.clone())?;
+        let flags = if reads { READS } else { WATCHED };
+        let subscription = Subscription::of(path, flags, wake.clone())?;
         let inotify = subscription.descriptor()?;
         let directory = Directory {
             path: path.to_path_buf(),
@@ -336,6 +375,7 @@ impl FileWatch {
             directory,
             file,
             held: Vec::new(),
+            reads,
         })
     }
 
@@ -364,7 +404,7 @@ impl FileWatch {
         if !self.held.is_empty() {
             self.wake.ping();
         }
-        let mut changes = directory_changes(&settled.events);
+        let mut changes = directory_changes(&settled.events, self.reads);
         if settled.lost && changes.last() != Some(&FileChange::Ended) {
             changes.push(FileChange::Lost);
         }
@@ -580,9 +620,9 @@ fn open_rename(events: &[Event], from: usize) -> Option<usize> {
 /// The changes `told` says of the directory's names, in the order the
 /// kernel told them: each rename's halves paired by their cookie into one
 /// move, told where its first half was; a lone half a name moved out or
-/// in; the overflowed queue; and the directory's own end, after which
-/// nothing is told.
-fn directory_changes(told: &[Event]) -> Vec<FileChange> {
+/// in; the overflowed queue; the reads, where `reads` asks for them; and
+/// the directory's own end, after which nothing is told.
+fn directory_changes(told: &[Event], reads: bool) -> Vec<FileChange> {
     let seconds: HashMap<u32, (usize, &OsString)> = told
         .iter()
         .enumerate()
@@ -597,11 +637,14 @@ fn directory_changes(told: &[Event]) -> Vec<FileChange> {
             continue;
         }
         let Some(name) = event.name.clone() else {
-            // The directory's own: its end, or its own metadata, which is
-            // no change of its names.
+            // The directory's own: its end, a listing of it, or its own
+            // metadata, which is no change of its names.
             if event.mask.intersects(ENDED) {
                 changes.push(FileChange::Ended);
                 break;
+            }
+            if reads && event.mask.contains(EventFlags::CLOSE_NOWRITE) {
+                changes.push(FileChange::Listed);
             }
             continue;
         };
@@ -632,6 +675,8 @@ fn directory_changes(told: &[Event]) -> Vec<FileChange> {
             FileChange::MetadataChanged(name)
         } else if mask.contains(EventFlags::CLOSE_WRITE) {
             FileChange::ChangesDone(name)
+        } else if reads && mask.contains(EventFlags::CLOSE_NOWRITE) {
+            FileChange::Read(name)
         } else {
             // Nothing else is asked of the kernel.
             continue;
@@ -649,10 +694,11 @@ impl FileChange {
             | Self::Changed(name)
             | Self::MetadataChanged(name)
             | Self::ChangesDone(name)
+            | Self::Read(name)
             | Self::Deleted(name)
             | Self::Replaced(name) => (Some(name), None),
             Self::Moved { from, to } => (Some(from), Some(to)),
-            Self::Lost | Self::Ended => (None, None),
+            Self::Listed | Self::Lost | Self::Ended => (None, None),
         };
         one.into_iter().chain(other)
     }
@@ -953,7 +999,7 @@ mod tests {
             event(EventFlags::CREATE, 0, Some("after")),
         ];
         assert_eq!(
-            directory_changes(&told),
+            directory_changes(&told, false),
             [
                 FileChange::Created(name("a")),
                 FileChange::Changed(name("a")),
@@ -979,10 +1025,80 @@ mod tests {
             EventFlags::IGNORED,
         ] {
             assert_eq!(
-                directory_changes(&[event(end, 0, None)]),
+                directory_changes(&[event(end, 0, None)], false),
                 [FileChange::Ended]
             );
         }
+    }
+
+    /// Verifies: REQ-WATCH-11. Technique: partition -- a file read, a
+    /// directory in it listed, the directory itself listed, each with and
+    /// without the reads asked. Oracle: inotify(7) (`IN_CLOSE_NOWRITE`, of
+    /// a name or, without one, of the watched directory itself). The reads
+    /// are told in their place where asked, and not at all where not.
+    #[test]
+    fn a_read_and_a_listing_are_told_in_their_place_only_where_asked() {
+        let told = [
+            event(EventFlags::CREATE, 0, Some("a")),
+            event(EventFlags::CLOSE_NOWRITE, 0, Some("a")),
+            event(EventFlags::CLOSE_NOWRITE | EventFlags::ISDIR, 0, Some("d")),
+            event(EventFlags::CLOSE_NOWRITE | EventFlags::ISDIR, 0, None),
+            event(EventFlags::DELETE, 0, Some("a")),
+        ];
+        assert_eq!(
+            directory_changes(&told, true),
+            [
+                FileChange::Created(name("a")),
+                FileChange::Read(name("a")),
+                FileChange::Read(name("d")),
+                FileChange::Listed,
+                FileChange::Deleted(name("a")),
+            ]
+        );
+        assert_eq!(
+            directory_changes(&told, false),
+            [
+                FileChange::Created(name("a")),
+                FileChange::Deleted(name("a"))
+            ]
+        );
+    }
+
+    /// Verifies: REQ-WATCH-11, REQ-WATCH-10. Technique: state-transition.
+    /// Oracle: observation, inotify(7) (`IN_MASK_ADD`: what a second watch
+    /// of a file asks is added to the first's, never put in its place). A
+    /// directory watched with its reads and then once more without them --
+    /// the kernel's one watch of it -- is told each file read and each
+    /// listing by the first alone, the second telling the rest as before.
+    #[test]
+    fn a_second_watch_of_a_directory_neither_narrows_nor_shares_the_reads_of_the_first() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let mut reads = FileWatch::directory_with_reads(directory.path()).expect("watched");
+        let mut names = FileWatch::directory(directory.path()).expect("watched");
+        std::fs::write(directory.path().join("a"), b"a").expect("written");
+        assert_eq!(
+            std::fs::read(directory.path().join("a")).expect("read"),
+            b"a"
+        );
+        drop(std::fs::read_dir(directory.path()).expect("listed"));
+        std::fs::remove_file(directory.path().join("a")).expect("removed");
+        let written = [
+            FileChange::Created(name("a")),
+            FileChange::Changed(name("a")),
+            FileChange::ChangesDone(name("a")),
+        ];
+        let (told, _) = reads.dispatched().expect("dispatched");
+        let mut asked = written.to_vec();
+        asked.extend([
+            FileChange::Read(name("a")),
+            FileChange::Listed,
+            FileChange::Deleted(name("a")),
+        ]);
+        assert_eq!(told, asked);
+        let (told, _) = names.dispatched().expect("dispatched");
+        let mut plain = written.to_vec();
+        plain.push(FileChange::Deleted(name("a")));
+        assert_eq!(told, plain);
     }
 
     /// Verifies: REQ-WATCH-4, REQ-WATCH-5. Technique: state-transition.
@@ -1004,7 +1120,7 @@ mod tests {
             event(EventFlags::MODIFY, 0, Some("a")),
         ];
         assert_eq!(
-            bursts_told_once(directory_changes(&told)),
+            bursts_told_once(directory_changes(&told, false)),
             [
                 FileChange::Changed(name("a")),
                 FileChange::Changed(name("b")),
