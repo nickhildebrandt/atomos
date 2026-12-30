@@ -2786,6 +2786,9 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-methods",
  "atomos-budget",
+ "atomos-cryptography",
+ "atomos-password-policy",
+ "atomos-secret",
  "memchr",
  "thiserror",
 ]
