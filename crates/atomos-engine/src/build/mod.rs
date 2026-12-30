@@ -1244,13 +1244,7 @@ fn the_record(
 fn recorded_warnings(said: &[Said]) -> Vec<manifest::Warning> {
     said.iter()
         .filter(|said| said.warning.id() != warnings::COMMAND_LEFT_A_PROCESS.id)
-        .map(|said| manifest::Warning {
-            id: said.warning.id(),
-            text: said.warning.text.clone(),
-            subject: said.warning.subject.clone(),
-            acknowledged: said.because.clone(),
-            said_alone: said.warning.said_alone,
-        })
+        .map(manifest::Warning::of)
         .collect()
 }
 

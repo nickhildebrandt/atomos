@@ -378,7 +378,7 @@ struct Installed {
 /// medium does not carry, a machine it carries named by none, or settings
 /// that do not read or do not fit their machine: said before anything is
 /// opened.
-fn settings_of(machines: &[Installed], given: &[String]) -> Result<Vec<String>, Error> {
+fn settings_of(machines: &[Installed], given: &[String]) -> Result<Vec<Given>, Error> {
     let carried = || {
         machines
             .iter()
@@ -424,14 +424,29 @@ fn settings_of(machines: &[Installed], given: &[String]) -> Result<Vec<String>, 
                 )
             };
             let text = crate::reading::hand_written(at).with_context(whose)?;
-            atomos_installer::installation::settings_read(
+            let read = atomos_installer::installation::settings_read(
                 atomos_installer::installation::Settings { at, text: &text },
                 &atomos_modules::setup::declared(&machine.config),
             )
             .with_context(whose)?;
-            Ok(text)
+            Ok(Given {
+                at: at.to_path_buf(),
+                text,
+                read,
+            })
         })
         .collect()
+}
+
+/// A machine's settings as `--settings` gave them, held to its
+/// configuration ([`settings_of`]).
+struct Given {
+    /// The file they were read from.
+    at: PathBuf,
+    /// Its text, which the medium carries.
+    text: String,
+    /// As they were read.
+    read: atomos_settings::Settings,
 }
 
 /// A medium's destination, `destination`, held to its ending: a medium is a
@@ -510,21 +525,118 @@ fn delivered(config: Option<&Path>) -> Result<Delivered, Error> {
 /// held to its record, and its UKI to its project's db certificate, the one
 /// every machine's of the medium is held to -- and refused where it is the
 /// file the medium is written over, `onto` at `destination`; carrying
-/// `settings`, held to it already.
+/// `settings`, held to it already. Where its build binds no socket to a
+/// network the settings bind, that is said ([`unbound_sockets`]).
 fn read_of(
-    (Installed { place, name, .. }, settings): (&Installed, String),
+    (installed, settings): (&Installed, Given),
     images: &Path,
     (onto, destination): (&Onto, &Path),
     output: &Output,
 ) -> Result<Read, Error> {
+    let Installed { place, name, .. } = installed;
     let image = images.join(format!("{name}.efi"));
     let built = finished::Build::of(place, &image, output)?;
     not_the_build(onto, destination, &image)?;
+    // Said here, before the medium is laid out and the device confirmed,
+    // rather than with the command's last words: what it says is to be
+    // read before a stick is made (the ruling on realuse-r3-1).
+    if let Some(warning) = unbound_sockets(installed, &built.finished, &settings) {
+        reading::warn(output, &warning);
+    }
     Ok(Read {
         name: name.clone(),
         built: crate::slot::described(&image, built)?,
-        settings,
+        settings: settings.text,
     })
+}
+
+/// `unbuilt-network-sockets`, said again of the machine `installed`, whose
+/// build's record is `record`, before a medium carries it with `settings`
+/// (the coordinator's ruling on realuse-r3-1, 2026-12-29): where its build
+/// kept the finding -- it was given no settings -- and `settings` bind a
+/// network it left unbound. atomos Setup writes the settings onto the
+/// machine's ESP, and nothing reads a network from them there until roadmap
+/// M8.2: installed from the medium, the machine comes up without that
+/// network. Each such network named with the socket `settings` name, then
+/// the build that binds it -- given the same file, which the build is held
+/// to here as `atomos build` holds it ([`crate::machine::bound`]) -- or what
+/// that build refuses in the file.
+///
+/// Which networks a build given no settings left is judged by the
+/// configuration as it stands, by the one binding the build makes and the
+/// finding is derived by ([`atomos_config::unbuilt::derive`]): the record
+/// keeps no digest of the configuration it was built from, nor the networks
+/// it left (the coordinator's note of 2026-12-30 on the review), and the
+/// saying ends with M8.2. None where the build kept no finding, where the
+/// settings bind none of what it left, or where the configuration as it
+/// stands does not bind without settings at all, as no build of it did.
+fn unbound_sockets(
+    installed: &Installed,
+    record: &atomos_engine::manifest::Finished,
+    settings: &Given,
+) -> Option<atomos_config::warnings::Warning> {
+    let part = &atomos_config::unbuilt::NETWORK_SOCKETS;
+    if !record.keeps(part.entry) {
+        return None;
+    }
+    let Installed {
+        place,
+        name: machine,
+        config,
+    } = installed;
+    // Said of the machine's file, as a build of it says what it refuses.
+    let display = place.file().display().to_string();
+    let mut alone = config.clone();
+    crate::machine::bound(&display, &mut alone, None).ok()?;
+    let left: Vec<&atomos_settings::Wiring> = settings
+        .read
+        .networks
+        .iter()
+        .filter(|wiring| {
+            config
+                .networks
+                .iter()
+                .any(|network| network.name.value == wiring.network)
+                && !alone
+                    .machine
+                    .as_ref()
+                    .is_some_and(|bound| bound.binds(&wiring.network))
+        })
+        .collect();
+    let names: Vec<&str> = left.iter().map(|wiring| wiring.network.as_str()).collect();
+    let (names, it) = match names.as_slice() {
+        [] => return None,
+        [one] => (format!("the network {one}"), "it"),
+        several => (format!("the networks {}", several.join(", ")), "them"),
+    };
+    let bindings: Vec<String> = left
+        .iter()
+        .map(|wiring| format!("{} to {}", wiring.network, wiring.socket))
+        .collect();
+    let file = settings.at.display();
+    let mut given = config.clone();
+    let then = match crate::machine::bound(&display, &mut given, Some(&settings.at)) {
+        Ok(()) => format!(
+            "Build {machine} with the same file, `atomos build {machine} --settings {file}`, \
+             and write the medium again"
+        ),
+        Err(error) => format!(
+            "A build refuses the same file -- {} -- mend it, build {machine} with it, `atomos \
+             build {machine} --settings {file}`, and write the medium again",
+            atomos_error::said(error.as_ref())
+        ),
+    };
+    Some(atomos_config::warnings::Warning::new(
+        part.entry,
+        format!(
+            "{machine} was built without its settings, and its image binds -- judged by the \
+             configuration as it stands -- {names} to no socket: {file} binds {}, and atomos \
+             Setup writes the file onto {machine}'s ESP, where nothing reads a network from it \
+             until roadmap M8.2 -- installed from this medium, {machine} comes up without \
+             {it}. {then}",
+            bindings.join(", ")
+        ),
+    ))
 }
 
 /// Refused where what the medium -- or a virtual machine's disk -- is
@@ -673,7 +785,7 @@ mod tests {
 
     use super::{Asked, asked, command, read_back, written};
     use crate::command_line::arguments::Medium;
-    use crate::install::finished::tests::a_build;
+    use crate::install::finished::tests::{a_build, a_build_saying};
     use crate::testing::enrolling::tests::{a_db_key, a_system, an_image};
 
     /// The project `office` in `at`: the laptop and the desk, installed, and
@@ -804,15 +916,12 @@ mod tests {
                 panic!("the office's medium");
             };
             let onto = super::Onto::opened(&medium, None)?;
+            let given = super::settings_of(&machines, &settings(at))?;
             let read = machines
                 .iter()
-                .map(|machine| {
-                    super::read_of(
-                        (machine, settled(&machine.name)),
-                        at,
-                        (&onto, &medium),
-                        &output,
-                    )
+                .zip(given)
+                .map(|(machine, given)| {
+                    super::read_of((machine, given), at, (&onto, &medium), &output)
                 })
                 .collect::<Result<Vec<_>, anyhow::Error>>()?;
             replaced();
@@ -1674,6 +1783,371 @@ mod tests {
         assert_eq!(
             summary("medium.img", sector::Size::Bytes512, false),
             expected
+        );
+    }
+
+    /// The office in `at` on two networks, `lan` and `wan`, which the
+    /// laptop's configuration leaves to its settings and the desk's binds
+    /// `lan` of by a `socket:` of its own and leaves `wan`; the laptop's
+    /// settings binding both to the cards in two PCI slots.
+    fn a_networked_office(at: &Path) {
+        office(at);
+        let append = |file: &str, text: &str| {
+            let path = at.join(file);
+            let before = std::fs::read_to_string(&path).expect("written");
+            std::fs::write(&path, format!("{before}{text}")).expect("appended");
+        };
+        append(
+            "atomos.project.yaml",
+            "networks:\n  - name: lan\n    internet: none\n  - name: wan\n    internet: none\n",
+        );
+        append(
+            "laptop.atomos.yaml",
+            "networks:\n  - network: lan\n  - network: wan\n",
+        );
+        append(
+            "desk.atomos.yaml",
+            "networks:\n  - network: lan\n    socket: pci-0000:00:10.0\n    tagged: false\n  - \
+             network: wan\n",
+        );
+        append("laptop.settings.yaml", WIRED);
+    }
+
+    /// Settings' `networks` binding `lan` and `wan` to the cards in two PCI
+    /// slots.
+    const WIRED: &str = "networks:\n  - network: lan\n    socket: pci-0000:00:10.0\n    tagged: \
+                         false\n  - network: wan\n    socket: pci-0000:00:11.0\n    tagged: false\n";
+
+    /// The machines of the project in `at` a medium carries, as `atomos
+    /// installer write` reads them.
+    fn medium_machines(at: &Path) -> Vec<super::Installed> {
+        use super::Delivered::Medium;
+        let got = super::delivered(Some(&at.join("atomos.project.yaml")));
+        let Ok(Medium(_, all)) = got else { panic!() };
+        all
+    }
+
+    /// What the build of `machine` says and its record keeps, given the
+    /// settings file at `settings` or none: bound as `atomos build` binds
+    /// it, its findings of what nothing builds yet
+    /// ([`atomos_config::unbuilt::derive`]), each as the record keeps it.
+    fn kept_by_its_build(
+        machine: &super::Installed,
+        settings: Option<&Path>,
+    ) -> Vec<atomos_engine::manifest::Warning> {
+        let mut config = machine.config.clone();
+        crate::machine::bound(&machine.name, &mut config, settings).expect("bound");
+        atomos_config::unbuilt::derive(&config)
+            .iter()
+            .map(|unbuilt| {
+                atomos_engine::manifest::Warning::of(&atomos_config::warnings::Said {
+                    warning: unbuilt.warning(),
+                    because: None,
+                    lapsed: None,
+                })
+            })
+            .collect()
+    }
+
+    /// `said` read back as a build's record keeps it.
+    fn read_as_its_record(
+        said: Vec<atomos_engine::manifest::Warning>,
+    ) -> atomos_engine::manifest::Finished {
+        let record = atomos_engine::manifest::Manifest {
+            warnings: said,
+            ..crate::slot::tests::a_record_of("laptop")
+        };
+        atomos_engine::manifest::Finished::read(&record.json()).expect("a record")
+    }
+
+    /// The office's settings as `--settings` gives them, the laptop's and
+    /// the desk's each written into the file `files` names in `at` with its
+    /// text, held to each machine as the medium holds them.
+    fn given_in(
+        at: &Path,
+        machines: &[super::Installed],
+        files: [(&str, String); 2],
+    ) -> Vec<super::Given> {
+        let named: Vec<String> = ["laptop", "desk"]
+            .into_iter()
+            .zip(files)
+            .map(|(machine, (name, text))| {
+                let path = at.join(name);
+                std::fs::write(&path, text).expect("written");
+                format!("{machine}={}", path.display())
+            })
+            .collect();
+        super::settings_of(machines, &named).expect("held to each")
+    }
+
+    /// Settings' `networks` binding `wan` alone to the card in a PCI slot.
+    const WAN: &str = "networks:\n  - network: wan\n    socket: pci-0000:00:11.0\n    tagged: \
+                       false\n";
+
+    /// Verifies: REQ-INSTALL-176. Technique: decision-table. Oracle: specification.
+    ///
+    /// The table: the record keeps the finding or not (a build given no
+    /// settings, or the settings; the finding taken out of the record), and
+    /// the settings bind networks the build left -- two; one, beside one the
+    /// configuration binds by its own socket, which a build given them
+    /// takes; or none. Said, of each network they bind that the build left
+    /// and the socket they name, with the build that binds it, only where
+    /// both hold.
+    #[test]
+    fn a_medium_says_a_network_its_build_left_unbound_that_the_settings_bind() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        a_networked_office(at);
+        let machines = medium_machines(at);
+        let [laptop, desk] = [&machines[0], &machines[1]];
+        let given = given_in(
+            at,
+            &machines,
+            [
+                (
+                    "laptop.settings.yaml",
+                    format!("{}{WIRED}", settled("laptop")),
+                ),
+                (
+                    "desk-wan.settings.yaml",
+                    format!("{}{WAN}", settled("desk")),
+                ),
+            ],
+        );
+        let (file, desk_file) = (
+            at.join("laptop.settings.yaml"),
+            at.join("desk-wan.settings.yaml"),
+        );
+        // Built without its settings: said, of each network they bind.
+        let unbuilt = read_as_its_record(kept_by_its_build(laptop, None));
+        let said = super::unbound_sockets(laptop, &unbuilt, &given[0]).expect("said");
+        assert_eq!(
+            said.entry.id,
+            atomos_config::warnings::UNBUILT_NETWORK_SOCKETS.id
+        );
+        assert_eq!(
+            said.text,
+            format!(
+                "laptop was built without its settings, and its image binds -- judged by the \
+                 configuration as it stands -- the networks lan, wan to no socket: {file} binds \
+                 lan to pci-0000:00:10.0, wan to pci-0000:00:11.0, and atomos Setup writes the \
+                 file onto laptop's ESP, where nothing reads a network from it until roadmap \
+                 M8.2 -- installed from this medium, laptop comes up without them. Build laptop \
+                 with the same file, `atomos build laptop --settings {file}`, and write the \
+                 medium again",
+                file = file.display()
+            )
+        );
+        // The desk binds `lan` by its own socket and leaves `wan`, which its
+        // settings bind: `wan`, and the build that takes them.
+        let desks_record = read_as_its_record(kept_by_its_build(desk, None));
+        let said = super::unbound_sockets(desk, &desks_record, &given[1]).expect("said");
+        assert_eq!(
+            said.text,
+            format!(
+                "desk was built without its settings, and its image binds -- judged by the \
+                 configuration as it stands -- the network wan to no socket: {file} binds wan \
+                 to pci-0000:00:11.0, and atomos Setup writes the file onto desk's ESP, where \
+                 nothing reads a network from it until roadmap M8.2 -- installed from this \
+                 medium, desk comes up without it. Build desk with the same file, `atomos build \
+                 desk --settings {file}`, and write the medium again",
+                file = desk_file.display()
+            )
+        );
+        // Settings that bind none of what the build left: nothing.
+        let none = given_in(
+            at,
+            &machines,
+            [
+                ("laptop-none.settings.yaml", settled("laptop")),
+                ("desk-none.settings.yaml", settled("desk")),
+            ],
+        );
+        assert_eq!(super::unbound_sockets(laptop, &unbuilt, &none[0]), None);
+        assert_eq!(super::unbound_sockets(desk, &desks_record, &none[1]), None);
+        // Built with the same settings, every network is bound: nothing.
+        let bound = read_as_its_record(kept_by_its_build(laptop, Some(&file)));
+        assert_eq!(super::unbound_sockets(laptop, &bound, &given[0]), None);
+        // The breaker: the finding taken out of the record -- nothing.
+        let mut taken_out = unbuilt.clone();
+        taken_out
+            .warnings
+            .retain(|finding| finding.id != atomos_config::unbuilt::NETWORK_SOCKETS.entry.id);
+        assert_eq!(super::unbound_sockets(laptop, &taken_out, &given[0]), None);
+    }
+
+    /// Verifies: REQ-INSTALL-176. Technique: partition. Oracle: specification.
+    ///
+    /// Settings a build given them refuses -- that leave a network unbound,
+    /// that bind one the configuration binds by its own socket, or that bind
+    /// a WireGuard network of the machine's own -- are said with what the
+    /// build refuses in them, and never advised as the build that binds the
+    /// networks they name.
+    #[test]
+    fn settings_a_build_refuses_are_said_with_its_refusal_and_never_advised() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        a_networked_office(at);
+        let machines = medium_machines(at);
+        let [laptop, desk] = [&machines[0], &machines[1]];
+        let lan = "networks:\n  - network: lan\n    socket: pci-0000:00:10.0\n    tagged: false\n";
+        let given = given_in(
+            at,
+            &machines,
+            [
+                (
+                    "laptop-lan.settings.yaml",
+                    format!("{}{lan}", settled("laptop")),
+                ),
+                (
+                    "desk-both.settings.yaml",
+                    format!("{}{WIRED}", settled("desk")),
+                ),
+            ],
+        );
+        let refusal_said =
+            |installed: &super::Installed, given: &super::Given, names: &str, why: &str| {
+                let record = read_as_its_record(kept_by_its_build(installed, None));
+                let said = super::unbound_sockets(installed, &record, given).expect("said");
+                let machine = &installed.name;
+                assert!(
+                said.text.contains(&format!("as it stands -- {names} to no socket: "))
+                    && said.text.contains(". A build refuses the same file -- ")
+                    && said.text.contains(why)
+                    && said.text.ends_with(&format!(
+                        "-- mend it, build {machine} with it, `atomos build {machine} --settings \
+                         {}`, and write the medium again",
+                        given.at.display()
+                    ))
+                    && !said.text.contains("with the same file,"),
+                "{}",
+                said.text
+            );
+            };
+        // The laptop's settings leave `wan` unbound.
+        refusal_said(
+            laptop,
+            &given[0],
+            "the network lan",
+            "the network wan is declared, and the settings do not say which socket it is on",
+        );
+        // The desk's bind `lan`, which its configuration binds by a socket.
+        refusal_said(
+            desk,
+            &given[1],
+            "the network wan",
+            "the network \"lan\" is bound here and in the settings",
+        );
+        // A WireGuard network of the machine's own, which no socket carries.
+        let config = atomos_config::recommended::machine(
+            "domain: home.arpa\nnetworks:\n  - name: lan\n    internet: exposed\n  - name: \
+             vpn\n    range: 10.99.0.0/24\n    wireguard:\n      port: 51821\n      \
+             peers:\n        - name: sensor-hall\n          address: 10.99.0.2\n          \
+             key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\nname: gw\nmachines:\n  - \
+             name: gw\n    instances: one\n",
+            "gw",
+            "networks:\n  - network: lan\n  - network: vpn\n    role: provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+             users:\n  - name: nick\n    service: false\nvault:\n  unlock: passphrase\npools:\n  \
+             - name: data\n    disks: 1\n    datasets:\n      - name: srv\n        path: /srv\n",
+        )
+        .expect("it assembles");
+        let gw = super::Installed {
+            place: crate::reading::Place::File(at.join("gw.atomos.yaml")),
+            name: "gw".to_owned(),
+            config,
+        };
+        let text = "hostname: gw\nnetworks:\n  - network: vpn\n    socket: pci-0000:00:11.0\n    \
+                    tagged: false\n  - network: lan\n    socket: pci-0000:00:10.0\n    tagged: \
+                    false\n";
+        let path = at.join("gw.settings.yaml");
+        let wiring = |network: &str, socket: &str| atomos_settings::Wiring {
+            network: network.to_owned(),
+            socket: socket.to_owned(),
+            tagged: false,
+        };
+        std::fs::write(&path, text).expect("written");
+        let tunnel = super::Given {
+            at: path,
+            text: text.to_owned(),
+            read: atomos_settings::Settings {
+                hostname: Some("gw".to_owned()),
+                bonds: Vec::new(),
+                networks: vec![
+                    wiring("vpn", "pci-0000:00:11.0"),
+                    wiring("lan", "pci-0000:00:10.0"),
+                ],
+                pools: Vec::new(),
+                layout: None,
+            },
+        };
+        refusal_said(
+            &gw,
+            &tunnel,
+            "the networks vpn, lan",
+            "vpn is a WireGuard network of its own, which no socket carries",
+        );
+    }
+
+    /// Verifies: REQ-INSTALL-176. Technique: scenario. Oracle: approved.
+    ///
+    /// The command run whole on the office, each machine built without its
+    /// settings: said before the medium is written, of the laptop, whose
+    /// settings bind what its build left, and not of the desk, whose settings
+    /// bind nothing; the medium written all the same. What it says is held
+    /// to its approved transcript (`tests/golden/installer/`), each step's
+    /// time and the test's directory elided.
+    #[test]
+    fn a_medium_whose_machine_comes_up_without_a_network_says_so_before_it_is_written() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        a_networked_office(at);
+        let machines = medium_machines(at);
+        let uki = an_image();
+        let (system, verity) = a_system();
+        for machine in &machines {
+            a_build_saying(
+                at,
+                (&machine.name, &machine.name),
+                (&uki, [&system, &verity, b"MZ, systemd-boot"]),
+                crate::slot::tests::RECORDED,
+                kept_by_its_build(machine, None),
+            );
+        }
+        let medium = at.join("medium.img");
+        let (output, kept) = Output::kept(false);
+        command(
+            &Medium::Write {
+                destination: medium.clone(),
+                config: Some(at.join("atomos.project.yaml")),
+                images: Some(at.to_owned()),
+                settings: settings(at),
+                cache: None,
+                sector_size: None,
+            },
+            (true, None),
+            &output,
+        )
+        .expect("written");
+        assert!(medium.exists(), "written, the finding said");
+        let status = kept.status();
+        assert_eq!(
+            status.matches("warning[unbuilt-network-sockets]").count(),
+            1,
+            "the laptop's, and not the desk's: {status}"
+        );
+        // Each step's time and the gap before it as `[..]`
+        // ([`atomos_terminal_text::transcript::time_as_field`]), and the
+        // test's directory as `<office>`.
+        let place = at.display().to_string();
+        let elided: String = status
+            .replace(&place, "<office>")
+            .lines()
+            .map(|line| atomos_terminal_text::transcript::time_as_field(line) + "\n")
+            .collect();
+        atomos_testkit::golden::held(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/golden/installer/unbuilt-network-sockets.txt"),
+            elided,
         );
     }
 }

@@ -2,7 +2,7 @@ exit: 1
 --- standard output
 --- standard error
 Validate ./box.atomos.yaml · 6 steps
- ✓ [1/6] Read configuration and resolve variables                                              [..] s
+ ✓ [1/6] Read configuration and resolve variables [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
 error[finding-not-acknowledged]: ./box.atomos.yaml: warning[pool-redundancy-lowered] holds the build until it is acknowledged
  --> ./box.atomos.yaml, line 6, pools.survives

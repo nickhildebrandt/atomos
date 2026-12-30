@@ -185,6 +185,20 @@ pub fn is_left_out(line: &str) -> bool {
     line.trim() == LINES_LEFT_OUT
 }
 
+/// `line` with the time it ends in -- a step's `0.4 s` or `3 min 07 s`,
+/// `failed after 0.4 s` -- and the gap before it as one [`FIELD`] after one
+/// space: how a test that holds a program's output to its transcript or
+/// golden copy writes a time that moves with every run, and a gap as wide as
+/// the rest of the line is short -- a directory of the test's own is longer
+/// on one machine than on another. Any other line as it is.
+#[must_use]
+pub fn time_as_field(line: &str) -> String {
+    match timed(line) {
+        Some(before) => format!("{} {FIELD} s", before.trim_end()),
+        None => line.to_owned(),
+    }
+}
+
 /// One line of a command's output as its reader is shown it.
 fn line_shown(line: &str) -> String {
     if is_left_out(line) {
@@ -496,6 +510,38 @@ mod tests {
             None,
             "a time with no words before it"
         );
+    }
+
+    /// Verifies: REQ-DOCS-276. Technique: partition (a step's line ended,
+    /// failed, or taking minutes; a line that ends in no time, one in a time
+    /// with no words before it, one already written so). Oracle:
+    /// specification.
+    #[test]
+    fn a_time_and_the_gap_before_it_are_written_as_one_field() {
+        use super::time_as_field;
+        for (line, written) in [
+            (
+                " \u{2713} [1/2] Hold it to /tmp/a/laptop.manifest.json          0.4 s",
+                " \u{2713} [1/2] Hold it to /tmp/a/laptop.manifest.json [..] s",
+            ),
+            (
+                "   [2/6] Check schema and coherence      failed after 12.3 s",
+                "   [2/6] Check schema and coherence      failed after [..] s",
+            ),
+            (
+                "   [3/6] Pack the system      3 min 07 s",
+                "   [3/6] Pack the system [..] s",
+            ),
+            (
+                "   [3/6] Pack the system [..] s",
+                "   [3/6] Pack the system [..] s",
+            ),
+            ("note: nothing is timed here", "note: nothing is timed here"),
+            ("it took ages s", "it took ages s"),
+            ("0.4 s", "0.4 s"),
+        ] {
+            assert_eq!(time_as_field(line), written, "{line}");
+        }
     }
 
     /// Verifies: REQ-DOCS-271. Technique: partition (a command, its status

@@ -27,6 +27,19 @@ configuration is right to leave the socket out -- it is the machine's
 hardware, not its described state -- so the finding is about the build run
 alone, and the record keeps it.
 
+`atomos installer write` says it again before it writes anything, for each
+machine the medium carries whose build's record keeps it and whose
+settings bind a network its build left without a socket: it names the
+machine, each such network with the socket the settings name, and the
+build that binds them -- or, where a build given those settings refuses
+them, what it refuses (the coordinator's ruling on realuse-r3-1,
+2026-12-29). Which networks the build left is judged by the configuration
+as it stands: the record keeps no digest of the configuration it was built
+from, so a configuration changed since the build is judged as it is now.
+Installed from that medium, the machine comes up without those networks.
+The medium is still written: the finding is operational, and the build is
+the one to mend.
+
 ## What to do
 
 Install with `atomos install --settings`, which builds with them; for the
