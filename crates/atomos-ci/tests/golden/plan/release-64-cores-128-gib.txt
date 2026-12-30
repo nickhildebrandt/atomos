@@ -80,7 +80,7 @@ on 64 cores and 128 GiB of memory, 4 GiB kept for the machine
                                 every absolute budget of ci/budgets.tsv, one program at a time, the machine quiet and reserved for it, the driver's own program: cargo xtask job budgets/reserved
 
 left out, not in the release tier:
-  affected                  run in: feature
+  affected                  run in: feature, after-landing
   fuzz                      in no tier: the router's VM runs it, by its name
   mutation                  in no tier: the build machines' idle class runs it, by its name
   candidate                 in no tier: a gate VM runs it, by its name, while the toolchain snapshot records a candidate

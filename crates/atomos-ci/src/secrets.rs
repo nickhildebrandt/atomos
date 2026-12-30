@@ -204,7 +204,9 @@ fn versions(root: &Path, tier: Tier, base: &str) -> Result<Vec<Version>, Error> 
             )?));
             changed
         }
-        Tier::Release => names(repository::asked(
+        // A landed tree is no change of its own: the whole tree, as a
+        // release's.
+        Tier::AfterLanding | Tier::Release => names(repository::asked(
             root,
             &[
                 "ls-files",

@@ -14,7 +14,10 @@
 //! lines added to one -- in the run's `events.jsonl`, which comes home with
 //! every gate's run, red or green, and says it in the run's output: the
 //! case is in the record, to be committed with the change that mends what
-//! it found. A place under the crates that cannot be read is named as well,
+//! it found. A run writes none into its checkout: its jobs' tests keep a
+//! case in the run's own directory ([`KEPT`], handed to every job as
+//! [`crate::inputs::KEPT_CASES`]), whose files are read at the run's end
+//! as the checkout's are ([`joined`]). A place under the crates that cannot be read is named as well,
 //! and fails the run (fail closed), but never takes the jobs' outcomes with
 //! it.
 
@@ -25,6 +28,11 @@ use std::path::{Path, PathBuf};
 /// `atomos_testkit::properties::EXTENSION`, which a test of this crate
 /// holds it to.
 pub const EXTENSION: &str = "proptest-regressions";
+
+/// The directory of a run's own, in the run's directory, where its jobs'
+/// property tests keep the cases they find ([`crate::inputs::KEPT_CASES`]):
+/// read as the run ends, at the tests' files' paths, as the crates are.
+pub const KEPT: &str = "kept-cases";
 
 /// Where the crates lie, from the repository's root: what is read.
 const CRATES: &str = "crates";
@@ -122,6 +130,27 @@ fn from_root(root: &Path, path: &Path) -> String {
         .unwrap_or(path)
         .to_string_lossy()
         .into_owned()
+}
+
+/// What the checkout `after` holds at a run's end, joined by what the run
+/// kept in its own directory, `kept` ([`KEPT`]): each file's cases there
+/// added to the checkout's file of the same path.
+#[must_use]
+pub fn joined(mut after: Found, kept: Found) -> Found {
+    for (file, text) in kept.files {
+        after
+            .files
+            .entry(file)
+            .and_modify(|had| {
+                if !had.ends_with('\n') && !had.is_empty() {
+                    had.push('\n');
+                }
+                had.push_str(&text);
+            })
+            .or_insert(text);
+    }
+    after.unread.extend(kept.unread);
+    after
 }
 
 /// The cases each file of `after` gained over `before`, in the order of
@@ -270,5 +299,51 @@ mod tests {
     #[test]
     fn the_extension_read_is_the_one_the_testkit_keeps_cases_by() {
         assert_eq!(EXTENSION, atomos_testkit::properties::EXTENSION);
+    }
+
+    /// Verifies: archreview-r104 R104-4 (ii) and §5d rule 51 -- a case a
+    /// run's tests kept in the run's own directory is named as a case of
+    /// the checkout's file of the same path, and the variable the driver
+    /// hands its jobs is the testkit's. Technique: state transition (the
+    /// checkout as a run starts; the run's directory as it ends), with a
+    /// file the checkout has and one it has not. Oracle: specification --
+    /// the cases named are the ones the run added, wherever they lie.
+    #[test]
+    fn a_case_kept_in_the_run_s_directory_is_named_as_the_checkout_s() {
+        let root = tempfile::tempdir().expect("a directory of the test's own");
+        let run = tempfile::tempdir().expect("a directory of the test's own");
+        let old = "cc 01 # shrinks to x = 1";
+        let new = "cc 02 # shrinks to x = 2";
+        let other = "cc 03 # shrinks to y = 3\n";
+        let file = "crates/a/tests/search.proptest-regressions";
+        written(root.path(), file, &format!("{HEADER}{old}"));
+        // A file of the checkout's that ends its last line.
+        written(root.path(), "crates/b/src/x.proptest-regressions", HEADER);
+        let before = super::found(root.path());
+        written(run.path(), file, &format!("{HEADER}{new}\n"));
+        written(
+            run.path(),
+            "crates/b/src/x.proptest-regressions",
+            &format!("{HEADER}{other}"),
+        );
+        let after = super::joined(super::found(root.path()), super::found(run.path()));
+        assert_eq!(
+            super::added(&before, &after),
+            [
+                Kept {
+                    file: file.to_owned(),
+                    cases: vec![new.to_owned()]
+                },
+                Kept {
+                    file: "crates/b/src/x.proptest-regressions".to_owned(),
+                    cases: vec![other.trim_end().to_owned()]
+                },
+            ]
+        );
+        assert_eq!(
+            super::found(root.path()).files[file],
+            format!("{HEADER}{old}")
+        );
+        assert_eq!(crate::inputs::KEPT_CASES, atomos_testkit::properties::KEPT);
     }
 }

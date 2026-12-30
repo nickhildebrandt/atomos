@@ -849,3 +849,45 @@ fn the_acceptance_scope_is_asked_for_in_the_slice_its_shell_runs_in() {
         assert!(words.ends_with(" CPUWeight t 300 0"), "{words}");
     }
 }
+
+/// Verifies: the coordinator's ruling of 2026-12-29, point 1 -- after a
+/// landing, a range that puts every crate in scope is judged once, by the
+/// coverage stage's instrumented run, and the affected stage leaves it to
+/// it; a range of some crates is the affected stage's still. Technique:
+/// decision table over the crates named (`*`, every crate in any order,
+/// some, none), the shell's own function run against a workspace of two;
+/// and the stage's guard read from its body. Oracle: the ruling; the
+/// tier's word.
+#[test]
+fn after_a_landing_every_crate_in_scope_is_judged_by_coverage_alone() {
+    let script = std::fs::read_to_string(LEGACY).expect("ci/legacy.sh read");
+    let bodies = bodies(&script);
+    let every = bodies.get("every_crate").expect("every_crate is defined");
+    let shell = format!(
+        "workspace_crates() {{ printf 'a\\nb\\n'; }}\nevery_crate() {{\n{}\n}}\n\
+         for named in '*' 'a b' 'b a' 'a' ''; do\n\
+         if every_crate $named; then echo \"yes:$named\"; else echo \"no:$named\"; fi\ndone\n",
+        every.join("\n")
+    );
+    let said = atomos_ci::process::Program::new("bash")
+        .args(["-f", "-c", &shell])
+        .output(atomos_testkit::timeout::Timeout::Start.duration())
+        .expect("bash ran");
+    assert_eq!(
+        String::from_utf8_lossy(&said.output),
+        "yes:*\nyes:a b\nyes:b a\nno:a\nno:\n",
+        "{}",
+        String::from_utf8_lossy(&said.errors)
+    );
+    let affected = bodies
+        .get("stage_affected")
+        .expect("stage_affected")
+        .join("\n");
+    assert!(
+        affected.contains(&format!(
+            "[ \"$TIER\" = {} ] && every_crate \"${{crates[@]}}\"",
+            Tier::AfterLanding.word()
+        )),
+        "{affected}"
+    );
+}

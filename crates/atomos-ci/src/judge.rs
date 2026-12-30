@@ -296,6 +296,57 @@ fn margin(logs: &[f64]) -> f64 {
     (SAID * spread.max(TENTH)).min(MARGIN_MOST)
 }
 
+/// The level `runs` hold a run to, in seconds: the median of the passing
+/// runs of its level ([`LEVEL`] at most), where they are [`FEWEST`] or
+/// more; none where they are fewer, as [`judged`] judges nothing then.
+#[must_use]
+pub fn level(runs: &[Run<'_>]) -> Option<f64> {
+    at_least(&level_of(runs), FEWEST).map(|sample| sample.median().exp())
+}
+
+/// A level that moved: the one before, and the one its last three runs
+/// agree on, in seconds.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Moved {
+    /// The level of the runs before the three.
+    pub old: f64,
+    /// The level the three agree on: their median.
+    pub new: f64,
+}
+
+/// Whether the level of the runs `seconds`, the oldest first, moved with
+/// its last three: each of them more than [`SAID`] spreads above the level
+/// of the [`LEVEL`] runs before them at most -- or below it, a gain -- and
+/// the three within [`AGREED`] spreads of each other, the spread never
+/// below `floor`; and [`FEWEST`] runs before them at least, so that a
+/// machine new to the test moves nothing. It is the judge's own rule of a
+/// moved level ([`judged`]'s `moved`, decision 0358 rule 3), read both
+/// ways, so that a move is said where it happens (study qualityconcept
+/// §7.1: the judge passes a moved level and says it to nobody).
+#[must_use]
+pub fn level_moved(seconds: &[f64], floor: f64) -> Option<Moved> {
+    let (before, latest) = seconds.split_at(seconds.len().checked_sub(3)?);
+    let before = &before[before.len().saturating_sub(LEVEL)..];
+    let logs: Vec<f64> = before.iter().map(|seconds| logarithm(*seconds)).collect();
+    let sample = at_least(&logs, FEWEST)?;
+    let middle = sample.median();
+    let spread = sample.spread().max(floor);
+    let latest: Vec<f64> = latest.iter().map(|seconds| logarithm(*seconds)).collect();
+    let away: Vec<f64> = latest.iter().map(|log| (log - middle) / spread).collect();
+    let up = away.iter().all(|away| *away > SAID);
+    let down = away.iter().all(|away| *away < -SAID);
+    let highest = latest.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let lowest = latest.iter().copied().fold(f64::INFINITY, f64::min);
+    if !(up || down) || highest - lowest > AGREED * spread {
+        return None;
+    }
+    let agreed = at_least(&latest, 3)?.median();
+    Some(Moved {
+        old: middle.exp(),
+        new: agreed.exp(),
+    })
+}
+
 /// The verdict on one run.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Verdict {

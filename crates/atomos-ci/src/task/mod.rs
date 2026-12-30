@@ -3,7 +3,7 @@
 //! `cargo xtask`: the workspace's own tasks, as a person types them
 //! (decision 0200).
 //!
-//! - `cargo xtask ci [--strict] [--tier commit|feature|release] [--plan]
+//! - `cargo xtask ci [--strict] [--tier commit|feature|after-landing|release] [--plan]
 //!   [--list] [stage ...]` -- the pipeline, as `ci/run-all.sh` always took
 //!   it, with the same stages and tiers, and exit codes of one meaning each
 //!   (decision 0424): 0 everything ran and passed, 2 every job ran and
@@ -295,6 +295,7 @@ pub fn dispatch(arguments: Vec<OsString>, output: &Output) -> ExitCode {
         "conservation" => conservation(rest, output),
         "shares" => shares(rest, output),
         "coverage" => crate::coverage::main(rest, output),
+        crate::after_landing::TASK => crate::after_landing::main(rest, output),
         "withhold" => withhold(rest, output),
         "setup" => setup(rest, output),
         "fold" => crate::fold::task(rest, output),
@@ -329,7 +330,7 @@ pub fn dispatch(arguments: Vec<OsString>, output: &Output) -> ExitCode {
 /// The tasks `cargo xtask help` names, each with what it does.
 const TASKS: &str = "usage: cargo xtask <task>\n\n\
     tasks:\n\
-    \x20 ci [--strict] [--tier commit|feature|release] [--plan] [--list] [stage ...]\n\
+    \x20 ci [--strict] [--tier commit|feature|after-landing|release] [--plan] [--list] [stage ...]\n\
     \x20                    the pipeline (CONTRIBUTING.md \u{a7}10); with --part <index>/<count>\n\
     \x20                    effect, one part of the effect stage, by ci/effect-times.tsv\n\
     \x20 ci land-verdict <tree> <onto> <run>...\n\
@@ -346,6 +347,20 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    root's attributes, a manifest's sections and keys, then rustfmt,\n\
     \x20                    in the files the change touches or under the paths named; and the\n\
     \x20                    tables generated from the Unicode Character Database and ci/owners.tsv\n\
+    \x20 ci bisect <crate>/<kind>/<target>/<test> <good> <bad> <repository> <record> <target>\n\
+    \x20                    the one bisect engine: the commit that made the test fail on\n\
+    \x20                    develop, over the landed batches the record lists, each probe in a\n\
+    \x20                    fresh tree; said, never written into the record's reverts\n\
+    \x20 after-landing run <repository> <record> <spool> <target> [<attention>]\n\
+    \x20                    the after-landing tier on the newest develop, every move in the spool\n\
+    \x20                    taken, develop's record kept (0 passed or judged already, 1 failed,\n\
+    \x20                    124 cut at its wall, 75 nothing judged); after-landing overdue\n\
+    \x20                    <record> <spool> [<attention>], a move no run judged within three\n\
+    \x20                    hours said (4)\n\
+    \x20 after-landing bisect <repository> <record> <spool> <target> [<attention>]\n\
+    \x20                    the bisect's unit: each red the runner queued, one after another,\n\
+    \x20                    its culprit's revert prepared as a commit and said; 75 while a move\n\
+    \x20                    waits to be judged first\n\
     \x20 ci coverage --write-gaps\n\
     \x20                    the coverage stage, writing ci/coverage-gaps.tsv from what it\n\
     \x20                    measured, then holding the coverage to it: a person's command\n\
@@ -703,7 +718,7 @@ pub enum Misused {
     #[error(transparent)]
     Tier(#[from] crate::model::Untiered),
     /// `--tier` with nothing after it.
-    #[error("--tier names no tier (expected commit, feature or release)")]
+    #[error("--tier names no tier (expected commit, feature, after-landing or release)")]
     NoTier,
     /// `--part` with nothing after it.
     #[error("--part names no part (expected <index>/<count>, as 1/2)")]
@@ -787,8 +802,9 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
         words.next();
     }
     // A run of the feature tier, stage 2, keeps going: its verdict is every
-    // job's, a lane's run as a landing's (archreview-r48 R48-5).
-    asked.keep_going |= asked.tier == Some(Tier::Feature);
+    // job's, a lane's run as a landing's (archreview-r48 R48-5); and a run
+    // after a landing, whose record is every test's (crate::after_landing).
+    asked.keep_going |= matches!(asked.tier, Some(Tier::Feature | Tier::AfterLanding));
     let rest: Vec<&String> = words.collect();
     if let [first, second, ..] = rest.as_slice() {
         // Only the commit stage takes arguments, a message's file or a
@@ -830,6 +846,14 @@ fn writes_gaps(asked: &Asked) -> bool {
 /// `cargo xtask ci`.
 fn ci(arguments: &[String], output: &Output) -> ExitCode {
     process::fixed_mask();
+    // The one bisect engine, a task of the pipeline's own (landingdesign
+    // §3.7): its words are its own, never a stage's.
+    if let Some((first, rest)) = arguments.split_first()
+        && first == "bisect"
+    {
+        process::fixed_descriptors();
+        return crate::after_landing::bisect_task(rest, output);
+    }
     if let Some((verb, rest)) = arguments.split_first()
         && verb == crate::landing::VERB
     {
@@ -1210,6 +1234,9 @@ fn once(
     let (temporary, said) = process::temporary();
     output.note(&said);
     environment.push(("TMPDIR".to_owned(), temporary.display().to_string()));
+    // Each job's own, which its slot hands it over the run's: said once,
+    // with the file system it lies on (archreview-r104 R104-4 (i)).
+    output.note(&crate::run::temporary_said(&temporary));
     // The driver's own program, which a stage asks to judge its times; a
     // stage told none refuses to run, as it does outside the driver.
     let driver = found(std::env::current_exe())?;
@@ -1868,13 +1895,22 @@ fn listed(summary: &mut Summary, heading: String, lines: &[String]) {
 /// and the acceptance tests what their images entered (decision 0318),
 /// by the name the tests read it by, `atomos_testkit::driver_run::VARIABLE`
 /// -- and that of its QEMU tests' records, which the test harness writes
-/// into (`run::RECORDS_VARIABLE`).
-pub(crate) fn placing(directory: &Path) -> [(String, String); 2] {
+/// into (`run::RECORDS_VARIABLE`) -- and where its property tests keep
+/// the cases they find, in the run's directory, never the checkout
+/// (`inputs::KEPT_CASES`, archreview-r104 R104-4).
+pub(crate) fn placing(directory: &Path) -> [(String, String); 3] {
     [
         (inputs::RUN.to_owned(), directory.display().to_string()),
         (
             crate::run::RECORDS_VARIABLE.to_owned(),
             directory.join(crate::run::RECORDS).display().to_string(),
+        ),
+        (
+            inputs::KEPT_CASES.to_owned(),
+            directory
+                .join(crate::kept_cases::KEPT)
+                .display()
+                .to_string(),
         ),
     ]
 }

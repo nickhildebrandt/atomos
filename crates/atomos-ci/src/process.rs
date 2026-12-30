@@ -206,7 +206,7 @@ pub fn fixed_descriptors() {
 
 /// The temporary directory where the caller names none (`TMPDIR` unset or
 /// empty), as the standard library's and every C library's.
-const TEMPORARY: &str = "/tmp";
+pub(crate) const TEMPORARY: &str = "/tmp";
 
 /// The file systems a run's temporary directory is named as, by the magic
 /// number `statfs(2)` answers for it: linux/magic.h's, and OpenZFS's
@@ -255,7 +255,7 @@ pub fn temporary() -> (PathBuf, String) {
 
 /// Where `directory` lies, as the run's note says it: on which file system,
 /// or why it could not be opened.
-fn lying(directory: &Path) -> String {
+pub(crate) fn lying(directory: &Path) -> String {
     match file_system_of(directory) {
         Ok(magic) => format!("on {}", file_system_named(magic)),
         Err(error) => format!("which could not be opened: {}", atomos_error::said(&error)),
