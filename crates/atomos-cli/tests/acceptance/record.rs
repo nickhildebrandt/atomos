@@ -889,7 +889,7 @@ fn every_package_checksummed_or_said(packages: &[atomos_json::Value], said: &str
 /// The record keeps how long each step took (roadmap M15.49): every line
 /// the build `said` before the record's own, in order, by its name and with
 /// the time its line said -- the plan's `steps` among them by their module,
-/// each run.
+/// each run or from the cache as its row says.
 fn each_step_took_what_its_line_said(
     manifest: &atomos_json::Value,
     steps: &[atomos_json::Value],
@@ -943,14 +943,22 @@ fn each_step_took_what_its_line_said(
         .filter(|timing| timing["phase"] == "step")
         .map(|timing| (&timing["step"], &timing["module"], &timing["outcome"]))
         .collect();
-    let ran = atomos_json::json!("ran");
+    let (ran, cached) = (atomos_json::json!("ran"), atomos_json::json!("cached"));
     assert_eq!(
         planned,
         steps
             .iter()
-            .map(|step| (&step["summary"], &step["module"], &ran))
+            .map(|step| (
+                &step["summary"],
+                &step["module"],
+                if step["from_cache"] == true {
+                    &cached
+                } else {
+                    &ran
+                }
+            ))
             .collect::<Vec<_>>(),
-        "each step of the plan, by its module, run"
+        "each step of the plan, by its module, run or from the cache"
     );
     one_clock(manifest, durations, steps);
 }
@@ -1096,8 +1104,10 @@ pub(crate) fn the_findings_report_holds_what_the_record_keeps(
 }
 
 /// The record a build writes beside the image (§13) is about that image and
-/// what is in it, rather than about some build.
-pub(crate) fn the_record_is_of_this_build(record: &str, said: &str) {
+/// what is in it, rather than about some build: every step of its plan
+/// run, but where its cache names the run's share of steps (`shared`,
+/// D-20261229-1656), which serves what another test of the run ran.
+pub(crate) fn the_record_is_of_this_build(record: &str, said: &str, shared: bool) {
     let manifest: atomos_json::Value = atomos_json::from_str(record).expect("the record is JSON");
     assert!(
         manifest.get("manifest").is_none(),
@@ -1119,14 +1129,19 @@ pub(crate) fn the_record_is_of_this_build(record: &str, said: &str) {
     assert!(manifest.get("base").is_none(), "no base image (Q-375)");
 
     let steps = manifest["steps"].as_array().expect("a list of steps");
+    let served = steps
+        .iter()
+        .filter(|step| step["from_cache"] == true)
+        .count();
     assert_eq!(
         report_line(said, "Steps"),
-        format!("{} run, 0 from the cache", steps.len()),
-        "every step of the plan, once, and each one run"
+        format!("{} run, {served} from the cache", steps.len() - served),
+        "every step of the plan, once, each one run or from the cache"
     );
     assert!(
-        steps.iter().all(|step| step["from_cache"] == false),
-        "nothing was kept, so nothing came from the cache"
+        shared || served == 0,
+        "a build into a cache of its own keeps nothing before it, so each step ran; only the \
+         run's share serves one (D-20261229-1656)"
     );
     each_step_took_what_its_line_said(&manifest, steps, said);
     let packages = manifest["packages"].as_array().expect("a list of packages");

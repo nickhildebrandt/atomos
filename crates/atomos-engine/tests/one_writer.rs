@@ -164,8 +164,8 @@ fn a_second_writer_is_refused_whether_or_not_the_first_came_from_the_cache() {
         .keep(
             &plan.steps[0].key,
             &first,
-            (&changed, &changed),
-            &std::collections::BTreeSet::new(),
+            ((&changed, &changed), &std::collections::BTreeSet::new()),
+            ("a step", "a module"),
         )
         .expect("kept");
 
@@ -389,8 +389,8 @@ fn two_modules_putting_things_into_one_directory_are_both_accepted() {
         .keep(
             &plan.steps[1].key,
             &second,
-            (&changed, &changed),
-            &std::collections::BTreeSet::new(),
+            ((&changed, &changed), &std::collections::BTreeSet::new()),
+            ("a step", "a module"),
         )
         .expect("kept");
 
@@ -534,8 +534,8 @@ fn and_a_step_from_the_cache_says_the_same() {
         .keep(
             &plan.steps[0].key,
             &first,
-            (&changed, &by_module),
-            &std::collections::BTreeSet::new(),
+            ((&changed, &by_module), &std::collections::BTreeSet::new()),
+            ("a step", "a module"),
         )
         .expect("kept");
 
