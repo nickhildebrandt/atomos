@@ -61,17 +61,20 @@ messages! {
         finding: None,
     };
 
-    /// A serving loop's listening socket was shut for reading and left the
-    /// loop: `atomos_serving::accepting`.
+    /// A serving loop's listening socket was shut for reading, or is no
+    /// listening socket any more, and left the loop:
+    /// `atomos_serving::accepting`.
     SOCKET_SHUT = Message {
         id: 0xe026_3b0d_d803_40d4_b256_1ee8_0609_08fe,
         name: "socket-shut",
-        subject: "A listening socket was shut and accepts no more",
+        subject: "A listening socket was shut, or listens no more, and accepts no more",
         explanation: "The program serves a socket that was shut for reading \
                       -- by the program's own code or by whoever holds the \
-                      socket with it -- and accepts no connection on it any \
-                      more: the socket left the program's loop. The program \
-                      goes on with its other sources.",
+                      socket with it --, or that the kernel says is no \
+                      listening socket any more -- the entry says which --, \
+                      and accepts no connection on it any more: the socket \
+                      left the program's loop. The program goes on with its \
+                      other sources.",
         remedy: "Where nothing meant to shut the socket, restart the service \
                  the entry names, and report it with the entries before.",
         finding: None,

@@ -13,16 +13,17 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use atomos_instance_listener::program::{Journal, handed, run};
-use atomos_journal::Priority;
+use atomos_instance_listener::program::{STOP_ON, handed, run};
 use atomos_journal::message::instance_listener::INSTANCE_LISTENER_MISUSED;
+use atomos_journal::notify::Systemd;
+use atomos_journal::{Journal, Priority};
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
         return ExitCode::from(status);
     }
-    let journal = Journal::new(atomos_journal::Process);
+    let mut journal: Box<dyn Journal> = Box::new(atomos_journal::Process);
     if !arguments.is_empty() {
         journal.say(
             Priority::Error,
@@ -40,6 +41,8 @@ fn main() -> ExitCode {
     ExitCode::from(run(
         listener,
         Path::new(atomos_instance_channel::issuer::SOCKET),
-        &journal,
+        &STOP_ON,
+        journal,
+        &mut Systemd::of_the_process(),
     ))
 }

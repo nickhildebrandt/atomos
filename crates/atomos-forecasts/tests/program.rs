@@ -25,7 +25,7 @@ use atomos_forecasts_interface::forecast::{Forecast, Step};
 use atomos_forecasts_interface::{DESCRIPTION, INTERFACE};
 use atomos_journal::Priority;
 use atomos_journal::message::forecasts::FORECASTS_SERVICE_NOT_STARTED;
-use atomos_journal::message::journal::CONNECTION_NOT_ACCEPTED;
+use atomos_journal::message::journal::SOCKET_SHUT;
 use atomos_json::{Value, json};
 use atomos_testkit::published::Published;
 use atomos_testkit::timeout::Timeout;
@@ -498,25 +498,27 @@ fn a_run_ends_at_its_longest_once_its_calls_ended_and_the_next_serves_what_waits
 }
 
 #[test]
-fn a_socket_that_cannot_accept_is_said_waited_out_and_left_once_idle() {
-    // A connected socket whose peer is gone: always ready, and never one
-    // that accepts.
+fn a_socket_that_listens_no_more_is_said_once_and_left_at_once() {
+    // A connected socket whose peer is gone: always ready, and no listening
+    // socket -- its accept fails `EINVAL`, which no pause mends.
     let (socket, peer) = UnixStream::pair().expect("a pair");
     drop(peer);
     let listener = UnixListener::from(std::os::fd::OwnedFd::from(socket));
     let said = Said::default();
     let cache = tempfile::tempdir().expect("a directory");
     let service = service(cache.path(), &Published::start(), &Moved::new(), &said);
+    let began = std::time::Instant::now();
     serve(&listener, &Arc::new(service), SERVING, &said.journal());
-    // The run of failures said from its first, a warning -- a socket whose
-    // peer is gone wants nothing of the machine's -- by the socket and the
-    // cause.
-    let failed = said.texts(&CONNECTION_NOT_ACCEPTED, Priority::Warning);
-    assert_eq!(said.said().first(), Some(&CONNECTION_NOT_ACCEPTED.name));
-    assert!(
-        failed[0].starts_with("its socket: ")
-            && failed[0].contains(&format!(": {}", std::io::Error::from_raw_os_error(22))),
-        "{failed:?}"
+    // Left at once, not at the idle time: said once, a warning, by the
+    // socket and the cause -- never as a run of failures waited out.
+    assert!(began.elapsed() < SERVING.idle);
+    assert_eq!(said.said(), [SOCKET_SHUT.name]);
+    assert_eq!(
+        said.texts(&SOCKET_SHUT, Priority::Warning),
+        [format!(
+            "its socket: the socket is no listening socket any more: {}",
+            std::io::Error::from_raw_os_error(22)
+        )]
     );
 }
 

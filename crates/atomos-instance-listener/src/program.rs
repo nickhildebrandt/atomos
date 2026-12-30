@@ -1,38 +1,51 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The listener's program: the vsock socket systemd hands it, each
-//! connection attributed by the kernel and admitted within the bounds, a
-//! thread for each, its exchange bounded in time, and what happened said to
-//! the journal.
+//! The listener's program, on the one serving core (atomos-serving,
+//! D-20261226-2153) and its one thread: the vsock socket systemd hands it,
+//! accepted from by atomos-serving's `Accepting` -- a failure to accept
+//! pauses the socket and is said at each doubling, never ends the program
+//! --; each connection attributed by the kernel and admitted to the
+//! census of the instances' connections, one an instance and
+//! [`CONNECTIONS`] in all; its exchange a source of the same loop
+//! ([`Exchange`]), driven by its sockets' readiness within its deadline, so
+//! that no instance's pace holds another's; and what happened said to the
+//! journal.
+//!
+//! It runs on atomos-serving's [`Service`] rather than atomos-reactor
+//! (decision 0381): the reactor's handlers see their own connection alone,
+//! and each exchange here holds a second, the issuer's; at most
+//! [`CONNECTIONS`] exchanges of two requests each are one thread's work,
+//! where the reactor runs a thread a processor; and the reactor links the
+//! TLS the channel does not use.
 
-use std::collections::BTreeSet;
-use std::io::{self, Read, Write};
-use std::os::fd::{AsFd, OwnedFd};
+use std::num::NonZeroU32;
+use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
-use std::path::Path;
-use std::sync::{Arc, Mutex, PoisonError};
-use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
-use atomos_journal::Priority;
-use atomos_journal::entry::Entry;
-use atomos_journal::message::Message;
+use atomos_event_loop::{LoopHandle, RegistrationToken, Stop};
 use atomos_journal::message::instance_listener::{
     INSTANCE_CONNECTION_LIMITED, INSTANCE_CONNECTION_REFUSED, INSTANCE_EXCHANGE_ENDED,
-    INSTANCE_EXCHANGE_ENDED_EARLY, INSTANCE_ISSUER_NOT_REACHED, INSTANCE_LISTENER_NOT_HANDED,
-    INSTANCE_SOCKET_FAILED, INSTANCE_THREAD_NOT_MADE,
+    INSTANCE_EXCHANGE_ENDED_EARLY, INSTANCE_ISSUER_NOT_REACHED, INSTANCE_LISTENER_FAILED,
+    INSTANCE_LISTENER_NOT_HANDED, INSTANCE_SOCKET_FAILED, INSTANCE_SOCKET_NOT_WATCHED,
 };
-use atomos_syscall::event::{self, PollFd, PollFlags};
+use atomos_journal::notify::Supervisor;
+use atomos_journal::{Journal, Priority};
+use atomos_serving::accepting::{
+    Accepted, Accepting, Closing, Failures, Listener, ListeningSocket, Taken, WANTING,
+};
+use atomos_serving::{Caps, Census, ContextId, Ended as Run, Service};
 use atomos_syscall::fs::{self, OFlags};
 use atomos_syscall::net::{
-    self, AddressFamily, RecvFlags, SendFlags, SocketAddrAny, SocketAddrUnix, SocketAddrVsock,
-    SocketType,
+    self, AddressFamily, SocketAddrAny, SocketAddrUnix, SocketAddrVsock, SocketType, Waiting,
 };
-use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
-use atomos_varlink::client::Client;
+use atomos_syscall_process::process::Signal;
+use atomos_varlink::connection::{Connection, Descriptors};
 
-use crate::relay;
+use crate::exchange::Exchange;
+use crate::relay::{Ended, Fault};
 
 /// The socket unit, as an image installs it: systemd binds the channel's
 /// port and hands the socket over.
@@ -42,42 +55,22 @@ pub const SOCKET_UNIT: &str = include_str!("../data/atomos-instance-listener.soc
 pub const SERVICE_UNIT: &str = include_str!("../data/atomos-instance-listener.service");
 
 /// The most connections answered at once.
-pub const CONNECTIONS: usize = 16;
+pub const CONNECTIONS: NonZeroU32 = match NonZeroU32::new(16) {
+    Some(connections) => connections,
+    None => panic!("sixteen is above nought"),
+};
 
 /// How long one connection's whole exchange may take: an instance that
-/// sends slower than this is ended, whatever its pace, so that no guest
-/// holds a place of [`CONNECTIONS`] for long.
+/// sends or takes slower than this is ended, whatever its pace, so that no
+/// guest holds a place of [`CONNECTIONS`] for long.
 pub const EXCHANGE: Duration = Duration::from_secs(30);
 
-/// Where the listener's entries go: the process's journal, or a test's
-/// stream.
-#[derive(Clone)]
-pub struct Journal(Arc<Mutex<Box<dyn atomos_journal::Journal + Send>>>);
+/// The signals that stop the program: systemd's stop, and an interrupt at
+/// a terminal.
+pub const STOP_ON: [Signal; 2] = [Signal::TERM, Signal::INT];
 
-impl std::fmt::Debug for Journal {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("Journal")
-    }
-}
-
-impl Journal {
-    /// A journal that says its entries to `journal`.
-    #[must_use]
-    pub fn new(journal: impl atomos_journal::Journal + Send + 'static) -> Self {
-        Self(Arc::new(Mutex::new(Box::new(journal))))
-    }
-
-    /// An entry of `priority`, of the catalogue's `message`, its text
-    /// `text`, said from the line that calls it.
-    #[track_caller]
-    pub fn say(&self, priority: Priority, message: &'static Message, text: impl std::fmt::Display) {
-        let text = text.to_string();
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .record(&Entry::new(priority, message, &text));
-    }
-}
+/// What the journal calls the listening socket.
+const SOCKET: &str = "the instance channel's socket";
 
 /// The one socket systemd handed the process, as the one reader of
 /// `LISTEN_PID`, `LISTEN_FDS` and `LISTEN_FDNAMES` takes it
@@ -106,166 +99,325 @@ pub enum Unattributed {
     },
 }
 
-/// The context ID of the instance at the other end of a connection, from
-/// the address the kernel wrote when it was accepted
-/// ([`net::accept_from`]) -- the one source of it: no request names one.
+/// The instance at the other end of a connection, from the address the
+/// kernel wrote when it was accepted ([`net::accept_from`]) -- the one
+/// source of it: no request names one.
 ///
 /// # Errors
 ///
 /// [`Unattributed`] for an address of another family, or a context ID no
 /// instance has ([`atomos_instance_channel::is_instance`]).
-pub fn attributed(peer: SocketAddrAny) -> Result<u32, Unattributed> {
+pub fn attributed(peer: SocketAddrAny) -> Result<ContextId, Unattributed> {
     let peer = SocketAddrVsock::try_from(peer).map_err(|_| Unattributed::Family)?;
     if atomos_instance_channel::is_instance(peer.cid()) {
-        Ok(peer.cid())
+        Ok(ContextId::from(peer))
     } else {
         Err(Unattributed::Context { cid: peer.cid() })
     }
 }
 
-/// The connections being answered, by their instances' context IDs: one
-/// at a time for each instance, [`CONNECTIONS`] at most.
-#[derive(Debug, Default)]
-pub struct Admission(Mutex<BTreeSet<u32>>);
+/// The caps of the instances' connections: one an instance, [`CONNECTIONS`]
+/// in all.
+#[must_use]
+pub const fn caps() -> Caps {
+    Caps::new(CONNECTIONS, NonZeroU32::MIN)
+}
 
-impl Admission {
-    /// `cid` admitted, where it has no connection being answered and fewer
-    /// than [`CONNECTIONS`] are; `false` otherwise.
-    pub fn admit(&self, cid: u32) -> bool {
-        let mut answering = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        answering.len() < CONNECTIONS && answering.insert(cid)
-    }
+/// What the program's loop holds: the census of the instances'
+/// connections, the issuer's socket, the journal, the loop's handle and
+/// stop, the listening socket's place in the loop, and the status the
+/// program ends with.
+pub struct Listening {
+    census: Census<ContextId>,
+    issuer: PathBuf,
+    journal: Box<dyn Journal>,
+    handle: LoopHandle<Self>,
+    stop: Stop,
+    /// The listening socket's place in the loop, and what tells it of the
+    /// program's connections: a close that ends its pause, a want that
+    /// begins one.
+    accepting: Option<(RegistrationToken, Closing)>,
+    /// The socket is to be watched anew once the loop's turn has ended: a
+    /// connection closed while it paused, its descriptor closed by then,
+    /// or one could not be served for want of a descriptor.
+    again: bool,
+    /// The program's status once its loop has ended: 1 where its socket
+    /// accepts no more.
+    status: u8,
+}
 
-    /// `cid`'s connection answered.
-    pub fn release(&self, cid: u32) {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&cid);
+impl std::fmt::Debug for Listening {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Listening")
+            .field("issuer", &self.issuer)
+            .field("status", &self.status)
+            .finish_non_exhaustive()
     }
 }
 
-/// A connection read and written within the one deadline of its exchange:
-/// each read and write waits in `ppoll(2)` for no longer than the time
-/// left, and then takes what is there without waiting, so that a peer that
-/// trickles its bytes, or takes none of what is sent to it -- a vsock peer
-/// can hold back its credit -- ends with the deadline as one that sends
-/// nothing. The socket keeps no timeout of its own (CONTRIBUTING.md §5d rule
-/// 38): nothing here is restarted or cut short by a signal, which the
-/// program installs no handler for.
-#[derive(Debug)]
-pub struct Bounded {
-    socket: OwnedFd,
-    deadline: Instant,
-}
-
-impl Bounded {
-    /// `socket`, its exchange to end by `deadline`.
+impl Listening {
+    /// The program's state on the loop of `handle`, which `stop` ends,
+    /// holding the instances' connections to `census`, asking the issuer at
+    /// `issuer` and saying to `journal`.
     #[must_use]
-    pub fn new(socket: OwnedFd, deadline: Instant) -> Self {
-        Self { socket, deadline }
-    }
-
-    /// Waited for until the socket is ready for `events`, or failed as
-    /// `TimedOut` once the deadline has passed.
-    fn ready(&self, events: PollFlags) -> Result<(), io::Error> {
-        loop {
-            let left = self.deadline.saturating_duration_since(Instant::now());
-            if left.is_zero() {
-                return Err(io::ErrorKind::TimedOut.into());
-            }
-            let mut waited = [PollFd::new(&self.socket, events)];
-            if event::poll(&mut waited, Some(&Timespec::from(left)))? > 0 {
-                return Ok(());
-            }
+    pub fn new(
+        handle: LoopHandle<Self>,
+        stop: Stop,
+        census: Census<ContextId>,
+        issuer: PathBuf,
+        journal: Box<dyn Journal>,
+    ) -> Self {
+        Self {
+            census,
+            issuer,
+            journal,
+            handle,
+            stop,
+            accepting: None,
+            again: false,
+            status: 0,
         }
     }
-}
 
-impl Read for Bounded {
-    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        self.ready(PollFlags::IN)?;
-        let (read, _) = net::recv(self.socket.as_fd(), buffer, RecvFlags::DONTWAIT)?;
-        Ok(read)
-    }
-}
-
-impl Write for Bounded {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.ready(PollFlags::OUT)?;
-        Ok(net::sendmsg(
-            self.socket.as_fd(),
-            bytes,
-            &[],
-            SendFlags::DONTWAIT | SendFlags::NOSIGNAL,
-        )?)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
+    /// `listener` accepted from on the loop, through atomos-serving's
+    /// `Accepting`: each connection taken ([`Listening::taken`]), a failure
+    /// to accept waited out and said, and the program's end once the
+    /// socket accepts no more.
+    ///
+    /// # Errors
+    ///
+    /// What the loop answered where it could not wait on the socket.
+    pub fn listen<L>(&mut self, listener: L) -> Result<(), atomos_event_loop::Error>
+    where
+        L: Listener<Stream = Taken> + 'static,
+    {
+        let accepting = Accepting::new(listener, SOCKET);
+        let closing = accepting.closing();
+        let token = self
+            .handle
+            .insert_source(accepting, |accepted, listening: &mut Self| {
+                listening.accepted(accepted);
+            })?;
+        self.accepting = Some((token, closing));
         Ok(())
     }
-}
 
-/// A connection to the issuer at `issuer`, made without waiting: a Unix
-/// socket connects at once or not at all, and an issuer whose queue of
-/// connections is full answers [`Errno::AGAIN`] (unix(7)) rather than
-/// holding the exchange past its deadline. The socket stays one whose
-/// calls do not wait; the Varlink client waits for it, within the
-/// exchange's deadline.
-fn reached(issuer: &Path) -> Result<OwnedFd, Errno> {
-    let socket = net::socket(AddressFamily::UNIX, SocketType::STREAM, None)?;
-    fs::fcntl_setfl(&socket, OFlags::NONBLOCK)?;
-    net::connect(&socket, &SocketAddrUnix::new(issuer)?)?;
-    Ok(socket)
-}
+    /// What the listening socket's accepting handed, acted on.
+    fn accepted(&mut self, accepted: Accepted<Taken>) {
+        match accepted {
+            Accepted::Connection(Taken { socket, peer }) => self.taken(socket, peer),
+            Accepted::Resumed((priority, message, line))
+            | Accepted::Refused {
+                said: Some((priority, message, line)),
+                ..
+            } => self.journal.say(priority, message, line),
+            // A failure of a run's that is not said.
+            Accepted::Refused { said: None, .. } => {}
+            // Gone for good, by the core's own judgment -- shut, or no
+            // listening socket any more, as its line says --: the program
+            // ends, and its socket unit starts it again with the next
+            // connection.
+            Accepted::Shut((_, _, line)) => {
+                self.journal.say(
+                    Priority::Error,
+                    &INSTANCE_SOCKET_FAILED,
+                    format!("the listener ends: {line}"),
+                );
+                self.status = 1;
+                self.stop.stop();
+            }
+        }
+    }
 
-/// One accepted connection answered: the issuer at `issuer` asked for the
-/// instance `cid`, within [`EXCHANGE`], and the end said to `journal`.
-pub fn answer(connection: OwnedFd, cid: u32, issuer: &Path, journal: &Journal) {
-    let deadline = Instant::now() + EXCHANGE;
-    let issuing = match reached(issuer) {
-        Ok(issuing) => issuing,
-        Err(errno) => {
-            journal.say(
+    /// One connection the listener took, from the peer the kernel wrote,
+    /// `peer`: attributed ([`attributed`]) and admitted to the census, its
+    /// exchange with the issuer then inserted into the loop, which hands
+    /// its end to the listener's own `ended`; refused, it is closed unread, and
+    /// said.
+    pub fn taken(&mut self, connection: OwnedFd, peer: SocketAddrAny) {
+        let context = match attributed(peer) {
+            Ok(context) => context,
+            Err(refused) => {
+                self.journal.say(
+                    Priority::Warning,
+                    &INSTANCE_CONNECTION_REFUSED,
+                    format!("a connection is refused: {}", atomos_error::said(&refused)),
+                );
+                return;
+            }
+        };
+        let cid = context.cid();
+        let place = match self.census.admit(&context, || false) {
+            Ok(place) => place,
+            Err(full) => {
+                self.journal.say(
+                    Priority::Warning,
+                    &INSTANCE_CONNECTION_LIMITED,
+                    format!(
+                        "the instance {cid} is refused a connection: {}",
+                        atomos_error::said(&full)
+                    ),
+                );
+                return;
+            }
+        };
+        let asking = match reached(&self.issuer) {
+            Ok(asking) => asking,
+            // The accept took the last descriptor: the program's want, not
+            // the issuer's.
+            Err(errno) if WANTING.contains(&errno) => {
+                self.wanted(cid, &std::io::Error::from(errno));
+                return;
+            }
+            Err(errno) => {
+                self.journal.say(
+                    Priority::Error,
+                    &INSTANCE_ISSUER_NOT_REACHED,
+                    format!(
+                        "the instance {cid} is not answered: the issuer at {} is not reached: {}",
+                        self.issuer.display(),
+                        atomos_error::said(&errno)
+                    ),
+                );
+                return;
+            }
+        };
+        let exchange = Exchange::new(connection, cid, asking, place, EXCHANGE);
+        let inserted = self
+            .handle
+            .insert_source(exchange, move |ended, listening: &mut Self| {
+                listening.ended(cid, ended);
+            });
+        if let Err(error) = inserted {
+            self.journal.say(
                 Priority::Error,
-                &INSTANCE_ISSUER_NOT_REACHED,
+                &INSTANCE_EXCHANGE_ENDED_EARLY,
                 format!(
-                    "the instance {cid} is not answered: the issuer at {} is not reached: {}",
-                    issuer.display(),
-                    atomos_error::said(&errno)
+                    "the instance {cid}'s exchange ended early: the loop could not wait on it: {}",
+                    atomos_error::said(&error)
                 ),
             );
-            return;
         }
-    };
-    let mut instance = Bounded::new(connection, deadline);
-    let mut asking = Client::over(
-        UnixStream::from(issuing),
-        atomos_instance_channel::issuer::LONGEST,
-    );
-    match relay::relayed(&mut instance, cid, &mut asking, deadline) {
-        Ok(ended) => journal.say(
-            Priority::Info,
-            &INSTANCE_EXCHANGE_ENDED,
-            format!("the instance {cid}'s exchange ended: {ended:?}"),
-        ),
-        Err(fault) => journal.say(
-            Priority::Warning,
-            &INSTANCE_EXCHANGE_ENDED_EARLY,
-            format!(
-                "the instance {cid}'s exchange ended early: {}",
-                atomos_error::said(&fault)
+    }
+
+    /// The instance `cid`'s connection closed unanswered for the program's
+    /// want of what `error` says: a failure to accept like any, which
+    /// pauses the listening socket once the loop's turn has ended and is
+    /// said as its run says it -- or, before the program listens, said as
+    /// a run's first.
+    fn wanted(&mut self, cid: u32, error: &std::io::Error) {
+        let said = match &self.accepting {
+            Some((_, closing)) => {
+                self.again = true;
+                closing.wanted(error).1
+            }
+            None => Failures::default().failed(SOCKET, error).1,
+        };
+        if let Some((priority, message, line)) = said {
+            self.journal.say(
+                priority,
+                message,
+                format!("the instance {cid} is not answered: {line}"),
+            );
+        }
+    }
+
+    /// The exchange of the instance `cid` ended as `ended` says: said, and
+    /// a pause of the listening socket ended once its connections are
+    /// closed.
+    fn ended(&mut self, cid: u32, ended: Result<Ended, Fault>) {
+        match ended {
+            Ok(ended) => self.journal.say(
+                Priority::Info,
+                &INSTANCE_EXCHANGE_ENDED,
+                format!("the instance {cid}'s exchange ended: {ended:?}"),
             ),
-        ),
+            Err(fault) => self.journal.say(
+                Priority::Warning,
+                &INSTANCE_EXCHANGE_ENDED_EARLY,
+                format!(
+                    "the instance {cid}'s exchange ended early: {}",
+                    atomos_error::said(&fault)
+                ),
+            ),
+        }
+        if let Some((_, closing)) = &self.accepting {
+            self.again |= closing.closed();
+        }
+    }
+
+    /// The loop's turn ended: the socket watched anew where it is to be --
+    /// a pause a closed connection freed ends, a want's begins. Where the
+    /// kernel refuses that, it is said, and the socket keeps the state it
+    /// had: a pause that runs ends at its own time.
+    pub fn turned(&mut self) {
+        if std::mem::take(&mut self.again)
+            && let Some((token, _)) = &self.accepting
+            && let Err(error) = self.handle.update(*token)
+        {
+            self.journal.say(
+                Priority::Warning,
+                &INSTANCE_SOCKET_NOT_WATCHED,
+                format!(
+                    "{SOCKET} could not be watched anew: {}",
+                    atomos_error::said(&error)
+                ),
+            );
+        }
+    }
+
+    /// The status the program ends with: 1 once its socket accepts no
+    /// more, 0 otherwise.
+    #[must_use]
+    pub fn status(&self) -> u8 {
+        self.status
+    }
+
+    /// The journal it says to.
+    pub fn journal(&mut self) -> &mut dyn Journal {
+        &mut *self.journal
     }
 }
 
-/// The program, on `listener`, handing requests to the issuer at `issuer`:
-/// the exit status, once the socket fails for good. Each connection is
-/// attributed by the kernel and admitted ([`Admission`]) before a thread
-/// answers it; one refused is closed unread.
+/// A connection to the issuer at `issuer`, made without waiting -- a Unix
+/// socket connects at once or not at all, and an issuer whose queue of
+/// connections is full answers [`Errno::AGAIN`] (unix(7)) rather than
+/// holding the exchange --, as a Varlink connection that does not wait
+/// and takes no descriptor, and a second descriptor of its socket for the
+/// loop to wait on.
+fn reached(issuer: &Path) -> Result<(Connection, OwnedFd), Errno> {
+    let socket = net::socket_waiting(
+        AddressFamily::UNIX,
+        SocketType::STREAM,
+        None,
+        Waiting::Returns,
+    )?;
+    net::connect(&socket, &SocketAddrUnix::new(issuer)?)?;
+    let watched = atomos_syscall::io::dup(&socket)?;
+    Ok((
+        Connection::new(
+            UnixStream::from(socket),
+            atomos_instance_channel::issuer::LONGEST,
+            Descriptors::Refused,
+        ),
+        watched,
+    ))
+}
+
+/// The program, on `listener`, handing requests to the issuer at `issuer`
+/// and saying to `journal`; ended by `stop_on`'s signals, and told to
+/// `supervisor`: the exit status, 0 at a stop signal, 1 where it was handed
+/// no socket, could not make its loop or wait on its socket, or its socket
+/// accepts no more.
 #[must_use]
-pub fn run(listener: Option<OwnedFd>, issuer: &Path, journal: &Journal) -> u8 {
+pub fn run(
+    listener: Option<OwnedFd>,
+    issuer: &Path,
+    stop_on: &[Signal],
+    mut journal: Box<dyn Journal>,
+    supervisor: &mut dyn Supervisor,
+) -> u8 {
     let Some(listener) = listener else {
         journal.say(
             Priority::Error,
@@ -274,112 +426,105 @@ pub fn run(listener: Option<OwnedFd>, issuer: &Path, journal: &Journal) -> u8 {
         );
         return 1;
     };
-    let admission = Arc::new(Admission::default());
-    loop {
-        if let Some(status) = taken(
-            net::accept_from(&listener, net::Waiting::Blocks),
-            &admission,
-            issuer,
-            journal,
-        ) {
-            return status;
-        }
-    }
+    served(|| unwaiting(listener), issuer, stop_on, journal, supervisor)
 }
 
-/// What the listening socket's `accept` answered, acted on: a connection
-/// dispatched ([`dispatched`]), a signal or a connection its peer ended
-/// before it was taken passed over -- the socket itself is sound, and the
-/// program goes on (`None`) --, and any other failure said, with the exit
-/// status the program ends with.
-pub fn taken(
-    answered: Result<(OwnedFd, SocketAddrAny), Errno>,
-    admission: &Arc<Admission>,
+/// The program on `listener`, a socket that does not wait, as [`run`]
+/// has it.
+#[must_use]
+pub fn serve<L>(
+    listener: L,
     issuer: &Path,
-    journal: &Journal,
-) -> Option<u8> {
-    match answered {
-        Ok((connection, peer)) => {
-            // Each answering thread runs on its own; its end gives its
-            // place back.
-            drop(dispatched(
-                connection,
-                peer,
-                admission,
-                issuer,
-                journal,
-                std::thread::Builder::new(),
-            ));
-            None
-        }
-        Err(errno) if errno == Errno::INTR || errno == Errno::CONNABORTED => None,
-        Err(errno) => {
-            journal.say(
-                Priority::Error,
-                &INSTANCE_SOCKET_FAILED,
-                format!(
-                    "its socket takes no connection: {}",
-                    atomos_error::said(&errno)
-                ),
-            );
-            Some(1)
-        }
-    }
+    stop_on: &[Signal],
+    journal: Box<dyn Journal>,
+    supervisor: &mut dyn Supervisor,
+) -> u8
+where
+    L: Listener<Stream = Taken> + 'static,
+{
+    served(|| Ok(listener), issuer, stop_on, journal, supervisor)
 }
 
-/// One connection the listener took, from the peer the kernel wrote,
-/// `peer`: attributed ([`attributed`]) and admitted ([`Admission`]), then
-/// answered by a thread of its own, which gives its place back once the
-/// exchange ends; refused, it is closed unread, and said. `thread` is the
-/// thread it is answered on, named here; where none can be made, the
-/// place is given back, the connection closed and that said. The answering
-/// thread, where one was made: the program lets it run on its own.
-pub fn dispatched(
-    connection: OwnedFd,
-    peer: SocketAddrAny,
-    admission: &Arc<Admission>,
+/// `listener`, the socket systemd handed, which waits, as one the loop
+/// accepts from without waiting: refused where it is no socket of a
+/// family the core admits, a vsock or a Unix one.
+fn unwaiting(listener: OwnedFd) -> Result<ListeningSocket, Unmade> {
+    let listener = ListeningSocket::try_from(listener)
+        .map_err(|refused| unmade("the socket systemd handed it is refused", refused))?;
+    let unwaited = fs::fcntl_getfl(&listener)
+        .and_then(|flags| fs::fcntl_setfl(&listener, flags | OFlags::NONBLOCK));
+    unwaited.map_err(|errno| unmade("its socket could not be made not to wait", errno))?;
+    Ok(listener)
+}
+
+/// What could not be made for the program's loop, and why.
+type Unmade = (&'static str, Box<dyn std::error::Error>);
+
+/// What the program's loop needs, each part made in turn: its socket,
+/// which `socket` makes, the census keyed, and the loop that `stop_on`'s
+/// signals end.
+fn made<L>(
+    socket: impl FnOnce() -> Result<L, Unmade>,
+    stop_on: &[Signal],
+) -> Result<(L, Census<ContextId>, Service<Listening>), Unmade> {
+    let listener = socket()?;
+    let census =
+        Census::new(caps()).map_err(|errno| unmade("its census could not be keyed", errno))?;
+    let service =
+        Service::new(stop_on).map_err(|error| unmade("its loop could not be made", error))?;
+    Ok((listener, census, service))
+}
+
+/// `why`, for `error`.
+fn unmade(why: &'static str, error: impl std::error::Error + 'static) -> Unmade {
+    (why, Box::new(error))
+}
+
+/// The program on the listener `socket` makes, as [`run`] has it.
+fn served<L>(
+    socket: impl FnOnce() -> Result<L, Unmade>,
     issuer: &Path,
-    journal: &Journal,
-    thread: std::thread::Builder,
-) -> Option<JoinHandle<()>> {
-    let cid = match attributed(peer) {
-        Ok(cid) => cid,
-        Err(refused) => {
-            journal.say(
-                Priority::Warning,
-                &INSTANCE_CONNECTION_REFUSED,
-                format!("a connection is refused: {}", atomos_error::said(&refused)),
-            );
-            return None;
-        }
+    stop_on: &[Signal],
+    mut journal: Box<dyn Journal>,
+    supervisor: &mut dyn Supervisor,
+) -> u8
+where
+    L: Listener<Stream = Taken> + 'static,
+{
+    let (listener, census, mut service) = match made(socket, stop_on) {
+        Ok(made) => made,
+        Err((why, error)) => return failed(&mut *journal, why, &*error),
     };
-    if !admission.admit(cid) {
-        journal.say(
-            Priority::Warning,
-            &INSTANCE_CONNECTION_LIMITED,
-            format!("the instance {cid} is refused a connection: it has one, or {CONNECTIONS} are answered"),
-        );
-        return None;
+    let mut listening = Listening::new(
+        service.handle(),
+        service.stop(),
+        census,
+        issuer.to_path_buf(),
+        journal,
+    );
+    let ran = listening
+        .listen(listener)
+        .map_err(|error| unmade("its loop could not wait on its socket", error))
+        .and_then(|()| {
+            service
+                .serve(&mut listening, supervisor, |listening| {
+                    listening.turned();
+                    None
+                })
+                .map_err(|error| unmade("its loop failed", error))
+        });
+    match ran {
+        Ok(Run::Signalled(_) | Run::Stopped) => listening.status(),
+        Err((why, error)) => failed(listening.journal(), why, &*error),
     }
-    let (admitted, at, said) = (Arc::clone(admission), issuer.to_path_buf(), journal.clone());
-    let spawned = thread.name(format!("instance-{cid}")).spawn(move || {
-        answer(connection, cid, &at, &said);
-        admitted.release(cid);
-    });
-    match spawned {
-        Ok(answering) => Some(answering),
-        Err(error) => {
-            // The connection went with the thread's closure, and is closed.
-            admission.release(cid);
-            journal.say(
-                Priority::Error,
-                &INSTANCE_THREAD_NOT_MADE,
-                format!(
-                    "the instance {cid} is not answered: no thread was made for it: {}",
-                    atomos_error::said(&error)
-                ),
-            );
-            None
-        }
-    }
+}
+
+/// The program's end for `why`, `error` its cause, said: status 1.
+fn failed(journal: &mut dyn Journal, why: &str, error: &dyn std::error::Error) -> u8 {
+    journal.say(
+        Priority::Error,
+        &INSTANCE_LISTENER_FAILED,
+        format!("{why}: {}", atomos_error::said(error)),
+    );
+    1
 }

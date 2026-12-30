@@ -92,6 +92,7 @@ use std::os::fd::{AsFd, AsRawFd as _, BorrowedFd, OwnedFd};
 use std::path::{Path, PathBuf};
 
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::process::Pid;
 
 /// Where a service reads who asks.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -358,6 +359,9 @@ impl User {
 pub struct Caller {
     /// The user it ran as when it connected.
     user: User,
+    /// Its process's ID as the kernel gave it at the connection, where it
+    /// gave one.
+    pid: Option<u32>,
     /// Its pidfd, or what the kernel answered where it named none.
     process: Result<OwnedFd, Errno>,
 }
@@ -368,14 +372,29 @@ impl Caller {
     /// # Errors
     ///
     /// [`Refusal::Untold`] where the kernel cannot say who connected, as
-    /// for a descriptor that is no socket. A process that ended since it
-    /// connected is no error here: its user still speaks for the
-    /// connection, and a judgment of the process refuses it.
+    /// for a descriptor that is no socket, or a vsock socket, whose peer is
+    /// a machine named by its context ID and no process of this one's. A
+    /// process that ended since it connected is no error here: its user
+    /// still speaks for the connection, and a judgment of the process
+    /// refuses it.
     pub fn of(stream: &impl AsFd) -> Result<Self, Refusal> {
-        Ok(Self {
-            user: User::of(stream)?,
-            process: atomos_syscall::net::sockopt::socket_peerpidfd(stream),
-        })
+        let credentials = atomos_syscall::net::sockopt::socket_peercred(stream).map_err(untold)?;
+        Ok(Self::credited(
+            credentials.uid.as_raw(),
+            credentials.pid,
+            atomos_syscall::net::sockopt::socket_peerpidfd(stream),
+        ))
+    }
+
+    /// The caller the kernel named: the user `uid`, its process's ID
+    /// `pid`, where it gave one, and `process`, its pidfd or what the
+    /// kernel answered.
+    fn credited(uid: u32, pid: Option<Pid>, process: Result<OwnedFd, Errno>) -> Self {
+        Self {
+            user: User { uid },
+            pid: pid.map(|pid| pid.as_raw_nonzero().get().cast_unsigned()),
+            process,
+        }
     }
 
     /// The user the process ran as when it connected: the user the
@@ -384,6 +403,18 @@ impl Caller {
     #[must_use]
     pub fn user(&self) -> User {
         self.user
+    }
+
+    /// The process's ID as the kernel gave it when the process connected
+    /// (`SO_PEERCRED`), before any judgment: what a service keys a
+    /// process's share by as it takes the connection. `None` where the
+    /// kernel gave none: a process of another PID namespace than the
+    /// reader's. The ID names the process only while it runs -- another
+    /// may take it once it ended --, so whatever is judged of the process
+    /// is judged by its pidfd ([`Judged::pid`], [`Admitted::pid`]).
+    #[must_use]
+    pub fn pid(&self) -> Option<u32> {
+        self.pid
     }
 
     /// The process's pidfd.
@@ -1177,6 +1208,7 @@ mod tests {
         ] {
             let caller = Caller {
                 user: User { uid: 1000 },
+                pid: None,
                 process: Err(errno),
             };
             assert_eq!(caller.user().uid(), 1000);
@@ -1184,6 +1216,39 @@ mod tests {
             assert_eq!(matches!(refusal, Refusal::Gone), gone, "{errno:?}");
             assert_eq!(matches!(refusal, Refusal::Untold(_)), !gone, "{errno:?}");
         }
+    }
+
+    /// Verifies: REQ-PERM-169. Technique: partition. Oracle: specification
+    /// (unix(7) `SO_PEERCRED`: the credentials "that were in effect at the
+    /// time of the call to connect(2)"; `pid_namespaces(7)`: a process of no
+    /// namespace of the reader's is process nought).
+    ///
+    /// A caller says its process's ID as the kernel gave it at the
+    /// connection, before any judgment: a process that lives -- the test's
+    /// own, at the other end of a pair -- says its own, read from the
+    /// kernel. The two answers no live pair gives a test are laid as the
+    /// kernel gives them: a process ended since (its credentials' ID, and
+    /// `ESRCH` for its pidfd) says the ID it had, while a judgment of it is
+    /// refused as gone; and one of another PID namespace (process nought)
+    /// says none.
+    #[test]
+    fn a_caller_says_its_process_s_id_as_the_kernel_gave_it_at_the_connection() {
+        use atomos_syscall_process::process::Pid;
+
+        let (near, _far) = std::os::unix::net::UnixStream::pair().expect("a pair");
+        let living = Caller::of(&near).expect("named by the kernel");
+        assert_eq!(living.pid(), Some(std::process::id()));
+        assert!(living.pidfd().is_ok(), "its process is there to judge");
+        // Ended and waited for: the kernel names no task by its pidfd.
+        let ended = Caller::credited(1000, Pid::from_raw(4_242), Err(Errno::SRCH));
+        assert_eq!((ended.user().uid(), ended.pid()), (1000, Some(4_242)));
+        assert!(matches!(ended.pidfd(), Err(Refusal::Gone)));
+        // Of another PID namespace: the kernel's process nought.
+        let elsewhere = Caller::credited(1000, Pid::from_raw(0), Err(Errno::INVAL));
+        assert_eq!(elsewhere.pid(), None);
+        // A descriptor that is no socket names no caller.
+        let file = std::fs::File::open("/proc/self/stat").expect("a file");
+        assert!(matches!(Caller::of(&file), Err(Refusal::Untold(_))));
     }
 
     #[test]
