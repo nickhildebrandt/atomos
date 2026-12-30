@@ -847,6 +847,19 @@ fn probed(path: &[&str], invocation: &Invocation) -> Result<Option<ExitCode>, Un
             (probe::forged::raw_sender, probe::forged::packet_receiver),
             &probe::forged::FLOOD,
         ),
+        // SYNs and handshake initiations sent in the prober's own name, none
+        // completed: what a sender's ceiling may not be spent by
+        // (attack-r9-1).
+        ["syns-in-its-name"] => probe::proven::syns_in_its_name(
+            (address(invocation, 0)?, endpoint(invocation, 1)?),
+            probe::forged::raw_sender,
+            &probe::proven::SYNS,
+        ),
+        ["initiations-in-its-name"] => probe::proven::initiations_in_its_name(
+            endpoint(invocation, 0)?,
+            atomos_syscall_process::random::Source,
+            &probe::proven::INITIATIONS,
+        ),
         _ => return Ok(None),
     }))
 }
