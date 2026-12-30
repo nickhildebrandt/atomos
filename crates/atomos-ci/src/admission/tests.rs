@@ -1330,7 +1330,8 @@ fn cargo_tells_a_program_every_field_of_its_package() {
             {"id": "b", "name": "atomos-b", "version": "0.1.0", "source": null,
              "manifest_path": "/w/crates/atomos-b/Cargo.toml", "license": null,
              "description": null, "readme": null}
-        ], "workspace_members": ["a", "b"], "workspace_root": "/w"}"#,
+        ], "workspace_members": ["a", "b"], "workspace_root": "/w",
+           "target_directory": "/w/target"}"#,
     )
     .expect("its form");
     let told: Vec<Vec<(&str, String)>> = members

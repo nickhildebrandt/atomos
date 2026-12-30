@@ -1168,7 +1168,8 @@ mod tests {
                  "manifest_path": "/elsewhere/o/Cargo.toml"}
             ],
             "workspace_members": ["a", "b", "m", "o"],
-            "workspace_root": "/r"
+            "workspace_root": "/r",
+            "target_directory": "/r/target"
         }"#;
         let found = crate::deps::metadata::read_members(said).expect("its form");
         let members = super::members(&found, Path::new("/r"));
