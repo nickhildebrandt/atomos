@@ -2886,6 +2886,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-dbus",
  "atomos-error",
+ "atomos-event-loop",
  "atomos-journal",
  "atomos-namespace",
  "atomos-peer",

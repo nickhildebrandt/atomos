@@ -16,15 +16,17 @@ use std::sync::{Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use atomos_dbus::connection::Connection;
-use atomos_dbus::message::{Flags, Message};
+use atomos_dbus::message::{Flags, Kind, Message};
+use atomos_dbus::signature::Type;
 use atomos_dbus::specified::{INTROSPECTABLE, PEER, PROPERTIES};
-use atomos_dbus::value::Value;
+use atomos_dbus::value::{Array, Value};
 use atomos_journal::entry::FieldName;
 use atomos_journal::message::realtime::{
     REALTIME_CALLER_AWAY, REALTIME_CALLS_LIMITED, REALTIME_GRANTED, REALTIME_REFUSED,
     REALTIME_STARVATION, REALTIME_UNGUARDED,
 };
 use atomos_journal::{Priority, Recorded, Recording};
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::Roots;
 use atomos_realtime::caller::SOUND_SERVER;
 use atomos_realtime::canary::{CHEEP, Watch};
@@ -547,6 +549,422 @@ fn a_call_not_granted_is_refused_and_said() {
     );
     drop(sender);
     handle.join().expect("ended");
+}
+
+/// logind's name on the system bus.
+const LOGIND: &str = "org.freedesktop.login1";
+
+/// Where logind keeps its seats' objects.
+const SEATS: &str = "/org/freedesktop/login1/seat";
+
+/// A seat's interface, whose properties a seat's signal names.
+const SEAT: &str = "org.freedesktop.login1.Seat";
+
+/// logind on the test's bus: a connection holding its name, which says a
+/// seat's properties changed as logind says it, and answers whatever it is
+/// asked.
+struct Logind(Connection);
+
+impl Logind {
+    /// logind's name, held on `bus`.
+    fn on(bus: &DbusDaemon) -> Self {
+        let mut connection = bus.connect();
+        let name = ReverseDomainName::standard(Standard::FreeDesktop, LOGIND);
+        assert_eq!(
+            connection.request_name(name, 4, PATIENCE).expect("asked"),
+            1,
+            "logind's name held"
+        );
+        Self(connection)
+    }
+
+    /// seat0's active session said changed, to everyone who asked.
+    fn seat_changed(&mut self) {
+        let changed = Array::variant_dictionary([("ActiveSession".to_owned(), Value::from("c1"))]);
+        let signal = Message::signal(&format!("{SEATS}/seat0"), PROPERTIES, "PropertiesChanged")
+            .and_then(|signal| {
+                signal.with_body(vec![
+                    SEAT.into(),
+                    Value::Array(changed),
+                    Value::Array(Array::new(Type::String, Vec::new()).expect("an array")),
+                ])
+            })
+            .expect("a signal");
+        self.0.send(&signal, PATIENCE).expect("sent");
+    }
+
+    /// Its unique name on the bus, which the test's own asks of it name.
+    fn name(&self) -> String {
+        self.0.unique_name().to_string()
+    }
+
+    /// logind answering on a thread of its own for as long as the test
+    /// drives it: the service's `Ping`, whenever one comes; the test's
+    /// `SeatChanged`, seat0's active session said changed to everyone who
+    /// asked before it is answered; and the test's `Stop`, answered last.
+    fn answers_until_stopped(mut self) {
+        loop {
+            let came = self
+                .0
+                .receive(Timeout::Start.duration())
+                .expect("read")
+                .expect("the test's word to logind");
+            if came.kind() != Kind::MethodCall {
+                continue;
+            }
+            let member = came.member().map(ToString::to_string);
+            if member.as_deref() == Some("SeatChanged") {
+                self.seat_changed();
+            }
+            let answer = Message::method_return(&came).expect("an answer");
+            self.0.send(&answer, PATIENCE).expect("answered");
+            if member.as_deref() == Some("Stop") {
+                return;
+            }
+        }
+    }
+}
+
+/// `member` asked of the test's logind, `logind` its unique name, and
+/// answered.
+fn told(client: &mut Connection, logind: &str, member: &str) {
+    let ask = Message::method_call("/", member)
+        .and_then(|call| call.with_destination(logind))
+        .expect("an ask");
+    client.call(&ask, PATIENCE).expect("logind answered");
+}
+
+/// The service's `Ping` answered to `client`: everything the service was
+/// told before it is done.
+fn pinged(client: &mut Connection) {
+    assert_eq!(
+        answered(client, &call(NAME, PATH, PEER, "Ping", Vec::new())),
+        Ok(Vec::new())
+    );
+}
+
+#[test]
+fn a_sound_server_refused_while_its_session_opens_is_granted_once_logind_saves_it_active() {
+    // Requirement (the coordinator's ruling of 2026-12-30 on block
+    // sessionunits' QEMU run q10): a sound server that asked while its
+    // person's session was at the seat but logind's record of it said
+    // `STATE=opening` -- as logind saves it until the session's scope has
+    // started -- is granted once the record says `active`, whether or not
+    // logind says anything of the seat after it. Technique: state
+    // transition, with its breaker: logind's word of the seat while the
+    // record still says opening grants nothing. Oracle: the scheduler's
+    // record and the journal's entries.
+    let mut bus = DbusDaemon::session("realtime");
+    let (thread, handle, sender) = a_running_thread();
+    let machine = Machine::new(thread);
+    let kept = Kept::default();
+    let connection = bus.connect();
+    let pid = std::process::id();
+    let uid = own_uid();
+    let session = machine.roots.sessions.join("c1");
+    std::fs::write(&session, desktop(uid, 7, "opening")).expect("opening");
+    let mut granted_once_saved = Vec::new();
+    let (ended, journal) = served(&mut bus, connection, &machine, &kept, |bus| {
+        let logind = Logind::on(bus);
+        let name = logind.name();
+        let mut client = bus.connect();
+        std::thread::scope(|scope| {
+            let answering = scope.spawn(move || logind.answers_until_stopped());
+            assert_eq!(
+                answered(&mut client, &asked_by_pipewire(pid, thread)),
+                denied(&format!("user {uid} is at no seat's screen"))
+            );
+            // logind's word of the seat, its record still opening.
+            told(&mut client, &name, "SeatChanged");
+            pinged(&mut client);
+            assert_eq!(kept.asked(), Vec::new());
+            // The record saved active, and no word of the seat after it.
+            std::fs::write(&session, desktop(uid, 7, "active")).expect("active");
+            pinged(&mut client);
+            granted_once_saved = kept.asked();
+            told(&mut client, &name, "Stop");
+            answering.join().expect("logind answered");
+        });
+    });
+    assert!(ended.is_ok(), "{ended:?}");
+    assert_eq!(granted_once_saved, [(thread, granted(20))]);
+    let numbered = u64::from(thread.cast_unsigned());
+    assert_eq!(
+        entries(&journal, &[USER, THREAD, PROCESS, PRIORITY, ASKER]),
+        [
+            entry(
+                &REALTIME_CALLER_AWAY,
+                Priority::Notice,
+                &[&uid, &numbered, &pid]
+            ),
+            entry(
+                &REALTIME_GRANTED,
+                Priority::Info,
+                &[&uid, &thread, &pid, &20, &"sound-server"],
+            ),
+        ]
+    );
+    drop(sender);
+    handle.join().expect("ended");
+}
+
+/// PipeWire's ask for `thread` of its process `pid` at priority 20, as
+/// it names its own process.
+fn asked_by_pipewire(pid: u32, thread: i32) -> Message {
+    of_the_service(
+        "MakeThreadRealtimeWithPID",
+        vec![
+            u64::from(pid).into(),
+            u64::from(thread.cast_unsigned()).into(),
+            20_u32.into(),
+        ],
+    )
+}
+
+#[test]
+fn a_sound_server_refused_at_no_screen_is_granted_once_its_person_comes_to_it() {
+    // Requirement (the coordinator's rulings of 2026-12-30 on block
+    // sessionunits): a sound server that asked while its person was at no
+    // seat's screen is granted, with no call of its own, once logind saves
+    // a record that says the person is at its screen -- the rule and the
+    // refusal as they were --, and no more of its asks wait than it is
+    // granted threads: the oldest let go, an ask for a thread asked for
+    // before in its place. Technique: state transition and boundary (three
+    // asks of three threads, two kept), with its breakers: a record saved
+    // while the person is still away grants nothing, and one saved after
+    // the grant grants nothing again. Oracle: the scheduler's record and
+    // the journal's entries.
+    let mut bus = DbusDaemon::session("realtime");
+    let (first, first_handle, first_sender) = a_running_thread();
+    let (second, second_handle, second_sender) = a_running_thread();
+    let (third, third_handle, third_sender) = a_running_thread();
+    let machine = Machine::new(first);
+    machine.owns(second);
+    machine.owns(third);
+    let kept = Kept::default();
+    let connection = bus.connect();
+    let pid = std::process::id();
+    let uid = own_uid();
+    let numbered = |thread: i32| u64::from(thread.cast_unsigned());
+    let person = machine.person();
+    std::fs::write(&person, "STATE=active\n").expect("away from the screen");
+    let (ended, journal) = served(&mut bus, connection, &machine, &kept, |bus| {
+        let mut client = bus.connect();
+        // The second thread asked for twice: kept once.
+        for thread in [first, second, second, third] {
+            assert_eq!(
+                answered(&mut client, &asked_by_pipewire(pid, thread)),
+                denied(&format!("user {uid} is at no seat's screen"))
+            );
+        }
+        // A record saved while the person is still away: judged again, and
+        // still waiting.
+        std::fs::write(&person, "STATE=active\n").expect("still away");
+        pinged(&mut client);
+        assert_eq!(kept.asked(), Vec::new());
+        // The person at the screen: the two kept granted, once; the next
+        // record saved finds none waiting.
+        std::fs::write(&person, SEATED).expect("at the screen");
+        pinged(&mut client);
+        std::fs::write(&person, SEATED).expect("saved again");
+        pinged(&mut client);
+    });
+    assert!(ended.is_ok(), "{ended:?}");
+    assert_eq!(kept.asked(), [(second, granted(20)), (third, granted(20))]);
+    let away = |thread: i32| {
+        entry(
+            &REALTIME_CALLER_AWAY,
+            Priority::Notice,
+            &[&uid, &numbered(thread), &pid],
+        )
+    };
+    let granted_to = |thread: i32| {
+        entry(
+            &REALTIME_GRANTED,
+            Priority::Info,
+            &[&uid, &thread, &pid, &20, &"sound-server"],
+        )
+    };
+    assert_eq!(
+        entries(&journal, &[USER, THREAD, PROCESS, PRIORITY, ASKER]),
+        [
+            away(first),
+            away(second),
+            away(second),
+            away(third),
+            granted_to(second),
+            granted_to(third),
+        ]
+    );
+    for (sender, handle) in [
+        (first_sender, first_handle),
+        (second_sender, second_handle),
+        (third_sender, third_handle),
+    ] {
+        drop(sender);
+        handle.join().expect("ended");
+    }
+}
+
+#[test]
+fn a_service_whose_records_cannot_be_watched_ends_before_it_takes_its_name() {
+    // Requirement: the service judges an ask kept again only as logind
+    // saves a record, told by inotify(7); where the directory of the
+    // records cannot be watched it ends, said, before it takes its name,
+    // rather than keep asks it would never judge again. Technique: error
+    // guessing -- logind's directory of sessions not there. Oracle: the
+    // service's error, and its name still nobody's.
+    let bus = DbusDaemon::session("realtime");
+    let mut machine = Machine::new(1);
+    machine.roots.sessions = machine.roots.sessions.join("absent");
+    let kept = Kept::default();
+    let mut connection = bus.connect();
+    let settings = Settings {
+        roots: machine.roots.clone(),
+        proc: machine.proc.clone(),
+        scheduler: &kept,
+        patience: PATIENCE,
+        bounds: Bounds::default(),
+        watch: unwatched(),
+        clock: Instant::now,
+    };
+    let mut journal = Recording::default();
+    let ended = service::serve(&mut connection, &settings, &mut journal, || ());
+    assert!(
+        matches!(&ended, Err(service::Error::Records(_))),
+        "{ended:?}"
+    );
+    let mut other = bus.connect();
+    assert_eq!(other.name_owner(NAME, PATIENCE).expect("asked"), None);
+}
+
+#[test]
+fn an_ask_kept_goes_with_its_caller_s_connection() {
+    // Requirement (the coordinator's condition of 2026-12-31 on block
+    // sessionunits, 3): an ask kept waiting has an end -- it goes when its
+    // caller's connection to the bus goes, and the person coming to the
+    // screen after it grants nothing. Technique: state transition. Oracle:
+    // the scheduler's record and the journal's entries.
+    let mut bus = DbusDaemon::session("realtime");
+    let (thread, handle, sender) = a_running_thread();
+    let machine = Machine::new(thread);
+    let kept = Kept::default();
+    let connection = bus.connect();
+    let pid = std::process::id();
+    let uid = own_uid();
+    let person = machine.person();
+    std::fs::write(&person, "STATE=active\n").expect("away from the screen");
+    let (ended, journal) = served(&mut bus, connection, &machine, &kept, |bus| {
+        let mut asking = bus.connect();
+        let gone = asking.unique_name().to_string();
+        let mut client = bus.connect();
+        // The bus's word that the asker's connection ended, followed by the
+        // test as well: the service has it before the test's next call.
+        let rule = atomos_dbus::matching::MatchRule::new()
+            .kind(Kind::Signal)
+            .member("NameOwnerChanged")
+            .and_then(|rule| rule.argument(0, &gone))
+            .expect("a rule");
+        client.add_match(&rule, PATIENCE).expect("followed");
+        assert_eq!(
+            answered(&mut asking, &asked_by_pipewire(pid, thread)),
+            denied(&format!("user {uid} is at no seat's screen"))
+        );
+        drop(asking);
+        let until = Instant::now() + PATIENCE;
+        while client
+            .receive(until.saturating_duration_since(Instant::now()))
+            .expect("read")
+            .expect("the bus's word")
+            .member()
+            .map(ToString::to_string)
+            .as_deref()
+            != Some("NameOwnerChanged")
+        {}
+        std::fs::write(&person, SEATED).expect("at the screen");
+        pinged(&mut client);
+    });
+    assert!(ended.is_ok(), "{ended:?}");
+    assert_eq!(kept.asked(), Vec::new());
+    let numbered = u64::from(thread.cast_unsigned());
+    assert_eq!(
+        entries(&journal, &[USER, THREAD, PROCESS]),
+        [entry(
+            &REALTIME_CALLER_AWAY,
+            Priority::Notice,
+            &[&uid, &numbered, &pid]
+        )]
+    );
+    drop(sender);
+    handle.join().expect("ended");
+}
+
+#[test]
+fn an_ask_past_the_bound_of_asks_kept_is_refused_and_not_kept() {
+    // Requirement (the coordinator's condition of 2026-12-31 on block
+    // sessionunits, 3): the asks kept waiting are bounded, of every person
+    // together (`MOST_KEPT`): past the bound a new ask is refused as it is
+    // and not kept, and none kept before is let go for it. Technique:
+    // boundary -- a bound of one, two asks. Oracle: the scheduler's record.
+    let mut bus = DbusDaemon::session("realtime");
+    let (first, first_handle, first_sender) = a_running_thread();
+    let (second, second_handle, second_sender) = a_running_thread();
+    let machine = Machine::new(first);
+    machine.owns(second);
+    let kept = Kept::default();
+    let connection = bus.connect();
+    let pid = std::process::id();
+    let uid = own_uid();
+    let person = machine.person();
+    std::fs::write(&person, "STATE=active\n").expect("away from the screen");
+    let bounded = Served {
+        bounds: Bounds {
+            kept: 1,
+            ..Bounds::default()
+        },
+        ..Served::default()
+    };
+    let (ended, _) = served_within(&mut bus, connection, &machine, &kept, bounded, |bus| {
+        let mut client = bus.connect();
+        for thread in [first, second] {
+            assert_eq!(
+                answered(&mut client, &asked_by_pipewire(pid, thread)),
+                denied(&format!("user {uid} is at no seat's screen"))
+            );
+        }
+        std::fs::write(&person, SEATED).expect("at the screen");
+        pinged(&mut client);
+    });
+    assert!(ended.is_ok(), "{ended:?}");
+    assert_eq!(kept.asked(), [(first, granted(20))]);
+    assert_eq!(service::MOST_KEPT, 32);
+    for (sender, handle) in [(first_sender, first_handle), (second_sender, second_handle)] {
+        drop(sender);
+        handle.join().expect("ended");
+    }
+}
+
+#[test]
+fn a_service_whose_records_directory_goes_ends_said() {
+    // Requirement: a directory of logind's records gone takes its watch
+    // with it, and the service, which could judge no ask kept again, ends
+    // with its error rather than serve on. Technique: error guessing.
+    // Oracle: the service's error.
+    let mut bus = DbusDaemon::session("realtime");
+    let machine = Machine::new(1);
+    let kept = Kept::default();
+    let connection = bus.connect();
+    let users = machine.roots.users.clone();
+    let (ended, _) = served(&mut bus, connection, &machine, &kept, |bus| {
+        let mut client = bus.connect();
+        pinged(&mut client);
+        std::fs::remove_dir_all(&users).expect("gone");
+        assert!(
+            answered(&mut client, &call(NAME, PATH, PEER, "Ping", Vec::new())).is_err(),
+            "the service answered on"
+        );
+    });
+    assert!(matches!(ended, Err(service::Error::Unwatched)), "{ended:?}");
 }
 
 #[test]

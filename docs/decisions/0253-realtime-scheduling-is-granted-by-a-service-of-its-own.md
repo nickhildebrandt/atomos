@@ -300,3 +300,61 @@ of its person's (`Rule::ActiveLocalUser`).
   front, or nobody, is refused as before.
 - `atomos_peer::seated`, `logind::active_seats`, `Record::in_foreground`
   and `InSession::foreground` are gone; the refusals keep their words.
+
+## Amended 2026-12-30: an ask refused at no screen is granted once the person comes to it (the coordinator's ruling on block sessionunits, item 2)
+
+The person's sound server is a unit of the system's manager, started with
+their first login (decision 0220, docs/modules/media.md). That login's
+runtime directory comes before their desktop session reaches the screen,
+so PipeWire and its PulseAudio server ask for their data threads while the
+person is at no seat's screen, are refused as such, and never ask again:
+measured in QEMU on 2026-12-30, the sound of the whole first session ran
+without realtime until a test started the servers again. A person who
+leaves the screen and comes back, or another who comes to it, meets the
+same.
+
+- **The grant asks again, as logind saves its records.** A sound server's
+  ask refused as its person is at no seat's screen is kept -- the caller's
+  pidfd, the thread and the priority, at most as many for a person as
+  their sound server is granted threads -- and judged again whenever
+  logind saves one of the records the judgment reads, of a session or of a
+  person (`/run/systemd/sessions`, `/run/systemd/users`): each directory
+  watched through the one event loop's `FileWatch::directory`, never its
+  files, as logind saves a record by writing a file under another name
+  and renaming it over the old one. Every change of a name there judges
+  every ask kept again, and so do saves lost to an overflow of the
+  kernel's queue. The watches stand before the service takes its name, so
+  before anything is judged, and a directory gone ends the service, said.
+  That is the event sd-login's own monitor follows
+  (`sd_login_monitor_new(3)`), and the records are the judgment's one word
+  on who is in front (decision 0216, point 4): the answer never hangs on
+  when logind saves them, and nothing beside them is asked.
+- **A kept ask has an end.** It goes when its caller's connection to the
+  bus goes (the bus's `NameOwnerChanged` of the caller's unique name,
+  followed while an ask of it is kept, its standing asked once the rule
+  stands), when it is granted, or when its process has ended. At most as
+  many are kept for a person as their sound server is granted threads,
+  the oldest let go, and at most 32 of every person together
+  (`MOST_KEPT`): past that a new ask is refused as it is and not kept, and
+  none kept before is let go for it. A first
+  form of this amendment judged again on logind's `PropertiesChanged` of
+  a seat, after a `Ping` of logind; in QEMU on 2026-12-30 (run q10) a
+  sound server's two asks were refused at no seat's screen while its
+  person's session was already at seat0, and nothing judged them again:
+  each judgment after a seat's word read records that did not yet say the
+  person in front, and the save that came to say it was followed by no
+  word of a seat. A unit test stands the case -- the session's record
+  saved `STATE=opening` as the seat's word comes, `active` after it with
+  no word -- red on the first form and green on this one. The judgment
+  is the one a call gets: the same rule (`Rule::ActiveLocalUser`), the
+  records read afresh, the same bounds; a grant is said as a call's grant
+  is, and the refusal at no screen is said once, as before. A process
+  that ended is let go unsaid. The service ends, said, where the
+  directories cannot be watched, before it takes its name.
+- **Not taken: ordering the sound units after the session.** It would
+  mend the first login alone; a session that comes back to the screen, or
+  another person's, would have the same gap.
+- **When the session leaves the screen, nothing is taken back.** A thread
+  granted keeps `SCHED_RR` until it ends, as before this amendment: the
+  held bound and the canary still hold it, and no grant is withdrawn when
+  its person leaves the screen. Withdrawing it is not part of this block.

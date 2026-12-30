@@ -28,6 +28,16 @@
 //!   the object does not have; and `Peer.Ping`, which the connection
 //!   answers itself.
 //!
+//! A thread of a person's sound server refused as its person is at no
+//! seat's screen is kept, and judged again -- by the same rules, the
+//! person's place read afresh -- whenever logind saves one of the records
+//! the judgment reads, of a session or of a person, as inotify(7) tells it
+//! ([`Records`]): granted once the records say the person is at a seat's
+//! screen, with no call of the sound server's ([`Kept::wait`]). The sound
+//! server asks once, as it starts, and it starts with the person's first
+//! login, before their session reaches the screen; a person who comes back
+//! to the screen, or another who comes to it, is in the same place.
+//!
 //! Every grant and every refusal of the interface's methods is said in the
 //! journal, with the thread, the process, the user and why, each user's
 //! held to [`crate::rate`]'s limit, and those of callers the bus cannot
@@ -41,6 +51,7 @@
 //! the bus's largest size costs that size and no more; and no refusal
 //! repeats what a caller wrote.
 
+use std::collections::BTreeSet;
 use std::os::fd::{AsRawFd as _, OwnedFd};
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError, mpsc};
@@ -49,10 +60,12 @@ use std::time::{Duration, Instant};
 
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::description::{Access, Argument, Interface, Method, Object, Property};
+use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::served::{self, Failure, Implementation, Outcome};
-use atomos_dbus::specified::{ACCESS_DENIED, INVALID_ARGS};
+use atomos_dbus::specified::{ACCESS_DENIED, BUS, INVALID_ARGS};
 use atomos_dbus::value::Value;
+use atomos_event_loop::{EventLoop, FileChange, FileWatch};
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::realtime::{
     REALTIME_CALLER_AWAY, REALTIME_CALLER_NOT_ENTITLED, REALTIME_CALLS_LIMITED, REALTIME_GRANTED,
@@ -61,6 +74,9 @@ use atomos_journal::message::realtime::{
 use atomos_journal::{Journal, Priority};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::Roots;
+use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_syscall::time::Timespec;
+use atomos_syscall_process::Errno;
 
 use crate::caller::{self, Asker};
 use crate::canary::{self, Duty, Ending, Guard, Song, Unguarded, Watch};
@@ -103,6 +119,16 @@ pub fn policy(account: &str) -> String {
          </busconfig>\n"
     )
 }
+
+/// How long the service waits for a call or a record saved before it
+/// waits again: an hour, as nothing is due meanwhile.
+const IDLE: Duration = Duration::from_secs(3600);
+
+/// The most asks kept waiting at once, of every person together
+/// ([`Kept::wait`]): each person's sound server keeps at most as many as it
+/// is granted threads, and past this bound a new ask is refused as it is
+/// and not kept -- never one kept before let go for it.
+pub const MOST_KEPT: usize = 32;
 
 /// `RequestName`'s flag that refuses to queue behind an owner.
 const DO_NOT_QUEUE: u32 = 4;
@@ -173,6 +199,15 @@ pub enum Error {
     /// The canary's or the watchdog's thread could not be started.
     #[error("the canary's or the watchdog's thread could not be started")]
     Thread(#[source] std::io::Error),
+    /// logind's records could not be watched, or their watch read.
+    #[error("logind's records could not be watched")]
+    Records(#[source] atomos_event_loop::Error),
+    /// A directory of logind's records went, and with it its watch.
+    #[error("a directory of logind's records is gone")]
+    Unwatched,
+    /// The wait on the bus and the records failed.
+    #[error("the wait on the bus and logind's records failed")]
+    Wait(#[source] Errno),
 }
 
 /// The bounds the service holds callers to.
@@ -184,6 +219,8 @@ pub struct Bounds {
     pub window: Duration,
     /// The most threads each asker of a user holds at realtime.
     pub threads: Threads,
+    /// The most asks kept waiting at once, of every person together.
+    pub kept: usize,
 }
 
 impl Default for Bounds {
@@ -194,6 +231,7 @@ impl Default for Bounds {
             calls: crate::rate::MOST,
             window: crate::rate::WINDOW,
             threads: Threads::default(),
+            kept: MOST_KEPT,
         }
     }
 }
@@ -339,6 +377,9 @@ fn serving(
     journal: &Shared<'_>,
     ready: impl FnOnce(),
 ) -> Result<(), Error> {
+    // logind's records watched before anything is judged on them: an ask
+    // judged on a record is judged again on every record saved after it.
+    let mut records = Records::watched(&settings.roots).map_err(Error::Records)?;
     if connection.request_name(
         const { ReverseDomainName::standard(Standard::FreeDesktop, NAME) },
         DO_NOT_QUEUE,
@@ -358,14 +399,183 @@ fn serving(
     let mut kept = Kept::new(settings.bounds, (guard, duty), unguarded);
     let object = Object::new(&[&DESCRIBED])?;
     loop {
-        // A call is answered; a signal, or nothing within the hour, is
+        // A record saved: what the sound servers kept waiting are judged
+        // again on it, before any call that came with it. A call is
+        // answered; a signal, or nothing within the hour, is passed over,
+        // and the service waits on.
+        // A record saved, or saves lost: every ask kept judged again. A
+        // caller's connection gone: its asks kept let go. A call is
+        // answered; any other message, or nothing within the hour, is
         // passed over, and the service waits on.
-        let message = connection.receive(Duration::from_secs(3600))?;
-        if let Some(call) = message.filter(|message| message.kind() == Kind::MethodCall) {
-            let answer = answer(connection, settings, &mut kept, &call, journal, &object)?;
-            if let Some(answer) = answer {
-                connection.send(&answer, settings.patience)?;
+        let (watched, called) = woken(connection, &records).map_err(Error::Wait)?;
+        if watched {
+            let told = records.told().map_err(Error::Records)?;
+            if told.saved {
+                again(settings, &mut kept, journal);
             }
+            if told.ended {
+                return Err(Error::Unwatched);
+            }
+        }
+        if called && let Some(message) = connection.receive(settings.patience)? {
+            if message.kind() == Kind::MethodCall {
+                let answer = answer(connection, settings, &mut kept, &message, journal, &object)?;
+                if let Some(answer) = answer {
+                    connection.send(&answer, settings.patience)?;
+                }
+            } else if let Some(ended) = ended_connection(&message) {
+                kept.gone(&ended);
+            }
+        }
+        unfollowed(connection, &mut kept, settings.patience);
+    }
+}
+
+/// What the watches of logind's records told since last asked: a record
+/// saved, or saves lost; and whether a directory's watch ended.
+#[derive(Debug, Default)]
+struct Told {
+    saved: bool,
+    ended: bool,
+}
+
+/// logind's directories of the records a judgment reads -- of its sessions
+/// and of its persons, under [`Roots`] -- each watched as a directory
+/// ([`FileWatch::directory`]), never its files: logind saves a record by
+/// writing a file under another name and renaming it over the old one.
+/// Whatever logind said on the bus before or after, every change of a name
+/// there is told, and the records themselves are the judgment's one word on
+/// who is in front (decision 0216, point 4); saves lost to an overflow of
+/// the kernel's queue are told as well ([`FileChange::Lost`]).
+struct Records(EventLoop<Told>);
+
+impl Records {
+    /// The directories of `roots`' records of sessions and of persons,
+    /// watched.
+    ///
+    /// # Errors
+    ///
+    /// [`FileWatch::directory`]'s, [`atomos_event_loop::Error::Kernel`]
+    /// with [`Errno::NOENT`] where a directory is not there.
+    fn watched(roots: &Roots) -> Result<Self, atomos_event_loop::Error> {
+        let records = EventLoop::new()?;
+        for directory in [&roots.sessions, &roots.users] {
+            records.handle().insert_source(
+                FileWatch::directory(directory)?,
+                |change, told: &mut Told| {
+                    told.saved = true;
+                    told.ended |= change == FileChange::Ended;
+                },
+            )?;
+        }
+        Ok(Self(records))
+    }
+
+    /// What the watches told since last asked, read without a wait.
+    fn told(&mut self) -> Result<Told, atomos_event_loop::Error> {
+        let mut told = Told::default();
+        self.0.dispatch(Some(Duration::ZERO), &mut told)?;
+        Ok(told)
+    }
+}
+
+/// What the service wakes for, waiting on `connection` and `records` alike
+/// with no timer but [`IDLE`]: whether the records' watches have something
+/// to tell, and whether the bus has a message, read already or on its
+/// socket. A message read already is waited for no longer, the records
+/// still looked at first.
+///
+/// # Errors
+///
+/// What the kernel answered to the wait.
+fn woken(connection: &Connection, records: &Records) -> Result<(bool, bool), Errno> {
+    let timeout = Timespec::from(if connection.pending() {
+        Duration::ZERO
+    } else {
+        IDLE
+    });
+    let mut watched = [
+        PollFd::new(&records.0, PollFlags::IN),
+        PollFd::new(connection, PollFlags::IN),
+    ];
+    atomos_syscall::event::poll(&mut watched, Some(&timeout))?;
+    let [saved, called] = watched.map(|watched| !watched.revents().is_empty());
+    Ok((saved, called || connection.pending()))
+}
+
+/// The unique name whose connection to the bus ended, where `message` is
+/// the bus's word of it: `NameOwnerChanged` from the bus itself, which no
+/// other sender can pass as, its new owner none.
+fn ended_connection(message: &Message) -> Option<String> {
+    let text = |index| match message.argument(index) {
+        Some(atomos_dbus::message::Argument::Text(text)) => Some(text.to_owned()),
+        _ => None,
+    };
+    let from_the_bus = message.sender().is_some_and(|sender| sender == BUS.word());
+    let member = message.member().map(ToString::to_string);
+    (from_the_bus
+        && member.as_deref() == Some("NameOwnerChanged")
+        && text(2).as_deref() == Some(""))
+    .then(|| text(0))
+    .flatten()
+}
+
+/// The bus's rule for its word that `sender`'s connection changed owner --
+/// ended, for a unique name.
+fn owner_changed(sender: &str) -> Option<MatchRule> {
+    MatchRule::new()
+        .kind(Kind::Signal)
+        .sender(BUS.word())
+        .and_then(|rule| rule.interface(BUS.word()))
+        .and_then(|rule| rule.member("NameOwnerChanged"))
+        .and_then(|rule| rule.argument(0, sender))
+        .ok()
+}
+
+/// `sender`'s connection followed, its asks kept on while it stands: the
+/// bus asked for its word that the connection ended, and then whether it
+/// stands still -- an ask whose caller went before is let go, as is one
+/// whose connection the bus would not follow.
+fn followed(connection: &mut Connection, kept: &mut Kept<'_>, sender: &str, patience: Duration) {
+    if kept.following.contains(sender) {
+        return;
+    }
+    let follows =
+        owner_changed(sender).is_some_and(|rule| connection.add_match(&rule, patience).is_ok());
+    if follows {
+        kept.following.insert(sender.to_owned());
+    }
+    if !follows || !matches!(connection.name_owner(sender, patience), Ok(Some(_))) {
+        kept.gone(sender);
+    }
+}
+
+/// The callers whose asks are no longer kept, no longer followed: their
+/// rules taken back from the bus, whatever it answers.
+fn unfollowed(connection: &mut Connection, kept: &mut Kept<'_>, patience: Duration) {
+    for sender in kept.unfollowed() {
+        if let Some(rule) = owner_changed(&sender) {
+            let _ = connection.remove_match(&rule, patience);
+        }
+    }
+}
+
+/// What the sound servers kept waiting asked for, judged again as logind
+/// saved a record ([`Records`]): each granted and said, as a call would be,
+/// where its person is now at a seat's screen; kept on where they are still
+/// not; and said and let go where it is refused for any other reason, its
+/// process gone among them.
+fn again(settings: &Settings<'_>, kept: &mut Kept<'_>, journal: &Shared<'_>) {
+    if kept.waiting.is_empty() {
+        return;
+    }
+    for waiting in std::mem::take(&mut kept.waiting) {
+        let (process, decided) =
+            decided_of(settings, kept, &waiting.pidfd, waiting.uid, waiting.request);
+        if unseated(&decided) {
+            kept.waiting.push(waiting);
+        } else {
+            let _ = told(journal, waiting.uid, process, waiting.request, decided);
         }
     }
 }
@@ -386,6 +596,29 @@ struct Kept<'a> {
     duty: &'a Duty,
     /// Why nothing guards the grants, where nothing does.
     unguarded: Option<Unguarded>,
+    /// The asks of the sound servers refused as their person is at no
+    /// seat's screen, judged again when logind saves a record.
+    waiting: Vec<Waiting>,
+    /// The most asks kept waiting for one person: as many threads as their
+    /// sound server holds at realtime.
+    most_waiting: usize,
+    /// The most asks kept waiting at once ([`Bounds::kept`]).
+    bound: usize,
+    /// The callers whose connections the bus follows for the service, as
+    /// asks of theirs are kept.
+    following: BTreeSet<String>,
+}
+
+/// An ask of a person's sound server, refused as the person is at no seat's
+/// screen, kept to be judged again: the person's user, the caller's
+/// connection by its unique name, the caller's pidfd as the bus handed it,
+/// and what it asked.
+#[derive(Debug)]
+struct Waiting {
+    uid: u32,
+    sender: String,
+    pidfd: OwnedFd,
+    request: Asked,
 }
 
 impl<'a> Kept<'a> {
@@ -401,7 +634,55 @@ impl<'a> Kept<'a> {
             guard,
             duty,
             unguarded,
+            waiting: Vec::new(),
+            most_waiting: bounds.threads.sound_server,
+            bound: bounds.kept,
+            following: BTreeSet::new(),
         }
+    }
+
+    /// `waiting`, an ask refused as its person is at no seat's screen, kept
+    /// to be judged again: in the place of an ask for the same thread kept
+    /// before, and, past [`Kept::most_waiting`] asks of the person's, in the
+    /// place of their oldest -- the most threads the sound server is granted
+    /// is the most it waits for; not kept at all where [`Kept::bound`]
+    /// asks of others wait already. Whether it is kept.
+    fn wait(&mut self, waiting: Waiting) -> bool {
+        let (uid, thread) = (waiting.uid, waiting.request.thread);
+        self.waiting
+            .retain(|kept| kept.uid != uid || kept.request.thread != thread);
+        if self.waiting.len() >= self.bound {
+            return false;
+        }
+        self.waiting.push(waiting);
+        let theirs = self.waiting.iter().filter(|kept| kept.uid == uid).count();
+        if theirs > self.most_waiting
+            && let Some(oldest) = self.waiting.iter().position(|kept| kept.uid == uid)
+        {
+            self.waiting.remove(oldest);
+        }
+        true
+    }
+
+    /// The asks of the caller whose connection is `sender`, let go: it is
+    /// gone.
+    fn gone(&mut self, sender: &str) {
+        self.waiting.retain(|kept| kept.sender != sender);
+    }
+
+    /// The callers followed whose asks are all gone, no longer followed.
+    fn unfollowed(&mut self) -> Vec<String> {
+        let asking: BTreeSet<&str> = self
+            .waiting
+            .iter()
+            .map(|kept| kept.sender.as_str())
+            .collect();
+        let (still, done): (BTreeSet<String>, BTreeSet<String>) =
+            std::mem::take(&mut self.following)
+                .into_iter()
+                .partition(|sender| asking.contains(sender.as_str()));
+        self.following = still;
+        done.into_iter().collect()
     }
 }
 
@@ -549,7 +830,7 @@ fn judged(
     asking: Asking,
     journal: &Shared<'_>,
 ) -> Result<Vec<Value>, Refused> {
-    let (uid, pidfd) = caller(connection, settings, kept, call, journal)?;
+    let (uid, pidfd, sender) = caller(connection, settings, kept, call, journal)?;
     if asking == Asking::RaisedNice {
         let why = "a raised nice level is not granted: realtime scheduling alone is";
         said_refused(journal, uid, &format!("refused user {uid}: {why}"));
@@ -562,7 +843,14 @@ fn judged(
             &format!("refused realtime scheduling to user {uid}: {why}"),
         );
     })?;
-    realtime(settings, kept, uid, &pidfd, request, journal)
+    realtime(
+        connection,
+        settings,
+        kept,
+        (uid, pidfd, sender),
+        request,
+        journal,
+    )
 }
 
 /// A call the interface's description refused -- its arguments of
@@ -578,7 +866,7 @@ fn refused_by_the_description(
     journal: &Shared<'_>,
 ) {
     // A caller refused before is said where it was.
-    if let Ok((uid, _)) = caller(connection, settings, kept, call, journal) {
+    if let Ok((uid, _, _)) = caller(connection, settings, kept, call, journal) {
         said_refused(
             journal,
             uid,
@@ -607,8 +895,8 @@ fn caller(
     kept: &mut Kept<'_>,
     call: &Message,
     journal: &Shared<'_>,
-) -> Result<(u32, OwnedFd), Refused> {
-    let (uid, pidfd) = match credentials(connection, call, settings.patience) {
+) -> Result<(u32, OwnedFd, String), Refused> {
+    let (uid, pidfd, sender) = match credentials(connection, call, settings.patience) {
         Ok(told) => told,
         Err(untold) => {
             let why = atomos_error::said(&untold);
@@ -634,7 +922,7 @@ fn caller(
         }
     };
     match kept.rate.admit(uid, Instant::now()) {
-        Admission::Admitted => Ok((uid, pidfd)),
+        Admission::Admitted => Ok((uid, pidfd, sender)),
         admission => {
             let why = format!(
                 "user {uid} asked more than {} times within {} s",
@@ -658,20 +946,72 @@ fn caller(
 }
 
 /// The answer to `MakeThreadRealtime` and its `WithPID` form, `request`,
-/// of `uid`'s caller `pidfd`, said to `journal` whatever it is.
+/// of `uid`'s caller `pidfd`, said to `journal` whatever it is: a sound
+/// server's refused as its person is at no seat's screen kept waiting
+/// ([`Kept::wait`]), to be judged again on the next record logind saves --
+/// one it saves while this ask is judged among them, its save told after.
 fn realtime(
+    connection: &mut Connection,
     settings: &Settings<'_>,
-    kept: &Kept<'_>,
-    uid: u32,
-    pidfd: &OwnedFd,
+    kept: &mut Kept<'_>,
+    (uid, pidfd, sender): (u32, OwnedFd, String),
     request: Asked,
     journal: &Shared<'_>,
 ) -> Result<Vec<Value>, Refused> {
+    let (process, decided) = decided_of(settings, kept, &pidfd, uid, request);
+    let waits = unseated(&decided);
+    let answered = told(journal, uid, process, request, decided);
+    if waits
+        && kept.wait(Waiting {
+            uid,
+            sender: sender.clone(),
+            pidfd,
+            request,
+        })
+    {
+        followed(connection, kept, &sender, settings.patience);
+    }
+    answered
+}
+
+/// The process `pidfd` names, and what is decided of `request` of `uid`'s
+/// caller there ([`decide`]): nothing where it names none.
+fn decided_of(
+    settings: &Settings<'_>,
+    kept: &Kept<'_>,
+    pidfd: &OwnedFd,
+    uid: u32,
+    request: Asked,
+) -> (Result<u32, Refusal>, Result<Asker, Refusal>) {
     let process = process_of(pidfd);
+    let decided = process
+        .as_ref()
+        .map_err(|_| Refusal::Unnamed)
+        .and_then(|process| decide(settings, kept, pidfd, *process, uid, request));
+    (process, decided)
+}
+
+/// Whether `decided` refuses a sound server as its person is at no seat's
+/// screen: an ask kept waiting ([`Kept::wait`]).
+const fn unseated(decided: &Result<Asker, Refusal>) -> bool {
+    matches!(
+        decided,
+        Err(Refusal::Caller(caller::Refusal::Unseated { .. }))
+    )
+}
+
+/// What was `decided` of `request` of `uid`'s caller, process `process`
+/// where the bus's descriptor names one, said to `journal`: the grant, or
+/// the refusal and why.
+fn told(
+    journal: &Shared<'_>,
+    uid: u32,
+    process: Result<u32, Refusal>,
+    request: Asked,
+    decided: Result<Asker, Refusal>,
+) -> Result<Vec<Value>, Refused> {
     let named = process.as_ref().ok().map(u32::to_string);
-    let decided = process.and_then(|process| {
-        decide(settings, kept, pidfd, process, uid, request).map(|asker| (process, asker))
-    });
+    let decided = process.and_then(|process| decided.map(|asker| (process, asker)));
     let (user, thread, priority) = (
         uid.to_string(),
         request.thread.to_string(),
@@ -870,16 +1210,17 @@ enum Untold {
 }
 
 /// The user and the pidfd of the process that sent `call`, as the bus
-/// says them ([`Connection::credentials`]): a bus that hands no pidfd is
-/// refused, as a number read from it could name another process by the
-/// time it is used.
+/// says them ([`Connection::credentials`]), and the sender's unique name: a
+/// bus that hands no pidfd is refused, as a number read from it could name
+/// another process by the time it is used.
 fn credentials(
     connection: &mut Connection,
     call: &Message,
     patience: Duration,
-) -> Result<(u32, OwnedFd), Untold> {
-    let told = connection.credentials(&sender(call)?, patience)?;
-    Ok((told.uid, told.process))
+) -> Result<(u32, OwnedFd, String), Untold> {
+    let sender = sender(call)?;
+    let told = connection.credentials(&sender, patience)?;
+    Ok((told.uid, told.process, sender))
 }
 
 /// The sender `call` names, whom the bus is asked about.

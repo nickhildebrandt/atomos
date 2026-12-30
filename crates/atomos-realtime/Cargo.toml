@@ -26,6 +26,9 @@ kind = "own"
 atomos-dbus = { workspace = true }
 # An error said whole, with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The one event loop's watch of a directory (decision 0149): logind's
+# records, a kept ask judged again whenever one is saved.
+atomos-event-loop = { workspace = true }
 # Its journal lines' priorities, and READY=1 said to systemd.
 atomos-journal = { workspace = true }
 # The name it owns, RealtimeKit's, named as the standard's (decision

@@ -18,10 +18,12 @@ fn a_desktop_session_s_sound_server_is_granted_realtime_and_nobody_else() {
     // started by the system bus for RealtimeKit's name, holds CAP_SYS_NICE
     // alone and no RealtimeKit is on the image, its canary at nice -20 and
     // its watchdog at SCHED_FIFO 21; PipeWire and its server of
-    // PulseAudio's protocol, started in ada's session at the screen, bound
-    // their own realtime time and ask for their data threads -- one each,
-    // as measurement 0188 found -- which run SCHED_RR within the bounds
-    // with SCHED_RESET_ON_FORK, as the grant says of those very threads.
+    // PulseAudio's protocol, started with ada's first login as the machine
+    // starts and never started again, bound their own realtime time and
+    // ask for their data threads -- one each, as measurement 0188 found --
+    // which, once her session is at the screen, run SCHED_RR within the
+    // bounds with SCHED_RESET_ON_FORK, as the grant says of those very
+    // threads.
     // Then the breakers: WirePlumber, and busctl run by ada's shell over
     // SSH and by root's, ask and are refused, said in the grant's journal;
     // and with ada's desktop session ended, ada logged in over SSH alone
