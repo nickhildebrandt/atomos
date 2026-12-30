@@ -36,8 +36,17 @@ fn a_booted_image_says_through_its_os_release_link_the_version_its_signed_uki_st
     // `/etc/os-release` the link to `/usr/lib/os-release`, read back on the
     // machine (`identity:os_release`); the version it names there is the
     // name of the UKI systemd-boot started (`updates:slot`), and the
-    // minimum's unit read it from the verified root, as its image says it.
-    held_with_the_updater(&said, &["identity:os_release", "updates:slot"]);
+    // minimum's unit read it from the verified root, as its image says it;
+    // and a login's greeting names the same version (roadmap M18.55,
+    // `identity:greeting_version`).
+    held_with_the_updater(
+        &said,
+        &[
+            "identity:os_release",
+            "identity:greeting_version",
+            "updates:slot",
+        ],
+    );
     let running = format!("and {} runs, as its image says", update.before);
     assert!(said.contains(&running), "{running}:\n{}", tail(&said));
     assert!(

@@ -194,24 +194,21 @@ const DEBIAN_GREETING: &str = "\nThe programs included with the Debian GNU/Linux
                                law.\n";
 
 /// Requirement: roadmap M18.55, an SSH login is greeted by atomos -- the
-/// machine's name, its description where it has one, and the system's
-/// name and release as os-release says them -- in place of Debian's text,
-/// with nothing a login runs to say it (D-20261223-0745). Technique:
+/// machine's name and its description where it has one; the system's line
+/// below them is the build's, which knows the image's version
+/// (`atomos_engine::deliver::greeted`) -- in place of Debian's text, with
+/// nothing a login runs to say it (D-20261223-0745). Technique:
 /// equivalence partitioning, with a description and without, on a root
 /// that holds Debian's greeting. Oracle: the text by hand, its labels
-/// right-aligned on their colon; the system's name the one os-release says.
+/// right-aligned on their colon as wide as the system's line will be.
 #[test]
-fn an_ssh_login_is_greeted_by_the_machine_and_the_system() {
-    let version = os_release::VERSION;
+fn an_ssh_login_is_greeted_by_the_machine() {
     for (source, greeting) in [
         (
             "description: The one in the cupboard\n",
-            format!(
-                "    Machine: gw\nDescription: The one in the cupboard\n     System: atomos \
-                 {version}\n"
-            ),
+            "    Machine: gw\nDescription: The one in the cupboard\n",
         ),
-        ("", format!("Machine: gw\n System: atomos {version}\n")),
+        ("", "Machine: gw\n"),
     ] {
         let mut image = common::image();
         image
@@ -227,13 +224,6 @@ fn an_ssh_login_is_greeted_by_the_machine_and_the_system() {
             image.entry("/etc/motd").map(|entry| entry.mode),
             Some(0o644),
             "a file every login reads"
-        );
-        assert!(
-            greeting.ends_with(&format!(
-                "{}\n",
-                sourced(&image, OS_RELEASE, &["PRETTY_NAME"]).trim_end()
-            )),
-            "the system as os-release names it: {greeting}"
         );
     }
 }
@@ -302,7 +292,8 @@ proptest::proptest! {
 fn every_claim_about_identity_is_a_line_something_writes() {
     // The rule this file exists for: a claim nothing makes true is a sentence
     // in a document. A claim of a file holds a line of what was written; a
-    // claim of a command, what a shell or a login reads of it.
+    // claim of a command, what a shell or a login reads of it -- or the line
+    // the build adds to it.
     use atomos_config::expectations::Check;
 
     // With a quote in it, so that the claim has to spell it the way the
@@ -346,6 +337,18 @@ fn every_claim_about_identity_is_a_line_something_writes() {
                     format!("{pretty}\n")
                 );
             }
+            // The greeting's last line, which the build adds below what the
+            // module wrote, aligned with it: the line the claim looks for.
+            Check::CommandSucceeds { argv } if claim.id == "identity:greeting_version" => {
+                let written = text(&image, "/etc/motd");
+                let line = os_release::system_line(&written, "$IMAGE_VERSION");
+                assert!(
+                    argv.last()
+                        .is_some_and(|script| script.contains(line.trim_end_matches('\n'))),
+                    "{} looks for another line than {line:?} below {written:?}: {argv:?}",
+                    claim.id
+                );
+            }
             // The link the root carries, which the module writes through.
             Check::SymlinkTargetEndsWith { path, suffix } => {
                 let entry = image.entry(path).expect("the link is there");
@@ -368,6 +371,7 @@ fn every_claim_about_identity_is_a_line_something_writes() {
             "identity:image_id",
             "identity:named",
             "identity:hostnamectl",
+            "identity:greeting_version",
             "identity:pretty_hostname",
             "identity:os_release",
         ]
