@@ -9,6 +9,8 @@ use atomos_camera::devices;
 use atomos_camera::settings::keys;
 use atomos_camera_model::capture::State;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
+use atomos_journal::Priority;
 use atomos_microphones::choice::Unavailable;
 
 use super::{
@@ -37,7 +39,7 @@ pub(crate) fn devices_tests() -> Vec<Test> {
         Test::new("the_session_s_speaker_names_itself_an_event_sound", speaker),
         Test::new("a_missing_provider_lists_no_microphone", unlisted),
         Test::new(
-            "a_camera_whose_source_takes_no_client_name_streams",
+            "a_camera_whose_source_cannot_say_what_its_stream_is_is_refused_with_a_sentence",
             foreign,
         ),
         Test::new(
@@ -80,17 +82,42 @@ fn code_gone_with_its_camera() {
     closed(&window);
 }
 
-/// A camera whose source is not `pipewiresrc` -- it takes no
-/// `client-name` -- streams all the same.
+/// Verifies: R22.22. Technique: fault-injection. Oracle: specification. Escape: ESC-17.
+///
+/// A camera whose source is not `pipewiresrc` -- it takes neither the
+/// `client-name` nor the `stream-properties` its stream would say what it
+/// is by -- is not played unnamed: the Camera says in the journal, as an
+/// error, which property the source lacks and why it matters, and shows
+/// the failure's page, the camera left as the one chosen. No hardware and
+/// no session manager take part: the refusal is the Camera's own.
 fn foreign() {
     let root = scratch("foreign-");
     let camera = Plugged {
         sends: Sends::Foreign,
         ..Plugged::camera("foreign", "Foreign Camera")
     };
-    let window = opened(places(root.path()), &[camera]);
-    streaming(&window);
+    let window = opened_with(
+        places(root.path()),
+        &[camera],
+        Answers::Granted,
+        TESTED,
+        &fresh_settings(),
+    );
+    until("the camera is refused", || window.state() == State::Failed);
+    assert_eq!(window.page(), "failed");
+    assert!(window.pipeline().is_none());
     assert_eq!(window.current().as_deref(), Some("foreign"));
+    let refusal = journal::awaited(Sought::Text(
+        "the camera could not be shown: the camera's source, a GstBin, takes no client-name, \
+         which PipeWire's source takes: its stream cannot say that it is a camera's video capture, by \
+         which PipeWire's session manager finds it the camera; the system's GStreamer plugin of \
+         PipeWire is to be mended, which nothing in the Camera can do",
+    ));
+    assert_eq!(refusal.priority, Priority::Error);
+    assert_eq!(
+        refusal.message.map(|message| message.name),
+        Some("camera-failed")
+    );
     closed(&window);
 }
 
