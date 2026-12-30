@@ -141,7 +141,8 @@ impl XdpIngress<'_> {
 /// [`SOURCE_DIRECTORY`], configured for its half -- the userland, or the
 /// kernel modules for one kernel's two header trees ([`OpenZfs::headers`]),
 /// every other switch the same for both, so that the two are one build
-/// parted --, compiled, installed stripped into [`DESTINATION_DIRECTORY`], and
+/// parted --, compiled -- configure's kernel-interface checks and `make` at
+/// one count of jobs --, installed stripped into [`DESTINATION_DIRECTORY`], and
 /// for the modules' half its kernel modules stripped of what they carry for
 /// a debugger and put beside them in [`OpenZfs::aside`] there. The source
 /// directory is the sandbox's own and gone once the build is done, so only
@@ -213,6 +214,14 @@ impl OpenZfs<'_> {
             "--disable-sysvinit",
             "--disable-pyzfs",
         ]));
+        // OpenZFS's configure compiles its kernel-interface checks with
+        // `TEST_JOBS` jobs, and counts the processors for it where it is not
+        // given (`config/zfs-build.m4:317-321@zfs-2.4.5`,
+        // `config/kernel.m4:720@zfs-2.4.5`): the sandbox answers one, so the
+        // count `make` is given is given to it too, among configure's
+        // arguments, where this recipe writes every setting of configure.
+        // No byte of either half moves with it (measurement 0547).
+        configure.push(format!("TEST_JOBS={jobs}"));
         match self.headers {
             None => configure.push("--with-config=user".to_owned()),
             Some((common, object)) => configure.extend([
@@ -610,6 +619,61 @@ mod tests {
             [&user[0], &user[2], &user[3]],
             [&kernel[0], &kernel[2], &kernel[3]]
         );
+    }
+
+    /// The one count of jobs OpenZFS's commands `run` compile with: the
+    /// `TEST_JOBS` on its configure's command line and its compile's `-j`,
+    /// each said once and the two the same -- `None` where not.
+    fn one_count(run: &[Vec<String>]) -> Option<usize> {
+        let counts = |words: &[String], prefix: &str| -> Vec<String> {
+            words
+                .iter()
+                .filter_map(|word| word.strip_prefix(prefix))
+                .map(str::to_owned)
+                .collect()
+        };
+        match (
+            counts(&run[1], "TEST_JOBS=").as_slice(),
+            counts(&run[2], "-j").as_slice(),
+        ) {
+            ([configured], [made]) if configured == made => configured.parse().ok(),
+            _ => None,
+        }
+    }
+
+    /// Verifies: REQ-BUILD-773. Technique: partition. Oracle: specification.
+    ///
+    /// OpenZFS's configure is told, by `TEST_JOBS` on its command line, the
+    /// count of jobs its compile has -- the build machine's, in both halves
+    /// -- so that its kernel-interface checks are not compiled one at a time
+    /// by the one processor the sandbox answers its own count with. The
+    /// classes refused, each a breaker of the oracle: a configure left to
+    /// count for itself, and one told another count than the compile. The
+    /// specification: OpenZFS 2.4.5's `config/kernel.m4:720@zfs-2.4.5`,
+    /// whose checks compile with `TEST_JOBS` jobs, and
+    /// `config/zfs-build.m4:317-321@zfs-2.4.5`, which counts the processors
+    /// for it only where configure is not given it.
+    #[test]
+    fn open_zfs_s_configure_checks_with_the_jobs_its_compile_has() {
+        let jobs = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+        let modules = ["spl", "zfs"];
+        let kernel = open_zfs("zfs-2.4.5", &modules);
+        for headers in [None, kernel.headers] {
+            let run = Recipe::OpenZfs(OpenZfs { headers, ..kernel })
+                .commands()
+                .expect("its commands");
+            assert_eq!(run[1][3], "./configure");
+            assert_eq!(one_count(&run), Some(jobs));
+            let mut counting = run.clone();
+            counting[1].retain(|word| !word.starts_with("TEST_JOBS="));
+            let mut other = run.clone();
+            for word in &mut other[1] {
+                if word.starts_with("TEST_JOBS=") {
+                    *word = format!("TEST_JOBS={}", jobs + 1);
+                }
+            }
+            assert_eq!([one_count(&counting), one_count(&other)], [None, None]);
+        }
     }
 
     /// Verifies: the XDP program is one compile, by Debian's clang, in its
