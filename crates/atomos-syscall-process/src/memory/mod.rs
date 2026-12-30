@@ -300,6 +300,11 @@ fn cut(length: usize) -> Result<Part, Error> {
 /// A region of at least `length` bytes -- whole pages, one at least -- of
 /// secret memory, guarded.
 fn region(length: usize) -> Result<Region, Error> {
+    laid(length).map(|(_, region)| region)
+}
+
+/// [`region`], and the file of secret memory it is laid of.
+fn laid(length: usize) -> Result<(std::fs::File, Region), Error> {
     let page = page_size().map_err(|source| Error::Unmade { length, source })?;
     let rounded = length
         .max(1)
@@ -318,8 +323,217 @@ fn region(length: usize) -> Result<Region, Error> {
         length,
         source: Errno::from_io_error(&error).unwrap_or(Errno::IO),
     })?;
-    Region::map(std::os::fd::AsFd::as_fd(&file), rounded, page)
-        .map_err(|errno| unlocked(errno, length, rounded.get()))
+    let region = Region::map(std::os::fd::AsFd::as_fd(&file), rounded, page)
+        .map_err(|errno| unlocked(errno, length, rounded.get()))?;
+    Ok((file, region))
+}
+
+/// Where in a handed file the secret's length is written, eight bytes in
+/// little-endian order before the secret: past the first byte of its page,
+/// the one byte of each page `Region::map` writes as it makes the page --
+/// on the side that hands the file and on the side that takes it, which
+/// lays its own region of the same file.
+const SAID_AT: usize = HANDED_AT - SAID;
+
+/// How many bytes say the secret's length.
+const SAID: usize = 8;
+
+/// Where in a handed file its secret starts, after its length.
+const HANDED_AT: usize = ALIGNMENT;
+
+/// The longest secret handed in a file of its own ([`Handed`]): a region's
+/// bytes, less those before it.
+pub const LONGEST_HANDED: usize = REGION - HANDED_AT;
+
+/// The magic number of the file system every file of `memfd_secret(2)` is
+/// on (`SECRETMEM_MAGIC`, Linux's `include/uapi/linux/magic.h`): what tells a
+/// file handed over for secret memory.
+pub const SECRETMEM_MAGIC: i64 = 0x5345_434d;
+
+/// A secret in a file of secret memory of its own, to be handed to another
+/// process by its descriptor -- over a Unix socket, `SCM_RIGHTS` -- and read
+/// there into that process's own secret memory ([`take_handed`]): the one
+/// way a secret goes from one process of atomos to another (decision 0156,
+/// its amendment of 2026-12-27; the store key the login daemon hands the
+/// person's store, decision 0316 point 4). Its bytes are never in ordinary
+/// memory on either side, nor in a socket's buffer in the kernel: the
+/// kernel maps the file's pages for the processes that hold its descriptor
+/// alone, and holds them out of its own map (`memfd_secret(2)`: "visible
+/// only to the processes that have access to the file descriptor").
+///
+/// A file of secret memory takes no seal (`F_ADD_SEALS` is a shared memory
+/// file's, `memfd_create(2)`'s, alone) and no `read(2)`: its length is set
+/// once and never again (Linux's `secretmem_setattr`), and the side that
+/// takes it holds the file to secret memory's file system, to the length a
+/// secret of its length is handed in and to the length the file says it
+/// holds before it copies the bytes into its own secret memory. Nothing it
+/// read can change under it after: the copy is its own.
+///
+/// The side that hands it writes nothing after: it never wipes the file,
+/// so that a taker slower than its sender waits never copies a secret
+/// wiped half way. The side that takes it wipes it -- its length among it,
+/// so that it is taken once -- and the kernel clears secret memory's pages
+/// as the file's last descriptor closes (Linux's `secretmem_free_folio`),
+/// where nobody took it.
+#[derive(Debug)]
+pub struct Handed {
+    /// The file of secret memory, whose descriptor is handed over.
+    file: std::os::fd::OwnedFd,
+    /// The secret's bytes in it, as this process maps them.
+    part: Part,
+}
+
+impl Handed {
+    /// `length` bytes of secret memory in a file of their own, all zero, to
+    /// be written and handed over.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unmade`] for more than [`LONGEST_HANDED`] bytes; otherwise
+    /// why secret memory could not be had.
+    pub fn new(length: usize) -> Result<Self, Error> {
+        if length > LONGEST_HANDED {
+            return Err(Error::Unmade {
+                length,
+                source: Errno::INVAL,
+            });
+        }
+        let (file, region) = laid(HANDED_AT + length)?;
+        // Within the region, as it was laid for the length and where it
+        // starts: the error is for a part that never fails.
+        let mut part =
+            Part::whole_of(region, SAID_AT, SAID + length, false).ok_or(Error::Unmade {
+                length,
+                source: Errno::NOMEM,
+            })?;
+        let bytes = part.bytes_mut();
+        bytes.fill(0);
+        let said = u64::try_from(length).unwrap_or(u64::MAX).to_le_bytes();
+        bytes
+            .iter_mut()
+            .zip(said)
+            .for_each(|(byte, said)| *byte = said);
+        Ok(Self {
+            file: file.into(),
+            part,
+        })
+    }
+
+    /// The secret's bytes, to be written before it is handed over.
+    #[must_use]
+    pub fn bytes_mut(&mut self) -> &mut [u8] {
+        said(self.part.bytes_mut()).1
+    }
+
+    /// The file's descriptor, to be handed over.
+    #[must_use]
+    pub fn descriptor(&self) -> std::os::fd::BorrowedFd<'_> {
+        std::os::fd::AsFd::as_fd(&self.file)
+    }
+}
+
+/// Why a file handed over was not taken.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Unhanded {
+    /// The file is on another file system than secret memory's: an
+    /// ordinary or a shared memory file, which the kernel maps and may
+    /// swap.
+    #[error(
+        "the file handed over is no secret memory: it is on a file system of the magic number {0:#x}, where memfd_secret(2)'s is 0x5345434d"
+    )]
+    Ordinary(i64),
+    /// The file is not as long as one a secret of the length is handed in.
+    #[error(
+        "the file handed over is {found} bytes long, where one that holds a secret of {length} bytes is {expected}"
+    )]
+    Length {
+        /// Its length.
+        found: u64,
+        /// The length a secret of `length` bytes is handed in.
+        expected: u64,
+        /// The secret's length.
+        length: usize,
+    },
+    /// The file says it holds a secret of another length: none where it
+    /// was taken before, as taking wipes it.
+    #[error(
+        "the file handed over says it holds a secret of {said} bytes, where one of {length} is taken: none is a file taken before"
+    )]
+    Said {
+        /// What the file says.
+        said: u64,
+        /// The secret's length.
+        length: usize,
+    },
+    /// The kernel did not say what the file is, or would not map it.
+    #[error("the file handed over could not be read")]
+    Unread(#[source] Errno),
+    /// This process could have no secret memory to read it into.
+    #[error(transparent)]
+    Unkept(#[from] Error),
+}
+
+/// What a handed file's part says, its first [`SAID`] bytes, and the
+/// secret's bytes after them.
+fn said(bytes: &mut [u8]) -> (u64, &mut [u8]) {
+    bytes
+        .split_first_chunk_mut::<SAID>()
+        .map_or((0, &mut []), |(said, secret)| {
+            (u64::from_le_bytes(*said), secret)
+        })
+}
+
+/// What the file of secret memory `file` holds -- handed over by another
+/// process ([`Handed`]) -- read into `into`, its length the secret's: the
+/// file held first to secret memory's file system and to the length a
+/// secret of that length is handed in, then mapped in a region of this
+/// process's own and copied, and the bytes in the file wiped as they are
+/// let go of, for every process that maps it, its length among them. `into`
+/// is the caller's own secret memory.
+///
+/// # Errors
+///
+/// [`Unhanded`]: why the file was not taken; `into` is left as it was.
+pub fn take_handed(file: std::os::fd::OwnedFd, into: &mut [u8]) -> Result<(), Unhanded> {
+    let length = into.len();
+    let system = crate::file::fstatfs(std::os::fd::AsFd::as_fd(&file)).map_err(Unhanded::Unread)?;
+    if system.f_type != SECRETMEM_MAGIC {
+        return Err(Unhanded::Ordinary(system.f_type));
+    }
+    let page = page_size().map_err(Unhanded::Unread)?;
+    let file = std::fs::File::from(file);
+    // A length the kernel does not say is none a secret is handed in.
+    let found = file.metadata().map_or(0, |metadata| metadata.len());
+    let expected = HANDED_AT
+        .checked_add(length)
+        .filter(|_| length <= LONGEST_HANDED)
+        .and_then(|bytes| bytes.checked_next_multiple_of(page))
+        .and_then(NonZeroUsize::new);
+    let Some(expected) = expected.filter(|expected| u64::try_from(expected.get()) == Ok(found))
+    else {
+        return Err(Unhanded::Length {
+            found,
+            expected: expected.map_or(0, |expected| {
+                u64::try_from(expected.get()).unwrap_or(u64::MAX)
+            }),
+            length,
+        });
+    };
+    let mapped = Region::map(std::os::fd::AsFd::as_fd(&file), expected, page);
+    let region = mapped.map_err(|errno| unlocked(errno, length, expected.get()))?;
+    let mut part = Part::whole_of(region, SAID_AT, SAID + length, false).ok_or(Error::Unmade {
+        length,
+        source: Errno::NOMEM,
+    })?;
+    let wanted = u64::try_from(length).unwrap_or(u64::MAX);
+    let (said, secret) = said(part.bytes_mut());
+    if said != wanted {
+        return Err(Unhanded::Said { said, length });
+    }
+    into.copy_from_slice(secret);
+    // Taken: wiped as it is let go of, its length among it.
+    part.wiped_as_it_goes();
+    Ok(())
 }
 
 /// What `memfd_secret(2)`'s refusal means: the call missing (`ENOSYS`: a

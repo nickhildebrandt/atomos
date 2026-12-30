@@ -8,36 +8,10 @@
 
 use std::collections::BTreeMap;
 
-use atomos_cryptography::password::{self, Cost, PHC_NAME, SALT, VERSION};
+use atomos_cryptography::base64::{decode_unpadded, encode_unpadded};
+use atomos_cryptography::password::{self, Cost, SealedKey};
 use atomos_cryptography::{random, seal};
-use atomos_secret::{KEY, Key, SecretBox};
-
-/// Base64 without its padding, which is what a PHC string uses and what keeps a
-/// `=` out of a file that is read by people: OpenSSL's, the padding taken off
-/// and put back.
-pub(crate) mod base64 {
-    /// `bytes`, written.
-    pub(crate) fn encode(bytes: &[u8]) -> String {
-        let mut text = atomos_cryptography::base64::encode(bytes);
-        text.truncate(text.trim_end_matches('=').len());
-        text
-    }
-
-    /// What `text` says, if it is written as [`encode`] writes it, and
-    /// nothing otherwise. OpenSSL's decoder takes more -- white space,
-    /// padding, bits a writer leaves zero -- and a reader that accepted more
-    /// shapes than this writes would be one accepting shapes nothing here
-    /// produces.
-    pub(crate) fn decode(text: &str) -> Option<Vec<u8>> {
-        let alphabet = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'+' || byte == b'/';
-        if text.len() % 4 == 1 || !text.bytes().all(alphabet) {
-            return None;
-        }
-        let padded = format!("{text}{}", "=".repeat((4 - text.len() % 4) % 4));
-        let bytes = atomos_cryptography::base64::decode(&padded).ok()?;
-        (encode(&bytes) == text).then_some(bytes)
-    }
-}
+use atomos_secret::KEY;
 
 /// The first line of every vault, which is how one is recognised. What it is,
 /// not which atomos wrote it: a vault carries no version (§13a).
@@ -47,18 +21,6 @@ pub(crate) const MAGIC: &str = "atomos vault";
 /// its master key is sealed against, as the build-time vault's is sealed
 /// against its header.
 pub(crate) const DEVICE_MAGIC: &str = "atomos device vault";
-
-/// Which half of the vault a file is (decision 0012): the one a build
-/// carries, opened with a passphrase, or the one a machine keeps.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Half {
-    /// The build-time vault: its first line, then the header that says how
-    /// its key is derived from a passphrase.
-    Build,
-    /// A device vault: its first line alone, its key derived from
-    /// the build-time vault's master key.
-    Device,
-}
 
 /// What the last line of a vault starts with: its seal, over every
 /// line above it. A space, which an entry line never has before its tab, so the
@@ -277,16 +239,15 @@ pub enum Error {
     },
 }
 
-/// A vault as it was read, before anything is opened.
+/// A vault as it was read, before anything is opened: its master key as
+/// it is kept -- `K`, a [`SealedKey`] after the build-time vault's header,
+/// or a device vault's sealed bytes -- its entries and its seal.
 ///
 /// No `Debug`: it holds the wrapped key and every ciphertext, which the vault's
 /// own `Debug` keeps out of logs for a reason.
-pub(crate) struct File {
-    /// The parameter line, which is also what the master key is sealed
-    /// against.
-    pub(crate) header: String,
+pub(crate) struct File<K> {
     /// The master key, still wrapped.
-    pub(crate) wrapped: Vec<u8>,
+    pub(crate) key: K,
     /// The entries, still sealed, by name.
     pub(crate) entries: BTreeMap<String, Vec<u8>>,
     /// The seal over the whole file.
@@ -308,94 +269,6 @@ pub(crate) fn covered(lines: &str) -> Vec<u8> {
     over
 }
 
-/// The header line for a cost and a salt, in PHC form.
-pub(crate) fn header(cost: Cost, salt: &[u8]) -> String {
-    format!(
-        "${PHC_NAME}$v={VERSION}$m={},t={},p={}${}",
-        cost.memory(),
-        cost.passes(),
-        cost.lanes(),
-        base64::encode(salt)
-    )
-}
-
-/// The cost and the salt a header carries.
-///
-/// Hand-read rather than through a PHC parser: what is needed is three numbers
-/// and some bytes, and a parser that accepted more shapes than this writes
-/// would be a parser accepting shapes nothing here produces.
-pub(crate) fn parameters(header: &str) -> Result<(Cost, Vec<u8>), Error> {
-    let damaged = |what: &str| Error::Damaged {
-        what: what.to_owned(),
-    };
-
-    let mut parts = header.split('$');
-    // A PHC string starts with an empty field, because it starts with `$`.
-    if parts.next() != Some("") || parts.next() != Some(PHC_NAME) {
-        return Err(damaged("the header does not say argon2id"));
-    }
-    if parts.next() != Some(format!("v={VERSION}").as_str()) {
-        return Err(damaged("the header is not Argon2 version 19"));
-    }
-
-    let written = parts
-        .next()
-        .ok_or_else(|| damaged("the header has no parameters"))?;
-    let salt = parts
-        .next()
-        .ok_or_else(|| damaged("the header has no salt"))?;
-
-    // As three answers rather than one accumulator: a header that leaves one
-    // out is a header that is missing something, not one asking for zero.
-    let (mut memory, mut passes, mut lanes) = (None, None, None);
-    for parameter in written.split(',') {
-        let (name, value) = parameter
-            .split_once('=')
-            .ok_or_else(|| damaged("a parameter with no value"))?;
-        let value: u32 = value
-            .parse()
-            .map_err(|_| damaged("a parameter that is not a number"))?;
-        match name {
-            "m" => memory = Some(value),
-            "t" => passes = Some(value),
-            "p" => lanes = Some(value),
-            _ => return Err(damaged("a parameter this version does not know")),
-        }
-    }
-    let (Some(memory), Some(passes), Some(lanes)) = (memory, passes, lanes) else {
-        return Err(damaged("the header leaves out one of m, t and p"));
-    };
-    let cost = Cost::new(memory, passes, lanes);
-
-    let salt = base64::decode(salt).ok_or_else(|| damaged("the salt is not base64"))?;
-    if salt.len() < SALT {
-        return Err(damaged("the salt is shorter than a salt"));
-    }
-    Ok((cost, salt))
-}
-
-/// A fresh salt for a header: public randomness, of the length the policy
-/// asks for.
-pub(crate) fn salt() -> Result<[u8; SALT], Error> {
-    Ok(random::public_array::<SALT>()?)
-}
-
-/// The key a passphrase opens a vault with, at the cost and under the salt
-/// `header` carries.
-///
-/// The parameters come out of the header, which is also what the result is
-/// bound to: a header edited to ask for a cheaper derivation produces a
-/// different key and therefore does not unwrap anything -- one refusal,
-/// before the floor's.
-pub(crate) fn derive(passphrase: &SecretBox<str>, header: &str) -> Result<Key, Error> {
-    let (cost, salt) = parameters(header)?;
-    Ok(password::derive(
-        passphrase,
-        cost,
-        password::Salt::new(&salt)?,
-    )?)
-}
-
 impl From<password::Error> for Error {
     /// A cost below the floor or above the ceiling as the vault says it; a
     /// salt too short as a damaged header; a derivation OpenSSL refused, or
@@ -412,6 +285,14 @@ impl From<password::Error> for Error {
                 what: error.to_string(),
             },
         }
+    }
+}
+
+impl From<password::Unread> for Error {
+    /// A header or a sealed master key that could not be read: the vault
+    /// is damaged, as the record said.
+    fn from(error: password::Unread) -> Self {
+        Self::Damaged { what: error.what }
     }
 }
 
@@ -433,62 +314,80 @@ impl From<seal::Error> for Error {
     }
 }
 
-/// Read a vault file of one half into its parts: its header is the line its
-/// master key is sealed against.
-pub(crate) fn read(written: &str, half: Half) -> Result<File, Error> {
+/// A build-time vault's file read into its parts: its first line, then its
+/// master key sealed after its header -- the one passphrase-sealed key
+/// record, [`SealedKey`], read by its one reader --, then its entries and
+/// its seal. Its header is read for its shape here, so that a file that
+/// cannot work says so before anybody is asked for a passphrase.
+pub(crate) fn read(written: &str) -> Result<File<SealedKey>, Error> {
     let damaged = |what: &str| Error::Damaged {
         what: what.to_owned(),
     };
+    let mut lines = lines(written);
+    let mut next = || lines.next().map(|(_, line)| line);
+    if next() != Some(MAGIC) {
+        return Err(damaged("the first line is not \"atomos vault\""));
+    }
+    let header = next().ok_or_else(|| damaged("there is no header line"))?;
+    let sealed = next().ok_or_else(|| damaged("there is no master key line"))?;
+    let key = SealedKey::read_lines(header, sealed)?;
+    let (entries, seal) = entries(written, lines)?;
+    Ok(File { key, entries, seal })
+}
 
-    // Each line with where it starts, so that the seal can be checked over
-    // exactly the text above it.
-    let mut lines = written
+/// A device vault's file read into its parts: its first line, then its
+/// master key sealed against that line, then its entries and its seal.
+pub(crate) fn read_device(written: &str) -> Result<File<Vec<u8>>, Error> {
+    let damaged = |what: &str| Error::Damaged {
+        what: what.to_owned(),
+    };
+    let mut lines = lines(written);
+    let mut next = || lines.next().map(|(_, line)| line);
+    if next() != Some(DEVICE_MAGIC) {
+        return Err(damaged("the first line is not \"atomos device vault\""));
+    }
+    let wrapped = next().ok_or_else(|| damaged("there is no master key line"))?;
+    let wrapped =
+        decode_unpadded(wrapped).map_err(|_| damaged("the master key line is not base64"))?;
+    // Told as the file is read, before any key is tried: a vault sealed
+    // otherwise -- by an atomos before, which is not read (decision 0082)
+    // -- is never taken for a wrong key.
+    if wrapped.len() != WRAPPED {
+        return Err(Error::Damaged {
+            what: format!(
+                "the key is sealed in {} bytes, where one is sealed in {WRAPPED}",
+                wrapped.len()
+            ),
+        });
+    }
+    let (entries, seal) = entries(written, lines)?;
+    Ok(File {
+        key: wrapped,
+        entries,
+        seal,
+    })
+}
+
+/// Each line of `written` with where it starts, so that the seal can be
+/// checked over exactly the text above it.
+fn lines(written: &str) -> impl Iterator<Item = (usize, &str)> {
+    written
         .split_inclusive('\n')
         .scan(0, |at: &mut usize, raw: &str| {
             let start = *at;
             *at += raw.len();
             Some((start, raw.strip_suffix('\n').unwrap_or(raw)))
-        });
-    let mut next = || lines.next().map(|(_, line)| line);
-    let header = match half {
-        Half::Build => {
-            if next() != Some(MAGIC) {
-                return Err(damaged("the first line is not \"atomos vault\""));
-            }
-            let header = next()
-                .ok_or_else(|| damaged("there is no header line"))?
-                .to_owned();
-            // Read for its shape here, so that a file that cannot work says
-            // so before anybody is asked for a passphrase.
-            let _ = parameters(&header)?;
-            header
-        }
-        Half::Device => {
-            if next() != Some(DEVICE_MAGIC) {
-                return Err(damaged("the first line is not \"atomos device vault\""));
-            }
-            DEVICE_MAGIC.to_owned()
-        }
+        })
+}
+
+/// The entries and the seal of the lines left of `written`.
+fn entries<'a>(
+    written: &str,
+    lines: impl Iterator<Item = (usize, &'a str)>,
+) -> Result<(BTreeMap<String, Vec<u8>>, Seal), Error> {
+    let damaged = |what: &str| Error::Damaged {
+        what: what.to_owned(),
     };
-
-    let wrapped = next().ok_or_else(|| damaged("there is no master key line"))?;
-    let wrapped =
-        base64::decode(wrapped).ok_or_else(|| damaged("the master key line is not base64"))?;
-    // Told as the file is read, before any key is derived or tried: a vault
-    // sealed otherwise -- by an atomos before, which is not read (decision
-    // 0082) -- costs no derivation and is never taken for a wrong passphrase
-    // or key.
-    if wrapped.len() != WRAPPED {
-        return Err(Error::Damaged {
-            what: format!(
-                "the master key is not the size a key is: it is wrapped in {} bytes, where this \
-                 atomos wraps one in {WRAPPED} -- a vault sealed by an atomos before is not read \
-                 (decision 0082)",
-                wrapped.len()
-            ),
-        });
-    }
-
     let mut entries = BTreeMap::new();
     let mut seal = None;
     for (number, (start, line)) in lines.enumerate() {
@@ -502,8 +401,8 @@ pub(crate) fn read(written: &str, half: Half) -> Result<File, Error> {
         }
         if let Some(written_seal) = line.strip_prefix(SEAL) {
             seal = Some(Seal {
-                sealed: base64::decode(written_seal)
-                    .ok_or_else(|| damaged("the seal is not base64"))?,
+                sealed: decode_unpadded(written_seal)
+                    .map_err(|_| damaged("the seal is not base64"))?,
                 over: covered(&written[..start]),
             });
             continue;
@@ -512,7 +411,7 @@ pub(crate) fn read(written: &str, half: Half) -> Result<File, Error> {
             what: format!("entry {} has no tab in it", number + 1),
         })?;
         usable_name(name)?;
-        let sealed_entry = base64::decode(sealed_entry).ok_or_else(|| Error::Damaged {
+        let sealed_entry = decode_unpadded(sealed_entry).map_err(|_| Error::Damaged {
             what: format!("the entry {name:?} is not base64"),
         })?;
         // Twice is damage, not an update: a merge that kept both lines would
@@ -529,43 +428,33 @@ pub(crate) fn read(written: &str, half: Half) -> Result<File, Error> {
              was taken away",
         )
     })?;
-
-    Ok(File {
-        header,
-        wrapped,
-        entries,
-        seal,
-    })
+    Ok((entries, seal))
 }
 
-/// A vault's lines as they are written down, all but the seal: what the seal
-/// is made over, and what [`with_seal`] ends.
-pub(crate) fn write(
-    half: Half,
-    header: &str,
-    wrapped: &[u8],
-    entries: &BTreeMap<String, Vec<u8>>,
-) -> String {
-    let mut out = String::with_capacity(entries.len() * 96 + 256);
-    // The device vault's header is its first line, written once.
-    match half {
-        Half::Build => {
-            out.push_str(MAGIC);
-            out.push('\n');
-            out.push_str(header);
-        }
-        Half::Device => out.push_str(DEVICE_MAGIC),
-    }
-    out.push('\n');
-    out.push_str(&base64::encode(wrapped));
-    out.push('\n');
+/// A build-time vault's lines above its entries: its first line, and its
+/// master key sealed after its header.
+pub(crate) fn head(key: &SealedKey) -> String {
+    format!("{MAGIC}\n{}", key.written())
+}
 
+/// A device vault's lines above its entries: its first line, and its
+/// master key sealed against it.
+pub(crate) fn device_head(wrapped: &[u8]) -> String {
+    format!("{DEVICE_MAGIC}\n{}\n", encode_unpadded(wrapped))
+}
+
+/// A vault's lines as they are written down, all but the seal: `head`,
+/// then its entries. What the seal is made over, and what [`with_seal`]
+/// ends.
+pub(crate) fn write(head: String, entries: &BTreeMap<String, Vec<u8>>) -> String {
+    let mut out = head;
+    out.reserve(entries.len() * 96 + 64);
     // In name order, because a map's order is not a decision anybody made and
     // the same content has to be the same bytes (§13).
     for (name, sealed) in entries {
         out.push_str(name);
         out.push(SEPARATOR);
-        out.push_str(&base64::encode(sealed));
+        out.push_str(&encode_unpadded(sealed));
         out.push('\n');
     }
     out
@@ -574,7 +463,7 @@ pub(crate) fn write(
 /// A vault's lines, ended with the seal made over them.
 pub(crate) fn with_seal(mut lines: String, seal: &[u8]) -> String {
     lines.push_str(SEAL);
-    lines.push_str(&base64::encode(seal));
+    lines.push_str(&encode_unpadded(seal));
     lines.push('\n');
     lines
 }
@@ -613,13 +502,11 @@ pub(crate) fn usable_name(name: &str) -> Result<(), Error> {
 mod tests {
     use std::collections::BTreeMap;
 
-    use atomos_cryptography::password::{self, Cost};
+    use atomos_cryptography::password::{self, Cost, Header, SealedKey};
     use atomos_cryptography::{random, seal};
+    use atomos_secret::{KEY, SecretBox};
 
-    use super::{
-        Error, Half, MAGIC, WRAPPED, base64, header, parameters, read, usable_name, with_seal,
-        write,
-    };
+    use super::{Error, MAGIC, WRAPPED, head, read, usable_name, with_seal, write};
 
     #[test]
     fn what_the_cryptography_refused_is_said_in_the_vault_s_words() {
@@ -639,6 +526,13 @@ mod tests {
         assert!(
             matches!(&unsalted, Error::Damaged { what } if what == "the salt is shorter than a salt"),
             "{unsalted:?}"
+        );
+        let unread = Error::from(password::Unread {
+            what: "the header does not say argon2id".to_owned(),
+        });
+        assert!(
+            matches!(&unread, Error::Damaged { what } if what == "the header does not say argon2id"),
+            "{unread:?}"
         );
         let why = || atomos_cryptography::key::PublicKey::read_pem(b"no key").expect_err("refused");
         for (error, said) in [
@@ -667,86 +561,12 @@ mod tests {
         }
     }
 
-    /// A header a test can use, at the floor.
-    fn a_header() -> String {
-        header(Cost::FLOOR, &[7u8; 16])
-    }
-
-    #[test]
-    fn base64_is_rfc_4648_s_without_its_padding() {
-        // RFC 4648 section 10's vectors, the padding taken off.
-        for (bytes, text) in [
-            ("", ""),
-            ("f", "Zg"),
-            ("fo", "Zm8"),
-            ("foo", "Zm9v"),
-            ("foob", "Zm9vYg"),
-            ("fooba", "Zm9vYmE"),
-            ("foobar", "Zm9vYmFy"),
-        ] {
-            assert_eq!(base64::encode(bytes.as_bytes()), text);
-            assert_eq!(base64::decode(text).as_deref(), Some(bytes.as_bytes()));
-        }
-    }
-
-    #[test]
-    fn base64_is_read_only_as_it_is_written() {
-        // Each of these OpenSSL's decoder alone would take, or say something
-        // of: the padding, white space inside or around, the URL alphabet, a
-        // character too many, and bits past the last byte that are not zero.
-        for text in [
-            "Zg==", "Zm8=", "Zm9v Yg", "Zm9v\nYg", " Zm9v", "Zm9v\n", "Zm-_", "Zm9vY", "Zh", "Zm9",
-        ] {
-            assert_eq!(base64::decode(text), None, "{text:?}");
-        }
-    }
-
-    #[test]
-    fn a_header_says_the_three_parameters_and_the_salt() {
-        let written = a_header();
-        assert!(
-            written.starts_with("$argon2id$v=19$m=65536,t=3,p=4$"),
-            "{written}"
-        );
-
-        let (cost, salt) = parameters(&written).expect("read back");
-        assert_eq!(cost, Cost::FLOOR);
-        assert_eq!(salt, [7u8; 16]);
-    }
-
-    #[test]
-    fn a_header_that_is_not_one_says_what_is_wrong_with_it() {
-        for (broken, expected) in [
-            (
-                "$argon2i$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA",
-                "argon2id",
-            ),
-            (
-                "$argon2id$v=16$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA",
-                "version",
-            ),
-            (
-                "$argon2id$v=19$m=65536,t=3,q=4$AAAAAAAAAAAAAAAAAAAAAA",
-                "does not know",
-            ),
-            (
-                "$argon2id$v=19$m=lots,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA",
-                "not a number",
-            ),
-            (
-                "$argon2id$v=19$m,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA",
-                "no value",
-            ),
-            ("$argon2id$v=19$m=65536,t=3,p=4$not base64!", "base64"),
-            ("$argon2id$v=19$m=65536,t=3,p=4$AAAA", "shorter than a salt"),
-            ("$argon2id$v=19$m=65536,t=3,p=4", "no salt"),
-            ("", "argon2id"),
-        ] {
-            let Err(Error::Damaged { what }) = parameters(broken) else {
-                panic!("{broken:?} is not a header");
-            };
-            assert!(what.contains(expected), "for {broken:?}: {what}");
-        }
+    /// A master key sealed after a header at the floor, under a key of
+    /// sevens.
+    fn a_key() -> SealedKey {
+        let header = Header::salted(Cost::FLOOR, &[7u8; 16]).expect("a salt");
+        let key = |byte: u8| SecretBox::new(Box::new([byte; KEY]));
+        SealedKey::seal(header, &key(7), &key(9)).expect("sealed")
     }
 
     #[test]
@@ -755,11 +575,16 @@ mod tests {
         entries.insert("second".to_owned(), vec![2u8; 8]);
         entries.insert("first".to_owned(), vec![1u8; 8]);
 
-        let lines = write(Half::Build, &a_header(), &[9u8; WRAPPED], &entries);
+        let key = a_key();
+        let lines = write(head(&key), &entries);
         let written = with_seal(lines.clone(), &[3u8; 40]);
         let read_lines: Vec<&str> = written.lines().collect();
         assert_eq!(read_lines[0], MAGIC);
-        assert_eq!(read_lines[1], a_header());
+        assert_eq!(read_lines[1], key.header().to_string());
+        assert_eq!(
+            format!("{}\n{}\n", read_lines[1], read_lines[2]),
+            key.written()
+        );
         assert_eq!(read_lines.len(), 6);
         // In name order, whatever order they were added in: the entries are a
         // map ordered by name, so the same entries are the same bytes.
@@ -771,16 +596,16 @@ mod tests {
         // And the seal last, over every line above it.
         assert!(read_lines[5].starts_with("sealed "), "{written}");
 
-        let back = read(&written, Half::Build).expect("read back");
+        let back = read(&written).expect("read back");
         assert_eq!(back.entries.len(), 2);
         assert_eq!(back.entries["first"], vec![1u8; 8]);
-        assert_eq!(back.wrapped, vec![9u8; WRAPPED]);
+        assert_eq!(back.key, key);
         assert_eq!(back.seal.sealed, vec![3u8; 40]);
         assert_eq!(back.seal.over, super::covered(&lines));
 
         // Without its seal it is no vault: nothing is read that a seal does
         // not cover.
-        let Err(unsealed) = read(&lines, Half::Build) else {
+        let Err(unsealed) = read(&lines) else {
             panic!("a vault with no seal");
         };
         assert!(
@@ -792,10 +617,11 @@ mod tests {
 
     #[test]
     fn a_file_that_is_not_a_vault_says_so_before_anybody_is_asked_for_a_passphrase() {
-        // The master key as this atomos wraps one, where a case is about a
+        // The master key as this atomos seals one, where a case is about a
         // line after it.
-        let key = base64::encode(&[0u8; WRAPPED]);
-        let head = "atomos vault\n$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA";
+        let sealed = atomos_cryptography::base64::encode_unpadded(&[0u8; WRAPPED]);
+        let header = "$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA";
+        let head = format!("atomos vault\n{header}");
         for (broken, expected) in [
             ("something else entirely\n".to_owned(), "first line"),
             ("atomos vault 2\n".to_owned(), "first line"),
@@ -803,29 +629,37 @@ mod tests {
             ("atomos vault\n".to_owned(), "no header line"),
             (format!("{head}\n"), "no master key"),
             (
-                format!("{head}\nnot base64!\n"),
-                "master key line is not base64",
+                format!("atomos vault\n$argon2i$v=19$m=65536,t=3,p=4$AAAA\n{sealed}\n"),
+                "does not say argon2id",
             ),
-            (format!("{head}\n{key}\nno tab here\n"), "has no tab"),
-            (format!("{head}\n{key}\nname\tnot base64!\n"), "not base64"),
+            (format!("{head}\nnot base64!\n"), "sealed key is not base64"),
+            (format!("{head}\n{sealed}\nno tab here\n"), "has no tab"),
             (
-                format!("{head}\n{key}\nname\tAAAA\n"),
+                format!("{head}\n{sealed}\nname\tnot base64!\n"),
+                "not base64",
+            ),
+            (
+                format!("{head}\n{sealed}\nname\tAAAA\n"),
                 "ends with its seal, and this one does not",
             ),
             (
-                format!("{head}\n{key}\nsealed AAAA\nname\tAAAA\n"),
+                format!("{head}\n{sealed}\nsealed AAAA\nname\tAAAA\n"),
                 "something after the seal",
             ),
             (
-                format!("{head}\n{key}\nsealed not!\n"),
+                format!("{head}\n{sealed}\nsealed not!\n"),
                 "seal is not base64",
             ),
             (
                 format!("{head}\nAAAA\nsealed AAAA\n"),
-                "wrapped in 3 bytes, where this atomos wraps one in 60",
+                "sealed in 3 bytes, where one is sealed in 60",
+            ),
+            (
+                format!("{head}\n{sealed}\nname\tAAAA\nname\tAAAA\nsealed AAAA\n"),
+                "in it twice",
             ),
         ] {
-            let Err(error) = read(&broken, Half::Build) else {
+            let Err(error) = read(&broken) else {
                 panic!("{broken:?} is not a vault");
             };
             assert!(
@@ -870,11 +704,11 @@ mod tests {
 
         use std::collections::BTreeMap;
 
-        use atomos_cryptography::password::Cost;
         use proptest::prelude::*;
 
         use crate::format::{
-            DEVICE_MAGIC, Error, Half, MAGIC, WRAPPED, base64, header, read, with_seal, write,
+            DEVICE_MAGIC, Error, MAGIC, WRAPPED, device_head, head, read, read_device, with_seal,
+            write,
         };
 
         /// One line of something that looks like a vault, often enough that the
@@ -884,7 +718,7 @@ mod tests {
                 Just(MAGIC.to_owned()),
                 "sealed [A-Za-z0-9+/=]{0,40}",
                 "\\$argon2id\\$v=19\\$m=[0-9]{1,7},t=[0-9]{1,2},p=[0-9]{1,2}\\$[A-Za-z0-9+/]{0,30}",
-                "[A-Za-z0-9+/=]{0,40}",
+                "[A-Za-z0-9+/=]{0,80}",
                 "[a-z0-9_-]{0,12}\t[A-Za-z0-9+/=]{0,40}",
                 ".{0,40}",
             ]
@@ -896,28 +730,17 @@ mod tests {
             fn any_text_is_read_or_refused_and_nothing_else(
                 lines in prop::collection::vec(line(), 0..8)
             ) {
-                let _ = read(&lines.join("\n"), Half::Build);
-            }
-
-            #[test]
-            fn base64_reads_back_what_it_wrote_and_each_text_as_one_thing(
-                bytes in prop::collection::vec(any::<u8>(), 0..96),
-                text in "[A-Za-z0-9+/=\n ]{0,24}",
-            ) {
-                prop_assert_eq!(base64::decode(&base64::encode(&bytes)), Some(bytes));
-                // Whatever text is read is the one way of writing what it says.
-                if let Some(read) = base64::decode(&text) {
-                    prop_assert_eq!(base64::encode(&read), text);
-                }
+                let _ = read(&lines.join("\n"));
+                let _ = read_device(&lines.join("\n"));
             }
 
             #[test]
             fn a_master_key_wrapped_in_another_size_is_refused_as_it_is_read(
                 size in (0..2 * WRAPPED).prop_filter("another size", |size| *size != WRAPPED),
             ) {
-                let lines = write(Half::Build, &header(Cost::FLOOR, &[7u8; 16]), &vec![1; size], &BTreeMap::new());
-                let read = read(&with_seal(lines, &[5u8; 40]), Half::Build);
-                let expected = format!("wrapped in {size} bytes, where this atomos wraps one in {WRAPPED}");
+                let lines = write(device_head(&vec![1; size]), &BTreeMap::new());
+                let read = read_device(&with_seal(lines, &[5u8; 40]));
+                let expected = format!("sealed in {size} bytes, where one is sealed in {WRAPPED}");
                 prop_assert!(
                     matches!(&read, Err(Error::Damaged { what }) if what.contains(&expected)),
                     "{:?}", read.map(|_| ())
@@ -926,21 +749,16 @@ mod tests {
 
             #[test]
             fn what_is_written_is_what_is_read(
-                wrapped in prop::collection::vec(any::<u8>(), WRAPPED),
                 entries in prop::collection::btree_map(
                     "[a-z0-9_-]{1,12}",
                     prop::collection::vec(any::<u8>(), 0..64),
                     0..5,
                 ),
             ) {
-                let written = header(Cost::FLOOR, &[7u8; 16]);
-                let file = read(
-                    &with_seal(write(Half::Build, &written, &wrapped, &entries), &[5u8; 40]),
-                    Half::Build,
-                )
+                let key = super::a_key();
+                let file = read(&with_seal(write(head(&key), &entries), &[5u8; 40]))
                     .expect("it reads back");
-                prop_assert_eq!(file.header, written);
-                prop_assert_eq!(file.wrapped, wrapped);
+                prop_assert_eq!(file.key, key);
                 prop_assert_eq!(file.entries, entries.into_iter().collect::<BTreeMap<_, _>>());
             }
 
@@ -966,15 +784,14 @@ mod tests {
                 wrapped in prop::collection::vec(any::<u8>(), WRAPPED),
             ) {
                 let written = with_seal(
-                    write(Half::Device, DEVICE_MAGIC, &wrapped, &BTreeMap::new()),
+                    write(device_head(&wrapped), &BTreeMap::new()),
                     &[5u8; 40],
                 );
                 let (_, rest) = written.split_once('\n').expect("a first line");
-                let read = read(&format!("{first}\n{rest}"), Half::Device);
+                let read = read_device(&format!("{first}\n{rest}"));
                 if first == DEVICE_MAGIC {
                     let file = read.expect("its own first line reads");
-                    prop_assert_eq!(file.header, DEVICE_MAGIC);
-                    prop_assert_eq!(file.wrapped, wrapped);
+                    prop_assert_eq!(file.key, wrapped);
                 } else {
                     prop_assert!(
                         matches!(
