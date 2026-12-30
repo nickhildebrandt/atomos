@@ -88,9 +88,9 @@ landing on `develop` is proven in two parts:
    QEMU stage, coverage, the replay, the flakes stage, the count of
    `atomos validate` and stage 3 -- and first of all the tests of the
    security modules reached by a landing only through a shared crate. The
-   count (archreview R117-2) is `cargo xtask bench --count-validate` on
-   `develop`, one core, against `ci/budgets.tsv`'s
-   `validate-instructions-reference`: a landing that raised it by more
+   count (archreview R117-2) is `cargo xtask budget verify
+   validate-instructions-reference` on `develop`, one core, against
+   `ci/budgets.tsv`'s `validate-instructions-reference`: a landing that raised it by more
    than the noise (0.1 %) says why or is mended, one that crossed the
    bound from below is mended first, and the bound is never raised for
    it. A red there gets its row at once with an owner's lane (point 5);

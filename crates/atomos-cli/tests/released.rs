@@ -276,7 +276,7 @@ fn scratch_target() -> tempfile::TempDir {
 ///
 /// The table names every list a release lays beside its programs but the
 /// atomos Desktop's tree and the atomos Manual, which the one build of the
-/// programs lays (`cargo xtask release programs`), each where the Debian
+/// programs lays (`cargo xtask build programs`), each where the Debian
 /// package takes it from under `target/release` and where `atomos` reads
 /// the crates' lists: a list the package ships that no line of the table
 /// lays, nor the build, would be laid by no caller. The table's every line
@@ -653,7 +653,7 @@ fn flags_say(function: &str) -> BTreeSet<String> {
 /// The effect stage and the machines' coverage build exactly the programs
 /// no image carries and the tools of the build host that a machine's test
 /// runs, each from its package with its profile, by the one entry point
-/// (`cargo xtask release programs --tested`), and the effect stage lists
+/// (`cargo xtask build programs --tested`), and the effect stage lists
 /// the crates of the programs alone, a tool having no directory (M0.447):
 /// the release's own function, run by bash, held to `atomos_programs`'
 /// `PROGRAMS` tested on machines and `TESTED_TOOLS`, among them the device
@@ -742,7 +742,7 @@ fn release_set_reads_the_set_s_programs_in_its_order_and_refuses_a_set_it_cannot
     let (read, _, said) = release_set_of(none.path());
     assert!(!read, "{said}");
     assert!(
-        said.contains("cannot be read; `cargo xtask features regenerate` writes it"),
+        said.contains("cannot be read; `cargo xtask build features` writes it"),
         "{said}"
     );
     // No checkout named, as a caller that hands none: refused, said, never

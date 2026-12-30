@@ -1,4 +1,5 @@
-reboot
+machine
+restart
 --machine
 laptop
 --reason

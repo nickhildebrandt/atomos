@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The continuous mutation job: `cargo xtask continuous mutate <results>`
+//! The continuous mutation job: `cargo xtask __mutation run <results>`
 //! runs one part of the workspace's mutants, the next its plan names, and
 //! records it in the results directory (decision 0059 as amended
 //! 2026-12-23: mutation across all of atomos, everywhere, toward 100 %).
@@ -43,7 +43,7 @@
 //! mutation run's ([`super::results`], [`super::runs`]): its directory
 //! named `<crate>.<part>of<parts>-<revision>-<time>`.
 //!
-//! **Many machines.** `cargo xtask continuous mutate <results> <i>/<n>`
+//! **Many machines.** `cargo xtask __mutation run <results> <i>/<n>`
 //! takes the crates of the plan whose place in it is `i` modulo `n`: so
 //! the gate machines, each at a share of its own,
 //! never run the same part twice. The job runs at the least priority a
@@ -510,7 +510,7 @@ pub fn passes(records: &[Ran]) -> Vec<Pass> {
     newest.into_values().collect()
 }
 
-/// Why `cargo xtask continuous mutate` failed.
+/// Why `cargo xtask __mutation run` failed.
 #[derive(Debug, thiserror::Error)]
 pub enum Failure {
     /// A file of the checkout or the results could not be read or written.

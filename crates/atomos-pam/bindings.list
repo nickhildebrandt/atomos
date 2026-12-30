@@ -4,7 +4,7 @@
 # types and constants the safe layer calls and names, and the types their
 # declarations name -- one per line, sorted (C locale), nothing else.
 # bindgen is given exactly this list (the command is in src/raw/ffi.rs's
-# header), and the generator, `cargo xtask binding`, refuses a list out of
+# header), and the generator, `cargo xtask build binding`, refuses a list out of
 # that order and holds the list and the file to each other both ways. A
 # symbol is added here, never written into ffi.rs by hand.
 PAM_ABORT

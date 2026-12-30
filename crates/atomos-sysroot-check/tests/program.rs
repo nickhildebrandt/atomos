@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The program `atomos-sysroot-check` as `cargo xtask sysroot check` and
+//! The program `atomos-sysroot-check` as `cargo xtask validate sysroot` and
 //! the CI's driver run it, and as `atomos-sysroot-check components` answers
 //! the generator of the bindings: its exit status, the one line it says and
 //! what it answers.
@@ -61,7 +61,7 @@ fn the_sysroot_is_said_as_its_pins_or_refused_by_one_sentence_naming_what_lays_i
     );
     assert!(
         said(&ran).contains("openzfs's ")
-            && said(&ran).contains("`cargo xtask sysroot lay` lays it"),
+            && said(&ran).contains("`cargo xtask build sysroot` lays it"),
         "{}",
         said(&ran)
     );

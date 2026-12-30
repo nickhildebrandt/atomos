@@ -14,7 +14,7 @@
 //! release long out is told before it is overdue. An urgent item keeps
 //! a second day besides, the day by which a person has read it,
 //! [`READ_DAYS`] after the day it was found urgent, and the day a person
-//! said it read (`cargo xtask schedule read-item`): the owner's two days
+//! said it read (`cargo xtask component confirm`): the owner's two days
 //! are for reading, and a release a project's own word speaks of is taken
 //! only when the rule makes it due (the coordinator's ruling attack-r23
 //! D2 and its ruling of 2026-12-30 20:55 on the review of fastlane,
@@ -68,7 +68,7 @@ const ITEMS_HEAD: &str = "\
 # found, the day due, the day by which an urgent item is read (or -), the
 # deadline, the urgency (urgent or routine), what the job has said of it
 # (opened, read-overdue, overdue), the day a person said it read (`cargo
-# xtask schedule read-item`, or -), the kind of part (source, credential,
+# xtask component confirm`, or -), the kind of part (source, credential,
 # departure, service), the trigger (version, weakness, embargoed, date),
 # the crate, lock or page, the upstream or subject, the release, commit or
 # day, and the work, tab-separated -- the work one quoted value, its

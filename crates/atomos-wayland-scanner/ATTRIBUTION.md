@@ -15,7 +15,7 @@ records. It is atomos code: held to every rule of atomos's own, not
 offered back, and not kept compatible with wayland-scanner. Its upstream
 is watched all the same, as decision 0125 watches adopted code: a later
 release that changes a file listed under `## Files` is read before it is
-followed (`cargo xtask adopted compare`). The crate's origin is declared
+followed (`cargo xtask component verify`). The crate's origin is declared
 in its manifest's `[package.metadata.atomos.origin]`, the upstream files
 it follows are hashed in `ci/adopted/wayland-scanner.sha256` and
 `ci/adopted/wayland.sha256`, and stage 1's conformance rule C-ORIGIN-1
@@ -87,7 +87,7 @@ file that follows an upstream file names it in its header.
 
 ## What atomos changed
 
-The code is generated once, by `cargo xtask generate`, into readable files
+The code is generated once, by `cargo xtask build generated`, into readable files
 that are checked in and never edited by hand -- never at build time by a
 procedural macro, which no reader of the repository can read and no review
 can see change (decision 0112, roadmap M22.74). What differs from
@@ -161,12 +161,12 @@ read the fixtures of its `tests/scanner_assets/`; libwayland's scanner is
 tested by `tests/scanner-test.sh` over the inputs and the C output of its
 `tests/data/`.
 
-- `wayland-scanner:src/client_gen.rs` `client_gen` -- not ported: it compares the client code generated from `test-protocol.xml` with upstream's own output in `test-client-code.rs`, which this generator does not write (no `#[non_exhaustive]`, no `bitflags`, its own layout and documentation); the code generated here is held to the files `atomos-wayland-protocols` checks in, byte for byte, by `cargo xtask generate --check`, and its parts by `tests/generate.rs`
+- `wayland-scanner:src/client_gen.rs` `client_gen` -- not ported: it compares the client code generated from `test-protocol.xml` with upstream's own output in `test-client-code.rs`, which this generator does not write (no `#[non_exhaustive]`, no `bitflags`, its own layout and documentation); the code generated here is held to the files `atomos-wayland-protocols` checks in, byte for byte, by `cargo xtask build generated --check`, and its parts by `tests/generate.rs`
 - `wayland-scanner:src/interfaces.rs` `interface_gen` -> `tests/tables.rs` `the_generated_tables_are_what_the_model_says` -- replaced: upstream compares its tables with its own output in `test-interfaces.rs`; here the tables generated for random protocols are held to what the model says
 - `wayland-scanner:src/parse.rs` `xml_parse` -> `tests/reader.rs` `every_construct_of_the_dtd_is_read_as_written` -- replaced: upstream reads `test-protocol.xml` and asserts only that it does not panic; here every element and attribute of the DTD is read and each field asserted
 - `wayland-scanner:src/parse.rs` `headerless_xml_parse` -> `tests/reader.rs` `a_since_that_rises_and_a_destroy_that_destroys_are_read` -- a protocol with no copyright and no description read, as the protocols these tests make by `protocol` and `interface` are
-- `wayland-scanner:src/server_gen.rs` `server_gen` -- not ported: it compares the server code generated from `test-protocol.xml` with upstream's own output in `test-server-code.rs`, which this generator does not write; the code generated here is held to the files `atomos-wayland-protocols` checks in by `cargo xtask generate --check`, and its parts by `tests/generate.rs`
-- `wayland-scanner:tests/scanner_assets/test-protocol.xml` -- not ported: the input of upstream's four comparisons with its own output; the reader's tests write a probe for each construct instead, and every pinned protocol is read whenever `cargo xtask generate --check` holds the checked-in code to it
+- `wayland-scanner:src/server_gen.rs` `server_gen` -- not ported: it compares the server code generated from `test-protocol.xml` with upstream's own output in `test-server-code.rs`, which this generator does not write; the code generated here is held to the files `atomos-wayland-protocols` checks in by `cargo xtask build generated --check`, and its parts by `tests/generate.rs`
+- `wayland-scanner:tests/scanner_assets/test-protocol.xml` -- not ported: the input of upstream's four comparisons with its own output; the reader's tests write a probe for each construct instead, and every pinned protocol is read whenever `cargo xtask build generated --check` holds the checked-in code to it
 - `wayland-scanner:tests/scanner_assets/test-headerless-protocol.xml` -- not ported: read by `headerless_xml_parse` alone, whose case the probes of `tests/reader.rs` hold
 - `wayland-scanner:tests/scanner_assets/test-client-code.rs` -- not ported: upstream's own client output, which this generator does not write
 - `wayland-scanner:tests/scanner_assets/test-interfaces.rs` -- not ported: upstream's own tables with libwayland's C tables, which this generator does not write (`## Not taken`: `wayland-scanner:src/c_interfaces.rs`)
@@ -261,7 +261,7 @@ units are those of `ci/adopted/wayland-scanner.units` and
 and `protocol/wayland.dtd`, are followed.
 
 - `wayland-scanner:src/c_interfaces.rs` -- libwayland's C interface tables: the atomos Desktop speaks Wayland through the pure-Rust `wayland-backend` alone (decision 0112), which reads the Rust tables `src/interfaces.rs` writes, so no C table is ever read
-- `wayland-scanner:src/lib.rs` -- the procedural macros the upstream crate is used through: the code is generated once by `cargo xtask generate` and checked in, never at build time (decision 0112, roadmap M22.74); the crate's root is atomos's own
+- `wayland-scanner:src/lib.rs` -- the procedural macros the upstream crate is used through: the code is generated once by `cargo xtask build generated` and checked in, never at build time (decision 0112, roadmap M22.74); the crate's root is atomos's own
 - `wayland-scanner:src/token.rs` -- the reader of the string literals the macros were given: no macro reads a path here; `protocols/pins.yaml`, read by `src/pins.rs`, names each protocol's XML
 
 ## Files

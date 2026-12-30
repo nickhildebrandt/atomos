@@ -68,7 +68,7 @@ inputs it reads, `atomos-s3`'s `model/`, each pinned by its SHA-256 in
 
 ## What atomos changed
 
-The generator runs once, by `cargo xtask generate s3`, never at build time,
+The generator runs once, by `cargo xtask build generated s3`, never at build time,
 and writes readable files that are never edited by hand; what it changes
 against s3s's generator, each where it is made (the crate's module
 documentation): the inputs are pinned and held to their SHA-256 before
@@ -98,7 +98,7 @@ re-exports, and `src/model.rs` follows it. The upstream watch
 followed that changes a file named under `## Files`; `main` holds none.
 
 It is adopted ahead of the code that will call what it generates: only
-`atomos-manual-build` links it, which runs `cargo xtask generate s3`, as
+`atomos-manual-build` links it, which runs `cargo xtask build generated s3`, as
 ci/dependency-direction.tsv's row of `atomos-manual-build` admits ("the S3
 operations' code generated from AWS's pinned model (decision 0348)") and
 its own row describes ("The S3 operations' code, generated from AWS's model
@@ -151,7 +151,7 @@ Each unit of `codegen/src/` no file of which is followed, and why; the
 units are those `ci/adopted/s3s.units` records of `codegen/` (s3s's crate's
 are `atomos-s3`'s).
 
-- `s3s:codegen/src/main.rs` -- the generator's program, which runs both of its generations; atomos's generation is the library `src/lib.rs`, run by `cargo xtask generate s3` through `atomos-manual-build`, never at build time
+- `s3s:codegen/src/main.rs` -- the generator's program, which runs both of its generations; atomos's generation is the library `src/lib.rs`, run by `cargo xtask build generated s3` through `atomos-manual-build`, never at build time
 - `s3s:codegen/src/v1/access.rs` -- the access-check trait generated for every operation; atomos decides access in its service layer (roadmap M23.1, part 2), not by generated hooks
 - `s3s:codegen/src/v1/aws_conv.rs` -- the conversions between s3s's types and AWS's SDK's; atomos generates no structures to convert and links no AWS SDK
 - `s3s:codegen/src/v1/aws_proxy.rs` -- a proxy to S3 through AWS's SDK; atomos serves S3 itself and proxies nothing

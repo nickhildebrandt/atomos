@@ -2,8 +2,8 @@
 
 //! The generated bindings to C libraries (decisions 0261 and 0422, and the owner's
 //! rule of 2026-12-22 for every C library: generated, one checked wrapper,
-//! only what atomos uses): their one generator, `cargo xtask binding`, and
-//! the job of the `deps` stage that holds each to it.
+//! only what atomos uses): their one generator, `cargo xtask build
+//! binding`, and the job of the `deps` stage that holds each to it.
 //!
 //! A binding is a crate's declarations of a library's C interface,
 //! `src/raw/ffi.rs`: bindgen's output over the headers the crate's
@@ -56,6 +56,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
+use atomos_arguments::{Argument, Arity, Choice, Command, Example, Invocation, Operand};
 use atomos_conformance::bindings;
 use atomos_output::Output;
 
@@ -64,6 +65,31 @@ use crate::process::{Program, Said};
 use crate::repository;
 use crate::run::Outcome;
 use crate::sysroot::{CHECKED_WITHIN, LAYING_DEADLINE, NOT_ITS_PINS};
+use crate::task::grammar::TASK_EXITS;
+use crate::task::{Misread, operands};
+
+/// `build binding`: the bindings named, or every one, written again;
+/// attached beneath `build`.
+pub static BUILD_BINDING: Command = Command {
+    description: "Writes each binding named, or every binding of the generator's table, from \
+                  its crate's bindings.h and bindings.list over the headers its source holds -- \
+                  a component's of the project's sysroot, laid first where it is not its pins, \
+                  or an installed package's -- in place.",
+    operands: &[Operand::new(
+        Argument::choice::<Binding>("CRATE"),
+        Arity::Any,
+        "a crate whose binding is written; every binding where none is named",
+    )],
+    examples: &[Example {
+        line: "cargo xtask build binding atomos-pam",
+        says: "Linux-PAM's binding written again from its headers",
+    }],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "binding",
+        "Write the bindings to C libraries again from their headers",
+    )
+};
 
 /// What the job says of a sysroot it finds not its pins: whose laying that
 /// is, as the job lays none.
@@ -202,7 +228,7 @@ impl Binding {
     pub fn laying(&self) -> &'static str {
         match self.source {
             Source::Package { .. } => "cargo xtask setup --for deps",
-            Source::Sysroot { .. } => "cargo xtask sysroot lay",
+            Source::Sysroot { .. } => "cargo xtask build sysroot",
         }
     }
 }
@@ -308,6 +334,18 @@ pub const BINDINGS: &[Binding] = &[
     },
 ];
 
+/// A binding is named on the command line by its crate's name, in
+/// [`BINDINGS`]'s order.
+impl Choice for Binding {
+    const NAMES: &'static [&'static [&'static str]] = &[
+        &["atomos-openssl"],
+        &["atomos-pam"],
+        &["atomos-zfs"],
+        &["atomos-syscall"],
+    ];
+    const VALUES: &'static [Self] = BINDINGS;
+}
+
 /// What a binding is generated from, and what the generator writes, under
 /// its crate: a change to any is a change to the binding.
 pub const INPUTS: [&str; 8] = [
@@ -366,7 +404,7 @@ pub type Installed<'a> = dyn Fn(&Binding) -> Result<Headers, Uninstalled> + 'a;
 /// removed after; `named` the base the run was given ([`base::VARIABLE`]),
 /// none for the repository's own.
 #[must_use]
-pub fn run(root: &Path, scratch: &Path, log: File, named: Option<&str>) -> Outcome {
+pub fn job(root: &Path, scratch: &Path, log: File, named: Option<&str>) -> Outcome {
     let sysroot = asked_laid(crate::sysroot::answering(root), LAID_BY_THE_RUN);
     let (lines, outcome) = on_the_machine(&sysroot, |installed, generate| {
         every(root, BINDINGS, named, scratch, installed, generate)
@@ -408,7 +446,7 @@ type Component<'a> = dyn Fn(&str) -> Result<Headers, Uninstalled> + 'a;
 
 /// The sysroot as the job and the task ask it once it was held to its pins
 /// -- by the job's run before its first job ([`reads_the_sysroot`]), by the
-/// task before it asks ([`task`]) --, `answering` its
+/// task before it asks ([`run`]) --, `answering` its
 /// `atomos-sysroot-check components`: that alone, never a laying, a
 /// sysroot not its pins said with `laid`, whose laying is at fault.
 fn asked_laid(
@@ -731,7 +769,7 @@ fn checked(
     let (path, file, task) = (
         binding.path,
         format!("{}/{BINDING}", binding.path),
-        format!("cargo xtask binding {}", binding.name()),
+        format!("cargo xtask build binding {}", binding.name()),
     );
     if !crate_root.is_dir() {
         return (
@@ -852,7 +890,7 @@ fn held(
 ) -> (Vec<String>, Outcome) {
     let (file, task, over) = (
         format!("{}/{BINDING}", binding.path),
-        format!("cargo xtask binding {}", binding.name()),
+        format!("cargo xtask build binding {}", binding.name()),
         binding.over(installed),
     );
     let binding_at = scratch.join(BINDING);
@@ -959,44 +997,6 @@ fn beyond(binding: &Binding, task: &str, outputs: &[Kept]) -> (Vec<String>, Outc
     (lines, Outcome::Passed)
 }
 
-/// A crate's name the task was given that names no binding of
-/// [`BINDINGS`].
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{name} names no binding; the bindings are {known}")]
-pub struct Unknown {
-    /// The name given.
-    name: String,
-    /// The bindings' names, in [`BINDINGS`]'s order.
-    known: String,
-}
-
-/// The bindings `arguments` name by their crate's name, in
-/// [`BINDINGS`]'s order; every binding where none is named.
-///
-/// # Errors
-///
-/// [`Unknown`], for the first name that names no binding.
-fn chosen(arguments: &[String]) -> Result<Vec<Binding>, Unknown> {
-    if let Some(unknown) = arguments.iter().find(|name| {
-        !BINDINGS
-            .iter()
-            .any(|binding| binding.name() == name.as_str())
-    }) {
-        let known: Vec<&str> = BINDINGS.iter().map(Binding::name).collect();
-        return Err(Unknown {
-            name: unknown.clone(),
-            known: known.join(", "),
-        });
-    }
-    Ok(BINDINGS
-        .iter()
-        .copied()
-        .filter(|binding| {
-            arguments.is_empty() || arguments.iter().any(|name| name == binding.name())
-        })
-        .collect())
-}
-
 /// Why the task wrote a binding not.
 #[derive(Debug, thiserror::Error)]
 pub enum Unwritten {
@@ -1071,36 +1071,41 @@ fn said(output: &Output, lines: &[Result<String, Unwritten>]) -> ExitCode {
     }
 }
 
-/// `cargo xtask binding [<crate>...]`: the bindings of the crates named,
-/// or every binding, written again in the repository the command runs in
-/// -- the sysroot, where one of them is a component's, held to its pins
-/// first as a run holds it ([`crate::sysroot::held`]).
-pub fn task(arguments: &[String], output: &Output) -> ExitCode {
-    let bindings = match chosen(arguments) {
-        Ok(bindings) => bindings,
-        Err(unknown) => {
-            output.error(&atomos_error::said(&unknown));
-            return ExitCode::from(crate::task::USAGE);
-        }
-    };
+/// The bindings `named` by their crate's name, in [`BINDINGS`]'s order,
+/// each once; every binding where none is named.
+fn chosen(named: &[Binding]) -> Vec<Binding> {
+    BINDINGS
+        .iter()
+        .copied()
+        .filter(|binding| named.is_empty() || named.contains(binding))
+        .collect()
+}
+
+/// `cargo xtask build binding [<CRATE>...]`: the bindings of the crates
+/// named, or every binding, written again in the repository the command
+/// runs in -- the sysroot, where one of them is a component's, held to its
+/// pins first as a run holds it ([`crate::sysroot::held`]): 0 where every
+/// one was written, 1 otherwise.
+pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misread> {
+    let bindings = chosen(&operands::<Binding>(invocation, 0)?);
     let here = std::env::current_dir().unwrap_or_default();
     let root = match repository::root(&here) {
         Ok(root) => root,
         Err(error) => {
             output.error(&atomos_error::said(&error));
-            return ExitCode::FAILURE;
+            return Ok(ExitCode::FAILURE);
         }
     };
     let of_the_sysroot = bindings
         .iter()
         .any(|binding| matches!(binding.source, Source::Sysroot { .. }));
     if of_the_sysroot && !held_for_the_task(&root, output) {
-        return ExitCode::FAILURE;
+        return Ok(ExitCode::FAILURE);
     }
     let sysroot = asked_laid(crate::sysroot::answering(&root), LAID_BY_THE_TASK);
-    on_the_machine(&sysroot, |installed, generate| {
+    Ok(on_the_machine(&sysroot, |installed, generate| {
         said(output, &written(&root, &bindings, installed, generate))
-    })
+    }))
 }
 
 /// Whether the sysroot of the workspace at `root` is its pins, where the
@@ -1133,15 +1138,17 @@ fn held_for_the_task(root: &Path, output: &Output) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsString;
     use std::path::{Path, PathBuf};
 
+    use atomos_arguments::{Asked as Read, Choice, Environment, Refusal};
     use atomos_output::Output;
 
     use super::{
         ANSWERERS, BINDING, BINDINGS, Binding, Enumerators, GENERATOR, Headers, INPUTS,
         LAID_BY_THE_RUN, LAID_BY_THE_TASK, Macros, Source, Uninstalled, Unwritten, answered,
-        asked_laid, chosen, component_of, every, generator, handles, installed_by, named_in,
-        on_the_machine, parted, reads_a_sysroot_of, run, said, version, written,
+        asked_laid, chosen, component_of, every, generator, handles, installed_by, job, named_in,
+        on_the_machine, parted, reads_a_sysroot_of, said, version, written,
     };
     use crate::process::Program;
     use crate::run::Outcome;
@@ -1348,7 +1355,7 @@ mod tests {
         );
         let generated = |lines: &[String]| {
             lines[0].contains(
-                "crates/atomos-x/src/raw/ffi.rs is what cargo xtask binding atomos-x writes, \
+                "crates/atomos-x/src/raw/ffi.rs is what cargo xtask build binding atomos-x writes, \
                  byte for byte, over libx-dev 1.0-1",
             )
         };
@@ -1384,14 +1391,16 @@ mod tests {
         assert_eq!(outcome, Outcome::Passed, "{lines:?}");
         assert_eq!(
             lines[1],
-            format!("        {file} is what cargo xtask binding atomos-x writes, byte for byte")
+            format!(
+                "        {file} is what cargo xtask build binding atomos-x writes, byte for byte"
+            )
         );
         write(root, handles::HANDLES, "by hand\n");
         let (lines, outcome) = judged(root, &base, &Ok(INSTALLED.to_owned()), None);
         assert!(matches!(outcome, Outcome::Failed(_)), "{lines:?}");
         assert!(
             lines[1].contains(&format!(
-                "{file} is not what cargo xtask binding atomos-x writes (decision 0422): line 1: \
+                "{file} is not what cargo xtask build binding atomos-x writes (decision 0422): line 1: \
                  committed \"by hand\""
             )),
             "{lines:?}"
@@ -1400,7 +1409,7 @@ mod tests {
         let (lines, _) = judged(root, &base, &Ok(INSTALLED.to_owned()), None);
         assert!(
             lines[1].contains(&format!(
-                "{file} is committed, and cargo xtask binding atomos-x writes it no more"
+                "{file} is committed, and cargo xtask build binding atomos-x writes it no more"
             )),
             "{lines:?}"
         );
@@ -1409,7 +1418,7 @@ mod tests {
         let (lines, _) = judged(root, &base, &Ok(INSTALLED.to_owned()), None);
         assert!(
             lines[1].contains(&format!(
-                "{file} is what cargo xtask binding atomos-x writes, and the crate does not hold it"
+                "{file} is what cargo xtask build binding atomos-x writes, and the crate does not hold it"
             )),
             "{lines:?}"
         );
@@ -1433,7 +1442,7 @@ mod tests {
         assert!(matches!(outcome, Outcome::Failed(_)), "{outcome:?}");
         assert!(
             lines[0].contains(
-                "src/raw/ffi.rs is not what cargo xtask binding atomos-x writes over libx-dev"
+                "src/raw/ffi.rs is not what cargo xtask build binding atomos-x writes over libx-dev"
             ) && lines[0]
                 .contains("line 3: committed \"pub fn by_hand() {}\", generated \"(nothing)\""),
             "{lines:?}"
@@ -1470,7 +1479,7 @@ mod tests {
             Some("bindgen 0.70.0"),
         );
         assert!(
-            lines[0].contains("cargo xtask binding atomos-x failed")
+            lines[0].contains("cargo xtask build binding atomos-x failed")
                 && lines[0].ends_with("bindgen 0.73.2 is needed, found: bindgen 0.70.0"),
             "{lines:?}"
         );
@@ -1544,7 +1553,7 @@ mod tests {
         let (lines, _) = judged(root, &base, &Ok(INSTALLED.to_owned()), None);
         assert!(
             reason(&lines).contains("ffi.rs could not be read")
-                && lines[1].contains("run cargo xtask binding atomos-x"),
+                && lines[1].contains("run cargo xtask build binding atomos-x"),
             "{lines:?}"
         );
     }
@@ -1636,7 +1645,7 @@ mod tests {
         let root = directory.path();
         let log = root.join("log");
         let judged = || {
-            let outcome = run(
+            let outcome = job(
                 root,
                 &root.join("scratch"),
                 std::fs::File::create(&log).expect("made"),
@@ -1709,26 +1718,87 @@ mod tests {
             .collect()
     }
 
+    /// The words of `line`, read by the driver's tree: the bindings
+    /// `build binding` writes of them, or the reader's refusal.
+    fn named(line: &str) -> Result<Vec<Binding>, atomos_arguments::Error> {
+        let words: Vec<OsString> = line.split_whitespace().map(OsString::from).collect();
+        match atomos_arguments::read(
+            &crate::task::grammar::PROGRAM,
+            &words,
+            &Environment::default(),
+        )? {
+            Read::Run(invocation) => Ok(chosen(
+                &crate::task::operands::<Binding>(&invocation, 0)
+                    .expect("the tree and the reading agree"),
+            )),
+            other => panic!("{line}: {other:?}"),
+        }
+    }
+
+    /// Verifies: REQ-CI-640, CLI-020, CLI-021, CLI-027. Technique:
+    /// partition (no crate, one, one by a prefix, one twice, both in
+    /// either order) and a refusal per kind (a crate of no binding, a
+    /// prefix of both, a former spelling). Oracle: specification (the
+    /// bindings' table, in its order, each once; a name of no binding
+    /// refused with exit 3 and the names there are).
+    #[test]
+    fn the_command_line_names_bindings_by_their_crates() {
+        let names = |bindings: Vec<Binding>| -> Vec<&'static str> {
+            bindings.iter().map(Binding::name).collect()
+        };
+        let read = |line: &str| names(named(line).expect(line));
+        let every_one: Vec<&str> = BINDINGS.iter().map(Binding::name).collect();
+        assert!(every_one.starts_with(&["atomos-openssl", "atomos-pam"]));
+        assert_eq!(read("build binding"), every_one, "every one, in order");
+        assert_eq!(read("build binding atomos-pam"), ["atomos-pam"]);
+        assert_eq!(read("build binding atomos-o"), ["atomos-openssl"]);
+        assert_eq!(
+            read("build binding atomos-pam atomos-openssl atomos-pam"),
+            ["atomos-openssl", "atomos-pam"]
+        );
+        for line in [
+            "build binding atomos-pam atomos-nothing",
+            "build binding atomos-",
+        ] {
+            let error = named(line).expect_err(line);
+            assert_eq!(error.status, crate::task::USAGE, "{line}");
+            assert!(
+                matches!(&error.refusal, Refusal::InvalidArgument { of, .. } if of == "CRATE"),
+                "{line}: {:?}",
+                error.refusal
+            );
+            let said = String::from_utf8_lossy(&error.report(std::ffi::OsStr::new("cargo xtask")))
+                .into_owned();
+            assert!(
+                said.contains("'atomos-openssl'") && said.contains("'atomos-pam'"),
+                "{said}"
+            );
+        }
+        for former in ["binding atomos-pam", "binding regenerate atomos-pam"] {
+            let refused = named(former).expect_err(former);
+            assert!(
+                matches!(refused.refusal, Refusal::UnknownCommand { .. }),
+                "{former}"
+            );
+        }
+    }
+
+    /// Verifies: CLI-027. Technique: exhaustive (every binding). Oracle:
+    /// specification (a binding is chosen by its crate's name, in the
+    /// table's order).
+    #[test]
+    fn every_binding_is_chosen_by_its_crate_s_name() {
+        let words: Vec<&str> = Binding::NAMES.iter().map(|group| group[0]).collect();
+        let crates: Vec<&str> = Binding::VALUES.iter().map(Binding::name).collect();
+        assert_eq!(words, crates);
+        assert_eq!(Binding::VALUES, BINDINGS);
+    }
+
     /// Verifies: REQ-CI-640. Technique: equivalence partitioning. Oracle:
     /// specification. The task writes the bindings named, or every one,
-    /// in place, says each, and exits 0 only where every one was written;
-    /// a name of no binding is refused with the names there are.
+    /// in place, says each, and exits 0 only where every one was written.
     #[test]
     fn the_task_writes_the_bindings_named_and_says_each() {
-        assert_eq!(chosen(&[]).expect("all"), BINDINGS, "every one, in order");
-        let one = chosen(&["atomos-pam".to_owned()]).expect("one");
-        assert_eq!(one, [BINDINGS[1]]);
-        let names: Vec<&str> = BINDINGS.iter().map(Binding::name).collect();
-        assert!(names.starts_with(&["atomos-openssl", "atomos-pam"]));
-        assert_eq!(
-            chosen(&["atomos-pam".to_owned(), "atomos-nothing".to_owned()])
-                .map_err(|unknown| unknown.to_string()),
-            Err(format!(
-                "atomos-nothing names no binding; the bindings are {}",
-                names.join(", ")
-            ))
-        );
-
         let (directory, _) = repository(INSTALLED);
         let root = directory.path();
         let lines = read(written(
@@ -1814,7 +1884,7 @@ mod tests {
             "atomos-sysroot-check answers no z of its pin, once the sysroot is laid"
         );
         assert_eq!(X.laying(), "cargo xtask setup --for deps");
-        assert_eq!(Z.laying(), "cargo xtask sysroot lay");
+        assert_eq!(Z.laying(), "cargo xtask build sysroot");
         assert_eq!(named_in(&Z, header_laid(&laid("0abc")).as_bytes()), None);
     }
 
@@ -1948,7 +2018,7 @@ mod tests {
         };
         assert!(
             why.starts_with(&format!(
-                "{file} is not what cargo xtask binding atomos-z writes over the sysroot's z 1, \
+                "{file} is not what cargo xtask build binding atomos-z writes over the sysroot's z 1, \
                  its pin 0bbb (decision 0422): line 1: committed \"// the sysroot's z 1, its pin \
                  0aaa\""
             )),
@@ -1981,10 +2051,10 @@ mod tests {
         let (lines, outcome) = judged_laid(root, &base, Some(&Ok(laid("0bbb"))));
         assert!(matches!(outcome, Outcome::Failed(_)), "{lines:?}");
         assert!(
-            lines[0].contains(&format!("{file} is not what cargo xtask binding atomos-z"))
-                && lines[0].ends_with(
-                    "line 4: committed \"pub fn by_hand() {}\", generated \"(nothing)\""
-                ),
+            lines[0].contains(&format!(
+                "{file} is not what cargo xtask build binding atomos-z"
+            )) && lines[0]
+                .ends_with("line 4: committed \"pub fn by_hand() {}\", generated \"(nothing)\""),
             "{lines:?}"
         );
 
@@ -1999,8 +2069,9 @@ mod tests {
         let (lines, outcome) = judged_laid(root, &base, Some(&Ok(laid("0bbb"))));
         assert!(matches!(outcome, Outcome::Failed(_)), "{lines:?}");
         assert!(
-            lines[0].contains(&format!("{file} is not what cargo xtask binding atomos-z"))
-                && lines[0].ends_with("line 4: committed (nothing), generated \"z_two\""),
+            lines[0].contains(&format!(
+                "{file} is not what cargo xtask build binding atomos-z"
+            )) && lines[0].ends_with("line 4: committed (nothing), generated \"z_two\""),
             "{lines:?}"
         );
 
@@ -2021,7 +2092,7 @@ mod tests {
                      its pin, once the sysroot is laid, whose headers it is generated from \
                      (decision 0422): openzfs's usr/include/z/z.h differs"
                 ),
-                "        \u{2192} cargo xtask sysroot lay".to_owned(),
+                "        \u{2192} cargo xtask build sysroot".to_owned(),
             ]
         );
     }

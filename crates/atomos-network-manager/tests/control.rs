@@ -869,7 +869,7 @@ fn seeds(target: &str) -> Vec<(String, Vec<u8>)> {
 fn the_control_fuzzer_s_seeds_are_read_as_what_they_stand_for() {
     // The seeds written by hand, by their names: the corpus grows by the
     // inputs the continuous fuzzing finds, each named by the day it was
-    // imported (`cargo xtask continuous import`), which no test names.
+    // imported (`cargo xtask __continuous import`), which no test names.
     let seeds: Vec<(String, Vec<u8>)> = seeds("read_control_messages")
         .into_iter()
         .filter(|(name, _)| {
