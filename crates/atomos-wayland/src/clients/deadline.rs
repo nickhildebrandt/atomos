@@ -122,6 +122,7 @@ use atomos_syscall_process::process::Pid;
 
 use super::Judged;
 use super::machine::{Machine, Observation};
+use crate::access::ClientAccess;
 use crate::locking::locked;
 
 /// A clock of the processor time a thread used: what a dispatch's
@@ -233,11 +234,34 @@ pub(crate) struct Disarmed {
     pub(crate) whole: Duration,
 }
 
+/// The client a dispatch is charged to: a duplicate of its socket, shut
+/// for reading once the dispatch used its budget, and what the display
+/// holds of it, told so first -- the words it is told as the display reads
+/// the end the shut made ([`ClientAccess::shut_for_time`]).
+#[derive(Debug, Clone)]
+pub(crate) struct Charged {
+    /// A duplicate of its socket.
+    pub(crate) socket: Arc<UnixStream>,
+    /// What the display holds of it.
+    pub(crate) access: Arc<ClientAccess>,
+}
+
+#[cfg(test)]
+impl Charged {
+    /// A public client of `socket`.
+    pub(crate) fn public(socket: Arc<UnixStream>) -> Self {
+        Self {
+            socket,
+            access: Arc::new(ClientAccess::public()),
+        }
+    }
+}
+
 /// One call under way.
 #[derive(Debug)]
 struct Armed {
-    /// The socket of the client charged, until the call is released.
-    socket: Option<Arc<UnixStream>>,
+    /// The client charged, until the call is released.
+    charged: Option<Charged>,
     /// The thread that dispatches it.
     thread: Pid,
     /// Its processor clock.
@@ -364,16 +388,16 @@ impl Deadline {
         })
     }
 
-    /// A dispatch, on the calling thread, of the client whose socket
-    /// `socket` duplicates begins, its account kept from its start where
+    /// A dispatch, on the calling thread, of the client `charged`
+    /// begins, its account kept from its start where
     /// `accounted`: what [`Deadline::disarm`] takes at its end.
     ///
     /// # Errors
     ///
     /// What the kernel answered for the calling thread's number or clock,
     /// or for the alarm's setting, none of which it is known to refuse.
-    pub(crate) fn arm(&self, socket: Arc<UnixStream>, accounted: bool) -> Result<Dispatch, Errno> {
-        self.begin(Some(socket), accounted)
+    pub(crate) fn arm(&self, charged: Charged, accounted: bool) -> Result<Dispatch, Errno> {
+        self.begin(Some(charged), accounted)
     }
 
     /// A call, on the calling thread, that destroys the objects of clients
@@ -387,20 +411,20 @@ impl Deadline {
         self.begin(None, false)
     }
 
-    /// A call begins, charged to the client of `socket` where one is given.
-    fn begin(&self, socket: Option<Arc<UnixStream>>, accounted: bool) -> Result<Dispatch, Errno> {
+    /// A call begins, charged to the client `charged` where one is given.
+    fn begin(&self, charged: Option<Charged>, accounted: bool) -> Result<Dispatch, Errno> {
         let thread = atomos_syscall::thread::gettid()?;
         let clock = ClockId::ThreadCpuTime(thread);
         let began = self.shared.processor.used(clock)?;
         let mark = Arc::new(Mark::new(accounted.then_some(began)));
         // A call no client is charged is released from its start.
-        let released = Cell::new(socket.is_none().then_some(began));
+        let released = Cell::new(charged.is_none().then_some(began));
         let first = self.bound.first();
         let look = Instant::now() + first;
         let mut slot = locked(&self.shared.slot);
         alarmed(&self.shared.alarm, Some(first))?;
         slot.armed = Some(Armed {
-            socket,
+            charged,
             thread,
             clock,
             began,
@@ -487,7 +511,7 @@ impl Dispatch {
             .as_mut()
             .filter(|armed| Arc::ptr_eq(&armed.mark, &self.mark))
         {
-            armed.socket = None;
+            armed.charged = None;
         }
         drop(slot);
         self.released.set(Some(now));
@@ -586,7 +610,7 @@ fn look(
             None => armed.mark.set(armed.began.saturating_add(used)),
         }
     }
-    let Some(socket) = &armed.socket else {
+    let Some(charged) = &armed.charged else {
         return Verdict::Later(account.map(at));
     };
     let charge = match &mut armed.judging {
@@ -609,10 +633,12 @@ fn look(
             if let Some(left) = judged.checked_sub(own).filter(|left| !left.is_zero()) {
                 left
             } else {
+                // Told first, as the display reads the end the shut makes.
+                charged.access.shut_for_time();
                 // The read side alone: a socket already shut or gone
                 // answers an error, which changes nothing.
-                let _shut = socket.shutdown(Shutdown::Read);
-                drain(socket);
+                let _shut = charged.socket.shutdown(Shutdown::Read);
+                drain(&charged.socket);
                 return Verdict::Shut(Judged {
                     used,
                     measured,
@@ -708,8 +734,8 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        Armed, Bound, Deadline, Judged, Machine, Mark, Shared, Slot, ThreadClocks, Verdict, keep,
-        locked, look,
+        Armed, Bound, Charged, Deadline, Judged, Machine, Mark, Shared, Slot, ThreadClocks,
+        Verdict, keep, locked, look,
     };
 
     /// The bound of the tests that decide a step themselves: a budget of
@@ -769,7 +795,7 @@ mod tests {
         let (ours, theirs) = UnixStream::pair().expect("a pair");
         let thread = atomos_syscall::thread::gettid().expect("own");
         let armed = Armed {
-            socket: Some(Arc::new(ours)),
+            charged: Some(Charged::public(Arc::new(ours))),
             thread,
             clock: ClockId::ThreadCpuTime(thread),
             began: Duration::ZERO,
@@ -917,7 +943,7 @@ mod tests {
         let machine = taking_nothing(directory.path());
         let now = Instant::now();
         let (mut armed, _theirs) = armed(now);
-        armed.socket = None;
+        armed.charged = None;
         // Short of its account, looked at again for it alone, however near
         // the budget.
         assert_eq!(
@@ -942,7 +968,7 @@ mod tests {
         assert_eq!(slot.shut, None);
         // So, too, where the thread itself finds nothing left at a look.
         let (mut released, _theirs) = self::armed(now);
-        released.socket = None;
+        released.charged = None;
         released.mark.set(Duration::ZERO);
         slot.armed = Some(released);
         assert_eq!(slot.next(now, ended, BOUND, &machine), None);
@@ -1008,7 +1034,9 @@ mod tests {
         let ours = Arc::new(ours);
         for _ in 0..3 {
             let armed = Instant::now();
-            let dispatch = deadline.arm(Arc::clone(&ours), false).expect("armed");
+            let dispatch = deadline
+                .arm(Charged::public(Arc::clone(&ours)), false)
+                .expect("armed");
             busy(Duration::from_millis(5));
             let disarmed = deadline.disarm(&dispatch);
             assert_eq!(disarmed.shut, None);
@@ -1032,7 +1060,9 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let deadline = deadline(Timeout::Answer.duration(), directory.path());
         let (ours, _theirs) = UnixStream::pair().expect("a pair");
-        let dispatch = deadline.arm(Arc::new(ours), true).expect("armed");
+        let dispatch = deadline
+            .arm(Charged::public(Arc::new(ours)), true)
+            .expect("armed");
         assert!(dispatch.mark().get().is_some());
         let _disarmed = deadline.disarm(&dispatch);
     }
@@ -1043,7 +1073,9 @@ mod tests {
         let budget = Duration::from_millis(400);
         let deadline = deadline(budget, directory.path());
         let (ours, _theirs) = UnixStream::pair().expect("a pair");
-        let dispatch = deadline.arm(Arc::new(ours), false).expect("armed");
+        let dispatch = deadline
+            .arm(Charged::public(Arc::new(ours)), false)
+            .expect("armed");
         // Busy until the thread set the mark, which it does once the
         // dispatch used an eighth of the budget, looked at no later than a
         // sixteenth after.
@@ -1080,7 +1112,9 @@ mod tests {
         theirs.write_all(&vec![7_u8; 65_536]).expect("queued");
         let clock = own_clock();
         let began = super::used(clock).expect("read");
-        let dispatch = deadline.arm(Arc::clone(&ours), false).expect("armed");
+        let dispatch = deadline
+            .arm(Charged::public(Arc::clone(&ours)), false)
+            .expect("armed");
         // The compositor's thread, held busy by the client, which writes on
         // until it is refused: the socket is shut.
         let opened = Instant::now();
@@ -1117,7 +1151,9 @@ mod tests {
         let mut read = Vec::new();
         assert_eq!((&*ours).read_to_end(&mut read).expect("read"), 0);
         // The next dispatch starts unshut, and so is it said.
-        let dispatch = deadline.arm(Arc::clone(&ours), false).expect("armed");
+        let dispatch = deadline
+            .arm(Charged::public(Arc::clone(&ours)), false)
+            .expect("armed");
         assert_eq!(deadline.disarm(&dispatch).shut, None);
     }
 
@@ -1128,7 +1164,9 @@ mod tests {
         let deadline = deadline(budget, directory.path());
         let (ours, mut theirs) = UnixStream::pair().expect("a pair");
         let ours = Arc::new(ours);
-        let dispatch = deadline.arm(Arc::clone(&ours), false).expect("armed");
+        let dispatch = deadline
+            .arm(Charged::public(Arc::clone(&ours)), false)
+            .expect("armed");
         busy(budget / 8);
         let released = dispatch.release();
         // Released once: a second release changes nothing.
@@ -1173,7 +1211,9 @@ mod tests {
         let deadline = deadline(budget, directory.path());
         let (ours, mut theirs) = UnixStream::pair().expect("a pair");
         let ours = Arc::new(ours);
-        let dispatch = deadline.arm(Arc::clone(&ours), false).expect("armed");
+        let dispatch = deadline
+            .arm(Charged::public(Arc::clone(&ours)), false)
+            .expect("armed");
         #[expect(
             clippy::disallowed_methods,
             reason = "the case's subject: a dispatch held still for four budgets, past its own"
@@ -1247,7 +1287,9 @@ mod tests {
         assert_eq!(alarm(&deadline), None);
         for _ in 0..3 {
             let (ours, _theirs) = UnixStream::pair().expect("a pair");
-            let dispatch = deadline.arm(Arc::new(ours), false).expect("armed");
+            let dispatch = deadline
+                .arm(Charged::public(Arc::new(ours)), false)
+                .expect("armed");
             let set = alarm(&deadline).expect("set while the dispatch is armed");
             assert!(set <= budget / 8, "{set:?}");
             assert!(locked(&deadline.shared.slot).armed.is_some());

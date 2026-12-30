@@ -8038,7 +8038,13 @@ foreign macro writes into its expansion.
     the error of a public function a member calls is called by that
     member in this sense: `atomos-xml`'s `Malformed` and `Construct`,
     which its `read` returns inside `Invalid::Syntax` for a caller to
-    match on (the coordinator's ruling of 2026-12-28).
+    match on (the coordinator's ruling of 2026-12-28). A member's own
+    integration tests and fuzz targets count as callers where they test the
+    crate's own boundary from outside -- `atomos-wayland-server`'s
+    `Handle::destroy_object` called by `atomos-wayland`'s tests, its
+    `Handle::queued_descriptors` by the fuzz target `read_wire_message` --
+    and the item's doc says who calls it; an item only a unit test of the
+    crate needs is `pub(crate)` (the coordinator's ruling of 2026-12-30).
 
     **Every crate declares what it is** (C-ORIGIN-1), once, in its
     manifest's `[package.metadata.atomos.origin]`: its `kind`, one of five,

@@ -269,3 +269,78 @@ fn requests_sent_at_once_are_read_back_in_order_each_descriptor_beside_its_own()
     assert_eq!(connection.held(), [0_u8; 0]);
     assert_eq!(connection.queued_descriptors(), 0);
 }
+
+/// Verifies: R22.33, ST-7 (a client's queues bounded, and their memory
+/// returned). Technique: state transition -- a burst queued past what the
+/// socket takes, read late, the queue emptied. Oracle: the desktop-quality
+/// stability suite's finding that a compositor kept what a burst grew it
+/// by (§6.1): the queue keeps no more than its mark once all of it was
+/// sent.
+#[test]
+fn a_burst_read_late_gives_its_memory_back_once_all_of_it_was_sent() {
+    let (mut connection, peer) = pair();
+    let told = Message {
+        sender_id: 3,
+        opcode: 0,
+        args: [Argument::Array(Box::new(vec![7; 1024]))]
+            .into_iter()
+            .collect(),
+    };
+    // Some 512 KiB: more than the socket takes before its peer reads.
+    for _ in 0..512 {
+        connection.write(&told).expect("queued");
+    }
+    assert!(connection.flush().is_err(), "the socket took it all");
+    assert!(connection.outgoing.capacity() > 64 * 1024);
+    let mut read = 0;
+    let mut buffer = [0_u8; 4096];
+    while connection.unsent() > 0 {
+        while let Ok(received) = recvmsg(&peer, &mut buffer, RecvFlags::DONTWAIT) {
+            read += received.length;
+        }
+        let _sent = connection.flush();
+    }
+    while let Ok(received) = recvmsg(&peer, &mut buffer, RecvFlags::DONTWAIT) {
+        read += received.length;
+    }
+    assert_eq!(read, 512 * (wire::HEADER + 4 + 1024));
+    assert!(
+        connection.outgoing.capacity() <= super::KEPT_BYTES,
+        "{} kept",
+        connection.outgoing.capacity()
+    );
+}
+
+/// Verifies: R22.33 (the memory of a client's queue returned, and no
+/// allocation a turn below its mark). Technique: boundary -- a queue of
+/// 16 KiB, of its mark, and of a byte past it, emptied. Oracle: the
+/// independent review of block wlfindings (FL-11: no allocation a frame):
+/// at or below the mark the queue is neither moved nor shrunk; past it, it
+/// is given back to the mark (where the allocator puts what is kept is its
+/// own).
+#[test]
+fn an_emptied_queue_keeps_its_memory_up_to_its_mark_and_gives_back_what_lies_past() {
+    let told = Message {
+        sender_id: 3,
+        opcode: 0,
+        args: [Argument::Array(Box::new(vec![7; 4]))]
+            .into_iter()
+            .collect(),
+    };
+    for (capacity, kept, given_back) in [
+        (16 * 1024, 16 * 1024, false),
+        (super::KEPT_BYTES, super::KEPT_BYTES, false),
+        (super::KEPT_BYTES + 1, super::KEPT_BYTES, true),
+    ] {
+        let (mut connection, _peer) = pair();
+        connection.outgoing = Vec::with_capacity(capacity);
+        let held = connection.outgoing.as_ptr();
+        connection.write(&told).expect("queued");
+        connection.flush().expect("sent");
+        assert_eq!(connection.unsent(), 0, "{capacity}");
+        assert_eq!(connection.outgoing.capacity(), kept, "{capacity}");
+        if !given_back {
+            assert_eq!(connection.outgoing.as_ptr(), held, "{capacity}: moved");
+        }
+    }
+}

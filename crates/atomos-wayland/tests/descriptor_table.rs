@@ -76,7 +76,10 @@ fn a_flood_of_pools_and_planes_ends_at_its_bound_before_the_table_fills() {
         world.assert_neighbour_drawn(&mut neighbour);
         highest = highest.max(open_in_the_table());
     }
-    assert_eq!(world.assert_refused("wl_display", NO_MEMORY), EXHAUSTED);
+    assert_eq!(
+        world.assert_refused("wl_display", NO_MEMORY),
+        format!("wl_display#1: {EXHAUSTED}")
+    );
     assert!(
         sent <= quota::DESCRIPTORS + BURST,
         "ended within a burst of its bound, after {sent}"

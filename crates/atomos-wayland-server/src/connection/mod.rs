@@ -19,7 +19,8 @@
 //! never served as if whole ([`Filled::Truncated`]). What is written for
 //! the client grows to [`OUTGOING_BYTES`] and [`OUTGOING_DESCRIPTORS`]
 //! beyond what its socket takes, as libwayland 1.23's buffer grows to its
-//! bound; past it the connection is backlogged ([`Backlogged`]).
+//! bound; past it the connection is backlogged ([`Backlogged`]). Once all
+//! of it was sent, the queue gives back what a burst grew it by.
 //!
 //! [`DESCRIPTORS`]: crate::bounds::DESCRIPTORS
 
@@ -39,6 +40,13 @@ use crate::wire::{self, Arguments, Malformed, Unwritable};
 
 /// The most bytes one send hands the kernel: a page, as libwayland sends.
 const SEND_BYTES: usize = 4096;
+
+/// The bytes of queue an emptied connection keeps for the next turn's
+/// events: about what a socket takes before its peer reads. A client sent
+/// less each turn -- a shell component's 16 KiB pieces among them -- never
+/// has its queue grown and given back again; what a burst grew it by past
+/// this is given back once the burst was sent.
+const KEPT_BYTES: usize = 64 * 1024;
 
 /// The most descriptors one send hands the kernel beside its bytes:
 /// libwayland's `MAX_FDS_OUT`, which its client reads at most at once.
@@ -255,6 +263,11 @@ impl Connection {
             }
         }
         self.outgoing.drain(..sent);
+        // A burst sent whole gives back what it grew the queue by past
+        // what is kept for the next turns; below that, nothing is moved.
+        if self.outgoing.is_empty() && self.outgoing.capacity() > KEPT_BYTES {
+            self.outgoing.shrink_to(KEPT_BYTES);
+        }
         result
     }
 

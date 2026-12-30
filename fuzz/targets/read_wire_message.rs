@@ -371,11 +371,12 @@ fn exercise(data: &[u8], spare: &File) {
                     SendFlags::DONTWAIT | SendFlags::NOSIGNAL,
                 );
             }
-            let _dispatched = display.dispatch_clients(&mut fuzzer);
+            // The reader the compositor calls for each client ready.
+            let _dispatched = display.dispatch_client(&mut fuzzer, &client, &());
             counted(&handle, &client, &fuzzer);
         }
         drop(ours);
-        let _dispatched = display.dispatch_clients(&mut fuzzer);
+        let _dispatched = display.dispatch_client(&mut fuzzer, &client, &());
         display.clean_up(&mut fuzzer, &());
         // What the handler kept, it lets go of as its client goes.
         fuzzer.kept.clear();

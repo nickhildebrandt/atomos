@@ -55,6 +55,7 @@ use std::sync::Arc;
 
 use wayland_backend::protocol::Message;
 
+use crate::client::{Wrong, subject, told};
 use crate::core::{IMPLEMENTATION, INVALID_METHOD};
 use crate::state::{Handle, ObjectData};
 use crate::{Client, ClientId, DisplayHandle, Kept, ObjectId, Resource, Unread};
@@ -305,28 +306,28 @@ where
             return;
         };
         let (sender, opcode) = (message.sender_id.clone(), message.opcode);
+        // The request, in the server's one form.
+        let of = || {
+            let interface = sender.interface();
+            let request = interface
+                .requests
+                .get(usize::from(opcode))
+                .map(|request| request.name);
+            subject(Some(interface.name), sender.protocol_id(), request)
+        };
         let (resource, parsed) = match I::parse_request(&display, message, Permit::new()) {
             Ok(parsed) => parsed,
             Err(Unread::BadMessage { .. }) => {
-                // Said as wayland-server 0.31.14 said it, and told the
-                // client, which wayland-server never told.
-                handle.post_display_error(
-                    &client,
-                    INVALID_METHOD,
-                    &format!(
-                        "Malformed request received for id {} and opcode {opcode}.",
-                        sender.protocol_id()
-                    ),
-                );
+                // Told the client -- which wayland-server 0.31.14 never told
+                // it, and only logged.
+                let said = told(&of(), &Wrong::BadArgument);
+                handle.post_display_error(&client, INVALID_METHOD, &said);
                 return;
             }
         };
         let Some(udata) = resource.data::<U>() else {
-            handle.post_display_error(
-                &client,
-                IMPLEMENTATION,
-                "the compositor holds the object with data of another type",
-            );
+            let said = told(&of(), &Wrong::OtherData);
+            handle.post_display_error(&client, IMPLEMENTATION, &said);
             return;
         };
         let mut init = DataInit::new(handle);

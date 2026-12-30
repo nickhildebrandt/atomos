@@ -80,7 +80,7 @@ pub use crate::core::{WL_CALLBACK_INTERFACE, WL_DISPLAY_INTERFACE, WL_REGISTRY_I
 pub use dispatch::{DataInit, Dispatch, Make, New, Parsed, Permit, ResourceData, Served, Taken};
 pub use display::{Display, DisplayHandle, Unmade};
 pub use global::GlobalDispatch;
-pub use id::{ClientId, DisconnectReason, GlobalId, InvalidId, ObjectId};
+pub use id::{ClientId, DisconnectReason, GlobalId, InvalidId, ObjectId, Unsent};
 pub use ledger::{Descriptors, Kept};
 pub use listening::{ListeningSocket, Unheld};
 pub use registry::GlobalInfo;

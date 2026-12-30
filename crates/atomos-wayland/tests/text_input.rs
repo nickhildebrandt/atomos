@@ -138,11 +138,11 @@ fn a_client_that_names_the_input_method_s_global_unseen_is_refused() {
         "{}",
         error.message
     );
-    // In libwayland's words: a global the client may not see is no global.
+    // A global the client may not see is no global.
     assert!(
         error
             .message
-            .starts_with("invalid global zwp_input_method_manager_v2"),
+            .ends_with(&format!(".bind: there is no global {}", name + 1)),
         "{}",
         error.message
     );
@@ -1268,8 +1268,13 @@ fn version_2_s_requests_are_refused_at_version_1() {
         assert_eq!(
             error.message,
             format!(
-                "invalid method {opcode} (since 1 < 2), object zwp_text_input_v3#{}",
-                field.input.id().protocol_id()
+                "zwp_text_input_v3#{}.{}: the request is of version 2, the object of version 1",
+                field.input.id().protocol_id(),
+                match opcode {
+                    8 => "set_available_actions",
+                    9 => "show_input_panel",
+                    _ => "hide_input_panel",
+                }
             ),
             "{opcode}"
         );

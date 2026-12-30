@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Follows `wayland-backend`: `src/rs/server_impl/client.rs`; the reading of a
-//! request in libwayland 1.23's order, the reserved ids and the refusals in
-//! place of its panics are atomos's own.
+//! request in libwayland 1.23's order, the reserved ids, the refusals in place
+//! of its panics and the words of every refusal are atomos's own.
 //!
 //! One client, as the server holds it: its connection, its objects, and the
 //! reading of its next request.
@@ -16,7 +16,16 @@
 //! `invalid_method`. Where wayland-backend 0.3.17 panicked under its lock --
 //! an event of an opcode or signature the object's interface does not
 //! have, an object of another client in an event -- the event is refused
-//! here, and nothing is sent ([`InvalidId`]).
+//! here, and nothing is sent ([`Unsent::Invalid`]); so is an event newer
+//! than the object's version, which wayland-backend refused by a panic too
+//! ([`Unsent::Newer`], at which the handle stops a test build once the lock
+//! is let go).
+//!
+//! The codes, and the object each is posted on, are libwayland's, which a
+//! client reads; the words are atomos's, in one form: what the request was
+//! sent on and which it was -- `interface#id.request`, or as much of it as
+//! is known; what the connection carried, no one request, is said of its
+//! display, `wl_display#1` -- then, after a colon, what was wrong.
 
 use std::ffi::CString;
 use std::os::fd::{BorrowedFd, OwnedFd};
@@ -38,11 +47,112 @@ use crate::map::{Entry, ObjectMap, Role, SERVER_IDS};
 use crate::registry::Registry;
 use crate::state::{ClientData, Destructor, GlobalHandler, ObjectData};
 use crate::wire::{self, Arguments, Framing, Header, Malformed};
-use crate::{ClientId, DisconnectReason, GlobalId, InvalidId, ObjectId};
+use crate::{ClientId, DisconnectReason, GlobalId, InvalidId, ObjectId, Unsent};
 
 /// A request's arguments, each object named and each new id reserved, with
 /// the ids reserved.
 type Named = (Arguments<ObjectId, Kept<OwnedFd>>, Vec<ObjectId>);
+
+/// An argument of a request that names what it may not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Misnamed {
+    /// An object the client does not hold.
+    Absent(u32),
+    /// An object of another interface than the argument's, by its id.
+    Other(u32),
+    /// A new id the client may not take: 0, one in use, one of the
+    /// server's side, or more than one past the highest the client took.
+    NewId(u32),
+}
+
+impl std::fmt::Display for Misnamed {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // No interface's name: the words stay within what the wire carries
+        // whatever the objects are ([`ERROR_BYTES`]).
+        match self {
+            Self::Absent(id) => write!(formatter, "object {id} is none of the client's"),
+            Self::Other(id) => write!(formatter, "object {id} is not of the argument's interface"),
+            Self::NewId(id) => write!(formatter, "new id {id} is not the client's to take"),
+        }
+    }
+}
+
+/// What the server found wrong, in its own words -- beside the wire's
+/// ([`Malformed`]), an argument's ([`Misnamed`]) and a bind's
+/// ([`crate::registry::Unbindable`]) -- each said after what it was found
+/// in ([`told`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Wrong {
+    /// A request on an id the client holds no object at.
+    NoObject,
+    /// A request of an opcode its interface has not.
+    NoRequest(u16),
+    /// A request newer than its object.
+    Newer {
+        /// The request's version.
+        since: u32,
+        /// The object's.
+        version: u32,
+    },
+    /// A request the server read other than its own table says.
+    Misread,
+    /// An object the compositor holds with data of another type than its
+    /// handler's.
+    OtherData,
+    /// An argument the generated parse refuses.
+    BadArgument,
+    /// An event longer than the wire carries.
+    EventTooLong,
+    /// An event whose descriptor could not be duplicated.
+    Unduplicated,
+    /// Descriptors the kernel closed (`MSG_CTRUNC`).
+    Truncated,
+}
+
+impl std::fmt::Display for Wrong {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoObject => formatter.write_str("no object of the client has this id"),
+            Self::NoRequest(opcode) => write!(formatter, "the interface has no request {opcode}"),
+            Self::Newer { since, version } => write!(
+                formatter,
+                "the request is of version {since}, the object of version {version}"
+            ),
+            Self::Misread => {
+                formatter.write_str("the compositor read it other than its own table says")
+            }
+            Self::OtherData => {
+                formatter.write_str("the compositor holds the object with data of another type")
+            }
+            Self::BadArgument => formatter.write_str("an argument is not one the request takes"),
+            Self::EventTooLong => {
+                formatter.write_str("the event would be longer than the wire carries")
+            }
+            Self::Unduplicated => {
+                formatter.write_str("a descriptor of the event could not be duplicated")
+            }
+            Self::Truncated => formatter.write_str(
+                "the kernel closed descriptors the client sent: the compositor's table of \
+                 descriptors was full (MSG_CTRUNC)",
+            ),
+        }
+    }
+}
+
+/// `wrong` said of `subject` in the server's one form: `subject: wrong`.
+pub(crate) fn told(subject: &str, wrong: &dyn std::fmt::Display) -> String {
+    format!("{subject}: {wrong}")
+}
+
+/// What a request was sent on, and which it was, as far as it is known:
+/// `interface#id.request`, `interface#id`, or `#id`.
+pub(crate) fn subject(interface: Option<&str>, id: u32, request: Option<&str>) -> String {
+    let object = format!("{}#{id}", interface.unwrap_or_default());
+    match request {
+        Some(request) => format!("{object}.{request}"),
+        None => object,
+    }
+}
 
 /// The most bytes of words libwayland sends in a `wl_display.error`: its
 /// buffer of 128, less the NUL (`wl_resource_post_error_vargs`).
@@ -249,13 +359,14 @@ impl<D> ClientState<D> {
     /// # Errors
     ///
     /// [`InvalidId`] for an object the client does not hold, an opcode its
-    /// interface has not, arguments of another signature than the
-    /// event's, or an object named of another client or interface.
+    /// interface has not, an event newer than the object's version,
+    /// arguments of another signature than the event's, or an object named
+    /// of another client or interface.
     pub(crate) fn send_event(
         &mut self,
         message: Message<ObjectId, BorrowedFd<'_>>,
         destructors: &mut Vec<Destructor<D>>,
-    ) -> Result<(), InvalidId> {
+    ) -> Result<(), Unsent> {
         if self.killed {
             return Ok(());
         }
@@ -270,6 +381,19 @@ impl<D> ClientState<D> {
             .events
             .get(usize::from(opcode))
             .ok_or(InvalidId)?;
+        // The client parses no event its object's version has not: a
+        // handler's omission, refused -- where wayland-backend 0.3.17
+        // panicked, under its lock, which no panic here is under; the
+        // handle stops a test build at it once the lock is let go.
+        if entry.version < description.since {
+            return Err(Unsent::Newer {
+                interface: entry.interface.name,
+                id: sender_id.protocol_id,
+                event: description.name,
+                since: description.since,
+                version: entry.version,
+            });
+        }
         let role = entry.role.clone();
         let written = self.event_arguments(description, args)?;
         self.write(sender_id.protocol_id, opcode, written);
@@ -361,29 +485,42 @@ impl<D> ClientState<D> {
             Err(Backlogged::Unread) => self.kill(DisconnectReason::Backlogged),
             Err(Backlogged::Closed) => self.kill(DisconnectReason::ConnectionClosed),
             Err(Backlogged::Unwritable(why)) => {
-                let said = match why {
-                    wire::Unwritable::TooLong => {
-                        "the compositor would have sent an event longer than the wire carries"
-                    }
-                    wire::Unwritable::Descriptor => {
-                        "the compositor could not duplicate a descriptor it was to send"
-                    }
+                let wrong = match why {
+                    wire::Unwritable::TooLong => Wrong::EventTooLong,
+                    wire::Unwritable::Descriptor => Wrong::Unduplicated,
                 };
-                self.post_display_error(IMPLEMENTATION, said);
+                // Said of the event: its object, and which event it was.
+                let interface = self.map.entry(sender).map(|entry| entry.interface);
+                let event = interface
+                    .and_then(|interface| interface.events.get(usize::from(opcode)))
+                    .map(|event| event.name);
+                let of = subject(interface.map(|interface| interface.name), sender, event);
+                self.post_display_error(IMPLEMENTATION, &told(&of, &wrong));
             }
+        }
+    }
+
+    /// The client's `wl_display`.
+    pub(crate) fn display(&self) -> ObjectId {
+        ObjectId {
+            protocol_id: DISPLAY_ID,
+            serial: 0,
+            client: self.id.clone(),
+            interface: &WL_DISPLAY_INTERFACE,
         }
     }
 
     /// The client told `wl_display.error` `code` on its `wl_display`, and
     /// ended.
     pub(crate) fn post_display_error(&mut self, code: u32, message: &str) {
-        let display = ObjectId {
-            protocol_id: DISPLAY_ID,
-            serial: 0,
-            client: self.id.clone(),
-            interface: &WL_DISPLAY_INTERFACE,
-        };
-        self.post_error(&display, code, message);
+        self.post_error(&self.display(), code, message);
+    }
+
+    /// The client ended with `code` for what its connection carried, not
+    /// any one request: said of its display, `wl_display#1: what`.
+    fn refuse_connection(&mut self, code: u32, what: &dyn std::fmt::Display) {
+        let display = subject(Some(WL_DISPLAY_INTERFACE.name), DISPLAY_ID, None);
+        self.post_display_error(code, &told(&display, what));
     }
 
     /// The client told `wl_display.error` `code` on `object`, which may be
@@ -458,20 +595,22 @@ impl<D> ClientState<D> {
                 Framing::Incomplete => match self.connection.fill(ledger, &self.id) {
                     Filled::Read => {}
                     Filled::Empty => return Next::Wait,
+                    // The end of the file: the client hung up, or the
+                    // compositor shut the socket's read side, and tells it
+                    // why on its write side, still open.
                     Filled::Closed => {
-                        self.kill(DisconnectReason::ConnectionClosed);
+                        match self.data.shut_with() {
+                            Some((code, said)) => self.post_display_error(code, said),
+                            None => self.kill(DisconnectReason::ConnectionClosed),
+                        }
                         return Next::Ended;
                     }
                     Filled::PastBound => {
-                        self.post_display_error(NO_MEMORY, crate::bounds::EXHAUSTED);
+                        self.refuse_connection(NO_MEMORY, &crate::bounds::EXHAUSTED);
                         return Next::Ended;
                     }
                     Filled::Truncated => {
-                        self.post_display_error(
-                            IMPLEMENTATION,
-                            "the kernel closed descriptors the client sent: the compositor's \
-                             table of descriptors was full (MSG_CTRUNC)",
-                        );
+                        self.refuse_connection(IMPLEMENTATION, &Wrong::Truncated);
                         return Next::Ended;
                     }
                 },
@@ -479,60 +618,44 @@ impl<D> ClientState<D> {
         }
     }
 
-    /// The client ended with `invalid_method` for a frame `malformed`.
+    /// The client ended with `invalid_method` for a frame `malformed`: the
+    /// request, as far as it was read, and what in its frame was wrong.
     fn refuse(&mut self, header: &Header, message: Option<&MessageDesc>, malformed: Malformed) {
         let interface = self
             .map
             .entry(header.sender)
-            .map_or("unknown", |entry| entry.interface.name);
-        // libwayland 1.23.1's words for a request it cannot read
-        // (`src/wayland-server.c:430-434`), and after them what in the frame
-        // was refused, which libwayland logs alone; a frame too long to be
-        // read at all, which libwayland waits for without end, is atomos's
-        // own case, said in the same manner.
-        let said = match message {
-            Some(message) => format!(
-                "invalid arguments for {interface}#{}.{}: {}",
-                header.sender,
-                message.name,
-                malformed.said()
-            ),
-            None => format!(
-                "invalid arguments for {interface}#{}: {}",
-                header.sender,
-                malformed.said()
-            ),
-        };
-        self.post_display_error(INVALID_METHOD, &said);
+            .map(|entry| entry.interface.name);
+        let of = subject(
+            interface,
+            header.sender,
+            message.map(|message| message.name),
+        );
+        self.post_display_error(INVALID_METHOD, &told(&of, &malformed.said()));
     }
 
     /// The request whose whole frame `header` heads, judged and read.
     fn read(&mut self, header: Header, registry: &mut Registry<D>) -> Next<D> {
-        // Each refusal in libwayland 1.23.1's words and order
-        // (`src/wayland-server.c:389-418`).
+        // Each refusal with libwayland 1.23.1's code and in its order
+        // (`src/wayland-server.c:389-418`), which a client reads; in
+        // atomos's words, which it only prints.
         let Some(entry) = self.map.object(header.sender).cloned() else {
-            self.post_display_error(INVALID_OBJECT, &format!("invalid object {}", header.sender));
+            let of = subject(None, header.sender, None);
+            self.post_display_error(INVALID_OBJECT, &told(&of, &Wrong::NoObject));
             return Next::Ended;
         };
         let name = entry.interface.name;
         let Some(description) = entry.interface.requests.get(usize::from(header.opcode)) else {
-            self.post_display_error(
-                INVALID_METHOD,
-                &format!(
-                    "invalid method {}, object {name}#{}",
-                    header.opcode, header.sender
-                ),
-            );
+            let of = subject(Some(name), header.sender, None);
+            self.post_display_error(INVALID_METHOD, &told(&of, &Wrong::NoRequest(header.opcode)));
             return Next::Ended;
         };
         if entry.version < description.since {
-            self.post_display_error(
-                INVALID_METHOD,
-                &format!(
-                    "invalid method {} (since {} < {}), object {name}#{}",
-                    header.opcode, entry.version, description.since, header.sender
-                ),
-            );
+            let of = subject(Some(name), header.sender, Some(description.name));
+            let newer = Wrong::Newer {
+                since: description.since,
+                version: entry.version,
+            };
+            self.post_display_error(INVALID_METHOD, &told(&of, &newer));
             return Next::Ended;
         }
         let arguments = match self.connection.read(header.length, description.signature) {
@@ -546,9 +669,12 @@ impl<D> ClientState<D> {
         match entry.role.clone() {
             Some(Role::Registry) => self.bind(&sender, arguments, registry),
             Some(Role::Served(handler)) => {
-                let Some((args, _)) = self.named_arguments(&entry, description, arguments) else {
-                    self.invalid_arguments(&sender, description);
-                    return Next::Ended;
+                let (args, _) = match self.named_arguments(&entry, description, arguments) {
+                    Ok(named) => named,
+                    Err(misnamed) => {
+                        self.invalid_arguments(&sender, description, misnamed);
+                        return Next::Ended;
+                    }
                 };
                 Next::Request {
                     handler,
@@ -562,36 +688,40 @@ impl<D> ClientState<D> {
             }
             // wl_display's requests; a reserved id is no object.
             Some(Role::Display) | None => {
-                let Some((_, created)) = self.named_arguments(&entry, description, arguments)
-                else {
-                    self.invalid_arguments(&sender, description);
-                    return Next::Ended;
+                let (_, created) = match self.named_arguments(&entry, description, arguments) {
+                    Ok(named) => named,
+                    Err(misnamed) => {
+                        self.invalid_arguments(&sender, description, misnamed);
+                        return Next::Ended;
+                    }
                 };
                 self.display_request(header.opcode, &created, registry)
             }
         }
     }
 
-    /// The client ended for a request the server read other than its own
-    /// table says: a fault of the server's, never of the client's.
-    fn misread(&mut self) -> Next<D> {
-        self.post_display_error(
-            IMPLEMENTATION,
-            "the compositor read a request other than its own table says",
-        );
+    /// The client ended for a request, `of`, the server read other than
+    /// its own table says: a fault of the server's, never of the client's.
+    fn misread(&mut self, of: &str) -> Next<D> {
+        self.post_display_error(IMPLEMENTATION, &told(of, &Wrong::Misread));
         Next::Ended
     }
 
-    /// The client ended for a request whose arguments name what they may
-    /// not, in libwayland 1.23.1's words (`src/wayland-server.c:430-434`).
-    fn invalid_arguments(&mut self, sender: &ObjectId, description: &MessageDesc) {
-        self.post_display_error(
-            INVALID_METHOD,
-            &format!(
-                "invalid arguments for {}#{}.{}",
-                sender.interface.name, sender.protocol_id, description.name
-            ),
+    /// The client ended with `invalid_method`, as libwayland 1.23.1 ends it
+    /// (`src/wayland-server.c:430-434`), for a request whose argument names
+    /// what it may not, `misnamed`.
+    fn invalid_arguments(
+        &mut self,
+        sender: &ObjectId,
+        description: &MessageDesc,
+        misnamed: Misnamed,
+    ) {
+        let of = subject(
+            Some(sender.interface.name),
+            sender.protocol_id,
+            Some(description.name),
         );
+        self.post_display_error(INVALID_METHOD, &told(&of, &misnamed));
     }
 
     /// `wl_display.sync`, answered at once, or `wl_display.get_registry`,
@@ -602,8 +732,13 @@ impl<D> ClientState<D> {
         created: &[ObjectId],
         registry: &mut Registry<D>,
     ) -> Next<D> {
+        let request = WL_DISPLAY_INTERFACE
+            .requests
+            .get(usize::from(opcode))
+            .map(|request| request.name);
+        let of = subject(Some(WL_DISPLAY_INTERFACE.name), DISPLAY_ID, request);
         let Some(made) = created.first() else {
-            return self.misread();
+            return self.misread(&of);
         };
         match opcode {
             DISPLAY_SYNC => {
@@ -624,21 +759,21 @@ impl<D> ClientState<D> {
                     .map(|entry| entry.role.replace(Role::Registry));
                 registry.new_registry(made, self);
             }
-            _ => return self.misread(),
+            _ => return self.misread(&of),
         }
         Next::Served
     }
 
     /// The arguments of a request of `description` on the object `entry`,
     /// each object named and each new id reserved, with the ids reserved;
-    /// none where one names no object of its type or takes an id the client
-    /// may not.
+    /// the first that names no object of its type or takes an id the client
+    /// may not, where one does.
     fn named_arguments(
         &mut self,
         entry: &Entry<D>,
         description: &MessageDesc,
         arguments: Arguments<u32, Kept<OwnedFd>>,
-    ) -> Option<Named> {
+    ) -> Result<Named, Misnamed> {
         let mut interfaces = description.arg_interfaces.iter();
         let mut named = Arguments::new();
         let mut created = Vec::new();
@@ -649,18 +784,24 @@ impl<D> ClientState<D> {
                     Argument::Object(ObjectId::null())
                 }
                 Argument::Object(id) => {
-                    let object = self.map.object(id)?;
+                    let object = self.map.object(id).ok_or(Misnamed::Absent(id))?;
                     if let Some(expected) = interfaces.next()
                         && !same_interface(expected, &ANONYMOUS_INTERFACE)
                         && !same_interface(expected, object.interface)
                     {
-                        return None;
+                        return Err(Misnamed::Other(id));
                     }
                     Argument::Object(self.object_id(id, object))
                 }
                 Argument::NewId(id) => {
-                    let interface = description.child_interface?;
-                    let made = self.reserve(id, interface, entry.version)?;
+                    // Every generated table names the interface a request's
+                    // new id makes -- the bind's, which names none, is read
+                    // apart --: one that does not is refused as wayland-
+                    // backend refused it.
+                    let interface = description.child_interface.ok_or(Misnamed::NewId(id))?;
+                    let made = self
+                        .reserve(id, interface, entry.version)
+                        .ok_or(Misnamed::NewId(id))?;
                     created.push(made.clone());
                     Argument::NewId(made)
                 }
@@ -672,7 +813,7 @@ impl<D> ClientState<D> {
                 Argument::Fd(descriptor) => Argument::Fd(descriptor),
             });
         }
-        Some((named, created))
+        Ok((named, created))
     }
 
     /// The client's `id` reserved for an object of `interface` and
@@ -706,13 +847,22 @@ impl<D> ClientState<D> {
     /// `wl_registry.bind`: the global its name and interface name, at a
     /// version it has, the new id reserved for its handler; the client
     /// ended with `invalid_object` on the registry for a global it may not
-    /// bind, in libwayland's words, as libwayland's `registry_bind` ends it.
+    /// bind, as libwayland's `registry_bind` ends it -- `wl_display`'s
+    /// code, which may be posted on any object.
     fn bind(
         &mut self,
         registry_object: &ObjectId,
         arguments: Arguments<u32, Kept<OwnedFd>>,
         registry: &Registry<D>,
     ) -> Next<D> {
+        // The request, named only where it is refused.
+        let bind = || {
+            subject(
+                Some(registry_object.interface.name),
+                registry_object.protocol_id,
+                Some("bind"),
+            )
+        };
         let mut arguments = arguments.into_iter();
         let (
             Some(Argument::Uint(name)),
@@ -727,18 +877,12 @@ impl<D> ClientState<D> {
         )
         else {
             // The table's signature reads these four, the string never null.
-            return self.misread();
+            return self.misread(&bind());
         };
         // The new id first, as libwayland's reading reserves it before
         // `registry_bind` judges the global: of no interface yet.
         let Some(reserved) = self.reserve(id, &ANONYMOUS_INTERFACE, version) else {
-            self.post_display_error(
-                INVALID_METHOD,
-                &format!(
-                    "invalid arguments for wl_registry#{}.bind",
-                    registry_object.protocol_id
-                ),
-            );
+            self.post_display_error(INVALID_METHOD, &told(&bind(), &Misnamed::NewId(id)));
             return Next::Ended;
         };
         let interface = interface.to_string_lossy().into_owned();
@@ -747,8 +891,9 @@ impl<D> ClientState<D> {
                 Ok(bound) => bound,
                 Err(unbindable) => {
                     // On the registry, as libwayland's `registry_bind`
-                    // posts it.
-                    self.post_error(registry_object, INVALID_OBJECT, &unbindable.to_string());
+                    // posts it; the refusal has no cause under it.
+                    let what = unbindable.to_string();
+                    self.post_error(registry_object, INVALID_OBJECT, &told(&bind(), &what));
                     return Next::Ended;
                 }
             };

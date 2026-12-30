@@ -361,7 +361,7 @@ impl DisplayHandle {
         self.handle.disable_global(id);
     }
 
-    /// The global `id` removed: its name free again.
+    /// The global `id` removed: its name given to no other global.
     pub fn remove_global(&self, id: &GlobalId) {
         self.handle.remove_global(id);
     }
@@ -386,7 +386,7 @@ impl DisplayHandle {
         event: I::Event<'_>,
     ) -> Result<(), InvalidId> {
         let message = resource.write_event(self, event)?;
-        self.handle.send_event(message)
+        self.handle.send_event(message).map_err(InvalidId::from)
     }
 
     /// The client of `resource` told `wl_display.error` `code` on it, with

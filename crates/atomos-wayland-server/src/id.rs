@@ -117,7 +117,8 @@ pub struct ClientId {
 /// A global of a display.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct GlobalId {
-    /// Its name in `wl_registry`: its slot, counted from 1.
+    /// Its name in `wl_registry`: the next of the registry's count, never
+    /// another global's.
     pub(crate) name: u32,
     /// Which global of that name it is.
     pub(crate) serial: u32,
@@ -128,6 +129,45 @@ pub struct GlobalId {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error("the id names no object, client or global the display holds")]
 pub struct InvalidId;
+
+/// Why an event was not sent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Unsent {
+    /// The object is none the display holds, or the event or its
+    /// arguments are not its interface's ([`InvalidId`]).
+    #[error("the object is gone, or the event or its arguments are not of its interface")]
+    Invalid,
+    /// The event is newer than its object, whose client cannot parse it: a
+    /// fault of the handler's, which a test build stops at
+    /// ([`crate::Handle::send_event`]).
+    #[error(
+        "{interface}#{id}.{event}: the event is of version {since}, the object of version {version}"
+    )]
+    Newer {
+        /// The object's interface.
+        interface: &'static str,
+        /// The object's id.
+        id: u32,
+        /// The event.
+        event: &'static str,
+        /// The event's version.
+        since: u32,
+        /// The object's.
+        version: u32,
+    },
+}
+
+impl From<InvalidId> for Unsent {
+    fn from(InvalidId: InvalidId) -> Self {
+        Self::Invalid
+    }
+}
+
+impl From<Unsent> for InvalidId {
+    fn from(_: Unsent) -> Self {
+        Self
+    }
+}
 
 /// Why a client was disconnected.
 #[derive(Debug, Clone)]
