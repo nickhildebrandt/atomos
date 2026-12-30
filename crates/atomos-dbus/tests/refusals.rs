@@ -638,7 +638,7 @@ fn a_peer_that_resets_the_connection_ends_it() {
 }
 
 #[test]
-fn a_full_queue_of_connections_is_tried_again_until_the_time_is_up() {
+fn a_full_queue_of_connections_is_waited_on_until_the_time_is_up() {
     // A socket with room in its queue for one connection, that accepts
     // nobody. In a shallow directory, for the length of the path
     // a connection is given (§5d rule 31).
@@ -653,7 +653,8 @@ fn a_full_queue_of_connections_is_tried_again_until_the_time_is_up() {
     let address = format!("unix:path={}", directory.path().join("bus").display());
     let given = Duration::from_millis(200);
     // The first takes the one place and is never answered; the second
-    // finds the queue full, waits, and is refused when its time is up.
+    // finds the queue full, waits in connect(2) for room, and is refused
+    // when its time is up: timed out, where unix(7) says EAGAIN.
     assert!(matches!(
         Connection::open(&address, given),
         Err(Error::TimedOut(within)) if within == given
@@ -661,7 +662,7 @@ fn a_full_queue_of_connections_is_tried_again_until_the_time_is_up() {
     let started = Instant::now();
     let refused = Connection::open(&address, given).expect_err("the queue full");
     assert!(
-        matches!(&refused, Error::Connect { source, .. } if source.kind() == ErrorKind::WouldBlock),
+        matches!(&refused, Error::Connect { source, .. } if source.kind() == ErrorKind::TimedOut),
         "{refused:?}"
     );
     assert!(started.elapsed() >= given);
