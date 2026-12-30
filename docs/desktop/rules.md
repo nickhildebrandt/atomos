@@ -2952,6 +2952,33 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
   | [0219](../decisions/0219-the-compositor-s-privileged-interfaces.md), amended 2026-12-23; [0222](../decisions/0222-input-methods.md), amended 2026-12-22; [0303](../decisions/0303-the-selections-are-emptied-when-the-session-locks.md); Q-648; M22.5; M22.10; M22.14; M22.81; M22.83; M22.93; M22.161 | in force; not met until M22.83 | security.confidentiality | critical | test: decision-table, state-transition, fault-injection |
+- **R22.88** *(block focusbyinput, 2026-12-29; attack-r1's finding
+  attack-r1-1)* A window gains the keyboard's focus by the person's act
+  alone, judged by one rule in the compositor's focus code on every way to
+  it: by the person's input on it or on the shell (a click, the switcher,
+  the overview, a key binding); by an activation token made for the
+  person's input and used before the person's next press of a key or a
+  button or begun gesture, whatever it reached, handed before, with or
+  after the window shows; as a dialog of
+  the focused window, of that window's own client; by a component of the
+  shell -- its request, or its own window as it shows; as the next window
+  after the focused one closed, was minimised or left the workspace shown;
+  as the window the person last had focused, given back once the windows
+  of the last start are back -- each of which comes back without the
+  focus until then (decision 0361, item 7, as amended 2026-12-29); and as
+  the kiosk's program, the one client a kiosk serves. Mapping
+  is no ground, nor is going full screen, and behind the lock no window
+  gains it but as the next after the focused one went or as the window
+  the person last had focused, given back. A window shown on no ground is shown without the focus,
+  stacked beneath the focused window and the least recent of the windows,
+  and marked as wanting the person's attention, which the shell is told;
+  only the person's act raises and focuses it. The selections follow the
+  focus unchanged (R22.37): a program in the background takes neither the
+  keys the person types nor what was copied.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0303](../decisions/0303-the-selections-are-emptied-when-the-session-locks.md); [0361](../decisions/0361-every-window-comes-back-where-it-was.md); REQ-SEC-5; M22.7 | in force | security.confidentiality | critical | test: property, scenario, state-transition |
 - **R22.38** (DQ-23, Q-576; its §3 clause with M22.3) Shell components are
   separate processes, restarted with backoff (100 ms to 5 s, at most 5 in
   60 s), then the built-in fallback and the emergency launcher; a UI

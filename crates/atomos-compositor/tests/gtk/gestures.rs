@@ -273,6 +273,7 @@ fn a_gtk_window_zooms_by_a_pinch_and_a_hold_stops_its_kinetic_scroll() {
     let (runtime, listener) = listening();
     let mut session = small_session(us());
     let mut child = client_started(
+        &mut session,
         &runtime,
         "gestures::a_gtk_window_zooms_by_a_pinch_and_a_hold_stops_its_kinetic_scroll",
     );

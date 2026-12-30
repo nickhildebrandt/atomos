@@ -352,14 +352,25 @@ impl Provided {
     }
 
     /// Runs `action` of the provider of `item`, or its own action where
-    /// `action` is none; a failure is said to the journal.
+    /// `action` is none, as the person's click asked: handed the activation
+    /// token of the shell's display, so that a window the action shows
+    /// takes the focus (the rulebook's R22.88); a failure is said to the
+    /// journal.
     pub fn activate(&self, item: &ProvidedItem, action: Option<&Action>) {
         let held = item.item();
         let action = action.or(held.action.as_ref()).cloned();
         if let (Some(action), Some((bus, provider))) = (action, self.reach(&item.provider())) {
+            let token = gtk::gdk::Display::default()
+                .and_then(|display| {
+                    gtk::gdk::prelude::DisplayExt::app_launch_context(&display)
+                        .startup_notify_id(None::<&gio::AppInfo>, &[])
+                })
+                .map(String::from);
             glib::spawn_future_local(async move {
                 let application = provider.application();
-                if let Err(error) = providers::activate_action(&bus, &application, &action).await {
+                if let Err(error) =
+                    providers::activate_action(&bus, &application, &action, token.as_deref()).await
+                {
                     atomos_journal::say(
                         Priority::Warning,
                         &SHELL_PROVIDER_ACTION_FAILED,

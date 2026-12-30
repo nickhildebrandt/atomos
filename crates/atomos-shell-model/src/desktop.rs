@@ -77,6 +77,14 @@ pub enum Error {
         /// What it was said to be.
         shown: u32,
     },
+    /// A window's `attention` was neither 0 nor 1.
+    #[error("window {window}'s attention was said to be {attention}, neither 0 nor 1")]
+    Attention {
+        /// The window's number.
+        window: u32,
+        /// What it was said to be.
+        attention: u32,
+    },
 }
 
 /// A rectangle of the output, in its logical coordinates.
@@ -114,6 +122,8 @@ pub enum Event {
         title: String,
         /// Its workspace's index.
         workspace: u32,
+        /// 1 where it wants the person's attention, 0 where not.
+        attention: u32,
     },
     /// A window is gone.
     WindowClosed {
@@ -168,6 +178,10 @@ pub struct Window {
     pub title: String,
     /// Its workspace's index.
     pub workspace: u32,
+    /// Whether it wants the person's attention: the compositor showed it,
+    /// or was asked to raise it, on no ground of the focus's, and the
+    /// person has not turned to it since (the rulebook's R22.88).
+    pub attention: bool,
 }
 
 /// What a `done` changed, part by part, so that a view redraws only what it
@@ -297,8 +311,18 @@ impl Desktop {
 
     /// Whether a window of `app_id` is open.
     #[must_use]
-    pub(crate) fn is_running(&self, app_id: &str) -> bool {
+    pub fn is_running(&self, app_id: &str) -> bool {
         !app_id.is_empty() && self.windows.values().any(|window| window.app_id == app_id)
+    }
+
+    /// Whether a window of `app_id` wants the person's attention.
+    #[must_use]
+    pub(crate) fn wants_attention(&self, app_id: &str) -> bool {
+        !app_id.is_empty()
+            && self
+                .windows
+                .values()
+                .any(|window| window.app_id == app_id && window.attention)
     }
 
     /// The application of the window with the focus, where it names one.
@@ -361,6 +385,7 @@ impl Desktop {
                 app_id,
                 title,
                 workspace,
+                attention,
             } => {
                 if window != 0
                     && (self.windows.contains_key(&window) || self.windows.len() < WINDOWS)
@@ -369,6 +394,7 @@ impl Desktop {
                         app_id: cut(&app_id, APP_ID_BYTES).to_owned(),
                         title: cut(&title, TITLE_BYTES).to_owned(),
                         workspace,
+                        attention: attention == 1,
                     };
                     self.windows.insert(window, told);
                 }
@@ -455,7 +481,8 @@ impl Client {
     /// array that is no list of numbers within [`WINDOWS`],
     /// [`Error::Captions`] and [`Error::TooManyCaptions`] for a captions'
     /// array that is no list of pairs within [`WINDOWS`], and
-    /// [`Error::Overview`] for an overview neither shown nor left. The
+    /// [`Error::Overview`] for an overview neither shown nor left, and
+    /// [`Error::Attention`] for a window's attention neither 1 nor 0. The
     /// group is dropped whole: nothing of it is applied.
     pub fn receive(&mut self, event: Event) -> Result<(), Error> {
         let checked = match &event {
@@ -477,6 +504,12 @@ impl Client {
                 })
             }
             Event::Overview { shown } if *shown > 1 => Err(Error::Overview { shown: *shown }),
+            Event::Window {
+                window, attention, ..
+            } if *attention > 1 => Err(Error::Attention {
+                window: *window,
+                attention: *attention,
+            }),
             _ => Ok(()),
         };
         match checked {
@@ -522,6 +555,7 @@ mod tests {
             app_id: app_id.to_owned(),
             title: title.to_owned(),
             workspace,
+            attention: 0,
         }
     }
 
@@ -671,6 +705,29 @@ mod tests {
     }
 
     #[test]
+    fn a_window_wanting_attention_marks_its_application_until_it_does_no_longer() {
+        let mut client = Client::new();
+        let wanting = |window: u32, attention: u32| Event::Window {
+            window,
+            app_id: "a".to_owned(),
+            title: String::new(),
+            workspace: 0,
+            attention,
+        };
+        assert_eq!(client.receive(wanting(1, 1)), Ok(()));
+        assert_eq!(client.receive(self::window(2, "b", "", 0)), Ok(()));
+        let _ = client.done();
+        assert!(client.desktop().windows()[&1].attention);
+        assert!(client.desktop().wants_attention("a"));
+        assert!(!client.desktop().wants_attention("b"));
+        assert!(!client.desktop().wants_attention(""));
+        // Focused, it is told it wants it no longer.
+        assert_eq!(client.receive(wanting(1, 0)), Ok(()));
+        assert!(client.done().windows);
+        assert!(!client.desktop().wants_attention("a"));
+    }
+
+    #[test]
     fn running_applications_are_each_named_once_in_the_order_they_opened() {
         let (client, _) = heard(vec![
             window(3, "b", "", 0),
@@ -787,6 +844,27 @@ mod tests {
         assert_eq!(
             client.receive(Event::Overview { shown: 2 }),
             Err(Error::Overview { shown: 2 })
+        );
+        assert_eq!(
+            client.receive(Event::Window {
+                window: 7,
+                app_id: "a".to_owned(),
+                title: String::new(),
+                workspace: 0,
+                attention: 2,
+            }),
+            Err(Error::Attention {
+                window: 7,
+                attention: 2
+            })
+        );
+        assert_eq!(
+            Error::Attention {
+                window: 7,
+                attention: 2
+            }
+            .to_string(),
+            "window 7's attention was said to be 2, neither 0 nor 1"
         );
         for _ in 0..PENDING {
             assert_eq!(client.receive(Event::Focus { window: 1 }), Ok(()));

@@ -225,6 +225,9 @@ pub struct Window {
     pub title: WireString,
     /// Its workspace's index.
     pub workspace: u32,
+    /// Whether it wants the person's attention: shown, or asked to be
+    /// raised, on no ground of the focus's, and not focused since.
+    pub attention: bool,
 }
 
 /// The switcher's entries and the index of the one chosen.
@@ -333,6 +336,7 @@ impl ShellState {
             app_id: shown.app_id.clone().truncated(APP_ID_BYTES),
             title: shown.title.clone().truncated(TITLE_BYTES),
             workspace: shown.workspace,
+            attention: shown.attention,
         };
         match self.state.windows.get(&window) {
             Some(known) if *known == shown => {}
@@ -527,6 +531,7 @@ fn window_event(window: u32, shown: &Window) -> atomos_desktop_shell_v1::Event {
         app_id: shown.app_id.clone(),
         title: shown.title.clone(),
         workspace: shown.workspace,
+        attention: u32::from(shown.attention),
     }
 }
 

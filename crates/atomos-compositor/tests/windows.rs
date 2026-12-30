@@ -15,8 +15,8 @@ mod costly;
 use std::path::PathBuf;
 
 use atomos_compositor::desktop::{
-    ANIMATION_US, Direction, MINIMUM_WORKSPACES, Mode, OutOfRange, SUSPEND_AFTER_US, ShellChange,
-    ShownAgain, Side, Snap, Suspension, WindowNumber,
+    ANIMATION_US, Direction, Ground, MINIMUM_WORKSPACES, Mode, OutOfRange, SUSPEND_AFTER_US,
+    ShellChange, ShownAgain, Side, Snap, Suspension, WindowNumber,
 };
 use atomos_compositor::session::Screen;
 use atomos_motion::Curve;
@@ -738,7 +738,7 @@ fn a_window_nobody_sees_is_suspended_after_mutter_s_delay_and_told_at_once_when_
     // Shown again, it is told at the frame that shows it, its layout as it
     // was: the same size, the same states but this one and the focus.
     let (width, height, states) = world.told.toplevel[suspending].clone();
-    world.session.desktop_mut().activate(&id);
+    world.session.desktop_mut().focus(&id, Ground::Input);
     world.until(
         |told| !states_of_last(told).contains(&SUSPENDED),
         "the window told it is not suspended",
@@ -758,7 +758,7 @@ fn a_window_nobody_sees_is_suspended_after_mutter_s_delay_and_told_at_once_when_
     let told = world.told.toplevel.len();
     world.session.desktop_mut().minimise(&id);
     settled(&mut world);
-    world.session.desktop_mut().activate(&id);
+    world.session.desktop_mut().focus(&id, Ground::Input);
     settled(&mut world);
     world.until_session(
         |session| session.desktop().deadline().is_none(),
@@ -1093,8 +1093,8 @@ fn requests_for_a_window_gone_or_unknown_and_for_what_is_change_nothing() {
     let unshown_id = server_id(&world, &unshown);
     let desktop = world.session.desktop_mut();
     desktop.take_shell_changes();
-    desktop.activate(&id);
-    desktop.activate(&unshown_id);
+    desktop.focus(&id, Ground::Input);
+    desktop.focus(&unshown_id, Ground::Input);
     assert!(!desktop.set_mode(&id, Mode::Maximised));
     assert!(!desktop.set_fullscreen(&id, true));
     desktop.minimise(&id);

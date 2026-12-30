@@ -316,8 +316,12 @@ impl State {
         self.imp().bus.replace(Some(bus.clone()));
     }
 
-    /// Activates `item`: an app that runs is brought to the front by the
-    /// compositor; one that does not is asked to come up by D-Bus
+    /// Activates `item`: an app that runs -- by the windows the compositor
+    /// told, so that a result of the search, whose item knows nothing of
+    /// them, is no other -- is brought to the front by the compositor, the
+    /// person's act on the shell (R22.88), and asked for no second window;
+    /// one that does not is
+    /// asked to come up by D-Bus
     /// activation ([`launch`]), handed the activation token `context`
     /// gives, and the overview is left once it came up (the dash's
     /// `AppIcon.activate`).
@@ -332,10 +336,9 @@ impl State {
         item: &AppItem,
         context: &gio::AppLaunchContext,
     ) -> Result<(), launch::Error> {
-        if item.running() {
-            self.request(&Request::ActivateApplication(
-                dock::app_id(&item.id()).to_owned(),
-            ));
+        let app_id = dock::app_id(&item.id()).to_owned();
+        if item.running() || self.imp().desktop.borrow().is_running(&app_id) {
+            self.request(&Request::ActivateApplication(app_id));
             return Ok(());
         }
         let id = item.id();

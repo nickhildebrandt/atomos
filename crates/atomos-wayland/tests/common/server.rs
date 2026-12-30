@@ -254,6 +254,9 @@ pub(crate) struct Server {
     pub(crate) activation: ActivationState,
     /// The compositor's monotonic clock, in microseconds, as a test sets it.
     pub(crate) now_us: i64,
+    /// How many of the person's presses the compositor told clients of,
+    /// as a test sets it: what a token made is stamped with.
+    pub(crate) inputs: u64,
     /// Whether a token asked for is granted.
     pub(crate) grant_tokens: bool,
     /// Each token's request committed, in order.
@@ -373,6 +376,7 @@ impl Served for Server {
             grabs: Vec::new(),
             activation: ActivationState::new::<Self>(handle),
             now_us: 1_000_000,
+            inputs: 0,
             grant_tokens: true,
             token_requests: Vec::new(),
             activations: Vec::new(),
@@ -810,6 +814,10 @@ impl ActivationHandler for Server {
 
     fn monotonic_us(&self) -> i64 {
         self.now_us
+    }
+
+    fn inputs(&self) -> u64 {
+        self.inputs
     }
 
     fn token_requested(&mut self, data: &TokenData) -> bool {

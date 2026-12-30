@@ -145,6 +145,12 @@ pub struct TokenData {
     /// When the token was made, on the compositor's monotonic clock, in
     /// microseconds.
     pub created_us: i64,
+    /// How many presses of the person's -- keys, buttons and gestures begun,
+    /// whatever they reached -- the compositor had counted when the token
+    /// was made ([`ActivationHandler::inputs`]): the
+    /// compositor can tell a token used before the person's next act from
+    /// one used after it.
+    pub inputs: u64,
 }
 
 /// The `xdg_activation_v1` global and the tokens held.
@@ -253,6 +259,11 @@ pub trait ActivationHandler {
     /// The compositor's monotonic clock, in microseconds: what a token's
     /// age is read against.
     fn monotonic_us(&self) -> i64;
+
+    /// How many presses of the person's -- keys, buttons and gestures
+    /// begun, whatever they reached -- the compositor has counted so far: a
+    /// token made is stamped with it ([`TokenData::inputs`]).
+    fn inputs(&self) -> u64;
 
     /// A client committed a token's request: whether the compositor
     /// believes the action it names. A token refused is answered with one
@@ -416,6 +427,7 @@ where
                     client: Some(client.id()),
                     holder: Some(holder_of(client)),
                     created_us: state.monotonic_us(),
+                    inputs: state.inputs(),
                 };
                 drop(requested);
                 let granted = state.token_requested(&asked);

@@ -56,8 +56,8 @@ use super::desktop::{
     unit_property,
 };
 use super::desktop_apps::{
-    apps_failed_once_none_runs, every_app_opened, no_app_ran_for_the_compositor,
-    no_app_ran_once_the_session_started, opened,
+    apps_failed_once_none_runs, every_app_opened, focused_by_the_person,
+    no_app_ran_for_the_compositor, no_app_ran_once_the_session_started, opened,
 };
 use super::entries;
 use super::pooled::as_root;
@@ -412,7 +412,7 @@ fn the_windows_were_kept(port: u16, key: &Path) {
 
 /// Where the compositor keeps the record of the windows' places
 /// (decision 0361), from `ada`'s home.
-const RECORD: &str = "~/.local/state/atomos-compositor/windows.json";
+pub(crate) const RECORD: &str = "~/.local/state/atomos-compositor/windows.json";
 
 /// The application ids whose first window the record `said` keeps tiled
 /// to the left; none where it is no record.
@@ -432,7 +432,7 @@ fn tiled_left(said: &str) -> Vec<String> {
 
 /// The application id of the window the record `said` names focused; none
 /// where it names none or is no record.
-fn focused(said: &str) -> Option<String> {
+pub(crate) fn focused(said: &str) -> Option<String> {
     let record = atomos_json::from_str::<atomos_json::Value>(said.trim()).ok()?;
     record["scene"]["focused"]["identity"]["application"]["app_id"]
         .as_str()
@@ -461,8 +461,9 @@ fn tiled_left_alone(screen: &Picture) -> bool {
 }
 
 /// The compositor's crash, as decision 0361 answers it: every app
-/// stopped, the Calculator opened alone, focused once the record says so
-/// of what the person sees, tiled to the left by Super+Left, kept so in the
+/// stopped, the Calculator opened alone and given the focus by the person
+/// ([`focused_by_the_person`]), focused once the record says so of what
+/// the person sees, tiled to the left by Super+Left, kept so in the
 /// record and drawn so; the compositor killed -- the session's unit starts
 /// it again, and the Calculator ends with its display, never started again
 /// -- and, once it serves again and the Calculator is opened again, the
@@ -483,7 +484,7 @@ pub(crate) fn the_windows_outlive_the_compositor_s_crash(
     const APP: &str = "de.ts13.atomos.Calculator";
     let read = format!("cat {RECORD}");
     // Every app closed first: the step before opens them all again, and a
-    // Calculator already running would not take the focus by its opening.
+    // Calculator alone is drawn tiled to the left.
     // Their closing holds what the person sees as it was until the next
     // press (decision 0361), so a Shift pressed alone, which asks nothing,
     // lets the record follow the Calculator's focus.
@@ -492,6 +493,7 @@ pub(crate) fn the_windows_outlive_the_compositor_s_crash(
         .press(&["shift"])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     opened(port, key, &[APP]);
+    focused_by_the_person(machine, port, key, APP);
     as_ada_until(
         port,
         key,

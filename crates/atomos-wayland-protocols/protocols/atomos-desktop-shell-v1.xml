@@ -228,14 +228,18 @@
       <description summary="a window was mapped or changed">
         The window numbered window is shown, of the application app_id --
         the identifier its toplevel set, empty where it set none -- with
-        the title title, on the workspace numbered workspace. Sent again
-        where one of them changed since it was told, as it is then: once,
-        however often it changed meanwhile.
+        the title title, on the workspace numbered workspace; attention is
+        1 where it wants the person's attention -- it showed, or asked to
+        be raised, on no ground the compositor gives the focus on, and has
+        not had the focus since -- and 0 where it does not; the shell shows
+        it on the window's app. Sent again where one of them changed since it was told, as
+        it is then: once, however often it changed meanwhile.
       </description>
       <arg name="window" type="uint" summary="the window's number"/>
       <arg name="app_id" type="string" summary="its application, or empty"/>
       <arg name="title" type="string" summary="its title, or empty"/>
       <arg name="workspace" type="uint" summary="its workspace's index"/>
+      <arg name="attention" type="uint" summary="1 wanting attention, 0 not"/>
     </event>
 
     <event name="window_closed">

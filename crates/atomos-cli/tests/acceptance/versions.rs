@@ -32,7 +32,7 @@ use super::building::{
     built_answering, enrolled_firmware, its_raw_disk, setup_credential, signing_keys, started_from,
 };
 use super::desktop::{as_ada, as_ada_until, every_app_stopped, its_hardware, settled};
-use super::desktop_apps::{UnitState, unit_states};
+use super::desktop_apps::{UnitState, focused_by_the_person, unit_states};
 use super::kept::{vault_secret, with_ssh_forwarded};
 use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY};
 use super::pooled::as_root;
@@ -427,7 +427,10 @@ fn restored_in_files(machine: &Machine, port: u16, key: &Path) {
         ),
         "Files was not asked to show the folder",
     );
+    // Shown without the focus, as a window an app shows of its own: the
+    // person gives it, as the keys pressed to it ask.
     let _ = settled(machine, "Files over the folder");
+    focused_by_the_person(machine, port, key, FILES);
     let asked = Instant::now();
     for keys in [
         &["ctrl", "a"][..],

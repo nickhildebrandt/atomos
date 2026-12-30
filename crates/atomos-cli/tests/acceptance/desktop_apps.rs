@@ -3,7 +3,9 @@
 //! The apps of a desktop machine's session as its person uses them (rulebook
 //! R22.63): none runs until it is opened -- the session's target wants no
 //! app -- and each is opened by its name on the session bus, as a launcher
-//! opens it (decision 0239), the bus starting its unit; what runs, what
+//! opens it (decision 0239) but with no activation token, the bus starting
+//! its unit, its window shown without the focus (R22.88) until the person
+//! gives it ([`focused_by_the_person`]); what runs, what
 //! ran since a moment, read from the person's service manager and the
 //! machine's journal. The steps that use them (roadmap M12.1) are here too:
 //! a window gone with its ended process, an alarm that opens the Clocks,
@@ -30,7 +32,7 @@ use super::desktop::{
     came_up_after_the_compositor, every_app_stopped, first_screen_that, held_to_reference, quoted,
     settled, timeless, unit_property, until_logged_in,
 };
-use super::desktop_logout::monotonic;
+use super::desktop_logout::{RECORD, focused, monotonic};
 use super::desktop_overview::{course, watched};
 use super::pooled::as_root;
 
@@ -329,11 +331,13 @@ pub(crate) fn no_app_runs(port: u16, key: &Path, what: &str) {
 }
 
 /// The command line that opens each app of `identifiers` as a launcher opens
-/// it (decision 0239): `org.freedesktop.Application.Activate` called on its
-/// name, which the session bus starts the app's unit for, as the app's file
-/// of the session bus names it, and the app, started for the call, shows
-/// its window. Each call waits for the app's answer within the start of a
-/// program, `Timeout::Start`; one after the other.
+/// it (decision 0239), but with no activation token -- a login's call is no
+/// person's act, and its window shows without the focus (R22.88):
+/// `org.freedesktop.Application.Activate` called on its name, which the
+/// session bus starts the app's unit for, as the app's file of the session
+/// bus names it, and the app, started for the call, shows its window.
+/// Each call waits for the app's answer within the start of a program,
+/// `Timeout::Start`; one after the other.
 pub(crate) fn activations(identifiers: &[&str]) -> String {
     identifiers
         .iter()
@@ -390,6 +394,57 @@ pub(crate) fn opened(port: u16, key: &Path, identifiers: &[&str]) {
             });
         }
     });
+}
+
+/// The shown window of the app `identifier` given the keyboard's focus as
+/// a person gives it (the rulebook's R22.88), by the application switcher:
+/// Shift alone pressed first, so that the compositor's record of what the
+/// person sees follows the windows again (decision 0361) -- it holds still
+/// from a window's closing until her next press -- and the window waited
+/// for among those the record says open; then Shift+Alt+Tab, which chooses
+/// the least recently used application, as a window shown on no ground of
+/// the focus is (the compositor stacks it beneath and lists it last); and
+/// the record waited for until it says the window has the focus. An app
+/// opened by its name on the session bus ([`opened`], [`activations`])
+/// shows its window without the focus: no activation token comes with such
+/// a call, as none comes with a program's in the background.
+pub(crate) fn focused_by_the_person(machine: &Machine, port: u16, key: &Path, identifier: &str) {
+    let read = format!("cat {RECORD} 2>/dev/null; true");
+    machine
+        .press(&["shift"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    as_ada_until(
+        port,
+        key,
+        &read,
+        &format!("the record never said a window of {identifier} open"),
+        |said| open_in(said).iter().any(|app| app == identifier),
+    );
+    machine
+        .press_together(&["shift", "alt", "tab"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    as_ada_until(
+        port,
+        key,
+        &read,
+        &format!("the record never said {identifier} has the focus"),
+        |said| focused(said).as_deref() == Some(identifier),
+    );
+}
+
+/// The application ids of the windows the compositor's record `said`
+/// names open; none where it is no record.
+pub(crate) fn open_in(said: &str) -> Vec<String> {
+    let Ok(record) = atomos_json::from_str::<atomos_json::Value>(said.trim()) else {
+        return Vec::new();
+    };
+    record["scene"]["open"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|held| held["identity"]["application"]["app_id"].as_str())
+        .map(str::to_owned)
+        .collect()
 }
 
 /// Every app of the kit open, as a person opens her work: the image's
@@ -789,6 +844,10 @@ pub(crate) fn a_file_opened_in_files_opens_in_its_app(machine: &Machine, port: u
         ),
         "Files was not asked to show the folder",
     );
+    // Shown without the focus, as a window an app shows of its own: the
+    // person gives it, as the keys pressed to it ask.
+    let _ = settled(machine, "Files shown");
+    focused_by_the_person(machine, port, key, FILES);
     held_to_reference(machine, "files-folder", &[]);
     // The file selected and opened in Files's window, as a person does.
     held_to_reference(machine, "files-selected", &["ctrl", "a"]);

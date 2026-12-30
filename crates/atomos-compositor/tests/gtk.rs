@@ -19,9 +19,10 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use atomos_compositor::desktop::Popup;
+use atomos_compositor::desktop::{Ground, Popup};
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
+use atomos_compositor::input::bindings::ABOVE_TAB;
 use atomos_compositor::session::Session;
 use atomos_compositor::shell::HandedRole;
 use atomos_compositor::time::{Monotonic, now_us};
@@ -100,24 +101,33 @@ fn small_session(keyboard: atomos_compositor::input::keyboard::Keyboard) -> Sess
 }
 
 /// The test binary started again as the client of the test `test`, on the
-/// display in `runtime`.
-fn client_started(runtime: &tempfile::TempDir, test: &str) -> Child {
+/// display in `runtime`, launched by `session`'s launcher.
+fn client_started<S: atomos_compositor::session::Screen>(
+    session: &mut Session<S>,
+    runtime: &tempfile::TempDir,
+    test: &str,
+) -> Child {
     rerun_as_client(
         runtime,
         &runtime.path().join("wayland-0"),
         test,
         (CLIENT, "1"),
+        Some(&common::launcher::token(session)),
     )
 }
 
 /// The test binary started again as the client of the test `test`, on the
 /// display at `display`, with `runtime` its runtime directory and the
-/// variable `told` telling it which client it is.
+/// variable `told` telling it which client it is; handed `launched`, a
+/// launcher's token, in `XDG_ACTIVATION_TOKEN`, where one is given, as the
+/// shell's launcher starts an app the person chose -- GTK hands it back as
+/// it presents its window, which is focused as it shows (R22.88).
 fn rerun_as_client(
     runtime: &tempfile::TempDir,
     display: &std::path::Path,
     test: &str,
     told: (&str, &str),
+    launched: Option<&str>,
 ) -> Child {
     let home = runtime.path().join("home");
     std::fs::create_dir(&home).expect("a home");
@@ -131,6 +141,9 @@ fn rerun_as_client(
     // the kit's stopper of GTK's own motion -- is covered by it.
     if let Some(profile) = std::env::var_os("LLVM_PROFILE_FILE") {
         client.env("LLVM_PROFILE_FILE", profile);
+    }
+    if let Some(token) = launched {
+        client.env("XDG_ACTIVATION_TOKEN", token);
     }
     client
         .args(["--exact", test, "--nocapture"])
@@ -173,7 +186,11 @@ fn a_gtk_window_is_shown_on_the_headless_screen() {
     }
     let (runtime, listener) = listening();
     let mut session = small_session(us());
-    let mut child = client_started(&runtime, "a_gtk_window_is_shown_on_the_headless_screen");
+    let mut child = client_started(
+        &mut session,
+        &runtime,
+        "a_gtk_window_is_shown_on_the_headless_screen",
+    );
     let start = Instant::now();
     let mut centre = [0; 4];
     while start.elapsed() < PATIENCE {
@@ -284,7 +301,11 @@ fn text_typed_and_a_click_reach_a_gtk_window() {
     }
     let (runtime, listener) = listening();
     let mut session = small_session(de());
-    let mut child = client_started(&runtime, "text_typed_and_a_click_reach_a_gtk_window");
+    let mut child = client_started(
+        &mut session,
+        &runtime,
+        "text_typed_and_a_click_reach_a_gtk_window",
+    );
     let stdout = child.stdout.take().expect("the client's output");
     let (said, heard) = mpsc::channel();
     let reader = thread::spawn(move || {
@@ -488,6 +509,7 @@ fn on_a_scaled_output(value: u32) {
         &runtime.path().join("wayland-0"),
         "a_gtk_window_on_a_scaled_output_has_its_logical_size_and_takes_a_click_on_its_widget",
         (SCALED, "1"),
+        Some(&common::launcher::token(&mut session)),
     );
     let (mut woken, heard, reader) = Woken::reading(listener, &mut child);
     let mut lines = Vec::new();
@@ -743,6 +765,10 @@ const REFERENCE: &str = "ATOMOS_SHADOW_REFERENCE";
 /// The screen the scene is drawn on, under both compositors.
 const SCENE_SIZE: (u32, u32) = (640, 480);
 
+/// The kernel's number of the left Alt key (`KEY_LEFTALT`), which the
+/// scene's window is switched to with.
+const KEY_LEFTALT: u32 = 56;
+
 /// The dark backdrop: `#241f31`, the desktop's background.
 const DARK: [u8; 3] = [0x24, 0x1f, 0x31];
 
@@ -904,18 +930,20 @@ fn steady<T: PartialEq>(mut next: impl FnMut() -> T) -> T {
     last
 }
 
-/// The scene's client started on `display`, and a channel of the lines it
-/// says.
+/// The scene's client started on `display`, handed `launched` where it is
+/// given, and a channel of the lines it says.
 fn scene_started(
     runtime: &tempfile::TempDir,
     display: &std::path::Path,
     backdrop: &str,
+    launched: Option<&str>,
 ) -> (Child, mpsc::Receiver<String>) {
     let mut child = rerun_as_client(
         runtime,
         display,
         "a_window_s_and_a_popover_s_shadows_are_drawn_as_mutter_draws_them",
         (SCENE, backdrop),
+        launched,
     );
     let stdout = child.stdout.take().expect("the client's output");
     let (said, heard) = mpsc::channel();
@@ -953,11 +981,31 @@ fn on_this_compositor(backdrop: &str) -> atomos_testkit::screen::Picture {
     )
     .expect("a headless screen");
     let mut session = Session::new(screen, us(), None).expect("a session");
-    let (child, heard) = scene_started(&runtime, &runtime.path().join("wayland-0"), backdrop);
+    // Launched, as the person starts it: its first window is focused for
+    // the launcher's token.
+    let token = common::launcher::token(&mut session);
+    let (child, heard) = scene_started(
+        &runtime,
+        &runtime.path().join("wayland-0"),
+        backdrop,
+        Some(&token),
+    );
     let start = Instant::now();
     let mut ready = false;
     while !ready && start.elapsed() < PATIENCE {
         turn(&mut session, &listener);
+        // The window over the backdrop, shown by the client's own step and
+        // no act of the person's, shows beneath the backdrop focused before
+        // it (R22.88), where Mutter shows it above, as its reference
+        // pictures were drawn: the person raises it by switching between
+        // the application's windows, Alt+`Above_Tab` -- a key, so that no
+        // pointer is drawn into the scene -- tapped before the switcher's
+        // popup is due, so that none is drawn either.
+        if let Some(scene) = titled(&session, "scene")
+            && session.desktop().active() != Some(&scene)
+        {
+            handed_chord(&mut session, &[KEY_LEFTALT, ABOVE_TAB]);
+        }
         ready = heard.try_iter().any(|line| line == "ready");
         #[expect(
             clippy::disallowed_methods,
@@ -976,6 +1024,11 @@ fn on_this_compositor(backdrop: &str) -> atomos_testkit::screen::Picture {
     });
     let said = ended(child);
     assert!(ready, "the scene's client was not ready; it {said}");
+    assert_eq!(
+        session.desktop().focus_ground(),
+        Some(Ground::Input),
+        "the scene's window raised by the person's switch"
+    );
     atomos_testkit::screen::Picture {
         width: usize::try_from(width).expect("a width"),
         height: usize::try_from(height).expect("a height"),
@@ -995,7 +1048,7 @@ fn under_mutter(backdrop: &str, framebuffer: &std::path::Path) -> atomos_testkit
     let display = std::path::PathBuf::from(
         std::env::var_os("WAYLAND_DISPLAY").expect("Mutter's display, as WAYLAND_DISPLAY"),
     );
-    let (child, heard) = scene_started(&runtime, &display, backdrop);
+    let (child, heard) = scene_started(&runtime, &display, backdrop, None);
     // The client is this test binary, which says what it runs first.
     let until = Instant::now() + PATIENCE;
     let ready = std::iter::from_fn(|| {
@@ -1450,6 +1503,7 @@ fn umlauts_dead_keys_and_a_compose_sequence_reach_a_gtk_entry_on_a_german_keyboa
     let (runtime, listener) = listening();
     let mut session = small_session(de());
     let mut child = client_started(
+        &mut session,
         &runtime,
         "umlauts_dead_keys_and_a_compose_sequence_reach_a_gtk_entry_on_a_german_keyboard",
     );
@@ -1553,6 +1607,7 @@ fn an_input_method_s_text_reaches_a_field_and_a_password_field_withholds_every_k
     // J, pressed, is the input method's Japanese.
     let method = common::input_method::started(far, Deactivated::KeepsGrab);
     let mut child = client_started(
+        &mut session,
         &runtime,
         "an_input_method_s_text_reaches_a_field_and_a_password_field_withholds_every_key",
     );
@@ -1724,6 +1779,7 @@ fn a_gtk_window_covered_by_an_opaque_one_stops_drawing_and_draws_again_uncovered
     let (runtime, listener) = listening();
     let mut session = small_session(us());
     let mut child = client_started(
+        &mut session,
         &runtime,
         "a_gtk_window_covered_by_an_opaque_one_stops_drawing_and_draws_again_uncovered",
     );
@@ -1738,9 +1794,19 @@ fn a_gtk_window_covered_by_an_opaque_one_stops_drawing_and_draws_again_uncovered
                 && session.desktop().unexposed_callbacks() > 0
         })
     };
-    let covered = turned_until(&mut session, &listener, &heard, &mut lines, |session, _| {
-        hidden(session)
+    // The cover, shown by the client's own step and no act of the
+    // person's, shows beneath the window focused before it (R22.88): the
+    // person clicks it where the other is not, which raises it.
+    let cover_shown = turned_until(&mut session, &listener, &heard, &mut lines, |session, _| {
+        titled(session, "cover").is_some()
     });
+    if cover_shown {
+        press_left_at(&mut session, 310.0, 230.0);
+    }
+    let covered = cover_shown
+        && turned_until(&mut session, &listener, &heard, &mut lines, |session, _| {
+            hidden(session)
+        });
     // Left alone for a second, it draws not a frame more: its ticks are
     // counted once the lines its last frame said have come.
     let alone = |session: &mut Session<Headless>, lines: &mut Vec<String>, long: Duration| {
@@ -2066,8 +2132,9 @@ fn a_gtk_menu_opened_by_its_key_again_and_again_leaves_its_window_taking_clicks_
         Monotonic,
     )
     .expect("a headless screen");
-    let session = Session::new(screen, us(), None).expect("a session");
+    let mut session = Session::new(screen, us(), None).expect("a session");
     let mut child = client_started(
+        &mut session,
         &runtime,
         "a_gtk_menu_opened_by_its_key_again_and_again_leaves_its_window_taking_clicks_and_drags",
     );
@@ -2385,6 +2452,7 @@ fn context_menu_at(value: u32) {
         &runtime.path().join("wayland-0"),
         "a_context_menu_ends_as_far_below_its_last_item_as_above_its_first_at_every_scale",
         (CONTEXT, "1"),
+        Some(&common::launcher::token(&mut session)),
     );
     let (mut woken, heard, reader) = Woken::reading(listener, &mut child);
     let mut lines: Vec<String> = Vec::new();
@@ -2602,6 +2670,7 @@ fn page_counted(mended: bool) -> ((u64, u64), u64) {
         &runtime.path().join("wayland-0"),
         "a_page_whose_values_change_under_a_resting_pointer_shows_no_scrollbar",
         (PAGE, if mended { "mended" } else { "unmended" }),
+        Some(&common::launcher::token(&mut session)),
     );
     let (mut woken, heard, reader) = Woken::reading(listener, &mut child);
     let mut lines = Vec::new();
@@ -2805,6 +2874,7 @@ fn what_gtk_does_for_a_resting_pointer_is_kept_by_the_stopper() {
         &runtime.path().join("wayland-0"),
         "what_gtk_does_for_a_resting_pointer_is_kept_by_the_stopper",
         (HOVER, "1"),
+        Some(&common::launcher::token(&mut session)),
     );
     let (mut woken, heard, reader) = Woken::reading(listener, &mut child);
     let mut lines = Vec::new();
