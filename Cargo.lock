@@ -6074,11 +6074,13 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-hexadecimal",
+ "atomos-syscall-process",
  "atomos-terminal-text",
  "atomos-testkit",
  "atomos-text",
  "atomos-uri",
  "proptest",
+ "tempfile",
  "thiserror",
 ]
 
