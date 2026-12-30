@@ -131,4 +131,8 @@ history.
 The owner had kept both crates without a last day on 2026-12-29 (Q-725,
 D-20261229-1348-7) while `atomos-netlink` still read through them. With its
 own messages laid (the coordinator, 2026-12-30), they left both locks, and
-their rows of `ci/dependencies.tsv` with them: the grant is spent.
+their rows of `ci/dependencies.tsv` with them: the grant is spent. Before
+they left, both readers and writers were held to each other over a
+namespace's answers and by property ([measurement
+0551](../measurements/0551-own-netlink-messages-against-the-crates.md)): every object read
+alike, the writers apart by `NLA_F_NESTED` alone.
