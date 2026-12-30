@@ -40,6 +40,9 @@ parallel and thrifty, never again hours or days stuck in a merge tier.
    name, `ATOMOS_CI_TREE`) and that tier, and the union of their ended jobs covers the tier's
    own plan (`plan::plan`), each job passed or every failure in it classified. Parts of a run
    are derived from the plan, never named by hand.
+   Until 1.0 the proof before a landing is [decision 0438](0438-landing-until-1-0.md)'s
+   points 1 and 2: what this point asks of a landing's own tree is asked of the wave's last
+   tree, and the rest is proven on develop after it.
 2. **Six tiers, placed by what a change can affect.** E (the commit tier, stage 1) and C (the
    feature tier on the lane's tree) are the lane's; L (the same feature tier, in parts, with
    the QEMU acceptance selected by its key, on the candidate tree) is the queue's; P (what no
