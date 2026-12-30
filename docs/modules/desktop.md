@@ -840,12 +840,17 @@ meanwhile and by which bound, and those left unsaid are said once the ten
 seconds have passed though no refusal follows; a part of the shell's is
 said always. The
 session's unit lets the compositor open every descriptor those bounds
-allow and its own 1024 besides (`LimitNOFILE=84221`), derived from the
+allow and its own 1024 besides (`LimitNOFILE=84477`), derived from the
 bounds rather than written as a number, so that no app can fill the
-compositor's table by what these bounds count. The limit also counts the
+compositor's table by what these bounds count. Each connection counts
+three of the compositor's own: its socket, the duplicate it watches, and
+the pidfd of the process that connected, by which the person's Force Quit
+ends it. The limit also counts the
 descriptors held before their count is judged: one read's, up to the 253
 the kernel passes in one message, and one event's past a client's
-outgoing bound. The descriptors a client
+outgoing bound. A test holds the compositor at every bound at once under
+exactly this limit, counting its descriptors at each step, and its
+breaker one read lower finds the limit met (roadmap M22.5). The descriptors a client
 sends beside messages that take none count against the same bound while
 they wait: past it the client is ended and they are closed, and another
 client's pool arrives with its file (roadmap M22.5; before it, 300 such
