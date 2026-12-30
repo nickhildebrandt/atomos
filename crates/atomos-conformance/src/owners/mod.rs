@@ -28,7 +28,7 @@
 //! names to the rows that grant its file -- the launcher granted
 //! `pidfd_spawn` names no `Command::new` where it lifts the lint, a
 //! template's widget's module granted its stack no `glib::SendWeakRef` --
-//! and the tester's machine to the three programs §15.9 grants it
+//! and the machine's launch to the three programs §15.9 grants it
 //! (`owners::lifted`).
 //!
 //! A row may grant by a ledger beside or in place of files: an owner
@@ -1180,16 +1180,16 @@ const PASSING_CLIPPY: &str = "doc-valid-idents = [\"OpenPGP\"]\n\n# BEGIN ci/own
 /// What [`PASSING_TABLE`] generates in `deny.toml`, within `[bans]`.
 const PASSING_DENY: &str = "[bans]\nwildcards = \"deny\"\n# BEGIN ci/owners.tsv: written by `cargo xtask fix` -- change the table, never these lines\ndeny = [\n    { crate = \"zbus\", reason = \"the own client\" },\n    { crate = \"zeroize\", wrappers = [\"atomos-secret\", \"atomos-beta\"], reason = \"one secret type\" },\n]\n# END ci/owners.tsv\n";
 
-/// A table that grants the tester's machine `Command::new`, the launcher
+/// A table that grants the machine's launch `Command::new`, the launcher
 /// and the supervisor `pidfd_spawn`, and no file `libc::system`.
-const STARTING_TABLE: &str = "# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n\nmethod\tstd::process::Command::new\tcrates/atomos-cli/src/testing/qemu/mod.rs\teverywhere\tthe machine's programs\nmethod\tlibc::system\t-\twhere-depended\ta shell\nmethod\tatomos_syscall::spawn::pidfd_spawn\tcrates/atomos-compositor/src/shell/supervisor.rs,crates/atomos-confinement/src/launch.rs\twhere-depended\tthe helpers and the components\ncrate\tzbus\t-\t-\tthe own client\ncrate\tzeroize\tatomos-secret,atomos-beta\t-\tone secret type\n";
+const STARTING_TABLE: &str = "# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n\nmethod\tstd::process::Command::new\tcrates/atomos-qemu/src/launch/mod.rs\teverywhere\tthe machine's programs\nmethod\tlibc::system\t-\twhere-depended\ta shell\nmethod\tatomos_syscall::spawn::pidfd_spawn\tcrates/atomos-compositor/src/shell/supervisor.rs,crates/atomos-confinement/src/launch.rs\twhere-depended\tthe helpers and the components\ncrate\tzbus\t-\t-\tthe own client\ncrate\tzeroize\tatomos-secret,atomos-beta\t-\tone secret type\n";
 
 /// What [`STARTING_TABLE`] generates in `clippy.toml`; its crates are
 /// [`PASSING_TABLE`]'s, and generate [`PASSING_DENY`].
 const STARTING_CLIPPY: &str = "# BEGIN ci/owners.tsv: written by `cargo xtask fix` -- change the table, never these lines\ndisallowed-methods = [\n    { path = \"std::process::Command::new\", reason = \"the machine's programs\" },\n    { path = \"libc::system\", reason = \"a shell\", allow-invalid = true },\n    { path = \"atomos_syscall::spawn::pidfd_spawn\", reason = \"the helpers and the components\", allow-invalid = true },\n]\n\ndisallowed-types = []\n\ndisallowed-macros = []\n# END ci/owners.tsv\n";
 
-/// The tester's machine (\u{a7}15.9).
-const MACHINE: &str = "crates/atomos-cli/src/testing/qemu/mod.rs";
+/// The machine's launch (\u{a7}15.9).
+const MACHINE: &str = "crates/atomos-qemu/src/launch/mod.rs";
 
 /// The helpers' launcher.
 const LAUNCHER: &str = "crates/atomos-confinement/src/launch.rs";
@@ -1198,7 +1198,7 @@ const LAUNCHER: &str = "crates/atomos-confinement/src/launch.rs";
 const SUPERVISOR: &str = "crates/atomos-compositor/src/shell/supervisor.rs";
 
 /// The machine starting two of its three programs, each by its constant.
-const MACHINE_STARTS: &str = "use std::process::Command;\n\nuse atomos_qemu::QEMU;\n\n#[expect(clippy::disallowed_methods, reason = \"the machine\")]\nfn qemu() -> Command {\n    Command::new(QEMU)\n}\n\n#[expect(clippy::disallowed_methods, reason = \"its TPM\")]\nfn emulated() {\n    let _ = std::process::Command::new(atomos_qemu::SWTPM).spawn();\n}\n";
+const MACHINE_STARTS: &str = "use std::process::Command;\n\nuse crate::machine::QEMU;\n\n#[expect(clippy::disallowed_methods, reason = \"the machine\")]\nfn qemu() -> Command {\n    Command::new(QEMU)\n}\n\n#[expect(clippy::disallowed_methods, reason = \"its TPM\")]\nfn emulated() {\n    let _ = std::process::Command::new(atomos_qemu::SWTPM).spawn();\n}\n";
 
 /// The launcher calling the primitive it is granted, among words that
 /// name no row: a local `system`, `Arc::clone`, a method's `clone`.
@@ -1623,7 +1623,7 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
-            name: "a program the tester's machine starts that is none of its three",
+            name: "a program the machine's launch starts that is none of its three",
             files: &[
                 (TABLE, STARTING_TABLE),
                 (CLIPPY, STARTING_CLIPPY),

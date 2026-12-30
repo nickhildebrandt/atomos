@@ -151,6 +151,19 @@ pub fn pidfd_open(pid: Pid, flags: PidfdFlags) -> Result<OwnedFd, Errno> {
     raw::process::pidfd_open(pid.as_raw_nonzero().get(), flags.bits())
 }
 
+/// [`pidfd_open`] of `child`, a child of this process the standard
+/// library started: asked while it is unreaped -- its ID is its own until
+/// it is reaped -- so that the descriptor names that process whatever
+/// reuses its ID later.
+///
+/// # Errors
+///
+/// [`Errno::SRCH`] where its ID names no process -- reaped already -- or
+/// what else the kernel answered.
+pub fn pidfd_of_child(child: &std::process::Child, flags: PidfdFlags) -> Result<OwnedFd, Errno> {
+    pidfd_open(Pid::from_child(child.id()).ok_or(Errno::SRCH)?, flags)
+}
+
 /// Whether the process a descriptor names has ended, reaped or not: a
 /// pidfd is ready to read once it has (`pidfd_open(2)`), asked without
 /// waiting. A process a check found in its place is only still there where
@@ -562,8 +575,8 @@ mod tests {
 
     use super::{
         ChildStatus, Pid, PidfdFlags, Scheduling, SchedulingPolicy, Signal, pidfd_ended,
-        sched_getaffinity, sched_getscheduler, sched_setaffinity, sched_setscheduler, set_nice,
-        waitid_pidfd, waitid_pidfd_stopped,
+        pidfd_of_child, sched_getaffinity, sched_getscheduler, sched_setaffinity,
+        sched_setscheduler, set_nice, waitid_pidfd, waitid_pidfd_stopped,
     };
     use crate::spawn::pidfd_spawn;
 
@@ -576,6 +589,22 @@ mod tests {
         assert_eq!(super::getuid().as_raw(), ours.uid());
         assert_eq!(super::getgid().as_raw(), ours.gid());
         assert_eq!(super::geteuid().is_root(), ours.uid() == 0);
+    }
+
+    /// State transition, oracle `pidfd_open(2)`: a child's pidfd, opened
+    /// while it runs, is not ready while it runs, and ready once it ended,
+    /// reaped or not.
+    #[test]
+    fn a_child_s_pidfd_says_its_end() {
+        let mut child = atomos_testkit::run::command("sleep")
+            .arg("600")
+            .spawn()
+            .expect("sleep runs");
+        let process = pidfd_of_child(&child, PidfdFlags::empty()).expect("its pidfd");
+        assert_eq!(pidfd_ended(&process), Ok(false));
+        child.kill().expect("killed");
+        child.wait().expect("reaped");
+        assert_eq!(pidfd_ended(&process), Ok(true), "the process it named");
     }
 
     #[test]
