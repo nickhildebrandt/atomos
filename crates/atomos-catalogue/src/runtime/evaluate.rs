@@ -17,7 +17,8 @@ use std::time::{Duration, SystemTime};
 
 use super::entries::{
     BACKUP_LATE, BATTERY_LOW, CERTIFICATE_EXPIRING, CLOCK_OFFSET, FILE_SYSTEM_ROOM, IO_PRESSURE,
-    MEMORY_PRESSURE, POOL_HEALTH, POOL_ROOM, TEMPERATURE_HIGH, UNIT_FAILED, UNIT_RESTARTING,
+    MEMORY_PRESSURE, POD_TASKS_AT_BOUND, POOL_HEALTH, POOL_ROOM, TEMPERATURE_HIGH, UNIT_FAILED,
+    UNIT_RESTARTING,
 };
 use super::{Exact, Judged, Marked, Observed};
 use crate::status::Verdict;
@@ -205,14 +206,26 @@ pub fn unit_restarting(unit: &str, restarts: Option<u32>) -> Judged {
     Judged::of(&UNIT_RESTARTING, Some(unit), &observed)
 }
 
+/// `pod-tasks-at-bound`: the pod `pod`, refused a task at its bound
+/// `refused` times since its group was made.
+#[must_use]
+pub fn pod_tasks_at_bound(pod: &str, refused: Option<u64>) -> Judged {
+    let observed = refused.map_or(Observed::Unreadable, |refused| {
+        i64::try_from(refused).map_or(Observed::Unreadable, |refused| {
+            Observed::Exact(Exact::whole(refused))
+        })
+    });
+    Judged::of(&POD_TASKS_AT_BOUND, Some(pod), &observed)
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::{Duration, SystemTime};
 
     use super::{
         backup_late, battery_low, certificate_expiring, clock_offset, file_system_room,
-        io_pressure, memory_pressure, pool_health, pool_room, temperature_high, unit_failed,
-        unit_restarting,
+        io_pressure, memory_pressure, pod_tasks_at_bound, pool_health, pool_room, temperature_high,
+        unit_failed, unit_restarting,
     };
     use crate::runtime::Marked;
     use crate::runtime::entries::{ENTRIES, TEMPERATURE_HIGH, entry};
@@ -364,6 +377,24 @@ mod tests {
         assert_eq!(unit_failed("kea.service", Some("active")).verdict, Fine);
         assert_eq!(unit_restarting("kea.service", Some(2)).verdict, Fine);
         assert_eq!(unit_restarting("kea.service", Some(3)).verdict, Warning);
+        // A pod refused once is a program that did not get what it asked
+        // for; a count past what a reading holds is no reading.
+        assert_eq!(
+            said(&pod_tasks_at_bound("shop/database-0", Some(0))),
+            (
+                "pod-tasks-at-bound",
+                Some("applications.workloads".to_owned()),
+                Fine
+            )
+        );
+        assert_eq!(
+            pod_tasks_at_bound("shop/database-0", Some(1)).verdict,
+            Warning
+        );
+        assert_eq!(
+            pod_tasks_at_bound("shop/database-0", Some(u64::MAX)).verdict,
+            Unknown
+        );
     }
 
     /// Verifies: REQ-OBSERVE-372. Technique: boundary. Oracle: specification
@@ -608,6 +639,7 @@ mod tests {
             temperature_high("s", None).expect("an unread sensor is judged"),
             unit_failed("kea.service", None),
             unit_restarting("kea.service", None),
+            pod_tasks_at_bound("shop/database-0", None),
         ];
         let evaluated: std::collections::BTreeSet<&str> =
             unread.iter().map(|judged| judged.entry.id).collect();
