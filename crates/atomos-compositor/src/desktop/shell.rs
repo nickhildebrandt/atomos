@@ -137,6 +137,9 @@ pub enum ShellChange {
         /// client's process ran in as it connected, never the ID its
         /// toplevel set; none for a client of no app's unit.
         app_id: Option<WireString>,
+        /// Its program, where it is of no app ([`super::Window::program`]);
+        /// 0 for none.
+        program: u32,
         /// The title it set.
         title: Option<WireString>,
         /// The number of its workspace, from 0.
@@ -231,6 +234,7 @@ fn told_window(window: &super::Window) -> Option<ShellChange> {
             .app
             .as_ref()
             .and_then(|app| WireString::new(app.as_str()).ok()),
+        program: window.program,
         title: window.toplevel.title(),
         workspace: told(window.workspace),
         attention: window.attention,
@@ -569,6 +573,7 @@ fn tell(shell: &mut ShellState, change: ShellChange) -> Option<(u32, ClientId, U
             window,
             client,
             app_id,
+            program,
             title,
             workspace,
             attention,
@@ -578,6 +583,7 @@ fn tell(shell: &mut ShellState, change: ShellChange) -> Option<(u32, ClientId, U
                 title: title.unwrap_or_default(),
                 workspace,
                 attention,
+                program,
             };
             if let Err(untold) = shell.window(window.0, &client, &shown) {
                 return Some((window.0, client, untold));
@@ -800,6 +806,7 @@ mod tests {
             window: WindowNumber(window),
             client: client.clone(),
             app_id: None,
+            program: 0,
             title: Some(WireString::new(title).expect("no NUL")),
             workspace: 0,
             attention: false,
@@ -925,6 +932,7 @@ mod tests {
             window: WindowNumber(number),
             client: client.clone(),
             app_id: Some(WireString::new("org.example.Past").expect("no NUL")),
+            program: 0,
             title: Some(WireString::new(title).expect("no NUL")),
             workspace: 0,
             attention: false,

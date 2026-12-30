@@ -168,9 +168,15 @@ impl Dispatch<AtomosDesktopShellV1, ()> for Heard {
                 title,
                 workspace,
                 attention,
+                program,
             } => {
                 let wanting = if attention == 1 { " attention" } else { "" };
-                format!("window {window} {app_id:?} {title:?} {workspace}{wanting}")
+                let of = if program == 0 {
+                    String::new()
+                } else {
+                    format!(" program {program}")
+                };
+                format!("window {window} {app_id:?} {title:?} {workspace}{wanting}{of}")
             }
             atomos_desktop_shell_v1::Event::WindowClosed { window } => format!("closed {window}"),
             atomos_desktop_shell_v1::Event::Focus { window } => format!("focus {window}"),
@@ -363,6 +369,7 @@ fn longest() -> Window {
         title: WireString::new(&"t".repeat(TITLE_BYTES)).expect("no NUL"),
         workspace: 0,
         attention: true,
+        program: u32::MAX,
     }
 }
 
@@ -419,6 +426,7 @@ fn window(app_id: &str, title: &str, workspace: u32) -> Window {
         title: WireString::new(title).expect("no NUL"),
         workspace,
         attention: false,
+        program: 0,
     }
 }
 
@@ -704,7 +712,12 @@ fn a_component_that_binds_without_reading_beside_the_most_windows_of_the_longest
     assert_eq!(groups, 1, "the whole state in one group");
     assert_eq!(view.windows.len(), TOLD_WINDOWS);
     let longest = longest();
-    let shown = format!("{:?} {:?} 0 attention", longest.app_id, longest.title);
+    let shown = format!(
+        "{:?} {:?} 0 attention program {}",
+        longest.app_id,
+        longest.title,
+        u32::MAX
+    );
     assert!(view.windows.values().all(|told| *told == shown));
 }
 

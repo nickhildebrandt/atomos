@@ -522,6 +522,326 @@ fn a_client_gone_lends_its_app_to_none_that_takes_its_process_s_number() {
     assert!(window_titled(&world, "stranger").attention);
 }
 
+/// The key that ends a switch with no choice: `KEY_ESC`.
+const KEY_ESC: u32 = 1;
+
+/// The Console's and Settings' app IDs, which the programs of the breakers
+/// claim.
+const CONSOLE: &str = "de.ts13.atomos.Console";
+const SETTINGS: &str = "de.ts13.atomos.Settings";
+
+/// The unit of the shell numbered `shell` a terminal started, as the
+/// Console's host names one: what a program started from it runs in.
+fn terminal(shell: u32) -> String {
+    format!("{}{shell:032x}.service", atomos_peer::unit::TERMINAL_PREFIX)
+}
+
+/// A window titled `title`, `width` x `height`, of `guest`'s client, which
+/// sets the app ID `claimed` unless it is empty and shows it with no token:
+/// beneath the focused window, wanting the person's attention.
+fn titled_by(
+    world: &mut World,
+    guest: &mut Guest,
+    (title, claimed): (&str, &str),
+    (width, height): (i32, i32),
+) -> Window {
+    world.as_guest(guest, |world| {
+        let window = world.window();
+        if !claimed.is_empty() {
+            window.toplevel.set_app_id(common::wire(claimed));
+        }
+        window.toplevel.set_title(common::wire(title));
+        world.show(&window.surface, width, height, RED);
+        window
+    })
+}
+
+/// The number and the program of the window titled `title` as it was last
+/// told, in `told`: `window <number> "<app>" "<title>" <workspace>
+/// [attention] [program <program>]`, no program told being 0.
+fn told_window(told: &[String], title: &str) -> (u32, u32) {
+    let titled = format!(" {title:?} ");
+    let line = told
+        .iter()
+        .rev()
+        .find(|line| line.starts_with("window ") && line.contains(&titled))
+        .unwrap_or_else(|| panic!("no window titled {title} told: {told:?}"));
+    let number = line
+        .split(' ')
+        .nth(1)
+        .and_then(|number| number.parse().ok())
+        .unwrap_or_else(|| panic!("no number in {line}"));
+    let program = line.rsplit_once(" program ").map_or(0, |(_, program)| {
+        program
+            .parse()
+            .unwrap_or_else(|_| panic!("no program in {line}"))
+    });
+    (number, program)
+}
+
+/// The switcher's applications while the person switches, each its
+/// windows' titles.
+fn switched(world: &World) -> Vec<Vec<String>> {
+    let view = world.session.desktop().switcher().expect("a switch");
+    view.applications
+        .iter()
+        .map(|windows| {
+            windows
+                .iter()
+                .map(|window| common::desktop::title_of(world, window).unwrap_or_default())
+                .collect()
+        })
+        .collect()
+}
+
+/// The switcher's applications as Alt+Tab shows them, the switch then
+/// ended by Escape: nothing raised.
+fn switched_by_alt_tab(world: &mut World) -> Vec<Vec<String>> {
+    world.key(KEY_LEFTALT, true);
+    world.tap(KEY_TAB);
+    let switched = switched(world);
+    world.tap(KEY_ESC);
+    world.key(KEY_LEFTALT, false);
+    switched
+}
+
+/// The person turns to the window titled `title`.
+fn turned_to(world: &mut World, title: &str) {
+    let id = window_titled(world, title).toplevel.wl_surface().id();
+    world.session.desktop_mut().focus(&id, Ground::Input);
+    assert_eq!(focused(world).as_deref(), Some(title));
+}
+
+/// Verifies: R22.88. Technique: scenario. Oracle: specification.
+///
+/// A program started from a terminal -- its process in the terminal's
+/// shell's unit, no app's -- is told the dock as a program of no app, is an
+/// application of its own in Alt-Tab, and is raised by the dock by its
+/// window's number and asked to close by it. (Force Quit, by the same
+/// number: `a_program_of_a_terminal_ends_alone_and_its_shell_stays`.)
+#[test]
+fn a_program_from_the_terminal_is_in_the_dock_and_in_alt_tab_and_is_raised_and_closed() {
+    let mut world = World::new(60_000);
+    let _seat = world.seat();
+    let _typed_into = titled_window(&mut world, "typed into", (40, 30), true);
+    let (mut vim, _process) = world.placed_guest(&terminal(7));
+    let _vim = titled_by(&mut world, &mut vim, ("vim", ""), (100, 70));
+    let (mut dock, shell, told) = the_dock(&mut world);
+    assert_eq!(told_app(&told, "vim"), "", "{told:?}");
+    let (number, program) = told_window(&told, "vim");
+    assert_ne!(program, 0, "{told:?}");
+    // Alt+Tab: an application of its own, raised as the person lets go.
+    world.key(KEY_LEFTALT, true);
+    world.tap(KEY_TAB);
+    assert_eq!(switched(&world), [["typed into"], ["vim"]]);
+    world.key(KEY_LEFTALT, false);
+    assert_eq!(focused(&world).as_deref(), Some("vim"));
+    // The dock's row raises it by its window's number.
+    turned_to(&mut world, "typed into");
+    world.as_guest(&mut dock, |_| shell.activate_window(number));
+    let _told = told_shell(&mut world, &mut dock);
+    assert_eq!(focused(&world).as_deref(), Some("vim"));
+    // And asks it to close by it.
+    let asked = vim.told.closed;
+    world.as_guest(&mut dock, |_| shell.close_window(number));
+    let _told = told_shell(&mut world, &mut dock);
+    world.as_guest(&mut vim, |world| {
+        world.until(|told| told.closed > asked, "the window asked to close");
+    });
+}
+
+/// Verifies: R22.88. Technique: scenario (programs started from a terminal
+/// that claim the Console's ID and Settings', beside the apps' own
+/// windows). Oracle: specification.
+///
+/// A window that claims the Console's ID or Settings' is told the dock as a
+/// program of no app, beside the app's own, which is told as the app's; it
+/// is an application of its own in Alt-Tab; and asked for by its app's
+/// name, the app's own window is raised, never the claimant, though the
+/// person used it last.
+#[test]
+fn a_program_that_claims_the_console_s_or_settings_id_stands_beside_it_and_is_never_raised_for_it()
+{
+    let mut world = World::new(60_000);
+    let _seat = world.seat();
+    let (mut console, _console) = world.app_guest(CONSOLE);
+    let _own = titled_by(&mut world, &mut console, ("Console", CONSOLE), (60, 40));
+    let (mut settings, _settings) = world.app_guest(SETTINGS);
+    let _own = titled_by(&mut world, &mut settings, ("Settings", SETTINGS), (80, 60));
+    let _typed_into = titled_window(&mut world, "typed into", (40, 30), true);
+    let (mut claiming, _claiming) = world.placed_guest(&terminal(1));
+    let _claims = titled_by(
+        &mut world,
+        &mut claiming,
+        ("fake Console", CONSOLE),
+        (100, 80),
+    );
+    let _claims = titled_by(
+        &mut world,
+        &mut claiming,
+        ("fake Settings", SETTINGS),
+        (120, 100),
+    );
+    let (mut dock, shell, told) = the_dock(&mut world);
+    let apps: Vec<(String, u32)> = ["Console", "Settings", "fake Console", "fake Settings"]
+        .iter()
+        .map(|title| (told_app(&told, title), told_window(&told, title).1))
+        .collect();
+    let program = apps[2].1;
+    assert_ne!(program, 0, "{told:?}");
+    assert_eq!(
+        apps,
+        [
+            (CONSOLE.to_owned(), 0),
+            (SETTINGS.to_owned(), 0),
+            (String::new(), program),
+            (String::new(), program),
+        ]
+    );
+    let mut switched = switched_by_alt_tab(&mut world);
+    switched.sort();
+    assert_eq!(
+        switched,
+        [
+            vec!["Console"],
+            vec!["Settings"],
+            vec!["fake Console", "fake Settings"],
+            vec!["typed into"],
+        ]
+    );
+    for (app, claimant) in [(CONSOLE, "fake Console"), (SETTINGS, "fake Settings")] {
+        turned_to(&mut world, claimant);
+        turned_to(&mut world, "typed into");
+        world.as_guest(&mut dock, |_| shell.activate_application(common::wire(app)));
+        let _told = told_shell(&mut world, &mut dock);
+        let raised = focused(&world).unwrap_or_default();
+        assert_eq!(told_app(&told, &raised), app);
+    }
+}
+
+/// Verifies: R22.88. Technique: partition (two windows of one connection,
+/// one of a second connection of the same process, one of another process
+/// in the same terminal's unit). Oracle: specification.
+///
+/// The windows of one process are one program, whichever of its
+/// connections shows them: told the dock with one number, and one
+/// application in Alt-Tab. Another process's, though it ran in the same
+/// terminal, is another program.
+#[test]
+fn two_windows_of_one_process_stand_together_and_another_process_s_apart() {
+    let mut world = World::new(60_000);
+    let _seat = world.seat();
+    let _typed_into = titled_window(&mut world, "typed into", (40, 30), true);
+    let (_process, pidfd) = world.placed_process(&terminal(3));
+    let second = pidfd.try_clone().expect("a second pidfd of the process");
+    let mut one = world.guest_by(pidfd);
+    let mut again = world.guest_by(second);
+    let (mut other, _other) = world.placed_guest(&terminal(3));
+    let _shown = [
+        titled_by(&mut world, &mut one, ("first", ""), (60, 40)),
+        titled_by(&mut world, &mut other, ("another's", ""), (80, 60)),
+        titled_by(&mut world, &mut one, ("second", ""), (100, 80)),
+        titled_by(&mut world, &mut again, ("third", ""), (120, 100)),
+    ];
+    let (_dock, _shell, told) = the_dock(&mut world);
+    let programs: Vec<u32> = ["first", "second", "third", "another's"]
+        .iter()
+        .map(|title| told_window(&told, title).1)
+        .collect();
+    assert_ne!(programs[0], 0, "{told:?}");
+    assert_eq!(programs[..3], [programs[0]; 3], "{told:?}");
+    assert!(programs[3] != 0 && programs[3] != programs[0], "{told:?}");
+    let mut switched = switched_by_alt_tab(&mut world);
+    for windows in &mut switched {
+        windows.sort();
+    }
+    switched.sort();
+    assert_eq!(
+        switched,
+        [
+            vec!["another's"],
+            vec!["first", "second", "third"],
+            vec!["typed into"],
+        ]
+    );
+}
+
+/// Verifies: R22.88. Technique: scenario (mutter#1822: the process that
+/// connected forks and ends, its fork holding the connection). Oracle:
+/// specification.
+///
+/// A process that forks after connecting keeps its one number: the
+/// connecting process ended, a window its fork shows on the connection is
+/// of the same program as the one shown before.
+#[test]
+fn a_process_that_forks_after_connecting_keeps_its_one_number() {
+    let mut world = World::new(60_000);
+    let _seat = world.seat();
+    let _typed_into = titled_window(&mut world, "typed into", (40, 30), true);
+    let (process, pidfd) = world.placed_process(&terminal(5));
+    let mut forking = world.guest_by(pidfd);
+    let _parent_s = titled_by(&mut world, &mut forking, ("parent's", ""), (60, 40));
+    // The process that connected ends; the connection lives on, held by the
+    // test as by its fork.
+    process.end();
+    let _fork_s = titled_by(&mut world, &mut forking, ("fork's", ""), (80, 60));
+    let (_dock, _shell, told) = the_dock(&mut world);
+    let (parent_s, fork_s) = (
+        told_window(&told, "parent's").1,
+        told_window(&told, "fork's").1,
+    );
+    assert!(parent_s != 0 && fork_s == parent_s, "{told:?}");
+    assert_eq!(
+        switched_by_alt_tab(&mut world)
+            .iter()
+            .map(Vec::len)
+            .collect::<Vec<_>>(),
+        [1, 2]
+    );
+}
+
+/// Verifies: R22.88. Technique: state-transition (a program shown, gone,
+/// another shown). Oracle: specification.
+///
+/// A number is never given again within a session: a program gone, the
+/// next is given another program number and another window number, so
+/// that a late request to raise the gone program's window raises nothing
+/// -- the window the person typed into keeps the focus, and the next
+/// program's window still wants the person's attention.
+#[test]
+fn a_number_is_never_given_again_and_a_late_raise_of_a_gone_program_raises_nothing() {
+    let mut world = World::new(60_000);
+    let _seat = world.seat();
+    let _typed_into = titled_window(&mut world, "typed into", (40, 30), true);
+    let (mut dock, shell, _told) = the_dock(&mut world);
+    let (mut gone, gone_process) = world.placed_guest(&terminal(9));
+    let _gone = titled_by(&mut world, &mut gone, ("gone", ""), (60, 40));
+    let told = told_shell(&mut world, &mut dock);
+    let (gone_number, gone_program) = told_window(&told, "gone");
+    drop(gone);
+    gone_process.end();
+    world.until_session(
+        |session| {
+            session
+                .desktop()
+                .windows()
+                .iter()
+                .all(|window| window.toplevel.title().is_none_or(|title| title != "gone"))
+        },
+        "the gone program's window gone",
+    );
+    let (mut next, _next) = world.placed_guest(&terminal(9));
+    let _next = titled_by(&mut world, &mut next, ("next", ""), (80, 60));
+    let told = told_shell(&mut world, &mut dock);
+    let (next_number, next_program) = told_window(&told, "next");
+    assert!(gone_program != 0 && next_program > gone_program, "{told:?}");
+    assert!(next_number > gone_number, "{told:?}");
+    world.as_guest(&mut dock, |_| shell.activate_window(gone_number));
+    let _told = told_shell(&mut world, &mut dock);
+    assert_eq!(focused(&world).as_deref(), Some("typed into"));
+    assert!(window_titled(&world, "next").attention);
+}
+
 /// What a step of the property does.
 #[derive(Debug, Clone)]
 enum FocusStep {
