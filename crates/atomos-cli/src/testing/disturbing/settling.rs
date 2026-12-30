@@ -362,7 +362,7 @@ mod tests {
     /// waits. Oracle: realuse-r11 story 7, a held world's first round on its
     /// line after `disturb: reboot` still running when five minutes of the
     /// host's were over ("image did not get as far as every claim answered
-    /// again in 5 min 00 s"). Escape: ESC-65.
+    /// again in 5 min"). Escape: ESC-65.
     ///
     /// A round still running six minutes after an act that starts the
     /// machine again is waited for to its end, and the machine settles by
@@ -400,7 +400,7 @@ mod tests {
                 let refused = came.expect_err(word);
                 assert_eq!(
                     atomos_error::said(refused.as_ref()),
-                    "image did not get as far as every claim answered again in 5 min 00 s",
+                    "image did not get as far as every claim answered again in 5\u{a0}min",
                     "{word}"
                 );
                 assert_eq!(clock.get(), super::RECOVERING, "{word}");

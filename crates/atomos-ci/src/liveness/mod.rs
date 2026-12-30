@@ -65,19 +65,18 @@ pub fn judges(job: &Job) -> bool {
     job.schedule.period().is_some() && stands(job.place).is_some()
 }
 
-/// A duration as a person reads an age: days and hours, hours and
-/// minutes, or minutes, whole; a negative one as nought.
+/// A duration as a person reads an age: its whole minutes, as a span by
+/// the one writer of a duration (`3 h`, `11 d 8 h`, roadmap M22.352); a
+/// negative one -- a time ahead of the clock -- as nought.
 #[must_use]
 pub fn age(age: SignedDuration) -> String {
-    // Whole hours and minutes of the duration, jiff's; a day of an age is
-    // 24 of its hours, not a date's.
-    let (hours, minutes) = (age.as_hours().max(0), age.as_mins().max(0));
-    let (days, hours, minutes) = (hours / 24, hours % 24, minutes % 60);
-    match (days, hours) {
-        (0, 0) => format!("{minutes} min"),
-        (0, _) => format!("{hours} h {minutes} min"),
-        _ => format!("{days} d {hours} h"),
-    }
+    let minutes = age.as_secs().max(0).unsigned_abs() / 60;
+    atomos_time_notation::duration::span(
+        std::time::Duration::from_secs(minutes * 60),
+        atomos_time_notation::duration::Precision::Seconds,
+        &atomos_gettext::English,
+        '.',
+    )
 }
 
 #[cfg(test)]

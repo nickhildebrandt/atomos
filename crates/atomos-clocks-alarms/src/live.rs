@@ -35,6 +35,7 @@ use atomos_clocks_model::schedule::Schedule;
 use atomos_clocks_model::timer::{Progress, Timer};
 use atomos_gettext::Message;
 use atomos_shell_model::provided::{self, Action, Button, Item, Time};
+use atomos_time_notation::duration::{self, Precision};
 
 use crate::engine;
 use crate::messages::translated;
@@ -122,7 +123,11 @@ fn timer_item(timer: &Timer) -> Option<Item> {
     Some(Item {
         id: format!("timer-{}", timer.id),
         title: if timer.name.is_empty() {
-            provided::clock_text(nanoseconds(Duration::from_secs(u64::from(timer.duration))))
+            duration::running(
+                Duration::from_secs(u64::from(timer.duration)),
+                Precision::Seconds,
+                '.',
+            )
         } else {
             timer.name.clone()
         },
@@ -227,7 +232,10 @@ mod tests {
         );
         let listed = items(&schedule);
         assert_eq!(listed[0].time, Some(Time::StandsAt(42_000_000_000)));
-        assert_eq!(listed[0].title, "5:00", "an unnamed timer is its duration");
+        assert_eq!(
+            listed[0].title, "5\u{2236}00",
+            "an unnamed timer is its duration"
+        );
         assert_eq!(listed[0].buttons[0].action.name, START_ACTION);
         assert_eq!(listed[0].buttons[0].label, "Start");
     }

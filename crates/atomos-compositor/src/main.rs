@@ -126,6 +126,7 @@ use atomos_journal::notify::{Systemd, last_words, last_words_on};
 use atomos_journal::{record, say};
 use atomos_kiosk_options::Chord;
 use atomos_monotonic::Monotonic;
+use atomos_textdomain::{Category, locale_of};
 use atomos_wayland::clients::machine::{self, Machine};
 use atomos_wayland::socket::ListeningSocketSource;
 
@@ -530,7 +531,10 @@ fn run() -> Result<(), Error> {
 
 /// The machine's keyboard, what was said of it said.
 fn machine_keyboard() -> Result<Keyboard, Error> {
-    let locale = composition::session_locale(|name| std::env::var(name).ok());
+    // The locale the session's text is typed in, the character type's, by
+    // the desktop's one resolver; the C library's `C` where none is set.
+    let locale = locale_of(Category::CharacterType, |name| std::env::var(name).ok())
+        .unwrap_or_else(|| String::from("C"));
     let (keyboard, said) = Keyboard::machine(
         std::fs::read_to_string(layout::PATH),
         capabilities::of_devices(Path::new(capabilities::DEVICES)),

@@ -345,8 +345,8 @@ fn a_job_whose_last_good_run_is_older_than_twice_its_period_is_an_item() {
     assert_eq!(
         with_good("sanitizers", Some(past), Some(end(past, "success"))),
         [format!(
-            "router sanitizers: its last good run ended {past}, 2 d 0 h ago: more than twice \
-             its period of 1 d 0 h"
+            "router sanitizers: its last good run ended {past}, 2\u{a0}d ago: more than twice \
+             its period of 1\u{a0}d"
         )]
     );
     assert_eq!(
@@ -364,7 +364,7 @@ fn a_job_whose_last_good_run_is_older_than_twice_its_period_is_an_item() {
         }
     }));
     assert_eq!(snapshot.len(), 1);
-    assert!(snapshot[0].contains("more than twice its period of 6 h 0 min"));
+    assert!(snapshot[0].contains("more than twice its period of 6\u{a0}h"));
     assert_eq!(
         with_good("sanitizers", None, None),
         ["router sanitizers: it has no run on record"]
@@ -382,7 +382,7 @@ fn a_job_whose_last_good_run_is_older_than_twice_its_period_is_an_item() {
     let skewed = with_good("sanitizers", Some(ahead), Some(end(ahead, "success")));
     assert_eq!(skewed.len(), 1);
     assert!(
-        skewed[0].contains("3 h 0 min ahead of the watch's clock"),
+        skewed[0].contains("3\u{a0}h ahead of the watch's clock"),
         "{skewed:?}"
     );
 }
@@ -523,7 +523,7 @@ fn a_machine_s_program_and_its_reading_are_judged_too() {
     assert_eq!(found.kept.iter().collect::<Vec<_>>(), ["router"]);
     assert_eq!(found.found.len(), 1, "{:?}", said(&found));
     assert!(said(&found)[0].starts_with(
-        "router jobs-read: its reading of its jobs was taken 2026-12-30T17:00:00Z, 13 h 0 min ago"
+        "router jobs-read: its reading of its jobs was taken 2026-12-30T17:00:00Z, 13\u{a0}h ago"
     ));
 }
 
@@ -595,8 +595,8 @@ fn a_run_that_ended_well_without_its_own_result_is_an_item() {
     assert_eq!(
         old,
         [format!(
-            "router sanitizers: its last good result ended {}, 2 d 1 h ago: more than twice its \
-             period of 1 d 0 h; its newest result, ended {}: address at 0123abcd: not judged",
+            "router sanitizers: its last good result ended {}, 2\u{a0}d 1\u{a0}h ago: more than twice its \
+             period of 1\u{a0}d; its newest result, ended {}: address at 0123abcd: not judged",
             ago(49),
             ago(1)
         )]

@@ -397,6 +397,7 @@ members = [
     "crates/atomos-resident-interface",
     "crates/atomos-lookup",
     "crates/atomos-selinux-compiler",
+    "crates/atomos-time-notation",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -938,6 +939,7 @@ atomos-text-editor-model = { path = "crates/atomos-text-editor-model", version =
 atomos-text-location = { path = "crates/atomos-text-location", version = "0.1.0" }
 atomos-time = { path = "crates/atomos-time", version = "0.1.0" }
 atomos-time-interface = { path = "crates/atomos-time-interface", version = "0.1.0" }
+atomos-time-notation = { path = "crates/atomos-time-notation", version = "0.1.0" }
 atomos-time-record = { path = "crates/atomos-time-record", version = "0.1.0" }
 atomos-files-model = { path = "crates/atomos-files-model", version = "0.1.0" }
 atomos-files-thumbnailer = { path = "crates/atomos-files-thumbnailer", version = "0.1.0" }

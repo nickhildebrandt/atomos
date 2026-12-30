@@ -567,19 +567,6 @@ msgstr ""
 msgid "A_bout Text Editor"
 msgstr "A_pie Tekstų redaktorių"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Maždaug prieš %u metus"
-msgstr[1] "Maždaug prieš %u metus"
-msgstr[2] "Maždaug prieš %u metų"
-
-msgid "About a year ago"
-msgstr "Maždaug prieš metus"
-
-msgid "An hour ago"
-msgstr "Prie valandą"
-
 msgid "Arabic"
 msgstr ""
 
@@ -683,9 +670,6 @@ msgstr ""
 
 msgid "Japanese"
 msgstr ""
-
-msgid "Just now"
-msgstr "Ką tik"
 
 msgid "Korean"
 msgstr ""
@@ -878,10 +862,6 @@ msgstr ""
 msgid "This file is not text (%s)"
 msgstr ""
 
-# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
-msgid "Today"
-msgstr "Šiandien"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "Pašalinti tarpus eilučių galuose"
@@ -912,9 +892,6 @@ msgstr ""
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Vakar"
 
 msgid "You can read this file but not change it"
 msgstr ""
