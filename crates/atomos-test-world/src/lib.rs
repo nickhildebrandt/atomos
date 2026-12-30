@@ -41,6 +41,9 @@
 //!
 //! On the virtual clock the prober asks the world's time a line at a time,
 //! and `atomos test` answers it; that line is held here too ([`clock`]).
+//! So are the long run's: a leg of the machine's own time asked of its
+//! daemon, and how much of it passed by the machine's clock ([`lived`]);
+//! and its services crashed, and which ([`crash`]).
 //!
 //! ## The daemon's answers
 //!
@@ -102,8 +105,10 @@ pub mod answer;
 pub mod clock;
 pub mod console;
 pub mod coverage;
+pub mod crash;
 pub mod early;
 pub mod handed;
+pub mod lived;
 pub mod patience;
 pub mod refusal;
 pub mod selection;

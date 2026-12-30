@@ -61,6 +61,7 @@ mod breaking;
 mod claim;
 mod confinement;
 mod coverage;
+mod crashing;
 mod denials;
 mod desktop;
 mod devices;
@@ -77,6 +78,7 @@ mod held;
 mod horizon;
 mod ingress;
 mod journal;
+mod lived;
 mod measured;
 mod memory;
 mod neighbours;
@@ -273,6 +275,7 @@ fn main() -> ExitCode {
         journal: JOURNAL,
         restart: RESTART,
         reboot: REBOOT,
+        groups: std::path::Path::new(crashing::GROUPS),
     };
     asked::serve(|command| on_the_line(command, &mut line));
     if failed == 0 && probed && broke {
@@ -308,6 +311,9 @@ struct Line<'a> {
     restart: &'a dyn Fn(&str) -> Result<(), String>,
     /// What reboots the machine, a program and its arguments.
     reboot: &'a [&'a str],
+    /// Where the machine's control groups are, whose services a crash
+    /// kills.
+    groups: &'a std::path::Path,
 }
 
 /// The daemon's answer to `command` on its line, where whoever runs the
@@ -366,6 +372,8 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
         asked::Command::Aired(on) => reply("air", if on { "on" } else { "off" }, radios::aired(on)),
         // Each place it writes to full, and emptied again (Q-265).
         asked::Command::Full => full::fill_each(),
+        // Every service of its own crashing at once (roadmap M0.78).
+        asked::Command::Crash => println!("{}", crashing::said(crashing::crashed(line.groups))),
         // Which way out the world is reached by now (Q-272).
         asked::Command::Way(address) => way::tell(address),
         // What woke a unit over a span of the machine's own time
@@ -382,6 +390,16 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
                     woken::paused,
                 ),
             )
+        ),
+        // A leg of the long run (roadmap M0.78): the machine left to itself
+        // for a span of its own time, said once it has passed.
+        asked::Command::Live(seconds) => println!(
+            "{}",
+            lived::said(lived::lived(
+                std::path::Path::new(woken::PROCESSES),
+                seconds,
+                woken::paused,
+            ))
         ),
         // One claim asked once, as the round asks it: what a link carries
         // while a way out is gone (Q-274).
@@ -1000,6 +1018,7 @@ mod tests {
             journal: "/nonexistent/journalctl",
             restart: &restart,
             reboot: &["/nonexistent/systemctl", "reboot"],
+            groups: std::path::Path::new("/nonexistent/cgroup"),
         };
         for command in [
             crate::asked::Command::Step(crate::asked::StepCommand::Restart("a.service".to_owned())),
@@ -1058,6 +1077,7 @@ mod tests {
             journal: "/nonexistent/journalctl",
             restart: &unasked,
             reboot: &reboots,
+            groups: std::path::Path::new("/nonexistent/cgroup"),
         };
         // A round of its own: counted, and of no claim here.
         super::on_the_line(crate::asked::Command::Round, &mut line);
@@ -1076,7 +1096,9 @@ mod tests {
         // Each said with why it cannot be here: a boot that asks for no
         // breaking run, no cluster's client, no WLAN the test stands for, a
         // way out to the loopback, a unit with no control group, and the
-        // connection table read.
+        // connection table read; and a leg of a second of the long run, and
+        // a crash of a machine whose control groups are nowhere, which kills
+        // nothing of the host's and says so.
         for command in [
             crate::asked::Command::Breaking,
             crate::asked::Command::Quorum,
@@ -1084,6 +1106,8 @@ mod tests {
             crate::asked::Command::Aired(true),
             crate::asked::Command::Way(std::net::Ipv4Addr::LOCALHOST),
             crate::asked::Command::Woken("atomos-none.service".to_owned(), 1),
+            crate::asked::Command::Live(1),
+            crate::asked::Command::Crash,
             crate::asked::Command::ReadOut(crate::asked::ReadOut::Tracked),
         ] {
             super::on_the_line(command, &mut line);

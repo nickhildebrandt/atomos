@@ -721,7 +721,6 @@ fn start_and_end_are_said_as_systemd_names_them() {
     };
     for (restart, said) in [
         (Restart::Never, "no"),
-        (Restart::OnceABoot, "no"),
         (Restart::Backing(backoff), "no"),
         (Restart::Always, "always"),
         (Restart::Persisting(recovery), "always"),

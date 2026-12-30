@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use super::lookup::{dug, reversed};
 use super::world::zone;
-use super::{ARRIVING, Prober, RUN, Stand, itself, run};
+use super::{Prober, RUN, Stand, itself, run};
 use crate::answer::{Answer, Ran, output_within, value};
 use crate::asked::Service;
 
@@ -814,7 +814,7 @@ impl Prober {
             {
                 break Some(Lease::said(&ran.printed));
             }
-            if started.elapsed() > ARRIVING {
+            if started.elapsed() > self.arrival.within {
                 break None;
             }
         };

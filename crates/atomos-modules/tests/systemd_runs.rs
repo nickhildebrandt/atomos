@@ -1034,7 +1034,6 @@ fn a_unit_started_at_most_so_often_says_its_window_and_its_count() {
         (0, 60, Restart::OnFailure, "a limit of nought"),
         (3, 0, Restart::OnFailure, "a limit of nought"),
         (3, 60, recovering, "a start limit of its own"),
-        (3, 60, Restart::OnceABoot, "a start limit of its own"),
     ] {
         let problem = refused(&Service {
             starts: Starts::AtMost { starts, seconds },

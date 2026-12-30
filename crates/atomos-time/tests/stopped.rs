@@ -45,6 +45,7 @@ fn a_sigterm_ends_the_round_s_long_wait_at_once() -> Result<(), Failed> {
         suffixes: std::path::PathBuf::from(atomos_publicsuffix::DEBIAN),
         key_exchange: 1,
         saved: place("clock"),
+        granted: place("granted"),
     };
     // No server to ask and no hypervisor to read: each round waits the
     // longest there is, 1024 s.

@@ -375,9 +375,6 @@ fn what_it_is(out: &mut String, service: &Service) {
     {
         let _ = writeln!(out, "StartLimitIntervalSec=0");
     }
-    if service.program.restart == Restart::OnceABoot {
-        let _ = writeln!(out, "StartLimitIntervalSec=infinity\nStartLimitBurst=1");
-    }
     if let Starts::AtMost { starts, seconds } = service.starts {
         let _ = writeln!(
             out,
@@ -594,11 +591,7 @@ fn restarting(out: &mut String, service: &Service) {
         Restart::Recovering(recovery) | Restart::Persisting(recovery) => {
             Some((recovery.first, recovery.steps, recovery.last))
         }
-        Restart::Never
-        | Restart::OnceABoot
-        | Restart::Always
-        | Restart::OnFailure
-        | Restart::OnFailureAfter(_) => None,
+        Restart::Never | Restart::Always | Restart::OnFailure | Restart::OnFailureAfter(_) => None,
     };
     if let Restart::OnFailureAfter(wait) = service.program.restart {
         let _ = writeln!(out, "RestartSec={wait}");

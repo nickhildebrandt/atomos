@@ -23,6 +23,7 @@ mod flooding;
 mod handing;
 mod impairment;
 mod leaving;
+mod legs;
 pub(crate) mod measuring;
 mod needed;
 mod network_state;
@@ -92,6 +93,8 @@ const MEASURED: Timed = Timed::phase("measured");
 const BROKEN: Timed = Timed::phase("broken");
 /// A disturbance, and every claim asked again after it.
 const DISTURBED: Timed = Timed::phase("disturbed");
+/// A leg of the long run: the machine left to itself (roadmap M0.78).
+const LIVING: Timed = Timed::phase("lived");
 
 /// How much of a file is read to tell a configuration from an image.
 pub(crate) const LOOKED_AT: usize = 4096;
@@ -319,6 +322,21 @@ const PROBER_MEMORY: NonZeroU64 = atomos_qemu::machine::mebibytes(1536);
 const STANDING: Duration = Duration::from_mins(5);
 const ANSWERING: Duration = atomos_config::expectations::ANSWERED_WITHIN;
 const PROBING: Duration = Duration::from_mins(15);
+
+/// How long the host waits for what the image does in `patience`, where the
+/// image keeps `clock`: `patience`, as many times as long as the run waits
+/// for the image ([`qemu::Clock::slower`]) -- whoever waits. The image's own
+/// line stretches what is waited for on it by its clock itself; the prober
+/// keeps the host's clock ([`qemu::Clock::under_test`]), and every wait of
+/// the run's for what the prober asks of the image -- its round after the
+/// boot ([`PROBING`]), and after each disturbance, its rounds while a link
+/// is degraded, the operator's tests it asks, a session dialled again --
+/// is this one: what it asks is answered at the image's pace, and it waits
+/// as long for the image to arrive on each network (`slower`,
+/// docs/boot/testd.md).
+fn on_the_image(patience: Duration, clock: qemu::Clock) -> Duration {
+    patience * clock.slower()
+}
 
 /// How long the image has to break every claim that held, ask it, mend it
 /// and ask it again (Q-239): a few seconds each, and half a minute for one
@@ -942,6 +960,10 @@ struct Beside<'a> {
     /// what the image claims, which breaks what the first boot found held,
     /// a claim at a time.
     unasked: bool,
+    /// How many times as long the prober waits for the image to arrive as
+    /// for one keeping the real clock: the image's clock's
+    /// ([`qemu::Clock::slower`]), handed where it is more than once.
+    slower: u32,
 }
 
 /// What a boot of the image is made from: the image and what it carries,
@@ -1230,6 +1252,23 @@ mod tests {
     use super::running::lines_of;
     use super::{Declared, Report, a_configuration, prober_doubts_itself, testable};
     use crate::command_line::arguments::ReportFormat;
+
+    /// Verifies: REQ-TEST-892. Technique: partition over the clocks.
+    /// Oracle: specification
+    /// (docs/boot/testd.md, `slower`): what the image does is waited for as
+    /// many times as long as its clock asks, whoever waits for it.
+    #[test]
+    fn the_prober_s_round_is_waited_for_as_long_as_the_image_s_clock_asks() {
+        assert_eq!(
+            super::on_the_image(super::PROBING, super::qemu::Clock::Real),
+            super::PROBING
+        );
+        assert_eq!(
+            super::on_the_image(super::PROBING, super::qemu::Clock::Virtual),
+            super::PROBING * super::qemu::Clock::Virtual.slower()
+        );
+        assert_eq!(super::qemu::Clock::Virtual.slower(), 20);
+    }
 
     /// An image that carries `networks` and `claims` and is wired by
     /// `wires`, and nothing else: a UKI of no bytes.

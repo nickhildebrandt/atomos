@@ -435,8 +435,8 @@ fn the_steerer_holds_the_clock_alone_and_the_synchronising_process_nothing() {
         assert!(breaks.contains(&format!("{unit}.d")), "{id}: {breaks}");
         assert!(mends.contains("systemctl daemon-reload"), "{id}: {mends}");
     }
-    // The steerer, started once a boot, is started again by forgetting it
-    // was: and the synchronising process with it.
+    // The steerer is started again, and the synchronising process with
+    // it.
     let steerer = machine
         .iter()
         .find(|claim| claim.id == "time:steerer_alone")
@@ -445,10 +445,7 @@ fn the_steerer_holds_the_clock_alone_and_the_synchronising_process_nothing() {
         panic!("commands");
     };
     assert!(
-        breaks.ends_with(
-            "systemctl reset-failed atomos-time-steer.service && systemctl restart \
-             atomos-time-steer.service atomos-time.service"
-        ),
+        breaks.ends_with("systemctl restart atomos-time-steer.service atomos-time.service"),
         "{breaks}"
     );
 }

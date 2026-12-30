@@ -174,8 +174,8 @@ fn the_time_server_is_measured_under_its_ceiling_and_running_where_it_serves() {
 fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
     // Decision 0207, where the time service keeps the clock: each of its
     // units under its ceiling, and running -- but the steerer, which
-    // starts once a boot by its socket: stopped, nothing starts it again,
-    // and whether it runs is `time:steerer_alone`'s. The wait for the
+    // starts by its socket, at its first connection: whether it runs is
+    // `time:steerer_alone`'s. The wait for the
     // clock where anything can set it (a virtual machine reads its
     // hypervisor's): on a real machine that reaches no server, none. The
     // journal's retention, which runs once a boot, under its own ceiling.

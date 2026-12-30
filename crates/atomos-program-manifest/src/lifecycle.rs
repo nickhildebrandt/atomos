@@ -95,15 +95,6 @@ impl Stopped {
 pub enum Restart {
     /// Never. For something that is meant to run once.
     Never,
-    /// Never, and never started a second time in a boot -- by its socket's
-    /// next connection no more than by a restart: one start a boot
-    /// (`StartLimitIntervalSec=infinity`, `StartLimitBurst=1`), which only
-    /// an administrator lifts, by hand (`systemctl reset-failed`). For a
-    /// service whose bounds live in its process and would be granted anew
-    /// by another start -- the time service's steerer, which grants one
-    /// step a boot, before the clock is set, and knows whether it did
-    /// (decision 0207).
-    OnceABoot,
     /// Whenever it stops, however it stopped.
     Always,
     /// Only when it failed.
@@ -235,7 +226,7 @@ impl Restart {
         match self {
             // A backoff starts it again on its status alone, which
             // `RestartForceExitStatus=` says beside `Restart=no`.
-            Self::Never | Self::OnceABoot | Self::Backing(_) => "no",
+            Self::Never | Self::Backing(_) => "no",
             Self::Always | Self::Persisting(_) => "always",
             Self::OnFailure | Self::OnFailureAfter(_) | Self::Recovering(_) => "on-failure",
         }

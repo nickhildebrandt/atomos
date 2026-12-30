@@ -496,7 +496,14 @@ pub enum Accelerator {
     Kvm,
     /// Emulated on QEMU's virtual clock (`icount`), which leaps to the
     /// next timer whenever the machine idles (measurement 0061), on one
-    /// host thread, which `icount` needs.
+    /// host thread, which `icount` needs. Each instruction is a nanosecond
+    /// of the machine's own time (`shift=0`), never as much as keeps its
+    /// clock beside the host's (`auto`): its own seconds then pass at its
+    /// processor's pace, so that every bound inside it -- a claim's
+    /// patience, a service's watchdog, a lookup's timeout -- leaves its
+    /// work as much as a processor of a billion instructions a second
+    /// would, rather than a twentieth of what it leaves on KVM
+    /// (measurement 0516).
     Emulated,
 }
 

@@ -1999,8 +1999,8 @@ fn confinement_of(units: Vec<(String, u32)>) -> Vec<Expectation> {
         // (`dns:threats/`, `ingress:`); the grant of realtime scheduling is
         // started by the bus for its name's first call, whenever that comes,
         // and serves the calls its own tests make; the time service's
-        // steerer starts once a boot, by its socket, which a stop would end
-        // for the boot -- whether it runs is `time:steerer_alone`'s; the
+        // steerer is started by its socket, by the synchronising process's
+        // connection -- whether it runs is `time:steerer_alone`'s; the
         // login screen and its compositor are laid, and started only by
         // the boot to the login screen, which is the wiring's (M22.16).
         if unit == super::health::UNIT

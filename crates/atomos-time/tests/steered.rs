@@ -88,6 +88,7 @@ fn a_request_is_answered_with_the_moment_after_it_or_its_refusal() {
             ..Model::default()
         },
         Bounds::of_the_image(1_796_083_200),
+        Box::new(atomos_time::steering::Remembered::default()),
     );
     std::thread::scope(|scope| {
         let steering =
@@ -143,6 +144,7 @@ fn a_raise_to_the_time_saved_is_answered_once_and_leaves_the_boot_s_step() {
             ..Model::default()
         },
         Bounds::of_the_image(1_796_083_200),
+        Box::new(atomos_time::steering::Remembered::default()),
     );
     let saved = Moment {
         seconds: 1_800_003_600,

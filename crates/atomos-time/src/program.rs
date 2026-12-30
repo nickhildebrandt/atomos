@@ -122,6 +122,9 @@ pub struct Context {
     /// The time the clock was last saved at, systemd's
     /// [`saved::FILE`] on the machine.
     pub saved: PathBuf,
+    /// Where the steerer keeps what it granted this boot,
+    /// [`steering::GRANTED`] on the machine.
+    pub granted: PathBuf,
 }
 
 impl Context {
@@ -136,6 +139,7 @@ impl Context {
             suffixes: PathBuf::from(atomos_publicsuffix::DEBIAN),
             key_exchange: atomos_ntp::key_exchange::PORT,
             saved: PathBuf::from(saved::FILE),
+            granted: PathBuf::from(steering::GRANTED),
         }
     }
 }
@@ -144,7 +148,8 @@ impl Context {
 /// configuration's epoch, on the socket systemd hands it as its standard
 /// input (`StandardInput=socket`, as every socket the unit builder writes
 /// is handed) -- `handed`, that descriptor taken -- answering only the
-/// socket's owner.
+/// socket's owner, and keeping what it grants in its mark
+/// ([`Context::granted`], [`crate::granted`]).
 pub fn steer_handed<K: Kernel>(
     context: &Context,
     handed: Result<OwnedFd, std::io::Error>,
@@ -176,7 +181,13 @@ pub fn steer_handed<K: Kernel>(
             return ExitCode::FAILURE;
         }
     };
-    let mut steerer = Steerer::new(kernel, Bounds::of_the_image(configuration.epoch));
+    // What it granted before this start of the boot, held as granted --
+    // read before the first request is taken.
+    let (mark, found) = crate::granted::Kept::opened(&context.granted);
+    let (priority, text) = crate::granted::said(&found, &context.granted);
+    say(journal, priority, text);
+    let bounds = Bounds::of_the_image(configuration.epoch);
+    let mut steerer = Steerer::new(kernel, bounds, Box::new(mark));
     steer(&listener, owner, &mut steerer, journal)
 }
 
@@ -948,7 +959,7 @@ pub fn steer<K: Kernel>(
     journal: &mut dyn Write,
 ) -> ExitCode {
     // The state of the clock last said, across connections: the steerer
-    // runs once a boot.
+    // runs for the boot, and one started again says it afresh.
     let mut told = None;
     loop {
         let connection = match accept(listener) {
@@ -1129,7 +1140,11 @@ mod tests {
     /// Verifies: REQ-TIME-246. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_connection_that_cannot_be_read_or_answered_is_let_go() {
-        let mut steerer = Steerer::new(Taking::default(), Bounds::of_the_image(0));
+        let mut steerer = Steerer::new(
+            Taking::default(),
+            Bounds::of_the_image(0),
+            Box::new(crate::steering::Remembered::default()),
+        );
         // No socket at all: nothing read.
         let file = std::fs::File::open("/dev/null").expect("opened");
         let mut journal = Vec::new();
@@ -1177,7 +1192,11 @@ mod tests {
     /// Verifies: REQ-TIME-30. Technique: scenario. Oracle: specification.
     #[test]
     fn a_step_is_answered_before_it_is_journalled() {
-        let mut steerer = Steerer::new(Taking::default(), Bounds::of_the_image(0));
+        let mut steerer = Steerer::new(
+            Taking::default(),
+            Bounds::of_the_image(0),
+            Box::new(crate::steering::Remembered::default()),
+        );
         let (peer, connection) = UnixDatagram::pair().expect("a pair");
         peer.send(&Request::Step(2_000_000_000).written())
             .expect("sent");
@@ -1201,8 +1220,12 @@ mod tests {
         // The controller tells the kernel the clock's state with each of
         // its words, a second apart: said at the first, and again only
         // where it is another -- across connections, as the steerer runs
-        // once a boot. A journal line a second, all day, said nothing.
-        let mut steerer = Steerer::new(Taking::default(), Bounds::of_the_image(0));
+        // for the boot. A journal line a second, all day, said nothing.
+        let mut steerer = Steerer::new(
+            Taking::default(),
+            Bounds::of_the_image(0),
+            Box::new(crate::steering::Remembered::default()),
+        );
         let mut told = None;
         let mut journal = Vec::new();
         for leaps in [
@@ -1380,7 +1403,11 @@ mod tests {
         fn each_step_and_each_change_of_state_is_one_line_of_the_journal_in_turn(
             messages in proptest::collection::vec(message(), 1..24),
         ) {
-            let mut steerer = Steerer::new(Taking::default(), Bounds::of_the_image(0));
+            let mut steerer = Steerer::new(
+                Taking::default(),
+                Bounds::of_the_image(0),
+                Box::new(crate::steering::Remembered::default()),
+            );
             let (peer, connection) = UnixDatagram::pair().expect("a pair");
             for message in &messages {
                 peer.send(message).expect("sent");

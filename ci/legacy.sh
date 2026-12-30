@@ -75,11 +75,33 @@ STAGES=(deps contract clippy docbuild affected mechanism coverage fuzz effect pa
 # hands each job.
 # The acceptance tests of the release tier alone, which it boots with every
 # other and the effect stage named alone leaves out, each for the time it
-# takes: a router left to itself on the virtual clock (P3, the ageing test),
-# and every example built again from a cache past its hour (roadmap M15.90,
-# some six minutes).
-RELEASE_TIER_TESTS=(a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds
+# takes: the long run of a router, thirty-six hours of its own on the
+# virtual clock (P3, the ageing test; roadmap M0.78), and every example
+# built again from a cache past its hour (roadmap M15.90, some six minutes).
+RELEASE_TIER_TESTS=(a_router_lives_thirty_six_hours_of_its_own_on_the_virtual_clock_and_every_claim_holds
                     warmed::every_example_built_again_runs_no_step_where_it_was_built_and_from_a_fresh_checkout)
+# The long run of each image of the example library (roadmap M0.78), which
+# the effect stage of no tier runs: beside each other on the release tier's
+# one VM, each with its neighbours and a prober, they cannot end within its
+# night, and starve its other tests (the review of M0.78, finding 2). Until
+# each has a VM of its own (03-longrun2), the continuous jobs run each by
+# its name, one a night, on a VM of its own, ATOMOS_TIER=release (the
+# coordinator's ruling of 2026-12-29); their reds stand in the open reds,
+# and the row stays open until each has passed a whole night.
+NIGHTS_OF_THEIR_OWN_TESTS=(aged::the_example_ci_runner_lives_the_long_run
+                           aged::the_example_company_files_lives_the_long_run
+                           aged::the_example_company_gw_berlin_lives_the_long_run
+                           aged::the_example_company_gw_vienna_lives_the_long_run
+                           aged::the_example_company_gw_zurich_lives_the_long_run
+                           aged::the_example_company_laptop_lives_the_long_run
+                           aged::the_example_laptop_desktop_kq7zvx_lives_the_long_run
+                           aged::the_example_lobby_kiosk01_lives_the_long_run
+                           aged::the_example_office_files_lives_the_long_run
+                           aged::the_example_office_gw01_lives_the_long_run
+                           aged::the_example_studio_desk_lives_the_long_run
+                           aged::the_example_studio_files_lives_the_long_run
+                           aged::the_example_studio_intranet_lives_the_long_run
+                           aged::the_example_studio_router_lives_the_long_run)
 
 # ---------------------------------------------------------------------------
 # Output. §6 applies to the pipeline too: a failure says where it happened,
@@ -6386,11 +6408,12 @@ acceptance_tests() {
         return 0
     fi
     # Named alone, the stage leaves the release tier's own tests out; the
-    # release tier boots them with every other.
-    if [ "$TIER" != release ]; then
-        mapfile -t tests < <(grep -Fxv -f <(printf '%s\n' "${RELEASE_TIER_TESTS[@]}") \
-            <<<"$(printf '%s\n' "${tests[@]}")" || true)
-    fi
+    # release tier boots them with every other. Those of nights of their
+    # own, no tier's stage runs.
+    local left_out=("${NIGHTS_OF_THEIR_OWN_TESTS[@]}")
+    [ "$TIER" = release ] || left_out+=("${RELEASE_TIER_TESTS[@]}")
+    mapfile -t tests < <(grep -Fxv -f <(printf '%s\n' "${left_out[@]}") \
+        <<<"$(printf '%s\n' "${tests[@]}")" || true)
     if [ ${#tests[@]} -eq 0 ]; then
         note "$what: none of its tests is the $TIER tier's"
         return 0

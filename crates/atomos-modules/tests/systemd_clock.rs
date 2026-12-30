@@ -1,39 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Rendering the units the time service asks for (decision 0207): a
-//! service started once a boot, a wait whose time ran out counted as no
-//! failure, and the clock granted -- set by one unit, read by another,
-//! closed to every other.
+//! Rendering the units the time service asks for (decision 0207): a wait
+//! whose time ran out counted as no failure, and the clock granted -- set
+//! by one unit, read by another, closed to every other.
 
 mod common;
 
 use atomos_modules::systemd::Service;
-use atomos_program_manifest::{Capability, ClockAccess, ProgramManifest, Restart};
+use atomos_program_manifest::{Capability, ClockAccess, ProgramManifest};
 
 use common::units::{plain, unit_of};
-
-#[test]
-fn a_service_started_once_a_boot_is_never_started_again_by_anything() {
-    // The time service's steerer (decision 0207): its socket's next
-    // connection would start a new one as surely as a restart, and the
-    // start limit is what stops both.
-    let unit = unit_of(&Service::declared(ProgramManifest {
-        restart: Restart::OnceABoot,
-        ..plain()
-    }));
-    for line in [
-        "\nStartLimitIntervalSec=infinity\nStartLimitBurst=1\n",
-        "\nRestart=no\n",
-    ] {
-        assert!(unit.contains(line), "{line:?} in {unit}");
-    }
-    assert!(!unit.contains("RestartSec"), "{unit}");
-    // No other policy limits its starts so.
-    for restart in [Restart::Never, Restart::Always, Restart::OnFailure] {
-        let unit = unit_of(&Service::declared(ProgramManifest { restart, ..plain() }));
-        assert!(!unit.contains("StartLimitBurst"), "{restart:?}: {unit}");
-    }
-}
 
 #[test]
 fn a_unit_granted_the_clock_keeps_its_calls_and_no_other_unit_does() {

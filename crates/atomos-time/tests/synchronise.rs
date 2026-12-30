@@ -132,6 +132,7 @@ fn a_server_named_by_the_resolver_is_exchanged_with_asked_and_recorded() {
         suffixes: PathBuf::from(atomos_publicsuffix::DEBIAN),
         key_exchange,
         saved: directory.path().join("clock"),
+        granted: directory.path().join("granted"),
     };
     let configuration = Configuration {
         servers: vec![configuration::Server {
@@ -323,6 +324,7 @@ fn a_server_is_asked_only_over_the_keys_an_nts_exchange_agreed() {
             suffixes: PathBuf::from(atomos_publicsuffix::DEBIAN),
             key_exchange,
             saved: place.join("clock"),
+            granted: place.join("granted"),
         };
         let configuration = Configuration {
             servers: vec![configuration::Server {

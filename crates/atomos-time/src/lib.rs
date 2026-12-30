@@ -8,6 +8,8 @@
 //! - [`key_exchange`]: NTS's key exchange, made over TLS.
 //! - [`steering`]: the clock set by one process that holds `CAP_SYS_TIME`
 //!   alone, and the bounds it holds every request to.
+//! - [`granted`]: what the steerer granted this boot, kept where a crash of
+//!   its process leaves it.
 //! - [`saved`]: the time the clock was last saved at, systemd's clock file,
 //!   which the clock is raised to as the service starts.
 //! - [`lookup`]: a time server's addresses, asked with checking disabled.
@@ -25,6 +27,7 @@
 #![forbid(unsafe_code)]
 
 pub mod configuration;
+pub mod granted;
 pub mod hypervisor;
 pub mod kernel;
 pub mod key_exchange;

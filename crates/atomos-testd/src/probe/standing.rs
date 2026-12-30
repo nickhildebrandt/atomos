@@ -14,7 +14,7 @@ use super::lookup::{a_card, found_by_card, looked_up};
 use super::ssh::keys;
 use super::world::{Beyond, timekept, zone};
 use super::{
-    ARRIVING, Address, CROSSING, Device, Prober, RUN, Side, Stand, arrival, card, itself, port, run,
+    Address, Arrival, CROSSING, Device, Prober, RUN, Side, Stand, arrival, card, itself, port, run,
 };
 use crate::answer::start;
 use crate::asked::Service;
@@ -32,7 +32,7 @@ impl Prober {
         sides: Vec<Side>,
         claims: &[Claim],
         beyond: &Beyond,
-        (clock, authority, provider, logins): (&str, &str, &str, &str),
+        (clock, authority, provider, logins, patience): (&str, &str, &str, &str, Duration),
         devices: Vec<Device>,
     ) -> Result<Self, String> {
         let mut prober = Self {
@@ -43,7 +43,7 @@ impl Prober {
             leased: BTreeMap::new(),
             settled: std::sync::Mutex::default(),
             narrowed: BTreeMap::new(),
-            absent: BTreeMap::new(),
+            arrival: Arrival::within(patience),
             running: Vec::new(),
             served: Vec::new(),
             instance_root: None,
@@ -297,9 +297,9 @@ impl Prober {
                     .all(|side| arrival::arrived(side, targets.get(network).copied()))
             },
             &crate::settling::Monotonic,
-            ARRIVING,
+            self.arrival.within,
         );
-        self.absent = absent;
+        self.arrival.absent = absent;
     }
 
     /// From every namespace, every other network through the machine.
@@ -510,10 +510,15 @@ mod tests {
             "10.9.0.20".parse().expect("an address"),
         );
         prober
+            .arrival
             .absent
             .insert("private".to_owned(), "not there before".to_owned());
         prober.taken();
-        assert!(prober.absent.is_empty(), "{:?}", prober.absent);
+        assert!(
+            prober.arrival.absent.is_empty(),
+            "{:?}",
+            prober.arrival.absent
+        );
     }
 
     #[test]

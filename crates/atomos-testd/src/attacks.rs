@@ -120,8 +120,9 @@ fn outlived_listed(
 /// Whether `why` a group's file could not be read is that the group is
 /// gone: before the file was opened (`ENOENT`), or while it was read --
 /// kernfs answers a read of a file whose node the kernel removed meanwhile
-/// with `ENODEV` (fs/kernfs/file.c, `kernfs_get_active` failing).
-fn gone(why: &std::io::Error) -> bool {
+/// with `ENODEV` (fs/kernfs/file.c, `kernfs_get_active` failing). A
+/// crash's kill reads it so too (`crashing`).
+pub(crate) fn gone(why: &std::io::Error) -> bool {
     why.kind() == std::io::ErrorKind::NotFound
         || why.raw_os_error() == Some(atomos_syscall_process::Errno::NODEV.raw_os_error())
 }
