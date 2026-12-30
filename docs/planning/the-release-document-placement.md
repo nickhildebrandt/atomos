@@ -98,7 +98,6 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 
 - M4.98: Peripheral admission service (authorized_default=0)
 - M4.99: DMA protection: Thunderbolt policy, IOMMU, pre-boot DMA
-- M8.21: Physical access levels and TPM+PIN unlock
 - M8.40: Hardware record hold-and-report for unknown devices
 - M9.31: Build capacity reserves; physical security of plane machines
 - M12.64: Project's location: lookup provider, site positions, rooms
@@ -139,7 +138,6 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M8.12: Hardware floor: x86-64, UEFI, Secure Boot, TPM 2.0, 20 GB
 - M8.15: Install beside another system, shared ESP, boot entry
 - M8.17: Specialized vs generalized machine
-- M8.21: Physical access levels and TPM+PIN unlock
 - M8.24: atomos Setup as second UKI profile: install, reinstall, recover
 - M8.26: Setup measures encryption throughput
 - M8.27: 4Kn disk support
@@ -185,6 +183,7 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 
 ## 7 -- Storage and data at rest
 
+- M8.66: No start PIN; what atomos claims against theft
 - M19.7: PostgreSQL/CloudNativePG datasets on ZFS
 - M19.10: Risk analysis for pools
 - M19.15: One state model: kept, rebuilt, in-memory state places
@@ -500,7 +499,6 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M6.28: One password policy (NIST 800-63B-4), blocklist, throttle
 - M6.29: Password policy wired into console, polkit, greeter
 - M8.38: Device owner person chosen at installation
-- M9.65: Updates on PIN machines staged until a person restarts
 - M12.1: The atomos Desktop module
 - M12.2: atomos print service, IPPS only
 - M12.3: Chromium module, JIT measured
@@ -524,7 +522,7 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M12.65: Location service in desktop images
 - M12.67: Portal Location: consent precise/approximate/deny
 - M17.40: Self-service on the device: notices, postponement
-- M19.9: Laptops: suspend-then-power-off, no hibernation
+- M19.9: Suspending machines on ZFS, no hibernation
 - M21.12: Wi-Fi Personal client (SAE, PMF, MAC policy)
 - M21.28: IPv6 client engines on foreign networks
 - M21.30: Laptop hotspot -- not in 1.0 (decision 0433)
@@ -644,7 +642,6 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M7.34: Vault not opening: verified image runs without secrets
 - M8.4: TPM-sealed vault; ZFS pools encrypted by default
 - M8.18: Installer core library; early key double-wrapped under vault
-- M8.21: Physical access levels and TPM+PIN unlock
 - M8.30: Setup seals the vault at installation
 - M8.39: Machine keys sealed without passphrase KDF
 - M9.11: Automatic rotation of certificates, keys, passwords
@@ -694,7 +691,6 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M8.13: Signed PCR policy per UKI, vault sealed to PCR 7/11/12
 - M8.14: Enrolment by personal key, EK pinned, SB required
 - M8.20: Reseal to predicted PCR 7 before db/dbx update
-- M8.21: Physical access levels and TPM+PIN unlock
 - M8.23: Image's own kernel command line enforced
 - M8.24: atomos Setup as second UKI profile: install, reinstall, recover
 - M8.30: Setup seals the vault at installation
@@ -838,7 +834,6 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M9.62: Chunked updates (FastCDC, chunk index in manifest)
 - M9.63: Update deadlines and maintenance windows
 - M9.64: Canaries from attested inventory, halts, observation window
-- M9.65: Updates on PIN machines staged until a person restarts
 - M9.66: Delivery-side hardware-fit check
 - M9.68: Update judged against the device's bindings
 - M9.70: Update by stick alone
@@ -916,7 +911,7 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M16.9: Isolation primitives and derived disruption budgets
 - M17.8: Lifecycle and cluster node management
 - M17.23: Ring 3: plane watched from the second site
-- M19.9: Laptops: suspend-then-power-off, no hibernation
+- M19.9: Suspending machines on ZFS, no hibernation
 - M19.33: Boot drill through every boot disk
 - M21.11: VRRPv3 router pair
 - M21.33: Scheduled PPPoE session renewal

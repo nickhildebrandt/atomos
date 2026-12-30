@@ -18,7 +18,8 @@ trusteddialog's report, kept with the project's coordination records.
 [0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md),
 2026-12-26: the dialog drawn by atomos's own library on the graphics card;
 the owner's answers of 2026-12-27 15:26 (D-20261227-1526-31, -32):
-questions 3 and 7
+questions 3 and 7; D-20261230-0009 (the owner, 2026-12-30: no machine has
+a start PIN)
 
 **Paragraphs:** CONTRIBUTING sections 3, 5, 12 and 14; rulebook R1.5,
 R18.6, R22.34, R22.36, R22.38; roadmap, claimed for the blocks that build
@@ -185,9 +186,11 @@ What the study found against these decisions:
      queue across all askers, with caps per person and asker and refusals
      that stick. Never on the person's accessibility bus.
    - The owner's "the TPM" of 22:27 reaches the secrets asked in the
-     running session; what is asked before the compositor runs, a machine's
-     PIN, stays as [0080](0080-physical-access-and-the-pin.md) says. This is
-     the coordinator's reading of 22:27, recorded on 2026-12-23.
+     running session. This is the coordinator's reading of 22:27, recorded
+     on 2026-12-23. Before the compositor runs no machine's start asks for
+     a PIN: no machine has one (*amended 2026-12-30*, D-20261230-0009, the
+     owner; [0080](0080-physical-access-and-the-pin.md) as amended), where
+     this point said the machine's PIN stayed as 0080 said.
 2. **Its connection to the compositor is made per question by the login
    daemon**, for a live question of that session: a socket pair whose end
    the compositor receives with the question's cookie and serves only while

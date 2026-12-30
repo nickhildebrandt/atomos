@@ -1567,7 +1567,7 @@ mod tests {
     /// The TPM's opener of a test: the device's key `kept` opened from
     /// `/esp/vault.tpm`, with the master wrap beside it, `/other/vault.tpm`
     /// lacking -- or, for none, no seal anywhere.
-    fn tpm_opening(
+    pub(crate) fn tpm_opening(
         kept: Option<(Vec<u8>, atomos_vault::MasterWrap)>,
     ) -> impl Fn() -> Result<atomos_keyring::sealed::Opened, atomos_keyring::sealed::Unopened> {
         use atomos_tpm::vault::Lack;
