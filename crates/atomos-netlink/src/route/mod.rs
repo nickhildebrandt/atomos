@@ -33,8 +33,8 @@ use netlink_packet_route::neighbour::{
     NeighbourAddress, NeighbourAttribute, NeighbourMessage, NeighbourState,
 };
 use netlink_packet_route::route::{
-    RouteAddress, RouteAttribute, RouteMessage, RouteMetric, RouteProtocol, RouteScope, RouteType,
-    RouteVia,
+    RouteAddress, RouteAttribute, RouteFlags, RouteMessage, RouteMetric, RouteProtocol, RouteScope,
+    RouteType, RouteVia,
 };
 use netlink_packet_route::rule::{RuleAction, RuleAttribute, RuleFlags, RuleMessage};
 use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
@@ -1242,6 +1242,59 @@ pub fn route_message(route: &KernelRoute) -> RouteMessage {
             .push(RouteAttribute::Metrics(vec![RouteMetric::CcAlgo(
                 String::from_utf8_lossy(congestion.bytes()).into_owned(),
             )]));
+    }
+    message
+}
+
+/// A question to the kernel's routing: where a packet to `destination`
+/// goes, sent by the machine or arriving on a link -- asked of the rules
+/// and the tables as the packet itself would be, never of a table chosen
+/// by the asker.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Lookup {
+    /// The address the packet is for.
+    pub destination: IpAddr,
+    /// For a packet that arrives to be forwarded: the link it arrives on
+    /// (`RTA_IIF`, its index) and its source (`RTA_SRC`); none for one the
+    /// machine sends itself.
+    pub arriving: Option<(u32, IpAddr)>,
+    /// The firewall's mark the packet carries (`RTA_MARK`), which a rule
+    /// may ask by.
+    pub mark: Option<u32>,
+}
+
+/// `lookup` as the kernel is asked it (`RTM_GETROUTE` without
+/// `NLM_F_DUMP`): answered by the route that matched (`RTM_F_FIB_MATCH`),
+/// read by [`route`] -- its table, its prefix, its router, the link it
+/// leaves by, its metric and its type -- rather than the host route the
+/// kernel would make of it, which says no table. The table is the one the
+/// route was found in only where the question asks for it
+/// (`RTM_F_LOOKUP_TABLE`): without it, Linux names `main` whichever table
+/// answered (`inet_rtm_getroute`, measured on 6.12). Where no route matches,
+/// or a rule or a route of type `unreachable` ends the lookup, the kernel
+/// answers with the error alone (`ENETUNREACH`).
+#[must_use]
+pub fn lookup_message(lookup: &Lookup) -> RouteMessage {
+    let family = Family::of(lookup.destination);
+    let whole = Prefix::host(lookup.destination).length();
+    let mut message = RouteMessage::default();
+    message.header.address_family = address_family(family);
+    message.header.destination_prefix_length = whole;
+    message.header.flags = RouteFlags::FibMatch | RouteFlags::LookupTable;
+    message
+        .attributes
+        .push(RouteAttribute::Destination(written_address(
+            lookup.destination,
+        )));
+    if let Some((link, source)) = lookup.arriving {
+        message.header.source_prefix_length = Prefix::host(source).length();
+        message.attributes.push(RouteAttribute::Iif(link));
+        message
+            .attributes
+            .push(RouteAttribute::Source(written_address(source)));
+    }
+    if let Some(mark) = lookup.mark {
+        message.attributes.push(RouteAttribute::Mark(mark));
     }
     message
 }

@@ -156,23 +156,32 @@ fn a_link_s_claims_hold_of_two_tunnels_as_its_ends_are_and_fail_when_broken() {
         .into_iter()
         .filter(|claim| claim.id.starts_with("links:"))
         .collect();
-    assert_eq!(claims.len(), 5, "{claims:?}");
+    assert_eq!(claims.len(), 8, "{claims:?}");
     // What the tunnel holds the test daemon asks of the kernel itself, over
     // the `wireguard` family, and its own tests break it
-    // (`atomos-testd`'s `wireguard`); the route and the reverse path are
-    // asked here.
+    // (`atomos-testd`'s `wireguard`); the route and what is refused on the
+    // way out are the daemon's own lookups too (`routed`, `sent-refused`),
+    // held by its tests and, broken by NetworkManager, by the QEMU test
+    // `a_link_holds_while_its_lease_aims_routes_past_it` -- which also lays
+    // `links:tabled`'s and `links:allowed`'s breakers, develop's form and a
+    // peer let in from more; the echo through the tunnel is asked here.
     let (kernel, claims): (Vec<_>, Vec<_>) = claims.into_iter().partition(|claim| {
         matches!(
             claim.check,
             Check::WireguardListens { .. }
                 | Check::WireguardKeyed { .. }
                 | Check::WireguardPeer { .. }
+                | Check::Routed { .. }
+                | Check::SentRefused { .. }
         )
     });
-    assert_eq!(kernel.len(), 3, "{kernel:?}");
+    assert_eq!(kernel.len(), 7, "{kernel:?}");
     assert!(
         kernel
             .iter()
+            .filter(|claim| claim.id.starts_with("links:listens/")
+                || claim.id.starts_with("links:keyed/")
+                || claim.id.starts_with("links:peer/"))
             .all(|claim| claim.breaker == Breaker::OfItsKind),
         "{kernel:?}"
     );
@@ -234,7 +243,7 @@ fn a_link_s_claims_hold_of_two_tunnels_as_its_ends_are_and_fail_when_broken() {
         .filter(|line| line.ends_with("=held") == line.contains(" broken="))
         .collect();
     assert!(
-        wrong.is_empty() && said.lines().count() == 6,
+        wrong.is_empty() && said.lines().count() == 3,
         "{said}{}",
         String::from_utf8_lossy(&out.stderr)
     );

@@ -4,8 +4,8 @@
 //! declares them, and the settings that put them on its sockets -- each
 //! shape of wiring the profiles and the network plan are both made for.
 
-use atomos_network_plan::{Authentication, Renewal};
-use atomos_settings::{Address, Declared, Peer, Settings, Tunnel, Wlan};
+use atomos_network_plan::{Authentication, Plan, Renewal};
+use atomos_settings::{Address, Declared, Peer, Place, Settings, Tunnel, Wlan, plan};
 
 /// A gateway's three networks: one it runs on a socket of its own, a guest
 /// network tagged on the same socket, and a wireless one it joins and routes
@@ -190,6 +190,7 @@ pub(crate) fn tunnelled() -> Vec<Declared> {
                 Peer::device(LAPTOP, "10.99.0.3"),
             ],
             to: None,
+            carries: vec![prefix("10.99.0.0/24")],
         }),
         vlan: None,
         way_out: false,
@@ -213,6 +214,7 @@ pub(crate) fn joined() -> Vec<Declared> {
         entry: "wireguard_private".to_owned(),
         peers: vec![Peer::device(LAPTOP, "192.168.10.201")],
         to: None,
+        carries: vec![prefix("192.168.10.201/32")],
     });
     networks
 }
@@ -236,6 +238,7 @@ pub(crate) fn linked() -> Vec<Declared> {
                 keepalive: true,
             }],
             to: Some("gw-hamburg".to_owned()),
+            carries: vec![prefix("192.168.20.0/24"), prefix("192.168.30.0/24")],
         }),
         vlan: None,
         way_out: false,
@@ -248,6 +251,29 @@ pub(crate) fn linked() -> Vec<Declared> {
     networks
 }
 
+/// `written`, a prefix: what a test writes it as.
+pub(crate) fn prefix(written: &str) -> atomos_ip_address::Prefix {
+    written.parse().expect("a prefix")
+}
+
 /// Two peers' public keys, as `wg pubkey` prints them.
 pub(crate) const PHONE: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 pub(crate) const LAPTOP: &str = "+/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=";
+
+/// The place of the way out `nth` among several (Q-272), as the
+/// configuration derives one.
+pub(crate) fn nth(nth: u32) -> Place {
+    Place {
+        metric: nth * 100,
+        table: 1000 + nth,
+        neighbours: 33_000 + nth,
+        marked: 34_000 + nth,
+        in_its_place: 35_000 + nth,
+    }
+}
+
+/// The plan of a machine that binds.
+pub(crate) fn planned(declared: &[Declared], settings: &Settings) -> Plan {
+    plan(declared, &[], settings, None)
+        .unwrap_or_else(|error| panic!("bound: {}", atomos_error::said(&error)))
+}

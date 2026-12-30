@@ -92,6 +92,13 @@ const NETWORK: &str = "<network>";
 /// ([`crate::schema::units::not_a_pod_s`]).
 pub const POD_INTERFACE_PREFIX: &str = "veth";
 
+/// The bridge a member's own pods are on: flannel's.
+pub const POD_BRIDGE: &str = "cni0";
+
+/// The tunnel the pods' packets cross between members by: flannel's
+/// `wireguard-native` backend's interface, of the name flannel gives it.
+pub const POD_TUNNEL: &str = "flannel-wg";
+
 /// The resolver file the kubelet tells a member's pods of (k3s's
 /// `resolv-conf`; roadmap M5.245): atomos's own, naming the member's own
 /// resolver on its address on the cluster's network, or no name server

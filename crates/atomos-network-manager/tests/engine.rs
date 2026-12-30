@@ -63,7 +63,7 @@ use atomos_testkit::timeout::Timeout;
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Message, Reply};
 
-use common::{ip, name, tlv};
+use common::{frame_heard, ip, name, tlv};
 
 /// Set where a test runs inside its namespace: the test's name.
 const INSIDE: &str = "ATOMOS_NETWORK_MANAGER_ENGINE_INSIDE";
@@ -163,21 +163,6 @@ fn two_wires() {
             announcements.wait(&[], Some(left)).expect("waited");
         }
     }
-}
-
-/// The next frame `socket` hears within [`Timeout::Answer`].
-fn frame_heard(socket: &OwnedFd) -> Vec<u8> {
-    let mut ready = [PollFd::new(socket, PollFlags::IN)];
-    let within = Timespec::from(Timeout::Answer.duration());
-    assert_eq!(
-        poll(&mut ready, Some(&within)),
-        Ok(1),
-        "a frame within its timeout"
-    );
-    let mut buffer = vec![0; 1514];
-    let (taken, _) = net::recv(socket, &mut buffer, RecvFlags::DONTWAIT).expect("a frame");
-    buffer.truncate(taken);
-    buffer
 }
 
 /// An attempt started: the test's own program, `what` attempted on the

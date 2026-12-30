@@ -1201,6 +1201,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-brake-metrics@*.service"),
     unprofiled("atomos-feeds-metrics@*.service"),
     unprofiled(crate::schema::networks::OBSERVER_UNIT),
+    unprofiled(crate::schema::networks::OVERLAP_UNIT),
     unprofiled("atomos-lease-names.service"),
     unprofiled("atomos-kea@*.service"),
     unprofiled("atomos-reflect@*.service"),
@@ -1848,6 +1849,11 @@ fn confined_daemons(config: &Config) -> Vec<String> {
     // where there is one (roadmap M5.74).
     if !config.observed_apart().is_empty() {
         daemons.push(crate::schema::networks::OBSERVER_UNIT.to_owned());
+    }
+    // And the observer of its leased ways out, where one may be numbered
+    // into what a tunnel carries (attack-r7-1).
+    if config.observed_for_overlap().is_some() {
+        daemons.push(crate::schema::networks::OVERLAP_UNIT.to_owned());
     }
     // And the grant of realtime scheduling and the session manager of the
     // person the session opens for, wherever a desktop opens a person's

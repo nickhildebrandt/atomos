@@ -3,7 +3,8 @@
 //! What `atomos-node` answers as a program: `--version`, the one line every
 //! atomos program says (decision 0068); its usage, asked anything else; and
 //! `ship-journal` and `ship-metrics` where their unit gave them nothing,
-//! and `observe-isolation` without its settings, none of which starts.
+//! and `observe-isolation` and `observe-overlap` without their settings,
+//! none of which starts.
 
 use atomos_testkit::run::Run;
 
@@ -35,6 +36,7 @@ fn the_program_asked_anything_else_says_how_it_is_run() {
         &["ship-journal", "now"],
         &["ship-metrics", "now"],
         &["observe-isolation", "now"],
+        &["observe-overlap", "now"],
         &["cluster-authorities", "now"],
         &["cluster-join"],
         &["cluster-join", "leader"],
@@ -50,7 +52,7 @@ fn the_program_asked_anything_else_says_how_it_is_run() {
         assert_eq!(
             String::from_utf8_lossy(&out.stderr),
             "usage: atomos-node ship-journal | ship-metrics | observe-isolation | \
-             cluster-authorities | cluster-join \
+             observe-overlap | cluster-authorities | cluster-join \
              founder|member <address>... | cluster-pods <range> <seconds>\n"
         );
     }
@@ -106,6 +108,22 @@ fn the_observer_without_its_settings_does_not_start() {
     let said = String::from_utf8_lossy(&out.stderr);
     assert!(
         said.contains("/etc/atomos/isolation cannot be read"),
+        "{said}"
+    );
+}
+
+/// Verifies: `observe-overlap` is the observer of overlaps, which does not
+/// start without its settings and says so on its standard error as a
+/// journal line. Technique: error guessing (no settings where the unit
+/// reads them). Oracle: the unit's contract -- a failure only where it
+/// cannot start.
+#[test]
+fn the_observer_of_overlaps_without_its_settings_does_not_start() {
+    let out = run(&["observe-overlap"]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        said.contains("/etc/atomos/overlap cannot be read"),
         "{said}"
     );
 }

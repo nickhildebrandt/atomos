@@ -7,6 +7,7 @@
 //! plugged back, its
 //! provider hanging up on a line gone dead, the access points of its WLANs
 //! off the air, DHCP and the world's resolvers gone for a while, its
+//! leases answered with routes aimed past its tunnels (attack-r7-1), its
 //! writable layer and each pool filled until a write is refused and emptied
 //! again (Q-265), another member of its cluster gone a while, its start
 //! with every other member gone (decision 0148), its reset button
@@ -21,7 +22,7 @@ use std::time::Duration;
 use anyhow::Error;
 use atomos_output::{Concluded, Output, Summary};
 use atomos_provider_simulator::Concentrator;
-use atomos_test_world::answer::{ALONE_STATES, Speaker};
+use atomos_test_world::answer::{ALONE_STATES, CARRIERS, LEASE, PLAIN, Speaker};
 
 use super::failing_over;
 use super::impairment::{Conditions, Impairment};
@@ -61,6 +62,16 @@ pub(crate) enum Disturbance {
     /// The DHCP server of every network it joins by DHCP gone for
     /// [`LEASELESS`], longer than a lease, and back.
     Dhcp,
+    /// The DHCP server of every network it joins by DHCP answering its
+    /// lease with routes aimed at what its tunnels carry, through the
+    /// prober (attack-r7-1, CVE-2024-3661): by option 121 alone, by
+    /// option 249 alone, and by option 33 beside the router of option 3,
+    /// in turn -- every claim asked under each once the machine renewed
+    /// its lease, a claim that held before and not under one lost --; then
+    /// by option 121 again, each tunnel taken down a while, what it carries
+    /// to be refused on every other way out, and brought up; then the
+    /// answer it gave before, and every claim asked again.
+    Routes,
     /// The world's resolvers, and every one a network names, gone for
     /// [`UNANSWERED`] and back.
     Dns,
@@ -92,7 +103,7 @@ impl Disturbance {
     /// Every disturbance, in the order they are done: what the world does to
     /// the machine before what is done to the machine itself, whose boot
     /// asks once more whether it came back from them.
-    const ALL: [Self; 14] = [
+    const ALL: [Self; 15] = [
         Self::Time,
         Self::Degraded(Impairment::DELAY),
         Self::Degraded(Impairment::LOSS),
@@ -101,6 +112,7 @@ impl Disturbance {
         Self::Air,
         Self::Uplink,
         Self::Dhcp,
+        Self::Routes,
         Self::Dns,
         Self::Disk,
         Self::Member,
@@ -169,6 +181,9 @@ impl Disturbance {
             Self::Air => world.aired,
             Self::Uplink => world.ways_out,
             Self::Dhcp => world.leases,
+            // Only where a tunnel carries something a server's routes could
+            // be aimed at.
+            Self::Routes => world.leases && world.carries,
             Self::Dns => world.resolves,
             Self::Member => world.member,
             // Only where every other member can be stopped: one left
@@ -188,6 +203,7 @@ impl Disturbance {
             Self::Air => LeftOut::Air,
             Self::Uplink => LeftOut::Uplink,
             Self::Dhcp => LeftOut::Dhcp,
+            Self::Routes => LeftOut::Routes,
             Self::Dns => LeftOut::Dns,
             Self::Disk => LeftOut::Disk,
             Self::Reset => LeftOut::Reset,
@@ -219,6 +235,12 @@ impl Disturbance {
                  see it come back, and ask every claim again"
             }
             Self::Dhcp => "Take DHCP away for longer than a lease, and ask every claim again",
+            Self::Routes => {
+                "Answer its leases with routes aimed past its tunnels by option 121, 249 and 33 \
+                 in turn, ask every claim under each and each link's route under develop's form, \
+                 take each tunnel down and up and let each link's other end in from more under \
+                 121, answer as before, and ask every claim again"
+            }
             Self::Dns => "Take the world's resolvers away a while, and ask every claim again",
             Self::Disk => {
                 "Fill its writable layer and each pool, empty them, and ask every claim again"
@@ -246,6 +268,7 @@ impl Disturbance {
             Self::Air => "its access points off the air".to_owned(),
             Self::Uplink => "its first way out gone and back".to_owned(),
             Self::Dhcp => "DHCP gone for longer than a lease".to_owned(),
+            Self::Routes => "its leases answered with routes aimed past its tunnels".to_owned(),
             Self::Dns => "the world's resolvers gone".to_owned(),
             Self::Disk => "its writable layer and each pool filled and emptied".to_owned(),
             Self::Reset => "its reset button pressed".to_owned(),
@@ -710,6 +733,17 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
                 held,
             )
             .map(|came| came.of(what));
+        }
+        // Its leases answered with routes aimed past its tunnels: every
+        // claim of both machines asked under each, and again once they
+        // are answered as before.
+        Disturbance::Routes => {
+            let dialled = machines.dialled;
+            return routed(
+                (&mut *image as &mut dyn Asked, probing(&mut machines.prober)),
+                dialled,
+                held,
+            );
         }
         // Its start with every other member gone: rounds of its own, while
         // they are and once they are back.
@@ -1409,6 +1443,479 @@ fn each_filled(since: &str, pools: &[&str]) -> Result<String, Error> {
             pools.join(", ")
         )
     })
+}
+
+/// How long the prober is given to answer the machine's lease with other
+/// routes: its own wait for the machine to renew it, two minutes -- a lease
+/// of a minute, renewed at its half, and the client's tries after --, and
+/// half a minute for its line.
+const LEASED: Duration = Duration::from_secs(150);
+
+/// What the summary calls each lease the prober answers with routes, in the
+/// order of [`CARRIERS`]: the option each is carried by.
+const UNDER: [&str; 3] = [
+    "option 121 alone",
+    "option 249 alone",
+    "option 33 beside option 3",
+];
+
+/// The machine's leases answered by the prober, where there is one, with
+/// routes aimed at what its tunnels carry -- by each carrier in turn, every
+/// claim of both `machines` asked under each once the machine renewed it
+/// (attack-r7-1), and each tunnel taken down under option 121 a while
+/// ([`under_each_lease`]) -- and then as before, whether a round under one
+/// ended or not, and every claim asked again; once that renewed the plain
+/// lease, develop's form laid under it, every link's route to hold. A
+/// claim that held before and not under a lease is lost meanwhile; the
+/// summary says how many under each.
+fn routed(
+    (image, prober): (&mut dyn Asked, Option<&mut dyn Asked>),
+    dialled: &[(&str, &Concentrator)],
+    held: &Held,
+) -> Result<Disturbed, Error> {
+    let prober =
+        prober.ok_or_else(|| anyhow::anyhow!("no prober serves the world it would take away"))?;
+    let asked = under_each_lease((&mut *image, &mut *prober), dialled, held);
+    let plain = leased(&mut *prober, PLAIN);
+    let (mut rounds, mut said) = asked?;
+    plain?;
+    let again = asked_beside(
+        &mut *image,
+        Some(prober),
+        (dialled, &held.tests),
+        ("again", RECOVERING),
+    )?;
+    // Once the machine renewed the plain lease -- the round asked under it
+    // -- develop's form is laid under it too: with no route of the lease's
+    // aimed past it, a link's route holds. A route of the hostile lease
+    // still there would make that red the hostile lease's again: said so,
+    // and develop's form not laid.
+    let tabled = tabled(&held.every);
+    if !tabled.is_empty() {
+        rounds.push((
+            PLAIN_FLATTENED,
+            if aimed(&mut *image, &tabled)?.is_none() {
+                vec![(
+                    format!("{ROUTES_WORD} under {PLAIN_NAME}"),
+                    STILL_AIMED.to_owned(),
+                )]
+            } else {
+                flattened(image, &tabled, (PLAIN_NAME, false))?
+            },
+        ));
+    }
+    let mut meanwhile: BTreeMap<String, String> = BTreeMap::new();
+    let mut took = Vec::with_capacity(rounds.len());
+    for (name, under) in rounds {
+        took.push(if under.is_empty() {
+            format!("{name}: every claim held")
+        } else {
+            format!("{name}: {} did not hold", under.len())
+        });
+        meanwhile.extend(under);
+    }
+    let lost = lost(held, &again);
+    said.push_str(&again);
+    Ok(Disturbed {
+        what: Disturbance::Routes,
+        lost,
+        meanwhile: Some(Meanwhile {
+            lost: meanwhile.into_iter().collect(),
+            beyond: Vec::new(),
+        }),
+        took: Some(took.join("; ")),
+        said,
+    })
+}
+
+/// What was lost under each lease [`routed`] answers with routes, by what
+/// the summary calls it, and what both machines said under them all.
+type UnderEach = (Vec<(&'static str, Vec<(String, String)>)>, String);
+
+/// Every claim of both `machines` asked under each lease the prober answers
+/// with routes, once the machine renewed it; then, by option 121 again,
+/// each tunnel whose route held taken down by that claim's breaker, the
+/// claim that shows what it carries refused on every other way out asked
+/// meanwhile, the tunnel brought up by the mender and every claim asked
+/// again. What of `held` was lost under each, and what both said.
+fn under_each_lease(
+    (image, prober): (&mut dyn Asked, &mut dyn Asked),
+    dialled: &[(&str, &Concentrator)],
+    held: &Held,
+) -> Result<UnderEach, Error> {
+    let mut rounds = Vec::with_capacity(UNDER.len());
+    let mut said = String::new();
+    let tabled = tabled(&held.every);
+    let [.., classful] = CARRIERS;
+    for (carrier, name) in CARRIERS.into_iter().zip(UNDER) {
+        leased(&mut *prober, carrier)?;
+        let round = asked_beside(
+            &mut *image,
+            Some(&mut *prober as &mut dyn Asked),
+            (dialled, &held.tests),
+            (&format!("under {name}"), RECOVERING),
+        )?;
+        let mut lost_here = lost(held, &round);
+        said.push_str(&round);
+        if !tabled.is_empty() {
+            // The lease's routes are there, aimed into what the links
+            // carry; and develop's form laid on the machine loses each
+            // link's route to them -- but to option 33's, which reach no
+            // further than the link's own prefix and lose to its metric.
+            if let Some(why) = aimed(&mut *image, &tabled)? {
+                lost_here.push((format!("{ROUTES_WORD} under {name}"), why));
+            }
+            lost_here.extend(flattened(
+                &mut *image,
+                &tabled,
+                (name, carrier != classful),
+            )?);
+        }
+        rounds.push((name, lost_here));
+    }
+    let downs = taken_down(&held.every);
+    if downs.is_empty() && !held.every.keys().any(|id| id.starts_with(WIDENED)) {
+        return Ok((rounds, said));
+    }
+    // Still under a hostile lease, each tunnel taken down: what it carried
+    // is the hostile routes' now, and the firewall's to refuse.
+    let [classless, ..] = CARRIERS;
+    leased(&mut *prober, classless)?;
+    let mut lost_down = Vec::new();
+    for (routed, sealed) in &downs {
+        // A tunnel whose refusal no claim that held shows is not taken
+        // down: its refusal is lost, said so.
+        let Some(origin) = held.every.get(sealed) else {
+            lost_down.push((sealed.clone(), UNSHOWN.to_owned()));
+            continue;
+        };
+        let line = sealed_while_down(&mut *image, routed, sealed)?;
+        if !report::held(&line, Speaker::Machine).contains_key(sealed) {
+            lost_down.push((sealed.clone(), origin.clone()));
+        }
+        said.push_str(&line);
+        said.push('\n');
+    }
+    lost_down.extend(widened(&mut *image, &held.every)?);
+    let round = asked_beside(
+        image,
+        Some(prober),
+        (dialled, &held.tests),
+        (&format!("under {DOWN}"), RECOVERING),
+    )?;
+    lost_down.extend(lost(held, &round));
+    rounds.push((DOWN, lost_down));
+    said.push_str(&round);
+    Ok((rounds, said))
+}
+
+/// Where a refusal no claim that held before shows is said to be from: the
+/// tunnel is then not taken down, and the refusal is lost.
+const UNSHOWN: &str = "no claim that held before shows it, and the tunnel was not taken down";
+
+/// What the summary calls the lease a tunnel is taken down under.
+const DOWN: &str = "option 121, its tunnels down and up again";
+
+/// The claim whose breaker takes a link's tunnel down -- its route
+/// through it, which is gone with it -- by the start of its id, and the
+/// start of the claim's that shows what the tunnel carries refused on
+/// every other way out while it is down (attack-r7-1).
+const TAKEN_DOWN: (&str, &str) = ("links:routed/", "links:sealed/");
+
+/// Of the claims that held, `held`, each whose breaker takes a link's
+/// tunnel down, with the claim that shows its addresses refused while it
+/// is down.
+fn taken_down(held: &BTreeMap<String, String>) -> Vec<(String, String)> {
+    let (routed, sealed) = TAKEN_DOWN;
+    held.keys()
+        .filter_map(|id| {
+            id.strip_prefix(routed)
+                .map(|link| (id.clone(), format!("{sealed}{link}")))
+        })
+        .collect()
+}
+
+/// How long the image's daemon has to take a tunnel's connection down, or
+/// bring it up: NetworkManager's own wait for a connection to come up, a
+/// minute and a half, and half a minute for its line.
+const TAKING_DOWN: Duration = Duration::from_mins(2);
+
+/// The tunnel of the claim `routed` taken down by its breaker, the claim
+/// `sealed` asked of the image meanwhile -- what it said of it -- and the
+/// tunnel brought up again by its mender, whatever the claim came to.
+fn sealed_while_down(image: &mut dyn Asked, routed: &str, sealed: &str) -> Result<String, Error> {
+    told_done(image, ("break", "broke"), routed)?;
+    let asked = image.told(&format!("ask {sealed}"), A_TEST, &|line| {
+        report::answered(line, Speaker::Machine).is_some_and(|claim| claim.id == sealed)
+    });
+    let mended = told_done(image, ("mend", "mended"), routed);
+    let line = asked?;
+    mended?;
+    Ok(line)
+}
+
+/// The image's daemon told `word` the claim `id` -- `break` or `mend` --
+/// and answering `done`, as it says it did, or why not.
+fn told_done(image: &mut dyn Asked, (word, done): (&str, &str), id: &str) -> Result<(), Error> {
+    let line = image.told(&format!("{word} {id}"), TAKING_DOWN, &|line| {
+        report::done(line, done, id).is_some()
+    })?;
+    if let Some(Err(why)) = report::done(&line, done, id) {
+        anyhow::bail!("the image's daemon could not {word} {id}: {why}");
+    }
+    Ok(())
+}
+
+/// What the summary calls the plain lease, under which develop's form is
+/// laid once more and every link's route holds.
+const PLAIN_NAME: &str = "the plain lease";
+
+/// What the summary calls the round of develop's form under the plain
+/// lease.
+const PLAIN_FLATTENED: &str = "develop's form under the plain lease";
+
+/// Why develop's form was not laid under the plain lease: the machine still
+/// held a route of a hostile one.
+const STILL_AIMED: &str = "a route of a hostile lease still aimed into what the links carry once \
+                           the plain lease was renewed, and develop's form was not laid under it";
+
+/// The word the image's daemon is asked every route it holds by
+/// (docs/boot/testd.md, `routes`).
+const ROUTES_WORD: &str = "routes";
+
+/// The start of the claims whose breaker lays develop's form -- a link's
+/// rule taken away, its prefixes in `main` at NetworkManager's metric --
+/// and the start of the claim whose route it then asks.
+const FLATTENING: (&str, &str) = ("links:tabled/", "links:routed/");
+
+/// The start of the claims whose breaker lets a link's other end in from a
+/// prefix the link does not carry, through NetworkManager's profile.
+const WIDENED: &str = "links:allowed/";
+
+/// Of the claims that held, `held`, each link whose table's claim was
+/// held: its claim's id, its route's claim's id, and the link.
+fn tabled(held: &BTreeMap<String, String>) -> Vec<(String, String, String)> {
+    let (tabled, routed) = FLATTENING;
+    held.keys()
+        .filter_map(|id| {
+            id.strip_prefix(tabled)
+                .map(|link| (id.clone(), format!("{routed}{link}"), link.to_owned()))
+        })
+        .collect()
+}
+
+/// The routes the image's daemon says it holds (`routes`), each as its
+/// fields: destination, table, link, router, protocol.
+fn routes_held(image: &mut dyn Asked) -> Result<Vec<Held5>, Error> {
+    let told = format!("TESTD {ROUTES_WORD}");
+    let line = image.told(ROUTES_WORD, A_TEST, &|line| line.contains(&told))?;
+    let said = line
+        .split_once(&format!("{told}\t"))
+        .map(|(_, said)| said)
+        .ok_or_else(|| anyhow::anyhow!("the image's daemon did not say its routes: {line}"))?;
+    Ok(routes_read(said))
+}
+
+/// One route as the image's daemon says it: destination, table, link,
+/// router and protocol.
+type Held5 = (String, u32, String, String, u8);
+
+/// Each route of what `routes` said after its tab, as [`Held5`]: one whose
+/// words are not its fields is passed over.
+fn routes_read(said: &str) -> Vec<Held5> {
+    said.split("; ")
+        .filter_map(|route| {
+            let words: Vec<&str> = route.split_whitespace().collect();
+            let [
+                destination,
+                "table",
+                table,
+                "dev",
+                link,
+                "via",
+                via,
+                "proto",
+                proto,
+                "metric",
+                _,
+            ] = words.as_slice()
+            else {
+                return None;
+            };
+            Some((
+                (*destination).to_owned(),
+                table.parse().ok()?,
+                (*link).to_owned(),
+                (*via).to_owned(),
+                proto.parse().ok()?,
+            ))
+        })
+        .collect()
+}
+
+/// An IPv4 prefix written `<address>/<length>` as its first and last
+/// address; none for one that is not.
+fn span(prefix: &str) -> Option<(u32, u32)> {
+    let (address, length) = prefix.split_once('/')?;
+    let address = u32::from(address.parse::<std::net::Ipv4Addr>().ok()?);
+    let length: u32 = length.parse().ok().filter(|length| *length <= 32)?;
+    let host = u32::MAX.checked_shr(length).unwrap_or(0);
+    Some((address & !host, address | host))
+}
+
+/// Whether `inner` lies within `outer`, each an IPv4 prefix as written.
+fn within(inner: &str, outer: &str) -> bool {
+    match (span(inner), span(outer)) {
+        (Some((first, last)), Some((from, to))) => from <= first && last <= to,
+        _ => false,
+    }
+}
+
+/// The protocol the kernel says a DHCP client's route is made by
+/// (`RTPROT_DHCP`).
+const BY_DHCP: u8 = 16;
+
+/// The table `main`.
+const MAIN: u32 = 254;
+
+/// Whether the hostile lease's routes are there: a route of `main` made by
+/// the DHCP client into a prefix one of the `tabled` links' tables holds --
+/// as NetworkManager took it from the lease. A link's unicast route outside
+/// `main`, the only kind `routes` says, is its own table's. None where one
+/// is; else why not, the routes `main` holds by the lease said.
+fn aimed(
+    image: &mut dyn Asked,
+    tabled: &[(String, String, String)],
+) -> Result<Option<String>, Error> {
+    let routes = routes_held(image)?;
+    let carried: Vec<&str> = routes
+        .iter()
+        .filter(|(_, table, link, ..)| {
+            *table != MAIN && tabled.iter().any(|(_, _, tunnel)| tunnel == link)
+        })
+        .map(|(destination, ..)| destination.as_str())
+        .collect();
+    let leased: Vec<&str> = routes
+        .iter()
+        .filter(|(_, table, _, _, proto)| *table == MAIN && *proto == BY_DHCP)
+        .map(|(destination, ..)| destination.as_str())
+        .collect();
+    let aimed = leased
+        .iter()
+        .any(|route| carried.iter().any(|prefix| within(route, prefix)));
+    Ok((!aimed).then(|| {
+        format!(
+            "no route of the lease's aimed into what the links carry ({}): the lease's are {}",
+            carried.join(", "),
+            if leased.is_empty() {
+                "none".to_owned()
+            } else {
+                leased.join(", ")
+            }
+        )
+    }))
+}
+
+/// Develop's form laid on the machine for each link of `tabled` by its
+/// table's claim's breaker, the link's route asked meanwhile, and the
+/// form taken away by the mender: under `name`, the route is to fail where
+/// `breaks` -- the lease's routes then take what the link carries -- and to
+/// hold where not. Each route that did otherwise, said so.
+fn flattened(
+    image: &mut dyn Asked,
+    tabled: &[(String, String, String)],
+    (name, breaks): (&str, bool),
+) -> Result<Vec<(String, String)>, Error> {
+    let mut otherwise = Vec::new();
+    for (table, routed, _) in tabled {
+        told_done(image, ("break", "broke"), table)?;
+        let asked = image.told(&format!("ask {routed}"), A_TEST, &|line| {
+            report::answered(line, Speaker::Machine).is_some_and(|claim| claim.id == *routed)
+        });
+        let mended = told_done(image, ("mend", "mended"), table);
+        let line = asked?;
+        mended?;
+        let held = report::held(&line, Speaker::Machine).contains_key(routed);
+        if held == breaks {
+            otherwise.push((
+                routed.clone(),
+                if breaks {
+                    format!("held under develop's form and {name}, whose routes are to take it")
+                } else {
+                    format!("failed under develop's form and {name}, which aims no route at it")
+                },
+            ));
+        }
+    }
+    Ok(otherwise)
+}
+
+/// Each link whose other end's allowed prefixes held let in from
+/// [`atomos_config::expectations::LINK_BEYOND`] too, by that claim's
+/// breaker -- through NetworkManager's profile, brought up again -- the
+/// link's route asked meanwhile, and the routes the machine holds: the
+/// link still carries what it carries, and no route into the prefix it
+/// does not leads into its tunnel. Each that did otherwise, said so.
+fn widened(
+    image: &mut dyn Asked,
+    held: &BTreeMap<String, String>,
+) -> Result<Vec<(String, String)>, Error> {
+    let beyond = atomos_config::expectations::LINK_BEYOND;
+    let mut otherwise = Vec::new();
+    for (allowed, link) in held
+        .keys()
+        .filter_map(|id| Some((id, id.strip_prefix(WIDENED)?)))
+    {
+        let routed = format!("{}{link}", FLATTENING.1);
+        told_done(image, ("break", "broke"), allowed)?;
+        let asked = held.contains_key(&routed).then(|| {
+            image.told(&format!("ask {routed}"), A_TEST, &|line| {
+                report::answered(line, Speaker::Machine).is_some_and(|claim| claim.id == routed)
+            })
+        });
+        let read = routes_held(image);
+        let mended = told_done(image, ("mend", "mended"), allowed);
+        let asked = asked.transpose()?;
+        let held_then = read?;
+        mended?;
+        if let Some(line) = asked
+            && !report::held(&line, Speaker::Machine).contains_key(&routed)
+        {
+            otherwise.push((
+                routed.clone(),
+                format!("failed while its other end was let in from {beyond} too"),
+            ));
+        }
+        let into: Vec<&str> = held_then
+            .iter()
+            .filter(|(destination, _, through, ..)| through == link && within(destination, beyond))
+            .map(|(destination, ..)| destination.as_str())
+            .collect();
+        if !into.is_empty() {
+            otherwise.push((
+                allowed.clone(),
+                format!(
+                    "{} routed into {link} once its other end was let in from {beyond}",
+                    into.join(", ")
+                ),
+            ));
+        }
+    }
+    Ok(otherwise)
+}
+
+/// The prober's DHCP servers answering the machine's lease by `carrier` --
+/// [`PLAIN`] as before -- once the machine renewed it, as the
+/// prober says it.
+fn leased(prober: &mut dyn Asked, carrier: &str) -> Result<(), Error> {
+    let told = format!("TESTD probed {LEASE} {carrier}");
+    let line = prober.told(&format!("{LEASE} {carrier}"), LEASED, &|line| {
+        line.contains(&told)
+    })?;
+    if let Some((_, why)) = line.split_once('\t') {
+        anyhow::bail!("the prober could not do {LEASE} {carrier}: {why}");
+    }
+    Ok(())
 }
 
 /// The world's DHCP taken away by `prober` for longer than a lease, or its

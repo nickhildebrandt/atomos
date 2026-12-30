@@ -690,7 +690,7 @@ fn a_wireguard_network_of_its_own_is_its_tunnel_and_on_no_socket() {
         "id=vpn\n",
         "type=wireguard\n",
         "interface-name=vpn\n",
-        "[wireguard]\nlisten-port=51821\nprivate-key-flags=1\n",
+        "[wireguard]\nlisten-port=51821\npeer-routes=false\nprivate-key-flags=1\n",
         &format!("[wireguard-peer.{PHONE}]\nallowed-ips=10.99.0.2/32;\n"),
         &format!("[wireguard-peer.{LAPTOP}]\nallowed-ips=10.99.0.3/32;\n"),
         "[ipv4]\nmethod=manual\naddress1=10.99.0.1/24\n",
@@ -876,7 +876,7 @@ fn a_link_between_sites_is_a_tunnel_of_its_own_whose_peer_is_the_other_end() {
     for line in [
         "a WireGuard\n# link between sites, to gw-hamburg (Q-274).\n",
         "interface-name=ber-ham\n",
-        "[wireguard]\nlisten-port=51820\nprivate-key-flags=1\n",
+        "[wireguard]\nlisten-port=51820\npeer-routes=false\nprivate-key-flags=1\n",
         &format!(
             "[wireguard-peer.{LAPTOP}]\nallowed-ips=192.168.20.0/24;192.168.30.0/24;\n\
              endpoint=198.51.100.20:51820\npersistent-keepalive=25\n"
@@ -911,7 +911,7 @@ fn a_network_with_a_wire_is_joined_by_a_tunnel_beside_it() {
         "id=private-wg\n",
         "type=wireguard\n",
         "interface-name=private-wg\n",
-        "[wireguard]\nlisten-port=51820\nprivate-key-flags=1\n",
+        "[wireguard]\nlisten-port=51820\npeer-routes=false\nprivate-key-flags=1\n",
         &format!("[wireguard-peer.{LAPTOP}]\nallowed-ips=192.168.10.201/32;\n"),
         // The machine's address alone: the network's prefix is the wire's,
         // and the peers' routes are their own.

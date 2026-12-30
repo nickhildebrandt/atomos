@@ -175,19 +175,26 @@ fn intent(config: &Config) -> Intent {
     for link in &config.links {
         once(&mut interfaces, link.name.clone());
     }
+    // An administrator's answer leaves by the way in it came by, so none
+    // comes from what a tunnel other than that way carries: the ruleset
+    // drops what is sent there by any other link (`carried`).
+    let carried = carried(config);
     Intent {
         interfaces,
         crossings: crossings(config),
         ways_in: administrators(config)
             .into_iter()
             .map(|way| WayIn {
+                sources: left_by(&carried, &way.device).map_or_else(
+                    || sources(config, way.network),
+                    |left| common(&sources(config, way.network), &left),
+                ),
                 interface: way.device,
                 protocol: match way.protocol {
                     Protocol::Tcp => protocols::TCP,
                     Protocol::Udp => protocols::UDP,
                 },
                 port: way.port,
-                sources: sources(config, way.network),
                 destination: way
                     .network
                     .written_address()
@@ -261,6 +268,97 @@ fn crossings(config: &Config) -> Vec<Crossing> {
     }
     crossings.extend(hairpinned(config));
     crossings.extend(clustered(config));
+    crossings.extend(among_clients(config));
+    tunnelled_alone(config, &mut crossings);
+    crossings
+}
+
+/// What a tunnel carries crosses to it alone (attack-r7-1): every crossing
+/// that leaves by another interface is to every address but the prefixes a
+/// tunnel carries, which the ruleset drops there (`carried`), whatever the
+/// configuration permits between the two interfaces -- the routes asked
+/// before `main` send them nowhere else while the tunnel is up, and the
+/// firewall holds them while it is not.
+fn tunnelled_alone(config: &Config, crossings: &mut [Crossing]) {
+    let carried = carried(config);
+    for crossing in crossings {
+        if let Some(left) = left_by(&carried, &crossing.to) {
+            crossing.destinations = Some(match &crossing.destinations {
+                None => left,
+                Some(destinations) => common(destinations, &left),
+            });
+        }
+    }
+}
+
+/// The prefixes each tunnel of `config` carries, as intervals, by the links
+/// they may leave by: the tunnel's interface and those beside it, each a
+/// name or the start of names and a `*`.
+fn carried(config: &Config) -> Vec<(Vec<String>, Vec<Interval>)> {
+    config
+        .carried()
+        .into_iter()
+        .map(|tunnel| {
+            let prefixes = tunnel
+                .prefixes
+                .iter()
+                .map(|prefix| Interval {
+                    first: atomos_ip_address::number(prefix.network().address()),
+                    last: atomos_ip_address::number(prefix.last()),
+                })
+                .collect();
+            let mut links = tunnel.beside;
+            links.push(tunnel.interface);
+            (links, prefixes)
+        })
+        .collect()
+}
+
+/// Whether the link `interface` is one of `links`, as nftables matches a
+/// name: the name itself, or one a `*` ends that it begins with.
+fn among(links: &[String], interface: &str) -> bool {
+    links.iter().any(|link| match link.strip_suffix('*') {
+        Some(start) => interface.starts_with(start),
+        None => link == interface,
+    })
+}
+
+/// The addresses a packet that leaves by `interface` may go to, where a
+/// tunnel that may not leave by `interface` carries any: every address but
+/// those; none where nothing is carried elsewhere.
+fn left_by(carried: &[(Vec<String>, Vec<Interval>)], interface: &str) -> Option<Vec<Interval>> {
+    let elsewhere: Vec<Interval> = carried
+        .iter()
+        .filter(|(links, _)| !among(links, interface))
+        .flat_map(|(_, prefixes)| prefixes.iter().copied())
+        .collect();
+    (!elsewhere.is_empty()).then(|| outside(&elsewhere))
+}
+
+/// The addresses both `one` and `other` hold, as intervals in order.
+fn common(one: &[Interval], other: &[Interval]) -> Vec<Interval> {
+    let mut both: Vec<Interval> = one
+        .iter()
+        .flat_map(|first| {
+            other.iter().filter_map(move |second| {
+                let low = first.first.max(second.first);
+                let high = first.last.min(second.last);
+                (low <= high).then_some(Interval {
+                    first: low,
+                    last: high,
+                })
+            })
+        })
+        .collect();
+    both.sort();
+    both
+}
+
+/// What crosses between a network's clients, where it does not keep them
+/// apart: from each of its devices -- its wire and the tunnel beside it --
+/// to each.
+fn among_clients(config: &Config) -> Vec<Crossing> {
+    let mut crossings = Vec::new();
     for network in &config.networks {
         if network.role.value != Role::Provider
             || network.isolation_or_default() == Isolation::Clients
@@ -1015,11 +1113,23 @@ mod tests {
                 )
             })
             .collect();
+        // What crosses to lan-ber is to every address but what the link
+        // carries, which leaves by the link alone (attack-r7-1).
+        let elsewhere = Some(vec![
+            Interval {
+                first: 0,
+                last: 0xc0a8_13ff,
+            },
+            Interval {
+                first: 0xc0a8_1500,
+                last: u32::MAX.into(),
+            },
+        ]);
         assert_eq!(
             link,
             vec![
                 ("lan-ber", "ber-ham", None, hamburg.clone()),
-                ("ber-ham", "lan-ber", hamburg, None),
+                ("ber-ham", "lan-ber", hamburg, elsewhere),
             ]
         );
     }

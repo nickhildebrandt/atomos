@@ -1,0 +1,5 @@
+way uplink
+way lte
+carried ber-ham 192.168.39.0/24
+carried ber-ham 192.168.40.0/24
+carried vpn 10.8.0.0/24

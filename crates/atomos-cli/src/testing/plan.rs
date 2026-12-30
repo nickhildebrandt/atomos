@@ -337,6 +337,9 @@ pub(crate) struct World {
     pub(crate) aired: bool,
     /// It joins a network on a wire by DHCP, whose server the prober is.
     pub(crate) leases: bool,
+    /// It carries a tunnel, whose prefixes its world lists: what a DHCP
+    /// server's routes are aimed at (attack-r7-1).
+    pub(crate) carries: bool,
     /// It joins a network on a wire by DHCP or PPPoE, where the prober is
     /// the resolver it is told of -- and the world's, where that network is
     /// its way out.
@@ -524,6 +527,8 @@ pub(crate) fn world(
         world.resolves |= address.is_ok_and(|address| address.fixed().is_none());
     }
     world.ways_out = failover(networks, wires, beyond)?.is_some();
+    world.carries = atomos_config::expectations::wire::world_read(beyond)
+        .is_ok_and(|read| !read.carried.is_empty());
     Ok(world)
 }
 
@@ -870,6 +875,7 @@ mod tests {
                 dials: false,
                 aired: false,
                 leases: true,
+                carries: false,
                 resolves: true,
                 ways_out: false,
                 wired: true,
@@ -884,6 +890,7 @@ mod tests {
                 dials: true,
                 aired: true,
                 leases: false,
+                carries: false,
                 resolves: true,
                 ways_out: false,
                 wired: true,
@@ -908,6 +915,19 @@ mod tests {
         // A machine on no wire is on no segment a link could be degraded
         // on.
         assert_eq!(world("", &[], "", false, false), Ok(World::default()));
+        // A tunnel's prefixes in its world: what a server's routes are
+        // aimed at (attack-r7-1); a world that does not read carries none.
+        assert_eq!(
+            world("", &[], "carried\tvpn\t10.99.0.0/24\n", false, false),
+            Ok(World {
+                carries: true,
+                ..World::default()
+            })
+        );
+        assert_eq!(
+            world("", &[], "carried\tvpn\n", false, false),
+            Ok(World::default())
+        );
     }
 
     #[test]

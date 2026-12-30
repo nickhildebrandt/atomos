@@ -3294,6 +3294,7 @@ dependencies = [
  "atomos-http-agent",
  "atomos-https",
  "atomos-init",
+ "atomos-ip-address",
  "atomos-journal",
  "atomos-layer-memory",
  "atomos-metrics",
@@ -4623,6 +4624,7 @@ name = "atomos-settings"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-desktop-entry",
  "atomos-error",
  "atomos-ip-address",
  "atomos-network-plan",

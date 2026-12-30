@@ -135,6 +135,9 @@ pub use netlink_packet_core::{NLM_F_ACK, NLM_F_CREATE, NLM_F_EXCL, NLM_F_REPLACE
 pub use netlink_packet_route::RouteNetlinkMessage;
 // Each kind of the route family's messages `route` reads one object of.
 pub use netlink_packet_route::address::AddressMessage;
+// An address's attributes, which a caller writes an address it asks the
+// kernel to hold with, and a test frames an address the kernel would say.
+pub use netlink_packet_route::address::AddressAttribute;
 // A link's message, read by `route::link`, and the operational state the
 // kernel says a link is in (RFC 2863), which `route::KernelLink` holds.
 pub use netlink_packet_route::link::{LinkMessage, State as OperationalState};

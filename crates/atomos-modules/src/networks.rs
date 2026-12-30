@@ -22,6 +22,13 @@
 //! ([`observer`], roadmap M5.74). It reads the kernel's neighbour table and
 //! says what it finds; it changes nothing on the network.
 //!
+//! And one for a way out a lease numbers, where a tunnel of the project
+//! carries anything: the agent observes it for a network that overlaps
+//! what a tunnel carries -- `atomos-node observe-overlap`, its settings and
+//! its unit ([`overlap_observer`], attack-r7-1). The tunnel's prefixes stay
+//! first; the overlap is said, with what to change, and nothing is
+//! repaired.
+//!
 //! [§5b]: ../../../CONTRIBUTING.md
 
 use atomos_composition::ResourceKind;
@@ -553,6 +560,11 @@ fn ordered(config: &Config) -> Step {
 /// apart: its settings, as their file holds them.
 const OBSERVED: &str = "observed";
 
+/// The input of the step that has the agent observe the leased ways out
+/// for an overlap with what a tunnel carries: its settings, as their file
+/// holds them.
+const OVERLAPPED: &str = "overlapped";
+
 /// How long the observer may go without a sign of life before systemd
 /// takes it for hung: it says one at every round and every half of this
 /// while it waits for the kernel's next announcement.
@@ -701,6 +713,131 @@ fn observing(config: &Config) -> Result<Option<Step>, Error> {
     // The observer's line in the preset, added to the preset as the steps
     // before it left it (Q-106).
     Ok(Some(systemd::presets::deciding(step)))
+}
+
+/// The unit of `atomos-node observe-overlap` (attack-r7-1), written from
+/// its manifest (`overlap_manifest`).
+#[must_use]
+pub fn overlap_observer() -> systemd::Service {
+    systemd::Service::declared(overlap_manifest()).at_boot(
+        systemd::Stage::MultiUser,
+        "the ways out a lease numbers are watched from the machine's start, with its networks",
+    )
+}
+
+/// atomos-node's observer of overlaps, as the build knows it (decision
+/// 0323): the observer of isolation's walls -- a user of the moment, the
+/// machine's own network namespace, netlink, its addresses read and their
+/// announcements heard, which any process may, and local sockets to
+/// systemd and the journal; no socket a packet leaves by, and no
+/// capability. Its memory: the program's own pages and one dump of the
+/// machine's addresses, far fewer than the neighbours the other holds.
+fn overlap_manifest() -> atomos_program_manifest::ProgramManifest {
+    use atomos_config::schema::networks::OVERLAP_UNIT;
+    use atomos_program_manifest::{Kind, Limits, ProgramManifest, Restart, User};
+    ProgramManifest {
+        own: Some(&atomos_programs::NODE),
+        start: vec!["observe-overlap".to_owned()],
+        kind: Kind::Notify,
+        watchdog: Some(OBSERVER_WATCHDOG.to_owned()),
+        restart: Restart::Recovering(OBSERVER_RECOVERY),
+        user: User::Dynamic,
+        network: atomos_program_manifest::Network::KernelAndUnix,
+        limits: Limits {
+            memory: Some(OBSERVER_MEMORY.to_owned()),
+            ..Limits::default()
+        },
+        ..ProgramManifest::new(
+            OVERLAP_UNIT.trim_end_matches(".service"),
+            "Observe the ways out a lease numbers for a network that overlaps what a tunnel carries",
+        )
+    }
+}
+
+/// The observer of overlaps' settings for `config`: each way out a lease
+/// numbers, and every prefix each tunnel carries -- none where there is no
+/// such way out or no tunnel that carries anything
+/// ([`Config::observed_for_overlap`]).
+#[must_use]
+pub fn overlapping(config: &Config) -> Option<atomos_node::overlap::settings::Settings> {
+    let (ways, carried) = config.observed_for_overlap()?;
+    Some(atomos_node::overlap::settings::Settings {
+        ways: ways
+            .into_iter()
+            .map(|network| network.name.value.clone())
+            .collect(),
+        carried: carried
+            .into_iter()
+            .flat_map(|tunnel| {
+                let interface = tunnel.interface;
+                tunnel
+                    .prefixes
+                    .into_iter()
+                    .map(move |prefix| (interface.clone(), prefix.network()))
+            })
+            .fold(Vec::new(), |mut kept, pair| {
+                if !kept.contains(&pair) {
+                    kept.push(pair);
+                }
+                kept
+            }),
+    })
+}
+
+/// The step that has the agent observe the ways out a lease numbers for a
+/// network that overlaps what a tunnel carries: its settings and its unit,
+/// declared at the first such way out.
+fn overlap_watching(config: &Config) -> Option<Step> {
+    use atomos_config::schema::networks::OVERLAP_UNIT;
+    use atomos_node::overlap::settings::FILE;
+    let settings = overlapping(config)?;
+    let first = config
+        .observed_for_overlap()
+        .and_then(|(ways, _)| ways.first().map(|network| at(&network.name)));
+    let mut step = Step::new(
+        ID,
+        format!(
+            "Observe {} for a network that overlaps what a tunnel carries",
+            settings.ways.join(", ")
+        ),
+        crate::limits::WRITES,
+    )
+    .reads(Place::path(format!("{}/{OVERLAP_UNIT}", systemd::PACKAGED)))
+    .writes(Place::path(FILE))
+    .declared("networks.network", first)
+    .with(OVERLAPPED, settings.written());
+    for place in systemd::written_by(&overlap_observer()) {
+        step = step.writes(place);
+    }
+    // The observer's line in the preset, added to the preset as the steps
+    // before it left it (Q-106).
+    Some(systemd::presets::deciding(step))
+}
+
+/// Write the observer of overlaps' settings, held to the program's own
+/// reader, and its unit.
+fn observe_overlap(build: &mut Build<'_>, written: &str) -> Result<(), Error> {
+    use atomos_node::overlap::settings::{FILE, Settings};
+    // What the program would refuse at its start is refused here, before an
+    // image carries it.
+    Settings::read(written).map_err(|error| Error::Unsupported {
+        module: ID,
+        problem: format!(
+            "the observer of overlaps' settings, as planned, are ones it refuses: {}",
+            atomos_error::said(&error)
+        ),
+    })?;
+    systemfile::install(
+        build.image,
+        &SystemFile {
+            path: FILE.to_owned(),
+            contents: written.to_owned(),
+            because: "the ways out a lease numbers and what each tunnel carries, which \
+                      atomos-node observes for an overlap (networks)"
+                .to_owned(),
+        },
+    )?;
+    systemd::install(build.image, ID, &overlap_observer())
 }
 
 /// Write the observer's settings, held to the program's own reader, and
@@ -956,6 +1093,11 @@ impl Legacy for Networks {
         // directly (roadmap M5.74).
         steps.extend(observing(config)?);
 
+        // Each way out a lease numbers, where a tunnel carries anything,
+        // observed for a network that overlaps what it carries
+        // (attack-r7-1).
+        steps.extend(overlap_watching(config));
+
         // Which socket each network is on, when the build is for one machine
         // whose wiring it was given (Q-052): the profiles the installer would
         // write, written now. Each one is in the step, so a changed binding
@@ -1041,6 +1183,11 @@ impl Legacy for Networks {
         // The step that has the agent observe the networks kept apart.
         if let Some(written) = step.inputs.get(OBSERVED) {
             return observe(build, written);
+        }
+
+        // The step that has the agent observe the leased ways out.
+        if let Some(written) = step.inputs.get(OVERLAPPED) {
+            return observe_overlap(build, written);
         }
 
         // The step that says where to ask, which names no network.

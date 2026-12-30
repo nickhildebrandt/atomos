@@ -879,7 +879,7 @@ fn every_disturbance_a_step_names_is_a_word_leave_out_takes() {
     // The words a step disturbs by are the run's: each refused but these.
     // A machine alone is on no network, so of those that take a network's
     // away there is nothing to do: the step is refused at its word.
-    let networked = ["provider", "air", "uplink", "dhcp", "dns"];
+    let networked = ["provider", "air", "uplink", "dhcp", "routes", "dns"];
     for word in atomos_config::schema::operator_tests::steps::DISTURBANCES {
         let read = alone(&format!(
             "tests:\n  - name: x\n    steps:\n      - disturb: {word}\n      - unit: a.service\n"
