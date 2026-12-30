@@ -20,7 +20,8 @@
 //! comment, the file's test module -- `#[cfg(test)] mod tests`, the last
 //! item of the file (CONTRIBUTING.md §5d rule 29, held by the contract
 //! stage), which no result of the build runs -- and a `mod x;` declaration
-//! in the root, which declares and calls nothing.
+//! in the root, which calls nothing: it declares the file of a module, the
+//! crate's module tree the reading of a crate follows ([`Reached::declared`]).
 //!
 //! **An `impl` reaches back.** A method or a trait's implementation written
 //! in one module for a type of another is run by whoever reaches the type,
@@ -61,11 +62,31 @@ pub struct Reached {
     pub leading: BTreeSet<String>,
     /// The files it compiles in, in its order.
     pub included: Vec<Included>,
+    /// Of those, the ones `include!` compiles in as code, in its order, each
+    /// with how many modules below the crate's root it stands -- the file's
+    /// depth and the inline modules around it -- which its text is read at
+    /// ([`crate::source`]).
+    pub code: Vec<(usize, Included)>,
+    /// The modules it declares with a file of their own, `mod name;`, in
+    /// its order: the files of the crate's module tree beneath this one
+    /// ([`crate::source`]). One behind `#[cfg(...)]` is declared all the
+    /// same, so that its file is read whatever a build turns on.
+    pub declared: Vec<Declared>,
     /// What each inline module of the crate's root reaches, by its name:
     /// a module of the top level as much as a file is, read apart from the
     /// root that holds it. Empty for any other file, whose inline modules
     /// are part of its own module.
     pub inline: BTreeMap<String, Reached>,
+}
+
+/// A module declared with a file of its own, `mod name;`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Declared {
+    /// The inline modules it is declared in, outermost first: `mod a {
+    /// mod b; }` declares `b` within `a`, whose file is under `a/`.
+    pub within: Vec<String>,
+    /// Its name.
+    pub name: String,
 }
 
 /// A file a source compiles in: `include_str!`, `include_bytes!` and
@@ -113,6 +134,7 @@ pub fn read(text: &str, depth: usize, identifier: Option<&str>) -> Reached {
         globbed: BTreeSet::new(),
         globbed_root: false,
         implemented: Vec::new(),
+        macro_until: 0,
     };
     reading.read();
     let Reading {
@@ -245,6 +267,10 @@ struct Reading<'t, 'a> {
     /// [`Reading::imported`] once the whole file is read, each with the
     /// root's inline module it is in.
     implemented: Vec<(Option<String>, String)>,
+    /// Where the body of the `macro_rules!` the reading is in ends, 0
+    /// outside one: a module declared there is declared where the macro is
+    /// invoked, which no lexical reading knows.
+    macro_until: usize,
 }
 
 impl<'a> Reading<'_, 'a> {
@@ -312,6 +338,17 @@ impl<'a> Reading<'_, 'a> {
             }
             Token::Mark('#') => self.attribute(at),
             Token::Name("mod") => self.module(at),
+            Token::Name("macro_rules") if self.is(at + 1, &Token::Mark('!')) => {
+                let (open, close) = match self.tokens.get(at + 3) {
+                    Some(Token::Mark('[')) => ('[', ']'),
+                    Some(Token::Mark('(')) => ('(', ')'),
+                    _ => ('{', '}'),
+                };
+                self.macro_until = self
+                    .macro_until
+                    .max(closing(self.tokens, at + 3, open, close));
+                self.path(at, "macro_rules")
+            }
             Token::Name("use") => self.import(at),
             Token::Name("extern") if self.name(at + 1) == Some("crate") => {
                 if let Some(name) = self.name(at + 2) {
@@ -320,10 +357,10 @@ impl<'a> Reading<'_, 'a> {
                 at + 3
             }
             Token::Name("impl") if self.item_starts(at) => self.implementation(at),
-            Token::Name("include_str" | "include_bytes" | "include")
+            Token::Name(name @ ("include_str" | "include_bytes" | "include"))
                 if self.is(at + 1, &Token::Mark('!')) =>
             {
-                self.include(at + 2)
+                self.include(at + 2, name == "include")
             }
             Token::Name(name) if !self.continues(at) => self.path(at, name),
             _ => at + 1,
@@ -333,8 +370,11 @@ impl<'a> Reading<'_, 'a> {
     /// `#[path = "..."]` at `at`, a file of the crate's no epoch follows:
     /// its own paths would be read at the depth of where it lies rather
     /// than of where it is declared, and one outside `src/` not at all; so
-    /// it stops the build rather than be half read. Any other attribute is
-    /// read as tokens.
+    /// it stops the build rather than be half read. So does a `path` that
+    /// `#[cfg_attr(...)]` sets where a build turns it on, or a `cfg_attr`
+    /// within it does, whose module's file is not where the epoch looks for
+    /// it. Any other attribute is read as
+    /// tokens.
     fn attribute(&mut self, at: usize) -> usize {
         if self.is(at + 1, &Token::Mark('['))
             && self.name(at + 2) == Some("path")
@@ -347,18 +387,54 @@ impl<'a> Reading<'_, 'a> {
                 .push(Included::Unfollowed(format!("#[path = \"{path}\"]")));
             return at + 5;
         }
+        if self.is(at + 1, &Token::Mark('[')) && self.name(at + 2) == Some("cfg_attr") {
+            let end = closing(self.tokens, at + 3, '(', ')');
+            let arguments = &self.tokens[(at + 3).min(end)..end];
+            let inside = match arguments {
+                [Token::Mark('('), inside @ .., Token::Mark(')')]
+                | [Token::Mark('('), inside @ ..] => inside,
+                _ => &[],
+            };
+            if sets_path(inside) {
+                let form = format!("#[{}]", written(&self.tokens[at + 2..end]));
+                self.out().included.push(Included::Unfollowed(form));
+                return end;
+            }
+        }
         at + 1
     }
 
-    /// `mod name;`, which reaches nothing, or `mod name {`, an inline
-    /// module the reading is one deeper in.
+    /// `mod name;`, which reaches nothing and declares the file of a
+    /// module beneath, or `mod name {`, an inline module the reading is one
+    /// deeper in. A module a macro declares with a file of its own --
+    /// `mod $name;`, or any `mod name;` in a `macro_rules!` body -- has it
+    /// where the macro is invoked, which no lexical reading knows: it stops
+    /// the build as a `#[path]` module does.
     fn module(&mut self, at: usize) -> usize {
+        if self.is(at + 1, &Token::Mark('$')) && self.is(at + 3, &Token::Mark(';')) {
+            let form = format!("{} declared by a macro", written(&self.tokens[at..at + 4]));
+            self.out().included.push(Included::Unfollowed(form));
+            return at + 4;
+        }
         let Some(name) = self.name(at + 1) else {
             return at + 1;
         };
         if self.is(at + 2, &Token::Mark('{')) {
             self.inline.push((self.braces, name));
             self.braces += 1;
+        } else if self.is(at + 2, &Token::Mark(';')) && at < self.macro_until {
+            let form = format!("mod {name} ; declared by a macro");
+            self.out().included.push(Included::Unfollowed(form));
+        } else if self.is(at + 2, &Token::Mark(';')) {
+            let within = self
+                .inline
+                .iter()
+                .map(|(_, inline)| (*inline).to_owned())
+                .collect();
+            self.reached.declared.push(Declared {
+                within,
+                name: name.to_owned(),
+            });
         }
         at + 3
     }
@@ -651,8 +727,8 @@ impl<'a> Reading<'_, 'a> {
     }
 
     /// An include's arguments at `at`, after `!`, in any of a macro's three
-    /// delimiters.
-    fn include(&mut self, at: usize) -> usize {
+    /// delimiters; `code` where `include!` compiles the file in as code.
+    fn include(&mut self, at: usize, code: bool) -> usize {
         let (open, close) = match self.tokens.get(at) {
             Some(Token::Mark('[')) => ('[', ']'),
             Some(Token::Mark('{')) => ('{', '}'),
@@ -695,6 +771,10 @@ impl<'a> Reading<'_, 'a> {
                 .map_or_else(|| Included::Unfollowed(written(inner)), Included::Beside),
             _ => Included::Unfollowed(written(inner)),
         };
+        if code {
+            let here = self.here();
+            self.out().code.push((here, included.clone()));
+        }
         self.out().included.push(included);
         at + 1
     }
@@ -733,6 +813,23 @@ fn spelled(pieces: &[Token<'_>]) -> Option<String> {
         }
     }
     Some(path)
+}
+
+/// Whether the arguments of a `cfg_attr`, `arguments`, set a `path` where
+/// a build turns them on: one of those after its condition, or one a
+/// `cfg_attr` among them sets in turn -- never a `path` an argument of
+/// another attribute's holds, `doc(path = "...")`.
+fn sets_path(arguments: &[Token<'_>]) -> bool {
+    items(arguments).iter().skip(1).any(|item| match item {
+        [Token::Name("path"), Token::Mark('='), ..] => true,
+        [
+            Token::Name("cfg_attr"),
+            Token::Mark('('),
+            inside @ ..,
+            Token::Mark(')'),
+        ] => sets_path(inside),
+        _ => false,
+    })
 }
 
 /// The items of a group's inside, split at its commas outside any nested
@@ -779,7 +876,7 @@ mod tests {
 
     use proptest::prelude::{any, proptest};
 
-    use super::{Included, Reached, read};
+    use super::{Declared, Included, Reached, read};
 
     /// Names as a set, for a comparison that reads.
     fn set(names: &[&str]) -> BTreeSet<String> {
@@ -872,6 +969,40 @@ mod tests {
         assert!(completing.completes.is_empty());
         // Deeper, a path's first name is no module of the top level.
         assert!(read("fn f() { g::h(); }", 1, None).top.is_empty());
+    }
+
+    /// Verifies: REQ-BUILD-260.
+    #[test]
+    fn each_module_declared_with_a_file_of_its_own_is_named_by_its_path() {
+        // Technique: equivalence classes of a module's declaration (a file
+        // of its own, inline, nested inline, behind `cfg`, the test module,
+        // no name); oracle: the Reference's modules -- `mod x;` loads a
+        // file, `mod x { ... }` does not, and the file of `mod y;` inside
+        // `mod x { ... }` is under `x/`.
+        let reached = read(
+            "pub mod a;\n#[cfg(feature = \"f\")]\npub(crate) mod b;\n\
+             mod inline {\n    mod c;\n    mod deeper { mod d; }\n    fn f() {}\n}\nmod e;\nmod;\n\
+             #[cfg(test)]\nmod tests;\n",
+            0,
+            None,
+        );
+        let declared = |within: &[&str], name: &str| Declared {
+            within: within.iter().map(|inline| (*inline).to_owned()).collect(),
+            name: name.to_owned(),
+        };
+        assert_eq!(
+            reached.declared,
+            [
+                declared(&[], "a"),
+                declared(&[], "b"),
+                declared(&["inline"], "c"),
+                declared(&["inline", "deeper"], "d"),
+                declared(&[], "e"),
+            ]
+        );
+        // Declared in a file below the root: the same, from there.
+        assert_eq!(read("mod x;", 1, None).declared, [declared(&[], "x")]);
+        assert_eq!(read("mod x {}", 1, None).declared, Vec::new());
     }
 
     #[test]
@@ -1008,6 +1139,7 @@ mod tests {
         assert_eq!(read(grouped, 1, Some("ID")).top, set(&["apt"]));
     }
 
+    /// Verifies: REQ-BUILD-260, REQ-BUILD-262.
     #[test]
     fn each_include_is_followed_where_it_can_be_and_named_where_it_cannot() {
         // Technique: equivalence classes of std's include macros and the
@@ -1086,6 +1218,89 @@ mod tests {
         assert_eq!(read("#[path]", 1, None).included, []);
         // A path the text ends inside is no path yet.
         assert_eq!(read("#[path = \"e.rs", 1, None).included, []);
+        // What `include!` compiles in as code, apart from what the other
+        // two read as text or bytes.
+        assert_eq!(
+            read(
+                "include!(\"a.rs\");\nconst B: &str = include_str!(\"b.rs\");\n",
+                1,
+                None
+            )
+            .code,
+            [(1, Included::Beside("a.rs".to_owned()))]
+        );
+        // Inside an inline module, one deeper: as deep as its text stands.
+        assert_eq!(
+            read("mod a { mod b { include!(\"c.rs\"); } }", 0, None).inline["a"].code,
+            [(2, Included::Beside("c.rs".to_owned()))]
+        );
+    }
+
+    /// Verifies: REQ-BUILD-262.
+    #[test]
+    fn a_module_a_conditional_attribute_or_a_macro_places_is_named_where_it_cannot_be_followed() {
+        // Technique: equivalence classes of a module whose file rustc looks
+        // for elsewhere than its declaration: a `path` a `cfg_attr` sets,
+        // at its level or in a `cfg_attr` within, and a module a macro
+        // declares, in each of a macro's delimiters; oracle: the
+        // Reference's `cfg_attr`, `path` and macros by example.
+        // A `path` a `cfg_attr` sets where a build turns it on, and nothing
+        // else it sets.
+        assert_eq!(
+            read(
+                "#[cfg_attr(unix, path = \"u.rs\")] mod u;\n\
+                 #[cfg_attr(test, derive(Debug))] struct S;\n\
+                 #[cfg_attr(test, doc(path = \"x\"))] struct T;\n#[cfg_attr(unix",
+                1,
+                None
+            )
+            .included,
+            [Included::Unfollowed(
+                "#[cfg_attr ( unix , path = \"u.rs\" )]".to_owned()
+            )]
+        );
+        // A module a macro declares with a file of its own, by its input or
+        // in its body, and a `path` a `cfg_attr` within a `cfg_attr` sets;
+        // not an inline module a macro declares, a module declared after
+        // the macro, nor a `cfg_attr` whose condition alone says `path`.
+        let reached = read(
+            "macro_rules! unit { ($m:ident) => { mod $m; mod fixed; mod inline {} }; }\n\
+             unit!(codec);\nmod after;\n\
+             #[cfg_attr(a, cfg_attr(b, path = \"x.rs\"))] mod x;\n\
+             #[cfg_attr(path = \"p\", doc = \"d\")] mod y;\n",
+            1,
+            None,
+        );
+        assert_eq!(
+            reached.included,
+            [
+                Included::Unfollowed("mod $ m ; declared by a macro".to_owned()),
+                Included::Unfollowed("mod fixed ; declared by a macro".to_owned()),
+                Included::Unfollowed(
+                    "#[cfg_attr ( a , cfg_attr ( b , path = \"x.rs\" ) )]".to_owned()
+                ),
+            ]
+        );
+        let names: Vec<&str> = reached
+            .declared
+            .iter()
+            .map(|declared| declared.name.as_str())
+            .collect();
+        assert_eq!(names, ["after", "x", "y"]);
+        // A macro's body in either other delimiter, to its end alone.
+        let reached = read(
+            "macro_rules! p ( () => { mod q; } );\nmacro_rules! r [ () => { mod s; } ];\nmod t;\n",
+            1,
+            None,
+        );
+        assert_eq!(
+            reached.included,
+            [
+                Included::Unfollowed("mod q ; declared by a macro".to_owned()),
+                Included::Unfollowed("mod s ; declared by a macro".to_owned()),
+            ]
+        );
+        assert_eq!(reached.declared.len(), 1);
     }
 
     #[test]
