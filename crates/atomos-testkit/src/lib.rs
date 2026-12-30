@@ -42,7 +42,8 @@
 //! bus policy an image ships is held on while the images run it; and
 //! whether a program a test started is [`accepting`] on its socket. And the
 //! [`own_time`] of a piece of work: the clock less what its thread waited
-//! for a processor. And a test's work in a process of its own
+//! for a processor. And the system call a thread is [`blocked`] in, as the
+//! kernel says it, looked at until it says what a test waits for. And a test's work in a process of its own
 //! whose [`address_space`] is bounded, so that a loop without end ends that
 //! process and not the machine. And a performance [`budget`]'s trial in a `harness =
 //! false` target, judged in every build but the one measured for coverage,
@@ -157,6 +158,7 @@
 
 pub mod accepting;
 pub mod address_space;
+pub mod blocked;
 pub mod bound;
 pub mod budget;
 pub mod bus;
