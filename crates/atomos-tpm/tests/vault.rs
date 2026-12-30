@@ -14,6 +14,8 @@
 //! Each test needs `swtpm`, `tpm2-tools` and `openssl`.
 
 mod common;
+#[path = "common/lockout.rs"]
+mod lockout;
 
 use std::io::Write as _;
 use std::net::{Shutdown, TcpListener, TcpStream};
@@ -203,6 +205,33 @@ fn a_seal_made_in_setup_s_boot_for_the_next_start_opens_there_alone() {
     let (tpm, signature) = machine.started(INSTALLED_DB, b"");
     tpm.extend(11, b"sysinit");
     refused_by_the_tpm(opening(&tpm, &sealed, &moment, &signature));
+}
+
+/// Verifies: REQ-TPM-17, REQ-VAULT-249. Technique: fault-injection -- the
+/// TPM's own answer from outside: dictionary-attack lockout, as a machine
+/// somebody tried passwords on, or one that lost power without
+/// `TPM2_Shutdown`, is left in. Oracle: specification (decision 0258 as
+/// amended 2026-12-23: a TPM in lockout never keeps the vault shut) and
+/// the TPM's refusal of a key without `noDA` (`TPM_RC_LOCKOUT`), which
+/// proves the lockout: the storage parent the seal loads under, and the
+/// seal's policy session, which checks no authorization value, open the
+/// vault's secret all the same. The seal's own `noDA` is not what this
+/// holds -- its policy alone would open it in lockout --; its attributes
+/// are held bit by bit (`vault::ATTRIBUTES`' test).
+#[test]
+#[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
+fn a_seal_opens_where_the_tpm_is_in_dictionary_attack_lockout() {
+    let directory = atomos_testkit::shallow::directory("tpm-vault-lockout").expect("a directory");
+    let machine = Installation::new(directory.path());
+    let moment = machine.next_start();
+    let places = machine.places(1);
+    let sealed = sealed_in_setup(&machine, &moment, &places);
+    let (tpm, signature) = machine.started(INSTALLED_DB, b"");
+    lockout::locked_out(&tpm, directory.path());
+    assert_eq!(
+        opening(&tpm, &sealed, &moment, &signature).expect("opened in lockout"),
+        SECRET
+    );
 }
 
 /// Verifies: REQ-TPM-18. Technique: error guessing. Oracle: specification.
@@ -521,7 +550,7 @@ fn relayed_rewriting_the_digest(mut client: TcpStream, port: u16, answered: fn(&
     }
 }
 
-/// Verifies: REQ-TPM-17. Technique: fault injection. Oracle: specification.
+/// Verifies: REQ-TPM-17. Technique: fault-injection. Oracle: specification.
 /// A TPM whose own digest of the moment's steps is another than the one
 /// worked out here is sealed nothing by, and nothing is written; one that
 /// refuses to say its digest is said by the command it refused.

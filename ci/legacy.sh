@@ -6419,12 +6419,11 @@ admitted() {
 # test it lists but those it ignores -- an ignored test run by its name
 # without --ignored is not run, and its program exits 0, so a test the
 # listing carries in was taken for passed (§5d rule 33) -- or, with
-# `--ignored` as $2, the ignored ones alone, which the measurements stage
-# runs with --ignored, and with `--module <module>` after it, those of the
-# module alone. Which they are is the driver's (`cargo xtask gating`), the
-# one reading of a program's listing, which is handed every argument after
-# the program; one that cannot be read or made fails, and so does a module
-# that holds none, never a run of no tests. Listed told the tier, as each
+# `--ignored` as $2, the ignored ones alone, or with `--measured <crate>
+# <target>` real_world's and those the driver's list names. Which they are
+# is the driver's (`cargo xtask gating`), handed every argument after the
+# program; one unread fails, as do a module of none and a named test not
+# listed as ignored, never a run of no tests. Listed told the tier, as each
 # test is run told it: a program that makes its tests as it runs lists
 # those of the tier (the pairwise variants, every one in the release tier).
 tests_to_run() {
@@ -6774,9 +6773,9 @@ acceptance_again() {
 
 # The measurements that ask services outside the host (§5d rule 33): the
 # ignored tests of each target a crate's `real-world` feature turns on --
-# today atomos-cli's acceptance target -- built with it, which no other
-# stage builds them with, in the one module that feature brings,
-# `real_world` -- DoT to the real Quad9 among them (measurement 0176). A
+# today atomos-cli's acceptance target -- built with it, as no other stage
+# builds them, in its one module `real_world` (DoT to the real Quad9 among
+# them, measurement 0176), and those atomos_ci::listing::NAMED names. A
 # target's other measurements are a person's waits, each taken by hand on a
 # quiet machine reserved for it (§5d rule 45: the desktop's time to serve,
 # measurement 0208), never on the machine a release tier shares with its
@@ -6845,12 +6844,12 @@ stage_measurements() {
                 continue
             fi
             local tests=() listed
-            # The driver refuses a module that lists none, so that a module
-            # renamed or moved fails here rather than leave the stage
-            # nothing to run.
-            if ! listed="$(tests_to_run "$binary" --ignored --module real_world)"; then
+            # The driver refuses a module that lists none and a test its
+            # list names that the program does not list as ignored, so a
+            # module or a test renamed or moved fails here, not unrun.
+            if ! listed="$(tests_to_run "$binary" --measured "$crate" "$name")"; then
                 fail "$what: its measurements could not be listed"
-                action "$binary --list --format terse, and with --ignored, say why; the measurements that ask services outside the host live in the module real_world ($directory/tests/qemu/real_world.rs)"
+                action "$binary --list --format terse, and with --ignored, say why; the measurements that ask services outside the host live in the module real_world ($directory/tests/qemu/real_world.rs), and those run by their names are listed in crates/atomos-ci/src/listing.rs"
                 failed=$((failed + 1))
                 continue
             fi

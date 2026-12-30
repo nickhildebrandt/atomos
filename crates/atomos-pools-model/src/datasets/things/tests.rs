@@ -255,7 +255,7 @@ fn the_maker_is_told_what_the_record_says_and_nothing_where_it_says_nothing() {
     assert!(keyring.told.is_empty() && keyring.made == 0);
 }
 
-/// Verifies: D-20261225-0413-3, REQ-VAULT-343. Technique: fault injection,
+/// Verifies: D-20261225-0413-3, REQ-VAULT-343. Technique: fault-injection,
 /// every start cut at each write -- after the creation and before the
 /// making (a), and after the making and before its record (b) -- and the
 /// next start. Oracle: the coordinator's ruling 3 of 2026-12-29 and its

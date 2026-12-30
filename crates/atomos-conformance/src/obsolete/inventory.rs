@@ -737,7 +737,7 @@ fn path_attribute(attributes: &[syn::Attribute]) -> Option<String> {
 }
 
 /// The documentation `attributes` hold, its lines joined.
-fn documentation(attributes: &[syn::Attribute]) -> String {
+pub(crate) fn documentation(attributes: &[syn::Attribute]) -> String {
     attributes
         .iter()
         .filter_map(|attribute| match &attribute.meta {
@@ -778,7 +778,7 @@ fn item_tokens(function: &syn::ItemFn) -> u64 {
 /// it there (`///`, which the body holds as `#[doc = "..."]`), and the
 /// [`fingerprint`] of its tokens -- its attributes, from the first, to the
 /// end of its body.
-fn in_tokens(tokens: TokenStream) -> Vec<(String, String, u64)> {
+pub(crate) fn in_tokens(tokens: TokenStream) -> Vec<(String, String, u64)> {
     let tokens: Vec<TokenTree> = tokens.into_iter().collect();
     let mut found = Vec::new();
     let mut test = false;
@@ -1252,6 +1252,56 @@ pub fn verified(documentation: &str) -> Vec<String> {
     ids
 }
 
+/// What a test's trace says of it (CONTRIBUTING §7a rule 4): the ids it
+/// verifies and the techniques its inputs were chosen by.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Trace {
+    /// The ids its `Verifies:` list names.
+    pub ids: Vec<String>,
+    /// The techniques its `Technique:` list names, each the word that
+    /// begins its item.
+    pub techniques: Vec<String>,
+}
+
+/// The trace a test's `documentation` holds: the paragraph its first
+/// `Verifies:` line begins, read as one line however many lines it is
+/// wrapped over -- its ids as [`verified`] reads them, and the techniques
+/// of the `Technique:` after them, separated by `, ` up to the end of its
+/// sentence, each the word that begins its item: `fault-injection (a list
+/// cut short)` and `fault-injection -- a volume cut` are
+/// `fault-injection`, and `fault injection` is `fault`, no technique of
+/// rule 6's. A documentation without a `Verifies:` line traces nothing.
+#[must_use]
+pub fn traced(documentation: &str) -> Trace {
+    let paragraph = documentation
+        .lines()
+        .map(str::trim)
+        .skip_while(|line| !line.starts_with("Verifies:"))
+        .take_while(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let techniques = paragraph
+        .split_once("Technique:")
+        .map_or_else(Vec::new, |(_, listed)| {
+            let listed = listed.split_once(". ").map_or(listed, |(listed, _)| listed);
+            listed
+                .trim()
+                .trim_end_matches('.')
+                .split(", ")
+                .filter_map(|item| {
+                    item.trim_start()
+                        .split(|character: char| character.is_whitespace() || character == '(')
+                        .next()
+                })
+                .map(ToOwned::to_owned)
+                .collect()
+        });
+    Trace {
+        ids: verified(&paragraph),
+        techniques,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
@@ -1260,7 +1310,7 @@ mod tests {
 
     use super::{
         Edited, Inventory, Scan, edited, fingerprint, fingerprinted, parameters, path_end, scanned,
-        trials, verified,
+        traced, trials, verified,
     };
     use crate::Tree;
     use crate::lists::identity::{Target, TargetKind};
@@ -1883,6 +1933,61 @@ mod tests {
         );
         assert_eq!(verified("Verifies:  . Technique"), Vec::<String>::new());
         assert_eq!(verified("verifies nothing"), Vec::<String>::new());
+    }
+
+    /// Verifies: REQ-CI-461. Technique: syntax (a trace on one line, one
+    /// wrapped over three, an item's remark in parentheses and after
+    /// dashes, the technique written with a space, a list that ends the
+    /// documentation, one in the paragraph after the trace, and no trace).
+    /// Oracle: specification -- §7a rule 4's form, rule 6's words.
+    #[test]
+    fn a_trace_s_techniques_are_read_over_the_lines_it_is_wrapped_over() {
+        let said = |documentation: &str| {
+            let trace = traced(documentation);
+            (trace.ids, trace.techniques)
+        };
+        assert_eq!(
+            said(
+                " A test.\n\n Verifies: REQ-A-1. Technique: partition, fault-injection. Oracle: x."
+            ),
+            (
+                vec!["REQ-A-1".to_owned()],
+                vec!["partition".to_owned(), "fault-injection".to_owned()]
+            )
+        );
+        assert_eq!(
+            said(
+                " Verifies: REQ-A-1,\n REQ-A-2. Technique: boundary,\n fault-injection (a list \
+                 cut, and\n a list whole). Oracle: specification.\n\n Technique: property."
+            ),
+            (
+                vec!["REQ-A-1".to_owned(), "REQ-A-2".to_owned()],
+                vec![
+                    "boundary".to_owned(),
+                    "fault-injection".to_owned(),
+                    "and".to_owned()
+                ]
+            )
+        );
+        assert_eq!(
+            said(" Verifies: REQ-A-1. Technique: fault-injection -- a volume cut"),
+            (
+                vec!["REQ-A-1".to_owned()],
+                vec!["fault-injection".to_owned()]
+            )
+        );
+        assert_eq!(
+            said(" Verifies: REQ-A-1. Technique: fault injection."),
+            (vec!["REQ-A-1".to_owned()], vec!["fault".to_owned()])
+        );
+        assert_eq!(
+            said(" Verifies: REQ-A-1. Oracle: x.\n\n Technique: fault-injection."),
+            (vec!["REQ-A-1".to_owned()], Vec::new())
+        );
+        assert_eq!(
+            said(" Technique: fault-injection."),
+            (Vec::new(), Vec::new())
+        );
     }
 
     /// Verifies: REQ-CI-6110. Technique: equivalence partitioning over the

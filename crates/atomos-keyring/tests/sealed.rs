@@ -134,21 +134,32 @@ fn the_unlock_key_opens_from_the_first_esp_that_keeps_its_seal_and_a_lacking_one
     assert_eq!(opened.lacking, [(lacking, Lack::Absent)]);
 }
 
-/// `wrap` as written with one character of its wrapped key changed: of the
-/// length a wrap is, and its ciphertext no longer what was sealed.
-fn changed(wrap: &atomos_vault::MasterWrap) -> String {
+/// `wrap` as written with one bit of its wrapped key's byte `at` changed --
+/// `at` told the wrapped key's length --, still base64 as a wrap writes it:
+/// of the length a wrap is, and no longer what was sealed.
+fn changed(wrap: &atomos_vault::MasterWrap, at: impl FnOnce(usize) -> usize) -> String {
     let written = wrap.written();
-    let at = written.find('\n').expect("its first line") + 10;
-    let mut bytes = written.into_bytes();
-    bytes[at] = if bytes[at] == b'A' { b'B' } else { b'A' };
-    String::from_utf8(bytes).expect("text")
+    let (first, field) = written
+        .trim_end_matches('\n')
+        .split_once('\n')
+        .expect("its first line and its key");
+    let padded = format!("{field}{}", "=".repeat((4 - field.len() % 4) % 4));
+    let mut bytes = atomos_cryptography::base64::decode(&padded).expect("base64");
+    let byte = at(bytes.len());
+    bytes[byte] ^= 1;
+    let field = atomos_cryptography::base64::encode(&bytes);
+    format!("{first}\n{}\n", field.trim_end_matches('='))
 }
 
-/// Verifies: REQ-VAULT-284. Technique: fault-injection. Oracle:
-/// specification. Of two ESPs, the first's seal opens and its master wrap
-/// beside it reads and does not open -- a byte of it changed since it was
-/// written --: the start takes the second, whole, rather than stop at the
-/// first; with no whole one, the changed wrap is said as not opening.
+/// Verifies: REQ-VAULT-284, REQ-VAULT-18, REQ-VAULT-19. Technique:
+/// fault-injection -- a bit of the master wrap beside the first seal
+/// changed since it was written: in its nonce, its wrapped key and its tag.
+/// Oracle: specification (decision 0012: the master key wrapped with
+/// AES-256-GCM-SIV, a fresh nonce before, the tag after). Of two ESPs, the
+/// first's seal opens and its master wrap beside it reads and does not
+/// open: the start takes the second, whole, rather than stop at the first;
+/// with no whole one, the changed wrap is said as not opening, with its
+/// place.
 #[test]
 #[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
 fn a_master_wrap_that_reads_and_does_not_open_leaves_the_next_esp_to_the_start() {
@@ -165,30 +176,45 @@ fn a_master_wrap_that_reads_and_does_not_open_leaves_the_next_esp_to_the_start()
         beside(place, &wrapped);
     }
     let (first_master, _) = atomos_tpm::device::beside(&first);
-    let changed = changed(&wrapped);
-    assert!(
-        atomos_vault::MasterWrap::read(&changed).is_ok(),
-        "it still reads"
-    );
-    std::fs::write(&first_master, &changed).expect("written");
-    let taken = opened(
-        machine.device(),
-        &machine.places(&[first.clone(), second.clone()]),
-    )
-    .expect("opened from the second");
-    assert_eq!(taken.from, second);
-    assert_eq!(taken.master, wrapped);
-    assert_eq!(taken.unlock.expose_secret(), &UNLOCK);
-    // The first alone: said as a wrap that does not open, with its place.
-    match opened(
-        machine.device(),
-        &machine.places(std::slice::from_ref(&first)),
-    ) {
-        Err(Unopened::NoMasterWrap {
-            place,
-            why: Unwrapped::Unopened(atomos_vault::Error::DeviceMaster),
-        }) => assert_eq!(place, first),
-        other => panic!("a changed master wrap: {other:?}"),
+    let changes = [
+        ("its nonce", changed(&wrapped, |_| 0)),
+        (
+            "its key",
+            changed(&wrapped, |_| atomos_cryptography::seal::NONCE),
+        ),
+        ("its tag", changed(&wrapped, |length| length - 1)),
+    ];
+    for (part, changed) in changes {
+        assert_ne!(changed, wrapped.written(), "{part}");
+        assert!(
+            atomos_vault::MasterWrap::read(&changed).is_ok(),
+            "{part}: it still reads"
+        );
+        std::fs::write(&first_master, &changed).expect("written");
+        let taken = opened(
+            machine.device(),
+            &machine.places(&[first.clone(), second.clone()]),
+        )
+        .expect("opened from the second");
+        assert_eq!(taken.from, second, "{part}");
+        assert_eq!(taken.master, wrapped, "{part}");
+        assert_eq!(taken.unlock.expose_secret(), &UNLOCK, "{part}");
+        // The first alone: said as a wrap that does not open, with its place.
+        match opened(
+            machine.device(),
+            &machine.places(std::slice::from_ref(&first)),
+        ) {
+            Err(Unopened::NoMasterWrap {
+                place,
+                why: Unwrapped::Unopened(atomos_vault::Error::DeviceMaster),
+            }) => assert_eq!(place, first, "{part}"),
+            other => panic!("{part}: a changed master wrap: {other:?}"),
+        }
+        assert_eq!(
+            std::fs::read_to_string(&first_master).expect("read"),
+            changed,
+            "{part}: left as it is"
+        );
     }
 }
 
@@ -337,13 +363,13 @@ fn a_seal_beside_no_master_wrap_that_reads_opens_nothing() {
             ..
         })
     ));
-    // A directory in its place opens, and does not read.
+    // A directory in its place is no file to read.
     std::fs::remove_file(&master_at).expect("removed");
     std::fs::create_dir(&master_at).expect("made");
     assert!(matches!(
         opened(machine.device(), &places),
         Err(Unopened::NoMasterWrap { why: Unwrapped::Unread(why), .. })
-            if why.to_string().contains("os error 21")
+            if why.to_string() == "it is a directory, not a regular file"
     ));
 }
 

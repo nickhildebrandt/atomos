@@ -18,11 +18,13 @@
 //!
 //! This module is the book's one reader: the three rules of this crate that
 //! hold the book (`pages`, `levels`, `sources`) and the
-//! [`requirements`] the traceability check (M0.131) reads are all read
+//! [`requirements`] the traceability check (M0.131) and the rule over the
+//! vault's and the TPM's fault injection (`injected`) read are all read
 //! here. The words a cell may hold are CONTRIBUTING's own -- the quality
 //! keys of §7a rule 13's table and the techniques of rule 6's -- read from
 //! the tree, so that the book and the rules it follows are never two lists.
 
+pub(crate) mod injected;
 pub(crate) mod levels;
 pub(crate) mod pages;
 pub(crate) mod rulebook;
@@ -202,6 +204,16 @@ pub(crate) fn backticked(text: &str) -> impl Iterator<Item = &str> {
 /// A text of the tree, or none where the tree holds no file at `path`.
 pub(crate) fn text<'t>(tree: &'t Tree, path: &str) -> Option<std::borrow::Cow<'t, str>> {
     tree.file(path).map(String::from_utf8_lossy)
+}
+
+/// The techniques the `test:` clauses of a cell of verification name, in
+/// their order: `test: partition, fault-injection; inspection: the review`
+/// names `partition` and `fault-injection`.
+pub(crate) fn techniques(verified: &str) -> impl Iterator<Item = &str> {
+    verified
+        .split("; ")
+        .filter_map(|clause| clause.strip_prefix("test: "))
+        .flat_map(|techniques| techniques.split(", "))
 }
 
 /// The words a cell of the book may hold, as CONTRIBUTING §7a has them.
@@ -786,6 +798,9 @@ pub struct Requirement {
     pub carrier: Option<String>,
     /// Its Source cell, as written: its row's, or its rule's record's.
     pub source: String,
+    /// The techniques its tests are designed by: those its Verified by
+    /// cell's `test:` clauses name (rule 6's, `fault-injection`).
+    pub techniques: Vec<String>,
 }
 
 impl Requirement {
@@ -825,7 +840,7 @@ pub fn requirements(tree: &Tree) -> Vec<Requirement> {
                         cell(0),
                         path,
                         row.line,
-                        [cell(2), cell(3), cell(4), cell(5)],
+                        [cell(2), cell(3), cell(4), cell(5), cell(6)],
                     ));
                 }
             }
@@ -843,7 +858,7 @@ pub fn requirements(tree: &Tree) -> Vec<Requirement> {
                 rule.id,
                 rulebook::BOOK,
                 rule.line,
-                [cell(0), cell(1), cell(2), cell(3)],
+                [cell(0), cell(1), cell(2), cell(3), cell(4)],
             ));
         }
     }
@@ -852,8 +867,13 @@ pub fn requirements(tree: &Tree) -> Vec<Requirement> {
 
 impl Requirement {
     /// The requirement `id` defined at `path`'s `line`, of the cells
-    /// `[source, status, quality, level]`.
-    fn new(id: &str, path: &str, line: usize, [source, status, quality, level]: [&str; 4]) -> Self {
+    /// `[source, status, quality, level, verified]`.
+    fn new(
+        id: &str,
+        path: &str,
+        line: usize,
+        [source, status, quality, level, verified]: [&str; 5],
+    ) -> Self {
         Self {
             id: id.to_owned(),
             path: path.to_owned(),
@@ -865,6 +885,7 @@ impl Requirement {
                 || status.starts_with(pages::UNTIL),
             carrier: status.strip_prefix(pages::NOT_MET).map(ToOwned::to_owned),
             source: source.to_owned(),
+            techniques: techniques(verified).map(ToOwned::to_owned).collect(),
         }
     }
 }
