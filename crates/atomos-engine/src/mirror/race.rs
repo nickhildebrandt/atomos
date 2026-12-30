@@ -1293,9 +1293,8 @@ mod tests {
         let steps = directory.path().join(atomos_cache::places::STEPS);
         std::fs::create_dir_all(&steps).expect("its place");
         {
-            use std::os::unix::fs::PermissionsExt as _;
-            std::fs::set_permissions(&steps, std::fs::Permissions::from_mode(0o500))
-                .expect("read-only");
+            let read_only =
+                atomos_testkit::read_only::ReadOnly::every_directory_of(&steps).expect("read-only");
             let log = atomos_testkit::heard::listen();
             let won = raced(
                 &in_country("FR"),
@@ -1343,8 +1342,8 @@ mod tests {
                 ))
             );
             said(&format!("{FRENCH}: not forgotten, raced again in a week: "));
-            std::fs::set_permissions(&steps, std::fs::Permissions::from_mode(0o700))
-                .expect("its own again, to be removed");
+            // Its own again, to be removed.
+            drop(read_only);
         }
     }
 

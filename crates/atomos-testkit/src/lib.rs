@@ -129,6 +129,8 @@
 //! And a second name a test gives a file -- a program run under another
 //! name, a hard link laid as data -- the one place of the kit's that
 //! links: [`links`].
+//! And a tree of directories made [`read_only`] for a while, every one of
+//! them, so that a store a test makes unwritable keeps nothing anywhere.
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -185,6 +187,7 @@ pub mod programs;
 pub mod properties;
 pub mod published;
 pub mod qemu;
+pub mod read_only;
 pub mod received;
 pub mod retained;
 pub mod run;
