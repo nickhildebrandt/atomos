@@ -11,7 +11,7 @@ use atomos_base_line::BASE;
 use atomos_recipe::compiler::Compiler;
 use atomos_recipe::effective::Format;
 use atomos_recipe::key::{Compilers, Digests, Environment, Given, Issued, ModuleCertificate};
-use atomos_recipe::plan::{Plan, Step, plan};
+use atomos_recipe::plan::{HEAP_STEP, Plan, Step, plan};
 use atomos_recipe::profile::{BuildProfile, Language, Measurement, PROFILE, Setting};
 use atomos_recipe::reason::Reason;
 use atomos_recipe::value::{Moment, Version};
@@ -1144,8 +1144,9 @@ fn kernel_with_its_security_modules() -> String {
 }
 
 /// Requirement: the kernel's build has no compile line of the profile:
-/// its release's moment, as every recipe's, pkg-config's directories,
-/// none as it has no input, the line's level by the variable Kbuild
+/// its release's moment, as every recipe's, glibc's heap step, as every
+/// build's but a cargo build's, pkg-config's directories, none as it has
+/// no input, the line's level by the variable Kbuild
 /// appends after the architecture's flags, and the release's moment and
 /// builder as Kbuild writes them into the kernel's version (archreview-r30
 /// item 2). Technique: example. Oracle: Kbuild's `KCFLAGS`
@@ -1155,6 +1156,7 @@ fn kernel_with_its_security_modules() -> String {
 fn a_kernel_s_build_is_given_its_level_and_its_moment_by_kbuild_s_variables() {
     let kernel = read("linux", &kernel_with_its_security_modules()).expect("a kernel recipe");
     let planned = plan(&kernel, &BASE);
+    let level = format!("-march={}", BASE.baseline.word());
     assert_eq!(
         planned.environment,
         [
@@ -1162,11 +1164,9 @@ fn a_kernel_s_build_is_given_its_level_and_its_moment_by_kbuild_s_variables() {
                 "SOURCE_DATE_EPOCH".to_owned(),
                 kernel.released.seconds().to_string()
             ),
+            ("GLIBC_TUNABLES".to_owned(), HEAP_STEP.to_owned()),
             ("PKG_CONFIG_LIBDIR".to_owned(), String::new()),
-            (
-                "KCFLAGS".to_owned(),
-                format!("-march={}", BASE.baseline.word())
-            ),
+            ("KCFLAGS".to_owned(), level),
             (
                 "KBUILD_BUILD_TIMESTAMP".to_owned(),
                 kernel.released.to_string()
@@ -2873,6 +2873,34 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
             ("zstd".to_owned(), 1_795_475_515),
         ]
     );
+}
+
+/// Verifies: REQ-BUILD-771. Technique: decision-table -- the plan's kind a
+/// cargo build or any other -- over every recipe of the line, which holds
+/// both. Oracle: specification -- the GNU C Library manual, "Memory
+/// Allocation Tunables": the tunable's name, and its value in bytes,
+/// 64 MiB (measurement 0528) -- and the coordinator's ruling on block
+/// mallocpad's review, 2026-12-29: no cargo build is given it.
+#[test]
+fn every_build_but_a_cargo_build_is_given_glibc_s_heap_step_of_64_mib() {
+    let step = format!("glibc.malloc.top_pad={}", 64 * 1024 * 1024);
+    let mut kinds = std::collections::BTreeMap::new();
+    for recipe in atomos_base_line::recipes().expect("the line's recipes") {
+        let cargo = matches!(recipe.build, atomos_recipe::system::Build::Cargo(_));
+        let given: Vec<String> = (plan(&recipe, &BASE).environment.into_iter())
+            .filter(|(name, _)| name == "GLIBC_TUNABLES")
+            .map(|(_, value)| value)
+            .collect();
+        let wanted = if cargo {
+            Vec::new()
+        } else {
+            vec![step.clone()]
+        };
+        assert_eq!(given, wanted, "{}", recipe.name);
+        kinds.insert(cargo, recipe.name.to_string());
+    }
+    // Both rows of the table, by the line's own recipes.
+    assert_eq!(kinds.len(), 2, "{kinds:?}");
 }
 
 /// Requirement: every recipe of the line can be signed into its line's
