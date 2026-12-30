@@ -1215,11 +1215,11 @@ mod tests {
         assert_eq!(worker.counts.read().held, 1);
         let deadline = clock.now() + head;
         assert_eq!(worker.deadlines.next_deadline(), Some(deadline));
-        clock.advance(head.saturating_sub(Duration::from_nanos(1)));
+        clock.advance(head.saturating_sub(Moved::LEAST_STEP));
         worker.expire();
         assert_eq!(worker.deadlines.next_deadline(), Some(deadline));
         assert_eq!(worker.counts.read().held, 1);
-        clock.advance(Duration::from_nanos(1));
+        clock.advance(Moved::LEAST_STEP);
         worker.expire();
         let counts = worker.counts.read();
         assert_eq!((counts.held, counts.expired), (0, 1));
