@@ -15,7 +15,10 @@
 //! beside requests that take none; each with what its socket takes of
 //! events written and `quota::OUTGOING_DESCRIPTORS` queued past it; every
 //! one of `quota::SECURITY_CONTEXTS` held; and stand-in files for the
-//! compositor's own, `quota::OWN_DESCRIPTORS`. Then one more batch of
+//! compositor's own, `quota::OWN_DESCRIPTORS`, and for the pipes of the
+//! selection sends that may wait for each client's reading,
+//! `passing::HELD_PASSES` each (their waiting held by
+//! `descriptor_accounting`'s tests). Then one more batch of
 //! descriptors arrives at a client at its bound, the most one read brings
 //! (`quota::READ_DESCRIPTORS`); and, once the seat's keymap was told every
 //! keyboard again but one -- each of those clients one event past its
@@ -68,7 +71,7 @@ use atomos_syscall_process::process::Pid;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::access::{ClientAccess, SandboxIdentity};
 use atomos_wayland::clients::connections::{Bound, Holder};
-use atomos_wayland::clients::{Clients, Dropped, Unserved};
+use atomos_wayland::clients::{Clients, Dropped, Unserved, passing};
 use atomos_wayland::quota;
 use atomos_wayland::socket::{Accepted, ListeningSocketSource};
 use atomos_wayland_protocols::role::ShellRole;
@@ -299,8 +302,8 @@ struct LimitedCompositor {
     held: Vec<HeldClient>,
     /// How many connections were accepted: the index of the next.
     accepted: usize,
-    /// The stand-ins for the compositor's own descriptors, and the file
-    /// they stand in by.
+    /// The stand-ins for the compositor's own descriptors and the sends'
+    /// pipes waiting, and the file they stand in by.
     _stand_ins: (File, Vec<File>),
 }
 
@@ -451,9 +454,16 @@ impl LimitedCompositor {
     }
 }
 
+/// The pipes of the selection sends that may wait for the clients'
+/// reading, `passing::HELD_PASSES` for each connection: stood in for, as
+/// the compositor's own are.
+const WAITING: usize = quota::CONNECTIONS * passing::HELD_PASSES;
+
 /// Every descriptor the compositor holds with each client at its bounds,
-/// every context held and its own open: the sum less its two overshoots.
+/// every context held, the sends' pipes waiting and its own open: the sum
+/// less its two overshoots.
 const FULL: usize = quota::OWN_DESCRIPTORS
+    + WAITING
     + quota::CONNECTIONS * AT_BOUNDS
     + quota::SECURITY_CONTEXTS * quota::SECURITY_CONTEXT_DESCRIPTORS;
 
@@ -514,7 +524,7 @@ impl LimitedCompositor {
                 .expect("the source in the loop");
         }
         // The compositor's own: what it opened, and stand-ins up to its
-        // share of the limit.
+        // share of the limit and for the sends' pipes waiting.
         let own = open_now();
         assert!(
             own <= quota::OWN_DESCRIPTORS,
@@ -522,10 +532,13 @@ impl LimitedCompositor {
             quota::OWN_DESCRIPTORS
         );
         let null = File::open("/dev/null").expect("a file to stand in");
-        let stand_ins = (open_now()..quota::OWN_DESCRIPTORS)
+        let stand_ins = (open_now()..quota::OWN_DESCRIPTORS + WAITING)
             .map(|_| null.try_clone().expect("a stand-in"))
             .collect();
-        Self::assert_open("its own", quota::OWN_DESCRIPTORS);
+        Self::assert_open(
+            "its own and the sends' pipes waiting",
+            quota::OWN_DESCRIPTORS + WAITING,
+        );
         say(&control, Phase::Ready);
         Self {
             event_loop,
@@ -665,6 +678,7 @@ impl LimitedCompositor {
         );
         assert_eq!(self.held.len(), 1);
         let inside = quota::OWN_DESCRIPTORS
+            + WAITING
             + AT_BOUNDS
             + quota::SECURITY_CONTEXTS * quota::SECURITY_CONTEXT_DESCRIPTORS;
         Self::assert_open("the one client inside its bounds", inside);
