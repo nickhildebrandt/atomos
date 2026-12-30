@@ -416,7 +416,7 @@ mod tests {
         let port = listener.local_addr().expect("its address").port();
         std::thread::spawn(move || {
             for _ in 0..asked {
-                let (client, _) = listener.accept().expect("a connection");
+                let (client, _) = std::net::TcpListener::accept(&listener).expect("a connection");
                 let mut client = Uninterrupted::new(client, Timeout::Answer.duration());
                 let _ = head_of(&mut client);
                 let _ = std::io::Write::write_all(&mut client, answer);
@@ -439,7 +439,7 @@ mod tests {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
         let thread = std::thread::spawn(move || {
-            let (client, _) = listener.accept().expect("a connection");
+            let (client, _) = std::net::TcpListener::accept(&listener).expect("a connection");
             let within = Timeout::Answer.duration();
             let mut from_client = Uninterrupted::new(client.try_clone().expect("a clone"), within);
             let head = head_of(&mut from_client);
@@ -485,7 +485,7 @@ mod tests {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
         let thread = std::thread::spawn(move || {
-            let (client, _) = listener.accept().expect("a connection");
+            let (client, _) = std::net::TcpListener::accept(&listener).expect("a connection");
             let mut client = Uninterrupted::new(client, Timeout::Answer.duration());
             let head = head_of(&mut client);
             let _ = std::io::Write::write_all(&mut client, answer.as_bytes());
@@ -506,7 +506,7 @@ mod tests {
         let port = listener.local_addr().expect("its address").port();
         let thread = std::thread::spawn(move || {
             let within = Timeout::Answer.duration();
-            let (client, _) = listener.accept().expect("a connection");
+            let (client, _) = std::net::TcpListener::accept(&listener).expect("a connection");
             let mut client = Uninterrupted::new(client, within);
             let heads = (0..requests)
                 .map(|_| {
@@ -519,7 +519,7 @@ mod tests {
                     head
                 })
                 .collect();
-            let (next, _) = listener.accept().expect("a second connection");
+            let (next, _) = std::net::TcpListener::accept(&listener).expect("a second connection");
             let next = head_of(&mut Uninterrupted::new(next, within));
             (heads, next)
         });
@@ -594,10 +594,12 @@ mod tests {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
         let thread = std::thread::spawn(move || {
-            let (client, _) = listener.accept().expect("a connection");
-            let mut stream = server
-                .accept(Uninterrupted::new(client, Timeout::Answer.duration()))
-                .map_err(|error| atomos_error::said(&error))?;
+            let (client, _) = std::net::TcpListener::accept(&listener).expect("a connection");
+            let mut stream = tls::Server::accept(
+                &server,
+                Uninterrupted::new(client, Timeout::Answer.duration()),
+            )
+            .map_err(|error| atomos_error::said(&error))?;
             let head: Request = atomos_http::receive(&mut stream, &Limits::STANDARD)
                 .map_err(|error| atomos_error::said(&error))?
                 .ok_or("no head")?;
@@ -762,9 +764,9 @@ mod tests {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
         let thread = std::thread::spawn(move || {
-            let (socket, _) = listener.accept().expect("a connection");
+            let (socket, _) = std::net::TcpListener::accept(&listener).expect("a connection");
             let socket = Uninterrupted::new(socket, Timeout::Answer.duration());
-            let stream = server.accept(socket).expect("the handshake");
+            let stream = tls::Server::accept(&server, socket).expect("the handshake");
             let mut reader = std::io::BufReader::new(stream);
             for response in responses {
                 let mut line = String::new();
@@ -984,9 +986,9 @@ mod tests {
         let port = listener.local_addr().expect("its address").port();
         let thread = std::thread::spawn(move || {
             let accepted = || {
-                let (socket, _) = listener.accept().expect("a connection");
+                let (socket, _) = std::net::TcpListener::accept(&listener).expect("a connection");
                 let socket = Uninterrupted::new(socket, Timeout::Answer.duration());
-                server.accept(socket).expect("the handshake")
+                tls::Server::accept(&server, socket).expect("the handshake")
             };
             let mut first = accepted();
             let asked = head_of(&mut first);
@@ -1187,7 +1189,7 @@ mod tests {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
         let dripping = std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().expect("a connection");
+            let (mut stream, _) = std::net::TcpListener::accept(&listener).expect("a connection");
             let started = Instant::now();
             let mut sent = 0_usize;
             let header = [0x16_u8, 0x03, 0x03, 0x40, 0x00];
@@ -1824,7 +1826,7 @@ mod tests {
         let port = listener.local_addr().expect("its address").port();
         let server = std::thread::spawn(move || {
             for _ in 0..2 {
-                drop(listener.accept().expect("a connection"));
+                drop(std::net::TcpListener::accept(&listener).expect("a connection"));
             }
         });
         let client = through(Loopback, Proxies::default());
@@ -1940,7 +1942,7 @@ mod tests {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
         let silent = std::thread::spawn(move || {
-            let (client, _) = listener.accept().expect("a connection");
+            let (client, _) = std::net::TcpListener::accept(&listener).expect("a connection");
             let mut client = Uninterrupted::new(client, Timeout::Answer.duration());
             let head = head_of(&mut client);
             let _ = client.read(&mut [0_u8]);
@@ -2114,7 +2116,7 @@ mod tests {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
         std::thread::spawn(move || {
-            let (client, _) = listener.accept().expect("a connection");
+            let (client, _) = std::net::TcpListener::accept(&listener).expect("a connection");
             let mut client = Uninterrupted::new(client, Timeout::Answer.duration());
             let _ = head_of(&mut client);
             let _ = std::io::Write::write_all(&mut client, &answer);
@@ -2340,7 +2342,7 @@ mod tests {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
         let silent = std::thread::spawn(move || {
-            let (client, _) = listener.accept().expect("a connection");
+            let (client, _) = std::net::TcpListener::accept(&listener).expect("a connection");
             let mut client = Uninterrupted::new(client, Timeout::Answer.duration());
             let _ = head_of(&mut client);
             std::io::Write::write_all(

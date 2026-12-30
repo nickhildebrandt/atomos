@@ -572,7 +572,7 @@ mod tests {
         let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a socket");
         let address = format!("http://{}", listener.local_addr().expect("its address"));
         std::thread::spawn(move || {
-            for mut stream in listener.incoming().flatten() {
+            for mut stream in TcpListener::incoming(&listener).flatten() {
                 let mut line = String::new();
                 let mut reader = BufReader::new(stream.try_clone().expect("a stream"));
                 let _ = reader.read_line(&mut line);

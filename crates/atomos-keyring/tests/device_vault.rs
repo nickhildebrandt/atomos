@@ -1939,7 +1939,7 @@ fn the_early_key_and_the_unlock_key_are_given_once_each_to_their_units_alone() {
     // Nothing answering, or an answer of nothing, is no unlock key.
     assert!(early::fetch(&temporary.path().join("absent")).is_none());
     let silent = UnixListener::bind(socket_in(&open, "silent")).expect("bound");
-    let answered = std::thread::spawn(move || drop(silent.accept()));
+    let answered = std::thread::spawn(move || drop(UnixListener::accept(&silent)));
     assert!(early::fetch(&socket_in(&open, "silent")).is_none());
     answered.join().expect("answered");
 }

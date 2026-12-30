@@ -86,8 +86,7 @@ pub(in crate::testing) fn said_on(
 )]
 pub(in crate::testing) fn said_after(serial: &Path, text: &str) -> Result<(), std::io::Error> {
     use std::io::Write as _;
-    std::fs::OpenOptions::new()
-        .append(true)
+    std::fs::OpenOptions::append(&mut std::fs::OpenOptions::new(), true)
         .open(serial)?
         .write_all(text.as_bytes())?;
     transcribed(serial, text)
@@ -114,9 +113,8 @@ fn transcribed(serial: &Path, text: &str) -> Result<(), std::io::Error> {
             atomos_test_world::transcript::record(u64::try_from(number).unwrap_or(u64::MAX), line)
         })
         .collect();
-    std::fs::OpenOptions::new()
+    std::fs::OpenOptions::append(&mut std::fs::OpenOptions::new(), true)
         .create(true)
-        .append(true)
         .open(file)?
         .write_all(records.as_bytes())
 }
@@ -153,7 +151,7 @@ pub(in crate::testing) fn running_on_a_stand_in(at: &Path, serial: PathBuf) -> R
     reason = "a stand-in machine's logs on the build host, appended as its programs write them: no state of a machine (§5d rule 52)"
 )]
 fn appended(path: &Path) -> Result<std::fs::File, std::io::Error> {
-    std::fs::OpenOptions::new().append(true).open(path)
+    std::fs::OpenOptions::append(&mut std::fs::OpenOptions::new(), true).open(path)
 }
 
 /// A machine running in `at` whose daemon answers each line said to it
@@ -179,7 +177,8 @@ pub(in crate::testing) fn answering_on_a_stand_in(
     let daemon = {
         let serial = serial.clone();
         std::thread::spawn(move || {
-            let (stream, _) = listener.accept().expect("connected");
+            let (stream, _) =
+                std::os::unix::net::UnixListener::accept(&listener).expect("connected");
             let mut heard = Vec::new();
             for line in std::io::BufReader::new(stream).lines() {
                 let line = line.expect("a line");
@@ -690,7 +689,8 @@ fn a_hypervisor_that_does_not_answer_is_said_by_its_socket_s_own_path() {
         running.directory.address(&running.qmp).expect("an address"),
     )
     .expect("bound");
-    let hanging_up = std::thread::spawn(move || drop(listener.accept()));
+    let hanging_up =
+        std::thread::spawn(move || drop(std::os::unix::net::UnixListener::accept(&listener)));
     let said = atomos_error::said(running.reset().expect_err("hung up on").as_ref());
     assert!(
         said.starts_with(&format!(
@@ -738,7 +738,7 @@ fn a_reboot_ends_it_again_once_the_start_after_the_stand_in_for_setup_is_under_w
     )
     .expect("bound");
     let qemu = std::thread::spawn(move || {
-        let (stream, _) = listener.accept().expect("connected");
+        let (stream, _) = std::os::unix::net::UnixListener::accept(&listener).expect("connected");
         let mut writer = stream.try_clone().expect("cloned");
         let mut reader = BufReader::new(stream);
         writer
@@ -1026,7 +1026,7 @@ fn the_passphrase_is_typed_once_for_each_time_it_is_asked_a_second_after() {
     running.answer(&twice).expect("nothing typed yet");
     asked_a_while_ago(&mut running);
     running.answer(&twice).expect("typed again");
-    let (mut line, _) = listener.accept().expect("connected");
+    let (mut line, _) = std::os::unix::net::UnixListener::accept(&listener).expect("connected");
     // As much as was typed: the line stays open, as QEMU's does, while
     // the machine runs.
     let mut typed = [0u8; 14];
@@ -1070,7 +1070,7 @@ fn the_end_of_a_run_asks_the_image_once_more_what_apparmor_refused() {
     let said = serial.clone();
     // The daemon, asked on its line: a refusal since the first answer.
     let daemon = std::thread::spawn(move || {
-        let (line, _) = listener.accept().expect("connected");
+        let (line, _) = std::os::unix::net::UnixListener::accept(&listener).expect("connected");
         let mut asked = String::new();
         std::io::BufReader::new(line)
             .read_line(&mut asked)
@@ -1931,7 +1931,8 @@ fn a_line_said_to_the_daemon_is_answered_by_what_it_says_after_it() {
     let daemon = {
         let transcript = transcript.clone();
         std::thread::spawn(move || {
-            let (stream, _) = listener.accept().expect("connected");
+            let (stream, _) =
+                std::os::unix::net::UnixListener::accept(&listener).expect("connected");
             let mut heard = String::new();
             std::io::BufReader::new(stream)
                 .read_line(&mut heard)
@@ -2005,7 +2006,8 @@ fn a_machine_under_qemu_is_asked_as_any_round_asks_one() {
     let daemon = {
         let serial = serial.clone();
         std::thread::spawn(move || {
-            let (stream, _) = listener.accept().expect("connected");
+            let (stream, _) =
+                std::os::unix::net::UnixListener::accept(&listener).expect("connected");
             let mut heard = Vec::new();
             for line in std::io::BufReader::new(stream).lines().take(2) {
                 let line = line.expect("a line");

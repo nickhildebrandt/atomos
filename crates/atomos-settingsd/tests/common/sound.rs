@@ -260,7 +260,7 @@ fn serve(
     let flood: Vec<u8> = std::iter::repeat_with(event).take(128).flatten().collect();
     loop {
         let (flooding, deaf) = {
-            let graph = graph.lock().expect("the graph");
+            let graph = Mutex::lock(graph).expect("the graph");
             (graph.flooding, graph.deaf)
         };
         let (accepting, reading, waking, writable, hung) = {
@@ -295,7 +295,7 @@ fn serve(
         if waking {
             let mut byte = [0];
             let _ = (&*woken).read(&mut byte);
-            let order = orders.lock().expect("the orders").pop_front();
+            let order = Mutex::lock(orders).expect("the orders").pop_front();
             match order {
                 Some(Order::Event) => {
                     if let Some((stream, _)) = &mut client {
@@ -325,7 +325,7 @@ fn serve(
                 Ok(0) | Err(_) => client = None,
                 Ok(count) => {
                     held.extend_from_slice(&chunk[..count]);
-                    let ending = graph.lock().expect("the graph").ending;
+                    let ending = Mutex::lock(graph).expect("the graph").ending;
                     let mut answers = Vec::new();
                     let mut whole = false;
                     while let Some((command, tag, values)) = command_of(held) {
@@ -353,8 +353,8 @@ fn serve(
         // another order, and its client never saw it hang up (31 of 1,600
         // runs, 2026-12-28, each with that one read). A flood is written as
         // the socket takes it, never waiting.
-        if accepting && let Ok((stream, _)) = listener.accept() {
-            *clients.lock().expect("the clients") += 1;
+        if accepting && let Ok((stream, _)) = UnixListener::accept(listener) {
+            *Mutex::lock(clients).expect("the clients") += 1;
             stream.set_nonblocking(flooding).expect("the client's mode");
             client = Some((stream, Vec::new()));
             read_once = false;

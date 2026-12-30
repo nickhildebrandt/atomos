@@ -422,7 +422,7 @@ fn a_context_whose_waiting_client_another_holder_took_keeps_accepting() {
         .insert_source(
             Generic::<_, Infallible>::new(watched),
             move |_, kept: &mut Kept| {
-                if thief.accept().is_ok() {
+                if UnixListener::accept(&thief).is_ok() {
                     kept.stolen += 1;
                 }
                 Ok(PostAction::Continue)

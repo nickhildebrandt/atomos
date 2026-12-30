@@ -34,19 +34,17 @@ struct Answering {
 
 impl Sandbox for Answering {
     fn run(&self, _: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
-        self.rooms
-            .lock()
+        Mutex::lock(&self.rooms)
             .expect("held by nobody")
             .push(grant.room());
         let commands = grant.commands();
         let environment = grant.variables();
-        self.ran.lock().expect("held by nobody").extend(
+        Mutex::lock(&self.ran).expect("held by nobody").extend(
             commands
                 .iter()
                 .map(|command| (grant.holder(), command.clone())),
         );
-        self.given
-            .lock()
+        Mutex::lock(&self.given)
             .expect("held by nobody")
             .push(environment.clone());
         Ok(())
@@ -54,14 +52,13 @@ impl Sandbox for Answering {
     /// The grant's commands kept as a run's, under its holder, and its
     /// variables as given: nothing built.
     fn build(&self, _: &facility::Recipe<'_>, grant: &Grant) -> Result<Rootfs, Refusal> {
-        self.ran.lock().expect("held by nobody").extend(
+        Mutex::lock(&self.ran).expect("held by nobody").extend(
             grant
                 .commands()
                 .iter()
                 .map(|command| (grant.holder(), command.clone())),
         );
-        self.given
-            .lock()
+        Mutex::lock(&self.given)
             .expect("held by nobody")
             .push(grant.variables().clone());
         Ok(Rootfs::new())
@@ -156,7 +153,9 @@ fn a_recipe_is_built_under_the_facility_s_grant_stamped_leaving_the_step_unmarke
             .collect::<Vec<_>>()
     };
     assert_eq!(
-        answering.ran.lock().expect("held by nobody").as_slice(),
+        Mutex::lock(&answering.ran)
+            .expect("held by nobody")
+            .as_slice(),
         [
             commands(Recipe::XdpIngress(UNDATED)),
             commands(Recipe::OpenZfs(DATED_BY_ITSELF))
@@ -166,7 +165,9 @@ fn a_recipe_is_built_under_the_facility_s_grant_stamped_leaving_the_step_unmarke
     let mut stamped = Recipe::XdpIngress(UNDATED).variables();
     stamped.insert(SOURCE_DATE_EPOCH.to_owned(), "1796774400".to_owned());
     assert_eq!(
-        answering.given.lock().expect("held by nobody").as_slice(),
+        Mutex::lock(&answering.given)
+            .expect("held by nobody")
+            .as_slice(),
         [stamped, Recipe::OpenZfs(DATED_BY_ITSELF).variables()]
     );
 }
@@ -192,7 +193,11 @@ fn a_build_that_gives_no_recipe_lays_no_environment_for_one() {
         said.contains("this build gives no step anything to build from source with"),
         "{said}"
     );
-    assert!(answering.ran.lock().expect("held by nobody").is_empty());
+    assert!(
+        Mutex::lock(&answering.ran)
+            .expect("held by nobody")
+            .is_empty()
+    );
 }
 
 /// Verifies: Q-308. Technique: partition (room, none; image, environment). Oracle: specification (the room the step declared).
@@ -244,11 +249,13 @@ fn every_program_a_step_runs_is_held_to_its_step_s_room() {
         .installed(&unheld, &mut image)
         .expect("ran");
     assert_eq!(
-        answering.rooms.lock().expect("held by nobody").as_slice(),
+        Mutex::lock(&answering.rooms)
+            .expect("held by nobody")
+            .as_slice(),
         [Some(room), Some(room), None]
     );
     assert_eq!(
-        answering.given.lock().expect("held by nobody")[0].get(SOURCE_DATE_EPOCH),
+        Mutex::lock(&answering.given).expect("held by nobody")[0].get(SOURCE_DATE_EPOCH),
         Some(&"1796774400".to_owned()),
         "and dated as every grant is"
     );
@@ -298,7 +305,7 @@ fn every_program_is_given_the_archive_s_moment_unless_its_step_gives_one() {
         room: None,
     };
     UNDATED.build(undated, &over).expect("built");
-    let given = answering.given.lock().expect("held by nobody");
+    let given = Mutex::lock(&answering.given).expect("held by nobody");
     let dated = |mut variables: BTreeMap<String, String>| {
         variables.insert(SOURCE_DATE_EPOCH.to_owned(), "1796774400".to_owned());
         variables
@@ -329,7 +336,9 @@ fn every_program_is_given_the_archive_s_moment_unless_its_step_gives_one() {
     through.extend(recipe(Recipe::OpenZfs(DATED_BY_ITSELF)));
     through.extend(recipe(Recipe::XdpIngress(UNDATED)));
     assert_eq!(
-        answering.ran.lock().expect("held by nobody").as_slice(),
+        Mutex::lock(&answering.ran)
+            .expect("held by nobody")
+            .as_slice(),
         through
     );
 }
@@ -428,7 +437,9 @@ fn a_step_s_programs_reach_the_sandbox_and_mark_the_step() {
     // Ordering: Relaxed -- the mark is set and read on this same thread.
     assert!(running.used.load(Ordering::Relaxed));
     assert_eq!(
-        answering.ran.lock().expect("held by nobody").as_slice(),
+        Mutex::lock(&answering.ran)
+            .expect("held by nobody")
+            .as_slice(),
         [(
             Holder::PackageModule,
             vec!["/usr/bin/dpkg".to_owned(), "--audit".to_owned()]
@@ -542,7 +553,9 @@ fn a_step_of_a_module_with_no_legacy_part_is_refused_and_nothing_runs() {
          to run \"write something\""
     );
     assert!(
-        answering.ran.lock().expect("held by nobody").is_empty(),
+        Mutex::lock(&answering.ran)
+            .expect("held by nobody")
+            .is_empty(),
         "nothing ran"
     );
     assert!(image.is_empty(), "the image untouched");
@@ -616,8 +629,7 @@ fn a_file_a_verified_index_names_is_fetched_for_the_programs_once() {
     let catalogue = catalogue();
     let asked = Mutex::new(Vec::new());
     let fetch = |url: &str, most: u64| -> Result<Vec<u8>, crate::upstream::Unfetched> {
-        asked
-            .lock()
+        Mutex::lock(&asked)
             .expect("held by nobody")
             .push((url.to_owned(), most));
         Ok(DEB.to_vec())
@@ -654,7 +666,7 @@ fn a_file_a_verified_index_names_is_fetched_for_the_programs_once() {
     );
     // By the path the index names, and no larger than apt said.
     assert_eq!(
-        asked.lock().expect("held by nobody").as_slice(),
+        Mutex::lock(&asked).expect("held by nobody").as_slice(),
         [(
             "debian/pool/main/g/glibc/libc6_2.41-12+deb13u4_amd64.deb".to_owned(),
             DEB.len() as u64
@@ -662,7 +674,7 @@ fn a_file_a_verified_index_names_is_fetched_for_the_programs_once() {
     );
     // There already, with the bytes named: not fetched again.
     watched.fetch(&[wanted()]).expect("fetched");
-    assert_eq!(asked.lock().expect("held by nobody").len(), 1);
+    assert_eq!(Mutex::lock(&asked).expect("held by nobody").len(), 1);
     // Noted as the build's, by its name in the pool, each time.
     assert_eq!(
         usage.used(),

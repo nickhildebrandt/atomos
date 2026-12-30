@@ -17,8 +17,10 @@ fn main() -> std::process::ExitCode {
         clippy::disallowed_methods,
         reason = "`atomos-feeds metrics` answers the connection systemd accepted at the sets' socket, handed as its standard input and output (decision 0324), never a person"
     )]
-    let connection: (&mut dyn std::io::BufRead, &mut dyn std::io::Write) =
-        (&mut std::io::stdin().lock(), &mut std::io::stdout().lock());
+    let connection: (&mut dyn std::io::BufRead, &mut dyn std::io::Write) = (
+        &mut std::io::Stdin::lock(&std::io::stdin()),
+        &mut std::io::Stdout::lock(&std::io::stdout()),
+    );
     std::process::ExitCode::from(atomos_feeds::program::run(
         std::env::args_os(),
         &atomos_feeds::program::Context::of_the_machine(),

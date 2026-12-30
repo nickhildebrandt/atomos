@@ -2767,7 +2767,7 @@ mod tests {
         use std::io::{BufRead as _, Read as _, Write as _};
         let listener = std::os::unix::net::UnixListener::bind(socket).expect("a socket");
         std::thread::spawn(move || {
-            let (stream, _) = listener.accept().expect("asked");
+            let (stream, _) = std::os::unix::net::UnixListener::accept(&listener).expect("asked");
             let mut reader = std::io::BufReader::new(&stream);
             let mut request = String::new();
             reader.read_line(&mut request).expect("a request");
