@@ -502,6 +502,30 @@ impl Caller {
     pub fn system_unit(self, processes: &Path) -> Result<Judged<Option<unit::Placement>>, Refusal> {
         self.judged_by(|_, pid| unit::of_process(processes, pid, |group| Ok(group.system())))
     }
+
+    /// The unit of the system's service manager whose own group holds the
+    /// process, as [`Caller::system_unit`] says it, and the program it runs
+    /// (`<processes>/<pid>/exe`), both read under `processes` (`/proc` on a
+    /// machine) and still there once read ([`alive`]): a program judged by
+    /// what it runs is the process that connected, never one that took its
+    /// number after it ended.
+    ///
+    /// # Errors
+    ///
+    /// As [`Caller::system_unit`]'s; [`Refusal::Unreadable`] also where the
+    /// program's link cannot be read.
+    pub fn system_unit_running(
+        self,
+        processes: &Path,
+    ) -> Result<Judged<(Option<unit::Placement>, PathBuf)>, Refusal> {
+        self.judged_by(|_, pid| {
+            let placement = unit::of_process(processes, pid, |group| Ok(group.system()))?;
+            let link = processes.join(pid.to_string()).join("exe");
+            let program = std::fs::read_link(&link)
+                .map_err(|source| Refusal::Unreadable { path: link, source })?;
+            Ok((placement, program))
+        })
+    }
 }
 
 /// A [`Caller`] its process judged: the user it speaks for, the process
