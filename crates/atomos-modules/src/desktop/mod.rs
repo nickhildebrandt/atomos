@@ -187,6 +187,7 @@
 //! from `/etc/default/keyboard`; the language is the machine's locale, which
 //! every app reads; the person is a person `users` declares, with a home.
 
+mod drawing;
 mod scans;
 
 use std::num::NonZeroU8;
@@ -209,8 +210,8 @@ use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
     Capability, Device, Exception, GLIBC_TUNABLES, Kind, Limits, Network, Output, PersonBus,
     PersonsOwn, ProgramManifest, RUNTIME_DIRECTORY, Recovery, Restart, Root, SCHEMA_DIRECTORY,
-    SESSION_BUS, SESSION_CLASS, SESSION_DESKTOP, SESSION_TYPE, SOFTWARE_RASTERISER, Screen,
-    Session, Slice, User, WAYLAND_DISPLAY,
+    SESSION_BUS, SESSION_CLASS, SESSION_DESKTOP, SESSION_TYPE, Screen, Session, Slice, User,
+    WAYLAND_DISPLAY,
 };
 
 use crate::account::{self, Account};
@@ -220,6 +221,7 @@ use crate::systemd::{
     self, Accepting, Address, Answers, Framing, Listening, Service, Stage, Starts,
 };
 use crate::systemfile::{self, SystemFile};
+use drawing::{drawing_laid, drawing_step};
 use scans::{scans_laid, scans_step};
 
 pub use scans::{SCAN_PACKAGES, SCAN_SERVICE, scan_service};
@@ -358,6 +360,13 @@ const COMPOSITOR_FILES: u32 = {
     // systemd reads a limit as a 32-bit number: a count past it fails the
     // build, never the machine.
     assert!(files <= u32::MAX as usize, "a limit systemd can read");
+    // Above what the session's own programs can leave in flight, and so
+    // above the apps' too (rulebook R22.64): the compositor passes its
+    // clients descriptors whatever any other program of the person's holds.
+    assert!(
+        files > (person::SESSION_FILES + person::MESSAGE_DESCRIPTORS) as usize,
+        "the compositor passes descriptors above what the session can hold in flight"
+    );
     files as u32
 };
 
@@ -895,35 +904,6 @@ fn realtime_step(person: &str, declared: Location) -> Step {
         .declared("desktop", declared)
         .with("person", person.to_owned())
         .with(PART, REALTIME_PART)
-}
-
-/// The step that lays the drawing unit and makes its account, declared by
-/// the block at `declared`: the four account files read to choose its ids,
-/// and written with its lines.
-fn drawing_step(person: &str, declared: Location) -> Step {
-    let step = Step::new(
-        ID,
-        "Install the unit that finds what the machine draws with",
-        crate::limits::WRITES,
-    );
-    let step = account::DATABASES.iter().fold(step, |step, file| {
-        step.reads(Place::path(file)).writes(Place::path(file))
-    });
-    systemd::written_by(&drawing_unit())
-        .into_iter()
-        .fold(step, Step::writes)
-        .declared("desktop", declared)
-        .with("person", person.to_owned())
-        .with(PART, DRAWING_PART)
-}
-
-/// The drawing unit, and the account it runs as.
-fn drawing_laid(build: &mut Build<'_>) -> Result<(), Error> {
-    account::install(
-        build.image,
-        &Account::service(&atomos_config::accounts::DRAWING),
-    )?;
-    systemd::install(build.image, ID, &drawing_unit())
 }
 
 /// The step that installs `person`'s search service and the feed of their
@@ -1801,6 +1781,9 @@ fn clipboard_history_unit(person: &str, uid: Option<u32>) -> Service {
     program.restart = Restart::Recovering(SHELL_RECOVERY);
     program.environment = [(WAYLAND_DISPLAY, SOCKET.to_owned())].into_iter().collect();
     program.limits.unswapped = true;
+    // It passes the compositor what was copied whatever the apps leave in
+    // flight (rulebook R22.64).
+    program.limits.files = Some(person::SESSION_FILES);
     if let Some(uid) = uid {
         program.slice = Slice::Session(uid);
         program.oom_score_adjust = Some(SESSION_OOM_SCORE_ADJUST);
@@ -1845,6 +1828,9 @@ fn shell_unit(person: &str, part: &str, uid: Option<u32>) -> Service {
     program.restart = Restart::Recovering(SHELL_RECOVERY);
     program.directories.runtime.push(name);
     program.directories.alone.runtime = true;
+    // It draws -- its buffers passed to the compositor -- whatever the apps
+    // leave in flight (rulebook R22.64).
+    program.limits.files = Some(person::SESSION_FILES);
     // It draws on the GPU's render node, where the machine has one.
     program.devices.push(Device::GraphicsCompute);
     program.environment = [
@@ -2194,80 +2180,6 @@ fn login_screen(uid: Option<u32>) -> Service {
     service
 }
 
-/// The unit that finds what the machine draws with before the session's
-/// drawing units start, and writes it to [`DRAWING_FILE`]: the compositor's
-/// own program, `--drawing`, deciding alone -- the compositor draws on the
-/// card logind hands it and decides nothing -- by the card's render node,
-/// opened as an account of its own in the render group, and a renderer made
-/// on it -- and waiting, at most ten seconds and only while the machine
-/// boots, for a GPU's card where none is there yet or the firmware's
-/// framebuffer stands alone. Once its file is written it tells systemd it
-/// is ready, and the session starts; it holds the render node it opened
-/// until the compositor has the card, then exits -- the kernel puts its
-/// console's own picture on the screen at a DRM device's last close, which
-/// its exit before the compositor's open would be. A session that fails for
-/// good no longer needs it, and systemd stops it (`StopWhenUnneeded=`): the
-/// last close then gives the screen to the consoles. Having exited, it runs
-/// again with each start of the session's unit, which requires it -- a
-/// restart of its own among them: the session's unit restarts directly
-/// (`RestartMode=direct`), which propagates no restart to a unit part of
-/// it, but its start job pulls in a start job of each unit it requires, and
-/// starting an exited unit runs it. Its file outlasts the run
-/// (`RuntimeDirectoryPreserve=`), which a user of the moment may not keep
-/// (§12b): it runs as an account of its own.
-fn drawing_unit() -> Service {
-    let session = format!("{SESSION}.service");
-    // No network: udev says over netlink that a card came, in the
-    // machine's own network namespace alone; it tells systemd it is ready
-    // over a local socket (`Kind::Holding`).
-    let mut program = ProgramManifest::new(
-        DRAWING,
-        "What the atomos Desktop draws with: its GPU, or Mesa's software rasteriser",
-    )
-    .reaching(Network::Kernel);
-    program.start = vec![
-        atomos_programs::COMPOSITOR.path.to_owned(),
-        "--drawing".to_owned(),
-        DRAWING_FILE.to_owned(),
-    ];
-    program.kind = Kind::Holding;
-    // Its wait for a card, ten seconds at most, and a renderer made, bounded
-    // until it is ready: a renderer that never comes fails it, and the
-    // session's start with it, rather than leave the session waiting. Its
-    // hold after that is unbounded: it ends at the compositor's open, or
-    // at systemd's stop once nothing needs it. Never started again by
-    // itself: the session's next start runs it.
-    program.limits.time = Some("30s".to_owned());
-    program.restart = Restart::Never;
-    program.user = User::Fixed(DRAWING.to_owned());
-    program.groups.push("render".to_owned());
-    program.devices.push(Device::GraphicsCompute);
-    program.directories.runtime.push(DRAWING.to_owned());
-    program.directories.runtime_preserved = atomos_program_manifest::Preserved::Yes;
-    // The renderer it makes to ask Mesa: on a render node Mesa has no
-    // driver for, its software rasteriser answers, which here, as in the
-    // session's units, must not compile code.
-    let (name, value) = SOFTWARE_RASTERISER;
-    program.environment = [(name, value.to_owned())].into_iter().collect();
-    let mut service = Service::declared(program);
-    // Started once by each start of the session, however often that comes:
-    // the session's own start limit is the one that ends a crash loop, its
-    // unit then failed for good (decision 0269). A limit of its own would
-    // end the loop first, by dependency, and leave the session's unit
-    // waiting to restart, failed never. Its failure -- a driver that
-    // crashes or hangs as the renderer is made -- fails the session's start
-    // job by dependency, which systemd answers with the session's
-    // `OnFailure=` as it answers a failure of the session's own (src/core/job.c,
-    // `job_finish_and_invalidate`): the consoles, never the logo left
-    // standing.
-    service.starts = Starts::Unlimited;
-    service
-        .after
-        .push("systemd-user-sessions.service".to_owned());
-    service.before.push(session);
-    service
-}
-
 /// The session manager's unit, for `person` of user `uid` where it is
 /// known (decision 0209, roadmap M22.94): a unit of the system manager that
 /// runs as the person in their account's slice, as the owner decided a
@@ -2292,6 +2204,9 @@ fn session_manager(person: &str, uid: Option<u32>) -> Service {
     program.kind = Kind::Notify;
     program.watchdog = Some("120s".to_owned());
     program.user = User::Fixed(person.to_owned());
+    // It passes descriptors on the person's bus whatever the apps leave in
+    // flight (rulebook R22.64).
+    program.limits.files = Some(person::SESSION_FILES);
     program
         .directories
         .runtime

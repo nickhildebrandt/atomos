@@ -688,19 +688,43 @@ where
                     return taken;
                 }
                 let mut inner = locked(&data.inner);
-                grab.keymap(
-                    KeymapFormat::XkbV1,
-                    inner.keymap.file().as_fd(),
-                    inner.keymap.size(),
-                );
-                grab.repeat_info(inner.repeat.rate, inner.repeat.delay);
-                inner.grab = Some(grab);
+                // The keymap is a descriptor: it waits where the input
+                // method holds a message's worth passed it unread, or the
+                // clients all they may (`crate::clients::passing`). The
+                // grab holds the keyboard only once its keymap went, so that
+                // no key comes to it before: the keys go where they would
+                // without it meanwhile, and its modifiers are told at their
+                // next change.
+                let later = || {
+                    let (grab, method) = (grab.clone(), Arc::clone(&data.inner));
+                    Some(Box::new(move || {
+                        let mut inner = locked(&method);
+                        if grab.is_alive() {
+                            grabbing(&grab, &mut inner);
+                        }
+                    }) as crate::clients::passing::Later)
+                };
+                if crate::clients::passing::passes_now(grab.client(), 1, later) {
+                    grabbing(&grab, &mut inner);
+                }
                 drop(inner);
                 state.keyboard_grabbed();
                 taken
             }
         }
     }
+}
+
+/// `grab` told the keymap and how keys repeat, and holding the keyboard:
+/// the keys go to it from now on.
+fn grabbing(grab: &ZwpInputMethodKeyboardGrabV2, inner: &mut Inner) {
+    grab.keymap(
+        KeymapFormat::XkbV1,
+        inner.keymap.file().as_fd(),
+        inner.keymap.size(),
+    );
+    grab.repeat_info(inner.repeat.rate, inner.repeat.delay);
+    inner.grab = Some(grab.clone());
 }
 
 impl<D> Dispatch<ZwpInputMethodKeyboardGrabV2, InputMethodData, D> for InputMethodState
