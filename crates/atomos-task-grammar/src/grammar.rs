@@ -366,9 +366,15 @@ pub static CONDITION: Flag = Flag::long(
 )
 .takes(Argument::new("ROW", Kind::Number).read_as::<std::num::NonZeroUsize>());
 
-/// `--seed`: the seed of a condition's draw, as the flakes stage said it.
-pub static SEED: Flag = Flag::long("seed", "the seed the failure said its row drew from")
-    .takes(Argument::new("SEED", Kind::Text).read_as::<String>());
+/// `--seed`: the seed a draw is made from -- a condition's, as the flakes
+/// stage said it (`test`, a test run again), or the traffic corpus's flows'
+/// (`intrusion-rules traffic`): one name, one definition (CLI-035).
+pub static SEED: Flag = Flag::long(
+    "seed",
+    "the seed a draw is made from: the one the failure said its row drew from; the traffic \
+     corpus's, a whole number (1 where it is not named)",
+)
+.takes(Argument::new("SEED", Kind::Text).read_as::<String>());
 
 /// `--for`: the stages, or groups of them, whose tools are meant.
 pub static FOR: Flag = Flag::long(

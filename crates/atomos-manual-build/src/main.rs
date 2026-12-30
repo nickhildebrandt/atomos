@@ -28,13 +28,15 @@
 //! release of the BSI's and the compliance data set's rows checked against
 //! it (roadmap M14.30); the pinned ET Open rule set the intrusion
 //! detection's tests read, refreshed from Emerging Threats' archive by its
-//! published MD5 (decision 0402 §7); the icon theme the icon pack is drawn
-//! from, taken in from its release (decision 0393); every file of the
-//! repository generated from the tree, written again or compared with what
-//! its generator writes (`ci/generated.tsv`, STD-STRUCT-15); and a release
-//! of Rust's verified by its signed manifest, for the CI's toolchain
-//! snapshot, whose scheduled job runs a copy of this program outside any
-//! checkout (roadmap M0.279): that task alone reads no target directory.
+//! published MD5 (decision 0402 §7), and the corpus of atomos's own
+//! traffic generator written for it (roadmap M5.255); the icon theme the
+//! icon pack is drawn from, taken in from its release (decision 0393);
+//! every file of the repository generated from the tree, written again or
+//! compared with what its generator writes (`ci/generated.tsv`,
+//! STD-STRUCT-15); and a release of Rust's verified by its signed
+//! manifest, for the CI's toolchain snapshot, whose scheduled job runs a
+//! copy of this program outside any checkout (roadmap M0.279): that task
+//! alone reads no target directory.
 //! Nothing here is shipped, and nothing here runs another program (§3): the
 //! manual is built by mdBook as a library, the desktop's entries and
 //! catalogues by `atomos-gettext`, the website's pages by `atomos-jinja`,
@@ -52,6 +54,7 @@ mod desktop;
 mod generated;
 mod icons;
 mod intrusion_rules;
+mod intrusion_traffic;
 mod manual;
 mod oracles;
 mod pdf_lab;
@@ -271,6 +274,19 @@ enum IntrusionRulesTask {
     /// MD5, refuse an archive the MD5 does not hold, and write the
     /// archive, its licence texts and its pin.
     Refresh,
+    /// Write the corpus of atomos's own traffic generator for the pinned
+    /// set into a directory: for each rule it satisfies a flow that must
+    /// raise it and near misses that must not, the evasions, the manifest,
+    /// the rules not satisfied and the evasions' probe rules.
+    Traffic {
+        /// The directory, made where it is not there; one that holds
+        /// anything is refused, so that no capture of an earlier corpus is
+        /// left among the new one's.
+        into: PathBuf,
+        /// The seed every flow's numbers are drawn from, as given; 1 where
+        /// none is ([`intrusion_traffic::seed`]).
+        seed: Option<String>,
+    },
 }
 
 impl IconsTask {
@@ -427,6 +443,9 @@ enum Error {
     /// host by.
     #[error("the machine's revocation source")]
     Revocation(#[source] atomos_revocation::machine::Unopened),
+    /// The traffic generator's corpus's.
+    #[error(transparent)]
+    IntrusionTraffic(#[from] intrusion_traffic::Error),
 }
 
 /// The sysroot's, boxed: it carries a whole facility's refusal.
@@ -785,6 +804,14 @@ fn built_task(invocation: &Invocation) -> Result<Option<Task>, Misread> {
             },
         });
     }
+    if is(&declared::INTRUSION_RULES_TRAFFIC) {
+        return workspace(WorkspaceTask::IntrusionRules {
+            what: IntrusionRulesTask::Traffic {
+                into: required(invocation, &INTO)?,
+                seed: optional(invocation, &grammar::SEED)?,
+            },
+        });
+    }
     Ok(None)
 }
 
@@ -963,6 +990,14 @@ fn run(
                  read what it carries now",
                 pinned.version, pinned.sha256, pinned.md5
             ));
+            Ok(())
+        }
+        WorkspaceTask::IntrusionRules {
+            what: IntrusionRulesTask::Traffic { into, seed },
+        } => {
+            let seed = intrusion_traffic::seed(seed.as_deref())?;
+            let written = intrusion_traffic::write(&plain(&source.join("..")), into, seed)?;
+            output.note(&intrusion_traffic::summary(&written, into));
             Ok(())
         }
         WorkspaceTask::Generate {
@@ -1457,6 +1492,31 @@ mod tests {
                 what: IconsTask::Update {
                     version: "48.1".to_owned(),
                     sha256: "ab".to_owned(),
+                }
+            })
+        );
+        assert_eq!(
+            task_named(&["intrusion-rules", "traffic", "--into", "/corpus"]),
+            workspace(WorkspaceTask::IntrusionRules {
+                what: IntrusionRulesTask::Traffic {
+                    into: PathBuf::from("/corpus"),
+                    seed: None,
+                }
+            })
+        );
+        assert_eq!(
+            task_named(&[
+                "intrusion-rules",
+                "traffic",
+                "--into",
+                "/corpus",
+                "--seed",
+                "7"
+            ]),
+            workspace(WorkspaceTask::IntrusionRules {
+                what: IntrusionRulesTask::Traffic {
+                    into: PathBuf::from("/corpus"),
+                    seed: Some("7".to_owned()),
                 }
             })
         );
