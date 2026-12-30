@@ -1178,6 +1178,7 @@ dependencies = [
  "atomos-hexadecimal",
  "atomos-journal",
  "atomos-lexical-path",
+ "atomos-manual-pictures",
  "atomos-namespace",
  "atomos-openapi",
  "atomos-roadmap",
@@ -3075,6 +3076,7 @@ dependencies = [
  "atomos-jinja",
  "atomos-journal",
  "atomos-json",
+ "atomos-manual-pictures",
  "atomos-modulekit",
  "atomos-modules",
  "atomos-namespace",
@@ -3106,6 +3108,17 @@ dependencies = [
  "proptest",
  "serde",
  "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-manual-pictures"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-hexadecimal",
+ "atomos-yaml",
+ "serde",
  "thiserror",
 ]
 

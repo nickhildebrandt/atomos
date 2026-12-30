@@ -619,6 +619,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-hexadecimal",
  "atomos-lexical-path",
+ "atomos-manual-pictures",
  "atomos-namespace",
  "atomos-openapi",
  "atomos-roadmap",
@@ -2040,6 +2041,17 @@ version = "0.1.0"
 dependencies = [
  "atomos-hexadecimal",
  "atomos-ledger",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-manual-pictures"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-hexadecimal",
+ "atomos-yaml",
+ "serde",
  "thiserror",
 ]
 
