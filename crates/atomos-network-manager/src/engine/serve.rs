@@ -257,16 +257,6 @@ fn sent(
     ControlFlow::Break(1)
 }
 
-/// What the connection is waited for: to be read, and to be written where
-/// `queued` bytes wait.
-fn events(queued: usize) -> PollFlags {
-    if queued > 0 {
-        PollFlags::IN | PollFlags::OUT
-    } else {
-        PollFlags::IN
-    }
-}
-
 /// What a wait answered decides: none where the engine goes on -- woken,
 /// or interrupted --, its status where the wait failed.
 fn waited(
@@ -378,7 +368,7 @@ impl Engine {
             .neighbours
             .next_expiry()
             .map(|at| Timespec::from(at.saturating_duration_since(now)));
-        let events = events(connection.queued());
+        let events = connection.interest();
         let file = connection.as_fd();
         let mut ready: Vec<PollFd<'_>> = vec![PollFd::new(&file, events)];
         ready.extend(
@@ -478,14 +468,12 @@ mod tests {
     use std::os::unix::net::UnixStream;
 
     use atomos_confinement::system_calls::Restricted;
-    use atomos_syscall::event::PollFlags;
     use atomos_syscall::net::{self, AddressFamily, SocketType};
     use atomos_syscall_process::Errno;
     use atomos_varlink::connection::{Connection, Descriptors, Error, Filled};
 
     use super::{
-        Engine, FRAMES_A_TURN, UNSENT, events, from_reconciler, listed, placed, sent, unread,
-        waited,
+        Engine, FRAMES_A_TURN, UNSENT, from_reconciler, listed, placed, sent, unread, waited,
     };
     use crate::engine::confinement::{self, allow_list};
     use crate::engine::interface::LONGEST_CALL;
@@ -687,13 +675,6 @@ mod tests {
                 "{gone:?}"
             );
         }
-    }
-
-    /// Verifies: REQ-NET-10. Technique: partition. Oracle: specification.
-    #[test]
-    fn the_connection_is_waited_on_to_be_written_only_while_a_reply_waits() {
-        assert_eq!(events(0), PollFlags::IN);
-        assert_eq!(events(1), PollFlags::IN | PollFlags::OUT);
     }
 
     /// Verifies: REQ-NET-10. Technique: partition. Oracle: specification.
