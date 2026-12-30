@@ -51,6 +51,8 @@ crates/atomos-matching/src/lib.rs:unicode_normalization	the unicode-normalizatio
 crates/atomos-matching/src/folding/mod.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust
 crates/atomos-system-clock/src/timer.rs:canceled	atomos-syscall's Errno::CANCELED, the kernel's ECANCELED
 crates/atomos-terminal-text/tests/sources.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, whose Unicode version the width table is held to
+crates/atomos-text/src/bidirectional.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, whose canonical decomposition a bracket is compared in
+crates/atomos-text/tests/character_database.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, whose Unicode version the properties' table is held to
 crates/atomos-graphics/src/raw.rs:color	the Khronos headers' glClearColor, GL_COLOR_BUFFER_BIT and GL_COLOR_ATTACHMENT0 (gl2.h)
 crates/atomos-graphics/src/raw.rs:initialize	the Khronos headers' eglInitialize (egl.h)
 crates/atomos-graphics/src/raw.rs:dma_buf	the Khronos EGL_EXT_image_dma_buf_import's EGL_LINUX_DMA_BUF_EXT (eglext.h)

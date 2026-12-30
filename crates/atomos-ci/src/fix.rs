@@ -326,8 +326,8 @@ pub fn fixed(root: &Path, chosen: &Chosen) -> Result<(Vec<String>, Vec<Finding>)
             .map_err(unmade(&root.join(&path)))?;
         written.push(path);
     }
-    // The width table: beneath the places of the Rust, which hold no
-    // symbolic link (above).
+    // The tables of the Unicode Character Database: beneath the places of
+    // the Rust, which hold no symbolic link (above).
     written.extend(tabled(root)?);
     let owned = owned(root, &directory)?;
     written.extend(owned.0);
@@ -379,28 +379,45 @@ fn listed(root: &Path, chosen: &Chosen) -> Result<BTreeSet<String>, Error> {
         .collect())
 }
 
-/// The width table generated from the files of the Unicode Character
-/// Database in the working tree of the repository at `root`, and written
-/// where it differs from what is there: its path, where it was written. A
-/// tree without the database has no table to make.
-pub(crate) fn tabled(root: &Path) -> Result<Option<String>, Error> {
-    use atomos_conformance::character_database::{DIRECTORY, FILES, TABLE, generated};
+/// The tables generated from the files of the Unicode Character Database in
+/// the working tree of the repository at `root` -- the width table, and the
+/// properties' table where the tree holds a file only it is made from or
+/// the table itself -- each written where it differs from what is there:
+/// the paths written. A tree without the database has no table to make.
+pub(crate) fn tabled(root: &Path) -> Result<Vec<String>, Error> {
+    use atomos_conformance::character_database::{DIRECTORY, FILES, TABLE, generated, properties};
     let directory = root.join(DIRECTORY);
     if !directory.is_dir() {
-        return Ok(None);
+        return Ok(Vec::new());
     }
+    let read = |file: &str| {
+        let path = directory.join(file);
+        std::fs::read_to_string(&path).map_err(|source| Error::Unread { path, source })
+    };
+    let write = |path: &str, table: String| -> Result<Option<String>, Error> {
+        let place = root.join(path);
+        if std::fs::read(&place).is_ok_and(|held| held == table.as_bytes()) {
+            return Ok(None);
+        }
+        std::fs::write(&place, table).map_err(unmade(&place))?;
+        Ok(Some(path.to_owned()))
+    };
     let mut texts = [const { String::new() }; FILES.len()];
     for (text, file) in texts.iter_mut().zip(FILES) {
-        let path = directory.join(file);
-        *text = std::fs::read_to_string(&path).map_err(|source| Error::Unread { path, source })?;
+        *text = read(file)?;
     }
     let table = generated(texts.each_ref().map(String::as_str)).map_err(Error::Table)?;
-    let place = root.join(TABLE);
-    if std::fs::read(&place).is_ok_and(|held| held == table.as_bytes()) {
-        return Ok(None);
+    let mut written: Vec<String> = write(TABLE, table)?.into_iter().collect();
+    if properties::held(|path| root.join(path).is_file()) {
+        let mut texts = [const { String::new() }; properties::FILES.len()];
+        for (text, file) in texts.iter_mut().zip(properties::FILES) {
+            *text = read(file)?;
+        }
+        let table =
+            properties::generated(texts.each_ref().map(String::as_str)).map_err(Error::Table)?;
+        written.extend(write(properties::TABLE, table)?);
     }
-    std::fs::write(&place, table).map_err(unmade(&place))?;
-    Ok(Some(TABLE.to_owned()))
+    Ok(written)
 }
 
 /// The file at `path` below `directory`, opened as `how` says beneath it

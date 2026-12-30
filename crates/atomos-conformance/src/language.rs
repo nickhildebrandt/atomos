@@ -49,16 +49,20 @@ const ALLOWED: [&str; 2] = [
 /// releases it and pinned so (roadmap M22.74); and AWS's Smithy model of
 /// S3 and its error codes, byte for byte as AWS publishes them and pinned
 /// so (decision 0348), whose documentation quotes names in the letters
-/// they are spelled with; and the EU's trusted lists, byte for byte as
+/// they are spelled with; the EU's trusted lists, byte for byte as
 /// their publishers signed them and pinned so, the names the law has them
-/// give in each language of the territory (decision 0321).
-const PATTERNS: [&str; 6] = [
+/// give in each language of the territory (decision 0321); and Unicode's
+/// normalization test of the tree's one database, byte for byte as Unicode
+/// releases it and pinned by its SHA-256 (decision 0397), whose comments
+/// show each form in the characters it is of.
+const PATTERNS: [&str; 7] = [
     "atomos-*/po/*.po",
     "atomos-*/tests/fixtures/translation/*.po",
     "atomos-*/ATTRIBUTION.md",
     "atomos-wayland-protocols/protocols/*.xml",
     "atomos-s3/model/*.json",
     "atomos-trusted-list/tests/fixtures/lists/*.xml",
+    "atomos-terminal-text/data/character-database/NormalizationTest.txt",
 ];
 
 /// `path` from the directory its crate is in: the crate's folder and the
@@ -307,6 +311,11 @@ pub(crate) const RULE: Rule = Rule {
                 "crates/atomos-wayland-protocols/protocols/xdg-shell.xml",
                 "<copyright>H\u{f8}gsberg</copyright>\n",
             ),
+            (
+                "crates/atomos-terminal-text/data/character-database/NormalizationTest.txt",
+                "00C0;00C0;0041 0300;00C0;0041 0300; # (\u{c0}; \u{c0}; A\u{300}; \u{c0}; \
+                 A\u{300}; ) LATIN CAPITAL LETTER A WITH GRAVE\n",
+            ),
             ("images/layer.bin", "\0caf\u{e9}"),
             ("empty.txt", "\n\n"),
         ],
@@ -390,8 +399,9 @@ mod tests {
     /// Verifies: REQ-CI-46, roadmap M3.82. Technique: partition (each
     /// pattern; a crate flat, under a flat domain, under a component; a
     /// crate no pattern names; a file of no crate). Oracle: specification
-    /// (the places a catalogue, an attribution and the protocols' XML lie
-    /// in a crate, wherever the crate is).
+    /// (the places a catalogue, an attribution, the protocols' XML and
+    /// Unicode's normalization test lie in a crate, wherever the crate
+    /// is).
     /// A file is not English by definition by where it lies in its crate,
     /// the same before the move and after it.
     #[test]
@@ -404,6 +414,14 @@ mod tests {
                 ("atomos-wayland-protocols/protocols/a.xml", true),
                 ("atomos-trusted-list/tests/fixtures/lists/el.xml", true),
                 ("atomos-trusted-list/tests/fixtures/el.xml", false),
+                (
+                    "atomos-terminal-text/data/character-database/NormalizationTest.txt",
+                    true,
+                ),
+                (
+                    "atomos-terminal-text/data/character-database/Scripts.txt",
+                    false,
+                ),
                 ("atomos-a/protocols/a.xml", false),
                 ("atomos-a/src/de.po", false),
                 ("other/po/de.po", false),
