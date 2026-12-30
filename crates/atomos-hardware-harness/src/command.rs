@@ -255,9 +255,9 @@ impl Claim {
     /// Whether the claim acts in the session of whoever sits at the
     /// machine -- injects input, or starts its apps anew -- so that it runs
     /// only after the seat was quiet ([`crate::guard::unquiet`]): the
-    /// claims of decision 0263's amendment of 2026-12-24. Those added
-    /// since that inject input are not held to it yet (decision 0263:
-    /// open, the coordinator's).
+    /// claims of decision 0263's amendment of 2026-12-24, and the app
+    /// claims, which stop and start the person's apps (the coordinator,
+    /// 2026-12-30).
     #[must_use]
     pub const fn acts_in_the_session(self) -> bool {
         matches!(
@@ -270,6 +270,10 @@ impl Claim {
                 | Self::AppMotion
                 | Self::ClickAfterDrag
                 | Self::Lid
+                | Self::AppMemory
+                | Self::AppStarts
+                | Self::AppStartsUncached
+                | Self::AppSearches
         )
     }
 
@@ -278,7 +282,15 @@ impl Claim {
     /// ([`crate::guard::unmarked`]).
     #[must_use]
     pub const fn starts_apps_anew(self) -> bool {
-        matches!(self, Self::AppMotion | Self::ClickAfterDrag)
+        matches!(
+            self,
+            Self::AppMotion
+                | Self::ClickAfterDrag
+                | Self::AppMemory
+                | Self::AppStarts
+                | Self::AppStartsUncached
+                | Self::AppSearches
+        )
     }
 
     /// The measures a trend of the claim is drawn by, the first the record
@@ -849,14 +861,15 @@ mod tests {
     }
 
     /// The claims that act in a person's session -- that inject input or
-    /// start apps anew -- run after a quiet seat; the two that start apps
+    /// start apps anew -- run after a quiet seat; those that start apps
     /// anew, on a marked test machine alone.
     #[test]
     fn the_claims_that_act_in_a_session_are_guarded() {
         // The claims by their words; `data/guards` holds them for the
         // controller too (`guard`'s test).
-        const ACTING: &str = "gpu pointer-latency touchpad-latency overview window-switcher app-motion click-after-drag lid";
-        const RESTARTING: &str = "app-motion click-after-drag";
+        const ACTING: &str = "gpu pointer-latency touchpad-latency overview window-switcher app-motion click-after-drag lid app-memory app-starts app-starts-uncached app-searches";
+        const RESTARTING: &str =
+            "app-motion click-after-drag app-memory app-starts app-starts-uncached app-searches";
         let acting: Vec<&str> = Claim::ALL
             .into_iter()
             .filter(|claim| claim.acts_in_the_session())
