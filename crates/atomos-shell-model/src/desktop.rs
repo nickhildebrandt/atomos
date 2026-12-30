@@ -118,7 +118,9 @@ pub enum Event {
     Window {
         /// Its number.
         window: u32,
-        /// Its application's identifier, empty where it set none.
+        /// Its application's identifier, as the compositor tells it: the
+        /// app whose unit its client's process ran in, never the ID the
+        /// window set; empty for a window of no app.
         app_id: String,
         /// Its title, empty where it set none.
         title: String,
@@ -174,7 +176,9 @@ pub enum Event {
 /// A window as the shell knows it.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Window {
-    /// Its application's identifier, empty where it set none.
+    /// Its application's identifier, as the compositor tells it: the app
+    /// whose unit its client's process ran in, never the ID the window set;
+    /// empty for a window of no app.
     pub app_id: String,
     /// Its title, empty where it set none.
     pub title: String,
@@ -259,8 +263,8 @@ impl Default for Desktop {
 pub struct Entry {
     /// The window's number.
     pub window: u32,
-    /// Its application's identifier, empty where it set none or the window
-    /// is not known.
+    /// Its application's identifier, as the compositor tells it, empty
+    /// for a window of no app or one not known.
     pub app_id: String,
     /// Its title, empty where it set none or the window is not known.
     pub title: String,

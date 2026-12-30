@@ -133,7 +133,9 @@ pub enum ShellChange {
         /// of one client's (`atomos_wayland::shell::TOLD_WINDOWS_PER_CLIENT`);
         /// not itself told.
         client: ClientId,
-        /// The application id its toplevel set.
+        /// Its app ([`super::Window::app`]): the app whose unit its
+        /// client's process ran in as it connected, never the ID its
+        /// toplevel set; none for a client of no app's unit.
         app_id: Option<WireString>,
         /// The title it set.
         title: Option<WireString>,
@@ -224,7 +226,11 @@ fn told_window(window: &super::Window) -> Option<ShellChange> {
     Some(ShellChange::Window {
         window: window.number,
         client: client.id(),
-        app_id: window.toplevel.app_id(),
+        // An app's ID holds no NUL.
+        app_id: window
+            .app
+            .as_ref()
+            .and_then(|app| WireString::new(app.as_str()).ok()),
         title: window.toplevel.title(),
         workspace: told(window.workspace),
         attention: window.attention,
@@ -296,9 +302,14 @@ impl Desktop {
 
     /// Raises and focuses the most recently used window of the application
     /// `app_id`, on its workspace, and leaves the overview; nothing where
-    /// it has none. An empty identifier names no application: the shell is
-    /// told one for every window that set none or an empty one, and none of
-    /// them is an application's to raise by it.
+    /// it has none. A window is the app's whose client's process ran in the
+    /// app's unit as it connected ([`super::Window::app`]): a window whose
+    /// toplevel set the app's ID, of a program in another unit or in none,
+    /// is never raised by it -- it would gain the focus, and what the
+    /// person types, for the person's choice of the app. An empty
+    /// identifier names no application: the shell is told one for every
+    /// window of no app, and none of them is an application's to raise by
+    /// it.
     pub fn activate_application(&mut self, app_id: &str) {
         if app_id.is_empty() {
             return;
@@ -307,9 +318,9 @@ impl Desktop {
             self.index_of(id).is_some_and(|index| {
                 self.windows[index].location.is_some()
                     && self.windows[index]
-                        .toplevel
-                        .app_id()
-                        .is_some_and(|known| known == app_id)
+                        .app
+                        .as_ref()
+                        .is_some_and(|app| app.as_str() == app_id)
             })
         });
         if let Some(window) = window.cloned() {

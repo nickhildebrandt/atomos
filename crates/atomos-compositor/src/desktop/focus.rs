@@ -140,8 +140,10 @@ impl Desktop {
         self.active.as_ref()
     }
 
-    /// The windows shown, most recently focused first, each with its
-    /// application id: what the switcher switches between.
+    /// The windows shown, most recently focused first, each with its app
+    /// ([`super::Window::app`]), never the ID its toplevel set: what the
+    /// switcher switches between, a window of no app an application of
+    /// its own.
     #[must_use]
     pub fn recent_windows(&self) -> Vec<(ObjectId, Option<String>)> {
         self.recent
@@ -149,7 +151,7 @@ impl Desktop {
             .filter_map(|id| {
                 let window = &self.windows[self.index_of(id)?];
                 window.location?;
-                Some((id.clone(), window.toplevel.app_id().map(String::from)))
+                Some((id.clone(), window.app.as_ref().map(ToString::to_string)))
             })
             .collect()
     }
