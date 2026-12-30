@@ -859,9 +859,9 @@ pub(crate) mod tests {
         let port = listener.local_addr().expect("its address").port();
         let (said, heard) = mpsc::channel();
         std::thread::spawn(move || {
-            let (accepted, _) = listener.accept().expect("a connection");
+            let (accepted, _) = TcpListener::accept(&listener).expect("a connection");
             let accepted = Uninterrupted::new(accepted, Timeout::Answer.duration());
-            let answered = match acceptor.accept(accepted) {
+            let answered = match SslAcceptor::accept(&acceptor, accepted) {
                 Ok(mut stream) => {
                     let (label, context, length) = exporting;
                     let mut out = vec![0; length];
@@ -1366,8 +1366,11 @@ pub(crate) mod tests {
         let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port");
         let port = listener.local_addr().expect("its address").port();
         std::thread::spawn(move || {
-            let (accepted, _) = listener.accept().expect("a connection");
-            let _ = acceptor.accept(Uninterrupted::new(accepted, Timeout::Answer.duration()));
+            let (accepted, _) = TcpListener::accept(&listener).expect("a connection");
+            let _ = SslAcceptor::accept(
+                &acceptor,
+                Uninterrupted::new(accepted, Timeout::Answer.duration()),
+            );
         });
         let said = client(&certificate)
             .connect("time.test", connected(port), dates(0, false))
@@ -1503,9 +1506,9 @@ pub(crate) mod tests {
         let port = listener.local_addr().expect("its address").port();
         let (said, heard) = mpsc::channel();
         std::thread::spawn(move || {
-            let (accepted, _) = listener.accept().expect("a connection");
+            let (accepted, _) = TcpListener::accept(&listener).expect("a connection");
             let accepted = Uninterrupted::new(accepted, Timeout::Answer.duration());
-            let answered = server.accept(accepted).map_or_else(
+            let answered = NtsServer::accept(&server, accepted).map_or_else(
                 |error| Err(atomos_error::said(&error)),
                 |stream| {
                     let keys = stream

@@ -193,11 +193,10 @@ impl<'a> Builder<'a> {
         reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
     )]
     fn realise(&self, realisation: &Realisation<'_>) -> Result<Realised, sandbox::Error> {
-        self.asked
-            .lock()
+        Mutex::lock(&self.asked)
             .expect("the record")
             .push(realisation.recipe.to_owned());
-        self.handed.lock().expect("the record").insert(
+        Mutex::lock(&self.handed).expect("the record").insert(
             realisation.recipe.to_owned(),
             Handed {
                 release: realisation.release.map(str::to_owned),

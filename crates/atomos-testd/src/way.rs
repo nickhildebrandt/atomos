@@ -108,7 +108,7 @@ mod tests {
             world.local_addr().expect("its address").port(),
         );
         let answering = std::thread::spawn(move || {
-            let (mut asked, _) = world.accept().expect("asked");
+            let (mut asked, _) = TcpListener::accept(&world).expect("asked");
             let mut said = Vec::new();
             asked.read_to_end(&mut said).expect("read to its end");
             said

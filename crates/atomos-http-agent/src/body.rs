@@ -770,7 +770,7 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
         let server = std::thread::spawn(move || {
-            let (stream, _) = listener.accept().expect("a connection");
+            let (stream, _) = TcpListener::accept(&listener).expect("a connection");
             let mut stream = crate::tests::served(stream);
             let mut asked = Vec::new();
             let mut byte = [0_u8];

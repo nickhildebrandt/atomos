@@ -582,7 +582,7 @@ mod tests {
         let server = std::thread::spawn(move || {
             let mut heard = Vec::new();
             for answer in answers {
-                let (stream, _) = listener.accept().expect("a connection");
+                let (stream, _) = TcpListener::accept(&listener).expect("a connection");
                 let mut stream = crate::tests::served(stream);
                 let mut asked = Vec::new();
                 let mut byte = [0_u8];

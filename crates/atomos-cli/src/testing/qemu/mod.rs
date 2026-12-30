@@ -1295,10 +1295,6 @@ fn qemu(described: &machine::Machine, errors: File) -> Result<Command, machine::
 /// # Errors
 ///
 /// Its state could not be made or manufactured, or `swtpm` not started.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "atomos test's machine -- QEMU and the TPM's emulator -- started by the tester itself, a product's program and no test's (§3's clause for the testing programs)"
-)]
 fn emulated(tpm: Tpm) -> Result<Emulator, Error> {
     tpm.removed()
         .and_then(|()| tpm.readied())
@@ -1308,7 +1304,11 @@ fn emulated(tpm: Tpm) -> Result<Emulator, Error> {
     let listening = tpm
         .listening()
         .with_context(|| format!("listening on {}", tpm.socket().display()))?;
-    let process = Command::new(SWTPM)
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos test's machine -- QEMU and the TPM's emulator -- started by the tester itself, a product's program and no test's (§3's clause for the testing programs)"
+    )]
+    let started = Command::new(SWTPM)
         .args(tpm.emulator())
         .current_dir(tpm.directory())
         // Its control channel: the socket bound for it, which QEMU can
@@ -1316,8 +1316,8 @@ fn emulated(tpm: Tpm) -> Result<Emulator, Error> {
         .stdin(Stdio::from(std::os::fd::OwnedFd::from(listening)))
         .stdout(Stdio::null())
         .stderr(logged(&tpm)?)
-        .spawn()
-        .with_context(|| format!("starting {SWTPM}"))?;
+        .spawn();
+    let process = started.with_context(|| format!("starting {SWTPM}"))?;
     Ok(Emulator { process, tpm })
 }
 
@@ -1329,11 +1329,11 @@ fn emulated(tpm: Tpm) -> Result<Emulator, Error> {
 ///
 /// Its log could not be opened, `swtpm_setup` not started, or it failed or
 /// did not end in `patience`: with what it said.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "atomos test's machine -- QEMU and the TPM's emulator -- started by the tester itself, a product's program and no test's (§3's clause for the testing programs)"
-)]
 fn manufactured(tpm: &Tpm, patience: Duration) -> Result<(), Error> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos test's machine -- QEMU and the TPM's emulator -- started by the tester itself, a product's program and no test's (§3's clause for the testing programs)"
+    )]
     let setup = Command::new(SWTPM_SETUP)
         .args(tpm.manufacture())
         .current_dir(tpm.directory())
@@ -1352,16 +1352,13 @@ fn manufactured(tpm: &Tpm, patience: Duration) -> Result<(), Error> {
 /// # Errors
 ///
 /// Where it cannot be opened.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test machine's logs on the build host, appended as its programs write them: no state of a machine (§5d rule 52)"
-)]
 fn logged(tpm: &Tpm) -> Result<File, Error> {
-    File::options()
-        .create(true)
-        .append(true)
-        .open(tpm.log())
-        .with_context(|| format!("opening {}", tpm.log().display()))
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test machine's logs on the build host, appended as its programs write them: no state of a machine (§5d rule 52)"
+    )]
+    let opened = std::fs::OpenOptions::append(File::options().create(true), true).open(tpm.log());
+    opened.with_context(|| format!("opening {}", tpm.log().display()))
 }
 
 /// Wait for the program `started` to end well, for at most `patience`, and

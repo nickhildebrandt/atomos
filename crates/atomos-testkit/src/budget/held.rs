@@ -634,7 +634,7 @@ fn measured_apart<P, T: Measure>(prepare: impl FnOnce() -> P, measure: impl Fn(&
         clippy::disallowed_methods,
         reason = "a run apart's one line to the test that started it, the channel between the two: no tool's output"
     )]
-    let mut out = std::io::stdout().lock();
+    let mut out = std::io::Stdout::lock(&std::io::stdout());
     writeln!(
         out,
         "{SAID}{processor}, {}, {}",

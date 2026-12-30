@@ -902,11 +902,13 @@ mod tests {
 
     impl Sandbox for Willing {
         fn run(&self, _: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
-            self.ran.lock().expect("nothing else holds it").push((
-                grant.holder(),
-                grant.commands().to_vec(),
-                grant.variables().clone(),
-            ));
+            Mutex::lock(&self.ran)
+                .expect("nothing else holds it")
+                .push((
+                    grant.holder(),
+                    grant.commands().to_vec(),
+                    grant.variables().clone(),
+                ));
             Ok(())
         }
     }
@@ -1040,7 +1042,7 @@ mod tests {
         let willing = Willing::default();
         let refused = |commands: Vec<Vec<String>>| {
             let grant = Grant::build_facility(commands, &BTreeMap::new());
-            let Err(Refusal(why)) = willing.build(&recipe, &grant) else {
+            let Err(Refusal(why)) = Sandbox::build(&willing, &recipe, &grant) else {
                 panic!("a sandbox that builds nothing built {:?}", grant.commands());
             };
             why
@@ -1067,7 +1069,7 @@ mod tests {
             crate::room::Room::mebibytes(8, 64),
             crate::room::Room::mebibytes(16, 128),
         );
-        let lent = made.within(first).within(second);
+        let lent = Grant::within(&Grant::within(&made, first), second);
         assert_eq!(lent.room(), Some(second));
         assert_eq!(lent.commands(), made.commands());
         assert_eq!(lent.variables(), made.variables());
@@ -1143,7 +1145,7 @@ mod tests {
 
     impl Sandbox for Building {
         fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
-            *self.under.lock().expect("nothing else holds it") =
+            *Mutex::lock(&self.under).expect("nothing else holds it") =
                 Some((grant.holder(), grant.at_shipped_times()));
             for path in &self.paths {
                 image
@@ -1227,8 +1229,7 @@ mod tests {
         struct Roomed(Mutex<Vec<Option<crate::room::Room>>>);
         impl Sandbox for Roomed {
             fn run(&self, _: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
-                self.0
-                    .lock()
+                Mutex::lock(&self.0)
                     .expect("nothing else holds it")
                     .push(grant.room());
                 Ok(())
@@ -1288,9 +1289,7 @@ mod tests {
             []
         );
         assert!(
-            willing
-                .ran
-                .lock()
+            Mutex::lock(&willing.ran)
                 .expect("nothing else holds it")
                 .is_empty()
         );
@@ -1417,7 +1416,7 @@ mod tests {
         let mut image = finished();
         sandbox.caches(&mut image, None).expect("held");
         assert_eq!(
-            *declared.under.lock().expect("nothing else holds it"),
+            *Mutex::lock(&declared.under).expect("nothing else holds it"),
             Some((Holder::CacheBuilders, true))
         );
         assert!(image.exists("/etc/ld.so.cache"));
@@ -1493,7 +1492,7 @@ mod tests {
         let ran = Cache::made(&building, &mut image, Some(1_796_774_400)).expect("made");
         assert_eq!(ran, Cache::ALL);
         assert_eq!(
-            *building.under.lock().expect("nothing else holds it"),
+            *Mutex::lock(&building.under).expect("nothing else holds it"),
             Some((Holder::CacheBuilders, true))
         );
         assert_eq!(image.read("/etc/ld.so.cache"), Some(&b"built"[..]));

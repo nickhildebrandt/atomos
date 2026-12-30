@@ -161,7 +161,7 @@ impl Relay {
     reason = "a test's own server accepts its own client (decision 0381)"
 )]
 fn relay(listener: &UnixListener, bus: &PathBuf, recorded: &Arc<Mutex<(Vec<u8>, Vec<u8>)>>) {
-    let (client, _) = listener.accept().expect("a client");
+    let (client, _) = UnixListener::accept(listener).expect("a client");
     let server = UnixStream::connect(bus).expect("the bus");
     let to_bus = {
         let (from, to) = (

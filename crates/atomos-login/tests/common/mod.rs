@@ -291,9 +291,7 @@ impl Client {
         reason = "the test's Varlink client, its replies read by the standard library's read_until, which makes an interrupted read again; a daemon that never answers fails the test at the timeout (CONTRIBUTING.md §5d rule 38)"
     )]
     pub(crate) fn over(stream: UnixStream) -> Self {
-        stream
-            .set_read_timeout(Some(Timeout::Answer.duration()))
-            .expect("a timeout");
+        UnixStream::set_read_timeout(&stream, Some(Timeout::Answer.duration())).expect("a timeout");
         let reader = BufReader::new(stream.try_clone().expect("a second handle"));
         Self { stream, reader }
     }

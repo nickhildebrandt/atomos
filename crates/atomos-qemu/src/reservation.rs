@@ -229,7 +229,7 @@ mod tests {
     fn broker(socket: &Path, answer: &'static str) -> std::thread::JoinHandle<(String, bool)> {
         let listener = UnixListener::bind(socket).expect("a socket of the test's own");
         std::thread::spawn(move || {
-            let (stream, _) = listener.accept().expect("a reservation connects");
+            let (stream, _) = UnixListener::accept(&listener).expect("a reservation connects");
             let mut reader = BufReader::new(&stream);
             let mut request = String::new();
             reader.read_line(&mut request).expect("a request");

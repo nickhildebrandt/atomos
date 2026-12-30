@@ -139,7 +139,7 @@ impl Runs for Instance {
 )]
 pub(super) fn stopped_runs(arguments: &[String]) -> Result<(), String> {
     let frame = serving::told(arguments)?;
-    let mut out = std::io::stdout().lock();
+    let mut out = std::io::Stdout::lock(&std::io::stdout());
     let mut instance = match instance(&[], true) {
         Ok(loaded) => Instance(loaded),
         Err(why) => {
@@ -147,7 +147,12 @@ pub(super) fn stopped_runs(arguments: &[String]) -> Result<(), String> {
             return Err(why);
         }
     };
-    serving::serve(&frame, &mut instance, std::io::stdin().lock(), &mut out)
+    serving::serve(
+        &frame,
+        &mut instance,
+        std::io::Stdin::lock(&std::io::stdin()),
+        &mut out,
+    )
 }
 
 /// The daemon started again as [`stopped::COMMAND`] ([`talk_to`]): what it
