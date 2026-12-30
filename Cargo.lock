@@ -2436,6 +2436,7 @@ dependencies = [
  "atomos-ip-address",
  "atomos-testkit",
  "atomos-text-location",
+ "atomos-traffic-synthesis",
  "atomos-tsv",
  "hex",
  "proptest",
@@ -2767,6 +2768,7 @@ dependencies = [
  "atomos-engine",
  "atomos-error",
  "atomos-gettext",
+ "atomos-intrusion-rules",
  "atomos-jinja",
  "atomos-journal",
  "atomos-json",
@@ -2786,6 +2788,7 @@ dependencies = [
  "atomos-sysroot",
  "atomos-terminal-text",
  "atomos-testkit",
+ "atomos-traffic-synthesis",
  "atomos-tsv",
  "atomos-wayland-scanner",
  "atomos-yaml",
@@ -5233,6 +5236,22 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "hex",
+]
+
+[[package]]
+name = "atomos-traffic-synthesis"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive-encoder",
+ "atomos-cryptography",
+ "atomos-dns",
+ "atomos-http",
+ "atomos-intrusion-rules",
+ "atomos-packet",
+ "atomos-testkit",
+ "atomos-tsv",
+ "proptest",
+ "thiserror",
 ]
 
 [[package]]
