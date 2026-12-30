@@ -570,9 +570,7 @@ fn nothing_in_the_clear(origin: Origin, project: &[String]) -> Expectation {
                 // leaves for port 53 first and leave nothing here to count
                 // (`firewall:resolver_walled`).
                 &format!(
-                    "trap 'nft delete table inet {COUNTED}; systemctl reload {RESOLVER_UNIT}; \
-                     unbound-control flush_infra all' EXIT; \
-                     trap 'exit 1' TERM; nft add table inet {COUNTED} && nft add counter inet \
+                    "{restored}; nft add table inet {COUNTED} && nft add counter inet \
                      {COUNTED} clear && nft add chain inet {COUNTED} out '{{ type filter hook \
                      output priority -1; }}' && nft add rule inet {COUNTED} out oifname != lo \
                      {elsewhere}meta l4proto '{{ tcp, udp }}' th dport 53 counter name clear \
@@ -585,7 +583,15 @@ fn nothing_in_the_clear(origin: Origin, project: &[String]) -> Expectation {
                      \"{UNHELD}.$zone\" > /dev/null || asked=some; done; said=$(nft list \
                      counter inet {COUNTED} clear); printf 'started again in %s ms; %s\\n' \
                      \"$started\" \"$said\" >&2; [ \"$asked\" = all ] && printf '%s\\n' \
-                     \"$said\" | grep -q 'packets 0 bytes'"
+                     \"$said\" | grep -q 'packets 0 bytes'",
+                    restored = super::layers::on_every_end(
+                        &format!(
+                            "nft delete table inet {COUNTED}; systemctl reload {RESOLVER_UNIT}; \
+                             unbound-control flush_infra all"
+                        ),
+                        "exit 1",
+                        "TERM"
+                    ),
                 ),
             ]
             .map(str::to_owned)

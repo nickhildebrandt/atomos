@@ -79,8 +79,8 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 ///   took nineteen seconds to stop the sentinel, the five-second stop ended
 ///   before the stand-in's was asked, and the next claim's stand-in could
 ///   not take its name) -- and a `TERM` that comes while it runs does not
-///   cut it short, so that a stop systemd is slow to finish leaves no attack
-///   running. An attack's claim's own time holds its attack and [`ENDING`]
+///   cut it short ([`on_every_end`]), so that a stop systemd is slow to
+///   finish leaves no attack running and a freeze left written is said. An attack's claim's own time holds its attack and [`ENDING`]
 ///   (`exhaustion`'s `claimed`), so that only a claim already out of its
 ///   time is killed in it ([`KILLED_AFTER`]); a claim of the layers alone,
 ///   whose time is not sized to hold [`ENDING`] beside its own work, may
@@ -196,7 +196,8 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 /// printed after it.
 pub(super) fn prelude() -> String {
     format!(
-        "{PRELUDE_BEGINS}{}{}{}{PRELUDE_ENDS}",
+        "{PRELUDE_BEGINS}{}; {PRELUDE_JUDGES}{}{}{}{PRELUDE_ENDS}",
+        on_every_end("cleanup", "exit 124", "TERM"),
         attack_words(),
         gone_words(),
         freezing()
@@ -223,9 +224,10 @@ const PRELUDE_BEGINS: &str = "set -u; \
     /sys/fs/cgroup/*/atomos-layers-*.service /sys/fs/cgroup/*/*/atomos-layers-*.service; do [ ! \
     -e \"$group\" ] || echo \"${group##*/}'s group ($(wc -l < \"$group/cgroup.procs\") \
     processes)\"; done; } | paste -sd ',' | sed 's/,/, /g'; }; \
-    fail() { echo \"$*\"; noted \"failed: $*\"; [ \"$BASHPID\" = \"$$\" ] || cleanup; exit 1; }; \
-    trap 'trap : TERM; cleanup' EXIT; trap 'exit 124' TERM; \
-    running() { find \"$base\" -name '*.service' -type d -printf '%f\\n' | sort -u; }; \
+    fail() { echo \"$*\"; noted \"failed: $*\"; [ \"$BASHPID\" = \"$$\" ] || cleanup; exit 1; }; ";
+
+/// [`prelude`]'s words after its end on exit, up to `attack`.
+const PRELUDE_JUDGES: &str = "running() { find \"$base\" -name '*.service' -type d -printf '%f\\n' | sort -u; }; \
     held() { for unit in $(running); do printf '%s %s\\n' \"$unit\" \"$(systemctl show -P \
     InvocationID \"$unit\")\"; done; }; \
     ended_itself() { [ -n \"$cursor\" ] && [ \"$(systemctl show -P Restart \
@@ -388,6 +390,33 @@ pub(super) fn freezing() -> String {
          systemctl thaw \"$1\" >/dev/null 2>&1; freezer_of \"$1\"; fi; [ \"$frozen_written\" != 1 ] \
          || {{ echo \"$1 was not thawed: $frozen_said\"; return 1; }}; }}; "
     )
+}
+
+/// The one way a claim's script takes away what it made on its every end
+/// -- it held, it failed, or one of the `signals` ended it, a `timeout`'s
+/// `TERM` its time out, which `ended` answers (`exit 124`) -- the shell
+/// function or the words `cleanup` run on its exit, and those signals
+/// ignored while they run: words any shell reads, bash's claims and `sh`'s.
+/// Ignored, not caught: a shell gives a subshell its ignored signals and
+/// takes back its caught ones (`trap : TERM`), so that a `TERM` that came
+/// while the cleanup read a command's answer (`$(thaw_unit ...)`) killed
+/// that subshell alone, and the thaw it asked and the check of it were
+/// lost without a word -- a workload left frozen, and its claim ended as
+/// if its time alone had run out (finding foldtrainmends36-layers-1, 3 of
+/// 3 by a `TERM` a second in, on build3, 2026-12-30; ESC-23). What bounds
+/// the cleanup is the claim's kill after its `TERM`: 30 seconds for the
+/// claims of the layers and of an attack ([`KILLED_AFTER`]), 20 for k3s's,
+/// 10 for the resolver's count. A `timeout` inside it catches the `TERM` all the same and hands
+/// it to the program it runs, ending that one ask at once as before, and a
+/// program that catches it of its own (Go's, `kubectl`) ends by it too;
+/// the rest runs on to its end or to the kill. `cleanup` and `ended` hold
+/// no single quote, for they stand in one.
+pub(super) fn on_every_end(cleanup: &str, ended: &str, signals: &str) -> String {
+    assert!(
+        !cleanup.contains('\'') && !ended.contains('\''),
+        "a claim's end on exit in single quotes holds none: {cleanup}, {ended}"
+    );
+    format!("trap 'trap \"\" {signals}; {cleanup}' EXIT; trap '{ended}' {signals}")
 }
 
 /// [`prelude`]'s words after `attack`.
@@ -798,7 +827,7 @@ fn lower_layers_serve(takes: Takes) -> Expectation {
          {WORKLOAD_UNITS}\
          upper=$(workload_units | grep -vx {UPPER} | sort -u); \
          restarted() {{ cleanup; for unit in $upper; do systemctl start --no-block \"$unit\" \
-         >/dev/null 2>&1; done; }}; trap restarted EXIT; \
+         >/dev/null 2>&1; done; }}; {restarted}; \
          was=$(network); \
          froze=$(freeze_unit workload.slice) || fail \"the workload could not be frozen: \
          $froze\"; \
@@ -821,6 +850,7 @@ fn lower_layers_serve(takes: Takes) -> Expectation {
          \"$before\" || fail \"$unit did not start again: $(systemctl show -P ActiveState \
          \"$unit\")\"; done; cleanup",
         network = network(),
+        restarted = on_every_end("restarted", "exit 124", "TERM"),
         judged = judged("the upper layer was frozen, killed and stopped"),
     );
     Expectation {
