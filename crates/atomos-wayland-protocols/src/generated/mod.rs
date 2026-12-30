@@ -88,7 +88,7 @@ pub mod atomos_motion;
 pub mod atomos_keys;
 
 /// Every error an interface defines, in the order the XML defines them: the interface, the error's value -- the code `wl_display.error` carries -- and its name, as the XML gives them.
-pub static ERRORS: [(&str, u32, &str); 114] = [
+pub static ERRORS: [(&str, u32, &str); 113] = [
     ("wl_display", 0, "invalid_object"),
     ("wl_display", 1, "invalid_method"),
     ("wl_display", 2, "no_memory"),
@@ -149,7 +149,6 @@ pub static ERRORS: [(&str, u32, &str); 114] = [
     ("atomos_desktop_shell_v1", 0, "invalid_value"),
     ("atomos_desktop_shell_v1", 1, "unpermitted"),
     ("atomos_desktop_shell_v1", 2, "role"),
-    ("zwp_text_input_v3", 0, "invalid_action"),
     ("zwp_input_method_v2", 0, "role"),
     ("zwp_virtual_keyboard_v1", 0, "no_keymap"),
     ("zwp_virtual_keyboard_manager_v1", 0, "unauthorized"),
