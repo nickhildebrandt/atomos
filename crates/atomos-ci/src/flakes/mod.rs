@@ -1662,6 +1662,9 @@ fn kept_for_rerun(run: &Path, setting: &Setting<'_>, failures: &[Failure]) -> Re
             directory: of.directory.display().to_string(),
             environment: set,
             built: BTreeMap::new(),
+            program_built: Some(crate::programs::recorded::built(
+                &of.directory.join(&of.program),
+            )),
             target: Target::of(&of.target),
         };
         starts.push_str(&start.line());

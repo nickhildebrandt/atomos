@@ -12765,7 +12765,8 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     failure is a test in quarantine failing sometimes comes out
     quarantined, counted apart from a skip, the run exiting 2
     (`cargo xtask test --record RUN --only TEST` runs a test a run's logs
-    name again). A test
+    name again, and the verdict prints beside every failed test the one
+    command that does so from the shell that started the run). A test
     broken or flaky so is run five times more on the base's own build
     (`verdict::base`): where the base fails it of the same cause, and that
     accounts for the change's failure -- every run there, or some there
@@ -15402,6 +15403,9 @@ develop on 0 or 2 alone.
   where the coordinator rules, with that row, that a check of the
   repository must know the red, cites it, and is never a second record of
   it (decision 0438 point 5, as amended 2027-01-01): no gate honours it.
+- **A red is repeated where it ran, first,** by the command its verdict
+  prints beside it ([`docs/ci.md`](docs/ci.md#from-a-request-to-a-run),
+  "Repeating a red").
 
 ### A test that passes now and then is found before it costs a gate
 

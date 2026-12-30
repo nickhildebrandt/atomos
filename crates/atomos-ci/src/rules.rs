@@ -29,7 +29,7 @@ use crate::evidence::{self, Closing};
 use crate::model::Tier;
 use crate::repository;
 use crate::run::Outcome;
-use crate::verdict::{program, rerun};
+use crate::verdict::program;
 
 /// The rules of `set` over the index of the repository at `root`, what
 /// they found written to `log`, a line each, and how the job came out: no
@@ -515,9 +515,9 @@ fn changed(root: &Path, base: Base, today: Day) -> Result<(Base, History), Unrea
         }
     };
     let last = repository::index(root, &places).map_err(Unread::Index)?;
-    let based = base
-        .commit()
-        .map_or_default(|commit| of_the_base(root, &last, commit, &rerun::runs_of(root)));
+    let based = base.commit().map_or_default(|commit| {
+        of_the_base(root, &last, commit, &crate::run_directory::runs(root))
+    });
     steps.push(Step {
         name: "the index".to_owned(),
         tree: last,
@@ -1934,6 +1934,10 @@ mod tests {
                     program: "window".to_owned(),
                     test: Some((*test).to_owned()),
                     unrepeated: None,
+                    repeat: crate::verdict::rerun::Repeat::Command(format!(
+                        "cargo xtask test --record {} --only {test} --job affected/legacy",
+                        run.display()
+                    )),
                 })
                 .collect(),
             foreign: Vec::new(),

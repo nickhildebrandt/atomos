@@ -1605,18 +1605,15 @@ fn a_failed_test_s_program_is_kept_for_its_rerun() {
     // starts and the jobs' logs know nothing of the rounds' start.
     assert!(crate::verdict::starts(&run).is_empty());
     assert!(matches!(
-        crate::verdict::rerun::start_of(&run, root.path(), "first", (None, None)),
+        crate::verdict::rerun::Lookup::of(&run, root.path(), (None, None))
+            .and_then(|lookup| lookup.start("first", None)),
         Err(crate::verdict::rerun::Unfound::NoTest { .. })
     ));
     let kept = run.join(super::KEPT_FOR_RERUN);
-    let start = crate::verdict::rerun::start_of(
-        &run,
-        root.path(),
-        "first",
-        (Some("test/window"), Some(&kept)),
-    )
-    .map_err(|error| atomos_error::said(&error))
-    .expect("found");
+    let start = crate::verdict::rerun::Lookup::of(&run, root.path(), (None, Some(&kept)))
+        .and_then(|lookup| lookup.start("first", Some("test/window")))
+        .map_err(|error| atomos_error::said(&error))
+        .expect("found");
     assert_eq!(start.program, "/t/window-0123abcd");
     assert_eq!(start.arguments, ["--skip", "gone"]);
     assert_eq!(start.directory, "/w/crates/atomos-a");

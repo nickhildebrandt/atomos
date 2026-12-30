@@ -117,6 +117,17 @@ pub const SAID: &str = "the run's directory: ";
 /// ([`crate::times::again_quiet`]).
 pub const SAID_AGAIN: &str = "the run's directory, once more on the machine quiet: ";
 
+/// The directory a run of the repository at `root` keeps its runs in: its
+/// build directory's `ci/` -- `CARGO_TARGET_DIR`'s where that is set, as
+/// cargo's own -- each run's directory beneath it by its name. One place
+/// for the run that writes them and the command that reads one again
+/// (`cargo xtask test --record`, [`crate::verdict::rerun`]), from whichever
+/// of the repository's directories it is asked.
+#[must_use]
+pub(crate) fn runs(root: &Path) -> PathBuf {
+    crate::task::target_directory(root).join("ci")
+}
+
 /// The note a run whose directory is `directory` says of it as it starts.
 /// The output escapes what would move a terminal's cursor
 /// (`atomos_terminal_text::Foreign::escaped`), so that a directory whose

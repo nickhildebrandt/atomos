@@ -348,10 +348,17 @@ pub static FIRST: Flag = Flag::long(
 pub static ONLY: Flag = Flag::long("only", "run the one test named alone")
     .takes(Argument::new("TEST", Kind::Text).read_as::<String>());
 
+/// `--job`: the job of a run whose log names the test run again.
+pub static JOB_FLAG: Flag = Flag::long(
+    "job",
+    "the job whose log names the test, STAGE/NAME, where the run's logs name it in several",
+)
+.takes(Argument::new("JOB", Kind::Text).read_as::<String>());
+
 /// `--program`: the test program of a run the test is in.
 pub static PROGRAM_FLAG: Flag = Flag::long(
     "program",
-    "the test's program, where its name is in several",
+    "the test's program, where its name is in several: its target as KIND/NAME, or its file",
 )
 .takes(Argument::new("KIND/NAME", Kind::Text).read_as::<String>());
 
@@ -468,6 +475,7 @@ pub static TEST: Command = Command {
         &COMMITS,
         &RECORD,
         &ONLY,
+        &JOB_FLAG,
         &PROGRAM_FLAG,
         &TIMES,
         &CONDITION,
@@ -479,6 +487,7 @@ pub static TEST: Command = Command {
     relations: &[
         Relation::Requires(&RECORD, &ONLY),
         Relation::Requires(&ONLY, &RECORD),
+        Relation::Requires(&JOB_FLAG, &RECORD),
         Relation::Requires(&PROGRAM_FLAG, &RECORD),
         Relation::Requires(&TIMES, &RECORD),
         Relation::Requires(&CONDITION, &RECORD),
