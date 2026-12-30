@@ -903,7 +903,7 @@ fn pages_asked(out: &mut String, config: &Config) {
         let Some(crate::schema::operator_tests::Kind::Http(url, contains)) = test.kind() else {
             continue;
         };
-        if let Some((host, port, path)) = super::super::asks::page(&url.value) {
+        if let Some((host, port, path)) = url.read().and_then(super::super::asks::page_of) {
             world_line(
                 out,
                 Kind::Page,

@@ -92,7 +92,7 @@ pub fn networks(config: &Config) -> Result<String, atomos_tsv::Unwritable> {
             .machine
             .as_ref()
             .and_then(|machine| machine.sockets.iter().find(|(bound, _)| bound == name))
-            .map(|(_, socket)| socket.clone())
+            .map(|(_, socket)| socket.written().to_owned())
             .or_else(|| network.socket.as_ref().map(|port| port.value.clone()));
         let tagged = config.machine.as_ref().map_or_else(
             || network.tagged.as_ref().is_some_and(|tagged| tagged.value),

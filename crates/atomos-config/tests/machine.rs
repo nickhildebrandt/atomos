@@ -138,10 +138,7 @@ fn a_network_on_a_bond_claims_the_bond_in_its_mode_with_every_socket_up() {
         bound.bonds = vec![atomos_config::machine::Bonded {
             network: "uplink".to_owned(),
             mode: mode.to_owned(),
-            sockets: vec![
-                "52:54:00:00:00:01".to_owned(),
-                "52:54:00:00:00:02".to_owned(),
-            ],
+            sockets: vec!["52:54:00:00:00:01".into(), "52:54:00:00:00:02".into()],
         }];
         config.bind(bound).expect("bound");
         atomos_config::expectations::derive(&config)
@@ -195,7 +192,7 @@ fn a_network_on_a_bond_claims_the_bond_in_its_mode_with_every_socket_up() {
     bound.bonds = vec![atomos_config::machine::Bonded {
         network: "uplink".to_owned(),
         mode: "active-backup".to_owned(),
-        sockets: vec!["52:54:00:00:00:01".to_owned()],
+        sockets: vec!["52:54:00:00:00:01".into()],
     }];
     config.bind(bound).expect("bound");
     let check = atomos_config::expectations::derive(&config)
@@ -418,10 +415,7 @@ fn a_bond_in_the_configuration_points_its_claims_at_its_own_lines() {
     bound.bonds = vec![atomos_config::machine::Bonded {
         network: "uplink".to_owned(),
         mode: "802.3ad".to_owned(),
-        sockets: vec![
-            "52:54:00:00:00:01".to_owned(),
-            "52:54:00:00:00:02".to_owned(),
-        ],
+        sockets: vec!["52:54:00:00:00:01".into(), "52:54:00:00:00:02".into()],
     }];
     config.bind(bound).expect("bound");
     let claims = atomos_config::expectations::derive(&config);
@@ -460,7 +454,7 @@ fn the_networks_checked_at_boot_are_those_updated_on_that_the_machine_binds_to_a
                   vault:\n  unlock: passphrase\n";
     let mut config = wired_on(blocks, source);
     let hostname = config.host_name().to_owned();
-    let card = |network: &str, socket: &str| (network.to_owned(), socket.to_owned());
+    let card = |network: &str, socket: &str| (network.to_owned(), socket.into());
     config
         .bind(Machine {
             hostname,
@@ -535,14 +529,11 @@ fn the_cards_a_machine_s_settings_bond_are_counted_where_the_ingress_program_jud
                 bonds: vec![atomos_config::machine::Bonded {
                     network: "n1".to_owned(),
                     mode: "802.3ad".to_owned(),
-                    sockets: vec![
-                        "52:54:00:00:00:01".to_owned(),
-                        "52:54:00:00:00:02".to_owned(),
-                    ],
+                    sockets: vec!["52:54:00:00:00:01".into(), "52:54:00:00:00:02".into()],
                 }],
                 sockets: names
                     .iter()
-                    .map(|name| (name.clone(), "trunk".to_owned()))
+                    .map(|name| (name.clone(), "trunk".into()))
                     .collect(),
                 ..wiring("gw")
             })

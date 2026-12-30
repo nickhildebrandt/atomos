@@ -12,8 +12,11 @@ use std::fmt::Write as _;
 
 use atomos_config::error::Error;
 use atomos_config::expectations::{Breaker, Check, Level, Stopped, derive};
+use atomos_config::schema::{Read, Reading};
 use atomos_config::threats::{blocking, country_set, fetched, left_out, narrowings};
 use atomos_feeds::feed::Feed;
+use atomos_text_location::Location;
+use atomos_yaml::Spanned;
 
 use common::projects::{machine, on};
 use common::refusals::{expect_contradiction_on, expect_invalid_on};
@@ -845,9 +848,14 @@ fn the_server_that_keeps_the_domain_is_needed_where_it_is_an_address() {
             needs(&config)
         );
         // A server that names no host -- which reading refuses -- adds
-        // nothing.
+        // nothing: written so, and read anew as the file is read.
         if let Some(dyndns) = config.dyndns.as_mut() {
+            fn nothing<T: Reading>() -> Read<T> {
+                Read::new(Spanned::new(String::new(), Location::UNKNOWN))
+            }
             dyndns.server.value = String::new();
+            dyndns.dyndns2 = dyndns.dyndns2.as_ref().map(|_| nothing());
+            dyndns.rfc2136 = dyndns.rfc2136.as_ref().map(|_| nothing());
         }
         assert!(
             !needs(&config)
