@@ -111,12 +111,17 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
     // hardware alone runs, and is asked (V5). A virtual machine's image
     // with no server to ask, there it has no hypervisor's clock: nothing
     // can set its clock, which the bench's honest fact is (UNSET_ON_A_BENCH).
+    // And as every PC atomos runs on, it has an IOMMU (Intel's, as QEMU
+    // emulates it): a machine that shows no sign of a hypervisor is judged
+    // as one of its own, whose devices the IOMMU must translate
+    // (`hardening:kernel/devices_translated`, REQ-PERIPHERAL-101).
     let mut machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
         &at,
         &machine::Machine {
             memory: atomos_qemu::machine::mebibytes(2048),
             identity: bench(&at),
+            iommu: machine::Iommu::Intel,
             credentials: qemu::failing(&UNSET_ON_A_BENCH.map(|(claim, _)| claim))
                 .into_iter()
                 .collect(),
@@ -166,6 +171,7 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
         machine::Machine {
             memory: machine::mebibytes(2048),
             identity: bench(&at),
+            iommu: machine::Iommu::Intel,
             disks: beside.to_vec(),
             ..described(&at)
         },
