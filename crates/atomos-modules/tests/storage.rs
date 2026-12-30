@@ -1295,13 +1295,22 @@ fn a_filesystem_named_by_uuid_or_label_is_mounted_on_any_target_with_nothing_ins
     );
 }
 
+/// Verifies: REQ-PERM-183. Technique: partition. Oracle: specification.
 #[test]
-fn a_person_s_home_a_dataset_holds_is_given_to_them_at_every_start() {
-    // Every dataset the pools' units make is root's: the rules make each
-    // person's home the person's, once the local filesystems are mounted
-    // -- at the home or below a dataset above it -- and a filesystem that
-    // holds no home writes none. A mount holds none: it is refused at a
+fn a_person_s_home_is_made_given_or_left_by_what_holds_it() {
+    // One partition each: a home below a dataset's top, made by the start
+    // only where it is not there (`:`); a dataset's top that is a home,
+    // root's as ZFS makes it, given at every start until roadmap M6.39's
+    // dataset homes are made the measured way; and a filesystem that holds
+    // no home, which writes none. A mount holds none: it is refused at a
     // home.
+    let rules_of = |image: &atomos_modulekit::rootfs::Rootfs| {
+        text(image, atomos_config::schema::storage::HOMES_MADE)
+            .lines()
+            .filter(|line| line.starts_with("d "))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
     let pooled = |datasets: &str| {
         build(
             &format!(
@@ -1318,25 +1327,27 @@ fn a_person_s_home_a_dataset_holds_is_given_to_them_at_every_start() {
         "      - name: ada\n        path: /home/ada\n      - name: svc\n        path: \
          /home/svc\n      - name: srv\n        path: /srv\n",
     );
-    let rules = text(&image, atomos_config::schema::storage::HOMES_OWNED);
-    assert!(rules.ends_with("d /home/ada 0700 ada ada -\n"), "{rules}");
-    let given: Vec<&str> = rules
-        .lines()
-        .filter(|line| line.starts_with("d "))
-        .collect();
-    assert_eq!(given, ["d /home/ada 0700 ada ada -"], "{rules}");
-    // A dataset above the homes holds every person's: each made there and
-    // given, the dataset itself root's.
+    assert_eq!(rules_of(&image), ["d /home/ada 0700 ada ada -"]);
+    // A dataset above the homes holds every person's: each made there where
+    // it is not there yet, the dataset itself root's.
     let image = pooled("      - name: homes\n        path: /home\n");
-    let rules = text(&image, atomos_config::schema::storage::HOMES_OWNED);
-    let given: Vec<&str> = rules
-        .lines()
-        .filter(|line| line.starts_with("d "))
-        .collect();
     assert_eq!(
-        given,
-        ["d /home/ada 0700 ada ada -", "d /home/bea 0700 bea bea -"],
-        "{rules}"
+        rules_of(&image),
+        [
+            "d /home/ada :0700 :ada :ada -",
+            "d /home/bea :0700 :bea :bea -"
+        ]
+    );
+    // Both at once: her dataset given, his home in the dataset above made.
+    let image = pooled(
+        "      - name: homes\n        path: /home\n      - name: ada\n        path: /home/ada\n",
+    );
+    assert_eq!(
+        rules_of(&image),
+        [
+            "d /home/ada 0700 ada ada -",
+            "d /home/bea :0700 :bea :bea -"
+        ]
     );
     for image in [
         build(
@@ -1345,24 +1356,30 @@ fn a_person_s_home_a_dataset_holds_is_given_to_them_at_every_start() {
         ),
         pooled("      - name: srv\n        path: /srv\n"),
     ] {
-        assert!(!image.exists(atomos_config::schema::storage::HOMES_OWNED));
+        assert!(!image.exists(atomos_config::schema::storage::HOMES_MADE));
     }
 }
 
-/// Requirement: a person's home a filesystem holds is the person's and
-/// `0700` at every start, made where it is not there, and the places of it
-/// the session sees are made in it after, by the person's own unit.
-/// Technique: the image's homes' rule applied by systemd-tmpfiles in a root
-/// of the test's own, as `systemd-tmpfiles-setup.service` applies it, then
-/// the session's places applied below the home alone, as the person's unit
-/// applies them (`--prefix`): a home opened as ZFS makes a dataset's top,
-/// and a home not there, below a filesystem above it. Oracle:
-/// tmpfiles.d(5)'s `d`, which adjusts what is there, and `--prefix`. The
-/// owner given by root is the booted machine's to show (the versions
-/// machine's QEMU test): here every directory is the test's.
+/// Requirement: a person's home below a dataset's top is made the
+/// person's and `0700` where it is not there, and left as it is found where
+/// it is; a dataset's top that is a home is the person's and `0700` at every
+/// start; the places of it the session sees are made in it after, by the
+/// person's own unit. Technique: the image's homes' rule applied by
+/// systemd-tmpfiles in a root of the test's own, as
+/// `systemd-tmpfiles-setup.service` applies it, then the session's places
+/// applied below the home alone, as the person's unit applies them
+/// (`--prefix`): a home there already, open, and a home not there, below a
+/// dataset above it; and a dataset's top at the home, open as ZFS makes it.
+/// Oracle: tmpfiles.d(5)'s `d`, which adjusts what is there, and with its
+/// mode, user and group marked `:` applies them only as it makes the
+/// directory; and `--prefix`. The owner given by root is the booted
+/// machine's to show (the versions machine's QEMU test): here every
+/// directory is the test's.
+///
+/// Verifies: REQ-PERM-183. Technique: state-transition. Oracle: reference.
 #[test]
 #[ignore = "an oracle: needs systemd-tmpfiles, and the mechanism stage runs it"]
-fn systemd_tmpfiles_makes_a_held_home_hers_and_her_session_s_places_in_it() {
+fn systemd_tmpfiles_makes_a_home_not_there_hers_and_leaves_one_there_as_found() {
     use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 
     let at = |datasets: &str| {
@@ -1375,9 +1392,12 @@ fn systemd_tmpfiles_makes_a_held_home_hers_and_her_session_s_places_in_it() {
             &Recording::default(),
         )
     };
-    for (image, there) in [
-        (at("      - name: ada\n        path: /home/ada\n"), true),
-        (at("      - name: homes\n        path: /home\n"), false),
+    let below = at("      - name: homes\n        path: /home\n");
+    let given = at("      - name: ada\n        path: /home/ada\n");
+    for (image, there, home) in [
+        (&below, true, 0o755),
+        (&below, false, 0o700),
+        (&given, true, 0o700),
     ] {
         let temporary = tempfile::Builder::new()
             .prefix("atomos-homes-")
@@ -1387,11 +1407,11 @@ fn systemd_tmpfiles_makes_a_held_home_hers_and_her_session_s_places_in_it() {
         let uid = std::fs::metadata(root).expect("its owner").uid();
         let mut files = Vec::new();
         for (rules, name) in [
-            (atomos_config::schema::storage::HOMES_OWNED, "homes.conf"),
+            (atomos_config::schema::storage::HOMES_MADE, "homes.conf"),
             (atomos_modules::storage::SESSION_PLACES, "session.conf"),
         ] {
             let file = root.join(name);
-            let rules = text(&image, rules)
+            let rules = text(image, rules)
                 .replace(" ada ada ", &format!(" {uid} {uid} "))
                 .replace(":ada", &format!(":{uid}"));
             std::fs::write(&file, rules).expect("written");
@@ -1404,7 +1424,7 @@ fn systemd_tmpfiles_makes_a_held_home_hers_and_her_session_s_places_in_it() {
                 root.join("home/ada"),
                 std::fs::Permissions::from_mode(0o755),
             )
-            .expect("opened as ZFS makes a dataset's top");
+            .expect("opened, as a home somebody opened is");
         }
         // The homes' rule as systemd-tmpfiles-setup.service applies it, then
         // the places' as her unit does.
@@ -1413,7 +1433,7 @@ fn systemd_tmpfiles_makes_a_held_home_hers_and_her_session_s_places_in_it() {
         };
         for words in [
             vec!["--create".to_owned(), homes.display().to_string()],
-            as_her_unit_runs_it(&image, places),
+            as_her_unit_runs_it(image, places),
         ] {
             let applied = atomos_testkit::run::command("systemd-tmpfiles")
                 .arg(format!("--root={}", root.display()))
@@ -1422,13 +1442,17 @@ fn systemd_tmpfiles_makes_a_held_home_hers_and_her_session_s_places_in_it() {
                 .expect("systemd-tmpfiles runs");
             assert!(applied.status.success(), "{applied:?}");
         }
-        for place in ["home/ada", "home/ada/.config", "home/ada/.config/dconf"] {
+        for (place, mode) in [
+            ("home/ada", home),
+            ("home/ada/.config", 0o700),
+            ("home/ada/.config/dconf", 0o700),
+        ] {
             let metadata = std::fs::symlink_metadata(root.join(place))
                 .unwrap_or_else(|error| panic!("{place}: {}", atomos_error::said(&error)));
             assert!(metadata.is_dir(), "{place}");
             assert_eq!(
                 (metadata.mode() & 0o7777, metadata.uid()),
-                (0o700, uid),
+                (mode, uid),
                 "{place}, the home there before: {there}"
             );
         }
