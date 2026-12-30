@@ -25,6 +25,18 @@ firewall:
     - from: lan
       to: fibre
 
+# What the firewall does with a packet from the LAN to the internet, asked
+# of the atomos Network Manager as an administrator asks it: the call reads
+# the image's ruleset under the service's AppArmor profile, enforced.
+tests:
+  - name: a-packet-explained
+    command:
+      - /usr/bin/varlinkctl
+      - call
+      - /run/atomos-network-manager/de.ts13.atomos.NetworkManager
+      - de.ts13.atomos.NetworkManager.ExplainPacket
+      - '{"packet": {"input": "lan", "protocol": 6, "source": "192.168.43.150", "destination": "9.9.9.9", "sourcePort": 40000, "destinationPort": 443}}'
+
 vault:
   unlock: hypervisor
 
