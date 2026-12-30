@@ -1,9 +1,255 @@
 ---
 type: how-to
 area: users
-status: planned
+listing: projects/office-machines
 ---
 
 # Manage administrators and the recovery key
 
-Admit and remove administrators, renew keys, and rotate or use the recovery key.
+Admit an administrator to a project, change what they may do, renew your
+own key, remove an administrator, and use or replace the project's recovery
+key. Each change is signed by an owner's key -- an administrator who holds
+the right `full` -- and lands in the project file, so that every machine of
+the project reads the same list.
+
+## Before you begin
+
+- A project of yours, in a Git repository that every administrator works
+  from: the list of administrators is in the project file, and each change
+  to it is a change of the file to commit.
+- Your administrator key, which `atomos init` or `atomos admin init` made,
+  at `~/.ssh/id_atomos`, and its passphrase. Every command below that signs
+  asks for it.
+- What the five rights allow, and why the list is the only place they are
+  granted, is explained in [Administrators and their
+  rights](../../concepts/administrators-and-rights.md). An administrator
+  has no account on a machine for being one. [Add users and SSH
+  keys](add-users-and-ssh-keys.md) adds a person who signs in to one.
+
+## See who administers the project
+
+`atomos admin list` shows every administrator, their rights and when each
+key expires, and the recovery key with its uses. It asks for no passphrase:
+the list is in the project file, in the clear.
+
+```console
+$ atomos admin list
+┌─ Administrators of atomos.project.yaml ─[..]
+│ reader (you)      expires [..], in [..] days [..]
+│                   you@example.org [..]
+│                   full [..]
+│                   SHA256:[..] [..]
+│                   the first, admitted by themselves [..]
+│ the recovery key  made [..], vouched for by reader [..]
+│                   SHA256:[..] [..]
+│                   used 0 time(s), 0 not confirmed [..]
+└─[..]
+```
+
+## Admit an administrator
+
+Two people take part: the one to be admitted, and an owner.
+
+1. The new administrator asks to be admitted. In their own checkout of the
+   project, they run `atomos admin init <their name> --mail <their
+   address>`. It makes their key where they have none, under a passphrase
+   it asks for twice, and writes their entry into the project file, asking
+   to be admitted. They commit the change and send it to you.
+2. You admit them, with the rights they need and nothing more:
+   `atomos admin add bert --right diagnostics`. A right other than `full`
+   may be limited to some machines or sites, `--right
+   rollout:sites=office`. The command shows the fingerprint of the key the
+   file lists for them: compare it with the one they read to you, and
+   confirm. Your key signs their entry and their rights, and where you
+   grant `full`, the vault is sealed for their key as well.
+
+Where the person is not listed yet, admit them in one step with their
+public key, their mail address and the fingerprint they read to you, which
+the command holds the key to before it signs:
+
+```console
+$ atomos admin add bert --right diagnostics --mail bert@example.org --key "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEU5/QwNu0S1xDY+jCb0EZbiWwklrjAgMqtSrgDFquz1 bert@laptop" --fingerprint SHA256:1bP3mcnTJaAorDC7YfG5wvFJU8bgbu7tbUoXJx/YVQE
+┌─ Administrator admitted ─[..]
+│ Name         bert [..]
+│ Fingerprint  SHA256:1bP3mcnTJaAorDC7YfG5wvFJU8bgbu7tbUoXJx/YVQE [..]
+│ Rights       diagnostics [..]
+│ Admitted by  reader [..]
+│ Vault        atomos.project.vault, not theirs: it is encrypted to the owners alone, and no right [..]
+│              but `full` reads a secret (decision 0096); it keeps their admission [..]
+└─[..]
+```
+
+Your key signs their admission, and asks for its passphrase first, as every
+command below that signs does.
+
+## Change what an administrator may do
+
+`atomos admin set` appoints an administrator anew: they hold the rights
+it names, and no others. Gaining `full` seals the vault for their key;
+losing it seals the vault anew without them. `--dry-run` says what would
+change, and changes and asks nothing. In the project where you admitted
+`bert`:
+
+```console
+$ atomos admin add bert --right diagnostics --mail bert@example.org --key "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEU5/QwNu0S1xDY+jCb0EZbiWwklrjAgMqtSrgDFquz1 bert@laptop" --fingerprint SHA256:1bP3mcnTJaAorDC7YfG5wvFJU8bgbu7tbUoXJx/YVQE
+...
+$ atomos admin set bert --right rollout --right diagnostics --dry-run
+┌─ Administrator would be appointed anew ─[..]
+│ Name                bert [..]
+│ Was                 diagnostics [..]
+│ Is                  rollout; diagnostics [..]
+│ Signed by           reader [..]
+│ Vault               atomos.project.vault, as it is [..]
+│ Asked when it runs  the passphrase of your administrator key, which signs the appointment and [..]
+│                     opens the vault [..]
+└─[..]
+$ atomos admin set bert --right rollout --right diagnostics
+┌─ Administrator appointed anew ─[..]
+│ Name       bert [..]
+│ Was        diagnostics [..]
+│ Is         rollout; diagnostics [..]
+│ Signed by  reader [..]
+└─[..]
+```
+
+## Renew your key
+
+Your key expires a year after it was made, and `atomos validate` warns of
+it in the thirty days before. Renew it before the day or within the month
+after: `atomos key rotate administrator` makes a new key under the same
+passphrase, signed by the old one, signs every admission you made again
+and seals the vault for the new key. Run it in each project you
+administer, then `atomos key retire administrator` takes the old key away.
+A key past the month after its day is not renewed: another owner admits
+you again.
+
+```console
+$ atomos key rotate administrator
+┌─ Key renewed ─[..]
+│ Name          reader [..]
+│ Key           [..]/.ssh/id_atomos [..]
+│ Fingerprint   SHA256:[..] [..]
+│ Good          from [..] to the day before [..] [..]
+...
+│ Vault         atomos.project.vault, encrypted anew, to the new key in place of the old [..]
+├─ Next ─[..]
+...
+└─[..]
+$ atomos key retire administrator
+┌─ Key before forgotten ─[..]
+│ Taken away  [..]/.ssh/id_atomos.previous [..]
+...
+└─[..]
+```
+
+## Remove an administrator
+
+`atomos admin remove` takes an administrator off the list:
+
+```console
+$ atomos admin add bert --right diagnostics --mail bert@example.org --key "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEU5/QwNu0S1xDY+jCb0EZbiWwklrjAgMqtSrgDFquz1 bert@laptop" --fingerprint SHA256:1bP3mcnTJaAorDC7YfG5wvFJU8bgbu7tbUoXJx/YVQE
+...
+$ atomos admin remove bert
+┌─ Administrator removed ─[..]
+│ Name         bert [..]
+│ Fingerprint  SHA256:1bP3mcnTJaAorDC7YfG5wvFJU8bgbu7tbUoXJx/YVQE [..]
+│ Vault        not encrypted anew: they held no `full`, and the vault was never theirs [..]
+└─[..]
+```
+
+Where they held `full`, the vault is sealed anew for those who stay, and
+the summary names every secret they could read, with how to change it:
+removing them stops what they read from now on, not what they read before.
+Where they vouched for the recovery key, they may hold its paper: remove
+them with `--rotate-recovery`, which replaces the recovery key first, as
+[Replace the recovery key](#replace-the-recovery-key) describes, and has you
+type its words back between its boxes:
+
+```console
+$ atomos admin add bert --right full --mail bert@example.org --key "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEU5/QwNu0S1xDY+jCb0EZbiWwklrjAgMqtSrgDFquz1 bert@laptop" --fingerprint SHA256:1bP3mcnTJaAorDC7YfG5wvFJU8bgbu7tbUoXJx/YVQE
+...
+$ atomos admin remove bert --rotate-recovery --recovery-key-file recovery.txt
+┌─ Recovery key to write down ─[..]
+...
+└─[..]
+┌─ Recovery key replaced ─[..]
+...
+└─[..]
+┌─ Administrator removed ─[..]
+│ Name         bert [..]
+│ Fingerprint  SHA256:1bP3mcnTJaAorDC7YfG5wvFJU8bgbu7tbUoXJx/YVQE [..]
+│ Vault        atomos.project.vault, encrypted anew to the 1 who stay, and to the recovery key [..]
+├─ To rotate ─[..]
+│ Why  bert could read every entry of atomos.project.vault, and a copy of the vault they kept [..]
+│      opens with their key still [..]
+...
+└─[..]
+```
+
+## Use the recovery key
+
+Where no owner is left -- the only owner's computer lost, the last owner
+gone -- the recovery key admits one: `atomos admin add anna --recovery
+--right full`, with its 27 words typed in as the paper shows them. The use
+is recorded in the project file, and `atomos validate`, `atomos build` and
+`atomos test` say it as the warning `recovery-key-used` until another
+administrator confirms it: `atomos admin confirm anna --because "the only
+owner's computer was stolen"`. Nobody confirms a use that admitted
+themselves.
+
+## Replace the recovery key
+
+Replace it where its paper may have been seen, or when a person who
+vouched for it leaves, with `atomos key rotate recovery`. The new key's 27
+words are shown once, and you type them back -- or they are written to a
+file, `--recovery-key-file`, with `--blank-sheet-output` for a sheet to
+write them on by hand. Only then is the vault sealed anew for the
+administrators and the new key:
+
+```console
+$ atomos key rotate recovery --recovery-key-file recovery.txt
+┌─ Recovery key to write down ─[..]
+│ Key         PROJECT RECOVERY KEY: opens office's machines and backups [..]
+│ Written to  recovery.txt, for you alone [..]
+├─ Keep it ─[..]
+...
+│ Then        type the 27 words back below, from the paper: nothing is made until they match [..]
+...
+└─[..]
+┌─ Recovery key replaced ─[..]
+│ Fingerprint  SHA256:[..] [..]
+│ Scope        office [..]
+│ Replaced     SHA256:[..], made [..]: it opens [..]
+│              nothing written from now, and admits nobody [..]
+│ Made by      reader [..]
+│ Vault        atomos.project.vault, encrypted anew, to the new key in place of the old [..]
+...
+└─[..]
+```
+
+Between the two boxes, type the 27 words back from your paper. Then
+delete `recovery.txt`, or keep it as safely as the paper. Keep the paper
+where you keep other documents that must not be lost: atomos keeps the key
+nowhere.
+
+## Verify
+
+`atomos admin list` shows the list as it is now. Commit the project file,
+so that every administrator works from the same list, and check the
+project:
+
+```console
+$ atomos validate
+...
+```
+
+A list changed by hand -- a right edited, an entry copied -- no longer
+matches its signatures, and `atomos validate` refuses it, naming the
+difference.
+
+## Related
+
+- [Administrators and their
+  rights](../../concepts/administrators-and-rights.md)
+- [Add users and SSH keys](add-users-and-ssh-keys.md)
+- `atomos admin` and `atomos key`
