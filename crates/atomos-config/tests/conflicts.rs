@@ -440,7 +440,7 @@ fn a_service_on_the_resolver_s_port_is_refused_by_its_conflict_with_its_why_path
 fn a_contradiction_no_check_words_still_stops_validate() {
     let at = a_providing_gateway("mounts:\n  - path: /tmp\n    label: one\n");
     let Err(atomos_config::error::Error::Unacknowledged(stopped)) =
-        warnings::acknowledged("gw.atomos.yaml", &at)
+        warnings::acknowledged("gw.atomos.yaml", &at.clone().into())
     else {
         panic!("a contradiction stops validate");
     };

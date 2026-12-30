@@ -77,11 +77,18 @@ fn show(arguments: &DocShowArguments, output: &Output) -> Result<(), Error> {
 
 /// Each of `machines`, `project`'s assembled in its order, bound by
 /// [`crate::claiming::bound`] from the keys beside the project, with
-/// nothing made, and what it claims.
+/// nothing made: its claims derived once of it as bound, and the protection
+/// matrix read off them.
 fn bound(
     project: &Arc<crate::reading::Resolution>,
     machines: &[crate::reading::Machine],
-) -> Result<Vec<(collect::Assembled, crate::claiming::Claimed)>, Error> {
+) -> Result<
+    Vec<(
+        collect::Assembled,
+        atomos_config::protection::matrix::Matrix,
+    )>,
+    Error,
+> {
     let mut out = Vec::new();
     for (place, machine) in project.places().into_iter().zip(machines) {
         let display = place.file().display().to_string();
@@ -90,13 +97,13 @@ fn bound(
             config: machine.config.clone(),
             lagging: Vec::new(),
         };
-        let (claimed, ()) = crate::claiming::bound(
+        let (protection, ()) = crate::claiming::bound(
             &display,
             &mut read,
             &crate::claiming::Binding::beside(&place, None),
             |_| Ok(()),
         )?;
-        out.push((read, claimed));
+        out.push((read, protection));
     }
     Ok(out)
 }

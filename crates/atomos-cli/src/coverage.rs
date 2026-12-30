@@ -63,14 +63,14 @@ fn show(arguments: &CoverageShowArguments, output: &Output) -> Result<(), Error>
         let reading = Reading::on(&route);
         let (display, mut read) = reading::checked(place, &route, &reading)?;
         // The claims `validate` lists, of the machine bound as it binds it.
-        let (claimed, ()) = crate::claiming::bound(
+        crate::claiming::bound(
             &display,
             &mut read,
             &crate::claiming::Binding::beside(place, None),
             |_| Ok(()),
         )?;
         route.plan();
-        let mut coverage = covered(&read.config, &claimed.claims);
+        let mut coverage = covered(&read.config, read.config.claims());
         hosts.push(coverage.host.clone());
         if let Some(record) = &record {
             for note in uncounted(&coverage, record) {
