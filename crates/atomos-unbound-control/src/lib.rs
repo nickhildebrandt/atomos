@@ -37,7 +37,10 @@
 //! so.
 //!
 //! The commands it knows are the ones atomos gives: a new user adds its
-//! command to [`command::Command`], with its line and its tests.
+//! command to [`command::Command`], with its line and its tests. Among
+//! them, the flushes a way out's return tells: what Unbound learnt of its
+//! servers, the questions waiting on them and the failed answers it kept,
+//! forgotten, and a name forgotten for a claim to ask it anew.
 
 #![forbid(unsafe_code)]
 
