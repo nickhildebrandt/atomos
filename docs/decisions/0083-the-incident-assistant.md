@@ -5,7 +5,9 @@
 M4.42-M4.53) · **Amends:** Q-386 (exercises, not only restores, run in the
 simulation alone) · **Amended by:** the owner's voice of 2026-12-22: journals
 are not sealed until atomos's own sealer (roadmap M4.123) -- see the
-amendment at the end · **Research:** atomos-coordination
+amendment at the end;
+[0418](0418-every-act-on-its-actor-s-permission-alone.md), 2026-12-27 (an
+incident closed by one administrator who holds `full`) · **Research:** atomos-coordination
 `research/incident-assistant.md`; the rebuild's order of secrets from
 `research/cluster-secrets.md` §4.6 · **Paragraphs:** §6a, §12, §12d
 
@@ -151,3 +153,14 @@ one. The rule now: a person detects an incident and starts it, except that
 a containment of decision 0161 opens one by itself; no other alert does.
 How that opening is signed or adopted, given that an event is signed only
 by an administrator's personal key, is a detail still to be written.
+
+### 2026-12-27: an incident closed by one administrator
+
+[Decision 0418](0418-every-act-on-its-actor-s-permission-alone.md) (the
+owner, voice, about 19:12, D-20261227-1912: every act on its actor's
+permission alone). **Closing** needs no second administrator's
+acknowledgement any more: an incident is closed by one administrator who
+holds `full`, signed in its record with what was found and why, and is
+still refused while an administrator-supplied secret keeps its old value.
+Closing ends the reminder, never the delivery: every other administrator
+is told of the incident and of its closing, with who closed it and why.

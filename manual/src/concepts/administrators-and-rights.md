@@ -62,7 +62,7 @@ combine them into roles:
 | `rollout` | Start, pause and advance the rollout of a version already signed, and of security updates | The project, some machines, or some sites |
 | `enrol` | Install a device and admit it to the project | The project, some machines, or some sites |
 | `diagnostics` | Read a machine's state, without changing it | The project, some machines, or some sites |
-| `lock` | Lock a device, and unlock it again | The project, some machines, or some sites |
+| `lock` | Lock a device; unlocking it is an owner's act | The project, some machines, or some sites |
 
 This is least privilege (NIST SP 800-53, AC-6) with a catalogue the product
 decides. Systems that let each customer define roles -- Active Directory's
@@ -134,9 +134,9 @@ waits for Identity's persons (roadmap M6.25, M6.26).
 ## Your administrator key
 
 Each administrator has one key of their own, an Ed25519 key in OpenSSH's
-format. It signs what they do in a project -- an admission, a version,
-an approval and, where they choose, their Git commits -- and it opens the vault
-where they are an owner.
+format. It signs what they do in a project -- an admission, a version
+and, where they choose, their Git commits -- and it opens the vault where
+they are an owner.
 
 `atomos admin init` lists you in a project. Where you have no key, it makes
 one, at the path `ATOMOS_ADMIN_KEY` names or at `~/.ssh/id_atomos`, beside
@@ -416,19 +416,20 @@ too where they hold `full`.
 Each use is recorded in the project file under `recovery.used`, signed by
 the recovery key and naming the admission by its digest. `atomos
 validate`, `atomos build` and `atomos test` say it, with their other
-warnings at the end, as `recovery-key-used`, until another administrator
-confirms it with `atomos admin confirm <name> --because <why>`. That signs
-the use and the reason, on one line, under the use's `confirmed`.
+warnings at the end, as `recovery-key-used`, until an administrator who
+holds `full` -- the one the use admitted too -- confirms it with `atomos
+admin confirm <name> --because <why>`. That signs the use and the reason,
+on one line, under the use's `confirmed`. Confirming ends the warning,
+never the telling: every other administrator is told of the use, with who
+confirmed it and why. Until the work roadmap M3.113's note of 2026-12-27
+names lands, `atomos admin confirm` still refuses the administrator the
+use admitted, and one whose admission leads back through that use.
 
 The warning cannot be silenced like other warnings. An entry in the
 `acknowledge` block would silence the next use too, before anyone read it,
-and a line written by hand in the file is anyone's. The confirmation is
-refused where the use admitted you, or where your own admission leads back
-through that use or through another use that nobody confirmed: nobody
-vouches for their own admission, directly or by way of another. Where
-nobody can confirm it, the use stays said, and says why. A confirmation is
-its administrator's word: when they are removed, it
-leaves with them, and the use is said again.
+and a line written by hand in the file is anyone's. A confirmation is its
+administrator's word: when they are removed, it leaves with them, and the
+use is said again.
 
 ### Replacing it
 
@@ -448,32 +449,22 @@ the old paper may have been seen:
 - The summary names every entry of the vault with how to make it anew,
   because whoever saw the old paper could open the vault.
 
-## Approving what the velocity brake holds
+## When the velocity brake raises an alarm
 
-[The velocity brake](the-velocity-brake.md) holds back a publication that
-goes too far or needs a second pair of eyes, and `atomos approve` releases
-it with an administrator's signature. What an administrator signs there,
-and when a signature counts:
+No act waits for a second administrator: each takes effect on the
+signature of the one administrator who holds the right it uses, and
+[the velocity brake](the-velocity-brake.md) counts it. Past a limit, an
+act of an administrator who holds `full` is done, recorded and raises an
+alarm; an act of anyone else is refused, and nobody releases it. If it is
+to be done, an administrator who holds `full` does it, as an act of their
+own, counted as theirs.
 
-- **Every act is shown before anything is signed**: the version
-  published, each administrator added or removed, each limit raised. Without
-  `--yes`, you are asked to type `yes` once every act was shown. The
-  approval names the project, the reason and, for each publication, its
-  signer and every act it makes.
-- **The approval lies beside the version it approves**, as
-  `approval.<SHA-256>` in the versions kept of the machine, beside its keys.
-  `atomos publish` hands it to the machine when the machine asks for it.
-- **The second signature confirms, it does not change.** A second
-  administrator runs the same command without a reason of their own, is
-  shown the acts the first signed, counted again, and then signs the
-  first's reason. An approval that names other acts than the publications make
-  now, or another reason, is refused.
-- **The same key twice is one pair of eyes**, and refused. A key the
-  project does not admit, or one that is not valid today, signs nothing.
-- **Nothing waits.** An approval is complete the moment its last signature
-  is made. A publication that was held back is then put in place, with the
-  approval beside it, for `atomos publish` to push, and the project's record
-  of what was published names the acts approved and by whom.
+An alarm stays open until one administrator who holds `full` closes it,
+with a signed word saying what was found and why; the administrator whose
+act it was may be that one. Closing ends the reminder, never the telling:
+every other administrator is told of the act, closed or not, with who
+closed it and why. Whoever finds a burst they did not make suspends the
+key at once, alone, as any administrator who holds `full` may.
 
 ## The admission register of a project without a plane
 
@@ -554,14 +545,19 @@ contract needs, and let their key expire when the contract ends.
 
 ## What is not built yet
 
+- Closing an alarm of the velocity brake: no command closes one yet, and
+  the device's updater still blocks an owner past a limit and asks the
+  consents decision 0418 ended, until the work roadmap M4.56's note of
+  2026-12-27 names lands.
 - Root on a machine: only the administrators who hold `full` there act as
   root, through `run0` and under their own names. No group and no `sudo`
   grant it, and no other right and nobody else does. `run0` asks atomos's
   own authority, which is not built yet (roadmap M4.125); until it is, no
   person's account on a machine reaches root.
 - `rollout`, `enrol` and `lock` are signed into the list, and the velocity
-  brake asks the list who may co-sign an act; the places that enforce them
-  arrive with the Management Server's rollouts, enrolment and lock command.
+  brake asks the list whether the actor holds the right used; the places
+  that enforce them arrive with the Management Server's rollouts,
+  enrolment and lock command.
 - `diagnostics` admits an administrator to the machine's attested report,
   read from afar over atomos's own TLS; the report arrives with the
   Management Server's fleet view and `atomos status`.

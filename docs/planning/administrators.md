@@ -194,7 +194,7 @@ written.
 | | What | Effect | Handling |
 | --- | --- | --- | --- |
 | R1 | A renewal's day is its renewer's word: the signature carries no time, and without a Management Server nothing with a clock of its own sees the renewal before it is in the list | An old key that leaks -- from a backup, a machine given away -- can be chained forward: a renewal backdated into its month of grace, signed by it, then another by the new key the same way, a year at a time, to today; the chain reads | Bounded: a year at most per key, no day to come, forward only, one successor per key, each refused where the project is read and tested (`a_backdated_chain_is_held_to_a_year_a_link_and_to_today`, `a_key_renewed_twice_or_a_link_rewritten_is_refused_naming_both_places`); every renewal is a signed commit in a history the other administrators pull and see; `atomos admin remove` takes the person's whole chain out at once. Closed where there is a Management Server: its push hook is the clock, and refuses a renewal dated more than a day from it and a link rewritten (M9.21), and devices take only what it let in (M18.27). Recommended for every project where a leaked old key matters, by the risk analysis; accepted without one, the owner's decision pending (Q-389) |
-| R2 | The recovery key's paper is a bearer token, and its uses are dated by their user | Whoever holds a current paper admits whom they like and opens the vault, and dates the use as they like; a paper copied while it was current stays a secret of that day's vault | Bounded: every use is recorded, signed and said by every build until an administrator admitted independently of it -- not by way of the use, nor of another nobody confirmed -- signs that it was right; where every administrator came by the key, it stays said; the paper is replaced with `atomos key rotate recovery`, after which what the old key signs is refused unless its replacement covers it -- a leaked old paper admits nobody, whatever day it writes -- and the vault is encrypted anew; removing the administrator who vouched for the key is refused without replacing it. What stays: a paper copied before it was replaced opens the vault as it was then, as a removed administrator's key does; and the day of a use is its user's word. Closed where there is a Management Server: its push hook is the clock a use is dated by (M9.21) |
+| R2 | The recovery key's paper is a bearer token, and its uses are dated by their user | Whoever holds a current paper admits whom they like and opens the vault, and dates the use as they like; a paper copied while it was current stays a secret of that day's vault | Bounded: every use is recorded, signed and said by every build until an administrator who holds `full` signs that it was right, and told to every other administrator with who signed it and why; the paper is replaced with `atomos key rotate recovery`, after which what the old key signs is refused unless its replacement covers it -- a leaked old paper admits nobody, whatever day it writes -- and the vault is encrypted anew; removing the administrator who vouched for the key is refused without replacing it. What stays: a paper copied before it was replaced opens the vault as it was then, as a removed administrator's key does; and the day of a use is its user's word. Closed where there is a Management Server: its push hook is the clock a use is dated by (M9.21) |
 | R3 | The project's file and its vault put back together, to a state both had | The vault's anchor holds the file to who the administrators were when a holder of its key last wrote it -- and a vault and file put back as a pair agree: a recovery block from before a rotation, with the vault of that day, opens and builds; so does a list from before a removal. Only Git's history shows it, or a Management Server that keeps what it let in | Bounded: the pair is a commit, signed, that the other administrators pull and see going back; a vault put back is the vault of that day, encrypted to its recipients then and to no one admitted since, so whoever puts it back loses what was set after; what was rotated since is no secret of it. Closed where there is a Management Server: its revocation list and the signed history it keeps refuse a list, a recovery key or a vault older than the last they let in (M18.27) |
 
 ## The recovery key
@@ -278,7 +278,13 @@ admission and no other -- signed by the recovery key
 recovery` has no such record, or one dated before the entry's key was made;
 so a use is never written without one. `validate`, `build` and `test` say
 every use ([`recovery-key-used`](../warnings/recovery-key-used.md)) until
-another administrator confirms it:
+an administrator who holds `full` confirms it -- the one the use admitted
+too, as no act asks a second person ([decision
+0418](../decisions/0418-every-act-on-its-actor-s-permission-alone.md)).
+Until the work roadmap M3.113's note of 2026-12-27 names lands, the
+confirmation is still refused from the administrator the use admitted and
+from one whose admission leads back through that use or through another
+nobody confirmed:
 
 ```
 carl$ atomos admin confirm bert --because "ada's laptop was wiped, and nobody else administered it"
@@ -287,18 +293,12 @@ carl$ atomos admin confirm bert --because "ada's laptop was wiped, and nobody el
 The confirmation stands in the use's own record, `by`, `because` and
 carl's signature over the use and the reason
 (`atomos-recovery-confirmation`): one written by hand is refused, and so
-is one by an administrator who is not independent of the use. Whose
-admission leads back -- `admitted.by`, up to the first administrator --
-through the administrator the use admitted, or through another admission
-by the recovery key nobody independent confirmed, rests on what they
-would vouch for: the holder of the paper admits A, A admits B, and B's word
-is A's. Dates play no part, being their signer's word, and a walk that
-comes round to itself is refused where it does. Where no administrator is
-independent of it -- every one from before is gone, the very case the key is
-for -- the use stays said, and says that it can be confirmed once an
-administrator admitted independently of it signs. A confirmation is its administrator's word: removed, they
-take it with them, and the use is said again until one who stays
-confirms it; renewed, they sign it again with the new key.
+is one by an administrator who does not hold `full`. Confirming ends the
+warning, never the telling: every other administrator is told of the use,
+confirmed or not, with who confirmed it and why. A confirmation is its
+administrator's word: removed, they take it with them, and the use is said
+again until one who stays confirms it; renewed, they sign it again with
+the new key.
 
 **Made for a project that has none**, by `atomos key create recovery`: an
 administrator vouches for it, the vault is encrypted to it as well, and it
