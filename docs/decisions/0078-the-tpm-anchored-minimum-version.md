@@ -9,7 +9,8 @@ place, the last version marked good");
 (a removed administrator reaches older images through the register);
 [0377](0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md)
 (2026-12-25: a VM set's instance carries no minimum; the orchestrator and
-the issuer hold it) ·
+the issuer hold it); amended 2026-12-29, the cost of a day's count
+(roadmap M0.621, measurement 0522) ·
 **Superseded in part by:** reconciliation R-52 (2026-12-20; noted 2026-12-24): the premise that
 atomos writes no TPM code of its own is withdrawn, its own TPM code planned
 as `atomos-tpm` over `tss-esapi` (roadmap M18.4, under Q-343 and Q-345)
@@ -397,7 +398,13 @@ starts four and sends 15 TPM commands a day, and took 35 to 71 s on a
 tested machine at 359 days, 0.1 to 0.2 s more each day (measurement 0434).
 A day's count is no longer within seconds; the raise counted by one
 process through one TPM context (R-52's `atomos-tpm`, roadmap M18.4) is
-what brings it back. The granularity stands.
+what brings it back. *Amended 2026-12-29* (roadmap M0.621, measurement
+0522): one process still took 17 to 45 s at 361 days -- seven commands
+and a salted session's start for each read and each count, behind the
+kernel's resource manager. The raise now holds the counter to its Name
+once and counts on in one session, a read before each count: two TPM
+commands a day, the stand-in for Setup's count 6 to 8 s where it took 16
+to 24 s. The granularity stands.
 
 **The granularity**: the minimum is the day of the version marked good. A
 version of an earlier day is refused by the TPM's minimum whatever the

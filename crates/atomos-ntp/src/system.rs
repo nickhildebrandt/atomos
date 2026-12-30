@@ -667,10 +667,10 @@ mod tests {
         assert_eq!(system.system_snapshot().stratum, 16);
     }
 
-    /// Verifies: REQ-TIME-38, REQ-TIME-225. Technique: scenario. Oracle: specification.
-    #[test]
-    fn the_hypervisor_s_clock_alone_steps_the_clock_once_its_filter_runs() {
-        let mut system = system();
+    /// The hypervisor's clock of `system`, `SourceId(9)`, read once a second
+    /// `ahead` seconds ahead, `readings` times: each action on the clock,
+    /// and the reading it was asked at, counted from one.
+    fn read(system: &mut System, ahead: f64, readings: u32) -> Vec<(u32, ClockAction)> {
         let mut hypervisor = system.create_hypervisor_source(
             SourceId(9),
             SourceConfiguration::default(),
@@ -678,12 +678,13 @@ mod tests {
             1e-7,
         );
         let start = NtpInstant::now();
-        let mut stepped = None;
-        for second in 0..8u32 {
+        let mut actions = Vec::new();
+        for second in 0..readings {
+            let localtime = send() + NtpDuration::from_seconds(f64::from(second));
             let update = hypervisor.handle_measurement(Measurement {
                 delay: (),
-                offset: NtpDuration::from_seconds(3.0),
-                localtime: send() + NtpDuration::from_seconds(f64::from(second)),
+                offset: NtpDuration::from_seconds(ahead),
+                localtime,
                 monotime: start + Duration::from_secs(u64::from(second)),
                 stratum: 0,
                 root_delay: NtpDuration::ZERO,
@@ -691,16 +692,42 @@ mod tests {
                 leap: NtpLeapIndicator::NoWarning,
                 precision: -30,
             });
-            let localtime = send() + NtpDuration::from_seconds(f64::from(second));
             for action in system.handle_one_way_source_update(SourceId(9), update, localtime) {
-                if let SystemAction::Clock(ClockAction::Step(step)) = action {
-                    stepped = Some(step);
+                if let SystemAction::Clock(action) = action {
+                    actions.push((second + 1, action));
                 }
             }
         }
-        // Its first readings are too uncertain to set anything; the eighth
-        // starts the filter, alone enough on a virtual machine.
-        let step = stepped.expect("a step");
+        actions
+    }
+
+    /// The hypervisor's clock of `system` read once a second three seconds
+    /// ahead, `readings` times: each step, and the reading it was asked at.
+    fn read_ahead(system: &mut System, readings: u32) -> Vec<(u32, NtpDuration)> {
+        read(system, 3.0, readings)
+            .into_iter()
+            .filter_map(|(reading, action)| match action {
+                ClockAction::Step(step) => Some((reading, step)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Verifies: REQ-TIME-38, REQ-TIME-225. Technique: scenario, boundary --
+    /// the seventh reading and the eighth. Oracle: specification (decision
+    /// 0153, item 4, as amended 2026-12-29).
+    #[test]
+    fn an_unset_clock_waits_for_the_hypervisor_s_eighth_reading_where_servers_are_written() {
+        // Servers are written (two operators' quorum) and the clock is not
+        // set: the hypervisor's clock waits its eight readings, so that the
+        // servers' first answers may take the boot's one step; then it
+        // steps the clock alone, enough on a virtual machine.
+        let mut system = system();
+        let steps = read_ahead(&mut system, 8);
+        let [(reading, step)] = steps[..] else {
+            panic!("one step: {steps:?}");
+        };
+        assert_eq!(reading, 8);
         assert!((step.to_seconds() - 3.0).abs() < 1e-3, "{step:?}");
         let snapshot = system.system_snapshot();
         assert_eq!(snapshot.stratum, 1);
@@ -720,6 +747,108 @@ mod tests {
             system.handle_one_way_source_update(SourceId(9), none, send()),
             []
         );
+    }
+
+    /// Verifies: REQ-TIME-38, REQ-TIME-225. Technique: partition -- no
+    /// server written; the clock set before, servers written. Oracle:
+    /// specification (decision 0153, item 4, as amended 2026-12-29).
+    #[test]
+    fn the_hypervisor_s_clock_is_taken_at_its_first_reading_where_nothing_waits_for_it() {
+        // No server is written: nothing to wait for, and its first reading
+        // steps the clock.
+        let mut alone = System::new(
+            Synchronisation {
+                agreeing_operators: 0,
+                agreeing_unattributed: 0,
+            },
+            AlgorithmConfiguration::default(),
+            0.0,
+        );
+        let steps = read_ahead(&mut alone, 1);
+        let [(1, step)] = steps[..] else {
+            panic!("a step at the first reading: {steps:?}");
+        };
+        assert!((step.to_seconds() - 3.0).abs() < 1e-3, "{step:?}");
+        assert_eq!(alone.used_sources(), [SourceId(9)]);
+        // The clock was set before -- a keeper started again in the boot:
+        // its first reading is taken, and slewed, never stepped.
+        let mut again = system();
+        again.handle_clock_set();
+        assert_eq!(read_ahead(&mut again, 1), []);
+        assert_eq!(again.used_sources(), [SourceId(9)]);
+        assert!(again.system_snapshot().synchronised);
+    }
+
+    /// Verifies: REQ-TIME-38, REQ-TIME-225. Technique: scenario, boundary --
+    /// the slew's start and the seven readings after it. Oracle:
+    /// specification (decision 0153, item 4, as amended 2026-12-29: a
+    /// starting filter follows no change of the frequency, so it is not
+    /// taken while a slew runs).
+    #[test]
+    fn a_slew_begun_by_the_hypervisor_s_first_reading_is_left_to_run_while_its_filter_starts() {
+        // A keeper started again in the boot finds its hypervisor's clock
+        // a millisecond ahead: its first reading begins a slew, at the
+        // eighth of a millisecond a second that takes it in eight seconds,
+        // and the six readings after it change no frequency: a starting
+        // filter's would undo the slew's each second.
+        let mut set = system();
+        set.handle_clock_set();
+        let actions = read(&mut set, 1e-3, 7);
+        let frequencies: Vec<(u32, f64)> = actions
+            .iter()
+            .filter_map(|(reading, action)| match action {
+                ClockAction::Frequency(frequency) => Some((*reading, *frequency)),
+                _ => None,
+            })
+            .collect();
+        let [(1, frequency)] = frequencies[..] else {
+            panic!("one change of the frequency, at the first reading: {actions:?}");
+        };
+        assert!((frequency.abs() - 1e-3 / 8.0).abs() < 1e-6, "{frequency}");
+        assert!(
+            actions
+                .iter()
+                .all(|(_, action)| !matches!(action, ClockAction::Step(_))),
+            "{actions:?}"
+        );
+        assert!(set.system_snapshot().synchronised);
+    }
+
+    /// Verifies: REQ-TIME-34, REQ-TIME-225. Technique: scenario, boundary --
+    /// the slew's start and the six answers after it, the server's filter
+    /// still starting. Oracle: specification (decision 0153, item 4, as
+    /// amended 2026-12-29: an estimate a starting filter is part of changes
+    /// no frequency while a slew runs).
+    #[test]
+    fn a_slew_begun_by_a_server_s_first_answer_is_left_to_run_while_its_filter_starts() {
+        // One operator written, the clock set before: the server's first
+        // answer, half a second ahead, begins a slew; its next six, its
+        // filter still starting, change no frequency -- they would undo
+        // the slew's at every answer.
+        let mut system = System::new(
+            Synchronisation {
+                agreeing_operators: 1,
+                agreeing_unattributed: 0,
+            },
+            AlgorithmConfiguration::default(),
+            0.0,
+        );
+        system.handle_clock_set();
+        let mut server = mobilise(&mut system, 1);
+        let mut frequencies = Vec::new();
+        for answered in 0..7_u32 {
+            for action in answer(&mut system, &mut server, (1, f64::from(answered)), 0.5) {
+                if let SystemAction::Clock(ClockAction::Frequency(frequency)) = action {
+                    frequencies.push((answered + 1, frequency));
+                }
+            }
+        }
+        let [(1, frequency)] = frequencies[..] else {
+            panic!("one change of the frequency, at the first answer: {frequencies:?}");
+        };
+        assert!(frequency.abs() <= 200e-6 + 1e-9, "{frequency}");
+        assert!(frequency.abs() > 0.0, "{frequency}");
+        assert_eq!(system.used_sources(), [SourceId(1)]);
     }
 
     /// Verifies: REQ-TIME-226, REQ-TIME-44. Technique: partition. Oracle: specification.
