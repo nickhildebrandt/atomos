@@ -19,9 +19,6 @@ use std::time::Duration;
 use atomos_arguments::Invocation;
 use atomos_dbus::address::{self, Address};
 use atomos_error::said;
-use atomos_init::peripherals::State;
-use atomos_init::peripherals::bus::Bus;
-use atomos_init::peripherals::drivers::Families;
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::hotplug::{
     KERNEL_RELEASE_UNKNOWN, LOGIND_LOST, LOGIND_SIGNALS_LOST, LOGIND_UNREACHABLE,
@@ -32,6 +29,9 @@ use atomos_journal::{Journal, Priority};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
+use atomos_usb_admission::State;
+use atomos_usb_admission::bus::Bus;
+use atomos_usb_admission::drivers::Families;
 
 use crate::command_line;
 use crate::kernel;

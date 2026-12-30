@@ -24,6 +24,7 @@ members = [
     "crates/atomos-testkit",
     "crates/atomos-init",
     "crates/atomos-init-interface",
+    "crates/atomos-usb-admission",
     "crates/atomos-pools",
     "crates/atomos-connection-table",
     "crates/atomos-trial-generator",
@@ -822,6 +823,7 @@ atomos-kiosk-options = { path = "crates/atomos-kiosk-options", version = "0.1.0"
 atomos-mdns = { path = "crates/atomos-mdns", version = "0.1.0" }
 atomos-reflect = { path = "crates/atomos-reflect", version = "0.1.0" }
 atomos-usb = { path = "crates/atomos-usb", version = "0.1.0" }
+atomos-usb-admission = { path = "crates/atomos-usb-admission", version = "0.1.0" }
 atomos-login = { path = "crates/atomos-login", version = "0.1.0" }
 atomos-login-client = { path = "crates/atomos-login-client", version = "0.1.0" }
 atomos-password-policy = { path = "crates/atomos-password-policy", version = "0.1.0" }

@@ -25,19 +25,18 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_init::arrival::{self, Waited};
-use atomos_init::boot::ModuleTable;
 use atomos_init::esp;
-use atomos_init::peripherals::drivers::Families;
-use atomos_init::peripherals::search::Search;
 use atomos_init::slot;
 use atomos_journal::Priority;
 use atomos_kernel_modules::builtin::Builtin;
 use atomos_kernel_modules::tree::Tree;
-use atomos_kernel_modules::{Name, aliases, dependencies, soft};
+use atomos_kernel_modules::{ModuleTable, Name, aliases, dependencies, soft};
 use atomos_syscall::net::netlink::uevent::{self, Heard};
 use atomos_syscall_process::kept::Directory;
 use atomos_syscall_process::replacement::{Attributes, Existing};
 use atomos_uefi_variables::{Value, Variable, Variables};
+use atomos_usb_admission::drivers::Families;
+use atomos_usb_admission::search::Search;
 
 use crate::sys;
 

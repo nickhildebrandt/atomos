@@ -2472,8 +2472,9 @@ can test.
 | `atomos-oci` | Fetching container images by digest from their registries (Q-377), and the one fetch scheduler every file a build takes from the network goes through (PF-3): the one place with network load (§14); and writing atomos's own service images, an ordered list of layers on atomos's own base layer (Q-401, D-20261225-0911). No system image starts from a base image (Q-375, Q-400) |
 | `atomos-image` | squashfs, initramfs and UKI encoders |
 | `atomos-testkit` | Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants |
-| `atomos-init` | PID 1 inside the built image, and the ESP's machine ID, boot counts and sealed keys read and written in place through atomos-fat; and which interface of a USB device gets its driver, decided for PID 1 and atomos-hotplug alike (decision 0310) |
+| `atomos-init` | PID 1 inside the built image, and the ESP's machine ID, boot counts and sealed keys read and written in place through atomos-fat |
 | `atomos-init-interface` | What the first program of a machine, atomos-init, shares with the programs after it: where it hands systemd the image's signed PCR policy (decision 0065), the form of a credential sealed to the TPM that it holds the ESP's to before anything opens it, and the places of the layers' memory, what an image's slices keep of it and the bounds of decision 0152 filled into the slices' drop-ins |
+| `atomos-usb-admission` | Which interface of a USB device gets its driver, and when (decision 0310): the one decision PID 1 makes while it looks for the system and atomos-hotplug makes on the running machine, and the kernel's switches of the USB bus in sysfs it is carried out by |
 | `atomos-pools` | The program every unit of a pool runs, the creating one among them (Q-370, decision 0054): each asks it for an act in one argument vector, done through ZFS's libraries (`atomos-zfs`) and never a shell, `zpool` or `zfs` -- the pool created at the machine's first start and its GUID kept, its import by that GUID from its members alone, the room its datasets keep, its keys, its scrub, its trim, the check of its health and of its room, and the ARC's most, a share of the machine's memory, written to OpenZFS at every start -- as `atomos-pools-model` decides; the one crate of the pools that links ZFS |
 | `atomos-pools-model` | What `atomos-pools` decides, without ZFS's libraries: the members of a pool the machine creates at its first start, found by the list on the ESP and their marks, on whatever carries their disks, looked at -- ZFS's labels, their checksums and whose pool they say, and the signatures of other formats -- what a creation cut short left cleared, the layout the pool is created with and the GUID it was created with kept on the ESP; the acts the pool's units ask for, read from their words, and what each makes of ZFS's answers; and the ARC's most, a share of the machine's memory (decision 0054, the program's half that links no ZFS, which the build, the installer and the engine link without the sysroot) |
 | `atomos-zfs` | ZFS through its own libraries: libzfs, libzfs_core and libnvpair of the one OpenZFS release atomos builds, links and ships, through one generated binding and a checked layer over it -- pools created, found, imported, read, scrubbed, trimmed and exported, their members attached, replaced, detached, onlined and offlined, datasets made and their keys loaded from memory, snapshots taken, bookmarked, held, sent raw, received without force and destroyed one by one, permissions delegated and read back -- the one crate whose unsafe touches ZFS (decision 0054, the owner's of 2026-12-22) |
@@ -2884,7 +2885,7 @@ inherited from the workspace, each by the crate it is:
   `atomos-ingress-definition`, `atomos-wake`, `atomos-hotplug`, `atomos-peer`, `atomos-location`,
   `atomos-portal`, `atomos-document-store`, `atomos-settingsd`,
   `atomos-scand`, `atomos-escl`, `atomos-ipp`, `atomos-printd`, `atomos-mdns`,
-  `atomos-reflect`, `atomos-usb`, `atomos-testd`,
+  `atomos-reflect`, `atomos-usb`, `atomos-usb-admission`, `atomos-testd`,
   `atomos-vault`, `atomos-keyring`, `atomos-secret-service`,
   `atomos-dyndns`, `atomos-login`, `atomos-node`, `atomos-node-health`,
   `atomos-forecasts`, `atomos-tpm`, `atomos-signer`, `atomos-device-signer`,
@@ -3699,11 +3700,19 @@ inherited from the workspace, each by the crate it is:
   program of its own beside `atomos-node`, which has no listener (Q-497),
   as the OTLP receiver is (reconciliation R-63). Nothing depends on it yet: what
   renders a job's pod (roadmap M9.50) asks it the resource's name.
-- `atomos-hotplug` depends on `atomos-init`, whose decision of which
-  interface of a USB device gets its driver and whose reading and writing
-  of the kernel's switches PID 1 makes too, so that one decision holds
-  before and after the root is entered (decision 0310) -- as
-  `atomos-pools` and `atomos-update` take its readers; on `atomos-dbus`,
+- `atomos-usb-admission` depends on `atomos-kernel-modules`, whose
+  aliases say which drivers an interface matches, on `atomos-syscall`,
+  which opens the bus's switches beneath their root, and on
+  `atomos-journal` and `atomos-error`: the one decision of which interface
+  of a USB device gets its driver, and when (decision 0310), a library of
+  its own so that PID 1, while it looks for the system, and
+  `atomos-hotplug`, on the running machine, make it by one code and
+  neither links the other's program.
+- `atomos-hotplug` depends on `atomos-usb-admission`, whose decision of
+  which interface of a USB device gets its driver and whose reading and
+  writing of the kernel's switches PID 1 makes too, so that one decision
+  holds before and after the root is entered (decision 0310), without
+  linking PID 1; on `atomos-dbus`,
   over which it hears logind; on `atomos-journal`, `atomos-error` and
   `atomos-version`; on `atomos-syscall` and `atomos-syscall-process`,
   whose netlink socket of the kernel's announcements and `poll(2)` it

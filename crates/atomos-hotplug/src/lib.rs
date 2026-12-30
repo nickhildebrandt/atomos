@@ -4,7 +4,7 @@
 //! integration tests alone (§5d rule 4): the service that decides which
 //! interface of a USB device gets its driver, and when (decision 0310; the
 //! owner, 2026-12-23 06:24). The decision itself is
-//! [`atomos_init::peripherals`], which PID 1 makes too.
+//! [`atomos_usb_admission`], which PID 1 makes too.
 //!
 //! - [`kernel`]: the kernel's announcements that make a round due;
 //! - [`presence`]: whether a person is at the machine, from logind, and the
