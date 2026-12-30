@@ -9,6 +9,9 @@ brief's forms it departs from where the Alternatives say · **Amends:**
 point 9 ("segmentation by ICU4X on tables generated from the tree's one
 Unicode version"): the libraries' own tables, held to the tree's one
 database over every code point, in place of tables generated for them ·
+**Overtaken in part by:** the owner's D-20261227-1953 (2026-12-27 19:53):
+ICU4X's crates and unicode-bidi are not taken; they stand until
+03-owntexttables (M22.767, by 2027-03-26) ·
 **Builds on:** [0205](0205-the-central-search-s-names-index.md) (one Unicode
 version for the tree, 18.0), [0108](0108-the-clocks-places-are-libgweather-s.md)
 (`unicode-normalization` over `icu_normalizer`) · **Paragraphs:** §4, §6b ·
