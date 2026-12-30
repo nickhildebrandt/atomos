@@ -10,90 +10,108 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2;\n"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Inverse Modifier [Shift]"
-msgstr ""
+msgstr "Modifikator inverza [Shift]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Inverse Modifier"
-msgstr ""
+msgstr "Modifikator inverza"
 
 msgid "Sine"
 msgstr "Sinus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Inverse Sine"
-msgstr ""
+msgstr "Arkus sinus"
 
 msgid "Hyperbolic Sine"
 msgstr "Hiperbolni sinus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Inverse Hyperbolic Sine"
-msgstr ""
+msgstr "Arkus hiperbolni sinus"
 
 msgid "Cosine"
 msgstr "Kosinus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Inverse Cosine"
-msgstr ""
+msgstr "Arkus kosinus"
 
 msgid "Hyperbolic Cosine"
 msgstr "Hiperbolni kosinus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Inverse Hyperbolic Cosine"
-msgstr ""
+msgstr "Arkus hiperbolni kosinus"
 
 msgid "Tangent"
 msgstr "Tangens"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Inverse Tangent"
-msgstr ""
+msgstr "Arkus tangens"
 
 msgid "Hyperbolic Tangent"
 msgstr "Hiperbolni tangens"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Inverse Hyperbolic Tangent"
-msgstr ""
+msgstr "Arkus hiperbolni tangens"
 
 msgid "Square [Ctrl+2]"
 msgstr "Kvadrat [Ctrl+2]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Square (²)"
-msgstr ""
+msgstr "Kvadrat (²)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Square Root [Ctrl+R]"
-msgstr ""
+msgstr "Kvadratni korijen [Ctrl+R]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Square Root"
-msgstr ""
+msgstr "Kvadratni korijen"
 
 msgid "Exponent [^ or **]"
 msgstr "Eksponent [^ ili **]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Exponent"
-msgstr ""
+msgstr "Eksponent"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Nth Root"
-msgstr ""
+msgstr "N-ti korijen"
 
 msgid "Logarithm"
 msgstr "Logaritam"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Common Logarithm"
-msgstr ""
+msgstr "Dekadski logaritam"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Base-10 Exponential"
-msgstr ""
+msgstr "Eksponencijalna funkcija baze 10"
 
 msgid "Natural Logarithm"
 msgstr "Prirodni logaritam"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Natural Exponential"
-msgstr ""
+msgstr "Prirodna eksponencijalna funkcija"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Complex Conjugate"
-msgstr ""
+msgstr "Kompleksno konjugirani broj"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Complex Argument"
-msgstr ""
+msgstr "Argument kompleksnog broja"
 
 msgid "Real Component"
 msgstr "Realna vrijednost"
@@ -104,75 +122,92 @@ msgstr "Imaginarni dio"
 msgid "Inverse [Ctrl+I]"
 msgstr "Inverzno [Ctrl+I]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Inverse (⁻¹)"
-msgstr ""
+msgstr "Inverzno (⁻¹)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Round [[]]"
-msgstr ""
+msgstr "Zaokruži [[]]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Round"
-msgstr ""
+msgstr "Zaokruži"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Absolute Value [||]"
-msgstr ""
+msgstr "Apsolutna vrijednost [||]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Absolute Value"
-msgstr ""
+msgstr "Apsolutna vrijednost"
 
 msgid "Factorial [!]"
 msgstr "Faktorijel [!]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Factorial"
-msgstr ""
+msgstr "Faktorijel"
 
 msgid "Pi [Ctrl+P]"
 msgstr "Pi [Ctrl+P]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pi"
-msgstr ""
+msgstr "Pi"
 
 msgid "Euler’s Number"
 msgstr "Eulerov broj"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Imaginary Unit"
-msgstr ""
+msgstr "Imaginarna jedinica"
 
 msgid "Factorize [Ctrl+F]"
 msgstr "Rastavi na proste faktore [Ctrl+F]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Factorize"
-msgstr ""
+msgstr "Rastavi na proste faktore"
 
 msgid "Clear Display [Escape]"
 msgstr "Obriši zaslon [Escape]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Clear Display"
-msgstr ""
+msgstr "Obriši zaslon"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Switch Conversion Units"
-msgstr ""
+msgstr "Zamijeni jedinice pretvorbe"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Backspace"
-msgstr ""
+msgstr "Backspace"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Degrees, Minutes, Seconds"
-msgstr ""
+msgstr "Stupnjevi, minute, sekunde"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Change Sign"
-msgstr ""
+msgstr "Promijeni predznak"
 
+# Taken from the catalogue of atomos-console, where GNOME's translators translate the same message so.
 msgid "_Copy"
-msgstr ""
+msgstr "_Kopiraj"
 
+# Taken from the catalogue of atomos-console, where GNOME's translators translate the same message so.
 msgid "_Paste"
-msgstr ""
+msgstr "_Zalijepi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Equation"
-msgstr ""
+msgstr "Jednadžba"
 
 msgid "Calculating"
 msgstr "Računam"
@@ -272,69 +307,81 @@ msgstr "Dvostruko smanjenje amortizacije"
 msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method."
 msgstr "Izračunava amortizaciju na imovinu za određeno vremensko razdoblje, koristeći metodu dvostrukog odbijanja."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Double-Declining Depreciation Dialog: Label before cost input Translators: Gross Profit Margin Dialog: Label before cost input Translators: Straight-Line Depreciation Dialog: Label before cost input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before cost input
 msgid "Cost"
-msgstr ""
+msgstr "Trošak"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Double-Declining Depreciation Dialog: Label before life input Translators: Straight-Line Depreciation Dialog: Label before life input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before life input
 msgid "Life"
-msgstr ""
+msgstr "Vijek trajanja"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Double-Declining Depreciation Dialog: Label before period input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before period input
 msgid "Period"
-msgstr ""
+msgstr "Razdoblje"
 
 #. Translators: Future Value Dialog: Description of calculation
 msgid "Calculates the future value of an investment based on a series of equal payments at a periodic interest rate over the number of payment periods in the term."
 msgstr "Izračunava buduću vrijednost ulaganja na temelju niza jednakih uplata uz obročnu kamatnu stopu u odnosu na rok obročnih uplata."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Future Value Dialog: Label before number of periods input Translators: Present Value Dialog: Label before number of periods input
 msgid "Number of Periods"
-msgstr ""
+msgstr "Broj razdoblja"
 
 #. Translators: Gross Profit Margin Dialog: Description of calculation
 msgid "Calculates the resale price of a product, based on the product cost and the wanted gross profit margin."
 msgstr "Izračunava preprodajnu cijenu proizvoda, na temelju cijene proizvoda i željene bruto marže."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Gross Profit Margin Dialog: Label before margin input
 msgid "Margin"
-msgstr ""
+msgstr "Marža"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Periodic Payment Dialog: Description of calculation
 msgid "Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period."
-msgstr ""
+msgstr "Izračunava iznos obročne otplate zajma, pri čemu se otplate vrše na kraju svakog razdoblja otplate."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Periodic Payment Dialog: Label before principal input
 msgid "Principal"
-msgstr ""
+msgstr "Glavnica"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Present Value Dialog: Description of calculation
 msgid "Calculates the present value of an investment based on a series of equal payments discounted at a periodic interest rate over the number of payment periods in the term."
-msgstr ""
+msgstr "Izračunava trenutnu vrijednost ulaganja na temelju niza jednakih uplata diskontiranih uz obročnu kamatnu stopu tijekom broja razdoblja uplate u roku."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Periodic Interest Rate Dialog: Description of calculation
 msgid "Calculates the periodic interest necessary to increase an investment to a future value, over the number of compounding periods."
-msgstr ""
+msgstr "Izračunava obročnu kamatu potrebnu za povećanje ulaganja na buduću vrijednost tijekom broja razdoblja ukamaćivanja."
 
 #. Translators: Title of Straight-Line Depreciation dialog
 msgid "Straight-Line Depreciation"
 msgstr "Linearne amortizacije"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Straight-Line Depreciation Dialog: Description of calculation
 msgid "Calculates the straight-line depreciation of an asset for one period. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated."
-msgstr ""
+msgstr "Izračunava linearnu amortizaciju imovine za jedno razdoblje. Linearna metoda amortizacije ravnomjerno raspoređuje amortizacijsku osnovicu na korisni vijek trajanja imovine. Korisni vijek trajanja je broj razdoblja, obično godina, tijekom kojih se imovina amortizira."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Straight-Line Depreciation Dialog: Label before salvage input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before salvage input
 msgid "Salvage"
-msgstr ""
+msgstr "Preostala vrijednost"
 
 #. Translators: Title of Sum-of-the-Years’-Digits Depreciation dialog
 msgid "Sum-of-the-Years’-Digits Depreciation"
 msgstr "Smanjenje zbroja svih godina"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Description of calculation
 msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-of-the-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The useful life is the number of periods, typically years, over which an asset is depreciated."
-msgstr ""
+msgstr "Izračunava amortizaciju imovine za određeno vremensko razdoblje metodom zbroja znamenki godina. Ova metoda ubrzava amortizaciju, tako da je trošak amortizacije veći u ranijim razdobljima nego u kasnijima. Korisni vijek trajanja je broj razdoblja, obično godina, tijekom kojih se imovina amortizira."
 
 #. Translators: Title of Payment Period dialog
 msgid "Payment Period"
@@ -344,56 +391,70 @@ msgstr "Vrijeme otplate"
 msgid "Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value, at a periodic interest rate."
 msgstr "Izračunava potrebni broj obroka plaćanja tijekom trajanja redovnog anuiteta radi dobivanja buduće vrijednosti, uz obročnu kamatnu stopu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function name"
-msgstr ""
+msgstr "Naziv funkcije"
 
 msgid "Select no. of arguments"
 msgstr "Odaberi broj argumenata"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Add function"
-msgstr ""
+msgstr "Dodaj funkciju"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Copy _Result"
-msgstr ""
+msgstr "Kopiraj _rezultat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Copy _Calculation"
-msgstr ""
+msgstr "Kopiraj _izračun"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search History"
-msgstr ""
+msgstr "Pretraži povijest"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "History"
-msgstr ""
+msgstr "Povijest"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No History"
-msgstr ""
+msgstr "Nema povijesti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Solved calculations appear here"
-msgstr ""
+msgstr "Ovdje se prikazuju riješeni izračuni"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Results"
-msgstr ""
+msgstr "Nema rezultata"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Superscript Mode [Ctrl]"
-msgstr ""
+msgstr "Način gornjeg indeksa [Ctrl]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Enter Superscript Numbers"
-msgstr ""
+msgstr "Unos brojeva u gornjem indeksu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Subscript Mode [Alt]"
-msgstr ""
+msgstr "Način donjeg indeksa [Alt]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Enter Subscript Numbers"
-msgstr ""
+msgstr "Unos brojeva u donjem indeksu"
 
 #. Translators: The label on the memory button
 msgid "x"
 msgstr "x"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Variables and Constants"
-msgstr ""
+msgstr "Varijable i konstante"
 
 msgid "Additional Functions"
 msgstr "Dodatne funkcije"
@@ -401,43 +462,51 @@ msgstr "Dodatne funkcije"
 msgid "Divide [/]"
 msgstr "Dijeljenje [/]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Divide (÷)"
-msgstr ""
+msgstr "Dijeljenje (÷)"
 
 msgid "Multiply [*]"
 msgstr "Množenje [*]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Multiply (×)"
-msgstr ""
+msgstr "Množenje (×)"
 
 msgid "Subtract [-]"
 msgstr "Oduzimanje [-]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Subtract"
-msgstr ""
+msgstr "Oduzimanje"
 
 msgid "Add [+]"
 msgstr "Zbrajanje [+]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Add"
-msgstr ""
+msgstr "Zbrajanje"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Modulus Divide"
-msgstr ""
+msgstr "Modulo dijeljenje"
 
 msgid "Percentage [%]"
 msgstr "Postotak [%]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Percentage"
-msgstr ""
+msgstr "Postotak"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Group [()]"
-msgstr ""
+msgstr "Grupiraj [()]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Group"
-msgstr ""
+msgstr "Grupiraj"
 
 #. Translators: Label on the solve button (clicking this solves the displayed calculation)
 msgid "="
@@ -446,11 +515,13 @@ msgstr "="
 msgid "Calculate Result"
 msgstr "Rezultat izračuna"
 
+# Taken from the catalogue of atomos-camera, where GNOME's translators translate the same message so.
 msgid "General"
-msgstr ""
+msgstr "Općenito"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Result Format"
-msgstr ""
+msgstr "Format rezultata"
 
 #. Translators: a result format, an item of the preferences' Result Format, shown without its access key; set result format to "automatic"; other possible options are "_Fixed", "_Scientific" and "_Engineering"
 msgid "_Automatic"
@@ -468,65 +539,83 @@ msgstr "_Znanstveni"
 msgid "_Engineering"
 msgstr "_Inženjerski"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Number of _Decimals"
-msgstr ""
+msgstr "Broj _decimala"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trailing _Zeroes"
-msgstr ""
+msgstr "Završne _nule"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Group Digits"
-msgstr ""
+msgstr "_Grupiraj znamenke"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bitwise AND"
-msgstr ""
+msgstr "Bitovni AND"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bitwise NAND"
-msgstr ""
+msgstr "Bitovni NAND"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bitwise OR"
-msgstr ""
+msgstr "Bitovni OR"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bitwise NOR"
-msgstr ""
+msgstr "Bitovni NOR"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bitwise NOT"
-msgstr ""
+msgstr "Bitovni NOT"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bitwise Exclusive OR"
-msgstr ""
+msgstr "Bitovni isključivi OR"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bitwise Exclusive NOR"
-msgstr ""
+msgstr "Bitovni isključivi NOR"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Left Shift [<<]"
-msgstr ""
+msgstr "Pomak ulijevo [<<]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Left Shift"
-msgstr ""
+msgstr "Pomak ulijevo"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Right Shift [>>]"
-msgstr ""
+msgstr "Pomak udesno [>>]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Right Shift"
-msgstr ""
+msgstr "Pomak udesno"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Unsigned Right Shift [>>>]"
-msgstr ""
+msgstr "Nepredznačeni pomak udesno [>>>]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Unsigned Right Shift"
-msgstr ""
+msgstr "Nepredznačeni pomak udesno"
 
 msgid "Binary Logarithm"
 msgstr "Binarni logaritam"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Base-2 Exponential"
-msgstr ""
+msgstr "Eksponencijalna funkcija baze 2"
 
 msgid "Two’s Complement"
 msgstr "Drugi komplement"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Swap Endianness"
-msgstr ""
+msgstr "Zamijeni redoslijed bajtova"
 
 msgid "Integer Component"
 msgstr "Cjelobrojna vrijednost"
@@ -534,43 +623,54 @@ msgstr "Cjelobrojna vrijednost"
 msgid "Fractional Component"
 msgstr "Decimalna vrijednost"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Ceiling [Ctrl+[]]"
-msgstr ""
+msgstr "Zaokruži naviše [Ctrl+[]]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Ceiling"
-msgstr ""
+msgstr "Zaokruži naviše"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Floor [Alt+[]]"
-msgstr ""
+msgstr "Zaokruži naniže [Alt+[]]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Floor"
-msgstr ""
+msgstr "Zaokruži naniže"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Change Base"
-msgstr ""
+msgstr "Promijeni bazu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Change Word Size"
-msgstr ""
+msgstr "Promijeni veličinu riječi"
 
 #. Translators: Title of insert character code dialog
 msgid "Insert Character Code"
 msgstr "Umetni znak kôda"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Insert character code dialog: Label before character entry
 msgid "Character"
-msgstr ""
+msgstr "Znak"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Convert to"
-msgstr ""
+msgstr "Pretvori u"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Unicode Code Point"
-msgstr ""
+msgstr "Unicode kodna točka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "UTF-8 Encoding"
-msgstr ""
+msgstr "UTF-8 kodiranje"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "UTF-16 Encoding"
-msgstr ""
+msgstr "UTF-16 kodiranje"
 
 #. Translators: Insert character code dialog: Button to insert selected character
 msgid "_Insert"
@@ -600,8 +700,9 @@ msgstr "32-bitna"
 msgid "64-bit"
 msgstr "64-bitna"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Constants"
-msgstr ""
+msgstr "Konstante"
 
 msgid "Variable name"
 msgstr "Naziv varijable"
@@ -612,44 +713,54 @@ msgstr "Sprema vrijednost u postojeće ili nove varijable"
 msgid "_New Window"
 msgstr "_Novi prozor"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "New _Tab"
-msgstr ""
+msgstr "Nova _kartica"
 
+# Taken from the catalogue of atomos-text-editor, where GNOME's translators translate the same message so.
 msgid "_Clear History"
-msgstr ""
+msgstr "_Ukloni povijest"
 
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
 msgid "_Move to New Window"
-msgstr ""
+msgstr "_Premjesti u novi prozor"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgid "_Close"
-msgstr ""
+msgstr "_Zatvori"
 
 msgid "Calculator"
 msgstr "Kalkulator"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "View"
-msgstr ""
+msgstr "Prikaz"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Calculate"
-msgstr ""
+msgstr "Izračunaj"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keypad"
-msgstr ""
+msgstr "_Tipke"
 
 msgid "Undo"
 msgstr "Poništi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Redo"
-msgstr ""
+msgstr "Ponovi"
 
+# Taken from the catalogue of atomos-camera, where GNOME's translators translate the same message so.
 msgid "Main Menu"
-msgstr ""
+msgstr "Glavni izbornik"
 
 msgid "%s"
 msgstr "%s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A worksheet holds at most %s functions: delete one first"
-msgstr ""
+msgstr "Radni list sadrži najviše %s funkcija: najprije obrišite jednu"
 
 msgid "Acres"
 msgstr "Akri"
@@ -666,56 +777,72 @@ msgstr "Nula nije definirani argument"
 msgid "Astronomical Units"
 msgstr "Astronomska jedinica"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Atomic & Nuclear"
-msgstr ""
+msgstr "Atomska i nuklearna fizika"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Atomic Mass Unit"
-msgstr ""
+msgstr "Atomska jedinica mase"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Average"
-msgstr ""
+msgstr "Prosjek"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Avogadro’s Number"
-msgstr ""
+msgstr "Avogadrov broj"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bars"
-msgstr ""
+msgstr "Bari"
 
 msgid "Bits"
 msgstr "Bitovi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bitwise AND is only defined for non-negative integers"
-msgstr ""
+msgstr "Bitovni AND definiran je samo za nenegativne cijele brojeve"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bitwise NAND is only defined for non-negative integers"
-msgstr ""
+msgstr "Bitovni NAND definiran je samo za nenegativne cijele brojeve"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bitwise NOR is only defined for non-negative integers"
-msgstr ""
+msgstr "Bitovni NOR definiran je samo za nenegativne cijele brojeve"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bitwise NOT is only defined for non-negative integers"
-msgstr ""
+msgstr "Bitovni NOT definiran je samo za nenegativne cijele brojeve"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bitwise OR is only defined for non-negative integers"
-msgstr ""
+msgstr "Bitovni OR definiran je samo za nenegativne cijele brojeve"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bitwise XNOR is only defined for non-negative integers"
-msgstr ""
+msgstr "Bitovni XNOR definiran je samo za nenegativne cijele brojeve"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bitwise XOR is only defined for non-negative integers"
-msgstr ""
+msgstr "Bitovni XOR definiran je samo za nenegativne cijele brojeve"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Boltzmann Constant"
-msgstr ""
+msgstr "Boltzmannova konstanta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "British Gallons"
-msgstr ""
+msgstr "Britanski galoni"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "British Pints"
-msgstr ""
+msgstr "Britanske pinte"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "British Thermal Units"
-msgstr ""
+msgstr "Britanske toplinske jedinice"
 
 msgid "Bytes"
 msgstr "Bajtovi"
@@ -723,11 +850,13 @@ msgstr "Bajtovi"
 msgid "Cables"
 msgstr "Kabel"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Calories"
-msgstr ""
+msgstr "Kalorije"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Ceiling is only defined for real numbers"
-msgstr ""
+msgstr "Zaokruživanje naviše definirano je samo za realne brojeve"
 
 msgid "Celsius"
 msgstr "Celzijus"
@@ -738,20 +867,25 @@ msgstr "Centimetri"
 msgid "Centuries"
 msgstr "Stoljeća"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Combination"
-msgstr ""
+msgstr "Kombinacija"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Combination is only defined for non-negative integers"
-msgstr ""
+msgstr "Kombinacija je definirana samo za nenegativne cijele brojeve"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Combination is undefined if n is less than r"
-msgstr ""
+msgstr "Kombinacija je neodređena ako je n manji od r"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Comparison (Kronecker Delta)"
-msgstr ""
+msgstr "Usporedba (Kroneckerova delta)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Complex"
-msgstr ""
+msgstr "Kompleksni brojevi"
 
 msgid "Cubic Meters"
 msgstr "Kubični metri"
@@ -762,14 +896,17 @@ msgstr "Dani"
 msgid "Decades"
 msgstr "Desetljeća"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Degrees (Decimal)"
-msgstr ""
+msgstr "Stupnjevi (decimalno)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Degrees (D°M′S″)"
-msgstr ""
+msgstr "Stupnjevi (D°M′S″)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Desktop Publishing Points"
-msgstr ""
+msgstr "DTP točke"
 
 msgid "Digital Storage"
 msgstr "Digitalno pohrana"
@@ -780,35 +917,44 @@ msgstr "Dijeljenje s nulom je neodređeno"
 msgid "Duration"
 msgstr "Razdoblje"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Earth Acceleration"
-msgstr ""
+msgstr "Zemljino ubrzanje"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Electromagnetism"
-msgstr ""
+msgstr "Elektromagnetizam"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Electron Mass"
-msgstr ""
+msgstr "Masa elektrona"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Electron Volts"
-msgstr ""
+msgstr "Elektronvolti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Elementary Charge"
-msgstr ""
+msgstr "Elementarni naboj"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Energy"
-msgstr ""
+msgstr "Energija"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Ergs"
-msgstr ""
+msgstr "Ergovi"
 
 msgid "Error: the number of periods must be positive"
 msgstr "Greška: broj razdoblja mora biti pozitivan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Evaluation requires too many steps"
-msgstr ""
+msgstr "Izračun zahtijeva previše koraka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Evaluation timed out"
-msgstr ""
+msgstr "Isteklo je vrijeme izračuna"
 
 msgid "Exabits"
 msgstr "Egzbibitovi"
@@ -822,23 +968,29 @@ msgstr "Egzbibitovi"
 msgid "Exbibytes"
 msgstr "Egzibibajti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Exponent is too large"
-msgstr ""
+msgstr "Eksponent je prevelik"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Expression is too complex"
-msgstr ""
+msgstr "Izraz je previše složen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Expression is too long"
-msgstr ""
+msgstr "Izraz je predug"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Factorial is too large"
-msgstr ""
+msgstr "Faktorijel je prevelik"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Factorial is undefined for negative integers"
-msgstr ""
+msgstr "Faktorijel je neodređen za negativne cijele brojeve"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Factorial of complex numbers is not supported"
-msgstr ""
+msgstr "Faktorijel kompleksnih brojeva nije podržan"
 
 msgid "Fahrenheit"
 msgstr "Farenhajt"
@@ -849,47 +1001,58 @@ msgstr "Hvati"
 msgid "Feet"
 msgstr "Stopa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Feet per Second"
-msgstr ""
+msgstr "Stope u sekundi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Fine-Structure Constant"
-msgstr ""
+msgstr "Konstanta fine strukture"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Floor is only defined for real numbers"
-msgstr ""
+msgstr "Zaokruživanje naniže definirano je samo za realne brojeve"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Foot-Pounds"
-msgstr ""
+msgstr "Stopa-funte"
 
 msgid "Frequency"
 msgstr "Učestalost"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function “%s” is missing arguments"
-msgstr ""
+msgstr "Funkciji “%s” nedostaju argumenti"
 
 msgid "Function “%s” is not defined"
 msgstr "Funkcija “%s” nije određena"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function “%s” recursion is too deep"
-msgstr ""
+msgstr "Rekurzija funkcije “%s” je preduboka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function “%s” takes %d argument"
 msgid_plural "Function “%s” takes %d arguments"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Funkcija “%s” prima %d argument"
+msgstr[1] "Funkcija “%s” prima %d argumenta"
+msgstr[2] "Funkcija “%s” prima %d argumenata"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function “%s” takes 1 argument"
-msgstr ""
+msgstr "Funkcija “%s” prima 1 argument"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function “%s” takes 1 or 2 arguments"
-msgstr ""
+msgstr "Funkcija “%s” prima 1 ili 2 argumenta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function “%s” takes at least 2 arguments"
-msgstr ""
+msgstr "Funkcija “%s” prima najmanje 2 argumenta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function “%s” would call itself: %s"
-msgstr ""
+msgstr "Funkcija “%s” pozvala bi samu sebe: %s"
 
 msgid "Gibibits"
 msgstr "Gibibitovi"
@@ -906,8 +1069,9 @@ msgstr "Gigabajti"
 msgid "Gigahertz"
 msgstr "Gigaherc"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Golden Ratio"
-msgstr ""
+msgstr "Zlatni rez"
 
 msgid "Gradians"
 msgstr "Gradijani"
@@ -915,23 +1079,28 @@ msgstr "Gradijani"
 msgid "Grams"
 msgstr "Grami"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Gravitation"
-msgstr ""
+msgstr "Gravitacija"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Gravitational Constant"
-msgstr ""
+msgstr "Gravitacijska konstanta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Greatest Common Divisor"
-msgstr ""
+msgstr "Najveći zajednički djelitelj"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Greatest common divisor is only defined for integers"
-msgstr ""
+msgstr "Najveći zajednički djelitelj definiran je samo za cijele brojeve"
 
 msgid "Hectares"
 msgstr "Hektri"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Hectopascals"
-msgstr ""
+msgstr "Hektopaskali"
 
 msgid "Hertz"
 msgstr "Herc"
@@ -939,14 +1108,16 @@ msgstr "Herc"
 msgid "Hours"
 msgstr "Sati"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Impedance of Vacuum"
-msgstr ""
+msgstr "Impedancija vakuuma"
 
 msgid "Inches"
 msgstr "Inča"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Inches of Mercury"
-msgstr ""
+msgstr "Inči žive"
 
 msgid "Inverse cosine is undefined for values outside [-1, 1]"
 msgstr "Arkus kosinus je neodređen izvan intervala [-1, 1]"
@@ -960,11 +1131,13 @@ msgstr "Arkus hiperbolnog tangensa je neodređen za vrijednosti izvan intervala 
 msgid "Inverse sine is undefined for values outside [-1, 1]"
 msgstr "Arkus sinus je neodređen izvan intervala [-1, 1]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Inverse tangent is undefined for values i and -i"
-msgstr ""
+msgstr "Arkus tangens je neodređen za vrijednosti i i -i"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Joules"
-msgstr ""
+msgstr "Džuli"
 
 msgid "Kelvin"
 msgstr "Kelvin"
@@ -981,8 +1154,9 @@ msgstr "Kilobitovi"
 msgid "Kilobytes"
 msgstr "Kilobajti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Kilocalories"
-msgstr ""
+msgstr "Kilokalorije"
 
 msgid "Kilograms"
 msgstr "Kilogrami"
@@ -990,35 +1164,42 @@ msgstr "Kilogrami"
 msgid "Kilohertz"
 msgstr "Kiloherc"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Kilojoules"
-msgstr ""
+msgstr "Kilodžuli"
 
 msgid "Kilometers"
 msgstr "Kilometri"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Kilometers per Hour"
-msgstr ""
+msgstr "Kilometri na sat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Kilopascals"
-msgstr ""
+msgstr "Kilopaskali"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Kilowatt-Hours"
-msgstr ""
+msgstr "Kilovatsati"
 
 msgid "Knots"
 msgstr "Čvorovi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Least Common Multiple"
-msgstr ""
+msgstr "Najmanji zajednički višekratnik"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Least common multiple is only defined for integers"
-msgstr ""
+msgstr "Najmanji zajednički višekratnik definiran je samo za cijele brojeve"
 
 msgid "Length"
 msgstr "Duljina"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Light Speed"
-msgstr ""
+msgstr "Brzina svjetlosti"
 
 msgid "Light Years"
 msgstr "Svjetlosne godine"
@@ -1029,26 +1210,31 @@ msgstr "Litre"
 msgid "Logarithm of zero is undefined"
 msgstr "Logaritam od nule je neodređen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Logarithm with base 0 or 1 is undefined"
-msgstr ""
+msgstr "Logaritam s bazom 0 ili 1 je neodređen"
 
 msgid "Malformed expression"
 msgstr "Krivo oblikovan izraz"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Malformed number “%s”"
-msgstr ""
+msgstr "Krivo oblikovan broj “%s”"
 
 msgid "Mass"
 msgstr "Masa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Mathematics"
-msgstr ""
+msgstr "Matematika"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Maximum Value"
-msgstr ""
+msgstr "Najveća vrijednost"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Maximum value is only defined for real numbers"
-msgstr ""
+msgstr "Najveća vrijednost definirana je samo za realne brojeve"
 
 msgid "Mebibits"
 msgstr "Mebibitovi"
@@ -1056,11 +1242,13 @@ msgstr "Mebibitovi"
 msgid "Mebibytes"
 msgstr "Mebibajti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Median"
-msgstr ""
+msgstr "Medijan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Median is only defined for real numbers"
-msgstr ""
+msgstr "Medijan je definiran samo za realne brojeve"
 
 msgid "Megabits"
 msgstr "Megabitovi"
@@ -1071,20 +1259,23 @@ msgstr "Megabajti"
 msgid "Megahertz"
 msgstr "Megaherc"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Megajoules"
-msgstr ""
+msgstr "Megadžuli"
 
 msgid "Meters"
 msgstr "Metri"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Meters per Second"
-msgstr ""
+msgstr "Metri u sekundi"
 
 msgid "Metric Cups"
 msgstr "Metrička šalica"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Micrograms"
-msgstr ""
+msgstr "Mikrogrami"
 
 msgid "Microliters"
 msgstr "Mikrolitri"
@@ -1098,11 +1289,13 @@ msgstr "Mikrosekunde"
 msgid "Miles"
 msgstr "Milja"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Miles per Hour"
-msgstr ""
+msgstr "Milje na sat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Milligrams"
-msgstr ""
+msgstr "Miligrami"
 
 msgid "Milliliters"
 msgstr "Mililitri"
@@ -1110,44 +1303,55 @@ msgstr "Mililitri"
 msgid "Millimeters"
 msgstr "Milimetri"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Millimeters of Mercury"
-msgstr ""
+msgstr "Milimetri žive"
 
 msgid "Milliseconds"
 msgstr "Milisekunde"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Minimum Value"
-msgstr ""
+msgstr "Najmanja vrijednost"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Minimum value is only defined for real numbers"
-msgstr ""
+msgstr "Najmanja vrijednost definirana je samo za realne brojeve"
 
 msgid "Minutes"
 msgstr "Minute"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Missing digits after decimal point"
-msgstr ""
+msgstr "Nedostaju znamenke iza decimalne točke"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Missing digits after minus sign"
-msgstr ""
+msgstr "Nedostaju znamenke iza znaka minus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Missing minute symbol (′)"
-msgstr ""
+msgstr "Nedostaje znak za minute (′)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Missing second symbol (″)"
-msgstr ""
+msgstr "Nedostaje znak za sekunde (″)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Modular Exponentiation"
-msgstr ""
+msgstr "Modularno potenciranje"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Modular exponent is too large"
-msgstr ""
+msgstr "Modularni eksponent je prevelik"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Modulus division is only defined for real numbers"
-msgstr ""
+msgstr "Modulo dijeljenje definirano je samo za realne brojeve"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Molar Gas Constant"
-msgstr ""
+msgstr "Molarna plinska konstanta"
 
 msgid "Months"
 msgstr "Mjeseci"
@@ -1155,8 +1359,9 @@ msgstr "Mjeseci"
 msgid "Nanometers"
 msgstr "Nanometri"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Nanoseconds"
-msgstr ""
+msgstr "Nanosekunde"
 
 msgid "Nautical Miles"
 msgstr "Nautičkih milja"
@@ -1176,11 +1381,13 @@ msgstr "Nema smislene vrijednosti za spremiti"
 msgid "No undo history"
 msgstr "Nema poništavanja povijesti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Number Base"
-msgstr ""
+msgstr "Brojevna baza"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operand is too large"
-msgstr ""
+msgstr "Operand je prevelik"
 
 msgid "Ounces"
 msgstr "Unce"
@@ -1194,8 +1401,9 @@ msgstr "Prebačaj. Pokušajte s većom veličinom riječi"
 msgid "Parsecs"
 msgstr "Parseka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pascals"
-msgstr ""
+msgstr "Paskali"
 
 msgid "Pebibits"
 msgstr "Pebibitovi"
@@ -1203,23 +1411,29 @@ msgstr "Pebibitovi"
 msgid "Pebibytes"
 msgstr "Pebibajti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Permeability of Vacuum"
-msgstr ""
+msgstr "Permeabilnost vakuuma"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Permittivity of Vacuum"
-msgstr ""
+msgstr "Permitivnost vakuuma"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Permutation"
-msgstr ""
+msgstr "Permutacija"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Permutation is only defined for non-negative integers"
-msgstr ""
+msgstr "Permutacija je definirana samo za nenegativne cijele brojeve"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Permutation is too large"
-msgstr ""
+msgstr "Permutacija je prevelika"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Permutation is undefined if n is less than r"
-msgstr ""
+msgstr "Permutacija je neodređena ako je n manji od r"
 
 msgid "Petabits"
 msgstr "Petabitovi"
@@ -1227,29 +1441,35 @@ msgstr "Petabitovi"
 msgid "Petabytes"
 msgstr "Petabajti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Planck’s Constant"
-msgstr ""
+msgstr "Planckova konstanta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Population Standard Deviation"
-msgstr ""
+msgstr "Standardna devijacija populacije"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Population Variance"
-msgstr ""
+msgstr "Varijanca populacije"
 
 msgid "Pounds"
 msgstr "Funte"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pounds per Square Inch"
-msgstr ""
+msgstr "Funte po kvadratnom inču"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pressure"
-msgstr ""
+msgstr "Tlak"
 
 msgid "Programming"
 msgstr "Programiranje"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Proton Mass"
-msgstr ""
+msgstr "Masa protona"
 
 msgid "Rack Units"
 msgstr "Regalna jedinica"
@@ -1260,32 +1480,40 @@ msgstr "Radijani"
 msgid "Rankine"
 msgstr "Rankin"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Result is too large"
-msgstr ""
+msgstr "Rezultat je prevelik"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Root is too large"
-msgstr ""
+msgstr "Korijen je prevelik"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Round is only defined for real numbers"
-msgstr ""
+msgstr "Zaokruživanje je definirano samo za realne brojeve"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Rounding"
-msgstr ""
+msgstr "Zaokruživanje"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sample Standard Deviation"
-msgstr ""
+msgstr "Standardna devijacija uzorka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sample Variance"
-msgstr ""
+msgstr "Varijanca uzorka"
 
 msgid "Seconds"
 msgstr "Sekune"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Shift is only possible on integers"
-msgstr ""
+msgstr "Pomak je moguć samo na cijelim brojevima"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Signum"
-msgstr ""
+msgstr "Signum"
 
 msgid "Speed"
 msgstr "Brzina"
@@ -1293,50 +1521,61 @@ msgstr "Brzina"
 msgid "Square Centimeters"
 msgstr "Kvadratni centimetri"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Square Feet"
-msgstr ""
+msgstr "Kvadratne stope"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Square Kilometers"
-msgstr ""
+msgstr "Kvadratni kilometri"
 
 msgid "Square Meters"
 msgstr "Kvadratni metri"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Square Miles"
-msgstr ""
+msgstr "Kvadratne milje"
 
 msgid "Square Millimeters"
 msgstr "Kvadratni milimetri"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Standard Atmospheres"
-msgstr ""
+msgstr "Standardne atmosfere"
 
+# Taken from the catalogue of atomos-text-editor, where GNOME's translators translate the same message so.
 msgid "Statistics"
-msgstr ""
+msgstr "Statistika"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Stefan-Boltzmann Constant"
-msgstr ""
+msgstr "Stefan-Boltzmannova konstanta"
 
 msgid "Stone"
 msgstr "Stijene"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sum"
-msgstr ""
+msgstr "Zbroj"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sum of Squares"
-msgstr ""
+msgstr "Zbroj kvadrata"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sundry"
-msgstr ""
+msgstr "Razno"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Swap endianness is only possible on integers"
-msgstr ""
+msgstr "Zamjena redoslijeda bajtova moguća je samo na cijelim brojevima"
 
 msgid "Tangent is undefined for angles that are multiples of π (180°) from π∕2 (90°)"
 msgstr "Tangens je neodređen za kutove koji su višekratnici π (180°) od π/2 (90°)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Tau"
-msgstr ""
+msgstr "Tau"
 
 msgid "Tebibits"
 msgstr "Tebibitovi"
@@ -1356,38 +1595,46 @@ msgstr "Terabajti"
 msgid "Terahertz"
 msgstr "Teraherc"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The base has no inverse modulo the modulus"
-msgstr ""
+msgstr "Baza nema inverz po modulu"
 
 msgid "The power of zero is undefined for a negative exponent"
 msgstr "Potencija nule je neodređena za negativni eksponent"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The result is too long to display in fixed format. Try other result formats"
-msgstr ""
+msgstr "Rezultat je predug za prikaz u nepromjenjivom formatu. Pokušajte s drugim formatima rezultata"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The value to convert is not a number"
-msgstr ""
+msgstr "Vrijednost za pretvorbu nije broj"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The value to convert is too long"
-msgstr ""
+msgstr "Vrijednost za pretvorbu je preduga"
 
 msgid "The zeroth root of a number is undefined"
 msgstr "Nulti korijen broja je neodređen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Thermodynamics"
-msgstr ""
+msgstr "Termodinamika"
 
 msgid "Tonnes"
 msgstr "Tone"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trigonometry"
-msgstr ""
+msgstr "Trigonometrija"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Troy Ounces"
-msgstr ""
+msgstr "Trojske unce"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Two’s complement is only defined for non-negative integers"
-msgstr ""
+msgstr "Drugi komplement definiran je samo za nenegativne cijele brojeve"
 
 msgid "US Gallons"
 msgstr "Američki galon"
@@ -1404,8 +1651,9 @@ msgstr "Greška podređenosti"
 msgid "Unknown conversion"
 msgstr "Nepoznata pretvorba"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Unknown unit “%s”"
-msgstr ""
+msgstr "Nepoznata jedinica “%s”"
 
 msgid "Unknown variable “%s”"
 msgstr "Nepoznata varijabla “%s”"
@@ -1455,56 +1703,69 @@ msgstr "u"
 msgid "to"
 msgstr "u"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "“%s” is a function and cannot be assigned"
-msgstr ""
+msgstr "“%s” je funkcija i ne može joj se dodijeliti vrijednost"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "Bar,bar"
-msgstr ""
+msgstr "Bar,bar,bari"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "Hectopascal,hectopascal,hPa"
-msgstr ""
+msgstr "Hektopaskal,hektopaskal,hPa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "Inch of Mercury,inch of mercury,inHg"
-msgstr ""
+msgstr "Inč žive,inč žive,inHg"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "Joule,J,joule,joules"
-msgstr ""
+msgstr "Džul,J,džul,džuli"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "KJ,kilojoules,kilojoule"
-msgstr ""
+msgstr "KJ,kilodžuli,kilodžul"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "Kilopascal,kilopascal,kPa"
-msgstr ""
+msgstr "Kilopaskal,kilopaskal,kPa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "MJ,megajoules,megajoule"
-msgstr ""
+msgstr "MJ,megadžuli,megadžul"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "Millimeter of Mercury,millimeter of mercury,mmHg"
-msgstr ""
+msgstr "Milimetar žive,milimetar žive,mmHg"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "Pascal,pascal,Pa"
-msgstr ""
+msgstr "Paskal,paskal,Pa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "Pound per Square Inch,pound per square inch,psi"
-msgstr ""
+msgstr "Funta po kvadratnom inču,funta po kvadratnom inču,psi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "Standard Atmosphere,Standard atmosphere,standard atmosphere,Atm,atm"
-msgstr ""
+msgstr "Standardna atmosfera,standardna atmosfera,standardne atmosfere,Atm,atm"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "Troy ounce,Troy ounces,ozt"
-msgstr ""
+msgstr "Trojska unca,Trojske unce,ozt"
 
 msgctxt "unit-symbols"
 msgid "U"
@@ -1522,9 +1783,10 @@ msgctxt "unit-symbols"
 msgid "bit,bits,b"
 msgstr "bit,bitova,b"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "btu,BTU"
-msgstr ""
+msgstr "btu,BTU"
 
 msgctxt "unit-symbols"
 msgid "byte,bytes,B"
@@ -1534,9 +1796,10 @@ msgctxt "unit-symbols"
 msgid "cable,cables,cb"
 msgstr "kabel,kablova,cb"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "calories,calorie,cal"
-msgstr ""
+msgstr "kalorije,kalorija,cal"
 
 msgctxt "unit-symbols"
 msgid "centimeter,centimeters,cm,cms"
@@ -1562,29 +1825,34 @@ msgctxt "unit-symbols"
 msgid "decade,decades"
 msgstr "desteljeće,desetljeća"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "degC,°C,˚C,C,c,Celsius,celsius"
-msgstr ""
+msgstr "degC,°C,˚C,C,c,Celzijus,celzijus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "degF,°F,˚F,F,f,Fahrenheit,fahrenheit"
-msgstr ""
+msgstr "degF,°F,˚F,F,f,Farenhajt,farenhajt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine"
-msgstr ""
+msgstr "degR,°R,˚R,°Ra,˚Ra,r,R,Rankin,rankin"
 
 msgctxt "unit-symbols"
 msgid "degree,degrees,deg"
 msgstr "stupanj;stupnjevi;stu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "electronvolt,electronvolts,ev"
-msgstr ""
+msgstr "elektronvolt,elektronvolti,ev"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "ergs,erg"
-msgstr ""
+msgstr "ergovi,erg"
 
 msgctxt "unit-symbols"
 msgid "exabit,exabits,Eb"
@@ -1610,9 +1878,10 @@ msgctxt "unit-symbols"
 msgid "foot,feet,ft"
 msgstr "stopa,stope,ft"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "foot-pound,foot-pounds,ft-lb,ft-lbs"
-msgstr ""
+msgstr "stopa-funta,stopa-funte,ft-lb,ft-lbs"
 
 msgctxt "unit-symbols"
 msgid "fps,feet per second,feetps"
@@ -1666,13 +1935,15 @@ msgctxt "unit-symbols"
 msgid "hour,hours"
 msgstr "sat,sati"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "imp_gallon,imp_gallons,imp_gal"
-msgstr ""
+msgstr "imp_galon,imp_galoni,imp_gal"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "imp_pint,imp_pints,imp_pt"
-msgstr ""
+msgstr "imp_pinta,imp_pinte,imp_pt"
 
 msgctxt "unit-symbols"
 msgid "inch,inches,in"
@@ -1698,9 +1969,10 @@ msgctxt "unit-symbols"
 msgid "kilobyte,kilobytes,kB,KB"
 msgstr "kilobajt,kilobajti,kB,KB"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "kilocalories,kilocalorie,kcal"
-msgstr ""
+msgstr "kilokalorije,kilokalorija,kcal"
 
 msgctxt "unit-symbols"
 msgid "kilogram,kilograms,kilogramme,kilogrammes,kg,kgs"
@@ -1718,17 +1990,19 @@ msgctxt "unit-symbols"
 msgid "kilometers per hour,kmph,kmh,kph"
 msgstr "kilometara na sat,kmph,km/h,kph"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "km²"
-msgstr ""
+msgstr "km²"
 
 msgctxt "unit-symbols"
 msgid "kt,kn,nd,knot,knots"
 msgstr "kt,kn,nd,čvor,čvorovi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "kwh,kWh,kilowatt-hour,kilowatthour"
-msgstr ""
+msgstr "kwh,kWh,kilovatsat,kilovatsati"
 
 msgctxt "unit-symbols"
 msgid "lightyear,lightyears,ly"
@@ -1766,9 +2040,10 @@ msgctxt "unit-symbols"
 msgid "meters per second,mps"
 msgstr "metra u sekundi,mps"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "microgram,micrograms,microgramme,microgrammes,μg,ug"
-msgstr ""
+msgstr "mikrogram,mikrogrami,μg,ug"
 
 msgctxt "unit-symbols"
 msgid "micrometer,micrometers,um"
@@ -1786,9 +2061,10 @@ msgctxt "unit-symbols"
 msgid "milesph,miles per hour,mi/h,miph,mph"
 msgstr "milesph,milja na sat,mi/h,miph,mph"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "milligram,milligrams,milligramme,milligrammes,mg"
-msgstr ""
+msgstr "miligram,miligrami,mg"
 
 msgctxt "unit-symbols"
 msgid "millilitre,millilitres,milliliter,milliliters,mL,cm³"
@@ -1806,9 +2082,10 @@ msgctxt "unit-symbols"
 msgid "minute,minutes"
 msgstr "minuta,minute"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "mi²"
-msgstr ""
+msgstr "mi²"
 
 msgctxt "unit-symbols"
 msgid "mm²"
@@ -1834,9 +2111,10 @@ msgctxt "unit-symbols"
 msgid "nanometer,nanometers,nm"
 msgstr "nanometar,nanometri,nm"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "nanosecond,nanoseconds,ns"
-msgstr ""
+msgstr "nanosekunda,nanosekunde,ns"
 
 msgctxt "unit-symbols"
 msgid "nibble,nibbles"
@@ -1993,13 +2271,15 @@ msgctxt "shortcut window"
 msgid "Main Menu"
 msgstr "Glavni izbornik"
 
+# Taken from the catalogue of atomos-camera, where GNOME's translators translate the same message so.
 msgctxt "shortcut window"
 msgid "Show Preferences"
-msgstr ""
+msgstr "Otvori osobitosti"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgctxt "shortcut window"
 msgid "Close Window"
-msgstr ""
+msgstr "Zatvori prozor"
 
 msgctxt "shortcut window"
 msgid "Close Tab"
@@ -2009,112 +2289,141 @@ msgctxt "shortcut window"
 msgid "Quit"
 msgstr "Zatvori"
 
+# Taken from the catalogue of atomos-camera, where GNOME's translators translate the same message so.
 msgid "_Preferences"
-msgstr ""
+msgstr "_Osobitosti"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgid "_Keyboard Shortcuts"
-msgstr ""
+msgstr "_Prečaci tipkovnice"
 
 msgid "_Help"
-msgstr "_Priručnik"
+msgstr "P_riručnik"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Dio radnog okruženja atomos."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Ovaj program dolazi bez ikakvog jamstva. Smijete ga dijeliti i mijenjati pod uvjetima sljedeće licence: <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Licenca: <a href=\"%1$s\">%2$s</a>. Radno okruženje atomos izmijenilo je program %3$s. godine, a izmijenjena inačica licencirana je pod sljedećom licencom: <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Licence i autori navedeni su u <a href=\"%s\">datoteci autorskih prava</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Autori projekta %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Opća Javna Licenca, inačice 2 ili novija"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Opća Javna Licenca, inačice 3 ili novija"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Opća Javna Licenca za biblioteke, inačice 2 ili novija"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Manja Opća Javna Licenca, inačice 2.1 ili novija"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Manja Opća Javna Licenca, inačice 3 ili novija"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache licenca, inačica 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Priručnik nije instaliran"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Priručnik nije moguće otvoriti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Radnje"
 
+# Taken from the catalogue of atomos-document-scanner, where GNOME's translators translate the same message so.
 msgid "Cancel"
-msgstr ""
+msgstr "Odustani"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Završeno"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Cancelled"
-msgstr ""
+msgstr "Otkazano"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "%d radnja je završila"
+msgstr[1] "%d radnje su završile"
+msgstr[2] "%d radnji je završilo"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Radnje su u tijeku"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Radnja je još u tijeku"
+msgstr[1] "Radnje su još u tijeku"
+msgstr[2] "Radnje su još u tijeku"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Može nastaviti s radom nakon zatvaranja prozora, a obavijest će javiti kada završi."
+msgstr[1] "Mogu nastaviti s radom nakon zatvaranja prozora, a obavijest će javiti kada završe."
+msgstr[2] "Mogu nastaviti s radom nakon zatvaranja prozora, a obavijest će javiti kada završe."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Nastavi s radom"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "_Prekini radnju"
+msgstr[1] "_Prekini radnje"
+msgstr[2] "_Prekini radnje"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Natrag"
 
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
 msgid "Search"
-msgstr ""
+msgstr "Pretraga"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgid "Location"
-msgstr ""
+msgstr "Lokacija"
 
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
 msgid "View Options"
-msgstr ""
+msgstr "Mogućnosti prikaza"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search Commands"
@@ -2124,8 +2433,9 @@ msgstr "Pretraži naredbe"
 msgid "No Results Found"
 msgstr "Nema pronađenih rezultata"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A_bout Calculator"
-msgstr ""
+msgstr "O K_alkulatoru"
 
 msgid "Perform arithmetic, scientific or financial calculations"
 msgstr "Izvodite aritmetičke, znanstvene ili financijske izračune"
@@ -2133,36 +2443,45 @@ msgstr "Izvodite aritmetičke, znanstvene ili financijske izračune"
 msgid "Basic"
 msgstr "Osnovno"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scientific"
-msgstr ""
+msgstr "Znanstveno"
 
 msgid "Financial"
 msgstr "Finanancije"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Conversion"
-msgstr ""
+msgstr "Pretvorba"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Arithmetic and percentages"
-msgstr ""
+msgstr "Aritmetika i postoci"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Functions, powers, logarithms and complex numbers"
-msgstr ""
+msgstr "Funkcije, potencije, logaritmi i kompleksni brojevi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bases, bitwise operations and word sizes"
-msgstr ""
+msgstr "Baze, bitovne operacije i veličine riječi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Interest, depreciation and payments"
-msgstr ""
+msgstr "Kamate, amortizacija i otplate"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Units of length, area, mass, time and more"
-msgstr ""
+msgstr "Jedinice duljine, površine, mase, vremena i drugo"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is the number of the tab in its window, such as 2.
 msgid "Worksheet %d"
-msgstr ""
+msgstr "Radni list %d"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Start in given view (basic, scientific, programming, financial, conversion)"
-msgstr ""
+msgstr "Pokreni u zadanom prikazu (basic, scientific, programming, financial, conversion)"
 
 msgid "Solve given equation"
 msgstr "Riješi zadanu jednadžbu"
@@ -2170,9 +2489,10 @@ msgstr "Riješi zadanu jednadžbu"
 msgid "Start with given equation"
 msgstr "Započni sa zadanom jednadžbu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
-msgstr ""
+msgstr "Jedinica kuta: %s"
 
 msgid "Degrees"
 msgstr "Stupnjevi"
@@ -2184,200 +2504,251 @@ msgstr[0] "%d-bit"
 msgstr[1] "%d-bita"
 msgstr[2] "%d-bita"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is the place of the bit in the word, from 0 to 63.
 msgid "Bit %d"
-msgstr ""
+msgstr "Bit %d"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The calculation failed"
-msgstr ""
+msgstr "Izračun nije uspio"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the file the unreadable windows are kept in, such as windows.unreadable.
 msgid "The windows of the last session could not be read and were kept as “%s”"
-msgstr ""
+msgstr "Prozori posljednje sesije nisu se mogli pročitati i spremljeni su kao “%s”"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The windows of the last session could not be read, and these windows will not be kept"
-msgstr ""
+msgstr "Prozori posljednje sesije nisu se mogli pročitati i ovi prozori neće biti spremljeni"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The windows could not be kept"
-msgstr ""
+msgstr "Prozori se nisu mogli spremiti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the most tabs the windows hold, such as 256.
 msgid "The windows hold at most %s tabs: close one first"
-msgstr ""
+msgstr "Prozori sadrže najviše %s kartica: najprije zatvorite jednu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The clipboard holds no text to paste"
-msgstr ""
+msgstr "Međuspremnik ne sadrži tekst za lijepljenje"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Edit"
-msgstr ""
+msgstr "Uredi"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgid "Delete"
-msgstr ""
+msgstr "Obriši"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Can not use defined variable or constant names"
-msgstr ""
+msgstr "Nije moguće koristiti nazive određenih varijabli ili konstanti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Can not use built-in function or operator names"
-msgstr ""
+msgstr "Nije moguće koristiti nazive ugrađenih funkcija ili operatora"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function name can not start with a digit"
-msgstr ""
+msgstr "Naziv funkcije ne može započeti znamenkom"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function name can only contain digits, letters and underscores"
-msgstr ""
+msgstr "Naziv funkcije može sadržavati samo znamenke, slova i podvlake"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Can not use defined function or operator names"
-msgstr ""
+msgstr "Nije moguće koristiti nazive određenih funkcija ili operatora"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Can not use built-in variable or constant names"
-msgstr ""
+msgstr "Nije moguće koristiti nazive ugrađenih varijabli ili konstanti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Variable name can not start with a digit"
-msgstr ""
+msgstr "Naziv varijable ne može započeti znamenkom"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Variable name can only contain digits, letters and underscores"
-msgstr ""
+msgstr "Naziv varijable može sadržavati samo znamenke, slova i podvlake"
 
 msgid "Defined Functions"
 msgstr "Određene funkcije"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Built-in Keywords"
-msgstr ""
+msgstr "Ugrađene ključne riječi"
 
 msgid "Defined Variables"
 msgstr "Određene varijable"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Open a New Window"
-msgstr ""
+msgstr "Otvori novi prozor"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
+msgstr "Otvori novu karticu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Reopen the Closed Tab"
-msgstr ""
+msgstr "Ponovno otvori zatvorenu karticu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to the Next Tab"
-msgstr ""
+msgstr "Prebaci na sljedeću karticu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
-msgstr ""
+msgstr "Prebaci na prijašnju karticu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Show History"
-msgstr ""
+msgstr "Prikaži povijest"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Clear History"
-msgstr ""
+msgstr "Ukloni povijest"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switching Views"
-msgstr ""
+msgstr "Prebacivanje prikaza"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Basic View"
-msgstr ""
+msgstr "Prebaci na osnovni prikaz"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Scientific View"
-msgstr ""
+msgstr "Prebaci na znanstveni prikaz"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Programming View"
-msgstr ""
+msgstr "Prebaci na programerski prikaz"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Financial View"
-msgstr ""
+msgstr "Prebaci na financijski prikaz"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Conversion View"
-msgstr ""
+msgstr "Prebaci na prikaz pretvorbe"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Show or Hide the Keypad"
-msgstr ""
+msgstr "Prikaži ili sakrij tipke"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Programming Mode"
-msgstr ""
+msgstr "Programerski način"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Binary"
-msgstr ""
+msgstr "Prebaci na binarno"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Octal"
-msgstr ""
+msgstr "Prebaci na oktalno"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Decimal"
-msgstr ""
+msgstr "Prebaci na decimalno"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Hexadecimal"
-msgstr ""
+msgstr "Prebaci na heksadecimalno"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Keyboard Entry"
-msgstr ""
+msgstr "Unos tipkovnicom"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Square Root (√)"
-msgstr ""
+msgstr "Kvadratni korijen (√)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Pi (π)"
-msgstr ""
+msgstr "Pi (π)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Degree (°)"
-msgstr ""
+msgstr "Stupanj (°)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Floor (⌊⌋)"
-msgstr ""
+msgstr "Zaokruži naniže (⌊⌋)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Ceiling (⌈⌉)"
-msgstr ""
+msgstr "Zaokruži naviše (⌈⌉)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Enter Numbers in Scientific Format"
-msgstr ""
+msgstr "Unos brojeva u znanstvenom formatu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
-msgstr ""
+msgstr "Unos znaka minus u gornjem indeksu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Copy"
-msgstr ""
+msgstr "Kopiraj"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Paste"
-msgstr ""
+msgstr "Zalijepi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Undo"
-msgstr ""
+msgstr "Poništi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Redo"
-msgstr ""
+msgstr "Ponovi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Previous Equation"
-msgstr ""
+msgstr "Prethodna jednadžba"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Next Equation"
-msgstr ""
+msgstr "Sljedeća jednadžba"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "calculation;arithmetic;scientific;financial;"
@@ -2386,23 +2757,28 @@ msgstr "izračuni;aritmetika;znanost;financije;"
 msgid "Calculator is an application that solves mathematical equations. Though it at first appears to be a simple calculator with only basic arithmetic operations, you can switch into Advanced, Financial, or Programming mode to find a surprising set of capabilities."
 msgstr "Kalkulator je aplikacija koja rješava matematičke jednadžbe. Iako se u početku čini jednostavnim kalkulatorom s osnovnim aritmetičkim operacijama, možete ga prebaciti u napredni, financijski ili programerski način rada kako biste pronašli iznenađujući skup mogućnosti."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The Advanced calculator supports many operations, including: logarithms, factorials, trigonometric and hyperbolic functions, modulus division, complex numbers, random number generation and prime factorization."
-msgstr ""
+msgstr "Napredni kalkulator podržava mnoge operacije, uključujući: logaritme, faktorijele, trigonometrijske i hiperbolne funkcije, modulo dijeljenje, kompleksne brojeve, generiranje slučajnih brojeva i rastavljanje na proste faktore."
 
 msgid "Financial mode supports several computations, including periodic interest rate, present and future value, double declining and straight line depreciation, and many others."
 msgstr "Financijski način rada podržava nekoliko proračuna, uključujući obročnu kamatnu stopu, sadašnju i buduću vrijednost, dvostruko opadanje, linearnu amortizaciju i mnoge druge."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Programming mode supports calculations using common bases (binary, octal, decimal, and hexadecimal), bitwise operations, two’s complement, character to character code conversion, and more."
-msgstr ""
+msgstr "Programerski način rada podržava izračune u uobičajenim bazama (binarnoj, oktalnoj, decimalnoj i heksadecimalnoj), bitovne operacije, drugi komplement, pretvorbu znaka u kôd znaka i drugo."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Conversion mode supports conversions between common units and number bases."
-msgstr ""
+msgstr "Način pretvorbe podržava pretvorbe između uobičajenih jedinica i brojevnih baza."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show the history"
-msgstr ""
+msgstr "Prikaži povijest"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the history pane is shown beside the keys where the window is wide enough for both. Written when the history is shown or hidden in such a window; a narrow window overlays the history and writes nothing."
-msgstr ""
+msgstr "Prikazuje li se okno povijesti pokraj tipki kada je prozor dovoljno širok za oboje. Zapisuje se kada se povijest prikaže ili sakrije u takvom prozoru; uski prozor prikazuje povijest preko tipki i ništa ne zapisuje."
 
 msgid "Accuracy value"
 msgstr "Vrijednost točnosti"
@@ -2410,14 +2786,17 @@ msgstr "Vrijednost točnosti"
 msgid "The number of digits displayed after the numeric point"
 msgstr "Broj prikazanih decimala"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Group digits"
-msgstr ""
+msgstr "Grupiraj znamenke"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Indicates whether digits are grouped in large numbers."
-msgstr ""
+msgstr "Određuje grupiraju li se znamenke u velikim brojevima."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show trailing zeroes"
-msgstr ""
+msgstr "Prikaži završne nule"
 
 msgid "Indicates whether any trailing zeroes after the numeric point should be shown in the display value."
 msgstr "Prikaži nule nakon decimalne točke."
@@ -2428,11 +2807,13 @@ msgstr "Format broja"
 msgid "The format to display numbers in"
 msgstr "Format prikaza broja"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Enabled completions"
-msgstr ""
+msgstr "Omogućena dovršavanja"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The types of completion proposals to be shown in the auto-completion list."
-msgstr ""
+msgstr "Vrste prijedloga dovršavanja koje se prikazuju na popisu automatskog dovršavanja."
 
 msgid "Internal precision"
 msgstr "Unutarnja točnost"

@@ -1,0 +1,626 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-sound-recorder\n"
+"Language-Team: Bulgarian\n"
+"Language: bg\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
+msgid "Microphone"
+msgstr "Микрофон"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Input Level"
+msgstr "Ниво на входа"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. The heading of a recording's settings. Its translations are those of
+#. upstream's heading of the shortcuts window's section of the same name.
+msgctxt "preferences"
+msgid "Recording"
+msgstr "Запис"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Preferred Format"
+msgstr "Предпочитан формат"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Opus"
+msgstr "Opus"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "FLAC"
+msgstr "FLAC"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Vorbis"
+msgstr "Vorbis"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "MP3"
+msgstr "MP3"
+
+# Taken from the catalogue of atomos-document-scanner, where GNOME's translators translate the same message so.
+msgid "Quality"
+msgstr "Качество"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Speech"
+msgstr "Реч"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Standard"
+msgstr "Стандартно"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "High"
+msgstr "Високо"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Audio Channel"
+msgstr "Аудио канал"
+
+# Taken from the catalogue of atomos-document-scanner, where GNOME's translators translate the same message so.
+msgid "Automatic"
+msgstr "Автоматично"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Mono"
+msgstr "Моно"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Stereo"
+msgstr "Стерео"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgid "Location"
+msgstr "Местоположение"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Recordings Folder"
+msgstr "Папка за записи"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Reset to Default"
+msgstr "Връщане към стандартната"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Choose Folder"
+msgstr "Избор на папка"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Resume Recording"
+msgstr "Продължаване на записа"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Pause Recording"
+msgstr "Пауза на записа"
+
+# Taken from the catalogue of atomos-camera, where GNOME's translators translate the same message so.
+msgid "Stop Recording"
+msgstr "Край на запис"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Delete Recording"
+msgstr "Изтриване на записа"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgid "Rename"
+msgstr "Преименуване"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgid "Delete"
+msgstr "Изтриване"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Seek 10s Backward"
+msgstr "10 секунди назад"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Play"
+msgstr "Пускане"
+
+# Taken from the catalogue of atomos-clocks, where GNOME's translators translate the same message so.
+msgid "Pause"
+msgstr "Пауза"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Seek 10s Forward"
+msgstr "10 секунди напред"
+
+# Taken from the catalogue of atomos-document-scanner, where GNOME's translators translate the same message so.
+msgid "Export"
+msgstr "Изнасяне"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "More Options"
+msgstr "Още възможности"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgid "Save"
+msgstr "Запазване"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Sound Recorder"
+msgstr "Звукозапис"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Record"
+msgstr "Запис"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgid "Main Menu"
+msgstr "Основно меню"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgid "Search"
+msgstr "Търсене"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search recordings"
+msgstr "Търсене в записите"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Add Recordings"
+msgstr "Добавяне на записи"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Use the <b>Record</b> button to make sound recordings"
+msgstr "Използвайте бутона <b>Запис</b>, за да записвате звук"
+
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
+msgid "No Results Found"
+msgstr "Няма резултати"
+
+# Taken from the catalogue of atomos-clocks, where GNOME's translators translate the same message so.
+msgid "Try a different search"
+msgstr "Опитайте различно търсене"
+
+# Taken from the catalogue of atomos-clocks, where GNOME's translators translate the same message so.
+msgid "Yesterday"
+msgstr "Вчера"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %d is the number of days.
+msgid "%d day ago"
+msgid_plural "%d days ago"
+msgstr[0] "Преди %d ден"
+msgstr[1] "Преди %d дни"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Last week"
+msgstr "Миналата седмица"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %d is the number of weeks.
+msgid "%d week ago"
+msgid_plural "%d weeks ago"
+msgstr[0] "Преди %d седмица"
+msgstr[1] "Преди %d седмици"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Last month"
+msgstr "Миналия месец"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %d is the number of months.
+msgid "%d month ago"
+msgid_plural "%d months ago"
+msgstr[0] "Преди %d месец"
+msgstr[1] "Преди %d месеца"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Last year"
+msgstr "Миналата година"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %d is the number of years.
+msgid "%d year ago"
+msgid_plural "%d years ago"
+msgstr[0] "Преди %d година"
+msgstr[1] "Преди %d години"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
+msgid "Recording %d"
+msgstr "Запис %d"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The name cannot be empty"
+msgstr "Името не може да е празно"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is the character a file name cannot hold, such as /.
+msgid "The name cannot contain “%s”"
+msgstr "Името не може да съдържа „%s“"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The name cannot be “.” or “..”"
+msgstr "Името не може да е „.“ или „..“"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The name is too long"
+msgstr "Името е твърде дълго"
+
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
+msgid "Keyboard Shortcuts"
+msgstr "Клавишни комбинации"
+
+# atomos names no translator here: the message itself, as the kit's translation module says, where nobody is named.
+msgid "translator-credits"
+msgstr "translator-credits"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgid "Print version information and exit"
+msgstr "Извеждане на версията"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Общи"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Клавишни комбинации"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Извеждане на помощта"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Основно меню"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Настройки"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Затваряне на прозореца"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Затваряне на подпрозорец"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Спиране на програмата"
+
+# Taken from GNOME's console catalogue (main, d54534d57281).
+msgid "_Preferences"
+msgstr "_Настройки"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgid "_Keyboard Shortcuts"
+msgstr "_Клавишни комбинации"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgid "_Help"
+msgstr "Помо_щ"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Part of the atomos Desktop."
+msgstr "Част от работната среда atomos."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr "Тази програма идва без абсолютно никакви гаранции. Можете да я разпространявате и променяте според условията на <a href=\"%1$s\">%2$s</a>."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr "Програмата е лицензирана според условията на <a href=\"%1$s\">%2$s</a>. Работната среда atomos я промени през %3$s, а променената версия е лицензирана според условията на <a href=\"%4$s\">%5$s</a>."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr "Лицензите и авторите ѝ са посочени във <a href=\"%s\">файла ѝ с авторските права</a>."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr "Автори на %s"
+
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
+msgid "GNU General Public License, version 2 or later"
+msgstr "Общ публичен лиценз на GNU (GNU GPL), версия 2 или по-нова"
+
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
+msgid "GNU General Public License, version 3 or later"
+msgstr "Общ публичен лиценз на GNU (GNU GPL), версия 3 или по-нова"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "GNU Library General Public License, version 2 or later"
+msgstr "Библиотечен общ публичен лиценз на GNU (GNU LGPL), версия 2 или по-нова"
+
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr "По-малък общ публичен лиценз на GNU (GNU LGPL), версия 2.1 или по-нова"
+
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr "По-малък общ публичен лиценз на GNU (GNU LGPL), версия 3 или по-нова"
+
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
+msgid "Apache License, Version 2.0"
+msgstr "Лиценз на Apache, версия 2.0"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The manual is not installed"
+msgstr "Ръководството не е инсталирано"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The manual could not be opened"
+msgstr "Ръководството не може да бъде отворено"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Operations"
+msgstr "Операции"
+
+# Taken from GNOME's gcr catalogue (main, f54fba95d659).
+msgid "Cancel"
+msgstr "Отмяна"
+
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
+msgid "Finished"
+msgstr "Завърши"
+
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
+msgid "Cancelled"
+msgstr "Отказано"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] "%d операция завърши"
+msgstr[1] "%d операции завършиха"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Operations are running"
+msgstr "Изпълняват се операции"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] "Операцията още се изпълнява"
+msgstr[1] "Операциите още се изпълняват"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] "Тя може да продължи да се изпълнява след затварянето на прозореца, а известие ще ви уведоми, когато завърши."
+msgstr[1] "Те могат да продължат да се изпълняват след затварянето на прозореца, а известие ще ви уведоми, когато завършат."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Keep Running"
+msgstr "_Продължаване"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] "_Отмяна на операцията"
+msgstr[1] "_Отмяна на операциите"
+
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
+msgid "_Back"
+msgstr "На_зад"
+
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
+msgid "View Options"
+msgstr "Настройки на изглед"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Търсене на команди"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Record sound via the microphone and play it back"
+msgstr "Записване на звук чрез микрофона и възпроизвеждането му"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_About Sound Recorder"
+msgstr "_Относно „Звукозапис“"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is the name of the recording that was deleted.
+msgid "\"%s\" deleted"
+msgstr "„%s“ е изтрит"
+
+# Taken from the catalogue of atomos-calculator, where GNOME's translators translate the same message so.
+msgid "Undo"
+msgstr "Отмяна"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "\"%s\" is not connected: recording from the default microphone"
+msgstr "„%s“ не е свързан: записва се от стандартния микрофон"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "No microphone is connected"
+msgstr "Няма свързан микрофон"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "No sound service is running, so no microphone can be found"
+msgstr "Не работи звукова услуга, затова не може да бъде открит микрофон"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Export Recording"
+msgstr "Изнасяне на записа"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Export"
+msgstr "_Изнасяне"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The recording failed"
+msgstr "Записът е неуспешен"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The recording could not be exported"
+msgstr "Записът не може да бъде изнесен"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The recording could not be deleted"
+msgstr "Записът не може да бъде изтрит"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "A recording with that name already exists"
+msgstr "Вече има запис с това име"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The recording could not be renamed"
+msgstr "Записът не може да бъде преименуван"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "A recording is in progress"
+msgstr "Тече запис"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "A recording is playing"
+msgstr "Възпроизвежда се запис"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Playback position"
+msgstr "Позиция на възпроизвеждане"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The recording could not be played"
+msgstr "Записът не може да бъде възпроизведен"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Record"
+msgstr "Запис"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Stop Recording"
+msgstr "Край на запис"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Play / Pause / Resume"
+msgstr "Пускане / пауза / продължаване"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Delete"
+msgstr "Изтриване"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Recording"
+msgstr "Запис"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Seek Backward"
+msgstr "Превъртане назад"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Seek Forward"
+msgstr "Превъртане напред"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Rename"
+msgstr "Преименуване"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Export"
+msgstr "Изнасяне"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Търсене"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "System Default"
+msgstr "Стандартен за системата"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "%s (not connected)"
+msgstr "%s (не е свързан)"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Select"
+msgstr "_Избиране"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Only a folder on this computer can hold recordings"
+msgstr "Само папка на този компютър може да съдържа записи"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Audio;Application;Record;"
+msgstr "звук;аудио;програма;запис;звукозапис;Audio;Application;Record;"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Sound Recorder provides a simple and modern interface that provides a straight-forward way to record and play voice memos."
+msgstr "„Звукозапис“ предоставя прост и модерен интерфейс за лесно записване и възпроизвеждане на гласови бележки."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Sound Recorder automatically handles the saving process so that you do not need to worry about accidentally discarding the previous recording."
+msgstr "„Звукозапис“ автоматично се грижи за запазването, така че да не се притеснявате, че случайно ще изгубите предишния запис."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Supported audio formats:"
+msgstr "Поддържани аудио формати:"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Ogg Vorbis, Opus, FLAC and MP3"
+msgstr "Ogg Vorbis, Opus, FLAC и MP3"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Maps media types to audio encoder preset names."
+msgstr "Съпоставя видовете медия с имената на профилите на аудио кодера."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
+msgstr "Съпоставя видовете медия с имената на профилите на аудио кодера. Ако няма зададено съпоставяне, се използват стандартните настройки на кодера."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Recording quality"
+msgstr "Качество на записа"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The step of the encoder's settings a recording is made with: speech, standard or high. FLAC, which is lossless, has none."
+msgstr "Степента на настройките на кодера, с която се прави запис: реч, стандартно или високо. FLAC, който е без загуби, няма такава."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Available channels"
+msgstr "Налични канали"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The channels a recording keeps: automatic, stereo for a microphone of exactly two channels and mono for every other; or mono or stereo."
+msgstr "Каналите, които записът запазва: автоматично — стерео за микрофон с точно два канала и моно за всеки друг; или моно, или стерео."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The sound server's name of the source a recording captures from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
+msgstr "Името в звуковия сървър на източника, от който се записва, и неговото описание, което настройките показват, докато източникът не е свързан; празно име означава стандартния микрофон на системата."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Recordings folder"
+msgstr "Папка за записи"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The URI of the folder recordings are kept in; empty for the folder Recordings in the music directory."
+msgstr "Адресът (URI) на папката, в която се пазят записите; празно за папката „Recordings“ в папката за музика."

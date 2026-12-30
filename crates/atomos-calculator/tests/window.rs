@@ -99,8 +99,8 @@ fn main() -> ExitCode {
         Test::new("the_window_speaks_german", german),
         Test::new("the_command_line_answers", command_line),
         Test::new(
-            "a_command_line_failure_is_translated",
-            command_line_translated,
+            "a_command_line_failure_reads_in_every_language_of_the_desktop",
+            command_line_in_every_language,
         ),
         Test::new("the_mirrored_enumerations_are_the_schema_s", enumerations),
         Test::ignored(
@@ -1432,22 +1432,46 @@ fn command_line() {
     assert!(String::from_utf8_lossy(&version.stdout).starts_with("atomos-calculator "));
 }
 
-/// `--solve`'s failure in the person's language: the program binds the
-/// image's catalogues, which a test cannot place, so the same answer is
-/// asked in the process, bound to the German catalogue.
-fn command_line_translated() {
-    let compiled = translations::compiled(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("po/de.po"),
-        atomos_calculator::messages::DOMAIN,
-        Path::new(env!("CARGO_TARGET_TMPDIR")),
-    )
-    .unwrap_or_else(|error| panic!("{}", said(&error)));
-    application::PROGRAM.translate_from(compiled.path());
-    let failure = atomos_calculator::command_line::answer("1\u{f7}0", &fresh_settings());
-    application::PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
+/// `--solve`'s failure in each language of the desktop's
+/// (`atomos_gettext::languages`), every one shown as R9.6 shows a language
+/// newly added: its catalogue compiled and bound in the process, as the
+/// program binds the image's catalogues, which a test cannot place.
+/// Oracle: the catalogue's own translation, read by atomos-gettext's
+/// reader, and each differs from the English.
+fn command_line_in_every_language() {
+    let english = "Division by zero is undefined";
+    let po = Path::new(env!("CARGO_MANIFEST_DIR")).join("po");
+    let mut said_in = Vec::new();
+    let mut translated = Vec::new();
+    for language in atomos_gettext::languages::catalogued() {
+        let path = po.join(format!("{language}.po"));
+        let catalogue =
+            translations::read(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
+        translated.push((
+            language,
+            catalogue
+                .find(None, english)
+                .and_then(|entry| entry.translations.first())
+                .cloned(),
+        ));
+        let compiled = translations::compiled(
+            &path,
+            atomos_calculator::messages::DOMAIN,
+            Path::new(env!("CARGO_TARGET_TMPDIR")),
+        )
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+        application::PROGRAM.translate_from(compiled.path());
+        let failure = atomos_calculator::command_line::answer("1\u{f7}0", &fresh_settings());
+        application::PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
+        said_in.push((language, failure.err().map(|failure| failure.said)));
+    }
+    assert_eq!(said_in, translated);
     assert_eq!(
-        failure.map_err(|failure| failure.said),
-        Err("Division durch null ist nicht definiert".to_owned())
+        translated
+            .iter()
+            .filter(|(_, translation)| translation.as_deref() == Some(english))
+            .collect::<Vec<_>>(),
+        Vec::<&(&str, Option<String>)>::new()
     );
 }
 

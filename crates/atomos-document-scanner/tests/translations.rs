@@ -4,7 +4,8 @@
 //! template `po/atomos-document-scanner.pot` made from the sources, every
 //! language's catalogue `po/<language>.po` holding exactly the template's
 //! messages, the messages new in the port listed in `po/untranslated.tsv`,
-//! and `po/LINGUAS` naming every language that translates all the others.
+//! and `po/LINGUAS` naming the desktop's languages,
+//! `atomos_gettext::languages`, each translating all the others.
 //!
 //! The template is made, as `xgettext` would make it, from these sources in
 //! this order, a message keeping the place of its first occurrence and the
@@ -39,18 +40,17 @@
 //! context and identifier, else by atomos, each with a translator's comment
 //! saying which (R9.5); `untranslated.tsv` holds, one row each, `context`,
 //! `identifier` and the release that translates it, a message new in the
-//! port only until the next release; and a language is complete, and
-//! listed in `LINGUAS`, when it translates every message the list does not
-//! name.
+//! port only until the next release; and every language of the
+//! desktop's translates every message the list does not name.
 //!
 //! `ATOMOS_BLESS=1 cargo test -p atomos-document-scanner --test translations`
-//! writes the template, merges every catalogue with it -- a translation kept
-//! by its context and identifier, a new message added untranslated, a
-//! message no longer in the template dropped, the header kept, and a
-//! translation of a message that ends in no ellipsis written without one --
-//! writes each in the canonical form `atomos_gettext` writes, and writes
-//! `LINGUAS`. The list of untranslated messages is written by hand, and
-//! holds a message only until the next release (R9.5).
+//! writes the template, merges every catalogue with it -- a translation kept by
+//! its context and identifier, a new message added untranslated, a message no
+//! longer in the template dropped, the header kept, and a translation of a
+//! message that ends in no ellipsis written without one -- writes each in the
+//! canonical form `atomos_gettext` writes, and writes `LINGUAS` from the
+//! desktop's one list of languages. The list of untranslated messages is
+//! written by hand, and holds a message only until the next release (R9.5).
 //!
 //! The checks, and the reading of every source, are the desktop's test
 //! kit's, [`atomos_desktop_testkit::translations`]; this file names the

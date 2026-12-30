@@ -10,8 +10,9 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "You may choose to wait a short while for it to continue or force the app to quit entirely"
-msgstr ""
+msgstr "È possibile attendere che riprenda a funzionare oppure forzarne la chiusura completa"
 
 msgid "Force Quit"
 msgstr "Uscita forzata"
@@ -25,8 +26,9 @@ msgstr "Mese precedente"
 msgid "Next month"
 msgstr "Mese successivo"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "World Clocks and Weather"
-msgstr ""
+msgstr "Orologi mondiali e meteo"
 
 msgid "Overview"
 msgstr "Panoramica"
@@ -40,11 +42,13 @@ msgstr "Finestre"
 msgid "Search"
 msgstr "Cerca"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search Results of the Apps"
-msgstr ""
+msgstr "Risultati di ricerca delle applicazioni"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No results"
-msgstr ""
+msgstr "Nessun risultato"
 
 msgid "Dash"
 msgstr "Dash"
@@ -57,15 +61,17 @@ msgstr "Barra superiore"
 msgid "Activities"
 msgstr "Attività"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Live Items"
-msgstr ""
+msgstr "Elementi in tempo reale"
 
 msgctxt "System menu in the top bar"
 msgid "System"
 msgstr "Sistema"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keep Awake is on"
-msgstr ""
+msgstr "«Mantieni attivo» è abilitato"
 
 msgid "Power Off Menu"
 msgstr "Menù spegnimento"
@@ -107,8 +113,9 @@ msgstr "Luminosità"
 msgid "Do Not Disturb"
 msgstr "Non disturbare"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keep Awake"
-msgstr ""
+msgstr "Mantieni attivo"
 
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-
@@ -277,21 +284,24 @@ msgctxt "date day number format"
 msgid "%d"
 msgstr "%d"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A workspace's name; %d is its number, counted from 1.
 msgid "Workspace %d"
-msgstr ""
+msgstr "Spazio di lavoro %d"
 
 #. Translators: Said in the overview when an app could not be started; %s is the app's name.
 msgid "Failed to launch “%s”"
 msgstr "Avvio di «%s» non riuscito"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
-msgstr ""
+msgstr "%d%%"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
-msgstr ""
+msgstr "«%s» non risponde"
 
 msgid "Mute"
 msgstr "Disattiva audio"
@@ -299,13 +309,16 @@ msgstr "Disattiva audio"
 msgid "Unmute"
 msgstr "Attiva audio"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keep awake turned on in the quick settings"
-msgstr ""
+msgstr "«Mantieni attivo» abilitato nelle impostazioni rapide"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "Not allowed on this computer"
-msgstr ""
+msgstr "Non consentito su questo computer"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
-msgstr ""
+msgstr "Il computer non ha risposto"
