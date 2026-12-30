@@ -59,7 +59,11 @@ fn reaches(child: &Child, options: WaitIdOptions) -> State {
         )
     })
     .expect("watched");
-    assert_eq!(told, Ok(Some(pid)), "the kernel's report");
+    assert_eq!(
+        told.map(|waited| waited.map(|waited| waited.pid)),
+        Ok(Some(pid)),
+        "the kernel's report"
+    );
     read_stat(child.id()).state
 }
 
