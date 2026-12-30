@@ -5259,8 +5259,9 @@ inherited from the workspace, each by the crate it is:
   `atomos-output`, the one writer of a timeline, and
   `atomos-secret-patterns`, the secrets scan, the one redaction of evidence
   -- a leaf on `memchr` and, by its feature `scan`, `regex`, never the
-  repository's rules, which every crate's tests would reach through it; the table in `ci/dependency-direction.tsv` permits those edges alone: one to
-  `atomos-init` is added there when it is made. The publisher a scan's tests fetch their feeds from is the harness's
+  repository's rules, which every crate's tests would reach through it;
+  the domain table and its named edges permit those edges alone
+  (C-CRATES-8): one to `atomos-init` is named there when it is made. The publisher a scan's tests fetch their feeds from is the harness's
   too, and links what it publishes by: `atomos-cryptography`'s TLS (decision
   0074) and `atomos-archive`'s ZIP writer, OSV's archive written by the one
   writer (decision 0135). It asks the kernel's socket diagnostics through
@@ -5698,13 +5699,18 @@ on nothing else. Until 1.0 Debian 13 is the one system atomos supports and
 tests; any other builds from source (`cargo xtask release programs`),
 unsupported.
 
-**Enforcement:** the `deps` stage's rule C-CRATES-2, §5's direction
-(atomos-conformance's `direction`) reads the workspace's manifests from the
-index, as TOML, as the stage's other rules of the manifests read them, and
+**Enforcement:** the `deps` stage's rule C-CRATES-8 (§5d, "The tree")
+reads the workspace's manifests from the index, as TOML, by the one reader
+of a manifest's dependencies the stage's other rules read them by, and
 fails on any edge a build links -- `[dependencies]` and
 `[build-dependencies]`, a target's among them, by the package each is,
-however the entry or the workspace renamed it -- that its crate's row does
-not permit, on a member that is no row and on a row that is no member. The
+however the entry or the workspace renamed it -- that the domain table
+does not permit or name, or that a decision refuses whatever the domains
+permit (`REFUSED_EDGES`: a harness in a build, `atomos-revision` but as a
+build dependency, `atomos-pam` but by `atomos-login`, a reader of an
+archive by the Archive Manager's engine); its rule C-CRATES-2 (§5's
+table, atomos-conformance's `direction`) fails on a member that is no row
+of `ci/dependency-direction.tsv` and on a row that is no member. The
 `lint` stage's processor rule C-PROCESSOR-1 fails when `.cargo/config.toml`, read by its one
 reader (`atomos-cargo`'s `configuration`) held to the baseline, does not name
 `x86-64-v3` for the target, for rustc, for rustdoc and for C, or names anything else but the
@@ -5727,9 +5733,11 @@ package that does not link the crate meets no guard); the rule C-PROCESSOR-2
 (class C) holds both guards there, whole and under no other attribute, no
 inner condition in the module, its declaration under none and at its own
 path, and the fuzz targets' link to its crate.
-The direction lives in one table,
-`ci/dependency-direction.tsv`, each crate's reason for its edges in its row, so adding a
-crate means updating the table — a deliberate, reviewable diff.
+The direction lives in one table, the domain table, with its named and its
+refused edges (`atomos_conformance::domains`); each crate's reason, what it
+links and why, is its row of `ci/dependency-direction.tsv`, so adding a
+crate means a row there — a deliberate, reviewable diff — and no edge is
+kept in two places (the coordinator's ruling of 2026-12-23).
 
 ## §5a Shared logic is a module, not a copy
 
@@ -6119,17 +6127,19 @@ rule.
    trace, is harness too, never shipped: no crate of a build depends on
    it, the desktop's QEMU suites only as a development dependency, and its
    other dependents are `atomos-ci`, the CI's driver, itself never
-   shipped, whose `cargo xtask frametrace` runs it (decision 0225), and
-   the hardware test harness below.
+   shipped, whose `cargo xtask frametrace` runs it (decision 0225), the
+   hardware test harness below, and `atomos-testd`, the test daemon,
+   which records a desktop's rest with it in test images alone.
    `atomos-hardware-harness`, the hardware test harness, is harness too:
    a program no crate depends on and no image carries, copied by `cargo
    xtask hardware` to a machine under test for one run (decision 0263).
 
 **Enforcement:** the `deps` stage fails a version written in a member and a
-`description` that differs from §5's table; its direction table
-(`ci/dependency-direction.tsv`) names `atomos-testkit` for no crate but
-`atomos-desktop-testkit`, and `atomos-desktop-testkit` for none, so that
-it fails either harness anywhere else but under `[dev-dependencies]`; its
+`description` that differs from §5's table; its rule of the direction,
+C-CRATES-8, refuses `atomos-testkit` to every crate's build but
+`atomos-desktop-testkit`'s, and `atomos-desktop-testkit`,
+`atomos-cyclonedx` and `atomos-report-oracles` to every build, so that it
+fails a harness anywhere else but under `[dev-dependencies]`; its
 manifest check fails a table of dependencies out of the order of their
 names.
 These are the deps stage's rules C-DEPS-2 and C-MANIFEST-1 (`atomos-conformance`,
@@ -6155,6 +6165,143 @@ release and pin as `atomos-sysroot-check` answers them, and linked by
 the crate's build script alone; a Debian package's headers stay a row's
 source until the base's SDK lays that library's headers in the sysroot
 (decision 0039 as amended by decision 0300, roadmap M24.8).
+
+### The tree
+
+The repository's written structure (Q-339; roadmap M3.79; repo-structure
+§5 and repo-standards §4.0, as decided by the coordinator's 12.7 of
+2026-12-22). Each rule is keyed on the place a member declares (rule 2),
+never on where its folder lies today, so that it says the same of the
+flat tree and of the tree the move (M3.82) lays out. Each names its id
+(decision 0279 §1).
+
+- **C-TREE-1. A crate's folder is named as its package**, in full:
+  `crates/atomos-engine`, `crates/build/atomos-engine`. A crate's name is
+  read without its folder: the folder groups, the name says
+  (`atomos-desktop-kit`, not `atomos-kit`); that a name says enough
+  without its folder is review's to judge, the rule holds the folder to
+  the name. After the move the folder is the place, and C-CRATES-3 refuses
+  a folder not named as its package and a place said in the manifest too.
+- **C-TREE-2. Every crate is in its domain's folder**,
+  `crates/<place>/<name>`: `crates/<domain>/`, `crates/<domain>/<group>/`
+  or, in a group of components, `crates/<domain>/<group>/<component>/`,
+  and no deeper: no crate stays flat, its place declared in its manifest.
+  *Waits for M3.82*, whose commit puts every crate there.
+- **C-TREE-3. The workspace finds its members by the places' three
+  globs**, `crates/*/atomos-*`, `crates/*/*/atomos-*` and
+  `crates/*/*/*/atomos-*`, and lists none by hand. *Waits for M3.82.*
+- **C-CRATES-8. What may depend on what between domains is the domain
+  table** (`atomos_conformance::domains`), for every edge a build links: a
+  normal or a build dependency, of any target, from one member to
+  another, is one the table permits (`Place::reaches`) or one of its named
+  edges (`NAMED_EDGES`), and none a decision refuses whatever the domains
+  permit (`REFUSED_EDGES`, each with its decision: a harness in a build,
+  `atomos-revision` but as a build dependency, `atomos-pam` but by
+  `atomos-login`, a reader or decoder of an archive by the Archive
+  Manager's engine); a crate a decision fences in (`FENCES`: the Archive
+  Manager's engine, decisions 0114 and 0139) links the members its fence
+  names alone, and reaches none it never may -- a decoder or a reader of
+  an archive -- by any path of its build.
+  A crate's row of `ci/dependency-direction.tsv` says why the crate is;
+  its `links:` column stays as it was and no rule reads it (dropping a
+  column is the owner's to grant, an open tidying of M3.368). A
+  development dependency is no build's. A harness and a fixture (`test`)
+  reach every domain of the product they test but the command line, which
+  runs the tests and reaches them; a tool (`tools`) reaches every domain
+  and the tests it drives; no other product crate reaches either; atomos
+  Identity reaches the configuration, for it reads the project. A crate
+  both the build and the machine use is no build crate: it is in the
+  lowest domain its own dependencies allow -- `atomos-image`,
+  `atomos-epoch`, `atomos-composition`, `atomos-sysroot`, the vocabularies
+  `atomos-time-interface`, `atomos-tpm-model` and
+  `atomos-update-interface`, and `atomos-budget` are the foundation's (the
+  coordinator's rulings of 2026-12-30). A crate reached for a few of a
+  program's or another domain's names is no named edge: the edges the
+  tree held when the rule was written are its debts, a first reading that
+  nothing new may join -- `atomos-config` → `atomos-oci`, `atomos-engine`
+  and `atomos-modules` → `atomos-installer`, and `atomos-modules` →
+  `atomos-node`, `atomos-realtime`, `atomos-scand`, `atomos-time`,
+  `atomos-update` and `atomos-wayland` until M3.368 moves what they read
+  into interface crates or the programs' configuration; `atomos-image` →
+  `atomos-init` and `atomos-modules` → `atomos-pools-model` until M3.80
+  moves the boot partition into `atomos-boot-disk`.
+- **C-MODULES-3. One module, one identifier**: an atomos module, a source
+  of `atomos-modules` that declares `pub const ID: ModuleId =
+  ModuleId::new("<id>")`, is the file or the folder its identifier names,
+  `-` written `_`: `src/<id>.rs` or `src/<id>/mod.rs`; its page is
+  `docs/modules/<id>.md` (§8). `system-file` and `systemd-unit` are its debts until M3.90 renames
+  their files.
+
+### A crate's folder
+
+- **C-CRATES-6. A crate's folder holds** `Cargo.toml`, `src/`, and as it
+  needs them `tests/`, `build.rs`, `data/` (rule 7), `ATTRIBUTION.md` and
+  the inputs of a binding `cargo xtask binding` generates, `bindings.h`,
+  `bindings.list`, `generate` and, where it has them, `handles.list` and
+  `probe.list` (decision 0422), a closed set (the coordinator's
+  amendment of 2026-12-30) -- nothing else: no README (rule 5), no `LICENSE` (`LICENSES/` holds
+  every text), no `benches/` (a measurement is a test ignored with rule
+  33's reason), no `examples/`, and no `proptest-regressions/` (a property
+  test's kept cases are `<file>.proptest-regressions` beside its source,
+  C-TESTCODE-5). Its `src/` holds its root, `lib.rs` or `main.rs`, and
+  Rust alone, its property tests' kept cases beside it, no `src/bin/`
+  (rule 4). Every entry under `crates/` lies in a member's folder, and none
+  is a symbolic link.
+  A desktop component's catalogues, `po/`, stand in its program's folder
+  until the move lifts them into the component's (C-CRATES-7).
+  `atomos-wayland-protocols`' `protocols/`, the generator's pinned input,
+  is the rule's debt until the move puts it in `data/protocols/`.
+- **C-LINTS-2. A crate's lints are the workspace's**: its `[lints]` is
+  `workspace = true` and nothing else (rule 6).
+- **C-NAMES-5. A program is named as its crate**, but the command line's,
+  which is `atomos`, the command a person types.
+- **C-NAMES-6. A Rust source file is named in `snake_case`**, as the module
+  it is; a fixture or a golden file under `tests/` is named for what it
+  stands for.
+- **C-CRATES-7. A desktop component's folder**,
+  `crates/desktop/<group>/<component>/`, holds its crates and `data/`,
+  `po/`, `help/`, `ATTRIBUTION.md` and `sandbox.toml` alone; its program
+  and parts hold no `data/`, `po/` or `ATTRIBUTION.md` of their own, and
+  its model only the `data/` it compiles in. *Waits for M3.82*, whose
+  commit lifts them and takes `po` out of C-CRATES-6's admission.
+- **C-TESTCODE-21. A crate's integration tests are one program,
+  `tests/suite/main.rs`**, a module per topic beside it, its helpers in
+  `tests/common/`. A further program is made only for what one process
+  cannot hold -- `harness = false`, a `required-features` test, a test that
+  changes the process's own state, a test a stage runs by name -- and its
+  `[[test]]` entry says which, in a comment above its header or after it
+  that begins with one of the four: `No harness:`, `A feature it needs:`,
+  `The process's own state:`, `Run by name:`. `cargo test` runs the
+  programs one after another: one program for `atomos-image`'s 319 tests
+  took 1.18 s where fourteen took 1.88 s (repo-standards §5). *Waits for
+  M3.84.*
+- **C-TESTCODE-22. `tests/` holds programs**, `<test>.rs` or
+  `<test>/main.rs` with its modules beside it, `common/`, `fixtures/`,
+  `golden/` and the kept cases of its property tests,
+  `<file>.proptest-regressions` beside their source (C-TESTCODE-5), and
+  its one `#[path]` is
+  `#[path = "../common/mod.rs"] mod common;` in a `main.rs`. *Waits for
+  M3.84.*
+
+**Waiting rules and debts.** A rule the tree cannot meet before a later
+row is written with its breakers and passers, asserted by the registry's
+test as every rule is, and listed by its stage with its row, its day and
+why (`atomos_conformance::PENDING`); no stage runs it, and the row's commit
+moves it into `RULES`. A breach the tree still holds of a rule that runs is
+a debt of the rule's own (`atomos_conformance::Debt`): its subject -- the
+path or the edge its finding names --, why, its row and its day. Each is a
+debt of decision 0279 §5 in the one form (Q-R33-1): its last day, its
+roadmap row and the owner's grant it stands by typed in the rule's code,
+and `ci/structure-debts.tsv` generated from them (`cargo xtask bless
+atomos-conformance repository`), a list of exceptions -- a check that does
+not run as a row of `ci/skips-allowed.tsv` is one -- that the lists' rules
+hold (§10): a debt past its day or whose row is at 90 % fails C-LISTS-1,
+and a row added, a later day or another row fails C-LISTS-2 but by the
+owner's grant. A debt is only ever taken out: the repository's test fails
+one the tree no longer owes.
+
+**Enforcement:** the rules above are the `deps` stage's (`atomos-conformance`,
+over the files the index holds), each with its breakers.
 
 ### A crate
 
@@ -6561,9 +6708,22 @@ again to write it (`atomos_syscall_process::file::openat2`,
 
 ### Tests
 
-29. **A source file has at most one test module** (C-TESTCODE-2), `#[cfg(test)] mod tests`,
-    its last item; topics are nested modules inside it; its imports are named,
-    never `super::*`.
+29. **A file's unit tests are its `tests` module in a file of their own**
+    (C-TESTCODE-20): `#[cfg(test)] mod tests;`, the last item of
+    `<module>/mod.rs`, its body in `<module>/tests.rs`; topics are nested
+    modules inside it; its imports are named, never `super::*`. A leaf
+    module with unit tests is therefore a folder (rule 9). A crate root's
+    unit tests are `src/tests.rs`, declared in `lib.rs`; `main.rs` holds
+    none, but in `atomos-init`, whose `main.rs` is its run. No unit test --
+    a function under a test attribute, a `proptest!` block, a test module
+    written inline -- stands in any other file of `src/`. The reason is
+    measured: an edit to an inline test rebuilt 35 crates in 26 to 31 s, the
+    same edit in `tests.rs` one test program in 0.43 s, since Cargo
+    rebuilds a crate's dependents for any change of its sources
+    (repo-standards §5). *Rule C-TESTCODE-20 waits for M3.83*, whose commit
+    moves every inline test module into its `tests.rs`; until then a
+    source file has at most one test module (C-TESTCODE-2),
+    `#[cfg(test)] mod tests`, its last item, inline or in its `tests.rs`.
 30. **A helper two test files of one crate need** (C-TESTCODE-3) is in `tests/common/`, a
     topic a file of its own there. A helper two crates' tests need is in
     `atomos-testkit`, unless the testkit depends on the crate. A program
@@ -7568,7 +7728,10 @@ outside the `#[cfg(test)] mod tests` of a file in `src/` -- clippy's
 `tests_outside_test_module` cannot be used, since it fires on every test of an
 integration test, which no such module holds -- a second or misnamed test
 module, one that is not the file's last item or imports `super::*`, a file of
-tests of its own, and a module or file named `tests` outside `#[cfg(test)]`;
+tests of its own, and a module or file named `tests` outside `#[cfg(test)]`
+(the deps stage's C-TESTCODE-20 holds the first of these, and that each
+`tests.rs` is declared by its module's `mod.rs` or `lib.rs`, once M3.83
+switches it on);
 its rule of §5d rule 30 a helper defined in two files of one crate's `tests/`
 that `ci/test-helpers.tsv` does not name, and its second rule a test whose
 body is another test's of the workspace that `ci/test-bodies.tsv` does not
@@ -12392,7 +12555,7 @@ than after a QEMU boot, and the tiers that run each:
 | `format` | rustfmt: in the commit tier over the packages the change touched since its newest ancestor on `develop`, where the tree has a staged or changed file; every package where the tree is clean -- HEAD as it stands, a commit judged: a train's, a landing's tip -- and where the change touches the toolchain's pin, the workspace's manifest, a configuration of rustfmt's out of every package or the job's own code (`atomos_ci::touched`); every package in the other tiers | commit, feature, release |
 | `lint` | the order rules -- derive order (C-FORM-3), import groups (C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), each data format's one owner and its libraries, and every format read fuzzed through its owner (C-FORMATS-1, C-FORMATS-2), a format of ours naming itself -- no first line or magic ending in a digit, no member of a serde type or a `json!` document given a version the program fixes, no member naming a version compared or matched with one or with the program's own -- but a format's that is not ours, the items of its row's `versions:` in `ci/formats.tsv` with its `standard:` (C-FORMATS-3, §13a), one file starting a transient unit and one naming its method (C-PROCESS-3, §3 transient units), the kernel's accounts of memory and of the processors -- a control group's `memory.current`, `memory.stat`, `memory.peak` and `memory.events`, `/proc/stat` and `/proc/meminfo` -- named only by their owners (C-FORMATS-4, §4), no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), no secret printed (C-SECRET-1, §5d.48), the desktop's one motion (C-MOTION-1, §5d.49), no global with interior mutability in the user interface library's crates, the crates on its runtime and their components' (C-GLOBALS-1, §5d rule 54), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10) --, the screen lock no key switches off (the desktop's rulebook, R22.61), no conflict's marker (C-COMMIT-1, §9), the width table the Unicode Character Database's files make (C-UNICODE-1, §6b), every type the configuration's reader reads from text reached from a file a person writes, each field read by its type and destructured by its type's description, bound by its name and given to a `Field::of`, `_` only where serde skips it (C-SCHEMA-1, §11c), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every budget a row of `ci/budgets.tsv` in its form, on its measurement record, its instrument and breaker in the crates, every scenario of the bench with its shift (C-BUDGETS-1, §5d rule 45); every program an image carries carried with every program whose interface its code asks, or waiting for it by name (C-SHIPPING-1, §5 shipping); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5) and its guard in every build (C-PROCESSOR-2, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), the kit's writer of GLib's messages first in every program on GTK (R13.4), no app's settings keeping its window's size (R23.13), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), every key of the desktop's schemas held to its row of `docs/desktop/settings.tsv` within GNOME's bound (R1.8), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39) and no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once and a test's body written once (C-TESTCODE-3 and C-TESTCODE-19, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33), every package of the oracles' list pinned in its lock (C-ORACLES-1, §7) and an oracle test that asks the pinned environment run by `pinned` groups alone, each such group running one, and every test that asks it a row of `ci/oracles-asked.tsv`, every row such a test (C-ORACLES-2, §7), every absolute budget a row of `ci/budgets.tsv` the judgement measures, scoped to its test, and every such row a budget's test, and every other test that reads processor time a row of `ci/processor-time-tests.tsv` by its kind (C-BUDGETS-3, §5d rule 45); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), an example a library's root documentation runs, or its debt on `ci/root-examples.tsv` (C-EXAMPLES-1, §5d rule 5's example), every fuzz target's record of its format's checksums, recomputed or a debt on `ci/fuzz-checksums.tsv` (C-CHECKSUMS-1, §7 checksummed formats), every outermost reader of `ci/outermost-readers.tsv` fed raw by a fuzz target that calls it, or a debt, and every driver in a row (C-FUZZ-2, §7 outermost readers), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10), every formal model's announcements in their form (C-MODELS-1, §7 formal models) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46) and generated code in the protocols' crate alone (C-GENERATED-2, M22.74), every claim the protection matrix names a cell's one the claims' derivation makes, so that a cell without its claim fails here (C-PROTECTION-1, M5.69), a helper two places need written once (C-HELPERS-1 and C-HELPERS-3 to C-HELPERS-5, §5d rules 8, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13) and the hardening of the units atomos writes, a program's `opens_beneath` among it (C-HARDENING-1 to C-HARDENING-4, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2, §7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), every literal duration of a test a pause or its subject on `ci/test-durations.tsv`, never a timeout (C-TEST-35, §5d rule 35), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines), no read of the journal that selects a program that ends by its unit, nor a run by its invocation (C-JOURNAL-1, §12d), and a window test named for what is said waiting for its journal entry or listed in `ci/said-tests.tsv` (C-TESTCODE-7, §5d rule 27 said); every row of a list of `ci/` naming what the tree has, by the kinds its header declares, and every word of `clippy.toml`'s `doc-valid-idents` one a documentation comment writes (C-LISTS-3, §10); no port a test writes bound on the network its binary shares (C-PORTS-1, §5d rule 37 written ports); a golden compared and written by `atomos_testkit::golden` alone (C-GOLDEN-1, §5d rule 32 blessing); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-6, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement); every property test's failing cases kept beside it (C-TESTCODE-5, §5d rule 51); and the escape ledger's words those of `atomos_conformance::faults`, its impacts rule 13's keys (C-ESCAPES-1, §7a rule 14), and each of its entries an escape in those words, its remedy typed (C-ESCAPES-2, §7a rule 14): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment (C-UNSAFE-1), only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of a binding crate held by a running test (C-UNSAFE-2), the binding crates read from the table of binding crates (§3), read from the tokens of every Rust file the index holds | commit, feature, release |
-| `deps` | the dependency rules of `atomos-conformance` over the index (C-DEPS-1, §4; every key of a manifest's tables of dependencies named by the code it is for, C-DEPS-4, §4; C-CRATES-1 and C-WORKSPACE-1, §5; C-DEPS-2 and C-MANIFEST-1, §5d; every crate's origin declared, C-ORIGIN-1, §5d rule 47; the test programs' line tables and their compression, C-PROFILE-1, §2; and §4's three fences around the cryptography crate, C-CRYPTO-1, C-CRYPTO-2 and C-CRYPTO-3; the text stack's libraries and their tables of Unicode, C-UNICODE-2, §6b; and what atomos's Rust names of an upstream adopted in part, C-ADOPTED-1, §5d rule 47), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (C-CRATES-2, §5); what a release ships linking neither the cache epochs' crate nor a reading of TOML (C-CRATES-4, §5); the CI's driver linking what decision 0200's table lists for it, and nothing beside (C-CRATES-5, §5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence rule with each program's licence computed, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete` over every crate and the fuzz targets in the feature and release tiers, C-DEPS-4 judging every manifest in the commit tier in its place; the advisories against adopted code (`cargo xtask adopted`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
+| `deps` | the dependency rules of `atomos-conformance` over the index (C-DEPS-1, §4; every key of a manifest's tables of dependencies named by the code it is for, C-DEPS-4, §4; C-CRATES-1 and C-WORKSPACE-1, §5; C-DEPS-2 and C-MANIFEST-1, §5d; every crate's origin declared, C-ORIGIN-1, §5d rule 47; the test programs' line tables and their compression, C-PROFILE-1, §2; and §4's three fences around the cryptography crate, C-CRYPTO-1, C-CRYPTO-2 and C-CRYPTO-3; the text stack's libraries and their tables of Unicode, C-UNICODE-2, §6b; and what atomos's Rust names of an upstream adopted in part, C-ADOPTED-1, §5d rule 47), and since CI-5c (M0.86) every member a row of `ci/dependency-direction.tsv` (C-CRATES-2, §5); since M3.79 the repository's structure (§5d, "The tree" and "A crate's folder": C-TREE-1, C-CRATES-6, C-LINTS-2, C-NAMES-5, C-NAMES-6, C-MODULES-3) and the direction between the domains, the domain table with its named and refused edges (C-CRATES-8), each rule that waits for its row listed beside them; what a release ships linking neither the cache epochs' crate nor a reading of TOML (C-CRATES-4, §5); the CI's driver linking what decision 0200's table lists for it, and nothing beside (C-CRATES-5, §5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence rule with each program's licence computed, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete` over every crate and the fuzz targets in the feature and release tiers, C-DEPS-4 judging every manifest in the commit tier in its place; the advisories against adopted code (`cargo xtask adopted`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-secret-patterns`' scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
 | `docs` | the documentation's structure: links, references and heading jumps (C-DOCS-6), the links of the code's documentation comments (C-DOCS-8), every module's page and every runbook's sections (C-DOCS-3) and a module's cut to atomos (C-DOCS-7, §12e), the warnings catalogue (C-WARNINGS-1), its runtime entries raised once with unique identifiers (C-WARNINGS-2) and each whole (C-WARNINGS-3), the API and database standards' tables (C-API-1, C-DATABASE-1), the register of technology choices (C-TECHNOLOGY-1, §13), `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
 | `contract` | the contracts between configuration, modules, plan and documentation; every test target in the stages of its suite (below, "Every test target is run") | feature, release |
@@ -13962,12 +14125,15 @@ its reason: data, outside `ci/`.
 
 A register of the product's own Rust that admits breaches -- what the
 code does not yet do of the cryptography standard,
-`atomos_cryptography::policy::Status::Planned`, and what a configuration
-says that nothing builds, `atomos_config::unbuilt::PARTS` -- gives each
-row its debt, and the owner's grant where one widened it, as typed fields
-of the register's own type (`until`, `row`, `granted`), and its crate's
-test writes the register into a list of `ci/` --
+`atomos_cryptography::policy::Status::Planned`, what a configuration
+says that nothing builds, `atomos_config::unbuilt::PARTS`, and the rules
+of the repository's structure that wait for their row and the breaches
+the running ones admit, `atomos_conformance::PENDING` and `DEBTS` -- gives
+each row its debt, and the owner's grant where one widened it, as typed
+fields of the register's own type (`until`, `row`, `granted`), and its
+crate's test writes the register into a list of `ci/` --
 `ci/cryptography-planned.tsv`, `ci/configuration-unbuilt.tsv`,
+`ci/structure-debts.tsv`,
 `@generated` and written again by `cargo xtask bless` -- and fails where
 the two differ. These rules then hold the register as a list of
 exceptions kept by hand, not as data a program wrote, against the base
@@ -16475,7 +16641,7 @@ works out an epoch, and of the release -- every package the release builds
 in its one cargo invocation, which it writes down beside the file as the
 release set (`crates/atomos-epoch/data/release-set.tsv`: the command
 line, the package the Debian package is; the programs the table of
-programs, `crates/atomos-programs/programs.tsv`, puts beside it and the
+programs, `crates/atomos-programs/data/programs.tsv`, puts beside it and the
 atomos Desktop's, of the release profile; and each package declaring
 `host = "release-tool"`), the one list `ci/release-flags.sh` builds from,
 to which the Debian package's assets are held -- with the hash of the lock and every

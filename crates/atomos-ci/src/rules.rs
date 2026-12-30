@@ -22,7 +22,9 @@ use std::time::Duration;
 use atomos_conformance::lists::identity::TestIdentity;
 use atomos_conformance::quarantine::{self, Seen};
 use atomos_conformance::syntax::Ending;
-use atomos_conformance::{CHANGE_RULES, Day, History, Reach, Rule, Scope, Set, Step, Tree};
+use atomos_conformance::{
+    CHANGE_RULES, Day, History, PENDING, Reach, Rule, Scope, Set, Step, Tree,
+};
 
 use crate::base::{self, Base, Baseless};
 use crate::evidence::{self, Closing};
@@ -192,7 +194,7 @@ fn judged_against(
     };
     let (said, outcome) = crate::skips::judged(&reasons, &allowed, strict, findings.len());
     lines.extend(said.iter().map(|judged| format!("  {judged}")));
-    lines.extend(summary(&rules, tree.len(), findings.len()));
+    lines.extend(summary(set, &rules, tree.len(), findings.len()));
     lines.push(costliest(&checked.spent, checked.threads, checked.took));
     if let Some((base, touched)) = &touched {
         lines.push(read_of_the_change(&rules, base.compared(), touched));
@@ -379,8 +381,10 @@ fn unread(rules: &[Rule], tree: &Tree) -> Vec<String> {
 }
 
 /// What the rules judged, after their findings: how many over how many
-/// `files`, and each rule.
-fn summary(rules: &[Rule], files: usize, findings: usize) -> Vec<String> {
+/// `files`, each rule, and each rule of `set` that waits for its roadmap
+/// row and runs in no stage yet (`atomos_conformance::PENDING`), so that
+/// no rule waits unseen.
+fn summary(set: Set, rules: &[Rule], files: usize, findings: usize) -> Vec<String> {
     let mut lines = vec![format!(
         "        {} rule(s) over {files} file(s) of the index: {findings} finding(s)",
         rules.len(),
@@ -393,6 +397,20 @@ fn summary(rules: &[Rule], files: usize, findings: usize) -> Vec<String> {
             rule.holds
         )
     }));
+    lines.extend(
+        PENDING
+            .iter()
+            .filter(|pending| pending.rule.set == set)
+            .map(|pending| {
+                format!(
+                    "        {} -- {}, until {}: {}",
+                    pending.rule.cited(),
+                    pending.skipped(),
+                    pending.until,
+                    pending.why
+                )
+            }),
+    );
     lines
 }
 
@@ -704,7 +722,7 @@ mod tests {
 
     use atomos_conformance::{Class, Day, Reach, Reads, Rule, Set};
 
-    use super::{CHANGE_RULES, changed, costliest, judged, run, today, touched};
+    use super::{CHANGE_RULES, changed, costliest, judged, run, summary, today, touched};
     use crate::model::Tier;
     use crate::run::Outcome;
 
@@ -829,6 +847,46 @@ mod tests {
         assert!(
             said.starts_with("  FAIL  the index could not be read: git ls-files"),
             "{said}"
+        );
+    }
+
+    /// Verifies: REQ-CI-595. Technique: partition. Oracle: specification
+    /// (CONTRIBUTING §5d: a rule that waits for its row is listed by its
+    /// stage).
+    /// The stage whose set a waiting rule is of lists it after the rules it
+    /// runs, with the row that switches it on, its last day and why; a
+    /// stage of another set lists none.
+    #[test]
+    fn a_stage_lists_the_rules_of_its_set_that_wait_for_their_row() {
+        let rules = atomos_conformance::of(Set::Deps);
+        let lines = summary(Set::Deps, &rules, 3, 0);
+        let waiting: Vec<&String> = lines.iter().skip(1 + rules.len()).collect();
+        let expected: Vec<String> = atomos_conformance::PENDING
+            .iter()
+            .filter(|pending| pending.rule.set == Set::Deps)
+            .map(|pending| {
+                format!(
+                    "        {} -- {}, until {}: {}",
+                    pending.rule.cited(),
+                    pending.skipped(),
+                    pending.until,
+                    pending.why
+                )
+            })
+            .collect();
+        assert!(!expected.is_empty(), "the deps set has rules that wait");
+        assert_eq!(waiting, expected.iter().collect::<Vec<_>>());
+        assert!(
+            lines.iter().any(|line| line.starts_with(
+                "        C-TREE-2, \u{a7}5d, the tree -- C-TREE-2: not run until M3.82 switches \
+                 it on, until 2027-01-31: "
+            )),
+            "{lines:?}"
+        );
+        let unsafe_rules = atomos_conformance::of(Set::Unsafe);
+        assert_eq!(
+            summary(Set::Unsafe, &unsafe_rules, 3, 0).len(),
+            1 + unsafe_rules.len()
         );
     }
 
