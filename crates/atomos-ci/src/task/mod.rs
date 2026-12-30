@@ -130,9 +130,10 @@
 //! - `cargo xtask features regenerate|check` -- what cargo resolves, the
 //!   features each build root turns on, written down for the cache epochs,
 //!   and the release set, written or held ([`crate::features`]);
-//! - `cargo xtask generate [--check] [<name>...]` -- every generated file
-//!   written again by the command `ci/generated.tsv` names for it
-//!   ([`crate::generate`]);
+//! - `cargo xtask generate [--check | --settled] [<name>...]` -- every
+//!   generated file written again by the command `ci/generated.tsv` names
+//!   for it, held to it, or written twice and the second run held to write
+//!   nothing ([`crate::generate`]);
 //! - `cargo xtask sysroot check` -- whether the sysroot is its pins, said
 //!   by `atomos-sysroot-check`, the program on the sysroot's own crate
 //!   ([`crate::sysroot`]);
@@ -483,10 +484,11 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    pinned, a release of Rust's verified by its signed\n\
     \x20                    manifest and the pinned ET Open rule set\n\
     \x20                    (atomos-manual-build)\n\
-    \x20 generate [--check] [<name>...]\n\
+    \x20 generate [--check | --settled] [<name>...]\n\
     \x20                    every file ci/generated.tsv names written again by its command,\n\
     \x20                    or the generators named alone; --check writes nothing and fails\n\
-    \x20                    where a file differs\n\
+    \x20                    where a file differs; --settled runs them twice and fails where\n\
+    \x20                    the second run writes a file\n\
     \x20 binding [<crate>...]\n\
     \x20                    the generated bindings to C libraries written again from their\n\
     \x20                    headers, those of the crates named or every one (decision 0261)\n\n";

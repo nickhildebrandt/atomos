@@ -8,10 +8,14 @@
 //! as a transcript under `tests/golden/transcripts/`, which
 //! `tests/transcripts.rs` replays without the programs; without it, each
 //! must be kept there already. A recording is not held to the transcript
-//! kept byte for byte: one of a live conversation differs from run to run,
-//! the process it was recorded in first, and `tests/transcripts.rs` holds
-//! what is kept. So these transcripts are the exception to blessing twice
-//! writing nothing (REQ-CI-796): every blessing writes each anew.
+//! kept byte for byte: one of a live conversation differs from run to run
+//! in the user and the process it was recorded as and in, and
+//! `tests/transcripts.rs` holds what is kept. It is held to it as the same
+//! conversation, recorded as any user in any process -- what it shows,
+//! every byte the client sent and the bus wrote back, and the kept one
+//! written as a transcript is and replayed byte for byte -- so that a
+//! blessing leaves a transcript of the same conversation as it is, and
+//! writes one that differs (REQ-CI-796).
 //!
 //! Oracles (§5d rule 33): each asks Debian's program, as an image installs
 //! it, pinned and laid over the machine's own in a namespace of its own
@@ -20,6 +24,7 @@
 
 mod common;
 
+use std::path::Path;
 use std::process::Output;
 
 use atomos_testkit::golden::Judged;
@@ -51,8 +56,8 @@ fn said(run: Run, program: &str, arguments: &[&str]) -> String {
 /// `program`, Debian's pinned ([`atomos_testkit::oracle::words`]), run
 /// with `arguments` against a fresh bus through a relay -- as its session's
 /// bus where `session` says so -- its conversation replayed and held to the
-/// transcript `name` as alike whatever it records -- blessed, kept as it:
-/// what it said.
+/// transcript `name` as the same conversation ([`same_conversation`]) --
+/// blessed, kept as it where it is another: what it said.
 fn conversed(name: &str, shows: &str, program: &str, arguments: &[&str], session: bool) -> String {
     let mut bus = started();
     let relay = Relay::start(bus.path().to_owned());
@@ -80,15 +85,151 @@ fn conversed(name: &str, shows: &str, program: &str, arguments: &[&str], session
         hex::encode(&transcript.bus),
         "{name}: replayed, the bus writes back what it wrote"
     );
-    atomos_testkit::golden::held_by(golden(name), transcript.write(), |_| {
-        Some(Judged::Alike(
-            "a recording of a live conversation, which differs from run to run; the replay of \
-             tests/transcripts.rs holds the transcript kept"
-                .to_owned(),
-        ))
+    let path = golden(name);
+    let written = transcript.write();
+    atomos_testkit::golden::held_by(&path, &written, |kept| {
+        Some(same_conversation(&path, kept, &transcript, &written))
     });
     bus.stop();
     output
+}
+
+/// The bytes `client` sent as the user `uid`, the user's number put out of
+/// sight where the client names it: in `AUTH EXTERNAL`, as the hexadecimal
+/// of its decimal digits (the D-Bus specification's EXTERNAL mechanism),
+/// which libdbus sends and sd-bus and GDBus leave empty.
+fn of_any_user(client: &[u8], uid: u32) -> Vec<u8> {
+    let named = format!("AUTH EXTERNAL {}", hex::encode(uid.to_string()));
+    let named = named.as_bytes();
+    client
+        .windows(named.len())
+        .position(|window| window == named)
+        .map_or_else(
+            || client.to_vec(),
+            |at| {
+                [
+                    client.get(..at).unwrap_or_default(),
+                    b"AUTH EXTERNAL <user>",
+                    client.get(at + named.len()..).unwrap_or_default(),
+                ]
+                .concat()
+            },
+        )
+}
+
+/// How `kept`, the transcript at `path`, holds to `recorded`, this run's
+/// recording, written as `written`: alike where it is the same
+/// conversation, recorded as another user or in another process -- what it
+/// shows, every byte the client sent but the user's number it names
+/// ([`of_any_user`]), every byte the bus wrote back -- written as a
+/// transcript is written, and, replayed, the bus writes it back byte for
+/// byte, as `tests/transcripts.rs` holds it; otherwise -- another
+/// conversation, or no transcript -- it differs, as the two texts do, and
+/// blessing writes this run's.
+fn same_conversation(path: &Path, kept: &[u8], recorded: &Transcript, written: &str) -> Judged {
+    let text = String::from_utf8_lossy(kept);
+    let differs = || {
+        Judged::Differs(atomos_testkit::golden::difference(
+            path,
+            kept,
+            written.as_bytes(),
+        ))
+    };
+    let Ok(read) = Transcript::parsed(&text) else {
+        return differs();
+    };
+    let same = read.shows == recorded.shows
+        && of_any_user(&read.client, read.uid) == of_any_user(&recorded.client, recorded.uid)
+        && read.bus == recorded.bus
+        && read.write() == text
+        && read.replayed() == read.bus;
+    if same {
+        Judged::Alike(format!(
+            "the same conversation, recorded as user {} in process {} rather than as {} in {}",
+            recorded.uid, recorded.pid, read.uid, read.pid
+        ))
+    } else {
+        differs()
+    }
+}
+
+/// The breakers of [`same_conversation`]: a transcript recorded as another
+/// user or in another process is alike, and one of another byte the client
+/// sent -- the user its `AUTH EXTERNAL` names among them, where it is not
+/// the user recorded -- or the bus wrote back, that shows another thing,
+/// written otherwise or no transcript at all differs.
+///
+/// Verifies: REQ-CI-796. Technique: partition. Oracle: specification.
+#[test]
+fn a_transcript_is_held_as_the_same_conversation() {
+    let path = golden("dbus-send-get-name-owner");
+    let kept = std::fs::read(&path).expect("kept");
+    let read = Transcript::read(&String::from_utf8_lossy(&kept));
+    let judged = |kept: &[u8], recorded: &Transcript| {
+        same_conversation(&path, kept, recorded, &recorded.write())
+    };
+    let elsewhere = Transcript {
+        pid: read.pid + 1,
+        ..read.clone()
+    };
+    let alike = judged(&kept, &elsewhere);
+    assert!(matches!(alike, Judged::Alike(_)), "{alike:?}");
+    // Another user, as libdbus names it: its number's digits in hexadecimal.
+    let named = |uid: u32| format!("AUTH EXTERNAL {}", hex::encode(uid.to_string()));
+    let ours = named(read.uid);
+    let client = String::from_utf8_lossy(&read.client).into_owned();
+    assert!(client.contains(&ours), "{client:?}");
+    let as_another = Transcript {
+        uid: read.uid + 68,
+        client: client.replace(&ours, &named(read.uid + 68)).into_bytes(),
+        ..read.clone()
+    };
+    let alike = judged(&kept, &as_another);
+    assert!(matches!(alike, Judged::Alike(_)), "{alike:?}");
+    assert_ne!(as_another.client, read.client);
+    let mut sent = read.clone();
+    sent.client.push(0);
+    let mut answered = read.clone();
+    answered.bus.push(0);
+    let shows = Transcript {
+        shows: "another".to_owned(),
+        ..read.clone()
+    };
+    let misnamed = Transcript {
+        client: client.replace(&ours, &named(read.uid + 68)).into_bytes(),
+        ..read.clone()
+    };
+    for other in [sent, answered, shows, misnamed] {
+        assert!(
+            matches!(judged(&kept, &other), Judged::Differs(_)),
+            "{:?} {}",
+            other.shows,
+            other.uid
+        );
+    }
+    // Written otherwise -- its bytes on one line -- and no transcript.
+    let answers: String = read
+        .write()
+        .lines()
+        .filter(|line| line.starts_with('<'))
+        .flat_map(|line| [line, "\n"])
+        .collect();
+    let one_line = format!(
+        "# {}\nuid {}\npid {}\n> {}\n{answers}",
+        read.shows,
+        read.uid,
+        read.pid,
+        hex::encode(&read.client)
+    );
+    assert!(read.client.len() > 32, "its bytes on more than one line");
+    assert!(matches!(
+        judged(one_line.as_bytes(), &elsewhere),
+        Judged::Differs(_)
+    ));
+    assert!(matches!(
+        judged(b"conflict\n", &elsewhere),
+        Judged::Differs(_)
+    ));
 }
 
 #[test]

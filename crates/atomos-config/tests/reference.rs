@@ -21,7 +21,8 @@
 //! of the clock and the files on the disk, is the test of every configuration
 //! the repository keeps (`configurations.rs`), which reads it with the
 //! examples; the clock is this file's: the administrators' keys it shows are
-//! a year's, and a test fails a month before their day.
+//! a year's, and the acknowledgements given for a while a year's at most,
+//! and a test fails a month before the day of each.
 
 mod common;
 
@@ -547,6 +548,107 @@ fn the_reference_s_administrators_keys_are_not_near_their_day() {
         "the reference's administrators' keys near or past their day: run \
          cargo xtask bless atomos-cli admin \
          the_reference_s_administrators_are_those_atomos_admin_writes -- {reminded:?}"
+    );
+}
+
+/// Every acknowledgement of the reference -- its project's file's and each
+/// machine's -- with the file that writes it.
+fn acknowledgements() -> Vec<(String, atomos_config::schema::acknowledge::Acknowledgement)> {
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join(REFERENCE);
+    let text = std::fs::read_to_string(directory.join(project::FILE)).expect("readable");
+    let resolved =
+        common::variables::project(&directory, project::FILE, &text).expect("the reference reads");
+    let mut acknowledged: Vec<_> = resolved
+        .project
+        .acknowledge
+        .iter()
+        .map(|entry| (project::FILE.to_owned(), entry.clone()))
+        .collect();
+    for entry in &resolved.project.machines {
+        let file = entry.file();
+        let source = std::fs::read_to_string(directory.join(&file)).expect("readable");
+        let machine = common::variables::machine(&directory, &file, &source, &resolved)
+            .expect("the machine reads");
+        acknowledged.extend(
+            machine
+                .acknowledge
+                .into_iter()
+                .map(|entry| (file.clone(), entry)),
+        );
+    }
+    acknowledged
+}
+
+/// The acknowledgements of `acknowledged` given for a while whose finding
+/// holds again within a month of `today`: as a key is reminded of from
+/// [`REMINDED`] days before the first day it signs nothing (Q-389), an
+/// acknowledgement is from as many days before the first day it answers
+/// nothing, the day after its last -- each said with its file, its finding
+/// and its last day.
+///
+/// [`REMINDED`]: atomos_config::schema::administrators::REMINDED
+fn near_their_last_day(
+    acknowledged: &[(String, atomos_config::schema::acknowledge::Acknowledgement)],
+    today: atomos_vault::administrator::Day,
+) -> Vec<String> {
+    acknowledged
+        .iter()
+        .filter_map(|(file, entry)| {
+            let lapses = entry.last_day()?.days_later(1);
+            (lapses.number() - today.number() <= atomos_config::schema::administrators::REMINDED)
+                .then(|| {
+                    format!(
+                        "{file}: {} until {}",
+                        entry.warning.value,
+                        lapses.days_later(-1)
+                    )
+                })
+        })
+        .collect()
+}
+
+#[test]
+fn the_reference_s_acknowledgements_are_not_near_their_day() {
+    // An acknowledgement given for a while answers its finding until its
+    // last day, and from the day after the finding holds again -- the
+    // build of the reference stops on `older-cryptography-excepted`, which
+    // must name a day a year ahead at the most (Q-412). Written by hand,
+    // its day is moved within that year before it lapses: read today, as
+    // every command reads the project, this fails a month before the first
+    // lapses, as the administrators' keys' test does before their day.
+    let today = atomos_vault::administrator::Day::today();
+    let near = near_their_last_day(&acknowledgements(), today);
+    assert!(
+        near.is_empty(),
+        "the reference's acknowledgements near or past their last day on {today}: move each \
+         `expires` to a day up to a year ahead (Q-412) -- {near:?}"
+    );
+}
+
+/// Verifies: REQ-CONFIG-371. Technique: boundary. Oracle: specification.
+#[test]
+fn an_acknowledgement_is_near_its_day_a_month_before_it_lapses() {
+    // On the reference's own days, never today's: the first of its
+    // acknowledgements given for a while is not near on the 31st day before
+    // it lapses, and is on the 30th.
+    let acknowledged = acknowledgements();
+    let (file, first) = acknowledged
+        .iter()
+        .filter_map(|(file, entry)| Some((file, entry.last_day()?)))
+        .min_by_key(|(_, on)| *on)
+        .expect("an acknowledgement given for a while");
+    let lapses = first.days_later(1);
+    let month = atomos_config::schema::administrators::REMINDED;
+    assert_eq!(
+        near_their_last_day(&acknowledged, lapses.days_later(-month - 1)),
+        Vec::<String>::new()
+    );
+    let near = near_their_last_day(&acknowledged, lapses.days_later(-month));
+    assert!(
+        near.iter()
+            .any(|said| said.starts_with(&format!("{file}: "))
+                && said.ends_with(&format!(" until {first}"))),
+        "{near:?}"
     );
 }
 

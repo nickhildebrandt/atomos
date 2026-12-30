@@ -1287,10 +1287,6 @@ fn refusing() -> Configuration {
 /// -- greeted, a name owned, a broadcast, a process's descriptor passed,
 /// the policy compiled again, a client that reads no more let go -- and
 /// ended with its launcher.
-#[expect(
-    clippy::too_many_lines,
-    reason = "one trace, every kind of the broker's work in it, read while it runs"
-)]
 fn the_broker_s_list_is_the_trace_of_its_work() -> Result<(), Failed> {
     let mut played = Played::start(true, session(), None);
     let mut client = played.joined("atomos-example.service");
@@ -1388,32 +1384,15 @@ fn the_broker_s_list_is_the_trace_of_its_work() -> Result<(), Failed> {
         .collect();
     let list =
         AllowList::read(program::SYSTEM_CALLS).map_err(|error| atomos_error::said(&error))?;
-    // The list file held to the trace: alike where it holds the same calls,
-    // however it is written.
+    // The list file held to the trace: the list it makes, written as a list
+    // is, and where it is not, why (`AllowList::unlike`).
     atomos_testkit::golden::held_by(
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(LIST_FILE),
         list.regenerated(&made).to_string(),
         |golden| {
-            let golden = AllowList::read(std::str::from_utf8(golden).ok()?).ok()?;
-            let comparison = golden.compared(&made);
-            Some(if comparison.agrees() {
-                Judged::Alike("the same calls, written otherwise".to_owned())
-            } else {
-                Judged::Differs(format!(
-                    "the broker's work made calls its list does not hold: {:?}; and the list \
-                     holds calls it no longer made: {:?}",
-                    comparison
-                        .new
-                        .iter()
-                        .map(|call| call.word())
-                        .collect::<Vec<_>>(),
-                    comparison
-                        .unused
-                        .iter()
-                        .map(|call| call.word())
-                        .collect::<Vec<_>>(),
-                ))
-            })
+            AllowList::unlike(&String::from_utf8_lossy(golden), &made)
+                .unwrap_or_else(|error| Some(atomos_error::said(&error)))
+                .map(Judged::Differs)
         },
     );
     Ok(())

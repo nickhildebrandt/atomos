@@ -10,17 +10,20 @@
 //! A golden is blessed only by `ATOMOS_BLESS=1`; any other value, an empty
 //! one among them, and none at all compare ([`Mode`]). A run that blesses
 //! holds each output to its golden as a run that does not, and says what it
-//! found; it then writes every output that is not its golden byte for byte
-//! -- one the test judges alike too -- so that every golden is one real
-//! output, and leaves a golden that is the output as it is, its time too,
-//! so that what compiles it in is not built again: blessing twice writes
-//! nothing where the output is the same from run to run. An output made
-//! anew each run -- the reference's administrators, whose keys are made at
-//! random; the bus's transcripts, which hold the recording process's
-//! number -- is judged alike and written by every blessing. A golden that is not
-//! there is refused unless the run blesses. A difference is shown as
-//! `diff -u` shows it, the golden the old text and the output the new,
-//! where both are text; otherwise by the first byte that differs.
+//! found; it then writes every output that does not hold to its golden --
+//! one that differs, or has none -- and leaves a golden that holds as it
+//! is, its time too: one that is the output byte for byte, and one the test
+//! judges alike, by its own full judgement of what the golden records, so
+//! that what compiles it in is not built again and blessing twice writes
+//! nothing. An output made anew each run -- the reference's administrators,
+//! whose keys are made at random; the bus's transcripts, which hold the
+//! recording process's number -- keeps the golden one run wrote for as long
+//! as the test judges the next alike: `cargo xtask generate` run twice
+//! writes nothing the second time, and two trees that each generate agree.
+//! A golden that is not there is refused unless the run blesses. A
+//! difference is shown as `diff -u` shows it, the golden the old text and
+//! the output the new, where both are text; otherwise by the first byte
+//! that differs.
 
 use std::ffi::OsStr;
 use std::fmt::Write as _;
@@ -45,8 +48,8 @@ const CONTEXT: usize = 3;
 pub enum Mode {
     /// Each output is held to its golden file, which is only read.
     Compare,
-    /// Each output is written as its golden file where it is not it byte
-    /// for byte: `ATOMOS_BLESS=1`.
+    /// Each output is written as its golden file where it does not hold to
+    /// it -- differs, or has none: `ATOMOS_BLESS=1`.
     Bless,
 }
 
@@ -106,7 +109,7 @@ pub struct Held {
     /// What the comparison found.
     pub found: Found,
     /// Whether the output was written as the golden: blessing, where it
-    /// was not the golden byte for byte.
+    /// differed from the golden or there was none.
     pub written: bool,
 }
 
@@ -217,9 +220,10 @@ fn held_in(
 
 /// `output` held to the golden file at `path` in `mode`: the same bytes, or
 /// alike as `judged` judges the two ([`held_by`]). Blessing, an output
-/// that is not the golden byte for byte is written as it, its directory
-/// made where there is none, and what the comparison found is said all the
-/// same.
+/// that differs from the golden, or has none, is written as it, its
+/// directory made where there is none, and what the comparison found is
+/// said all the same; a golden that holds -- the same bytes, or alike -- is
+/// left as it is.
 ///
 /// # Errors
 ///
@@ -249,12 +253,8 @@ pub fn compared(
         }
     };
     match (mode, found) {
-        (_, Found::Same) => Ok(Held {
-            found: Found::Same,
-            written: false,
-        }),
-        (Mode::Compare, Found::Alike(what)) => Ok(Held {
-            found: Found::Alike(what),
+        (_, found @ (Found::Same | Found::Alike(_))) => Ok(Held {
+            found,
             written: false,
         }),
         (Mode::Compare, Found::Differs(difference)) => Err(Error::Differs {
@@ -264,7 +264,7 @@ pub fn compared(
         (Mode::Compare, Found::Missing) => Err(Error::Missing {
             path: path.to_owned(),
         }),
-        (Mode::Bless, found) => {
+        (Mode::Bless, found @ (Found::Differs(_) | Found::Missing)) => {
             written(path, output)?;
             Ok(Held {
                 found,
@@ -456,26 +456,31 @@ mod tests {
             "{held:?}"
         );
         assert_eq!(std::fs::read(&path).expect("read"), b"two\n");
-        // The golden dated to the epoch: a write would date it now.
-        let before = std::time::SystemTime::UNIX_EPOCH;
-        std::fs::File::options()
-            .write(true)
-            .open(&path)
-            .and_then(|file| file.set_modified(before))
-            .expect("dated");
+        let before = dated(&path);
         let held = compared(Mode::Bless, &path, b"two\n", |_| None).expect("the same");
         assert_eq!(held.found, Found::Same);
         assert!(!held.written);
         assert_eq!(time(&path), before);
     }
 
+    /// Dates the golden at `path` to the epoch, which a write would date
+    /// now: what shows it left untouched.
+    fn dated(path: &Path) -> std::time::SystemTime {
+        let before = std::time::SystemTime::UNIX_EPOCH;
+        std::fs::File::options()
+            .write(true)
+            .open(path)
+            .and_then(|file| file.set_modified(before))
+            .expect("dated");
+        before
+    }
+
     /// Verifies: REQ-CI-796. Technique: partition. Oracle: specification.
     #[test]
-    fn a_judged_output_holds_when_alike_and_is_written_by_blessing_all_the_same() {
+    fn a_judged_output_holds_when_alike_and_blessing_leaves_its_golden() {
         // Partitions of a test's judgement of other bytes: alike holds,
-        // without writing unless blessing; differing fails with the test's
-        // own words; and blessing writes either, so that the golden is the
-        // output byte for byte.
+        // and blessing leaves the golden as it is, its time too; differing
+        // fails with the test's own words.
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("set.txt");
         std::fs::write(&path, "b\na\n").expect("a golden");
@@ -498,17 +503,123 @@ mod tests {
             "{}",
             atomos_error::said(&error)
         );
-        let held = compared(Mode::Bless, &path, b"a\nb\n", |_| {
-            Some(Judged::Alike("the order".to_owned()))
-        })
-        .expect("written");
-        assert!(held.written);
+        let before = dated(&path);
+        let held = compared(Mode::Bless, &path, b"a\nb\n", alike).expect("left");
+        assert_eq!(
+            held,
+            Held {
+                found: Found::Alike("the order".to_owned()),
+                written: false
+            }
+        );
+        assert_eq!(std::fs::read(&path).expect("read"), b"b\na\n");
+        assert_eq!(time(&path), before);
+    }
+
+    /// Verifies: REQ-CI-796. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_golden_its_test_judges_other_is_refused_by_a_comparison_and_written_by_blessing() {
+        // The breaker of the alike golden kept: where the test's judgement
+        // finds the golden other -- in what it records, not in the bytes
+        // drawn anew -- a comparison is red and blessing writes the output,
+        // after which it is the golden byte for byte.
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("set.txt");
+        std::fs::write(&path, "b\na\n").expect("a golden");
+        let differs = |golden: &[u8]| {
+            assert_eq!(golden, b"b\na\n");
+            Some(Judged::Differs("c is new".to_owned()))
+        };
+        let error = compared(Mode::Compare, &path, b"a\nb\nc\n", differs).expect_err("red");
+        assert!(
+            matches!(&error, Error::Differs { difference, .. } if difference == "c is new"),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert_eq!(std::fs::read(&path).expect("read"), b"b\na\n");
+        let held = compared(Mode::Bless, &path, b"a\nb\nc\n", differs).expect("written");
+        assert_eq!(
+            held,
+            Held {
+                found: Found::Differs("c is new".to_owned()),
+                written: true
+            }
+        );
         assert_eq!(
             held.to_string(),
-            "written as its golden, to be read; it was alike its golden, though not its bytes: \
-             the order"
+            "written as its golden, to be read; it was other than its golden: c is new"
         );
-        assert_eq!(std::fs::read(&path).expect("read"), b"a\nb\n");
+        assert_eq!(std::fs::read(&path).expect("read"), b"a\nb\nc\n");
+        let held = compared(Mode::Compare, &path, b"a\nb\nc\n", differs).expect("the same");
+        assert_eq!(held.found, Found::Same);
+    }
+
+    /// The output of a run that draws its key anew: `key: <drawn>`.
+    fn drawn(key: &str) -> Vec<u8> {
+        format!("name: ada\nkey: {key}\n").into_bytes()
+    }
+
+    /// A test's judgement of [`drawn`] outputs: alike where all but the
+    /// key is the same.
+    fn but_the_key(made: &[u8]) -> impl Fn(&[u8]) -> Option<Judged> {
+        let shape = |text: &[u8]| -> Vec<u8> {
+            String::from_utf8_lossy(text)
+                .lines()
+                .filter(|line| !line.starts_with("key: "))
+                .collect::<Vec<_>>()
+                .join("\n")
+                .into_bytes()
+        };
+        let made = shape(made);
+        move |golden| {
+            Some(if shape(golden) == made {
+                Judged::Alike("the key, drawn anew".to_owned())
+            } else {
+                Judged::Differs("other than the key".to_owned())
+            })
+        }
+    }
+
+    /// Verifies: REQ-CI-796. Technique: state transition. Oracle: specification.
+    #[test]
+    fn blessing_twice_writes_a_drawn_output_once_where_its_test_judges_it_alike() {
+        // Missing -> written by the first blessing; a second run draws
+        // another key, which its test judges alike -> left: blessing twice
+        // writes nothing the second time.
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("drawn.txt");
+        let first = drawn("AAAAone");
+        let held = compared(Mode::Bless, &path, &first, but_the_key(&first)).expect("written");
+        assert!(held.written);
+        let before = dated(&path);
+        let second = drawn("AAAAtwo");
+        let held = compared(Mode::Bless, &path, &second, but_the_key(&second)).expect("left");
+        assert_eq!(held.found, Found::Alike("the key, drawn anew".to_owned()));
+        assert!(!held.written);
+        assert_eq!(std::fs::read(&path).expect("read"), first);
+        assert_eq!(time(&path), before);
+        // Another name beside the drawn key: other in what the golden
+        // records, red under compare.
+        let renamed = drawn("AAAAtwo")
+            .into_iter()
+            .chain(b"name: bert\n".iter().copied())
+            .collect::<Vec<_>>();
+        let error = compared(Mode::Compare, &path, &renamed, but_the_key(&renamed))
+            .expect_err("other than the key");
+        assert!(
+            matches!(&error, Error::Differs { difference, .. } if difference == "other than the key"),
+            "{}",
+            atomos_error::said(&error)
+        );
+        // The breaker: one drawn key judged by its bytes alone is written
+        // by every blessing.
+        let held = compared(Mode::Bless, &path, &second, |_| None).expect("written");
+        assert!(held.written);
+        assert!(
+            matches!(&held.found, Found::Differs(what) if what.contains("-key: AAAAone\n+key: AAAAtwo")),
+            "{held:?}"
+        );
+        assert_eq!(std::fs::read(&path).expect("read"), second);
     }
 
     /// Verifies: REQ-CI-796. Technique: boundary. Oracle: specification.

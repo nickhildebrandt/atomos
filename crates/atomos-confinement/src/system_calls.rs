@@ -781,6 +781,46 @@ impl AllowList {
         }
     }
 
+    /// Why the list file `text` is not the list `trace` makes of it --
+    /// every call a helper made once it was confined, its margin kept
+    /// ([`AllowList::regenerated`]) -- as its file says it: the calls made
+    /// that it does not hold and those it holds without a reason that were
+    /// not made, or else that it is not written as a list is; none where it
+    /// is that list, byte for byte. What a test of a helper's list says of
+    /// its file, so that the file is that list or the test fails (§5d rule
+    /// 32).
+    ///
+    /// # Errors
+    ///
+    /// As [`AllowList::read`], for a file that does not read.
+    pub fn unlike(text: &str, trace: &[SystemCall]) -> Result<Option<String>, Error> {
+        let kept = Self::read(text)?;
+        let comparison = kept.compared(trace);
+        let words = |calls: &BTreeSet<SystemCall>| {
+            calls
+                .iter()
+                .map(|call| call.word())
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        Ok(if !comparison.agrees() {
+            Some(format!(
+                "the helper made calls the list does not hold: [{}]; and the list holds calls it \
+                 no longer made: [{}]",
+                words(&comparison.new),
+                words(&comparison.unused)
+            ))
+        } else if kept.regenerated(trace).to_string() != text {
+            Some(
+                "the list holds the calls made, and is not written as a list is: its heading, \
+                 then a call a line in the order of their names, a reason after its call"
+                    .to_owned(),
+            )
+        } else {
+            None
+        })
+    }
+
     /// The list made again from `trace`: every call it shows, and the
     /// margin kept with its reasons.
     #[must_use]
@@ -1443,5 +1483,55 @@ io_uring_setup  # a faster read
             let answer = returned(if expected { Action::Allow } else { Action::KillProcess });
             proptest::prop_assert_eq!(answered(&program, number, arguments), answer);
         }
+    }
+    /// The breakers of [`AllowList::unlike`] (REQ-CI-796): the list the
+    /// trace makes, its margin kept, is nothing unlike; a file holding
+    /// another call, one missing a call made, one written otherwise -- a
+    /// comment of its own, the calls out of their order -- each is said,
+    /// and one that does not read is refused.
+    ///
+    /// Verifies: REQ-CI-796. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_list_file_is_unlike_the_trace_s_list_in_its_calls_or_its_form() {
+        let margin = Entry {
+            call: call("getrandom"),
+            reason: Some("its randomness, drawn once".to_owned()),
+        };
+        let trace = [call("read"), call("write"), call("read")];
+        let list = AllowList::of([margin.clone()]).regenerated(&trace);
+        let text = list.to_string();
+        assert_eq!(AllowList::unlike(&text, &trace).expect("read"), None);
+        let other = AllowList::of([
+            margin.clone(),
+            Entry {
+                call: call("read"),
+                reason: None,
+            },
+            Entry {
+                call: call("close"),
+                reason: None,
+            },
+        ])
+        .to_string();
+        assert_eq!(
+            AllowList::unlike(&other, &trace).expect("read"),
+            Some(
+                "the helper made calls the list does not hold: [write]; and the list holds calls \
+                 it no longer made: [close]"
+                    .to_owned()
+            )
+        );
+        let commented = format!("{text}# a line of its own\n");
+        let reordered = text.replacen("read\nwrite\n", "write\nread\n", 1);
+        assert_ne!(reordered, text);
+        for otherwise in [commented, reordered] {
+            assert!(
+                AllowList::unlike(&otherwise, &trace)
+                    .expect("read")
+                    .is_some_and(|why| why.starts_with("the list holds the calls made")),
+                "{otherwise}"
+            );
+        }
+        assert!(AllowList::unlike("no-such-call\n", &trace).is_err());
     }
 }

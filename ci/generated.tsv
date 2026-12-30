@@ -6,7 +6,10 @@
 # rows to each other in stage 1. `cargo xtask generate` writes again every
 # file a generator of the tree writes (`cargo xtask generate <name>`) and
 # every file a test writes (`cargo xtask bless <package> <test>`); with
-# `--check` it writes nothing and fails where a file differs. In stage 2 a
+# `--check` it writes nothing and fails where a file differs, and with
+# `--settled` it runs every generator again and fails where the second run
+# writes a file: a golden the test judges alike is left by blessing
+# (REQ-CI-796), so generating twice writes nothing. In stage 2 a
 # generator's files are held to it by its test of `--check`, and a test's
 # by that test. A file written from outside the tree -- by a test too --
 # names what holds it (`held:`), and the command does not run it, or is a
@@ -54,6 +57,7 @@ crates/atomos-modules/data/example-installs.tab	cargo xtask bless atomos-modules
 crates/atomos-s3-generator/tests/golden/	cargo xtask bless atomos-s3-generator generate	crates/atomos-s3-generator/tests/fixtures/	the generator's code of a small model of every construct it reads, which tests/generate.rs holds it to (M23.1)
 crates/atomos-files-thumbnailer/data/system-calls	cargo xtask bless atomos-files-thumbnailer confined	crates/atomos-files-thumbnailer/src/	the system calls the confined helper makes, from its trace (decision 0139)
 crates/atomos-picture-loader/data/system-calls	cargo xtask bless atomos-picture-loader confined	crates/atomos-picture-loader/src/	the system calls the confined helper makes, from its trace (decision 0139)
+crates/atomos-bus/data/system-calls	cargo xtask bless atomos-bus program the_broker_s_list_is_the_trace_of_its_work	crates/atomos-bus/src/	the system calls the confined broker makes, from its trace (decision 0139)
 crates/atomos-network-manager/data/engine-system-calls	cargo xtask bless atomos-network-manager engine	crates/atomos-network-manager/src/	the system calls a link's engine makes once it is confined, from its trace (decision 0139)
 crates/atomos-network-manager/data/engine-start-system-calls	cargo xtask bless atomos-network-manager engine	crates/atomos-network-manager/src/	every system call a link's engine makes from its start, which its unit's filter allows, from its trace (decision 0139, roadmap M21.6)
 crates/atomos-programs/src/table.rs	cargo xtask bless atomos-programs table	Cargo.toml and every member's manifest	the programs an image may carry as the library's constants, from what each crate declares (decision 0264)
@@ -127,7 +131,7 @@ crates/atomos-system-monitor/tests/fixtures/settings/gschemas.compiled	cargo xta
 crates/atomos-system-settings/tests/fixtures/settings/gschemas.compiled	cargo xtask bless --ignored atomos-system-settings window the_compiled_schema_fixture_is_glib_s	crates/atomos-system-settings/data/	unmarked: a compiled schema is binary	the window tests' settings fixture, compiled as GLib reads it, by GLib's compiler in the test that holds it (rule R8.4)
 crates/atomos-text-editor/tests/fixtures/settings/gschemas.compiled	cargo xtask bless --ignored atomos-text-editor window the_compiled_schema_fixture_is_glib_s	crates/atomos-text-editor/data/	unmarked: a compiled schema is binary	the window tests' settings fixture, compiled as GLib reads it, by GLib's compiler in the test that holds it (rule R8.4)
 crates/atomos-weather/tests/fixtures/settings/gschemas.compiled	cargo xtask bless --ignored atomos-weather window the_compiled_schema_fixture_is_glib_s	crates/atomos-weather/data/	unmarked: a compiled schema is binary	the window tests' settings fixture, compiled as GLib reads it, by GLib's compiler in the test that holds it (rule R8.4)
-docs/schema/reference/atomos.project.yaml	cargo xtask bless atomos-cli admin the_reference_s_administrators_are_those_atomos_admin_writes	crates/atomos-cli/src/admin/	part: tail	the reference's administrators and their keys, written by atomos admin itself; made at random each time, so held by their shape and blessed anew (B2-3)
+docs/schema/reference/atomos.project.yaml	cargo xtask bless atomos-cli admin the_reference_s_administrators_are_those_atomos_admin_writes	crates/atomos-cli/src/admin/	part: tail	the reference's administrators and their keys, written by atomos admin itself; made at random each time, so held alike by their shape, read by atomos admin list and a month and more from their keys' day, and left by blessing while they hold (B2-3, REQ-CI-796)
 
 # From outside the tree: an upstream's data, a package, the network. Each names what holds it, or is a debt.
 Cargo.lock	cargo update	Cargo.toml and every member's manifest, crates.io	held: cargo --locked, in every stage	the workspace's dependencies, resolved

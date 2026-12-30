@@ -30,8 +30,9 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-xtask");
 
 /// Cargo, as the tests' repositories have it: each call written down; the
 /// compile failing where the test asks, with an error or without saying
-/// one; a graph of no package where its metadata is asked; a test writing a golden file where it is asked to bless, and
-/// writing one it holds back as committed.
+/// one; a graph of no package where its metadata is asked; a test writing
+/// a golden file where it is asked to bless -- drawn anew each run where
+/// the test asks --, and writing one it holds back as committed.
 const CARGO: &str = r#"#!/bin/bash
 echo "$*" >> "$FIXTURE_CARGO_LOG"
 # The alias `cargo xtask`, as Git's merge driver runs it.
@@ -45,7 +46,7 @@ case "$1" in
         echo '{"packages":[],"workspace_members":[],"resolve":{"nodes":[]}}' ;;
     test)
         if [ "$ATOMOS_BLESS" = 1 ]; then
-            echo "blessed" > tests/golden/answer.txt
+            if [ -n "$FIXTURE_DRAWN" ]; then echo "drawn $(date +%s%N)" > tests/golden/answer.txt; else echo "blessed" > tests/golden/answer.txt; fi
             rm -f tests/golden/stale.txt
             [ ! -f tests/golden/restored.txt ] || echo "committed" > tests/golden/restored.txt
         fi
@@ -1568,6 +1569,68 @@ fn generate_writes_the_page_hands_the_product_its_part_and_runs_each_test_once()
     assert!(
         said.all()
             .contains("`tools` is no generator a row of ci/generated.tsv names"),
+        "{said:?}"
+    );
+}
+
+/// `cargo xtask generate --settled` (REQ-CI-796): over a tree whose
+/// generators give what they gave, the first run writes and lists, the
+/// second writes nothing, and it passes; its breaker, one drawn key -- a
+/// test that writes its golden anew each run and judges it by its bytes --
+/// is written again by the second run, named, and fails it; a first run
+/// that fails is not run again.
+#[test]
+fn generate_settled_fails_where_a_second_run_writes_a_file_again() {
+    let fixture = Repository::new(&[
+        ("ci/generated.tsv", REGISTRY),
+        (
+            "ci/tools.tsv",
+            "# kind: data\n# columns:\tkind\tname\tversion\tstages\twhy\n\
+             device\t/dev/null\t-\tall\tthe one need\n",
+        ),
+        ("tests/golden/answer.txt", "old\n"),
+        ("Cargo.toml", "[workspace]\nmembers = []\n"),
+        ("Cargo.lock", "version = 4\n"),
+    ]);
+    let said = fixture.xtask(&["generate", "--settled"], &[]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        said.all()
+            .contains("every generator run again: the second run writes nothing"),
+        "{said:?}"
+    );
+    assert_eq!(fixture.read("tests/golden/answer.txt"), "blessed\n");
+    // The list is the first run's: what it wrote.
+    let list = fixture.read("target/bless/written.tsv");
+    assert!(list.contains("\ttests/golden/answer.txt\n"), "{list}");
+    assert!(
+        !said.all().contains("written again by a second run"),
+        "{said:?}"
+    );
+
+    let said = fixture.xtask(&["generate", "--settled"], &[("FIXTURE_DRAWN", "1")]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    let all = said.all();
+    let failed: Vec<&str> = all
+        .lines()
+        .filter(|line| line.contains("written again by a second run"))
+        .collect();
+    let [line] = failed.as_slice() else {
+        panic!("one file written again: {said:?}");
+    };
+    assert!(line.contains("tests/golden/answer.txt"), "{line}");
+    assert!(
+        fixture
+            .read("tests/golden/answer.txt")
+            .starts_with("drawn ")
+    );
+
+    // A first run that fails is said, and not run again.
+    let said = fixture.xtask(&["generate", "--settled"], &[("FIXTURE_FAILING", "1")]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(said.all().contains("the test failed"), "{said:?}");
+    assert!(
+        !said.all().contains("every generator run again"),
         "{said:?}"
     );
 }
