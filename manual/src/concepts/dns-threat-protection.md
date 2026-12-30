@@ -63,8 +63,7 @@ which lists its machines take, in its `threats`:
 atomos recommends every free list. Where a machine of the project resolves
 upstream or forwards for others and the project writes no `threats`,
 `atomos validate` refuses it and proposes the list to copy, each free list
-with its terms as its comment, and the command that writes it
-(`atomos project set threats=[...]`). A free list left out -- or
+with its terms as its comment. A free list left out -- or
 `threats: []` -- is a weakening the build holds until the project
 acknowledges it (`threat-feed-left-out`). URLhaus and ThreatFox need an
 account at abuse.ch: a project takes them by naming each with `key`, the
