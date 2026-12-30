@@ -685,7 +685,9 @@ its steps. Mutation testing tests the tests.
   there, not on the router's VM, which the brief named. **Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): 
   "every image kind" became every image of the example library.
 - A survivor of critical code is the next task with a red run's priority;
-  mutation still runs in no stage.
+  mutation still runs in no stage. *Amended 2026-12-23 (D-20261223-0803):*
+  it runs in stages 2 and 3 over the core, and continuously over every
+  crate (decision 0059).
 
 ### 14. Construction before absence checks
 

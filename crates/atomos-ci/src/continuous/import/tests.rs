@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 use proptest::prelude::*;
 
 use super::{
-    Error, Held, Judge, Landed, Plan, Repository, Selection, Verdict, apply, holdable, line, plan,
-    stale, strike, write_survivors,
+    Error, Held, Judge, Landed, Plan, Repository, Selection, Verdict, apply, holdable, line,
+    packages, plan, stale, strike, write_survivors,
 };
 use crate::continuous::campaigns::{Campaign, Ended};
 use crate::continuous::results::{self, SanitizerRun, Snapshot, Unjudged};
@@ -1041,6 +1041,222 @@ fn each_job_s_last_good_run_and_newest_are_said() {
     );
 }
 
+/// Verifies: REQ-CI-329. Technique: state transitions of a job's runs
+/// -- a run whose baseline passed and that tested no mutant after a
+/// good one. Oracle: the owner, 2026-12-23: a run that tests nothing
+/// fails loudly -- it is no good run, and its job's last good run stays
+/// the one before.
+#[test]
+fn a_run_that_tested_no_mutant_is_no_good_run() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let root = directory.path();
+    run(
+        root,
+        "atomos-dhcp.0of1-d3e45266-20261223T0700",
+        "Success",
+        "2026-12-23T07:10:00Z",
+        "",
+        "crates/atomos-dhcp/src/a.rs:2:1: y\n",
+    );
+    run(
+        root,
+        "atomos-dhcp.0of1-73472ece-20261223T0800",
+        "Success",
+        "2026-12-23T08:10:00Z",
+        "",
+        "",
+    );
+    let snapshot = results::read(root).expect("read");
+    let mutation = &planned(&snapshot, &Repository::default()).jobs[1];
+    let good = mutation.good.as_ref().expect("the first run");
+    assert_eq!(good.ended, second("2026-12-23T07:10:00Z"));
+    assert_eq!(
+        good.done,
+        "atomos-dhcp part 0/1: 1 mutant(s) tested, 0 survived"
+    );
+    assert_eq!(mutation.newest, Some(second("2026-12-23T08:10:00Z")));
+    assert_eq!(
+        mutation.why,
+        "atomos-dhcp part 0/1: its baseline passed, and it tested no mutant"
+    );
+}
+
+/// Verifies: REQ-CI-328. Technique: state transitions of a crate's
+/// cut -- two parts, then one after its mutants were cut anew. Oracle:
+/// the import's definition: a crate's parts are those of its newest
+/// cut, so a survivor only an older cut's part found is found by none.
+#[test]
+fn a_crate_s_parts_are_those_of_its_newest_cut() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let root = directory.path();
+    run(
+        root,
+        "atomos-dhcp.1of2-d3e45266-20261223T0700",
+        "Success",
+        "2026-12-23T07:10:00Z",
+        "crates/atomos-dhcp/src/a.rs:2:1: replace + with - in add\n",
+        "",
+    );
+    // The checkout holds the code the survivor was made of.
+    let repository = Repository {
+        sources: sources(&[(
+            "crates/atomos-dhcp/src/a.rs",
+            Some("fn add(a: u8) -> u8 { a + 1 }"),
+        )]),
+        ..Repository::default()
+    };
+    let snapshot = results::read(root).expect("read");
+    assert_eq!(planned(&snapshot, &repository).survivors.len(), 1);
+    run(
+        root,
+        "atomos-dhcp.0of1-73472ece-20261223T0800",
+        "Success",
+        "2026-12-23T08:10:00Z",
+        "",
+        "crates/atomos-dhcp/src/b.rs:4:1: replace f -> u8 with 0\n",
+    );
+    let snapshot = results::read(root).expect("read");
+    assert_eq!(planned(&snapshot, &repository).survivors, Vec::new());
+}
+
+/// The record's line of a part of `package` at `key` that tested
+/// `caught` and `missed`, ended at `ended`.
+fn part(package: &str, key: &str, ended: &str, caught: usize, missed: usize) -> String {
+    format!("{ended}\t{package}\t{key}\t0/1\td3e45266\ttested\t{caught}\t{missed}\t0\t1\n")
+}
+
+/// Verifies: REQ-CI-329. Technique: equivalence partitioning of a
+/// pass's crate -- one the workspace holds, one it does not. Oracle:
+/// foldq's note of 2026-12-24 -- a row of the record, which the router's
+/// VM writes, is a crate's score only where the crate is the
+/// workspace's.
+#[test]
+fn a_pass_of_no_crate_of_the_workspace_is_a_find_and_no_score() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let root = directory.path();
+    std::fs::create_dir_all(root.join("mutants")).expect("made");
+    let workspace = Repository {
+        revision: "d3e45266".to_owned(),
+        packages: ["atomos-a".to_owned()].into(),
+        ..Repository::default()
+    };
+    let record = [
+        part("atomos-a", "k1", "2026-12-23T07:00:00Z", 9, 1),
+        part("atomos-forged", "k1", "2026-12-23T07:00:00Z", 1, 0),
+    ]
+    .concat();
+    put(root, "mutation.tsv", record.as_bytes());
+    let snapshot = results::read(root).expect("read");
+    let refused = planned(&snapshot, &workspace);
+    assert_eq!(
+        refused.found,
+        [
+            "mutation.tsv: the mutation record holds a pass of \"atomos-forged\", which is \
+             no crate of the workspace at d3e45266: a crate since gone or renamed, or a wrong \
+             or forged row, written into no score"
+        ]
+    );
+    assert_eq!(
+        refused
+            .scores
+            .iter()
+            .map(|row| row.package.as_str())
+            .collect::<Vec<_>>(),
+        ["atomos-a"]
+    );
+}
+
+/// Verifies: REQ-CI-329. Technique: state transitions of a crate's
+/// score -- new, risen, equal, fallen, an older pass than the row's.
+/// Oracle: roadmap M0.220 -- a score only ever rises, as coverage is
+/// held: a fall keeps the row and is a find.
+#[test]
+fn a_crate_s_score_only_ever_rises_and_a_fall_is_a_find() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let root = directory.path();
+    std::fs::create_dir_all(root.join("mutants")).expect("made");
+    let record = [
+        part("atomos-a", "k1", "2026-12-23T07:00:00Z", 9, 1),
+        part("atomos-b", "k1", "2026-12-23T07:00:00Z", 5, 5),
+        part("atomos-c", "k1", "2026-12-23T07:00:00Z", 3, 0),
+        // A pass that tested no mutant, every one unviable: no score.
+        part("atomos-d", "k1", "2026-12-23T07:00:00Z", 0, 0),
+    ]
+    .concat();
+    let workspace = Repository {
+        revision: "d3e45266".to_owned(),
+        packages: ["atomos-a", "atomos-b", "atomos-c", "atomos-d"]
+            .map(str::to_owned)
+            .into(),
+        ..Repository::default()
+    };
+    put(root, "mutation.tsv", record.as_bytes());
+    let snapshot = results::read(root).expect("read");
+    let first = planned(&snapshot, &workspace);
+    let scored: Vec<(&str, u32)> = first
+        .scores
+        .iter()
+        .map(|row| (row.package.as_str(), row.hundredths))
+        .collect();
+    assert_eq!(
+        scored,
+        [("atomos-a", 9000), ("atomos-b", 5000), ("atomos-c", 10_000)]
+    );
+    assert!(first.found.is_empty(), "{:?}", first.found);
+    assert!(
+        first.said.iter().any(|said| said
+            == "ci/mutation-scores.tsv: atomos-a: 90.00 % (9 caught, 1 \
+                                 survived, 0 timed out, 1 unviable) at d3e45266"),
+        "{:?}",
+        first.said
+    );
+    // A newer pass: a rises, b falls, c stays; an older pass of a
+    // changes nothing.
+    let newer = [
+        record,
+        part("atomos-a", "k2", "2026-12-23T08:00:00Z", 10, 0),
+        part("atomos-b", "k2", "2026-12-23T08:00:00Z", 4, 6),
+        part("atomos-c", "k2", "2026-12-23T08:00:00Z", 4, 0),
+    ]
+    .concat();
+    put(root, "mutation.tsv", newer.as_bytes());
+    let snapshot = results::read(root).expect("read");
+    let repository = Repository {
+        scores: first.scores.clone(),
+        ..workspace.clone()
+    };
+    let second = planned(&snapshot, &repository);
+    let scored: Vec<(&str, u32, usize)> = second
+        .scores
+        .iter()
+        .map(|row| (row.package.as_str(), row.hundredths, row.caught))
+        .collect();
+    assert_eq!(
+        scored,
+        [
+            ("atomos-a", 10_000, 10),
+            ("atomos-b", 5000, 5),
+            ("atomos-c", 10_000, 4)
+        ]
+    );
+    assert_eq!(
+        second.found,
+        [
+            "atomos-b: its mutation score fell from 50.00 % at d3e45266 to 40.00 % at d3e45266: \
+          its tests let through mutants they caught (roadmap M0.220); its survivors are rows \
+          of ci/mutants-survived.tsv"
+        ]
+    );
+    // The table written reads back as the plan's rows.
+    assert_eq!(
+        crate::continuous::tables::scores::read(
+            &crate::continuous::tables::scores::write(&second.scores).expect("written")
+        )
+        .expect("its form"),
+        second.scores
+    );
+}
+
 /// Property (metamorphic): an import of results the checkout already
 /// holds -- the same results imported twice -- finds nothing, adds
 /// nothing, and writes the same tables.
@@ -1194,6 +1410,7 @@ fn a_plan_applied_reads_back_from_the_checkout() {
         .expect_err("a name no file system takes");
     assert!(atomos_error::said(&refused).contains(" could not be read or written"));
     let repository = Repository::read(root, "73472ece".to_owned(), &named).expect("read");
+    assert_eq!(repository.packages, ["a".to_owned()].into());
     assert_eq!(repository.targets, ["edit".to_owned()].into());
     assert_eq!(
         repository.corpus["edit"],
@@ -1249,6 +1466,24 @@ fn a_plan_applied_reads_back_from_the_checkout() {
     let jobs = jobs::read(&std::fs::read_to_string(root.join(jobs::PATH)).expect("written"))
         .expect("read");
     assert_eq!(jobs, plan.jobs);
+}
+
+/// Verifies: REQ-CI-329. Technique: equivalence partitioning of what
+/// is under `crates/` -- a crate's manifest, one further in, a file that
+/// is no manifest, a link to a crate elsewhere, nothing at all. Oracle:
+/// atomos-conformance's domains -- a crate is a directory its manifest
+/// is directly in; an import reads nothing through a link.
+#[test]
+fn the_workspace_s_crates_are_the_manifests_directly_in_their_directories() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let root = directory.path();
+    assert_eq!(packages(root).expect("none"), BTreeSet::new());
+    put(root, "crates/a/Cargo.toml", b"");
+    put(root, "crates/a/tests/fixture/Cargo.toml", b"");
+    put(root, "crates/b/README.md", b"");
+    put(root, "elsewhere/c/Cargo.toml", b"");
+    std::os::unix::fs::symlink(root.join("elsewhere/c"), root.join("crates/c")).expect("linked");
+    assert_eq!(packages(root).expect("read"), ["a".to_owned()].into());
 }
 
 fn sanitizer_find(sanitizer: Sanitizer, place: &str, code: Code, seen: &str) -> Find {
@@ -1562,6 +1797,12 @@ fn what_cannot_be_read_or_written_is_said() {
             .contains("ci/mutants-survived.tsv could not be read")
     );
     std::fs::remove_dir(root.join(survivors::PATH)).expect("removed");
+    put(root, "crates", b"a file");
+    assert!(
+        said(Repository::read(root, String::new(), &BTreeSet::new()).expect_err("no crates"))
+            .contains("crates could not be read or written")
+    );
+    std::fs::remove_file(root.join("crates")).expect("removed");
     // A file a row names, a link: refused, the file it points at
     // read by no part (review of 2026-12-22, finding 8).
     put(root, "elsewhere", b"a host's secret");

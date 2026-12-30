@@ -109,6 +109,18 @@ impl OpenHow {
         resolve: BENEATH,
     };
 
+    /// A file there already, for reading, reached as
+    /// [`OpenHow::READ_BENEATH`] reaches it, and opened at once whatever it
+    /// is (`O_NONBLOCK`): a FIFO no one writes to is no wait, so that a
+    /// reader of a directory other accounts write to -- the CI's claims --
+    /// is never held by what they put there.
+    pub const READ_BENEATH_AT_ONCE: Self = Self {
+        flags: (libc::O_RDONLY | libc::O_CLOEXEC | libc::O_NOCTTY | libc::O_NONBLOCK)
+            .cast_unsigned(),
+        mode: 0,
+        resolve: BENEATH,
+    };
+
     /// A file there already, cut to nothing for writing, reached as
     /// [`OpenHow::READ_BENEATH`] reaches it.
     pub const WRITE_BENEATH: Self = Self {
@@ -303,7 +315,8 @@ mod tests {
         );
     }
 
-    /// The flags [`OpenHow::READ_BENEATH`] and [`OpenHow::WRITE_BENEATH`]
+    /// The flags [`OpenHow::READ_BENEATH`],
+    /// [`OpenHow::READ_BENEATH_AT_ONCE`] and [`OpenHow::WRITE_BENEATH`]
     /// name, as the kernel's headers define them.
     #[test]
     fn reading_and_writing_beneath_is_the_kernel_s_flags_by_name() {
@@ -315,6 +328,14 @@ mod tests {
             OpenHow::READ_BENEATH,
             OpenHow {
                 flags: kernel::O_RDONLY | kernel::O_NOCTTY,
+                mode: 0,
+                resolve: beneath,
+            }
+        );
+        assert_eq!(
+            OpenHow::READ_BENEATH_AT_ONCE,
+            OpenHow {
+                flags: kernel::O_RDONLY | kernel::O_CLOEXEC | kernel::O_NOCTTY | kernel::O_NONBLOCK,
                 mode: 0,
                 resolve: beneath,
             }

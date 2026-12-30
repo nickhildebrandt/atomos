@@ -11,7 +11,9 @@
 //!   ([`INCOMPLETE`]), 1 a job failed, 3 a usage error; `ci --part
 //!   <index>/<count> effect`, one part of the effect stage
 //!   ([`crate::partition`]); `ci land-verdict <tree> <onto> <run>...`, whether
-//!   runs prove a tree for the landing's tier ([`crate::landing`]);
+//!   runs prove a tree for the landing's tier ([`crate::landing`]); `ci
+//!   --bound ...`, the most a run of what it names may take by its jobs' own
+//!   deadlines, in seconds, for the gate that bounds the run from outside;
 //! - `cargo xtask fix [<path>...]` -- the mechanical form written into the
 //!   working tree, in the files the change touches or under the paths
 //!   named, and the tables the repository generates ([`crate::fix`]);
@@ -117,10 +119,11 @@
 //!   ([`crate::unicode`]);
 //! - `cargo xtask schedule [list | run <job> | check <job> [<release>] | install]` --
 //!   the CI's scheduled jobs, each defined once ([`crate::schedule`]);
-//! - `cargo xtask continuous import <results>` and `continuous record
-//!   ...` -- the router's finds brought back ([`crate::continuous`]), with
-//!   its own exit codes; `continuous strike` -- the survivors of code that
-//!   is gone struck from their table;
+//! - `cargo xtask continuous import <results>`, `continuous mutate ...`
+//!   and `continuous record ...` -- the continuous jobs' finds brought
+//!   back, the mutation job's step ([`crate::continuous`]), with their own
+//!   exit codes; `continuous strike` -- the survivors of code that is gone
+//!   struck from their table;
 //! - `cargo xtask bench --before <checkout> --candidate <checkout> --into
 //!   <directory> ...` -- atomos's builds and tests measured, two versions
 //!   in turn ([`crate::bench`]), with the CI's exit codes;
@@ -332,6 +335,8 @@ pub fn dispatch(arguments: Vec<OsString>, output: &Output) -> ExitCode {
 const TASKS: &str = "usage: cargo xtask <task>\n\n\
     tasks:\n\
     \x20 ci [--strict] [--tier commit|feature|release] [--plan] [--list] [stage ...]\n\
+    \x20                    with --bound, the most the run may take by its jobs' deadlines,\n\
+    \x20                    in seconds, said and not run\n\
     \x20                    the pipeline (CONTRIBUTING.md \u{a7}10); with --part <index>/<count>\n\
     \x20                    effect, one part of the effect stage, by ci/effect-times.tsv\n\
     \x20 ci land-verdict <tree> <onto> <run>...\n\
@@ -463,6 +468,10 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20 continuous strike\n\
     \x20                    the survivors of code that is gone struck from\n\
     \x20                    ci/mutants-survived.tsv by the import's own rule, with no results\n\
+    \x20 continuous mutate <results> [<i>/<n>]\n\
+    \x20                    the next part of every crate's mutants, by risk and by content,\n\
+    \x20                    run and recorded (0 tested, 5 nothing to do, 1 failed or its\n\
+    \x20                    baseline failed)\n\
     \x20 continuous watch <repository> <revision>\n\
     \x20                    each of the router's jobs' last good run from the table at the\n\
     \x20                    commit, one older than a day warned of (0 none warned of, 4 one or more)\n\
@@ -527,6 +536,11 @@ pub enum Command {
     Run(Asked),
     /// The plan, said and not run.
     Plan(Asked),
+    /// The most the run may take, by its jobs' own deadlines -- each job
+    /// run to its deadline, one after another, with the runs again it may
+    /// take ([`bound_of`]) -- said in seconds and not run: what a gate
+    /// bounds the run by from outside (`--bound`).
+    Bound(Asked),
     /// The stages and their tiers.
     List,
     /// The coverage stage alone, in no tier, writing the list of gaps it
@@ -774,12 +788,14 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
     }
     let mut asked = Asked::default();
     let mut planned = false;
+    let mut bounded = false;
     let mut words = arguments.iter().peekable();
     while let Some(word) = words.peek() {
         match word.as_str() {
             "--strict" => asked.strict = true,
             "--keep-going" => asked.keep_going = true,
             "--plan" => planned = true,
+            "--bound" => bounded = true,
             "--tier" => {
                 words.next();
                 asked.tier = Some(words.peek().ok_or(Misused::NoTier)?.parse::<Tier>()?);
@@ -808,11 +824,7 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
             }
             asked.stages = vec![Stage::Commit];
             asked.arguments = rest[1..].iter().map(|word| (*word).clone()).collect();
-            return Ok(if planned {
-                Command::Plan(asked)
-            } else {
-                Command::Run(asked)
-            });
+            return Ok(asked_as(asked, planned, bounded));
         }
     }
     for word in rest {
@@ -822,11 +834,19 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
     if asked.part.is_some() && asked.stages != [Stage::Effect] {
         return Err(Misused::Parted);
     }
-    Ok(if planned {
+    Ok(asked_as(asked, planned, bounded))
+}
+
+/// What `asked` asks: its bound where `bounded`, its plan where
+/// `planned`, else its run.
+fn asked_as(asked: Asked, planned: bool, bounded: bool) -> Command {
+    if bounded {
+        Command::Bound(asked)
+    } else if planned {
         Command::Plan(asked)
     } else {
         Command::Run(asked)
-    })
+    }
 }
 
 /// Whether `asked` may write the list of gaps: the coverage stage named
@@ -859,6 +879,25 @@ fn ci(arguments: &[String], output: &Output) -> ExitCode {
         Command::Plan(asked) => said_plan(output, |machine, inputs| {
             plan::plan(&asked, machine, inputs)
         }),
+        Command::Bound(asked) => {
+            match planned(|machine, inputs| plan::plan(&asked, machine, inputs)).and_then(
+                |(plan, root)| {
+                    let history = Places::from_environment().directory(&plan.machine.key)?;
+                    // A wait the run would not take -- none, or none it can
+                    // read -- is no run again.
+                    let again = quiet_within(std::env::var_os(inputs::QUIET_WITHIN))
+                        .ok()
+                        .filter(|wait| !wait.is_zero());
+                    bound_of(&plan, &root, &history, again)
+                },
+            ) {
+                Ok(bound) => {
+                    output.answer(&format!("{}\n", bound.as_secs()));
+                    ExitCode::SUCCESS
+                }
+                Err(error) => failed(output, &atomos_error::said(&error)),
+            }
+        }
         Command::WriteGaps {
             strict,
             planned: true,
@@ -884,6 +923,47 @@ fn ci(arguments: &[String], output: &Output) -> ExitCode {
             false,
         ),
     }
+}
+
+/// The most a run of `plan` in the repository at `root` may take by its
+/// jobs' own deadlines, each drawn as the run would draw it from the
+/// machine's history in `history` (decision 0144, point 4), which no run
+/// of the driver outlasts: every job run to its deadline one after
+/// another, a job of a stage that compiles nothing twice, as a stage slow
+/// at its first run is run again at once (decision 0358); and where the
+/// run is a whole commit tier that may run once more on a quiet machine
+/// (`again`, the most it waits for one: [`quiet_within`], none where it
+/// waits for none), that wait and the run again.
+///
+/// # Errors
+///
+/// The machine's history could not be read.
+fn bound_of(
+    plan: &Plan,
+    root: &Path,
+    history: &Path,
+    again: Option<Duration>,
+) -> Result<Duration, Error> {
+    let stages = history::read_file(&history.join(STAGES))?.kept;
+    let work = work_of(plan, root);
+    let once = plan
+        .jobs
+        .iter()
+        .map(|job| {
+            let within = deadline::of_job(job.stage, kept_word(plan.kept), &stages, &work).within;
+            if job.stage.compiles() {
+                within
+            } else {
+                within.saturating_mul(2)
+            }
+        })
+        .fold(Duration::ZERO, Duration::saturating_add);
+    Ok(match again {
+        Some(wait) if plan.whole && plan.tier == Tier::Commit => {
+            once.saturating_mul(2).saturating_add(wait)
+        }
+        _ => once,
+    })
 }
 
 /// The plan `planning` makes on this machine, said and not run.
@@ -1102,6 +1182,78 @@ fn ready(plan: &Plan, root: &Path, output: &Output) -> Result<bool, Error> {
     }
     Ok(true)
 }
+
+/// On a machine the continuous mutation job shares, the run's claim on
+/// it, held for as long as the run runs, so that the job yields (docs/ci.md,
+/// "Mutation"); a claim that cannot be written is said, and the run goes on
+/// beside the job.
+fn claimed(output: &Output) -> Option<crate::continuous::claims::Claim> {
+    crate::continuous::claims::claimed_from_environment().unwrap_or_else(|error| {
+        output.error(&format!(
+            "the run's claim on the machine could not be written in {}: {}; the continuous \
+             mutation job does not yield to it",
+            std::env::var(crate::continuous::claims::CLAIMS).unwrap_or_default(),
+            atomos_error::said(&error)
+        ));
+        None
+    })
+}
+
+/// The mutation job in the repository at `root`, its log `log`, within the
+/// run `within`: cargo-mutants on the cores the allotment granted the job,
+/// the gate's record, where the gate names one, its verdicts written with
+/// the run's id -- the name of the run's directory; told no cores, it
+/// fails, naming what it lacks.
+fn mutation_job(
+    root: &Path,
+    log: std::fs::File,
+    within: &Within,
+    stop: Arc<std::sync::atomic::AtomicBool>,
+) -> Outcome {
+    let Some(cores) = within.cores else {
+        return Outcome::Failed(format!(
+            "the mutation job runs on the cores its run granted it, which {} names",
+            crate::inputs::JOB_CORES
+        ));
+    };
+    let gate = within
+        .record
+        .as_deref()
+        .map(|path| crate::mutation::recorded::Gate {
+            path,
+            run: within
+                .run
+                .file_name()
+                .and_then(std::ffi::OsStr::to_str)
+                .unwrap_or("-"),
+        });
+    crate::mutation::stage(
+        &crate::replay::Setting {
+            root: root.to_owned(),
+            build: root.join(crate::replay::BUILD),
+            environment: Vec::new(),
+            jobserver: None,
+            stop,
+        },
+        log,
+        within.tier,
+        cores,
+        (within.base.as_deref(), gate),
+    )
+}
+
+/// The work the run of `plan` in the repository at `root` asks of its
+/// stages, for their deadlines: what the caller's variables ask, and the
+/// units the mutation stage judges where the plan holds it.
+fn work_of(plan: &Plan, root: &Path) -> deadline::Work {
+    let mut work = deadline::Work::asked(plan.tier, |name| std::env::var(name).ok());
+    if plan.jobs.iter().any(|job| job.stage == Stage::Mutation) {
+        let named = std::env::var(crate::base::VARIABLE).ok();
+        work.units = crate::mutation::units_at_most(root, plan.tier, named.as_deref());
+    }
+    work
+}
+
 /// A run of the pipeline, `plan` in the repository at `root` -- the commit
 /// hook's where `hook`: its status. A whole commit tier over stage 1's
 /// bound on a loaded machine counts only once the driver ran it again on
@@ -1114,6 +1266,9 @@ fn pipeline(
     output: &Output,
     interrupted: &Arc<AtomicI32>,
 ) -> Result<ExitCode, Error> {
+    // The machine claimed for every run of it, the one again on a quiet
+    // machine among them, so that the continuous mutation job yields.
+    let _claim = claimed(output);
     let first = once(plan, root, hook, output, interrupted, None)?;
     let proc = Path::new(quiet::PROC);
     repeated(
@@ -1190,7 +1345,7 @@ fn once(
     // Each job's deadline, drawn as it starts from its stage's runs here in
     // the run's tier (decision 0144, point 4, and decision 0200).
     let (stages, anew) = stages_kept(&history)?;
-    let work = deadline::Work::asked(plan.tier, |name| std::env::var(name).ok());
+    let work = work_of(plan, root);
     let deadline_of =
         |job: &plan::Job| deadline::of_job(job.stage, kept_word(plan.kept), &stages, &work);
     let directory = run_directory(root, output)?;
@@ -1256,6 +1411,9 @@ fn once(
     // The machine's load a core as the run starts, kept with its end's
     // beside a whole run's processor time, which rises with it.
     let (opened_under, began) = (times::load_now(), std::time::Instant::now());
+    // The gate's record of the mutation stage's verdicts: read here, and
+    // handed the mutation job alone (run::Setting::record).
+    let record = std::env::var_os(crate::mutation::recorded::RECORD).map(PathBuf::from);
     let setting = Setting {
         root,
         driver: &driver,
@@ -1267,6 +1425,7 @@ fn once(
         keep_going: plan.keep_going,
         deadline: &deadline_of,
         opening: &opening,
+        record: record.as_deref(),
     };
     let ran = run::execute(plan, &setting).map_err(Error::Run)?;
     crate::obsolete::written(&directory, plan, &left).map_err(Error::Run)?;
@@ -1977,6 +2136,12 @@ pub struct Within {
     /// handed, or where it handed none the caller's; none for the
     /// repository's own ([`crate::base::resolved`]).
     pub base: Option<String>,
+    /// The cores the job's allotment granted it ([`crate::inputs::JOB_CORES`]), which the
+    /// mutation job runs its copies on; none where it names no number.
+    pub cores: Option<usize>,
+    /// The gate's record of the mutation stage's verdicts, where the gate
+    /// names one ([`crate::mutation::recorded::RECORD`]).
+    pub record: Option<PathBuf>,
 }
 
 impl Within {
@@ -2001,6 +2166,9 @@ impl Within {
             history: PathBuf::from(set("ATOMOS_CI_HISTORY")?),
             driver: PathBuf::from(set(inputs::DRIVER)?),
             base: variable(crate::base::VARIABLE).map(|base| base.to_string_lossy().into_owned()),
+            cores: variable(crate::inputs::JOB_CORES)
+                .and_then(|cores| cores.to_str()?.parse().ok()),
+            record: variable(crate::mutation::recorded::RECORD).map(PathBuf::from),
         })
     }
 }
@@ -2119,6 +2287,7 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
             log,
             crate::sanitizers::BOUNDS,
         ),
+        Work::Mutation => mutation_job(root, log, within, unset()),
         other => Outcome::Failed(format!("{other:?} is no job of the driver's own")),
     }
 }

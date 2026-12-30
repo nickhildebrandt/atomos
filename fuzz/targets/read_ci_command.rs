@@ -4,12 +4,12 @@
 //! `bless`, `hardware`, `schedule`, `continuous` and `bench`, as the CI's
 //! driver reads them (decisions 0200, 0225, 0252 and 0263, roadmap
 //! M15.49): the words a person, a hook, a script or a QEMU suite hands it,
-//! a line each. Whatever they are, `ci`'s is a run, a plan or the list --
-//! its arguments the commit stage's alone -- a list of gaps written by the
-//! coverage stage named alone and in no tier, or a usage error; `setup`'s is whether to look and
-//! the stages `--for` names, never none where it is given, or a usage
-//! error; a scope of
-//! `--for` names stages or is refused; `frametrace`'s is a command of the
+//! a line each. Whatever they are, `ci`'s is a run, a plan, a bound --
+//! asked by `--bound` -- or the list -- its arguments the commit stage's
+//! alone -- a list of gaps written by the coverage stage named alone and
+//! in no tier, or a usage error; `setup`'s is whether to look and the
+//! stages `--for` names, never none where it is given, or a usage error; a
+//! scope of `--for` names stages or is refused; `frametrace`'s is a command of the
 //! harness whose judges are given a trace at least and whose trigger has a
 //! name a mark can carry, or a usage error; `fold`'s merges some path or
 //! checks a commit onto a stack; `bless`'s names a package and a test, no
@@ -49,6 +49,16 @@ fn exercise(data: &[u8]) {
     let words: Vec<String> = text.split('\n').map(str::to_owned).collect();
     match read_command(&words) {
         Ok(Command::Run(asked) | Command::Plan(asked)) => {
+            assert!(
+                asked.arguments.is_empty() || asked.stages == [Stage::Commit],
+                "only the commit stage takes arguments: {asked:?}"
+            );
+        }
+        Ok(Command::Bound(asked)) => {
+            assert!(
+                words.iter().any(|word| word == "--bound"),
+                "a bound is asked by --bound: {words:?}"
+            );
             assert!(
                 asked.arguments.is_empty() || asked.stages == [Stage::Commit],
                 "only the commit stage takes arguments: {asked:?}"

@@ -464,6 +464,11 @@ pub struct Setting<'a> {
     /// What the run is, which its events open with
     /// ([`crate::evidence::Opening`]): every run's, a part's with its part.
     pub opening: &'a crate::evidence::Opening,
+    /// The gate's record of the mutation stage's verdicts, which the
+    /// driver reads itself and hands the mutation job alone
+    /// ([`crate::mutation::recorded::RECORD`]): no job that runs a test
+    /// is handed it. None where the gate named none.
+    pub record: Option<&'a Path>,
 }
 
 impl std::fmt::Debug for Setting<'_> {
@@ -477,6 +482,7 @@ impl std::fmt::Debug for Setting<'_> {
             .field("jobserver", &self.jobserver)
             .field("output", &self.output)
             .field("interrupted", &self.interrupted)
+            .field("record", &self.record)
             .field("keep_going", &self.keep_going)
             .field("opening", &self.opening)
             .finish_non_exhaustive()
@@ -844,7 +850,16 @@ fn program(job: &Job, slot: &Slot, setting: &Setting<'_>, cores: usize) -> Progr
             .arg(job.id())
             .args(own.handed())
             .env(crate::inputs::SKIPS, &slot.skips)
-            .env(crate::inputs::WORK, &slot.work),
+            .env(crate::inputs::WORK, &slot.work)
+            // The cores the allotment granted it, which the mutation job
+            // runs its mutants on (decision 0144).
+            .env(crate::inputs::JOB_CORES, job.need.cores.to_string()),
+    };
+    // The gate's record of verdicts, to the mutation job alone; every other
+    // program starts without it (crate::process).
+    let program = match (&job.work, setting.record) {
+        (Work::Mutation, Some(record)) => program.env(crate::mutation::recorded::RECORD, record),
+        _ => program,
     };
     let program = setting
         .environment
@@ -1547,6 +1562,7 @@ mod tests {
             keep_going: false,
             deadline: &|_| BUILT,
             opening: &opening,
+            record: None,
         };
         let machine = Machine {
             cores: 64,
@@ -1640,6 +1656,7 @@ mod tests {
             keep_going: false,
             deadline: &|_| BUILT,
             opening: &opening,
+            record: None,
         };
         let machine = Machine {
             cores: 64,
@@ -2188,6 +2205,7 @@ mod tests {
                     basis: Basis::Floor,
                 },
                 opening: &opening,
+                record: None,
             }
         );
         assert!(
@@ -2388,6 +2406,7 @@ mod tests {
                 basis: Basis::Floor,
             },
             opening: &opening(),
+            record: None,
         };
         let job = Job {
             stage: Stage::Flakes,
@@ -2428,6 +2447,7 @@ mod tests {
                 basis: Basis::Floor,
             },
             opening: &opening(),
+            record: None,
         };
         let job = |stage, name, work| Job {
             stage,
@@ -2457,6 +2477,63 @@ mod tests {
         };
         assert_eq!(handed(&deps), Some("/shared".into()));
         assert_eq!(handed(&tests), Some("".into()));
+    }
+
+    /// Verifies: REQ-CI-6101. Technique: exhaustive over the jobs of a
+    /// whole run of each tier that run a test. Oracle: the coordinator's
+    /// ruling of 2026-12-28 -- the gate's record of verdicts is handed the
+    /// mutation job alone, and every other job that runs a test starts
+    /// without it.
+    #[test]
+    fn the_gate_s_record_is_handed_the_mutation_job_alone() {
+        let jobserver = jobserver::Client::new(1).expect("a jobserver");
+        let (output, _kept) = Output::kept(false);
+        let record = Path::new("/gate/record");
+        let setting = Setting {
+            root: Path::new("/repository"),
+            driver: Path::new("/bin/atomos-xtask"),
+            directory: Path::new("/run"),
+            environment: &[],
+            jobserver: &jobserver,
+            output: &output,
+            interrupted: &Arc::new(AtomicI32::new(0)),
+            keep_going: false,
+            deadline: &|_| Deadline {
+                within: Duration::ZERO,
+                basis: Basis::Floor,
+            },
+            opening: &opening(),
+            record: Some(record),
+        };
+        let machine = crate::machine::Machine {
+            cores: 64,
+            memory: 128 * crate::plan::GIB,
+            key: "0123456789ab".to_owned(),
+        };
+        let mut mutation = 0;
+        for tier in [crate::model::Tier::Feature, crate::model::Tier::Release] {
+            let asked = crate::plan::Asked {
+                tier: Some(tier),
+                ..crate::plan::Asked::default()
+            };
+            let plan = crate::plan::plan(&asked, &machine, crate::inputs::Inputs::default());
+            for job in plan
+                .jobs
+                .iter()
+                .filter(|job| job.need.tests != crate::plan::Tests::None)
+            {
+                let slot = finished(Path::new("/run/job.log"));
+                let held =
+                    program(job, &slot, &setting, 1).holds(crate::mutation::recorded::RECORD);
+                if matches!(job.work, Work::Mutation) {
+                    mutation += 1;
+                    assert_eq!(held.as_deref(), Some(record.as_os_str()), "{}", job.id());
+                } else {
+                    assert_eq!(held, None, "{}", job.id());
+                }
+            }
+        }
+        assert_eq!(mutation, 2, "the mutation job of each tier");
     }
 
     /// The slot of a job that ended, its log `log`.
