@@ -267,9 +267,8 @@ pub fn reached(config: &super::Config) -> Option<Vec<&str>> {
         None => Vec::new(),
         Some(time) => time
             .value
-            .servers
-            .iter()
-            .map(|server| server.value.as_str())
+            .named()
+            .map(|(_, server)| server)
             .filter(|server| {
                 if super::networks::parse_octets(server).is_some() {
                     !config.networks.is_empty()
@@ -327,7 +326,8 @@ pub fn served_name(config: &super::Config, network: &super::networks::Network) -
 #[serde(deny_unknown_fields)]
 pub struct Time {
     /// The servers to keep time from: names or IPv4 addresses, one at
-    /// least -- an empty list is refused (D1).
+    /// least -- an empty list is refused (D1). A name may be written
+    /// absolute, with one final dot; it is read through [`Time::named`].
     #[serde(default)]
     pub servers: Vec<Spanned<String>>,
 }
@@ -357,6 +357,22 @@ impl Described for Time {
             .recommending(crate::choices::recommended_time_servers)],
         }
     };
+}
+
+impl Time {
+    /// The servers named, each beside where it is written: as it is
+    /// asked, an IPv4 address as written and a name in its relative form
+    /// -- written relative or absolute, with one final dot (RFC 1034
+    /// section 3.1), as an NTS server names itself too (RFC 8915 section
+    /// 4.1.7) and [`atomos_dns::name::relative_host_name`] reads both --
+    /// so that every reader of the block takes one form of each.
+    pub fn named(&self) -> impl Iterator<Item = (&Spanned<String>, &str)> {
+        self.servers.iter().map(|server| {
+            let name = atomos_dns::name::relative_host_name(&server.value)
+                .unwrap_or(server.value.as_str());
+            (server, name)
+        })
+    }
 }
 
 /// Check the block on its own terms.
@@ -390,9 +406,12 @@ pub(crate) fn validate(path: &str, block: &Spanned<Time>) -> Result<(), Error> {
              and a machine with no server keeps the time its own clock says",
         );
     }
-    for (index, server) in time.servers.iter().enumerate() {
-        let name = server.value.as_str();
-        if !super::dns_name(name) && super::networks::parse_octets(name).is_none() {
+    let named: Vec<(&Spanned<String>, &str)> = time.named().collect();
+    for (index, (server, name)) in named.iter().copied().enumerate() {
+        let written = server.value.as_str();
+        if atomos_dns::name::relative_host_name(written).is_none()
+            && super::networks::parse_octets(written).is_none()
+        {
             return refuse(
                 at(server),
                 format!("{name:?}"),
@@ -401,9 +420,9 @@ pub(crate) fn validate(path: &str, block: &Spanned<Time>) -> Result<(), Error> {
                  written, as NTS says which one the time is asked on",
             );
         }
-        if time.servers[..index]
+        if named[..index]
             .iter()
-            .any(|earlier| earlier.value.eq_ignore_ascii_case(name))
+            .any(|(_, earlier)| earlier.eq_ignore_ascii_case(name))
         {
             return refuse(
                 at(server),
@@ -452,6 +471,51 @@ mod tests {
         let error = refused("time:\n  servers:\n    - a.example\n    - a.example\n");
         assert!(
             error.to_string().contains(":4:"),
+            "{}",
+            atomos_error::said(&error)
+        );
+    }
+
+    /// Verifies: REQ-TIME-177. Technique: boundary. Oracle: specification.
+    ///
+    /// A server's name written relative or absolute (RFC 1034 section 3.1),
+    /// by the dots at its end: none and one taken, each read as the
+    /// relative form, two refused; a name of a character no host name has
+    /// refused with its dot too; and a name written both ways is one
+    /// server, named twice.
+    #[test]
+    fn a_name_is_taken_relative_or_absolute_and_counted_once() {
+        for (written, read) in [
+            ("clock.example.net", Some("clock.example.net")),
+            ("clock.example.net.", Some("clock.example.net")),
+            ("clock.example.net..", None),
+            ("10.0.0.123", Some("10.0.0.123")),
+            ("clock_1.example.net.", None),
+        ] {
+            let source = format!("time:\n  servers: ['{written}']\n");
+            match crate::recommended::on(&source, "") {
+                Ok(config) => {
+                    let time = &config.time.expect("written").value;
+                    let named: Vec<&str> = time.named().map(|(_, name)| name).collect();
+                    assert_eq!(named, [read.expect("taken")], "{written}");
+                }
+                Err(error) => {
+                    assert_eq!(read, None, "{written}: {}", atomos_error::said(&error));
+                    assert!(
+                        error.to_string().contains("not a name or an IPv4 address"),
+                        "{written}: {}",
+                        atomos_error::said(&error)
+                    );
+                }
+            }
+        }
+        let error = crate::recommended::on(
+            "time:\n  servers: [clock.example.net, clock.example.net.]\n",
+            "",
+        )
+        .expect_err("twice");
+        assert!(
+            error.to_string().contains("the same server named twice"),
             "{}",
             atomos_error::said(&error)
         );

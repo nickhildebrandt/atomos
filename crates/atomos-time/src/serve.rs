@@ -202,6 +202,20 @@ pub enum Refused {
     /// The session's keys or cookies could not be made.
     #[error("no keys or cookies could be made")]
     Keys(#[source] cookie::Error),
+    /// The answer could not be written: a record longer than its length
+    /// says.
+    #[error("the answer could not be written")]
+    Unwritten(#[source] key_exchange::Error),
+    /// The request asked for nothing this server has -- no protocol it
+    /// speaks, or no algorithm -- and was told so in `answer`, an answer of
+    /// no keys (RFC 8915 sections 4.1.2 and 4.1.5).
+    #[error("{why}: answered without keys")]
+    Unagreed {
+        /// The answer the client was told.
+        answer: Vec<u8>,
+        /// What it asked for that this server has not.
+        why: &'static str,
+    },
 }
 
 impl Refused {
@@ -1087,15 +1101,16 @@ pub fn exchanged(
     answer.map(drop)
 }
 
-/// What a client is told of `answer`: the keys; the Error record of a
-/// request refused; Internal Server Error (RFC 8915 section 4.1.3) for a
+/// What a client is told of `answer`: the keys; the answer of none to a
+/// request of nothing this server has; the Error record of a request
+/// refused; Internal Server Error (RFC 8915 section 4.1.3) for a
 /// good request whose keys could not be drawn or whose cookies could not be
 /// sealed; and nothing where the connection failed or the client left.
 fn told(answer: &Result<Vec<u8>, Refused>) -> Option<Vec<u8>> {
     match answer {
-        Ok(bytes) => Some(bytes.clone()),
+        Ok(bytes) | Err(Refused::Unagreed { answer: bytes, .. }) => Some(bytes.clone()),
         Err(Refused::Request { source, .. }) => Some(source.written()),
-        Err(Refused::Tls(_) | Refused::Keys(_)) => {
+        Err(Refused::Tls(_) | Refused::Keys(_) | Refused::Unwritten(_)) => {
             Some(served::refusal(served::INTERNAL_SERVER_ERROR))
         }
         Err(Refused::Carried(_) | Refused::Closed) => None,
@@ -1126,8 +1141,17 @@ fn asked(tls: &mut impl Read) -> Result<Request, Refused> {
 /// The answer to `asked` over `tls`: the session's keys drawn from its
 /// exporter (RFC 8915 section 5.1) and sealed into the cookies.
 fn keyed<S>(tls: &Stream<S>, asked: Request, keys: &RwLock<KeySet>) -> Result<Vec<u8>, Refused> {
-    let Request::Ntpv4(algorithm) = asked else {
-        return Ok(asked.answer(&[]));
+    let why = match asked {
+        Request::Ntpv4(algorithm) => Ok(algorithm),
+        Request::Unspoken => Err("it asked for no protocol this server speaks"),
+        Request::NoCommonAlgorithm => Err("it offered no algorithm this server has"),
+    };
+    let algorithm = match why {
+        Ok(algorithm) => algorithm,
+        Err(why) => {
+            let answer = asked.answer(&[]).map_err(Refused::Unwritten)?;
+            return Err(Refused::Unagreed { answer, why });
+        }
     };
     let session = SessionKeys::drawn(algorithm, |direction, key| {
         tls.exported_into(
@@ -1141,7 +1165,7 @@ fn keyed<S>(tls: &Stream<S>, asked: Request, keys: &RwLock<KeySet>) -> Result<Ve
         .map(|_| keys.seal(&session))
         .collect::<Result<Vec<_>, _>>()
         .map_err(Refused::Keys)?;
-    Ok(asked.answer(&cookies))
+    asked.answer(&cookies).map_err(Refused::Unwritten)
 }
 
 #[cfg(test)]
@@ -1756,7 +1780,7 @@ mod tests {
         assert_eq!(told.of(&NTS_KEY_EXCHANGE_TURNED_AWAY).len(), 2, "{told:?}");
     }
 
-    /// Verifies: REQ-TIME-156, REQ-TIME-76. Technique: fault-injection, decision-table. Oracle: specification.
+    /// Verifies: REQ-TIME-156, REQ-TIME-76, REQ-TIME-217. Technique: fault-injection, decision-table. Oracle: specification.
     #[test]
     fn a_good_request_whose_keys_cannot_be_made_is_told_internal_server_error() {
         let internal = served::refusal(served::INTERNAL_SERVER_ERROR);
@@ -1772,12 +1796,23 @@ mod tests {
         );
         assert_eq!(told(&Ok(vec![1, 2])), Some(vec![1, 2]));
         assert_eq!(told(&Err(Refused::Closed)), None);
+        // A request of nothing this server has: told its answer of no
+        // keys, and said as a refusal.
+        let unagreed = Refused::Unagreed {
+            answer: vec![3, 4],
+            why: "it offered no algorithm this server has",
+        };
+        assert_eq!(
+            unagreed.to_string(),
+            "it offered no algorithm this server has: answered without keys"
+        );
+        assert_eq!(told(&Err(unagreed)), Some(vec![3, 4]));
     }
 
     /// Verifies: REQ-TIME-59. Technique: syntax. Oracle: specification.
     #[test]
     fn a_request_is_read_to_its_end_and_refused_where_it_is_none() {
-        let request = atomos_ntp::key_exchange::request();
+        let request = atomos_ntp::key_exchange::request().expect("written");
         assert!(asked(&mut request.as_slice()).is_ok());
         let mut cut = &request[..request.len() - 1];
         assert!(matches!(asked(&mut cut), Err(Refused::Closed)));

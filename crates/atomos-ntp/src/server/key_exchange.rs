@@ -11,15 +11,17 @@
 //! A request is read as section 4 says a server reads it: one NTS Next
 //! Protocol Negotiation record, which must list a protocol; where it lists
 //! NTP version 4, one AEAD Algorithm Negotiation record, of which the first
-//! algorithm this server has is agreed; End of Message last, and nothing
-//! after it. Server and Port Negotiation records are read and passed over --
-//! the server answers on the address it was asked at -- and so is any
-//! record not critical that it does not know. A critical record it does not
-//! know is refused with error 0, anything else malformed with error 1.
+//! algorithm this server has is agreed -- where it has none of them, the
+//! answer says so with an empty one (section 4.1.5) and agrees no keys;
+//! End of Message last, and nothing after it. Server and Port Negotiation
+//! records are read and passed over -- the server answers on the address
+//! it was asked at -- and so is any record not critical that it does not
+//! know. A critical record it does not know is refused with error 0,
+//! anything else malformed with error 1.
 
 use atomos_cryptography::nts::Algorithm;
 
-use crate::key_exchange::record::Record;
+use crate::key_exchange::record::{self, Record};
 use crate::key_exchange::{self, NTPV4};
 
 /// The longest request read: RFC 8915 sets no bound. A request is some
@@ -77,12 +79,6 @@ pub enum Error {
     /// section 4.1.2 says a request must.
     #[error("a next protocol record that lists none")]
     Unlisted,
-    /// No algorithm this server has among those the client offered.
-    #[error("no algorithm this server has among those offered: {offered:?}")]
-    Algorithm {
-        /// The algorithms offered.
-        offered: Vec<u16>,
-    },
     /// Bytes after End of Message.
     #[error("bytes after the end of the request")]
     Trailing,
@@ -115,10 +111,7 @@ pub const INTERNAL_SERVER_ERROR: u16 = 2;
 /// section 4.1.3), and End of Message.
 #[must_use]
 pub fn refusal(code: u16) -> Vec<u8> {
-    let mut out = Vec::new();
-    Record::Error(code).write(&mut out);
-    Record::EndOfMessage.write(&mut out);
-    out
+    record::refusal(code)
 }
 
 /// The framing errors of the records, as a request's.
@@ -126,7 +119,10 @@ impl From<key_exchange::Error> for Error {
     fn from(error: key_exchange::Error) -> Self {
         match error {
             key_exchange::Error::Oversized => Self::Oversized,
-            key_exchange::Error::Body { record_type } => Self::Malformed { record_type },
+            // A body malformed, or End of Message or Next Protocol
+            // Negotiation not critical (sections 4.1.1 and 4.1.2).
+            key_exchange::Error::Body { record_type }
+            | key_exchange::Error::Uncritical { record_type } => Self::Malformed { record_type },
             // A server name that is not ASCII (section 4.1.7); the reader
             // of records says no other.
             _ => Self::Malformed { record_type: 6 },
@@ -143,28 +139,40 @@ pub enum Request {
     /// No protocol this server speaks: answered with a Next Protocol
     /// record that lists none, which section 4.1.2 allows, and no keys.
     Unspoken,
+    /// NTP version 4, and no algorithm this server has among those the
+    /// client offered: answered with NTP version 4 as the protocol and an
+    /// empty AEAD Algorithm Negotiation record, as section 4.1.5 bids, and
+    /// no keys.
+    NoCommonAlgorithm,
 }
 
 impl Request {
     /// The answer to it, `cookies` its new cookies -- [`COOKIES`] of them,
     /// sealed over the session's keys -- for NTP version 4: the protocol,
     /// the algorithm, the cookies and End of Message. No Server or Port
-    /// Negotiation record: the time is asked where the key exchange was.
-    #[must_use]
-    pub fn answer(&self, cookies: &[Vec<u8>]) -> Vec<u8> {
-        let mut out = Vec::new();
+    /// Negotiation record: the time is asked where the key exchange was. A
+    /// request answered without keys is answered without cookies.
+    ///
+    /// # Errors
+    ///
+    /// [`key_exchange::Error::Unwritable`] for a cookie longer than a
+    /// record says, and nothing is written.
+    pub fn answer(&self, cookies: &[Vec<u8>]) -> Result<Vec<u8>, key_exchange::Error> {
+        let mut records = Vec::with_capacity(COOKIES + 3);
         match self {
             Self::Ntpv4(algorithm) => {
-                Record::NextProtocol(vec![NTPV4]).write(&mut out);
-                Record::AeadAlgorithm(vec![algorithm.identifier()]).write(&mut out);
-                for cookie in cookies {
-                    Record::NewCookie(cookie.clone()).write(&mut out);
-                }
+                records.push(Record::NextProtocol(vec![NTPV4]));
+                records.push(Record::AeadAlgorithm(vec![algorithm.identifier()]));
+                records.extend(cookies.iter().cloned().map(Record::NewCookie));
             }
-            Self::Unspoken => Record::NextProtocol(Vec::new()).write(&mut out),
+            Self::Unspoken => records.push(Record::NextProtocol(Vec::new())),
+            Self::NoCommonAlgorithm => {
+                records.push(Record::NextProtocol(vec![NTPV4]));
+                records.push(Record::AeadAlgorithm(Vec::new()));
+            }
         }
-        Record::EndOfMessage.write(&mut out);
-        out
+        records.push(Record::EndOfMessage);
+        record::written(&records)
     }
 }
 
@@ -235,13 +243,12 @@ pub fn read(input: &[u8]) -> Result<Request, Error> {
     let offered = algorithms.ok_or(Error::Missing {
         record: "algorithm",
     })?;
-    offered
+    Ok(offered
         .iter()
         .find_map(|identifier| {
             Algorithm::of(*identifier).filter(|known| ALGORITHMS.contains(known))
         })
-        .map(Request::Ntpv4)
-        .ok_or(Error::Algorithm { offered })
+        .map_or(Request::NoCommonAlgorithm, Request::Ntpv4))
 }
 
 /// `found` kept in `place`, refused as [`Error::Repeated`] where it holds
@@ -260,23 +267,19 @@ mod tests {
     use proptest::prelude::{any, prop_assert, prop_assert_eq, proptest};
 
     use super::{COOKIES, Error, INTERNAL_SERVER_ERROR, LONGEST, Request, complete, read, refusal};
-    use crate::key_exchange::record::Record;
+    use crate::key_exchange::record::{self, Record};
     use crate::key_exchange::{self, Response};
 
     /// The bytes of `records`, one after another.
     fn written(records: &[Record]) -> Vec<u8> {
-        let mut out = Vec::new();
-        for record in records {
-            record.write(&mut out);
-        }
-        out
+        record::written(records).expect("written")
     }
 
     /// Verifies: REQ-TIME-59, REQ-TIME-149. Technique: partition. Oracle: specification.
     #[test]
     fn the_client_s_own_request_asks_for_the_stronger_algorithm() {
         // atomos's client offers AES-SIV-CMAC-512 first, then -256.
-        let request = key_exchange::request();
+        let request = key_exchange::request().expect("written");
         assert_eq!(complete(&request), Ok(Some(request.len())));
         assert_eq!(read(&request), Ok(Request::Ntpv4(Algorithm::SivCmac512)));
     }
@@ -311,7 +314,9 @@ mod tests {
         let cookies: Vec<Vec<u8>> = (0..COOKIES)
             .map(|cookie| vec![u8::try_from(cookie).expect("small"); 102])
             .collect();
-        let answer = Request::Ntpv4(Algorithm::SivCmac256).answer(&cookies);
+        let answer = Request::Ntpv4(Algorithm::SivCmac256)
+            .answer(&cookies)
+            .expect("written");
         assert_eq!(
             key_exchange::read(&answer).expect("read"),
             Response {
@@ -324,11 +329,75 @@ mod tests {
         // A request of no protocol this server speaks is answered with an
         // empty list and nothing else (section 4.1.2).
         assert_eq!(
-            Request::Unspoken.answer(&[]),
+            Request::Unspoken.answer(&[]).expect("written"),
             written(&[Record::NextProtocol(Vec::new()), Record::EndOfMessage])
         );
         let unspoken = written(&[Record::NextProtocol(vec![0x8001]), Record::EndOfMessage]);
         assert_eq!(read(&unspoken), Ok(Request::Unspoken));
+    }
+
+    /// Verifies: REQ-TIME-217, REQ-TIME-59. Technique: partition. Oracle: specification.
+    ///
+    /// A request for NTP version 4 whose algorithms this server has none
+    /// of -- unknown ones, or none at all -- is no bad request: it is
+    /// answered with NTP version 4, an empty AEAD Algorithm Negotiation
+    /// record and End of Message, no cookie and no keys (RFC 8915 section
+    /// 4.1.5), which atomos's client reads as agreeing no algorithm it
+    /// offered; one with an algorithm it has among them agrees it.
+    #[test]
+    fn a_request_offering_no_algorithm_this_server_has_is_answered_with_none() {
+        for (offered, agreed) in [
+            (vec![1, 30], None),
+            (Vec::new(), None),
+            (vec![1, 15], Some(Algorithm::SivCmac256)),
+        ] {
+            let bytes = written(&[
+                Record::NextProtocol(vec![0]),
+                Record::AeadAlgorithm(offered.clone()),
+                Record::EndOfMessage,
+            ]);
+            let request = read(&bytes).expect("read");
+            if let Some(algorithm) = agreed {
+                assert_eq!(request, Request::Ntpv4(algorithm));
+                continue;
+            }
+            assert_eq!(request, Request::NoCommonAlgorithm, "{offered:?}");
+            let answer = request.answer(&[vec![1; 100]]).expect("written");
+            assert_eq!(
+                answer,
+                written(&[
+                    Record::NextProtocol(vec![0]),
+                    Record::AeadAlgorithm(Vec::new()),
+                    Record::EndOfMessage,
+                ])
+            );
+            assert!(matches!(
+                key_exchange::read(&answer),
+                Err(key_exchange::Error::Algorithm { found }) if found.is_empty()
+            ));
+        }
+    }
+
+    /// Verifies: REQ-TIME-216. Technique: partition. Oracle: specification.
+    ///
+    /// End of Message or Next Protocol Negotiation without its critical bit
+    /// (RFC 8915 sections 4.1.1 and 4.1.2) is a bad request, of its type.
+    #[test]
+    fn a_request_whose_end_or_protocol_is_not_critical_is_a_bad_request() {
+        assert_eq!(
+            read(&[0, 1, 0, 2, 0, 0, 0x80, 0, 0, 0]),
+            Err(Error::Malformed { record_type: 1 })
+        );
+        let mut uncritical_end = written(&[
+            Record::NextProtocol(vec![0]),
+            Record::AeadAlgorithm(vec![15]),
+        ]);
+        uncritical_end.extend_from_slice(&[0, 0, 0, 0]);
+        assert_eq!(
+            read(&uncritical_end),
+            Err(Error::Malformed { record_type: 0 })
+        );
+        assert_eq!(Error::Malformed { record_type: 0 }.code(), 1);
     }
 
     /// `records` refused as `refusal`, the client told its code -- and its
@@ -393,22 +462,6 @@ mod tests {
                 vec![next.clone(), end.clone()],
                 Error::Missing {
                     record: "algorithm",
-                },
-            ),
-            (
-                vec![
-                    next.clone(),
-                    Record::AeadAlgorithm(vec![1, 30]),
-                    end.clone(),
-                ],
-                Error::Algorithm {
-                    offered: vec![1, 30],
-                },
-            ),
-            (
-                vec![next.clone(), Record::AeadAlgorithm(Vec::new()), end.clone()],
-                Error::Algorithm {
-                    offered: Vec::new(),
                 },
             ),
             (
@@ -482,10 +535,12 @@ mod tests {
         // 2.3.4), so that it is read as a name.
         let mut long = Vec::new();
         while long.len() <= LONGEST {
-            Record::Server("a".repeat(63)).write(&mut long);
+            Record::Server("a".repeat(63))
+                .write(&mut long)
+                .expect("written");
         }
         assert_eq!(complete(&long), Err(Error::Oversized));
-        Record::EndOfMessage.write(&mut long);
+        Record::EndOfMessage.write(&mut long).expect("written");
         assert_eq!(read(&long), Err(Error::Oversized));
         assert_eq!(complete(&long[..10]), Ok(None));
         assert!(Error::Oversized.to_string().contains("1024"));
@@ -513,7 +568,7 @@ mod tests {
             out.extend_from_slice(&u16::try_from(said).expect("short").to_be_bytes());
             out.resize(length - if ended { 4 } else { 0 }, 0);
             if ended {
-                Record::EndOfMessage.write(&mut out);
+                Record::EndOfMessage.write(&mut out).expect("written");
             }
             assert_eq!(out.len(), length);
             out

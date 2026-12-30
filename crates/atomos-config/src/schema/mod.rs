@@ -2033,9 +2033,9 @@ impl Config {
                 "the page the kiosk shows",
             ));
         }
-        for server in self.time.iter().flat_map(|time| &time.value.servers) {
+        for (server, name) in self.time.iter().flat_map(|time| time.value.named()) {
             out.extend(reached(
-                Some(server.value.as_str()),
+                Some(name),
                 server,
                 "time.servers",
                 "a server the clock is kept from",

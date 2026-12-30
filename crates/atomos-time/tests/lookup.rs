@@ -9,6 +9,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, UdpSocket};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
+use atomos_cryptography::random::Unavailable;
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_testkit::timeout::Timeout;
 use atomos_time::lookup::{Error, Malformed, addresses};
@@ -73,11 +74,11 @@ fn resolver_on(
     (address, answering)
 }
 
-fn counting() -> impl FnMut() -> u16 {
+fn counting() -> impl FnMut() -> Result<u16, Unavailable> {
     let mut next = 0x4000_u16;
     move || {
         next += 1;
-        next
+        Ok(next)
     }
 }
 
@@ -343,8 +344,98 @@ fn strays_that_keep_coming_end_the_wait_at_its_bound() {
         "{}",
         atomos_error::said(&error)
     );
-    // Both families' waits, each ended at its bound, not when the strays
-    // stopped.
+    // The lookup's one bound ended it, not the strays' end: ten bounds.
     assert!(took < within * 6, "{took:?}");
     straying.join().expect("strayed");
+}
+
+/// The questions waiting at `socket`, read without waiting: what was
+/// asked of it, once the asking ended.
+fn questions(socket: &UdpSocket) -> usize {
+    socket.set_nonblocking(true).expect("not waiting");
+    let mut question = [0_u8; 512];
+    std::iter::from_fn(|| socket.recv(&mut question).ok()).count()
+}
+
+/// Verifies: REQ-TIME-168. Technique: fault-injection, boundary. Oracle: specification.
+///
+/// One bound for the whole lookup, each resolver's questions counted by
+/// what reached it: 1, two resolvers that answer nothing -- the first
+/// holds the IPv4 question until the bound is up, after which nothing more
+/// is asked, neither the IPv6 question nor the second resolver; 2, a first
+/// resolver that refuses at once (its port closed) -- time is left, so the
+/// second is asked, and holds its IPv4 question to the bound's end, its
+/// IPv6 question then never asked, where a bound of each try's own would
+/// ask it.
+#[test]
+fn a_lookup_ends_whole_at_its_one_bound_and_asks_nothing_after_it() {
+    let within = Timeout::Answer.duration() / 100;
+    let silent = || {
+        let socket = UdpSocket::bind(("127.0.0.1", 0)).expect("a port of the loopback");
+        let address = socket.local_addr().expect("its address");
+        (socket, address)
+    };
+    for (row, refusing, heard) in [
+        ("1: both silent", false, (1, 0)),
+        ("2: the first refuses", true, (0, 1)),
+    ] {
+        let (first, at_first) = silent();
+        let (second, at_second) = silent();
+        // A port closed: the loopback refuses a datagram to it at once.
+        let first = (!refusing).then_some(first);
+        let error = addresses(
+            "nts.example",
+            &[at_first, at_second],
+            within,
+            &mut counting(),
+        )
+        .expect_err("no answer");
+        assert!(
+            matches!(&error, Error::Unasked(error) if error.kind() == std::io::ErrorKind::TimedOut),
+            "{row}: {}",
+            atomos_error::said(&error)
+        );
+        let at_first = first.as_ref().map_or(0, questions);
+        assert_eq!((at_first, questions(&second)), heard, "{row}");
+    }
+}
+
+/// Verifies: REQ-TIME-170. Technique: fault-injection. Oracle: specification.
+///
+/// No identifier drawn, no question asked: the lookup fails saying so, and
+/// the resolver named hears nothing -- never a query under an identifier
+/// that could be foretold.
+#[test]
+fn no_randomness_asks_nothing_and_says_so() {
+    let socket = UdpSocket::bind(("127.0.0.1", 0)).expect("a port of the loopback");
+    let address = socket.local_addr().expect("its address");
+    let error = addresses(
+        "nts.example",
+        &[address],
+        Timeout::Answer.duration(),
+        &mut || {
+            // What OpenSSL says, as the cryptography passes it on.
+            let why =
+                atomos_cryptography::key::PublicKey::read_pem(b"no key").expect_err("refused");
+            Err(Unavailable { why })
+        },
+    )
+    .expect_err("no identifier");
+    assert!(
+        matches!(error, Error::Unrandom(_)),
+        "{}",
+        atomos_error::said(&error)
+    );
+    // Said whole, each cause once.
+    let said = atomos_error::said(&error);
+    assert!(
+        said.starts_with("no query was asked: this machine would not produce randomness: "),
+        "{said}"
+    );
+    assert_eq!(
+        said.matches("would not produce randomness").count(),
+        1,
+        "{said}"
+    );
+    assert_eq!(questions(&socket), 0);
 }

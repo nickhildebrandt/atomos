@@ -76,7 +76,7 @@ fn exchanging(server: Server, port: u16, named: bool) -> (u16, JoinHandle<(Key, 
         let mut tls = server
             .accept(Uninterrupted::new(accepted, Timeout::Answer.duration()))
             .expect("TLS agreed");
-        let request = key_exchange::request();
+        let request = key_exchange::request().expect("written");
         let mut asked = vec![0_u8; request.len()];
         tls.read_exact(&mut asked).expect("the request");
         assert_eq!(asked, request);
@@ -241,7 +241,7 @@ fn answering(server: Server, answer: Vec<u8>) -> (u16, JoinHandle<Option<(Key, K
         let mut tls = server
             .accept(Uninterrupted::new(accepted, Timeout::Answer.duration()))
             .ok()?;
-        let mut asked = vec![0_u8; key_exchange::request().len()];
+        let mut asked = vec![0_u8; key_exchange::request().expect("written").len()];
         tls.read_exact(&mut asked).ok()?;
         tls.write_all(&answer).ok()?;
         tls.flush().ok()?;
