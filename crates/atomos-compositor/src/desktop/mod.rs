@@ -159,7 +159,7 @@ use overview::{between, close_place, miniature, scaled};
 use pointer::Pointer;
 
 pub use bar::BAR_AWAITED_US;
-pub use focus::{Granted, Ground};
+pub use focus::{Granted, Ground, Group};
 pub use input_method::{INPUT_METHOD_ANSWER_BOUND_US, INPUT_METHOD_MISSES_PASSED_OVER};
 pub use liveness::{ANSWER_BOUND_US, DIMMED, dimming};
 pub use occlusion::{SUSPEND_AFTER_US, ShownAgain, Suspension};
@@ -173,7 +173,7 @@ pub use switcher::{POPUP_DELAY_US, POPUP_FADE_US, SwitcherView};
 pub use termination::Placing;
 pub(crate) use transition::Transition;
 pub use transition::{Before, FrameTime, PresentationTime};
-pub use window::{FirstShown, Mode, Side, Snap, Window};
+pub use window::{FirstShown, Maker, Mode, Side, Snap, Window};
 pub use workspace::{MINIMUM as MINIMUM_WORKSPACES, Workspaces};
 
 /// How a held key repeats: GNOME's defaults, a delay of 500 ms and an
@@ -2723,8 +2723,9 @@ impl XdgShellHandler for Desktop {
     }
 
     fn new_toplevel(&mut self, toplevel: ToplevelSurface) {
-        let (role, app) = (Self::role_of(&toplevel), Self::app_of(&toplevel));
-        self.windows.push(Window::new(toplevel, role, app));
+        let role = Self::role_of(&toplevel);
+        let (app, maker) = Self::app_and_maker(&toplevel, role);
+        self.windows.push(Window::new(toplevel, role, app, maker));
     }
 
     fn new_popup(&mut self, popup: PopupSurface) {

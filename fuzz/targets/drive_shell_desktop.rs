@@ -66,6 +66,7 @@ fn exercise(data: &[u8]) {
                 title: bytes.text(),
                 workspace: bytes.number(),
                 attention: bytes.number(),
+                program: bytes.number(),
             },
             1 => Event::WindowClosed {
                 window: bytes.number(),
@@ -113,7 +114,24 @@ fn checked(client: &Client) {
     assert!(!desktop.windows().contains_key(&0));
     for window in desktop.windows().values() {
         assert!(window.app_id.len() <= APP_ID_BYTES && window.title.len() <= TITLE_BYTES);
+        // An app's window is of no program.
+        assert!(window.app_id.is_empty() || window.program == 0);
     }
+    // The programs hold every window of no app once.
+    let programs: Vec<u32> = desktop
+        .programs()
+        .into_iter()
+        .flat_map(|program| program.windows)
+        .collect();
+    let of_no_app: Vec<u32> = desktop
+        .windows()
+        .iter()
+        .filter(|(_, window)| window.app_id.is_empty())
+        .map(|(number, _)| *number)
+        .collect();
+    let mut sorted = programs.clone();
+    sorted.sort_unstable();
+    assert_eq!(sorted, of_no_app);
     if let Some(focus) = desktop.focus() {
         assert!(desktop.windows().contains_key(&focus));
     }

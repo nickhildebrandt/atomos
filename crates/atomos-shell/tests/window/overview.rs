@@ -172,6 +172,7 @@ fn told_shown(state: &State, client: &mut Client) {
                 title: "Chess".to_owned(),
                 workspace: 1,
                 attention: 1,
+                program: 0,
             },
             Event::Workspaces {
                 count: 3,

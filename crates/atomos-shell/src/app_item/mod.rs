@@ -48,6 +48,7 @@ impl AppItem {
         self.set_count_visible(item.entry.count().is_some());
         self.set_count_label(item.entry.count().map_or_default(|count| count.to_string()));
         self.set_urgent(item.urgent());
+        self.set_window(item.window);
     }
 }
 

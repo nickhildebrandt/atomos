@@ -38,13 +38,14 @@ use proptest::prelude::*;
 
 fn event() -> impl Strategy<Value = Event> {
     prop_oneof![
-        (0_u32..8, ".{0,4}", ".{0,4}", 0_u32..4, 0_u32..3).prop_map(
-            |(window, app_id, title, workspace, attention)| Event::Window {
+        (0_u32..8, ".{0,4}", ".{0,4}", 0_u32..4, 0_u32..3, 0_u32..3).prop_map(
+            |(window, app_id, title, workspace, attention, program)| Event::Window {
                 window,
                 app_id,
                 title,
                 workspace,
                 attention,
+                program,
             }
         ),
         (0_u32..8).prop_map(|window| Event::WindowClosed { window }),

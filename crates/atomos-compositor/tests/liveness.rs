@@ -883,6 +883,16 @@ fn a_program_of_a_terminal_ends_alone_and_its_shell_stays() {
         WindowSays::Title("vim"),
     );
     let (mut dialog, _dialog_window, shell, number) = unanswered(&mut world, &mut app);
+    // A program of no app (the rulebook's R22.88), Force Quit by its
+    // window's number all the same.
+    let shown = world
+        .session
+        .desktop()
+        .windows()
+        .iter()
+        .find(|shown| shown.number.0 == number)
+        .expect("the program's window");
+    assert!(shown.app.is_none() && shown.program != 0);
     assert_eq!(
         force_quit(&mut world, (&mut dialog, &shell), &mut app, number),
         [(

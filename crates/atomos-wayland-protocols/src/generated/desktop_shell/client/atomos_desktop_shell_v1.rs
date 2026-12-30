@@ -458,12 +458,21 @@ pub enum Event {
     /// the app whose unit of the person's service manager its client's
     /// process ran in as it connected, empty for a process in no app's
     /// unit; never the identifier its toplevel set, which any program may
-    /// set to another app's -- with the title title, on the workspace numbered workspace; attention is
-    /// 1 where it wants the person's attention -- it showed, or asked to
-    /// be raised, on no ground the compositor gives the focus on, and has
-    /// not had the focus since -- and 0 where it does not; the shell shows
-    /// it on the window's app. Sent again where one of them changed since it was told, as
-    /// it is then: once, however often it changed meanwhile.
+    /// set to another app's -- with the title title, on the workspace
+    /// numbered workspace; attention is 1 where it wants the person's
+    /// attention -- it showed, or asked to be raised, on no ground the
+    /// compositor gives the focus on, and has not had the focus since --
+    /// and 0 where it does not; the shell shows it on the window's app. A
+    /// window of no app is of the program program: a number the
+    /// compositor gives the process that connected its client as a window
+    /// of it shows -- the same for every window of that process while one
+    /// of them is shown, whichever of its connections, and never given to
+    /// another process while the compositor runs. The shell shows such a
+    /// window as a program of its own, never as an app, beside the other
+    /// windows of its program. program is 0 for a window of an app, and
+    /// for one whose client no process was named for, which stands alone.
+    /// Sent again where one of them changed since it was told, as it is
+    /// then: once, however often it changed meanwhile.
     /// ```
     Window {
         /// the window's number
@@ -476,6 +485,8 @@ pub enum Event {
         workspace: u32,
         /// 1 wanting attention, 0 not
         attention: u32,
+        /// its program, of no app, or 0
+        program: u32,
     },
     /// a window is gone
     ///
@@ -852,7 +863,9 @@ fn read_window(
         Some(Argument::Str(Some(title))),
         Some(Argument::Uint(workspace)),
         Some(Argument::Uint(attention)),
+        Some(Argument::Uint(program)),
     ) = (
+        arguments.next(),
         arguments.next(),
         arguments.next(),
         arguments.next(),
@@ -869,6 +882,7 @@ fn read_window(
         title,
         workspace,
         attention,
+        program,
     })
 }
 
