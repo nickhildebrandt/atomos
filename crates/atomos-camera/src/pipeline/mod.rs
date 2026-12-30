@@ -134,7 +134,7 @@
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -148,6 +148,7 @@ use atomos_encoding::recording;
 use atomos_encoding::step::Step;
 use atomos_encoding::unit::Unit;
 use atomos_journal::Priority;
+use atomos_journal::message::camera::{CAMERA_FRAMES_COUNTED, Counted, said_frames};
 use gstreamer::prelude::*;
 use gstreamer_base::prelude::*;
 use gstreamer_video::prelude::*;
@@ -159,6 +160,15 @@ use crate::gallery::Capture;
 /// The name of the message the recording's file sink posts when the end of
 /// stream has reached it: the file is finished.
 const RECORDED: &str = "atomos-camera-recorded";
+
+/// The name of the message a recording's branch posts when its encoder took
+/// no frame while the branch's queue let a second of them through
+/// ([`untaken_bound`]): its encoder's way gave nothing, and the video is
+/// [`Happened::Untaken`], so that the next encoder records.
+const UNTAKEN: &str = "atomos-camera-untaken";
+
+/// The field of an [`UNTAKEN`] message that holds the frames offered.
+const OFFERED: &str = "offered";
 
 /// The name of the message the codes' branch posts for each code it read
 /// ([`Read::structure`]).
@@ -326,6 +336,11 @@ pub enum Happened {
     /// A video failed before anything reached its file, at its path: its
     /// encoder's way failed, which another encoder's may not.
     Unstarted(PathBuf, glib::Error),
+    /// A video given up before anything reached its file, at its path:
+    /// its encoder was handed no frame while its branch was offered a
+    /// second of them ([`untaken_bound`]). Another encoder's way may take
+    /// them; this one's is passed over while the window is open.
+    Untaken(PathBuf, glib::Error),
     /// A QR code was read.
     Code(Read),
     /// The camera's stream failed.
@@ -393,6 +408,9 @@ struct Kept {
     /// When the last frame passed, on the monotonic clock: the pipeline's
     /// clock may be the camera's own, which stands still with its frames.
     arrived: Option<Instant>,
+    /// The frames the camera sent since it began streaming
+    /// ([`Pipeline::received`]).
+    received: u64,
 }
 
 impl Kept {
@@ -405,6 +423,7 @@ impl Kept {
         {
             self.frame = Some(frame.clone());
             self.arrived = Some(now);
+            self.received += 1;
         }
     }
 }
@@ -446,6 +465,9 @@ struct Recording {
     /// Whether a buffer reached its file: a failure before it is
     /// [`Happened::Unstarted`], which another encoder may not meet.
     written: Arc<AtomicBool>,
+    /// The frames that entered its branch, and those handed on to its
+    /// encoder's sink, taken or withheld there ([`untaken_watched`]).
+    counts: Arc<Counts>,
 }
 
 /// The frames a recording took, begun by the first its encoder took: a
@@ -1005,6 +1027,12 @@ impl Pipeline {
             Arc::clone(&span),
             Arc::clone(&closed),
         )?;
+        let counts = untaken_watched(
+            &bin,
+            &ghost,
+            video.row.encoder.element,
+            untaken_bound(self.choice.rate),
+        )?;
         let pad = self
             .tee
             .request_pad_simple("src_%u")
@@ -1043,8 +1071,40 @@ impl Pipeline {
             closed,
             ending: false,
             written,
+            counts,
         }));
         Ok(())
+    }
+
+    /// The video recorded to `path` given up where its encoder still took
+    /// no frame -- none was handed on to its sink, though the branch's
+    /// queue let `offered` frames through ([`untaken_watched`]) -- and said as
+    /// [`Happened::Untaken`], so that the next encoder records; closed
+    /// first, so that a frame on its way after this is not taken.
+    fn untaken(&self, path: &Path, offered: u64) {
+        let untaken = self
+            .recording
+            .borrow()
+            .as_ref()
+            .filter(|recording| recording.path == path && !recording.ending)
+            .is_some_and(|recording| {
+                let span = recording
+                    .span
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                let untaken = span.is_none() && recording.counts.handed.load(Ordering::SeqCst) == 0;
+                if untaken {
+                    recording.closed.store(true, Ordering::SeqCst);
+                }
+                untaken
+            });
+        if untaken {
+            let error = glib::Error::new(
+                gstreamer::StreamError::Failed,
+                &format!("the encoder was handed none of the {offered} frames offered it"),
+            );
+            self.finish(path, Happened::Untaken(path.to_owned(), error));
+        }
     }
 
     /// How long the frames of the video being recorded run, from its
@@ -1059,6 +1119,17 @@ impl Pipeline {
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         span.map(Span::length)
+    }
+
+    /// The frames the camera sent since it began streaming: what the
+    /// window says as the mode changes ([`CAMERA_FRAMES_COUNTED`]), which
+    /// a reader of the journal holds against the frames the screen showed.
+    #[must_use]
+    pub fn received(&self) -> u64 {
+        self.latest
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .received
     }
 
     /// Whether a video is being recorded, or finished.
@@ -1138,6 +1209,11 @@ impl Pipeline {
         if let Some(recording) = recording {
             self.detach(&recording);
             self.take_away(&recording.bin);
+            atomos_journal::say(
+                Priority::Info,
+                &CAMERA_FRAMES_COUNTED,
+                said_frames(recording.counts.counted()),
+            );
             (self.said)(happened);
         }
         if self.retired.get() {
@@ -1211,6 +1287,17 @@ impl Pipeline {
             (gstreamer::MessageView::Application(application), Some((written, _)))
                 if application
                     .structure()
+                    .is_some_and(|structure| structure.name() == UNTAKEN) =>
+            {
+                let offered = application
+                    .structure()
+                    .and_then(|structure| structure.get::<u64>(OFFERED).ok())
+                    .unwrap_or_default();
+                self.untaken(&written.path, offered);
+            }
+            (gstreamer::MessageView::Application(application), Some((written, _)))
+                if application
+                    .structure()
                     .is_some_and(|structure| structure.name() == RECORDED) =>
             {
                 self.finish(&written.path.clone(), Happened::Recorded(written));
@@ -1249,6 +1336,123 @@ impl Pipeline {
                 )));
             }
             _ => {}
+        }
+    }
+}
+
+/// The frames a camera of `rate` offers a recording's branch in a second,
+/// one at least: as many as the way to its encoder may be handed and bring
+/// none of to it before the video is given up ([`Happened::Untaken`]).
+///
+/// What is judged is a frame handed on to the encoder's sink -- taken, or
+/// withheld there until the sound begins --, never one coming out of it:
+/// an encoder that needs several frames before its first output, for its
+/// look-ahead or its reordered frames, was handed each as it came, and one
+/// that starts slowly on its first frame was handed that frame as it
+/// starts. What is offered is a frame the branch's queue let through to
+/// the conversion before the encoder: one the queue dropped, the encoder
+/// still busy with an earlier, was offered nothing. A second of frames is
+/// the bound because nothing but that conversion stands between the two,
+/// and a conversion that passes no frame in a second passes none: the
+/// laptop's post-processor of 2026-12-30 took 598 frames in twenty seconds
+/// and gave none, and the video was lost to the person (cameraclaims).
+#[must_use]
+pub fn untaken_bound(rate: Rate) -> u64 {
+    u64::from(rate.numerator)
+        .div_ceil(u64::from(rate.denominator).max(1))
+        .max(1)
+}
+
+/// Watches the recording's branch `bin` for a way to its encoder that
+/// brings it no frame: the frames that enter it at `entry`, those handed
+/// on to the sink of its encoder, the element of the factory `encoder`,
+/// and, as the `bound`th
+/// frame leaves the queue behind `entry` with none handed on yet, an
+/// [`UNTAKEN`] message posted from the branch. Both are read on the pads
+/// before the ones they are judged at, so that no probe there -- the
+/// queue's dropping, the encoder's withholding ([`taken`]) -- hides a
+/// frame from them ([`untaken_bound`]).
+///
+/// # Errors
+///
+/// [`Error::Malformed`] where the branch holds no such encoder linked, or
+/// `entry` leads to no queue linked.
+fn untaken_watched(
+    bin: &gstreamer::Bin,
+    entry: &gstreamer::GhostPad,
+    encoder: &str,
+    bound: u64,
+) -> Result<Arc<Counts>, Error> {
+    let handing = bin
+        .iterate_recurse()
+        .into_iter()
+        .filter_map(Result::ok)
+        .find(|element| {
+            element
+                .factory()
+                .is_some_and(|factory| factory.name() == encoder)
+        })
+        .and_then(|element| element.static_pad("sink"))
+        .and_then(|pad| pad.peer())
+        .ok_or(Error::Malformed("recording's encoder"))?;
+    let offering = entry
+        .target()
+        .and_then(|pad| pad.parent_element())
+        .and_then(|queue| queue.static_pad("src"))
+        .and_then(|pad| pad.peer())
+        .ok_or(Error::Malformed("recording's queue"))?;
+    let counts = Arc::new(Counts::default());
+    let entering = Arc::clone(&counts);
+    entry.add_probe(gstreamer::PadProbeType::BUFFER, move |_, _| {
+        entering.entered.fetch_add(1, Ordering::SeqCst);
+        gstreamer::PadProbeReturn::Ok
+    });
+    let seen = Arc::clone(&counts);
+    handing.add_probe(gstreamer::PadProbeType::BUFFER, move |_, _| {
+        seen.handed.fetch_add(1, Ordering::SeqCst);
+        gstreamer::PadProbeReturn::Ok
+    });
+    let (offered, waited) = (AtomicU64::new(0), Arc::clone(&counts));
+    let branch = bin.downgrade();
+    offering.add_probe(gstreamer::PadProbeType::BUFFER, move |_, _| {
+        let count = offered.fetch_add(1, Ordering::SeqCst) + 1;
+        if count == bound
+            && waited.handed.load(Ordering::SeqCst) == 0
+            && let Some(branch) = branch.upgrade()
+        {
+            let untaken = gstreamer::Structure::builder(UNTAKEN)
+                .field(OFFERED, count)
+                .build();
+            let _ = branch.post_message(
+                gstreamer::message::Application::builder(untaken)
+                    .src(&branch)
+                    .build(),
+            );
+        }
+        gstreamer::PadProbeReturn::Ok
+    });
+    Ok(counts)
+}
+
+/// The frames of a recording ([`untaken_watched`]): those that entered its
+/// branch from the tee, and those handed on to its encoder's sink.
+#[derive(Debug, Default)]
+struct Counts {
+    /// The frames that entered the branch.
+    entered: AtomicU64,
+    /// The frames handed on to the encoder's sink, taken or withheld
+    /// there until the sound begins.
+    handed: AtomicU64,
+}
+
+impl Counts {
+    /// The counts as the journal says them as the video ends
+    /// ([`CAMERA_FRAMES_COUNTED`]): a frame that entered and was not
+    /// handed on was dropped on its way.
+    fn counted(&self) -> Counted {
+        Counted::Recorded {
+            sent: self.entered.load(Ordering::SeqCst),
+            taken: self.handed.load(Ordering::SeqCst),
         }
     }
 }
@@ -1948,14 +2152,27 @@ pub fn turns_on_card(orientation: Orientation) -> bool {
     orientation == Orientation::default() || turns_by(POST_PROCESSOR, orientation)
 }
 
+/// Whether the graphics card records videos: not while the crash its
+/// encoder met on the test laptop is unexplained (roadmap M22.753) -- a
+/// crash loses more than the video an encoder that writes nothing loses.
+/// Every row of the card needs its post-processor ([`recordable`]), so
+/// that this one value takes them all out of the Camera's choice and its
+/// preferences alike. A hold on decision 0330's "the card first" (dated
+/// 2026-12-30 there), a fault being mended, not a change of it: M22.753's
+/// closing step deletes this constant and the branches it leaves dead.
+const CARD_RECORDS: bool = false;
+
 /// Whether a recording may use the element `name` where the graphics
 /// processor turns a camera's frames as `turns` says ([`turns_on_card`]):
-/// `GStreamer` has it, and the card's post-processor is used only where it
-/// turns them. The Camera's recording and its preferences judge the
-/// machine by this one rule.
+/// `GStreamer` has it, and the card's post-processor is used only where the
+/// card records -- not yet, roadmap M22.753 -- and it turns them. The Camera's
+/// recording and its preferences judge the machine by this one rule; a
+/// person's format that only the card records is kept as chosen, and the
+/// video is recorded in the processor's first format meanwhile.
 #[must_use]
 pub fn recordable(name: &str, turns: bool) -> bool {
-    gstreamer::ElementFactory::find(name).is_some() && (turns || name != POST_PROCESSOR)
+    let card = turns && CARD_RECORDS;
+    gstreamer::ElementFactory::find(name).is_some() && (card || name != POST_PROCESSOR)
 }
 
 /// Whether the element `name` turns frames by `orientation`: `GStreamer`

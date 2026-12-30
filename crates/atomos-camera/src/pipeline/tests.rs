@@ -13,17 +13,21 @@ use atomos_camera_model::mode::{Choice, Encoding, Rate};
 use atomos_camera_model::orientation::{Orientation, Rotation};
 use atomos_camera_model::path::{self as way, CONVERTERS, Drawing, Memory, Shown};
 use atomos_encoding::codec::VideoCodec;
+use atomos_encoding::encoder::POST_PROCESSOR;
+use atomos_encoding::recording;
 use atomos_encoding::unit::Unit;
 use atomos_journal::Priority;
+use atomos_journal::message::camera::Counted;
 use atomos_qr::{CharacterSet, Segment};
 use atomos_statistics::Sample;
 use gstreamer::prelude::*;
 
 use super::{
-    CODE, Error, Kept, LONGEST_SIDE_READ, PART_INDEX, PART_PARITY, PART_TOTAL, Read, STALL_FLOOR,
-    Span, TEXT, captured, codes_branch, codes_of, configured, conversion, counted, decoder,
-    downloader, drawn, held, linked, made, needs_parser, played, plays, priority, sample_taken,
-    shielded, shown, stall_bound, stalled, turns_by, turns_on_card, withdrawn, withheld,
+    CODE, Error, Kept, LONGEST_SIDE_READ, OFFERED, PART_INDEX, PART_PARITY, PART_TOTAL, Read,
+    STALL_FLOOR, Span, TEXT, UNTAKEN, captured, codes_branch, codes_of, configured, conversion,
+    counted, decoder, downloader, drawn, held, linked, made, needs_parser, played, plays, priority,
+    recordable, sample_taken, shielded, shown, stall_bound, stalled, turns_by, turns_on_card,
+    untaken_bound, untaken_watched, withdrawn, withheld,
 };
 use crate::codes::tests::{drawn as picture, symbol};
 use crate::codes::{Reasons, Unread};
@@ -217,7 +221,7 @@ fn caps(written: &str) -> gstreamer::Caps {
 }
 
 /// The tee's frames are kept for a picture while the camera runs, the
-/// last one alone and when it came, and none once it stopped.
+/// last one alone and when it came, and counted; none once it stopped.
 #[test]
 fn the_last_frame_is_kept_until_the_camera_stops() {
     let _ = caps("video/x-raw");
@@ -235,16 +239,19 @@ fn the_last_frame_is_kept_until_the_camera_stops() {
     kept.keep(Some(&gstreamer::PadProbeData::Buffer(last)), later);
     assert_eq!(kept.frame.as_ref().map(|frame| frame.size()), Some(2));
     assert_eq!(kept.arrived, Some(later));
+    assert_eq!(kept.received, 2);
     let mut stopped = Kept {
         stopped: true,
         frame: None,
         arrived: Some(start),
+        received: 7,
     };
     let late = gstreamer::Buffer::with_size(3)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     stopped.keep(Some(&gstreamer::PadProbeData::Buffer(late)), later);
     assert!(stopped.frame.is_none());
     assert_eq!(stopped.arrived, Some(start));
+    assert_eq!(stopped.received, 7);
 }
 
 /// Boundary values of the stall's bound: the floor holds for every
@@ -1478,4 +1485,207 @@ fn a_pipeline_that_refuses_to_play_is_stopped_whole() {
         .map(|element| element.current_state())
         .collect();
     assert_eq!(states, [gstreamer::State::Null; 3]);
+}
+
+/// Verifies: M22.299. Technique: boundary. Oracle: specification.
+///
+/// A second of a mode's frames, rounded up and one at least, is how many
+/// an encoder may be offered and take none of.
+#[test]
+fn an_encoder_is_offered_a_second_of_its_mode_s_frames() {
+    let rate = |numerator, denominator| Rate {
+        numerator,
+        denominator,
+    };
+    assert_eq!(untaken_bound(rate(30, 1)), 30);
+    assert_eq!(untaken_bound(rate(30_000, 1001)), 30);
+    assert_eq!(untaken_bound(rate(15, 2)), 8);
+    assert_eq!(untaken_bound(rate(1, 2)), 1);
+    assert_eq!(untaken_bound(rate(0, 1)), 1);
+    assert_eq!(untaken_bound(rate(5, 0)), 5);
+}
+
+/// Where a watched branch's frames stop ([`watched_branch`]).
+#[derive(Clone, Copy)]
+enum Stopped {
+    /// Nowhere: the valve passes them to the encoder.
+    Nowhere,
+    /// At the valve, the conversion before the encoder, which gives none.
+    AtTheValve,
+    /// At the queue's way out, as a queue drops what it cannot hand on.
+    AtTheQueue,
+    /// At the encoder's sink, as a frame withheld until the sound begins.
+    AtTheEncoder,
+}
+
+/// A recording's branch `queue ! valve ! identity ! fakesink`, `identity`
+/// standing for its encoder, fed by `frames` of a test source, which stop
+/// where `stopped` says. The pipeline played to its end; the [`UNTAKEN`]
+/// messages its bus carried, each its frames offered, and whether a frame
+/// was handed on to the encoder.
+fn watched_branch(frames: i32, bound: u64, stopped: Stopped) -> (Vec<u64>, Counted) {
+    atomos_gstreamer::start();
+    let element = |factory: &str| {
+        gstreamer::ElementFactory::make(factory)
+            .build()
+            .unwrap_or_else(|error| panic!("{factory}: {}", atomos_error::said(&error)))
+    };
+    let graph = gstreamer::Pipeline::new();
+    let source = gstreamer::ElementFactory::make("videotestsrc")
+        .property("num-buffers", frames)
+        .build()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    graph
+        .add(&source)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let bin = gstreamer::Bin::with_name("recording");
+    let (queue, valve, encoder, sink) = (
+        element("queue"),
+        element("valve"),
+        element("identity"),
+        element("fakesink"),
+    );
+    valve.set_property("drop", matches!(stopped, Stopped::AtTheValve));
+    bin.add_many([&queue, &valve, &encoder, &sink])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    gstreamer::Element::link_many([&queue, &valve, &encoder, &sink])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let dropping = match stopped {
+        Stopped::AtTheQueue => queue.static_pad("src"),
+        Stopped::AtTheEncoder => encoder.static_pad("sink"),
+        Stopped::Nowhere | Stopped::AtTheValve => None,
+    };
+    if let Some(pad) = dropping {
+        pad.add_probe(gstreamer::PadProbeType::BUFFER, |_, _| {
+            gstreamer::PadProbeReturn::Drop
+        });
+    }
+    let entry = gstreamer::GhostPad::with_target(
+        &queue
+            .static_pad("sink")
+            .unwrap_or_else(|| panic!("a queue has its sink")),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    bin.add_pad(&entry)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let arrived = untaken_watched(&bin, &entry, "identity", bound)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    graph
+        .add(&bin)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    source
+        .link(&bin)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    graph
+        .set_state(gstreamer::State::Playing)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let bus = graph.bus().unwrap_or_else(|| panic!("a pipeline's bus"));
+    let mut untaken = Vec::new();
+    while let Some(message) = bus.timed_pop(gstreamer::ClockTime::from_seconds(
+        atomos_testkit::timeout::Timeout::Answer
+            .duration()
+            .as_secs(),
+    )) {
+        match message.view() {
+            gstreamer::MessageView::Application(application) => {
+                let structure = application
+                    .structure()
+                    .unwrap_or_else(|| panic!("a message with its structure"));
+                assert_eq!(structure.name(), UNTAKEN);
+                untaken.push(
+                    structure
+                        .get::<u64>(OFFERED)
+                        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+                );
+            }
+            gstreamer::MessageView::Eos(_) => break,
+            gstreamer::MessageView::Error(error) => {
+                panic!("{}", atomos_error::said(&error.error()))
+            }
+            _ => {}
+        }
+    }
+    graph
+        .set_state(gstreamer::State::Null)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    (untaken, arrived.counted())
+}
+
+/// Verifies: M22.299. Technique: decision-table. Oracle: specification.
+///
+/// A conversion that hands its encoder none of the frames the queue let
+/// through is said once, as the bound's frame leaves the queue, with the
+/// frames offered; one that hands them on is not; fewer frames than the
+/// bound say nothing; frames the queue dropped were offered nothing, and
+/// frames withheld at the encoder's sink were handed on; a branch with no
+/// such encoder linked, or no queue behind its entry, is malformed. Every
+/// frame that entered the branch is counted, and every one handed on.
+#[test]
+fn an_encoder_that_takes_none_of_a_second_of_frames_is_said_untaken() {
+    let counted = |sent, taken| Counted::Recorded { sent, taken };
+    assert_eq!(
+        watched_branch(12, 5, Stopped::AtTheValve),
+        (vec![5], counted(12, 0))
+    );
+    assert_eq!(
+        watched_branch(12, 5, Stopped::Nowhere),
+        (Vec::new(), counted(12, 12))
+    );
+    assert_eq!(
+        watched_branch(3, 5, Stopped::AtTheValve),
+        (Vec::new(), counted(3, 0))
+    );
+    assert_eq!(
+        watched_branch(12, 5, Stopped::AtTheQueue),
+        (Vec::new(), counted(12, 0))
+    );
+    assert_eq!(
+        watched_branch(12, 5, Stopped::AtTheEncoder),
+        (Vec::new(), counted(12, 12))
+    );
+    let bin = gstreamer::Bin::new();
+    let entry = gstreamer::GhostPad::new(gstreamer::PadDirection::Sink);
+    assert!(matches!(
+        untaken_watched(&bin, &entry, "identity", 5),
+        Err(Error::Malformed("recording's encoder"))
+    ));
+    let (valve, encoder) = (
+        gstreamer::ElementFactory::make("valve")
+            .build()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+        gstreamer::ElementFactory::make("identity")
+            .build()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+    );
+    bin.add_many([&valve, &encoder])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    valve
+        .link(&encoder)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(matches!(
+        untaken_watched(&bin, &entry, "identity", 5),
+        Err(Error::Malformed("recording's queue"))
+    ));
+}
+
+/// Verifies: M22.753. Technique: decision-table. Oracle: specification.
+///
+/// The card records no video while its crash is open: its post-processor,
+/// which each of its rows needs, is recordable whether the card turns the
+/// frames or not, so that no row of the card is chosen; an element
+/// `GStreamer` has is recordable, one it lacks is not.
+#[test]
+fn the_card_records_no_video_while_its_crash_is_open() {
+    atomos_gstreamer::start();
+    assert!(!recordable(POST_PROCESSOR, true));
+    assert!(!recordable(POST_PROCESSOR, false));
+    assert!(recordable("identity", true));
+    assert!(!recordable("atomosnosuchelement", true));
+    let chosen = recording::encoders(|element| recordable(element, true), |_| true, None);
+    assert!(
+        chosen
+            .iter()
+            .all(|chosen| chosen.row.encoder.unit() == Unit::Processor),
+        "{chosen:?}"
+    );
 }

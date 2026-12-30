@@ -34,13 +34,14 @@ use atomos_encoding::picture::PictureFormat;
 use atomos_encoding::recording::{self, Recording, Row};
 use atomos_encoding::step::{Kind, Step};
 use atomos_journal::Priority;
+use atomos_journal::message::camera::{Counted, heard_frames};
 use atomos_testkit::timeout::Timeout;
 use gstreamer_pbutils::prelude::*;
 
 use super::{
     Answers, BACK, FRONT, TESTED, act, asked_turn, bounds, closed, drained, drawn_and_named, files,
     fresh_settings, opened, opened_with, part, places, provider, recorded_for, running, said,
-    scratch, streaming, toasted, turn, until,
+    scratch, streaming, toasted, tone, turn, until,
 };
 
 /// A JPEG at a picture's recommended step.
@@ -148,6 +149,14 @@ pub(crate) fn capture_tests() -> Vec<Test> {
 /// The tests of this module whose capture fails, or whose camera does.
 fn failure_tests() -> Vec<Test> {
     vec![
+        Test::new(
+            "an_encoder_handed_no_frame_gives_way_and_is_passed_over_while_the_window_is_open",
+            untaken_passed_over,
+        ),
+        Test::new(
+            "an_encoder_whose_microphone_failed_is_tried_again_by_the_next_video",
+            unstarted_tried_again,
+        ),
         Test::new(
             "a_picture_that_cannot_be_written_is_said",
             unwritable_picture,
@@ -1779,6 +1788,227 @@ fn shown_states(window: &window::Window) -> ShownStates {
         })
         .collect();
     ShownStates { watched, seen }
+}
+
+/// The rows the journal said each video of the running test was begun
+/// by, in order ([`recording::heard`]).
+fn chosen_rows() -> Vec<Row> {
+    journal::recorded()
+        .entries
+        .iter()
+        .filter_map(|entry| recording::heard(&entry.text))
+        .map(|chosen| chosen.row)
+        .collect()
+}
+
+/// Drops, behind its queue, every frame the first recording's branch added
+/// to `graph` hands on: its encoder is handed none. Its file is written to
+/// as the first frame is dropped, as a muxer writes its header or the
+/// sound's bytes, and its path told to `written`. The handler is to be
+/// disconnected by the caller.
+fn withholding_first(
+    graph: &gstreamer::Pipeline,
+    written: &std::sync::Arc<std::sync::Mutex<Option<std::path::PathBuf>>>,
+) -> glib::SignalHandlerId {
+    let branches = std::sync::atomic::AtomicU32::new(0);
+    let written = std::sync::Arc::clone(written);
+    graph.connect_element_added(move |_, branch| {
+        if branches.fetch_add(1, std::sync::atomic::Ordering::SeqCst) > 0 {
+            return;
+        }
+        let file = branch
+            .downcast_ref::<gstreamer::Bin>()
+            .and_then(|bin| {
+                bin.iterate_recurse()
+                    .into_iter()
+                    .filter_map(Result::ok)
+                    .find(|element| {
+                        element
+                            .factory()
+                            .is_some_and(|factory| factory.name() == "filesink")
+                    })
+            })
+            .map_or_else(
+                || panic!("the recording's branch writes a file"),
+                |sink| std::path::PathBuf::from(sink.property::<String>("location")),
+            );
+        written
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .replace(file.clone());
+        let begun = std::sync::atomic::AtomicBool::new(false);
+        branch
+            .pads()
+            .into_iter()
+            .find_map(|pad| pad.downcast::<gstreamer::GhostPad>().ok())
+            .and_then(|entry| entry.target())
+            .and_then(|pad| pad.parent_element())
+            .and_then(|queue| queue.static_pad("src"))
+            .and_then(|pad| pad.peer())
+            .unwrap_or_else(|| panic!("the recording's queue hands its frames on"))
+            .add_probe(gstreamer::PadProbeType::BUFFER, move |_, _| {
+                if !begun.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                    std::io::Write::write_all(
+                        &mut std::fs::OpenOptions::new()
+                            .append(true)
+                            .open(&file)
+                            .unwrap_or_else(|error| panic!("{}", said(&error))),
+                        b"a muxer's header",
+                    )
+                    .unwrap_or_else(|error| panic!("{}", said(&error)));
+                }
+                gstreamer::PadProbeReturn::Drop
+            });
+    })
+}
+
+/// An encoder whose way hands it no frame while the branch is offered a
+/// second of them gives way to the next of the machine's, said with why,
+/// its file taken back whole though something was written to it, and the
+/// window's next video passes it over (roadmap M22.753). A word that an
+/// encoder took nothing which comes once it took a frame -- the frame on
+/// its way as the bound was reached -- gives nothing up.
+fn untaken_passed_over() {
+    let root = scratch("untaken-");
+    let window = opened(places(root.path()), &[FRONT]);
+    let graph = shown_graph(&window);
+    let first = std::sync::Arc::default();
+    let added = withholding_first(&graph, &first);
+    started(&window);
+    until("the next encoder records", || chosen_rows().len() >= 2);
+    graph.disconnect(added);
+    recorded_for(&window, 1);
+    // Said from within the recording's branch, as its watch says it.
+    let sink = graph
+        .iterate_recurse()
+        .into_iter()
+        .filter_map(Result::ok)
+        .find(|element| {
+            element
+                .factory()
+                .is_some_and(|factory| factory.name() == "filesink")
+        })
+        .unwrap_or_else(|| panic!("the video's branch writes its file"));
+    let late = gstreamer::Structure::builder("atomos-camera-untaken")
+        .field("offered", 30_u64)
+        .build();
+    assert!(
+        sink.post_message(
+            gstreamer::message::Application::builder(late)
+                .src(&sink)
+                .build()
+        )
+        .is_ok(),
+        "the late word is posted"
+    );
+    recorded_for(&window, 2);
+    assert_eq!(
+        chosen_rows().len(),
+        2,
+        "the video recording is not given up"
+    );
+    act(&window, "win.shutter", None);
+    until("the video is finished", || window.state() == State::Viewing);
+    let rows = chosen_rows();
+    let begins = format!(
+        "a video by {} failed before its first frame (the encoder was handed none of ",
+        rows[0].encoder.element
+    );
+    let warned = journal::recorded()
+        .entries
+        .into_iter()
+        .find(|entry| entry.text.starts_with(&begins))
+        .unwrap_or_else(|| panic!("the untaken encoder was not said: {begins}"));
+    assert_eq!(warned.priority, Priority::Warning);
+    let given_up = first
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+        .unwrap_or_else(|| panic!("the first video's file was named"));
+    assert!(!given_up.exists(), "{} is left", given_up.display());
+    assert_eq!(files(&root.path().join("Videos")).len(), 1);
+    // The frames are said: those the camera sent the viewfinder as the
+    // mode changed, those the given-up video was sent and none of which
+    // reached its encoder, and those of the next, which reached it.
+    let counts: Vec<Counted> = journal::recorded()
+        .entries
+        .iter()
+        .filter_map(|entry| heard_frames(&entry.text))
+        .collect();
+    assert!(
+        counts
+            .iter()
+            .any(|counted| matches!(counted, Counted::Viewed { sent } if *sent > 0)),
+        "{counts:?}"
+    );
+    assert!(
+        counts.iter().any(|counted| matches!(
+            counted,
+            Counted::Recorded { sent, taken: 0 } if *sent > 0
+        )),
+        "{counts:?}"
+    );
+    assert!(
+        counts.iter().any(|counted| matches!(
+            counted,
+            Counted::Recorded { sent, taken } if *taken > 0 && taken <= sent
+        )),
+        "{counts:?}"
+    );
+    started(&window);
+    let rows = chosen_rows();
+    assert_eq!(rows.len(), 3, "{rows:?}");
+    assert_ne!(rows[2], rows[0]);
+    assert_eq!(rows[2], rows[1]);
+    act(&window, "win.shutter", None);
+    until("the video is finished", || window.state() == State::Viewing);
+    closed(&window);
+}
+
+/// Whether [`failing_once`] failed already.
+static FAILED_ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// A microphone that fails as its first sound comes, the first time it is
+/// made; the tested one after.
+fn failing_once(name: Option<&str>) -> Result<gstreamer::Element, glib::BoolError> {
+    if FAILED_ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        tone(name)
+    } else {
+        super::common::bin("audiotestsrc is-live=true ! identity error-after=1")
+    }
+}
+
+/// A video whose microphone failed as it began, before anything reached
+/// its file, is recorded by the next encoder; the window's next video is
+/// begun by the first again: a branch that failed for its sound says
+/// nothing of its encoder's way (roadmap M22.753: a microphone failing
+/// once emptied the table).
+fn unstarted_tried_again() {
+    let root = scratch("unstarted-again-");
+    let devices = Devices {
+        microphone: failing_once,
+        ..TESTED
+    };
+    let window = opened_with(
+        places(root.path()),
+        &[FRONT],
+        Answers::Granted,
+        devices,
+        &fresh_settings(),
+    );
+    streaming(&window);
+    started(&window);
+    until("the next encoder records", || chosen_rows().len() >= 2);
+    recorded_for(&window, 1);
+    act(&window, "win.shutter", None);
+    until("the video is finished", || window.state() == State::Viewing);
+    started(&window);
+    let rows = chosen_rows();
+    assert_eq!(rows.len(), 3, "{rows:?}");
+    assert_eq!(rows[2], rows[0]);
+    act(&window, "win.shutter", None);
+    until("the video is finished", || window.state() == State::Viewing);
+    closed(&window);
 }
 
 /// A microphone whose sound never ends.
