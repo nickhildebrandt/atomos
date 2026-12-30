@@ -53,10 +53,15 @@
 //!    Setup's and every entry of the running version -- by their sort keys
 //!    first, then their versions -- or the version is refused, the entry
 //!    before it and both sort keys said, and nothing written.
-//! 4. **Nothing starts the free slot**: the entries and the UKI of every
-//!    version but the running one taken away -- the one the free slot held
-//!    would otherwise start what is being written over -- the ESP's
-//!    directories synced, and
+//! 4. **Nothing starts the free slot**: first the reasons to start the
+//!    machine again earlier runs left taken away
+//!    (`/run/atomos-update-restart`, decision 0067 as amended 2026-12-29)
+//!    -- here, as the free slot first changes, and no sooner, so that a
+//!    push refused at any step before leaves a version written earlier and
+//!    its restart alone; then the entries and the UKI of every version but
+//!    the running one taken away -- the one the free slot held would
+//!    otherwise start what is being written over -- the ESP's directories
+//!    synced, and
 //!    the free slot's verity partition's top block cleared, so that a
 //!    power cut from here on finds neither a UKI nor a slot to start.
 //! 5. **The system, then its verity partition**, each streamed into its
@@ -207,6 +212,9 @@ pub enum Newest {
         signer: String,
         /// The version that runs.
         running: String,
+        /// When it must be running, as the manifest signed for now says
+        /// (M9.63).
+        deadline: Option<crate::deadline::Deadline>,
     },
 }
 
@@ -229,6 +237,9 @@ pub struct Hardware {
 pub struct Written {
     /// The version, now in the free slot.
     pub version: String,
+    /// When it must be running, as its manifest signs it: what the reason
+    /// to start the machine again into it carries (M9.63).
+    pub deadline: Option<crate::deadline::Deadline>,
     /// What the machine's hardware says of it.
     pub hardware: Hardware,
     /// Who signed it.
@@ -265,6 +276,15 @@ pub enum Error {
     /// The machine could not be read.
     #[error(transparent)]
     Machine(#[from] machine::Error),
+    /// The reasons to start the machine again earlier runs left could not
+    /// be taken away as the free slot was first to change: nothing is
+    /// changed, so that no reason of a version overwritten starts the
+    /// machine again ([`Machine::restart_cleared`]).
+    #[error(
+        "a reason to start the machine again an earlier run left is not taken away, so this \
+         push changes nothing and fails"
+    )]
+    Uncleared(#[source] machine::Error),
     /// The version that runs is on trial.
     #[error(
         "{version}, which runs, is on trial: nothing is written until a boot of it completes \
@@ -653,6 +673,7 @@ pub fn newest(machine: &Machine, source: &dyn Source, pass: Pass) -> Result<Newe
                         version: manifest.version,
                         signer,
                         running,
+                        deadline: manifest.deadline,
                     });
                 }
                 return Ok(Newest::Passed {
@@ -796,8 +817,11 @@ pub fn written(
             });
         }
         Newest::Unstarted {
-            version, signer, ..
-        } => return laid(machine, slot, (version, signer)),
+            version,
+            signer,
+            deadline,
+            ..
+        } => return laid(machine, slot, (version, signer), deadline),
         Newest::Running { version } => return Err(nothing(format!("{version} runs already"))),
         Newest::Failed { version } => {
             return Err(nothing(format!(
@@ -859,6 +883,11 @@ fn write_newer(
     // for the ESP.
     let uki = uki_admitted(machine, (&esp, source), &manifest)?;
     ranked_first(&esp, &manifest.version, &running)?;
+    // The reasons to start the machine again earlier runs left, taken away
+    // as the free slot first changes, and no sooner: from here on the
+    // version they name is overwritten, and a push refused before leaves
+    // it and its restart alone (decision 0067, amended 2026-12-29).
+    machine.restart_cleared().map_err(Error::Uncleared)?;
     let mut untidy = said(esp.tidied(kept));
     // What a push cut short left of this system in this slot, read back
     // before anything is written.
@@ -889,6 +918,7 @@ fn write_newer(
     ));
     Ok(Written {
         version: manifest.version,
+        deadline: manifest.deadline,
         hardware: Hardware::default(),
         signer,
         system: paths[0].clone(),
@@ -978,7 +1008,8 @@ fn laid_as_signed(esp: &Esp, manifest: &Manifest) -> Result<bool, Error> {
 /// never started, beside the version that runs counting no boots
 /// ([`Newest::Unstarted`]), taken as written: nothing written, its UKI as
 /// the ESP holds it, and the slot's system, what the machine is started
-/// again into. Judged when it was written, and said then.
+/// again into by `deadline`, the manifest's signed for now. Judged when it
+/// was written, and said then.
 ///
 /// # Errors
 ///
@@ -987,6 +1018,7 @@ fn laid(
     machine: &Machine,
     slot: SlotName,
     (version, signer): (String, String),
+    deadline: Option<crate::deadline::Deadline>,
 ) -> Result<Written, Error> {
     let uki = Esp::at(&machine.path(machine::ESP))
         .images_of_versions()?
@@ -996,6 +1028,7 @@ fn laid(
     let [system, _] = slot.links().map(|link| machine.link(&link));
     Ok(Written {
         version,
+        deadline,
         hardware: Hardware::default(),
         signer,
         system,
@@ -1400,6 +1433,7 @@ mod tests {
             uki: held,
             requirements: atomos_hardware::requirements::Requirements::default(),
             expires: "2027-01-12".parse().expect("a day"),
+            deadline: None,
             declared: Declared::administrators(vec![administrator(key)]),
         }
     }
