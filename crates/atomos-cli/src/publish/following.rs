@@ -68,6 +68,31 @@ pub(super) fn took_last(
     )
 }
 
+/// The statement of the manifest the hop to `version`, written by a run
+/// before and not yet restarted into (M9.63), was written under: the
+/// publication the machine `machine` took as it wrote it, as `report` says
+/// it took last, which the next hop follows.
+///
+/// # Errors
+///
+/// Where it says none, or one of another version: nothing the hop written
+/// follows is known, and nothing more is done here.
+pub(super) fn written_under(
+    report: &Report,
+    machine: &str,
+    version: &str,
+) -> Result<[u8; 32], Error> {
+    match report.published.as_ref() {
+        Some(last) if last.version == version => Ok(last.statement),
+        last => anyhow::bail!(
+            "{machine} has {version} written, and says the publication it took last is {}: \
+             nothing more is done here -- read the machine again, compare what was published \
+             with your project, then publish",
+            last.map_or_else(|| "none".to_owned(), Published::said)
+        ),
+    }
+}
+
 /// That the publication the machine `machine` took last, `last`, is one
 /// the record of the project whose file is `project` holds of what was
 /// published to it ([`crate::brake::record`]), which every administrator's

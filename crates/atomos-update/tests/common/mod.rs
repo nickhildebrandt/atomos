@@ -429,6 +429,7 @@ impl Update {
             uki: held(&uki),
             requirements: requirements(),
             expires: "2027-01-12".parse().expect("a day"),
+            deadline: None,
             declared,
         };
         Self {
