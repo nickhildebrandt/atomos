@@ -1,9 +1,10 @@
 # 0316 — A person's credentials: one product, one store, classes that a click cannot cross
 
-**Date:** 2026-12-24 · **Status:** accepted (2026-12-24, the owner's D-20261224-0557-2; study personalsecrets, from the owner's D-20261224-0120-3,
+**Date:** 2026-12-24 · **Status:** amended; accepted (2026-12-24, the owner's D-20261224-0557-2; study personalsecrets, from the owner's D-20261224-0120-3,
 -0120-4, -0120-5, D-20261224-0125, D-20261224-0138 and -0138-2 -- the answers relayed 2026-12-24
 ~01:40 --, D-20261223-0742-7, -0742-8 and D-20261222-2227; mended after two rounds of two reviews; the
-study's three questions to the owner not yet answered, built on their recommendations and marked so) ·
+study's three questions to the owner not yet answered, built on their recommendations and marked so;
+question 1 fell 2026-12-29, D-20261229-1816, -1822) ·
 **Amends:** [0242](0242-atomos-s-own-secret-service.md) (points 1, 3, 4, 5, 6, 10),
 [0274](0274-one-permission-model-one-store-two-ways-to-grant.md) (its `secrets` row: no project grant),
 [0245](0245-a-person-s-network-profiles.md) (point 2; with
@@ -15,7 +16,9 @@ M22.266, M22.268, M22.270, M22.272, M22.273, M22.275, M22.277, M22.279, M22.281,
 section "Rows" lists · decisions [0230](0230-the-database-standards.md), [0216](0216-a-peer-s-identity-by-its-pidfd.md),
 [0311](0311-no-plugins-and-no-webassembly.md); 0280, 0285, 0291, 0297 and 0300 (not yet on develop
 when this record was written) · [Q-087](../QUESTIONS.md#settled), Q-349, Q-384, Q-392, Q-489,
-Q-575, Q-577
+Q-575, Q-577 · **Amended by:** D-20261229-1822 and D-20261229-1816 (the owner, 2026-12-29: no browser
+extension and no web app for the password manager, before or after 1.0, and other devices reached by
+atomos running on them; the amendment of 2026-12-29 below)
 
 ## Context
 
@@ -26,8 +29,11 @@ standard loosened, not even for secrets the person adds; "ein Produkt aus einem 
 offline and online keys; some things are never given out, to protect the person from themselves;
 security keys, second factors, a generator; on OpenSSL and atomos's present libraries. Before 1.0 the
 API and a command-line tool; after 1.0 a web app and a browser extension on the same API, also for
-phones; everything else settled before 1.0. C1 (D-20261224-0120-4): nobody but the person reads their
-passwords, an administrator neither. C4 (D-20261224-0120-5): Chromium's policies fully settable through
+phones; everything else settled before 1.0. **Amended 2026-12-29** (the owner, D-20261229-1822 and
+D-20261229-1816): that after-1.0 part is withdrawn; the password manager has no web app and no browser
+extension, before or after 1.0, and other devices are reached by atomos running on them. C1
+(D-20261224-0120-4): nobody but the person reads their passwords, an administrator neither. C4
+(D-20261224-0120-5): Chromium's policies fully settable through
 its module, with strong defaults. Relayed ~01:40 (D-20261224-0138, -0138-2, D-20261224-0125): the
 recovery code is required from the first stored password, made by one engine for every recovery code
 and key of atomos; a project cannot switch the password protection off nor force an extension that
@@ -80,7 +86,12 @@ escrowed to the project (M10.16).
    application's encryption key, open networks, the store's own keys. Bound items are kept in the
    machine's local collection, in the same chain format, never sent to Identity. Each collection names
    the device kinds it admits; the person's **keys collection** (passkeys, SSH keys, certificates,
-   networks, one-time-code seeds) admits only atomos machines, fixed by its type.
+   networks, one-time-code seeds) admits only atomos machines, fixed by its type. **Amended
+   2026-12-29** (D-20261229-1822, D-20261229-1816; the coordinator's answers to coretech-r59's web
+   cut, recorded 2026-12-29 18:54): a roster knows one device kind, an atomos machine
+   (`atomos-machine`), and an enrolment naming any other is refused; so the one kind a collection
+   admits is an atomos machine, and a rule that keeps items from other kinds meets none. A roster entry
+   still names its kind (point 6).
 4. **Keys.** C1 holds by construction: the store key S is random per person and machine, unwrapped by
    the login daemon beside K from a blob of its own (Argon2id over the password and a TPM secret under
    dictionary-attack protection, 0270's wait applied first), never escrowed, dropped at suspend;
@@ -127,24 +138,31 @@ escrowed to the project (M10.16).
    until it changes.
 10. **Chromium.** Every policy settable through its module's managed policy file, never by changed code;
     refused outright: its own password manager, passkeys and card autofill, remote debugging, other
-    native-messaging hosts, a forced extension with any access to pages or a permission off the allow
+    native-messaging hosts (atomos has none, before or after 1.0: 2026-12-29, D-20261229-1822), a
+    forced extension with any access to pages or a permission off the allow
     list, clipboard reading for sites, remote-desktop WebAuthn origins, the Enterprise Connectors,
-    atomos's own extension switched off; a project root only with name constraints (recommended, not
-    yet answered: the study's question 3); every other weakening acknowledged; the start arguments
+    atomos's own extension switched off (struck 2026-12-29: there is no such extension, D-20261229-1822);
+    a project root only with name constraints (recommended, not yet answered: the study's question 3);
+    every other weakening acknowledged; the start arguments
     atomos's own; each new Chromium version's policies classified before its build passes. The table
     is below. Passkeys through the virtual security key (M22.235, M22.236) before 1.0; passwords by the
     extension after 1.0, by the dialog's one-paste copy (a key-press paste into the focused window) until
-    then; the Safe Storage key from the store.
+    then; the Safe Storage key from the store. **Amended 2026-12-29** (D-20261229-1822; the owner's
+    D-20261227-0926-3 before it): no extension ever carries passwords; the browser fills, saves and
+    updates logins from the store by itself, and the dialog's one-paste copy serves the other programs.
 11. **Hardware keys.** Real security keys and smart-card readers are given to Chromium's app unit and the
     store's token client, not to every program of the session; the person grants a key in the dialog to
     one program until the screen locks or the key is unplugged, or to the session for ten minutes. The
     store uses them for SSH `sk` keys and as presence in the dialog; PIV through an own CCID reader after
     1.0. A security key does not unlock the store (dropped 2026-12-18, unchanged).
 12. **After 1.0.** No code that handles keys is served by Identity; the web app is the signed extension's
-    own pages; phones by a native app (recommended, not yet answered: the study's question 1); image
+    own pages; phones by a native app (recommended, not yet answered: the study's question 1)
+    (**amended 2026-12-29**, D-20261229-1822 and D-20261229-1816: neither is built, before or after 1.0;
+    the study's question 1 has nothing left to answer); image
     projects synchronise and share through any store the person names, which reads nothing
     (recommended, not yet answered: the study's question 2); the clients' signing key is a release key
-    apart from Identity's, each release logged publicly. Also after 1.0, as the study proposes them: an
+    apart from Identity's, each release logged publicly (**amended 2026-12-29**: with no extension and
+    no phone app, it has no client left to sign). Also after 1.0, as the study proposes them: an
     own CCID reader for PIV and OpenPGP cards (point 11), real security keys reaching Chromium through
     the dialog instead of directly, the protected dialog at a text console, and a PKCS #11 module through
     which foreign programs use the store's keys without receiving them.
@@ -154,7 +172,9 @@ escrowed to the project (M10.16).
     password, and with the device opens the store. Whoever holds Identity's database guesses the password
     offline at PBKDF2's cost; the TPM still guards the store. Everything at the command line is a hurdle
     against another program of the person's (Q-575). One-paste has no origin binding before the
-    extension. A locked running machine holds S.
+    extension (**amended 2026-12-29**, D-20261229-1822: one-paste binds no origin at all, since no
+    extension comes; filling bound to an origin is the browser's own, D-20261227-0926-3). A locked
+    running machine holds S.
 
 ## Chromium's table
 
@@ -165,12 +185,12 @@ partition test; every policy of a new Chromium version is classified before its 
 | --- | --- | --- |
 | `PasswordManagerEnabled`, `PasswordManagerPasskeysEnabled`, `AutofillCreditCardEnabled` true | **refused** | a second store of the person's secrets |
 | `RemoteDebuggingAllowed` true | **refused** | a debugging port reads every page and every password typed |
-| `NativeMessagingUserLevelHosts` true; any native-messaging host but atomos's | **refused** | another host reaches an extension's messages |
+| `NativeMessagingUserLevelHosts` true; any native-messaging host but atomos's (atomos has none, before or after 1.0: 2026-12-29, D-20261229-1822) | **refused** | another host reaches an extension's messages |
 | `ClipboardAllowedForUrls`; a `DefaultClipboardSetting` that allows | **refused** | sites reading the clipboard read a pasted password |
 | `WebAuthenticationRemoteDesktopAllowedOrigins` | **refused** | a remote party asserts passkeys |
 | the Enterprise Connectors, where compiled in | **refused** | page and file content to a third party |
 | a forced or `normal_installed` extension with any permission off the allow list (host access, content scripts, `clipboardRead`, `webAuthenticationProxy`, `desktopCapture`, `tabCapture`, `debugger`, `nativeMessaging`, `scripting`, `webRequest*`, `declarativeNetRequestWithHostAccess`) | **refused** | it reads what is typed and filled; a forced extension only as a CRX file in the project whose manifest the build reads |
-| atomos's own extension blocked or unforced (after 1.0) | **refused** | it is the password path |
+| atomos's own extension blocked or unforced (after 1.0) | struck 2026-12-29 (D-20261229-1822) | there is no extension of atomos's own, before or after 1.0; the browser fills logins from the store itself |
 | `CACertificates` and project roots without name constraints | **refused if the owner answers the study's question 3 "yes"** (recommended, not yet answered), in Chromium and in the system store | an unconstrained root intercepts every site |
 | developer tools, Google sign-in or sync, Safe Browsing's level, TLS or CT relaxations, third-party cookies, a sensitive permission | **acknowledged weakening** | the project's choice, said at its line and at every build until acknowledged |
 | `--password-store`, `--load-extension`, `--remote-debugging-*`, every start argument | **atomos's own** | no field writes them |
@@ -182,7 +202,8 @@ New, at 0 % (before 1.0 unless marked): M4.166 recoverycode, M6.36 storekey, M6.
 identitypasswordproof, M21.49 networkitems, M22.329 credentialcli, M22.330 credentialagent, M22.331
 securitykeys, M22.332 issuedcertificates, M22.333 onepaste, M22.334 credentialsapp, M22.335
 secretprint; after 1.0: M22.336 webextension, M22.337 phoneapps, M22.338 ccidpiv, M22.339 ctapproxy,
-M22.340 consoledialog, M22.341 pkcs11module, M6.38 synctransport.
+M22.340 consoledialog, M22.341 pkcs11module, M6.38 synctransport. **Amended 2026-12-29:** M22.336 and
+M22.337 are dropped (D-20261229-1822, D-20261229-1816).
 
 Amended where they stand (dated 2026-12-24): M6.27 (S, a second blob beside K, never escrowed; a
 password changed elsewhere asks once for the previous one), M10.16 (K's escrow never reaches the
@@ -203,7 +224,7 @@ these two.
 | M22.270 | credentialsync | 8 | the collection chain: device-signed entries sealed under single-use keys, wraps naming their suite, admitted device kinds, rollback and forks detected, commit-then-reveal enrolment, roles, acknowledgements, recovery, re-rooting and starting over, as a pure crate |
 | M6.33 | identitycredentials | 5 | Identity keeps persons' chains, rosters, roots and enrolments without reading them, releases a new device's wraps after their time, and binds a start-over root |
 | M22.272 | credentialdevices | 7 | synchronisation on the desktop: the transport without keys, adding a computer, recovery, re-rooting, starting over, revocation by the person and by the project, Settings' page |
-| M22.273 | foldh, landing plancurrent's rows (browserbridge is held until 1.0) | 0 (after 1.0) | **after 1.0** (D-20261224-0120-3): the atomos extension and the native messaging host |
+| M22.273 | foldh, landing plancurrent's rows (browserbridge is held until 1.0) | 0 (after 1.0) | **after 1.0** (D-20261224-0120-3): the atomos extension and the native messaging host; dropped 2026-12-27 (D-20261227-0926-2, D-20261227-0926-3), and after 1.0 too: D-20261229-1822 |
 | M22.275 | safestorage | 2 | Chromium's Safe Storage key from the person's store, an owner item of Chromium's unit; `--password-store=basic` gone |
 | M22.277 | credentialexchange | 5 | import and export: CXF 1.0, CSV, KDBX 4, PKCS #12, OpenSSH private keys, one importer parsed outside the store, two export forms (point 2) |
 | M22.279 | credentialsharing | 4 | collections shared between persons: managers, members, roots pinned and verified, new keys on removal; no used or owner item in a collection admitting other device kinds, no network shared |
@@ -212,6 +233,11 @@ these two.
 | M22.235 | passkeystore (its addendum) | as written | a passkey is a `used` item of the keys collection: the signing call takes the dialog's grant and returns an assertion, and no function returns the key |
 | M22.236 | passkeydevice (its addendum) | as written | real security keys follow M22.331's rule: only Chromium's unit and the store's token client reach them |
 | M22.233 | foldh, landing plancurrent's rows (keyringconsent withdrawn) | closed | folded into M22.268 (consent for another owner's item) and M22.277 (export and import); its restore "with the person's key" contradicted C1 and becomes a restore test with the recovery code |
+
+**Amended 2026-12-29** (D-20261229-1822, D-20261229-1816; point 3): with one device kind, the device
+kinds M22.266's collections and M22.270's chain admit are an atomos machine alone, and M22.279's rule for
+a collection admitting other device kinds meets no such collection; the kind stays a field of the
+enrolment and of the roster entry.
 
 ## Consequences
 
