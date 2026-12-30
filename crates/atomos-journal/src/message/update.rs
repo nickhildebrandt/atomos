@@ -701,11 +701,15 @@ messages! {
         name: "update-manifest-refused",
         subject: "An update is refused for its manifest",
         explanation: "The manifest pushed is not written: it does not read, it is for \
-                      another machine or project, it expired, or it brings a version built \
-                      after tomorrow. Nothing is wrong with the machine, which keeps the \
-                      version it runs. The entry says which.",
+                      another machine or project, it expired, it lasts longer than a month \
+                      from this machine's today -- signed so, or this machine's clock runs \
+                      behind -- or it brings a version built after tomorrow. The machine \
+                      keeps the version it runs. The entry says which.",
         remedy: "Publish the version again with `atomos publish` for this machine; set \
-                 the build host's clock where its version is of a day to come.",
+                 the build host's clock where its version is of a day to come, the \
+                 publishing host's where the manifest lasts longer than a month, and this \
+                 machine's where it runs behind -- `atomos-time status` says how it was \
+                 set.",
         finding: None,
     };
 

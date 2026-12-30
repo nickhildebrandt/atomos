@@ -233,6 +233,12 @@ proves them.
    received `readonly=on`, `canmount=noauto` (`volmode=none` for a zvol)
    and `primarycache=metadata`; a successor promotes its copy to
    `readonly=off`, `primarycache=all` (`volmode=dev`).
+   **Amended 2026-12-30** (boundedhighest, roadmap M2.41): a pull is
+   refused as well where the source lists a generation above the Lease's
+   -- one no Lease gave, which a copy keeping it as the highest received
+   would refuse every later holder by -- so that the highest a copy or the
+   hub keeps is never above a Lease's (CONTRIBUTING §12, C-KEPT-1;
+   REQ-REPLICATION-23).
 
 10. **One thinning grid on every holder and every copy**: every snapshot of
    the last hour, the oldest of each quarter hour of the last day, the

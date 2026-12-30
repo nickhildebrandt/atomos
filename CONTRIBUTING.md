@@ -10666,6 +10666,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     | A state machine | `state-transition`: transitions, refused events, pairs | `state-transition`: transitions | `state-transition`: transitions |
     | Interacting parameters | `combinatorial`, triples | `combinatorial`, pairs | `combinatorial`, pairs (§7) |
     | Input from outside the trust boundary | a fuzz target, a `property`, `syntax` where a grammar is read, `differential` where a reference exists | a fuzz target and a `property` | -- (rule 10 raises it to major) |
+    | A value kept from signed or peer input (§12, C-KEPT-1) | a state-based `property` over generated series in which an adversary's object at the type's maximum -- version, sequence, generation, expiry -- is interleaved with genuine ones, asserting the wanted state: after the authority's re-base, or once the bound has passed, every genuine object is taken; `boundary` of the bound, three values | the same `property`; `boundary`, two values | the same `property`; `boundary`, two values |
     | Failures | `fault-injection` of every failure of every I/O; a crash at every durable write | `fault-injection` of every failure the code distinguishes | `fault-injection` of every failure the code distinguishes |
     | Mutants (the router's runs) | none survives: a survivor is the next task, with a red stage-3 run's priority, or excluded in `.cargo/mutants.toml` with why no test can tell it | the module's score never below its last measured | measured; a survivor is a task (§7) |
 
@@ -14571,6 +14572,63 @@ reads the unit graph and finds, for each authenticating server atomos
 writes, the parser's unit with an empty set of capabilities and without
 the credential. Its class is S (decision 0279 §2): the absence of rights
 where unauthenticated bytes are read is the security property itself.
+
+### A value kept from what others sign is bounded where it is taken
+
+**A value a reader keeps from signed or peer input -- a highest version,
+sequence or generation, a minimum, an expiry -- is bounded where it is
+taken: by the reader's own clock, by one step, or by the authority's own
+value. Where no bound exists, it is kept per authority, so that a change
+of that authority re-bases it. A bound the signer keeps never stands in
+for the reader's** (C-KEPT-1; attack-r18, 2026-12-30). A signature
+proves who signed, not that what was signed is sane: whoever holds a copy
+of a signing key signs a version numbered `u64::MAX`, and a reader that
+keeps the highest it saw refuses every genuine one after it as a
+rollback -- also after the key is replaced, where nothing re-bases what
+was kept. It is TUF 1.0.37's fast-forward attack, whose remedy there is
+to forget the numbers kept once the keys that signed them are rotated
+(section 5.3.11), beside the reader's own checks of expiry and version
+(section 5.4). A value that only rises, unbounded, is fixed for good by
+one input.
+
+Each form, as the tree holds it or a queued block will:
+
+- **By the reader's clock:** a version built after tomorrow is refused
+  (`atomos_update::judged`), and so is a manifest that expires later
+  than `atomos_update::manifest::VALID_DAYS` after tomorrow -- that the
+  publisher signs thirty days binds no machine; the TPM's
+  minimum is never raised past tomorrow, and one ahead of the clock is
+  not enforced (`atomos_update::floor`); a Debian Release and a changeset
+  of Mozilla's Remote Settings dated past their skew are refused
+  (`atomos-engine`'s `upstream.rs`, `atomos-feeds`' `remote_settings.rs`).
+- **By one step:** the velocity brake's TPM anchor moves by one and no
+  more (`atomos-ledger`'s `anchor.rs`).
+- **By the authority's value:** a replicated volume's source listing a
+  generation above the Lease's is refused, so that the highest a copy or
+  the hub keeps is never above a Lease's (`atomos_replication::copies`;
+  the Lease is the authority, and a holder sets its own generation).
+- **Per authority:** a trusted list's sequence number is kept with the
+  signer it was taken under, and counts only while its authority names
+  that signer -- the list of the lists for a territory's list, atomos's
+  own pins for the list of the lists
+  (`atomos_trusted_list::list::Locked`) -- atomos's
+  re-base, a departure from ETSI TS 119 612, which states none (decision
+  0321, amended 2026-12-30); and the release index's version, to be
+  bounded by the clock and its highest kept per release key (the queued
+  blocks 04-releaseindex and 05-releasekeysuccessor).
+
+The class's four sites, each found by attack-r18's census of every kept
+highest and expiry in `crates/`: the release index's highest version,
+an update manifest's expiry, a trusted list's locked sequence number and
+a replicated volume's highest generation received.
+
+**Enforcement:** each site's test of §7a rule 11's kind for it -- a
+state-based `property` over series in which an adversary's object at the
+type's maximum is interleaved with genuine ones, every genuine object
+taken once the authority re-based or the bound passed -- and review,
+which holds each new kept value to it. No conformance check holds it:
+what a value is kept from, and which authority bounds it, is no form a
+rule over the tree reads positively.
 
 ### Service to service over a socket
 

@@ -20,16 +20,19 @@
 
 mod common;
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 use atomos_cryptography::digest::{Sha2, SignatureFormat};
 use atomos_cryptography::{base64, public_key};
 use atomos_trusted_list::anchors::{Kind, Status};
 use atomos_trusted_list::instant::Instant;
-use atomos_trusted_list::list::{self, Error, List, Unverified};
+use atomos_trusted_list::list::{self, Error, List, Locked, Unverified};
 use atomos_trusted_list::signature::{self, DSIG, Signers, XADES};
 use atomos_xml::canonical::{Inclusive, Subset, exclusive};
 use atomos_xml::document::{Document, ElementNode};
+use proptest::strategy::Strategy as _;
 
 use common::{fixture, lotl, pinned};
 
@@ -904,19 +907,22 @@ fn the_lotl_s_signers_are_the_ones_the_official_journal_publishes() {
 
 /// Verifies: REQ-SIGN-159. Technique: boundary-value analysis of the
 /// build's instant against the list's next update -- the second of it and
-/// the one after -- and of the sequence number taken before -- the same
-/// and one more; a list closed for good. Oracle: the coordinator's ruling
-/// of 2026-12-23 -- a list whose next update lies before the build, or
-/// older than the one taken, is refused, whatever its signature.
+/// the one after -- and of the sequence number taken before under the
+/// list's own signer -- the same and one more; a list closed for good.
+/// Oracle: the coordinator's ruling of 2026-12-23 -- a list whose next
+/// update lies before the build, or older than the one taken, is refused,
+/// whatever its signature.
 #[test]
 fn a_list_is_current_until_its_next_update_and_never_older_than_the_one_taken() {
     let lotl = lotl();
     let at = |text: &str| Instant::parsed(text).expect("an instant");
     let next = at("2027-06-21T09:54:35Z");
-    assert!(lotl.current(at("2026-12-23T00:00:00Z"), None).is_ok());
-    assert!(lotl.current(next, Some(400)).is_ok());
+    let own = lotl.locked().expect("its lock");
+    assert_eq!(own.sequence(), 400);
+    assert!(lotl.current(at("2026-12-23T00:00:00Z"), &[]).is_ok());
+    assert!(lotl.current(next, std::slice::from_ref(&own)).is_ok());
     let stale = lotl
-        .current(at("2027-06-21T09:54:36Z"), None)
+        .current(at("2027-06-21T09:54:36Z"), &[])
         .expect_err("stale");
     assert!(
         matches!(stale, Error::Stale(when) if when == next),
@@ -925,7 +931,10 @@ fn a_list_is_current_until_its_next_update_and_never_older_than_the_one_taken() 
     );
     assert!(said(&stale).contains("2027-06-21T09:54:35Z"));
     let older = lotl
-        .current(at("2026-12-23T00:00:00Z"), Some(401))
+        .current(
+            at("2026-12-23T00:00:00Z"),
+            &[Locked::new(own.territory(), own.signer(), 401)],
+        )
         .expect_err("older");
     assert!(
         matches!(
@@ -938,12 +947,207 @@ fn a_list_is_current_until_its_next_update_and_never_older_than_the_one_taken() 
         "{}",
         said(&older)
     );
+    assert!(
+        said(&older).contains(
+            "the list's sequence number is 400, lower than the 401 taken before under a signer \
+             still named for it"
+        ),
+        "{}",
+        said(&older)
+    );
     let mut closed = lotl;
     closed.territory.issue.next_update = None;
     let error = closed
-        .current(at("2026-12-23T00:00:00Z"), None)
+        .current(at("2026-12-23T00:00:00Z"), &[])
         .expect_err("closed");
     assert!(matches!(error, Error::Closed), "{}", said(&error));
+}
+
+/// Verifies: REQ-SIGN-159. Technique: partition of the signers a lock was
+/// taken under -- the list's own, another the authority names beside it,
+/// one it names no more -- each at the list's number plus one and at the
+/// most a number holds, and of the territory it was taken of. Oracle:
+/// CONTRIBUTING §12 (C-KEPT-1) and decision 0321 as amended 2026-12-30:
+/// TS 119 612 goes on counting across the signers named at once (clause
+/// 5.3.2), a lock taken under a signer no longer named stops counting, and
+/// a lock is of its territory's lists alone.
+#[test]
+fn a_list_is_held_to_the_locks_of_the_signers_its_authority_names_now() {
+    let lotl = lotl();
+    let at = Instant::parsed("2026-12-23T00:00:00Z").expect("an instant");
+    let taken = lotl.locked().expect("its lock");
+    let (code, own) = (taken.territory(), taken.signer());
+    assert_eq!(code, "EU");
+    let Signers(pinned) = list::lotl_signers();
+    let beside = *pinned
+        .iter()
+        .find(|signer| **signer != own)
+        .expect("six signers pinned");
+    let gone = [0x5a; 32];
+    assert!(!pinned.contains(&gone));
+    for sequence in [401, u64::MAX] {
+        for named in [own, beside] {
+            let older = lotl
+                .current(at, &[Locked::new(code, named, sequence)])
+                .expect_err("older");
+            assert!(
+                matches!(older, Error::Older { found: 400, locked } if locked == sequence),
+                "{}",
+                said(&older)
+            );
+        }
+        assert!(
+            lotl.current(at, &[Locked::new(code, gone, sequence)])
+                .is_ok(),
+            "a lock under a signer the authority names no more stops counting"
+        );
+        assert!(
+            lotl.current(at, &[Locked::new("EL", own, sequence)])
+                .is_ok(),
+            "a lock of another territory's lists counts for none of these"
+        );
+    }
+    // The highest lock among the signers named counts, whatever lies beside
+    // it.
+    let locks = [
+        Locked::new(code, gone, u64::MAX),
+        Locked::new(code, own, 399),
+        Locked::new(code, beside, 400),
+    ];
+    assert!(lotl.current(at, &locks).is_ok());
+    let locks = [Locked::new(code, own, 399), Locked::new(code, beside, 402)];
+    assert!(matches!(
+        lotl.current(at, &locks),
+        Err(Error::Older {
+            found: 400,
+            locked: 402
+        })
+    ));
+}
+
+/// The three territories' lists, each verified against a LOTL that names
+/// for every territory the signers `named` holds -- a set of the three
+/// lists' own signers by bit, in [`NATIONAL`]'s order -- by the list's
+/// index and that set, for each set that holds the list's own: the three
+/// signers stand for three of one territory, each list said to be
+/// Greece's once verified. Their providers are left out and their next
+/// update moved past every instant, as their number alone is judged here.
+static NAMED: LazyLock<BTreeMap<(usize, u8), List>> = LazyLock::new(|| {
+    let lotl = lotl();
+    let fixtures: Vec<Vec<u8>> = NATIONAL
+        .iter()
+        .map(|(name, digest)| pinned(name, digest))
+        .collect();
+    let verified: Vec<List> = fixtures
+        .iter()
+        .map(|bytes| national(bytes, &lotl).expect("verified"))
+        .collect();
+    let mut named = BTreeMap::new();
+    for set in 1u8..8 {
+        let signers: Vec<Vec<u8>> = verified
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| set & 1 << index != 0)
+            .map(|(_, list)| list.signature.signer.der().expect("its DER"))
+            .collect();
+        let mut naming = lotl.clone();
+        for pointer in &mut naming.pointers {
+            if verified
+                .iter()
+                .any(|list| list.territory.code == pointer.territory)
+            {
+                pointer.signers.clone_from(&signers);
+            }
+        }
+        for (index, bytes) in fixtures.iter().enumerate() {
+            if set & 1 << index != 0 {
+                let mut list = national(bytes, &naming).expect("verified");
+                "EL".clone_into(&mut list.territory.code);
+                list.territory.providers.clear();
+                list.territory.issue.next_update = Some(Instant(i64::MAX));
+                named.insert((index, set), list);
+            }
+        }
+    }
+    named
+});
+
+/// What a territory's signers do, as the build meets their lists.
+#[derive(Debug, Clone, Copy)]
+enum Act {
+    /// The LOTL names the signers of this set, by bit.
+    Name(u8),
+    /// The signer picked of those named signs the territory's next list.
+    Genuine(usize),
+    /// Whoever holds a copy of the key of the signer picked signs a list
+    /// numbered the most a number holds.
+    Hostile(usize),
+}
+
+/// The signer `pick` picks of the set `named`.
+fn picked(named: u8, pick: usize) -> usize {
+    let members: Vec<usize> = (0..NATIONAL.len())
+        .filter(|index| named & 1 << index != 0)
+        .collect();
+    members[pick % members.len()]
+}
+
+proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-SIGN-159. Technique: property, state-based
+    /// (CONTRIBUTING §7a rule 11, C-KEPT-1): a series in which the LOTL
+    /// names one signer, two or three at once and rotates them, the
+    /// signers named sign the territory's lists in its order, and lists
+    /// numbered `u64::MAX` are signed with copies of their keys among
+    /// them, each list taken locked under its signer. Oracle: decision 0321
+    /// as amended 2026-12-30: every genuine list is taken unless a signer
+    /// the LOTL names now signed one numbered past it, whichever named
+    /// signer signs -- TS 119 612 counts on across them -- and once the LOTL
+    /// names none that did, every genuine list is taken again.
+    #[test]
+    fn every_genuine_list_is_taken_once_the_lotl_names_no_signer_that_signed_one_at_the_most(
+        first in 1u8..8,
+        acts in proptest::collection::vec(
+            proptest::prop_oneof![
+                (1u8..8).prop_map(Act::Name),
+                (0usize..3).prop_map(Act::Genuine),
+                (0usize..3).prop_map(Act::Hostile),
+            ],
+            1..16,
+        ),
+    ) {
+        let (mut named, mut hostile, mut sequence) = (first, 0u8, 88u64);
+        let mut locks: Vec<Locked> = Vec::new();
+        for act in acts {
+            let (signer, number) = match act {
+                Act::Name(set) => {
+                    named = set;
+                    continue;
+                }
+                Act::Genuine(pick) => {
+                    sequence += 1;
+                    (picked(named, pick), sequence)
+                }
+                Act::Hostile(pick) => (picked(named, pick), u64::MAX),
+            };
+            let mut list = NAMED[&(signer, named)].clone();
+            list.territory.issue.sequence = number;
+            let epoch = Instant(list.signature.signer.not_before().expect("its notBefore"));
+            let judged = list.current(epoch, &locks);
+            match (act, &judged) {
+                (Act::Hostile(_), Ok(())) => hostile |= 1 << signer,
+                (Act::Genuine(_), Ok(())) => proptest::prop_assert_eq!(hostile & named, 0),
+                (Act::Genuine(_), Err(Error::Older { found, locked })) => {
+                    proptest::prop_assert_ne!(hostile & named, 0);
+                    proptest::prop_assert_eq!((*found, *locked), (number, u64::MAX));
+                }
+                (act, judged) => proptest::prop_assert!(false, "{act:?}: {judged:?}"),
+            }
+            if judged.is_ok() {
+                locks.push(list.locked().expect("its lock"));
+            }
+        }
+    }
 }
 
 /// Verifies: REQ-SIGN-159. Technique: boundary. Oracle: specification.
@@ -966,10 +1170,10 @@ fn a_list_is_current_only_while_its_signer_s_certificate_is_valid() {
         signer.subject(),
         hex::encode(signer.fingerprint().expect("a fingerprint"))
     );
-    assert!(lotl.current(Instant(from), None).is_ok());
-    assert!(lotl.current(Instant(until), None).is_ok());
+    assert!(lotl.current(Instant(from), &[]).is_ok());
+    assert!(lotl.current(Instant(until), &[]).is_ok());
     let unborn = lotl
-        .current(Instant(from - 1), None)
+        .current(Instant(from - 1), &[])
         .expect_err("not yet valid");
     assert!(
         matches!(&unborn, Error::Unborn { signer, from: day } if *signer == named && *day == Instant(from)),
@@ -981,7 +1185,7 @@ fn a_list_is_current_only_while_its_signer_s_certificate_is_valid() {
         "{}",
         said(&unborn)
     );
-    let expired = lotl.current(Instant(until + 1), None).expect_err("expired");
+    let expired = lotl.current(Instant(until + 1), &[]).expect_err("expired");
     assert!(
         matches!(&expired, Error::Expired { signer, until: day } if *signer == named && *day == Instant(until)),
         "{}",

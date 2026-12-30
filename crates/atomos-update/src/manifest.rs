@@ -137,7 +137,9 @@ pub const FIRST_LINE: &str = "atomos-update";
 /// (decision 0067). A month is a release cadence even a small project
 /// keeps, and it bounds how long a source that is frozen, or one that
 /// shows some machines an older version, goes unseen: past it, a machine
-/// refuses it and says so.
+/// refuses it and says so. A machine holds a manifest to it as well, a day
+/// more allowed a publisher's clock ahead: one signed to expire later is
+/// refused ([`crate::judged`], CONTRIBUTING §12, C-KEPT-1).
 pub const VALID_DAYS: i64 = 30;
 
 /// One of the three parts of a version.

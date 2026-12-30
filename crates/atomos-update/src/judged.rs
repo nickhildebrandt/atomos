@@ -28,6 +28,14 @@
 //!   shows within a month, as a warning each time a machine asks -- the
 //!   freshness TUF's timestamp role gives, at the cadence of releases rather
 //!   than of a server that signs online;
+//! - **the day it expires on** is no later than
+//!   [`crate::manifest::VALID_DAYS`] after tomorrow -- the day a publisher
+//!   whose clock runs a day ahead signs on, the allowance the version's own
+//!   day is given below: the month is the machine's bound, not only the
+//!   publisher's, so that a manifest signed to last until 2099 by whoever
+//!   holds an administrator's key is refused rather than taken for as long
+//!   as that key lasts, and a frozen address shows within the month all the
+//!   same (CONTRIBUTING §12, C-KEPT-1);
 //! - **the version** was built no later than tomorrow, so that one signed
 //!   on a build host whose clock ran ahead -- `20991231t0000z` -- is
 //!   refused rather than taken and sorted above every release after it;
@@ -157,6 +165,20 @@ pub enum Refusal {
         /// Today.
         today: Day,
     },
+    /// Signed to be taken for longer than a manifest is.
+    #[error(
+        "the manifest is signed to be taken until {expires}, after {latest}: a manifest is \
+         signed for thirty days, and a day more is allowed a clock ahead, so the publishing \
+         host's clock ran ahead, this machine's runs behind, or it was signed to last longer \
+         -- to be taken for as long as its signer's key lasts, and keep a frozen source from \
+         showing -- and nothing is written"
+    )]
+    Overlong {
+        /// The day it expires on.
+        expires: Day,
+        /// The latest day a manifest signed by tomorrow expires on.
+        latest: Day,
+    },
     /// Built after tomorrow.
     #[error(
         "the manifest brings {version}, built after {tomorrow}: its build host's clock ran \
@@ -273,6 +295,13 @@ pub fn judged(
         });
     }
     let tomorrow = today.days_later(1);
+    let latest = tomorrow.days_later(crate::manifest::VALID_DAYS);
+    if manifest.expires > latest {
+        return Err(Refusal::Overlong {
+            expires: manifest.expires,
+            latest,
+        });
+    }
     let Some(built) = crate::floor::day_of(&manifest.version).filter(|built| *built <= tomorrow)
     else {
         return Err(Refusal::Future {
@@ -336,6 +365,7 @@ mod tests {
     use atomos_hardware::inventory::Inventory;
     use atomos_hardware::requirements::{Level, Requirements};
     use atomos_vault::administrator::{Administrator, Day, PrivateKey, PublicKey};
+    use proptest::strategy::Strategy as _;
 
     use super::{Refusal, Running, Verdict};
     use crate::manifest::{Held, Manifest, read};
@@ -553,7 +583,7 @@ mod tests {
         // project reads a publication it keeps -- a manifest valid until
         // after the key is judged by the key's days all the same.
         let lasting = Manifest {
-            expires: "2028-01-01".parse().expect("a day"),
+            expires: "2027-12-31".parse().expect("a day"),
             ..manifest("20261213t1200z")
         };
         let written = signed(&lasting, &key);
@@ -585,9 +615,14 @@ mod tests {
             "{}",
             atomos_error::said(&late)
         );
-        // Within the key's days, the same manifest is newer.
+        // Within the key's days, and within the month a manifest is taken
+        // for, the same manifest is newer.
         assert!(matches!(
-            super::judged(&whenever, (&settings(), running), today()),
+            super::judged(
+                &whenever,
+                (&settings(), running),
+                "2027-11-30".parse().expect("a day")
+            ),
             Ok(Verdict::Newer { .. })
         ));
     }
@@ -936,6 +971,117 @@ mod tests {
             "{}",
             atomos_error::said(&nonsense)
         );
+    }
+
+    /// Verifies: REQ-SIGN-232. Technique: boundary, three values of the
+    /// day a manifest expires on against the machine's today -- thirty,
+    /// thirty-one and thirty-two days on -- and the latest day its written
+    /// form holds. Oracle: CONTRIBUTING §12 (C-KEPT-1): a manifest is
+    /// signed for [`crate::manifest::VALID_DAYS`] days, and a clock a day
+    /// ahead is allowed as [`Refusal::Future`] allows it.
+    #[test]
+    fn a_manifest_signed_to_last_past_thirty_days_after_tomorrow_is_refused() {
+        let key = PrivateKey::generate().expect("a key");
+        let list = [administrator("nick", &key)];
+        let on = |expires: &str| {
+            let mut offered = manifest("20261213t1200z");
+            offered.expires = expires.parse().expect("a day");
+            judged(
+                &signed(&offered, &key),
+                &list,
+                (&settings(), "20261201t0800z"),
+                today(),
+            )
+        };
+        assert!(on("2027-01-12").is_ok(), "thirty days on, as published");
+        assert!(on("2027-01-13").is_ok(), "signed by a clock a day ahead");
+        for (expires, said) in [
+            (
+                "2027-01-14",
+                "the manifest is signed to be taken until 2027-01-14, after 2027-01-13: a \
+                 manifest is signed for thirty days, and a day more is allowed a clock ahead, so \
+                 the publishing host's clock ran ahead, this machine's runs behind, or it was \
+                 signed to last longer",
+            ),
+            (
+                "9999-12-31",
+                "the manifest is signed to be taken until 9999-12-31, after 2027-01-13",
+            ),
+        ] {
+            let refused = on(expires).expect_err("overlong");
+            assert!(
+                matches!(refused, Refusal::Overlong { .. }),
+                "{}",
+                atomos_error::said(&refused)
+            );
+            assert!(
+                refused.to_string().starts_with(said),
+                "{}",
+                atomos_error::said(&refused)
+            );
+        }
+    }
+
+    /// The key every offer of [`offers_are_taken_by_their_days`] is signed
+    /// with: the administrator's, of which the adversary holds a copy.
+    static KEY: std::sync::LazyLock<PrivateKey> =
+        std::sync::LazyLock::new(|| PrivateKey::generate().expect("a key"));
+
+    /// The version built at noon on `day`.
+    fn built_on(day: Day) -> String {
+        format!("{}t1200z", day.to_string().replace('-', ""))
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-SIGN-232, REQ-SIGN-97. Technique: property,
+        /// state-based (CONTRIBUTING §7a rule 11, C-KEPT-1): a series of
+        /// days, on each a manifest offered for a version of that day --
+        /// the project's release, signed to expire
+        /// [`crate::manifest::VALID_DAYS`] on, or an adversary's, signed
+        /// with a copy of the same key to expire past the bound, at the
+        /// latest day its form holds among them -- the version that runs
+        /// moving with what is taken. Oracle: invariant: no adversary's
+        /// manifest is ever taken, and every release is, whatever was
+        /// offered before it.
+        #[test]
+        fn offers_are_taken_by_their_days(
+            steps in proptest::collection::vec(
+                (
+                    1i64..=40,
+                    proptest::prop_oneof![
+                        proptest::strategy::Just(None),
+                        (1i64..=400).prop_map(Some),
+                        proptest::strategy::Just(Some(i64::MAX)),
+                    ],
+                ),
+                1..8,
+            ),
+        ) {
+            let list = [administrator("nick", &KEY)];
+            let mut today = today();
+            let mut running = "20261201t0800z".to_owned();
+            for (days, past) in steps {
+                today = today.days_later(days);
+                let version = built_on(today);
+                let mut offered = manifest(&version);
+                let latest = today.days_later(1 + crate::manifest::VALID_DAYS);
+                offered.expires = match past {
+                    None => today.days_later(crate::manifest::VALID_DAYS),
+                    Some(i64::MAX) => "9999-12-31".parse().expect("a day"),
+                    Some(past) => latest.days_later(past),
+                };
+                let verdict = judged(&signed(&offered, &KEY), &list, (&settings(), &running), today);
+                match (past, verdict) {
+                    (None, Ok(Verdict::Newer { manifest, .. })) => running = manifest.version,
+                    (Some(_), Err(Refusal::Overlong { expires, latest: said })) => {
+                        proptest::prop_assert_eq!(expires, offered.expires);
+                        proptest::prop_assert_eq!(said, latest);
+                    }
+                    (past, verdict) => proptest::prop_assert!(false, "{past:?}: {verdict:?}"),
+                }
+            }
+        }
     }
 
     /// Requirement: two images of the same moment are told apart by

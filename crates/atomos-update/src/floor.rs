@@ -45,9 +45,10 @@ use atomos_vault::administrator::Day;
 /// version may be and still admit it while the minimum is ahead of the
 /// clock and the TPM holds no record of the last version marked good
 /// (decision 0094, amended 2026-12-23): as long as an update's manifest is
-/// taken ([`crate::manifest::VALID_DAYS`]), and the moment is of the
-/// version's inputs, never later than its release -- so no version is
-/// admitted that an update still taken would not have been.
+/// taken ([`crate::manifest::VALID_DAYS`], to which [`crate::judged`] holds
+/// the day every manifest expires on, a day ahead allowed), and the moment
+/// is of the version's inputs, never later than its release -- so no
+/// version is admitted that an update still taken would not have been.
 pub const RECENT: i64 = crate::manifest::VALID_DAYS;
 
 /// The day the version `version`, `20261213t1200z`, was built on; nothing

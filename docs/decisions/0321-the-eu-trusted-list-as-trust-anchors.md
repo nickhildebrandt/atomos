@@ -2,7 +2,8 @@
 
 **Date:** 2026-12-23 · **Status:** proposed 2026-12-23 by the trustedlist
 block (roadmap M22.206; the PDF engine's PE-17b), for the coordinator's
-review · **Paragraphs:** §4, §5, §5d rules 11 and 17, §7, §7a
+review · **Paragraphs:** §4, §5, §5d rules 11 and 17, §7, §7a, §12 (amended
+2026-12-30)
 
 ## Context
 
@@ -136,10 +137,11 @@ OpenSSL's.
    transport, so a list fetched over HTTP verifies like one over HTTPS;
    and a list verified is still refused when its next update lies before
    the build's instant (`SOURCE_DATE_EPOCH`), when it is closed (no next
-   update), or when its sequence number is below the one the lock list
-   took before (`List::current`). A territory without a list acceptable is
-   shipped as missing by name, and the validator says so for a
-   certificate from there; no territory fails the whole build.
+   update), or when its sequence number is below the highest the lock
+   list took before under a signer its authority still names
+   (`List::current`; amended 2026-12-30, below). A territory without a
+   list acceptable is shipped as missing by name, and the validator says
+   so for a certificate from there; no territory fails the whole build.
 6. **The organisation's own CA** is a second set of anchors in the same
    file, `organisation` lines, handed in by whoever assembles the anchors.
 
@@ -234,7 +236,8 @@ XML, as served that day:
   with `Anchors::judged`, says the age of the anchors from the issues they
   carry, and says a missing territory's certificate unknown.
 - The build step (M22.308) holds every list with `List::current` against
-  `SOURCE_DATE_EPOCH` and the lock list's sequence numbers.
+  `SOURCE_DATE_EPOCH` and the lock list's sequence numbers, each kept with
+  the signer it was taken under (`Locked`, amended 2026-12-30).
 
 ## Amended 2026-12-28 (trustedlistport): one certificate, and the foreign algorithms
 
@@ -294,3 +297,52 @@ to decisions 1 and 2:
   2027-04-26 on; a list one of them signs after that is refused until
   `data/lotl-signers` follows the Official Journal's next publication,
   rather than believed on a key nobody guards as a live one.
+
+## Amended 2026-12-30 (boundedhighest): the lock kept per signer
+
+Decision 5 held a list to the one sequence number the lock list took
+before, whoever signed it. attack-r18 (finding attack-r18-2) showed what
+that keeps: whoever holds a copy of one territory's signing key signs a
+list numbered `u64::MAX`, the build takes it -- its signature holds -- and
+every later genuine list of that territory is refused as older, also
+after the list of the lists names another signer, until the lock list is
+edited by hand. It is TUF 1.0.37's fast-forward attack (section 5.3.11),
+whose remedy there is to forget the version numbers kept when the keys
+that signed them are rotated. CONTRIBUTING §12 states the rule for every
+value a reader keeps from signed or peer input (C-KEPT-1); here it reads:
+
+- **A lock is a sequence number with its signer.** The lock list keeps
+  each number with the SHA-256 of the certificate of the list it was
+  taken of and that list's territory
+  (`atomos_trusted_list::list::Locked`, made by `List::locked` from the
+  list taken, or read back from the lock list with all three), never a
+  number alone.
+- **A list is held to the highest number locked under a signer its
+  authority names now** -- the pinned signers for the list of the lists,
+  the list of the lists' for a territory's, both as the list was verified
+  against them (`List::current`). TS 119 612 counts on across one
+  territory's signers (clause 5.3.2: never re-cycled to a value lower than
+  the list in force), and the list of the lists often names two or more
+  at once, so a list older than one taken under any of them is refused.
+- **A lock taken under a signer the authority no longer names stops
+  counting.** That is atomos's re-base, a departure from TS 119 612,
+  which states none: the territory's next list after a change of signer
+  is taken whatever number a signer named no more locked. A replay of a
+  genuine list of a signer no longer named is refused all the same, by
+  its signature, as the list of the lists names that signer no more.
+  What the departure costs: once a signer is no longer named, a genuine
+  but older list of a signer still named, signed before the dropped
+  signer's newer one, is taken again where its own number is above every
+  lock under the signers named -- only while its next update has not
+  passed, so for the weeks a list is issued for at the most, and only of
+  a signer the territory still trusts. That is the price of a re-base
+  that needs no hand on the lock list; refusing it would need the order
+  of every signer's lists, which TS 119 612 does not give.
+- **A lock is of its territory.** Each entry names the territory of the
+  list it was taken of, and a list is held to its own territory's
+  entries alone, so that a signer two territories name, or a lock list
+  given whole, carries no territory's number over to another's.
+
+REQ-SIGN-159 says it. The build step that keeps the lock list (M22.308)
+writes and reads its entries as `Locked`, so that no number is kept apart
+from its signer.
