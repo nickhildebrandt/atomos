@@ -19,6 +19,7 @@ use serde::{Deserialize, Deserializer};
 
 use super::at;
 use crate::error::Error;
+use crate::schema::registry::{Shape, Shaped, Value};
 
 /// The longest entry name the vault keeps.
 const LONGEST: usize = atomos_brake::kept::NAME;
@@ -32,6 +33,10 @@ const LONGEST: usize = atomos_brake::kept::NAME;
 #[derive(Clone, PartialEq, Eq)]
 pub struct VaultRef {
     written: String,
+}
+
+impl Shaped for VaultRef {
+    const SHAPE: Shape = Shape::Value(Value::Secret);
 }
 
 /// The reference, never the value: a configuration printed for debugging is
@@ -136,14 +141,9 @@ impl<'de> Deserialize<'de> for VaultRef {
     where
         D: Deserializer<'de>,
     {
-        /// The text written, asked for as a newtype of the name
-        /// [`crate::diagnostic::VAULT_REF`] says, by which the schema's walk
-        /// knows a field a secret is referred to in; a reader that knows no
-        /// such name reads the text inside. No block of a file: it has no
-        /// field.
-        #[derive(Deserialize)]
-        struct VaultRef(String);
-        let VaultRef(written) = VaultRef::deserialize(deserializer)?;
+        // Any text is read, checked by the check step, which never repeats
+        // it ([`validate`]).
+        let written = String::deserialize(deserializer)?;
         Ok(Self { written })
     }
 }
@@ -180,7 +180,7 @@ mod tests {
     }
 
     #[test]
-    fn a_reference_is_read_by_a_reader_that_knows_no_newtype_as_its_text() {
+    fn a_reference_is_read_by_any_reader_as_its_text() {
         let read: VaultRef = atomos_json::from_str("\"vault:wifi\"").expect("text");
         assert_eq!(read.entry(), "wifi");
     }

@@ -24,6 +24,7 @@ use super::firewall::{Connections, Rated};
 use super::units::Rate;
 use super::vault_ref::VaultRef;
 use crate::error::Error;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Shaped, Value, Word};
 
 /// One network, as the machine is on it: the project's network and the
 /// machine's attachment to it, assembled ([`crate::project::assemble_every`]) --
@@ -418,10 +419,34 @@ pub enum Internet {
     Exposed,
 }
 
+impl Shaped for Internet {
+    const SHAPE: Shape = {
+        let (Some(Self::None | Self::Outbound | Self::Exposed) | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: Self::None.word(),
+                help: "It is not behind the network. The default.",
+            },
+            Word {
+                word: Self::Outbound.word(),
+                help: "It is behind the network and does not reach in: a router of somebody else's \
+                    translates the addresses. The machine takes its default route there, and the \
+                    network is an inward one, whose inward services are accepted from its own \
+                    subnet alone.",
+            },
+            Word {
+                word: Self::Exposed.word(),
+                help: "It reaches in: a public address, a `PPPoE` session. A network the internet \
+                    reaches into reaches the services named for it, and nothing else (Q-336).",
+            },
+        ]))
+    };
+}
+
 impl Internet {
     /// Its name, as a file writes it.
     #[must_use]
-    pub fn word(self) -> &'static str {
+    pub const fn word(self) -> &'static str {
         match self {
             Self::None => "none",
             Self::Outbound => "outbound",
@@ -443,6 +468,18 @@ pub enum Isolation {
     /// network. Never written: atomos's standard is written only to depart
     /// from it (decision 0100).
     Clients,
+}
+
+impl Shaped for Isolation {
+    const SHAPE: Shape = {
+        let (Some(Self::None | Self::Clients) | None) = None::<Self>;
+        // `clients`, the standard written, is turned away at its line.
+        Shape::Value(Value::Word(&[Word {
+            word: "none",
+            help: "Nothing: they reach each other, as the hosts on one wire do. A weakening, \
+                raised until it is acknowledged (Q-492).",
+        }]))
+    };
 }
 
 impl Network {
@@ -724,6 +761,107 @@ fn derived(network: &str, suffix: &str) -> String {
     format!("{cut}{suffix}")
 }
 
+impl Described for Pppoe {
+    const BLOCK: &'static Block = {
+        let (username, password, authentication, renewal) = match None::<&Self> {
+            Some(Self {
+                username,
+                password,
+                authentication,
+                renewal,
+            }) => (
+                Some(username),
+                Some(password),
+                Some(authentication),
+                Some(renewal),
+            ),
+            None => (None, None, None, None),
+        };
+        &Block {
+            name: "Pppoe",
+            help: "What a `PPPoE` session logs in with. A block rather than two fields on the \
+                network, like `dhcp` and `wifi`: the two only mean anything together, and one of \
+                them is a secret \u{2014} which is the same shape `wifi` already has for its \
+                passphrase.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    username,
+                    "username",
+                    Kind::Fact,
+                    Absence::Refused("the account the provider issued; atomos cannot know it"),
+                    "The account name the provider issued. Often an address-shaped thing.",
+                ),
+                Field::of(
+                    password,
+                    "password",
+                    Kind::Fact,
+                    Absence::Refused("the account's password, in the vault; atomos cannot know it"),
+                    "The password, as a vault reference. Never the password itself.",
+                ),
+                Field::of(
+                    authentication,
+                    "authentication",
+                    Kind::Standard,
+                    Absence::Standard(
+                        "CHAP alone, the standard (A-7): the session proves itself by CHAP with \
+                            MD5; written only as `pap`, which admits PAP beside it where the \
+                            provider insists, the password in the clear \
+                            (`pppoe-password-in-the-clear`); `chap` written states nothing, and is \
+                            turned away (Q-547's answer)",
+                    ),
+                    "The methods the session proves who it is by. Left out, CHAP with MD5 alone, \
+                        the standard, and never written. `pap` admits PAP beside it where the \
+                        provider insists on it, a weakening held until the project acknowledges \
+                        `pppoe-password-in-the-clear` for the network (Q-547's answer). \
+                        MS-CHAPv1, EAP and MS-CHAPv2 are refused at their line (M4.29).",
+                ),
+                Field::of(
+                    renewal,
+                    "renewal",
+                    Kind::Standard,
+                    Absence::Standard(
+                        "learnt, the standard (Q-588): the session is renewed before its \
+                            provider's deadline, where one was learnt, in the span of the day the \
+                            machine learnt to be its quietest; written only to depart from it, as \
+                            `never`, the provider's own cut alone, or a span of the day, \
+                            `03:00-05:00`; `learnt` written states nothing, and is turned away",
+                    ),
+                    "When the session is renewed before its provider's deadline (roadmap \
+                        M21.33, Q-588). Left out, in the span of the day the machine learnt to \
+                        be its quietest, the standard, and never written. `never` leaves the \
+                        session to the provider's own cut; a span of the day, `03:00-05:00` in \
+                        the machine's timezone, across midnight where it ends before it begins, \
+                        is when a person knows the line is idle.",
+                ),
+            ],
+        }
+    };
+}
+
+/// The methods a session admits, as a file writes them: `pap` alone, the
+/// one departure from the standard ([`atomos_network_plan::Authentication`];
+/// `chap`, the standard written, is refused at its line).
+impl Shaped for Authentication {
+    const SHAPE: Shape = {
+        let (Some(Self::Chap | Self::ChapAndPap) | None) = None::<Self>;
+        Shape::Value(Value::Word(&[Word {
+            word: "pap",
+            help: "CHAP with MD5, and PAP, the password in the clear, where the access \
+                concentrator insists on it: admitted only with `pppoe-password-in-the-clear` \
+                acknowledged.",
+        }]))
+    };
+}
+
+/// When a session is renewed, as a file writes it: `never`, or a span of
+/// the day, `03:00-05:00` ([`atomos_network_plan::Renewal`]; `learnt`, the
+/// standard written, is refused at its line) -- text the plan's one reader
+/// of a renewal reads further.
+impl Shaped for Renewal {
+    const SHAPE: Shape = Shape::Value(Value::Renewal);
+}
+
 /// What this machine is on a network.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -732,6 +870,22 @@ pub enum Role {
     Consumer,
     /// We run this network: we address it, serve DHCP and answer DNS.
     Provider,
+}
+
+impl Shaped for Role {
+    const SHAPE: Shape = {
+        let (Some(Self::Consumer | Self::Provider) | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: "consumer",
+                help: "Somebody else runs this network and we are on it.",
+            },
+            Word {
+                word: "provider",
+                help: "We run this network: we address it, serve DHCP and answer DNS.",
+            },
+        ]))
+    };
 }
 
 /// The addresses handed out on a network we serve.
@@ -750,6 +904,38 @@ pub struct Wifi {
 
     /// The passphrase, as a vault reference. Never the passphrase itself.
     pub passphrase: Spanned<VaultRef>,
+}
+
+impl Described for Wifi {
+    const BLOCK: &'static Block = {
+        let (ssid, passphrase) = match None::<&Self> {
+            Some(Self { ssid, passphrase }) => (Some(ssid), Some(passphrase)),
+            None => (None, None),
+        };
+        &Block {
+            name: "Wifi",
+            help: "A wireless network to join.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    ssid,
+                    "ssid",
+                    Kind::Fact,
+                    Absence::Refused("the radio network's name; atomos cannot know it"),
+                    "The network name as it is broadcast.",
+                ),
+                Field::of(
+                    passphrase,
+                    "passphrase",
+                    Kind::Fact,
+                    Absence::Refused(
+                        "the radio network's key, in the vault; atomos cannot know it",
+                    ),
+                    "The passphrase, as a vault reference. Never the passphrase itself.",
+                ),
+            ],
+        }
+    };
 }
 
 /// That every secret a network needs is a vault reference and not the secret

@@ -15,6 +15,7 @@ use atomos_config::choices::Missing;
 use atomos_config::error::Error;
 use atomos_config::project;
 use atomos_config::schema::Config;
+use atomos_config::schema::registry::{Absence, File, Kind, registry};
 use atomos_config::warnings::CHOICE_NOT_WRITTEN;
 
 /// Every machine of the project `project_source`, each read from its text
@@ -251,6 +252,119 @@ fn every_choice_missing_is_refused_at_once() {
         (shell.after, shell.text.as_str()),
         (4, "    shell: /bin/bash  # the login shell of the person")
     );
+}
+
+/// What the schema registry's description of `missing`'s field does not
+/// say of its refusal, with the field's path: that no path of the registry
+/// is the field; else, of the description, a choice's absence that is no
+/// choice not written, any other kind's that does not say `atomos validate`
+/// refuses it missing, or a recommended value other than the one the
+/// refusal proposes. Nothing where the description says the refusal.
+fn unsaid_of(missing: &Missing) -> Option<String> {
+    let file = if missing.path == project::FILE {
+        File::Project
+    } else {
+        File::Image
+    };
+    let Some(path) = registry()
+        .paths(file)
+        .into_iter()
+        .find(|path| path.path == missing.field)
+    else {
+        return Some(format!(
+            "{}: {}: no path of the registry",
+            file.word(),
+            missing.field
+        ));
+    };
+    let field = path.field;
+    let absence = field.absence.to_string();
+    let said = match field.kind {
+        Kind::Choice => matches!(field.absence, Absence::Unwritten(_)),
+        _ => {
+            matches!(field.absence, Absence::Unwritten(_))
+                || absence.starts_with("choice-not-written")
+                || absence.contains("`atomos validate` refuses")
+        }
+    };
+    let recommended = field.recommend.map(|recommend| recommend());
+    let agreed = match (&recommended, &missing.recommended) {
+        (Some(described), Some(proposed)) => described == proposed,
+        _ => true,
+    };
+    (!said || !agreed).then(|| {
+        format!(
+            "{}: {}: said refused {said}, recommends {recommended:?} where the refusal \
+             proposes {:?}",
+            file.word(),
+            missing.field,
+            missing.recommended
+        )
+    })
+}
+
+/// Verifies: S-CLASS-11, S-CLASS-7. Technique: exhaustive. Oracle: the
+/// reader's own refusal.
+///
+/// Every field `atomos validate` refuses missing in a project that writes
+/// no choice is a path of the schema registry, described as refused
+/// missing -- a choice not written, or a fact or a block whose absence says
+/// so -- and, where its description recommends a value, the value the
+/// refusal proposes: the field table and an editor's JSON Schema say what
+/// the reader does.
+#[test]
+fn each_field_refused_missing_is_described_as_refused_with_what_it_proposes() {
+    let missing = missing_of(OFFICE, &[GW, FILES, LAPTOP]);
+    let unsaid: Vec<String> = missing.iter().filter_map(unsaid_of).collect();
+    assert_eq!(unsaid, Vec::<String>::new());
+}
+
+/// Verifies: S-CLASS-11. Technique: partition. Oracle: specification.
+///
+/// The breakers of the check above, each a refusal its field's description
+/// does not say -- a field no path of the registry is, a choice refused
+/// missing that recommends another value than its description, and a fact
+/// the registry describes as absent without a refusal -- and its passers: a
+/// choice proposed as its description recommends, and one whose refusal
+/// proposes nothing.
+#[test]
+fn a_refusal_its_field_s_description_does_not_say_is_found() {
+    let refusal = |path: &str, field: &str, recommended: Option<&str>| Missing {
+        path: path.to_owned(),
+        field: field.to_owned(),
+        after: 1,
+        replaces: None,
+        text: String::new(),
+        recommended: recommended.map(str::to_owned),
+        why: String::new(),
+        command: String::new(),
+        fill: atomos_config::choices::Fill::Organisation,
+    };
+    assert_eq!(
+        unsaid_of(&refusal(project::FILE, "no_such_field", None)),
+        Some("project: no_such_field: no path of the registry".to_owned())
+    );
+    assert_eq!(
+        unsaid_of(&refusal("gw.atomos.yaml", "keyboard", Some("dvorak"))),
+        Some(
+            "image: keyboard: said refused true, recommends Some(\"us\") where the refusal \
+             proposes Some(\"dvorak\")"
+                .to_owned()
+        )
+    );
+    assert_eq!(
+        unsaid_of(&refusal(project::FILE, "domain", None)),
+        Some(
+            "project: domain: said refused false, recommends None where the refusal proposes \
+             None"
+                .to_owned()
+        )
+    );
+    assert_eq!(
+        unsaid_of(&refusal("gw.atomos.yaml", "keyboard", Some("us"))),
+        None
+    );
+    assert_eq!(unsaid_of(&refusal(project::FILE, "language", None)), None);
 }
 
 #[test]
@@ -720,6 +834,17 @@ fn each_removed_field_is_refused_at_its_line_with_what_follows_it() {
             "firewall",
             9,
             "the firewall drops by",
+        ),
+        (
+            project_with(&format!(
+                "workloads:\n  - name: shop\n    image: registry.example.org/shop@sha256:{}\n    \
+                 own_access: false\n",
+                "0".repeat(64)
+            )),
+            "",
+            "workloads.own_access",
+            12,
+            "nothing reads it before the per-service restore (roadmap M10.30, M10.31)",
         ),
     ] {
         // Refused as the file is read, at the key: no value of it is ever
