@@ -1289,6 +1289,56 @@ mod keys {
         assert_lost_for(connection, TransportErrorCode::INTERNAL_ERROR);
     }
 
+    /// Verifies: REQ-QUIC-8, REQ-QUIC-14. Technique: boundary. Oracle: specification.
+    ///
+    /// RFC 9001 sections 6.5 and 6.6: 1-RTT keys whose update is held back
+    /// -- the last update not done with, as the peer stays on the old keys
+    /// -- close the connection with `AEAD_LIMIT_REACHED` at their
+    /// confidentiality limit's last packet, and past it end it at once,
+    /// sending nothing more under them.
+    #[test]
+    fn one_rtt_keys_whose_update_is_held_back_close_at_their_limit_and_end_past_it() {
+        for past in [false, true] {
+            let (mut pair, client, server) = connected_between_key_updates();
+            let now = pair.time;
+            let connection = pair.client_connection(client);
+            // An update the peer, staying on the old keys, has not yet
+            // confirmed: the next is held back.
+            connection.force_key_update();
+            assert!(connection.prev_crypto.is_some());
+            let phase = connection.key_phase;
+            let limit = connection.spaces[SpaceId::Data]
+                .crypto
+                .as_ref()
+                .expect("the 1-RTT keys")
+                .packet
+                .local
+                .confidentiality_limit();
+            // The phase used up, and as many sent before as no test could
+            // send.
+            connection.key_phase_size = 0;
+            connection.spaces[SpaceId::Data].sent_with_keys =
+                if past { limit + 1 } else { limit - 1 };
+            connection.ping();
+            if past {
+                let mut buffer = Vec::new();
+                assert!(connection.poll_transmit(now, 1, &mut buffer).is_none());
+                assert_eq!(buffer, Vec::<u8>::new());
+                assert_eq!(connection.key_phase, phase, "no second update");
+                assert_lost_for(connection, TransportErrorCode::AEAD_LIMIT_REACHED);
+            } else {
+                pair.drive();
+                let connection = pair.client_connection(client);
+                assert_eq!(connection.key_phase, phase, "no second update");
+                assert!(connection.is_closed());
+                super::support::assert_closed_by_peer_with(
+                    pair.server_connection(server),
+                    TransportErrorCode::AEAD_LIMIT_REACHED,
+                );
+            }
+        }
+    }
+
     /// Verifies: REQ-QUIC-15. Technique: partition. Oracle: specification.
     ///
     /// A path MTU probe is a padded `PING`, with an `IMMEDIATE_ACK` only to
