@@ -1192,12 +1192,15 @@ fn a_session_s_processes_live_in_logind_s_scope() {
 #[test]
 fn a_login_is_greeted_by_the_message_of_the_day_the_image_holds_and_by_nothing_before_it() {
     // M18.55: an SSH login is greeted by atomos -- the identity module's
-    // /etc/motd, the machine's name, its description where it has one, and
-    // the system's name and release -- in place of Debian's text. The
-    // oracle is what the build wrote of the machine, not the greeting
-    // itself: `IMAGE_ID` and `PRETTY_NAME` of its os-release and
-    // `PRETTY_HOSTNAME` of its machine-info, each read as a shell reads
-    // them. An interactive login on a terminal is what a person sees: the
+    // /etc/motd, the machine's name and its description where it has one,
+    // and below them the system's line, atomos and the image's version,
+    // which the build adds once it has stamped that version (the
+    // coordinator's ruling of 2026-12-29 19:08, item 6) -- in place of
+    // Debian's text. The oracle is what the build wrote of the machine, not
+    // the greeting itself: `IMAGE_ID` and `IMAGE_VERSION` of its os-release
+    // and `PRETTY_HOSTNAME` of its machine-info, each read as a shell reads
+    // them; the release, `VERSION_ID`, is what the line said before, and
+    // is no image's version. An interactive login on a terminal is what a person sees: the
     // greeting is shown before the shell starts, from its first line --
     // and, M4.148 (the owner, D-20261223-0745: no shell program ships),
     // base-files' scripts of the message of the day are not unpacked, so
@@ -1210,18 +1213,19 @@ fn a_login_is_greeted_by_the_message_of_the_day_the_image_holds_and_by_nothing_b
         "root",
         port,
         &root,
-        ". /usr/lib/os-release && printf '%s\\n%s\\n' \"$IMAGE_ID\" \"$PRETTY_NAME\" && \
-         PRETTY_HOSTNAME= && { [ ! -e /etc/machine-info ] || . /etc/machine-info; } && \
-         printf '%s\\n' \"$PRETTY_HOSTNAME\"",
+        ". /usr/lib/os-release && printf '%s\\n%s\\n%s\\n' \"$IMAGE_ID\" \"$IMAGE_VERSION\" \
+         \"$VERSION_ID\" && PRETTY_HOSTNAME= && \
+         { [ ! -e /etc/machine-info ] || . /etc/machine-info; } && printf '%s\\n' \"$PRETTY_HOSTNAME\"",
     );
     let fields: Vec<&str> = said.lines().collect();
-    let [machine, system, description] = fields[..] else {
+    let [machine, version, release, description] = fields[..] else {
         panic!("the machine's statement was not read: {said}");
     };
     assert!(
-        read && !machine.is_empty() && system.starts_with("atomos "),
+        read && !machine.is_empty() && !version.is_empty() && version != release,
         "{said}"
     );
+    let system = format!("atomos {version}");
     let expected = if description.is_empty() {
         format!("Machine: {machine}\n System: {system}\n")
     } else {
