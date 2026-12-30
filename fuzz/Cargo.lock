@@ -1354,7 +1354,7 @@ dependencies = [
  "atomos-text-editor-model",
  "atomos-text-location",
  "atomos-time",
- "atomos-time-record",
+ "atomos-time-interface",
  "atomos-toolchain-file",
  "atomos-tpm",
  "atomos-trusted-list",
@@ -3328,7 +3328,7 @@ dependencies = [
  "atomos-systemd-client",
  "atomos-terminal-text",
  "atomos-test-world",
- "atomos-time-record",
+ "atomos-time-interface",
  "atomos-uri",
  "atomos-varlink",
  "atomos-version",
@@ -3422,7 +3422,6 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-time-interface",
- "atomos-time-record",
  "atomos-version",
  "atomos-yaml",
  "hex",
@@ -3434,13 +3433,17 @@ dependencies = [
 [[package]]
 name = "atomos-time-interface"
 version = "0.1.0"
-
-[[package]]
-name = "atomos-time-record"
-version = "0.1.0"
 dependencies = [
+ "atomos-error",
+ "atomos-event-loop",
+ "atomos-journal",
+ "atomos-json",
+ "atomos-namespace",
+ "atomos-peer",
+ "atomos-serving",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-varlink",
  "thiserror",
 ]
 
@@ -3545,7 +3548,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-terminal-text",
- "atomos-time-record",
+ "atomos-time-interface",
  "atomos-tpm",
  "atomos-tpm-model",
  "atomos-update-interface",

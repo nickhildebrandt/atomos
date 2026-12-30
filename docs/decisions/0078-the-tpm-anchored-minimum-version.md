@@ -833,13 +833,19 @@ and "nobody told" holds for it as well, but a raise that cannot come is
 not promised (the coordinator's ruling of 2026-12-26). And
 the raise is wanted by the time module's `atomos-time-synchronised.target`,
 which a path unit reaches once the time service marks the clock
-synchronised: a clock that comes after the wait starts the raise again in
-the same start, no polling and no privilege. The raise needs the minimum's
+synchronised -- amended 2026-12-30 ([decision
+0207](0207-the-time-service.md), D-20261224-1329-4): which its waiter's
+success reaches once the time service says the clock synchronised over its
+interface, the waiter `atomos-time wait` with no overall bound, each of its
+steps with its deadline; no path unit and no mark --: a clock that comes
+after the wait starts the raise again in the same start, no polling and no
+privilege. The raise needs the minimum's
 read by `Requisite=` rather than `Requires=`, so that this later start
 never runs a read that failed at the boot again, its verdict and fallback
 given once; and it stays active once it ran (`RemainAfterExit=yes`), as a
 reload starts the target again and with it whatever it wants that is not
-active ([measurement 0415](../measurements/0415-a-raise-the-clock-starts-later.md)).
+active ([measurement 0415](../measurements/0415-a-raise-the-clock-starts-later.md),
+measured under the path unit), as does its waiter started again by hand.
 The 300 s of the wait are unchanged.
 
 **Amended 2026-12-26 (block `trialoffline`, roadmap M9.96), a version
@@ -860,7 +866,13 @@ below). Now `atomos-update floor held <clock>` judges at once and waits
 for the clock in its own process, inside the unit's sandbox, only where its
 verdict needs it (`floor::Error::Unsynchronised`): by the one wait for
 the clock (`atomos_time_record::waiting::on_the_machine`, which `atomos-time
-wait` runs too), two minutes at most where something can set the clock, once
+wait` runs too -- amended 2026-12-30, [decision
+0207](0207-the-time-service.md), D-20261224-1329-4: the time service asked
+over its interface by its one client, `atomos_time_interface::client::wait`,
+which `atomos-time wait` runs too, in place of the kernel's word beside the
+time service's record and markers; its first answer waited for 10 s at
+least, and a service not reached or not answering within that an error
+of its own, the clock taken as not set, never as set), two minutes at most where something can set the clock, once
 where nothing can -- the word `settable` or `unsettable` the module writes
 from the configuration, as for `floor outstanding` -- and the version
 judged again by the clock as the wait leaves it, today read anew. The

@@ -117,8 +117,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-device-plugin | yes | no -- its whole surface is public and held by its unit, property and doc tests as a caller uses it; the program that drives it, and the integration tests of its socket, come with its transport (decision 0386) | yes | no -- the one input of another's it reads yet, the identifiers the kubelet names, is read by `FromStr` and held by a property test over every text; the kubelet's messages and their reader, fuzzed as `read_device_plugin_request`, come with its transport (decision 0386, roadmap M9.54) |
 | atomos-ntp | yes | yes | yes | yes |
 | atomos-time | yes | yes | yes | yes |
-| atomos-time-record | yes | yes | yes | yes |
-| atomos-time-interface | yes | no -- one constant, held by its unit tests and by the tests of each side that names it: the time service's own and the configuration's claims and coherence | no -- reads nothing | no -- reads nothing |
+| atomos-time-interface | yes | yes | yes | yes |
 | atomos-engine | yes | yes | yes | yes |
 | atomos-example-operation | yes | no -- data and one loop, held to the examples as checked out and to a stand-in `atomos` by its unit tests, and taken by the bench's tests and by the effect stage's test of each example, which operates and builds every example it founds | no -- what it reads is what a build of atomos's own says, by lines: constants, two rules over a text and the refusals' lines, each partition held by its unit tests | no -- it reads nothing anybody hands it: only what a build of atomos's own says |
 | atomos-error | yes | no -- one function over the standard library's `Error`, held by its unit tests and by every report of the workspace's that says through it | no -- it reads nothing: it says an error it is handed, whose chain its unit tests build by hand | yes |

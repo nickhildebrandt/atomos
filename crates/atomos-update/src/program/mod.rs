@@ -24,6 +24,7 @@
 //! | `atomos-update slot-of <device>` | udev, for each disk and partition the machine could start from | says `ATOMOS_SLOT=<link>` where the device is one of the slots' partitions of the disk the machine started from ([`Machine::linked`]), nothing for any other; 0 always |
 //! | `atomos-update brake` | a person, or a test, on the machine | says on its standard output what the velocity brake counts (decision 0097): an epoch and the publishes still blocked first, as alerts, then each class's limits -- one administrator's and all together -- and the counts in both windows, then the plans and releases, from the ledger on the ESP, which it reads and never writes; 0, 1 where the ledger or what the image carries do not read |
 //! | `atomos-update brake metrics` | `atomos-brake-metrics@.service`, an instance a connection to the brake's socket `/run/systemd/report/de.ts13.atomos.Brake`, where versions are pushed | answers the connection -- its standard input and output -- with the same as its metric families ([`atomos_brake::metrics`]), every class, scope and window, by `io.systemd.Metrics` ([`atomos_metrics::serving`]), which `atomos-node` reads and ships (roadmap M7.2); a ledger or an image that does not read said and answered as an error; 0 -- also where the connection carried what is no call, said at debug (CONTRIBUTING §6) --; 1 where its stream failed on its own side |
+//! | `atomos-update clock` | a person, or a test, on the machine -- the claim `updates:writer_clock` in the writer's sandbox | says on its standard output whether the kernel says the clock is set, as every judgement of the program reads it: `set` and 0, `not set` and 3; 1 where the kernel would not say, as a sandbox that refuses the reading makes it |
 //! | `atomos-update brake anchor` | the brake's clock unit, before each writer's pass | reads the ledger's anchor in the TPM and the record of the count it was begun at beside it through `atomos-tpm` (`NvIndex::LedgerAnchor`, `NvIndex::AnchorBegun`), does what the ledger asks of it -- begins it where the ledger asks for the begin and it was never counted, raises it where the ledger's last anchor is the one above the counter's -- and leaves what it holds then in `/run/atomos-brake/anchor` for the pass; 0, 1 where the TPM refused, the cause said and left for the pass |
 //! | `atomos-update brake keep <days>` | `atomos-update-brake-keep.service`, from its timer every hour, once the brake's clock unit read the clocks | keeps the velocity brake's ledger for `<days>`, the project's `retention.security_evidence` (decision 0160): closes its open tile with padding where its first entry is a tenth of the days old, carries forward the last decision of each statement still blocked, and takes away every entry past the days by a wall clock NTS set both then and now and past every window ([`crate::ledger::kept`]); 0, said; 4 where entries a wall clock nobody authenticated says are past the days are kept for want of an authenticated one, said as a warning; 1 where the ledger does not read -- put aside and begun anew, as a pass would -- or cannot be kept, the ESP full among them, which takes nothing away; 2 for days that are no whole number from 1 to 3650 |
 //!
@@ -378,6 +379,18 @@ pub const MODES: &[Mode] = &[
         starter: Starter::Person,
         says_held: false,
         run: |machine, context, _, _, output| brake(machine, context, output),
+    },
+    Mode {
+        words: &["clock"],
+        starter: Starter::Person,
+        says_held: false,
+        run: |_, _, _, _, output| {
+            clock(
+                atomos_syscall::time::clock_adjtime(&atomos_syscall::time::Timex::READ)
+                    .map(|(_, read)| read.synchronised()),
+                output,
+            )
+        },
     },
 ];
 
@@ -1147,6 +1160,43 @@ fn provided(
     }
 }
 
+/// `clock`: whether the kernel says the clock is set, as `asked` says --
+/// the reading every judgement of the program's makes ([`Clocks::read`]),
+/// in the sandbox the program runs in -- onto `output`: `set` and 0, `not
+/// set` and 3 (the status `atomos-time wait` ends with where the clock is
+/// not set), and 1 where the kernel would not say, said.
+fn clock(asked: Result<bool, atomos_syscall_process::Errno>, output: &mut dyn Write) -> u8 {
+    let (said, status) = match asked {
+        Ok(true) => ("set", 0),
+        Ok(false) => ("not set", 3),
+        Err(error) => {
+            say(
+                Priority::Error,
+                &update::CLOCK_STATE_UNREAD,
+                format_args!(
+                    "the kernel would not say whether the clock is set: {}",
+                    atomos_error::said(&error)
+                ),
+            );
+            return 1;
+        }
+    };
+    match writeln!(output, "{said}") {
+        Ok(()) => status,
+        Err(error) => {
+            say(
+                Priority::Error,
+                &update::ANSWER_NOT_WRITTEN,
+                format_args!(
+                    "saying whether the clock is set: {}",
+                    atomos_error::said(&error)
+                ),
+            );
+            1
+        }
+    }
+}
+
 /// `brake`: what the velocity brake counts on this machine, onto `output`
 /// -- read, never written: a ledger that does not read is said, and put
 /// aside only by the writer.
@@ -1426,28 +1476,85 @@ fn day_of_the_wall(clocks: &Clocks) -> Day {
     Day::of(std::time::UNIX_EPOCH + since)
 }
 
-/// [`Context::wait_for_the_clock`] on a machine: the one wait for the clock
-/// ([`atomos_time_record::waiting::on_the_machine`]), which `atomos-time
-/// wait` waits by too, `within` at most, answering how it ended as the
-/// program says its lines ([`waited_said`]).
+/// [`Context::wait_for_the_clock`] on a machine: the time service asked over
+/// its interface ([`atomos_time_interface::SOCKET`], decision 0207,
+/// D-20261224-1329-4) -- the one client every program that waits for the
+/// clock calls, which `atomos-time wait` waits by too -- `within` at most,
+/// answering how it ended as the program says its lines ([`waited_said`]).
 #[must_use]
 pub fn wait_for_the_clock(within: Duration) -> (Priority, String) {
-    waited_said(&atomos_time_record::waiting::on_the_machine(within))
+    wait_for_the_clock_at(Path::new(atomos_time_interface::SOCKET), within)
 }
 
-/// How a wait for the clock ended, `waited`, as the program says it, at
-/// the weight the wait's own rule gives it
-/// ([`atomos_time_record::waiting::Waited::warning`]): a warning where the
-/// clock is not synchronised, information where it is, and an error, every
-/// cause said, where the wait failed -- the clock then taken as not set.
+/// [`wait_for_the_clock`], the time service's interface at `interface`: its
+/// first answer waited for [`atomos_time_interface::client::ANSWERED_WITHIN`]
+/// at least -- the service's start, where the call started it, and a round
+/// of its own, as `atomos-time wait` gives it -- and the whole wait
+/// `within` at most beyond that: a wait with a deadline, however the
+/// service answers or does not.
+#[must_use]
+pub fn wait_for_the_clock_at(interface: &Path, within: Duration) -> (Priority, String) {
+    waited_said(
+        interface,
+        within,
+        &atomos_time_interface::client::wait(
+            interface,
+            within,
+            atomos_time_interface::client::ANSWERED_WITHIN,
+        ),
+    )
+}
+
+/// How a wait of `within` for the clock at the time service's `interface`
+/// ended, `waited`, as the program says it: information where the service
+/// says the clock is synchronised, a warning where it says it is not --
+/// nothing can set it, or the time ran out with the service answering --
+/// and an error, every cause said, where the service would not say how the
+/// clock stands: not reached, failed, or no answer at all in the time
+/// ([`atomos_time_interface::client::Error::Unanswered`]). The clock is
+/// then taken as not set, never as set, nor as not yet.
 #[must_use]
 pub fn waited_said(
-    waited: &Result<atomos_time_record::waiting::Waited, atomos_time_record::waiting::Error>,
+    interface: &Path,
+    within: Duration,
+    waited: &Result<atomos_time_interface::client::Waited, atomos_time_interface::client::Error>,
 ) -> (Priority, String) {
+    use atomos_time_interface::client::Waited;
     match waited {
-        Ok(waited) if waited.warning() => (Priority::Warning, waited.to_string()),
-        Ok(waited) => (Priority::Info, waited.to_string()),
-        Err(error) => (Priority::Error, atomos_error::said(error)),
+        Ok(Waited::Synchronised(synchronisation)) => (
+            Priority::Info,
+            format!(
+                "the clock is synchronised{}",
+                synchronisation
+                    .uncertainty
+                    .map_or_else(String::new, |uncertainty| format!(
+                        ", within {} microseconds",
+                        uncertainty / 1000
+                    ))
+            ),
+        ),
+        Ok(Waited::Unsettable { reason }) => (
+            Priority::Warning,
+            format!(
+                "the clock is not synchronised, and nothing this machine reaches can set it: \
+                 {reason}"
+            ),
+        ),
+        Ok(Waited::NotYet(_)) => (
+            Priority::Warning,
+            format!(
+                "the clock is not synchronised after {} s: no source met the quorum yet",
+                within.as_secs()
+            ),
+        ),
+        Err(error) => (
+            Priority::Error,
+            format!(
+                "the time service at {} would not say how the clock stands: {}",
+                interface.display(),
+                atomos_error::said(error)
+            ),
+        ),
     }
 }
 

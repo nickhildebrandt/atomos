@@ -14,7 +14,7 @@ use atomos_image::disk;
 use atomos_journal::message::update;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::timeout::Timeout;
-use atomos_time_record::waiting::Waited;
+use atomos_time_interface::client::Waited;
 use atomos_update::program::{Context, run_with};
 
 use common::{Closed, Left, Machine, NEWER, RUNNING, ran, today};
@@ -608,6 +608,16 @@ thread_local! {
         const { std::cell::RefCell::new((Vec::new(), false)) };
 }
 
+/// What the time service says of a synchronised clock: synchronised, its
+/// uncertainty three microseconds.
+fn synchronised() -> atomos_time_interface::Synchronisation {
+    atomos_time_interface::Synchronisation {
+        standing: atomos_time_interface::Standing::Synchronised,
+        uncertainty: Some(3_000),
+        ..atomos_time_interface::Synchronisation::default()
+    }
+}
+
 /// A wait for the clock that its keeper ends having set it: noted in
 /// [`WAITS`], which [`clocks_as_waited`] then reads; said as a wait that
 /// ended so is.
@@ -617,14 +627,35 @@ fn waited_set(within: std::time::Duration) -> (atomos_journal::Priority, String)
         waits.0.push(within);
         waits.1 = true;
     });
-    atomos_update::program::waited_said(&Ok(Waited::Synchronised { maximum_error: 1 }))
+    atomos_update::program::waited_said(
+        std::path::Path::new(atomos_time_interface::SOCKET),
+        within,
+        &Ok(Waited::Synchronised(synchronised())),
+    )
 }
 
-/// A wait for the clock that runs out with it not set: noted in [`WAITS`],
-/// said as a wait that ran out is.
+/// A wait for the clock that runs out with it not set, the time service
+/// having said so: noted in [`WAITS`], said as a wait that ran out is.
 fn waited_unset(within: std::time::Duration) -> (atomos_journal::Priority, String) {
     WAITS.with(|waits| waits.borrow_mut().0.push(within));
-    atomos_update::program::waited_said(&Ok(Waited::Elapsed { within }))
+    atomos_update::program::waited_said(
+        std::path::Path::new(atomos_time_interface::SOCKET),
+        within,
+        &Ok(Waited::NotYet(
+            atomos_time_interface::Synchronisation::default(),
+        )),
+    )
+}
+
+/// A wait for the clock whose time service never answered: noted in
+/// [`WAITS`], said as the error it is -- the clock never taken for set.
+fn waited_unanswered(within: std::time::Duration) -> (atomos_journal::Priority, String) {
+    WAITS.with(|waits| waits.borrow_mut().0.push(within));
+    atomos_update::program::waited_said(
+        std::path::Path::new(atomos_time_interface::SOCKET),
+        within,
+        &Err(atomos_time_interface::client::Error::Unanswered { within }),
+    )
 }
 
 /// The clocks as the waits so far left them: [`common::now`] -- noon of
@@ -684,9 +715,10 @@ fn the_minimum_s_check_waits_for_the_clock_where_its_verdict_needs_it_and_nowher
         assert_eq!(ran(&context, &HELD_SETTABLE), 0, "{floor}");
     }
     // Of an earlier day than a minimum in force: the clock waited for, two
-    // minutes at most, and the version below it either way.
+    // minutes at most, and the version below it either way -- the time
+    // service answering or not.
     machine.floor(at + 1);
-    for waited in [waited_set, waited_unset] {
+    for waited in [waited_set, waited_unset, waited_unanswered] {
         assert_eq!(ran(&waiting(waited), &HELD_SETTABLE), 1);
         assert_eq!(waits_taken(), [patience]);
     }
@@ -718,6 +750,13 @@ fn the_minimum_s_check_waits_for_the_clock_where_its_verdict_needs_it_and_nowher
     assert_eq!(waits_taken(), [patience]);
     assert_eq!(ran(&waiting(waited_unset), &HELD_SETTABLE), 1, "closed");
     assert_eq!(waits_taken(), [patience]);
+    // A time service that never answered is no clock set: held closed.
+    assert_eq!(
+        ran(&waiting(waited_unanswered), &HELD_SETTABLE),
+        1,
+        "unanswered"
+    );
+    assert_eq!(waits_taken(), [patience]);
     // The clock set as the check began: judged at once, nothing waited for.
     assert_eq!(ran(&clocked(&context, true), &HELD_SETTABLE), 0);
     // Nothing the machine reaches can set the clock: asked once, nothing
@@ -729,63 +768,214 @@ fn the_minimum_s_check_waits_for_the_clock_where_its_verdict_needs_it_and_nowher
 }
 
 #[test]
-fn the_machine_s_wait_for_the_clock_answers_as_the_kernel_says_the_clock_stands() {
-    // Requirement: decision 0078 as amended 2026-12-26 -- on a machine the
-    // check of the minimum waits by the one wait for the clock, the time
-    // service's, and says how it ended. Technique: the wait run on this
-    // host with no time to wait, the kernel's word read beside it. Oracle:
-    // `atomos_syscall::time::synchronised` over
-    // `atomos_time_record::waiting::synchronisation`: information where the
-    // clock is synchronised, a warning where it is not -- never the error of
-    // a wait that failed.
+fn the_machine_s_wait_for_the_clock_answers_as_the_time_service_says_the_clock_stands() {
+    // Requirement: decision 0078 as amended 2026-12-26, decision 0207 -- on
+    // a machine the check of the minimum waits by the one wait for the
+    // clock, the time service's interface, and says how it ended; a service
+    // that cannot be reached is an error of its own, never a clock taken
+    // for set. Technique: state-transition over a time service on a socket
+    // of the test's directory (`atomos_time_interface::serving::Serving`):
+    // the clock unset, unsettable, synchronised, then the service gone.
+    // Oracle: what the service published: information where the clock is
+    // synchronised, a warning where it is not, an error where the service
+    // is not there.
     use atomos_journal::Priority;
-    let (unsynchronised, maximum_error) = atomos_time_record::waiting::synchronisation()
-        .expect("the kernel says how the clock stands");
+    let directory = tempfile::tempdir().expect("a directory");
+    let interface = directory.path().join(atomos_time_interface::INTERFACE);
+    let serving = atomos_time_interface::serving::Serving::started(
+        std::os::unix::net::UnixListener::bind(&interface).expect("bound"),
+        atomos_time_interface::server::Product {
+            name: "a test",
+            version: "0",
+        },
+        atomos_time_interface::Synchronisation::default(),
+        Box::new(drop),
+    )
+    .expect("started");
+    let within = Timeout::Answer.duration();
+    // No time to wait, the clock unset: the service's first answer, a
+    // warning.
+    assert_eq!(
+        atomos_update::program::wait_for_the_clock_at(&interface, std::time::Duration::ZERO),
+        (
+            Priority::Warning,
+            "the clock is not synchronised after 0 s: no source met the quorum yet".to_owned()
+        )
+    );
+    serving.publish(atomos_time_interface::Synchronisation {
+        standing: atomos_time_interface::Standing::Unsettable {
+            reason: "no server to ask".to_owned(),
+        },
+        ..atomos_time_interface::Synchronisation::default()
+    });
+    assert_eq!(
+        atomos_update::program::wait_for_the_clock_at(&interface, within),
+        (
+            Priority::Warning,
+            "the clock is not synchronised, and nothing this machine reaches can set it: no \
+             server to ask"
+                .to_owned()
+        )
+    );
+    serving.publish(synchronised());
+    assert_eq!(
+        atomos_update::program::wait_for_the_clock_at(&interface, within),
+        (
+            Priority::Info,
+            "the clock is synchronised, within 3 microseconds".to_owned()
+        )
+    );
+    // The service gone, its socket left, and no time to wait for it:
+    // refused, an error at once.
+    drop(serving);
+    let (priority, said) =
+        atomos_update::program::wait_for_the_clock_at(&interface, std::time::Duration::ZERO);
+    assert_eq!(priority, Priority::Error, "{said}");
+    assert!(
+        said.starts_with(&format!(
+            "the time service at {} would not say how the clock stands: ",
+            interface.display()
+        )),
+        "{said}"
+    );
+}
+
+/// Verifies: REQ-UPDATE-230. Technique: fault-injection. Oracle:
+/// specification (decision 0078 as amended 2026-12-26, decision 0207).
+#[test]
+fn the_machine_s_wait_for_the_clock_fails_said_where_the_time_service_is_not_there() {
+    // On a machine the check of the minimum waits by the time service's
+    // interface, the one client `atomos-time wait` waits by too; where its
+    // socket is not there the wait waits for it as for the clock, within
+    // its time: with none left, an error that names the socket and its
+    // cause -- never a clock taken for synchronised -- and with time left,
+    // the service asked once it comes.
+    use atomos_journal::Priority;
+    let directory = tempfile::tempdir().expect("a directory");
+    let interface = directory.path().join(atomos_time_interface::INTERFACE);
+    let (priority, said) =
+        atomos_update::program::wait_for_the_clock_at(&interface, std::time::Duration::ZERO);
+    assert_eq!(priority, Priority::Error, "{said}");
+    assert!(
+        said.starts_with(&format!(
+            "the time service at {} would not say how the clock stands: ",
+            interface.display()
+        )),
+        "{said}"
+    );
+    let waited = std::thread::scope(|scope| {
+        let waiting = scope.spawn(|| {
+            atomos_update::program::wait_for_the_clock_at(&interface, Timeout::Answer.duration())
+        });
+        let serving = atomos_time_interface::serving::Serving::started(
+            std::os::unix::net::UnixListener::bind(&interface).expect("bound"),
+            atomos_time_interface::server::Product {
+                name: "a test",
+                version: "0",
+            },
+            synchronised(),
+            Box::new(drop),
+        )
+        .expect("started");
+        let waited = waiting.join().expect("waited");
+        drop(serving);
+        waited
+    });
+    assert_eq!(
+        waited,
+        (
+            Priority::Info,
+            "the clock is synchronised, within 3 microseconds".to_owned()
+        )
+    );
+}
+
+/// Verifies: REQ-UPDATE-230. Technique: scenario. Oracle: specification
+/// (decision 0207: the time service's interface at its one socket).
+#[test]
+fn the_machine_s_wait_for_the_clock_asks_the_time_service_at_its_socket() {
+    // The wait a machine's updater takes, given no time: whatever this
+    // host runs, it ends at once or within the first answer's bound, and
+    // where it cannot say how the clock stands it names the machine's own
+    // socket -- never another place, never a clock taken for synchronised.
+    use atomos_journal::Priority;
     let (priority, said) = atomos_update::program::wait_for_the_clock(std::time::Duration::ZERO);
-    let expected = if atomos_syscall::time::synchronised(unsynchronised, maximum_error) {
-        Priority::Info
+    if priority == Priority::Error {
+        assert!(
+            said.starts_with(&format!(
+                "the time service at {} would not say how the clock stands: ",
+                atomos_time_interface::SOCKET
+            )),
+            "{said}"
+        );
     } else {
-        Priority::Warning
-    };
-    assert_eq!(priority, expected, "{said}");
+        assert!(said.starts_with("the clock is "), "{said}");
+    }
 }
 
 #[test]
 fn how_a_wait_for_the_clock_ended_is_said_at_the_priority_its_end_takes() {
     // Requirement: decision 0078 as amended 2026-12-26 -- the wait's end
-    // said as the time service's `wait` said it in the unit's step before:
-    // information where the clock is synchronised, a warning where it is
-    // not, an error with its cause where the wait failed. Technique: every
-    // end of a wait. Oracle: the wait's own words
-    // (`atomos_time_record::waiting::Waited`'s).
+    // said as the time service's `wait` says it: information where the
+    // clock is synchronised, a warning where the service says it is not --
+    // nothing can set it, or the time ran out -- an error with its cause
+    // where the service would not say: it failed, or never answered in the
+    // time. Technique: every end of a wait. Oracle: the interface's ends of
+    // a wait (`atomos_time_interface::client::Waited`, `client::Error`).
     use atomos_journal::Priority;
-    use atomos_time_record::waiting::Error;
-    let ended = |waited: Waited| (waited, waited.to_string());
-    let (synchronised, said) = ended(Waited::Synchronised { maximum_error: 3 });
+    let interface = std::path::Path::new(atomos_time_interface::SOCKET);
+    let within = std::time::Duration::from_secs(u64::from(atomos_image::floor::CLOCK_PATIENCE));
+    let said = |waited| atomos_update::program::waited_said(interface, within, &waited);
     assert_eq!(
-        atomos_update::program::waited_said(&Ok(synchronised)),
-        (Priority::Info, said)
+        said(Ok(Waited::Synchronised(synchronised()))),
+        (
+            Priority::Info,
+            "the clock is synchronised, within 3 microseconds".to_owned()
+        )
     );
-    for waited in [
-        Waited::Unsettable,
-        Waited::Elapsed {
-            within: std::time::Duration::from_secs(u64::from(atomos_image::floor::CLOCK_PATIENCE)),
-        },
-    ] {
-        let (waited, said) = ended(waited);
-        assert_eq!(
-            atomos_update::program::waited_said(&Ok(waited)),
-            (Priority::Warning, said)
-        );
-    }
     assert_eq!(
-        atomos_update::program::waited_said(&Err(Error::Unwatched(
-            atomos_syscall_process::Errno::NOENT
+        said(Ok(Waited::Unsettable {
+            reason: "no server to ask".to_owned()
+        })),
+        (
+            Priority::Warning,
+            "the clock is not synchronised, and nothing this machine reaches can set it: no \
+             server to ask"
+                .to_owned()
+        )
+    );
+    assert_eq!(
+        said(Ok(Waited::NotYet(
+            atomos_time_interface::Synchronisation::default()
         ))),
         (
+            Priority::Warning,
+            "the clock is not synchronised after 120 s: no source met the quorum yet".to_owned()
+        )
+    );
+    let unanswered = atomos_time_interface::client::Error::Unanswered { within };
+    assert_eq!(
+        said(Err(atomos_time_interface::client::Error::Unanswered {
+            within
+        })),
+        (
             Priority::Error,
-            "the clock's changes could not be watched: No such file or directory (os error 2)"
-                .to_owned()
+            format!(
+                "the time service at {} would not say how the clock stands: {}",
+                interface.display(),
+                atomos_error::said(&unanswered)
+            )
+        )
+    );
+    assert_eq!(
+        said(Err(atomos_time_interface::client::Error::Ended)),
+        (
+            Priority::Error,
+            format!(
+                "the time service at {} would not say how the clock stands: the time service \
+                 ended the watch",
+                interface.display()
+            )
         )
     );
 }

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The machine's clock as the steerer changes it and `atomos-time wait`
-//! reads it: `clock_adjtime(2)` on the wall clock, through atomos-syscall.
+//! The machine's clock as the steerer changes it and the synchronising
+//! process reads it: `clock_adjtime(2)` on the wall clock, through
+//! atomos-syscall.
 //!
 //! What each change asks of the kernel is worked out by [`timex`], a pure
 //! function its tests hold to the kernel's units -- the frequency in parts
@@ -43,7 +44,7 @@ impl Kernel for Clock {
     }
 
     fn marked_synchronised(&mut self) -> Result<bool, i32> {
-        atomos_time_record::waiting::synchronisation()
+        synchronisation()
             .map(|(unsynchronised, _)| !unsynchronised)
             .map_err(Errno::raw_os_error)
     }
@@ -56,9 +57,24 @@ impl Kernel for Clock {
     }
 }
 
+/// What the kernel says of the clock's synchronisation -- `clock_adjtime(2)`
+/// on the wall clock, read and never changed: whether it is marked
+/// unsynchronised, and its maximum error in microseconds. The synchronising
+/// process's own reading, which it says the clock synchronised by beside
+/// the quorum (decision 0207); every other program learns how the clock
+/// stands from the time service's interface ([`atomos_time_interface`]).
+///
+/// # Errors
+///
+/// The kernel's error, where it would not say.
+pub fn synchronisation() -> Result<(bool, i64), Errno> {
+    let (_, read) = clock_adjtime(&Timex::READ)?;
+    Ok((read.status.contains(TimexStatus::UNSYNC), read.maxerror))
+}
+
 impl crate::program::Clocks for Clock {
     fn synchronisation(&mut self) -> Result<(bool, i64), Errno> {
-        atomos_time_record::waiting::synchronisation()
+        synchronisation()
     }
 
     fn reading(&mut self) -> Result<crate::program::Reading, Errno> {
@@ -151,9 +167,8 @@ pub fn timex(change: Change, status: TimexStatus) -> Vec<Timex> {
 #[cfg(test)]
 mod tests {
     use atomos_syscall::time::{Timespec, TimexModes, TimexStatus};
-    use atomos_time_record::waiting::synchronisation;
 
-    use super::{Clock, moment, timex};
+    use super::{Clock, moment, synchronisation, timex};
     use crate::steering::{Change, Kernel, Leap, Moment};
 
     /// What `change` asks of the kernel, in the one call it is.

@@ -106,6 +106,44 @@ profile "atomos-time-steer" {
   # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
   ptrace (readby),
 }
+== /etc/apparmor.d/atomos-time-synchronised  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-time-synchronised service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-time-synchronised service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-time-synchronised" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-time mr,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=AF_UNIX
+  network unix dgram,
+  network unix seqpacket,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-time-synchronised",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
 == /etc/apparmor.d/atomos-time-wait  file, 0644, 0:0
 # Written by atomos: the AppArmor profile of the atomos-time-wait service, compiled from its manifest as its unit is (decision 0323).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -133,7 +171,11 @@ profile "atomos-time-wait" {
   owner /dev/shm/** rwkl,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
-  # RestrictAddressFamilies=none
+  # RestrictAddressFamilies=AF_UNIX
+  network unix dgram,
+  network unix seqpacket,
+  unix,
+  dbus,
   # The signals its manager stops it with, and those among its own processes.
   signal (receive) peer=unconfined,
   signal (send, receive) peer="atomos-time-wait",
@@ -255,20 +297,63 @@ Accept=no
 
 [Install]
 WantedBy=sockets.target
-== /etc/systemd/system/atomos-time-synchronised.path  file, 0644, 0:0
-# Written by atomos: what reaches atomos-time-synchronised.target.
+== /etc/systemd/system/atomos-time-synchronised.service  file, 0644, 0:0
+# Written by atomos: the atomos-time-synchronised service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
-Description=The clock synchronised by the time service, as /run/atomos-time/synchronised is there
+Description=Wait until the time service says the clock is synchronised, however late
+StartLimitIntervalSec=0
+OnSuccess=atomos-time-synchronised.target
+After=atomos-time.socket atomos-time.service
 
-[Path]
-PathExists=/run/atomos-time/synchronised
-Unit=atomos-time-synchronised.target
+[Service]
+Type=exec
+Slice=base-network.slice
+ExecStart=/usr/lib/atomos/atomos-time wait
+Restart=on-failure
+RestartSec=1s
+RestartSteps=6
+RestartMaxDelaySec=1min
+KillSignal=SIGKILL
+DynamicUser=yes
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=0.6
 
 [Install]
-WantedBy=paths.target
+WantedBy=multi-user.target
+X-AtomosStartedBecause=what waits for a synchronised clock is started when the time service says so
 == /etc/systemd/system/atomos-time-synchronised.target  file, 0644, 0:0
-# Written by atomos: what is reached once /run/atomos-time/synchronised is there.
+# Written by atomos: what atomos-time-synchronised reaches as it ends well.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=The clock synchronised by the time service
@@ -276,11 +361,11 @@ Description=The clock synchronised by the time service
 # Written by atomos: the atomos-time-wait service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
-Description=Wait until the kernel says the clock is set
+Description=Wait until the time service says the clock is set
 DefaultDependencies=no
 Conflicts=shutdown.target
-Wants=time-sync.target
-After=atomos-time.service
+Wants=time-sync.target atomos-time.socket
+After=atomos-time.socket atomos-time.service
 Before=time-sync.target shutdown.target
 
 [Service]
@@ -298,7 +383,7 @@ TimeoutStartSec=200s
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
 IPAddressDeny=any
-RestrictAddressFamilies=none
+RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
 PrivateDevices=yes
 NoNewPrivileges=yes
@@ -312,7 +397,7 @@ ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
 ProtectControlGroups=yes
-# ProtectClock= left out: it reads the kernel's discipline of the clock, which ProtectClock= refuses; without CAP_SYS_TIME the kernel refuses every change.
+ProtectClock=yes
 ProtectHostname=yes
 RestrictSUIDSGID=yes
 RemoveIPC=yes
@@ -321,12 +406,11 @@ RestrictNamespaces=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service memfd_secret
-SystemCallFilter=@clock
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
-X-AtomosExposure=0.8
+X-AtomosExposure=0.6
 
 [Install]
 WantedBy=multi-user.target
@@ -338,10 +422,15 @@ X-AtomosStartedBecause=time-sync.target is reached once the clock is set, which 
 Description=Keep the clock over NTS from servers that prove who they are
 Wants=modprobe@ptp_kvm.service
 After=nss-lookup.target modprobe@ptp_kvm.service
+Requires=atomos-time.socket
+After=atomos-time.socket
 
 [Service]
 Type=exec
 Slice=base-network.slice
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
 ExecStart=/usr/lib/atomos/atomos-time synchronise
 Restart=on-failure
 User=atomos-time
@@ -390,11 +479,26 @@ X-AtomosStartedBecause=the clock is kept for as long as the machine runs
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Before=boot-complete.target
+== /etc/systemd/system/atomos-time.socket  file, 0644, 0:0
+# Written by atomos: the socket of the atomos-time service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The socket of: Keep the clock over NTS from servers that prove who they are
+
+[Socket]
+ListenStream=/run/atomos-time/de.ts13.atomos.Time
+SocketMode=0666
+DirectoryMode=0755
+Accept=no
+
+[Install]
+WantedBy=sockets.target
 == /etc/systemd/system/boot-complete.target.requires/atomos-time.service  link to ../atomos-time.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-time-synchronised.service  link to ../atomos-time-synchronised.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-time-wait.service  link to ../atomos-time-wait.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-time.service  link to ../atomos-time.service, 0777, 0:0
-== /etc/systemd/system/paths.target.wants/atomos-time-synchronised.path  link to ../atomos-time-synchronised.path, 0777, 0:0
 == /etc/systemd/system/sockets.target.wants/atomos-time-steer.socket  link to ../atomos-time-steer.socket, 0777, 0:0
+== /etc/systemd/system/sockets.target.wants/atomos-time.socket  link to ../atomos-time.socket, 0777, 0:0
 == /etc/udev/rules.d/70-atomos-ptp-kvm.rules  file, 0644, 0:0
 # Written by atomos: who reads the hypervisor's clock (time, decision 0207).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -448,9 +552,10 @@ enable systemd-pstore.service
 
 # The units the time module runs:
 enable atomos-time-steer.socket
-enable atomos-time-synchronised.path
+enable atomos-time-synchronised.service
 enable atomos-time-wait.service
 enable atomos-time.service
+enable atomos-time.socket
 
 # The units the updates module runs:
 # systemd-boot-check-no-failures.service starts because a version on trial is marked good only after a start in which no unit failed (decision 0067)

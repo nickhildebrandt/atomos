@@ -19,9 +19,10 @@
 //! atomos machine takes (decision 0337: systemd-debug-generator, which
 //! would write it, is masked): the scrub's random
 //! delay, a day, so that a run is due at its moment and at a start rather
-//! than up to a day after; and atomos-time, which would set the clock to
-//! the host's at once (the hypervisor's clock, `/dev/ptp_kvm`; the effect
-//! run of 2026-12-25 saw it step the first start back 96 days) -- and its
+//! than up to a day after; and atomos-time, its socket with it, which
+//! would set the clock to the host's at once (the hypervisor's clock,
+//! `/dev/ptp_kvm`; the effect run of 2026-12-25 saw it step the first
+//! start back 96 days) -- and its
 //! wait with it, which would hold `time-sync.target`, and every timer after
 //! it, for its whole three minutes: the claim's start of the scrub, queued
 //! meanwhile, then ran a tenth of a second after the timer's own start and
@@ -139,7 +140,7 @@ const BY: &str = " by:";
 /// to fail. The minimum's and its record's hold without the clock: atomos
 /// Setup lays both at the day of the version it installs, the one that runs
 /// (decision 0094 as amended 2026-12-26).
-const UNSTARTED: [(&str, &str); 5] = [
+const UNSTARTED: [(&str, &str); 6] = [
     (
         "time:",
         "atomos-time is not started: the clock stays where the test began it",
@@ -163,6 +164,13 @@ const UNSTARTED: [(&str, &str); 5] = [
         "the writer is not started where the kernel does not say that the clock is set, and \
          atomos-time, which sets it, is not started: held to the claim's own words \
          ([`REFUSED`])",
+    ),
+    (
+        "updates:clock_wait_unprivileged",
+        "the claim asks the time service first whether the clock is set, so that the raise \
+         it starts again waits for it, and a time service that is not started says nothing: an \
+         error of its own, never a clock not yet set (D-20261224-1329-4), where the record it \
+         read before the interface said not yet",
     ),
 ];
 
@@ -283,9 +291,12 @@ const SET_ASIDE: &str = "96-atomos-test-set-aside.conf";
 /// started it ([`FOUND`]) -- `stat(1)`, within the service's own
 /// confinement, which reads a file anybody may, the unit expanded by
 /// systemd from the run's environment, its failure where there is no
-/// record let pass (`-`); and atomos-time
-/// and its wait not started; each a drop-in ([`SET_ASIDE`]) beside the
-/// image's units.
+/// record let pass (`-`); and atomos-time not started -- its socket with
+/// it, which would start it at the first question of its interface and,
+/// the service skipped, end that question unanswered: the time service
+/// there but failing at its start, where the machine is to have none at
+/// all, as before the interface (D-20261224-1329-4) -- nor its wait; each
+/// a drop-in ([`SET_ASIDE`]) beside the image's units.
 fn set_aside() -> Vec<Laid> {
     let found = format!(
         "[Service]\nExecStartPre=-/usr/bin/stat -c '{FOUND}%%.6Y{BY}${{TRIGGER_UNIT}}' {RECORD}\n"
@@ -293,6 +304,10 @@ fn set_aside() -> Vec<Laid> {
     [
         (TIMER, "[Timer]\nRandomizedDelaySec=0\n"),
         (SERVICE, found.as_str()),
+        (
+            "atomos-time.socket",
+            "[Unit]\nConditionPathExists=/atomos-test-keeps-the-clock\n",
+        ),
         (
             "atomos-time.service",
             "[Unit]\nConditionPathExists=/atomos-test-keeps-the-clock\n",

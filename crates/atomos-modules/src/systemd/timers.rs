@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What starts a service of atomos's own beside a target: a timer now and
-//! then, and a path unit at a request.
+//! then, and a path unit at a request; and what reaches a target of its
+//! own: a file there, or a service's success.
 
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
+use atomos_program_manifest::Stopped;
 use atomos_unit_file::written::Part;
 
 use super::{Activation, AtBoot, DIRECTORY, ID, Kind, Service, Stage, text_or_refusal, unit_of};
@@ -351,8 +353,9 @@ pub fn watch(rootfs: &mut Rootfs, module: ModuleId, watch: &Watch<'_>) -> Result
 }
 
 /// A target of atomos's own reached once a file marks a state of the
-/// machine -- `/run/atomos-time/synchronised`, the clock synchronised --
-/// whatever the moment: what is to run then is wanted by it
+/// machine -- the reason a version on trial left to start again, the file
+/// its own program writes last -- whatever the moment: what is to run then
+/// is wanted by it
 /// ([`Service::with`]), and started once the target is, unless it
 /// runs already or ran in a job that is still queued. A path unit starts
 /// it as the file is there (`PathExists=`); a target stays active once
@@ -363,8 +366,7 @@ pub fn watch(rootfs: &mut Rootfs, module: ModuleId, watch: &Watch<'_>) -> Result
 /// takes its request away: the mark is the state's, never consumed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Marked<'a> {
-    /// The target's unit name, `atomos-time-synchronised.target`; its path
-    /// unit has its name with `.path`.
+    /// The target's unit name; its path unit has its name with `.path`.
     pub target: &'a str,
     /// What it is, one line, for whoever reads `systemctl`.
     pub description: &'a str,
@@ -458,6 +460,103 @@ pub fn marked(rootfs: &mut Rootfs, module: ModuleId, marked: &Marked<'_>) -> Res
             &format!("../{name}"),
         ),
         format!("enabling {name}"),
+    )
+}
+
+/// A target of atomos's own reached once a state of the machine comes --
+/// the clock synchronised -- whatever the moment, by the one service that
+/// waits for it ([`Reached::by`]): the service ends well, exit 0, at that
+/// state alone, and systemd starts the target as it does (`OnSuccess=`,
+/// whose units systemd.unit(5) of systemd 257 has "activated when this
+/// unit enters the inactive state"). What is to run then is wanted by the
+/// target ([`Service::with`]) and started once the target is, unless it
+/// runs already; a target stays active once reached, so it is reached
+/// once a start of the machine. The state is the program's that knows it,
+/// asked over that program's interface: no file tells it a second time,
+/// and nothing polls. Unlike [`Marked`], which a file reaches.
+#[derive(Debug, Clone, Copy)]
+pub struct Reached<'a> {
+    /// The target's unit name: `atomos-time-synchronised.target`.
+    pub target: &'a str,
+    /// What it is, one line, for whoever reads `systemctl`.
+    pub description: &'a str,
+    /// The service that waits for the state and reaches the target as it
+    /// ends well, written with the target, its success starting it. Up once
+    /// it is started (`Type=simple` or `exec`): a oneshot's start lasts its
+    /// run and would hold what wants it -- the boot among it -- unfinished
+    /// as long as it waits, and one that remains after its exit never
+    /// enters the inactive state `OnSuccess=` follows. Stopped by `SIGKILL`
+    /// ([`Stopped::AtOnce`]): systemd.service(5) of systemd 257 counts an
+    /// end by `SIGTERM` as a clean one, so a stop -- the machine's among
+    /// them -- would reach the target. Starting nothing else on its success.
+    pub by: &'a Service,
+}
+
+/// Write a [`Reached`] target, and its service with `OnSuccess=` the
+/// target.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a target's name that is no unit's, a
+/// description that is not one line, a service whose start is its run or
+/// that remains after it, one a stop by `SIGTERM` would end, or one that
+/// starts another unit on its success already; what [`super::install`]
+/// refuses of the service; [`Error::Tree`], naming the unit. Nothing is
+/// written where it is refused.
+pub fn reached(rootfs: &mut Rootfs, module: ModuleId, reached: &Reached<'_>) -> Result<(), Error> {
+    let by = reached.by;
+    let refused = |problem: String| Error::Unsupported {
+        module: ID,
+        problem: format!("the target {}: {problem}", reached.target),
+    };
+    if !reached
+        .target
+        .strip_suffix(".target")
+        .is_some_and(super::sayable::is_unit_name)
+    {
+        return Err(refused("not a target's name".to_owned()));
+    }
+    if !super::sayable::sayable_value(reached.description) || reached.description.contains('%') {
+        return Err(refused(format!(
+            "{:?} is not one line a unit says as it is",
+            reached.description
+        )));
+    }
+    if !matches!(by.program.kind, Kind::Simple | Kind::Exec) {
+        return Err(refused(format!(
+            "the {} service is not up once it is started: its start would last as long as it \
+             waits, or it would never be inactive for its success to start the target",
+            by.program.name
+        )));
+    }
+    if by.program.stopped != Stopped::AtOnce {
+        return Err(refused(format!(
+            "the {} service is stopped by SIGTERM, which systemd counts as a clean end: a stop \
+             would reach the target",
+            by.program.name
+        )));
+    }
+    if let Some(then) = &by.then_starts {
+        return Err(refused(format!(
+            "the {} service starts {then} on its success already",
+            by.program.name
+        )));
+    }
+    let mut about = Part::new("Unit");
+    about.directive("Description", reached.description);
+    let target = text_or_refusal(&unit_of([about]), &format!("the target {}", reached.target))?;
+    // The service first, which is refused before anything is written where
+    // a unit cannot say it.
+    let mut service = by.clone();
+    service.then_starts = Some(reached.target.to_owned());
+    super::install(rootfs, module, &service)?;
+    super::write_unit(
+        rootfs,
+        &SystemFile {
+            path: format!("{DIRECTORY}/{}", reached.target),
+            contents: target,
+            because: format!("what {} reaches as it ends well", by.program.name),
+        },
     )
 }
 
@@ -587,8 +686,11 @@ mod tests {
 
     use atomos_modulekit::effects::Place;
     use atomos_modulekit::rootfs::{Content, Rootfs};
+    use atomos_program_manifest::{Kind, ProgramManifest, Stopped};
 
-    use super::{Deadline, Marked, deadline, marked, written_by_deadline};
+    use super::{
+        Deadline, Marked, Reached, Service, deadline, marked, reached, written_by_deadline,
+    };
 
     /// The deadline of `atomos-thing`, counted from the keyring as well.
     fn after_the_keyring() -> Deadline<'static> {
@@ -786,6 +888,148 @@ mod tests {
             target: "atomos-x-synchronised.target",
             description: "The clock synchronised",
             file: "/run/atomos-x/synchronised",
+        }
+    }
+
+    /// The program that waits, with no bound, for the clock synchronised,
+    /// as a test names it: up once executed, killed at a stop.
+    fn waiter() -> ProgramManifest {
+        ProgramManifest {
+            kind: Kind::Exec,
+            stopped: Stopped::AtOnce,
+            ..ProgramManifest::new("atomos-x-synchronised", "Wait for the clock synchronised")
+                .running(&["/usr/bin/x", "wait"])
+        }
+    }
+
+    /// Its service.
+    fn waiting() -> Service {
+        Service::declared(waiter())
+    }
+
+    /// Requirement: a target reached once a state of the machine comes,
+    /// whatever the moment, by the service that waits for it and ends well
+    /// there -- once a start, as a target stays active -- and no file (the
+    /// coordinator's ruling of 2026-12-26). Technique: one representative,
+    /// the target's whole text and the service's lines that reach it.
+    /// Oracle: systemd.unit(5) -- `OnSuccess=` -- systemd.service(5) --
+    /// `Type=exec`, `KillSignal=` -- and systemd.target(5), a target's
+    /// default dependencies.
+    #[test]
+    fn a_reached_target_is_started_by_its_waiter_s_success_alone() {
+        let mut rootfs = Rootfs::new();
+        let by = waiting();
+        reached(
+            &mut rootfs,
+            super::ID,
+            &Reached {
+                target: "atomos-x-synchronised.target",
+                description: "The clock synchronised",
+                by: &by,
+            },
+        )
+        .expect("written");
+        assert_eq!(
+            below_the_header(&rootfs, "atomos-x-synchronised.target"),
+            "[Unit]\nDescription=The clock synchronised\n"
+        );
+        let service = below_the_header(&rootfs, "atomos-x-synchronised.service");
+        for line in [
+            "OnSuccess=atomos-x-synchronised.target",
+            "Type=exec",
+            "KillSignal=SIGKILL",
+            "ExecStart=/usr/bin/x wait",
+        ] {
+            assert!(
+                service.lines().any(|said| said == line),
+                "{line}: {service}"
+            );
+        }
+        // No path unit: no file tells the state.
+        assert!(
+            !rootfs.changes().iter().any(|path| {
+                std::path::Path::new(path)
+                    .extension()
+                    .is_some_and(|extension| extension == "path")
+            }),
+            "{:?}",
+            rootfs.changes()
+        );
+    }
+
+    /// Requirement: what a unit cannot say as it is given, and a waiter
+    /// whose start would hold the boot, whose stop would reach the target or
+    /// whose success starts another unit already, is refused, and nothing
+    /// written. Technique: equivalence partitioning over each part -- a
+    /// name that is no target's or no unit's, a description of two lines or
+    /// with a specifier, a oneshot, one that remains after its exit, one
+    /// stopped as anything is, one that starts another unit on its success.
+    /// Oracle: systemd.unit(5)'s names, specifiers and `OnSuccess=`;
+    /// systemd.service(5)'s `Type=` and its clean exit signals.
+    #[test]
+    fn a_reached_target_a_unit_cannot_say_or_its_waiter_would_hold_or_reach_wrongly_is_refused() {
+        let oneshot = Service::declared(ProgramManifest {
+            kind: Kind::Oneshot,
+            ..waiter()
+        });
+        let standing = Service::declared(ProgramManifest {
+            kind: Kind::Standing,
+            ..waiter()
+        });
+        let terminated = Service::declared(ProgramManifest {
+            stopped: Stopped::AsAnything,
+            ..waiter()
+        });
+        let mut starting = waiting();
+        starting.then_starts = Some("atomos-y".to_owned());
+        let by = waiting();
+        for (target, description, service, named) in [
+            ("atomos-x.service", "The clock", &by, "not a target's name"),
+            ("../x.target", "The clock", &by, "not a target's name"),
+            ("atomos-x.target", "two\nlines", &by, "\"two\\nlines\""),
+            ("atomos-x.target", "100%", &by, "\"100%\""),
+            (
+                "atomos-x.target",
+                "The clock",
+                &oneshot,
+                "not up once it is started",
+            ),
+            (
+                "atomos-x.target",
+                "The clock",
+                &standing,
+                "not up once it is started",
+            ),
+            (
+                "atomos-x.target",
+                "The clock",
+                &terminated,
+                "stopped by SIGTERM",
+            ),
+            (
+                "atomos-x.target",
+                "The clock",
+                &starting,
+                "starts atomos-y on its success",
+            ),
+        ] {
+            let mut rootfs = Rootfs::new();
+            let said = reached(
+                &mut rootfs,
+                super::ID,
+                &Reached {
+                    target,
+                    description,
+                    by: service,
+                },
+            )
+            .expect_err("refused")
+            .to_string();
+            assert!(
+                said.contains(&format!("the target {target}: ")) && said.contains(named),
+                "{named}: {said}"
+            );
+            assert!(rootfs.changes().is_empty(), "{said}");
         }
     }
 

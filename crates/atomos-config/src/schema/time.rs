@@ -40,16 +40,19 @@ pub const NTS_KE: u16 = 4460;
 /// Where `atomos-time`, the time service (decision 0207), is: among the
 /// programs atomos writes, in every image. Its units keep the clock on every
 /// machine, and on one that serves time ([`serves`]) serve it too; its
-/// `wait` is how a unit that judges by the clock asks the kernel whether the
-/// clock is set.
+/// `wait` is how a unit that judges by the clock asks the time service
+/// whether the clock is set.
 pub const PROGRAM: &str = atomos_programs::TIME.path;
 
 /// The command that waits up to `seconds` for the clock to be set, as the
-/// kernel says it (`STA_UNSYNC` clear, a second of error at most): `atomos-time
-/// wait`, which ends well once it is and with status [`NOT_YET`] once the time
-/// is up -- at once, asking once, where `seconds` is 0. What the units that
-/// judge by the clock and their claims run: the steerer alone marks the
-/// kernel's clock, and only from sources that proved who they are.
+/// time service says it over its interface (decision 0207: synchronised
+/// from sources that met the quorum, and the kernel's `STA_UNSYNC` clear, a
+/// second of error at most): `atomos-time wait`, which ends well once it is
+/// and with status [`NOT_YET`] once the time is up, or at once where
+/// nothing can set the clock -- told how the clock stands now, where
+/// `seconds` is 0. What the units that judge by the clock and their claims
+/// run: the steerer alone marks the kernel's clock, and only from sources
+/// that proved who they are.
 #[must_use]
 pub fn waited(seconds: u32) -> String {
     format!("{PROGRAM} wait {seconds}")
@@ -58,13 +61,8 @@ pub fn waited(seconds: u32) -> String {
 /// The status `atomos-time wait` ends with once its time is up and the clock
 /// is not set: the program's own (`atomos_time::program::NOT_YET`, held
 /// equal to it by a test of the `updates` module's), apart from 1 -- the
-/// kernel would not say how the clock stands.
+/// time service would not say how the clock stands.
 pub const NOT_YET: u8 = 3;
-
-/// Where the time service says what it knows, which `atomos-time status`
-/// reads: the program's own place for it, which a test of the time module
-/// holds this to.
-pub const STATUS: &str = "/run/atomos-time/status";
 
 /// The account the time service's synchronising process runs as: a service
 /// account of its own, as the steerer's socket is owned by it and answers
@@ -74,6 +72,12 @@ pub const ACCOUNT: &str = "atomos-time";
 /// The time service's synchronising unit: `atomos-time synchronise`, its
 /// own account, the internet and no capability (decision 0207).
 pub const SYNCHRONISER_UNIT: &str = "atomos-time.service";
+
+/// Its socket unit, where its interface is (`de.ts13.atomos.Time`):
+/// listening from the start of the boot, it starts [`SYNCHRONISER_UNIT`] at
+/// the first connection -- so that whatever stops the synchronising
+/// process for good stops this too, or the next question starts it again.
+pub const SYNCHRONISER_SOCKET: &str = "atomos-time.socket";
 
 /// Its steering unit: `atomos-time steer`, started by its socket once a
 /// boot, holding `CAP_SYS_TIME` and nothing else, with no network.
@@ -87,17 +91,23 @@ pub const STEERER_UNIT: &str = "atomos-time-steer.service";
 pub const STEERER_ACCOUNT: &str = "atomos-time-steer";
 
 /// What provides `time-sync.target` beside them: `atomos-time wait`, until
-/// the kernel says the clock is set.
+/// the time service says the clock is set.
 pub const WAITER_UNIT: &str = "atomos-time-wait.service";
 
-/// The target reached once the time service marks the clock synchronised
+/// The target reached once the time service says the clock synchronised
 /// on a start -- from sources that met its quorum, or the hypervisor's
 /// clock -- and never before, however long that takes: what is to happen
 /// once the clock is set, whenever it is set, is wanted by it. Unlike
 /// `time-sync.target`, which [`WAITER_UNIT`] lets be reached once its
 /// wait runs out, so that the calendar's timers start with the clock as it
-/// is. Its path unit starts it as the marker appears, once a start.
+/// is. [`SYNCHRONISED_WAITER_UNIT`] reaches it as it ends well, once a
+/// start.
 pub const SYNCHRONISED_TARGET: &str = "atomos-time-synchronised.target";
+
+/// What reaches [`SYNCHRONISED_TARGET`]: `atomos-time wait` with no bound,
+/// ending well only once the time service says the clock synchronised,
+/// the target started by its success (`OnSuccess=`, decision 0207).
+pub const SYNCHRONISED_WAITER_UNIT: &str = "atomos-time-synchronised.service";
 
 /// The account the time service's server runs as, `atomos-time serve`
 /// (roadmap M5.155): a service account of its own, as it holds the key its

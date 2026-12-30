@@ -134,7 +134,7 @@ fn measurement(reading: Reading) -> Measurement<()> {
 #[cfg(test)]
 mod tests {
     use std::collections::VecDeque;
-    use std::io::Write as _;
+    use std::io::{Read as _, Write as _};
     use std::os::fd::AsFd as _;
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
@@ -147,7 +147,7 @@ mod tests {
     use atomos_syscall::time::Timespec;
     use atomos_syscall_process::Errno;
     use atomos_testkit::timeout::Timeout;
-    use atomos_time_record::State;
+    use atomos_time_interface::{Standing, State};
     use proptest::strategy::Strategy as _;
 
     use super::measurement;
@@ -207,7 +207,7 @@ mod tests {
                 synchroniser.hypervisor(&mut hypervisor, &mut journal);
                 let first = synchroniser.status();
                 let mut rounds = 1;
-                while !synchroniser.status().synchronised && rounds < 64 {
+                while synchroniser.status().standing != Standing::Synchronised && rounds < 64 {
                     due(&mut synchroniser);
                     synchroniser.hypervisor(&mut hypervisor, &mut journal);
                     rounds += 1;
@@ -216,14 +216,14 @@ mod tests {
             });
         // Its first reading is the source's alone, not yet trusted: the
         // clock is unsynchronised, the offset recorded.
-        assert!(!first.synchronised);
+        assert_ne!(first.standing, Standing::Synchronised);
         assert_eq!(first.sources[0].name, "hypervisor");
         assert_eq!(first.sources[0].state, State::Outvoted);
         assert_eq!(first.sources[0].offset, Some(3 * NANOSECONDS));
         // A few readings on, the clock was stepped by the three seconds it
         // was behind, once, and is synchronised with nothing left to take.
         assert!(rounds < 64, "{rounds} readings");
-        assert!(last.synchronised, "{last:?}");
+        assert_eq!(last.standing, Standing::Synchronised, "{last:?}");
         assert_eq!(last.sources[0].state, State::Agreeing);
         assert_eq!(last.offset, Some(0));
         assert_eq!(*behind.lock().expect("the cell"), 0);
@@ -639,45 +639,69 @@ mod tests {
     /// Verifies: REQ-TIME-42, REQ-TIME-199. Technique: scenario. Oracle: specification.
     ///
     /// The round that finds the kernel holds no hypervisor's clock, on a
-    /// machine with no server, tells the waiters before it waits: a round
-    /// with nothing to wait on waits its whole bound, and a marker made only
-    /// at the next round would hold `time-sync.target` that long (the joint
-    /// look of 2026-12-28: the waiter's three minutes at every boot, and its
-    /// restart past every mend's bound).
+    /// machine with no server, tells the interface's callers before it
+    /// waits: a round with nothing to wait on waits its whole bound, and a
+    /// word published only at the next round would hold `time-sync.target`
+    /// that long (the joint look of 2026-12-28: the waiter's three minutes
+    /// at every boot, and its restart past every mend's bound). A call
+    /// that came before the round is answered within its wait, however
+    /// short, with the word.
     #[test]
     fn a_round_that_misses_the_hypervisor_s_clock_tells_the_waiters_before_it_waits() {
         let directory = tempfile::tempdir().expect("a directory");
-        let unsettable = directory
-            .path()
-            .join(atomos_time_record::waiting::UNSETTABLE);
+        let path = directory.path().join(atomos_time_interface::INTERFACE);
         let behind = Arc::new(Mutex::new(3 * NANOSECONDS));
         let mut journal = Recording::default();
-        let (marked, _, _) = steering(directory.path(), (&behind, EPOCH), || {
+        let (answer, _, _) = steering(directory.path(), (&behind, EPOCH), || {
             let mut synchroniser = synchroniser(&[], true, directory.path());
+            let listener = std::os::unix::net::UnixListener::bind(&path).expect("bound");
+            synchroniser.serve_on(
+                atomos_time_interface::server::Server::listening(
+                    listener,
+                    atomos_time_interface::server::Product {
+                        name: "atomos-time",
+                        version: "0",
+                    },
+                    synchroniser.status(),
+                )
+                .expect("served"),
+            );
+            let mut caller = std::os::unix::net::UnixStream::connect(&path).expect("connected");
+            caller
+                .write_all(b"{\"method\":\"de.ts13.atomos.Time.Status\"}\0")
+                .expect("called");
             synchroniser.round(
                 &mut Prepared(VecDeque::from([Err(Unread::Unregistered)])),
                 Duration::ZERO,
                 &mut journal,
             );
-            unsettable.exists()
+            // Answered within the round, or not at all: what was sent is
+            // there to read, and nothing is waited for.
+            caller.set_nonblocking(true).expect("not waiting");
+            let mut answer = Vec::new();
+            let mut byte = [0_u8; 1];
+            while caller.read_exact(&mut byte).is_ok() && byte[0] != 0 {
+                answer.push(byte[0]);
+            }
+            String::from_utf8(answer).expect("text")
         });
-        assert!(marked, "{journal:?}");
+        assert!(
+            answer.contains("\"standing\":\"unsettable\""),
+            "{answer} {journal:?}"
+        );
     }
 
     /// Verifies: REQ-TIME-42, REQ-TIME-199, M5.189, M5.250. Technique: state-transition. Oracle: specification.
     ///
-    /// The waiters' second marker: never while the clock may still come,
+    /// The clock said unsettable: never while the clock may still come,
     /// at once where the kernel holds none and no server is configured,
     /// and withdrawn once a clock is read after all.
     #[test]
     fn nothing_sets_the_clock_once_the_hypervisor_s_is_missed_until_one_is_read() {
         let directory = tempfile::tempdir().expect("a directory");
-        let unsettable = directory
-            .path()
-            .join(atomos_time_record::waiting::UNSETTABLE);
         let behind = Arc::new(Mutex::new(3 * NANOSECONDS));
         let mut journal = Recording::default();
-        let ((on_time, (within, missed, marked), (withdrawn, taken_away)), _, _) =
+        let ((on_time, (within, missed, said_unsettable), (withdrawn, said_after)), _, _) =
             steering(directory.path(), (&behind, EPOCH), || {
                 let mut hypervisor = Ahead {
                     behind: Arc::clone(&behind),
@@ -692,7 +716,7 @@ mod tests {
                     synchroniser.unsettable()
                 };
                 // None the kernel holds, and no server to ask: nothing
-                // can, and the waiters are told at once.
+                // can, and the interface says so at once.
                 let mut synchroniser = synchroniser(&[], true, directory.path());
                 let within = synchroniser.unsettable();
                 synchroniser.hypervisor(
@@ -700,23 +724,30 @@ mod tests {
                     &mut journal,
                 );
                 let missed = synchroniser.unsettable();
-                synchroniser.marked(false, &mut journal);
-                let marked = unsettable.exists();
-                // Read after all, late: the word is withdrawn, and its marker.
+                let said_unsettable = synchroniser.synchronisation(false).standing;
+                // Read after all, late: the word is withdrawn.
                 due(&mut synchroniser);
                 synchroniser.hypervisor(&mut hypervisor, &mut journal);
                 let withdrawn = synchroniser.unsettable();
-                synchroniser.marked(false, &mut journal);
                 (
                     on_time,
-                    (within, missed, marked),
-                    (withdrawn, !unsettable.exists()),
+                    (within, missed, said_unsettable),
+                    (withdrawn, synchroniser.synchronisation(false).standing),
                 )
             });
         assert!(!on_time);
         assert!(!within);
-        assert!(missed && marked);
-        assert!(!withdrawn && taken_away);
+        assert!(missed);
+        assert!(
+            matches!(
+                &said_unsettable,
+                Standing::Unsettable { reason }
+                    if reason.starts_with("no server to ask, and the hypervisor's clock unread: ")
+            ),
+            "{said_unsettable:?}"
+        );
+        assert!(!withdrawn);
+        assert_eq!(said_after, Standing::Unset);
         assert_eq!(journal.of(&HYPERVISOR_CLOCK_UNREAD).len(), 1, "{journal:?}");
     }
 }

@@ -2091,8 +2091,7 @@ can test.
 | `atomos-dyndns-interface` | What the dynamic DNS client and the build that sets it up share (decision 0367): where the build writes its settings, and the name of the credential the keyring gives its unit |
 | `atomos-ntp` | The Network Time Protocol as atomos keeps time by it (decision 0153): NTPv4's packets, NTS's key exchange and cookies, and the filter, selection and clock control of ntp-proto adopted, pure, with no process, socket or clock of its own |
 | `atomos-time` | The time service (decision 0207): the clock kept over NTS from servers of independent operators, and from the hypervisor's clock on a virtual machine, by a process with the network and no privilege, and set by one that holds CAP_SYS_TIME alone and every step and slew to its bounds; and served, over NTS and plain NTP, by a fourth process with an account of its own where the machine runs networks; and the journal kept for its days by the clock as it set it (decision 0295) |
-| `atomos-time-record` | The time service's status record (decision 0207), its one definition -- its types, its place, its reader and its writer: what the synchroniser knows of the clock and of each source, which `atomos-time status`, its server, `atomos-time trusted` -- what the backup's thinning asks -- and the synchroniser started again in a boot read, and which atomos-testd writes for the world's time servers; and the one wait for the clock, which the time service's wait and the updater's check of the minimum version wait by |
-| `atomos-time-interface` | What the time service and the build that sets it up share (decisions 0207 and 0367): where the build writes the service's configuration |
+| `atomos-time-interface` | The time service's interface (decision 0207, D-20261224-1329-4), de.ts13.atomos.Time on atomos's own Varlink, its one definition: the clock's synchronisation -- how it stands, how exact, from whom, or why nothing can set it, and this boot's last trusted moment and whether its clock jumped -- as the interface carries it and `atomos-time status` prints it; the one client every program that asks or waits for the clock calls, every wait of it with a deadline; and the one server the synchronising process and atomos-testd's world serve it by, its connections taken through atomos-serving's core. Beside it what the time service and the build that sets it up share (decision 0367): where the build writes the service's configuration. It replaced `atomos-time-record`, the status record, on 2026-12-30 |
 | `atomos-node` | The agent every machine runs (Q-366): the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away; the machine's metrics, read from the providers of `io.systemd.Metrics` its configuration installs at one clock and shipped as OpenTelemetry's metrics over the same client, a buffer on disk while the receiver is away (decision 0324); and, on a member of a site's cluster, the cluster's authorities laid down, how k3s joins and what its kubelet keeps of the machine for the base; and the networks kept apart that the machine is a client of, observed without privilege for a device that reaches it directly past their provider |
 | `atomos-node-health` | The health part of the agent every machine runs (roadmap M7.16, decision 0256 §6): the hardware monitors' alarms and temperatures against their critical marks, and the memory controllers' counts of corrected and uncorrected errors, watched by the kernel's notifications and announcements and read again each minute, each change said once in the journal as a message of the catalogue, and its verdict told to systemd; a program of its own beside atomos-node, which links no TLS for it |
 | `atomos-device-plugin` | The core of the kubelet's device plugin that hands /dev/kvm to a cluster's pods where KubeVirt does not (decision 0386, roadmap M9.54), to be a program of its own beside atomos-node: the resource's name chosen by one function, the device as the kernel has it, the devices advertised, a container's allocation of the device node alone and never a mount, and the kubelet's directory of plugins reconciled -- its messages and its gRPC transport to come on atomos-protobuf and atomos-http |
@@ -2374,8 +2373,9 @@ inherited from the workspace, each by the crate it is:
   consumer. A second copy of a protocol, held to the same vectors, is not
   written: it is a second definition that drifts wherever the vectors do
   not reach. `atomos-clocks-interface`, `atomos-shell-interface`,
-  `atomos-scanner-interface`, `atomos-network-plan` and
-  `atomos-time-record` are of this kind, named before the rule was.
+  `atomos-scanner-interface` and `atomos-network-plan` are of this kind,
+  named before the rule was, as `atomos-time-record` was until the time
+  service's interface, `atomos-time-interface`, replaced it (2026-12-30).
 - `atomos-init`, `atomos-pools`, `atomos-pools-model`, `atomos-connection-table`,
   `atomos-trial-generator`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
   `atomos-ingress-definition`, `atomos-wake`, `atomos-hotplug`, `atomos-peer`, `atomos-location`,
@@ -2518,8 +2518,9 @@ inherited from the workspace, each by the crate it is:
   is read by, on `atomos-terminal-text`, whose one quoted form a
   refusal's words travel in on the push's verdict line, and what a
   server's cluster said in the machine's report, on
-  `atomos-time-record`, whose one wait for the clock the check of the
-  minimum version waits by where its verdict needs a clock its keeper set
+  `atomos-time-interface`, whose one client's wait for the clock the check
+  of the minimum version waits by where its verdict needs a clock its keeper
+  set (`atomos-time-record`'s wait until 2026-12-30)
   (decision 0078, as amended 2026-12-26) -- never on `atomos-time`, a
   program (§5d rule 4) -- on `atomos-etcd`, the one reader of a cluster's
   etcd, which a server of a cluster's restart into a version is admitted by
@@ -2924,11 +2925,12 @@ inherited from the workspace, each by the crate it is:
   `atomos-dyndns-interface` for the client's file's place and its
   credential's name, which the dyndns block's claims name, and
   `atomos-modules` links `atomos-dyndns` for its type of the settings and
-  both names -- pure functions and data. `atomos-dyndns-interface` and
-  `atomos-time-interface` depend on nothing of this project: the place of
-  the dynamic DNS client's file and its credential's name, and the place of
-  the time service's configuration, each a constant the program and the
-  build both link in place of the program's library (§5d rule 4).
+  both names -- pure functions and data. `atomos-dyndns-interface`
+  depends on nothing of this project: the place of the dynamic DNS
+  client's file and its credential's name, a constant the program and the
+  build both link in place of the program's library (§5d rule 4); the
+  place of the time service's configuration is such a constant too, held
+  by `atomos-time-interface` beside the time service's interface (below).
 - `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
   over, and `atomos-http-agent`, the policy, bounded read and failures it
   fetches with (decision 0405), on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
@@ -3200,7 +3202,8 @@ inherited from the workspace, each by the crate it is:
   take the socket systemd hands, on `atomos-peer`, which names the
   steerer's caller (decision 0216), on `atomos-secret`, the one reader of
   the credentials its server's certificate and key are handed in (decision
-  0156), on `atomos-time-record`, its status record's one definition, on
+  0156), on `atomos-time-interface`, its interface's one definition, its
+  one server and its one client (D-20261224-1329-4), on
   `jiff`, which writes a saved time as RFC 3339 says it, on
   `atomos-version` and on `atomos-yaml`, which reads the file the build
   writes for it (decision 0207). It runs on the target,
@@ -3208,8 +3211,8 @@ inherited from the workspace, each by the crate it is:
   keyring, not the vault, nothing from the build side: a clock is what
   every certificate and signature beneath them is judged by.
   `atomos-modules` reads its writer of that file and the places of the
-  machine its units name -- the socket, the status record, the lists it
-  reads (`program::Context::of_the_machine`) -- pure functions and data,
+  machine its units name -- the steerer's socket, the interface's, the
+  lists it reads (`program::Context::of_the_machine`) -- pure functions and data,
   so that what the build writes and what the program reads are one format;
   `atomos-config` reads where that file is from `atomos-time-interface`
   (`CONFIGURATION`), which its claims and the project's coherence name
@@ -3218,25 +3221,42 @@ inherited from the workspace, each by the crate it is:
   program's dependency (§5d rule 4): it reads the hypervisor's clock and
   sets and marks the prober's through `atomos-syscall`, marks a machine's
   unsynchronised for a claim by the one write of a mark the steerer makes
-  too (`atomos_syscall::time::Timex::marking`), and writes the
-  record the world's time servers -- `atomos-time serve` itself -- answer
-  from through `atomos-time-record` (decision 0132); the oracle of its own
+  too (`atomos_syscall::time::Timex::marking`), and serves the world's
+  clock to the world's time servers -- `atomos-time serve` itself -- over
+  the time service's interface by `atomos-time-interface`'s server on a
+  thread of its own (`serving::Serving`; decision 0132); the oracle of its own
   NTS client runs the server's function, a development dependency alone.
-- `atomos-time-record` depends on nothing of this project but
-  `atomos-syscall-process`, whose `replace` is the one way a file's content
-  is replaced (§5d rule 52), and `atomos-syscall`, through which its wait
-  for the clock asks the kernel and watches the record's directory. It is
-  the time service's status record's one definition -- its types, its
-  place, its reader and its writer -- which the synchroniser writes,
-  `atomos-time status`, `atomos-time serve`, `atomos-time trusted` and the
-  synchroniser started again in a boot (this boot's last trusted moment
-  and whether its clock jumped) read, and `atomos-testd`
-  writes for the world's time servers (decision 0132): two programs write
-  it, so whoever reads or writes the record inherits nothing else through
-  it. Beside it the markers the time service keeps by the record, and the
-  one wait for the clock (`waiting`), which `atomos-time wait` and the
-  updater's check of the minimum version both wait by (decision 0078, as
-  amended 2026-12-26).
+- `atomos-time-interface` depends on `atomos-varlink`, the protocol it is
+  carried by (decision 0136), on `atomos-serving`, the one serving core
+  its server takes its connections through -- its one paused accept and
+  the interface's caps, per user and in all, with a reserve past the
+  people's half for the system's own callers (decision 0381) -- and on
+  `atomos-event-loop`, the core's loop, on `atomos-peer`, by which every
+  connection's user is named (decision 0216), on `atomos-syscall` for the
+  flags its server's owner waits with, the eventfd that wakes a server on
+  a thread of its own and the watch a waiter with no bound keeps on its
+  socket's directory, on `atomos-syscall-process`, whose error number a
+  wait fails with (decision 0200), on `atomos-error` and `atomos-journal`,
+  which say why a connection was ended, on `atomos-json`, in which Varlink
+  carries a synchronisation, and on `atomos-namespace`, which builds the
+  interface's name and its socket's (decision 0319). It is the time
+  service's interface's one definition -- its types, their wire form and
+  printed form, its one client and its one server -- which the
+  synchronising process serves, `atomos-time wait`, `status`, `trusted`
+  and `serve` and the updater's check of the minimum version ask, and
+  `atomos-testd` serves for the world's time servers (decision 0132): two
+  programs serve it and more ask it, so it is a crate of its own, and
+  whoever serves or asks the interface inherits nothing of the time
+  service through it. Every wait of its client has a deadline, and a
+  service that cannot be reached or does not answer within the client's
+  bound is an error of its own, never a clock set. Beside it the place of
+  the time service's configuration (decision 0367). **Amended 2026-12-30**
+  (timeinterface, D-20261224-1329-4): it replaced `atomos-time-record`,
+  which depended on `atomos-syscall-process` and `atomos-syscall` alone
+  and held the time service's status record -- its types, its place, its
+  reader and its writer, two programs writing it -- the markers beside it
+  and the one wait for the clock (`waiting`), which asked the kernel and
+  watched the record's directory.
 - `atomos-release-index` depends on nothing of this project but
   `atomos-cryptography`, whose composite signs each note under a namespace
   of its own and whose SHA-512 names an index in its timestamp, and

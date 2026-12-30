@@ -65,15 +65,11 @@ atomos-secret = { workspace = true }
 atomos-syscall = { workspace = true }
 # The error number those calls fail with (decision 0200).
 atomos-syscall-process = { workspace = true }
-# Where its configuration is, which the build names too (decision 0367,
-# §5d rule 4).
+# The time service's interface (decision 0207): what the synchronising
+# process says over it, and its one client, which `atomos-time status`,
+# `wait` and `trusted` and the server of the clock ask by; and where its
+# configuration is, which the build names too (decision 0367, §5d rule 4).
 atomos-time-interface = { workspace = true }
-# Its status record's one definition, which its server answers from and
-# atomos-testd writes for the world's time servers (decision 0207), and the
-# one wait for the clock beside it, which `atomos-time wait` and the
-# updater's check of the minimum version wait by (decision 0078, as amended
-# 2026-12-26).
-atomos-time-record = { workspace = true }
 # What it says to --version, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
 # The file the build writes, read as every file of atomos is (decision

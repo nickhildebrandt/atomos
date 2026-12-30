@@ -188,7 +188,9 @@ lands), which clears the kernel's `STA_UNSYNC` once its sources agree.
   it with the desktop now, confined as M12.1 says.
 - **The time service's own detail.** The service of roadmap M5.133 writes each
   source's part -- its operator, whether it agrees, why it is not reached
-  -- to `/run/atomos-time/status`. Once that service is on develop, the
+  -- to `/run/atomos-time/status` (since 2026-12-30 it says them over its
+  interface, `de.ts13.atomos.Time`, and writes no record: decision 0207 as
+  amended). Once that service is on develop, the
   Date & Time page can show it below the synchronisation: roadmap
   M22.135.
 

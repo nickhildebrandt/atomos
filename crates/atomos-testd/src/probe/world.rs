@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use atomos_error::said;
 use atomos_test_world::Kind;
 
-use super::clock::SERVED_AT;
+use super::clock::{INTERFACE, SERVED_AT};
 use super::{Address, INTERNET, Internet, Network, Prober, RUN, Side, Stand, itself, run};
 use crate::answer::start;
 use crate::asked::Service;
@@ -218,8 +218,12 @@ pub(super) fn where_the_world_has(zone: &crate::dns::Zone, host: &str) -> Option
 /// keeps the clock itself, so that the clock has one keeper: the time
 /// service would steer it too, towards the hypervisor's at a slew's pace,
 /// after a second of error the kernel's start leaves -- through its
-/// steerer, which its socket starts again where it is asked.
-const OWN_KEEPERS: [&str; 3] = [
+/// steerer, which its socket starts again where it is asked. The time
+/// service's own socket with it: its interface's, which would start it
+/// again at the next question anything of the prober asks it
+/// (D-20261224-1329-4).
+const OWN_KEEPERS: [&str; 4] = [
+    "atomos-time.socket",
     "atomos-time.service",
     "atomos-time-steer.socket",
     "atomos-time-steer.service",
@@ -250,7 +254,7 @@ pub(super) fn timekept(
     run(&[&["systemctl", "stop"][..], &OWN_KEEPERS].concat())?;
     super::clock::kept(
         (truth, keeping.ahead),
-        (Path::new(keeping.socket), Path::new(keeping.record)),
+        (Path::new(keeping.socket), Path::new(keeping.interface)),
         keeping.set,
     )
 }
@@ -270,9 +274,10 @@ const TIME_SERVER: &str = "/usr/lib/atomos/atomos-time";
 
 /// How the world's time server is started in `namespace`, answering at
 /// each of `addresses` -- NTP on 123, NTS's key exchange on 4460 -- with
-/// `certificate` and `key`, from the record at `record`: `atomos-time serve
-/// RECORD`, atomos's own, as a transient service of systemd's with a
-/// transient socket, as a machine that serves time runs it -- its sockets
+/// `certificate` and `key`, from the synchronisation the time service's
+/// interface at `interface` serves: `atomos-time serve INTERFACE`, atomos's
+/// own, as a transient service of systemd's with a transient socket, as a
+/// machine that serves time runs it -- its sockets
 /// from systemd, bound in the namespace (`NetworkNamespacePath=` on the
 /// socket, systemd.exec(5)), its certificate and key systemd's credentials
 /// -- under an account made for it alone, and saying on the prober's
@@ -281,7 +286,7 @@ fn served(
     namespace: &str,
     addresses: &[Ipv4Addr],
     (certificate, key): (&Path, &Path),
-    record: &str,
+    interface: &str,
 ) -> Vec<String> {
     let inside = format!("NetworkNamespacePath=/run/netns/{namespace}");
     let mut argv = vec![
@@ -312,7 +317,7 @@ fn served(
         "--property=StandardError=journal+console".to_owned(),
         TIME_SERVER.to_owned(),
         "serve".to_owned(),
-        record.to_owned(),
+        interface.to_owned(),
     ]);
     argv
 }
@@ -496,11 +501,11 @@ impl Prober {
     /// answering at their addresses -- the world's names' or their own --
     /// over NTS, with the certificate the run's world was handed. atomos's
     /// own server is the server, a namespace's own ([`served`]), which
-    /// serves the prober's clock as this daemon keeps it and records it
-    /// ([`super::clock::RECORD`]) -- on the virtual clock listening at
-    /// [`super::clock::SERVED_AT`] alone, behind this daemon run again as
-    /// `serve-time`, which has the world's clock set before it hands a time
-    /// request on (decision 0132).
+    /// serves the prober's clock as this daemon keeps it and serves its
+    /// synchronisation ([`INTERFACE`]) -- on the virtual clock listening
+    /// at [`SERVED_AT`] alone, behind this daemon run again as
+    /// `serve-time`, which has the world's clock set before it hands a
+    /// time request on (decision 0132).
     pub(super) fn clocked(&mut self, clocks: &[String], certified: &str) -> Result<(), String> {
         if clocks.is_empty() {
             return Ok(());
@@ -514,7 +519,8 @@ impl Prober {
             })
             .collect::<Result<Vec<Ipv4Addr>, String>>()?;
         // The key apart, for root alone, which systemd hands the server as
-        // its credential; the record beside it, for the server to read.
+        // its credential; the clock's interface beside it, for the server
+        // to follow.
         let (certificate, key) = certified_apart(
             &Path::new(RUN).join("clock").join("certified"),
             certified,
@@ -526,7 +532,7 @@ impl Prober {
                 on_the_loopback(&namespace, *address)?;
             }
             let at: &[Ipv4Addr] = if relaying { &[SERVED_AT] } else { &addresses };
-            let argv = served(&namespace, at, (&certificate, &key), super::clock::RECORD);
+            let argv = served(&namespace, at, (&certificate, &key), INTERFACE);
             run(&argv.iter().map(String::as_str).collect::<Vec<_>>())?;
             if relaying {
                 let relayed = relayed(&namespace, &addresses)?;
@@ -1166,7 +1172,7 @@ mod tests {
             port: leaked(port),
             hypervisor: leaked(hypervisor),
             socket: leaked(socket),
-            record: leaked("status"),
+            interface: leaked("de.ts13.atomos.Time"),
             set: |_| Err("the test sets no clock".to_owned()),
             ahead: 0,
         };
@@ -1208,7 +1214,8 @@ mod tests {
         assert_eq!(
             *ran.borrow(),
             [
-                "systemctl stop atomos-time.service atomos-time-steer.socket atomos-time-steer.service"
+                "systemctl stop atomos-time.socket atomos-time.service atomos-time-steer.socket \
+                 atomos-time-steer.service"
             ]
         );
         assert!(Path::new(&at("real.sock")).exists(), "answered");
@@ -1274,7 +1281,7 @@ mod tests {
     fn a_world_s_time_server_is_atomos_s_own_with_its_sockets_bound_in_the_namespace() {
         let files = (Path::new("/c.pem"), Path::new("/k.pem"));
         let served = |addresses: &[Ipv4Addr]| {
-            super::served("probe0", addresses, files, "/run/atomos-probe/clock/status")
+            super::served("probe0", addresses, files, super::super::clock::INTERFACE)
         };
         let head = [
             "systemd-run",
@@ -1291,7 +1298,7 @@ mod tests {
             "--property=StandardError=journal+console",
             "/usr/lib/atomos/atomos-time",
             "serve",
-            "/run/atomos-probe/clock/status",
+            "/run/atomos-probe/clock/de.ts13.atomos.Time",
         ];
         // Behind the relay, on the virtual clock: at 127.0.0.123 alone.
         assert_eq!(

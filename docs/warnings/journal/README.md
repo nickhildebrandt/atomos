@@ -823,8 +823,12 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`hypervisor-clock-unread`](#hypervisor-clock-unread) | `atomos-time` | The hypervisor's clock could not be read |
 | [`hypervisor-clock-awaited`](#hypervisor-clock-awaited) | `atomos-time` | The hypervisor's clock is awaited |
 | [`time-server-silent`](#time-server-silent) | `atomos-time` | A time server's last request had no answer |
-| [`time-status-unwritten`](#time-status-unwritten) | `atomos-time` | The time service's status could not be written |
+| [`time-interface-unserved`](#time-interface-unserved) | `atomos-time` | The time service's interface could not be served |
+| [`time-memory-unwritten`](#time-memory-unwritten) | `atomos-time` | The time service could not keep what it remembers of the boot |
+| [`time-interface-connection-ended`](#time-interface-connection-ended) | `atomos-time` | A connection to the time service's interface was ended |
 | [`time-status-unreadable`](#time-status-unreadable) | `atomos-time` | The time service's status could not be read |
+| [`time-service-away`](#time-service-away) | `atomos-time` | The time service's socket is away, and is waited for |
+| [`time-service-back`](#time-service-back) | `atomos-time` | The time service's socket is back |
 | [`saved-time-failed`](#saved-time-failed) | `atomos-time` | The time saved for the next boot could not be read or saved |
 | [`clock-synchronised`](#clock-synchronised) | `atomos-time` | The clock is synchronised |
 | [`clock-not-synchronised`](#clock-not-synchronised) | `atomos-time` | The clock is not synchronised yet |
@@ -10803,17 +10807,41 @@ The time service asked the server the entry names and took no answer of its to t
 
 Nothing, where the server answers again. A server silent for long is unreachable or refuses this machine: see the network between them.
 
-## time-status-unwritten
+## time-interface-unserved
 
-**The time service's status could not be written.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0ae5199792b6436db29db063c43495bc`
+**The time service's interface could not be served.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=08b4fafae22e4b2a82fddabb90376d8c`
 
 ### What it says
 
-The synchronising process could not write its status record, /run/atomos-time/status, or make or remove a marker beside it that the waiters for the clock are woken by. What reads them -- `atomos-time status`, the server, `atomos-time wait` -- reads what was there before. The entry says which file and why.
+The synchronising process could not serve its interface, de.ts13.atomos.Time, on the socket systemd handed it (atomos-time.socket), or its loop of connections failed: no program learns how the clock stands from it until the service is started again -- a waiter for the clock, the updater's check of the minimum version and the server of the clock each say that the time service did not answer, never that the clock is set. The entry says why.
+
+### What to do
+
+See whether atomos-time.socket stands and hands its socket to atomos-time.service (`systemctl status atomos-time.socket`).
+
+## time-memory-unwritten
+
+**The time service could not keep what it remembers of the boot.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bb6ac6f7458843bb9e5b571076ef71b2`
+
+### What it says
+
+The synchronising process could not write what it keeps in its runtime directory, /run/atomos-time, for a process of its own started again in the same boot: the marker that the clock was set, or this boot's last trusted moment and whether the clock jumped. No other program reads either -- they ask the interface. A process started again finds what was there before. The entry says which file and why.
 
 ### What to do
 
 Nothing, where it stays one; where it repeats, see why its runtime directory takes no file.
+
+## time-interface-connection-ended
+
+**A connection to the time service's interface was ended.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=357ad94bdfdf4281b8c7fb9e31c602f1`
+
+### What it says
+
+The time service ended a connection to its interface, de.ts13.atomos.Time, other than by its peer's hanging up: the connection failed, its peer sent what is no call or a message too long, or it watched the clock and was more replies behind than the service holds -- a watcher is cut off, never waited for. The entry says which user's connection and why.
+
+### What to do
+
+Nothing, where it stays one; where one user's connections end again and again, see what that program asks.
 
 ## time-status-unreadable
 
@@ -10821,11 +10849,35 @@ Nothing, where it stays one; where it repeats, see why its runtime directory tak
 
 ### What it says
 
-The status record the synchronising process writes, /run/atomos-time/status, could not be read or is no record: `atomos-time status` says so at the error level; the server, at the warning level, answers with the leap indicator's alarm, so that no client takes its time, until it reads one again -- said at most once a minute, ATOMOS_PASSED_OVER counting those passed over since.
+The time service's interface, de.ts13.atomos.Time at /run/atomos-time, could not be reached, gave no answer within its bound, or answered with what is no synchronisation: `atomos-time status`, `atomos-time trusted` and `atomos-time wait` say so at the error level and fail, never taking the clock for set; the server, at the warning level, answers with the leap indicator's alarm, so that no client takes its time, until the service says how the clock stands again -- said at most once a minute, ATOMOS_PASSED_OVER counting those passed over since.
 
 ### What to do
 
-See whether atomos-time.service runs: it writes the record as it starts and after every round.
+See whether atomos-time.socket and atomos-time.service run: systemd starts the service at the first connection.
+
+## time-service-away
+
+**The time service's socket is away, and is waited for.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bb21288094d1407298a303e4f8b26124`
+
+### What it says
+
+`atomos-time wait`, with no bound -- what reaches atomos-time-synchronised.target -- found the time service's socket not there or refusing: its socket unit stopped. It waits for the socket's directory to change, each wait bounded, rather than end and be started again, and says once that the socket is back.
+
+### What to do
+
+Nothing, where the socket comes back; otherwise start atomos-time.socket.
+
+## time-service-back
+
+**The time service's socket is back.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=cfa8f26366d4423ca2ca006ce02f7235`
+
+### What it says
+
+`atomos-time wait`, with no bound, found the time service's socket taking connections again, after it said that it was away, and asks it again.
+
+### What to do
+
+Nothing.
 
 ## saved-time-failed
 
@@ -10845,7 +10897,7 @@ See why /var/lib/systemd/timesync/clock cannot be read or written: it is a file 
 
 ### What it says
 
-`atomos-time wait` found the clock synchronised, by the kernel's mark and a maximum error within a second, which the entry says: what waits for the time (time-sync.target) goes on.
+`atomos-time wait` heard the time service say the clock is synchronised -- set from sources that met the quorum and kept since, which the kernel says too, within a second -- and how exactly, which the entry says: what waits for the time (time-sync.target, atomos-time-synchronised.target) goes on.
 
 ### What to do
 
@@ -10857,7 +10909,7 @@ Nothing.
 
 ### What it says
 
-`atomos-time wait` ended without the clock synchronised: its time was up before the servers' quorum agreed, or nothing this machine reaches can set the clock -- no server to ask and no hypervisor's clock. It ends with its own status, never taken for synchronised.
+`atomos-time wait` ended without the clock synchronised: its time was up before the servers' quorum agreed, or nothing this machine reaches can set the clock -- no server to ask and no hypervisor's clock. It ends with its own status, never taken for synchronised. It is what the time service said over its interface; a service that did not answer is a failure of its own (time-status-unreadable).
 
 ### What to do
 
@@ -10869,7 +10921,7 @@ Nothing.
 
 ### What it says
 
-The kernel refused to say whether the clock is synchronised, or the time (adjtimex(2), clock_gettime(2)), and the run that asked ended with a failure: `atomos-time wait`, or the journal's retention, which then removes nothing.
+The kernel refused to say whether the clock is synchronised, or the time (adjtimex(2), clock_gettime(2)), and the run that asked ended with a failure: the journal's retention, which then removes nothing.
 
 ### What to do
 
@@ -10881,7 +10933,7 @@ Report it: the kernel answers these on every machine atomos runs on, so a refusa
 
 ### What it says
 
-`atomos-time wait` could not watch the time service's runtime directory or the clock for a change, and ended with a failure rather than poll.
+`atomos-time wait`, with no bound, found the time service's socket away and could not watch its directory for its return, and ended with a failure rather than poll.
 
 ### What to do
 

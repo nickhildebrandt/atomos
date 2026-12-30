@@ -165,6 +165,10 @@ profile "atomos-update-floor" {
   # RuntimeDirectory=atomos-update-floor
   /run/atomos-update-floor/ rwkl,
   /run/atomos-update-floor/** rwkl,
+  # BindReadOnlyPaths (its own /run)=/run/atomos-time/de.ts13.atomos.Time
+  /run/atomos-time/de.ts13.atomos.Time r,
+  /run/atomos-time/de.ts13.atomos.Time/ r,
+  /run/atomos-time/de.ts13.atomos.Time/** r,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
   owner /tmp/** rwkl,
@@ -176,7 +180,11 @@ profile "atomos-update-floor" {
   /dev/tpmrm0 rw,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
-  # RestrictAddressFamilies=none
+  # RestrictAddressFamilies=AF_UNIX
+  network unix dgram,
+  network unix seqpacket,
+  unix,
+  dbus,
   # The signals its manager stops it with, and those among its own processes.
   signal (receive) peer=unconfined,
   signal (send, receive) peer="atomos-update-floor",
@@ -550,6 +558,10 @@ profile "atomos-update-raise" {
   # RuntimeDirectory=atomos-update-floor
   /run/atomos-update-floor/ rwkl,
   /run/atomos-update-floor/** rwkl,
+  # BindReadOnlyPaths (its own /run)=/run/atomos-time/de.ts13.atomos.Time
+  /run/atomos-time/de.ts13.atomos.Time r,
+  /run/atomos-time/de.ts13.atomos.Time/ r,
+  /run/atomos-time/de.ts13.atomos.Time/** r,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
   owner /tmp/** rwkl,
@@ -561,7 +573,11 @@ profile "atomos-update-raise" {
   /dev/tpmrm0 rw,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
-  # RestrictAddressFamilies=none
+  # RestrictAddressFamilies=AF_UNIX
+  network unix dgram,
+  network unix seqpacket,
+  unix,
+  dbus,
   # The signals its manager stops it with, and those among its own processes.
   signal (receive) peer=unconfined,
   signal (send, receive) peer="atomos-update-raise",
@@ -1041,12 +1057,14 @@ PrivatePIDs=yes
 SupplementaryGroups=tss
 RuntimeDirectory=atomos-update-floor
 RuntimeDirectoryPreserve=yes
+TemporaryFileSystem=/run
+BindReadOnlyPaths=-/run/atomos-time/de.ts13.atomos.Time
 TimeoutStartSec=300s
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
 IPAddressDeny=any
-RestrictAddressFamilies=none
+RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
 DeviceAllow=/dev/tpmrm0 rw
 NoNewPrivileges=yes
@@ -1074,7 +1092,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
-X-AtomosExposure=1.4
+X-AtomosExposure=1.5
 
 [Install]
 WantedBy=multi-user.target
@@ -1349,12 +1367,14 @@ PrivatePIDs=yes
 SupplementaryGroups=tss
 RuntimeDirectory=atomos-update-floor
 RuntimeDirectoryPreserve=yes
+TemporaryFileSystem=/run
+BindReadOnlyPaths=-/run/atomos-time/de.ts13.atomos.Time
 TimeoutStartSec=1200s
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
 IPAddressDeny=any
-RestrictAddressFamilies=none
+RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
 DeviceAllow=/dev/tpmrm0 rw
 NoNewPrivileges=yes
@@ -1726,8 +1746,9 @@ enable systemd-pstore.service
 enable atomos-time-serve.service
 enable atomos-time-serve.socket
 enable atomos-time-steer.socket
-enable atomos-time-synchronised.path
+enable atomos-time-synchronised.service
 enable atomos-time.service
+enable atomos-time.socket
 
 # The units the updates module runs:
 enable atomos-update-brake-keep.timer

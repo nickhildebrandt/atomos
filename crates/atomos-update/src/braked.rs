@@ -148,11 +148,13 @@ impl Clocks {
 /// 0207): not marked unsynchronised, a second of error at most
 /// ([`atomos_syscall::time::synchronised`]). The time service's steerer
 /// marks it so, or chrony where the machine serves time, and each only from
-/// a source that proved who it is. It is the one rule `atomos-time wait`
-/// waits by in the units before this program. Where the kernel would not
-/// say, that is said and the clock taken as not set. A unit of the
-/// updater's is granted the reading (`ClockAccess::Read`), and a claim
-/// asks it in the writer's sandbox.
+/// a source that proved who it is. The time service's interface, which
+/// `atomos-time wait` asks in the units before this program, says the clock
+/// is synchronised only where the kernel says this too (decision 0207,
+/// D-20261224-1329-4). Where the kernel would not say, that is said and the
+/// clock taken as not set. A unit of the updater's is granted the reading
+/// (`ClockAccess::Read`), and a claim asks it in the writer's sandbox
+/// (`atomos-update clock`).
 #[must_use]
 pub fn set(asked: Result<bool, atomos_syscall_process::Errno>) -> bool {
     match asked {

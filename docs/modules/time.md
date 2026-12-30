@@ -29,9 +29,10 @@ certificate valid again.
 | `/usr/lib/clock-epoch` | Every machine | Empty; its modification time is the image's date, which the packed image gives it: systemd's PID 1 starts no clock earlier ([Q-244](../QUESTIONS.md#settled), [below](#the-clock-at-start)) |
 | `/var/lib/systemd/timesync/` | Every machine | The directory, the synchronising account's, `0755`, the last time the clock was known synchronised is kept in -- systemd's place and form ([below](#the-clock-at-start)) |
 | `atomos-time-steer.socket`, `atomos-time-steer.service` | Every machine | The **steerer**, the one process that sets the clock, holding `CAP_SYS_TIME` and nothing else, with no network, started by its socket once a boot, under an account of its own, `atomos-time-steer`, whose number the journal's retention takes its records by (decision 0295). The socket, `/run/atomos-time/steer`, is a sequential-packet one, `0600` and owned by the time service's account, which alone may ask it. The steerer answers at once, so an answer later than a second is a steerer gone -- except a connection's first, which waits for the steerer's start as well and is given ten seconds |
-| `atomos-time.service` | Every machine | The **synchronising process**, under the account `atomos-time`, with no capability at all and the internet its one reach. It asks the servers, counts agreement per operator, hands the steerer what to do, and writes what it knows to `/run/atomos-time/status`; on a virtual machine it reads the hypervisor's clock, `/dev/ptp_kvm` ([below](#a-virtual-machine)). A check of the boot's assessment (Q-383) |
-| `atomos-time-wait.service` | Every machine anything can set the clock of: a server it reaches, or its hypervisor's (`settable`) | The **waiter**, which provides `time-sync.target` once the kernel says the clock is set (`atomos-time wait`, three minutes at most), as `systemd.special(7)` has a provider do it; where nothing can set the clock there is none, as a wait that can only run out would hold the target, and every calendar timer behind it, back at every boot. Only what is ordered after the target waits for it: it has none of systemd's default dependencies, as `systemd-time-wait-sync.service` has none, so `multi-user.target` is not held back; and a wait whose time ran out -- a machine offline at its start -- is said and no failure of the unit's (`SuccessExitStatus=3`, the status `atomos-time wait` ends with then, apart from every failure), which a boot's assessment would count against the version that runs |
-| `atomos-time-synchronised.path`, `atomos-time-synchronised.target` | Every machine | The **target of the clock synchronised**, reached only once the synchronising process marks the clock synchronised -- `/run/atomos-time/synchronised`, made as its quorum and the kernel say so -- however late that is: a path unit enabled for `paths.target` watches the mark (`PathExists=`) and starts the target, which then stays active, so it is reached once a start; the mark taken away and made again, as the process starts again, starts nothing more ([measurement 0415](../measurements/0415-a-raise-the-clock-starts-later.md)). What is to happen once the clock is set, whenever it is set, is wanted by it: the minimum's raise of the [updates](updates.md) module, which a clock later than its wait leaves outstanding. Unlike `time-sync.target`, which the waiter lets be reached once its wait runs out; on every machine, as a clock judged unsettable from the configuration may still be set. PID 1 watches the mark: no process gains a privilege for it |
+| `atomos-time.service` | Every machine | The **synchronising process**, under the account `atomos-time`, with no capability at all and the internet its one reach. It asks the servers, counts agreement per operator, hands the steerer what to do, and says what it knows over its interface ([below](#the-interface); it wrote it to `/run/atomos-time/status` until 2026-12-30); on a virtual machine it reads the hypervisor's clock, `/dev/ptp_kvm` ([below](#a-virtual-machine)). A check of the boot's assessment (Q-383) |
+| `atomos-time.socket` | Every machine | The time service's **interface**, `de.ts13.atomos.Time`: a stream socket, `/run/atomos-time/de.ts13.atomos.Time` (`ListenStream=`), `0666`, which systemd listens on from the start of the boot and hands the synchronising process as its standard input, starting it at the first connection ([below](#the-interface)) |
+| `atomos-time-wait.service` | Every machine anything can set the clock of: a server it reaches, or its hypervisor's (`settable`) | The **waiter**, which provides `time-sync.target` once the time service says the clock is set (`atomos-time wait`, three minutes at most, over the time service's interface; the kernel's word until 2026-12-30), as `systemd.special(7)` has a provider do it; where nothing can set the clock there is none, as a wait that can only run out would hold the target, and every calendar timer behind it, back at every boot. Only what is ordered after the target waits for it: it has none of systemd's default dependencies, as `systemd-time-wait-sync.service` has none, so `multi-user.target` is not held back; and a wait whose time ran out -- a machine offline at its start -- is said and no failure of the unit's (`SuccessExitStatus=3`, the status `atomos-time wait` ends with then, apart from every failure), which a boot's assessment would count against the version that runs |
+| `atomos-time-synchronised.service`, `atomos-time-synchronised.target` | Every machine | The **target of the clock synchronised**, reached only once the time service says the clock synchronised, however late that is, and reached once a start, as a target stays active: its waiter, `atomos-time wait` with no overall bound over the interface -- each step of it with its deadline: its connection, the service's first answer, each read -- ends well there alone, past holdover and past `unsettable`, and its success starts the target (`OnSuccess=`). The waiter is up once executed (`Type=exec`), so no job of the boot waits for it; a socket away -- stopped, or not there yet -- ends nothing: it says once that the time service is away, waits for the socket's directory to change, and says once that it is back, two lines for the whole of it; started again where it failed for real (`Restart=on-failure`, after a wait that grows from a second to a minute, never given up), and after the interface's socket without wanting it, so that a start of its own never starts a socket somebody stopped; killed at a stop (`KillSignal=SIGKILL`), so that a stop -- the machine's among them -- is no success and reaches nothing; the waiter's account and walls. What is to happen once the clock is set, whenever it is set, is wanted by it: the minimum's raise of the [updates](updates.md) module, which a clock later than its wait leaves outstanding ([measurement 0415](../measurements/0415-a-raise-the-clock-starts-later.md)). Unlike `time-sync.target`, which the waiter lets be reached once its wait runs out; on every machine, as a clock judged unsettable from the configuration may still be set. The time service gains no right to start units for it. **Amended 2026-12-30** (timeinterface, D-20261224-1329-4; [decision 0207](../decisions/0207-the-time-service.md), *The target of the clock synchronised*): until then a path unit, `atomos-time-synchronised.path`, enabled for `paths.target`, watched the mark `/run/atomos-time/synchronised` the synchronising process made as its quorum and the kernel said so (`PathExists=`) and started the target -- a second way of telling the clock's state beside the interface, which the owner's decision leaves one |
 | `atomos-time-serve.socket` | A machine that runs a network | For each address it serves on -- each `provider` network's own address, and a router pair's shared one ([decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md)) -- a datagram socket on 123 and, where it serves NTS, a stream socket on 4460, bound by systemd whether the machine holds the address yet or not (`FreeBind=yes`), open to the served networks alone |
 | `atomos-time-serve.service` | The same | The **server**, `atomos-time serve`, under an account of its own, `atomos-time-serve`, with no capability and no network of its own: it answers on the sockets it is handed ([below](#the-server)) |
 | `/etc/atomos/credentials.d/atomos-time-serve` | A machine that serves NTS | The [keyring](../boot/atomos-keyring.md)'s table, `0600`: `issue atomos-time-serve.service nts.pem nts.key <names>`, a certificate for the machine's names under the domain and its key, issued from the instance's CA at every start of the server |
@@ -39,21 +40,24 @@ certificate valid again.
 It installs `ca-certificates`, the authorities NTS checks a certificate
 against, and `publicsuffix`, the list an operator is told by: a server's
 registrable domain is its operator. `atomos-time wait` is how a unit that
-judges by the clock asks the kernel whether it is set -- the updater's
-among them ([updates](updates.md)). `atomos-time trusted` is how what
-destroys by the clock -- the [backup](backup.md)'s thinning -- asks for the
-time it may take: the time in seconds where the record's clock keeps time
+judges by the clock asks the time service whether it is set -- the
+updater's among them ([updates](updates.md)), which asks through the same
+client in its own process. `atomos-time trusted` is how what destroys by
+the clock -- the [backup](backup.md)'s thinning -- asks for the time it
+may take: the time in seconds where the time service's clock keeps time
 by the rule the server answers by (below), `6` and the time where the
 clock jumped ahead in this boot, and `5` and nothing where no time is
-trusted, each but the first said at the warning level. The status record
-carries what that needs, written by the synchronising process alone: this
-boot's last trusted moment, the wall clock and `CLOCK_BOOTTIME` read
-together (`trusted`), and whether the clock has since run ahead of the
-time since the boot by more than its own steering moves it -- the slew
-limit, 500 ppm of that time, and a second (`jumped`). A jump holds for the
-boot, and is said once as it is found; the record lies in the runtime
-directory, so the next boot judges anew, and a machine that was off for
-weeks has jumped nowhere. A clock set back as far behind its last trusted
+trusted or the service says nothing, each but the first said at the
+warning level. The interface carries what that needs ([below](#the-interface)),
+said by the synchronising process alone: this boot's last trusted moment,
+the wall clock and `CLOCK_BOOTTIME` read together (`trusted`), and whether
+the clock has since run ahead of the time since the boot by more than its
+own steering moves it -- the slew limit, 500 ppm of that time, and a
+second (`jumped`). A jump holds for the boot, and is said once as it is
+found; the synchronising process leaves both in its runtime directory for
+a process of its own started again in the boot, and nobody else's, so the
+next boot judges anew, and a machine that was off for weeks has jumped
+nowhere (amended 2026-12-30: the status record carried both until then). A clock set back as far behind its last trusted
 moment is no trusted time either (`5`; the coordinator's ruling of
 2026-12-27): it would date and age by a moment before the true one -- set
 back a day an hour after the last trusted moment, a snapshot taken then
@@ -88,6 +92,60 @@ and every test -- what it cost is measurements
 [0038](../measurements/0038-time.md) and
 [0065](../measurements/0065-what-nts-costs.md), records of their day.
 
+### The interface
+
+Programs learn the clock's state through the time service's interface,
+never through a file (the owner, 2026-12-24, D-20261224-1329-4; amended
+2026-12-30, the lane timeinterface: until then the synchronising process
+wrote a status record, `/run/atomos-time/status`, by the crate
+`atomos-time-record`, and kept the markers `synchronised` and
+`unsettable` beside it, which the waiters were woken by):
+`de.ts13.atomos.Time`, on atomos's own Varlink ([decision
+0136](../decisions/0136-varlink-synchronous-for-the-network-manager-s-model.md)),
+which `varlinkctl introspect /run/atomos-time/de.ts13.atomos.Time` shows.
+`Status` says the synchronisation now -- how the clock stands (`unset`,
+`synchronised`, `holdover`, or `unsettable` with why), how far off it is
+thought and how surely, what a server of it says (RFC 5905 section 7.3),
+each source's part, and this boot's last trusted moment and whether its
+clock jumped since -- and `Watch`, called with more, says it at once
+and again at each change. `synchronised` is the quorum met and the
+kernel's mark set with a maximum error of a second at most; `unsettable`,
+that nothing the machine reaches can set its clock, so that a waiter ends
+at once. Every program asks it through its one client
+(`atomos-time-interface`): `atomos-time status` prints it one fact a line;
+`atomos-time trusted` judges by it; `atomos-time serve` follows it;
+`atomos-time wait SECONDS` follows it until it is synchronised or
+unsettable, or its time is up -- and `atomos-time wait` with no bound
+until it is synchronised alone, waiting out a socket away by its
+directory's changes and saying so once each way -- and follows a service
+started again on a new connection; the updater's check of the minimum
+version waits by the same client. A bounded wait waits out a socket away
+too, within its time, as it waits for the clock (the raise of the
+minimum, five minutes, as before the interface). A service that cannot be
+reached by the end of a wait, or gives no answer within the client's
+bound of 10 seconds, is an error of its own -- `atomos-time wait` ends with 1, never with 0 or 3 -- and never
+the clock set; every wait has its deadline, the one with no bound at each
+of its steps.
+
+The socket is systemd's (`atomos-time.socket`) and outlives the process:
+a program that starts before the time service -- a waiter, ordered after
+the socket alone -- connects all the same, its question starts the
+service, and it is answered once the service has started. Nothing polls.
+Anyone on the machine may ask -- nothing the interface says is secret,
+and no method changes anything. The synchronising process has no accept
+loop of its own: it takes its connections through atomos-serving's one
+core ([decision 0381](../decisions/0381-atomos-reactor-the-one-i-o-engine.md)),
+which counts each by the user the kernel names ([decision
+0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md)): eight at most
+of one account's, the people of the machine (user IDs from 1000 on, but
+not systemd's dynamic users, which the waiters run as) together half of
+the 64 it holds, the other half a reserve for the system's own callers,
+so that no person crowds them out; a call longer than 4 KiB, or a
+watcher more than four replies behind, is cut off, and the synchronising
+process never waits on a caller -- nor turns without an event where the
+kernel has no descriptor left to hand it a connection by: the core pauses
+its accepting by its one backoff, the connections held served meanwhile.
+
 ### The server
 
 `atomos-time serve` holds what the other three never see -- the key of the
@@ -99,23 +157,26 @@ its sockets and hands them over (`LISTEN_FDS`); it tells a datagram socket
 from a stream socket by the socket's own type (`SO_TYPE`), and as each is
 bound to one address, an answer leaves from the address it was asked at.
 
-**What it answers with** is what the time service knows: the status
-record, `/run/atomos-time/status`, which `synchronise` writes whole after
-every poll, holds what a server says of its clock by RFC 5905 section 7.3
--- the stratum it answers with (one more than its source's, sixteen while
-the clock is not synchronised), the reference ID of the source followed,
-the root delay and the root dispersion, the moment of the update and the
-leap second announced. `serve` reads it again at most once a second, where
-its file changed, and adds to the root dispersion the dispersion since the
-update, at PHI, 15 parts per million; the recorded root dispersion holds
-the offset still to be slewed, so a clock found far off after it was set
-reads as far off as it is. A record that is missing, unreadable, says the
-clock is not synchronised, puts the root distance past RFC 5905's MAXDIST
-of 1 second, is older than 2048 seconds -- twice
-the longest the synchroniser waits between two records, so that a live one
-is never taken for a dead one -- or is dated more than a second ahead of
-the clock, as a record written before the clock was set back is, which
-would otherwise never grow old, is answered with the alarm: leap indicator
+**What it answers with** is what the time service knows, followed over
+its interface ([above](#the-interface), `Watch`; amended 2026-12-30: the
+status record `/run/atomos-time/status`, read again at most once a second
+where its file changed, before): what a server says of its clock by RFC
+5905 section 7.3 -- the stratum it answers with (one more than its
+source's, sixteen while the clock is not synchronised), the reference ID
+of the source followed, the root delay and the root dispersion, the
+moment of the update and the leap second announced, said again at each
+round of the synchronising process. `serve` adds to the root dispersion
+the dispersion since the update, at PHI, 15 parts per million; the root
+dispersion said holds the offset still to be slewed, so a clock found far
+off after it was set reads as far off as it is. While it holds no
+synchronisation -- none said yet, the service stopped with its socket, or
+no answer within the client's bound -- and where the one it holds says
+the clock is not synchronised, puts the root distance past RFC 5905's
+MAXDIST of 1 second, was taken more than 2048 seconds ago -- twice the
+longest the synchroniser waits between two rounds, so that a live one is
+never taken for a dead one -- or more than a second ahead of the clock, as
+one taken before the clock was set back is, which would otherwise never
+grow old, it answers with the alarm: leap indicator
 3, stratum 0 on the wire and the kiss code `INIT` (section 7.4), which no
 client takes the time from. A router never serves a clock it does not know
 set.
@@ -419,8 +480,9 @@ a virtual machine's step is not a real machine's.
   and the packages through the third -- `ca-certificates` and
   `publicsuffix` on every machine. The time service's accounts,
   `atomos-time`, `atomos-time-steer` and, where the machine serves time,
-  `atomos-time-serve`, are service accounts of their own; the waiter runs
-  as a user of the moment (`DynamicUser=yes`). The steerer's account keeps
+  `atomos-time-serve`, are service accounts of their own; the two waiters,
+  `atomos-time-wait` and `atomos-time-synchronised`, run as users of the
+  moment (`DynamicUser=yes`). The steerer's account keeps
   the number its name leads to, 469, on every image and every update: the
   journal's reader takes a record as the steerer's by that number, in
   older boots' journals too, so an image on which another account holds
@@ -463,9 +525,11 @@ provides no network has no opening for either.
   retried, never the end of the server; each within 10 seconds, its handshake and request
   together, or closed; a request of at most 1024 bytes (RFC 8915 sets no
   bound); no answer longer than the request; and no kiss of `RATE`.
-- **No control port and no listener**: modes 6 and 7 are dropped
-  unanswered, and what the time service knows is a file, read by
-  `atomos-time status`; the steerer's socket is a path, its owner's alone.
+- **No control port, and no listener on the network**: modes 6 and 7 are
+  dropped unanswered, and what the time service knows is said over its
+  interface on the machine alone, a path, every caller counted by its user
+  ([above](#the-interface); a file read by `atomos-time status` until
+  2026-12-30); the steerer's socket is a path, its owner's alone.
 - **Authenticated time**: every server is asked over NTS, and the steerer
   holds every request to the image's bounds (decision 0207).
 
@@ -476,9 +540,10 @@ module under its baseline (Q-091, decision 0207), and measured by
 | Unit | What it keeps | Scores | Ceiling |
 | --- | --- | --- | --- |
 | `atomos-time-steer.service` | `CAP_SYS_TIME` alone, and `@clock` with `ProtectClock` lifted by name -- setting the clock is what it is for -- the real-time clock's device closed to it; no network (`PrivateNetwork`, `AF_UNIX` alone); the time service's file to read; its own account, `atomos-time-steer`, whose number dates the journal's records (a user of the moment until 2026-12-26: the score is the same, 1.1 measured that day before and after, the only line changed `User=`), 32 MiB and two tasks at most; started by its socket once a boot (`StartLimitBurst=1`, `StartLimitIntervalSec=infinity`, `Restart=no`), never restarted, as a steerer started again would grant a step anew | 1.1 (2026-12-26) | 1.6 |
-| `atomos-time.service` | No capability, an empty bounding set; the account `atomos-time`; `AF_INET`, `AF_INET6`, `AF_UNIX`, and `AF_NETLINK` for the kernel's announcements of its routes; started with the machine, never after `network-online.target` (decision 0207, amended 2026-12-27); `@clock` to read the kernel's discipline, which `ProtectClock` refuses, with no capability to change it; its file and the Public Suffix List to read, the saved time's directory to write where it is there (`ReadWritePaths=-`); on a virtual machine the PTP clocks to read (`char-ptp r`); its runtime directory kept when it stops, as the steerer's socket is in it | 1.7, 2.0 on a virtual machine | 2.3 |
-| `atomos-time-wait.service` | No capability and no network (`RestrictAddressFamilies=none`): the kernel's state of the clock read, and nothing else | 1.0 | 1.3 |
-| `atomos-time-serve.service` | No capability, an empty bounding set; the account `atomos-time-serve`; no network of its own (`PrivateNetwork=yes`, `AF_UNIX` alone) -- its sockets systemd's, bound in the machine's namespace and handed over -- the served networks alone allowed to send; `ProtectClock=yes`; the status record read, as everyone may, the file system otherwise read-only (`ProtectSystem=strict`); its certificate and key as credentials; started again after a failure (`Restart=on-failure`), as it keeps nothing whose loss grants anything | 0.7, on a real and a virtual machine alike | 1.0 |
+| `atomos-time.service` | No capability, an empty bounding set; the account `atomos-time`; `AF_INET`, `AF_INET6`, `AF_UNIX`, and `AF_NETLINK` for the kernel's announcements of its routes; started with the machine, never after `network-online.target` (decision 0207, amended 2026-12-27); `@clock` to read the kernel's discipline, which `ProtectClock` refuses, with no capability to change it; its file and the Public Suffix List to read, the saved time's directory to write where it is there (`ReadWritePaths=-`); on a virtual machine the PTP clocks to read (`char-ptp r`); its runtime directory kept when it stops, as the steerer's socket and its interface's are in it; its interface's socket handed by systemd as its standard input | 1.7, 2.0 on a virtual machine | 2.3 |
+| `atomos-time-wait.service` | No capability and no network: local sockets alone (`PrivateNetwork`, `AF_UNIX`), over which it asks the time service's interface; `ProtectClock=yes`, as it reads the kernel's clock no more (amended 2026-12-30, D-20261224-1329-4: the kernel's state of the clock read before, `RestrictAddressFamilies=none`) | 1.0 measured 2026-12-22, when it read the kernel's clock; held to its ceiling by the oracle since | 1.3 |
+| `atomos-time-synchronised.service` | The waiter's walls: no capability and no network, local sockets alone, over which it asks the time service's interface with no overall bound; `ProtectClock=yes`; killed at a stop (`KillSignal=SIGKILL`), which no score weighs (2026-12-30) | Not measured yet; held to the waiter's ceiling by the oracle | 1.3 |
+| `atomos-time-serve.service` | No capability, an empty bounding set; the account `atomos-time-serve`; no network of its own (`PrivateNetwork=yes`, `AF_UNIX` alone) -- its sockets systemd's, bound in the machine's namespace and handed over -- the served networks alone allowed to send; `ProtectClock=yes`; the time service's interface asked, as everyone may (the status record read before 2026-12-30), the file system read-only (`ProtectSystem=strict`); its certificate and key as credentials; started again after a failure (`Restart=on-failure`), as it keeps nothing whose loss grants anything | 0.7, on a real and a virtual machine alike | 1.0 |
 | `atomos-time-retain-journal.service` | Root, as journald's directories are, with no capability (an empty bounding set) and no network (`PrivateNetwork`, no address family): those directories the one place it writes, measured 2026-12-23 (decision 0295) | 1.2 | 1.5 |
 
 The `hardening:confined/<unit>` claims hold each under its ceiling on the
@@ -518,7 +583,8 @@ What was decided:
 | Security | The server a process and an account of its own, no capability, its sockets systemd's | Decision 0207: the key exchange's key and the cookie keys never in the process that parses the internet, the steerer's socket never in the one that parses a served network |
 | Security | The key exchange's TLS 1.3 alone, the two hybrids alone, `ntske/1` required | Q-249 and decision 0066 as amended on 2026-12-28: every TLS server of the machine's holds 128 bits at every step it chooses, and a post-quantum exchange with every client, a classical one only where a declared exception names the server |
 | Security | The cookie keys in memory alone, rotated daily, kept a week | RFC 8915 section 6: no key on a disk; a restart costs a client one key exchange |
-| Stability | The alarm while the record is missing, unsynchronised or stale | RFC 5905 section 7.3: no client takes the time of a clock nobody keeps |
+| Stability | The alarm while the server holds no synchronisation, or one unsynchronised or stale | RFC 5905 section 7.3: no client takes the time of a clock nobody keeps |
+| Stability | Programs learn the clock's state over the time service's interface, its socket systemd's from the start of the boot, through one client whose every wait has a deadline | The owner, D-20261224-1329-4: an interface and not files; socket activation, so that a program that starts first waits on the socket, never on a timer; a service that does not answer is no clock set |
 | Stability | `/usr/lib/clock-epoch` and the saved time in systemd's place, applied as the time service starts | Q-244; systemd's own mechanism, which PID 1 cannot apply on atomos, as systemd-timesyncd applies it |
 | Stability | On a virtual machine under KVM, the hypervisor's clock as a source | Round 16: the host keeps the guest's clock anyway; the servers still vote |
 | Speed | One thread per socket for NTP, a thread per key exchange | A request costs a cookie's opening and a seal; measurement 0141 measures it |
@@ -540,16 +606,16 @@ records what it was asked to install:
 | A router pair's member binds its own address and the pair's on each network, `FreeBind=yes`, and is certified for both names | Decision 0128 |
 | The step's summary names how it keeps time and where it serves | The build log says what was decided |
 | A machine told of its router's clock asks it first, `nearby`; one whose router reaches nothing asks nobody first | Q-243 |
-| A machine that serves no time listens on nothing but the steerer's socket, `/run/atomos-time/steer` | Decision 0207: no listener |
+| A machine that serves no time listens on no port: the steerer's socket, `/run/atomos-time/steer`, of records, and the interface's, `/run/atomos-time/de.ts13.atomos.Time`, a stream, `0666`, wanted by `sockets.target` | Decision 0207 and D-20261224-1329-4: an interface on the machine, no listener on the network |
 | The file written by the program's own writer, read back by its reader: the routers first, each once, then the servers; the image's date as `epoch`, the archive's day where the build knows it and Debian 13's release otherwise | What the build writes is what the program reads, one format |
 | `/usr/lib/clock-epoch` empty, `0644`, root's; `/var/lib/systemd/timesync` the synchronising account's, `0755`; the unit's `ReadWritePaths=-/var/lib/systemd/timesync` and no `StateDirectory=`; the place the state model's | The clock at start, never waited for |
 | The steerer: `CAP_SYS_TIME` alone, `@clock`, `ProtectClock` left out with why, no network, its own account `atomos-time-steer` at the number its name leads to, started once a boot; its socket `0600` and the time service account's | The privileges decision 0207 splits |
-| The synchronising process: an empty bounding set, its own account, the internet, `@clock` to read, its runtime directory kept, a check of the boot's assessment | The same |
-| The waiter: wanting and before `time-sync.target`, after the synchronising process, `atomos-time wait 180`, `TimeoutStartSec=200s`, no default dependencies, conflicting with `shutdown.target`, `SuccessExitStatus=3`, no network | systemd.special(7) |
-| The target of the clock synchronised: a target of a description alone, its path unit `PathExists=/run/atomos-time/synchronised`, `Unit=` the target, enabled for `paths.target` and in the preset; a name or a file a unit cannot say refused | systemd.path(5), systemd.target(5) |
+| The synchronising process: an empty bounding set, its own account, the internet, `@clock` to read, its runtime directory kept, requiring and after its interface's socket and handed it as its standard input, a check of the boot's assessment | The same |
+| The waiter: wanting and before `time-sync.target`, wanting and after the interface's socket, `atomos-time wait 180`, `TimeoutStartSec=200s`, no default dependencies, conflicting with `shutdown.target`, `SuccessExitStatus=3`, local sockets alone, `ProtectClock=yes` | systemd.special(7); the waiter may start first, and waits on the socket |
+| The target of the clock synchronised, on every machine: a target of a description alone; its waiter `atomos-time wait`, `OnSuccess=` the target, `Type=exec`, `Restart=on-failure` from a second to a minute and no start limit, `KillSignal=SIGKILL`, wanted by `multi-user.target`, after the interface's socket and not wanting it, local sockets alone, a user of the moment, no `RemainAfterExit=` and no other success status; no path unit (amended 2026-12-30: until then the path unit `PathExists=/run/atomos-time/synchronised`, `Unit=` the target, enabled for `paths.target`). A target a unit cannot say, or a waiter whose start would hold the boot, whose stop would reach the target or whose success starts another unit, refused, nothing written | systemd.unit(5), systemd.service(5) and systemd.target(5) of systemd 257; decision 0207, *The target of the clock synchronised* |
 | A virtual machine, serving time or not: `hypervisor: kvm`, `char-ptp r`, the driver's unit, systemd's as systemd ships it, wanted and waited for; the udev rule; a real machine none of it | Round 16: the hypervisor's clock where it is KVM, and nothing anywhere else |
 | A file the program would refuse is refused by the build; a step without its inputs is refused; a sandbox that installs nothing fails the step | A machine is never built with a file its keeper refuses at boot |
-| The places the claims read are the program's own | The file by the program's own name of it ([decision 0367](../decisions/0367-the-settings-a-program-is-handed.md)); the record, which atomos-config names again, held to it here |
+| The places the claims read are the program's own | The file by the program's own name of it ([decision 0367](../decisions/0367-the-settings-a-program-is-handed.md)); the interface's socket by the interface's own name of it (the record's path until 2026-12-30) |
 
 **Oracle.** Each unit the build writes says the ceiling its walls derive,
 which the booted machine is held to; the [unit
@@ -564,8 +630,8 @@ service's own client -- its key exchange and its NTS source, the
 synchroniser's: keys agreed over TLS 1.3 with `ntske/1`, and the time
 answered sealed under them, near nought from the machine's own clock. The
 same file holds: a plain request answered unsigned with its transmit time
-as its origin; the alarm for a clock that keeps no time, and a record
-read again; `NTSN` for a cookie or a seal that does not open; the key
+as its origin; the alarm for a clock that keeps no time, and a new
+synchronisation followed; `NTSN` for a cookie or a seal that does not open; the key
 exchange's refusals as its Error records; a client that closes before its
 request ends agreeing nothing; a key exchange beyond 32 at once closed at
 once; a cookie opening while its key is kept and refused once it is
@@ -574,7 +640,7 @@ server that follows its client over IPv6 not taken. `atomos-ntp`'s
 `server` module holds the cookie format, the key exchange's records and
 the request's reading by their RFC sections; fuzz targets read what a
 network sends it, `read_ntp_request` and `read_nts_key_exchange_request`,
-and the record it serves from, `read_time_status`; and
+and the interface's reply it serves from, `read_time_status`; and
 `drive_ntp_system` drives `atomos-ntp`'s system over up to sixteen rounds of
 three servers' answers, against a steerer of one step a boot, holding every
 step to the quorum of operators the synchronising process asks and to the
@@ -589,15 +655,15 @@ raise, the saved time and the synchroniser's stop on `SIGTERM` are
 
 | Claim | Level | What is asked |
 | --- | --- | --- |
-| `time:kept` | L3 | `atomos-time status` prints the service's record. Broken by the synchronising process stopped and its record taken away |
+| `time:kept` | L3 | `atomos-time status` prints what the service says over its interface. Broken by the synchronising process stopped with its socket, which would start it again at the next question (its record taken away, until 2026-12-30) |
 | `time:steerer_alone` | L3 | Every capability set of the steerer's process, as `/proc/<pid>/status` says it, is `CAP_SYS_TIME` alone. Broken by a drop-in that gives it `CAP_NET_RAW` besides, the steerer started again once its start limit is forgotten |
 | `time:synchroniser_unprivileged` | L3 | Every capability set of the synchronising process's is empty. Broken by a drop-in that gives it `CAP_NET_RAW` |
-| `time:synchronised` | L4 | Where anything can set the clock (`settable`): the record says `synchronised yes` -- set from sources that met the quorum -- and, where it does not, the record is printed, which says why. Broken by a drop-in that takes every source out of reach: `IPAddressDeny=any`, and on a virtual machine no device |
+| `time:synchronised` | L4 | Where anything can set the clock (`settable`): the status says `clock synchronised` -- set from sources that met the quorum, the kernel's mark set too -- and, where it does not, the status is printed, which says why (the record's `synchronised yes` until 2026-12-30). Broken by a drop-in that takes every source out of reach: `IPAddressDeny=any`, and on a virtual machine no device |
 | `time:sync_target` | L3 | Where anything can set the clock: `time-sync.target` and `atomos-time-wait.service` active, the waiter's result `success`, and the waiter ordered before the target. Broken by the waiter's command replaced with `/bin/false` |
-| `time:synchronised_target` | L3 | Where anything can set the clock: `atomos-time-synchronised.target` active, and its path unit `running`, done with its watch. Broken by the path unit watching a file nobody makes, the target stopped and the path unit started again; mended by the path unit started again, which finds the mark and reaches the target at once -- starting again what it wants that is not active, a raise of the minimum its condition skipped among it, which reads the TPM (one that ran stays active): the mend waits until the target is active and none of the units it wants has a job queued or is still `activating`, a minute at most, then fails saying the unit still starting, so that no breaker after it that touches the TPM races the raise |
-| `time:hypervisor_clock` | L3 | On a virtual machine: where `systemd-detect-virt` says KVM, the record lists the hypervisor's clock answering -- agreeing, outvoted or unsynchronised; anywhere else it holds. Broken by a drop-in that closes the devices to the synchronising process |
+| `time:synchronised_target` | L3 | Where anything can set the clock: `atomos-time-synchronised.target` active, and its waiter `atomos-time-synchronised.service` inactive with the result `success` -- ended well, the clock synchronised. Broken by the waiter stopped -- killed where it still waits, a failure that reaches nothing -- and the target stopped; mended by the waiter started again, which the time service tells the clock synchronised at once, so that its success reaches the target -- starting again what it wants that is not active, a raise of the minimum its condition skipped among it, which reads the TPM (one that ran stays active): the mend waits until the target is active and none of the units it wants has a job queued or is still `activating`, a minute at most, then fails saying the unit still starting, so that no breaker after it that touches the TPM races the raise. Amended 2026-12-30: until then its path unit `running`, broken by the path unit watching a file nobody makes and mended by the path unit started again |
+| `time:hypervisor_clock` | L3 | On a virtual machine: where `systemd-detect-virt` says KVM, the status `atomos-time status` prints lists the hypervisor's clock answering -- agreeing, outvoted or unsynchronised; anywhere else it holds. Broken by a drop-in that closes the devices to the synchronising process |
 | `time:router/<network>` | L1 | `/etc/atomos/time.yaml` names the router's clock by its name there, `nearby: true` |
-| `time:router_reached/<network>` | L3 | The record lists the router's clock answering -- agreeing, outvoted or unsynchronised, not unreached. Broken by its addresses refused to the synchronising process (`IPAddressDeny=`, at run time) |
+| `time:router_reached/<network>` | L3 | The status `atomos-time status` prints, asked of the time service's interface (the record until 2026-12-30), lists the router's clock answering -- agreeing, outvoted or unsynchronised, not unreached. Broken by its addresses refused to the synchronising process (`IPAddressDeny=`, at run time) |
 | `hardening:confined/<unit>` | L3 | Each of the units under its ceiling on the running machine, `systemd-analyze security --threshold=<ceiling>` |
 | `hardening:running/<unit>` | L3 | The synchronising process and the waiter active; the steerer's running is `time:steerer_alone`'s, as a stop would end it for the boot |
 
@@ -619,7 +685,7 @@ Where it serves NTS:
 | --- | --- | --- |
 | `time:nts/<network>` | L4 | Asked from the network, as a client there asks, 4460/tcp serves a certificate for the machine's name there that the instance's root vouches for (`tls`, [the daemon](../boot/testd.md#as-the-prober)). Broken by the port dropped on its way in |
 | `time:nts_audited/<network>` | L4 | And what that port shows a client there, audited by the daemon's own TLS checker as every TLS server of the machine's is (Q-249), met as an NTS client meets it, `ntske/1` offered by ALPN: TLS 1.3 alone, the key agreed in the hybrid X25519MLKEM768 with a client that offers atomos's groups and in SecP384r1MLKEM1024 with one that asks for it, a client without a hybrid refused unless a declared exception for the name lets it in, `ntske/1` agreed, no suite with a short tag nor a group under 128 bits, a certificate for the name within its lifetime and of a key strong enough, chained to the instance's root where the test was handed it (`tls-audited`, [the checks](../boot/testd.md#a-tls-server-audited)). Broken by the port refused on its way in |
-| `time:nts_served/<network>` | L4 | And the clock served over it, to a client there (review R18-25): a key exchange naming the machine's name there under the instance's root, then one time request with a cookie it handed -- answered authenticated, the request's unique identifier back, not the alarm, at a stratum of 1 to 15 (one a clock read straight from a reference, the hypervisor's), its root distance within RFC 5905's MAXDIST of one second (100 ms at stratum 1, on the hypervisor's clock), and its time within its root dispersion, half its root delay, half the round trip and the prober's own 10 ms of the prober's true clock (`nts-time`, [the daemon](../boot/testd.md#the-file-it-reads)). Broken by the synchronising process stopped and its record taken away, which the server answers with the alarm |
+| `time:nts_served/<network>` | L4 | And the clock served over it, to a client there (review R18-25): a key exchange naming the machine's name there under the instance's root, then one time request with a cookie it handed -- answered authenticated, the request's unique identifier back, not the alarm, at a stratum of 1 to 15 (one a clock read straight from a reference, the hypervisor's), its root distance within RFC 5905's MAXDIST of one second (100 ms at stratum 1, on the hypervisor's clock), and its time within its root dispersion, half its root delay, half the round trip and the prober's own 10 ms of the prober's true clock (`nts-time`, [the daemon](../boot/testd.md#the-file-it-reads)). Broken by the synchronising process stopped with its socket: the server holds no synchronisation, and answers with the alarm (its record taken away, until 2026-12-30) |
 | `time:nts_given` | L1 | The keyring's table, `/etc/atomos/credentials.d/atomos-time-serve`, issues `atomos-time-serve.service` `nts.pem` and `nts.key` |
 
 **Where they stand today.** The time service's units were first booted on

@@ -18,8 +18,8 @@ use atomos_time::program::{self, Context, Directory, Keeper, Retained};
 use atomos_time::serve::Journal;
 
 /// How it is called.
-const USAGE: &str = "usage: atomos-time synchronise | steer | wait SECONDS | status | trusted \
-                     | check [FILE] | serve [RECORD] \
+const USAGE: &str = "usage: atomos-time synchronise | steer | wait [SECONDS] | status | trusted \
+                     | check [FILE] | serve [INTERFACE] \
                      | retain-journal DAYS steered|unsettable [-]DIRECTORY...";
 
 /// Where the machine's ID is, which journald names the directory of this
@@ -28,7 +28,7 @@ const MACHINE_ID: &str = "/etc/machine-id";
 
 #[expect(
     clippy::disallowed_methods,
-    reason = "a program inside an image answers the unit that runs it on its standard output -- `status` its record -- never a person (CONTRIBUTING.md §6b)"
+    reason = "a program inside an image answers the unit that runs it on its standard streams -- `status` what the time service says, and the sockets systemd hands it as its standard input -- never a person (CONTRIBUTING.md §6b)"
 )]
 fn main() -> ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
@@ -45,15 +45,17 @@ fn main() -> ExitCode {
     {
         ["check"] => program::check(&context.configuration, &context.suffixes, journal),
         ["check", file] => program::check(Path::new(file), &context.suffixes, journal),
-        ["status"] => program::status(&context, &mut std::io::stdout(), journal),
+        ["status"] => program::status(&context.interface, &mut std::io::stdout(), journal),
         [program::TRUSTED] => program::trusted(
-            &context,
+            &context.interface,
             atomos_time::trust::read(),
             &mut std::io::stdout(),
             journal,
         ),
+        // With no bound: what `atomos-time-synchronised.target` is reached by.
+        ["wait"] => program::until_synchronised(&context.interface, journal),
         ["wait", seconds] => match seconds.parse() {
-            Ok(seconds) => program::wait_on_the_machine(Duration::from_secs(seconds), journal),
+            Ok(seconds) => program::wait(&context.interface, Duration::from_secs(seconds), journal),
             Err(_) => usage(),
         },
         // systemd's socket, handed as the standard input.
@@ -86,31 +88,38 @@ fn main() -> ExitCode {
         // Until systemd's word to stop, SIGTERM, read from a signalfd -- its
         // mask set first, before any thread is started -- so that the clock's
         // time is saved as it stops; the kernel's routes heard from before
-        // the first key exchange, so that none made after it is missed.
+        // the first key exchange, so that none made after it is missed; its
+        // interface served on the socket systemd hands it as its standard
+        // input (`StandardInput=socket`, `atomos-time.socket`).
         ["synchronise"] => {
             let stop = atomos_time::synchronise::stop_signal();
             let routes = atomos_time::synchronise::routes::announcements();
             atomos_time::synchronise::synchronise(
                 &context,
-                (atomos_cryptography::tls::NtsClient::machine(), stop, routes),
+                (
+                    atomos_cryptography::tls::NtsClient::machine(),
+                    stop,
+                    routes,
+                    std::io::stdin().as_fd().try_clone_to_owned(),
+                ),
                 &mut Device::at(Path::new(hypervisor::DEVICE), Path::new(hypervisor::CLOCKS)),
                 journal,
             )
         }
-        ["serve"] => serve(Path::new(atomos_time_record::FILE)),
-        ["serve", record] => serve(Path::new(record)),
+        ["serve"] => serve(&context.interface),
+        ["serve", interface] => serve(Path::new(interface)),
         _ => usage(),
     }
 }
 
-/// `atomos-time serve`, answering with the time the record at `record`
-/// says: systemd's sockets taken first, before the program opens any
-/// descriptor of its own, and its credentials' directory read.
-fn serve(record: &Path) -> ExitCode {
+/// `atomos-time serve`, answering with the time the time service at
+/// `interface` says: systemd's sockets taken first, before the program
+/// opens any descriptor of its own, and its credentials' directory read.
+fn serve(interface: &Path) -> ExitCode {
     let handed = atomos_time::serve::handed();
     let credentials = atomos_secret::credential::directory();
     let journal = Arc::new(Journal::new(Box::new(atomos_journal::Process)));
-    atomos_time::serve::run(handed, credentials.as_deref(), record, &journal)
+    atomos_time::serve::run(handed, credentials.as_deref(), interface, &journal)
 }
 
 /// The usage, said, and the exit code of a call that is not one.

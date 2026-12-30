@@ -162,7 +162,7 @@ impl Device {
     /// nothing watched after that, since nothing brings it.
     fn opened(&mut self) -> Result<Hypervisor, Unread> {
         let watch = match self.named.take() {
-            Some(named) => atomos_time_record::waiting::drained(&named)
+            Some(named) => drained(&named)
                 .map(|()| named)
                 .map_err(std::io::Error::from),
             None => watched(&self.path),
@@ -217,6 +217,24 @@ fn taken<D>(device: D, read: Result<Reading, Errno>) -> (Option<D>, Result<Readi
     match read {
         Err(Errno::NODEV) => (None, Err(Unread::Gone)),
         read => (Some(device), read.map_err(Unread::Refused)),
+    }
+}
+
+/// Every event `changes` holds, read and let go: whether the device is
+/// there is asked of the file system, not of them.
+///
+/// # Errors
+///
+/// The kernel's error to a read of `changes` other than its having
+/// nothing more to tell.
+fn drained(changes: &OwnedFd) -> Result<(), Errno> {
+    let mut events = [0_u8; 4096];
+    loop {
+        let read = atomos_syscall::io::read(changes, &mut events);
+        if matches!(read, Ok(0) | Err(Errno::AGAIN)) {
+            return Ok(());
+        }
+        read?;
     }
 }
 

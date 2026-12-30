@@ -86,6 +86,10 @@ use crate::acceptance::shipped;
 use crate::acceptance::vaulted::{PASSPHRASE, admitted};
 use crate::acceptance::vm::{assembled, changed_in_its_project, root_logs_in};
 use crate::common::microseconds;
+use host::{
+    behind_the_host_s, reads_the_host_s_time, reads_the_time,
+    the_driver_is_loaded_by_systemd_s_own_unit,
+};
 use journal::{JournalEntry, Removal, entries_read_by_root, kept_on_the_stream};
 use said::{
     Fed, each_held, fed, the_entry_started, the_feed_asked, the_feed_s_instances,
@@ -275,7 +279,7 @@ fn set_once_and_slewed_after(at: &Path, off: Off) {
             "journalctl --boot --no-pager --output=short-monotonic {UNITS}; echo \"time-sync.target \
              $(systemctl show -P ActiveEnterTimestampMonotonic time-sync.target)\"; \
              /usr/lib/atomos/atomos-time status; /usr/lib/atomos/atomos-time wait 0 && echo \
-             'marked synchronised'"
+             'waited synchronised'"
         ),
     );
     eprintln!("the time service's journal and status:\n{journal}");
@@ -302,11 +306,13 @@ fn set_once_and_slewed_after(at: &Path, off: Off) {
         stepped_at <= reached,
         "time-sync.target reached at {reached} us, before the step at {stepped_at} us"
     );
-    // The kernel marks it set, the time service says so, and the hypervisor's
-    // clock -- its one source -- is the one it follows.
+    // The time service says it is synchronised over its interface -- which
+    // it says only where the kernel marks it so too -- a wait for it ends
+    // at once, and the hypervisor's clock -- its one source -- is the one
+    // it follows.
     for said in [
-        "marked synchronised",
-        "synchronised yes",
+        "waited synchronised",
+        "\nclock synchronised\n",
         "source hypervisor kvm agreeing ",
     ] {
         assert!(journal.contains(said), "{said:?} is missing:\n{journal}");
@@ -764,8 +770,9 @@ fn slewed_after_a_pause(machine: &Machine, port: u16, root: &Path) {
     );
 }
 
-/// What the time service and the kernel say of the clock: the status, and
-/// what `atomos-time wait 0` exits with -- 3, not yet synchronised.
+/// What the time service says of the clock over its interface: the status,
+/// and what `atomos-time wait 0` exits with -- 3, not yet synchronised; 1
+/// where the service would not say.
 const BEHIND_THE_HYPERVISOR: &str =
     "/usr/lib/atomos/atomos-time status; /usr/lib/atomos/atomos-time wait 0; echo \"waited $?\"";
 
@@ -906,79 +913,6 @@ fn stepped_soon_after_the_keys(told: &str) {
         after <= SET_AFTER_THE_KEYS,
         "stepped {after:?} after the last keys agreed, past {SET_AFTER_THE_KEYS:?}:\n{told}"
     );
-}
-
-/// systemd's unit that loads the hypervisor clock's driver, and what
-/// systemd says of it: where it was read from, what was laid over it, how
-/// its command ended and what the unit's result was.
-const THE_DRIVER_S_UNIT: &str = "systemctl show --property=FragmentPath --property=DropInPaths \
-                                 --property=ExecMainCode --property=ExecMainStatus \
-                                 --property=Result modprobe@ptp_kvm.service";
-
-/// That the hypervisor clock's driver, on the machine behind `port` read
-/// as root by `key`, was loaded by systemd's own unit as systemd ships it
-/// (decision 0207, M5.7): read from systemd's template with nothing laid
-/// over it, its `modprobe` run and exited 0 (`CLD_EXITED`, 1, with status
-/// 0) -- on KVM the driver loads -- and the unit's result a success. A
-/// one-shot unit without `RemainAfterExit=` ends `inactive (dead)` once it
-/// finished, so its state says no more than that.
-fn the_driver_is_loaded_by_systemd_s_own_unit(port: u16, key: &Path) {
-    let shown = as_root(port, key, THE_DRIVER_S_UNIT);
-    eprintln!("the driver's unit:\n{shown}");
-    let mut read: Vec<&str> = shown.lines().map(str::trim_end).collect();
-    read.sort_unstable();
-    assert_eq!(
-        read,
-        [
-            "DropInPaths=",
-            "ExecMainCode=1",
-            "ExecMainStatus=0",
-            "FragmentPath=/usr/lib/systemd/system/modprobe@.service",
-            "Result=success",
-        ],
-        "{shown}"
-    );
-}
-
-/// That the machine behind `port`, asked as root by `key`, reads the
-/// host's time, within the second the kernel's mark allows.
-fn reads_the_host_s_time(port: u16, key: &Path) {
-    reads_the_time(port, key, Duration::ZERO);
-}
-
-/// That the machine behind `port`, read as root by `key`, reads the world's
-/// time -- the host's, `ahead` -- within [`SET_WITHIN`].
-fn reads_the_time(port: u16, key: &Path, ahead: Duration) {
-    let before = SystemTime::now() + ahead;
-    let read = as_root(port, key, "date +%s%N");
-    let after = SystemTime::now() + ahead;
-    let read: i128 = read
-        .trim()
-        .parse()
-        .unwrap_or_else(|_| panic!("no time in {read:?}"));
-    let within = i128::try_from(SET_WITHIN.as_nanos()).expect("a second fits");
-    assert!(
-        (i128::from(shipped::nanoseconds(before)) - within
-            ..=i128::from(shipped::nanoseconds(after)) + within)
-            .contains(&read),
-        "the machine reads {read} ns, the world between {} and {} ns",
-        i128::from(shipped::nanoseconds(before)),
-        i128::from(shipped::nanoseconds(after))
-    );
-}
-
-/// The host's clock less the machine's behind `port`, read as root by
-/// `key`, in nanoseconds, and the half of the reading's round trip it is
-/// known within.
-fn behind_the_host_s(port: u16, key: &Path) -> (i128, i128) {
-    let before = i128::from(shipped::nanoseconds(SystemTime::now()));
-    let read = as_root(port, key, "date +%s%N");
-    let after = i128::from(shipped::nanoseconds(SystemTime::now()));
-    let read: i128 = read
-        .trim()
-        .parse()
-        .unwrap_or_else(|_| panic!("no time in {read:?}"));
-    (i128::midpoint(before, after) - read, (after - before) / 2)
 }
 
 /// What the machine's wall clock and its kernel log's clock did over a
@@ -2005,11 +1939,25 @@ const A_SHORT_START: Duration = Duration::from_secs(60);
 pub(crate) const THE_MINIMUM_S_CHECK: &str = "atomos-update-floor.service";
 
 /// How a wait for the clock is said as it ends, by `atomos-time wait` and
-/// by the minimum's check alike (`atomos_time_record::waiting::Waited`):
-/// the clock synchronised, or not. A line of either in the journal of
+/// by the minimum's check alike (`atomos_update::program::waited_said`,
+/// over the time service's `atomos_time_interface::client::Waited`): the
+/// clock synchronised, or not, or the time service not saying -- not
+/// reached, or no answer in the time. A line of any in the journal of
 /// [`THE_MINIMUM_S_CHECK`] is a wait it called.
-pub(crate) const A_WAIT_ENDED: [&str; 2] =
-    ["the clock is synchronised", "the clock is not synchronised"];
+pub(crate) const A_WAIT_ENDED: [&str; 3] = [
+    "the clock is synchronised",
+    "the clock is not synchronised",
+    "would not say how the clock stands",
+];
+
+/// The two programs that say [`A_WAIT_ENDED`], as the console names a line
+/// of theirs: `atomos-time[<pid>]:`, `atomos-update[<pid>]:`. Never
+/// systemd's: its line of a unit started carries the unit's description,
+/// and the waiter's -- `atomos-time-synchronised.service`, which waits
+/// until the time service says the clock is synchronised, however late,
+/// started whatever the check does -- may say the words of a wait that
+/// ended, when none did.
+pub(crate) const THE_WAITS_SAYERS: [&str; 2] = ["atomos-time[", "atomos-update["];
 
 /// What [`SAVED_CONFIGURATION`] is given to be a desktop: a person, and a
 /// desktop session for her.
@@ -2169,8 +2117,9 @@ fn the_uplink_s_link(port: u16, root: &Path) -> Vec<String> {
 /// What a start of the machine says of itself, asked as root through `port`
 /// by the key `root`: when `boot-complete.target` was reached, in
 /// microseconds of the boot -- 0 where it was not -- `systemd-bless-boot`'s
-/// status, the exit status of a wait of no time for the clock --
-/// `atomos_config::schema::time::NOT_YET` where nothing set it -- and the
+/// status, the exit status of a wait of no time for the clock over the
+/// time service's interface -- `atomos_config::schema::time::NOT_YET`
+/// where nothing set it, never where the service would not say -- and the
 /// TPM's counter as the minimum's units last read it.
 fn said_of_the_start(port: u16, root: &Path) -> Vec<String> {
     as_root(
@@ -2200,9 +2149,9 @@ const THE_CHECK_S_VERDICT: &str = "the minimum version this machine's TPM holds 
 /// journal hands them on, which can be later (14 ms in a capture of
 /// 2026-12-27), so a wait said in between would be missed -- that end a
 /// wait for the clock ([`A_WAIT_ENDED`]), as the program that waited said
-/// them: none where the check called no wait. None as well where the check
-/// said no verdict, which [`marked_good_without_waiting_for_the_clock`]
-/// refuses first.
+/// them ([`THE_WAITS_SAYERS`]): none where the check called no wait. None
+/// as well where the check said no verdict, which
+/// [`marked_good_without_waiting_for_the_clock`] refuses first.
 fn waits_of_the_check(said: &str) -> Vec<&str> {
     let started = format!("Starting {THE_MINIMUM_S_CHECK}");
     let ran: Vec<&str> = said
@@ -2217,16 +2166,22 @@ fn waits_of_the_check(said: &str) -> Vec<&str> {
     };
     ran.into_iter()
         .take(verdict)
-        .filter(|line| A_WAIT_ENDED.iter().any(|wait| line.contains(wait)))
+        .filter(|line| {
+            THE_WAITS_SAYERS.iter().any(|sayer| line.contains(sayer))
+                && A_WAIT_ENDED.iter().any(|wait| line.contains(wait))
+        })
         .collect()
 }
 
 /// Requirement: the check's waits are read up to its own last line, its
 /// verdict, never only to systemd's "Finished", which the console can
-/// write first. Technique: equivalence partitioning -- a wait said before
-/// systemd's line, one said between it and the verdict, one said after
-/// the verdict by another program, and a check that said no verdict.
-/// Oracle: the order of the lines, as a capture of 2026-12-27 wrote them.
+/// write first; a wait whose time service would not say is a wait called;
+/// systemd's line of the waiter's start is none. Technique: equivalence
+/// partitioning -- a wait said before systemd's line, one said between it
+/// and the verdict, one whose service would not say, one said after the
+/// verdict by another program, systemd's start of the waiter, and a check
+/// that said no verdict. Oracle: the order of the lines, as a capture of
+/// 2026-12-27 wrote them.
 #[test]
 fn the_check_s_waits_are_read_up_to_its_verdict_not_to_systemd_s_line() {
     let verdict = format!(
@@ -2235,8 +2190,10 @@ fn the_check_s_waits_are_read_up_to_its_verdict_not_to_systemd_s_line() {
     let said = [
         "systemd[1]: Starting atomos-update-floor.service - Read this machine's minimum version from its TPM...",
         "atomos-update[788]: atomos-update: the clock is not synchronised",
+        "systemd[1]: Starting atomos-time-synchronised.service - Wait until the time service says the clock is synchronised, however late...",
         "systemd[1]: Finished atomos-update-floor.service - Read this machine's minimum version from its TPM.",
         "atomos-update[788]: atomos-update: the clock is synchronised",
+        "atomos-update[788]: atomos-update: the time service at /run/atomos-time/de.ts13.atomos.Time would not say how the clock stands: No such file or directory (os error 2)",
         &verdict,
         "atomos-time[900]: atomos-time: the clock is synchronised",
     ]
@@ -2245,7 +2202,8 @@ fn the_check_s_waits_are_read_up_to_its_verdict_not_to_systemd_s_line() {
         waits_of_the_check(&said),
         [
             "atomos-update[788]: atomos-update: the clock is not synchronised",
-            "atomos-update[788]: atomos-update: the clock is synchronised"
+            "atomos-update[788]: atomos-update: the clock is synchronised",
+            "atomos-update[788]: atomos-update: the time service at /run/atomos-time/de.ts13.atomos.Time would not say how the clock stands: No such file or directory (os error 2)"
         ]
     );
     let unended = said.replace(&verdict, "atomos-update[788]: atomos-update: no verdict");
@@ -2377,12 +2335,13 @@ fn a_version_on_trial_offline_is_marked_good_without_waiting_for_the_clock_and_r
     // hypervisor's clock hidden, the cable of its card to its time servers
     // pulled -- offline -- the second a virtual machine whose clock the
     // hypervisor's sets. Oracles: the console (no wait for the clock said
-    // while the check ran), `systemd-bless-boot`'s status, the kernel's word
-    // on the clock (`atomos-time wait 0`), the TPM's counter as the
-    // minimum's units last read it, the entry systemd-boot started
-    // (`LoaderEntrySelected`) and the UKIs' names on the ESP. How long the
-    // boot took is printed, never judged (CONTRIBUTING.md §5d rule 45); the
-    // measurement of three short starts is the ignored test below.
+    // while the check ran), `systemd-bless-boot`'s status, the time
+    // service's word on the clock over its interface (`atomos-time wait
+    // 0`), the TPM's counter as the minimum's units last read it, the entry
+    // systemd-boot started (`LoaderEntrySelected`) and the UKIs' names on
+    // the ESP. How long the boot took is printed, never judged
+    // (CONTRIBUTING.md §5d rule 45); the measurement of three short starts
+    // is the ignored test below.
     let workspace = workspace();
     let at = workspace.directory("machine");
     let configuration = changed_in_its_project(&at, SAVED_CONFIGURATION, |fixture| fixture);
@@ -2473,9 +2432,9 @@ fn a_desktop_on_trial_offline_is_marked_good_without_waiting_for_the_clock() {
     // card, started once as a bench with its cable pulled. Oracles: the
     // console -- `graphical.target` reached, the check of the minimum ended
     // with no wait for the clock said while it ran, the boot assessed --
-    // `systemd-bless-boot`'s status, the kernel's word on the clock, and
-    // the TPM's counter as the minimum's units read it; how long the boot
-    // took printed, never judged (CONTRIBUTING.md §5d rule 45).
+    // `systemd-bless-boot`'s status, the time service's word on the clock,
+    // and the TPM's counter as the minimum's units read it; how long the
+    // boot took printed, never judged (CONTRIBUTING.md §5d rule 45).
     let workspace = workspace();
     let at = workspace.directory("machine");
     let configuration = changed_in_its_project(&at, SAVED_CONFIGURATION, |fixture| {
@@ -2815,6 +2774,11 @@ mod networks;
 #[path = "clocked_journal.rs"]
 mod journal;
 
+// The machine's clock read against the host's, and its driver's unit
+// (split from this file, CONTRIBUTING.md §5d rule 10).
+#[path = "clocked_host.rs"]
+mod host;
+
 // What the machine said on its console, read: the search feed's instances
 // and the time service's lines (split from this file, CONTRIBUTING.md
 // §5d rule 10).
@@ -2855,10 +2819,14 @@ mod tests {
         within: 13_500,
     };
 
-    /// A status of the time service's, the hypervisor `offset` from the
-    /// machine's clock, in nanoseconds.
+    /// A status of the time service's, as `atomos-time status` prints it
+    /// (`atomos_time_interface::Synchronisation::written`), the hypervisor
+    /// `offset` from the machine's clock, in nanoseconds.
     fn status(offset: i64) -> String {
-        format!("synchronised yes\noffset {offset}\nsource hypervisor kvm agreeing {offset} 261\n")
+        format!(
+            "# atomos-time status (decision 0207)\nclock synchronised\noffset {offset}\nsource \
+             hypervisor kvm agreeing {offset} 261\n"
+        )
     }
 
     #[test]
@@ -2929,7 +2897,11 @@ mod tests {
     #[test]
     #[should_panic(expected = "the time service had not slewed the clock to within 100000 ns")]
     fn the_wait_fails_at_its_bound_where_the_status_names_no_hypervisor() {
-        slewed_away(|| "synchronised no\n".to_owned(), 3, || ());
+        slewed_away(
+            || "# atomos-time status (decision 0207)\nclock unset\n".to_owned(),
+            3,
+            || (),
+        );
     }
 
     /// An instance of the feed, as [`super::the_feed_asked`] has the

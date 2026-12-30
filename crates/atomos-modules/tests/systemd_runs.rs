@@ -258,11 +258,12 @@ fn each_case_of_root_s_says_why_and_whose_processes_it_runs_among() {
 }
 
 /// Requirement: section 12b -- root opens a local socket only where its
-/// case says why, never the network, and keeps running only among the
-/// machine's processes. Technique: equivalence partitioning -- a case of
-/// no socket with a local one, a case of local sockets with the network
-/// and with netlink beside, and a case of its own namespace that keeps
-/// running -- with the sayable boundary beside each, the power service's
+/// case says why or its `/run` is its own, never the network, and keeps
+/// running only among the machine's processes. Technique: equivalence
+/// partitioning -- a case of no socket with a local one, with and without
+/// a `/run` of its own, and with the network beside one; a case of local
+/// sockets with the network and with netlink beside; and a case of its own
+/// namespace that keeps running -- with the sayable boundary beside each, the power service's
 /// netlink and its run in a namespace of its own, ended by `SIGTERM`,
 /// among them. Oracle:
 /// `pid_namespaces(7)` -- the first process of a namespace is given no
@@ -281,10 +282,39 @@ fn root_with_a_socket_its_case_does_not_argue_or_running_on_in_a_namespace_is_re
             root(Root::Storage, Kind::Oneshot, Network::Unix),
             "may open sockets (AF_UNIX)",
         ),
-        // The updater's units ask nothing over a socket and are handed
-        // their connections: no case for a socket.
+        // The updater's case argues no socket: a unit of it opens a local
+        // one only with a `/run` of its own.
         (
             root(Root::Update, Kind::Oneshot, Network::Unix),
+            "may open sockets (AF_UNIX)",
+        ),
+        (
+            ProgramManifest {
+                own_run: Some(Vec::new()),
+                ..root(Root::Update, Kind::Oneshot, Network::Internet)
+            },
+            "may open sockets (AF_UNIX AF_INET AF_INET6)",
+        ),
+        // A `/run` of its own that shows systemd's or D-Bus's sockets is
+        // no way around the rule.
+        (
+            ProgramManifest {
+                own_run: Some(vec![Shown {
+                    needed: true,
+                    ..Shown::read("/run/systemd/private")
+                }]),
+                ..root(Root::Update, Kind::Oneshot, Network::Unix)
+            },
+            "may open sockets (AF_UNIX)",
+        ),
+        (
+            ProgramManifest {
+                own_run: Some(vec![Shown {
+                    needed: true,
+                    ..Shown::read("/run/dbus/system_bus_socket")
+                }]),
+                ..root(Root::Update, Kind::Oneshot, Network::Unix)
+            },
             "may open sockets (AF_UNIX)",
         ),
         (
@@ -341,6 +371,71 @@ fn root_with_a_socket_its_case_does_not_argue_or_running_on_in_a_namespace_is_re
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     }
+}
+
+/// Requirement: section 12b -- root opens a local socket its case does not
+/// argue in one case alone: the updater's units asking the time service,
+/// shown its socket and nothing else in a `/run` of their own, with a
+/// network and a PID namespace of their own. Technique: equivalence
+/// partitioning around that case -- another socket, a path beside it,
+/// another case. Oracle: section 12b's argument -- no socket of systemd's
+/// or D-Bus's is there to reach.
+#[test]
+fn the_one_case_of_root_s_with_a_socket_is_the_time_service_s_alone() {
+    let root = |case: Root, kind: Kind, network: Network| ProgramManifest {
+        user: User::Root(case),
+        kind,
+        restart: Restart::Never,
+        ..plain().reaching(network)
+    };
+    let time_service_socket = || {
+        Shown::read(
+            &atomos_time::program::Context::of_the_machine()
+                .interface
+                .display()
+                .to_string(),
+        )
+    };
+    for (program, named) in [
+        (
+            ProgramManifest {
+                own_run: Some(vec![Shown::read("/run/thing/socket")]),
+                ..root(Root::Update, Kind::Oneshot, Network::Unix)
+            },
+            "may open sockets (AF_UNIX)",
+        ),
+        (
+            ProgramManifest {
+                own_run: Some(vec![
+                    time_service_socket(),
+                    Shown::read("/run/thing/socket"),
+                ]),
+                ..root(Root::Update, Kind::Oneshot, Network::Unix)
+            },
+            "may open sockets (AF_UNIX)",
+        ),
+        (
+            ProgramManifest {
+                own_run: Some(vec![time_service_socket()]),
+                ..root(Root::Storage, Kind::Oneshot, Network::Unix)
+            },
+            "may open sockets (AF_UNIX)",
+        ),
+    ] {
+        let said = refused(&Service::declared(program));
+        assert!(said.contains(named), "{named}: {said}");
+    }
+    let asking = ProgramManifest {
+        own_run: Some(vec![time_service_socket()]),
+        ..root(Root::Update, Kind::Oneshot, Network::Unix)
+    };
+    let mut rootfs = Rootfs::new();
+    systemd::install(
+        &mut rootfs,
+        atomos_modules::systemd::ID,
+        &Service::declared(asking),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
 /// Requirement: a stop reaches what it stops -- a halt or a shutdown is
@@ -408,6 +503,11 @@ fn a_stop_reaches_the_first_process_of_a_pid_namespace_by_the_signal_it_takes() 
             assert_eq!(said.len(), usize::from(first), "{unit}");
             assert!(said.iter().all(|why| why.contains("SIGTERM")), "{unit}");
         }
+        // Stopped at once: `SIGKILL`, in either namespace, whatever its
+        // program handles -- a waiter whose stop must be no success, as an
+        // end by `SIGTERM` would be (systemd.service(5)).
+        let unit = unit_of(&service(Stopped::AtOnce));
+        assert_eq!(values_of(&unit, "KillSignal"), ["SIGKILL"], "{unit}");
     }
 }
 

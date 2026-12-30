@@ -14,8 +14,9 @@ use atomos_journal::{Priority, Recording};
 
 use super::{
     EXHAUSTED, MODES, Mode, NOT_RAISED, RESTARTED, Starter, Unbraked, Unsaid, blocked_by_the_brake,
-    decided, marked_good_judged, not_held, outstanding_judged, passed_late, passed_the_brake,
-    refusal, restart_by_word, said_held, started_by, stayed_said, unconnected, unmarked_said,
+    clock, decided, marked_good_judged, not_held, outstanding_judged, passed_late,
+    passed_the_brake, refusal, restart_by_word, said_held, started_by, stayed_said, unconnected,
+    unmarked_said,
 };
 use crate::braked::{Blocked, Kept, Passed};
 use crate::machine::Restart;
@@ -353,7 +354,27 @@ fn each_mode_is_started_by_its_own_words_and_hands_on_what_is_given() {
         .collect();
     assert_eq!(udev, [["slot-of", "<device>"]]);
     assert_eq!(started_by(Starter::Udev), "`slot-of <device>`");
-    assert_eq!(started_by(Starter::Person), "`brake`");
+    assert_eq!(started_by(Starter::Person), "`brake`, `clock`");
+}
+
+/// Requirement: decisions 0098 and 0207 -- `clock` says the kernel's
+/// word on the clock as the program's judgements read it, telling a
+/// clock not set apart from a reading the kernel refused, as the claim
+/// `updates:writer_clock` asks it in the writer's sandbox. Technique:
+/// equivalence partitioning over the kernel's three answers. Oracle:
+/// the statuses `atomos-time wait` ends with (0, 3) and the program's
+/// failure (1).
+#[test]
+fn the_clock_is_said_set_not_set_or_unread() {
+    for (asked, said, status) in [
+        (Ok(true), "set\n", 0),
+        (Ok(false), "not set\n", 3),
+        (Err(atomos_syscall_process::Errno::PERM), "", 1),
+    ] {
+        let mut output = Vec::new();
+        assert_eq!(clock(asked, &mut output), status);
+        assert_eq!(String::from_utf8_lossy(&output), said);
+    }
 }
 
 /// Requirement: decision 0078 -- where whether the version that runs

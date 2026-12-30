@@ -6,13 +6,60 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "What the time service and the build that sets it up share (decisions 0207 and 0367): where the build writes the service's configuration"
+description = "The time service's interface (decision 0207, D-20261224-1329-4), de.ts13.atomos.Time on atomos's own Varlink, its one definition: the clock's synchronisation -- how it stands, how exact, from whom, or why nothing can set it, and this boot's last trusted moment and whether its clock jumped -- as the interface carries it and `atomos-time status` prints it; the one client every program that asks or waits for the clock calls, every wait of it with a deadline; and the one server the synchronising process and atomos-testd's world serve it by, its connections taken through atomos-serving's core. Beside it what the time service and the build that sets it up share (decision 0367): where the build writes the service's configuration. It replaced `atomos-time-record`, the status record, on 2026-12-30"
 
 [package.metadata.atomos]
-domain = "machine"
+# Served by the time service (machine) and by the prober's world (test),
+# asked by the updater and the desktop's settings.
+domain = "foundation"
 
 [package.metadata.atomos.origin]
 kind = "own"
+
+[dependencies]
+# What the server says of a connection it ended or could not serve, with
+# every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The serving core's loop, which holds the interface's socket (decision
+# 0136 point 2); and the one watch of the file system (`FileWatch`), which
+# a waiter keeps on its socket's directory while the socket is away.
+atomos-event-loop = { workspace = true }
+# A line's priority and the message of the journal's catalogue each of the
+# server's lines is an instance of (decision 0256).
+atomos-journal = { workspace = true }
+# A synchronisation as Varlink's JSON carries it.
+atomos-json = { workspace = true }
+# The interface's name and its socket's, built from atomos's namespace
+# (decision 0319).
+atomos-namespace = { workspace = true }
+# The user at a connection's other end, as the kernel names it (decision
+# 0216): what the server counts every connection by.
+atomos-peer = { workspace = true }
+# The one serving core (decision 0381): the socket's connections accepted
+# by its one paused accept and held to the interface's caps, per user and
+# in all, with a reserve for the system's own callers.
+atomos-serving = { workspace = true }
+# The flags the server's owner waits on its descriptors for (poll(2)), and
+# the eventfd that wakes a server on a thread of its own.
+atomos-syscall = { workspace = true }
+# The error number a wait fails with (decision 0200), and a socket's that
+# is away.
+atomos-syscall-process = { workspace = true }
+# The protocol the interface is carried by (decision 0136): its messages,
+# a connection that does not wait, a client that waits by its deadline,
+# and the service interface every service answers.
+atomos-varlink = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The tests' timeouts (§5d rule 35).
+atomos-testkit = { workspace = true }
+# Any JSON read without a panic, and any synchronisation read back as
+# itself (§7); the afl target is fuzz/targets/read_time_status.rs.
+proptest = { workspace = true }
+# A test's directory, the socket's, removed when the test ends (§5d rule
+# 31, decision 0052).
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

@@ -12,7 +12,8 @@
 mod common;
 
 use atomos_config::schema::time::{
-    ACCOUNT, PROGRAM, SERVER_ACCOUNT, SERVER_UNIT, STEERER_UNIT, SYNCHRONISER_UNIT, WAITER_UNIT,
+    ACCOUNT, PROGRAM, SERVER_ACCOUNT, SERVER_UNIT, STEERER_UNIT, SYNCHRONISED_TARGET,
+    SYNCHRONISED_WAITER_UNIT, SYNCHRONISER_SOCKET, SYNCHRONISER_UNIT, WAITER_UNIT,
 };
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_modulekit::download::Downloads;
@@ -221,6 +222,10 @@ fn the_server_binds_nothing_holds_nothing_and_is_issued_its_certificate() {
         &format!("User={SERVER_ACCOUNT}"),
         &format!("Group={SERVER_ACCOUNT}"),
         "Restart=on-failure",
+        // What the time service knows it follows over its interface: after
+        // the interface's socket, wanting it, and after the service.
+        "Wants=atomos-time.socket",
+        "After=atomos-time.socket atomos-time.service",
         "Requires=atomos-time-serve.socket",
         "After=atomos-time-serve.socket",
         "PrivateNetwork=yes",
@@ -524,9 +529,13 @@ fn unit(unit: &str) -> String {
 }
 
 #[test]
-fn a_machine_that_serves_no_time_answers_nobody() {
-    // Decision 0207: the time service listens on no port -- its one socket
-    // a file under /run.
+fn a_machine_that_serves_no_time_answers_on_no_port_and_its_interface_is_a_path() {
+    // Decision 0207 and the owner's D-20261224-1329-4: the time service
+    // listens on no port. Its sockets are paths under /run: the steerer's,
+    // of records, and its interface's, a stream of Varlink everyone on the
+    // machine may connect to -- the service judges each caller by its
+    // user -- which systemd listens on and hands the synchronising process
+    // at the first connection.
     let image = common::build_case(LAPTOP, &Recording::default());
     let synchronising = text(&image, &unit(SYNCHRONISER_UNIT));
     assert!(!synchronising.contains("Listen"), "{synchronising}");
@@ -536,6 +545,32 @@ fn a_machine_that_serves_no_time_answers_nobody() {
         "{socket}"
     );
     assert_eq!(socket.matches("Listen").count(), 1, "{socket}");
+    let interface = text(&image, &unit(SYNCHRONISER_SOCKET));
+    for line in [
+        "ListenStream=/run/atomos-time/de.ts13.atomos.Time",
+        "SocketMode=0666",
+        "DirectoryMode=0755",
+        "Accept=no",
+        "WantedBy=sockets.target",
+    ] {
+        assert!(
+            interface.contains(&format!("\n{line}\n")),
+            "{line}: {interface}"
+        );
+    }
+    for absent in ["SocketUser", "SocketGroup"] {
+        assert!(!interface.contains(absent), "{absent}: {interface}");
+    }
+    assert_eq!(interface.matches("Listen").count(), 1, "{interface}");
+    assert_eq!(
+        image
+            .entry(&format!(
+                "/etc/systemd/system/sockets.target.wants/{SYNCHRONISER_SOCKET}"
+            ))
+            .expect("enabled")
+            .content,
+        Content::Symlink(format!("../{SYNCHRONISER_SOCKET}"))
+    );
 }
 
 #[test]
@@ -769,8 +804,10 @@ fn the_synchronising_process_reaches_the_internet_with_no_capability_at_all() {
     // Decision 0207: the process that parses what the internet sends holds
     // nothing; it reads the kernel's discipline of the clock, and changes it
     // only by asking the steerer. Its own account, which the steerer's
-    // socket belongs to; its status beside that socket, kept when it stops,
-    // so that the socket is never taken away with it.
+    // socket belongs to; its runtime directory, where both sockets are,
+    // kept when it stops, so that no socket is taken away with it; started
+    // by its interface's socket, which it is handed as its standard input,
+    // and by the boot.
     let image = common::build_case(LAPTOP, &Recording::default());
     let synchronising = text(&image, &unit(SYNCHRONISER_UNIT));
     for line in [
@@ -788,6 +825,9 @@ fn the_synchronising_process_reaches_the_internet_with_no_capability_at_all() {
         "ReadWritePaths=-/var/lib/systemd/timesync",
         // Never after the network, which the boot would wait for with it.
         "After=nss-lookup.target",
+        "Requires=atomos-time.socket",
+        "After=atomos-time.socket",
+        "StandardInput=socket",
         "WantedBy=multi-user.target",
     ] {
         assert!(
@@ -820,13 +860,17 @@ fn the_synchronising_process_reaches_the_internet_with_no_capability_at_all() {
 }
 
 #[test]
-fn time_sync_target_is_reached_once_the_kernel_says_the_clock_is_set() {
+fn time_sync_target_is_reached_once_the_time_service_says_the_clock_is_set() {
     // systemd.special(7): a provider pulls the target in and orders itself
     // before it; consumers order after it alone -- not multi-user.target,
     // which the default dependencies would hold back while it waits, as
     // systemd-time-wait-sync has none. Bounded, as Debian bounds its own waits,
     // and a wait whose time ran out no failure of the unit's, which a boot's
-    // assessment would count; no network and no capability.
+    // assessment would count; local sockets alone and no capability. It
+    // asks the time service's interface (D-20261224-1329-4): after its
+    // socket, wanting it, and after the service, so that its first question
+    // is answered within the client's bound; the clock's discipline it
+    // never reads itself, and so is refused it.
     let image = common::build_case(LAPTOP, &Recording::default());
     let waiting = text(&image, &unit(WAITER_UNIT));
     for line in [
@@ -834,19 +878,19 @@ fn time_sync_target_is_reached_once_the_kernel_says_the_clock_is_set() {
         "Type=oneshot",
         "RemainAfterExit=yes",
         "TimeoutStartSec=200s",
-        "Wants=time-sync.target",
+        "Wants=time-sync.target atomos-time.socket",
         "Before=time-sync.target shutdown.target",
         // Stopped at the machine's stop, as systemd-time-wait-sync is.
         "Conflicts=shutdown.target",
-        &format!("After={SYNCHRONISER_UNIT}"),
+        "After=atomos-time.socket atomos-time.service",
         "WantedBy=multi-user.target",
         "DefaultDependencies=no",
         // The status the program ends a wait whose time ran out with.
         &format!("SuccessExitStatus={}", atomos_time::program::NOT_YET),
         "PrivateNetwork=yes",
-        "RestrictAddressFamilies=none",
+        "RestrictAddressFamilies=AF_UNIX",
         "CapabilityBoundingSet=",
-        "SystemCallFilter=@clock",
+        "ProtectClock=yes",
         "DynamicUser=yes",
         "Restart=no",
     ] {
@@ -897,6 +941,83 @@ fn a_machine_nothing_can_set_the_clock_of_waits_for_no_clock() {
         assert_eq!(about_the_wait, if waits { 3 } else { 0 }, "{case:?}");
         // The time service itself everywhere.
         assert!(image.entry(&unit(SYNCHRONISER_UNIT)).is_some(), "{case:?}");
+    }
+}
+
+#[test]
+fn the_target_of_the_clock_synchronised_is_reached_by_its_waiter_s_success_on_every_machine() {
+    // Decision 0207 as amended 2026-12-26 (the coordinator's ruling: no
+    // mark file, for systemd either): `atomos-time-synchronised.target` is
+    // reached by `atomos-time wait` with no bound, which ends well only once
+    // the time service says the clock synchronised, its success starting the
+    // target (`OnSuccess=`). Up once executed and wanted by
+    // `multi-user.target`, so that no job of the boot waits for it; started
+    // again where it failed, never given up; killed at a stop, which is so
+    // no success and reaches nothing; the waiter's account and walls -- a
+    // user of the moment, local sockets alone, no capability -- after the
+    // interface's socket and the service, never wanting the socket, so that
+    // its start again never starts a socket somebody stopped. No path unit,
+    // and no file it watches. On every machine, one nothing is thought to
+    // set the clock of among them, as a clock judged unsettable may still
+    // be set. Technique: equivalence classes -- a machine with a server, one
+    // with a hypervisor's clock, one with neither. Oracle: systemd.unit(5)
+    // and systemd.service(5) of systemd 257: `OnSuccess=`, `Type=exec`,
+    // `Restart=on-failure`, `KillSignal=`.
+    for case in [LAPTOP, GUEST, UNREACHED] {
+        let image = common::build_case(case, &Recording::default());
+        let target = text(&image, &unit(SYNCHRONISED_TARGET));
+        assert!(
+            target.contains("[Unit]\nDescription=The clock synchronised by the time service\n"),
+            "{case:?}: {target}"
+        );
+        assert!(!target.contains("[Install]"), "{case:?}: {target}");
+        let waiting = text(&image, &unit(SYNCHRONISED_WAITER_UNIT));
+        for line in [
+            &format!("ExecStart={PROGRAM} wait"),
+            &format!("OnSuccess={SYNCHRONISED_TARGET}"),
+            "Type=exec",
+            "Restart=on-failure",
+            "RestartSec=1s",
+            "RestartMaxDelaySec=1min",
+            "StartLimitIntervalSec=0",
+            "KillSignal=SIGKILL",
+            "After=atomos-time.socket atomos-time.service",
+            "WantedBy=multi-user.target",
+            "PrivateNetwork=yes",
+            "RestrictAddressFamilies=AF_UNIX",
+            "CapabilityBoundingSet=",
+            "ProtectClock=yes",
+            "DynamicUser=yes",
+        ] {
+            assert!(
+                waiting.contains(&format!("\n{line}\n")),
+                "{case:?}: {line}: {waiting}"
+            );
+        }
+        // Up once executed, and nothing but 0 a success.
+        for absent in [
+            "RemainAfterExit=",
+            "SuccessExitStatus=",
+            "DefaultDependencies=",
+            "Wants=",
+        ] {
+            assert!(!waiting.contains(absent), "{case:?}: {absent}: {waiting}");
+        }
+        assert_eq!(
+            image
+                .entry(&format!(
+                    "/etc/systemd/system/multi-user.target.wants/{SYNCHRONISED_WAITER_UNIT}"
+                ))
+                .expect("enabled")
+                .content,
+            Content::Symlink(format!("../{SYNCHRONISED_WAITER_UNIT}"))
+        );
+        for gone in [
+            "/etc/systemd/system/atomos-time-synchronised.path",
+            "/etc/systemd/system/paths.target.wants/atomos-time-synchronised.path",
+        ] {
+            assert!(image.entry(gone).is_none(), "{case:?}: {gone}");
+        }
     }
 }
 
@@ -1093,16 +1214,18 @@ fn a_clock_that_cannot_be_installed_is_not_a_clock() {
 
 #[test]
 fn the_places_the_claims_read_are_the_program_s_own() {
-    // The claims name the time service's record by a constant of their own:
-    // held here, where both are known, to the place the program writes; its
-    // file by the program's own name of it (decision 0367).
+    // The claims name the time service's interface's socket unit by a
+    // constant of their own: held here, where both are known, to the unit
+    // this module writes for the place the program is handed; its file by
+    // the program's own name of it (decision 0367).
     let machine = atomos_time::program::Context::of_the_machine();
     assert_eq!(
         machine.configuration,
         std::path::Path::new(atomos_time::configuration::FILE)
     );
-    assert_eq!(
-        machine.status,
-        std::path::Path::new(atomos_config::schema::time::STATUS)
+    let image = common::build_case(LAPTOP, &Recording::default());
+    assert!(
+        text(&image, &unit(SYNCHRONISER_SOCKET))
+            .contains(&format!("\nListenStream={}\n", machine.interface.display()))
     );
 }

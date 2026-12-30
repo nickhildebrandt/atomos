@@ -27,8 +27,9 @@
 //!   allowed its partitions by. Asked the same way, and broken by a drop-in
 //!   that takes back the read-only bind over `/dev`.
 //! - `updates:writer_clock` (decisions 0098 and 0207): and it asks the
-//!   kernel, in its sandbox, whether the clock is set that it judges a
-//!   manifest's days and its signer's by -- the reading granted it, and
+//!   kernel, in its sandbox and by its own program (`atomos-update
+//!   clock`), whether the clock is set that it judges a manifest's days and
+//!   its signer's by -- the reading granted it, and
 //!   nothing to change the clock -- and hears that it is, or, where nothing
 //!   the machine reaches can set the clock, that it is not: answered either
 //!   way, never refused. Asked the same way, and broken by a drop-in that
@@ -54,8 +55,9 @@
 //!   accounts. Broken by a push socket of the moment under `/run`.
 //! - `updates:units`: every unit of the updater's is loaded, and so is
 //!   every unit each requires or wants -- one the image does not carry
-//!   fails each start of the unit that requires it -- and the kernel says
-//!   the clock is set, as the raise asks it before it judges a version's day.
+//!   fails each start of the unit that requires it -- and the time service
+//!   says the clock is set, over its interface, as the raise asks it before
+//!   it judges a version's day.
 //!   The names `systemctl show` says are read as the shell reads them: it
 //!   quotes one with a character the shell would read otherwise, as the
 //!   slice of a template's instances, `system-atomos\x2dupdate\x2dpush\x2da.slice`,
@@ -119,7 +121,10 @@ const DEV_READ_ONLY: &str = "for at in /dev /dev/disk; do [ ! -w $at ] || \
 
 /// And that it asks the kernel, in it, whether the clock it judges a
 /// manifest's days and its signer's by is set (decisions 0098 and 0207) --
-/// the time service's own command, once -- and hears what is expected: on a
+/// the updater's own reading, the one its judgements make (`atomos-update
+/// clock`), once: the time service's interface, which `atomos-time wait`
+/// asks, is no socket the writer reaches, nor needs -- and hears what is
+/// expected: on a
 /// machine whose claims the clock is set for, as `updates:units` asks,
 /// that it is (0); on one whose clock nothing it reaches can set
 /// ([`crate::schema::time::settable`]), that it is not (3) -- what it
@@ -132,10 +137,10 @@ fn clock_asked(settable: bool) -> String {
         (crate::schema::time::NOT_YET, "not set")
     };
     format!(
-        "{}; said=$?; [ $said = {expected} ] || {{ echo \"the writer asked the kernel whether \
-         the clock is set and heard status $said, where the clock is {what} ({expected})\" >&2; \
-         exit 1; }}",
-        crate::schema::time::waited(0)
+        "{} clock; said=$?; [ $said = {expected} ] || {{ echo \"the writer asked the kernel \
+         whether the clock is set and heard status $said, where the clock is {what} \
+         ({expected})\" >&2; exit 1; }}",
+        crate::schema::update::PROGRAM
     )
 }
 
@@ -147,7 +152,7 @@ const ASKED_DROP_IN: &str = "atomos-asked";
 /// What `updates:units` asks: each of the updater's units, and each unit
 /// one of them requires or wants, loaded -- the first that is not said --
 /// and the clock set, as the minimum's units wait for it, `waited` -- the
-/// command that waits for the kernel to say the clock is set,
+/// command that waits for the time service to say the clock is set,
 /// [`crate::schema::time::waited`] -- asked two minutes at most. The names
 /// `systemctl show` says are read back by the shell (`eval`), as systemd
 /// quotes them for it: a name with a backslash in it, as a template's slice
@@ -513,21 +518,29 @@ fn the_writer<'a>(template: &'a str, ready: Option<&'a str>) -> Sandboxed<'a> {
 }
 
 /// What `updates:writer_clock` asks first on a machine whose clock
-/// something can set: the kernel, once, whether the clock is set -- the
-/// time service's own command -- the claim failing at once where it does
-/// not say so: not set, status 3 (`atomos_time::program::NOT_YET`), or not
-/// said, status 1. Asked by the coordinator on 2026-12-26 (roadmap M9.95).
+/// something can set: the time service, once, over its interface, whether
+/// the clock is set -- its own command, `atomos-time wait 0` -- the claim
+/// failing at once where it does not say so: not synchronised, status 3
+/// (`atomos_time::program::NOT_YET`), or not said, status 1, where the
+/// service would not say how the clock stands. Asked by the coordinator on
+/// 2026-12-26 (roadmap M9.95).
 /// The writer it starts would hear the same in its sandbox and fail the
 /// claim all the same; but its start waits for the raise of
 /// the minimum, which waits five minutes for the clock
 /// (`atomos_image::floor::RAISE_CLOCK_PATIENCE`): on a machine whose
 /// servers do not answer, that wait held the claim for 114 s of a round's
 /// 600 (foldtrain4's starts, 2026-12-26) to learn nothing more.
+/// The claim's own words first, and what the wait said after them: the
+/// daemon keeps a failure's first 240 characters, and a wait that could not
+/// reach the time service says why at length -- its socket and the cause
+/// (D-20261224-1329-4) -- which before them left the claim's words past
+/// the cut (`made_up`'s run of 2026-12-31).
 fn clock_set_first() -> String {
     format!(
-        "{} || {{ echo 'the kernel does not say that the clock is set, so the writer, which \
-         starts after the raise of the minimum that waits for it, would not hear it either: it \
-         is not started to be asked' >&2; exit 1; }}",
+        "said=$({} 2>&1) || {{ echo 'the kernel does not say that the clock is set, so the \
+         writer, which starts after the raise of the minimum that waits for it, would not hear \
+         it either: it is not started to be asked' >&2; [ -z \"$said\" ] || printf '%s\\n' \
+         \"$said\" >&2; exit 1; }}",
         crate::schema::time::waited(0)
     )
 }
@@ -956,7 +969,7 @@ mod tests {
                 claimed(&claims, "updates:writer_clock"),
                 "updates:writer_clock",
                 "clock",
-                "/usr/lib/atomos/atomos-time wait 0; said=$$?; [ $$said = 0 ] || { echo \"the \
+                "/usr/lib/atomos/atomos-update clock; said=$$?; [ $$said = 0 ] || { echo \"the \
                  writer asked the kernel whether the clock is set and heard status $$said, where \
                  the clock is set (0)\" >&2; exit 1; }",
                 "ProtectClock=yes\n",
@@ -1044,7 +1057,7 @@ mod tests {
                 argv[4]
             );
             assert_eq!(
-                argv[4].contains("atomos-time"),
+                argv[4].contains("atomos-update clock"),
                 id == "updates:writer_clock",
                 "{id}: {}",
                 argv[4]
@@ -1069,7 +1082,7 @@ mod tests {
     #[test]
     #[ignore = "an oracle: needs the pinned bash, and the mechanism stage runs it"]
     fn the_writer_s_question_of_the_clock_holds_where_its_answer_is_the_one_expected() {
-        // What the writer's sandbox is asked, the time service's command a
+        // What the writer's sandbox is asked, the updater's own reading a
         // stand-in of the test's own that ends `status`: set, not set, and
         // the reading refused, on a machine whose clock something can set
         // and on one whose clock nothing can. Technique: decision table over
@@ -1078,7 +1091,7 @@ mod tests {
         // refused reading never taken for either.
         let asked = |settable: bool, status: u8| {
             let at = tempfile::tempdir().expect("a directory of the test's own");
-            let program = at.path().join("atomos-time");
+            let program = at.path().join("atomos-update");
             atomos_testkit::executable::write(
                 &program,
                 format!("#!/bin/sh\nexit {status}\n"),
@@ -1087,8 +1100,10 @@ mod tests {
             let out = atomos_testkit::run::pinned("bash")
                 .args([
                     "-c",
-                    &super::clock_asked(settable)
-                        .replace(crate::schema::time::PROGRAM, &program.display().to_string()),
+                    &super::clock_asked(settable).replace(
+                        crate::schema::update::PROGRAM,
+                        &program.display().to_string(),
+                    ),
                 ])
                 .output()
                 .expect("bash runs");

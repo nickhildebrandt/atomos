@@ -98,8 +98,8 @@ pub use serving::Serving;
 pub use sockets::{Framing, Listening};
 pub use targets::{Target, target};
 pub use timers::{
-    Deadline, First, Marked, Timer, Watch, Watched, deadline, marked, marked_by, timer, watch,
-    watched_by, written_by_deadline,
+    Deadline, First, Marked, Reached, Timer, Watch, Watched, deadline, marked, marked_by, reached,
+    timer, watch, watched_by, written_by_deadline,
 };
 pub use user_daemon::{UserDaemon, harden_user};
 
@@ -203,7 +203,9 @@ pub struct Service {
     /// The service, by its name without `.service`, systemd starts once
     /// this one succeeded (`OnSuccess=`): a step that has to run where this
     /// one cannot reach -- the machine started again, on a reason this one
-    /// left ([`Succeeding::Restarts`]).
+    /// left ([`Succeeding::Restarts`]) -- or a target, by its name with
+    /// `.target`, this one is the way to, reached once it ended well
+    /// ([`reached`]).
     pub then_starts: Option<String>,
     /// How it comes to run: when asked, with other units of atomos's own,
     /// at every boot for its reason, or both ([`Activation`], STD-PERF-13).
@@ -425,7 +427,11 @@ fn what_it_is(service: &Service) -> Part {
             .directive("StartLimitBurst", starts.to_string());
     }
     if let Some(then) = &service.then_starts {
-        part.directive("OnSuccess", format!("{then}.service"));
+        if then.ends_with(".target") {
+            part.directive("OnSuccess", then);
+        } else {
+            part.directive("OnSuccess", format!("{then}.service"));
+        }
     }
     let shutdown: Vec<String> = if service.ordering.drops_the_defaults() {
         vec![SHUTDOWN.to_owned()]
@@ -1049,6 +1055,7 @@ fn stopping(part: &mut Part, service: &Service) {
     let directives: &[(&str, &str)] = match service.program.stopped {
         Stopped::AsAnything if first && answered.is_none() => &[("KillSignal", "SIGKILL")],
         Stopped::AsAnything | Stopped::HeldOff => &[],
+        Stopped::AtOnce => &[("KillSignal", "SIGKILL")],
         Stopped::AsAnSshAgent => &[("SuccessExitStatus", "2")],
         Stopped::WithinSeconds => &[("TimeoutStopSec", "5s")],
     };

@@ -21,8 +21,8 @@
 //! runs a network ([`atomos_config::schema::time::serves`]), whose clients
 //! the DHCP option points at its clock -- keeps it the same way, and
 //! **`atomos-time serve` serves it** there (roadmap M5.155): a process of its
-//! own, under an account of its own, that answers from the time service's
-//! record and sets nothing.
+//! own, under an account of its own, that answers with what the time
+//! service says over its interface and sets nothing.
 //!
 //! ## What this module decides, and no caller can
 //!
@@ -39,16 +39,31 @@
 //!   bounds, and starts once a boot: whether the clock was set this boot
 //!   lives in its process, and another start would grant a step anew
 //!   ([`atomos_program_manifest::Restart::OnceABoot`]).
-//! - **`time-sync.target` is reached once the kernel says the clock is
-//!   set**, as `systemd.special(7)` has a provider do it:
+//! - **`time-sync.target` is reached once the time service says the clock
+//!   is set**, as `systemd.special(7)` has a provider do it:
 //!   `atomos-time-wait.service` pulls the target in, orders itself before
-//!   it and waits, bounded, for the kernel's mark (`atomos-time wait`).
+//!   it and waits, bounded, on the time service's interface
+//!   (`atomos-time wait`): synchronised from sources that met the quorum,
+//!   the kernel's mark set too.
+//! - **Programs learn the clock's state through the time service's
+//!   interface, never a file** (the owner, D-20261224-1329-4):
+//!   `de.ts13.atomos.Time` on atomos's Varlink, at
+//!   `/run/atomos-time/de.ts13.atomos.Time`, a socket systemd listens on
+//!   from the start of the boot (`atomos-time.socket`) and hands the
+//!   synchronising process, which it starts at the first connection. A
+//!   unit that starts before the time service connects all the same, and
+//!   is answered once the service has started; the waiters order
+//!   themselves after the service, so that their first question is
+//!   answered within its bound.
 //! - **What waits for the clock however late it comes is wanted by
-//!   `atomos-time-synchronised.target`**, reached by a path unit as the
-//!   synchronising process marks the clock synchronised -- once a start, as
-//!   a target stays active -- and never by a wait running out: the
-//!   minimum's raise, which a clock later than its own wait leaves
-//!   outstanding, is started again by it (the brief raiseunsaid).
+//!   `atomos-time-synchronised.target`**, reached once the time service
+//!   says the clock synchronised, over its interface like everything else
+//!   -- `atomos-time-synchronised.service`, `atomos-time wait` with no
+//!   bound, ends well there alone and its success starts the target
+//!   (`OnSuccess=`), once a boot, as a target stays active -- and never by
+//!   a wait running out, nor by a stop: the minimum's raise, which a clock
+//!   later than its own wait leaves outstanding, is started again by it
+//!   (the brief raiseunsaid; decision 0207, amended 2026-12-26).
 //! - **The image's date bounds the clock** (Q-244): no step lands before
 //!   the date the build stamps (Q-277), nor past five years after it; a
 //!   certificate is judged at no earlier moment. PID 1 reads the same date
@@ -81,10 +96,12 @@
 //!   them yet or not -- open to the networks it runs alone, and hands them
 //!   to `atomos-time serve`, which runs with no capability and no network
 //!   of its own. Each client is answered at the firewall's rate limit.
-//! - **Nothing else may ask.** A machine that serves no network answers no
-//!   query about the time: `atomos-time` has no listener at all, and the
-//!   status it keeps is a file (`/run/atomos-time/status`, the record
-//!   [`atomos_time::program::Context::status`] names).
+//! - **Anyone on the machine may ask, nothing on the network.** A machine
+//!   that serves no network answers no query about the time on it; on the
+//!   machine its interface is everyone's to read (mode `0666`) -- nothing
+//!   it says is secret and no method changes anything -- and the service
+//!   judges each connection by its user, so that the people of the machine
+//!   never crowd out the system's own callers (decision 0207).
 //! - **What a test adds is a drop-in of its own**: the authority the test's
 //!   world signs its clock with, which a test image alone trusts, is told
 //!   `atomos-time` as every program of atomos's that asks the world over TLS
@@ -94,7 +111,8 @@ use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_config::schema::time::{
     ACCOUNT, CLOCK_EPOCH, NTP, NTS_KE, SAVED_TIME, SERVER_ACCOUNT, SERVER_UNIT, STEERER_ACCOUNT,
-    STEERER_UNIT, SYNCHRONISED_TARGET, SYNCHRONISER_UNIT, WAITER_UNIT, server_table,
+    STEERER_UNIT, SYNCHRONISED_TARGET, SYNCHRONISED_WAITER_UNIT, SYNCHRONISER_SOCKET,
+    SYNCHRONISER_UNIT, WAITER_UNIT, server_table,
 };
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
@@ -102,8 +120,8 @@ use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::rootfs::{Owner, Rootfs};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    Capability, ClockAccess, Device, Directories, Kind, Limits, Network, ProgramManifest, Restart,
-    User,
+    Capability, ClockAccess, Device, Directories, Kind, Limits, Network, ProgramManifest, Recovery,
+    Restart, Stopped, User,
 };
 use atomos_time::configuration::{Configuration, Hypervisor, Server};
 use atomos_time::hypervisor::KVM_CLOCK;
@@ -153,10 +171,10 @@ const NETWORKS: &str = "networks";
 /// empty where it serves plain NTP alone.
 const NTS: &str = "nts";
 
-/// The directory under `/run` the synchronising process keeps its status
-/// record in, beside the steerer's socket
-/// ([`atomos_time::program::Context::status`],
-/// [`atomos_time::steering::SOCKET`]).
+/// The directory under `/run` the time service's sockets are in: its
+/// interface's, which the synchronising process is handed
+/// ([`atomos_time::program::Context::interface`]), and the steerer's
+/// ([`atomos_time::steering::SOCKET`]).
 const RUNTIME: &str = "atomos-time";
 
 /// The step's input that says whether anything can set the machine's clock
@@ -431,19 +449,17 @@ fn kept_by_the_time_service(
     }
     // What is to happen once the clock is set, whenever it is set -- the
     // minimum's raise, which a clock that came after its wait leaves
-    // outstanding -- is wanted by a target the synchronising process's
-    // marker reaches; on every machine, as a clock judged unsettable from
-    // the configuration may still be set (`settable` misjudged).
-    let marker = places
-        .status
-        .with_file_name(atomos_time_record::waiting::MARKER);
-    systemd::marked(
+    // outstanding -- is wanted by a target the time service's word reaches,
+    // through the waiter with no bound; on every machine, as a clock judged
+    // unsettable from the configuration may still be set (`settable`
+    // misjudged).
+    systemd::reached(
         build.image,
         ID,
-        &systemd::Marked {
+        &systemd::Reached {
             target: SYNCHRONISED_TARGET,
             description: "The clock synchronised by the time service",
-            file: &marker.display().to_string(),
+            by: &synchronised_waiter(),
         },
     )?;
     // The clock every certificate, signature and update is judged by
@@ -522,11 +538,17 @@ fn steerer(places: &Context) -> Service {
 /// socket belongs to; the internet; no capability, the kernel's discipline
 /// of the clock read and never changed; its configuration and the Public
 /// Suffix List, without which it does not start; the directory it keeps the
-/// last time it knew the clock in, never waited for. Its status record under
-/// `/run`, kept when it stops: the steerer's socket lies beside it, and a
-/// directory taken away with the synchronising process would take the
-/// socket with it. Once names can be asked of the machine's own resolver,
-/// where it runs one; never after the network (`network-online.target`):
+/// last time it knew the clock in, never waited for. Started by the first
+/// connection to its interface, `de.ts13.atomos.Time` (D-20261224-1329-4),
+/// whose socket systemd listens on from the start of the boot
+/// (`atomos-time.socket`) and hands it as its standard input -- a stream,
+/// everyone's to connect to, as the service judges each caller by its
+/// user -- and wanted by `multi-user.target` besides, so that the clock is
+/// kept whether anyone asks or not. Its runtime directory kept when it
+/// stops: both sockets lie in it, and a directory taken away with the
+/// synchronising process would take them with it. Once names can be asked
+/// of the machine's own resolver, where it runs one; never after the
+/// network (`network-online.target`):
 /// `multi-user.target` waits for it, and a network that never answers
 /// would hold the boot, and the assessment of a version on trial, for the
 /// world's doing -- it asks its servers again the moment the kernel
@@ -577,6 +599,12 @@ fn synchroniser(places: &Context, guest: bool) -> Service {
         Stage::MultiUser,
         "the clock is kept for as long as the machine runs",
     );
+    service.listening = Some(Listening {
+        path: places.interface.display().to_string(),
+        mode: 0o666,
+        owner: None,
+        framing: Framing::Stream,
+    });
     service.after = after;
     service.wants = wants;
     service
@@ -584,9 +612,15 @@ fn synchroniser(places: &Context, guest: bool) -> Service {
 
 /// `atomos-time-wait.service`: `time-sync.target`'s provider, as
 /// `systemd.special(7)` has one -- it pulls the target in and orders itself
-/// before it, and is done once the kernel says the clock is set, or after
-/// [`WAITED`] seconds. A user of the moment, no network and no capability;
-/// the kernel's discipline of the clock read.
+/// before it, and is done once the time service says the clock is set, or
+/// says nothing can set it, or after [`WAITED`] seconds. A user of the
+/// moment, local sockets alone and no capability. It asks the time
+/// service's interface, and so wants its socket and orders itself after
+/// it, and after the service, whose start its question waits for no
+/// longer than the client's bound on an answer
+/// (`atomos_time_interface::client::ANSWERED_WITHIN`): ordered after it,
+/// its first question comes once the service is started and answers at
+/// once.
 ///
 /// Waited for by what is ordered after `time-sync.target` alone: none of
 /// systemd's default dependencies, which would hold `multi-user.target`
@@ -604,7 +638,6 @@ fn waiter() -> Service {
         kind: Kind::Standing,
         restart: Restart::Never,
         declared_status: Some(atomos_time::program::NOT_YET),
-        clock: ClockAccess::Read,
         private_devices: true,
         limits: Limits {
             time: Some(WAITED_AT_MOST.to_owned()),
@@ -612,9 +645,10 @@ fn waiter() -> Service {
         },
         ..ProgramManifest::new(
             WAITER_UNIT.trim_end_matches(".service"),
-            "Wait until the kernel says the clock is set",
+            "Wait until the time service says the clock is set",
         )
         .program(&atomos_programs::TIME, &["wait", WAITED])
+        .reaching(Network::Unix)
     })
     .in_layer(Layer::Network)
     .at_boot(
@@ -622,11 +656,78 @@ fn waiter() -> Service {
         "time-sync.target is reached once the clock is set, which the boot's timers wait for",
     );
     service.ordering = systemd::Ordering::Unwaited;
-    service.after = vec![SYNCHRONISER_UNIT.to_owned()];
+    service.after = vec![SYNCHRONISER_SOCKET.to_owned(), SYNCHRONISER_UNIT.to_owned()];
     service.before = vec!["time-sync.target".to_owned()];
-    service.wants = vec!["time-sync.target".to_owned()];
+    service.wants = vec![
+        "time-sync.target".to_owned(),
+        SYNCHRONISER_SOCKET.to_owned(),
+    ];
     service
 }
+
+/// `atomos-time-synchronised.service`: what reaches
+/// `atomos-time-synchronised.target` -- `atomos-time wait` with no bound,
+/// which ends well (exit 0) only once the time service says the clock
+/// synchronised, past holdover and past `unsettable`, which a hypervisor's
+/// clock read later withdraws; its success starts the target
+/// (`OnSuccess=`, written by [`systemd::reached`]). Its account and its
+/// walls are the waiter's ([`waiter`]): a user of the moment, local
+/// sockets alone, no capability; after the interface's socket and the
+/// service, so that its first question is answered within the client's
+/// bound -- and, with systemd's default dependencies, after
+/// `sockets.target`, so that it wants the socket no more than the boot
+/// does: a start of its own never starts a socket somebody stopped.
+///
+/// Up once executed (`Type=exec`) and wanted by `multi-user.target`, so
+/// that no job of the boot waits for it: a oneshot would stay activating
+/// as long as the clock is not synchronised, and keep the boot unfinished.
+/// A socket away -- stopped, as the breakers of `time:kept` and
+/// `time:nts_served` stop it, or not there yet -- ends nothing: the program
+/// says once that the service is away, waits for it to come back, and
+/// says once that it is back, so that the journal holds two lines for the
+/// whole of it and systemd starts nothing again. `Restart=on-failure`
+/// catches real failures alone -- a connection the service ended before
+/// it answered -- after a wait that grows from a second to a minute,
+/// never given up ([`WAITER_RECOVERY`]); and never where it was stopped
+/// itself. Killed at a stop (`KillSignal=SIGKILL`, [`Stopped::AtOnce`]):
+/// systemd.service(5) of systemd 257 counts an end by `SIGTERM` as a clean
+/// one, so a stop -- the machine's, or a breaker's -- would be a success
+/// and reach the target through `OnSuccess=`; the waiter only reads a
+/// socket and holds nothing to put away, so a stop is plainly no success,
+/// and a wait that ended itself with 0 is the only one. The time service
+/// gains no right to start units for it, and nothing polls a file.
+fn synchronised_waiter() -> Service {
+    let mut service = Service::declared(ProgramManifest {
+        kind: Kind::Exec,
+        restart: Restart::Recovering(WAITER_RECOVERY),
+        stopped: Stopped::AtOnce,
+        private_devices: true,
+        ..ProgramManifest::new(
+            SYNCHRONISED_WAITER_UNIT.trim_end_matches(".service"),
+            "Wait until the time service says the clock is synchronised, however late",
+        )
+        .program(&atomos_programs::TIME, &["wait"])
+        .reaching(Network::Unix)
+    })
+    .in_layer(Layer::Network)
+    .at_boot(
+        Stage::MultiUser,
+        "what waits for a synchronised clock is started when the time service says so",
+    );
+    service.after = vec![SYNCHRONISER_SOCKET.to_owned(), SYNCHRONISER_UNIT.to_owned()];
+    service
+}
+
+/// How the waiter that reaches the target of the clock synchronised is
+/// started again after it failed for real -- a service away it waits for
+/// itself: soon, and never given up, as a target that is never reached
+/// holds back what waits for the clock, and each start is a connection and
+/// nothing more.
+const WAITER_RECOVERY: Recovery = Recovery {
+    first: "1s",
+    steps: 6,
+    last: "1min",
+};
 
 /// The time served on the networks this machine runs (roadmap M5.155): the
 /// server's own account; where it serves NTS (Q-263), the keyring's table
@@ -664,10 +765,14 @@ fn served(image: &mut Rootfs, addresses: &str, networks: &str, nts: &str) -> Res
 /// and where the machine is `certified` a stream socket of NTS-KE's beside
 /// it, which systemd binds and hands it. Its own account, which holds the
 /// key its certificate is for; no capability, and no network of its own: it
-/// binds nothing, and what it is handed it answers on. The time service's
-/// record it reads under `/run`, as everybody may. Where it serves NTS, the
-/// certificate and its key the keyring issues at its start, from the
-/// instance's CA -- each one it starts without.
+/// binds nothing, and what it is handed it answers on. What the time
+/// service knows it follows over the service's interface, as everybody
+/// may (`Watch`), and so wants the interface's socket and orders itself
+/// after it, and after the service without wanting it, which its question
+/// starts: stopped before the service, at the machine's stop as at any
+/// other, so that its watch, ended, starts no service again. Where it
+/// serves NTS, the certificate and its key the keyring issues at its
+/// start, from the instance's CA -- each one it starts without.
 fn server(addresses: Vec<String>, networks: Vec<String>, certified: bool) -> Service {
     let credentials = if certified {
         use atomos_config::schema::vault::GIVE;
@@ -705,6 +810,8 @@ fn server(addresses: Vec<String>, networks: Vec<String>, certified: bool) -> Ser
         Stage::MultiUser,
         "the clock is served to the networks from the start",
     );
+    service.after = vec![SYNCHRONISER_SOCKET.to_owned(), SYNCHRONISER_UNIT.to_owned()];
+    service.wants = vec![SYNCHRONISER_SOCKET.to_owned()];
     service.serving = Some(Serving {
         addresses,
         datagrams: vec![NTP],

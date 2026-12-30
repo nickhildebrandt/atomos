@@ -86,12 +86,12 @@ atomos-syscall-process = { workspace = true }
 # another's text on a line (§6b), and the administrator's command reads them
 # back whole: a pure leaf.
 atomos-terminal-text = { workspace = true }
-# The one wait for the clock, beside the time service's record (decision
-# 0207) -- a leaf, never the time service's program (§5d rule 4): what the
-# check of the minimum waits by, in its own process, where its verdict needs
-# a clock its keeper set and only there (decision 0078, as amended
-# 2026-12-26).
-atomos-time-record = { workspace = true }
+# The time service's interface and its one client (decision 0207,
+# D-20261224-1329-4) -- a leaf, never the time service's program (§5d rule
+# 4): what the check of the minimum waits for the clock by, in its own
+# process, where its verdict needs a clock its keeper set and only there
+# (decision 0078, as amended 2026-12-26).
+atomos-time-interface = { workspace = true }
 # The minimum version's counter, the record of the last version marked good
 # and the brake ledger's anchor in the TPM, each held to its Name before it
 # is read, counted or written (roadmap M18.4, decisions 0078, 0094, 0097).

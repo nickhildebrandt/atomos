@@ -109,6 +109,7 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("unbound.service", true, Layer::Network),
     ("atomos-time.service", true, Layer::Network),
     ("atomos-time-wait.service", true, Layer::Network),
+    ("atomos-time-synchronised.service", true, Layer::Network),
     ("atomos-time-serve.service", true, Layer::Network),
     // Trust: the keyring, which opens the vault (the TPM's way in its own
     // unit since decision 0258 as amended 2026-12-23), the vault's gate
