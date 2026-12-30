@@ -2,7 +2,7 @@
 # its SHA-256 and the address it was taken from, and the operations atomos
 # serves, each with why (own-s3-gateway Part I section 2): what
 # atomos-s3-generator's pins module describes. Written by hand; read by
-# `cargo xtask generate s3` and by the test that holds the code to it.
+# `cargo xtask build generated s3` and by the test that holds the code to it.
 # Every operation of the model that is not served is refused by its name,
 # and every member `refused` names wherever a served operation is given it.
 model:

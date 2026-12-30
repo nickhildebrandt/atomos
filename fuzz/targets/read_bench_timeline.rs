@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A run's timeline as `cargo xtask bench` reads it (roadmap M15.49): the
+//! A run's timeline as `cargo xtask scenario verify` reads it (roadmap M15.49): the
 //! file `atomos` writes where `ATOMOS_TIMINGS` names one, in the Trace
 //! Event Format, its closing bracket left off -- or what a program from
 //! before the timeline, a full disk or a run ended halfway left there.

@@ -2,7 +2,7 @@
 
 //! What the machine took to come up, said once every claim is answered:
 //! the guest's half of the bench's image scenarios (roadmap M0.44,
-//! docs/boot/testd.md "What coming up took"), read by `cargo xtask bench`
+//! docs/boot/testd.md "What coming up took"), read by `cargo xtask scenario verify`
 //! from the console `atomos test` keeps.
 //!
 //! The daemon of the machine under test -- never the prober's, whose

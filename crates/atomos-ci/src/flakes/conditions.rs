@@ -146,7 +146,10 @@ pub const ROWS: [Condition; 7] = [
 /// The ephemeral ports of a network of a program's own: 1,024, a 28th of
 /// the machine's -- 64, as the hunt's for one program, were spent by the
 /// tests that open and close hundreds of connections (measurement 0154).
-pub const OWN_PORTS: (u16, u16) = (40_000, 41_023);
+pub const OWN_PORTS: crate::programs::network::Ports = crate::programs::network::Ports {
+    low: 40_000,
+    high: 41_023,
+};
 
 /// The quota of a starved window, as `cpu.max` writes it: 1,000
 /// microseconds of every 100,000, a hundredth of one processor -- a

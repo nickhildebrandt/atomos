@@ -10,7 +10,7 @@
 //! Python's its row names, found as the preflight finds it
 //! ([`crate::oracle_tools::had`]) -- where the group is `pinned`, first in
 //! the environment of Debian's pinned packages, laid out once a run by the
-//! tasks' program's `oracles lay` (decision 0077; `layer`) and handed to
+//! tasks' program's `build oracles` (decision 0077; `layer`) and handed to
 //! its programs as
 //! `ATOMOS_ORACLES`. A need the machine lacks skips the group by name; one
 //! a pinned group's environment and the machine both lack fails it, as
@@ -174,7 +174,7 @@ pub fn resolved(
             None => {
                 return Resolved::Failed(format!(
                     "{}: the packages ci/oracles/packages.lock pins could not be laid out; run \
-                     `cargo xtask oracles lay` and read what it says",
+                     `cargo xtask build oracles` and read what it says",
                     label(group)
                 ));
             }
@@ -210,7 +210,7 @@ pub fn resolved(
     } else if environment.is_some() {
         Resolved::Failed(format!(
             "{}: {} neither in the pinned environment nor installed; name its package in \
-             ci/oracles/packages, and run `cargo xtask oracles pin`",
+             ci/oracles/packages, and run `cargo xtask oracle update`",
             label(group),
             missing.join(" ")
         ))
@@ -591,7 +591,7 @@ fn candidates(
     Ok((found, whole))
 }
 
-/// The program of the workspace's tasks whose `oracles lay` lays out the
+/// The program of the workspace's tasks whose `build oracles` lays out the
 /// pinned environment (decision 0077).
 pub const TASKS: &str = "atomos-manual-build";
 
@@ -619,13 +619,13 @@ pub(super) fn layer(programs: &[Recorded], cargo: &Program) -> Program {
         )
 }
 
-/// The pinned environment laid out by `layer`'s `oracles lay` at `root`
+/// The pinned environment laid out by `layer`'s `build oracles` at `root`
 /// (`layer`), its directory as the task says it; none, said to `say`,
 /// where it could not be.
 pub(super) fn lay(root: &Path, layer: &Program, say: &mut dyn FnMut(&str)) -> Option<PathBuf> {
     let said = layer
         .clone()
-        .args(["oracles", "lay"])
+        .args(["build", "oracles"])
         .current_dir(root)
         .output(LAID_WITHIN);
     match said {

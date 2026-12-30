@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `atomos-claims`: the claims a run's machine tests judged, read back from
-//! their records -- `cargo xtask claims`, started by the build program as a
+//! their records -- `cargo xtask __claims`, started by the build program as a
 //! program of its own (decision 0200). The records keep each test daemon's
 //! transcript gzip-compressed, read by the workspace's one decoder through
 //! Debian's zlib; apart, the build program links no C library but OpenSSL,
