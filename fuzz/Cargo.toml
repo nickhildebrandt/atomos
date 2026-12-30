@@ -278,8 +278,10 @@ atomos-elf = { path = "../crates/atomos-elf" }
 atomos-error = { path = "../crates/atomos-error" }
 # A machine's hardware as its kernel says it and the record of it
 # (`read_hardware`), what an image needs of it (`read_requirements`), the
-# parts it is made of (`read_hardware_parts`), and what its health watch
-# reads -- its sensors (`read_hwmon_attributes`), its memory controllers
+# parts it is made of (`read_hardware_parts`), a display's EDID, read as
+# the monitors' decisions read a monitor's and scrubbed of its serials as
+# the hardware harness's capture scrubs a panel's (`read_edid`), and what
+# its health watch reads -- its sensors (`read_hwmon_attributes`), its memory controllers
 # (`check_edac_labels`) and the kernel's announcements of its devices
 # (`read_kernel_announcements`).
 atomos-hardware = { path = "../crates/atomos-hardware" }
@@ -613,8 +615,7 @@ atomos-compositor-interface = { path = "../crates/atomos-compositor-interface" }
 # (`account_processes`), the sockets' tables and the DRM core's atomic
 # state (`survey_kernel_tables`), a process's and a control group's memory
 # and time and the memory's pressure (`read_app_memory`); and what its
-# captures read: a display's EDID, scrubbed of its serial (`scrub_edid`),
-# and a TPM's public area's unique part (`read_tpm_public`); what a TPM
+# captures read: a TPM's public area's unique part (`read_tpm_public`); what a TPM
 # answers the commands its claims of the TPM ask (`hold_tpm_answers`); and
 # a capture's archive held to its privacy check (`check_capture`).
 atomos-hardware-harness = { path = "../crates/atomos-hardware-harness" }
@@ -787,9 +788,8 @@ atomos-wayland = { path = "../crates/atomos-wayland", features = ["harness"] }
 # requests (`drive_compositor`); and the login daemon's events on the
 # compositor's connection as the session's leader (`read_leader_event`).
 atomos-compositor = { path = "../crates/atomos-compositor" }
-# A monitor's EDID, and a person's monitor layouts or the machine's last
-# used, as the compositor reads them (`read_edid`, `read_monitor_layouts`;
-# decision 0341).
+# A person's monitor layouts or the machine's last used, as the compositor
+# reads them (`read_monitor_layouts`; decision 0341).
 atomos-monitor = { path = "../crates/atomos-monitor" }
 # A monitor's scale, as an output and the theme's pointer take it
 # (`read_cursor`, `drive_compositor`).
@@ -3008,10 +3008,6 @@ path = "targets/decode_key.rs"
 [[bin]]
 name = "decode_base64"
 path = "targets/decode_base64.rs"
-
-[[bin]]
-name = "scrub_edid"
-path = "targets/scrub_edid.rs"
 
 [[bin]]
 name = "check_capture"

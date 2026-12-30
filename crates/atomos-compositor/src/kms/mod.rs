@@ -119,6 +119,7 @@ use atomos_event_loop::{Generic, LoopHandle, PostAction, TimeoutAction, Timer};
 use atomos_graphics::{
     CursorBuffer, CursorDevice, Display, Frame, GbmTarget, Renderer, ScanoutBuffer, Size,
 };
+use atomos_hardware::edid;
 use atomos_journal::entry::Entry;
 use atomos_journal::message::compositor::{
     COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU, COMPOSITOR_EDID_NOT_READ,
@@ -127,7 +128,7 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_OTHER_GPUS_NOT_READ, NODE, RENDERER,
 };
 use atomos_journal::{Priority, Said};
-use atomos_monitor::{Candidate, edid};
+use atomos_monitor::Candidate;
 use atomos_syscall::drm::{
     self, AtomicRequest, Blank, BlobId, Buffer, Capability, ClientCapability, Commit, ConnectorId,
     CrtcId, Flip, FramebufferId, Mode, PlaneId, PropertyId,
