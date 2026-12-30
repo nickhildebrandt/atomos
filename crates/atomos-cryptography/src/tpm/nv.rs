@@ -128,25 +128,21 @@ impl Tpm {
         undefined
     }
 
-    /// The `size` bytes of the index at `handle`, named `name`, read by its
-    /// own authorization value in a session salted by `parent`.
+    /// The count the index at `handle`, named `name`, holds -- its
+    /// [`COUNT_SIZE`] bytes, the most significant first, as a counter holds
+    /// its count (TPM 2.0 Part 2, `TPM_NT_COUNTER`) -- read by its own
+    /// authorization value in a session salted by `parent`.
     ///
     /// # Errors
     ///
     /// [`Error::Empty`] where the TPM holds no index there;
     /// [`Error::Renamed`] where the one there is named otherwise;
     /// [`Error::Refused`] or [`Error::Busy`] where the TPM refused, among it
-    /// an index never written (`TPM_RC_NV_UNINITIALIZED`).
-    pub fn nv_read(
-        &mut self,
-        parent: u32,
-        handle: u32,
-        name: &[u8],
-        size: u16,
-    ) -> Result<Vec<u8>, Error> {
+    /// an index never written (`TPM_RC_NV_UNINITIALIZED`), and an answer of
+    /// another size than eight bytes.
+    pub fn nv_count(&mut self, parent: u32, handle: u32, name: &[u8]) -> Result<u64, Error> {
         self.nv_act(parent, handle, name, SessionType::Hmac, |tpm, index, _| {
-            let read = tpm.context.nv_read(NvAuth::NvIndex(index), index, size, 0);
-            esys("TPM2_NV_Read", read).map(|read| read.value().to_vec())
+            tpm.read_count(index)
         })
     }
 
@@ -216,6 +212,43 @@ impl Tpm {
         })
     }
 
+    /// The counter at `handle`, named `name` and written, counted up to
+    /// `target` by its own authorization value in one session salted by
+    /// `parent`: read, and while it holds less, counted once and read again
+    /// -- what it holds at the end, `target` or more. Each count follows a
+    /// read of the count before it, as a count of its own would, so nothing
+    /// is counted past `target` by this act; one session and one look at
+    /// the index for all of them, where a count of its own starts both
+    /// anew: a TPM behind the kernel's resource manager answers each
+    /// session's start and each command slowly (measured in
+    /// `docs/measurements/0522-the-four-slow-tests-time-again.md`).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Empty`] where the TPM holds no index there;
+    /// [`Error::Renamed`] where the one there is named otherwise;
+    /// [`Error::Refused`] or [`Error::Busy`] where the TPM refused -- a
+    /// count read of another size than a counter's eight bytes among it;
+    /// the counts made before it stay made.
+    pub fn nv_counted(
+        &mut self,
+        parent: u32,
+        handle: u32,
+        name: &[u8],
+        target: u64,
+    ) -> Result<u64, Error> {
+        self.nv_act(parent, handle, name, SessionType::Hmac, |tpm, index, _| {
+            loop {
+                let count = tpm.read_count(index)?;
+                if count >= target {
+                    return Ok(count);
+                }
+                let counted = tpm.context.nv_increment(NvAuth::NvIndex(index), index);
+                esys("TPM2_NV_Increment", counted)?;
+            }
+        })
+    }
+
     /// How long the TPM says it needs before it accepts another command that
     /// writes its NV memory, as it says it now (`TPM_PT_NV_WRITE_RECOVERY`,
     /// TPM 2.0 Part 2, §6.13: an approximation that may go up or down over
@@ -280,6 +313,15 @@ impl Tpm {
         });
         self.closed(&mut object);
         acted
+    }
+
+    /// The count `index` holds, read in the session already set: its
+    /// [`COUNT_SIZE`] bytes, the most significant first.
+    fn read_count(&mut self, index: NvIndexHandle) -> Result<u64, Error> {
+        let read = self
+            .context
+            .nv_read(NvAuth::NvIndex(index), index, COUNT_SIZE, 0);
+        count_of(esys("TPM2_NV_Read", read)?.value())
     }
 
     /// The stack's handle of the NV index at `handle`, its Name `name`.
@@ -371,6 +413,24 @@ fn owned<T>(call: &'static str, answer: Result<T, tss_esapi::Error>) -> Result<T
         }
         answer => esys(call, answer),
     }
+}
+
+/// The size of a counter's count, in bytes (TPM 2.0 Part 2,
+/// `TPM_NT_COUNTER`): what [`Tpm::nv_count`] and [`Tpm::nv_counted`] read.
+pub const COUNT_SIZE: u16 = 8;
+
+/// The count `bytes`, as `TPM2_NV_Read` answered them, say: their eight,
+/// the most significant first (TPM 2.0 Part 2, `TPM_NT_COUNTER`).
+///
+/// # Errors
+///
+/// [`Error::Refused`] for an answer of another size, which no TPM gives.
+fn count_of(bytes: &[u8]) -> Result<u64, Error> {
+    let count: [u8; COUNT_SIZE as usize] = bytes.try_into().map_err(|_| Error::Refused {
+        command: "TPM2_NV_Read",
+        answer: format!("{} bytes of a count, which holds {COUNT_SIZE}", bytes.len()),
+    })?;
+    Ok(u64::from_be_bytes(count))
 }
 
 /// The time TPM 2.0 names `TPM_PT_NV_WRITE_RECOVERY`, in milliseconds, in
@@ -506,7 +566,7 @@ mod tests {
         CapabilityData, HandleList, TaggedProperty, TaggedTpmPropertyList,
     };
 
-    use super::{owner_set, write_recovery};
+    use super::{count_of, owner_set, write_recovery};
 
     /// The TPM's properties as `TPM2_GetCapability` answers them: `listed`,
     /// each property with its value, in the order given.
@@ -568,5 +628,25 @@ mod tests {
         }
         assert!(!owner_set(&properties(&[(PropertyTag::StartupClear, 1)])));
         assert!(!owner_set(&CapabilityData::Handles(HandleList::new())));
+    }
+
+    /// Verifies: REQ-TPM-22. Technique: boundary -- a count of eight bytes,
+    /// the least and the greatest; none, one byte short and one over. Oracle:
+    /// specification (TPM 2.0 Part 2, `TPM_NT_COUNTER`: eight bytes, the
+    /// most significant first).
+    #[test]
+    fn a_count_is_its_eight_bytes_most_significant_first_and_no_other_size() {
+        assert_eq!(count_of(&[0, 0, 0, 0, 0, 0, 1, 0x6a]), Ok(362));
+        assert_eq!(count_of(&[0; 8]), Ok(0));
+        assert_eq!(count_of(&[0xff; 8]), Ok(u64::MAX));
+        for size in [0, 7, 9] {
+            match count_of(&vec![0; size]) {
+                Err(super::Error::Refused { command, answer }) => {
+                    assert_eq!(command, "TPM2_NV_Read");
+                    assert_eq!(answer, format!("{size} bytes of a count, which holds 8"));
+                }
+                other => panic!("{size} bytes: {other:?}"),
+            }
+        }
     }
 }

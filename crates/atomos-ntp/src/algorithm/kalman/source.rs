@@ -300,8 +300,15 @@ impl MeasurementNoiseEstimator for FixedMeasurementNoise {
         *self
     }
 
+    /// The round trip it has running ([`Self::delay_mean`]), from its first
+    /// reading: a fixed noise's longest is its mean, so that a filter still
+    /// starting up is as uncertain as a running one, microseconds (decision
+    /// 0207). Whether its first reading is taken is the controller's to say
+    /// (decision 0153, as amended 2026-12-29); a placeholder second stood
+    /// here until then, which kept it out of the selection until its eighth
+    /// whatever the clock's state.
     fn max_roundtrip(&self, _samples: usize) -> f64 {
-        1.0f64.max(self.accuracy)
+        self.delay_mean()
     }
 
     fn delay_mean(&self) -> f64 {
@@ -323,10 +330,8 @@ impl MeasurementNoiseEstimator for FixedMeasurementNoise {
 /// took no source whose first answer took longer than about 15 ms until
 /// its eighth sample, two minutes later at the shortest poll interval. Now
 /// it takes one whose answers took up to 200 ms from the first: 1.25 round
-/// trips are the quarter of a second. The hypervisor's clock, whose
-/// placeholder round trip is a second, starts half as uncertain as before
-/// and is still never taken before its eighth reading: a quarter of that
-/// second alone fills the interval.
+/// trips are the quarter of a second. The hypervisor's clock starts as
+/// uncertain as it runs ([`FixedMeasurementNoise::max_roundtrip`]).
 fn initial_variance(max_roundtrip: f64) -> f64 {
     sqr(max_roundtrip / 2.0)
 }
@@ -659,6 +664,7 @@ impl<D: Debug + Copy, N: MeasurementNoiseEstimator<MeasurementDelay = D> + Clone
                         time: last_measurement.localtime,
                     },
                     wander: algorithm.initial_wander,
+                    starting: true,
                 })
             }
             Self::Initial(_) => None,
@@ -672,6 +678,7 @@ impl<D: Debug + Copy, N: MeasurementNoiseEstimator<MeasurementDelay = D> + Clone
                 source_delay: filter.last_measurement.root_delay,
                 leap_indicator: filter.last_measurement.leap,
                 last_update: filter.last_iteration,
+                starting: false,
             }),
         }
     }
@@ -1084,7 +1091,8 @@ mod tests {
         fixed.preprocess(());
         assert!((fixed.noise_estimate() - 1e-12).abs() < f64::EPSILON);
         assert!(!fixed.is_outlier((), 0.0));
-        assert!((fixed.max_roundtrip(8) - 2.0).abs() < f64::EPSILON);
+        assert!((fixed.max_roundtrip(1) - 8.0).abs() < f64::EPSILON);
+        assert!((fixed.max_roundtrip(8) - 8.0).abs() < f64::EPSILON);
         assert!((fixed.delay_mean() - 8.0).abs() < f64::EPSILON);
         assert!((fixed.reset().accuracy - 2.0).abs() < f64::EPSILON);
     }

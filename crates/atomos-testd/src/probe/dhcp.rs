@@ -191,11 +191,6 @@ pub(super) struct Settled {
     /// The server that answered a DHCP client afresh, by the identifier it
     /// handed -- none where none did.
     pub(super) serving: std::collections::BTreeMap<String, Option<Ipv4Addr>>,
-    /// The address each flood's own client that holds a lease before it
-    /// was leased, by the network and the flood's manner, once the
-    /// machine's ingress program has had its time to know it
-    /// (`starvation`).
-    pub(super) known: std::collections::BTreeMap<(String, super::starvation::Flood), Ipv4Addr>,
 }
 
 /// What the DHCP client runs once it is handed an address: says it, and
@@ -918,9 +913,8 @@ impl Prober {
         server == Some(address)
     }
 
-    /// What DHCP was answered with afresh, and which client the machine
-    /// knows, forgotten on every network: the machine may have changed since
-    /// it was asked.
+    /// What DHCP was answered with afresh, forgotten on every network: the
+    /// machine may have changed since it was asked.
     pub(super) fn unsettled(&self) {
         *self
             .settled
@@ -928,17 +922,15 @@ impl Prober {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Settled::default();
     }
 
-    /// What DHCP was answered with afresh, and which client the machine
-    /// knows, forgotten on `network` alone: a claim asked from there is
-    /// asked again, and what other networks were answered with stands for
-    /// the claims asked from them.
+    /// What DHCP was answered with afresh, forgotten on `network` alone: a
+    /// claim asked from there is asked again, and what other networks were
+    /// answered with stands for the claims asked from them.
     pub(super) fn unsettled_on(&self, network: &str) {
         let mut settled = self
             .settled
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         settled.serving.remove(network);
-        settled.known.retain(|(flooded, _), _| flooded != network);
     }
 
     /// Whether a client on `network` is handed an address `within` a range,

@@ -20,10 +20,15 @@
 
 use atomos_cryptography::tpm::{self as binding, NvWriter, Step, Tpm};
 use atomos_tpm_model::attribute::WRITTEN;
-use atomos_tpm_model::{Counter, NvIndex, Record, SIZE};
+use atomos_tpm_model::{Counter, NvIndex, Record};
 
 use crate::Error;
 use crate::parent::StorageParent;
+
+// Every index atomos defines is read as a count ([`held`], through
+// `Tpm::nv_count`): the model's size is the binding's, or this does not
+// build.
+const _: () = assert!(atomos_tpm_model::SIZE == binding::COUNT_SIZE);
 
 /// What the TPM holds at an index of atomos's, held to its Name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,7 +67,8 @@ impl Held {
 ///
 /// [`Error::Foreign`] where an index there is named otherwise and is not
 /// of `index`'s shape under another policy ([`Held::Unbound`]) -- another
-/// program's; [`Error::Tpm`] where the TPM refused.
+/// program's; [`Error::Tpm`] where the TPM refused, an answer of another
+/// size than a count's eight bytes among it.
 pub fn held(
     tpm: &mut Tpm,
     parent: &StorageParent,
@@ -74,8 +80,8 @@ pub fn held(
     };
     let written = index.name(policy, true);
     if found.name == written {
-        let bytes = tpm.nv_read(parent.handle(), index.handle(), &written, SIZE)?;
-        return Ok(Held::Written(counted(index, &bytes)?));
+        let count = tpm.nv_count(parent.handle(), index.handle(), &written)?;
+        return Ok(Held::Written(count));
     }
     if found.name == index.name(policy, false) {
         return Ok(Held::Unwritten);
@@ -87,23 +93,6 @@ pub fn held(
         index,
         found: found.name,
     })
-}
-
-/// The count `bytes`, all `index` holds as the TPM read it, says: its
-/// eight bytes, the most significant first, as TPM 2.0 holds a counter's
-/// (Part 2, `TPM_NT_COUNTER`).
-///
-/// # Errors
-///
-/// [`Error::Tpm`] for an answer of another length, which no TPM gives.
-fn counted(index: NvIndex, bytes: &[u8]) -> Result<u64, Error> {
-    let count: [u8; SIZE as usize] = bytes.try_into().map_err(|_| {
-        Error::Tpm(binding::Error::Refused {
-            command: "TPM2_NV_Read",
-            answer: format!("{} bytes of {index}, which holds {SIZE}", bytes.len()),
-        })
-    })?;
-    Ok(u64::from_be_bytes(count))
 }
 
 /// Whether `public` -- `TPMS_NV_PUBLIC` as the TPM answered it -- is of
@@ -295,11 +284,15 @@ pub fn proven_written(
     }
 }
 
-/// The counter `counter` counted up to `target`, as [`held`] reads it
-/// before each count -- so that a count whose answer was lost is read, not
-/// counted again, and the counter never passes `target` but where its first
-/// count, above every count the TPM ever had, starts past it. The count it
-/// holds at the end. A TPM that answers it cannot for now
+/// The counter `counter` counted up to `target`, read before each count --
+/// so that a count whose answer was lost is read, not counted again, and
+/// the counter never passes `target` but where its first count, above every
+/// count the TPM ever had, starts past it. The count it holds at the end.
+/// Held to its Name once as [`held`] holds it; counted once where it was
+/// never counted, and then, written, counted on in one session
+/// (`atomos_cryptography::tpm::Tpm::nv_counted`): some 360 days a first
+/// start counts are two TPM commands each, not two sessions and a dozen
+/// commands (measurement 0522). A TPM that answers it cannot for now
 /// ([`binding::Error::Busy`]: it limits its rate of NV writes) ends it: the
 /// caller's next run counts on from where it stopped, as nothing here waits
 /// out a while (CONTRIBUTING §5d rule 44).
@@ -308,22 +301,31 @@ pub fn proven_written(
 ///
 /// [`Error::Missing`] where the TPM holds no index at its handle,
 /// [`Error::Foreign`] where the index there is named otherwise, and
-/// [`Error::Tpm`] where the TPM refused, or was busy.
+/// [`Error::Tpm`] where the TPM refused, or was busy -- and
+/// ([`binding::Error::Renamed`]) where the index was defined anew between
+/// its look and its count.
 pub fn raised(
     tpm: &mut Tpm,
     parent: &StorageParent,
     counter: Counter,
     target: u64,
 ) -> Result<u64, Error> {
+    let index = counter.index();
     loop {
-        match held(tpm, parent, counter.index(), &[])? {
-            Held::Absent => return Err(Error::Missing(counter.index())),
+        match held(tpm, parent, index, &[])? {
+            Held::Absent => return Err(Error::Missing(index)),
             Held::Written(count) if count >= target => return Ok(count),
+            Held::Written(_) => {
+                return Ok(tpm.nv_counted(
+                    parent.handle(),
+                    index.handle(),
+                    &index.name(&[], true),
+                    target,
+                )?);
+            }
             // A counter is written under no policy, and so never unbound:
             // the increment holds it to its Name and says what it is.
-            Held::Written(_) | Held::Unwritten | Held::Unbound => {
-                increment(tpm, parent, counter)?;
-            }
+            Held::Unwritten | Held::Unbound => increment(tpm, parent, counter)?,
         }
     }
 }
@@ -475,39 +477,9 @@ fn provisioned(
 
 #[cfg(test)]
 mod tests {
-    use atomos_cryptography::tpm as binding;
     use atomos_tpm_model::NvIndex;
 
-    use super::{counted, shaped};
-    use crate::Error;
-
-    /// Verifies: REQ-TPM-22. Technique: boundary -- an answer one byte
-    /// short, one byte long and none. Oracle: specification (TPM 2.0 Part
-    /// 2, `TPM_NT_COUNTER`): a counter holds eight bytes, and an answer of another
-    /// length is said refused, never read as a count.
-    #[test]
-    fn a_read_of_another_length_is_no_count() {
-        assert_eq!(
-            counted(NvIndex::Minimum, &[0, 0, 0, 0, 0, 0, 1, 2]).ok(),
-            Some(258)
-        );
-        for bytes in [&[][..], &[0; 7], &[0; 9]] {
-            match counted(NvIndex::Minimum, bytes) {
-                Err(Error::Tpm(binding::Error::Refused { command, answer })) => {
-                    assert_eq!(command, "TPM2_NV_Read");
-                    assert_eq!(
-                        answer,
-                        format!(
-                            "{} bytes of {}, which holds 8",
-                            bytes.len(),
-                            NvIndex::Minimum
-                        )
-                    );
-                }
-                other => panic!("{} bytes: {other:?}", bytes.len()),
-            }
-        }
-    }
+    use super::shaped;
 
     /// Verifies: REQ-TPM-22. Technique: boundary -- the public area cut at
     /// every length, and one whose policy runs past its end. Oracle:
