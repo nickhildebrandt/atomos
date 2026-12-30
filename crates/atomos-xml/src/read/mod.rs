@@ -23,6 +23,8 @@ use crate::{Attribute, Bounds, Element, LONGEST_NAMESPACE, Spaces};
 use namespaces::{Namespaces, XMLNS};
 use tokens::{Token, Tokens};
 
+pub use references::reference;
+
 /// The most characters of a name a refusal shows.
 const ABRIDGED: usize = 64;
 

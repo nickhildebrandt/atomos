@@ -3719,6 +3719,7 @@ dependencies = [
  "atomos-matching",
  "atomos-publicsuffix",
  "atomos-syscall-process",
+ "atomos-xml",
  "thiserror",
 ]
 

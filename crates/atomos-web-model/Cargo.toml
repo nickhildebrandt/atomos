@@ -36,6 +36,9 @@ atomos-matching = { workspace = true }
 atomos-publicsuffix = { workspace = true }
 # A whole file replaced one way (§5d rule 52).
 atomos-syscall-process = { workspace = true }
+# A Netscape bookmark file's text and values escaped, and their references
+# read, by XML's one escaper and reader of a reference (D-20261226-2249).
+atomos-xml = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

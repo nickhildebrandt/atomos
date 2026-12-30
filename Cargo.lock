@@ -5903,6 +5903,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-test-harness",
  "atomos-testkit",
+ "atomos-xml",
  "proptest",
  "tempfile",
  "thiserror",
