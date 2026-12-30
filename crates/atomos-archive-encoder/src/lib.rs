@@ -361,9 +361,82 @@ mod library {
     /// [`BROTLI_BUFFER`], as `brotli`'s own `BrotliCompress` reads a file:
     /// the encoder reckons the input's size, which some of its choices
     /// follow, by what it holds when it first compresses a block, so that a
-    /// stream written whole is the bytes `BrotliCompress` makes of it.
+    /// stream written whole is the bytes `BrotliCompress` makes of it. It
+    /// is `brotli`'s writer of its own allocator and output
+    /// (`CompressorWriterCustomIo`): its writer on the standard library,
+    /// and the standard library's allocator, come with the crate's `std`
+    /// feature alone, which links alloc-stdlib, a crate that ships no
+    /// licence file and so cannot go out in a package
+    /// (ci/debian-copyright.py).
     #[cfg(feature = "brotli")]
-    pub struct BrotliStream<W: Write>(Box<brotli::CompressorWriter<W>>);
+    pub struct BrotliStream<W: Write>(Box<BrotliWriter<W>>);
+
+    /// `brotli`'s writer as [`BrotliStream`] holds it.
+    #[cfg(feature = "brotli")]
+    type BrotliWriter<W> =
+        brotli::enc::writer::CompressorWriterCustomIo<io::Error, Output<W>, Cells<u8>, Heap>;
+
+    /// The encoder's allocator: every cell a vector of its type's default
+    /// value, given back when it is dropped -- what the standard library's
+    /// allocator of `alloc-stdlib` is, written here.
+    #[cfg(feature = "brotli")]
+    #[derive(Debug, Clone, Copy, Default)]
+    pub(crate) struct Heap;
+
+    /// One cell of [`Heap`].
+    #[cfg(feature = "brotli")]
+    pub(crate) struct Cells<T>(Box<[T]>);
+
+    #[cfg(feature = "brotli")]
+    impl<T> Default for Cells<T> {
+        fn default() -> Self {
+            Self(Box::new([]))
+        }
+    }
+
+    #[cfg(feature = "brotli")]
+    impl<T> brotli::SliceWrapper<T> for Cells<T> {
+        fn slice(&self) -> &[T] {
+            &self.0
+        }
+    }
+
+    #[cfg(feature = "brotli")]
+    impl<T> brotli::SliceWrapperMut<T> for Cells<T> {
+        fn slice_mut(&mut self) -> &mut [T] {
+            &mut self.0
+        }
+    }
+
+    #[cfg(feature = "brotli")]
+    impl<T: Clone + Default> brotli::Allocator<T> for Heap {
+        type AllocatedMemory = Cells<T>;
+
+        fn alloc_cell(&mut self, length: usize) -> Cells<T> {
+            Cells(vec![T::default(); length].into_boxed_slice())
+        }
+
+        fn free_cell(&mut self, _cell: Cells<T>) {}
+    }
+
+    #[cfg(feature = "brotli")]
+    impl brotli::enc::BrotliAlloc for Heap {}
+
+    /// Where the Brotli encoder writes: `W`, through `brotli`'s own trait
+    /// of a writer.
+    #[cfg(feature = "brotli")]
+    pub(crate) struct Output<W>(pub(crate) W);
+
+    #[cfg(feature = "brotli")]
+    impl<W: Write> brotli::CustomWrite<io::Error> for Output<W> {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0.write(bytes)
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            self.0.flush()
+        }
+    }
 
     /// Said by its method alone: the library's state is its own.
     #[cfg(feature = "brotli")]
@@ -378,7 +451,7 @@ mod library {
     #[cfg(feature = "brotli")]
     impl<W: Write> Write for BrotliStream<W> {
         fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-            self.0.write(&bytes[..bytes.len().min(BROTLI_BUFFER)])
+            brotli::CustomWrite::write(&mut *self.0, &bytes[..bytes.len().min(BROTLI_BUFFER)])
         }
 
         /// Flushed by its end alone, as every compressed stream of the
@@ -398,20 +471,25 @@ mod library {
                       grants this file"
         )]
         fn begin<W: Write>(self, writer: W) -> Result<Self::Stream<W>, io::Error> {
-            let parameters = brotli::enc::BrotliEncoderParams {
-                quality: i32::try_from(within(self.quality, 0..=11, "Brotli's quality")?)
-                    .unwrap_or_default(),
-                lgwin: i32::try_from(within(self.window, 10..=24, "Brotli's window")?)
-                    .unwrap_or_default(),
-                ..brotli::enc::BrotliEncoderParams::default()
-            };
-            Ok(BrotliStream(Box::new(
-                brotli::CompressorWriter::with_params(writer, BROTLI_BUFFER, &parameters),
-            )))
+            let quality = within(self.quality, 0..=11, "Brotli's quality")?;
+            let window = within(self.window, 10..=24, "Brotli's window")?;
+            let mut heap = Heap;
+            Ok(BrotliStream(Box::new(BrotliWriter::new(
+                Output(writer),
+                brotli::Allocator::<u8>::alloc_cell(&mut heap, BROTLI_BUFFER),
+                heap,
+                io::Error::new(io::ErrorKind::InvalidData, "the Brotli encoder failed"),
+                io::Error::new(
+                    io::ErrorKind::WriteZero,
+                    "the Brotli stream's writer took nothing",
+                ),
+                quality,
+                window,
+            ))))
         }
 
         fn end<W: Write>(stream: Self::Stream<W>) -> Result<W, io::Error> {
-            stream.0.finish()
+            stream.0.finish().map(|Output(writer)| writer)
         }
     }
 }

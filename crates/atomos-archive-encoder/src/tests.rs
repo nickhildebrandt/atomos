@@ -228,6 +228,19 @@ mod built {
     )]
     fn a_brotli_stream_is_brotli_s_own_at_its_quality_and_window_byte_for_byte() {
         use atomos_archive_methods::Brotli;
+
+        use crate::library::{Heap, Output};
+
+        /// What `brotli`'s compressor reads: the bytes, through its own
+        /// trait of a reader.
+        struct Input<'a>(&'a [u8]);
+
+        impl brotli::CustomRead<std::io::Error> for Input<'_> {
+            fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+                std::io::Read::read(&mut self.0, into)
+            }
+        }
+
         // The website's precompressed copies: quality 11, a window of 2^22.
         for length in [0, 1, 4095, 4096, 4097, 100_000, 300_000] {
             let bytes = text(length);
@@ -236,9 +249,20 @@ mod built {
                 lgwin: 22,
                 ..brotli::enc::BrotliEncoderParams::default()
             };
+            // `BrotliCompress` itself, as the crate's `std` feature writes it:
+            // buffers of 4 KiB each way, and no callback of its blocks.
             let mut reference = Vec::new();
-            brotli::BrotliCompress(&mut &bytes[..], &mut reference, &parameters)
-                .expect("compressed");
+            brotli::enc::BrotliCompressCustomIo(
+                &mut Input(&bytes),
+                &mut Output(&mut reference),
+                &mut [0; 4096],
+                &mut [0; 4096],
+                &parameters,
+                Heap,
+                &mut |_, _, _, _| (),
+                std::io::Error::from(std::io::ErrorKind::UnexpectedEof),
+            )
+            .expect("compressed");
             let encoding = Encoding::Brotli(Brotli {
                 quality: 11,
                 window: 22,
