@@ -10,6 +10,8 @@
 //!   alone, and the bounds it holds every request to.
 //! - [`saved`]: the time the clock was last saved at, systemd's clock file,
 //!   which the clock is raised to as the service starts.
+//! - [`vouched`]: the latest time the machine vouches for, kept in the
+//!   TPM, below which no step of an unset clock lands.
 //! - [`lookup`]: a time server's addresses, asked with checking disabled.
 //! - [`hypervisor`]: the hypervisor's clock, read on a virtual machine.
 //! - [`steered`]: the synchronising process's side of the steerer's socket.
@@ -41,3 +43,4 @@ pub mod steered;
 pub mod steering;
 pub mod synchronise;
 pub mod trust;
+pub mod vouched;

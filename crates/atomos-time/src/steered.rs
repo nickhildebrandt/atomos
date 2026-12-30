@@ -28,6 +28,14 @@ pub const ANSWERED_WITHIN: Duration = Duration::from_secs(1);
 /// than the second an answer takes.
 pub const ANSWERED_FIRST_WITHIN: Duration = Duration::from_secs(10);
 
+/// How long the steerer has to answer a request to keep the time as the
+/// latest the machine vouches for ([`Request::Vouch`]): it writes the TPM's
+/// record before it answers -- a write a discrete TPM makes in tens of
+/// milliseconds (decision 0078) -- so it is given what a connection's
+/// first answer is, which leaves a slow TPM a hundredfold room. Asked once
+/// an hour while the clock is synchronised, and written once a day.
+pub const VOUCHED_WITHIN: Duration = Duration::from_secs(10);
+
 /// Why the steerer did not do what it was asked.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -109,10 +117,10 @@ impl Steered {
     /// [`Error::in_doubt`] says whether it may have been made.
     pub fn ask(&mut self, request: Request) -> Result<Moment, Error> {
         atomos_syscall::net::send(&self.connection, &request.written()).map_err(Error::Unsent)?;
-        let budget = if self.asked {
-            ANSWERED_WITHIN
-        } else {
-            ANSWERED_FIRST_WITHIN
+        let budget = match (self.asked, request) {
+            (_, Request::Vouch) => VOUCHED_WITHIN,
+            (true, _) => ANSWERED_WITHIN,
+            (false, _) => ANSWERED_FIRST_WITHIN,
         };
         self.asked = true;
         let mut descriptors = [PollFd::new(&self.connection, PollFlags::IN)];

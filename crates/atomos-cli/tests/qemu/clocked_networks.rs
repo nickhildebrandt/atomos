@@ -5,8 +5,8 @@
 //! version's trial, and the boot's check of a version's own networks
 //! (REQ-UPDATE-247) fails one whose profile is none for its card, never one
 //! whose cable is out. The machine is [`super`]'s saved one, built on trial
-//! and started as [`super::started_unanswered`] or
-//! [`super::started_offline`] starts it.
+//! and started as [`super::trial::started_unanswered`] or
+//! [`super::trial::started_offline`] starts it.
 //!
 //! Technique: fault injection -- a link whose peer never answers, a cable
 //! out, a profile that is none for its card -- and a measurement of how far
@@ -25,10 +25,10 @@ use std::time::Duration;
 use atomos_testkit::qemu::{plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use super::{
-    MARKED_GOOD, NOT_COMPLETE, SAVED_CONFIGURATION, assessed, built_on_trial,
-    marked_good_without_waiting_for_the_clock, started_offline, started_unanswered,
-    the_uplink_s_link,
+use super::SAVED_CONFIGURATION;
+use super::trial::{
+    MARKED_GOOD, NOT_COMPLETE, assessed, built_on_trial, marked_good_without_waiting_for_the_clock,
+    started_offline, started_unanswered, the_uplink_s_link,
 };
 use crate::acceptance::booted::tail;
 use crate::acceptance::building::{built_answering, signing_keys, started_from};

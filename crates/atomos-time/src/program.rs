@@ -14,7 +14,10 @@
 //!   journal kept for its days by the clock as the time service set it
 //!   (decision 0295);
 //! - `trusted`: the time trusted, for what destroys by the clock -- the
-//!   backup's thinning -- or why none is ([`crate::trust`]).
+//!   backup's thinning -- or why none is ([`crate::trust`]);
+//! - `vouched [forget]`: the latest time the machine vouches for, as the
+//!   TPM's record holds it, printed -- or forgotten, root's one way to
+//!   lower a time kept ahead by an operator's fault ([`crate::vouched`]).
 //!
 //! `synchronise` is [`crate::synchronise`]'s.
 
@@ -28,13 +31,14 @@ use std::time::Duration;
 use atomos_error::said;
 use atomos_journal::message::Message;
 use atomos_journal::message::time::{
-    CLOCK_CHANGE_REFUSED, CLOCK_CHANGES_UNWATCHED, CLOCK_NOT_SYNCHRONISED, CLOCK_RAISED,
-    CLOCK_STATE_UNREADABLE, CLOCK_STEP_REFUSED, CLOCK_SYNCHRONISED, JOURNAL_FILE_NOT_REMOVED,
-    JOURNAL_FILE_REMOVED, JOURNAL_FILES_HELD, JOURNAL_RETENTION_DEFERRED, JOURNAL_UNREAD,
-    MACHINE_ID_UNREADABLE, RUNNING_BOOT_CLOCK_SET, RUNNING_BOOT_UNDATED, STEERER_ACCOUNT_UNREAD,
-    STEERING_PEER_REFUSED, STEERING_REQUEST_FAILED, TIME_CLOCK_JUMPED, TIME_CONFIGURATION_CHECKED,
-    TIME_CONFIGURATION_UNREADABLE, TIME_NOT_TRUSTED, TIME_SERVICE_ENDED, TIME_SERVICE_NOT_STARTED,
-    TIME_STATUS_UNREADABLE,
+    CLOCK_CHANGE_REFUSED, CLOCK_CHANGES_UNWATCHED, CLOCK_FLOOR_HELD, CLOCK_NOT_SYNCHRONISED,
+    CLOCK_RAISED, CLOCK_STATE_UNREADABLE, CLOCK_STEP_REFUSED, CLOCK_SYNCHRONISED,
+    JOURNAL_FILE_NOT_REMOVED, JOURNAL_FILE_REMOVED, JOURNAL_FILES_HELD, JOURNAL_RETENTION_DEFERRED,
+    JOURNAL_UNREAD, MACHINE_ID_UNREADABLE, RUNNING_BOOT_CLOCK_SET, RUNNING_BOOT_UNDATED,
+    STEERER_ACCOUNT_UNREAD, STEERING_PEER_REFUSED, STEERING_REQUEST_FAILED, TIME_CLOCK_JUMPED,
+    TIME_CONFIGURATION_CHECKED, TIME_CONFIGURATION_UNREADABLE, TIME_NOT_TRUSTED,
+    TIME_SERVICE_ENDED, TIME_SERVICE_NOT_STARTED, TIME_STATUS_UNREADABLE, TIME_VOUCHED,
+    VOUCHED_TIME_FAILED, VOUCHED_TIME_FORGOTTEN,
 };
 use atomos_journal::{Journal, Priority};
 use atomos_publicsuffix::SuffixList;
@@ -48,8 +52,9 @@ use crate::lookup;
 use crate::record::Record;
 use crate::retention;
 use crate::saved;
-use crate::steering::{self, Bounds, Kernel, Leap, Refusal, Reply, Request, Steerer};
+use crate::steering::{self, Bounds, Kernel, Leap, Moment, Refusal, Reply, Request, Steerer};
 use crate::trust::{self, Trusted};
+use crate::vouched::{self, Anchor};
 
 /// Why a file the program reads is not what it reads.
 #[derive(Debug, thiserror::Error)]
@@ -154,14 +159,16 @@ impl Context {
 }
 
 /// `atomos-time steer`: the steerer over `kernel`, bounded by the
-/// configuration's epoch, on the socket systemd hands it as its standard
+/// configuration's epoch and the latest time the machine vouches for, as
+/// `anchor` -- on the machine the TPM's record -- holds it
+/// ([`vouched::judged`]), on the socket systemd hands it as its standard
 /// input (`StandardInput=socket`, as every socket the unit builder writes
 /// is handed) -- `handed`, that descriptor taken -- answering only the
 /// socket's owner.
 pub fn steer_handed<K: Kernel>(
     context: &Context,
     handed: Result<OwnedFd, std::io::Error>,
-    kernel: K,
+    (kernel, mut anchor): (K, Box<dyn Anchor>),
     journal: &mut dyn Journal,
 ) -> ExitCode {
     let configuration = match configuration(&context.configuration) {
@@ -193,8 +200,75 @@ pub fn steer_handed<K: Kernel>(
             return ExitCode::FAILURE;
         }
     };
-    let mut steerer = Steerer::new(kernel, Bounds::of_the_image(configuration.epoch));
+    let image = Bounds::of_the_image(configuration.epoch);
+    let judged = vouched::judged(anchor.read(), image);
+    if let Some(why) = &judged.said {
+        journal.say(Priority::Warning, &VOUCHED_TIME_FAILED, why);
+    }
+    let mut steerer = Steerer::new(kernel, image).keeping(anchor, &judged);
+    let (floor, kept) = steerer.floor();
+    journal.say(
+        Priority::Info,
+        &CLOCK_FLOOR_HELD,
+        format_args!(
+            "no step or raise of the clock lands before {}, {}",
+            Moment::whole(floor),
+            if kept {
+                "the latest time the machine vouches for, as the TPM keeps it"
+            } else {
+                "the image's date"
+            }
+        ),
+    );
     steer(&listener, owner, &mut steerer, journal)
+}
+
+/// `atomos-time vouched`: the latest time the machine vouches for, as
+/// `anchor` -- on the machine the TPM's record -- holds it, printed on
+/// `out` in whole seconds since 1970, or `none` where it was never
+/// written; with `forget`, forgotten ([`vouched::forget`]) and said.
+pub fn vouched(
+    anchor: &mut dyn Anchor,
+    forget: bool,
+    out: &mut dyn Write,
+    journal: &mut dyn Journal,
+) -> ExitCode {
+    let held = if forget {
+        vouched::forget(anchor)
+    } else {
+        anchor.read()
+    };
+    let held = match held {
+        Ok(held) => held,
+        Err(error) => {
+            journal.say(
+                Priority::Error,
+                &VOUCHED_TIME_FAILED,
+                format_args!(
+                    "the latest time the machine vouches for is {}: {}",
+                    if forget { "not forgotten" } else { "not read" },
+                    said(&error)
+                ),
+            );
+            return ExitCode::FAILURE;
+        }
+    };
+    let held = held.map_or_else(|| "none".to_owned(), |count| count.to_string());
+    if forget {
+        journal.say(
+            Priority::Notice,
+            &VOUCHED_TIME_FORGOTTEN,
+            format_args!(
+                "the latest time the machine vouches for, {held}, forgotten: the image's date \
+                 alone bounds the clock from the next boot on, until it is set and kept anew"
+            ),
+        );
+        return ExitCode::SUCCESS;
+    }
+    if writeln!(out, "{held}").is_err() {
+        return ExitCode::FAILURE;
+    }
+    ExitCode::SUCCESS
 }
 
 /// The configuration at `path`, read.
@@ -438,6 +512,25 @@ pub fn said_waited(waited: Result<Waited, waiting::Error>, journal: &mut dyn Jou
 
 /// The role that keeps the journal for its days, as its unit names it.
 pub const RETAIN_JOURNAL: &str = "retain-journal";
+
+/// The role that prints the latest time the machine vouches for, or
+/// forgets it ([`vouched()`]).
+pub const VOUCHED: &str = "vouched";
+
+/// The word after [`VOUCHED`] that forgets it.
+pub const FORGET: &str = "forget";
+
+/// Whether the words after [`VOUCHED`], `words`, forget the time vouched
+/// for -- [`FORGET`] alone -- or print it -- none: `None` for any other
+/// words, which the program's usage answers.
+#[must_use]
+pub fn forgetting(words: &[&str]) -> Option<bool> {
+    match words {
+        [] => Some(false),
+        [FORGET] => Some(true),
+        _ => None,
+    }
+}
 
 /// The word that tells [`RETAIN_JOURNAL`] the time service's steerer keeps
 /// the machine's clock and records each step and setting in the journal.
@@ -1153,7 +1246,7 @@ fn answer<K: Kernel>(
         // waits, where a step made would be taken for one in doubt.
         let sent = send(&connection, &reply.written());
         match read {
-            Ok(request) => said_of(request, (reply, steerer.raised()), told, journal),
+            Ok(request) => said_of(request, reply, steerer, told, journal),
             Err(malformed) => journal.say(
                 Priority::Warning,
                 &STEERING_REQUEST_FAILED,
@@ -1179,17 +1272,50 @@ fn answer<K: Kernel>(
 /// frequent requests are not -- nor the state of the clock the controller
 /// tells again with each of its words, which is said where it is another
 /// than the one last said, `told`.
-fn said_of(
+fn said_of<K: Kernel>(
     request: Request,
-    (reply, raised): (Reply, Option<i64>),
+    reply: Reply,
+    steerer: &Steerer<K>,
     told: &mut Option<Leap>,
     journal: &mut dyn Journal,
 ) {
-    match (request, reply, raised) {
+    match (request, reply, steerer.raised()) {
+        // Asked again within the day, or with no record read as the
+        // steerer started, which its start said: nothing to say.
+        (_, Reply::Refused(Refusal::NotDue | Refusal::Unanchored), _) => {}
+        (_, Reply::Refused(Refusal::Unkept), _) => journal.say(
+            Priority::Warning,
+            &VOUCHED_TIME_FAILED,
+            format_args!(
+                "the time is not kept in the TPM as the latest the machine vouches for, and is \
+                 tried again in a day: {}",
+                steerer
+                    .unkept()
+                    .map_or_else(String::new, |error| said(error))
+            ),
+        ),
+        (_, Reply::Refused(Refusal::BeforeTheFloor), _) if steerer.floor().1 => journal.say(
+            Priority::Warning,
+            refusal_of(request),
+            format_args!(
+                "refused {request}: it lands before {}, the latest time the machine vouches for \
+                 -- where that lies ahead of the true time, an operator's fault kept it, and \
+                 root forgets it by `atomos-time vouched forget` and a restart",
+                Moment::whole(steerer.floor().0)
+            ),
+        ),
         (_, Reply::Refused(refusal), _) => journal.say(
             Priority::Warning,
             refusal_of(request),
             format_args!("refused {request}: {}", said(&refusal)),
+        ),
+        (Request::Vouch, Reply::Applied(moment), _) => journal.say(
+            Priority::Info,
+            &TIME_VOUCHED,
+            format_args!(
+                "the time {moment} kept in the TPM as the latest the machine vouches for: no \
+                 step of an unset clock lands before it from the next boot on"
+            ),
         ),
         (Request::Step(nanoseconds), Reply::Applied(_), _) => {
             Record::Stepped(nanoseconds).said(journal);
@@ -1198,7 +1324,16 @@ fn said_of(
             Priority::Notice,
             &CLOCK_RAISED,
             format_args!(
-                "the clock raised to the time saved at {to}, by {}.{:03} seconds",
+                "the clock raised to {} {to}, by {}.{:03} seconds",
+                match steerer.floor() {
+                    (floor, true) if (floor, 0) == (to.seconds, to.nanoseconds) => {
+                        "the latest time the machine vouches for,"
+                    }
+                    (floor, false) if (floor, 0) == (to.seconds, to.nanoseconds) => {
+                        "the image's date,"
+                    }
+                    _ => "the time saved at",
+                },
                 by / 1_000_000_000,
                 by % 1_000_000_000 / 1_000_000
             ),
@@ -1213,11 +1348,14 @@ fn said_of(
 
 /// The catalogue's message a refusal of `request` is said by, on either
 /// side of the steerer's socket: a step's own, as a step refused is the
-/// steerer holding the bound decision 0207 sets, or any other change's.
+/// steerer holding the bound decision 0207 sets; the time not kept as the
+/// latest the machine vouches for, as a keeping refused changes no clock;
+/// or any other change's.
 #[must_use]
 pub fn refusal_of(request: Request) -> &'static Message {
     match request {
         Request::Step(_) => &CLOCK_STEP_REFUSED,
+        Request::Vouch => &VOUCHED_TIME_FAILED,
         _ => &CLOCK_CHANGE_REFUSED,
     }
 }
@@ -1227,7 +1365,8 @@ mod tests {
     use std::os::unix::net::UnixDatagram;
 
     use atomos_journal::message::time::{
-        CLOCK_STATUS_SET, JOURNAL_FILE_REMOVED, STEERING_REQUEST_FAILED,
+        CLOCK_STATUS_SET, CLOCK_STEP_REFUSED, JOURNAL_FILE_REMOVED, STEERING_REQUEST_FAILED,
+        TIME_VOUCHED, VOUCHED_TIME_FAILED, VOUCHED_TIME_FORGOTTEN,
     };
     use atomos_journal::{Priority, Recording};
     use proptest::prelude::*;
@@ -1456,6 +1595,306 @@ mod tests {
             let step = i128::from(1_000 + elapsed / 1_000 + beyond);
             let signed = if back { -step } else { step };
             prop_assert!(later(signed).stepped_since(earlier));
+        }
+    }
+
+    /// The TPM's record of the time the machine vouches for, as a model:
+    /// what it holds, and whether the TPM refuses every act.
+    #[derive(Debug, Default)]
+    struct Held {
+        count: Option<u64>,
+        refuse: bool,
+    }
+
+    impl crate::vouched::Anchor for Held {
+        fn read(&mut self) -> Result<Option<u64>, atomos_tpm::Error> {
+            if self.refuse {
+                return Err(refused());
+            }
+            Ok(self.count)
+        }
+
+        fn write(&mut self, count: u64) -> Result<(), atomos_tpm::Error> {
+            if self.refuse {
+                return Err(refused());
+            }
+            self.count = Some(count);
+            Ok(())
+        }
+    }
+
+    fn refused() -> atomos_tpm::Error {
+        atomos_tpm::Error::Tpm(atomos_cryptography::tpm::Error::Refused {
+            command: "TPM2_NV_Write",
+            answer: "TPM_RC_NV_RATE".to_owned(),
+        })
+    }
+
+    /// A kernel whose clock is set and marked synchronised, at
+    /// 2027-01-01.
+    #[derive(Debug, Default)]
+    struct Marked;
+
+    impl Kernel for Marked {
+        fn now(&mut self) -> Result<Moment, i32> {
+            Ok(Moment::whole(1_798_761_600))
+        }
+
+        fn marked_synchronised(&mut self) -> Result<bool, i32> {
+            Ok(true)
+        }
+
+        fn change(&mut self, _: Change) -> Result<(), i32> {
+            Ok(())
+        }
+    }
+
+    /// The requests `requests` answered by `steerer` on one connection,
+    /// and what was said of them.
+    fn answered<K: Kernel>(steerer: &mut Steerer<K>, requests: &[Request]) -> Recording {
+        let (peer, connection) = UnixDatagram::pair().expect("a pair");
+        for request in requests {
+            peer.send(&request.written()).expect("sent");
+        }
+        peer.send(&[]).expect("sent");
+        let mut journal = Recording::default();
+        answer(&connection, steerer, &mut None, &mut journal);
+        journal
+    }
+
+    /// Verifies: REQ-TIME-268. Technique: partition, syntax. Oracle:
+    /// specification: `vouched` prints, `vouched forget` forgets, and any
+    /// other word is the usage's.
+    #[test]
+    fn the_words_after_vouched_print_or_forget_and_no_other() {
+        assert_eq!(super::forgetting(&[]), Some(false));
+        assert_eq!(super::forgetting(&[super::FORGET]), Some(true));
+        for words in [&["forgot"][..], &["forget", "now"], &[""]] {
+            assert_eq!(super::forgetting(words), None, "{words:?}");
+        }
+    }
+
+    /// Verifies: REQ-TIME-269. Technique: partition -- a raise to the time
+    /// vouched for, to the image's date with none vouched for, and to a
+    /// time saved past either. Oracle: specification: the entry names what
+    /// the clock was raised to.
+    #[test]
+    fn a_raise_names_the_floor_or_the_time_saved_it_raised_the_clock_to() {
+        let image = 1_796_083_200;
+        let vouched = 1_798_761_600;
+        for (record, to, named) in [
+            (
+                Some(vouched),
+                vouched,
+                "the latest time the machine vouches for,",
+            ),
+            (None, image, "the image's date,"),
+            (Some(vouched), vouched + 60, "the time saved at"),
+        ] {
+            let bounds = Bounds::of_the_image(image);
+            let held = Held {
+                count: record.map(i64::cast_unsigned),
+                refuse: false,
+            };
+            let judged = crate::vouched::judged(Ok(held.count), bounds);
+            let mut steerer =
+                Steerer::new(Taking::default(), bounds).keeping(Box::new(held), &judged);
+            let journal = answered(
+                &mut steerer,
+                &[Request::Raise {
+                    to: Moment::whole(to),
+                }],
+            );
+            let [raised] = &journal.of(&atomos_journal::message::time::CLOCK_RAISED)[..] else {
+                panic!("one raise: {journal:?}");
+            };
+            assert!(
+                raised.text.starts_with(&format!(
+                    "the clock raised to {named} {}, by ",
+                    Moment::whole(to)
+                )),
+                "{raised:?}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-TIME-267. Technique: partition -- the steerer's every
+    /// refusal of a keeping but those its start or the day said: a clock
+    /// not set, one before the image's date or before a time vouched for,
+    /// one past the horizon, a kernel that will not say its mark. Oracle: specification: each said as the time
+    /// not kept, a warning, never as a change of the clock refused.
+    #[test]
+    fn every_refusal_of_a_keeping_is_said_as_the_time_not_kept() {
+        /// A kernel that says its mark as it holds it, reading 2027-01-01.
+        #[derive(Debug)]
+        struct Marking(Result<bool, i32>);
+
+        impl Kernel for Marking {
+            fn now(&mut self) -> Result<Moment, i32> {
+                Ok(Moment::whole(1_798_761_600))
+            }
+
+            fn marked_synchronised(&mut self) -> Result<bool, i32> {
+                self.0
+            }
+
+            fn change(&mut self, _: Change) -> Result<(), i32> {
+                Ok(())
+            }
+        }
+
+        let within = Bounds::of_the_image(1_796_083_200);
+        for (marked, image, record, refused) in [
+            (Ok(false), within, None, "not marked synchronised"),
+            (
+                Ok(true),
+                Bounds::of_the_image(1_800_000_000),
+                None,
+                "before",
+            ),
+            // The floor a time the machine vouches for, ahead of its clock:
+            // how it is lowered said too.
+            (Ok(true), within, Some(1_800_000_000), "vouched forget"),
+            (
+                Ok(true),
+                Bounds {
+                    floor: 1_796_083_200,
+                    horizon: 1_798_000_000,
+                },
+                None,
+                "horizon",
+            ),
+            (Err(5), within, None, "errno 5"),
+        ] {
+            let judged = crate::vouched::judged(Ok(record), image);
+            let mut steerer =
+                Steerer::new(Marking(marked), image).keeping(Box::new(Held::default()), &judged);
+            let journal = answered(&mut steerer, &[Request::Vouch]);
+            assert_eq!(
+                journal.said(),
+                ["vouched-time-failed"],
+                "{refused}: {journal:?}"
+            );
+            let unkept = &journal.of(&VOUCHED_TIME_FAILED)[0];
+            assert_eq!(unkept.priority, Priority::Warning, "{refused}");
+            assert!(unkept.text.contains(refused), "{refused}: {unkept:?}");
+        }
+    }
+
+    /// Verifies: REQ-TIME-267. Technique: partition -- a time kept, one
+    /// asked again within the day, one the TPM does not keep. Oracle:
+    /// specification: what is kept is said at the information's priority,
+    /// what is not with the TPM's answer as a warning, and an asking
+    /// within the day not at all.
+    #[test]
+    fn a_time_kept_is_said_and_one_asked_again_within_the_day_is_not() {
+        let image = Bounds::of_the_image(1_796_083_200);
+        let judged = crate::vouched::judged(Ok(None), image);
+        let mut steerer = Steerer::new(Marked, image).keeping(Box::new(Held::default()), &judged);
+        let journal = answered(&mut steerer, &[Request::Vouch, Request::Vouch]);
+        assert_eq!(journal.said(), ["time-vouched"], "{journal:?}");
+        let kept = &journal.of(&TIME_VOUCHED)[0];
+        assert_eq!(kept.priority, Priority::Info);
+        assert!(kept.text.contains("2027-01-01T00:00:00Z"), "{kept:?}");
+        let mut refusing = Steerer::new(Marked, image).keeping(
+            Box::new(Held {
+                refuse: true,
+                ..Held::default()
+            }),
+            &judged,
+        );
+        let journal = answered(&mut refusing, &[Request::Vouch, Request::Floor]);
+        assert_eq!(journal.said(), ["vouched-time-failed"], "{journal:?}");
+        let unkept = &journal.of(&VOUCHED_TIME_FAILED)[0];
+        assert_eq!(unkept.priority, Priority::Warning);
+        assert!(
+            unkept.text.contains("TPM_RC_NV_RATE") && unkept.text.contains("tried again in a day"),
+            "{unkept:?}"
+        );
+    }
+
+    /// Verifies: REQ-TIME-268, REQ-TIME-269. Technique: partition -- a
+    /// step refused below a floor the machine vouches for, and below the
+    /// image's date. Oracle: specification: the refusal below a time kept
+    /// names it and the one way to lower it; below the image's date it
+    /// names neither.
+    #[test]
+    fn a_step_refused_below_the_time_vouched_for_says_how_it_is_forgotten() {
+        let image = Bounds::of_the_image(1_796_083_200);
+        let judged = crate::vouched::judged(Ok(Some(1_798_000_000)), image);
+        let mut steerer =
+            Steerer::new(Taking::default(), image).keeping(Box::new(Held::default()), &judged);
+        let back = Request::Step(1_797_000_000 * 1_000_000_000);
+        let journal = answered(&mut steerer, &[back]);
+        let refused = &journal.of(&CLOCK_STEP_REFUSED)[0];
+        assert_eq!(refused.priority, Priority::Warning);
+        assert!(
+            refused.text.contains("atomos-time vouched forget")
+                && refused
+                    .text
+                    .contains(&Moment::whole(1_798_000_000).to_string()),
+            "{refused:?}"
+        );
+        let mut unkept = Steerer::new(Taking::default(), image);
+        let journal = answered(&mut unkept, &[Request::Step(1_000_000_000)]);
+        let refused = &journal.of(&CLOCK_STEP_REFUSED)[0];
+        assert!(!refused.text.contains("vouched forget"), "{refused:?}");
+    }
+
+    /// Verifies: REQ-TIME-268. Technique: partition, fault-injection --
+    /// the record read, forgotten, and a TPM that refuses each. Oracle:
+    /// specification: `vouched` prints what the record holds; `vouched
+    /// forget` writes nought and says what it held; a TPM that does not
+    /// answer is said, and fails the role.
+    #[test]
+    fn the_time_vouched_for_is_printed_and_forgotten_by_its_role() {
+        let mut held = Held {
+            count: Some(1_798_000_000),
+            ..Held::default()
+        };
+        let mut out = Vec::new();
+        let mut journal = Recording::default();
+        assert_eq!(
+            super::vouched(&mut held, false, &mut out, &mut journal),
+            std::process::ExitCode::SUCCESS
+        );
+        assert_eq!(out, b"1798000000\n");
+        assert_eq!(journal.entries.len(), 0, "{journal:?}");
+        out.clear();
+        assert_eq!(
+            super::vouched(&mut held, true, &mut out, &mut journal),
+            std::process::ExitCode::SUCCESS
+        );
+        assert_eq!(out, b"");
+        assert_eq!(held.count, Some(0));
+        let forgotten = &journal.of(&VOUCHED_TIME_FORGOTTEN)[0];
+        assert_eq!(forgotten.priority, Priority::Notice);
+        assert!(forgotten.text.contains("1798000000"), "{forgotten:?}");
+        let mut never = Held::default();
+        assert_eq!(
+            super::vouched(&mut never, false, &mut out, &mut journal),
+            std::process::ExitCode::SUCCESS
+        );
+        assert_eq!(out, b"none\n");
+        // An output that takes nothing: the role fails.
+        let mut full = std::fs::File::open("/dev/null").expect("opened read-only");
+        assert_eq!(
+            super::vouched(&mut never, false, &mut full, &mut journal),
+            std::process::ExitCode::FAILURE
+        );
+        let mut refusing = Held {
+            refuse: true,
+            ..Held::default()
+        };
+        for forget in [false, true] {
+            let mut journal = Recording::default();
+            assert_eq!(
+                super::vouched(&mut refusing, forget, &mut out, &mut journal),
+                std::process::ExitCode::FAILURE
+            );
+            let failed = &journal.of(&VOUCHED_TIME_FAILED)[0];
+            assert_eq!(failed.priority, Priority::Error);
+            assert!(failed.text.contains("TPM_RC_NV_RATE"), "{failed:?}");
         }
     }
 }

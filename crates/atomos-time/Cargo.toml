@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The time service (decision 0207): the clock kept over NTS from servers of independent operators, and from the hypervisor's clock on a virtual machine, by a process with the network and no privilege, and set by one that holds CAP_SYS_TIME alone and every step and slew to its bounds; and served, over NTS and plain NTP, by a fourth process with an account of its own where the machine runs networks; and the journal kept for its days by the clock as it set it (decision 0295)"
+description = "The time service (decision 0207): the clock kept over NTS from servers of independent operators, and from the hypervisor's clock on a virtual machine, by a process with the network and no privilege, and set by one that holds CAP_SYS_TIME alone and every step and slew to its bounds -- the image's date, or the latest time the machine vouches for, which that one alone keeps in the TPM (decision 0207, amended 2026-12-29); and served, over NTS and plain NTP, by a fourth process with an account of its own where the machine runs networks; and the journal kept for its days by the clock as it set it (decision 0295)"
 
 [package.metadata.atomos]
 # A system service, the machine's clock: no service of the network
@@ -33,8 +33,10 @@ name = "stopped"
 # retention takes its records by (decision 0295).
 atomos-accounts = { workspace = true }
 # NTS's AEAD, and the TLS its key exchange is made over: OpenSSL's, the
-# hybrid key exchange, `ntske/1` and the exporter (decision 0074).
-atomos-cryptography = { workspace = true }
+# hybrid key exchange, `ntske/1` and the exporter (decision 0074); and the
+# TPM the steerer keeps the latest time the machine vouches for in, named
+# by its device (decision 0207, amended 2026-12-29).
+atomos-cryptography = { features = ["tpm"], workspace = true }
 # DNS's wire format, read and written once (decision 0271): the query for
 # a server's addresses and the resolver's answer.
 atomos-dns = { workspace = true }
@@ -74,6 +76,11 @@ atomos-time-interface = { workspace = true }
 # updater's check of the minimum version wait by (decision 0078, as amended
 # 2026-12-26).
 atomos-time-record = { workspace = true }
+# The TPM's NV indices of atomos's, each held to its Name: the steerer
+# reads and writes the record of the latest time the machine vouches for
+# through them, and nothing else does (decisions 0094 and 0207).
+atomos-tpm = { workspace = true }
+atomos-tpm-model = { workspace = true }
 # What it says to --version, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
 # The file the build writes, read as every file of atomos is (decision
