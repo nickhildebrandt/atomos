@@ -21,7 +21,10 @@
 
 use atomos_cargo_workspace::manifest::{self, Fact, Manifest};
 
-/// A string as TOML's basic strings write it.
+/// A string as TOML's basic strings write it: a quote and a backslash
+/// escaped, and every control character -- which a basic string may not
+/// hold as it is but the tab (TOML 1.0, "String") -- by its escape, so
+/// that a string read from an escape (`\e`, `\b`) is written back as one.
 fn quoted(text: &str) -> String {
     let mut written = String::from('"');
     for character in text.chars() {
@@ -30,6 +33,9 @@ fn quoted(text: &str) -> String {
             '\\' => written.push_str("\\\\"),
             '\n' => written.push_str("\\n"),
             '\t' => written.push_str("\\t"),
+            control if control.is_control() => {
+                written.push_str(&format!("\\u{:04X}", u32::from(control)));
+            }
             other => written.push(other),
         }
     }

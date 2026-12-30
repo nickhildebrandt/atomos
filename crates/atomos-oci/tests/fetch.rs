@@ -1124,11 +1124,24 @@ fn a_file_whose_host_stands_still_is_asked_again_for_the_rest() {
 /// each was given up after 0.8 s when each body was held to the whole
 /// floor. And the build's wait for them is credited while their bytes
 /// come.
+///
+/// Each verdict is held against what the host did ([`held_up`]), as in
+/// `a_steady_body_is_had_above_the_slowest_rate_and_said_below_it`: a file
+/// whose host kept its pace is had and asked once; one whose host the
+/// machine held up silent for the settings' `still`, or past the time its
+/// length takes at its share, did stand still or come slower than its
+/// share, and is had or given up as the fetcher's word says (2026-12-29:
+/// 11 of 768 copies at a load of 541 to 715, each re-ask after the
+/// client's kernel had waited out the whole silence, its host's writes
+/// 319 to 412 ms apart; a host stopped with its client in windows of 0.2
+/// to 2 s, as the flakes stage's starved row holds a program, stood still
+/// in each of 96 copies). A file given up so stops the others asked with
+/// it ([`Error::Stopped`]).
 #[test]
 fn a_slow_steady_archive_shared_by_every_connection_brings_every_file() {
     let host = Hosted::start();
     let cache = directory();
-    let files: Vec<(Wanted, Vec<u8>)> = (0..8u8)
+    let files: Vec<(String, Wanted, Vec<u8>)> = (0..8u8)
         .map(|seed| {
             let content = bytes(60 + seed, 8_000);
             let paced = Fault {
@@ -1136,24 +1149,105 @@ fn a_slow_steady_archive_shared_by_every_connection_brings_every_file() {
                 ..Fault::default()
             };
             let path = format!("/pool/paced{seed}.deb");
-            (hosted(&host, cache.path(), &path, &content, paced), content)
+            let wanted = hosted(&host, cache.path(), &path, &content, paced);
+            (path, wanted, content)
         })
         .collect();
-    let fetcher = Scheduler::new(bounded()).fetcher();
+    let settings = bounded();
+    // The time a file's length takes at its share of the slowest line, the
+    // eight sharing it, as the fetcher reckons it.
+    let share = u32::try_from(settings.shared(files.len())).expect("a rate");
+    let length = u64::try_from(files[0].2.len()).expect("a length");
+    let budget = (Duration::from_secs(length) / share).max(settings.body_at_least);
+    let still = settings.still;
+    let fetcher = Scheduler::new(settings).fetcher();
     let waits = fetcher.waits();
-    fetcher.ahead(files.iter().map(|(one, _)| one.clone()));
-    let began = std::time::Instant::now();
-    for (one, content) in &files {
-        assert_eq!(&had(&fetcher, one), content);
+    let asked = std::time::Instant::now();
+    fetcher.ahead(files.iter().map(|(_, one, _)| one.clone()));
+    let came: Vec<Result<Vec<u8>, Error>> = files
+        .iter()
+        .map(|(_, one, _)| {
+            fetcher.have(one).map(|mut file| {
+                let mut read = Vec::new();
+                std::io::Read::read_to_end(&mut file, &mut read).expect("read");
+                read
+            })
+        })
+        .collect();
+    let took = asked.elapsed();
+    let held: Vec<bool> = files
+        .iter()
+        .map(|(path, ..)| held_up(&host, path, asked, (still, budget)))
+        .collect();
+    // A file given up stops every file asked for with it, said with the
+    // address of the one given up.
+    let held_at: Vec<String> = files
+        .iter()
+        .zip(&held)
+        .filter(|(_, held)| **held)
+        .map(|((path, ..), _)| format!("{}: ", host.url(path)))
+        .collect();
+    for (((path, _, content), came), held) in files.iter().zip(&came).zip(&held) {
+        match came {
+            Ok(had) => {
+                assert_eq!(had, content, "{path}");
+                assert!(
+                    *held || host.writes(path).len() == 1,
+                    "{path}: asked again, its host never held up"
+                );
+            }
+            Err(Error::Unfetched { url, why }) => {
+                assert!(*held, "{url}: given up, its host never held up: {why}");
+            }
+            Err(Error::Stopped { why }) => assert!(
+                held_at.iter().any(|url| why.starts_with(url.as_str())),
+                "{path}: stopped by a file whose host was never held up: {why}"
+            ),
+            Err(error) => panic!("{path}: {}", atomos_error::said(error)),
+        }
     }
-    let took = began.elapsed();
-    assert_eq!(host.heard().len(), 8, "each asked once, none given up");
     let waited = waits.read();
     assert_eq!(waited.current, None, "no wait under way");
     assert!(
         waited.credited > Duration::ZERO && waited.credited <= took,
         "{waited:?} of {took:?}"
     );
+}
+
+/// Whether `host` was held up in its answers of `path`, first asked for at
+/// `asked`, as its own record says ([`Hosted::writes`]): silent for
+/// `still` or longer -- before it heard the first request, or between two
+/// writes of an answer, the last of them one its client's end refused --
+/// or writing an answer for `budget` or longer, the time the file's length
+/// takes at its share. A client gives a transfer up for its silence only
+/// where nothing came for `still`, and for its pace only once `budget` has
+/// passed since the answer's head: either verdict meets one of these in the
+/// record, whatever held the host up, the machine included.
+fn held_up(
+    host: &Hosted,
+    path: &str,
+    asked: std::time::Instant,
+    (still, budget): (Duration, Duration),
+) -> bool {
+    let answers = host.writes(path);
+    let heard_late = answers
+        .first()
+        .and_then(|writes| writes.first())
+        .is_some_and(|heard| heard.start.saturating_duration_since(asked) >= still);
+    let silent = answers.iter().any(|writes| {
+        writes
+            .windows(2)
+            .any(|pair| pair[1].end.saturating_duration_since(pair[0].start) >= still)
+    });
+    let slow = answers
+        .iter()
+        .any(|writes| match (writes.first(), writes.last()) {
+            (Some(heard), Some(last)) => {
+                last.start.saturating_duration_since(heard.start) >= budget
+            }
+            _ => false,
+        });
+    heard_late || silent || slow
 }
 
 /// The line is shared by every host's transfers, not by one host's: a file

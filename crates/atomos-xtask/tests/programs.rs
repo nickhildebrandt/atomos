@@ -411,11 +411,13 @@ fn a_program_past_its_deadline_is_ended_with_its_group_and_named() {
 /// 2026-12-26), longer than the half hour -- two seconds here: left to its
 /// end where the machine's history holds a passing run of it in another
 /// tier that asks for more, and kept as passed; cut at the half hour where
-/// nothing measured it, and its deadline said so.
+/// nothing measured it, and its deadline said so. The one cut sleeps a
+/// minute, so that its deadline alone ends it, however late the runner
+/// looks on a loaded machine.
 #[test]
 fn a_program_the_machine_measured_longer_is_left_to_its_end() {
     let root = directory();
-    let scripts = ["sleep 3", "sleep 3"];
+    let scripts = ["sleep 3", "sleep 60"];
     let slow = plant(root.path(), "slow", &scripts);
     let key = |index: usize| {
         kept_key(&[
@@ -475,11 +477,12 @@ fn a_program_the_machine_measured_longer_is_left_to_its_end() {
 /// here -- that the tree measured, one in another tier and one in its
 /// history of another machine, each left to its end and kept as passed;
 /// a third that nothing measured cut at the half hour, and its deadline
-/// said so.
+/// said so. The third sleeps a minute, so that its deadline alone ends it,
+/// however late the runner looks on a loaded machine.
 #[test]
 fn a_machine_without_its_history_leaves_a_program_the_tree_measured_longer_to_its_end() {
     let root = directory();
-    let scripts = ["sleep 3", "sleep 3", "sleep 3"];
+    let scripts = ["sleep 3", "sleep 3", "sleep 60"];
     let slow = plant(root.path(), "slow", &scripts);
     let key = |index: usize| {
         kept_key(&[
