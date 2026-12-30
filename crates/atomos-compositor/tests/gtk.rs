@@ -26,7 +26,6 @@ use std::time::{Duration, Instant};
 use atomos_compositor::desktop::{Ground, Popup};
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
-use atomos_compositor::input::bindings::ABOVE_TAB;
 use atomos_compositor::session::Session;
 use atomos_compositor::shell::HandedRole;
 use atomos_compositor::time::{Monotonic, now_us};
@@ -777,9 +776,10 @@ const REFERENCE: &str = "ATOMOS_SHADOW_REFERENCE";
 /// The screen the scene is drawn on, under both compositors.
 const SCENE_SIZE: (u32, u32) = (640, 480);
 
-/// The kernel's number of the left Alt key (`KEY_LEFTALT`), which the
-/// scene's window is switched to with.
+/// The kernel's numbers of the left Alt key and of Tab (`KEY_LEFTALT`,
+/// `KEY_TAB`), which the scene's window is switched to with.
 const KEY_LEFTALT: u32 = 56;
+const KEY_TAB: u32 = 15;
 
 /// The dark backdrop: `#241f31`, the desktop's background.
 const DARK: [u8; 3] = [0x24, 0x1f, 0x31];
@@ -1006,17 +1006,15 @@ fn on_this_compositor(backdrop: &str) -> atomos_testkit::screen::Picture {
     let mut ready = false;
     while !ready && start.elapsed() < PATIENCE {
         turn(&mut session, &listener);
-        // The window over the backdrop, shown by the client's own step and
-        // no act of the person's, shows beneath the backdrop focused before
-        // it (R22.88), where Mutter shows it above, as its reference
-        // pictures were drawn: the person raises it by switching between
-        // the application's windows, Alt+`Above_Tab` -- a key, so that no
-        // pointer is drawn into the scene -- tapped before the switcher's
-        // popup is due, so that none is drawn either.
+        // Shown on no ground of the focus's, the scene's window lies beneath
+        // the backdrop (R22.88), where Mutter's reference pictures show it
+        // above: the person switches to it, Alt+Tab -- a key, so that no
+        // pointer is drawn, tapped before the switcher's popup is due --,
+        // each window of a client of no app's unit an application alone.
         if let Some(scene) = titled(&session, "scene")
             && session.desktop().active() != Some(&scene)
         {
-            handed_chord(&mut session, &[KEY_LEFTALT, ABOVE_TAB]);
+            handed_chord(&mut session, &[KEY_LEFTALT, KEY_TAB]);
         }
         ready = heard.try_iter().any(|line| line == "ready");
         #[expect(

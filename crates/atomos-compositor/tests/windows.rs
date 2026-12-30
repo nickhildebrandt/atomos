@@ -943,11 +943,13 @@ fn the_super_key_alone_opens_the_overview_and_a_click_on_a_window_activates_it()
 
 #[test]
 fn the_shell_is_told_the_windows_the_focus_and_the_workspaces_and_is_obeyed() {
-    let mut world = World::new(60_000);
+    // The client runs in its app's own unit, which names the app its
+    // windows are told as -- never the ID a window sets.
+    let (mut world, _first) = World::of_app(60_000, "org.example.First");
     world.session.desktop_mut().record_shell_changes(true);
     let first = world.shown(100, 80, RED);
     first.toplevel.set_title(common::wire("First"));
-    first.toplevel.set_app_id(common::wire("org.example.First"));
+    first.toplevel.set_app_id(common::wire("org.example.Other"));
     world.show(&first.surface, 100, 80, RED);
     let second = world.shown(100, 80, GREEN);
     let changes = world.session.desktop_mut().take_shell_changes();
