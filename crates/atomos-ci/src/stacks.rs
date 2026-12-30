@@ -431,7 +431,7 @@ mod tests {
             100,
             &[
                 ("comm", "sh\n"),
-                ("stat", "100 (sh) S 1 100 100 0 -1\n"),
+                ("stat", "100 (sh) S 1 100 100 0 -1 4194560\n"),
                 ("wchan", "do_wait"),
                 (
                     "syscall",
@@ -449,7 +449,7 @@ mod tests {
             101,
             &[
                 ("comm", "sleep\n"),
-                ("stat", "101 (sleep) S 100 100 100 0 -1\n"),
+                ("stat", "101 (sleep) S 100 100 100 0 -1 4194560\n"),
                 ("wchan", "hrtimer_nanosleep"),
             ],
         );
@@ -459,7 +459,7 @@ mod tests {
             102,
             &[
                 ("comm", "a (b)\nFAILED: c\n"),
-                ("stat", "102 (a (b) c) D 100 100 100 0 -1\n"),
+                ("stat", "102 (a (b) c) D 100 100 100 0 -1 4194560\n"),
                 ("wchan", "0"),
                 ("syscall", "running\n"),
                 ("stack", ""),
@@ -471,7 +471,7 @@ mod tests {
             200,
             &[
                 ("comm", "other\n"),
-                ("stat", "200 (other) R 1 200 200 0 -1\n"),
+                ("stat", "200 (other) R 1 200 200 0 -1 4194560\n"),
             ],
         );
         std::fs::create_dir_all(root.join("self")).expect("an entry of no process");
@@ -507,7 +507,7 @@ mod tests {
             "{said}"
         );
         std::fs::create_dir_all(root.join("7")).expect("a process");
-        std::fs::write(root.join("7").join("stat"), "7 (x) S 1 7 7\n").expect("its stat");
+        std::fs::write(root.join("7").join("stat"), "7 (x) S 1 7 7 0 -1 64\n").expect("its stat");
         let said = of_group(root, 7);
         assert!(
             said.starts_with("process 7\n  its threads could not be read: "),
@@ -584,16 +584,16 @@ mod tests {
         let (ran, waited): (u64, u64) = (5, 7);
         let time = format!("{ran} {waited} 1\n");
         assert_eq!(
-            held("7 (x) S 1 7 7\n", &time),
+            held("7 (x) S 1 7 7 0 -1 64\n", &time),
             Some(Duration::from_nanos(ran + waited))
         );
         assert_eq!(
-            held("7 (x) D 1 7 7\n", &time),
+            held("7 (x) D 1 7 7 0 -1 64\n", &time),
             Some(Duration::from_nanos(ran + waited))
         );
-        assert_eq!(held("7 (x) R 1 7 7\n", &time), None);
+        assert_eq!(held("7 (x) R 1 7 7 0 -1 64\n", &time), None);
         assert_eq!(held("7 (x)\n", &time), None);
-        assert_eq!(held("7 (x) S 1 7 7\n", ""), None);
+        assert_eq!(held("7 (x) S 1 7 7 0 -1 64\n", ""), None);
         assert_eq!(scheduled("5"), None);
         assert_eq!(scheduled("x 7"), None);
         assert_eq!(scheduled("5 x"), None);
