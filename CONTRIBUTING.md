@@ -1614,7 +1614,21 @@ a key, a client; a crate that still names an algorithm itself is a row of
 `ci/cryptography-dependents.tsv` with the item of the standard's phase-2
 plan or the standing exception that ends it. None of OpenSSL's types
 leaves the crate -- a refusal is its `Refused`, words and nothing to
-call. Secrets it makes or decodes live in its `secret` types, wiped and
+call. **A key is made by its kind:** `policy::keys::KeyKind` is the
+register of every kind of key atomos makes or keeps (Q-489, roadmap
+M4.62) -- each row its class, holder, home, purpose, lifetime, rotation,
+revocation and loss -- and the generators take a kind, never an
+algorithm: `key::PrivateKey::made`, `key::x25519_made`, `random::key`,
+each refusing a kind of another algorithm and one the register derives
+from another or has a program make; `random::private` is for a
+secret no row names (a check value, a salt's secret). A new kind of key is
+a row of the register first. A test that runs a function over an
+algorithm makes `KeyKind::probe(kind)`, which only the feature `probe`
+compiles, turned on by a dev-dependency alone (C-CRYPTO-3). The
+register's module documentation names what still makes key material
+without a kind -- keys derived from a seed everybody has, a key the TPM
+makes under a template -- so that none is taken for covered.
+Secrets it makes or decodes live in its `secret` types, wiped and
 never printed, and are compared there in constant time; randomness for what
 stays secret is drawn from OpenSSL's private generator. It is the one
 crate that depends on `atomos-openssl`, OpenSSL's binding ([decision
@@ -1653,7 +1667,7 @@ however it is renamed, and through whatever crate pulls it in:
    crate: a secret is `atomos-secret`'s, which is built on `zeroize`
    (decision 0156), and `atomos-cryptography` names it without
    re-exporting it (rule 11).
-5. A row's end is a phase-2 item, a standing exception `policy.rs`
+5. A row's end is a phase-2 item, a standing exception `policy/mod.rs`
    defines, `test`, `audit` or `non-security`; `test` admits test code
    alone. A row of atomos's own code -- a member's edge, or a file -- that
    a phase-2 item ends is a debt, its `until:` and `row:` before its why,
@@ -1698,27 +1712,36 @@ holds, each with its breakers:
   absence is the security property itself: the handshake offers what the
   policy refuses, and a second crate that reaches it could speak below the
   policy.
-- **C-CRYPTO-3** (class S): no build of the main workspace turns on a
-  feature that opens a keyed layer for the fuzz targets (§7, "A reader
-  behind an outer layer is fuzzed past it") -- a feature its crate's own
-  manifest names in `[package.metadata.atomos]` as `fuzzing-only = [...]`,
-  `atomos-cryptography`'s `harness` the first, which binds a `ClientHello`
-  under the link's pre-shared key, and `atomos-ntp`'s `harness`, a key set
-  of a fixed master key and cookie nonce, which no server may hold. The rule reads every member's manifest
-  for that list and holds every build root of the main workspace -- the
+- **C-CRYPTO-3** (class S): a crate's weakening feature is turned on only
+  by its sanctioned builder -- a dev-dependency or the fuzz targets'
+  workspace -- as one list in the rule's code says. A feature its crate's
+  own manifest names in `[package.metadata.atomos]` as `fuzzing-only =
+  [...]` opens a keyed layer for the fuzz targets (§7, "A reader behind an
+  outer layer is fuzzed past it"), `atomos-cryptography`'s `harness` the
+  first, which binds a `ClientHello` under the link's pre-shared key, and
+  `atomos-ntp`'s `harness`, a key set of a fixed master key and cookie
+  nonce, which no server may hold: `fuzz/` alone turns it on, no build root
+  of the main workspace. A seam a crate opens for its tests alone, which
+  its manifest names `testing-only = [...]` -- `atomos-syscall-process`'s
+  `fault-injection`, the replacement's crashes (§5d rule 52) -- and
+  `atomos-cryptography`'s `probe`, which compiles `KeyKind::probe` -- a
+  test's key of an algorithm it names, of no row of the register of keys
+  (roadmap M4.62) -- are a dev-dependency's: the root of the workspace with
+  its tests' dependencies alone turns them on, where the tests that use
+  them are built, no root a program is built in. The rule judges every
+  build root of the main workspace -- the
   workspace, the workspace with its tests' dependencies, each program
-  whose build works out a cache epoch -- to leave each such feature off,
-  as `crates/atomos-epoch/data/resolved-features.tsv` says, which the
-  stage holds byte for byte to cargo's own resolution (§13): what cargo
-  unifies is judged, however a crate turns the feature on, never a
-  manifest's text. A name of the list that is no feature of the crate's
-  is a finding, and a crate that names one where the resolution cannot be
-  read fails closed. `fuzz/`, no root of the file, alone turns it on.
-  Such a feature hands out what the crate exists to keep. The same fence, one mechanism, holds a seam a crate opens for
-  its tests alone, which its manifest names `testing-only = [...]` --
-  `atomos-syscall-process`'s `fault-injection`, the replacement's crashes
-  (§5d rule 52): every build root leaves it off but the workspace with its
-  tests' dependencies, where the tests that inject through it are built.
+  whose build works out a cache epoch -- as
+  `crates/atomos-epoch/data/resolved-features.tsv` says, which the stage
+  holds byte for byte to cargo's own resolution (§13): what cargo unifies
+  is judged, however a crate turns the feature on, never a manifest's
+  text. A missing feature is refused where its crate's own marker tells
+  it -- a name of `fuzzing-only` or `testing-only` that is no feature of
+  the crate's -- and where the list names a feature its crate is there
+  without, the rule says it cannot tell; a weakening feature known where
+  the resolution cannot be read fails closed. Such a feature hands out
+  what the crate exists to keep, or makes a key the register does not
+  hold.
 
 **Status:** `rcgen`, `x25519-dalek`, `ssh-key`, the vault's `argon2`, `hkdf`,
 `sha2` and `base64ct`, and `rustls` with `ring` are gone: HTTPS is OpenSSL's,
@@ -8433,6 +8456,7 @@ rule C-DATA-1 admits such files under `src/` and `tests/`.
 | Concept | The word | Not |
 | --- | --- | --- |
 | A variant's spelling in a file | `word()` | `as_str()`, `name()` |
+| A kind of key in the register: its role, holder and home (Q-489) | `KeyKind` (`policy::keys`) | `key::Kind`, which is a key's algorithm and signature scheme |
 | A value's one text for a person | its `Display` | `name()`, `described()` |
 | A value's sentence for the log | `said()` | `shown()`, `described()`, `describe()` |
 | Another's text made safe for a terminal | `escaped()` | `shown()` |

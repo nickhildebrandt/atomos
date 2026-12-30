@@ -23,7 +23,8 @@
 
 use atomos_cryptography::Refused;
 use atomos_cryptography::certificate::{Certificate, Issuer};
-use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
+use atomos_cryptography::key::{Kind, PrivateKey};
+use atomos_cryptography::policy::keys::KeyKind;
 use atomos_error::said;
 use atomos_image::signed_data::{self, Signatory};
 
@@ -98,7 +99,7 @@ fn made(
     common_name: &str,
     until: impl FnOnce(i64) -> i64,
 ) -> Result<(PrivateKey, Certificate), Error> {
-    let key = PrivateKey::generate(Kind::Rsa(RsaBits::B2048))?;
+    let key = PrivateKey::made(KeyKind::SecureBootDb)?;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| {
@@ -300,6 +301,7 @@ fn label(text: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use atomos_cryptography::key::{Kind, PrivateKey};
+    use atomos_cryptography::policy::keys::KeyKind;
 
     use super::{Error, Signer, made, made_for_a_test_run, signature_length};
 
@@ -335,7 +337,7 @@ mod tests {
         let (key, certificate) = made_for_a_test_run().expect("a key of the run's own");
         let certificate = certificate.pem().expect("PEM");
         // An Ed25519 key, which no firmware verifies.
-        let ed25519 = PrivateKey::generate(Kind::Ed25519).expect("a key");
+        let ed25519 = PrivateKey::made(KeyKind::probe(Kind::Ed25519)).expect("a key");
         let refused = Signer::new(ed25519.pem().expect("PEM").expose_secret(), &certificate)
             .map(|_| ())
             .expect_err("refused");

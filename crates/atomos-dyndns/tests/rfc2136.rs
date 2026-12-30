@@ -839,11 +839,12 @@ fn a_primary_cut_off_inside_the_handshake_is_out_of_reach_not_without_tls() {
 /// authority's certificate, the server's certificate and its key, PEM.
 fn certified_for_address(address: &str) -> (String, String, String) {
     use atomos_cryptography::certificate::Issuer;
-    use atomos_cryptography::key::{Kind, PrivateKey};
+    use atomos_cryptography::key::PrivateKey;
+    use atomos_cryptography::policy::keys::KeyKind;
     use atomos_pki::profile::{self, Profile};
     let now = i64::try_from(now()).expect("a time certificates write");
     let (from, until) = (now - 60, now + 86_400);
-    let signer = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+    let signer = PrivateKey::made(KeyKind::TestServer).expect("a key");
     let authority = profile::issue(
         &Profile::WorldAuthority {
             name: "primary's authority",
@@ -854,7 +855,7 @@ fn certified_for_address(address: &str) -> (String, String, String) {
         until,
     )
     .expect("an authority");
-    let key = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+    let key = PrivateKey::made(KeyKind::TestServer).expect("a key");
     let certificate = profile::issue(
         &Profile::WorldServer {
             name: "primary",
