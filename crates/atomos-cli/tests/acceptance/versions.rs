@@ -23,6 +23,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use atomos_backup_moment::{Moment, SNAPSHOT_PREFIX};
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, Transcript, asked, booted_from, credential};
 use atomos_testkit::timeout::Timeout;
@@ -169,7 +170,7 @@ pub(crate) fn earlier_versions_of_a_person_s_files(
         "ada's files could not be changed",
     );
     // Files first, in its app's unit as every app runs: the one version
-    // there is, restored beside the file.
+    // there is, saved as a copy beside the file, and restored in its place.
     restored_in_files(machine, port, key);
     snapshotted(MOMENTS[1]);
     as_ada(
@@ -408,14 +409,105 @@ fn boundaries_hold(port: u16, (key, root): (&Path, &Path)) {
     );
 }
 
-/// In Files, by the keys a person presses: the folder `~/Kept` shown, its
-/// one file chosen, its context menu's "Earlier Versions" by its access
-/// key; in the dialog the newest version has the focus, Tab moves into its
-/// buttons -- "Restore" first, without an access key, which each row would
-/// repeat -- and Return presses it; the version copied beside the file
-/// under a name of its own.
+/// In Files, by the keys a person presses, both of what a version offers
+/// (`atomos-files`' versions dialog): the folder `~/Kept` shown, its one
+/// file chosen, its context menu's "Earlier Versions" by its access key;
+/// in the dialog the newest version has the focus, and Tab moves into its
+/// buttons, which have no access key -- each row would repeat it --
+/// "Save a Copy" first, "Restore" after it; Return presses the one reached.
+///
+/// "Save a Copy" lays the version beside the file, named by the moment it
+/// was kept at, as the file's own name is taken, and leaves the file as it
+/// is; the copy is put away again, so that the folder holds its one file.
+/// "Restore" puts the version in the file's place, and the file that stood
+/// there into her home's trash, its words unharmed and its place said by
+/// its information file, from where she takes it back. Her newer words are
+/// then saved again, as an editor saves, for the next snapshot to keep.
 fn restored_in_files(machine: &Machine, port: u16, key: &Path) {
-    const FILES: &str = "de.ts13.atomos.Files";
+    let kept = Moment::of_snapshot(&format!("{SNAPSHOT_PREFIX}{}", MOMENTS[0]))
+        .expect("the backup's name of a snapshot")
+        .seconds();
+    // The moment in her local time, as Files names a copy by it
+    // (`atomos_files::format::stamp`).
+    let stamp = as_ada(
+        port,
+        key,
+        &format!("date -d @{kept} '+%Y-%m-%d %H-%M'"),
+        "the moment in her local time",
+    );
+    let copy = format!("report ({}).txt", stamp.trim_end());
+    let asked = pressed_on_the_version(machine, port, key, Offered::SaveACopy);
+    let saved = as_ada_until(
+        port,
+        key,
+        &format!("{{ cat ~/Kept/'{copy}'; echo ---; cat ~/Kept/report.txt; }} 2>/dev/null || true"),
+        "Files saved no copy",
+        |said| said == "first\n---\nsecond\n",
+    );
+    println!(
+        "Files saved a copy of the version in {:.1} s, {copy:?}: {saved:?}",
+        asked.elapsed().as_secs_f64()
+    );
+    as_ada(
+        port,
+        key,
+        &format!("rm ~/Kept/'{copy}'"),
+        "the copy could not be put away",
+    );
+    let asked = pressed_on_the_version(machine, port, key, Offered::Restore);
+    let restored = as_ada_until(
+        port,
+        key,
+        "{ cat ~/Kept/report.txt; echo ---; cat ~/.local/share/Trash/files/report.txt; \
+         grep '^Path=' ~/.local/share/Trash/info/report.txt.trashinfo; } 2>/dev/null || true",
+        "Files restored no version",
+        |said| said == "first\n---\nsecond\nPath=/home/ada/Kept/report.txt\n",
+    );
+    println!(
+        "Files restored the version in {:.1} s: {restored:?}",
+        asked.elapsed().as_secs_f64()
+    );
+    as_ada(
+        port,
+        key,
+        "printf 'second\\n' > ~/Kept/report.new && mv ~/Kept/report.new ~/Kept/report.txt",
+        "ada's file could not be saved again",
+    );
+    as_ada(
+        port,
+        key,
+        &format!("systemctl --user stop app-{FILES}.service"),
+        "Files could not be stopped",
+    );
+}
+
+/// The app ID of Files.
+const FILES: &str = "de.ts13.atomos.Files";
+
+/// A button of a version's row in Files's versions dialog, in the order
+/// Tab reaches them.
+#[derive(Debug, Clone, Copy)]
+enum Offered {
+    /// "Save a Copy": the version beside the file.
+    SaveACopy,
+    /// "Restore": the version in the file's place, the file in the trash.
+    Restore,
+}
+
+impl Offered {
+    /// How many presses of Tab reach it from its row.
+    const fn tabs(self) -> usize {
+        match self {
+            Self::SaveACopy => 1,
+            Self::Restore => 2,
+        }
+    }
+}
+
+/// Files started over `~/Kept`, and `button` of its one file's newest
+/// version pressed by keys ([`restored_in_files`]). Answers when the keys
+/// began.
+fn pressed_on_the_version(machine: &Machine, port: u16, key: &Path, button: Offered) -> Instant {
     every_app_stopped(machine, port, key);
     as_ada(
         port,
@@ -430,35 +522,15 @@ fn restored_in_files(machine: &Machine, port: u16, key: &Path) {
     );
     let _ = settled(machine, "Files over the folder");
     let asked = Instant::now();
-    for keys in [
-        &["ctrl", "a"][..],
-        &["shift", "f10"],
-        &["e"],
-        &["tab"],
-        &["ret"],
-    ] {
+    let opened: [&[&str]; 3] = [&["ctrl", "a"], &["shift", "f10"], &["e"]];
+    let reached = std::iter::repeat_n(&["tab"][..], button.tabs());
+    for keys in opened.into_iter().chain(reached).chain([&["ret"][..]]) {
         machine
             .press_together(keys)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let _ = settled(machine, &format!("after {keys:?}"));
+        let _ = settled(machine, &format!("after {keys:?} for {button:?}"));
     }
-    let restored = as_ada_until(
-        port,
-        key,
-        "cat ~/Kept/'report (2).txt' 2>/dev/null || true",
-        "Files restored no version",
-        |said| said == "first\n",
-    );
-    println!(
-        "Files restored the version in {:.1} s: {restored:?}",
-        asked.elapsed().as_secs_f64()
-    );
-    as_ada(
-        port,
-        key,
-        &format!("systemctl --user stop app-{FILES}.service"),
-        "Files could not be stopped",
-    );
+    asked
 }
 
 /// The decision table's "thinned while open": the snapshot open in a
