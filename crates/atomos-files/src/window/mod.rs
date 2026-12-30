@@ -762,22 +762,26 @@ impl Window {
     }
 
     /// Shows the context menu of the selection, or of the place where
-    /// nothing is selected, at `at` in `view` of the tab `slot`, or at its
-    /// middle, with the actions apps offer on what it is for
-    /// ([`crate::file_actions`]), presented by the tab's host of the
-    /// context menus ([`atomos_desktop_kit::menu::Host`]).
+    /// nothing is selected, at `at` in `view` of the tab `slot` -- opened
+    /// from the keyboard, at the first item selected that the view shows
+    /// ([`selected_in`]), or else at its middle -- with the actions apps
+    /// offer on what it is for ([`crate::file_actions`]), presented by the
+    /// tab's host of the context menus ([`atomos_desktop_kit::menu::Host`]).
     pub(crate) fn context_menu(&self, slot: &Slot, view: &gtk::Widget, at: Option<(f64, f64)>) {
         let imp = self.imp();
-        let own = if self.selected().is_empty() {
-            &*imp.background_menu
-        } else {
+        let selected = !self.selected().is_empty();
+        let own = if selected {
             &*imp.selection_menu
+        } else {
+            &*imp.background_menu
         };
         let model = crate::file_actions::with_actions(self, own);
-        let at = at.unwrap_or((
-            f64::from(view.width()) / 2.0,
-            f64::from(view.height()) / 2.0,
-        ));
+        let at = at
+            .or_else(|| selected.then(|| selected_in(view)).flatten())
+            .unwrap_or((
+                f64::from(view.width()) / 2.0,
+                f64::from(view.height()) / 2.0,
+            ));
         let menu = atomos_desktop_kit::menu::context(&slot.menu_host(), view, &model, Some(at));
         atomos_desktop_kit::menu::open(&menu);
     }
@@ -890,4 +894,36 @@ fn folders_of(items: &[Item]) -> Vec<PathBuf> {
         .filter(|item| item.folder())
         .map(Item::path)
         .collect()
+}
+
+/// The middle of the first item selected that `view` shows, in `view`'s
+/// coordinates: where the selection's menu opened from the keyboard
+/// points, at the item, as GNOME Files's does
+/// (`src/nautilus-list-base.c`, `real_reveal_for_selection_context_menu`)
+/// -- not at the view's middle, nor where the pointer happens to rest.
+/// The view marks each item's widget selected as it lays it out; none is
+/// where the selection lies out of sight.
+fn selected_in(view: &gtk::Widget) -> Option<(f64, f64)> {
+    let item = first_selected(view)?;
+    let bounds = item.compute_bounds(view)?;
+    Some((
+        f64::from(bounds.x() + bounds.width() / 2.0),
+        f64::from(bounds.y() + bounds.height() / 2.0),
+    ))
+}
+
+/// The first widget under `widget`, in the order the view lays them out,
+/// that is shown and marked selected.
+fn first_selected(widget: &gtk::Widget) -> Option<gtk::Widget> {
+    let mut child = widget.first_child();
+    while let Some(here) = child {
+        if here.is_mapped() && here.state_flags().contains(gtk::StateFlags::SELECTED) {
+            return Some(here);
+        }
+        if let Some(found) = first_selected(&here) {
+            return Some(found);
+        }
+        child = here.next_sibling();
+    }
+    None
 }
