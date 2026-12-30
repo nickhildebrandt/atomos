@@ -118,7 +118,9 @@ cryptographic_exceptions:
   # The one server the machines ask, by its host name in lower case or,
   # for a device reached by its address, its IPv4 address: no wildcard, no
   # network. One of `server` and `served`. What atomos itself fetches --
-  # a build's sources, the public time servers -- needs none.
+  # a build's sources, the public time servers -- needs none, and a
+  # resolver a machine asks over TLS can have none: the resolver program
+  # asks every resolver at one level, so it is refused.
   - server: s3.storage.example.net
     # What it is let in with: `classical_key_agreement`, a key agreed in
     # X25519, P-384 or P-256 after the post-quantum groups, under TLS 1.3;

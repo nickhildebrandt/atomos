@@ -530,7 +530,11 @@ coordinator's ruling of 2026-12-30). The file carries no section for a
 host: an exception is for one server and lives with the client that has
 it -- atomos's clients read the project's `cryptographic_exceptions`; a
 program that is not atomos's says its own version or groups for that
-server in its own configuration. Measured on 2026-12-30 from a build VM, one handshake each: every resolver
+server in its own configuration. The resolver program asks every
+resolver at one level, in one TLS context, and reads no exception, so an
+exception for a resolver a machine asks over TLS is refused where the
+project's file is read (`atomos_config::schema::cryptography::for_a_resolver`).
+Measured on 2026-12-30 from a build VM, one handshake each: every resolver
 atomos knows (`atomos_config::schema::dns::KNOWN`, Quad9's, Cloudflare's
 and Google's fourteen addresses) agrees `X25519MLKEM768` and none
 `SecP384r1MLKEM1024`; DNS4EU's agree neither, and stay refused.
