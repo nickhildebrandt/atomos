@@ -123,10 +123,39 @@ pub fn escaped(text: &str) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
+/// `text` escaped as [`escaped`] escapes it, for a reader that trims a
+/// value or folds its white space -- HTML's, or a format's own on XML:
+/// besides, every white space, XML's four and Unicode's others, written by
+/// its character's number, but a space between two other characters, so
+/// that it reads back as itself. The caller has made sure XML [`holds`]
+/// every character.
+#[must_use]
+pub fn escaped_spaces(text: &str) -> Cow<'_, str> {
+    let last = text.chars().count().saturating_sub(1);
+    let kept = |(index, character): (usize, char)| {
+        !character.is_whitespace() || (character == ' ' && index != 0 && index != last)
+    };
+    if text.chars().enumerate().all(kept) {
+        return escaped(text);
+    }
+    let mut out = String::with_capacity(text.len() + 16);
+    for (index, character) in text.chars().enumerate() {
+        if kept((index, character)) {
+            out.push_str(&escaped(character.encode_utf8(&mut [0; 4])));
+        } else {
+            out.push_str("&#");
+            out.push_str(&u32::from(character).to_string());
+            out.push(';');
+        }
+    }
+    Cow::Owned(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        all_held, holds, is_unqualified_name, is_whitespace, is_whitespace_byte, name_length,
+        all_held, escaped_spaces, holds, is_unqualified_name, is_whitespace, is_whitespace_byte,
+        name_length,
     };
 
     #[test]
@@ -173,6 +202,20 @@ mod tests {
         assert!(is_unqualified_name("svg"));
         for refused in ["", "a:b", ":", "a b", "1"] {
             assert!(!is_unqualified_name(refused), "{refused:?}");
+        }
+    }
+
+    #[test]
+    fn white_space_a_reader_would_change_is_written_by_its_number() {
+        for (text, written) in [
+            ("a b", "a b"),
+            (" a ", "&#32;a&#32;"),
+            ("a\u{a0}b\tc", "a&#160;b&#9;c"),
+            ("a  b", "a  b"),
+            ("\u{2003}<'>", "&#8195;&lt;&apos;&gt;"),
+            ("", ""),
+        ] {
+            assert_eq!(escaped_spaces(text), written, "{text:?}");
         }
     }
 }

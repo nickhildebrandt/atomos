@@ -112,9 +112,9 @@ use std::fmt::Debug;
 
 use atomos_text_location::Location;
 
-pub use characters::{escaped, holds};
+pub use characters::{escaped, escaped_spaces, holds};
 pub use error::{Construct, Error, Invalid, Malformed};
-pub use read::{read, read_declared};
+pub use read::{read, read_declared, reference};
 
 /// The longest a namespace's name, its URI, may be: 256 bytes. The
 /// longest any format atomos reads uses is under a hundred; bounding it
