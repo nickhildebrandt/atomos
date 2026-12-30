@@ -75,8 +75,9 @@ pub(crate) use self::world::{CERTIFICATE, KEY};
 /// ([`dhcp::SYSTEM`]) so that its tests run without one.
 #[expect(
     clippy::disallowed_methods,
-    reason = "the probe's pause: the router let name a lease, and its resolver asked again a \
-              second later, neither of which the router says to the prober"
+    reason = "remote backoff: the probe's pause: the router let name a lease, and its \
+              resolver asked again a second later, neither of which the router says to the \
+              prober"
 )]
 const PAUSE: fn(Duration) = std::thread::sleep;
 
@@ -840,7 +841,7 @@ impl Prober {
             // took (`ssh_asked`).
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the probe's pause, handed in so that its tests run without one: the client's share of the SSH server's connection limit let refill, of which the server's limiter says nothing"
+                reason = "remote backoff: the probe's pause, handed in so that its tests run without one: the client's share of the SSH server's connection limit let refill, of which the server's limiter says nothing"
             )]
             (kind @ ("ssh-audited" | "ssh-identified"), [network, on]) => {
                 self.ssh_asked(kind, (network, on), (&output_within, &std::thread::sleep))
@@ -906,9 +907,9 @@ impl Prober {
         match atomos_testd::values::Flood::read(manner) {
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the probe's pause, handed in so that its tests run without one: the \
-                          flood let run its first second, which the machine does not say to the \
-                          prober"
+                reason = "test subject: the probe's pause, handed in so that its tests run without one: \
+                          the flood, the load the claim makes, let run its first second, which \
+                          the machine does not say to the prober"
             )]
             Some(flood) => self.flood_withstood(
                 (network, flood),
@@ -980,7 +981,7 @@ impl Prober {
             }
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the probe's pause, handed in so that its tests run without one: the client's share of the SSH server's connection limit let refill after an SSH audit, of which the server's limiter says nothing"
+                reason = "remote backoff: the probe's pause, handed in so that its tests run without one: the client's share of the SSH server's connection limit let refill after an SSH audit, of which the server's limiter says nothing"
             )]
             ("audited", [network, on, target]) => self.audited_by(
                 (network, on),
@@ -991,7 +992,7 @@ impl Prober {
             // devices labelled anew each time it is asked.
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the probe's pause, handed in so that its tests run without one: the listener let join its group before the first announcement, and a device let announce itself into the flood, neither of which the machine says to the prober"
+                reason = "test subject: the probe's pause, handed in so that its tests run without one: the windows the claim's case makes -- the listener let join its group before the first announcement, and a device let announce itself into the flood --, neither of which the machine says to the prober"
             )]
             ("reflected", [protocol, announcer, listener, seen, unseen]) => self.reflected(
                 (protocol, announcer, listener),
@@ -1001,7 +1002,7 @@ impl Prober {
             ),
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the probe's pause, handed in so that its tests run without one: the listener let join its group before the first announcement, and a device let announce itself into the flood, neither of which the machine says to the prober"
+                reason = "test subject: the probe's pause, handed in so that its tests run without one: the windows the claim's case makes -- the listener let join its group before the first announcement, and a device let announce itself into the flood --, neither of which the machine says to the prober"
             )]
             ("reflected-under-flood", [announcer, listener, port]) => self.reflected_under_flood(
                 (announcer, listener),

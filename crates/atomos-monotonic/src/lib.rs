@@ -36,7 +36,7 @@
 //! ```
 //! use std::time::Duration;
 //!
-//! use atomos_monotonic::{Clock, Deadline, Moved};
+//! use atomos_monotonic::{Clock, Deadline, Moved, Pausing};
 //!
 //! /// Whether `ready` held within a minute, asked every second on `clock`.
 //! fn settled(clock: &dyn Clock, mut ready: impl FnMut() -> bool) -> bool {
@@ -45,7 +45,7 @@
 //!         if deadline.passed() {
 //!             return false;
 //!         }
-//!         clock.pause(Duration::from_secs(1));
+//!         clock.pause(Duration::from_secs(1), Pausing::RemoteBackoff);
 //!     }
 //!     true
 //! }
@@ -115,12 +115,26 @@ pub trait Now: Debug {
     fn boot(&self) -> Result<Duration, Errno>;
 }
 
+/// What a pause taken on a [`Clock`] is, as §5d rule 44 names its class:
+/// the seam's own sleep says each at a statement of its own, so the
+/// caller's class is the one the rules read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pausing {
+    /// A peer across a network or a bus -- a machine, a member of a
+    /// cluster, a TPM -- asked again after the pause: it says nothing when
+    /// it is ready.
+    RemoteBackoff,
+    /// The time is a test's subject: a window in which nothing is to
+    /// happen, a slow peer, a load.
+    TestSubject,
+}
+
 /// The time a wait is counted in: the clock it reads, and the pause between
 /// two of its questions. One seam for both, so that a test's clock moves by
 /// the pauses as by the asking.
 pub trait Clock: Now {
-    /// Wait for `pause`.
-    fn pause(&self, pause: Duration);
+    /// Wait for `pause`, a pause of the class `pausing`.
+    fn pause(&self, pause: Duration, pausing: Pausing);
 }
 
 /// The machine's own clocks: the kernel's `CLOCK_MONOTONIC` and
@@ -162,13 +176,25 @@ fn elapsed(time: Timespec) -> Result<Duration, Errno> {
 const NANOSECONDS_PER_SECOND: u32 = 1_000_000_000;
 
 impl Clock for Monotonic {
-    fn pause(&self, pause: Duration) {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the one seam a wait's pause is taken through (§5d rule 28): each caller's \
-                      pause says why where it calls it, and a test moves the clock instead"
-        )]
-        std::thread::sleep(pause);
+    fn pause(&self, pause: Duration, pausing: Pausing) {
+        match pausing {
+            Pausing::RemoteBackoff => {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "remote backoff: a peer across a network or a bus asked again after \
+                              the pause its caller names, which says nothing when it is ready"
+                )]
+                std::thread::sleep(pause);
+            }
+            Pausing::TestSubject => {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "test subject: the window, the slow peer or the load its caller's \
+                              test makes of this time"
+                )]
+                std::thread::sleep(pause);
+            }
+        }
     }
 }
 
@@ -286,7 +312,7 @@ impl Now for Moved {
 }
 
 impl Clock for Moved {
-    fn pause(&self, pause: Duration) {
+    fn pause(&self, pause: Duration, _: Pausing) {
         self.advance(pause);
     }
 }
@@ -390,7 +416,7 @@ mod tests {
     use atomos_syscall_process::Errno;
     use proptest::prelude::*;
 
-    use super::{Clock, Deadline, Monotonic, Moved, Now};
+    use super::{Clock, Deadline, Monotonic, Moved, Now, Pausing};
 
     /// A pause the machine's own clock is made to take, brief so that the
     /// test is.
@@ -413,7 +439,9 @@ mod tests {
     mod machine {
         use std::time::Duration;
 
-        use super::{BRIEF, Clock, ClockId, Errno, Monotonic, Now, Timespec, clock_gettime};
+        use super::{
+            BRIEF, Clock, ClockId, Errno, Monotonic, Now, Pausing, Timespec, clock_gettime,
+        };
         use crate::elapsed;
 
         /// Verifies: M0.217. Technique: boundary. Oracle: specification (`clock_nanosleep(2)`).
@@ -421,7 +449,7 @@ mod tests {
         fn the_machine_s_clock_moves_by_at_least_its_pause() {
             let before = Monotonic.now();
             let kernel_before = Monotonic.monotonic().expect("the clock");
-            Monotonic.pause(BRIEF);
+            Monotonic.pause(BRIEF, Pausing::TestSubject);
             assert!(Monotonic.now().duration_since(before) >= BRIEF);
             let kernel_after = Monotonic.monotonic().expect("the clock");
             assert!(kernel_after.saturating_sub(kernel_before) >= BRIEF);
@@ -483,7 +511,7 @@ mod tests {
         use std::sync::Arc;
         use std::time::Duration;
 
-        use super::{Clock, Moved, Now, kernel_past_origin};
+        use super::{Clock, Moved, Now, Pausing, kernel_past_origin};
 
         /// Verifies: M0.217. Technique: state-transition. Oracle: specification.
         #[test]
@@ -492,9 +520,9 @@ mod tests {
             let started = clock.now();
             assert_eq!(clock.passed(), Duration::ZERO);
             assert_eq!(kernel_past_origin(&clock), (Duration::ZERO, Duration::ZERO));
-            clock.pause(Duration::from_secs(15));
+            clock.pause(Duration::from_secs(15), Pausing::TestSubject);
             clock.advance(Duration::from_secs(45));
-            clock.pause(Duration::from_nanos(1));
+            clock.pause(Duration::from_nanos(1), Pausing::TestSubject);
             let moved = Duration::from_secs(60) + Duration::from_nanos(1);
             assert_eq!(clock.now().duration_since(started), moved);
             assert_eq!(clock.passed(), moved);
@@ -527,7 +555,7 @@ mod tests {
             let started = clock.now();
             let end = Duration::from_nanos(u64::MAX);
             clock.advance(Duration::MAX);
-            clock.pause(Duration::from_secs(1));
+            clock.pause(Duration::from_secs(1), Pausing::TestSubject);
             clock.suspend(Duration::MAX);
             clock.suspend(Duration::from_secs(1));
             assert_eq!(clock.passed(), end);
@@ -639,7 +667,7 @@ mod tests {
                 let by = Duration::from_nanos(nanoseconds);
                 match how {
                     0 => clock.advance(by),
-                    1 => clock.pause(by),
+                    1 => clock.pause(by, Pausing::TestSubject),
                     _ => clock.suspend(by),
                 }
                 if how == 2 {
