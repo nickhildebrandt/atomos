@@ -164,6 +164,7 @@ fn a_machine_is_held_to_what_its_image_needs_before_anything_is_written() {
             &Here {
                 root: &root,
                 processor: processor(),
+                command_line: Some(&atomos_hardware::vulnerability::command_line_under(&root)),
                 efivars: Path::new("/nowhere"),
                 mounts: Path::new("/nowhere"),
             },
@@ -186,6 +187,7 @@ fn a_machine_is_held_to_what_its_image_needs_before_anything_is_written() {
             &Here {
                 root: &root,
                 processor: processor(),
+                command_line: Some(&atomos_hardware::vulnerability::command_line_under(&root)),
                 efivars: Path::new("/nowhere"),
                 mounts: Path::new("/nowhere"),
             },
@@ -265,6 +267,7 @@ fn a_finding_acknowledged_is_said_and_a_flaw_list_that_does_not_read_is_warned_o
             &Here {
                 root: &root,
                 processor: processor(),
+                command_line: Some(&atomos_hardware::vulnerability::command_line_under(&root)),
                 efivars: Path::new("/nowhere"),
                 mounts: Path::new("/nowhere"),
             },
@@ -275,7 +278,10 @@ fn a_finding_acknowledged_is_said_and_a_flaw_list_that_does_not_read_is_warned_o
     let mut declared = crate::declared::tests::declared("gw", Vec::new());
     declared.hardware = asked(4);
     a_machine(&root, 32, 4);
-    put(&root.join("proc/cmdline"), b"BOOT_IMAGE=/vmlinuz quiet\n");
+    put(
+        &atomos_hardware::vulnerability::command_line_under(&root),
+        b"BOOT_IMAGE=/vmlinuz quiet\n",
+    );
     // One flaw unmitigated: held until acknowledged, then said.
     put(
         &root.join("sys/devices/system/cpu/vulnerabilities/spectre_v2"),
@@ -296,7 +302,7 @@ fn a_finding_acknowledged_is_said_and_a_flaw_list_that_does_not_read_is_warned_o
     // No flaw reported, the kernel started with `mitigations=off`: said
     // once, neutrally.
     put(
-        &root.join("proc/cmdline"),
+        &atomos_hardware::vulnerability::command_line_under(&root),
         b"BOOT_IMAGE=/vmlinuz mitigations=off quiet\n",
     );
     assert_eq!(held_by(&declared), Ok(()));
@@ -352,6 +358,7 @@ fn nvidia_s_cards_alone_are_refused_a_screen_before_anything_is_written() {
             &Here {
                 root: &root,
                 processor: processor(),
+                command_line: Some(&atomos_hardware::vulnerability::command_line_under(&root)),
                 efivars: Path::new("/nowhere"),
                 mounts: Path::new("/nowhere"),
             },
@@ -444,6 +451,7 @@ fn a_machine_below_the_floor_its_image_carries_is_refused_before_anything_is_wri
             &Here {
                 root: &root,
                 processor: processor(),
+                command_line: Some(&atomos_hardware::vulnerability::command_line_under(&root)),
                 efivars: Path::new("/nowhere"),
                 mounts: Path::new("/nowhere"),
             },
@@ -602,6 +610,9 @@ impl Desk {
         let here = Here {
             root: &self.root,
             processor: processor(),
+            command_line: Some(&atomos_hardware::vulnerability::command_line_under(
+                &self.root,
+            )),
             efivars: &self.root.join("sys/firmware/efi/efivars"),
             mounts: &self.mounts,
         };
@@ -886,6 +897,9 @@ fn refused_before_a_disk(directory: &Path, declared: &Declared, text: &str) -> S
             &Here {
                 root: directory,
                 processor: processor(),
+                command_line: Some(&atomos_hardware::vulnerability::command_line_under(
+                    directory,
+                )),
                 efivars: Path::new("/nowhere"),
                 mounts: Path::new("/nowhere"),
             },

@@ -38,7 +38,12 @@ with `Vulnerable` -- in the kernel's own words (its ABI,
 no mitigation in effect". The lines are the running kernel's: where it
 was started with `mitigations=off`, they say that, and the flaws are not
 judged. atomos sets no `mitigations=off`, so on it such a line is the
-processor's, or the microcode's that runs now.
+processor's, or the microcode's that runs now. The command line is read
+only where a line says `Vulnerable`: from `/proc/cmdline` by `atomos doctor`
+and `atomos install`, and by the updater's hardware unit and atomos Setup
+from the copy systemd hands each, since their units' `ProcSubset=pid` hides
+`/proc/cmdline`; where it is not there, the flaws are unread, never judged as if the kernel had been
+started with its mitigations on.
 
 - **Never in a virtual machine.** Its processor is its host's, and what the
   guest's kernel says of it is the host's to answer: an Azure VM's kernel
