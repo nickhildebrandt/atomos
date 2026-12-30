@@ -917,3 +917,28 @@ fn a_requirement_is_of_a_pass_and_of_a_package_laid() {
         }
     );
 }
+
+/// Verifies: REQ-BUILD-771. Technique: decision-table, its row of a build
+/// that is no cargo build, over every pass of the line's toolchain, each a
+/// recipe's build of autotools, `CMake` or the kernel's headers: each is
+/// given glibc's heap step once; the sysroot laid and the probe, which
+/// build no recipe, are no row. Oracle: specification -- the GNU C Library
+/// manual, "Memory Allocation Tunables": the tunable's name, and its value
+/// in bytes, 64 MiB (measurement 0528).
+#[test]
+fn every_pass_of_the_toolchain_is_given_glibc_s_heap_step_of_64_mib() {
+    let step = format!("glibc.malloc.top_pad={}", 64 * 1024 * 1024);
+    let mut passes = 0;
+    for (title, planned) in plans() {
+        if !title.contains(", ") {
+            continue;
+        }
+        let given: Vec<&str> = (planned.environment.iter())
+            .filter(|(name, _)| name == "GLIBC_TUNABLES")
+            .map(|(_, value)| value.as_str())
+            .collect();
+        assert_eq!(given, [step.as_str()], "{title}");
+        passes += 1;
+    }
+    assert_eq!(passes, 11);
+}
