@@ -100,10 +100,11 @@ told another path, and every tool that looks for the leases finds them
 where it expects them.
 
 Each dataset has room of its own on the pool, which nothing else written to
-the pool can take, and it is backed up with the pool. A service whose place
-is not mounted does not start: a pool that did not import keeps the DHCP
-server down, rather than starting it with an empty list of leases over the
-one the pool keeps. After every reboot, the machine's own claims check that
+the pool can take, and it is never backed up: a copy taken back would roll
+the place back, and a machine made anew makes its places anew. A service
+whose place is not mounted does not start: a pool that did not import keeps
+the DHCP server down, rather than starting it with an empty list of leases
+over the one the pool keeps. After every reboot, the machine's own claims check that
 each place kept what it held before it: the leases not yet expired, and
 each feed's zone.
 

@@ -6412,7 +6412,7 @@ The keyring keeps what the machine makes itself -- its SSH host key, its router 
 
 ### What to do
 
-Nothing of atomos brings it back yet: the site's backup hub keeps the device vault's dataset, which atomos restore does not put back, and a device vault is given up only by a person's act that says so, which atomos does not have yet. Until then the machine serves no SSH, and its administrators reach it at its console.
+No backup puts it back: a device vault is never sent to the site's backup hub, and atomos restore never restores one. Installing the machine anew makes a new one. Until then the machine serves no SSH, and its administrators reach it at its console.
 
 ## keyring-device-vault-not-open
 

@@ -683,9 +683,11 @@ fn the_pull_s_claim_resets_its_starts_but_never_a_failure_the_product_had_by_its
 #[test]
 fn a_hub_s_quota_and_its_newest_backups_say_why_they_fail() {
     // Q-454, the hub's bounds and currency. Technique: partition of how
-    // each fails -- no quota below the pool, a backup too old, none at all;
-    // oracle: docs/modules/backup.md, each failure said with what was
-    // found, which the breaking run says of its breaker.
+    // each fails -- no quota below the pool, a backup too old, a dataset
+    // listed and not held, no list; oracle: docs/modules/backup.md, each
+    // failure said with what was found, which the breaking run says of its
+    // breaker. The script itself is run against the model of `zfs` in
+    // atomos-modules (`backup::programs::tests::sent`).
     let keeper = keeper();
     let files = files();
     let machines = site_assembled(&site_project(""), &[("keeper", &keeper), ("files", &files)])
@@ -707,8 +709,11 @@ fn a_hub_s_quota_and_its_newest_backups_say_why_they_fail() {
     );
     let current = text("backup:current/files");
     for needle in [
-        "the newest backup of $dataset was received $((now - newest)) s ago",
-        "the hub holds no backup of files",
+        "the newest backup of data/atomos-backups/files/$dataset was received $((now - \
+         received)) s ago",
+        "files lists $dataset, of which the hub holds no backup",
+        "is dated by a trusted time yet: its age cannot be judged",
+        "the hub holds no list of the datasets files sends",
     ] {
         assert!(current.contains(needle), "{needle}: {current}");
     }
@@ -887,4 +892,130 @@ fn a_renewal_waits_for_the_backup_s_units_only_where_the_backup_is_carried() {
     locked.vault = None;
     assert!(locked.backup.is_some() && locked.backup_carried().is_none());
     assert_eq!(units(&locked), [] as [String; 0]);
+}
+
+/// A site whose cluster is one member, `node`, beside a machine that runs
+/// none, `desk`.
+const CLUSTERED: &str = "\
+name: lab
+sites:
+  - name: lab
+    timezone: UTC
+    people: 10
+    cluster:
+      machines: [node]
+networks:
+  - name: lab
+    range: 10.9.1.0/24
+    internet: none
+machines:
+  - name: node
+    instances: one
+  - name: desk
+    instances: one
+";
+
+/// A service of the project's, whose state is a dataset named by it.
+const NOTES: &str = "services:\n  - name: notes\n    command: [/usr/bin/true]\n";
+
+/// The member's file: its one pool encrypted, holding its state and a
+/// declared dataset, its vault opened by the hypervisor, and [`NOTES`].
+fn node() -> String {
+    format!(
+        "target: vm\nnetworks:\n  - network: lab\n    address: 10.9.1.11\npools:\n  - name: \
+         data\n    capacity: 8GiB\n    disks: 1\n    encrypted: true\n    datasets:\n      - \
+         name: srv\n        path: /srv\nvault:\n  unlock: \
+         hypervisor\nacknowledge:\n  - warning: pool-without-integrity\n    subject: data\n    \
+         because: the hypervisor keeps the disk on redundant storage\n{NOTES}"
+    )
+}
+
+/// The machine beside it: its first pool encrypted, holding its state and a
+/// declared dataset, a second pool of its own declared dataset, its vault
+/// opened by a passphrase, and [`NOTES`].
+fn desk() -> String {
+    format!(
+        "networks:\n  - network: lab\n    address: 10.9.1.50\nvault:\n  unlock: \
+         passphrase\npools:\n  - name: data\n    disks: 1\n    encrypted: true\n    holds: \
+         [state]\n    datasets:\n      - name: srv\n        path: /srv\n  - name: tank\n    \
+         disks: 1\n    encrypted: true\n    datasets:\n      - name: more\n        path: \
+         /more\n{NOTES}"
+    )
+}
+
+/// Verifies: REQ-STORAGE-57, REQ-BACKUP-162, M10.24. Technique: partition. Oracle: specification.
+///
+/// What `Config::backed_up` gives the backup of each pool, by the kind of
+/// each dataset atomos makes -- declared, the journal's, a cluster member's
+/// k3s's, a project service's, a place of the machine's own state, the
+/// device vault's -- over a machine with no cluster whose first pool holds
+/// its state and its device vault, a member of a cluster, a second pool, and
+/// a pool the configuration does not declare. The specification is the
+/// coordinator's K7 (a) (D-20261230-0806-14) and its confirmation for the
+/// device vault (D-20261230-0900): each pool sends the datasets declared on
+/// it and, where they are on it, the journal's, k3s's and each service's;
+/// never a place of the machine's state and never the device vault -- each
+/// list asserted whole, so that either taken back into it turns this red.
+#[test]
+fn a_pool_sends_its_declared_datasets_the_journal_k3s_and_the_services_and_never_the_machine_s_own_state()
+ {
+    use atomos_config::schema::journal;
+    use atomos_config::schema::storage::Kept;
+    let machines = site_assembled(CLUSTERED, &[("node", &node()), ("desk", &desk())])
+        .unwrap_or_else(|error| panic!("the site assembles:\n{}", atomos_error::said(&error)));
+    let sent = |config: &Config, pool: &str| -> Vec<(String, String)> {
+        config
+            .backed_up(pool)
+            .into_iter()
+            .map(|(name, path)| (name.to_owned(), path.into_owned()))
+            .collect()
+    };
+    let pair = |name: &str, path: &str| (name.to_owned(), path.to_owned());
+    for name in ["desk", "node"] {
+        let config = machine_named(&machines, name);
+        // What is left out is there to be left out: the machine keeps the
+        // places of its own state and its device vault, each a dataset of
+        // its first pool.
+        let state = config.state_holder().expect("a pool holds the state");
+        assert_eq!(state.name.value, "data", "{name}");
+        assert!(
+            config
+                .kept()
+                .into_iter()
+                .any(|kept| matches!(kept, Kept::Place(_))),
+            "{name} keeps no place of its own state"
+        );
+        assert_eq!(
+            config
+                .device_vault_pool()
+                .map(|pool| pool.name.value.as_str()),
+            Some("data"),
+            "{name}"
+        );
+        // A pool the configuration does not declare sends nothing.
+        assert_eq!(sent(config, "elsewhere"), Vec::new(), "{name}");
+    }
+    let desk = machine_named(&machines, "desk");
+    assert!(desk.cluster.is_none());
+    assert_eq!(
+        sent(desk, "data"),
+        [
+            pair("srv", "/srv"),
+            pair(journal::DATASET, journal::DIRECTORY),
+            pair("notes", "/var/lib/notes"),
+        ]
+    );
+    // A second pool: exactly its declared datasets.
+    assert_eq!(sent(desk, "tank"), [pair("more", "/more")]);
+    let node = machine_named(&machines, "node");
+    assert!(node.cluster.is_some());
+    assert_eq!(
+        sent(node, "data"),
+        [
+            pair("srv", "/srv"),
+            pair(journal::DATASET, journal::DIRECTORY),
+            pair(project::CLUSTER_DATASET, project::CLUSTER_DATA),
+            pair("notes", "/var/lib/notes"),
+        ]
+    );
 }

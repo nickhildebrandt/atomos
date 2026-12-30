@@ -166,9 +166,9 @@ fn a_pulled_machine_admits_its_hub_s_key_alone_from_its_address_to_its_own_datas
         "{}",
         text(&image, "/etc/atomos/backup/known_hosts")
     );
-    // The pool's datasets, each with where it is mounted and its key: the
-    // declared one the pool's, the journal's and the device vault's the
-    // early key's.
+    // The pool's datasets the backup sends, each with where it is mounted
+    // and its key: the declared one the pool's, the journal's the early
+    // key's.
     let listed = text(&image, "/etc/atomos/backup/datasets/data");
     written_with(
         &listed,
@@ -733,14 +733,11 @@ fn a_second_pool_lists_its_own_datasets_and_none_of_the_first_s() {
     written_with(
         &text(&image, "/etc/atomos/backup/datasets/media"),
         &["photos /var/lib/photos pool\n"],
-        &["atomos-journal", "atomos-keyring"],
+        &["atomos-journal"],
     );
     written_with(
         &text(&image, "/etc/atomos/backup/datasets/data"),
-        &[
-            "srv /srv pool\n",
-            "atomos-keyring /var/lib/atomos-keyring/vault early\n",
-        ],
+        &["srv /srv pool\n", "atomos-journal /var/log/journal early\n"],
         &["photos"],
     );
     // The hub pulls both.

@@ -448,10 +448,9 @@ messages! {
                       keys from the device vault, or hands it something to keep, is not \
                       started, and everything else runs. The machine is reached at its \
                       console.",
-        remedy: "Nothing of atomos brings it back yet: the site's backup hub keeps the \
-                 device vault's dataset, which atomos restore does not put back, and \
-                 a device vault is given up only by a person's act that says so, \
-                 which atomos does not have yet. Until then the machine serves no SSH, \
+        remedy: "No backup puts it back: a device vault is never sent to the site's \
+                 backup hub, and atomos restore never restores one. Installing the \
+                 machine anew makes a new one. Until then the machine serves no SSH, \
                  and its administrators reach it at its console.",
         finding: None,
     };

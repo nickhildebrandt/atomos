@@ -37,8 +37,9 @@ is replaced or kept aside. The refusal is ZFS's own words for now
 another installation's, and what a person can do -- is the first piece of
 47-keyescrow.
 
-**On a machine pulled**, every dataset atomos makes on a pool -- the
-declared ones, the journal's and the device vault's -- is
+**On a machine pulled**, every dataset of a pool its backup sends -- the
+declared ones, the journal's, a cluster member's k3s's and each of the
+project's services' ([what is sent](#what-is-sent-and-what-never-is)) -- is
 snapshotted by one `zfs snapshot`, at one moment
 ([decision 0054](../decisions/0054-zfs-the-one-filesystem.md)), under the
 name `atomos-<UTC moment>`. Each snapshot is bookmarked, and **signed** with
@@ -78,10 +79,10 @@ off for weeks thins as its keeping says, with nobody asked. A snapshot
 taken while no time was trusted is dated by the first trusted run, and so
 kept from then: longer, never shorter ([decision
 0295](../decisions/0295-the-journal-kept-by-the-clock-as-set.md)'s rule). The
-pool's datasets, a line each with where it is mounted and which key opens
-it, are `/etc/atomos/backup/datasets/<pool>`: every one of them, and the
-only ones any program of the backup's snapshots, sends, delegates powers
-over or restores -- by name, never recursively. Each is right below the
+pool's datasets the backup sends, a line each with where it is mounted and
+which key opens it, are `/etc/atomos/backup/datasets/<pool>`: the only ones
+any program of the backup's snapshots, sends, delegates powers over or
+restores -- by name, never recursively. Each is right below the
 pool's root, which is never listed, so a power granted over one reaches no
 other. The build refuses a list that names the pool's root or a dataset
 further down.
@@ -427,11 +428,11 @@ three came before `boot-complete.target`, inside the trial.
 
 **What a restore replaced is kept** until
 **`atomos restore <machine> --confirm`** orders it destroyed, in the next
-image again; nothing else destroys it. The early key's datasets -- the
-journal and the device vault -- are sent to the hub as every dataset is,
-and never put back: a pool made anew holds datasets made anew, though under
-the same early key, which is derived from the vault's unlock key and kept
-nowhere (decision 0258, as amended 2026-12-23).
+image again; nothing else destroys it. The early key's datasets the
+backup sends -- the journal's and a cluster member's k3s's -- are never put
+back: a pool made anew holds datasets made anew, though under the same early
+key, which is derived from the vault's unlock key and kept nowhere (decision
+0258, as amended 2026-12-23).
 
 A pool lost with its disks is made anew by the installer
 ([`atomos install`](../../manual/src/concepts/how-a-machine-is-installed.md#installing-onto-known-disks)) and
@@ -439,6 +440,46 @@ restored by the same order: no bookmark of it is left, and the signature
 holds each dataset to this machine's key. `atomos restore` takes the first
 pool -- the system's own -- as any other: the restore runs before the pool's
 key is loaded, and nothing of the pool is mounted yet.
+
+### What is sent, and what never is
+
+**A pool sends** the datasets the configuration declares on it and, of the
+places atomos keeps the machine's state at, where they are on it, the
+journal's, a cluster member's k3s's -- until a cluster is shown to come back
+whole without it -- and each of the project's services' (`Config::backed_up`,
+decided by the kind of each place; the coordinator's K7 (a),
+D-20261230-0806-14). **Never sent, from any pool**, are the places of the
+machine's own state -- the clock's last synchronised time, the bonds, the
+scanners' pins, the leases and every other of [decision
+0094](../decisions/0094-one-state-model.md)'s -- and the device vault
+(D-20261230-0900): a machine that took them back would roll back its
+counters and its seals, which is an attack, and a machine made anew makes
+its own.
+
+**The hub keeps what a machine says it sends.** Each pull keeps the
+datasets the machine's endpoint listed, the machine's own word for what it
+sends, on the hub's part of it (`atomos:backup-datasets` on
+`<holding>/atomos-backups/<machine>`); the hub's claim `backup:current/<machine>`
+judges the age of those alone, and says what it holds of any other as kept
+since the day it received it last, which fails nothing (the coordinator,
+2026-12-30: neither a claim that is red for a month nor one that is
+silent). A dataset listed that does not come fails it, as before, and so does
+a machine whose list the hub holds none of. As the list is the sender's
+word, a list that shrinks is said once, at the warning level, in the pull's
+journal (`<machine> no longer lists <pool>/<dataset>: ...`): a machine taken
+over must not end its backups unseen. The hub has no page of its own yet
+that would say it too.
+
+**What an earlier image sent of them stays as the thinning leaves it.** On
+a hub, the older snapshots of such a dataset, and its earlier generations,
+age out by `backup.keep` as any other's do. The newest snapshot of its
+current generation does not: the hub's thinning never destroys it and the
+pull holds it (`atomos-newest`), so it stays on the hub, as nothing yet ages
+a dataset its machine no longer lists (roadmap M10.12 carries that, counted
+from the day the hub received it). On the machine, the backup's snapshots
+and bookmarks of them stay where they are: its snapshots are thinned only
+for the datasets its list names, and nothing removes what an earlier image
+left ([decision 0082](../decisions/0082-no-compatibility-before-1-0.md)).
 
 ## Parameters
 
@@ -665,10 +706,16 @@ starts before each ask (`systemctl reset-failed`), having read the unit's
 state and last result, which it says where the pull then fails -- and a unit
 that hit its start limit before the claim's first ask of a start of the
 machine is the product's own failure, refused and never reset;
-`backup:current/<machine>`, the newest backup the hub received of each of its
-datasets no older than the interval and a day, by the hub's clock -- the age
-monitoring asks (broken by setting the time each was received to the epoch's
-first second, and back); and `backup:thinned/<pool>`, the thinning run on a
+`backup:current/<machine>`, the newest backup the hub received of each
+dataset the machine sends no older than the interval and a day, by the hub's
+clock -- the age monitoring asks: what it sends is the list the last pull
+read (`atomos:backup-datasets`, [what is
+sent](#what-is-sent-and-what-never-is)), a dataset listed that the hub holds
+no backup of fails it, and so does a machine whose list the hub holds none
+of; what the hub holds of a dataset no longer listed is said kept since the
+day it received it last and fails nothing. It prints a line of each dataset
+listed and of each kept, which the scenario below reads (broken by setting
+the time each was received to the epoch's first second, and back); and `backup:thinned/<pool>`, the thinning run on a
 part of the claim's own below the received backups, named as no machine can
 be (`atomos_thinning`) -- an earlier generation and the current one, a
 snapshot each, received at the epoch's first second, and before the current
@@ -730,6 +777,14 @@ it -- the witness, the snapshots and bookmarks of the live and the replaced
 datasets, the journal of the start before -- never from what its programs
 say:
 - `a_published_restore_order_puts_the_backup_in_place_across_two_starts_and_its_confirmation_destroys_what_was_kept_aside`:
+  first, the list `Config::backed_up` gives `files`' pool is its declared
+  dataset and the journal's -- no place of the machine's own state and not
+  the device vault, which `files` keeps there ([what is
+  sent](#what-is-sent-and-what-never-is)) -- and `keeper`'s claim
+  `backup:current/files` holds with exactly a line of each of them and of
+  nothing kept: what the hub holds of `files`, read through the hub's own
+  claim, by the length and SHA-256 its daemon says the claim's output by.
+  Then
   the witness changed and snapshotted again, `atomos restore --at` the moment
   the hub holds, and the next image published by `atomos publish`. Its first
   start fetches and checks, and only then -- as systemd says each start job

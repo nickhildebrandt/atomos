@@ -2556,7 +2556,8 @@ fn a_device_vault_is_made_once_opened_after_and_refused_as_the_start_says() {
 }
 
 /// That `refusal`, the device vault at `file` lost, says so whole: the
-/// file, that none is made anew, what is held, the way in and the backup.
+/// file, that none is made anew, what is held, the way in, and that no
+/// backup holds it.
 fn says_lost(refusal: &Refusal, file: &Path) {
     let said = refusal.to_string();
     for part in [
@@ -2564,8 +2565,7 @@ fn says_lost(refusal: &Refusal, file: &Path) {
         "no new one is made in its place (D-20261225-0413-3)".to_owned(),
         "The SSH server and what takes its keys from the device vault are held".to_owned(),
         "the machine is reached at its console".to_owned(),
-        "Its backup is on the site's backup hub, which `atomos restore` does not yet put back"
-            .to_owned(),
+        "No backup puts it back; installing the machine anew makes a new one".to_owned(),
     ] {
         assert!(said.contains(&part), "{said}");
     }
