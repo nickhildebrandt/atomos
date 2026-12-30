@@ -222,7 +222,10 @@ fi
 #    slot's, with its crate registry, its locks and its cache, filled by its
 #    own fetches -- the workspace's 310 crates in 4.4 s, measured on
 #    2026-12-22 -- but for the index entries of the crates adopted code
-#    follows, which no fetch of the workspace's brings (below);
+#    follows, which no fetch of the workspace's brings (below); the build
+#    VMs' own tools, not this script, replace the registry there by one
+#    store of crates.io's crates that every slot's home names, filled
+#    beside the two tables they write (CONTRIBUTING.md §2, roadmap M0.675);
 #  - judges against the person's advisory snapshot, read-only: each entry of
 #    the person's ~/.cargo/advisory-dbs -- the database's copy, its stamp and
 #    the index entries the yanked check reads, all refreshed together
