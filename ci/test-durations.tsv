@@ -336,6 +336,7 @@ crates/atomos-ingress/src/clients.rs	Duration::from_secs(3600)	the least the wai
 crates/atomos-ingress/src/clients.rs	Duration::from_secs(60)	the watchdog's time handed to the writer, whose half it must beat at
 crates/atomos-ingress/src/clients.rs	Duration::from_secs(30)	the half of the watchdog's time, which the writer must wait no longer than
 crates/atomos-intrusion-rules/tests/census.rs	Duration::from_millis(4_300)	the absolute budget's limit of the pinned set read whole, half as much again as the least of 19 reads (2.84 s), which the budget test asserts the read took
+crates/atomos-intrusion-rules/tests/census.rs	Duration::from_millis(720)	the absolute budget's limit of every sixteenth rule of the pinned set made into its corpus, half as much again as the least of 42 runs (0.48 s), which the budget test asserts the making took
 crates/atomos-journal/src/notify.rs	Duration::from_secs(1)	the watchdog's time written into the notifier and read back from it
 crates/atomos-journal/src/notify.rs	Duration::from_mins(1)	the watchdog's time systemd's microseconds are read as
 crates/atomos-journal/src/notify.rs	Duration::from_millis(40)	the bound of a test's systemd's wait under test, which the state waited for is never told within, its verdict only that the wait ended there and said so; and the watchdog that systemd is made with, given back as it was
