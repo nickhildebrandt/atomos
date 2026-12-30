@@ -192,6 +192,13 @@ impl Home {
         for (path, text) in [
             ("ci/legacy.sh", LEGACY),
             ("ci/revision.py", REVISION),
+            // The tests on their way out, none: the coverage stage reads the
+            // list before its jobs, and one not in the index is never taken
+            // as empty.
+            (
+                "ci/obsolete.tsv",
+                "# Nothing on its way out.\n# kind: exceptions\n# columns:\tkind\tname\tdecision\twhy\n",
+            ),
             (
                 "ci/tools.tsv",
                 "# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\twhy\n\
@@ -1097,11 +1104,13 @@ fn a_stage_s_job_runs_the_ci_here_and_says_how_it_ended() {
         ("ATOMOS_CI_HISTORY", history.to_str().expect("a UTF-8 path")),
         ("ATOMOS_CI_CORES", "4"),
     ];
-    let said = home.run(&["schedule", "run", "fuzzing"], &environment, &[]);
+    // A stage the shell script still runs: the fuzz stage is the driver's
+    // own job, which builds the targets itself.
+    let said = home.run(&["schedule", "run", "coverage"], &environment, &[]);
     assert_eq!(said.code, Some(0), "{}", said.all);
-    assert!(said.all.contains("== fuzz"), "{}", said.all);
+    assert!(said.all.contains("== coverage"), "{}", said.all);
     let said = home.run(
-        &["schedule", "run", "fuzzing"],
+        &["schedule", "run", "coverage"],
         &[
             environment[0],
             environment[1],
@@ -1113,7 +1122,8 @@ fn a_stage_s_job_runs_the_ci_here_and_says_how_it_ended() {
     );
     assert_eq!(said.code, Some(1), "{}", said.all);
     assert!(
-        said.all.contains("cargo xtask ci fuzz ended with status"),
+        said.all
+            .contains("cargo xtask ci coverage ended with status"),
         "{}",
         said.all
     );
@@ -1121,7 +1131,7 @@ fn a_stage_s_job_runs_the_ci_here_and_says_how_it_ended() {
     // person's own): Git cannot be asked where the checkout is, and that
     // is said -- the stage, which runs in it, cannot start either.
     let said = Run::new("prlimit")
-        .args(["--nproc=1", "--", PROGRAM, "schedule", "run", "fuzzing"])
+        .args(["--nproc=1", "--", PROGRAM, "schedule", "run", "coverage"])
         .current_dir(&repository)
         .env("HOME", home.path("home"))
         .timeout(Timeout::Start)
