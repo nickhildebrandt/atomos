@@ -66,11 +66,13 @@
 //!   own interval. A scenario slower is measured again, as many rounds more
 //!   and as many as its wall time's noise asks for, and fails the bench
 //!   only where the same time is slower again: so that one pass's chance
-//!   does not hold a release. A shift accepted for this release before (its
-//!   row's `accepted: +<n> % for <commit>`, the bench's `--base`) judges its
-//!   time where the row's own shift would fail it, and is said with its
-//!   grant. Phases are said, never judged: compared one by one, a few dozen
-//!   of them would find a difference by chance in every run.
+//!   does not hold a release. A slowdown decided on purpose -- its row's
+//!   cell, `accepted: +<n> % by <decision> for <row> until <day>` -- judges
+//!   its time where the row's own shift alone would fail it, and is said
+//!   with its decision; once the release before holds its trade it is
+//!   spent, past its last day it lapses, and either is said ([`bounds`]).
+//!   Phases are said, never judged: compared one by one, a few dozen of
+//!   them would find a difference by chance in every run.
 //! - **The archive held still**: every run of either version fetches
 //!   Debian's archive through the bench's own copy of it ([`archive`]),
 //!   which keeps the first answer of each address, so that the archive
@@ -119,7 +121,7 @@ use atomos_quantity_notation::{Memory, Notation, Stored};
 use atomos_statistics::{Criterion, Level, Sample, Verdict, compared};
 use atomos_syscall_process::supervision;
 use atomos_task_grammar::bench::{
-    ATOMOS, BASE, BUDGET_VERIFY, BUILD_SYNTHETIC, ROUNDS_FLAG, SCALE, SCENARIO_FLAG, SCENARIO_LIST,
+    ATOMOS, BUDGET_VERIFY, BUILD_SYNTHETIC, ROUNDS_FLAG, SCALE, SCENARIO_FLAG, SCENARIO_LIST,
     SEED_ROOM, WARM_ROUNDS,
 };
 
@@ -212,9 +214,6 @@ pub struct Asked {
     pub warm_rounds: usize,
     /// The scenarios named, by their names; none for every one.
     pub scenarios: Vec<String>,
-    /// The commit of the release before, in full, which a shift accepted
-    /// for one release names.
-    pub base: Option<String>,
     /// The room a seed is counted as, in bytes.
     pub seed_room: u64,
 }
@@ -305,7 +304,6 @@ pub fn asked_of(invocation: &Invocation) -> Result<Asked, Misused> {
         rounds: count(invocation, &ROUNDS_FLAG)?,
         warm_rounds: count(invocation, &WARM_ROUNDS)?,
         scenarios: task::every(invocation, &SCENARIO_FLAG)?,
-        base: task::optional(invocation, &BASE)?,
         seed_room: gibibytes * GIB,
     })
 }
@@ -442,7 +440,7 @@ fn run_with(
                     &into,
                     counted.count,
                 ));
-                count_status(counted)
+                count_status(&counted)
             }
             Err(error) => {
                 output.error(&atomos_error::said(&error));
@@ -593,8 +591,8 @@ pub enum Error {
     /// does not read.
     #[error(transparent)]
     Machine(#[from] crate::machine::Error),
-    /// The candidate's table of budgets does not read, or holds a shift
-    /// spent.
+    /// The candidate's table of budgets does not read, or the release
+    /// before's is there and does not.
     #[error(transparent)]
     Bounds(#[from] bounds::Error),
     /// A scenario measured has no row of one of its times' shifts in the
@@ -826,7 +824,7 @@ fn compare(asked: &Asked, output: &Output, valgrind: &Path) -> Result<ExitCode, 
         arm("before", &asked.before, &asked.into)?,
         arm("candidate", &asked.candidate, &asked.into)?,
     ];
-    let planned = planned(&chosen, asked)?;
+    let planned = planned(&chosen, asked, output)?;
     emptied(asked, seeds(&chosen) * arms.len())?;
     let store = asked.into.join("archive");
     let archive = archive::Archive::served(&store)?;
@@ -927,7 +925,7 @@ fn counted_candidate(asked: &Asked, output: &Output, valgrind: &Path) -> Result<
 /// The status of a count `counted` alone: the CI's, 0 where its bound holds
 /// it and follows it ([`instructions::Counted::held`]), and 1 where the
 /// count is beyond its bound or the bound too far above it.
-fn count_status(counted: instructions::Counted) -> ExitCode {
+fn count_status(counted: &instructions::Counted) -> ExitCode {
     if counted.held() {
         ExitCode::SUCCESS
     } else {
@@ -948,7 +946,9 @@ fn awaited(output: &Output, rows: &mut Rows) {
 }
 
 /// The scenarios `chosen`, each with the bounds its rows of the candidate's
-/// table of budgets give its times.
+/// table of budgets give its times, judged today: a cell that accepts
+/// nothing -- spent or lapsed -- said to `output` before anything runs, and
+/// what of the release before's table holds no cell, once.
 ///
 /// # Errors
 ///
@@ -956,18 +956,34 @@ fn awaited(output: &Output, rows: &mut Rows) {
 fn planned(
     chosen: &[&'static Scenario],
     asked: &Asked,
+    output: &Output,
 ) -> Result<Vec<(&'static Scenario, bounds::Judged)>, Error> {
     let table = asked.candidate.join(atomos_conformance::budgets::LIST);
-    let bounded = bounds::read(&table, asked.base.as_deref())?;
+    let bounds = bounds::read(
+        &table,
+        &asked.before.join(atomos_conformance::budgets::LIST),
+        crate::verdict::today(),
+    )?;
+    if let Some(before) = &bounds.before {
+        output.note(before);
+    }
     chosen
         .iter()
         .map(|&scenario| {
-            bounded
+            bounds
+                .scenarios
                 .get(scenario.name)
                 .cloned()
                 .unwrap_or_default()
                 .whole()
-                .map(|judged| (scenario, judged))
+                .map(|judged| {
+                    for bound in [&judged.processor, &judged.wall] {
+                        if let Some(idle) = bound.accepted.as_ref().and_then(idle) {
+                            output.note(&format!("{}: {idle}", scenario.name));
+                        }
+                    }
+                    (scenario, judged)
+                })
                 .map_err(|missing| Error::Unbudgeted {
                     scenario: scenario.name,
                     missing,
@@ -975,6 +991,18 @@ fn planned(
                 })
         })
         .collect()
+}
+
+/// What a cell, `accepted`, that accepts nothing says before its scenario
+/// is measured: that it accepts nothing, why, and what to do; none where
+/// it holds.
+fn idle(accepted: &bounds::Accepted) -> Option<String> {
+    accepted.idle.as_ref().map(|why| {
+        format!(
+            "its row's cell of ci/budgets.tsv, {}, accepts nothing: {why}",
+            accepted.cell
+        )
+    })
 }
 
 /// The status of a comparison whose scenarios came out as `came` says.
@@ -2458,8 +2486,8 @@ fn judged(
         let shift = measure.shift();
         let wall = measure.criterion == Criterion::Estimate;
         // Where the row's own shift alone fails it -- slower, or a wall time
-        // undecided -- the shift the row accepts for this release judges it,
-        // and says that it was needed.
+        // undecided -- the shift its cell accepts judges it, and says that it
+        // was needed; a cell spent or lapsed accepts nothing.
         let own = shift.map(|shift| shift.judged(measure.least, measure.criterion));
         let fails = matches!(own, Some(Verdict::Slower))
             || (wall && matches!(own, Some(Verdict::Undecided)));
@@ -2467,7 +2495,7 @@ fn judged(
             .row
             .as_ref()
             .and_then(|row| row.accepted.as_ref())
-            .filter(|_| fails);
+            .filter(|accepted| fails && accepted.idle.is_none());
         let least = accepted.map_or(measure.least, |accepted| accepted.least);
         let verdict = shift.map(|shift| shift.judged(least, measure.criterion));
         // Measured again, only a measure the first pass found slower fails.
@@ -2542,7 +2570,7 @@ fn judged(
 }
 
 /// How `scenario` came out of a pass that `found` what it did of its
-/// measures, the shifts accepted for this release it `used` said where
+/// measures, the shifts its rows' cells accepted that it `used` said where
 /// nothing failed: slower, not resolved -- at `rounds` a version, its noise
 /// asking for `wanted`, against the wall time's shift `least` -- or held.
 fn came_of(
@@ -2556,12 +2584,11 @@ fn came_of(
     }
     for (measure, own, accepted) in used {
         output.note(&format!(
-            "{}: its {measure} beyond its own shift of {:.0} %, and held within the {:.0} % \
-             ci/budgets.tsv accepts for this release by {}: {}",
+            "{}: its {measure} beyond its own shift of {:.0} %, and held within its row's \
+             cell of ci/budgets.tsv, {}: {}",
             scenario.name,
             own * 100.0,
-            accepted.least * 100.0,
-            accepted.justified,
+            accepted.cell,
             accepted.reason
         ));
     }
