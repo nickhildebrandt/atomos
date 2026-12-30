@@ -480,15 +480,32 @@ impl Window {
         imp.world_standalone.set_item(Some(item));
         self.set_seconds(true);
         item.update(&self.clock());
-        imp.navigation_view.push(&*imp.world_subpage);
+        self.reveal(&imp.world_subpage);
     }
 
     /// Shows a stopwatch on its own page.
     fn show_stopwatch(&self, item: &StopwatchItem) {
         let imp = self.imp();
         imp.stopwatch_page.set_item(Some(item));
-        imp.navigation_view.push(&*imp.stopwatch_subpage);
+        self.reveal(&imp.stopwatch_subpage);
         imp.stopwatch_page.grab_focus();
+    }
+
+    /// Shows `page` above the main page: pushed where it is not on the
+    /// navigation stack, else the pages above it popped -- libadwaita
+    /// refuses a page pushed twice with a critical, as a place's clock
+    /// asked by the search while its page is shown would push it.
+    fn reveal(&self, page: &adw::NavigationPage) {
+        let navigation = &self.imp().navigation_view;
+        let stacked = navigation
+            .navigation_stack()
+            .iter::<adw::NavigationPage>()
+            .any(|stacked| stacked.is_ok_and(|stacked| stacked == *page));
+        if stacked {
+            navigation.pop_to_page(page);
+        } else {
+            navigation.push(page);
+        }
     }
 
     /// Deletes the stopwatch of the stopwatch's page, back on the list,
