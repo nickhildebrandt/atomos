@@ -899,19 +899,51 @@ finds which class, and the escapes of each class -- reads them by these
 names, from the history of `develop`.
 
 The `fuzz` stage is the driver's own job too, `fuzz/campaign`
-(`atomos_ci::fuzzing`): every target the index holds built by cargo-afl
-into `fuzz/target-afl`, for the baseline's processor; each seed measured
-in that program by `ci/fuzz-seeds.py measure`, a seed that fails or is too
-slow a finding and its target not fuzzed; every other target run by AFL
-at once for the campaign (`ATOMOS_FUZZ_SECONDS`, two minutes where it is
-unset), without AFL's dry run, each with the timeout its seeds' measure
-derived and two and a half minutes past the campaign to start and stop;
-and each run judged by `ci/fuzz-seeds.py judge`: how AFL ended and what it
-saved as a crash, each crash replayed outside AFL's fork server by the
-program AFL ran and by the plain build, built into `fuzz/target` for the
-targets that saved one, so that a crash of the fork server alone is said
-as the harness's, not the input's. What the helper names is a finding, and a helper that
-fails naming nothing is one; its own breakers are a test of the driver's.
+(`atomos_ci::fuzzing`), started in a delegated scope of the user's service
+manager of its own (`atomos-fuzz-<driver>.scope`): every target the index
+holds -- or those `ATOMOS_FUZZ_TARGETS` names alone, a change's own, a
+comma between -- built by cargo-afl into `fuzz/target-afl`, for the
+baseline's processor; each seed measured in that program by
+`ci/fuzz-seeds.py measure`, a seed that fails or is too slow a finding and
+its target not fuzzed; every other target run by AFL without its dry run,
+through the one admission the acceptance tests run by
+(`atomos_ci::admission`), each run a test in control groups of its own
+laid in the job's scope: at once no more than the cores the driver's
+ledger grants the stage (`ATOMOS_CI_JOB_CORES`, REQ-CI-358: the machine's
+as the run may use it, `ATOMOS_CI_CORES` where told), each started only
+where the host has free the most its run held in its last five runs
+(`memory-fuzz.tsv` in the machine's history; 448 MiB where never measured)
+beside four gibibytes and what the runs started have not yet touched --
+but for the first, which starts whatever is free when nothing runs, so that
+the stage always goes on. Each target is given its share of the campaign
+on a processor of its own -- `ATOMOS_FUZZ_SECONDS` (two minutes where it is
+unset) times the host's processors over the targets, rounded up
+(`ATOMOS_CI_CORES` where told, else the processors available; never
+`CARGO_BUILD_JOBS` nor the grant); the whole campaign where there are no
+more targets than processors -- the processor time it had when all ran at
+once, which took 545 targets' memory together and stood build hosts still
+([measurement 0519](measurements/0519-the-fuzz-stage-admitted-by-the-machine.md)).
+No target has less of the clock than it had where the grant is below the
+host's processors -- 48 of a build VM's 64 under `vm-run.sh` and
+`vm-gate.sh` -- the runs take longer than the campaign instead, by the
+host's processors over the grant. A share of the clock is not one of the
+processor: on a host other lanes' work holds, the admitted runs get less
+of the processors than all of them at once took, and make fewer
+executions (measurement 0519). The stage yields so (the coordinator's ruling
+of 2026-12-29), and says what each run had: the executions AFL made and the
+processor time its control groups spent, as a share of a processor through
+the seconds it was given, both kept with what it held
+(`memory-fuzz.tsv`). A target below half the executions of its last five
+counted runs in the tier, at their median, is listed as not fuzzed enough
+-- no failure -- for the nightly campaigns to take first. A run is cut
+150 s past its share; each is judged by `ci/fuzz-seeds.py judge`, how AFL
+ended and what it saved as a crash, each crash replayed outside AFL's fork
+server by the program AFL ran and by the plain build, built into
+`fuzz/target` for the targets that saved one, so that a crash of the fork
+server alone is said as the harness's, not the input's; the cut one fails
+as cut. What
+the helper names is a finding, and a helper that fails naming nothing is
+one; its own breakers are a test of the driver's.
 
 The `budgets` stage is where an absolute performance budget is judged
 strictly ([CONTRIBUTING §5d rule
@@ -2166,8 +2198,10 @@ ATOMOS_FLAKES_ROWS: the rows of its conditions the flakes stage's rounds take, b
   set for a flaky test hunted under the conditions it failed in
 ATOMOS_FLAKES_SEED: the seed a flakes run said, which draws its rounds again (default: drawn anew)
   set for a failure of a flakes run, run again as it ran
-ATOMOS_FUZZ_SECONDS: how many seconds the fuzz stage's campaign runs each target (default: 120)
+ATOMOS_FUZZ_SECONDS: how many seconds the fuzz stage's campaign runs, each target its share on a processor of its own (default: 120)
   set for a machine given to fuzzing, which no tier runs
+ATOMOS_FUZZ_TARGETS: the targets the fuzz stage fuzzes alone, by their names under fuzz/targets/ with a comma between (default: every target)
+  set for a change's own fuzz targets, fuzzed by themselves
 ATOMOS_PACKAGE_WORK: where the package stage checks the release's Debian package (default: target/package-check)
   set for a machine whose build directory has no room for the package's check
 ATOMOS_PROPTEST_CASES: how many cases each property test tries in a stage of ci/legacy.sh (default: 256)
@@ -2719,7 +2753,7 @@ otherwise (`ATOMOS_BLESS=1` writes it):
 <!-- schedule: begin -->
 | Job | Command | Schedule | Needs | Where |
 | --- | --- | --- | --- | --- |
-| Fuzzing | `cargo xtask schedule run fuzzing`: every fuzz target, `ATOMOS_FUZZ_SECONDS` long, rebuilt at each new `develop` | always, one run after another | AFL++ (`cargo-afl`) | the router's VM |
+| Fuzzing | `cargo xtask schedule run fuzzing`: every fuzz target, each its share of an `ATOMOS_FUZZ_SECONDS` campaign on a processor of its own, rebuilt at each new `develop` | always, one run after another | AFL++ (`cargo-afl`) | the router's VM |
 | Mutation | `cargo xtask continuous mutate <results> [<i>/<n>]`: the next part of every crate's mutants, the crates by risk -- the core, cryptography, the readers of what comes from outside, the rest -- each run again only where what decides its mutants moved, recorded in the results' `mutation.tsv` | always, one run after another | `cargo-mutants` and the tests' tools (`cargo xtask setup --for mutation`) | the build machines' idle class: every gate machine at the least priority it has (`CPUWeight=idle`, `Nice=19`, `IOSchedulingClass=idle`), a gate always first; each machine its own share `<i>/<n>` |
 | Whole coverage | `cargo xtask schedule run coverage`: every line of the newest `develop` measured and held to the coverage's lists, the whole tree (`ATOMOS_COVERAGE_SCOPE=whole`, as the stage named alone judges): a loss -- a file short of more lines than its row allows, or short and on no list -- fails it, named; it gets an owner and is mended within a day (decision 0358) | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | `cargo-llvm-cov`; a checkout of its own on the release VM, its unit's working directory, brought to the newest `develop` before each run (`git fetch origin develop`, `git checkout --detach FETCH_HEAD`, its unit's `ExecStartPre=`); its unit's `OnFailure=`, which reports a red run with the files it names to the coordinator -- each the coordinator's to install | the release VM, `atomos-build4` |
 | Sanitizers | `cargo xtask schedule run sanitizers`: the tests of every crate with `unsafe` or a binding of a C library and every fuzz target over its corpus under AddressSanitizer, the tests of the crates with `unsafe` under ThreadSanitizer, through the pinned toolchain's targets; their reports in `ATOMOS_SANITIZER_RESULTS` | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | the toolchain's targets `x86_64-unknown-linux-gnuasan` and `x86_64-unknown-linux-gnutsan` (`rustup target add`) | the router's VM |

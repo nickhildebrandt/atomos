@@ -9483,9 +9483,27 @@ Two rules govern them, and the second is the one that gets forgotten:
   design is a unit test that asserts its bound. AFL's timeout of each
   target, which is the clock's, is derived from that measurement: five
   times the target's slowest seed, times the turns its processor will give
-  -- the targets the stage runs on each, and the other work the seeds'
-  runs waited for -- in steps of 20 ms. It decides what AFL does, never the
-  verdict: AFL runs without its dry run (`AFL_NO_STARTUP_CALIBRATION`),
+  -- its own, as the stage runs one target on each processor, and the
+  other work the seeds' runs waited for -- in steps of 20 ms; the `-t`
+  decides what AFL does, never the verdict. The stage's
+  runs are admitted as the acceptance tests are, by the driver's own job
+  (`fuzz/campaign`, `atomos_ci::fuzzing`): at once no more than the cores
+  the driver grants the stage, each only where the host has free the most
+  its run held in its last five runs beside four gibibytes -- the first
+  whatever is free, so that the stage goes on -- each in its control
+  groups, measured there; and each target for its share of the campaign
+  on a processor of its own -- the processor time it had when all of them
+  ran at once on the host's processors, which took the host's memory and
+  stood build hosts still (measurement 0519) -- so that no target has
+  less of the clock where the grant is below the host's processors, the
+  runs taking the campaign times the host's processors over the grant.
+  On a host other work holds they get less of the processors than all at
+  once did, so each run says its executions and its share of a processor,
+  and a target below half the executions of its last five runs is listed
+  as not fuzzed enough, no failure, for the nightly campaigns to take
+  first.
+  `ATOMOS_FUZZ_TARGETS` names a change's own targets, fuzzed alone. AFL
+  runs without its dry run (`AFL_NO_STARTUP_CALIBRATION`),
   whose only verdict on a seed -- crashing, or past the clock -- is the
   measurement's, so no seed is put aside by a loaded machine's clock; a
   target with a seed that fails is not fuzzed, and the stage judges how
@@ -12994,8 +13012,9 @@ touched").
 **What the tiers set.** Outside the release
 tier -- the `effect` stage named alone -- an acceptance test leaves out
 what the release tier adds (`ATOMOS_TIER`, which the `effect` stage sets),
-the tests of ageing among them. A fuzz target runs `ATOMOS_FUZZ_SECONDS`,
-two minutes unless named. The `mutation` stage mutates the core's lines the
+the tests of ageing among them. The fuzz stage's campaign runs
+`ATOMOS_FUZZ_SECONDS`, two minutes unless named, each target its share of it
+on a processor of its own. The `mutation` stage mutates the core's lines the
 block changed in the feature tier -- commit by commit since the affected
 stage's base, each on its own tree, a verdict the gate's own record holds
 taken while what it judged is unchanged -- and the whole core in the
