@@ -193,6 +193,16 @@ pub enum Unread {
         /// The count found.
         count: usize,
     },
+    /// A list that would have its reader hold more than a list may: its
+    /// filters times the issuers of all of them, and the exceptions of all
+    /// their blocks.
+    #[error("at byte {at}: {held} places and exceptions, more than a list may hold")]
+    Held {
+        /// Where the filters' count lies.
+        at: usize,
+        /// What the list would have its reader hold.
+        held: u64,
+    },
     /// A block asked in more columns than the filter holds.
     #[error(
         "at byte {at}: a block asked in {rank} approximate columns, where the filter holds {columns}"
@@ -315,6 +325,10 @@ mod tests {
                     columns: 256,
                 },
                 "at byte 9: 256 approximate columns, more than a filter holds",
+            ),
+            (
+                Unread::Held { at: 12, held: 9 },
+                "at byte 12: 9 places and exceptions, more than a list may hold",
             ),
             (
                 Unread::Rank {
