@@ -1430,6 +1430,7 @@ dependencies = [
  "atomos-usb",
  "atomos-varlink",
  "atomos-vault",
+ "atomos-vrrp",
  "atomos-wake-interface",
  "atomos-wayland",
  "atomos-wayland-protocols",
@@ -3745,6 +3746,14 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-revision",
+]
+
+[[package]]
+name = "atomos-vrrp"
+version = "0.1.0"
+dependencies = [
+ "atomos-packet",
+ "thiserror",
 ]
 
 [[package]]

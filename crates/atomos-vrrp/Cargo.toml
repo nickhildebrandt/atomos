@@ -1,0 +1,32 @@
+[package]
+name = "atomos-vrrp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "VRRP version 3's state machine for a router pair (decision 0151): a member's virtual routers as one, RFC 9568's timers with a preemption delay, distinct priorities and a member's eligibility, deciding and doing nothing on the partner's typed life signs; the virtual MAC address and the gratuitous ARP an active member announces with"
+
+[package.metadata.atomos]
+domain = "network"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The announcement's frame, by the one writer of a packet's headers
+# (decision 0440).
+atomos-packet = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# The router held to its laws over any history (§7); the afl target is
+# fuzz/targets/drive_vrrp_router.rs.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

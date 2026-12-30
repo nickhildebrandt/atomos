@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	f5fea15bb8ac4e57
+inputs	53e46586d67c156c
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -117,6 +117,7 @@ workspace	atomos-feeds 0.1.0	-
 workspace	atomos-files 0.1.0	-
 workspace	atomos-files-model 0.1.0	-
 workspace	atomos-files-thumbnailer 0.1.0	-
+workspace	atomos-find 0.1.0	-
 workspace	atomos-firewall 0.1.0	-
 workspace	atomos-firewall-interface 0.1.0	-
 workspace	atomos-font 0.1.0	-
@@ -342,6 +343,7 @@ workspace	atomos-varlink 0.1.0	-
 workspace	atomos-vault 0.1.0	-
 workspace	atomos-version 0.1.0	-
 workspace	atomos-view 0.1.0	-
+workspace	atomos-vrrp 0.1.0	-
 workspace	atomos-wake 0.1.0	-
 workspace	atomos-wake-interface 0.1.0	-
 workspace	atomos-wayland 0.1.0	-
@@ -785,6 +787,7 @@ workspace-tests	atomos-feeds 0.1.0	-
 workspace-tests	atomos-files 0.1.0	-
 workspace-tests	atomos-files-model 0.1.0	-
 workspace-tests	atomos-files-thumbnailer 0.1.0	-
+workspace-tests	atomos-find 0.1.0	-
 workspace-tests	atomos-firewall 0.1.0	-
 workspace-tests	atomos-firewall-interface 0.1.0	-
 workspace-tests	atomos-font 0.1.0	-
@@ -1010,6 +1013,7 @@ workspace-tests	atomos-varlink 0.1.0	-
 workspace-tests	atomos-vault 0.1.0	-
 workspace-tests	atomos-version 0.1.0	-
 workspace-tests	atomos-view 0.1.0	-
+workspace-tests	atomos-vrrp 0.1.0	-
 workspace-tests	atomos-wake 0.1.0	-
 workspace-tests	atomos-wake-interface 0.1.0	-
 workspace-tests	atomos-wayland 0.1.0	harness
