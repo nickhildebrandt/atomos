@@ -294,7 +294,7 @@ fn a_connection_s_first_request_waits_for_the_steerer_s_start_too() {
         scope.spawn(|| {
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the subject is a while: the steerer's start delayed past the time an answer is given at most, as systemd's start of it on the connection is"
+                reason = "test subject: the steerer's start delayed past the time an answer is given at most, as systemd's start of it on the connection is"
             )]
             std::thread::sleep(ANSWERED_WITHIN + ANSWERED_WITHIN / 2);
             let accepted = accept(&listener).expect("accepted");

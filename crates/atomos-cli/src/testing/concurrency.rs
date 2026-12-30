@@ -128,7 +128,7 @@ impl Room {
         Self::under(Path::new("/"), || {
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the window the processors' idle share is measured over: the kernel \
+                reason = "sampling: the window the processors' idle share is measured over: the kernel \
                           counts their time and says by no event that they stay idle, so the \
                           measurement's own span is waited, once before the first boot"
             )]

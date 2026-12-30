@@ -528,6 +528,7 @@ crates/atomos-syscall/src/net/sockopt.rs	Duration::from_millis(8001)	what a user
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_secs(32_768)	a keepalive's quiet time one second past the kernel's most (MAX_TCP_KEEPIDLE), the call's subject: refused
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_millis(100)	the time a connect to a listener whose queue stays full is given, the function's subject: it must last it and end then with ETIMEDOUT, interrupted by signals or not
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_millis(50)	the moment of the second signal within a bounded connect's 100 ms, after which the connect is made again with what is left
+crates/atomos-syscall/src/net/mod.rs	Duration::from_nanos(1)	the shortest bound of a connect that waits on a full queue, the call's subject: the first connect, which finds room, is not bounded by it
 crates/atomos-node/src/isolation/program.rs	Duration::from_millis(50)	a pace handed to the observer under test, so that its rounds wait it out between them
 crates/atomos-node/src/isolation/program.rs	Duration::from_millis(2)	a watchdog handed to the observer under test, so that its beats between rounds are short
 crates/atomos-node/src/overlap/program.rs	Duration::from_millis(2)	a watchdog handed to the observer under test, so that its beats between rounds are short

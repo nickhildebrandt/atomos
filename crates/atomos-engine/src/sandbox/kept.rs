@@ -434,7 +434,7 @@ mod tests {
             let before = Fingerprint::of(at).expect("read");
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the case's subject: the kernel's coarse clock let pass two ticks past the tree's change times, which nobody may set and no event marks"
+                reason = "test subject: the kernel's coarse clock let pass two ticks past the tree's change times, which nobody may set and no event marks"
             )]
             std::thread::sleep(Fingerprint::SETTLE);
             change(at);

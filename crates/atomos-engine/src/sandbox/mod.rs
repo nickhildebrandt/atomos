@@ -2039,7 +2039,7 @@ fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
     let below = Fingerprint::of(&base).map_err(at)?;
     #[expect(
         clippy::disallowed_methods,
-        reason = "the kernel's coarse clock let pass two ticks, so that a change after the \
+        reason = "debt (ci/polls.tsv): the kernel's coarse clock let pass two ticks, so that a change after the \
                   fingerprint shows in a file's change time, which no event says"
     )]
     std::thread::sleep(Fingerprint::SETTLE);

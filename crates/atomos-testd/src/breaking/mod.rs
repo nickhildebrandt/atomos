@@ -1063,7 +1063,7 @@ fn asked_until(
         }
         #[expect(
             clippy::disallowed_methods,
-            reason = "the claim asked again half a second later: its answer is the machine's \
+            reason = "sampling: the claim asked again half a second later: its answer is the machine's \
                       state as a probe reads it, and nothing says when that changes"
         )]
         std::thread::sleep(Duration::from_millis(500));

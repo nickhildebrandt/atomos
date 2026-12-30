@@ -1121,7 +1121,7 @@ mod tests {
         let said_to_stop = std::thread::spawn(move || {
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the subject is a while: the stop said 200 ms into the synchroniser's run, so that it ends mid-round"
+                reason = "test subject: the stop said 200 ms into the synchroniser's run, so that it ends mid-round"
             )]
             std::thread::sleep(std::time::Duration::from_millis(200));
             drop(stopping);

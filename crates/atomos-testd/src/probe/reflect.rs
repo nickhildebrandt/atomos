@@ -1257,7 +1257,7 @@ fn answer_searches(
     if protocol == Protocol::Mdns {
         #[expect(
             clippy::disallowed_methods,
-            reason = "the multicast DNS side's turn of the loop, as long as SSDP's look for a search: multicast DNS answers no search here, so no event ends it"
+            reason = "test subject: the multicast DNS side's turn of the loop, as long as SSDP's look for a search: multicast DNS answers no search here, so no event ends it"
         )]
         std::thread::sleep(POLLED_EVERY);
         return Ok(());
@@ -1385,7 +1385,7 @@ pub(crate) fn flood_announcements(
             let due = wire.flooding * index / count.max(1);
             #[expect(
                 clippy::disallowed_methods,
-                reason = "a flood's pacing: each announcement sent at its due time, the rate the claim's subject"
+                reason = "test subject: a flood's pacing: each announcement sent at its due time, the rate the claim's subject"
             )]
             std::thread::sleep(due.saturating_sub(started.elapsed()));
             sent += u32::from(socket.send_to(&message, group).is_ok());

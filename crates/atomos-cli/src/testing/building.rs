@@ -2186,7 +2186,7 @@ pub(super) mod tests {
             );
             #[expect(
                 clippy::disallowed_methods,
-                reason = "a wait where the kernel says nothing: the second taker listed \
+                reason = "sampling: a wait where the kernel says nothing: the second taker listed \
                           blocked on the lock in /proc/locks, a listing the kernel announces by \
                           no event, so the list is read again"
             )]

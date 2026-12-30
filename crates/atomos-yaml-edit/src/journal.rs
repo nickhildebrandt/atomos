@@ -1687,7 +1687,7 @@ mod tests {
             std::thread::spawn(move || {
                 #[expect(
                     clippy::disallowed_methods,
-                    reason = "a window for the recovery to reach its wait on the journal's \
+                    reason = "debt (ci/pauses.tsv): a window for the recovery to reach its wait on the journal's \
                               lock: its refused tries are said to no one, so no event tells \
                               that it waits"
                 )]

@@ -1456,7 +1456,7 @@ mod tests {
         let opening = std::thread::spawn(|| Library::init().is_some());
         #[expect(
             clippy::disallowed_methods,
-            reason = "a case whose subject is the time, where the kernel says nothing: an init \
+            reason = "test subject: a case whose subject is the time, where the kernel says nothing: an init \
                       that waits for the lock is a futex wait no file and no event names, so \
                       the init is given 200 ms in which it would have ended unheld"
         )]
