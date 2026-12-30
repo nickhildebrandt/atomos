@@ -4,35 +4,33 @@
 //! its marshalled halves, loaded and described; a sealed data object's are
 //! kept the same way ([`super::sealed`]).
 
-use tss_esapi::attributes::ObjectAttributes;
-use tss_esapi::constants::SessionType;
-use tss_esapi::handles::SessionHandle;
-use tss_esapi::interface_types::algorithm::{HashingAlgorithm, PublicAlgorithm};
-use tss_esapi::interface_types::ecc::EccCurve;
-use tss_esapi::structures::{
-    Digest, EccPoint, EccScheme, HashScheme, KeyDerivationFunctionScheme, Private, Public,
-    PublicBuffer, PublicBuilder, PublicEccParametersBuilder, PublicParameters,
-    SymmetricDefinitionObject,
-};
-use tss_esapi::traits::{Marshall as _, UnMarshall as _};
+use atomos_tss2::{Auth, Context, Object, Parameters, Public, Scheme, SessionKind};
 
-use super::{Error, Tpm, refused};
+use super::context::{kept, salted};
+use super::{Error, Tpm, refused, response};
 use crate::public_key::Curve;
 
-/// The binding's curve for `curve`.
-fn tcg(curve: Curve) -> EccCurve {
+/// `TPM_ALG_SHA256`.
+const SHA256: u16 = 0x000b;
+/// `TPM_ALG_SHA384`.
+const SHA384: u16 = 0x000c;
+/// `TPM_ALG_ECDSA`.
+const ECDSA: u16 = 0x0018;
+
+/// The TCG's identifier of `curve` (`TPM_ECC_CURVE`).
+fn tcg(curve: Curve) -> u16 {
     match curve {
-        Curve::P256 => EccCurve::NistP256,
-        Curve::P384 => EccCurve::NistP384,
+        Curve::P256 => 0x0003,
+        Curve::P384 => 0x0004,
     }
 }
 
 /// The digest signed on `curve`: SHA-256 on P-256, SHA-384 on P-384, each
-/// the curve's strength.
-pub(super) fn hashing(curve: Curve) -> HashingAlgorithm {
+/// the curve's strength, by its TCG identifier.
+pub(super) fn hashing(curve: Curve) -> u16 {
     match curve {
-        Curve::P256 => HashingAlgorithm::Sha256,
-        Curve::P384 => HashingAlgorithm::Sha384,
+        Curve::P256 => SHA256,
+        Curve::P384 => SHA384,
     }
 }
 
@@ -77,48 +75,28 @@ pub struct ObjectPublic {
 
 impl ObjectPublic {
     /// `public` named `name`.
-    fn of(public: &Public, name: &[u8]) -> Self {
-        let (kind, attributes, policy) = match public {
-            Public::Rsa {
-                object_attributes,
-                auth_policy,
-                ..
-            } => (Kind::Rsa, *object_attributes, auth_policy),
-            Public::Ecc {
-                object_attributes,
-                auth_policy,
-                parameters,
-                unique,
-                ..
-            } => (
-                Kind::Ecc {
-                    curve: parameters.ecc_curve().into(),
-                    x: unique.x().value().to_vec(),
-                    y: unique.y().value().to_vec(),
-                    signs_with: match parameters.ecc_scheme() {
-                        EccScheme::EcDsa(scheme) => Some(scheme.hashing_algorithm().into()),
-                        _ => None,
-                    },
-                },
-                *object_attributes,
-                auth_policy,
-            ),
-            Public::KeyedHash {
-                object_attributes,
-                auth_policy,
-                ..
-            } => (Kind::Other(0x0008), *object_attributes, auth_policy),
-            Public::SymCipher {
-                object_attributes,
-                auth_policy,
-                ..
-            } => (Kind::Other(0x0025), *object_attributes, auth_policy),
+    pub(super) fn of(public: Public, name: Vec<u8>) -> Self {
+        let kind = match public.parameters {
+            Parameters::Rsa { .. } => Kind::Rsa,
+            Parameters::Ecc {
+                scheme,
+                curve,
+                x,
+                y,
+            } => Kind::Ecc {
+                curve,
+                x,
+                y,
+                signs_with: (scheme.algorithm == ECDSA).then_some(scheme.hash),
+            },
+            Parameters::KeyedHash { .. } => Kind::Other(0x0008),
+            Parameters::Other(algorithm) => Kind::Other(algorithm),
         };
         Self {
             kind,
-            attributes: attributes.into(),
-            policy: policy.value().to_vec(),
-            name: name.to_vec(),
+            attributes: public.attributes,
+            policy: public.policy,
+            name,
         }
     }
 }
@@ -149,6 +127,25 @@ pub struct KeyPair {
     pub wrapped: Vec<u8>,
 }
 
+impl KeyPair {
+    /// The two halves held to what they say they are before a TPM is
+    /// handed them: the public area read whole by libtss2-mu through
+    /// atomos's own binding (`Tss2_MU_TPM2B_PUBLIC_Unmarshal`, decision
+    /// 0422), the private part a size and as many bytes.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unmarshalled`] naming the half that is not.
+    pub fn checked(&self) -> Result<(), Error> {
+        Public::unmarshal(&self.public).map_err(|_| Error::Unmarshalled("TPM2B_PUBLIC"))?;
+        self.wrapped
+            .split_first_chunk::<2>()
+            .filter(|(size, rest)| usize::from(u16::from_be_bytes(**size)) == rest.len())
+            .ok_or(Error::Unmarshalled("TPM2B_PRIVATE"))?;
+        Ok(())
+    }
+}
+
 impl Tpm {
     /// The public area of the object kept at the persistent `handle`, as
     /// `TPM2_ReadPublic` answers.
@@ -158,12 +155,8 @@ impl Tpm {
     /// [`Error::Empty`] where nothing is kept there; [`Error::Refused`]
     /// where the TPM did not answer.
     pub fn persistent(&mut self, handle: u32) -> Result<ObjectPublic, Error> {
-        let object = self.kept(handle)?;
-        let (public, name, _) = self
-            .context
-            .execute_without_session(|context| context.read_public(object))
-            .map_err(|why| refused("TPM2_ReadPublic", why))?;
-        Ok(ObjectPublic::of(&public, name.value()))
+        let object = kept(&self.context, handle)?;
+        described(&self.context, &object)
     }
 
     /// Whether the TPM makes ECDSA signing keys on `curve`
@@ -174,26 +167,30 @@ impl Tpm {
     ///
     /// [`Error::Refused`] where the TPM did not answer at all.
     pub fn offers(&mut self, curve: Curve) -> Result<bool, Error> {
-        let parameters = signing(curve, false).map_err(|why| refused("TPM2_TestParms", why))?;
-        match self.context.execute_without_session(|context| {
-            context.test_parms(PublicParameters::Ecc(parameters))
-        }) {
+        let area = public_of(&Template {
+            attributes: super::attribute::SIGN,
+            curve,
+            policy: None,
+        })
+        .marshal()
+        .map_err(|why| refused("TPM2_TestParms", &why))?;
+        match self.context.test_parms(&area) {
             Ok(()) => Ok(true),
-            Err(tss_esapi::Error::Tss2Error(code))
+            Err(why)
                 if matches!(
-                    code.kind(),
+                    why.response(),
                     Some(
-                        tss_esapi::constants::response_code::Tss2ResponseCodeKind::Curve
-                            | tss_esapi::constants::response_code::Tss2ResponseCodeKind::Value
-                            | tss_esapi::constants::response_code::Tss2ResponseCodeKind::Asymmetric
-                            | tss_esapi::constants::response_code::Tss2ResponseCodeKind::Hash
-                            | tss_esapi::constants::response_code::Tss2ResponseCodeKind::Scheme
+                        response::CURVE
+                            | response::VALUE
+                            | response::ASYMMETRIC
+                            | response::HASH
+                            | response::SCHEME
                     )
                 ) =>
             {
                 Ok(false)
             }
-            Err(why) => Err(refused("TPM2_TestParms", why)),
+            Err(why) => Err(refused("TPM2_TestParms", &why)),
         }
     }
 
@@ -205,15 +202,10 @@ impl Tpm {
     /// [`Error::Empty`] where nothing is kept at `parent`; [`Error::Refused`]
     /// where the TPM did not make it.
     pub fn create(&mut self, parent: u32, template: &Template) -> Result<KeyPair, Error> {
-        let parent = self.kept(parent)?;
-        let public = public_of(template).map_err(|why| refused("TPM2_Create", why))?;
-        let session = self.session(parent, SessionType::Hmac)?;
-        let created = self.context.execute_with_session(Some(session), |context| {
-            context.create(parent, public, None, None, None, None)
-        });
-        self.flushed(SessionHandle::from(session).into());
-        let created = created.map_err(|why| refused("TPM2_Create", why))?;
-        kept_pair(created.out_public, &created.out_private, "TPM2_Create")
+        let area = public_of(template)
+            .marshal()
+            .map_err(|why| refused("TPM2_Create", &why))?;
+        created(&self.context, parent, &area, &[], &[])
     }
 
     /// `pair` loaded under the persistent `parent` (`TPM2_Load`) and its
@@ -226,97 +218,78 @@ impl Tpm {
     /// [`Error::Unmarshalled`] for halves that are no `TPM2B_PUBLIC` or
     /// `TPM2B_PRIVATE`; [`Error::Refused`] where the TPM does not load it.
     pub fn loaded(&mut self, parent: u32, pair: &KeyPair) -> Result<ObjectPublic, Error> {
-        let key = self.load(parent, pair)?;
-        let read = self
-            .context
-            .execute_without_session(|context| context.read_public(key));
-        self.flushed(key.into());
-        let (public, name, _) = read.map_err(|why| refused("TPM2_ReadPublic", why))?;
-        Ok(ObjectPublic::of(&public, name.value()))
-    }
-
-    /// `pair` loaded under `parent` in a session salted by it, as a handle
-    /// the caller lets go of.
-    pub(super) fn load(
-        &mut self,
-        parent: u32,
-        pair: &KeyPair,
-    ) -> Result<tss_esapi::handles::KeyHandle, Error> {
-        let parent = self.kept(parent)?;
-        let public = PublicBuffer::unmarshall(&pair.public)
-            .and_then(Public::try_from)
-            .map_err(|_| Error::Unmarshalled("TPM2B_PUBLIC"))?;
-        let private = pair
-            .wrapped
-            .split_first_chunk::<2>()
-            .filter(|(size, rest)| usize::from(u16::from_be_bytes(**size)) == rest.len())
-            .and_then(|(_, rest)| Private::try_from(rest.to_vec()).ok())
-            .ok_or(Error::Unmarshalled("TPM2B_PRIVATE"))?;
-        let session = self.session(parent, SessionType::Hmac)?;
-        let loaded = self.context.execute_with_session(Some(session), |context| {
-            context.load(parent, private, public)
-        });
-        self.flushed(SessionHandle::from(session).into());
-        loaded.map_err(super::refused_to_load)
+        let parent = kept(&self.context, parent)?;
+        let key = load(&self.context, &parent, pair)?;
+        described(&self.context, &key)
     }
 }
 
-/// An object the TPM made, as it is kept outside it: `public` marshalled
-/// as a `TPM2B_PUBLIC`, `private` as a `TPM2B_PRIVATE` -- `command`'s
-/// answer.
-pub(super) fn kept_pair(
-    public: Public,
-    private: &Private,
-    command: &'static str,
+/// `object`'s public area and name as the TPM answers them
+/// (`TPM2_ReadPublic`).
+fn described(context: &Context, object: &Object<'_>) -> Result<ObjectPublic, Error> {
+    let (area, name) = context
+        .read_public(object)
+        .map_err(|why| refused("TPM2_ReadPublic", &why))?;
+    let public = Public::unmarshal(&area).map_err(|why| refused("TPM2_ReadPublic", &why))?;
+    Ok(ObjectPublic::of(public, name))
+}
+
+/// The object of the marshalled template `area` made under the persistent
+/// `parent`, holding `data` where it is a sealed data object, its
+/// authorization value `auth` (none where empty), in a session salted by
+/// the parent and bound to it.
+pub(super) fn created(
+    context: &Context,
+    parent: u32,
+    area: &[u8],
+    data: &[u8],
+    auth: &[u8],
 ) -> Result<KeyPair, Error> {
-    let public = PublicBuffer::try_from(public)
-        .and_then(|buffer| buffer.marshall())
-        .map_err(|why| refused(command, why))?;
-    let private = private.value();
-    let mut wrapped = Vec::with_capacity(2 + private.len());
-    wrapped.extend_from_slice(
-        &u16::try_from(private.len())
-            .map_err(|_| Error::Unmarshalled("TPM2B_PRIVATE"))?
-            .to_be_bytes(),
-    );
-    wrapped.extend_from_slice(private);
+    let parent = kept(context, parent)?;
+    let session = salted(context, &parent, SessionKind::Hmac)?;
+    let (wrapped, public) = context
+        .create(&parent, &[Auth::Session(&session)], area, data, auth)
+        .map_err(|why| refused("TPM2_Create", &why))?;
     Ok(KeyPair { public, wrapped })
 }
 
-/// The parameters of an ECDSA signing key on `curve`, `restricted` or not.
-fn signing(
-    curve: Curve,
-    restricted: bool,
-) -> Result<tss_esapi::structures::PublicEccParameters, tss_esapi::Error> {
-    PublicEccParametersBuilder::new()
-        .with_ecc_scheme(EccScheme::EcDsa(HashScheme::new(hashing(curve))))
-        .with_curve(tcg(curve))
-        .with_is_signing_key(true)
-        .with_is_decryption_key(false)
-        .with_restricted(restricted)
-        .with_key_derivation_function_scheme(KeyDerivationFunctionScheme::Null)
-        .with_symmetric(SymmetricDefinitionObject::Null)
-        .build()
+/// `pair` loaded under `parent` in a session salted by it, flushed when it
+/// is dropped.
+pub(super) fn load<'c>(
+    context: &'c Context,
+    parent: &Object<'_>,
+    pair: &KeyPair,
+) -> Result<Object<'c>, Error> {
+    pair.checked()?;
+    let session = salted(context, parent, SessionKind::Hmac)?;
+    context
+        .load(
+            parent,
+            &[Auth::Session(&session)],
+            &pair.wrapped,
+            &pair.public,
+        )
+        .map_err(|why| super::refused_to_load(&why))
 }
 
-/// The public area `template` describes: its name taken in SHA-256, its
-/// `authPolicy` empty where the template names none.
-fn public_of(template: &Template) -> Result<Public, tss_esapi::Error> {
-    let policy = match template.policy {
-        Some(policy) => Digest::try_from(policy.to_vec())?,
-        None => Digest::default(),
-    };
-    PublicBuilder::new()
-        .with_public_algorithm(PublicAlgorithm::Ecc)
-        .with_name_hashing_algorithm(HashingAlgorithm::Sha256)
-        .with_object_attributes(ObjectAttributes::from(template.attributes))
-        .with_auth_policy(policy)
-        .with_ecc_parameters(signing(
-            template.curve,
-            template.attributes & super::attribute::RESTRICTED != 0,
-        )?)
-        .with_ecc_unique_identifier(EccPoint::default())
-        .build()
+/// The public area of an ECDSA signing key `template` describes: its name
+/// taken in SHA-256, its `authPolicy` empty where the template names none,
+/// its scheme ECDSA over the curve's digest.
+pub(super) fn public_of(template: &Template) -> Public {
+    Public {
+        name_algorithm: SHA256,
+        attributes: template.attributes,
+        policy: template.policy.map_or_else(Vec::new, Vec::from),
+        parameters: Parameters::Ecc {
+            scheme: Scheme {
+                algorithm: ECDSA,
+                hash: hashing(template.curve),
+            },
+            curve: tcg(template.curve),
+            x: Vec::new(),
+            y: Vec::new(),
+        },
+    }
 }
 
 #[cfg(test)]
@@ -324,12 +297,13 @@ mod tests {
     use super::{Curve, Template, public_of};
     use crate::tpm::attribute;
 
-    /// Verifies: REQ-TPM-4. Technique: exhaustive. Oracle: specification.
+    /// Verifies: REQ-TPM-4. Technique: exhaustive. Oracle: specification
+    /// (TPM 2.0 Part 2, §6.3: `TPM_ALG_SHA256` 0x000B, `TPM_ALG_SHA384`
+    /// 0x000C).
     #[test]
     fn a_curve_signs_its_strength_s_digest() {
-        use tss_esapi::interface_types::algorithm::HashingAlgorithm;
-        assert_eq!(super::hashing(Curve::P256), HashingAlgorithm::Sha256);
-        assert_eq!(super::hashing(Curve::P384), HashingAlgorithm::Sha384);
+        assert_eq!(super::hashing(Curve::P256), 0x000b);
+        assert_eq!(super::hashing(Curve::P384), 0x000c);
     }
 
     /// Verifies: REQ-TPM-4. Technique: partition. Oracle: specification.
@@ -340,10 +314,15 @@ mod tests {
             attributes,
             curve: Curve::P384,
             policy: Some([7; 32]),
-        })
-        .expect("a public area");
-        assert_eq!(u32::from(public.object_attributes()), attributes);
-        assert_eq!(public.auth_policy().value(), [7; 32]);
+        });
+        assert_eq!(public.attributes, attributes);
+        assert_eq!(public.policy, [7; 32]);
+        assert!(matches!(
+            public.parameters,
+            atomos_tss2::Parameters::Ecc { curve: 0x0004, scheme, .. }
+                if scheme == atomos_tss2::Scheme { algorithm: 0x0018, hash: 0x000c }
+        ));
+        assert!(public.marshal().is_ok());
     }
 
     /// Verifies: REQ-TPM-25. Technique: partition. Oracle: specification
@@ -356,9 +335,8 @@ mod tests {
             attributes,
             curve: Curve::P256,
             policy: None,
-        })
-        .expect("a public area");
-        assert_eq!(u32::from(public.object_attributes()), attributes);
-        assert_eq!(public.auth_policy().value(), [] as [u8; 0]);
+        });
+        assert_eq!(public.attributes, attributes);
+        assert_eq!(public.policy, [] as [u8; 0]);
     }
 }

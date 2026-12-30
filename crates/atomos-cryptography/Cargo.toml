@@ -50,15 +50,18 @@ atomos-openssl = { workspace = true }
 # wiped and never printed (decision 0156): its API names these types, and
 # re-exports none of them (§5d rule 11).
 atomos-secret = { workspace = true }
-thiserror = { workspace = true }
 # The TPM 2.0 through Debian's TPM Software Stack, libtss2-esys, linked
-# dynamically (decision 0074, amended 2026-12-23): the binding, reached
-# from this crate alone, behind the feature `tpm`; a program that never
-# calls it links none of the stack, as each program's tests/linked.rs
-# holds.
-tss-esapi = { optional = true, workspace = true }
+# dynamically, by atomos's own generated binding (decisions 0074 and
+# 0422): reached from this crate alone, behind the feature `tpm`; a
+# program that never calls it links none of the stack, as each program's
+# tests/linked.rs holds.
+atomos-tss2 = { optional = true, workspace = true }
+thiserror = { workspace = true }
 
 [dev-dependencies]
+# A failure of tpm2-tss as the TPM binding says one, which the tests of
+# `tpm` hand its reading of response codes (decision 0422 section 5).
+atomos-foreign = { workspace = true }
 # The published vectors of the seal, Project Wycheproof's in JSON
 # (tests/fixtures/vectors; archreview-r35 R35-9 (1)), read by atomos's one
 # JSON (decision 0007).
@@ -98,7 +101,7 @@ harness = []
 # default, so that an ordinary test run needs no network.
 network = []
 # The TPM (module `tpm`): asked by atomos-tpm and atomos-device-signer.
-tpm = ["dep:tss-esapi"]
+tpm = ["dep:atomos-tss2"]
 
 [lints]
 workspace = true

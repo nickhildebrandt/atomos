@@ -1593,4 +1593,34 @@ messages! {
         remedy: "Nothing. To run the version sooner, start the machine again by hand.",
         finding: None,
     };
+
+    /// The TPM's clock was not read for the velocity brake's pass.
+    BRAKE_CLOCK_UNREAD = Message {
+        id: 0xb274_4477_d112_4d7a_9c5a_8d27_1d52_a5db,
+        name: "brake-clock-unread",
+        subject: "The TPM's clock was not read for the brake",
+        explanation: "Before each writer's pass the velocity brake reads the TPM's clock, one \
+                      of the three clocks its windows are counted by. The TPM did not answer, \
+                      as the entry says with its response code: the pass is judged by the \
+                      boot's clock and by a wall clock NTS set, and holds its acts longer, \
+                      never shorter.",
+        remedy: "Nothing, where the TPM was busy: the next pass asks again. Where it does \
+                 not answer at every pass, see the TPM's own entries.",
+        finding: None,
+    };
+
+    /// What was read of the boot and the TPM's clock could not be handed
+    /// to the writer's pass.
+    BRAKE_CLOCK_NOT_LEFT = Message {
+        id: 0x38d9_ab12_0543_4ead_93cc_d749_f641_4909,
+        name: "brake-clock-not-left",
+        subject: "The brake's clocks could not be handed to its pass",
+        explanation: "The unit that reads the boot and the TPM's clock for the velocity \
+                      brake was handed no boot's identifier, or what it read could not be \
+                      left for the writer's pass, which reaches no TPM, as the entry says: \
+                      the unit fails, and with it the pass's start.",
+        remedy: "Mend what the entry names -- the unit's `ATOMOS_BOOT`, or the room or \
+                 the permissions of the directory it names.",
+        finding: None,
+    };
 }
