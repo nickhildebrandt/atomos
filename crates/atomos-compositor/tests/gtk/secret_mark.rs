@@ -127,7 +127,17 @@ fn offered_over_wayland(test: &str, role: &str) -> Result<Vec<String>, String> {
     let (runtime, listener) = listening();
     let display = runtime.path().join("wayland-0");
     let mut session = small_session(us());
-    let mut copying = rerun_as_client(&runtime, &display, test, (CLIENT, role));
+    // Each client started as the shell's launcher starts an app the person
+    // chose, with a token of its own: its window takes the keyboard as it
+    // shows on that ground alone (R22.88).
+    let copier_token = super::common::launcher::token(&mut session);
+    let mut copying = rerun_as_client(
+        &runtime,
+        &display,
+        test,
+        (CLIENT, role),
+        Some(&copier_token),
+    );
     let (copier_heard, copier_reader) = lines_of(&mut copying);
     let mut copier_lines = Vec::new();
     let ready = turned_until(
@@ -150,10 +160,19 @@ fn offered_over_wayland(test: &str, role: &str) -> Result<Vec<String>, String> {
             |_, lines| lines.iter().any(|line| line == "copied"),
         );
     // The second client, a home and runtime of its own, on the same
-    // display: its window, shown last, takes the keyboard, and with it the
-    // selection is offered to it.
+    // display: launched by a token of its own, its window, shown last,
+    // takes the keyboard, and with it the selection is offered to it.
     let other = atomos_testkit::shallow::directory("compositor").expect("a runtime directory");
-    let mut offered_to = copied.then(|| rerun_as_client(&other, &display, test, (CLIENT, OFFERED)));
+    let mut offered_to = copied.then(|| {
+        let offered_token = super::common::launcher::token(&mut session);
+        rerun_as_client(
+            &other,
+            &display,
+            test,
+            (CLIENT, OFFERED),
+            Some(&offered_token),
+        )
+    });
     let mut offered_lines = Vec::new();
     let mut offered_reader = None;
     let types = offered_to.as_mut().and_then(|child| {

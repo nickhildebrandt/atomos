@@ -139,6 +139,8 @@ pub enum ShellChange {
         title: Option<WireString>,
         /// The number of its workspace, from 0.
         workspace: u32,
+        /// Whether it wants the person's attention ([`super::Ground`]).
+        attention: bool,
     },
     /// A window is no longer shown; its number is not given again.
     WindowClosed(WindowNumber),
@@ -225,6 +227,7 @@ fn told_window(window: &super::Window) -> Option<ShellChange> {
         app_id: window.toplevel.app_id(),
         title: window.toplevel.title(),
         workspace: told(window.workspace),
+        attention: window.attention,
     })
 }
 
@@ -310,7 +313,7 @@ impl Desktop {
             })
         });
         if let Some(window) = window.cloned() {
-            self.activate(&window);
+            self.focus(&window, super::Ground::Shell);
             self.show_overview(false);
         }
     }
@@ -320,7 +323,7 @@ impl Desktop {
     /// shown.
     pub fn activate_window(&mut self, window: WindowNumber) {
         if let Some(id) = self.id_of(window) {
-            self.activate(&id);
+            self.focus(&id, super::Ground::Shell);
             self.show_overview(false);
         }
     }
@@ -557,11 +560,13 @@ fn tell(shell: &mut ShellState, change: ShellChange) -> Option<(u32, ClientId, U
             app_id,
             title,
             workspace,
+            attention,
         } => {
             let shown = protocol::Window {
                 app_id: app_id.unwrap_or_default(),
                 title: title.unwrap_or_default(),
                 workspace,
+                attention,
             };
             if let Err(untold) = shell.window(window.0, &client, &shown) {
                 return Some((window.0, client, untold));
@@ -786,6 +791,7 @@ mod tests {
             app_id: None,
             title: Some(WireString::new(title).expect("no NUL")),
             workspace: 0,
+            attention: false,
         };
         let past = 2 * per_client + 1;
         // What was said, by message, with the window and the bound it names.
@@ -910,6 +916,7 @@ mod tests {
             app_id: Some(WireString::new("org.example.Past").expect("no NUL")),
             title: Some(WireString::new(title).expect("no NUL")),
             workspace: 0,
+            attention: false,
         };
         assert_eq!(
             tell(&mut shell, window(past, &other, "One")),

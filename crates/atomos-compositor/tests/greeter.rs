@@ -24,6 +24,7 @@ use std::io::Read as _;
 use std::os::unix::net::UnixStream;
 
 use atomos_compositor::capture::Asked;
+use atomos_compositor::desktop::Ground;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::kiosk::Kiosk;
 use atomos_compositor::session::{self, Session};
@@ -280,6 +281,8 @@ fn a_greeter_suspended_in_the_dark_is_shown_again_only_as_it_draws_after_its_ret
     let mut world = World::greeter(session, clock);
     let (window, size) = shown_full(&mut world, RED);
     assert_eq!(world.pixel(160, 120), RED_READ);
+    // A component of the shell's own window: focused as it shows (R22.88).
+    assert_eq!(world.session.desktop().focus_ground(), Some(Ground::Shell));
     dark_until_suspended_and_lit(&mut world);
     withheld_until_it_draws(&mut world, &window, size, RED_READ);
 }
