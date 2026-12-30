@@ -6,7 +6,7 @@
   <requires lib="Adw" version="1.7"/>
   <template class="AtomosTextEditorEncodingDialog" parent="AdwDialog">
     <property name="can-close">true</property>
-    <property name="title" translatable="yes">Change Encoding</property>
+    <property name="title" translatable="yes">Reopen With Encoding</property>
     <property name="content-width">360</property>
     <property name="child">
       <object class="AdwToolbarView">
