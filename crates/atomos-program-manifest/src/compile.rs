@@ -378,6 +378,67 @@ impl Walls<'_> {
         )
     }
 
+    /// Why what it reads of `/proc` beside its own processes
+    /// ([`ProgramManifest::proc_reads`]) does not reach it, if it does not:
+    /// a path that is no plain path under `/proc`, or a process's, which
+    /// `ProcSubset=pid` leaves shown and is no read to declare, or one
+    /// its walls hide, as `ProcSubset=pid` hides every other, where its
+    /// manager hands it no credential read from it nor opens it for it, and
+    /// its case's exception does not lift `ProcSubset=`. Nothing for one that reads
+    /// none, or reaches each. The unit writer refuses such a unit before it
+    /// writes it: a program that reads what its walls hide reads nothing,
+    /// which it would take for what the kernel says.
+    #[must_use]
+    pub fn proc_unreached(self) -> Option<String> {
+        let program = self.program;
+        let lifted = program
+            .exception
+            .is_some_and(|exception| exception.lifts("ProcSubset"));
+        program.proc_reads.iter().find_map(|path| {
+            let Some(beneath) = path.strip_prefix("/proc/") else {
+                return Some(format!(
+                    "{} reads {path:?} of /proc, which is no path under /proc",
+                    program.name
+                ));
+            };
+            if beneath
+                .split('/')
+                .any(|part| matches!(part, "" | "." | ".."))
+            {
+                return Some(format!(
+                    "{} reads {path:?} of /proc, which is no plain path: each part of it names \
+                     a file, none empty, `.` or `..`",
+                    program.name
+                ));
+            }
+            // A process's: its number, `self` or `thread-self`.
+            let first = beneath.split_once('/').map_or(beneath, |(first, _)| first);
+            if first.bytes().all(|byte| byte.is_ascii_digit())
+                || matches!(first, "self" | "thread-self")
+            {
+                return Some(format!(
+                    "{} reads {path:?} of /proc, which is a process's: ProcSubset=pid leaves the \
+                     processes shown, and a read of one is no read to declare",
+                    program.name
+                ));
+            }
+            let handed = program.credentials.iter().any(|(_, source)| source == path)
+                || program.open_files.iter().any(|(_, opened)| opened == path);
+            (!lifted && !handed).then(|| {
+                format!(
+                    "{} reads {path} of /proc, which ProcSubset=pid hides from it: have its \
+                     manager hand it in, a credential read from {path} as it starts it, where \
+                     it holds for the boot, or the file opened for it before its walls stand \
+                     (OpenFile=), read again from its start; read it where its walls show it \
+                     -- uname(2), sysinfo(2), CPUID, sysfs; or, where it can be neither, ask the \
+                     coordinator for an exception that lifts ProcSubset= (CONTRIBUTING §15), \
+                     never lifted by a unit of its own",
+                    program.name
+                )
+            })
+        })
+    }
+
     /// Why the baseline's `ProtectClock=` is left out of its unit, if it
     /// is: it takes `CAP_SYS_TIME` and `CAP_WAKE_ALARM` out of the bounding
     /// set again and refuses every call of `@clock` -- what a program
