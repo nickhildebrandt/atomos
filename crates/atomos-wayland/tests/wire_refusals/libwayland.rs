@@ -255,29 +255,69 @@ struct Calls {
 impl Calls {
     /// Each function and interface resolved from `library`.
     fn resolved(library: &Library) -> Self {
-        // SAFETY: LW-1: each type below is the one libwayland-server 1.23's
-        // `wayland-server-core.h` declares the function with, a struct
-        // pointer as a pointer to its opaque type here; the interfaces are
-        // data, `const struct wl_interface`, taken by address alone.
-        unsafe {
-            Self {
-                display_create: library.function(c"wl_display_create"),
-                display_destroy: library.function(c"wl_display_destroy"),
-                display_destroy_clients: library.function(c"wl_display_destroy_clients"),
-                display_get_event_loop: library.function(c"wl_display_get_event_loop"),
-                display_flush_clients: library.function(c"wl_display_flush_clients"),
-                display_init_shm: library.function(c"wl_display_init_shm"),
-                event_loop_dispatch: library.function(c"wl_event_loop_dispatch"),
-                client_create: library.function(c"wl_client_create"),
-                client_post_no_memory: library.function(c"wl_client_post_no_memory"),
-                global_create: library.function(c"wl_global_create"),
-                resource_create: library.function(c"wl_resource_create"),
-                resource_set_implementation: library.function(c"wl_resource_set_implementation"),
-                resource_get_version: library.function(c"wl_resource_get_version"),
-                resource_destroy: library.function(c"wl_resource_destroy"),
-                compositor_interface: library.address(c"wl_compositor_interface").as_ptr().cast(),
-                region_interface: library.address(c"wl_region_interface").as_ptr().cast(),
-            }
+        // Each function's type is the one its header declares it with, a
+        // struct pointer as a pointer to its opaque type here.
+        // SAFETY: LW-1: the type of the field is the one libwayland-server
+        // 1.23's `wayland-server-core.h` declares `wl_display_create` with.
+        let display_create = unsafe { library.function(c"wl_display_create") };
+        // SAFETY: LW-1: the type of the field is the one libwayland-server
+        // 1.23's `wayland-server-core.h` declares `wl_display_destroy` with.
+        let display_destroy = unsafe { library.function(c"wl_display_destroy") };
+        // SAFETY: LW-1: the type of the field is the one libwayland-server
+        // 1.23's `wayland-server-core.h` declares `wl_display_destroy_clients` with.
+        let display_destroy_clients = unsafe { library.function(c"wl_display_destroy_clients") };
+        // SAFETY: LW-1: the type of the field is the one libwayland-server
+        // 1.23's `wayland-server-core.h` declares `wl_display_get_event_loop` with.
+        let display_get_event_loop = unsafe { library.function(c"wl_display_get_event_loop") };
+        // SAFETY: LW-1: the type of the field is the one libwayland-server
+        // 1.23's `wayland-server-core.h` declares `wl_display_flush_clients` with.
+        let display_flush_clients = unsafe { library.function(c"wl_display_flush_clients") };
+        // SAFETY: LW-1: the type of the field is the one libwayland-server
+        // 1.23's `wayland-server-core.h` declares `wl_display_init_shm` with.
+        let display_init_shm = unsafe { library.function(c"wl_display_init_shm") };
+        // SAFETY: LW-1: the type of the field is the one libwayland-server
+        // 1.23's `wayland-server-core.h` declares `wl_event_loop_dispatch` with.
+        let event_loop_dispatch = unsafe { library.function(c"wl_event_loop_dispatch") };
+        // SAFETY: LW-1: the type of the field is the one libwayland-server
+        // 1.23's `wayland-server-core.h` declares `wl_client_create` with.
+        let client_create = unsafe { library.function(c"wl_client_create") };
+        // SAFETY: LW-1: the type of the field is the one libwayland-server
+        // 1.23's `wayland-server-core.h` declares `wl_client_post_no_memory` with.
+        let client_post_no_memory = unsafe { library.function(c"wl_client_post_no_memory") };
+        // SAFETY: LW-1: the type of the field is the one libwayland-server
+        // 1.23's `wayland-server-core.h` declares `wl_global_create` with.
+        let global_create = unsafe { library.function(c"wl_global_create") };
+        // SAFETY: LW-1: the type of the field is the one libwayland-server
+        // 1.23's `wayland-server-core.h` declares `wl_resource_create` with.
+        let resource_create = unsafe { library.function(c"wl_resource_create") };
+        // SAFETY: LW-1: the type of the field is the one libwayland-server
+        // 1.23's `wayland-server-core.h` declares `wl_resource_set_implementation` with.
+        let set_implementation = unsafe { library.function(c"wl_resource_set_implementation") };
+        // SAFETY: LW-1: the type of the field is the one libwayland-server
+        // 1.23's `wayland-server-core.h` declares `wl_resource_get_version` with.
+        let resource_get_version = unsafe { library.function(c"wl_resource_get_version") };
+        // SAFETY: LW-1: the type of the field is the one libwayland-server
+        // 1.23's `wayland-server-core.h` declares `wl_resource_destroy` with.
+        let resource_destroy = unsafe { library.function(c"wl_resource_destroy") };
+        // The interfaces are data, `const struct wl_interface`, taken by
+        // address alone.
+        Self {
+            display_create,
+            display_destroy,
+            display_destroy_clients,
+            display_get_event_loop,
+            display_flush_clients,
+            display_init_shm,
+            event_loop_dispatch,
+            client_create,
+            client_post_no_memory,
+            global_create,
+            resource_create,
+            resource_set_implementation: set_implementation,
+            resource_get_version,
+            resource_destroy,
+            compositor_interface: library.address(c"wl_compositor_interface").as_ptr().cast(),
+            region_interface: library.address(c"wl_region_interface").as_ptr().cast(),
         }
     }
 }
