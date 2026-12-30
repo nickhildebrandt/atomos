@@ -427,12 +427,13 @@ pub fn timer(job: &Job) -> Option<String> {
     )
 }
 
-/// What installing the jobs of this machine writes, by its path: the task
-/// program copied to `libexec`, and each gate machine's job of times, its
-/// service and its timer, in `units`.
+/// What installing the jobs of this machine writes, by its path: each gate
+/// machine's job of times, its service and its timer, in `units`, the
+/// services running the task program copied to `libexec`, the place it is
+/// run from (for a laid copy, the one it is moved to; see [`Command::Lay`]).
 #[must_use]
 pub fn installed(libexec: &Path, units: &Path) -> Vec<(PathBuf, String)> {
-    let program = libexec.join("atomos-xtask");
+    let program = libexec.join(INSTALLED);
     let mut files = Vec::new();
     for (job, timer) in JOBS
         .iter()
@@ -571,6 +572,16 @@ pub enum Command {
     Compared(String),
     /// This machine's jobs installed for the person, under systemd.
     Install,
+    /// What the install writes, laid beneath a directory as beneath a
+    /// home -- the program, its verifier and their record in
+    /// `.local/libexec/atomos`, the units in `.config/systemd/user` -- for
+    /// another account's home, which the units name; no timer started.
+    Lay {
+        /// The directory laid into.
+        into: PathBuf,
+        /// The home the copy is moved into and run from.
+        home: PathBuf,
+    },
 }
 
 /// A command line `cargo xtask schedule` does not take.
@@ -800,6 +811,7 @@ pub fn read(arguments: &[String]) -> Result<Command, Misused> {
     let job = |name: &str| named(name).ok_or_else(|| Misused::NoJob(name.to_owned()));
     let advisories = |name: &str| name == ADVISORY_SNAPSHOT.name;
     let path = |word: &str| (!word.starts_with('-')).then(|| PathBuf::from(word));
+    let absolute = |word: &str| word.starts_with('/').then(|| PathBuf::from(word));
     match arguments
         .iter()
         .map(String::as_str)
@@ -835,12 +847,16 @@ pub fn read(arguments: &[String]) -> Result<Command, Misused> {
             .map(Command::CodeOf)
             .ok_or_else(|| Misused::NoCommand(arguments.join(" "))),
         ["install"] => Ok(Command::Install),
+        ["lay", into, home] => match (absolute(into), absolute(home)) {
+            (Some(into), Some(home)) => Ok(Command::Lay { into, home }),
+            _ => Err(Misused::NoCommand(arguments.join(" "))),
+        },
         _ => Err(Misused::NoCommand(arguments.join(" "))),
     }
 }
 
 /// What `cargo xtask schedule help` says.
-pub const USAGE: &str = "usage: cargo xtask schedule [list | run <job> | check <job> [<release>] | code | install]\n\n\
+pub const USAGE: &str = "usage: cargo xtask schedule [list | run <job> | check <job> [<release>] | code | install | lay <into> <home>]\n\n\
     \x20 list           the CI's scheduled jobs, each defined once (docs/ci.md, \"Scheduled jobs\")\n\
     \x20 run <job>      the job, here and now\n\
     \x20 run advisory-snapshot <checkout>\n\
@@ -869,7 +885,11 @@ pub const USAGE: &str = "usage: cargo xtask schedule [list | run <job> | check <
     \x20                holds; exit 1, naming each file that differs, where it is not\n\
     \x20 install        this machine's jobs as systemd user timers, the task program copied\n\
     \x20                to ~/.local/libexec/atomos so that no checkout need stay in place,\n\
-    \x20                the schedule's code it was built from recorded beside it\n";
+    \x20                the schedule's code it was built from recorded beside it\n\
+    \x20 lay <into> <home>\n\
+    \x20                what install writes, laid beneath <into> as beneath a home, its units\n\
+    \x20                naming the copy in <home>, where it is to be moved; no timer started\n\
+    \x20                (both paths absolute; docs/ci.md, \"A gate host's accounts\")\n";
 
 /// `cargo xtask schedule`: what the process exits with.
 pub fn main(arguments: &[String], output: &Output) -> ExitCode {
@@ -912,6 +932,17 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
         Command::CodeOf(checkout) => built_from(&checkout, output),
         Command::Compared(release) => compared(&release, &places, output),
         Command::Install => install(&places, output),
+        Command::Lay { into, home } => {
+            let units = into.join(UNITS);
+            laid(&into.join(LIBEXEC), &units, &home.join(LIBEXEC)).map(|timers| {
+                output.note(&format!(
+                    "the scheduled jobs {} laid in {}, to run from {}",
+                    timers.join(", "),
+                    units.display(),
+                    home.join(LIBEXEC).join(INSTALLED).display()
+                ));
+            })
+        }
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,
@@ -1073,6 +1104,9 @@ fn looks(root: &Path, today: atomos_conformance::Day, output: &Output) -> Result
 /// Where the program the timers run is copied to, under the person's
 /// home.
 const LIBEXEC: &str = ".local/libexec/atomos";
+
+/// Where a laid copy's units are, beneath the directory laid into.
+const UNITS: &str = ".config/systemd/user";
 
 /// The program the timers run, in [`LIBEXEC`].
 const INSTALLED: &str = "atomos-xtask";
@@ -1327,12 +1361,9 @@ fn compared(release: &str, places: &Places, output: &Output) -> Result<(), Faile
     Ok(())
 }
 
-/// This machine's jobs installed for the person: the running task program
-/// and the toolchain snapshot's verifier copied to `~/.local/libexec/atomos`,
-/// the schedule's code the program was built from recorded beside them
-/// ([`record`]), each job's units written to
-/// `$XDG_CONFIG_HOME/systemd/user`, and their timers started; what an
-/// install before it left that nothing runs any more, removed.
+/// This machine's jobs installed for the person: laid ([`laid`]) in
+/// `~/.local/libexec/atomos` and `$XDG_CONFIG_HOME/systemd/user`, and their
+/// timers started.
 fn install(places: &Places, output: &Output) -> Result<(), Failed> {
     let home = places.home.as_ref().ok_or(Failed::Homeless)?;
     let libexec = home.join(LIBEXEC);
@@ -1346,51 +1377,7 @@ fn install(places: &Places, output: &Output) -> Result<(), Failed> {
         .base(Base::Config)
         .map_err(Failed::Unconfigured)?
         .join("systemd/user");
-    let written = |path: &Path| {
-        let path = path.to_owned();
-        move |source| Failed::Written { path, source }
-    };
-    std::fs::create_dir_all(&libexec).map_err(written(&libexec))?;
-    std::fs::create_dir_all(&units).map_err(written(&units))?;
-    let program = std::env::current_exe().map_err(Failed::Program)?;
-    let copy = libexec.join(INSTALLED);
-    for (from, to) in [
-        (program, copy.clone()),
-        (
-            toolchain::built(Program::cargo()).map_err(Failed::Unbuilt)?,
-            libexec.join(toolchain::VERIFIER),
-        ),
-    ] {
-        // Replaced whole, so that a running timer starts the old or the new.
-        replace(
-            &to,
-            Attributes::mode(0o755),
-            Existing::Replaced,
-            |mut file| std::io::copy(&mut std::fs::File::open(&from)?, &mut file).map(drop),
-        )
-        .map_err(written(&to))?;
-    }
-    record(&libexec)?;
-    for (path, text) in installed(&libexec, &units) {
-        std::fs::write(&path, text).map_err(written(&path))?;
-    }
-    for name in SUPERSEDED {
-        let path = libexec.join(name);
-        match std::fs::remove_file(&path) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                return Err(Failed::Removed {
-                    path,
-                    source: error,
-                });
-            }
-            _ => {}
-        }
-    }
-    let timers: Vec<String> = JOBS
-        .iter()
-        .filter(|job| job.place == Place::GateMachines && job.schedule.calendar().is_some())
-        .map(|job| format!("{}.timer", job.unit()))
-        .collect();
+    let timers = laid(&libexec, &units, &libexec)?;
     for arguments in [
         vec!["--user".to_owned(), "daemon-reload".to_owned()],
         [
@@ -1417,9 +1404,63 @@ fn install(places: &Places, output: &Output) -> Result<(), Failed> {
         "the scheduled jobs {} installed in {}, run by {}",
         timers.join(", "),
         units.display(),
-        copy.display()
+        libexec.join(INSTALLED).display()
     ));
     Ok(())
+}
+
+/// What the install writes, and nothing started: the running task program
+/// and the toolchain snapshot's verifier copied to `libexec`, the schedule's
+/// code the program was built from recorded beside them ([`record`]), each
+/// job's units written to `units`, naming the program in `named` -- where
+/// it is run from, `libexec` itself unless the copy is laid for another
+/// home; what an install before it left that nothing runs any more,
+/// removed. The timers of the units, by their names.
+fn laid(libexec: &Path, units: &Path, named: &Path) -> Result<Vec<String>, Failed> {
+    let written = |path: &Path| {
+        let path = path.to_owned();
+        move |source| Failed::Written { path, source }
+    };
+    std::fs::create_dir_all(libexec).map_err(written(libexec))?;
+    std::fs::create_dir_all(units).map_err(written(units))?;
+    let program = std::env::current_exe().map_err(Failed::Program)?;
+    for (from, to) in [
+        (program, libexec.join(INSTALLED)),
+        (
+            toolchain::built(Program::cargo()).map_err(Failed::Unbuilt)?,
+            libexec.join(toolchain::VERIFIER),
+        ),
+    ] {
+        // Replaced whole, so that a running timer starts the old or the new.
+        replace(
+            &to,
+            Attributes::mode(0o755),
+            Existing::Replaced,
+            |mut file| std::io::copy(&mut std::fs::File::open(&from)?, &mut file).map(drop),
+        )
+        .map_err(written(&to))?;
+    }
+    record(libexec)?;
+    for (path, text) in installed(named, units) {
+        std::fs::write(&path, text).map_err(written(&path))?;
+    }
+    for name in SUPERSEDED {
+        let path = libexec.join(name);
+        match std::fs::remove_file(&path) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(Failed::Removed {
+                    path,
+                    source: error,
+                });
+            }
+            _ => {}
+        }
+    }
+    Ok(JOBS
+        .iter()
+        .filter(|job| job.place == Place::GateMachines && job.schedule.calendar().is_some())
+        .map(|job| format!("{}.timer", job.unit()))
+        .collect())
 }
 
 #[cfg(test)]
@@ -1682,6 +1723,13 @@ mod tests {
         assert_eq!(read(&words("list")), Ok(Command::List));
         assert_eq!(read(&words("install")), Ok(Command::Install));
         assert_eq!(
+            read(&words("lay /tmp/laid /var/lib/atomos/advisories")),
+            Ok(Command::Lay {
+                into: "/tmp/laid".into(),
+                home: "/var/lib/atomos/advisories".into()
+            })
+        );
+        assert_eq!(
             read(&words("run fuzzing")),
             Ok(Command::Run(&super::FUZZING, Given::Recorded))
         );
@@ -1709,6 +1757,9 @@ mod tests {
             "check advisory-snapshot --checkout",
             "code --all",
             "code a b",
+            "lay laid /home",
+            "lay /laid home",
+            "lay /laid",
         ] {
             assert_eq!(
                 read(&words(line)),

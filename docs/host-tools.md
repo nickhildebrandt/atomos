@@ -17,7 +17,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 
 | Name | Version | Stages | Why |
 | --- | --- | --- | --- |
-| `rust` | `rust-toolchain.toml`'s | all | the release of Rust rust-toolchain.toml pins, with the components and the profile it names, which every cargo of every stage runs under (CONTRIBUTING section 2): rustup installs it, handed by name what that file names, as the person, and a scheduled job installs it itself before it builds and builds under it alone |
+| `rust` | `rust-toolchain.toml`'s | all | the release of Rust rust-toolchain.toml pins, with the components and the profile it names, which every cargo of every stage runs under (CONTRIBUTING section 2): rustup installs it, handed by name what that file names, as the person, and a scheduled job installs it itself before it builds and builds under it alone; on a gate host the keeper account toolchain installs it, root moves it into its place once it is held to its signed record, and no gate run installs one (CONTRIBUTING section 2; the scheduled jobs there wait for accounts of their own, roadmap M0.678) |
 
 ## Debian's packages
 

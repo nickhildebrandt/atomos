@@ -11,11 +11,12 @@
 # every row, those of measurements done by hand (`by-hand`) among them,
 # which no stage asks for:
 #
-#     sudo bash ci/host-setup.sh [--slots <count>] [<name> ...]
+#     sudo bash ci/host-setup.sh [--slots <count> [--runs <name>,...]] [<name> ...]
 #
 # --slots <count> makes the machine a gate host that runs up to <count>
-# gates at once, each as a Unix user of its own (below, "A gate host's
-# slots"); the rows named, or every row, are set up as without it.
+# gates at once, each as a Unix user of its own, and --runs the run
+# accounts of the roles named beside them (below, "A gate host's
+# accounts"); the rows named, or every row, are set up as without it.
 #
 # It touches nothing of the machine's network: every measurement and test
 # runs in a network namespace of its own or in a virtual machine, never in
@@ -28,25 +29,53 @@ checkout=$(dirname "$here")
 
 # The command line first, read before anything is asked of the machine, so
 # that a wrong one is refused as anyone runs it.
-# The gate slots asked for: none, or 1 to 499 (lane01 to lane99 are named
-# with two digits, lane100 and on with three). Each slot is one named entry
-# in the access ACL of every directory on its way to the person's places
-# (passable, below). 503 is the most an access ACL alone holds on ext4
-# with 4 KiB blocks, and 499 leave four for the person's own (measurement
-# 0450). It is no promise for every directory: one with a default ACL of
-# eight entries or more holds fewer, and there setfacl is refused with
-# ENOSPC and the script stops at that directory.
+# The gate slots asked for: none, or 1 to 999 (lane01 to lane99 are named
+# with two digits, lane100 and on with three, as the coordination's tools
+# read them), and the run accounts of roles beside them: each name a
+# lower-case word that is no slot's.
 slots=0
+runs=()
+# The keeper accounts, by what each alone does (below), and the names a run
+# account of --runs may not take: the keepers', the candidate stage's, the
+# runs' group's, root's and the person's.
+keepers=(toolchain toolbuild advisories releases crates)
+kept=" ${keepers[*]} candidate lanes root ${SUDO_USER:-} "
 if [ "${1:-}" = --slots ]; then
     slots=${2:-}
     case "$slots" in
-        [1-9] | [1-9][0-9] | [1-4][0-9][0-9]) ;;
+        [1-9] | [1-9][0-9] | [1-9][0-9][0-9]) ;;
         *)
-            echo "host-setup: --slots takes a count from 1 to 499, not '$slots'" >&2
+            echo "host-setup: --slots takes a count from 1 to 999, not '$slots'" >&2
             exit 1
             ;;
     esac
     shift 2
+    if [ "${1:-}" = --runs ]; then
+        IFS=, read -ra runs <<<"${2:-}"
+        # None named is one empty name, refused below.
+        [ "${#runs[@]}" -gt 0 ] || runs=("")
+        declare -A named_once=()
+        for name in "${runs[@]}"; do
+            case "$name" in
+                lane[0-9]* | "" | *[!a-z0-9]* | [!a-z]*)
+                    echo "host-setup: --runs takes lower-case words, a letter first, none a slot's name, not '$name'" >&2
+                    exit 1
+                    ;;
+            esac
+            case "$kept" in
+                *" $name "*)
+                    echo "host-setup: --runs takes no name the setup keeps for another account or group, not '$name'" >&2
+                    exit 1
+                    ;;
+            esac
+            if [ -n "${named_once[$name]:-}" ]; then
+                echo "host-setup: --runs names '$name' twice" >&2
+                exit 1
+            fi
+            named_once[$name]=1
+        done
+        shift 2
+    fi
 fi
 
 # Every row of the list has its six columns or more -- kind, name, version,
@@ -83,6 +112,46 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 # Whom the device access below is for: the user who ran sudo.
 who=${SUDO_USER:?run it through sudo, so it knows whose machine it is}
+
+# not_plain <name>: why the account of that name, where there is one, is no
+# plain run account -- one of the system's (below UID_MIN or above UID_MAX,
+# nobody among them), one that may use sudo, or one in the person's group --
+# or why the name is taken where there is none: a group's; nothing where it
+# is plain or free.
+not_plain() {
+    local uid groups
+    if ! uid=$(id -u "$1" 2>/dev/null); then
+        if getent group "$1" >/dev/null; then echo "a group's name"; fi
+        return 0
+    fi
+    if [ "$uid" -lt "$uid_min" ] || [ "$uid" -gt "$uid_max" ]; then
+        echo "a system account"
+    elif LC_ALL=C sudo -l -U "$1" 2>/dev/null | grep ' may run the following commands' >/dev/null; then
+        echo "an account that may use sudo"
+    else
+        groups=" $(id -nG "$1") "
+        case "$groups" in *" $person_group "*) echo "in the person's group $person_group" ;; esac
+    fi
+}
+# A gate host's run accounts (below), each refused where its name is taken
+# by no plain one -- before anything is made, so that none is taken over.
+if [ "$slots" -gt 0 ]; then
+    person_group=$(id -gn "$who")
+    uid_min=$(awk '$1 == "UID_MIN" { print $2 }' /etc/login.defs 2>/dev/null)
+    uid_max=$(awk '$1 == "UID_MAX" { print $2 }' /etc/login.defs 2>/dev/null)
+    uid_min=${uid_min:-1000} uid_max=${uid_max:-60000}
+    run_names=(candidate "${runs[@]}")
+    for number in $(seq 1 "$slots"); do run_names+=("$(printf 'lane%02d' "$number")"); done
+    unplain=()
+    for name in "${run_names[@]}"; do
+        why=$(not_plain "$name")
+        [ -z "$why" ] || unplain+=("$name ($why)")
+    done
+    if [ "${#unplain[@]}" -gt 0 ]; then
+        echo "host-setup: ${unplain[*]}: no plain run account, and none is taken over; nothing was set up" >&2
+        exit 1
+    fi
+fi
 
 # PipeWire's session daemon: its user units are masked, so that no test
 # leans on a session daemon -- the Camera's window test starts its own
@@ -139,7 +208,10 @@ fi
 # cargo-audit, which `cargo xtask setup` installs after this script: where
 # they are not there yet, the timers are installed and refresh it once they
 # are.
-runuser -l "$who" -c \
+# On a gate host they are the keeper accounts advisories' and releases',
+# and the schedule's program root's (below, "A gate host's accounts"):
+# nothing is built as the person there.
+[ "$slots" -gt 0 ] || runuser -l "$who" -c \
     "export XDG_RUNTIME_DIR=/run/user/$(id -u "$who") \
      && cd $(printf '%q' "$checkout") \
      && if command -v cargo-deny >/dev/null && command -v cargo-audit >/dev/null; then \
@@ -246,145 +318,207 @@ if named dirty-ceiling; then
     sysctl -p /etc/sysctl.d/60-atomos-dirty.conf
 fi
 
-# A gate host's slots (--slots <count>): <count> Unix users, lane01 to
-# lane<count> (two digits at least: lane01, lane99, lane100), each the user
-# of one gate that runs on the machine beside others, so that the kernel
-# keeps every gate's processes from every other gate: kill(2) and a write
-# to another's files need the other's user or a capability no slot has.
-# Each slot
-#  - is in the group lanes, and in kvm where the machine has it: /dev/kvm is
-#    the kvm group's (the QEMU tests). The group lanes
-#    grants nothing of this machine's own: it is what the slots share, for a
+# A gate host's accounts (--slots <count>, --runs <name>,...). No run on a
+# gate host holds root or writes what another run compiles with (attack-r10,
+# 2026-12-29: a build script run as the person there could change the
+# toolchain every slot compiled with, the cargo programs that make the
+# verdicts and the release's package, and -- through the person's sudo --
+# anything). So every run is an account of its own, and the toolchain and
+# the cargo programs are root's:
+#  - the run accounts: the slots lane01 to lane<count> (two digits at least,
+#    three at most: lane01, lane99, lane100), each one lane's at a time, and
+#    the accounts --runs names, each one role's (the fleet's QA, research,
+#    coordinator, the release lane's tests and its build), and candidate,
+#    the candidate stage's (CONTRIBUTING §10): it reads the toolchain
+#    snapshot and writes none of it, and leaves its word in a place of its
+#    own beside it, /opt/atomos/rustup/atomos-candidate, which the keeper
+#    releases reads. An account there before is taken only where it is a
+#    plain one: none of the system's, none that may use sudo, none in the
+#    person's group -- refused otherwise, before anything is made. Each is
+#    in the group lanes, and in kvm where the machine has it: /dev/kvm is
+#    the kvm group's (the QEMU tests). The group lanes grants nothing of
+#    this machine's own: it is what the runs share, for a
 #    gate host's shared work directories -- a directory of the group lanes,
-#    mode 1775, where every slot makes its own entries and removes none of
-#    another's (the build VMs' /srv/work; their coordination makes them);
-#  - has subordinate IDs of its own (the build sandbox, decision 0055);
-#  - lingers: its user manager runs with no login, so that a gate run as a
-#    unit of it outlives the connection that started it;
-#  - builds with the person's toolchain and cargo programs, read-only:
-#    RUSTUP_HOME is the person's, and the person's cargo programs are on its
-#    PATH (~/.cargo/env, which a gate sources); cargo's own home is the
-#    slot's, with its crate registry, its locks and its cache, filled by its
-#    own fetches -- the workspace's 310 crates in 4.4 s, measured on
-#    2026-12-22 -- but for the index entries of the crates adopted code
-#    follows, which no fetch of the workspace's brings (below); the build
-#    VMs' own tools, not this script, replace the registry there by one
-#    store of crates.io's crates that every slot's home names, filled
-#    beside the two tables they write (CONTRIBUTING.md §2, roadmap M0.675);
-#  - judges against the person's advisory snapshot, read-only: each entry of
-#    the person's ~/.cargo/advisory-dbs -- the database's copy, its stamp and
-#    the index entries the yanked check reads, all refreshed together
-#    (`cargo xtask schedule run advisory-snapshot`) -- is linked into the slot's own, where cargo
-#    deny and cargo audit take their locks, so that the one refresh serves
-#    every slot;
-#  - fuzzes with the person's AFL++, built by cargo afl, linked read-only.
-# What a slot links it reaches: each directory between the person's home and
-# a linked place that the slot cannot pass is made passable for it alone --
-# searchable, not readable, an entry for the slot user (the build sandbox
-# leaves every supplementary group, atomos-engine, decision 0055) -- and the
-# slot then proves it reaches each.
-# Root acts on the person's paths and the system's alone: everything inside a
-# slot's home is done by the slot itself, which follows no link but its own.
-# No slot is told that another user's checkout is safe (safe.directory): a
-# checkout a slot's gate reads is its own, Git directory and all, as
-# ci/revision.py demands.
-# Idempotent: a slot made before is brought to this state again.
+#    mode 1775, where every run makes its own entries and removes none of
+#    another's (the build VMs' /srv/work; their coordination makes them).
+#    Each has subordinate IDs of its own (the build sandbox, decision 0055)
+#    and lingers: its user manager runs with no login, so that a run as a
+#    unit of it outlives the connection that started it. None is in the
+#    person's group or may use sudo;
+#  - the keeper accounts, each running one fixed thing and nothing else, so
+#    that what one does cannot reach what another makes: toolchain runs
+#    rustup's install of a release into a staging home; toolbuild compiles
+#    a pinned cargo program, AFL++'s runtime and the schedule's program
+#    (`cargo xtask schedule lay`); advisories keeps the advisory snapshot
+#    and releases the toolchain snapshot, each by its own timer of the
+#    schedule's program, root's copy in its home -- releases also holds
+#    a release rustup installed to its signed record before it is moved
+#    in; crates fills the crates' store. None logs in, none is in lanes;
+#  - root's places, which every account reads and none writes: rustup,
+#    Debian's package (/usr/bin/rustup and its proxies, signed by Debian),
+#    the toolchains in /opt/atomos/rustup (RUSTUP_HOME), develop's cargo
+#    programs in /opt/atomos/cargo/bin, each pinned program in
+#    /opt/atomos/pins/<name>-<version>, AFL++'s runtime in /opt/atomos/afl.rs,
+#    the schedule's program the timers run in the snapshot keepers' homes.
+#    What is put there is built by a keeper account in a job of its own,
+#    copied by root into a tree of root's, and only then moved in: a
+#    release only once the schedule's program has held rustup's install of
+#    it to its signed record (`schedule check toolchain-snapshot <release>`,
+#    M0.381), so that no build script runs as root and none writes a place
+#    another compiles with. The coordination's root helper does those
+#    steps; this script makes the accounts and the places, empty;
+#  - /etc/atomos/build.env names them for every run (RUSTUP_HOME, PATH),
+#    root's: a run sources it, and no account's own file says where its
+#    compiler is;
+#  - /etc/atomos/accounts says who is who ("admin", "run", "keeper"), root's,
+#    read by the root helper, which acts for no account it does not name.
+# What a run account reaches of the snapshots it links in its own home (the
+# advisory snapshot's entries, where cargo deny and cargo audit take their
+# locks; AFL++'s runtime), made by the account itself, which follows no link
+# but its own; what the person's layout before gave it -- ~/.cargo/env,
+# naming the person's toolchain, its line in ~/.profile, and its way through
+# the person's home to that toolchain (ACL entries) -- is taken away. No account is told that another's checkout is safe
+# (safe.directory): a checkout a run reads is its own, Git directory and
+# all, as ci/revision.py demands.
+# Cargo's own home is each run account's, its crate registry among it; the
+# build VMs' own tools, not this script, replace the registry there by one
+# store of crates.io's crates that every run account's home names, filled
+# beside the two tables they write (CONTRIBUTING.md §2, roadmap M0.675).
+# Idempotent: an account made before is brought to this state again.
 
-# passable <slot> <path>: each directory from the person's home down to <path>
-# searchable for <slot>.
-passable() {
-    local dir=$person_home rest=${2#"$person_home"/} name
-    while :; do
-        runuser -u "$1" -- test -x "$dir" || setfacl -m "u:${1}:x" "$dir"
-        [ -n "$rest" ] || break
-        name=${rest%%/*}
-        [ "$name" = "$rest" ] && rest="" || rest=${rest#*/}
-        dir=$dir/$name
-        [ -d "$dir" ] || break
-    done
-}
+advisories_home=/var/lib/atomos/advisories
 
-# What a slot does in its own home, as itself: <rustup home> <cargo home>
-# <data home> <person> <slot>.
-# shellcheck disable=SC2016 # expanded by the slot's shell
-slot_home='
+# What a run account does in its own home, as itself: <advisories' home>.
+# shellcheck disable=SC2016 # expanded by the account's shell
+run_home='
 set -euo pipefail
-rustup_home=$1 cargo=$2 data=$3 person=$4 slot=$5
+dbs=$1/.cargo/advisory-dbs
 mkdir -p ~/.cargo/advisory-dbs ~/.local/share
-{
-    printf "# Written by ci/host-setup.sh for the gate slot %s: the toolchain and the\n" "$slot"
-    printf "# cargo programs of %s, read-only; cargo'"'"'s own home is this slot'"'"'s.\n" "$person"
-    printf "export RUSTUP_HOME=%q\n" "$rustup_home"
-    printf "case \":\$PATH:\" in\n    *:%q:*) ;;\n" "$cargo/bin"
-    printf "    *) export PATH=%q:\"\$PATH\" ;;\nesac\n" "$cargo/bin"
-} > ~/.cargo/env
-grep -qxF ". \"\$HOME/.cargo/env\"" ~/.profile 2>/dev/null \
-    || printf "%s\n" ". \"\$HOME/.cargo/env\"" >> ~/.profile
+grep -qxF ". /etc/atomos/build.env" ~/.profile 2>/dev/null \
+    || printf "%s\n" ". /etc/atomos/build.env" >> ~/.profile
+rm -f ~/.cargo/env
+sed -i "/^\. \"\$HOME\/\.cargo\/env\"\$/d" ~/.profile
 # The snapshot'"'"'s entries, each linked; links to entries no longer there
 # removed. A link replaces a link, never goes into a directory of the same
-# name (-T): such a directory, the slot'"'"'s own making, is left and said.
+# name (-T): such a directory, the account'"'"'s own making, is left and said.
 find ~/.cargo/advisory-dbs -mindepth 1 -maxdepth 1 -type l -delete
-for entry in "$cargo"/advisory-dbs/*; do
+for entry in "$dbs"/*; do
     [ -e "$entry" ] || continue
     case "${entry##*/}" in *.lock) continue ;; esac
     ln -sfnT "$entry" ~/.cargo/advisory-dbs/"${entry##*/}" \
-        || echo "host-setup: $slot'"'"'s ${entry##*/} is not a link; left as it is" >&2
+        || echo "host-setup: $(id -un)'"'"'s ${entry##*/} is not a link; left as it is" >&2
 done
-if [ -d "$data/afl.rs" ]; then
-    ln -sfnT "$data/afl.rs" ~/.local/share/afl.rs \
-        || echo "host-setup: $slot'"'"'s afl.rs is not a link; left as it is" >&2
-fi
-# What it uses, reached: the toolchain'"'"'s and the programs'"'"' places passed
-# through, what it links read as well.
-for place in "$rustup_home" "$cargo/bin"; do
-    [ -x "$place" ] || { echo "host-setup: $slot cannot pass $place" >&2; exit 1; }
-done
-for place in ~/.cargo/advisory-dbs/* ~/.local/share/afl.rs; do
-    [ -L "$place" ] || continue
-    [ -r "$place" ] && { [ ! -d "$place" ] || [ -x "$place" ]; } \
-        || { echo "host-setup: $slot cannot read $place" >&2; exit 1; }
-done
+ln -sfnT /opt/atomos/afl.rs ~/.local/share/afl.rs \
+    || echo "host-setup: $(id -un)'"'"'s afl.rs is not a link; left as it is" >&2
 '
 
-# shellcheck disable=SC2016 # expanded by the person's shell
-if [ "$slots" -gt 0 ]; then
-    person_home=$(getent passwd "$who" | cut -d: -f6)
-    person_cargo=$(runuser -l "$who" -c 'printf %s "${CARGO_HOME:-$HOME/.cargo}"')
-    person_rustup=$(runuser -l "$who" -c 'printf %s "${RUSTUP_HOME:-$HOME/.rustup}"')
-    person_data=$(runuser -l "$who" -c 'printf %s "${XDG_DATA_HOME:-$HOME/.local/share}"')
-    # The slots' way to the person's places is opened with setfacl (passable,
-    # above): its row is set up with them, or the machine has it already.
-    if ! command -v setfacl >/dev/null; then
-        echo "host-setup: --slots needs setfacl, which this machine lacks: name the row of ci/tools.tsv that installs it as well" >&2
-        exit 1
+# run_account <name> <comment>: the run account made, or brought to this
+# state again.
+run_account() {
+    if id -u "$1" >/dev/null 2>&1; then
+        usermod --append --groups "$groups" "$1"
+    else
+        useradd --create-home --shell /bin/bash --user-group --groups "$groups" \
+            --comment "$2" "$1"
     fi
+    subordinate_ids "$1"
+    loginctl enable-linger "$1"
+    printf 'run %s\n' "$1" >> /etc/atomos/accounts.new
+    # An account whose home refuses it (a link of its own making where an
+    # entry is due) is said and left; the others are set up all the same.
+    runuser -u "$1" -- bash -c "$run_home" run-home "$advisories_home" || refused+=("$1")
+    # The way to the person's toolchain the layout before opened for a
+    # slot, from the person's home itself on.
+    local dir
+    for dir in "" .rustup .cargo .cargo/bin .cargo/advisory-dbs .local .local/share .local/share/afl.rs; do
+        [ ! -d "$person_home${dir:+/$dir}" ] || ! command -v setfacl >/dev/null \
+            || setfacl -x "u:$1" "$person_home${dir:+/$dir}" 2>/dev/null || true
+    done
+}
+
+# keeper_account <name>: the keeper account made, its home under
+# /var/lib/atomos, no login.
+keeper_account() {
+    if ! id -u "$1" >/dev/null 2>&1; then
+        useradd --system --user-group --home-dir "/var/lib/atomos/$1" --shell /usr/sbin/nologin \
+            --comment "atomos keeper $1" "$1"
+    fi
+    # The snapshot keepers' homes are root's (below); every other keeper's
+    # its own.
+    case $1 in
+        advisories | releases) ;;
+        *) install -d -o "$1" -g "$1" -m 0700 "/var/lib/atomos/$1" ;;
+    esac
+    printf 'keeper %s\n' "$1" >> /etc/atomos/accounts.new
+}
+
+if [ "$slots" -gt 0 ]; then
     getent group lanes >/dev/null || groupadd --system lanes
     refused=()
     groups=lanes
     if getent group kvm >/dev/null; then groups=lanes,kvm; fi
-    for number in $(seq 1 "$slots"); do
-        slot=$(printf 'lane%02d' "$number")
-        if id -u "$slot" >/dev/null 2>&1; then
-            usermod --append --groups "$groups" "$slot"
-        else
-            useradd --create-home --shell /bin/bash --user-group --groups "$groups" \
-                --comment "atomos gate slot $number" "$slot"
+    # Who is who, written whole and renamed into place.
+    install -d -o root -g root -m 0755 /etc/atomos /var/lib/atomos
+    person_home=$(getent passwd "$who" | cut -d: -f6)
+    printf 'admin %s\n' "$who" > /etc/atomos/accounts.new
+    for name in "${keepers[@]}"; do keeper_account "$name"; done
+    # rustup, Debian's: its proxies root's, in /usr/bin. It conflicts with
+    # Debian's own cargo and rustc: a machine that has them is refused, not
+    # changed (a gate host only gains packages).
+    if ! installed rustup; then
+        apt-cache show rustup >/dev/null 2>&1 || apt-get update -q
+        if apt-get install -s -y --no-install-recommends rustup | grep '^Remv '; then
+            echo "host-setup: Debian's rustup would remove the package(s) above; the accounts are not set up" >&2
+            exit 1
         fi
-        subordinate_ids "$slot"
-        loginctl enable-linger "$slot"
-        for place in "$person_rustup" "$person_cargo/bin" "$person_cargo/advisory-dbs" "$person_data/afl.rs"; do
-            if [ -e "$place" ] && [ "${place#"$person_home"/}" != "$place" ]; then
-                passable "$slot" "$place"
-            fi
-        done
-        # A slot whose home refuses it (a link of its own making where an entry
-        # is due) is said and left; the others are set up all the same.
-        runuser -u "$slot" -- bash -c "$slot_home" slot-home \
-            "$person_rustup" "$person_cargo" "$person_data" "$who" "$slot" \
-            || refused+=("$slot")
+        DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends rustup
+    fi
+    # Root's places, and the toolchain snapshot's own directory in
+    # RUSTUP_HOME, the keeper releases' alone.
+    install -d -o root -g root -m 0755 /opt/atomos /opt/atomos/rustup /opt/atomos/rustup/toolchains \
+        /opt/atomos/cargo /opt/atomos/cargo/bin /opt/atomos/pins /opt/atomos/afl.rs /opt/atomos/crates
+    install -d -o releases -g releases -m 0755 /opt/atomos/rustup/atomos-toolchain-snapshot
+    # rustup's settings in root's home, written once by Debian's rustup
+    # itself: a proxy run by an account that finds none writes them, which
+    # it may not there, and so refuses every compile.
+    [ -f /opt/atomos/rustup/settings.toml ] \
+        || env -i PATH=/usr/bin:/bin HOME=/root RUSTUP_HOME=/opt/atomos/rustup rustup set profile minimal
+    # The snapshot keepers' homes are root's: the schedule's program and its
+    # timer's units are root's to lay; what each keeps is its own. Each
+    # reads root's toolchains and programs by root's links.
+    for name in advisories releases; do
+        home=/var/lib/atomos/$name
+        install -d -o root -g root -m 0755 "$home" "$home/.local" "$home/.local/libexec" \
+            "$home/.local/libexec/atomos" "$home/.config" "$home/.config/systemd" "$home/.config/systemd/user"
+        install -d -o "$name" -g "$name" -m 0755 "$home/.cargo"
+        install -d -o "$name" -g "$name" -m 0700 "$home/.local/state" "$home/.cache"
+        ln -sfnT /opt/atomos/rustup "$home/.rustup"
+        runuser -u "$name" -- ln -sfnT /opt/atomos/cargo/bin "$home/.cargo/bin"
+        loginctl enable-linger "$name"
     done
+    # Inside the keeper's own .cargo, made by the keeper: root follows no link of its making.
+    runuser -u advisories -- mkdir -p "$advisories_home/.cargo/advisory-dbs"
+    # shellcheck disable=SC2016 # expanded by the shell that sources it
+    {
+        printf '# Written by ci/host-setup.sh: the toolchain and the cargo programs of this\n'
+        printf '# gate host, root'"'"'s; every run reads them, none writes them.\n'
+        printf 'export RUSTUP_HOME=/opt/atomos/rustup\n'
+        printf 'case ":$PATH:" in\n    *:/opt/atomos/cargo/bin:*) ;;\n'
+        printf '    *) export PATH=/opt/atomos/cargo/bin:"$PATH" ;;\nesac\n'
+    } > /etc/atomos/build.env.new
+    mv /etc/atomos/build.env.new /etc/atomos/build.env
+    for number in $(seq 1 "$slots"); do
+        run_account "$(printf 'lane%02d' "$number")" "atomos gate slot $number"
+    done
+    for name in "${runs[@]}"; do
+        run_account "$name" "atomos runs of $name"
+    done
+    run_account candidate "atomos candidate stage"
+    # The candidate stage's own place beside the toolchain snapshot.
+    install -d -o candidate -g "$(id -gn candidate)" -m 0755 /opt/atomos/rustup/atomos-candidate
+    mv /etc/atomos/accounts.new /etc/atomos/accounts
     if [ "${#refused[@]}" -gt 0 ]; then
-        echo "host-setup: the slot(s) ${refused[*]} could not be set up in their homes (above)" >&2
+        echo "host-setup: the account(s) ${refused[*]} could not be set up in their homes (above)" >&2
         exit 1
     fi
 fi

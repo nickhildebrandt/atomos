@@ -17,6 +17,10 @@ most that leaves room for four entries of the person's own in an access
 ACL alone on ext4. A directory on the way that carries a large default ACL
 holds fewer, and there `setfacl` refuses the entry with `ENOSPC` and the
 script stops at that directory.
+**Amended 2026-12-30:** the bound is gone with its cause: a gate host's
+accounts read the toolchain and the programs in root's places
+(`/opt/atomos`, roadmap M0.678), and no directory of the person's is opened
+to them; `--slots` takes up to 999, the names' three digits.
 
 ---
 

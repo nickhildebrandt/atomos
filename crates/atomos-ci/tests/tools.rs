@@ -549,37 +549,46 @@ fn a_device_the_tests_open_is_listed_for_them_and_given_to_the_person() {
     );
 }
 
+/// `ci/host-setup.sh` run with `arguments` as an ordinary user, `person`
+/// the one who ran sudo where it is not empty: its status and what it said.
+fn host_setup_by(person: &str, arguments: &[&str]) -> (Option<i32>, String) {
+    let mut command = atomos_testkit::run::command("bash");
+    command
+        .arg(HOST_SETUP)
+        .args(arguments)
+        .env_remove("SUDO_USER");
+    if !person.is_empty() {
+        command.env("SUDO_USER", person);
+    }
+    let out = command.output().expect("bash runs");
+    (
+        out.status.code(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
+}
+
 /// `ci/host-setup.sh`'s command line, as an ordinary user runs it: read
 /// before root is asked for, so that a wrong one is refused as anyone runs
-/// it. Boundary values of `--slots` (1 and 499 the ends, 0 and 500 just
+/// it. Boundary values of `--slots` (1 and 999 the ends, 0 and 1000 just
 /// outside; 99 and 100 where the slots' names pass from two digits to
-/// three), words that are no count, a count missing, and a row the list does
-/// not have are each refused with status 1 and the reason; a right line gets
-/// as far as the refusal to run without root.
+/// three), words that are no count, a count missing, a run account of
+/// `--runs` that is no lower-case word with a letter first or is a slot's
+/// name, and a row the list does not have are each refused with status 1
+/// and the reason; a right line gets as far as the refusal to run without
+/// root.
 #[test]
 fn the_root_s_script_reads_its_command_line_before_it_asks_for_root() {
-    let run = |arguments: &[&str]| {
-        let out = atomos_testkit::run::command("bash")
-            .arg(HOST_SETUP)
-            .args(arguments)
-            .env_remove("SUDO_USER")
-            .output()
-            .expect("bash runs");
-        (
-            out.status.code(),
-            String::from_utf8_lossy(&out.stderr).into_owned(),
-        )
-    };
+    let run = |arguments: &[&str]| host_setup_by("", arguments);
     let root = atomos_testkit::run::command("id")
         .arg("-u")
         .output()
         .is_ok_and(|out| out.stdout.trim_ascii() == b"0");
-    for count in ["0", "500", "999", "0100", "abc", "1x", "-1", ""] {
+    for count in ["0", "1000", "0100", "abc", "1x", "-1", ""] {
         assert_eq!(
             run(&["--slots", count]),
             (
                 Some(1),
-                format!("host-setup: --slots takes a count from 1 to 499, not '{count}'\n")
+                format!("host-setup: --slots takes a count from 1 to 999, not '{count}'\n")
             ),
             "--slots {count:?}"
         );
@@ -588,9 +597,22 @@ fn the_root_s_script_reads_its_command_line_before_it_asks_for_root() {
         run(&["--slots"]),
         (
             Some(1),
-            "host-setup: --slots takes a count from 1 to 499, not ''\n".to_owned()
+            "host-setup: --slots takes a count from 1 to 999, not ''\n".to_owned()
         )
     );
+    for name in ["lane07", "QA", "1qa", "qa-1", "", "qa,lane100"] {
+        let refused = name.rsplit(',').next().unwrap_or_default();
+        assert_eq!(
+            run(&["--slots", "2", "--runs", name]),
+            (
+                Some(1),
+                format!(
+                    "host-setup: --runs takes lower-case words, a letter first, none a slot's name, not '{refused}'\n"
+                )
+            ),
+            "--runs {name:?}"
+        );
+    }
     let (status, said) = run(&["--slots", "2", "no-such-row"]);
     assert_eq!(status, Some(1));
     assert!(
@@ -603,7 +625,8 @@ fn the_root_s_script_reads_its_command_line_before_it_asks_for_root() {
             &["--slots", "1", "subordinate-ids"][..],
             &["--slots", "99", "subordinate-ids"][..],
             &["--slots", "100", "subordinate-ids"][..],
-            &["--slots", "499", "subordinate-ids"][..],
+            &["--slots", "999", "subordinate-ids"][..],
+            &["--slots", "2", "--runs", "qa,research", "subordinate-ids"][..],
             &["subordinate-ids"][..],
         ] {
             let (status, said) = run(arguments);
@@ -673,4 +696,41 @@ fn the_root_s_script_refuses_a_row_short_of_the_list_s_columns() {
             "{said}"
         );
     }
+}
+
+/// Verifies: REQ-CI-6205. Technique: partition -- a run account of
+/// `--runs` named as a keeper, the candidate stage, the runs' group, root
+/// or the person who ran sudo, or named twice. Oracle: specification --
+/// CONTRIBUTING §2: the setup takes over no account it keeps for another,
+/// and each is refused with status 1 and the reason before root is asked
+/// for.
+#[test]
+fn a_run_account_named_as_another_or_twice_is_refused_before_root() {
+    for (person, name) in [
+        ("", "toolchain"),
+        ("", "toolbuild"),
+        ("", "advisories"),
+        ("", "releases"),
+        ("", "crates"),
+        ("", "candidate"),
+        ("", "lanes"),
+        ("", "root"),
+        ("someone", "qa,someone"),
+    ] {
+        let refused = name.rsplit(',').next().unwrap_or_default();
+        assert_eq!(
+            host_setup_by(person, &["--slots", "2", "--runs", name]),
+            (
+                Some(1),
+                format!(
+                    "host-setup: --runs takes no name the setup keeps for another account or group, not '{refused}'\n"
+                )
+            ),
+            "--runs {name:?}"
+        );
+    }
+    assert_eq!(
+        host_setup_by("", &["--slots", "2", "--runs", "qa,research,qa"]),
+        (Some(1), "host-setup: --runs names 'qa' twice\n".to_owned())
+    );
 }

@@ -33,10 +33,10 @@
 //!   `next` ([`toolchain`]). It is kept beside the toolchains it
 //!   judges, under `$RUSTUP_HOME/atomos-toolchain-snapshot`: every user
 //!   that builds with the machine's toolchain reads its `RUSTUP_HOME` --
-//!   a gate host's slots each have a home of their own and share the
-//!   person's toolchain, read-only -- so the one refresh serves them all,
-//!   where a state directory of each user's would leave every slot's
-//!   empty.
+//!   a gate host's run accounts each have a home of their own and share
+//!   root's toolchain, read-only, whose snapshot the keeper account
+//!   `releases` keeps -- so the one refresh serves them all, where a state
+//!   directory of each user's would leave every account's empty.
 //!
 //! Beside the advisories, their refresh keeps crates.io's index entries of
 //! the crates adopted code follows, which the yanked check reads
@@ -97,9 +97,10 @@ pub const COPY: &str = "advisory-db-";
 pub const FORM: &str = "atomos-form";
 
 /// The form of the toolchain snapshot's files this program writes and
-/// reads: [`STABLE`] a release and its day a line, [`toolchain::NEXT`],
-/// [`toolchain::BELIEVED`] and [`toolchain::GATED`] as their writers say
-/// them. Form 1 was the list of versions alone, a line each, which every
+/// reads: [`STABLE`] a release and its day a line, [`toolchain::NEXT`] and
+/// [`toolchain::BELIEVED`] as their writers say them, and
+/// [`toolchain::GATED`], which the candidate stage writes in a place of its
+/// own beside the snapshot. Form 1 was the list of versions alone, a line each, which every
 /// program before 2026-12-26 (8d12fed4e1e, committed then) wrote and said no form of; a
 /// change to what any of these files holds raises it.
 pub const TOOLCHAIN_FORM: u32 = 2;
@@ -1273,21 +1274,58 @@ mod tests {
             Some(PathBuf::from("/r/atomos-toolchain-snapshot"))
         );
         assert_eq!(Places::default().of(Kind::Toolchain), None);
-        // A gate host's slot: a home and a cargo home of its own, the
-        // person's toolchain. It reads the person's toolchain snapshot,
-        // which the person's refresh writes -- not a place of its own that
-        // nothing fills.
-        let person = Places {
-            cargo_home: None,
-            rustup_home: None,
-            home: Some(PathBuf::from("/home/person")),
-        };
-        let slot = Places {
+        // A gate host's run account: a home and a cargo home of its own,
+        // root's toolchain, named by /etc/atomos/build.env (CONTRIBUTING
+        // §2). It reads the toolchain snapshot in root's rustup home, which
+        // the keeper `releases` writes, its `.rustup` a link to that home
+        // -- not a place of its own that nothing fills.
+        let run = Places {
             cargo_home: Some(PathBuf::from("/home/lane03/.cargo")),
-            rustup_home: Some(PathBuf::from("/home/person/.rustup")),
+            rustup_home: Some(PathBuf::from("/opt/atomos/rustup")),
             home: Some(PathBuf::from("/home/lane03")),
         };
-        assert_eq!(slot.of(Kind::Toolchain), person.of(Kind::Toolchain));
+        let keeper = Places {
+            cargo_home: None,
+            rustup_home: None,
+            home: Some(PathBuf::from("/var/lib/atomos/releases")),
+        };
+        assert_eq!(
+            run.of(Kind::Toolchain),
+            Some(PathBuf::from(
+                "/opt/atomos/rustup/atomos-toolchain-snapshot"
+            ))
+        );
+        assert_eq!(
+            keeper.of(Kind::Toolchain),
+            Some(PathBuf::from(
+                "/var/lib/atomos/releases/.rustup/atomos-toolchain-snapshot"
+            ))
+        );
+        // The same directory, laid out as host-setup lays it: the keeper's
+        // `.rustup` a link to root's rustup home.
+        let machine = tempfile::tempdir().expect("a directory of the test's own");
+        let rustup = machine.path().join("opt/atomos/rustup");
+        std::fs::create_dir_all(rustup.join("atomos-toolchain-snapshot")).expect("made");
+        let home = machine.path().join("var/lib/atomos/releases");
+        std::fs::create_dir_all(&home).expect("made");
+        std::os::unix::fs::symlink(&rustup, home.join(".rustup")).expect("linked");
+        let place = |places: Places| {
+            places
+                .of(Kind::Toolchain)
+                .and_then(|place| std::fs::canonicalize(place).ok())
+        };
+        let run = place(Places {
+            rustup_home: Some(rustup.clone()),
+            ..run
+        });
+        assert!(run.is_some());
+        assert_eq!(
+            run,
+            place(Places {
+                home: Some(home),
+                ..keeper
+            })
+        );
     }
 
     fn written(path: &Path, text: &str) {

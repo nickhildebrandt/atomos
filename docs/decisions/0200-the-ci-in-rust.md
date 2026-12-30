@@ -747,6 +747,15 @@ was not taken):
   coordinator's act, by hand, until roadmap M0.290 builds it (the review
   of 2026-12-24, the coordinator's ruling).
 
+*Amended 2026-12-30 (M0.678, block builderaccounts; the coordinator's
+ruling of 14:35 on its review's finding 1):* the stage no longer runs as
+the account whose timer refreshes the snapshot. It runs as an account of
+its own, `candidate` on a gate host, which reads the snapshot and can
+write none of it, and leaves its word (`gated`) in a place of its own
+beside the snapshot, `atomos-candidate` in rustup's home, which the
+refresh reads and writes nothing in; a word left there counts for its
+bytes alone.
+
 ## Amendment of 2026-12-24: the one replacement beneath `atomos-syscall`
 
 The one replacement of a file's content, the one move of a name and the
