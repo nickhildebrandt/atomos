@@ -852,6 +852,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`time-servers-asked-again`](#time-servers-asked-again) | `atomos-time` | A route was made, and the servers waiting are asked again at once |
 | [`time-clock-jumped`](#time-clock-jumped) | `atomos-time` | The clock jumped ahead in this boot |
 | [`time-not-trusted`](#time-not-trusted) | `atomos-time` | No time is trusted |
+| [`time-servers-distant`](#time-servers-distant) | `atomos-time` | Time servers too far from their references were left out |
 | [`update-mode-unknown`](#update-mode-unknown) | `atomos-update` | The updater was started in no mode it has |
 | [`update-answer-not-written`](#update-answer-not-written) | `atomos-update` | The updater's answer could not be written |
 | [`update-connection-unusable`](#update-connection-unusable) | `atomos-update` | A push's connection could not be held |
@@ -11150,6 +11151,18 @@ A program asked the time service for the trusted time -- the backup before it th
 ### What to do
 
 Nothing, where the time service has yet to synchronise: the next run thins. Where it never does, read the time service's entries of this boot.
+
+## time-servers-distant
+
+**Time servers too far from their references were left out.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=41d6a1657874465997c7a9dea3574699`
+
+### What it says
+
+Until the clock is first set, each server counts for the stretch of time its answers allow: its offset give or take half its round trip and its root distance, how far it says it is from its own reference. A server whose stretch is over 250 ms either way takes no part, as a stretch that wide agrees with any wrong time, and without the servers left out no operators agreed: the clock is not set. The entry names each server left out with its root distance, said once while the same are left out.
+
+### What to do
+
+Nothing, where a server's reference comes back and its root distance falls. Where it lasts, that server has lost its reference: write servers of another operator beside it, or see why it is unsynchronised.
 
 ## update-mode-unknown
 
