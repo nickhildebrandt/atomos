@@ -8,15 +8,16 @@
 //! (`channel::Counted`), so that the reader says how far it has come at
 //! least every mebibyte. A request out of turn -- a read before any
 //! choice, a place chosen that does not rise -- is refused, and the reader
-//! waits for the next.
+//! waits for the next; one that breaks the channel or does not read ends
+//! the work (decision 0350).
 
 use std::fs::File;
 use std::io::{self, BufReader};
-use std::os::fd::{AsFd as _, OwnedFd};
 
 use atomos_archive_manager_model::format::{Container, Format};
 use atomos_archive_manager_model::protocol::{Answer, Failure, MAXIMUM_MESSAGE, Mode, Request};
 use atomos_archive_manager_model::reading::Positioned;
+use atomos_confinement::channel as framed;
 
 use crate::channel::{Channel, Counted, Decoded, Gone};
 use crate::{identify, single, tar, zip};
@@ -64,12 +65,13 @@ struct State<'a> {
 
 /// The reader's work on `archive`, `length` bytes long, and its channel
 /// `socket`: each request answered until the engine is gone, and why it
-/// is gone returned -- the channel's error, or an unexpected end of file
-/// where the engine closed its end. Neither is closed: a confined reader
+/// is gone returned -- the channel's error, an unexpected end of file
+/// where the engine closed its end, or invalid data where a request broke
+/// the channel or does not read. Neither is closed: a confined reader
 /// closes nothing.
 #[must_use]
-pub fn serve(archive: &File, length: u64, socket: &OwnedFd) -> io::Error {
-    let channel = Channel::new(socket.as_fd());
+pub fn serve(archive: &File, length: u64, socket: &framed::Channel) -> io::Error {
+    let channel = Channel::new(socket);
     let mut buffer = vec![0; MAXIMUM_MESSAGE];
     let mut state = State {
         archive: Positioned::new(archive, length),
@@ -81,10 +83,9 @@ pub fn serve(archive: &File, length: u64, socket: &OwnedFd) -> io::Error {
             Err(gone) => return gone.into(),
         };
         let answered = match request {
-            Err(_) => Err(Step::Failed(Failure::Request)),
-            Ok(Request::List { entries, named }) => state.list(&channel, entries, named),
-            Ok(Request::Choose { positions }) => state.choose(positions),
-            Ok(Request::Read { mode, format }) => state.read(&channel, mode, format),
+            Request::List { entries, named } => state.list(&channel, entries, named),
+            Request::Choose { positions } => state.choose(positions),
+            Request::Read { mode, format } => state.read(&channel, mode, format),
         };
         match answered {
             Ok(()) => {}

@@ -29,8 +29,6 @@ name = "confined"
 atomos-calculator-model = { workspace = true }
 # The layers it lays itself before it reads a question (decision 0139).
 atomos-confinement = { workspace = true }
-# Its channel's datagrams received and sent.
-atomos-syscall = { workspace = true }
 # Which atomos made it, its one argument `--version` (decision 0068).
 atomos-version = { workspace = true }
 
@@ -40,6 +38,9 @@ atomos-error = { workspace = true }
 # The one definition of a quantile a question's measured times are said
 # in (decision 0343).
 atomos-statistics = { workspace = true }
+# The probes' own calls of the kernel: the channel's datagrams, their
+# waits and clocks, and the filters a refusal is tried under.
+atomos-syscall = { workspace = true }
 # The error numbers a refused call answers.
 atomos-syscall-process = { workspace = true }
 # The tests' harness, with libtest's options read by the one reader of

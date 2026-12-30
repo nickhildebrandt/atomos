@@ -26,15 +26,15 @@ mod common;
 
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::io::{BufRead as _, BufReader, Read as _, Write as _};
-use std::os::fd::{AsFd as _, AsRawFd as _};
+use std::io::{BufRead as _, BufReader};
+use std::os::fd::AsFd as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
+use atomos_confinement::channel::{Channel, Messages as _, pair};
 use atomos_confinement::launch::{self, Helper, Program};
-use atomos_cryptography::tls::Uninterrupted;
 use atomos_journal::message::operations::{
     OPERATIONS_ENDED, OPERATIONS_STOPPED, OPERATIONS_STOPPING, OPERATIONS_WORK_FOUND,
 };
@@ -42,12 +42,15 @@ use atomos_operations::copying::{BARRIER, Settings};
 use atomos_operations::interface::NAME;
 use atomos_operations::journal::{self, Boot, Cause, Owner, Record};
 use atomos_operations::journal_store::Journals;
-use atomos_operations::running::{self, Report, Request};
+use atomos_operations::running::{Order, Report, Reports, Request};
 use atomos_operations::work::Conflict;
+use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::inotify::WatchFlags;
 use atomos_syscall::fs::{Mode, OFlags};
 use atomos_syscall::io::COUNTED;
+use atomos_syscall::net::{RecvFlags, recvmsg};
 use atomos_syscall::process::ChildStatus;
+use atomos_syscall::time::Timespec;
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_testkit::bus::{Bus, SESSION_BUS};
 use atomos_testkit::processes;
@@ -476,6 +479,10 @@ fn the_program_takes_only_the_descriptors_the_service_manager_handed_it() {
 /// specification -- it ends at once, having done nothing: confined, by its
 /// filter.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test starts the helper by the launcher itself with descriptors of its choosing, as the case it makes needs and the one start of a helper never does (decision 0350)"
+)]
 fn the_program_as_a_helper_handed_no_request_ends_at_once() {
     let place = directory();
     let journal = place.path().join("journal");
@@ -505,27 +512,29 @@ fn the_program_as_a_helper_handed_no_request_ends_at_once() {
     for (count, handed, service, end) in [
         (
             "1",
-            Some("3"),
+            Some("1"),
             parent.as_str(),
             ChildStatus::Killed(Signal::SYS),
         ),
-        ("none", Some("3"), parent.as_str(), ChildStatus::Exited(0)),
+        ("none", Some("1"), parent.as_str(), ChildStatus::Exited(0)),
         ("1", None, parent.as_str(), ChildStatus::Exited(0)),
-        ("1", Some("4"), parent.as_str(), ChildStatus::Exited(0)),
-        ("2", Some("3"), parent.as_str(), ChildStatus::Exited(0)),
+        ("1", Some("2"), parent.as_str(), ChildStatus::Exited(0)),
+        ("2", Some("1"), parent.as_str(), ChildStatus::Exited(0)),
         ("1", Some("all"), parent.as_str(), ChildStatus::Exited(0)),
-        ("1", Some("3"), "1", ChildStatus::Exited(0)),
+        ("1", Some("1"), "1", ChildStatus::Exited(0)),
     ] {
         let mut environment = launch::environment();
         environment.extend(handed.map(|handed| OsString::from(format!("{COUNTED}={handed}"))));
         let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
-        let (channel, theirs) = std::os::unix::net::UnixStream::pair().expect("a channel");
-        let (descriptors, _) = running::handing(
-            null.as_fd(),
-            theirs.as_fd(),
-            journal.as_fd(),
-            &[destination.as_fd()],
-        );
+        let (channel, theirs) = pair().expect("a channel");
+        // The one map of every helper: its journal, its channel, standard
+        // error -- here the null device --, the destination.
+        let descriptors = [
+            (journal.as_fd(), 0),
+            (theirs.as_fd(), 1),
+            (null.as_fd(), 2),
+            (destination.as_fd(), 3),
+        ];
         let mut helper = Helper::start(&Program {
             path: Path::new(PROGRAM),
             arguments: &[OsStr::new("copy"), OsStr::new(count), OsStr::new(service)],
@@ -565,21 +574,18 @@ fn request() -> Request {
     }
 }
 
-/// The first report a helper sends on `channel`, held in `held` with what
-/// came after it: waited for as long as an answer is.
-fn report(channel: &std::os::unix::net::UnixStream, held: &mut Vec<u8>) -> Report {
-    let mut part = [0; 4096];
-    loop {
-        if let Some((report, taken)) = Report::read(held).expect("a report") {
-            held.drain(..taken);
-            return report;
-        }
-        let read = Uninterrupted::new(channel, PATIENCE)
-            .read(&mut part)
-            .expect("it says how far it is");
-        assert_ne!(read, 0, "it closed its channel");
-        held.extend_from_slice(&part[..read]);
-    }
+/// The next report a helper sends on `channel`: waited for as long as an
+/// answer is.
+fn report(channel: &Channel) -> Report {
+    let mut ready = [PollFd::new(channel, PollFlags::IN)];
+    let polled = poll(&mut ready, Some(&Timespec::from(PATIENCE)));
+    assert_eq!(polled, Ok(1), "it says how far it is");
+    let mut buffer = vec![0; Reports::LONGEST];
+    let length = recvmsg(channel, &mut buffer, RecvFlags::DONTWAIT)
+        .expect("it says how far it is")
+        .length;
+    assert_ne!(length, 0, "it closed its channel");
+    Report::read(&buffer[..length]).expect("a report")
 }
 
 /// Verifies: REQ-OPS-5, REQ-OPS-15. Technique: scenario (the process that
@@ -590,11 +596,11 @@ fn report(channel: &std::os::unix::net::UnixStream, held: &mut Vec<u8>) -> Repor
 fn a_helper_is_killed_as_the_service_that_started_it_ends() {
     let place = directory();
     let (journal, kept) = handed_over(place.path());
-    let (channel, theirs) = std::os::unix::net::UnixStream::pair().expect("a channel");
+    let (channel, theirs) = pair().expect("a channel");
     // A shell plays the service: it starts the helper, handed as the
-    // service hands it -- its channel, its journal open for reading and
-    // appending, the destination and the folder, from 3 on, its standard
-    // streams on the null device --, and waits for a line before it ends. The
+    // service hands it -- its journal, open for reading and appending, its
+    // channel, standard error on the null device, the destination and the
+    // folder from 3 on --, and waits for a line before it ends. The
     // channel's other end stays the test's, so only the service's end
     // ends it.
     // Opened as the service opens a journal for its helper.
@@ -608,24 +614,21 @@ fn a_helper_is_killed_as_the_service_that_started_it_ends() {
     );
     let mut service = run::command("sh")
         .arg("-c")
-        .arg(
-            "ATOMOS_HANDED=4 \"$0\" copy 2 $$ 3>&1 4<&2 5<\"$1\" 6<\"$2\" 0</dev/null 1>/dev/null 2>/dev/null & \
-             read line",
-        )
+        .arg("ATOMOS_HANDED=2 \"$0\" copy 2 $$ 0<&2 3<\"$1\" 4<\"$2\" 2>/dev/null & read line")
         .arg(PROGRAM)
         .arg(&kept.destination)
         .arg(kept.folder.path())
         .stdin(Stdio::piped())
-        .stdout(Stdio::from(std::os::fd::OwnedFd::from(theirs)))
+        .stdout(Stdio::from(theirs))
         .stderr(Stdio::from(journal))
         .spawn()
         .unwrap_or_else(|error| panic!("the shell: {}", atomos_error::said(&error)));
     // Confined before it reads a byte: once it reports, its filter is
     // laid, as the kernel says it.
-    (&channel)
-        .write_all(&request().bytes())
+    channel
+        .send(&Order::Run(request()).bytes(), &[], true)
         .expect("the request");
-    let _ = report(&channel, &mut Vec::new());
+    let _ = report(&channel);
     // The shell's one child.
     let shell = service.id();
     let helper = fs::read_to_string(format!("/proc/{shell}/task/{shell}/children"))
@@ -648,6 +651,10 @@ fn a_helper_is_killed_as_the_service_that_started_it_ends() {
 /// -- the helper ends at once and records nothing more; nothing is
 /// published.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test starts the helper by the launcher itself with descriptors of its choosing, as the case it makes needs and the one start of a helper never does (decision 0350)"
+)]
 fn a_helper_whose_channel_closes_while_it_copies_ends_at_once_and_records_nothing() {
     let place = directory();
     let (journal, kept) = handed_over(place.path());
@@ -655,39 +662,24 @@ fn a_helper_whose_channel_closes_while_it_copies_ends_at_once_and_records_nothin
     let opened = journals.opened(ID).expect("its journal");
     let destination = fs::File::open(&kept.destination).expect("opened");
     let folder = fs::File::open(kept.folder.path()).expect("opened");
-    let (mut channel, theirs) = std::os::unix::net::UnixStream::pair().expect("a channel");
+    let (channel, theirs) = pair().expect("a channel");
     let null = fs::OpenOptions::new()
         .read(true)
         .write(true)
         .open("/dev/null")
         .expect("the null device");
-    let (descriptors, counted) = running::handing(
-        null.as_fd(),
-        theirs.as_fd(),
-        opened.as_fd(),
-        &[destination.as_fd(), folder.as_fd()],
-    );
-    // Its standard streams on the null device, its channel, journal and
-    // folders counted from 3 on.
-    let numbers: Vec<_> = descriptors
-        .iter()
-        .map(|(handed, number)| (handed.as_raw_fd(), *number))
-        .collect();
-    assert_eq!(
-        numbers,
-        [
-            (null.as_raw_fd(), 0),
-            (null.as_raw_fd(), 1),
-            (null.as_raw_fd(), 2),
-            (theirs.as_raw_fd(), 3),
-            (opened.as_fd().as_raw_fd(), 4),
-            (destination.as_raw_fd(), 5),
-            (folder.as_raw_fd(), 6),
-        ]
-    );
-    assert_eq!(counted, OsString::from(format!("{COUNTED}=4")));
+    // The one map of every helper: its journal, its channel, standard
+    // error -- here the null device --, and the two folders counted from 3
+    // on.
+    let descriptors = [
+        (opened.as_fd(), 0),
+        (theirs.as_fd(), 1),
+        (null.as_fd(), 2),
+        (destination.as_fd(), 3),
+        (folder.as_fd(), 4),
+    ];
     let mut environment = launch::environment();
-    environment.push(counted);
+    environment.push(OsString::from(format!("{COUNTED}=2")));
     let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
     let service = std::process::id().to_string();
     let mut helper = Helper::start(&Program {
@@ -698,15 +690,15 @@ fn a_helper_whose_channel_closes_while_it_copies_ends_at_once_and_records_nothin
     })
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     drop(theirs);
-    channel.write_all(&request().bytes()).expect("the request");
+    channel
+        .send(&Order::Run(request()).bytes(), &[], true)
+        .expect("the request");
     // Until it says it wrote.
-    let mut held = Vec::new();
     loop {
-        match report(&channel, &mut held) {
+        match report(&channel) {
             Report::Progress(progress) if progress.done > 0 => break,
             Report::Progress(_) => {}
             Report::Ran(ran) => panic!("it ended first: {ran:?}"),
-            Report::Panicked { file, line } => panic!("it panicked at {file}:{line}"),
         }
     }
     drop(channel);

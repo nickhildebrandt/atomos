@@ -7,14 +7,12 @@
 //! (`atomos_calculator_model::answers::answerer`), one while questions
 //! come.
 //!
-//! It is handed its channel as descriptor 0 and the Calculator's standard
+//! It is handed its channel as descriptor 1 and the Calculator's standard
 //! error as 2. Before it reads a question it takes its channel, while a
 //! descriptor may still be copied, and confines itself; then it answers
 //! each question until the Calculator ends it.
 
 #![forbid(unsafe_code)]
-
-use atomos_calculator_answers::{confine, given, work};
 
 fn main() {
     // Which atomos made it, its one argument `--version` (decision 0068).
@@ -22,12 +20,5 @@ fn main() {
     if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
         std::process::exit(i32::from(status));
     }
-    let given = given();
-    confine();
-    work(given.as_ref().ok());
-    // The Calculator closed the channel without ending the helper, or it
-    // was handed no channel: nothing is left to do. A confined helper does
-    // not end by itself (decision 0139) -- its end is a call off its list,
-    // and its filter ends it there.
-    std::process::exit(0);
+    atomos_calculator_answers::main()
 }
