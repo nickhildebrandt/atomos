@@ -59,11 +59,13 @@
 //!    declares code of offers MIT, as rustix's terms do
 //!    (D-20261230-0011-3: any other origin is the coordinator's to judge).
 //! 5. **The Shell's boundary**: no crate of atomos depends on one of the
-//!    Shell's and no crate of the Shell's on one of atomos's, by any edge
-//!    -- normal, build or development --, and a program of the Shell links
-//!    only code whose licence has an alternative GPL-2.0-only can take in
-//!    ([`JOINS_SHELL`]): Apache-2.0 joins no GPL before version 3, so a
-//!    crate under `MIT OR Apache-2.0` is taken under MIT. `deny.toml`
+//!    Shell's, by any edge -- normal, build or development --, and a crate
+//!    of the Shell's on one of atomos's only where it is a shared part
+//!    (rule 4; D-20261230-0011-4 amends D-20261223-0532); a program of the
+//!    Shell links only code whose licence has an alternative GPL-2.0-only
+//!    can take in ([`joins_shell`], the table's column): Apache-2.0 joins
+//!    no GPL before version 3, so a crate under `MIT OR Apache-2.0` is
+//!    taken under MIT. `deny.toml`
 //!    excepts the Shell's crates from its list for GPL-2.0-only alone, by
 //!    name, and nothing else.
 
@@ -111,34 +113,16 @@ pub const SHELL: &str = "GPL-2.0-only";
 /// The decision the Shell's licence and boundary are under.
 const BOUNDARY: &str = "D-20261223-0532";
 
-/// The licences a program conveyed under GPL-2.0-only may link: the
-/// permissive ones the Free Software Foundation lists as compatible with
-/// the GPL, version 2 (Apache-2.0 is not; its LLVM exception makes it so;
-/// CC-BY-4.0 joins version 3 alone), the LGPL of version 2.1, MPL-2.0,
-/// whose secondary licences name the GPL, version 2, and the GPL of version
-/// 2 itself. In the table's order.
-pub const JOINS_SHELL: [&str; 20] = [
-    "0BSD",
-    "Apache-2.0 WITH LLVM-exception",
-    "BSD-2-Clause",
-    "BSD-3-Clause",
-    "BSL-1.0",
-    "bzip2-1.0.6",
-    "CC0-1.0",
-    "ISC",
-    "MIT",
-    "MIT-0",
-    "NCSA",
-    "Unicode-3.0",
-    "Unicode-DFS-2016",
-    "Unlicense",
-    "Zlib",
-    "LGPL-2.1-only",
-    "LGPL-2.1-or-later",
-    "MPL-2.0",
-    "GPL-2.0-or-later",
-    "GPL-2.0-only",
-];
+/// Whether a program conveyed under GPL-2.0-only, the Shell's, may link
+/// code under `licence`: the table's own column, [`Licence::joins_gpl2`],
+/// one table and no second list (D-20261230-0011-3). Apache-2.0 is not
+/// among them, nor Apache-2.0 with the LLVM exception alone: a package that
+/// offers MIT beside either is taken by MIT.
+fn joins_shell(licence: &str) -> bool {
+    LICENCES
+        .iter()
+        .any(|row| row.joins_gpl2 && row.id == licence)
+}
 
 /// Whether the package `name` is a crate of the atomos Shell: the program
 /// `atomos-aosh` and its parts `atomos-aosh-<part>`, `atomos-aosh-sys`
@@ -1016,10 +1000,13 @@ fn linked<'a>(metadata: &'a Metadata, root: &'a str) -> BTreeSet<&'a str> {
 }
 
 /// Every edge of `metadata` between a member of atomos's and one of the
-/// Shell's, either way and of any kind, into `found`: the Shell links
-/// nothing of atomos, and atomos nothing of the Shell (D-20261223-0532).
-/// A path between the two runs through such an edge, since no package
-/// outside the workspace depends on a member.
+/// Shell's, either way and of any kind, into `found`, but an edge from the
+/// Shell to a shared part ([`SHARED`]): atomos links nothing of the Shell,
+/// and the Shell of atomos's only its shared parts, offered under MIT
+/// beside Apache-2.0 and held permissive in their whole graph
+/// (D-20261223-0532, as D-20261230-0011-4 amends it). A path between the
+/// two runs through such an edge, since no package outside the workspace
+/// depends on a member.
 fn boundary(workspace: &str, metadata: &Metadata, found: &mut Vec<String>) {
     for node in metadata
         .resolve
@@ -1038,9 +1025,10 @@ fn boundary(workspace: &str, metadata: &Metadata, found: &mut Vec<String>) {
             let Some(to) = metadata.package(&edge.pkg) else {
                 continue;
             };
-            if is_shell(&from.name) != is_shell(&to.name) {
+            let shared = is_shell(&from.name) && to.license.as_deref() == Some(SHARED);
+            if is_shell(&from.name) != is_shell(&to.name) && !shared {
                 found.push(format!(
-                    "{workspace}: {} depends on {}, across the atomos Shell's licence boundary: no crate of atomos links one of the Shell's, and the Shell none of atomos's, by any edge; share what both need as data or across a process ({BOUNDARY})",
+                    "{workspace}: {} depends on {}, across the atomos Shell's licence boundary: no crate of atomos links one of the Shell's, and the Shell of atomos's only its shared parts, offered under {SHARED}; share what else both need as data or across a process ({BOUNDARY}, {OFFERED})",
                     from.name, to.name
                 ));
             }
@@ -1051,7 +1039,8 @@ fn boundary(workspace: &str, metadata: &Metadata, found: &mut Vec<String>) {
 /// The program of the Shell `package` held to its licence: every package it
 /// links outside the workspace has an alternative of its licence that
 /// GPL-2.0-only takes in, each one that has none into `found`. (A member it
-/// links is the Shell's own: [`boundary`] says any other.)
+/// links is the Shell's own or a shared part, whose own graph REQ-DEP-286
+/// holds: [`boundary`] says any other.)
 fn shell_program(
     workspace: &str,
     metadata: &Metadata,
@@ -1066,11 +1055,9 @@ fn shell_program(
         let Some((licence, alternatives)) = read.get(id) else {
             continue;
         };
-        let joins = alternatives.iter().any(|alternative| {
-            alternative
-                .iter()
-                .all(|licence| JOINS_SHELL.contains(&licence.as_str()))
-        });
+        let joins = alternatives
+            .iter()
+            .any(|alternative| alternative.iter().all(|licence| joins_shell(licence)));
         if !joins {
             let name = metadata
                 .package(id)
@@ -1261,8 +1248,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        ADOPTED, ATOMOS, BOTH, Beside, Class, Computed, DESKTOP, Held, JOINS_SHELL, LICENCES,
-        Policy, SHARED, SHELL, Unread, alternatives, chosen, classed, conveyed, held, is_shell,
+        ADOPTED, ATOMOS, BOTH, Beside, Class, Computed, DESKTOP, Held, LICENCES, Policy, SHARED,
+        SHELL, Unread, alternatives, chosen, classed, conveyed, held, is_shell, joins_shell,
         listed, members_under, sharable,
     };
     use crate::deps::metadata::{
@@ -1865,7 +1852,7 @@ mod tests {
             &[("tool", "atomos-aosh-part", Some("dev"))],
             &["tool", "atomos-aosh-part"],
             &[
-                "case: tool depends on atomos-aosh-part, across the atomos Shell's licence boundary: no crate of atomos links one of the Shell's, and the Shell none of atomos's, by any edge; share what both need as data or across a process (D-20261223-0532)",
+                "case: tool depends on atomos-aosh-part, across the atomos Shell's licence boundary: no crate of atomos links one of the Shell's, and the Shell of atomos's only its shared parts, offered under MIT OR Apache-2.0; share what else both need as data or across a process (D-20261223-0532, D-20261230-0011-4)",
             ],
             &[],
         ),
@@ -1878,8 +1865,19 @@ mod tests {
             &[("atomos-aosh", "kit", Some("build"))],
             &["atomos-aosh", "kit"],
             &[
-                "case: atomos-aosh depends on kit, across the atomos Shell's licence boundary: no crate of atomos links one of the Shell's, and the Shell none of atomos's, by any edge; share what both need as data or across a process (D-20261223-0532)",
+                "case: atomos-aosh depends on kit, across the atomos Shell's licence boundary: no crate of atomos links one of the Shell's, and the Shell of atomos's only its shared parts, offered under MIT OR Apache-2.0; share what else both need as data or across a process (D-20261223-0532, D-20261230-0011-4)",
             ],
+            &[],
+        ),
+        (
+            "the Shell linking a shared part of atomos's, MIT beside Apache-2.0",
+            &[
+                ("atomos-aosh", SHELL, "bin", None),
+                ("part", SHARED, "lib", None),
+            ],
+            &[("atomos-aosh", "part", None)],
+            &["atomos-aosh", "part"],
+            &[],
             &[],
         ),
     ];
@@ -2191,14 +2189,19 @@ mod tests {
         ] {
             assert_eq!(is_shell(name), shell, "{name}");
         }
-        assert!(!JOINS_SHELL.contains(&ATOMOS));
-        assert!(!JOINS_SHELL.contains(&"CC-BY-4.0"));
-        assert!(JOINS_SHELL.contains(&SHELL));
-        // Every licence of the list is one the table classes; the Shell's
-        // own is the one incompatible with atomos's that it takes.
-        for id in JOINS_SHELL {
-            let licence = classed(id).expect("classed");
-            assert!(licence.class != Class::Incompatible || id == SHELL, "{id}");
+        assert!(!joins_shell(ATOMOS));
+        assert!(!joins_shell("Apache-2.0 WITH LLVM-exception"));
+        assert!(!joins_shell("CC-BY-4.0"));
+        assert!(joins_shell(SHELL));
+        assert!(joins_shell("MIT"));
+        // Every licence it takes is one the table classes; the Shell's own
+        // is the one incompatible with atomos's that it takes.
+        for licence in LICENCES.iter().filter(|licence| joins_shell(licence.id)) {
+            assert!(
+                licence.class != Class::Incompatible || licence.id == SHELL,
+                "{}",
+                licence.id
+            );
         }
     }
 
