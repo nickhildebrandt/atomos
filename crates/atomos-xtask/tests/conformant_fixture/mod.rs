@@ -286,10 +286,21 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
          | Path | Level | Requirements | Why |\n| --- | --- | --- | --- |\n\
          | crates/atomos-alpha/ | minor | CONTRIBUTING §5 | the library |\n\
          | crates/atomos-cli/ | minor | CONTRIBUTING §5 | the program |\n\
+         | crates/atomos-config/ | minor | CONTRIBUTING §5 | the configuration |\n\
+         | crates/atomos-desktop-kit/ | minor | CONTRIBUTING §5 | the app kit |\n\
+         | crates/atomos-dyndns/ | minor | CONTRIBUTING §5 | the address's record |\n\
+         | crates/atomos-engine/ | minor | CONTRIBUTING §5 | the planner |\n\
          | crates/atomos-epoch/ | minor | CONTRIBUTING §5 | the epochs |\n\
          | crates/atomos-hardware/ | minor | CONTRIBUTING §5 | the processor's level |\n\
+         | crates/atomos-keyring/ | minor | CONTRIBUTING §5 | the open vault |\n\
+         | crates/atomos-login/ | minor | CONTRIBUTING §5 | the login daemon |\n\
+         | crates/atomos-modules/ | minor | CONTRIBUTING §5 | the modules |\n\
+         | crates/atomos-program-manifest/ | minor | CONTRIBUTING §5 | the programs' manifests |\n\
+         | crates/atomos-programs/ | minor | CONTRIBUTING §5 | the programs |\n\
          | crates/atomos-secret/ | minor | CONTRIBUTING §5 | the secrets |\n\
+         | crates/atomos-terminal-text/ | minor | CONTRIBUTING §5 | text as a terminal shows it |\n\
          | crates/atomos-wayland/ | minor | CONTRIBUTING §5 | the protocol |\n\
+         | crates/atomos-wayland-protocols/ | minor | CONTRIBUTING §5 | the protocols |\n\
          | crates/atomos-wayland-server/ | minor | CONTRIBUTING §5 | the server's wire |\n\
          | crates/atomos-xtask/ | minor | CONTRIBUTING §5 | the tasks |\n",
     ),
