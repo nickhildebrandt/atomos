@@ -651,6 +651,27 @@ workloads:
         # a choice where both keep data that is backed up, refused written
         # elsewhere. `together` is recommended.
         restore: apart
+    # The variables its program is started with that take a secret of the
+    # project's vault, each by its name, with one source: `secret_file`, the
+    # absolute path of the file /run/secrets/<name> that holds it, or
+    # `secret`, the value itself -- the held finding secret-in-environment.
+    # A secret under a name a web framework puts into its pages -- VITE_,
+    # NEXT_PUBLIC_ and their kind -- is the held finding
+    # secret-in-public-variable. Default: none.
+    environment:
+      # The variable's name, as the program reads it. Required.
+      - name: STRIPE_SECRET_KEY_FILE
+        secret_file: vault:stripe-key
+      - name: SECRET_KEY_BASE
+        secret: vault:shop-key-base
+    # Secrets it reads as files under /run/secrets with no variable, each
+    # named by its entry. Default: none.
+    secret_files: [vault:shop-signing]
+    # The entries of the project's vault the build makes for it, of those
+    # it reads -- 256 random bits nobody chose, changed by overlapping
+    # generations when an operator asks; past 90 days `atomos validate`
+    # advises it. Default: none.
+    generated: [vault:shop-key-base]
     # The endpoint it serves its own metrics at, on its pods (roadmap
     # M5.167). Default: none.
     metrics:
@@ -764,7 +785,7 @@ acknowledge:
     digest: 36717b6efa1ecbb127c81f7195e0a5fae50113e54ca427cbbc63db25465148a5
     because: the minimum is held once the login daemon is in the images (M6.29)
   - warning: unbuilt-workloads
-    digest: fa74d85eee8a038088663bb7810a572c8a24b48f2f2bcea3289939753c4755a8
+    digest: dc17c88c1c090a5c73cb0b390ff3394910b2329300e3e682156acd82d9f9a7c6
     because: the workloads are checked now and run once their images and providers are (M5.35)
   - warning: local-state
     subject: search
@@ -797,6 +818,10 @@ acknowledge:
     subject: shop
     digest: ba023034a19017f3aa5f1a8fd99fc84d3ba542b8c4503c2c025eee91821616f9
     because: the shop's metrics answer a token alone, of a role that reads nothing else
+  - warning: secret-in-environment
+    subject: shop
+    digest: 9929aca07bd35a3619c455fd223bb0e5c6fc12f10e1c9034ad7ed060262b2a59
+    because: the shop's framework reads its key base from the environment alone
 
 # Each single machine's SSH host key, which the project's SSH host
 # authority certifies at every build of the machine, for its names (decision

@@ -14,7 +14,9 @@
 //!   where the machine's was lost seals nothing an installed machine opens.
 //! - **`rotate`** replaces a key by a new one and records the old as
 //!   replaced: the recovery key, the administrator's own key (Q-389), and
-//!   what the project derives into its vault ([`crate::derived`]).
+//!   what the project derives into its vault ([`crate::derived`]); and
+//!   moves the rotation of an entry the build makes for a workload one
+//!   phase by overlapping generations ([`crate::generations`]).
 //! - **`retire`** takes away a key a rotation replaced, once nothing needs
 //!   it: the administrator's key before its last renewal, and the SSH host
 //!   authority a rotation replaced (decision 0268).
@@ -37,7 +39,7 @@ use atomos_output::{Output, Summary, Verbatim};
 use crate::command_line::arguments::{Created, Keys, RecoveryWriting, Rehearsal, Retired, Rotated};
 use crate::derived;
 use crate::vault::{self, Asking};
-use crate::{admin, material, reading, ssh_hosts};
+use crate::{admin, generations, material, reading, ssh_hosts};
 
 /// `atomos key <verb> <key>`: each verb, for the kind it names, in the
 /// project `-p/--project` names or the one in the working directory.
@@ -101,6 +103,11 @@ pub(crate) fn command(what: &Keys, yes: bool, output: &Output) -> Result<(), Err
                     alone("administrator", &derived_flags)?;
                     alone("administrator", &recovery_flags(writing))?;
                     admin::renew::renew(&project, false, &asking, output)
+                }
+                Rotated::WorkloadSecret => {
+                    alone("workload-secret", &recovery_flags(writing))?;
+                    alone("workload-secret", &[("--at-once", *at_once)])?;
+                    generations::rotated(&project, of.as_deref(), &asking, output)
                 }
                 derived => {
                     alone(&word(*derived), &recovery_flags(writing))?;

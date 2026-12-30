@@ -139,6 +139,14 @@ pub struct Manifest {
     /// which reads the record and no configuration, judges a machine by as
     /// the installer does (decision 0099 as amended 2026-12-24).
     pub hardware_configuration: atomos_hardware::fitness::Configuration,
+    /// The generations of each entry of the project's vault the workloads
+    /// of the machine's cluster are given, as the image was built with
+    /// them, in the entries' order: what a rotation's next phase waits to
+    /// find in the record of the version each member was published last --
+    /// never a clock (decision 0060 as amended 2026-12-30). Empty for a
+    /// machine of no cluster, and where its workloads name no entry the
+    /// vault holds.
+    pub vault_entries: Vec<atomos_config::workload::projection::VaultEntry>,
 }
 
 /// One port a service of the image answers on, on one network: an opening
@@ -801,6 +809,10 @@ impl Manifest {
             hardware_warnings: atomos_config::requirements::acknowledged(config),
             services: services(config),
             hardware_configuration: atomos_config::requirements::configuration(config),
+            vault_entries: config
+                .cluster
+                .as_ref()
+                .map_or_else(Vec::new, atomos_config::project::Cluster::vault_entries),
         }
     }
 
@@ -990,6 +1002,15 @@ pub fn acknowledged(record: &str) -> Option<atomos_config::requirements::Acknowl
 pub fn configuration(record: &str) -> Option<atomos_hardware::fitness::Configuration> {
     let record: atomos_json::Value = atomos_json::from_str(record).ok()?;
     atomos_json::from_value(record.get("hardware_configuration")?.clone()).ok()
+}
+
+/// The generations of each entry of the project's vault the image of the
+/// record `record` was built with ([`Manifest::vault_entries`]). Nothing
+/// where the text is no record, or says none.
+#[must_use]
+pub fn vault_entries(record: &str) -> Option<Vec<atomos_config::workload::projection::VaultEntry>> {
+    let record: atomos_json::Value = atomos_json::from_str(record).ok()?;
+    atomos_json::from_value(record.get("vault_entries")?.clone()).ok()
 }
 
 /// Every package `dpkg` says is installed, by name, with its checksum as the
@@ -1861,5 +1882,30 @@ pub(crate) mod tests {
             Some(Err(unreadable)) if unreadable.version == "unstable"
         ));
         assert_eq!(generations("not a record", &components), None);
+    }
+
+    /// Verifies: REQ-CLUSTER-140. Technique: round trip, partition. Oracle:
+    /// the record's own writer --
+    /// what a record keeps of the generations of the vault's entries its
+    /// image was built with is read back as written; a machine of no
+    /// cluster keeps none; a text that is no record, or keeps none, says
+    /// nothing.
+    #[test]
+    fn the_vault_s_generations_an_image_was_built_with_are_read_back_as_written() {
+        let mut record = a_record();
+        assert_eq!(record.vault_entries, []);
+        assert_eq!(super::vault_entries(&record.json()), Some(Vec::new()));
+        record.vault_entries = vec![atomos_config::workload::projection::VaultEntry {
+            entry: "shop-key".to_owned(),
+            active: 2,
+            kept: vec![1, 2],
+        }];
+        assert_eq!(
+            super::vault_entries(&record.json()),
+            Some(record.vault_entries.clone())
+        );
+        for without in ["{}", "not JSON", r#"{"vault_entries": 1}"#] {
+            assert_eq!(super::vault_entries(without), None, "{without}");
+        }
     }
 }
