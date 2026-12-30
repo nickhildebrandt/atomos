@@ -7,7 +7,10 @@
 //! its own beside the journal; that the journal is kept on the pool where
 //! there is one -- journald says so itself, when it moves what it held in
 //! memory there -- and nowhere but in memory where there is not; and that
-//! nothing is handed to a syslog daemon there is none of.
+//! nothing is handed to a syslog daemon there is none of. Where the journal
+//! is on the pool, journald is synchronised before it is asked to leave it
+//! as the machine stops (REQ-OBSERVE-391), over the package's stop as the
+//! package ships it.
 //!
 //! Where the journal is kept, each person reads the entries of their own
 //! programs, and neither the system's nor another person's, and an
@@ -21,11 +24,12 @@
 //! given and what the filesystem leaves -- on a machine with little memory,
 //! less than 64 MiB -- so the number it says is not the number it was told.
 
-use super::{Breaker, Check, Expectation, Level, Origin, Why, answers, quoted, reading};
+use super::{Breaker, Check, Expectation, Level, Origin, Section, Why, answers, quoted, reading};
 use crate::accounts::OF_THE_MOMENT;
 use crate::schema::Config;
 use crate::schema::journal::{
-    DATASET, DIRECTORY, RETENTION, VOLATILE_DIRECTORY, for_journald, retention_kept,
+    DATASET, DIRECTORY, FLUSH, RELINQUISH, RETENTION, SYNCHRONISED_STOP, VOLATILE_DIRECTORY,
+    for_journald, retention_kept,
 };
 use crate::schema::storage::dataset;
 
@@ -312,8 +316,47 @@ fn where_kept(config: &Config) -> Vec<Expectation> {
             ],
         },
     });
+    out.push(synchronised_at_stop(on_the_pool.clone()));
     out.push(read_by_whom(on_the_pool));
     out
+}
+
+/// Where the package ships its units, [`FLUSH`] among them.
+const PACKAGE_UNITS: &str = "/usr/lib/systemd/system";
+
+/// journald synchronised before it leaves the pool (REQ-OBSERVE-391): what
+/// systemd runs to stop [`FLUSH`] is `journalctl --sync`, then the
+/// package's `--smart-relinquish-var`, and nothing else -- and the package's
+/// own stop is still that one command, which the image's drop-in restates
+/// after the synchronisation: a package that stops otherwise fails it,
+/// never left out from under the drop-in unseen. Broken by a drop-in that
+/// puts the package's stop back alone, mended by taking it away.
+fn synchronised_at_stop(origin: Origin) -> Expectation {
+    // The package's stop as its unit says it, by systemd's search path.
+    let shipped = format!("journalctl {RELINQUISH}");
+    let synchronised = SYNCHRONISED_STOP.map(|argv| argv.join(" ")).join("\n");
+    Expectation {
+        breaker: super::dropped_in(
+            FLUSH,
+            Section::Service,
+            &format!("ExecStop=\nExecStop={shipped}\n"),
+        ),
+        id: "journal:synchronised_at_stop".to_owned(),
+        level: Level::Two,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "stop=$(systemctl show -P ExecStop {FLUSH} | sed -n 's/^.* argv\\[\\]=\\([^;]*\\) ;.*$/\\1/p') \
+                     && test \"$stop\" = {} && test \"$(sed -n 's/^ExecStop=//p' {PACKAGE_UNITS}/{FLUSH})\" = {}",
+                    quoted(&synchronised),
+                    quoted(&shipped),
+                ),
+            ],
+        },
+    }
 }
 
 /// What journald writes now goes to the kept journal (Q-287): a line of this
