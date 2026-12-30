@@ -3,9 +3,10 @@
 //! Verifies: REQ-IMAGE-1, REQ-IMAGE-2, REQ-IMAGE-3, REQ-IMAGE-324, REQ-BUILD-703, REQ-BUILD-795. Technique: property. Oracle: invariant.
 //!
 //! A program or a library as `atomos_elf` reads it: what it asks of the
-//! loader, the libraries it loads itself by its dlopen notes, its dynamic
-//! symbols and their versions, whether it keeps LLVM's coverage counters,
-//! how it was linked to be hard to exploit, its property note among it,
+//! loader, the libraries it loads itself by its dlopen notes, its build
+//! ID, its dynamic symbols and their versions, whether it keeps LLVM's
+//! coverage counters, how it was linked to be hard to exploit, its
+//! property note among it,
 //! whether it is a library or a program, a library's interface to a linker,
 //! whether its header alone says a relocatable object (of either class and
 //! byte order), what its `.comment` section says made it, and its variadic
@@ -35,6 +36,7 @@ fn exercise(data: &[u8]) {
     let measured = atomos_elf::measured(data);
     let hardening = atomos_elf::hardening(data);
     let dlopen = atomos_elf::dlopen(data);
+    let build_id = atomos_elf::build_id(data);
     let symbols = atomos_elf::symbols(data);
     let comments = atomos_elf::comments(data);
     let library = atomos_elf::library(data);
@@ -81,6 +83,7 @@ fn exercise(data: &[u8]) {
             assert_eq!(measured, Err(error));
             assert_eq!(hardening, Err(error));
             assert_eq!(dlopen, Err(error));
+            assert_eq!(build_id, Err(error));
             assert_eq!(symbols, Err(error));
             assert_eq!(library, Err(error));
             assert_eq!(interface, Err(error));
@@ -120,6 +123,18 @@ fn exercise(data: &[u8]) {
             !relocatable,
             "a library or a program is no relocatable object"
         );
+    }
+    // The notes are walked alike for both: what one refuses, the other
+    // refuses for the same reason -- but a dlopen note's description,
+    // which dlopen alone reads.
+    match &dlopen {
+        Ok(_) | Err(atomos_elf::Error::DlopenMalformed(_)) => assert!(build_id.is_ok()),
+        Err(error) => assert_eq!(build_id, Err(*error)),
+    }
+    // A build ID found is bytes of the file's own.
+    if let Ok(Some(id)) = build_id {
+        let whole = data.as_ptr_range();
+        assert!(whole.start <= id.as_ptr() && id.as_ptr_range().end <= whole.end);
     }
     if let Ok(entries) = dlopen {
         assert!(entries.iter().all(|entry| !entry.sonames.is_empty()));

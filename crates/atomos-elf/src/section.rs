@@ -19,7 +19,8 @@
 //! ([`crate::relocatable`]).
 
 use super::Error;
-use super::dynamic::{slice, u16_at, u32_at, u64_at};
+use super::dynamic::{u16_at, u32_at, u64_at};
+use super::image::Image;
 
 /// The file header's index of the table of section names that says the
 /// first section's header holds it instead.
@@ -34,6 +35,11 @@ const SHT_NULL: u32 = 0;
 /// A section's type that holds no bytes in the file (`SHT_NOBITS`), as
 /// `.bss` does.
 pub(super) const SHT_NOBITS: u32 = 8;
+
+/// A section's flag that says its bytes are compressed (`SHF_COMPRESSED`):
+/// a header of their compression (`Elf64_Chdr`) and the compressed stream,
+/// never the section's contents themselves.
+pub(super) const SHF_COMPRESSED: u64 = 0x800;
 
 /// One section, as its header says it (the System V gABI, "Sections"):
 /// its name, out of the table of names, its type, its flags, the two
@@ -63,6 +69,44 @@ pub struct Section<'a> {
     pub bytes: Option<&'a [u8]>,
 }
 
+/// One section by its name, as [`sections`] reads it: its header's fields
+/// and where in the file its bytes lie and how many, which are read only
+/// where a reader asks for them ([`Named::read`]) -- so that a file on
+/// its disk is read for the section asked for alone.
+pub(super) struct Named<'a> {
+    pub(super) name: &'a [u8],
+    pub(super) kind: u32,
+    pub(super) flags: u64,
+    link: u32,
+    info: u32,
+    address: u64,
+    pub(super) offset: u64,
+    pub(super) size: u64,
+}
+
+impl<'a> Named<'a> {
+    /// The section with its bytes out of `image`, the file it was named
+    /// in: none of them for a section that holds none in the file.
+    pub(super) fn read(&self, image: Image<'a>) -> Section<'a> {
+        // None of the file's bytes, at its start: a slice of the file
+        // still, as every section's bytes are.
+        let bytes = if self.kind == SHT_NULL || self.kind == SHT_NOBITS {
+            image.slice(0, 0)
+        } else {
+            image.slice(self.offset, self.size)
+        };
+        Section {
+            name: self.name,
+            kind: self.kind,
+            flags: self.flags,
+            link: self.link,
+            info: self.info,
+            address: self.address,
+            bytes,
+        }
+    }
+}
+
 /// A section header: its name, as an offset into the table of names, its
 /// type, its flags, its address, where in the file the section lies and
 /// how long it is, the two fields another section is named by, and its
@@ -80,7 +124,7 @@ pub(super) struct Header {
     pub(super) alignment: u64,
 }
 
-/// Every section header of `binary`, an ELF64 file whose file header is
+/// Every section header of `image`, an ELF64 file whose file header is
 /// whole, in their order, and the index of the section that holds their
 /// names (0 for none): none for a file that has no section headers, as a
 /// stripped-down one may not.
@@ -90,11 +134,12 @@ pub(super) struct Header {
 /// [`Error::HeaderCut`] for a file header cut short,
 /// [`Error::SectionsOutside`] for headers past the file, and
 /// [`Error::SectionHeaderSize`] for headers of another size than ELF64's.
-pub(super) fn headers(binary: &[u8]) -> Result<Option<(Vec<Header>, u32)>, Error> {
-    let offset = u64_at(binary, 0x28).ok_or(Error::HeaderCut)?;
-    let size = u64::from(u16_at(binary, 0x3a).ok_or(Error::HeaderCut)?);
-    let mut count = u64::from(u16_at(binary, 0x3c).ok_or(Error::HeaderCut)?);
-    let mut names = u32::from(u16_at(binary, 0x3e).ok_or(Error::HeaderCut)?);
+pub(super) fn headers(image: Image<'_>) -> Result<Option<(Vec<Header>, u32)>, Error> {
+    let file = image.slice(0, 64).ok_or(Error::HeaderCut)?;
+    let offset = u64_at(file, 0x28).ok_or(Error::HeaderCut)?;
+    let size = u64::from(u16_at(file, 0x3a).ok_or(Error::HeaderCut)?);
+    let mut count = u64::from(u16_at(file, 0x3c).ok_or(Error::HeaderCut)?);
+    let mut names = u32::from(u16_at(file, 0x3e).ok_or(Error::HeaderCut)?);
     if offset == 0 {
         return Ok(None);
     }
@@ -103,20 +148,27 @@ pub(super) fn headers(binary: &[u8]) -> Result<Option<(Vec<Header>, u32)>, Error
     if size != 64 {
         return Err(Error::SectionHeaderSize);
     }
-    let first = header(binary, offset, size, 0)?;
+    let outside = Error::SectionsOutside;
+    let first = header(image.slice(offset, size).ok_or(outside)?)?;
     if count == 0 {
         count = first.size;
     }
     if names == SHN_XINDEX {
         names = first.link;
     }
-    let headers = (0..count)
-        .map(|index| header(binary, offset, size, index))
-        .collect::<Result<Vec<Header>, Error>>()?;
-    Ok(Some((headers, names)))
+    // The table read as one place: it is outside the file where any of its
+    // headers is.
+    let table = count
+        .checked_mul(size)
+        .and_then(|length| image.slice(offset, length))
+        .ok_or(outside)?;
+    (table.as_chunks::<64>().0.iter())
+        .map(|each| header(each.as_slice()))
+        .collect::<Result<Vec<Header>, Error>>()
+        .map(|headers| Some((headers, names)))
 }
 
-/// Every section of `binary`, an ELF64 file whose file header is whole, in
+/// Every section of `image`, an ELF64 file whose file header is whole, in
 /// the order of their headers: none for a file that has no section
 /// headers, as a stripped-down one may not, and none for sections without
 /// a table of their names (`SHN_UNDEF`), which name nothing. A name ends
@@ -129,8 +181,8 @@ pub(super) fn headers(binary: &[u8]) -> Result<Option<(Vec<Header>, u32)>, Error
 ///
 /// As [`headers`], and [`Error::SectionNamesOutside`] for a table of
 /// names, or a name, past its section.
-pub(super) fn sections(binary: &[u8]) -> Result<Vec<Section<'_>>, Error> {
-    let Some((headers, names_index)) = headers(binary)? else {
+pub(super) fn sections(image: Image<'_>) -> Result<Vec<Named<'_>>, Error> {
+    let Some((headers, names_index)) = headers(image)? else {
         return Ok(Vec::new());
     };
     // Sections without a table of their names (SHN_UNDEF): none is named
@@ -141,7 +193,7 @@ pub(super) fn sections(binary: &[u8]) -> Result<Vec<Section<'_>>, Error> {
     let names = usize::try_from(names_index)
         .ok()
         .and_then(|index| headers.get(index))
-        .and_then(|header| slice(binary, header.offset, header.size))
+        .and_then(|header| image.slice(header.offset, header.size))
         .ok_or(Error::SectionNamesOutside)?;
     let ends: Vec<usize> = names
         .iter()
@@ -159,52 +211,37 @@ pub(super) fn sections(binary: &[u8]) -> Result<Vec<Section<'_>>, Error> {
                 .get(ends.partition_point(|end| *end < start))
                 .copied()
                 .unwrap_or(names.len());
-            // None of the file's bytes, at its start: a slice of the
-            // file still, as every section's bytes are.
-            let bytes = if header.kind == SHT_NULL || header.kind == SHT_NOBITS {
-                binary.get(..0)
-            } else {
-                slice(binary, header.offset, header.size)
-            };
-            Ok(Section {
+            Ok(Named {
                 name: &names[start..end],
                 kind: header.kind,
                 flags: header.flags,
                 link: header.link,
                 info: header.info,
                 address: header.address,
-                bytes,
+                offset: header.offset,
+                size: header.size,
             })
         })
         .collect()
 }
 
-/// The section header at `index` of the table at `offset`, each `size`
-/// bytes.
+/// The section header `bytes`, 64 of them.
 ///
 /// # Errors
 ///
-/// [`Error::SectionsOutside`]: it lies past the file.
-fn header(binary: &[u8], offset: u64, size: u64, index: u64) -> Result<Header, Error> {
+/// [`Error::SectionsOutside`]: fewer bytes than a header's.
+fn header(bytes: &[u8]) -> Result<Header, Error> {
     let outside = Error::SectionsOutside;
-    let at = index
-        .checked_mul(size)
-        .and_then(|from| offset.checked_add(from))
-        .and_then(|at| usize::try_from(at).ok())
-        .ok_or(outside)?;
-    let header = binary
-        .get(at..at.checked_add(64).ok_or(outside)?)
-        .ok_or(outside)?;
     Ok(Header {
-        name: u32_at(header, 0).ok_or(outside)?,
-        kind: u32_at(header, 4).ok_or(outside)?,
-        flags: u64_at(header, 8).ok_or(outside)?,
-        address: u64_at(header, 16).ok_or(outside)?,
-        offset: u64_at(header, 24).ok_or(outside)?,
-        size: u64_at(header, 32).ok_or(outside)?,
-        link: u32_at(header, 40).ok_or(outside)?,
-        info: u32_at(header, 44).ok_or(outside)?,
-        alignment: u64_at(header, 48).ok_or(outside)?,
+        name: u32_at(bytes, 0).ok_or(outside)?,
+        kind: u32_at(bytes, 4).ok_or(outside)?,
+        flags: u64_at(bytes, 8).ok_or(outside)?,
+        address: u64_at(bytes, 16).ok_or(outside)?,
+        offset: u64_at(bytes, 24).ok_or(outside)?,
+        size: u64_at(bytes, 32).ok_or(outside)?,
+        link: u32_at(bytes, 40).ok_or(outside)?,
+        info: u32_at(bytes, 44).ok_or(outside)?,
+        alignment: u64_at(bytes, 48).ok_or(outside)?,
     })
 }
 
@@ -547,5 +584,28 @@ mod tests {
         ] {
             assert!(!is_elf(other), "{other:?}");
         }
+    }
+
+    /// Verifies: REQ-IMAGE-325. Technique: partition. Oracle: specification.
+    /// By the section's flags, held to the gABI's `SHF_COMPRESSED`, whose
+    /// section's bytes are a compression header and a stream: a section whose
+    /// bytes are compressed is refused, never handed on as what it holds; one
+    /// of any other flags is found as it is.
+    #[test]
+    fn a_compressed_section_is_refused_and_other_flags_are_read_past() {
+        let module = object(&[(".modinfo", PROGBITS, b"name=a\0")]);
+        let flags = headers(&module) + 64 + 8;
+        // SHF_ALLOC and SHF_MERGE | SHF_STRINGS, as a loaded section and a
+        // section of strings carry them.
+        for other in [0x2u8, 0x30] {
+            assert_eq!(
+                section(&with(&module, flags, &[other]), b".modinfo"),
+                Ok(Some(&b"name=a\0"[..]))
+            );
+        }
+        assert_eq!(
+            section(&with(&module, flags + 1, &[0x08]), b".modinfo"),
+            Err(Error::SectionCompressed)
+        );
     }
 }
