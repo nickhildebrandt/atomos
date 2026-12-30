@@ -191,7 +191,7 @@ fn disk_sectors(index: usize) -> u64 {
 /// The rule udev names the link of a disk on `bus` by.
 fn link_rule(bus: Bus) -> Rule {
     match bus {
-        Bus::Virtio => Rule::Attribute,
+        Bus::Virtio | Bus::Bridged => Rule::Attribute,
         Bus::Nvme => Rule::Nvme,
         Bus::Sata => Rule::Ata,
         Bus::Usb => Rule::Usb,
@@ -202,7 +202,7 @@ fn link_rule(bus: Bus) -> Rule {
 /// The word of `bus` in the golden.
 fn bus_word(bus: Bus) -> &'static str {
     match bus {
-        Bus::Virtio => "virtio",
+        Bus::Virtio | Bus::Bridged => "virtio",
         Bus::Nvme => "nvme",
         Bus::Sata => "sata",
         Bus::Usb => "usb",
@@ -371,7 +371,7 @@ fn golden_line(bus: Bus, raw: &[u8], links: &[&str]) -> String {
 /// -- or none where none of them carries one.
 fn udev_s_serial(bus: Bus, links: &[&str]) -> Option<String> {
     let (before, after) = match bus {
-        Bus::Virtio => ("virtio-", ""),
+        Bus::Virtio | Bus::Bridged => ("virtio-", ""),
         Bus::Nvme => ("nvme-QEMU_NVMe_Ctrl_", "_1"),
         Bus::Sata => ("ata-QEMU_HARDDISK_", ""),
         Bus::Usb => ("usb-QEMU_QEMU_HARDDISK_", "-0:0"),

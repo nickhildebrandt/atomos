@@ -11,8 +11,8 @@ use atomos_dbus::address::Address;
 
 use super::{
     Accelerator, BLOCK, Bus, CREDENTIALS_UNDER, Card, Credential, Disk, Display, End, Error,
-    Format, Forward, HANDED_PATH_LENGTH, HANDED_UNDER, HEADS, Handed, Identity, Machine, Network,
-    Place, Processor, Reboot, SANDBOX, Serial, Slots, Start, Written,
+    Format, Forward, HANDED_PATH_LENGTH, HANDED_UNDER, HEADS, Handed, Identity, Iommu, Machine,
+    Network, Place, Processor, Reboot, SANDBOX, Serial, Slots, Start, Written,
 };
 use crate::directory::name_in;
 
@@ -38,8 +38,8 @@ impl Machine {
     }
 
     /// Everything QEMU is told of it, in one order: its processors and
-    /// memory, its firmware and variables, nothing of QEMU's own defaults
-    /// or of the host's configuration, where its clock starts, its
+    /// memory, its firmware and variables, its IOMMU, nothing of QEMU's own
+    /// defaults or of the host's configuration, where its clock starts, its
     /// identity, its serial line, QMP,
     /// its TPM, its disks, its cards, what its firmware hands it, its ports,
     /// its screen, its sound card and its measurement's share -- each PCI
@@ -63,6 +63,12 @@ impl Machine {
         // Its system calls filtered ([`SANDBOX`]), before anything a guest
         // can reach is said.
         told.extend(["-sandbox", SANDBOX].map(str::to_owned));
+        // Its IOMMU before any PCI device: QEMU gives a device the address
+        // space it reaches memory through as it makes it, and one made
+        // before the IOMMU would reach memory around it.
+        if self.iommu == Iommu::Intel {
+            told.extend(["-device", "intel-iommu,intremap=on"].map(str::to_owned));
+        }
         // Nothing QEMU would add by itself, no configuration of the host's
         // own, and no window: its screen is asked over QMP, and where it has
         // monitors, they are told it over its D-Bus display's bus, before it
@@ -162,8 +168,8 @@ impl Machine {
         Ok(format!("dbus,addr={}", Address::of_socket(name)))
     }
 
-    /// What QEMU is told of its ports, its watchdog, its screen and the
-    /// trace of its card's VBE writes, its sound card and its measurement's
+    /// What QEMU is told of its ports, its watchdog, its screen, the events
+    /// it keeps, its sound card and its measurement's
     /// share, each device in its slot: the devices after its disks and
     /// cards.
     fn devices(&self, slots: &Slots) -> Result<Vec<String>, Error> {
@@ -208,23 +214,16 @@ impl Machine {
                 format!("{device}{heads},addr={slot:#04x}"),
             ]);
         }
-        if let Some(writes) = &self.vbe_writes {
-            // QEMU's trace event of a write to the card's VBE registers,
-            // into the file of its own messages, each stamped.
-            let file = writes.to_str().ok_or_else(|| Error::NotUnicode {
-                path: writes.clone(),
+        if let Some(traced) = &self.traced {
+            // QEMU's trace events, into the file of its own messages, each
+            // stamped.
+            let file = traced.file.to_str().ok_or_else(|| Error::NotUnicode {
+                path: traced.file.clone(),
             })?;
-            told.extend(
-                [
-                    "-trace",
-                    "vga_vbe_write",
-                    "-D",
-                    file,
-                    "-msg",
-                    "timestamp=on",
-                ]
-                .map(str::to_owned),
-            );
+            for event in &traced.events {
+                told.extend(["-trace".to_owned(), event.word().to_owned()]);
+            }
+            told.extend(["-D", file, "-msg", "timestamp=on"].map(str::to_owned));
         }
         if let Some(slot) = slots.sound {
             told.extend(
@@ -324,7 +323,12 @@ impl Machine {
     fn firmware(&self) -> Result<[String; 10], Error> {
         Ok([
             "-machine".to_owned(),
-            "q35,smm=on".to_owned(),
+            match self.iommu {
+                Iommu::None => "q35,smm=on",
+                // Interrupt remapping takes the interrupt controller split.
+                Iommu::Intel => "q35,smm=on,kernel-irqchip=split",
+            }
+            .to_owned(),
             "-global".to_owned(),
             "driver=cfi.pflash01,property=secure,value=on".to_owned(),
             "-global".to_owned(),
@@ -402,6 +406,15 @@ impl Disk {
                     format!("virtio-scsi-pci,id=scsi{index},addr={slot:#04x}"),
                 ];
                 format!("scsi-hd,drive=disk{index},bus=scsi{index}.0")
+            }
+            // Its port's chassis the slot's number, which no other port of
+            // the machine's has.
+            Place::Bridged(slot) => {
+                controller = vec![
+                    "-device".to_owned(),
+                    format!("pcie-root-port,id=port{index},chassis={slot},addr={slot:#04x}"),
+                ];
+                format!("virtio-blk-pci,drive=disk{index},bus=port{index}")
             }
         };
         if let Bus::Scsi { wwn: Some(wwn) } = self.bus {

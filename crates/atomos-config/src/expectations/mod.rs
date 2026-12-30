@@ -1283,6 +1283,22 @@ pub enum Check {
     /// the same whether the ID came from the ESP or was made for this boot.
     MachineIdKept,
 
+    /// The IOMMU translates what every PCI device of the machine reads and
+    /// writes, strictly (REQ-PERIPHERAL-101): the kernel registered an
+    /// IOMMU (`/sys/class/iommu`), every device is in a group, and no
+    /// group's domain lets a device reach memory untranslated (`identity`)
+    /// or keeps a mapping taken back until a batch (`DMA-FQ`). Whether a
+    /// Thunderbolt domain's firmware protects memory before the kernel
+    /// (`iommu_dma_protection`) is no part of it: that is the firmware's,
+    /// a finding of the machine's posture (REQ-PERIPHERAL-103).
+    ///
+    /// Asked of what the kernel made of its devices, never of the words on
+    /// its line: Intel's integrated GPU is untranslated under
+    /// `iommu.passthrough=0` alone. A virtual machine without an IOMMU holds
+    /// it, named by its signs ([`atomos_hardware::hypervisor`]): what its
+    /// devices reach is its host's to contain.
+    DevicesTranslated,
+
     /// Every socket and bus name of the running machine has an owner by
     /// the inventory's rules (roadmap M3.170): the
     /// unit whose control group made it or whose processes hold it, the
