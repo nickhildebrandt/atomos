@@ -11,10 +11,9 @@ mod common;
 use std::sync::Arc;
 
 use atomos_budget::{Budget, Limits as BudgetLimits};
-use atomos_paint::kurbo::{Affine, Rect, Shape as _};
+use atomos_geometry::{Affine, Cap, Join, Rect, Shape as _};
 use atomos_paint::list::colour::ColourSpace;
 use atomos_paint::list::paint::Paint;
-use atomos_paint::list::stroke::{Cap, Join};
 use atomos_paint::list::{FillRule, Kind};
 use atomos_pdf_interpret::provenance::SourceKind;
 use atomos_pdf_interpret::{FORM_DEPTH, Purpose};

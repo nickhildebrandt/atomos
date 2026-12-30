@@ -15,7 +15,7 @@
 //! its end, a flag that continues no triangle -- and the triangles read
 //! before it are drawn: as a short image keeps the rows it has.
 
-use atomos_paint::kurbo::Point;
+use atomos_geometry::Point;
 use atomos_pdf_syntax::object::{Array, Dictionary};
 
 use super::mesh::{Triangles, Vertex};

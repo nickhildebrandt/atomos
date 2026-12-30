@@ -11,7 +11,7 @@ mod common;
 use std::sync::Arc;
 
 use atomos_budget::{Budget, Limits as BudgetLimits, Resource};
-use atomos_paint::kurbo::{Affine, Point, Rect};
+use atomos_geometry::{Affine, Point, Rect};
 use atomos_paint::list::Kind;
 use atomos_paint::list::paint::{Extend, Geometry, Gradient, Paint, Shading};
 use atomos_pdf_interpret::Purpose;

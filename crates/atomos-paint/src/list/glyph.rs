@@ -8,7 +8,7 @@
 use std::fmt;
 use std::sync::Arc;
 
-use vello_cpu::kurbo::{Affine, BezPath, Rect};
+use atomos_geometry::{Affine, BezPath, Rect};
 
 use super::paint::Paint;
 use super::stroke::Stroke;
@@ -89,7 +89,7 @@ impl GlyphRun {
             .iter()
             .filter_map(|glyph| {
                 let outline = self.font.outline(glyph.id)?;
-                let bounds = vello_cpu::kurbo::Shape::bounding_box(&outline);
+                let bounds = atomos_geometry::Shape::bounding_box(&outline);
                 Some(
                     glyph
                         .transform
