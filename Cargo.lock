@@ -621,8 +621,6 @@ dependencies = [
 name = "atomos-ci"
 version = "0.1.0"
 dependencies = [
- "atomos-archive-decoder",
- "atomos-archive-encoder",
  "atomos-cargo",
  "atomos-cargo-workspace",
  "atomos-checksum",
@@ -665,6 +663,20 @@ dependencies = [
  "tempfile",
  "thiserror",
  "toml",
+]
+
+[[package]]
+name = "atomos-claims"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive-decoder",
+ "atomos-archive-encoder",
+ "atomos-error",
+ "atomos-output",
+ "atomos-test-world",
+ "atomos-testkit",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]
@@ -744,6 +756,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-terminal-text",
+ "atomos-test-handed",
  "atomos-test-harness",
  "atomos-test-image",
  "atomos-test-world",
@@ -5006,6 +5019,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-test-handed"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive-decoder",
+ "atomos-archive-encoder",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-test-harness"
 version = "0.1.0"
 dependencies = [
@@ -5034,6 +5056,7 @@ dependencies = [
  "atomos-modulekit",
  "atomos-program-manifest",
  "atomos-settings",
+ "atomos-test-handed",
  "atomos-test-world",
  "atomos-testkit",
  "hex",
@@ -5065,8 +5088,6 @@ dependencies = [
 name = "atomos-test-world"
 version = "0.1.0"
 dependencies = [
- "atomos-archive-decoder",
- "atomos-archive-encoder",
  "atomos-testkit",
  "hex",
  "proptest",
@@ -5128,6 +5149,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-systemd-client",
  "atomos-terminal-text",
+ "atomos-test-handed",
  "atomos-test-image",
  "atomos-test-world",
  "atomos-testkit",

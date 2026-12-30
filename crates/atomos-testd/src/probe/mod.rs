@@ -331,13 +331,13 @@ impl std::fmt::Debug for Handed {
 }
 
 /// What the prober was handed, if it was handed anything -- each file
-/// packed, as the test hands it ([`atomos_test_world::handed`]). The world
+/// packed, as the test hands it ([`atomos_test_handed`]). The world
 /// may be left out, by a machine that expects nothing of it.
 ///
 /// # Errors
 ///
 /// A file handed that is not the whole of a packed text, said by its name.
-pub(crate) fn handed() -> Result<Option<Handed>, atomos_test_world::handed::Unhanded> {
+pub(crate) fn handed() -> Result<Option<Handed>, atomos_test_handed::Unhanded> {
     // The device's driver is a module the kernel loads when it finds the
     // device; where nothing loaded it yet, asking costs nothing, and on a
     // machine without the device it finds nothing.
@@ -352,7 +352,7 @@ pub(crate) fn handed() -> Result<Option<Handed>, atomos_test_world::handed::Unha
 /// as the prober's `probed nothing`, where a file it was handed does not
 /// unpack.
 pub(crate) fn probed(
-    handed: Result<Option<Handed>, atomos_test_world::handed::Unhanded>,
+    handed: Result<Option<Handed>, atomos_test_handed::Unhanded>,
     run: impl FnOnce(&Handed) -> bool,
 ) -> bool {
     match handed {
@@ -371,14 +371,11 @@ pub(crate) fn probed(
 /// QEMU's firmware configuration shows it, each unpacked -- and, where it
 /// was handed anything, what the prober writes into `run` ([`written_into`]).
 /// A file not handed is none; one handed that does not unpack is the error.
-fn read_handed(
-    from: &Path,
-    run: &Path,
-) -> Result<Option<Handed>, atomos_test_world::handed::Unhanded> {
+fn read_handed(from: &Path, run: &Path) -> Result<Option<Handed>, atomos_test_handed::Unhanded> {
     let read = |name: &str| {
         std::fs::read(from.join(name).join("raw"))
             .ok()
-            .map(|bytes| atomos_test_world::handed::unpacked(name, &bytes))
+            .map(|bytes| atomos_test_handed::unpacked(name, &bytes))
             .transpose()
     };
     let (Some(claims), Some(networks), Some(wires)) =

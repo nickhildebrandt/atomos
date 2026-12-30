@@ -125,8 +125,8 @@ pub struct Lapse {
 }
 
 /// The command that refreshes the toolchain snapshot, as a failure says it.
-const REFRESH: &str = "cargo xtask schedule run toolchain-snapshot, and cargo xtask schedule \
-                       install for its timer";
+const REFRESH: &str = "cargo xtask schedule install, which lays the verifier and the timer, then \
+                       cargo xtask schedule run toolchain-snapshot";
 
 /// What moves the pin, as a failure says it.
 const UPDATE: &str = "rustup update stable, then raise the pin in its own commit";
@@ -580,8 +580,8 @@ mod tests {
             (
                 vec![
                     format!("  FAIL  {why}"),
-                    "        \u{2192} cargo xtask schedule run toolchain-snapshot, and cargo \
-                     xtask schedule install for its timer"
+                    "        \u{2192} cargo xtask schedule install, which lays the verifier \
+                     and the timer, then cargo xtask schedule run toolchain-snapshot"
                         .to_owned()
                 ],
                 Outcome::Failed(why)
