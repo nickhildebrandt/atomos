@@ -700,6 +700,16 @@ fn program(job: &Job, slot: &Slot, setting: &Setting<'_>, cores: usize) -> Progr
             .arg(job.id())
             .env(crate::inputs::SKIPS, &slot.skips)
             .env(crate::inputs::NOTE, &slot.note),
+        Work::Fuzz => Program::new(crate::plan::DELEGATED_SCOPE[0])
+            .args(&crate::plan::DELEGATED_SCOPE[1..])
+            .arg(crate::fuzzing::unit(std::process::id()))
+            .arg("--")
+            .arg(setting.driver)
+            .arg(crate::task::JOB)
+            .arg(job.id())
+            .env(crate::inputs::SKIPS, &slot.skips)
+            .env(crate::inputs::WORK, &slot.work)
+            .env(crate::inputs::NOTE, &slot.note),
         own => Program::new(setting.driver)
             .arg(crate::task::JOB)
             .arg(job.id())
@@ -2333,6 +2343,20 @@ mod tests {
             program(&job, &slot, &setting, 1).said(),
             "systemd-run --user --scope --slice-inherit --quiet --collect --property=Delegate=yes -- \
              /bin/atomos-xtask __job flakes/rounds"
+        );
+        let fuzz = Job {
+            stage: Stage::Fuzz,
+            name: "campaign",
+            work: Work::Fuzz,
+            ..job
+        };
+        assert_eq!(
+            program(&fuzz, &slot, &setting, 1).said(),
+            format!(
+                "systemd-run --user --scope --slice-inherit --quiet --collect --property=Delegate=yes \
+                 --unit=atomos-fuzz-{}.scope -- /bin/atomos-xtask __job fuzz/campaign",
+                std::process::id()
+            )
         );
     }
 

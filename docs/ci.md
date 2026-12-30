@@ -1076,19 +1076,51 @@ finds which class, and the escapes of each class -- reads them by these
 names, from the history of `develop`.
 
 The `fuzz` stage is the driver's own job too, `campaign`
-(`atomos_ci::fuzzing`): every target the index holds built by cargo-afl
-into `fuzz/target-afl`, for the baseline's processor; each seed measured
-in that program by `ci/fuzz-seeds.py measure`, a seed that fails or is too
-slow a finding and its target not fuzzed; every other target run by AFL
-at once for the campaign (`ATOMOS_FUZZ_SECONDS`, two minutes where it is
-unset), without AFL's dry run, each with the timeout its seeds' measure
-derived and two and a half minutes past the campaign to start and stop;
-and each run judged by `ci/fuzz-seeds.py judge`: how AFL ended and what it
-saved as a crash, each crash replayed outside AFL's fork server by the
-program AFL ran and by the plain build, built into `fuzz/target` for the
-targets that saved one, so that a crash of the fork server alone is said
-as the harness's, not the input's. What the helper names is a finding, and a helper that
-fails naming nothing is one; its own breakers are a test of the driver's.
+(`atomos_ci::fuzzing`), started in a delegated scope of the user's service
+manager of its own (`atomos-fuzz-<driver>.scope`): every target the index
+holds -- or those `ATOMOS_FUZZ_TARGETS` names alone, a change's own, a
+comma between -- built by cargo-afl into `fuzz/target-afl`, for the
+baseline's processor; each seed measured in that program by
+`ci/fuzz-seeds.py measure`, a seed that fails or is too slow a finding and
+its target not fuzzed; every other target run by AFL without its dry run,
+through the one admission the acceptance tests run by
+(`atomos_ci::admission`), each run a test in control groups of its own
+laid in the job's scope: at once no more than the cores the driver's
+ledger grants the stage (`ATOMOS_CI_JOB_CORES`, REQ-CI-358: the machine's
+as the run may use it, `ATOMOS_CI_CORES` where told), each started only
+where the host has free the most its run held in its last five runs
+(`memory-fuzz.tsv` in the machine's history; 448 MiB where never measured)
+beside four gibibytes and what the runs started have not yet touched --
+but for the first, which starts whatever is free when nothing runs, so that
+the stage always goes on. Each target is given its share of the campaign
+on a processor of its own -- `ATOMOS_FUZZ_SECONDS` (two minutes where it is
+unset) times the host's processors over the targets, rounded up
+(`ATOMOS_CI_CORES` where told, else the processors available; never
+`CARGO_BUILD_JOBS` nor the grant); the whole campaign where there are no
+more targets than processors -- the processor time it had when all ran at
+once, which took 545 targets' memory together and stood build hosts still
+([measurement 0519](measurements/0519-the-fuzz-stage-admitted-by-the-machine.md)).
+No target has less of the clock than it had where the grant is below the
+host's processors -- 48 of a build VM's 64 under `vm-run.sh` and
+`vm-gate.sh` -- the runs take longer than the campaign instead, by the
+host's processors over the grant. A share of the clock is not one of the
+processor: on a host other lanes' work holds, the admitted runs get less
+of the processors than all of them at once took, and make fewer
+executions (measurement 0519). The stage yields so (the coordinator's ruling
+of 2026-12-29), and says what each run had: the executions AFL made and the
+processor time its control groups spent, as a share of a processor through
+the seconds it was given, both kept with what it held
+(`memory-fuzz.tsv`). A target below half the executions of its last five
+counted runs in the tier, at their median, is listed as not fuzzed enough
+-- no failure -- for the nightly campaigns to take first. A run is cut
+150 s past its share; each is judged by `ci/fuzz-seeds.py judge`, how AFL
+ended and what it saved as a crash, each crash replayed outside AFL's fork
+server by the program AFL ran and by the plain build, built into
+`fuzz/target` for the targets that saved one, so that a crash of the fork
+server alone is said as the harness's, not the input's; the cut one fails
+as cut. What
+the helper names is a finding, and a helper that fails naming nothing is
+one; its own breakers are a test of the driver's.
 
 The `budgets` stage is where an absolute performance budget is judged
 strictly ([CONTRIBUTING §5d rule
@@ -2669,8 +2701,10 @@ ATOMOS_FLAKES_ROWS: the rows of its conditions the flakes stage's rounds take, b
   set for a flaky test hunted under the conditions it failed in
 ATOMOS_FLAKES_SEED: the seed a flakes run said, which draws its rounds again (default: drawn anew)
   set for a failure of a flakes run, run again as it ran
-ATOMOS_FUZZ_SECONDS: how many seconds the fuzz stage's campaign runs each target (default: 120)
+ATOMOS_FUZZ_SECONDS: how many seconds the fuzz stage's campaign runs, each target its share on a processor of its own (default: 120)
   set for a machine given to fuzzing, which no tier runs
+ATOMOS_FUZZ_TARGETS: the targets the fuzz stage fuzzes alone, by their names under fuzz/targets/ with a comma between (default: every target)
+  set for a change's own fuzz targets, fuzzed by themselves
 ATOMOS_PACKAGE_WORK: where the package stage checks the release's Debian package (default: target/package-check)
   set for a machine whose build directory has no room for the package's check
 ATOMOS_PROPTEST_CASES: how many cases each property test tries in a stage of ci/legacy.sh (default: 256)
@@ -3241,7 +3275,7 @@ otherwise (`ATOMOS_BLESS=1` writes it):
 <!-- schedule: begin -->
 | Job | Command | Schedule | Needs | Where |
 | --- | --- | --- | --- | --- |
-| Fuzzing | `cargo xtask schedule run fuzzing`: every fuzz target, `ATOMOS_FUZZ_SECONDS` long, rebuilt at each new `develop` | always, one run after another | AFL++ (`cargo-afl`) | the router's VM |
+| Fuzzing | `cargo xtask schedule run fuzzing`: every fuzz target, each its share of an `ATOMOS_FUZZ_SECONDS` campaign on a processor of its own, rebuilt at each new `develop` | always, one run after another | AFL++ (`cargo-afl`) | the router's VM |
 | Mutation | `cargo xtask __mutation run <results>`: the next part of every crate's mutants, the crates by risk -- the core, cryptography, the readers of what comes from outside, the rest -- each run again only where what decides its mutants moved, recorded in the results' `mutation.tsv` | always, one run after another | `cargo-mutants` and the tests' tools (`cargo xtask setup --for mutation`) | the build machines' idle class: every gate machine at the least priority it has (`CPUWeight=idle`, `Nice=19`, `IOSchedulingClass=idle`), a gate always first; each machine its own share `<i>/<n>` |
 | After-landing tier | `cargo xtask __after-landing run --repository <clone> --develop <record> --spool <spool> --into <target> --attention <file>`: the `after-landing` tier on the newest `develop`, in a fresh tree of it, the crates fetched once and every stage offline: the docs whole, every corpus replayed, the tests and the flakes' rounds of the crates the landed range changed -- where it puts every crate in scope, the tests judged once, by coverage's instrumented run -- the whole tree's coverage, its gaps lowered from its measure into the run's directory, a loss failed with its file named and given its owner and a day (decision 0358 point 2), within 90 minutes, a run past them `cut`, said, and never the start of the next range; develop's record kept of every test's and job's outcome, signature, time and level, each level that moved an event; each red new since the run before -- a test, a build that broke, the docs, a corpus's replay -- queued for the bisect's unit, three a run, or said for the duty with its log; a move no judging run started after within three hours said (`cargo xtask __after-landing overdue --develop <record> --spool <spool>`) | on each move of `develop`: the landing writes the move into the spool, whose `DirectoryNotEmpty=` path unit starts the run, one at a time, again after a run while a move waits; and every hour by a timer of its own, so that an unjudged run is run again | `cargo-llvm-cov`; a clone of the repository whose `develop` the landing moves, a spool directory the landing writes each move into (its top, and each block's lane and commits), develop's record, a target directory of the runner's own -- each the coordinator's to install, with the unit's `Nice=19` and `CPUWeight=1`, the lowest weight a unit takes, so that the queue's runs go first | a VM of the landing pool, at the lowest priority (the queue's runs first) |
 | After-landing bisect | `cargo xtask __after-landing bisect --repository <clone> --develop <record> --spool <spool> --into <target> --attention <file>`: each red the `after-landing` tier queued in develop's record, one at a time, the oldest first, by the one bisect engine over the landed batches -- a test's culprit proven by five runs red with it and five green without, a build's, the docs' or a replay's by one each way -- each bisect within four hours; the culprit's revert prepared as a commit under `refs/after-landing/reverts/`, written into the record's reverts for the queue's head (four a day) or proposed to the duty, and said; no branch moved, QA lands it; while a move waits in the spool, nothing is bisected and it exits 75, so that the move is judged first | by a timer of its own, ten minutes after its last start ended (`OnUnitInactiveSec=10min`), one start at a time | the clone, the spool, the record and a target directory of the bisect's own -- each the coordinator's to install, with the unit's `Nice=19`, `CPUWeight=idle` and `IOSchedulingClass=idle`: below the judging run, which keeps a weight | a VM of the landing pool, at the lowest priority (the queue's runs first) |

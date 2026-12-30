@@ -501,6 +501,20 @@ impl Job {
         does + &self.work_done()
     }
 
+    /// What the fuzz stage's job does, as a person reads it: the
+    /// driver's own program, in a scope delegated to it.
+    fn fuzz_done(&self) -> String {
+        format!(
+            "every fuzz target built instrumented, its seeds measured, fuzzed by AFL for its \
+             share of the campaign as the processors and the host's free memory admit it, and \
+             each run judged, the driver's own program in a delegated scope: {} \
+             --unit=atomos-fuzz-<driver>.scope -- cargo xtask {} {}",
+            DELEGATED_SCOPE.join(" "),
+            crate::task::JOB,
+            self.id()
+        )
+    }
+
     /// What [`Job::work`] does, as a person reads it.
     fn work_done(&self) -> String {
         let what = match &self.work {
@@ -538,9 +552,7 @@ impl Job {
             Work::Models => "every formal model proven by ProVerif as written and without each \
                              of its guards"
                 .to_owned(),
-            Work::Fuzz => "every fuzz target built instrumented, its seeds measured, fuzzed by \
-                           AFL for the campaign and each run judged"
-                .to_owned(),
+            Work::Fuzz => return self.fuzz_done(),
             Work::Deps(job) => job.does().to_owned(),
             Work::Docbuild(job) => job.does().to_owned(),
             Work::Binding => {
@@ -825,11 +837,12 @@ fn mutation_need(tier: Tier, machine: &Machine) -> Need {
 /// What the fuzz stage needs, of `whole`, the machine's ([`need_of`]): all
 /// of it, building into its own directory ([`whole_build`]), and no place
 /// of its own for a test program. AFL's runs are no test programs of the
-/// workspace: the stage runs in the run's home, not in places of its own
-/// (run.rs's `places`), as cargo-afl finds the runtime it built for the
-/// toolchain in the home's data (`XDG_DATA_HOME/afl.rs`) -- in a home of
-/// the job's own, every build of the stage failed, "AFL LLVM runtime was
-/// not built for Rust" (atomos-build13, 2026-12-29).
+/// workspace, and the fuzz stage admits them itself ([`crate::fuzzing`]):
+/// the stage runs in the run's home, not in places of its own (run.rs's
+/// `places`), as cargo-afl finds the runtime it built for the toolchain in
+/// the home's data (`XDG_DATA_HOME/afl.rs`) -- in a home of the job's own,
+/// every build of the stage failed, "AFL LLVM runtime was not built for
+/// Rust" (atomos-build13, 2026-12-29).
 fn fuzz_need(whole: Need) -> Need {
     Need {
         build: whole_build(Stage::Fuzz),
@@ -940,7 +953,8 @@ pub const fn rules_need(set: Set) -> Need {
 }
 
 /// How the driver starts a program in a delegated scope of its own -- the
-/// flakes stage's job, and an acceptance run ([`crate::control_groups::scope_asked`]):
+/// flakes stage's job, the fuzz stage's ([`crate::fuzzing::unit`]), and an
+/// acceptance run ([`crate::control_groups::scope_asked`]):
 /// in a transient scope of the user's service manager, its controllers
 /// handed to the program (`Delegate=yes`), which the flakes' starved row's
 /// groups ([`crate::flakes::groups`]) and an acceptance run's tree
