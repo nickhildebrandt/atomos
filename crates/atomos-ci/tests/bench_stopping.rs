@@ -107,6 +107,9 @@ fn the_rounds_the_bench_needs_by_each_rule_measured_on_its_baseline() {
             let least = bounded
                 .get(&rounds.scenario)
                 .expect("a scenario the table bounds")
+                .processor
+                .as_ref()
+                .expect("its processor time's row")
                 .least;
             let shift = compared(&rounds.before, &rounds.candidate, CONFIDENCE).expect("times");
             let differences: Vec<f64> = rounds
