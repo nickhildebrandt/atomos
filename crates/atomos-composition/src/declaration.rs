@@ -30,6 +30,7 @@ use atomos_objects::{
     Aggregate, Aspect, DropInTarget, Invalid, Name, NormalPath, Object, SocketKey, TreePath,
     decimal,
 };
+use atomos_text_location::{Lines, Location};
 use atomos_unit_file::command;
 use serde::{Deserialize, Serialize};
 
@@ -622,11 +623,7 @@ impl Resource {
     /// another spelling than its canonical text.
     pub fn read(text: &str) -> Result<Self, NoTerm> {
         let resource: Self = term::read(text)?;
-        if resource.canonical() != text {
-            return Err(NoTerm {
-                why: format!("{text} is not the resource's one spelling"),
-            });
-        }
+        term::spelled(text, &resource.canonical(), "the resource")?;
         Ok(resource)
     }
 }
@@ -672,8 +669,7 @@ impl TryFrom<String> for Frame {
     type Error = Invalid;
 
     fn try_from(text: String) -> Result<Self, Invalid> {
-        let (module, instance) = text.split_once('/').ok_or_else(|| Invalid {
-            text: text.clone(),
+        let (module, instance) = text.split_once('/').ok_or(Invalid {
             what: "frame",
             why: "it is not module/instance",
         })?;
@@ -728,7 +724,6 @@ impl TryFrom<Vec<Frame>> for Provenance {
     fn try_from(frames: Vec<Frame>) -> Result<Self, Invalid> {
         if frames.is_empty() {
             return Err(Invalid {
-                text: "()".to_owned(),
                 what: "provenance",
                 why: "it names no module instance",
             });
@@ -763,13 +758,20 @@ pub struct Catalogue {
     declared: Vec<Declared>,
 }
 
-/// Why a text is no catalogue.
+/// Why a text is no catalogue: where -- the line and the column, and the
+/// path to the part of a declaration refused --, and why; never what the
+/// text holds there, which may be a secret written in the wrong place
+/// (C-SECRET-1, D-20261225-0413-6, REQ-RESOURCE-85).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line} of the catalogue cannot be read: {why}")]
+#[error("the catalogue cannot be read: {}", term::said(self.at, &self.path, &self.why))]
 pub struct NoCatalogue {
-    /// The line, from 1.
-    pub line: usize,
-    /// What is wrong with it.
+    /// The line and the column of what is refused, the column in
+    /// characters: a line's first where the line as a whole is.
+    pub at: Location,
+    /// The path to the part refused in the resource or the provenance of a
+    /// declaration, as the term's reader names it; empty for the whole.
+    pub path: String,
+    /// What is wrong there.
     pub why: String,
 }
 
@@ -818,42 +820,62 @@ impl Catalogue {
     /// # Errors
     ///
     /// [`NoCatalogue`] for a text that is not exactly what
-    /// [`Catalogue::canonical`] writes for some catalogue, naming its line.
+    /// [`Catalogue::canonical`] writes for some catalogue, naming its line
+    /// and column, and the path to the part of a declaration refused.
     pub fn read(text: &str) -> Result<Self, NoCatalogue> {
-        let malformed = |line, why: &str| NoCatalogue {
-            line,
-            why: why.to_owned(),
+        // Each line with the offset it starts at; a line missing starts
+        // where the text ends.
+        let mut lines = text.split_inclusive('\n').scan(0, |next, line| {
+            let start = *next;
+            *next += line.len();
+            Some((start, line))
+        });
+        let refused = |offset: usize, path: String, why: String| NoCatalogue {
+            at: Lines::of(text).location(offset),
+            path,
+            why,
         };
-        let mut lines = text.split_inclusive('\n');
-        if lines.next() != Some(&format!("{HEADER}\n")) {
-            return Err(malformed(1, "it is not \"atomos-catalogue\""));
+        let whole = |line: Option<(usize, &str)>, why: &str| {
+            refused(
+                line.map_or(text.len(), |(start, _)| start),
+                String::new(),
+                why.to_owned(),
+            )
+        };
+        // A term's refusal, placed in the catalogue: the term starts at
+        // `start`, and a refusal at no place, whose offset is nought, is the
+        // term's as a whole.
+        let within = |start: usize, refusal: NoTerm| {
+            refused(start + refusal.at.offset(), refusal.path, refusal.why)
+        };
+        let header = lines.next();
+        if header.map(|(_, line)| line) != Some(&format!("{HEADER}\n")) {
+            return Err(whole(header, "it is not \"atomos-catalogue\""));
         }
-        let count = lines
-            .next()
-            .and_then(|line| line.strip_prefix("declarations "))
+        let counted = lines.next();
+        let count = counted
+            .and_then(|(_, line)| line.strip_prefix("declarations "))
             .and_then(|line| line.strip_suffix('\n'))
             .and_then(decimal::<usize>)
-            .ok_or_else(|| malformed(2, "it is not \"declarations <n>\""))?;
+            .ok_or_else(|| whole(counted, "it is not \"declarations <n>\""))?;
         let mut declared = Vec::new();
         let mut before: Option<&str> = None;
-        for at in 0..count {
-            let number = at + 3;
-            let line = lines
-                .next()
-                .and_then(|line| line.strip_suffix('\n'))
-                .ok_or_else(|| {
-                    malformed(number, "the catalogue ends before its last declaration")
-                })?;
-            let (resource, provenance) = line
+        for _ in 0..count {
+            let read = lines.next();
+            let (start, line) = read
+                .and_then(|(start, line)| Some((start, line.strip_suffix('\n')?)))
+                .ok_or_else(|| whole(read, "the catalogue ends before its last declaration"))?;
+            let (resource_term, provenance_term) = line
                 .split_once('\t')
-                .ok_or_else(|| malformed(number, "it is not <resource>\\t<provenance>"))?;
+                .ok_or_else(|| whole(read, "it is not <resource>\\t<provenance>"))?;
             let resource =
-                Resource::read(resource).map_err(|error| malformed(number, &error.why))?;
-            let provenance = term::read::<Provenance>(provenance)
-                .map_err(|error| malformed(number, &error.why))?;
+                Resource::read(resource_term).map_err(|refusal| within(start, refusal))?;
+            // The provenance's term follows the resource's and a tab.
+            let provenance = term::read::<Provenance>(provenance_term)
+                .map_err(|refusal| within(start + resource_term.len() + 1, refusal))?;
             if before.is_some_and(|before| before >= line) {
-                return Err(malformed(
-                    number,
+                return Err(whole(
+                    read,
                     "it does not follow the line before it in the catalogue's order",
                 ));
             }
@@ -863,9 +885,9 @@ impl Catalogue {
                 provenance,
             });
         }
-        if lines.next().is_some() {
-            return Err(malformed(
-                count + 3,
+        if let Some(surplus) = lines.next() {
+            return Err(whole(
+                Some(surplus),
                 "something follows the last declaration",
             ));
         }

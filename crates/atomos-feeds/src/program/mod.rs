@@ -1640,7 +1640,8 @@ mod tests {
 
     /// Verifies: REQ-SETTINGLINES-6. Technique: partition. Oracle:
     /// specification -- an address whose phrase no line holds is not kept,
-    /// is said, and leaves what was kept as it was.
+    /// is said by its setting's name, never by the phrase, and leaves what
+    /// was kept as it was.
     #[test]
     fn what_no_line_holds_is_said_and_not_kept() {
         let world = World::new("feed feodo\n");
@@ -1654,10 +1655,11 @@ mod tests {
         assert!(
             said.contains(
                 "<3>atomos-feeds: what the names never refused resolve to could not be kept for \
-                 the firewall: needed \"192.0.2.1 an address of a.example\\nneeded"
+                 the firewall: the setting needed and its value are no setting a line holds"
             ),
             "{said}"
         );
+        assert!(!said.contains("a.example"), "{said}");
         assert!(!world.state().join(kept::RESOLVED).exists());
     }
 
