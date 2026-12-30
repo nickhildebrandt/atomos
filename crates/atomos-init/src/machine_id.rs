@@ -21,6 +21,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_init::arrival::{self, Waited};
+use atomos_init::boot::ModuleTable;
 use atomos_init::esp;
 use atomos_init::peripherals::drivers::Families;
 use atomos_init::peripherals::search::Search;
@@ -1070,8 +1071,8 @@ impl Modules {
     /// `modules.softdep` and `modules.alias` say of them: the image's, or
     /// the initramfs's own (decision 0061).
     pub(crate) fn of(directory: &Path) -> Result<Self, Error> {
-        let read = |name: &str| {
-            let path = directory.join(name);
+        let read = |table: ModuleTable| {
+            let path = directory.join(table.word());
             match std::fs::read_to_string(&path) {
                 Ok(text) => Ok((path, text)),
                 Err(why) => Err(Error::Unread { path, why }),
@@ -1081,11 +1082,11 @@ impl Modules {
             path,
             why: atomos_error::said(error),
         };
-        let (path, text) = read(dependencies::FILE)?;
+        let (path, text) = read(ModuleTable::Dependencies)?;
         let dependencies = dependencies::read(&text).map_err(|error| unformed(path, &error))?;
-        let (path, text) = read(soft::SOFTDEP_FILE)?;
+        let (path, text) = read(ModuleTable::SoftDependencies)?;
         let soft = soft::read(&text).map_err(|error| unformed(path, &error))?;
-        let (path, text) = read(aliases::FILE)?;
+        let (path, text) = read(ModuleTable::Aliases)?;
         let aliases = aliases::read(&text).map_err(|error| unformed(path, &error))?;
         Ok(Self {
             tree: Tree::new(dependencies, soft, aliases, Builtin::default()),
