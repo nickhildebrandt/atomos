@@ -1,0 +1,36 @@
+# The items raw/header_macros.rs writes by hand whose value the headers
+# define, held to OpenSSL's headers by the header probe (decision 0422
+# section 7.2): `cargo xtask binding atomos-openssl` writes src/raw/probe.rs
+# from this list. Its other items -- a macro that makes one call under its
+# own name or a former one, `BIO_set_retry_read`, `SSL_CTX_set_mode` -- take
+# an object and say no value of their own: the call they make and the
+# constant they hand it are the generated declarations'.
+#
+# A form a line, words apart: `layout <C type> <Rust type> [<field>...]`,
+# `const <C name> <Rust path>`, `call <C name> <Rust path> <arguments>...`;
+# a Rust path below the crate's `raw` module.
+
+# bn.h, under SIXTY_FOUR_BIT_LONG.
+layout BN_ULONG header_macros::BN_ULONG
+
+# err.h: an error code's system flag and mask, and its library and reason,
+# over a code of each kind: none, a library's, a system error's, the largest
+# without the flag, and every bit.
+const ERR_SYSTEM_FLAG header_macros::ERR_SYSTEM_FLAG
+const ERR_SYSTEM_MASK header_macros::ERR_SYSTEM_MASK
+call ERR_GET_LIB header_macros::ERR_GET_LIB 0 0x0A800041 0x80000016 0x7FFFFFFF 0xFFFFFFFFFFFFFFFF
+call ERR_GET_REASON header_macros::ERR_GET_REASON 0 0x0A800041 0x80000016 0x7FFFFFFF 0xFFFFFFFFFFFFFFFF
+
+# ssl.h: the options, and the workarounds of SSL_OP_ALL.
+const SSL_OP_ALL header_macros::SSL_OP_ALL
+const SSL_OP_CIPHER_SERVER_PREFERENCE header_macros::SSL_OP_CIPHER_SERVER_PREFERENCE
+const SSL_OP_CRYPTOPRO_TLSEXT_BUG header_macros::SSL_OP_CRYPTOPRO_TLSEXT_BUG
+const SSL_OP_DONT_INSERT_EMPTY_FRAGMENTS header_macros::SSL_OP_DONT_INSERT_EMPTY_FRAGMENTS
+const SSL_OP_IGNORE_UNEXPECTED_EOF header_macros::SSL_OP_IGNORE_UNEXPECTED_EOF
+const SSL_OP_NO_COMPRESSION header_macros::SSL_OP_NO_COMPRESSION
+const SSL_OP_NO_RX_CERTIFICATE_COMPRESSION header_macros::SSL_OP_NO_RX_CERTIFICATE_COMPRESSION
+const SSL_OP_NO_SSLv3 header_macros::SSL_OP_NO_SSLv3
+const SSL_OP_NO_TICKET header_macros::SSL_OP_NO_TICKET
+const SSL_OP_NO_TX_CERTIFICATE_COMPRESSION header_macros::SSL_OP_NO_TX_CERTIFICATE_COMPRESSION
+const SSL_OP_SAFARI_ECDHE_ECDSA_BUG header_macros::SSL_OP_SAFARI_ECDHE_ECDSA_BUG
+const SSL_OP_TLSEXT_PADDING header_macros::SSL_OP_TLSEXT_PADDING

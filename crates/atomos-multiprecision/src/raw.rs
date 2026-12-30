@@ -616,10 +616,9 @@ impl Integer {
         let mut integer = MaybeUninit::<Self>::uninit();
         // SAFETY: MP-2 -- `mpz_init` initialises the storage it is handed,
         // which is this value's alone until it is returned.
-        unsafe {
-            mpz_init(integer.as_mut_ptr());
-            integer.assume_init()
-        }
+        unsafe { mpz_init(integer.as_mut_ptr()) };
+        // SAFETY: MP-2 -- initialised by `mpz_init` just above.
+        unsafe { integer.assume_init() }
     }
 
     /// The number of limbs and the sign, `_mp_size`: what `mpz_sgn`, a
@@ -641,10 +640,9 @@ impl Clone for Integer {
         let mut integer = MaybeUninit::<Self>::uninit();
         // SAFETY: MP-2 -- `mpz_init_set` initialises the new storage from an
         // initialised source.
-        unsafe {
-            mpz_init_set(integer.as_mut_ptr(), self);
-            integer.assume_init()
-        }
+        unsafe { mpz_init_set(integer.as_mut_ptr(), self) };
+        // SAFETY: MP-2 -- initialised by `mpz_init_set` just above.
+        unsafe { integer.assume_init() }
     }
 }
 
@@ -901,10 +899,9 @@ impl Rational {
     pub(crate) fn zero() -> Self {
         let mut rational = MaybeUninit::<Self>::uninit();
         // SAFETY: MP-2, MP-9 -- `mpq_init` initialises the storage to 0/1.
-        unsafe {
-            mpq_init(rational.as_mut_ptr());
-            rational.assume_init()
-        }
+        unsafe { mpq_init(rational.as_mut_ptr()) };
+        // SAFETY: MP-2 -- initialised by `mpq_init` just above.
+        unsafe { rational.assume_init() }
     }
 
     /// The numerator, of the fraction's sign: `mpq_numref`, a macro of
@@ -945,15 +942,17 @@ pub(crate) fn rational_set_fraction(
 ) {
     let denominator = nonzero(denominator);
     let target: *mut Rational = target;
-    // SAFETY: MP-2, MP-4, MP-5, MP-9 -- the three calls are one: the pair
-    // is not canonical until the last, and nothing reads it between;
-    // `nonzero` refused a zero denominator, which `mpq_canonicalize` would
-    // divide by.
-    unsafe {
-        mpq_set_num(target, numerator);
-        mpq_set_den(target, denominator);
-        mpq_canonicalize(target);
-    }
+    // The three calls are one: the pair is not canonical until the last,
+    // and nothing reads it between.
+    // SAFETY: MP-2, MP-4 -- an initialised target written, an initialised
+    // numerator read.
+    unsafe { mpq_set_num(target, numerator) };
+    // SAFETY: MP-2, MP-4, MP-5 -- as the numerator's; `nonzero` refused a
+    // zero denominator.
+    unsafe { mpq_set_den(target, denominator) };
+    // SAFETY: MP-2, MP-9 -- the pair made canonical; its denominator is not
+    // zero (`nonzero`), which `mpq_canonicalize` would divide by.
+    unsafe { mpq_canonicalize(target) };
 }
 
 /// `source^exponent`, the powers of its parts (`mpz_pow_ui`), not
@@ -1084,10 +1083,12 @@ fn refuse_unless_thread_safe(thread_local_storage: c_int, shared_cache: c_int) {
 /// The mark of a thread that made a float, made once MPFR's build was
 /// found to be as MP-8 asks.
 fn thread_caches() -> AtThreadEnd {
-    // SAFETY: MP-1 -- both functions take nothing and say how the library
+    // SAFETY: MP-1 -- the function takes nothing and says how the library
     // was built.
-    let built = unsafe { (mpfr_buildopt_tls_p(), mpfr_buildopt_sharedcache_p()) };
-    refuse_unless_thread_safe(built.0, built.1);
+    let thread_local = unsafe { mpfr_buildopt_tls_p() };
+    // SAFETY: MP-1 -- as `mpfr_buildopt_tls_p`.
+    let shared_cache = unsafe { mpfr_buildopt_sharedcache_p() };
+    refuse_unless_thread_safe(thread_local, shared_cache);
     AtThreadEnd(free_thread_caches)
 }
 
@@ -1119,10 +1120,9 @@ impl Float {
         // SAFETY: MP-2, MP-3 -- `mpfr_init2` initialises the storage, to NaN,
         // at a precision of at least one bit and at most twice a `u32`, as
         // each caller makes it.
-        unsafe {
-            mpfr_init2(float.as_mut_ptr(), precision);
-            float.assume_init()
-        }
+        unsafe { mpfr_init2(float.as_mut_ptr(), precision) };
+        // SAFETY: MP-2 -- initialised by `mpfr_init2` just above.
+        unsafe { float.assume_init() }
     }
 
     /// The precision in bits, `_mpfr_prec`: what `mpfr_get_prec`, a macro
@@ -1177,24 +1177,33 @@ pub(crate) enum FloatValue<'a> {
 /// `target = value`, to the nearest of its precision; the direction of the
 /// rounding, [`direction`].
 pub(crate) fn float_set(target: &mut Float, value: FloatValue<'_>) -> Ordering {
-    // SAFETY: MP-2, MP-4 -- each call writes the target and reads only the
-    // value it is given; MPFR takes any `long` exponent, an overflow being
-    // an infinity.
-    let ternary = unsafe {
-        match value {
-            FloatValue::Float(source) => mpfr_set(target, source, NEAREST),
-            FloatValue::Signed(value) => mpfr_set_si(target, value, NEAREST),
-            FloatValue::Unsigned(value) => mpfr_set_ui(target, value, NEAREST),
-            FloatValue::Double(value) => mpfr_set_d(target, value, NEAREST),
-            FloatValue::Single(value) => mpfr_set_flt(target, value, NEAREST),
-            FloatValue::Integer(value) => mpfr_set_z(target, value, NEAREST),
-            FloatValue::Rational(value) => mpfr_set_q(target, value, NEAREST),
-            FloatValue::PowerOfTwo(exponent) => mpfr_set_ui_2exp(target, 1, exponent, NEAREST),
-            FloatValue::Pi => mpfr_const_pi(target, NEAREST),
-            FloatValue::Infinity(negative) => {
-                mpfr_set_inf(target, if negative { -1 } else { 1 });
-                0
-            }
+    // Each call writes the target and reads only the value it is given.
+    let ternary = match value {
+        // SAFETY: MP-2, MP-4 -- initialised floats, apart or the same.
+        FloatValue::Float(source) => unsafe { mpfr_set(target, source, NEAREST) },
+        // SAFETY: MP-2, MP-4 -- an initialised target, an integer read.
+        FloatValue::Signed(value) => unsafe { mpfr_set_si(target, value, NEAREST) },
+        // SAFETY: MP-2, MP-4 -- as the signed integer's.
+        FloatValue::Unsigned(value) => unsafe { mpfr_set_ui(target, value, NEAREST) },
+        // SAFETY: MP-2, MP-4 -- an initialised target, a double read.
+        FloatValue::Double(value) => unsafe { mpfr_set_d(target, value, NEAREST) },
+        // SAFETY: MP-2, MP-4 -- as the double's.
+        FloatValue::Single(value) => unsafe { mpfr_set_flt(target, value, NEAREST) },
+        // SAFETY: MP-2, MP-4 -- an initialised target and integer.
+        FloatValue::Integer(value) => unsafe { mpfr_set_z(target, value, NEAREST) },
+        // SAFETY: MP-2, MP-4 -- an initialised target and rational.
+        FloatValue::Rational(value) => unsafe { mpfr_set_q(target, value, NEAREST) },
+        // SAFETY: MP-2, MP-4 -- an initialised target; MPFR takes any
+        // `long` exponent, an overflow being an infinity.
+        FloatValue::PowerOfTwo(exponent) => unsafe {
+            mpfr_set_ui_2exp(target, 1, exponent, NEAREST)
+        },
+        // SAFETY: MP-2, MP-4 -- an initialised target.
+        FloatValue::Pi => unsafe { mpfr_const_pi(target, NEAREST) },
+        FloatValue::Infinity(negative) => {
+            // SAFETY: MP-2, MP-4 -- an initialised target; an infinity is exact.
+            unsafe { mpfr_set_inf(target, if negative { -1 } else { 1 }) };
+            0
         }
     };
     direction(ternary)
@@ -1455,18 +1464,20 @@ pub(crate) fn float_of_power_of_two(
     let range = WidenedRange::new();
     let mut power_of_two = Float::not_a_number(1);
     let power: *mut Float = &raw mut power_of_two;
-    // SAFETY: MP-2, MP-4, MP-10 -- the power and the target are written
-    // and read within the widened range of this thread alone, which is set
-    // back before any other float of it is asked of, the power cleared
-    // before; a power of two of one bit is exact at any exponent of that
-    // range.
-    unsafe {
-        mpfr_set_ui_2exp(power, 1, exponent, NEAREST);
-        if negative {
-            mpfr_neg(power, power, NEAREST);
-        }
-        call(target, power, NEAREST);
+    // The power and the target are written and read within the widened
+    // range of this thread alone, which is set back before any other float
+    // of it is asked of, the power cleared before; a power of two of one
+    // bit is exact at any exponent of that range.
+    // SAFETY: MP-2, MP-4, MP-10 -- an initialised power written within the
+    // widened range.
+    unsafe { mpfr_set_ui_2exp(power, 1, exponent, NEAREST) };
+    if negative {
+        // SAFETY: MP-2, MP-4, MP-10 -- the power negated in place, exact.
+        unsafe { mpfr_neg(power, power, NEAREST) };
     }
+    // SAFETY: MP-2, MP-4, MP-10 -- the target written from the power, apart,
+    // within the widened range; the value lies within the default one.
+    unsafe { call(target, power, NEAREST) };
     drop(power_of_two);
     drop(range);
 }
@@ -1489,23 +1500,17 @@ struct WidenedRange {
 impl WidenedRange {
     /// The range widened.
     fn new() -> Self {
-        // SAFETY: MP-10 -- this thread's range alone, set back by `drop`.
-        unsafe {
-            let before = (mpfr_get_emin(), mpfr_get_emax());
-            mpfr_set_emin(mpfr_get_emin_min());
-            mpfr_set_emax(mpfr_get_emax_max());
-            Self { before }
-        }
+        // This thread's range alone, set back by `drop`.
+        let before = exponent_range();
+        widen_exponent_range();
+        Self { before }
     }
 }
 
 impl Drop for WidenedRange {
     fn drop(&mut self) {
-        // SAFETY: MP-10 -- the range as it was, which MPFR took before.
-        unsafe {
-            mpfr_set_emin(self.before.0);
-            mpfr_set_emax(self.before.1);
-        }
+        // The range as it was, which MPFR took before.
+        set_exponent_range(self.before.0, self.before.1);
     }
 }
 
@@ -1593,17 +1598,22 @@ pub(crate) fn float_sum_of_squares_less_one(target: &mut Float, x: &Float, y: &F
     let mut above = Float::initialised(x.precision + 1);
     let (one_place, below_place, above_place): (*mut Float, *mut Float, *mut Float) =
         (&raw mut one, &raw mut below, &raw mut above);
-    // SAFETY: MP-2, MP-3, MP-4 -- the three intermediates are this
-    // function's own, each written in place through its one pointer; one
-    // is exact at one bit.
-    let ternary = unsafe {
-        mpfr_set_ui(one_place, 1, NEAREST);
-        mpfr_abs(below_place, x, NEAREST);
-        mpfr_sub(below_place, below_place, one_place, NEAREST);
-        mpfr_abs(above_place, x, NEAREST);
-        mpfr_add(above_place, above_place, one_place, NEAREST);
-        mpfr_fmma(target, below_place, above_place, y, y, NEAREST)
-    };
+    // The three intermediates are this function's own, each written in
+    // place through its one pointer.
+    // SAFETY: MP-2, MP-4 -- an initialised float made one, exact at one bit.
+    unsafe { mpfr_set_ui(one_place, 1, NEAREST) };
+    // SAFETY: MP-2, MP-3, MP-4 -- `x`'s magnitude into an initialised
+    // intermediate apart from it.
+    unsafe { mpfr_abs(below_place, x, NEAREST) };
+    // SAFETY: MP-2, MP-4 -- one taken from it in place.
+    unsafe { mpfr_sub(below_place, below_place, one_place, NEAREST) };
+    // SAFETY: MP-2, MP-3, MP-4 -- as the one below.
+    unsafe { mpfr_abs(above_place, x, NEAREST) };
+    // SAFETY: MP-2, MP-4 -- one added to it in place.
+    unsafe { mpfr_add(above_place, above_place, one_place, NEAREST) };
+    // SAFETY: MP-2, MP-4 -- the target written from four initialised floats
+    // apart from it.
+    let ternary = unsafe { mpfr_fmma(target, below_place, above_place, y, y, NEAREST) };
     direction(ternary)
 }
 
@@ -1730,28 +1740,68 @@ pub(crate) fn float_argument_of_complement(
         &raw mut half,
     );
     let range = WidenedRange::new();
-    // SAFETY: MP-2, MP-3, MP-4, MP-10 -- every float is initialised and
-    // written within the widened range of this thread alone, which is set
-    // back before any other float of it is asked of; the four made here,
-    // the squares among them, are cleared before, and the target, the one
-    // float written that outlives the call, lies within the default range
-    // (above). A square at twice its part's precision is exact, and so is
-    // the negation and the halving within the widened range.
-    let exact = unsafe {
-        mpfr_set_ui(one_term, 1, NEAREST);
-        mpfr_sqr(real_term, &raw const z.real, NEAREST);
-        mpfr_neg(real_term, real_term, NEAREST);
-        mpfr_sqr(imaginary_term, &raw const z.imaginary, NEAREST);
-        mpfr_neg(imaginary_term, imaginary_term, NEAREST);
-        let terms = [one_term, real_term, imaginary_term];
-        let exact = mpfr_sum(half_term, terms.as_ptr(), 3, NEAREST) == 0;
-        mpfr_mul_2si(half_term, half_term, -1, NEAREST);
-        mpfr_atan2(target, ordinate, half_term, NEAREST);
-        exact
-    };
+    // Every float is initialised and written within the widened range of
+    // this thread alone, which is set back before any other float of it is
+    // asked of; the four made here, the squares among them, are cleared
+    // before, and the target, the one float written that outlives the call,
+    // lies within the default range (above). A square at twice its part's
+    // precision is exact, and so is the negation and the halving within the
+    // widened range.
+    // SAFETY: MP-2, MP-4, MP-10 -- an initialised float made one.
+    unsafe { mpfr_set_ui(one_term, 1, NEAREST) };
+    // SAFETY: MP-2, MP-3, MP-4, MP-10 -- the real part squared exactly into
+    // a float of twice its precision, apart from it.
+    unsafe { mpfr_sqr(real_term, &raw const z.real, NEAREST) };
+    // SAFETY: MP-2, MP-4, MP-10 -- negated in place, exact.
+    unsafe { mpfr_neg(real_term, real_term, NEAREST) };
+    // SAFETY: MP-2, MP-3, MP-4, MP-10 -- as the real part's square.
+    unsafe { mpfr_sqr(imaginary_term, &raw const z.imaginary, NEAREST) };
+    // SAFETY: MP-2, MP-4, MP-10 -- negated in place, exact.
+    unsafe { mpfr_neg(imaginary_term, imaginary_term, NEAREST) };
+    let terms = [one_term, real_term, imaginary_term];
+    // SAFETY: MP-2, MP-4, MP-10 -- an array of three initialised floats,
+    // summed into a fourth apart from them.
+    let exact = unsafe { mpfr_sum(half_term, terms.as_ptr(), 3, NEAREST) } == 0;
+    // SAFETY: MP-2, MP-4, MP-10 -- halved in place, exact in the widened
+    // range.
+    unsafe { mpfr_mul_2si(half_term, half_term, -1, NEAREST) };
+    // SAFETY: MP-2, MP-4, MP-10 -- the target written from two initialised
+    // floats apart from it; it lies within the default range (above).
+    unsafe { mpfr_atan2(target, ordinate, half_term, NEAREST) };
     drop((one, real_square, imaginary_square, half));
     drop(range);
     exact
+}
+
+/// The exponent range of this thread's floats, its least and greatest
+/// (`mpfr_get_emin`, `mpfr_get_emax`).
+fn exponent_range() -> (c_long, c_long) {
+    // SAFETY: MP-10 -- the range read, nothing written.
+    let least = unsafe { mpfr_get_emin() };
+    // SAFETY: MP-10 -- as the least.
+    let greatest = unsafe { mpfr_get_emax() };
+    (least, greatest)
+}
+
+/// This thread's exponent range widened to MPFR's greatest, for one
+/// computation that sets it back with [`set_exponent_range`] before any
+/// other float of the thread is asked of (MP-10).
+fn widen_exponent_range() {
+    // SAFETY: MP-10 -- the least exponent MPFR allows, read.
+    let least = unsafe { mpfr_get_emin_min() };
+    // SAFETY: MP-10 -- the greatest exponent MPFR allows, read.
+    let greatest = unsafe { mpfr_get_emax_max() };
+    set_exponent_range(least, greatest);
+}
+
+/// This thread's exponent range set to `least` and `greatest` (MP-10):
+/// the range MPFR allows, or the one read before it was widened.
+fn set_exponent_range(least: c_long, greatest: c_long) {
+    // SAFETY: MP-10 -- a least exponent within MPFR's allowed range, on this
+    // thread alone, whose floats lie within it (the callers').
+    unsafe { mpfr_set_emin(least) };
+    // SAFETY: MP-10 -- as the least.
+    unsafe { mpfr_set_emax(greatest) };
 }
 
 // ---------------------------------------------------------------------------
@@ -2448,14 +2498,12 @@ mod tests {
     /// Verifies: MP-8, REQ-NUM-6. Technique: decision-table. Oracle: specification.
     #[test]
     fn mpfr_keeps_its_flags_and_caches_per_thread_and_shares_none_mp_8() {
-        // SAFETY: MP-1 -- both functions take nothing and say how the
+        // SAFETY: MP-1 -- the function takes nothing and says how the
         // library was built.
-        let built = unsafe {
-            (
-                super::mpfr_buildopt_tls_p(),
-                super::mpfr_buildopt_sharedcache_p(),
-            )
-        };
+        let thread_local = unsafe { super::mpfr_buildopt_tls_p() };
+        // SAFETY: MP-1 -- as `mpfr_buildopt_tls_p`.
+        let shared_cache = unsafe { super::mpfr_buildopt_sharedcache_p() };
+        let built = (thread_local, shared_cache);
         assert_ne!(built.0, 0, "MPFR keeps its flags and caches per thread");
         assert_eq!(built.1, 0, "MPFR shares no cache between threads");
         assert!(super::thread_safe(built.0, built.1));
@@ -2490,10 +2538,7 @@ mod tests {
     /// power would be an infinity and a zero.
     #[test]
     fn a_power_of_two_beyond_the_default_range_is_exact_in_its_one_widened_call_mp_10() {
-        let default = || {
-            // SAFETY: MP-10 -- the range read, nothing written.
-            unsafe { (super::mpfr_get_emin(), super::mpfr_get_emax()) }
-        };
+        let default = super::exponent_range;
         let defaults: (c_long, c_long) = (1 - (1 << 30), (1 << 30) - 1);
         assert_eq!(default(), defaults);
         let exponent: i64 = 1 << 31;
@@ -2554,10 +2599,7 @@ mod tests {
     /// after each, and after a computation that panics.
     #[test]
     fn a_widened_computation_comes_back_into_the_default_range_as_mpfr_brings_its_own_mp_10() {
-        let default = || {
-            // SAFETY: MP-10 -- the range read, nothing written.
-            unsafe { (super::mpfr_get_emin(), super::mpfr_get_emax()) }
-        };
+        let default = super::exponent_range;
         let defaults: (c_long, c_long) = (1 - (1 << 30), (1 << 30) - 1);
         let least = Float::power_of_two(53, -(1 << 30));
         let half_least: i64 = -(1 << 30) - 1;
@@ -2723,15 +2765,16 @@ mod tests {
                 let mut float = Complex::not_a_number(precision);
                 let one = Float::from(1).rounded(precision);
                 // SAFETY: MP-2, MP-4 -- initialised values, apart.
+                unsafe { mpc_ui_div(&raw mut unsigned, 1, &raw const z, super::NEAREST_BOTH) };
+                // SAFETY: MP-2, MP-4 -- initialised values, apart.
                 unsafe {
-                    mpc_ui_div(&raw mut unsigned, 1, &raw const z, super::NEAREST_BOTH);
                     mpc_fr_div(
                         &raw mut float,
                         &raw const one,
                         &raw const z,
                         super::NEAREST_BOTH,
-                    );
-                }
+                    )
+                };
                 assert_eq!(format!("{ours:?}"), format!("{unsigned:?}"));
                 assert_eq!(format!("{ours:?}"), format!("{float:?}"));
             }
@@ -2863,10 +2906,7 @@ mod tests {
     /// one; taken exactly, `(1 - x^2) / 2` is not exact at 85 bits either.
     #[test]
     fn squares_beyond_the_default_range_are_exact_in_its_one_widened_call_mp_10() {
-        let range = || {
-            // SAFETY: MP-10 -- the range read, nothing written.
-            unsafe { (super::mpfr_get_emin(), super::mpfr_get_emax()) }
-        };
+        let range = super::exponent_range;
         let defaults: (c_long, c_long) = (1 - (1 << 30), (1 << 30) - 1);
         assert_eq!(range(), defaults);
         let tiny = Float::power_of_two(53, -(1 << 29) - 1);
