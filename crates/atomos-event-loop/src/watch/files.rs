@@ -68,6 +68,15 @@
 //! one that did. A listing the watch itself makes, to wait a rename out,
 //! is one of them.
 //!
+//! **Names alone, where asked.** A directory watched for its names alone
+//! ([`FileWatch::directory_names`]) is told a name made, removed or moved
+//! and its own end, and never a file in it written, its metadata changed
+//! or closed: the kernel is not asked for those, so that a directory whose
+//! files change all the time -- a control group's, whose counts the kernel
+//! writes at every refusal below it -- does not wake the loop for them;
+//! and where another watch of the directory asked for them, this one tells
+//! none.
+//!
 //! **Changes lost.** The kernel's queue holds
 //! `/proc/sys/fs/inotify/max_queued_events` events; where it overflows,
 //! what came after is lost, and [`FileChange::Lost`] says so, in its place
@@ -127,6 +136,41 @@ const WATCHED: WatchFlags = WatchFlags::CREATE
 /// What a directory's watch with its reads is told besides
 /// ([`FileWatch::directory_with_reads`]).
 const READS: WatchFlags = WATCHED.union(WatchFlags::CLOSE_NOWRITE);
+
+/// What a directory's watch of its names alone is told
+/// ([`FileWatch::directory_names`]): a name made, removed or moved, and of
+/// the directory itself its end -- no file's writes, metadata or closes.
+const NAMES: WatchFlags = WatchFlags::CREATE
+    .union(WatchFlags::DELETE)
+    .union(WatchFlags::MOVED_FROM)
+    .union(WatchFlags::MOVED_TO)
+    .union(WatchFlags::DELETE_SELF)
+    .union(WatchFlags::MOVE_SELF)
+    .union(WatchFlags::ONLYDIR)
+    .union(WatchFlags::EXCL_UNLINK);
+
+/// What a watch asked to hear of its directory: its names alone, every
+/// change of them ([`WATCHED`]), or those and the reads in it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Heard {
+    /// A name made, removed or moved ([`FileWatch::directory_names`]).
+    Names,
+    /// Every change of a name ([`FileWatch::directory`], a file's watch).
+    Changes,
+    /// Every change, and the reads ([`FileWatch::directory_with_reads`]).
+    Reads,
+}
+
+impl Heard {
+    /// What the kernel's watch is asked to tell for it.
+    const fn mask(self) -> WatchFlags {
+        match self {
+            Self::Names => NAMES,
+            Self::Changes => WATCHED,
+            Self::Reads => READS,
+        }
+    }
+}
 
 /// What the directory itself telling it says: the watch has ended.
 const ENDED: EventFlags = EventFlags::DELETE_SELF
@@ -233,8 +277,8 @@ pub struct FileWatch {
     /// The events read and not yet told: from a rename's first half whose
     /// second may still come.
     held: Vec<Event>,
-    /// Whether reads are told ([`FileWatch::directory_with_reads`]).
-    reads: bool,
+    /// What it asked to hear, and tells.
+    heard: Heard,
 }
 
 /// The watched directory: its path, through which it is looked at, and
@@ -316,7 +360,20 @@ impl FileWatch {
     /// `fcntl`, for its own descriptor of the instance, where the process
     /// holds as many descriptors as it may.
     pub fn directory(path: &Path) -> Result<Self, Error> {
-        Self::watching(path, None, false)
+        Self::watching(path, None, Heard::Changes)
+    }
+
+    /// The directory at `path` watched for its names alone: a name made,
+    /// removed or moved, and its own end -- never a file in it written, its
+    /// metadata changed or closed, which wake the loop for nothing where a
+    /// directory's files change all the time and only its names matter
+    /// (the module's "Names alone, where asked").
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Self::directory`].
+    pub fn directory_names(path: &Path) -> Result<Self, Error> {
+        Self::watching(path, None, Heard::Names)
     }
 
     /// The directory at `path` watched for what happens to its names, as
@@ -329,7 +386,7 @@ impl FileWatch {
     ///
     /// Those of [`Self::directory`].
     pub fn directory_with_reads(path: &Path) -> Result<Self, Error> {
-        Self::watching(path, None, true)
+        Self::watching(path, None, Heard::Reads)
     }
 
     /// The file at `path` watched for what happens to its name, through
@@ -350,16 +407,15 @@ impl FileWatch {
             .parent()
             .filter(|parent| !parent.as_os_str().is_empty())
             .unwrap_or(Path::new("."));
-        Self::watching(directory, Some(name.to_os_string()), false)
+        Self::watching(directory, Some(name.to_os_string()), Heard::Changes)
     }
 
     /// The directory at `path` watched, and in it the file `name` where it
-    /// is given, with its `reads` where asked. A relative path is looked up
-    /// from the working directory at each look.
-    fn watching(path: &Path, name: Option<OsString>, reads: bool) -> Result<Self, Error> {
+    /// is given, for what it asks to have `heard`. A relative path is looked
+    /// up from the working directory at each look.
+    fn watching(path: &Path, name: Option<OsString>, heard: Heard) -> Result<Self, Error> {
         let (wake, again) = crate::make_ping()?;
-        let flags = if reads { READS } else { WATCHED };
-        let subscription = Subscription::of(path, flags, wake.clone())?;
+        let subscription = Subscription::of(path, heard.mask(), wake.clone())?;
         let inotify = subscription.descriptor()?;
         let directory = Directory {
             path: path.to_path_buf(),
@@ -380,7 +436,7 @@ impl FileWatch {
             directory,
             file,
             held: Vec::new(),
-            reads,
+            heard,
         })
     }
 
@@ -409,7 +465,7 @@ impl FileWatch {
         if !self.held.is_empty() {
             self.wake.ping();
         }
-        let mut changes = directory_changes(&settled.events, self.reads);
+        let mut changes = directory_changes(&settled.events, self.heard);
         if settled.lost && changes.last() != Some(&FileChange::Ended) {
             changes.push(FileChange::Lost);
         }
@@ -625,9 +681,14 @@ fn open_rename(events: &[Event], from: usize) -> Option<usize> {
 /// The changes `told` says of the directory's names, in the order the
 /// kernel told them: each rename's halves paired by their cookie into one
 /// move, told where its first half was; a lone half a name moved out or
-/// in; the overflowed queue; the reads, where `reads` asks for them; and
-/// the directory's own end, after which nothing is told.
-fn directory_changes(told: &[Event], reads: bool) -> Vec<FileChange> {
+/// in; the overflowed queue; a file's writes, metadata and closes but
+/// where `heard` is the names alone; the reads, where it asks for them;
+/// and the directory's own end, after which nothing is told. What another
+/// watch of the directory asked the kernel for is told by none that did
+/// not ask.
+fn directory_changes(told: &[Event], heard: Heard) -> Vec<FileChange> {
+    let reads = heard == Heard::Reads;
+    let changes_too = heard != Heard::Names;
     let seconds: HashMap<u32, (usize, &OsString)> = told
         .iter()
         .enumerate()
@@ -674,11 +735,11 @@ fn directory_changes(told: &[Event], reads: bool) -> Vec<FileChange> {
             FileChange::Created(name)
         } else if mask.contains(EventFlags::DELETE) {
             FileChange::Deleted(name)
-        } else if mask.contains(EventFlags::MODIFY) {
+        } else if changes_too && mask.contains(EventFlags::MODIFY) {
             FileChange::Changed(name)
-        } else if mask.contains(EventFlags::ATTRIB) {
+        } else if changes_too && mask.contains(EventFlags::ATTRIB) {
             FileChange::MetadataChanged(name)
-        } else if mask.contains(EventFlags::CLOSE_WRITE) {
+        } else if changes_too && mask.contains(EventFlags::CLOSE_WRITE) {
             FileChange::ChangesDone(name)
         } else if reads && mask.contains(EventFlags::CLOSE_NOWRITE) {
             FileChange::Read(name)
@@ -837,7 +898,7 @@ mod tests {
     use atomos_syscall_process::replacement::{self, Existing, Name};
 
     use super::{
-        Directory, FileChange, FileWatch, HELD, Held, Identity, Settled, Unread, Watched,
+        Directory, FileChange, FileWatch, HELD, Heard, Held, Identity, Settled, Unread, Watched,
         bursts_told_once, directory_changes, settle,
     };
     use crate::token::Token;
@@ -1004,7 +1065,7 @@ mod tests {
             event(EventFlags::CREATE, 0, Some("after")),
         ];
         assert_eq!(
-            directory_changes(&told, false),
+            directory_changes(&told, Heard::Changes),
             [
                 FileChange::Created(name("a")),
                 FileChange::Changed(name("a")),
@@ -1030,7 +1091,7 @@ mod tests {
             EventFlags::IGNORED,
         ] {
             assert_eq!(
-                directory_changes(&[event(end, 0, None)], false),
+                directory_changes(&[event(end, 0, None)], Heard::Changes),
                 [FileChange::Ended]
             );
         }
@@ -1051,7 +1112,7 @@ mod tests {
             event(EventFlags::DELETE, 0, Some("a")),
         ];
         assert_eq!(
-            directory_changes(&told, true),
+            directory_changes(&told, Heard::Reads),
             [
                 FileChange::Created(name("a")),
                 FileChange::Read(name("a")),
@@ -1061,7 +1122,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            directory_changes(&told, false),
+            directory_changes(&told, Heard::Changes),
             [
                 FileChange::Created(name("a")),
                 FileChange::Deleted(name("a"))
@@ -1106,6 +1167,132 @@ mod tests {
         assert_eq!(told, plain);
     }
 
+    /// Verifies: REQ-WATCH-12. Technique: partition -- each kind of event
+    /// the kernel tells of a name, with the names alone asked and with
+    /// every change. Oracle: inotify(7). A watch of the names alone tells
+    /// a name made, removed or moved and nothing written, changed or closed
+    /// -- what another watch of the directory may have asked the kernel
+    /// for.
+    #[test]
+    fn a_watch_of_the_names_alone_tells_no_file_written_changed_or_closed() {
+        let told = [
+            event(EventFlags::CREATE, 0, Some("a")),
+            event(EventFlags::MODIFY, 0, Some("a")),
+            event(EventFlags::ATTRIB, 0, Some("a")),
+            event(EventFlags::CLOSE_WRITE, 0, Some("a")),
+            event(EventFlags::CLOSE_NOWRITE, 0, Some("a")),
+            event(EventFlags::MOVED_FROM, 7, Some("a")),
+            event(EventFlags::MOVED_TO, 7, Some("b")),
+            event(EventFlags::DELETE, 0, Some("b")),
+        ];
+        assert_eq!(
+            directory_changes(&told, Heard::Names),
+            [
+                FileChange::Created(name("a")),
+                FileChange::Moved {
+                    from: name("a"),
+                    to: name("b")
+                },
+                FileChange::Deleted(name("b")),
+            ]
+        );
+        assert_eq!(
+            directory_changes(&told, Heard::Changes),
+            [
+                FileChange::Created(name("a")),
+                FileChange::Changed(name("a")),
+                FileChange::MetadataChanged(name("a")),
+                FileChange::ChangesDone(name("a")),
+                FileChange::Moved {
+                    from: name("a"),
+                    to: name("b")
+                },
+                FileChange::Deleted(name("b")),
+            ]
+        );
+    }
+
+    /// Verifies: REQ-WATCH-12, REQ-WATCH-11. Technique: state-transition.
+    /// Oracle: observation, inotify(7) (`IN_MASK_ADD`). A directory watched
+    /// for its names alone and then for every change -- the kernel's one
+    /// watch of it, asked for both -- is told a file written by the second
+    /// alone, the first telling its names as before.
+    #[test]
+    fn a_watch_of_the_names_beside_one_of_every_change_tells_its_names_alone() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let mut names = FileWatch::directory_names(directory.path()).expect("watched");
+        let mut every = FileWatch::directory(directory.path()).expect("watched");
+        std::fs::write(directory.path().join("a"), b"a").expect("written");
+        std::fs::remove_file(directory.path().join("a")).expect("removed");
+        let (told, _) = names.dispatched().expect("dispatched");
+        assert_eq!(
+            told,
+            [
+                FileChange::Created(name("a")),
+                FileChange::Deleted(name("a"))
+            ]
+        );
+        let (told, _) = every.dispatched().expect("dispatched");
+        assert_eq!(
+            told,
+            [
+                FileChange::Created(name("a")),
+                FileChange::Changed(name("a")),
+                FileChange::ChangesDone(name("a")),
+                FileChange::Deleted(name("a")),
+            ]
+        );
+    }
+
+    /// Verifies: REQ-WATCH-12. Technique: state-transition. Oracle:
+    /// observation, poll(2) of the loop's descriptor. A file in a directory
+    /// written a hundred times, as the kernel writes a control group's
+    /// count at each refusal below it, wakes no loop whose watch of the
+    /// directory asked for its names alone, and wakes one whose watch asked
+    /// for every change.
+    #[test]
+    fn a_file_written_again_and_again_wakes_no_loop_that_hears_the_names_alone() {
+        use atomos_syscall::event::{PollFd, PollFlags};
+
+        use crate::EventLoop;
+        let directory = tempfile::tempdir().expect("a directory");
+        let events = directory.path().join("pids.events");
+        std::fs::write(&events, "max 0\n").expect("written");
+        let woken = |watch: FileWatch| {
+            let mut event_loop = EventLoop::<Vec<FileChange>>::new().expect("a loop");
+            event_loop
+                .handle()
+                .insert_source(watch, |change, told: &mut Vec<FileChange>| {
+                    told.push(change);
+                })
+                .expect("inserted");
+            for refused in 1..=100 {
+                std::fs::write(&events, format!("max {refused}\n")).expect("written");
+            }
+            let mut ready = [PollFd::new(&event_loop, PollFlags::IN)];
+            let now = Timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            };
+            let woken = atomos_syscall::event::poll(&mut ready, Some(&now)).expect("polled");
+            let mut told = Vec::new();
+            event_loop
+                .dispatch(Some(Duration::ZERO), &mut told)
+                .expect("dispatched");
+            (woken, told)
+        };
+        assert_eq!(
+            woken(FileWatch::directory_names(directory.path()).expect("watched")),
+            (0, Vec::new())
+        );
+        let (woken, told) = woken(FileWatch::directory(directory.path()).expect("watched"));
+        assert_eq!(woken, 1);
+        assert!(
+            told.contains(&FileChange::Changed(name("pids.events"))),
+            "{told:?}"
+        );
+    }
+
     /// Verifies: REQ-WATCH-4, REQ-WATCH-5. Technique: state-transition.
     /// Oracle: specification. A name's writes are told once until another
     /// change of the name, or the overflow, comes between.
@@ -1125,7 +1312,7 @@ mod tests {
             event(EventFlags::MODIFY, 0, Some("a")),
         ];
         assert_eq!(
-            bursts_told_once(directory_changes(&told, false)),
+            bursts_told_once(directory_changes(&told, Heard::Changes)),
             [
                 FileChange::Changed(name("a")),
                 FileChange::Changed(name("b")),
