@@ -73,10 +73,10 @@ A protocol's XML is words too, `wayland.dtd`'s and libwayland's scanner's: a
 campaign on `read_wayland_protocol` gives it them, with
 `-x fuzz/dict/read_wayland_protocol.dict`.
 A PDF file is words too, its keywords, the keys that steer its reading and
-its filters' names: a campaign on `read_pdf_objects`,
-`read_pdf_cross_reference`, `read_pdf_object_stream`, `read_pdf_revisions`,
-`apply_pdf_overlay`
-or `decode_pdf_filter` gives it them, with `-x fuzz/dict/pdf.dict`.
+its filters' and its encryption dictionary's names: a campaign on
+`read_pdf_objects`, `read_pdf_cross_reference`, `read_pdf_object_stream`,
+`read_pdf_revisions`, `apply_pdf_overlay`, `decode_pdf_filter` or
+`read_pdf_encryption` gives it them, with `-x fuzz/dict/pdf.dict`.
 So is PostScript as PDF embeds it, a `CMap`'s operators and a Type 4
 function's: a campaign on `read_postscript_tokens` or
 `decode_postscript_strings` gives it them, with

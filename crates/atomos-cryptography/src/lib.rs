@@ -83,6 +83,7 @@ pub mod object;
 pub mod one_seal;
 pub mod one_time;
 pub mod password;
+pub mod pdf;
 pub mod policy;
 pub mod public_key;
 pub mod quic;
