@@ -13,7 +13,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::metadata::{Metadata, Node};
+use super::metadata::Metadata;
+use crate::deps::closure;
 
 /// The package only a test may build in.
 pub const DEVELOPMENT_ONLY: &str = "tempfile";
@@ -63,11 +64,14 @@ impl Carried {
 /// package named `package`.
 #[must_use]
 pub fn carried(metadata: &Metadata, package: &str) -> Carried {
-    let nodes: BTreeMap<&str, &Node> = metadata
+    let graph = closure::graph(metadata);
+    // A member Cargo resolved no node of its own for: an edge may still
+    // name it, so the graph alone does not tell.
+    let resolved: BTreeSet<&str> = metadata
         .resolve
         .nodes
         .iter()
-        .map(|node| (node.id.as_str(), node))
+        .map(|node| node.id.as_str())
         .collect();
     let names: BTreeMap<&str, &str> = metadata
         .packages
@@ -79,7 +83,7 @@ pub fn carried(metadata: &Metadata, package: &str) -> Carried {
     for member in &metadata.workspace_members {
         let (Some(name), true) = (
             names.get(member.as_str()),
-            nodes.contains_key(member.as_str()),
+            resolved.contains(member.as_str()),
         ) else {
             unresolved.insert(member.clone());
             continue;
@@ -87,7 +91,12 @@ pub fn carried(metadata: &Metadata, package: &str) -> Carried {
         if UNSHIPPED.contains(name) {
             continue;
         }
-        if built_in(&nodes, &names, member).contains(package) {
+        // What it builds in, as cargo's graph says it.
+        let built = closure::built(&graph, member);
+        if built
+            .iter()
+            .any(|id| names.get(id.as_str()) == Some(&package))
+        {
             carriers.insert((*name).to_owned());
         }
     }
@@ -95,30 +104,6 @@ pub fn carried(metadata: &Metadata, package: &str) -> Carried {
         carriers: carriers.into_iter().collect(),
         unresolved: unresolved.into_iter().collect(),
     }
-}
-
-/// The names of the packages `root` builds in, itself not among them
-/// unless an edge leads back to it.
-fn built_in<'a>(
-    nodes: &BTreeMap<&str, &'a Node>,
-    names: &BTreeMap<&str, &'a str>,
-    root: &'a str,
-) -> BTreeSet<&'a str> {
-    let mut reached = BTreeSet::new();
-    let mut built = BTreeSet::new();
-    let mut pending = vec![root];
-    while let Some(id) = pending.pop() {
-        let Some(node) = nodes.get(id) else {
-            continue;
-        };
-        for edge in node.deps.iter().filter(|edge| edge.is_built_in()) {
-            if reached.insert(edge.pkg.as_str()) {
-                built.extend(names.get(edge.pkg.as_str()).copied());
-                pending.push(edge.pkg.as_str());
-            }
-        }
-    }
-    built
 }
 
 #[cfg(test)]
