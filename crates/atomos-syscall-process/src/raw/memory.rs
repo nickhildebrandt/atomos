@@ -206,6 +206,7 @@ impl Remainder {
             region: Arc::clone(&self.region),
             offset,
             length,
+            wipes: true,
         };
         // The kernel gives a page all zero, and wrote a byte of each page
         // as the region was laid: set back here, through the part's own
@@ -240,9 +241,37 @@ pub(crate) struct Part {
     offset: usize,
     /// How many bytes it holds.
     length: usize,
+    /// Whether its bytes are wiped as it goes: every part's but the one a
+    /// process hands a secret over in, which the side that takes it wipes.
+    wipes: bool,
 }
 
 impl Part {
+    /// The `length` bytes of `region` from `offset`, as they lie -- nothing
+    /// set to zero --: the one part of a region of its own, as a secret
+    /// handed in a file of secret memory is read and written
+    /// (`memory::Handed`), wiped as it goes where `wipes` says. None where
+    /// they would end past the region.
+    pub(crate) fn whole_of(
+        region: Region,
+        offset: usize,
+        length: usize,
+        wipes: bool,
+    ) -> Option<Self> {
+        let end = offset.checked_add(length)?;
+        (end <= region.length()).then(|| Self {
+            region: Arc::new(region),
+            offset,
+            length,
+            wipes,
+        })
+    }
+
+    /// The part made to be wiped as it goes, from now on.
+    pub(crate) fn wiped_as_it_goes(&mut self) {
+        self.wipes = true;
+    }
+
     /// Where the part starts: within its region, as the remainder cut it.
     fn start(&self) -> *mut u8 {
         self.region.start().wrapping_add(self.offset)
@@ -301,12 +330,14 @@ impl Part {
 }
 
 impl Drop for Part {
-    /// The bytes wiped as the part goes, through its own slice: they stay
-    /// in the region, mapped, until its last part is gone.
+    /// The bytes wiped as the part goes, through its own slice, where it
+    /// wipes: they stay in the region, mapped, until its last part is gone.
     fn drop(&mut self) {
-        let bytes = self.bytes_mut();
-        bytes.fill(0);
-        // The wipe is read, so that it is never taken for a dead store.
-        std::hint::black_box(bytes);
+        if self.wipes {
+            let bytes = self.bytes_mut();
+            bytes.fill(0);
+            // The wipe is read, so that it is never taken for a dead store.
+            std::hint::black_box(bytes);
+        }
     }
 }

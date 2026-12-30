@@ -62,6 +62,8 @@ pub enum Trial {
     /// `TPM2_PolicyOR` of these branches, as [`Step::Or`]: a trial session
     /// checks no branch against the digest so far.
     Or(Vec<[u8; 32]>),
+    /// `TPM2_PolicyAuthValue`, as [`Step::AuthValue`].
+    AuthValue,
 }
 
 /// One step of a policy, in the order a session is walked through it.
@@ -76,6 +78,11 @@ pub enum Step {
     /// digest: the session's digest so far, where it is one of them,
     /// replaced by the digest of them all.
     Or(Vec<[u8; 32]>),
+    /// `TPM2_PolicyAuthValue`: the object's authorization value asked for
+    /// beside the policy, proved by the session's HMAC -- the value itself
+    /// never sent -- and a wrong one counted against the TPM's
+    /// dictionary-attack protection where the object is not `noDA`.
+    AuthValue,
 }
 
 /// The public area an RSA key outside the TPM is loaded as to check a
@@ -268,9 +275,17 @@ impl Tpm {
                 Step::Pcrs(pcrs) => self.policy_pcrs(session, pcrs, Digest::default())?,
                 Step::Authorise(authorization) => self.authorised(session, authorization)?,
                 Step::Or(branches) => self.policy_or(session, branches)?,
+                Step::AuthValue => self.auth_value(session)?,
             }
         }
         Ok(())
+    }
+
+    /// `TPM2_PolicyAuthValue` in `session`.
+    fn auth_value(&mut self, session: PolicySession) -> Result<(), Error> {
+        self.context
+            .execute_without_session(|context| context.policy_auth_value(session))
+            .map_err(|why| refused_in_policy("TPM2_PolicyAuthValue", why))
     }
 
     /// `TPM2_PolicyPCR` over `pcrs` in the SHA-256 bank in `session`, `held`
@@ -444,6 +459,7 @@ impl Tpm {
                     let held = sha256_digest(&values.concat(), "TPM2_PolicyPCR")?;
                     self.policy_pcrs(trial, pcrs, held)?;
                 }
+                Trial::AuthValue => self.auth_value(trial)?,
                 Trial::Authorise { modulus, reference } => {
                     // The approved policy noughts, and the null ticket.
                     let reference = policy_reference(reference)?;

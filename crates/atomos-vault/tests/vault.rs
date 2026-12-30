@@ -187,8 +187,9 @@ fn a_header_that_was_edited_at_all_stops_the_vault_opening() {
     assert!(Vault::open(&raised, &phrase("a long passphrase")).is_err());
 
     // And one that leaves the key as it was: the same three parameters in
-    // another order, which the reader accepts and the derivation cannot tell
-    // apart. Only the header being sealed with the key refuses it.
+    // another order, which the derivation cannot tell apart. The header is
+    // read in the one form it is written in, so such a file is refused as
+    // damaged before anything is derived.
     let parameters = written
         .split('$')
         .find(|part| part.starts_with("m="))
@@ -201,7 +202,7 @@ fn a_header_that_was_edited_at_all_stops_the_vault_opening() {
         panic!("a header that is not the one sealed opened");
     };
     assert!(
-        matches!(error, Error::Passphrase),
+        matches!(error, Error::Damaged { .. }),
         "{}",
         atomos_error::said(&error)
     );

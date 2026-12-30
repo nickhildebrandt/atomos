@@ -257,6 +257,11 @@ mod power;
 // answered by that unit alone, ending with it (roadmap M22.366, Q-652).
 #[path = "qemu/greeter.rs"]
 mod greeter;
+// A person's store key handed to their store, which systemd starts and the
+// daemon waits for, to its unit alone, and every wrong password counted by
+// the machine's TPM (decision 0316 point 4, roadmap M6.36).
+#[path = "qemu/store_handed.rs"]
+mod store_handed;
 // AppArmor's refusals read from the kernel's own records, and a forged one
 // named for nothing (roadmap M4.97).
 #[path = "qemu/refused.rs"]
