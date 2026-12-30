@@ -19,6 +19,9 @@ pub struct SearchSection {
     /// The provider's icon.
     #[property(get, construct_only)]
     pub(super) icon: RefCell<Option<gio::Icon>>,
+    /// The provider's bus name: the section's identity among the others,
+    /// one to a provider, whatever its place as other answers come.
+    pub(super) provider: RefCell<String>,
     /// The results shown.
     #[property(get)]
     pub(super) results: gio::ListStore,
@@ -31,6 +34,7 @@ impl Default for SearchSection {
         Self {
             name: RefCell::default(),
             icon: RefCell::default(),
+            provider: RefCell::default(),
             results: gio::ListStore::new::<ProvidedItem>(),
             terms: RefCell::default(),
         }

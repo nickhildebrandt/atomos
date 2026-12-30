@@ -1769,6 +1769,10 @@ pub(crate) fn a_hung_part_is_ended_and_its_unit_starts_it_again(
 #[path = "desktop_shell_first_overview.rs"]
 pub(crate) mod first_overview;
 
+// A click on the dock right after Super.
+#[path = "desktop_shell_first_click.rs"]
+pub(crate) mod first_click;
+
 /// A new session's components: each running again, started anew by the
 /// session's start -- which systemd counts afresh, so that the first
 /// restart of the new session's panel is its first, scheduled after

@@ -84,6 +84,7 @@ usage: cargo xtask hardware <command> ...
 commands:
   run --machine <user@host> --program <file> [--known-hosts <file>] [--trend <file>]
       [--within <seconds>] <claim> [--cycles <n>] [--seconds <n>] [--samples <n>]
+      [--app <app>]
                      one claim asked of the machine under test: the harness's program
                      (built on a build machine, named with --program) copied into the
                      machine's /run, started there as a unit of root's, looked at until
@@ -118,7 +119,10 @@ claims: suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency,
         touchpad-latency, gestures, clicks, overview, window-switcher, files-resize,
         files-resize-reference (GNOME Files, opened by its operator over the folder
         the claim lays out; --samples: their runs, given 70 s each and fifteen
-        minutes besides unless --within says), lid, camera, sound, wifi, idle-memory,
+        minutes besides unless --within says), typed-at-once and clicked-at-once
+        (Super, then the app's name and Return at a fast typist's pace, or its dock
+        item clicked, with no pause: run once after each start; --app: files or
+        weather, files where none is), lid, camera, sound, wifi, idle-memory,
         idle-lit, idle-blanked, attack-surface, app-memory (each app's memory alone on the GPU
         against its budget, --samples: the most starts of each app cold and warm, 15 to
         45), storm, seal-opening (how this start opened what the TPM seals: run once after
@@ -149,7 +153,7 @@ pub const USAGE_STATUS: u8 = crate::task::USAGE;
 pub const AGAIN: u8 = 75;
 
 /// The claims the harness asks, by the words it takes them by.
-pub const CLAIMS: [&str; 30] = [
+pub const CLAIMS: [&str; 32] = [
     "suspend",
     "power",
     "thermal",
@@ -164,6 +168,8 @@ pub const CLAIMS: [&str; 30] = [
     "window-switcher",
     "files-resize",
     "files-resize-reference",
+    "typed-at-once",
+    "clicked-at-once",
     "lid",
     "camera",
     "sound",
@@ -181,6 +187,14 @@ pub const CLAIMS: [&str; 30] = [
     "seal-opening",
     "restore-rate",
 ];
+
+/// The claims that take `--app`: the app they open at once after Super.
+pub const AT_ONCE: [&str; 2] = ["typed-at-once", "clicked-at-once"];
+
+/// The apps [`AT_ONCE`]'s claims open, by the words `--app` names them by
+/// (the harness's `claims::at_once::App::ALL`, whose words the harness
+/// refuses where they differ).
+pub const APPS: [&str; 2] = ["files", "weather"];
 
 /// The claim that starts each app of the kit, cold and warm, up to its
 /// most starts.
@@ -327,6 +341,8 @@ pub struct Numbers {
     pub seconds: Option<u32>,
     /// `--samples`.
     pub samples: Option<u32>,
+    /// `--app`: one of [`APPS`].
+    pub app: Option<&'static str>,
 }
 
 impl Numbers {
@@ -341,6 +357,11 @@ impl Numbers {
         .into_iter()
         .filter_map(|(option, value)| value.map(|value| [option.to_owned(), value.to_string()]))
         .flatten()
+        .chain(
+            self.app
+                .into_iter()
+                .flat_map(|app| ["--app".to_owned(), app.to_owned()]),
+        )
         .collect()
     }
 
@@ -480,9 +501,15 @@ pub enum Error {
         /// What it needs.
         what: &'static str,
     },
+    /// An app the at-once claims do not open.
+    #[error("--app takes files or weather, and was given {0:?}")]
+    App(String),
+    /// `--app` given to a claim that opens no app.
+    #[error("--app is taken by typed-at-once and clicked-at-once alone, not by {0}")]
+    AppUntaken(&'static str),
     /// A claim the harness does not ask.
     #[error(
-        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, gestures, clicks, overview, window-switcher, files-resize, files-resize-reference, lid, camera, sound, wifi, idle-memory, rollback, idle-lit, idle-blanked, attack-surface, app-memory, boot-authority, unlock-policy, tpm-parameters, storm, seal-opening or restore-rate)"
+        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, gestures, clicks, overview, window-switcher, files-resize, files-resize-reference, typed-at-once, clicked-at-once, lid, camera, sound, wifi, idle-memory, rollback, idle-lit, idle-blanked, attack-surface, app-memory, boot-authority, unlock-policy, tpm-parameters, storm, seal-opening or restore-rate)"
     )]
     Claim(String),
     /// A topic the harness does not capture.
@@ -637,6 +664,14 @@ fn read_run(rest: &[String]) -> Result<Run, Error> {
             "--cycles" => options.number(word, MOST_CYCLES, &mut numbers.cycles)?,
             "--seconds" => options.number(word, MOST_SECONDS, &mut numbers.seconds)?,
             "--samples" => options.number(word, MOST_SAMPLES, &mut numbers.samples)?,
+            "--app" => {
+                let value = options.value(word)?;
+                let app = APPS
+                    .into_iter()
+                    .find(|known| *known == value.as_str())
+                    .ok_or_else(|| Error::App(value.clone()))?;
+                options.once(word, &mut numbers.app, app)?;
+            }
             "--within" => options.number(word, MOST_WITHIN, &mut within)?,
             other if other.starts_with('-') || claim.is_some() => {
                 return Err(Error::Word {
@@ -670,6 +705,9 @@ fn read_run(rest: &[String]) -> Result<Run, Error> {
         && given < LEAST_SLEEP
     {
         return Err(Error::Short(given));
+    }
+    if numbers.app.is_some() && !AT_ONCE.contains(&claim) {
+        return Err(Error::AppUntaken(claim));
     }
     Ok(Run {
         remote: Remote {
@@ -1872,6 +1910,34 @@ mod tests {
         );
     }
 
+    /// Verifies: M22.738. Technique: decision-table. Oracle: specification.
+    ///
+    /// `--app` names the app the at-once claims open, one of the
+    /// harness's, and is handed to it; no other claim takes it.
+    #[test]
+    fn an_at_once_claim_takes_its_app_and_hands_it_on() {
+        let Ok(Task::Run(run)) = read(&words(
+            "run typed-at-once --machine root@192.0.2.7 --program /p --app weather",
+        )) else {
+            panic!("the run reads");
+        };
+        assert_eq!(run.claim, "typed-at-once");
+        assert_eq!(run.numbers.app, Some("weather"));
+        assert_eq!(run.numbers.options(), ["--app", "weather"]);
+        assert_eq!(
+            read(&words(
+                "run clicked-at-once --machine root@192.0.2.7 --program /p --app clocks"
+            )),
+            Err(Error::App("clocks".to_owned()))
+        );
+        assert_eq!(
+            read(&words(
+                "run overview --machine root@192.0.2.7 --program /p --app files"
+            )),
+            Err(Error::AppUntaken("overview"))
+        );
+    }
+
     #[test]
     fn a_run_names_its_machine_and_one_claim_with_its_numbers() {
         assert_eq!(
@@ -1891,6 +1957,7 @@ mod tests {
                     cycles: Some(5),
                     seconds: Some(20),
                     samples: Some(7),
+                    app: None,
                 },
                 within: Some(Duration::from_secs(90)),
             }))
@@ -2371,6 +2438,7 @@ mod tests {
             cycles: Some(200),
             seconds: Some(15),
             samples: None,
+            app: None,
         };
         assert_eq!(numbers.options(), ["--cycles", "200", "--seconds", "15"]);
         assert_eq!(numbers.within(), Duration::from_mins(10 + 200 * 75 / 60));
@@ -2394,6 +2462,7 @@ mod tests {
             cycles: Some(u32::MAX),
             seconds: Some(u32::MAX),
             samples: Some(u32::MAX),
+            app: None,
         };
         assert_eq!(most.within(), Duration::from_secs(u64::MAX));
         // Every start app-memory's series may take, and no more than its

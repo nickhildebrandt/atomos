@@ -516,11 +516,16 @@ pub fn press_together(socket: &Path, keys: &[&str]) -> Result<(), Error> {
 ///
 /// [`Error`] when QEMU cannot be asked, or does not know the key.
 pub fn hold(qmp: &mut Qmp, key: &str, down: bool) -> Result<(), Error> {
-    qmp.execute(&format!(
+    qmp.execute(&key_event(key, down)?)?;
+    Ok(())
+}
+
+/// QMP's `input-send-event` of the key `key` held down or let go.
+fn key_event(key: &str, down: bool) -> Result<String, Error> {
+    Ok(format!(
         r#"{{"execute":"input-send-event","arguments":{{"events":[{{"type":"key","data":{{"down":{down},"key":{}}}}}]}}}}"#,
         qcode(key)?
-    ))?;
-    Ok(())
+    ))
 }
 
 /// The largest coordinate QMP's absolute axes take, the far edge of the
@@ -596,6 +601,105 @@ fn button_event(button: Button, down: bool) -> String {
 /// QMP's `input-send-event` of the left button pressed or let go.
 fn left_button(down: bool) -> String {
     button_event(Button::Left, down)
+}
+
+/// How long [`click_after_super`] holds a key or a button, and pauses
+/// between the pointer's placing and a press: as fast as a person never
+/// is, the hardware harness's pace of a click's events.
+const STROKE: std::time::Duration = std::time::Duration::from_millis(2);
+
+/// How long a person's quick click comes after Super: half a second, a
+/// guest's click on the dock that opened nothing (the brief
+/// firstoverviewclick, laptopappstarts' run 5).
+const HALF_A_SECOND: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// When [`click_after_super`] presses, after Super was let go.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AfterSuper {
+    /// At once: a stroke after Super, within the overview's passage.
+    AtOnce,
+    /// Half a second after.
+    HalfASecond,
+}
+
+impl AfterSuper {
+    /// The pause after Super is let go, where there is one.
+    const fn pause(self) -> Option<std::time::Duration> {
+        match self {
+            Self::AtOnce => None,
+            Self::HalfASecond => Some(HALF_A_SECOND),
+        }
+    }
+}
+
+/// One step of a paced run of input: an event QMP is asked to send, or a
+/// pause before the next.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Step {
+    /// The event, as QMP's command.
+    Event(String),
+    /// The pause.
+    Pause(std::time::Duration),
+}
+
+/// The steps of [`click_after_super`], in order.
+fn after_super(
+    from: (u32, u32),
+    at: (u32, u32),
+    size: (u32, u32),
+    after: AfterSuper,
+) -> Result<Vec<Step>, Error> {
+    let mut steps = vec![
+        Step::Event(moved_to(from, size)),
+        Step::Pause(DRAG_PAUSE),
+        Step::Event(key_event("meta_l", true)?),
+        Step::Pause(STROKE),
+        Step::Event(key_event("meta_l", false)?),
+    ];
+    steps.extend(after.pause().map(Step::Pause));
+    if from != at {
+        steps.extend([Step::Event(moved_to(at, size)), Step::Pause(STROKE)]);
+    }
+    steps.extend([
+        Step::Event(left_button(true)),
+        Step::Pause(STROKE),
+        Step::Event(left_button(false)),
+    ]);
+    Ok(steps)
+}
+
+/// Super pressed and let go, and the left button clicked at the pixel `at`
+/// of a screen `size` pixels big as `after` says: the pointer let rest at
+/// `from` before Super -- `at` itself, where it rests on what is clicked
+/// since before Super --, and moved to `at` for the click where it was
+/// not there. Each event a stroke of 2 ms from the next, as fast as a person
+/// never is, so that what the overview does with a click right after
+/// Super is what is judged. Asked over `qmp`, as [`point`] is.
+///
+/// # Errors
+///
+/// [`Error`] when QEMU cannot be asked.
+pub fn click_after_super(
+    qmp: &mut Qmp,
+    (from, at): ((u32, u32), (u32, u32)),
+    size: (u32, u32),
+    after: AfterSuper,
+) -> Result<(), Error> {
+    for step in after_super(from, at, size, after)? {
+        match step {
+            Step::Event(event) => {
+                qmp.execute(&event)?;
+            }
+            Step::Pause(pause) => {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "input pacing: the time between Super and the click is what is judged, and QMP sends each event as it is asked"
+                )]
+                std::thread::sleep(pause);
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Move the pointer to the pixel `at` of a screen `size` pixels big, as an
@@ -1218,6 +1322,51 @@ mod tests {
         assert!(
             super::button_event(super::Button::WheelDown, true)
                 .ends_with(r#"{"type":"btn","data":{"down":true,"button":"wheel-down"}}]}}"#)
+        );
+    }
+
+    /// The paced Super-then-click: the pointer let rest, Super a stroke
+    /// down, the pause the click comes after -- none at once --, the
+    /// pointer moved onto what is clicked where it was not there, and the
+    /// click a stroke long; never a pause beyond these.
+    #[test]
+    fn a_click_after_super_is_sent_in_order_at_its_pace() {
+        use super::Step::{Event, Pause};
+        let size = (1280, 800);
+        let (centre, item) = ((640, 400), (42, 746));
+        let key = |down| Event(super::key_event("meta_l", down).expect("a key"));
+        let moved = super::after_super(centre, item, size, super::AfterSuper::HalfASecond)
+            .expect("the steps");
+        assert_eq!(
+            moved,
+            [
+                Event(super::moved_to(centre, size)),
+                Pause(super::DRAG_PAUSE),
+                key(true),
+                Pause(super::STROKE),
+                key(false),
+                Pause(super::HALF_A_SECOND),
+                Event(super::moved_to(item, size)),
+                Pause(super::STROKE),
+                Event(super::left_button(true)),
+                Pause(super::STROKE),
+                Event(super::left_button(false)),
+            ]
+        );
+        let resting =
+            super::after_super(item, item, size, super::AfterSuper::AtOnce).expect("the steps");
+        assert_eq!(
+            resting,
+            [
+                Event(super::moved_to(item, size)),
+                Pause(super::DRAG_PAUSE),
+                key(true),
+                Pause(super::STROKE),
+                key(false),
+                Event(super::left_button(true)),
+                Pause(super::STROKE),
+                Event(super::left_button(false)),
+            ]
         );
     }
 

@@ -9,6 +9,7 @@
 
 pub mod animation;
 pub mod app_memory;
+pub mod at_once;
 pub mod boot_authority;
 pub mod camera;
 pub mod clicks;
@@ -66,6 +67,8 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
             animation::run(animation::Animation::WindowSwitcher, machine, settings)
         }
         Claim::FilesResize => resize::run(resize::Resize::Files, machine, settings),
+        Claim::TypedAtOnce => at_once::run(at_once::Way::Typed, machine, settings),
+        Claim::ClickedAtOnce => at_once::run(at_once::Way::Clicked, machine, settings),
         Claim::FilesResizeReference => resize::run(resize::Resize::Reference, machine, settings),
         Claim::Lid => lid::run(machine, settings),
         Claim::Camera => camera::run(machine, settings),
@@ -113,6 +116,8 @@ mod tests {
             (Claim::WindowSwitcher, include_str!("animation.rs")),
             (Claim::FilesResize, include_str!("resize.rs")),
             (Claim::FilesResizeReference, include_str!("resize.rs")),
+            (Claim::TypedAtOnce, include_str!("at_once.rs")),
+            (Claim::ClickedAtOnce, include_str!("at_once.rs")),
             (Claim::Lid, include_str!("lid.rs")),
             (Claim::Camera, include_str!("camera.rs")),
             (Claim::Sound, include_str!("sound.rs")),
@@ -186,6 +191,7 @@ mod tests {
             cycles: Some(1),
             seconds: Some(1),
             samples: Some(1),
+            app: None,
         };
         for claim in Claim::ALL {
             let record = run(claim, &machine, &settings);

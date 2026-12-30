@@ -49,6 +49,10 @@ atomos-cryptography = { workspace = true }
 # network, as the configuration's expectations ask it (decision 0150's
 # synchronous client).
 atomos-dbus = { workspace = true }
+# The desktop entries the dock shows read by the one reader of the format,
+# their names in the session's language (decision 0342): which icon of the
+# dock a claim clicks.
+atomos-desktop-entry = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The kernel's frame trace recorded and input to latch judged from it

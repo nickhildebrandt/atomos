@@ -18,8 +18,9 @@ use adw::prelude::*;
 use atomos_desktop_testkit::activation::App;
 use atomos_desktop_testkit::colour as measured;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal;
 use atomos_desktop_testkit::{picture, typing};
-use atomos_journal::message::shell::SHELL_BUS_NOT_REACHED;
+use atomos_journal::message::shell::{SHELL_BUS_NOT_REACHED, SHELL_OVERVIEW_SEARCH_ENTERED};
 use atomos_journal::{Priority, Recording};
 use atomos_palette::Accent;
 use atomos_shell::application;
@@ -749,7 +750,7 @@ fn the_overview_shows_each_provider_s_results_under_the_apps() {
     );
     // A result is opened in its provider, and the overview left.
     overview
-        .activate_action(OPEN_RESULT, Some(&(0_u32, 1_u32).to_variant()))
+        .activate_action(OPEN_RESULT, Some(&(FILES, 1_u32).to_variant()))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     until_undrained("the result opened", || {
         calls
@@ -764,7 +765,7 @@ fn the_overview_shows_each_provider_s_results_under_the_apps() {
     assert_eq!(asked.borrow().last(), Some(&Request::SetOverview(false)));
     // The provider's heading opens its own search of the terms.
     overview
-        .activate_action(LAUNCH_SEARCH, Some(&0_u32.to_variant()))
+        .activate_action(LAUNCH_SEARCH, Some(&FILES.to_variant()))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     until_undrained("the search launched", || {
         calls
@@ -778,8 +779,8 @@ fn the_overview_shows_each_provider_s_results_under_the_apps() {
     );
     // A section or a result no longer shown opens nothing.
     let before = calls.borrow().len();
-    overview.open_result(4, None);
-    overview.open_result(0, Some(9));
+    overview.open_result(CLOCKS, None);
+    overview.open_result(FILES, Some(9));
     drained();
     assert_eq!(calls.borrow().len(), before);
     // Nothing found anywhere: no section, and the search says so once
@@ -834,13 +835,28 @@ fn holding(app: &App, path: &str) -> Rc<RefCell<Vec<gio::DBusMethodInvocation>>>
     held
 }
 
-/// A result's row as shown: its texts, and the section and result its
-/// action opens.
-type Shown = (Vec<String>, Option<(u32, u32)>);
+/// A result's row as shown: its texts, and the section -- by its
+/// provider -- and result its action opens.
+type Shown = (Vec<String>, Option<(String, u32)>);
+
+/// The rows of the results shown in `overview`.
+fn result_rows(overview: &Overview) -> Vec<gtk::ListBoxRow> {
+    descendants(overview.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::ListBoxRow>().ok())
+        .filter(|row| row.action_name().as_deref() == Some(OPEN_RESULT))
+        .collect()
+}
 
 /// The Clocks come before the Files in the providers' order; when the
 /// Files answer first and the Clocks last, the Clocks' section goes
 /// before the Files', and every row opens a result of its own section.
+/// The Files' row, shown before the Clocks answered, is kept as it moves
+/// down -- a press on it while the answer comes is never lost with a row
+/// made again -- and still opens the Files' result, never the neighbour
+/// that took its place (the brief firstoverviewclick; the coordinator,
+/// 2026-12-29: a press "must hit what stood there when it was pressed or
+/// nothing"); the mark of what Enter opens goes to the Clocks' first.
 fn a_section_answering_last_takes_its_provider_s_place() {
     let (state, _) = state();
     let provided = state.provided();
@@ -855,6 +871,11 @@ fn a_section_answering_last_takes_its_provider_s_place() {
     state.search("north");
     until_undrained("the Files' section", || provided.sections().n_items() == 1);
     until_undrained("the Clocks asked", || !held.borrow().is_empty());
+    drained();
+    let pressed = result_rows(&overview);
+    assert_eq!(pressed.len(), 1);
+    let pressed = pressed[0].clone();
+    assert!(pressed.has_css_class(DEFAULT_RESULT));
     let asked = held.borrow_mut().remove(0);
     asked.return_value(Some(&(vec!["North Pole"],).to_variant()));
     until_undrained("both sections", || provided.sections().n_items() == 2);
@@ -866,13 +887,12 @@ fn a_section_answering_last_takes_its_provider_s_place() {
         ]
     );
     drained();
-    let rows: Vec<Shown> = descendants(overview.upcast_ref())
-        .into_iter()
-        .filter_map(|widget| widget.downcast::<gtk::ListBoxRow>().ok())
-        .filter(|row| row.action_name().as_deref() == Some(OPEN_RESULT))
+    let shown = result_rows(&overview);
+    let rows: Vec<Shown> = shown
+        .iter()
         .map(|row| {
             (
-                texts(&row),
+                texts(row),
                 row.action_target_value().and_then(|target| target.get()),
             )
         })
@@ -880,13 +900,23 @@ fn a_section_answering_last_takes_its_provider_s_place() {
     assert_eq!(
         rows,
         [
-            (vec!["North Pole".to_owned()], Some((0, 0))),
-            (vec!["north.png".to_owned(), "~".to_owned()], Some((1, 0))),
+            (vec!["North Pole".to_owned()], Some((CLOCKS.to_owned(), 0))),
+            (
+                vec!["north.png".to_owned(), "~".to_owned()],
+                Some((FILES.to_owned(), 0))
+            ),
         ]
     );
-    overview
-        .activate_action(OPEN_RESULT, Some(&(1_u32, 0_u32).to_variant()))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(shown[1], pressed, "the Files' row made again");
+    assert_eq!(
+        shown
+            .iter()
+            .map(|row| row.has_css_class(DEFAULT_RESULT))
+            .collect::<Vec<_>>(),
+        [true, false]
+    );
+    // The row pressed as the Clocks answered, let go now: the Files'.
+    pressed.activate();
     until_undrained("the Files' result opened", || {
         calls
             .borrow()
@@ -896,7 +926,7 @@ fn a_section_answering_last_takes_its_provider_s_place() {
     // The Clocks refuse to open theirs: said to the journal, and nothing
     // more is asked of them.
     overview
-        .activate_action(OPEN_RESULT, Some(&(0_u32, 0_u32).to_variant()))
+        .activate_action(OPEN_RESULT, Some(&(CLOCKS, 0_u32).to_variant()))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     until_undrained("the Clocks asked to open", || !held.borrow().is_empty());
     let refused = held.borrow_mut().remove(0);
@@ -973,6 +1003,25 @@ fn a_return_before_the_answer_opens_the_folder_marked_first() {
     // Return before the Files answered: nothing opens yet, and the
     // overview shows it waits.
     assert!(typing::enter(&overview.search()));
+    // How much the search held as Return was pressed, a number and never
+    // the text: what the hardware harness's typed-at-once reads.
+    // Said as Return is pressed, read without running the main loop, which
+    // would let the overview's next request come before the test reads it.
+    let entered: Vec<(Priority, String)> = journal::recorded()
+        .entries
+        .into_iter()
+        .filter(|entry| {
+            entry.message.map(|message| message.name) == Some(SHELL_OVERVIEW_SEARCH_ENTERED.name)
+        })
+        .map(|entry| (entry.priority, entry.text))
+        .collect();
+    assert_eq!(
+        entered,
+        [(
+            Priority::Debug,
+            "Return pressed in the overview's search, which held 9 character(s)".to_owned()
+        )]
+    );
     until_undrained("the Files asked for the words typed", || {
         held.borrow().iter().any(|call| {
             call.method_name() == "GetInitialResultSet"
@@ -1012,13 +1061,13 @@ fn a_return_before_the_answer_opens_the_folder_marked_first() {
     opened.return_value(None);
     assert_eq!(asked.borrow().last(), Some(&Request::SetOverview(false)));
     assert!(!state.answers_awaited());
-    let marked: Vec<Option<(u32, u32)>> = descendants(overview.upcast_ref())
+    let marked: Vec<Option<(String, u32)>> = descendants(overview.upcast_ref())
         .into_iter()
         .filter_map(|widget| widget.downcast::<gtk::ListBoxRow>().ok())
         .filter(|row| row.has_css_class(DEFAULT_RESULT))
         .map(|row| row.action_target_value().and_then(|target| target.get()))
         .collect();
-    assert_eq!(marked, [Some((0, 0))]);
+    assert_eq!(marked, [Some((FILES.to_owned(), 0))]);
     overview.close();
     drop(files);
 }
@@ -1251,13 +1300,13 @@ fn without_a_bus_or_a_provider_nothing_is_asked() {
     let bare = glib::Object::builder::<SearchSection>()
         .property("name", "Files")
         .build();
-    let row = atomos_shell::overview::section(bare.upcast_ref(), 0, false);
+    let row = atomos_shell::overview::section(bare.upcast_ref(), false);
     assert!(
         row.downcast_ref::<gtk::ListBoxRow>()
             .is_some_and(|row| row.child().is_some())
     );
     // Anything but a section gets an empty row.
-    let row = atomos_shell::overview::section(&glib::Object::new::<glib::Object>(), 0, false);
+    let row = atomos_shell::overview::section(&glib::Object::new::<glib::Object>(), false);
     assert!(
         row.downcast_ref::<gtk::ListBoxRow>()
             .is_some_and(|row| row.child().is_none())

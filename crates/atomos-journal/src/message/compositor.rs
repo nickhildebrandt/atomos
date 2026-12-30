@@ -1298,6 +1298,39 @@ messages! {
         finding: None,
     };
 
+    /// What was given as the overview opened was handed on to its
+    /// component, or dropped.
+    COMPOSITOR_OVERVIEW_HELD = Message {
+        id: 0xc02f_dae0_6d8a_4b86_b433_948e_1c16_74ce,
+        name: "compositor-overview-held",
+        subject: "What was typed and pressed as the overview opened",
+        explanation: "From the opening of the overview by Super until a frame has read the \
+                      picture of the part of the shell that draws the \
+                      overview's search, dock and workspaces, the keys typed \
+                      and the buttons pressed are held for it in their \
+                      order, and handed on to it once that frame shows it: \
+                      a key to its search, or to the input method that takes \
+                      keys for it, a press to what is under the pointer \
+                      there. Said at debug priority, while the compositor's \
+                      debug detail is on, as they are handed on: where they \
+                      went, and whether presses were made where the part has \
+                      no surface, which reach no one. Said as a notice or a \
+                      warning where they were dropped, never handed on to \
+                      another, and why -- the keyboard went to another first \
+                      (a question, the lock screen, a menu, the windows as \
+                      the overview was left, nobody while the session was \
+                      away), no frame read the part's picture within the \
+                      bound, its window went, or more was given than is \
+                      held. No entry names a key or says how many were \
+                      held, which could tell a password's length.",
+        remedy: "Nothing, where the keyboard went to another first: what \
+                 was typed for the overview is never given to anyone else. \
+                 Otherwise read the shell's overview's entries, and those of \
+                 the compositor's frames: the part failed, or started or \
+                 drew slowly.",
+        finding: None,
+    };
+
     /// A monitor is shown.
     COMPOSITOR_MONITOR_SHOWN = Message {
         id: 0x58f3_c162_2ae1_4ae3_ae7c_2d8d_7f57_601d,
