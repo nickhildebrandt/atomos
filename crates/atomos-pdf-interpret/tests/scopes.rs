@@ -11,7 +11,7 @@ mod common;
 use std::collections::BTreeSet;
 
 use atomos_budget::Resource;
-use atomos_paint::kurbo::Rect;
+use atomos_geometry::Rect;
 use atomos_paint::list::paint::Paint;
 use atomos_paint::list::{Item, Kind};
 use atomos_pdf_interpret::finding::MOST_FINDINGS;

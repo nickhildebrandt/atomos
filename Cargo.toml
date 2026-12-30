@@ -269,6 +269,8 @@ members = [
     "crates/atomos-publicsuffix",
     "crates/atomos-bluetooth",
     "crates/atomos-budget",
+    "crates/atomos-geometry",
+    "crates/atomos-svg",
     "crates/atomos-pdf-syntax",
     "crates/atomos-resample",
     "crates/atomos-paint",
@@ -471,10 +473,6 @@ jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-sys
 # The GNU make jobserver the CI's driver owns, a token a core, which every
 # cargo it starts draws from (decision 0200).
 jobserver = "0.1.35"
-# The geometry of a glyph's outline in the PDF engine (decision 0254):
-# the version vello_cpu draws, so that an outline reaches the display
-# list as it is.
-kurbo = { version = "0.13.2", default-features = false, features = ["std"] }
 libc = "0.2.180"
 # Netlink's framing and the messages of the kernel's route netlink family,
 # for the one netlink layer, atomos-netlink (decisions 0121, 0312); the
@@ -588,12 +586,6 @@ harfrust = "0.16.2"
 # development dependency of atomos-text, whose tests hold its tables to the
 # tree's database (decision 0397), the version proc-macro2 and syn bring.
 unicode-ident = "1.0.26"
-# The PDF engine's and the drawing kit's rasteriser (decision 0254): exact
-# area anti-aliasing on sparse strips in safe Rust over fearless_simd,
-# hayro's at the adopted pin. Its eight-bit and float pipelines alone:
-# not its rayon threads (atomos-paint's pool is the helper's), not its
-# text (the glyphs are the engine's fonts'), not its PNG codec.
-vello_cpu = { version = "0.5.0", default-features = false, features = ["f32_pipeline", "std", "u8_pipeline"] }
 # The protocol's vocabulary the generated protocol code is written in, for a
 # server and a client alike (atomos-wayland-protocols, roadmap M22.74), and
 # the client side's connection under wayland-client (roadmap M22.132); the
@@ -641,6 +633,8 @@ atomos-archive = { path = "crates/atomos-archive", version = "0.1.0" }
 atomos-archive-read = { path = "crates/atomos-archive-read", version = "0.1.0" }
 atomos-brake = { path = "crates/atomos-brake", version = "0.1.0" }
 atomos-budget = { path = "crates/atomos-budget", version = "0.1.0" }
+atomos-geometry = { path = "crates/atomos-geometry", version = "0.1.0" }
+atomos-svg = { path = "crates/atomos-svg", version = "0.1.0" }
 atomos-bus = { path = "crates/atomos-bus", version = "0.1.0" }
 atomos-bus-policy = { path = "crates/atomos-bus-policy", version = "0.1.0" }
 atomos-cache = { path = "crates/atomos-cache", version = "0.1.0" }

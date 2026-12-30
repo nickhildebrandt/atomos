@@ -727,6 +727,10 @@ atomos-png = { path = "../crates/atomos-png" }
 # (`read_openraster`, `read_openraster_stack`, `read_openraster_png`,
 # `read_openraster_svg`).
 atomos-openraster = { path = "../crates/atomos-openraster" }
+# SVG's path data as atomos-svg reads it, its commands as written, and
+# their conversion into the one geometry's paths, each under a budget
+# (`read_svg_path`, the coordinator's ruling R10 (a) under decision 0423).
+atomos-svg = { path = "../crates/atomos-svg" }
 # atomos's one XML reader, under every document a scanner or a project file
 # holds (`read_xml`).
 atomos-xml = { path = "../crates/atomos-xml" }
@@ -969,8 +973,9 @@ atomos-kubernetes = { path = "../crates/atomos-kubernetes" }
 # and the budget a font's CMap is read on (`read_pdf_font`, `read_cmap`).
 atomos-budget = { path = "../crates/atomos-budget" }
 atomos-pdf-syntax = { path = "../crates/atomos-pdf-syntax" }
-# The display list and its rasteriser, and the resampler its images go
-# through (`paint_display_list`, decision 0254 §2).
+# The display list, and the one resampler's raster its image sources
+# hand their pixels over in (`paint_display_list`, decision 0254 §2,
+# amended by decision 0423).
 atomos-paint = { path = "../crates/atomos-paint" }
 atomos-resample = { path = "../crates/atomos-resample" }
 # The PDF engine's reference lab (decision 0254 section 8): the corpus's
@@ -1017,6 +1022,10 @@ atomos-jpeg = { path = "../crates/atomos-jpeg" }
 # (`read_build_record`), and the parts of a stage judged together
 # (`judge_parts_evidence`).
 atomos-concordance = { path = "../crates/atomos-concordance" }
+
+# atomos's one plane geometry (decision 0423): a path stroked and dashed
+# within its bound, with any pen (`stroke_path`).
+atomos-geometry = { path = "../crates/atomos-geometry" }
 
 [[bin]]
 name = "check_machine"
@@ -2729,6 +2738,10 @@ name = "read_openraster_svg"
 path = "targets/read_openraster_svg.rs"
 
 [[bin]]
+name = "read_svg_path"
+path = "targets/read_svg_path.rs"
+
+[[bin]]
 name = "read_xml"
 path = "targets/read_xml.rs"
 
@@ -3591,3 +3604,7 @@ path = "targets/read_printer_raster.rs"
 [[bin]]
 name = "judge_parts_evidence"
 path = "targets/judge_parts_evidence.rs"
+
+[[bin]]
+name = "stroke_path"
+path = "targets/stroke_path.rs"

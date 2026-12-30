@@ -9,7 +9,7 @@
 mod common;
 
 use atomos_budget::{Budget, Limits};
-use atomos_paint::kurbo::{Affine, Rect, Shape as _};
+use atomos_geometry::{Affine, Rect, Shape as _};
 use atomos_paint::list::colour::ColourSpace;
 use atomos_paint::list::image::Image;
 use atomos_paint::list::paint::Paint;
