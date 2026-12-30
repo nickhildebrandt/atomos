@@ -19,7 +19,7 @@ pub mod layout;
 mod pax;
 mod write;
 
-use std::io;
+use std::{fmt, io};
 
 pub use write::{Format, Header, Writer};
 
@@ -173,5 +173,33 @@ impl Kind {
             Self::Contiguous => Some(b'7'),
             Self::GlobalHeader | Self::Other(_) => None,
         }
+    }
+}
+
+/// A kind as a sentence names a member of it: `symbolic link`, `FIFO`; a
+/// flag no format defines, a member of that type flag, the flag escaped
+/// where it is no printable ASCII -- the text a reader's refusal names a
+/// member's kind in.
+impl fmt::Display for Kind {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let word = match self {
+            Self::Regular => "regular file",
+            Self::HardLink => "hard link",
+            Self::Symlink => "symbolic link",
+            Self::CharacterDevice => "character device",
+            Self::BlockDevice => "block device",
+            Self::Directory => "directory",
+            Self::Fifo => "FIFO",
+            Self::Contiguous => "contiguous file",
+            Self::GlobalHeader => "global header",
+            Self::Other(flag) => {
+                return write!(
+                    formatter,
+                    "member of the type flag `{}`",
+                    flag.escape_ascii()
+                );
+            }
+        };
+        formatter.write_str(word)
     }
 }
