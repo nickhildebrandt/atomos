@@ -248,19 +248,16 @@ pub struct Accounts {
 
 impl Accounts {
     /// The accounts and groups of the finished tree, read by the one reader
-    /// of their databases (decision 0290): a line that is no entry names
-    /// none.
-    #[must_use]
-    pub fn of(image: &Rootfs) -> Self {
-        let names = |database: atomos_accounts::Database| {
-            let text = image
-                .read(database.path())
-                .map_or_default(String::from_utf8_lossy);
-            database
-                .identities(&text)
-                .map(|identity| identity.name.to_owned())
-                .collect()
-        };
+    /// of their databases (decision 0290), which reads them whole: a record
+    /// that left out a line the C library reads past would name an image
+    /// with fewer accounts than it has.
+    ///
+    /// # Errors
+    ///
+    /// [`atomos_accounts::tables::Unread`] for a line of the databases that
+    /// is no entry.
+    pub fn of(image: &Rootfs) -> Result<Self, atomos_accounts::tables::Unread> {
+        let tables = image.accounts()?;
         let dynamic: std::collections::BTreeSet<String> = crate::units::services(image)
             .iter()
             .filter(|unit| unit.of_the_moment())
@@ -278,11 +275,11 @@ impl Accounts {
                     }),
             })
             .collect();
-        Self {
-            passwd: names(atomos_accounts::Database::Passwd),
-            group: names(atomos_accounts::Database::Group),
+        Ok(Self {
+            passwd: tables.users().map(|entry| entry.name.to_owned()).collect(),
+            group: tables.groups().map(|entry| entry.name.to_owned()).collect(),
             dynamic: dynamic.into_iter().collect(),
-        }
+        })
     }
 }
 
@@ -1417,11 +1414,9 @@ pub(crate) mod tests {
     fn the_record_names_every_account_and_group_the_image_defines_in_the_order_of_its_lines() {
         use atomos_modulekit::rootfs::{Entry, Rootfs};
 
-        // A line that is no entry -- a `compat` line, one cut short -- names
-        // no account here as it names none to the C library.
-        let passwd = "root:x:0:0:root:/root:/bin/bash\n+::::::\n\
+        let passwd = "root:x:0:0:root:/root:/bin/bash\n\
                       messagebus:x:100:101::/nonexistent:/usr/sbin/nologin\n\
-                      cut:x:7\nDebian-exim:x:101:102::/var/spool/exim4:/usr/sbin/nologin\n";
+                      Debian-exim:x:101:102::/var/spool/exim4:/usr/sbin/nologin\n";
         let group = "root:x:0:\naudio:x:29:\nmessagebus:x:101:\n";
         // Users of the moment: by the unit's name, a template's without its
         // `@`, by its `User=`, one a drop-in makes so; a unit that runs as an
@@ -1468,7 +1463,7 @@ pub(crate) mod tests {
             .into(),
         )
         .expect("a tree");
-        let accounts = super::Accounts::of(&image);
+        let accounts = super::Accounts::of(&image).expect("read");
         assert_eq!(accounts.passwd, ["root", "messagebus", "Debian-exim"]);
         assert_eq!(accounts.group, ["root", "audio", "messagebus"]);
         assert_eq!(
@@ -1478,8 +1473,26 @@ pub(crate) mod tests {
         // An image without the databases defines none.
         assert_eq!(
             super::Accounts::of(&Rootfs::new()),
-            super::Accounts::default()
+            Ok(super::Accounts::default())
         );
+        // A line that is no entry -- a `compat` line -- is refused, naming
+        // its file and line: the C library reads past it, and a record
+        // without it would name fewer accounts than the image has.
+        let compat = Rootfs::seeded(
+            [(
+                "etc/passwd".to_owned(),
+                Entry::file(format!("{passwd}+::::::\n"), 0o644),
+            )]
+            .into(),
+        )
+        .expect("a tree");
+        assert!(matches!(
+            super::Accounts::of(&compat),
+            Err(atomos_accounts::tables::Unread::Entry {
+                file: atomos_accounts::tables::PASSWD,
+                source: atomos_accounts::Malformed { line: 4, .. },
+            })
+        ));
         let record = super::Manifest {
             accounts,
             ..a_record()

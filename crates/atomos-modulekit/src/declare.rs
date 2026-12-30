@@ -48,14 +48,15 @@ use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use atomos_composition::identifiers::Kept;
 use atomos_composition::{
-    Catalogue, Declared, Footprint, Frame, Provenance, Resource, ResourceKind,
+    Catalogue, Claim, Declared, Footprint, Frame, Provenance, Resource, ResourceKind,
 };
 use atomos_config::block::Block;
 use atomos_config::error::Location;
 use atomos_config::expectations::{Expectation, wire};
 use atomos_config::schema::Config;
-use atomos_objects::{Name, PackageName, ProjectPath};
+use atomos_objects::{Aggregate, Name, PackageName, ProjectPath};
 
 use crate::download::Pin;
 use crate::instances::{Instances, Presence};
@@ -150,6 +151,9 @@ pub enum Fact {
     Identity(PackageName),
     /// What the machine's screen shows a person ([`Screen`]).
     Screen,
+    /// The identifiers the project's lock list keeps for the machine's
+    /// accounts and groups.
+    Kept,
 }
 
 /// What a machine's own screen shows a person: a fact the engine computes
@@ -206,6 +210,9 @@ pub struct Facts {
     identities: BTreeMap<PackageName, String>,
     /// What the machine's screen shows.
     screen: Option<Screen>,
+    /// The identifiers the lock list keeps for the machine's accounts and
+    /// groups.
+    kept: Kept,
 }
 
 impl Facts {
@@ -237,6 +244,14 @@ impl Facts {
     #[must_use]
     pub fn with_screen(mut self, screen: Option<Screen>) -> Self {
         self.screen = screen;
+        self
+    }
+
+    /// The same facts with the identifiers the lock list keeps for the
+    /// machine's accounts and groups.
+    #[must_use]
+    pub fn with_kept(mut self, kept: Kept) -> Self {
+        self.kept = kept;
         self
     }
 
@@ -283,6 +298,10 @@ impl Facts {
                 Fact::Screen => (
                     "screen".to_owned(),
                     self.screen.map(|screen| screen.word().as_bytes().to_vec()),
+                ),
+                Fact::Kept => (
+                    "kept".to_owned(),
+                    Some(self.kept.lines().join("\n").into_bytes()),
                 ),
             })
             .collect()
@@ -404,6 +423,15 @@ impl<'a> Input<'a> {
     pub fn screen(&self) -> Option<Screen> {
         self.read.borrow_mut().insert(Fact::Screen);
         self.facts.screen
+    }
+
+    /// The identifiers the project's lock list keeps for the machine's
+    /// accounts and groups: what the accounts' owner carries, so that its
+    /// composer gives a kept identifier to its name alone.
+    #[must_use]
+    pub fn kept(&self) -> &'a Kept {
+        self.read.borrow_mut().insert(Fact::Kept);
+        &self.facts.kept
     }
 
     /// The SHA-256 of the project's file at `path`, or none where the
@@ -681,12 +709,55 @@ impl<'r> Declarations<'r> {
         declared
     }
 
+    /// The door of what a module's legacy part declares
+    /// ([`crate::module::Legacy::declare`]): accounts and groups alone.
+    pub fn accounts(&mut self) -> Accounts<'_, 'r> {
+        Accounts(self)
+    }
+
     /// Keep what `module` read through `input`, where it read anything.
     fn recorded(&mut self, module: ModuleId, input: Input<'_>) {
         let read = input.read.into_inner();
         if !read.is_empty() {
             self.read.entry(module).or_default().extend(read);
         }
+    }
+}
+
+/// The one door a module's legacy part declares through
+/// ([`crate::module::Legacy::declare`], roadmap M3.207): accounts and
+/// groups alone, as the account module's constructors declare them. It
+/// has no way to declare a resource of its own -- the type has none --,
+/// and it opens the frame of a base module that owns the accounts' kinds
+/// alone ([`Framing::owning`]), whose framing no module but the account
+/// module names. A road, not a second way: it goes with the legacy trait
+/// (roadmap M3.218), when every module declares its work whole.
+#[derive(Debug)]
+pub struct Accounts<'d, 'r>(&'d mut Declarations<'r>);
+
+impl<'r> Accounts<'_, 'r> {
+    /// Run `body` as the instance `instance` of the base module `framing`
+    /// frames ([`Declarations::within`]), where that base module owns the
+    /// accounts: what a legacy part declares is an account or a group its
+    /// constructor makes.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unaccounted`] for a framing that owns no account;
+    /// [`Declarations::within`]'s and `body`'s own.
+    pub fn within<T>(
+        &mut self,
+        framing: &'static Framing,
+        instance: Option<Name>,
+        body: impl FnOnce(&mut Declarations<'r>) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        if !framing.kinds().contains(&ResourceKind::Account) {
+            return Err(Error::Unaccounted {
+                module: self.0.chain.innermost(),
+                framing: framing.module(),
+            });
+        }
+        self.0.within(framing, instance, body)
     }
 }
 
@@ -730,6 +801,7 @@ fn finish(gathered: Vec<Declarations<'_>>) -> Result<Finished, Error> {
             read.entry(module).or_default().extend(facts);
         }
     }
+    owned(&resources)?;
     Ok(Finished {
         resources: resources
             .into_iter()
@@ -753,6 +825,45 @@ fn finish(gathered: Vec<Declarations<'_>>) -> Result<Finished, Error> {
     })
 }
 
+/// Refuse a contribution to an aggregate no resource of the machine owns
+/// (decision 0275 point 4): what it contributes would be realised into no
+/// file -- an account in no `/etc/passwd` -- and the image would lack it
+/// unseen. Asked of every machine's declarations as they are finished,
+/// so that it is refused at the plan, naming the module that declared it.
+///
+/// # Errors
+///
+/// [`Error::Unowned`] for the first such contribution in the resources'
+/// order.
+fn owned(resources: &BTreeMap<Resource, Declarers>) -> Result<(), Error> {
+    let owners: BTreeSet<&Aggregate> = resources
+        .keys()
+        .filter_map(|resource| match resource {
+            Resource::Owns(owns) => Some(&owns.aggregate),
+            _ => None,
+        })
+        .collect();
+    for (resource, (realised_by, _, _)) in resources {
+        if let Some(aggregate) =
+            resource
+                .footprint()
+                .claims
+                .into_iter()
+                .find_map(|claim| match claim {
+                    Claim::Contributes { to, .. } if !owners.contains(&to) => Some(to),
+                    _ => None,
+                })
+        {
+            return Err(Error::Unowned {
+                module: *realised_by,
+                resource: resource.canonical(),
+                aggregate: aggregate.to_string(),
+            });
+        }
+    }
+    Ok(())
+}
+
 /// One resource of a machine, with every chain of module instances that
 /// declared it: equal declarations are one resource (decision 0275 point
 /// 6).
@@ -766,8 +877,8 @@ pub struct Composed {
     /// action whatever order they declared in (roadmap M15.79).
     pub realised_by: ModuleId,
     /// Every module that declared it, as the outermost composer of a chain
-    /// -- a module that is realised by its legacy steps among them is
-    /// refused, whichever module's action realises the resource.
+    /// -- a legacy module among them through its legacy part's accounts
+    /// alone (`Legacy::declare`, roadmap M3.207).
     pub declared_by: BTreeSet<ModuleId>,
     /// Who declared it, each chain once, in order: never none.
     pub provenances: Vec<Provenance>,
@@ -911,8 +1022,10 @@ impl Finished {
 /// The modules of `registry` whose work `config` asks for by declaring it:
 /// each asked as selected ([`Presence::Selected`]) from an input of its own
 /// over `facts`, every one that declares a resource or states an
-/// expectation -- what a machine's instances are closed from
-/// ([`Registry::instances`]), beside the modules that plan legacy steps.
+/// expectation, its legacy part's accounts among them
+/// ([`crate::module::Legacy::declare`]) -- what a machine's instances are
+/// closed from ([`Registry::instances`]), beside the modules that plan
+/// legacy steps.
 ///
 /// # Errors
 ///
@@ -927,6 +1040,9 @@ pub fn selected(
         let input = Input::new(module, config, Presence::Selected, facts);
         let mut out = Declarations::new(registry, module.id());
         module.declare(&input, &mut out)?;
+        if let Some(legacy) = module.legacy() {
+            legacy.declare(config, &mut out.accounts())?;
+        }
         if !out.resources.is_empty() || !out.expectations.is_empty() {
             asked.insert(module.id());
         }
@@ -963,6 +1079,9 @@ pub fn compose(
         let input = Input::new(module, config, presence.clone(), facts);
         let mut out = Declarations::new(registry, module.id());
         module.declare(&input, &mut out)?;
+        if let Some(legacy) = module.legacy() {
+            legacy.declare(config, &mut out.accounts())?;
+        }
         out.recorded(module.id(), input);
         gathered.push(out);
     }

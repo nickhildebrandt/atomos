@@ -785,13 +785,12 @@ impl Resource {
                 }
                 derived.read(Read::Contributions(owns.aggregate.clone()));
                 if owns.aggregate == Aggregate::Accounts {
-                    // The base's fixed table is a claimant of its own (the
-                    // primitivesplan study §2.10), and the shadow files'
-                    // dates are the build's day.
-                    for object in crate::accounts_owner::claimed(owns) {
-                        derived.contributes(Aggregate::Accounts, object);
+                    // The accounts' composer adds to what the databases
+                    // hold before it: the base's, and every account a
+                    // package's maintainer script made.
+                    for path in &owns.paths {
+                        derived.read(Read::Path(path.clone()));
                     }
-                    derived.read(Read::SourceDate);
                 }
             }
             Self::Edit(edit) => {

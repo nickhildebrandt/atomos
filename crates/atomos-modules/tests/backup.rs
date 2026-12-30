@@ -9,7 +9,9 @@
 mod common;
 
 use atomos_config::schema::Config;
+use atomos_modulekit::module::Legacy;
 use atomos_modulekit::rootfs::Rootfs;
+use atomos_modules::backup::Backup;
 
 use common::files::text;
 use common::sandboxes::Nothing;
@@ -598,6 +600,43 @@ fn a_hub_pulls_each_machine_as_its_receiving_account_and_thins_with_another() {
     );
 }
 
+/// The accounts the backup's legacy part declares for `config`, each by
+/// its name and its shell.
+fn backup_accounts(config: &Config) -> Vec<(String, String)> {
+    common::accounts::declared_accounts(&Backup, config)
+}
+
+/// Verifies: roadmap M3.207. Technique: partition (a machine pulled, its
+/// hub, the machine without a vault). Oracle: specification -- the accounts
+/// the step made before, each by its name and its shell.
+#[test]
+fn the_backup_s_accounts_are_declared_where_its_image_carries_it_and_nowhere_else() {
+    let (keeper, files) = site(&files("passphrase", ""), "");
+    let nologin = "/usr/sbin/nologin";
+    let mut expected = vec![
+        ("atomos-backup", "/usr/lib/atomos/send-a-backup"),
+        ("atomos-restore", nologin),
+        ("atomos-snapshot", nologin),
+        ("atomos-thin", nologin),
+    ];
+    let owned = |accounts: &[(&str, &str)]| -> Vec<(String, String)> {
+        let mut owned: Vec<(String, String)> = accounts
+            .iter()
+            .map(|(name, shell)| ((*name).to_owned(), (*shell).to_owned()))
+            .collect();
+        owned.sort();
+        owned
+    };
+    assert_eq!(backup_accounts(&files), owned(&expected));
+    // The hub receives each machine it pulls as an account of its own.
+    expected.push(("atomos-receive-1", nologin));
+    assert_eq!(backup_accounts(&keeper), owned(&expected));
+    // Nothing of the backup where the vault does not open at boot.
+    let mut locked = files;
+    locked.vault = None;
+    assert_eq!(backup_accounts(&locked), owned(&[]));
+}
+
 #[test]
 fn the_backup_s_programs_are_written_whole() {
     let (keeper, files) = site(&files("passphrase", ""), "");
@@ -750,7 +789,6 @@ fn a_second_pool_lists_its_own_datasets_and_none_of_the_first_s() {
 #[test]
 fn a_tree_that_refuses_a_program_a_setting_or_the_keyring_s_table_says_which() {
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::sources::Sources;
 
     // A directory where the module writes a file: what it was writing is

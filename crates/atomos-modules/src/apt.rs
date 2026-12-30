@@ -927,10 +927,12 @@ impl Request {
 ///
 /// It runs programs, and a program can write anywhere. What those programs
 /// read of other steps' work is declared rather than watched -- nothing short
-/// of tracing them could see it -- and it is three things: the account
-/// databases, which every package that adds a system user reads to choose its
-/// ids; the release; and dpkg's status, which the extractor reads to know
-/// what is installed already. Not the files
+/// of tracing them could see it -- and it is two things: the release, and
+/// dpkg's status, which the extractor reads to know what is installed
+/// already. Not the account databases: a package that adds a system user
+/// reads them to choose its ids, and what it reads there is the base's and
+/// the packages' own -- the accounts' composer adds every declared account
+/// after the last program has run (roadmap M3.207). Not the files
 /// other steps write for the machine: a package's scripts do not read the
 /// machine's name or its timezone, and taking them to would put every cheap
 /// step an operator edits in front of every expensive one.
@@ -948,16 +950,7 @@ pub fn installing<Name: Into<String>>(
     step: Step,
     packages: impl IntoIterator<Item = Name>,
 ) -> Step {
-    [
-        "etc/passwd",
-        "etc/group",
-        "etc/shadow",
-        "etc/gshadow",
-        "usr/lib/os-release",
-        status::RELATIVE,
-    ]
-    .into_iter()
-    .fold(
+    ["usr/lib/os-release", status::RELATIVE].into_iter().fold(
         step.writes_anything()
             .bounded(crate::rooms::INSTALLS)
             .installs(packages),

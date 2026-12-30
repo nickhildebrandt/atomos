@@ -479,7 +479,11 @@ fn example(kind: ResourceKind) -> (Resource, [&'static [&'static str]; 3], Place
                     "exclusive path:/etc/group",
                     "exclusive path:/etc/passwd",
                 ],
-                &["contributions accounts", "source-date"],
+                &[
+                    "contributions accounts",
+                    "path /etc/group",
+                    "path /etc/passwd",
+                ],
                 &[],
             ],
             Place::Computed,

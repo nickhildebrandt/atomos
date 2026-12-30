@@ -19,18 +19,23 @@ networks	Configure DNS forwarding (Unbound) over TLS: 9.9.9.9, 149.112.112.112
 networks	Configure DHCP (Kea) on: private
 ssh	Install OpenSSH server
 threats	Threat feeds: refuse what feodo list; drop what feodo, drop list
+account	Realise the 1 resource(s) account declares
 hostname	Set hostname: gw01
 ingress	Compile the XDP ingress program and attach it: 1:private/10=early,dhcp,storm@192.168.10.0 2:admin/11=early,storm
+ingress	Realise the 1 resource(s) ingress declares
 journal	Configure the journal: on the pool system, 90 days
 setup	Write atomos Setup's target, its install program's service and what the image declares its installation lays out
+threats	Realise the 2 resource(s) threats declares
+time	Realise the 3 resource(s) time declares
+time	Lay the place the clock's last known time is kept, the synchronising account's
+users	Realise the 1 resource(s) users declares
+files	Copy file: ./motd to /etc/motd
 identity	Write OS identification: gw01
 networks	Configure DHCP and DNS for network private
 networks	Configure DNS for network admin
 ssh	Allow SSH login: nick
 storage	Create and import the pools system and mount /srv, /var/log/journal, /var/lib/kea, /var/lib/atomos-feeds, /var/lib/systemd/timesync, /var/lib/systemd/timers
 timezone	Set timezone: Europe/Berlin
-users	Create user account: nick
-files	Copy file: ./motd to /etc/motd
 users	Authorize SSH keys for nick: 2 keys
 layers	Place the base and the workload in slices, PID 1 beside the base
 openssl	Hold every program's TLS to the cryptography standard

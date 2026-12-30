@@ -500,8 +500,9 @@ reads beside the machine's keys.
 
 ## Prerequisites
 
-[`apt`](apt.md) installs the packages; [`account`](account.md) makes the
-accounts; [`systemd-unit`](systemd-unit.md) writes the units and the
+[`apt`](apt.md) installs the packages; the module declares its accounts
+through [`account`](account.md)'s constructors, and the accounts' composer
+makes them; [`systemd-unit`](systemd-unit.md) writes the units and the
 timers; [`storage`](storage.md) imports the pools and makes their datasets;
 the [keyring](../boot/atomos-keyring.md) gives the keys.
 
