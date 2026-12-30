@@ -85,6 +85,10 @@ atomos-peer = { workspace = true }
 # The frames' work at a percentile, by the one definition of a quantile
 # (decision 0343).
 atomos-statistics = { workspace = true }
+# A child the harness could not end, said by its threads as the kernel
+# says them, by the one lister and reader of a process's threads
+# (`proc_pid`, roadmap M0.465).
+atomos-syscall-process = { workspace = true }
 # The tests a `harness = false` target lists and runs, with libtest's
 # options and output, on the thread GTK was started on (decision 0104).
 atomos-test-harness = { workspace = true }

@@ -27,12 +27,19 @@
 //! ends a wait that would otherwise hang, and says so, and never decides a
 //! test by how fast something happened. It is [`LIVENESS`], a [`Timeout`]
 //! category (§5d rule 35), unless a test names another for what is bounded
-//! otherwise ([`until_within`]); [`drained`] is held to it as well, so that
-//! a source that never stops being ready fails the test rather than hang
-//! it. The bound is a timeout source attached to the same context, of a
-//! higher priority than the work it bounds: when the time is out it wakes
-//! the wait and marks it failed, and it is destroyed when the wait ends, so
-//! that no later wait is woken by it.
+//! otherwise ([`until_within`]). The bound is a timeout source attached to
+//! the same context, of a higher priority than the work it bounds: when the
+//! time is out it wakes the wait and marks it failed, and it is destroyed
+//! when the wait ends, so that no later wait is woken by it.
+//!
+//! [`drained`] is held to [`LIVENESS`] as well, by the clock, so that a
+//! source that never stops being ready fails the test rather than hang it.
+//! A drain cut short says what GLib tells of the work still ready and the
+//! frames each window drew meanwhile. A wait for memory counts as the test's own (§5d rule 35): the
+//! Text Editor's drain of its text's validation and idles, short of memory,
+//! took 33 to 52 seconds by the clock and was cut at 30, its work all done
+//! within 20 dispatches after (2026-12-29) -- a machine short of memory,
+//! which this bound says and does not wait out.
 //!
 //! What a wait cannot see is a state changed by something that dispatches
 //! nothing on the context -- a flag another thread sets, a file another
@@ -89,8 +96,8 @@ pub enum Missed {
 ///
 /// # Panics
 ///
-/// Where something is still ready at the liveness bound ([`LIVENESS`]): a
-/// source that never stops being ready, which no drain ends.
+/// Where something is still ready once the liveness bound ([`LIVENESS`])
+/// has passed: a source that never stops being ready, which no drain ends.
 #[track_caller]
 pub fn drained() {
     drained_on(&glib::MainContext::default());
@@ -104,18 +111,149 @@ pub fn drained() {
 /// As [`drained`].
 #[track_caller]
 pub fn drained_on(context: &glib::MainContext) {
-    drained_within(context, &Bound::on(context, LIVENESS.duration()));
+    drained_within(context, LIVENESS.duration());
 }
 
 /// Dispatches what `context` has ready until nothing is, within `bound`.
+/// Where the bound ends it, the failure says what GLib tells of the work
+/// still ready without a handle to its source ([`Undrained`]).
 #[track_caller]
-fn drained_within(context: &glib::MainContext, bound: &Bound) {
-    assert!(
-        ran_out(context, bound),
-        "the main context still had work ready at its drain's bound, {LIVENESS:?}'s: \
-         a source that never stops being ready is never drained"
-    );
+fn drained_within(context: &glib::MainContext, bound: Duration) {
+    let before = Frames::drawn();
+    if !ran_out(context, &Bound::on(context, bound)) {
+        let undrained = Undrained::of(context, &before);
+        panic!(
+            "the main context still had work ready at its drain's bound of {bound:?}: a source \
+             that never stops being ready is never drained; {undrained}"
+        );
+    }
 }
+
+/// The frames each window has drawn: its address, which tells one window
+/// from another while both live, its type's name and its frame clock's
+/// count, for each toplevel that has a frame clock. None before GTK is
+/// started on this thread: a drain of a context of GLib's alone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Frames(Vec<(usize, String, i64)>);
+
+impl Frames {
+    /// The frames each toplevel has drawn until now.
+    fn drawn() -> Self {
+        if !gtk::is_initialized_main_thread() {
+            return Self(Vec::new());
+        }
+        Self(
+            gtk::Window::list_toplevels()
+                .into_iter()
+                .filter_map(|toplevel| {
+                    let counted = toplevel.frame_clock()?.frame_counter();
+                    let name = toplevel.type_().name().to_owned();
+                    Some((toplevel.as_ptr() as usize, name, counted))
+                })
+                .collect(),
+        )
+    }
+
+    /// The frames each window of `now` drew since `self`: a window not
+    /// in `self` counted from its first frame.
+    fn since(&self, now: &Self) -> Vec<(String, i64)> {
+        now.0
+            .iter()
+            .map(|(window, name, counted)| {
+                let before = self
+                    .0
+                    .iter()
+                    .find(|(earlier, _, _)| earlier == window)
+                    .map_or(0, |(_, _, earlier)| *earlier);
+                (name.clone(), counted - before)
+            })
+            .collect()
+    }
+}
+
+/// What a drain cut short by its bound found still ready, as far as GLib
+/// tells it: GLib names a source to the one who holds it alone, and finds
+/// a context's sources only by their IDs, which safe Rust cannot make from
+/// a number -- so
+/// the highest priority among the sources ready before the context polls,
+/// which says the kind of work ([`priority_named`]), and the frames each
+/// window drew while the drain ran, which say a window animating: its
+/// frame clock's paint is ready again by the time the last is drawn.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Undrained {
+    /// The highest priority of the work ready, where any is before a poll.
+    priority: Option<i32>,
+    /// Each window's type and the frames it drew while the drain ran.
+    frames: Vec<(String, i64)>,
+}
+
+impl Undrained {
+    /// What `context` has ready now, and the frames drawn since `before`.
+    fn of(context: &glib::MainContext, before: &Frames) -> Self {
+        // A context is prepared by its owner: this thread, which turned it
+        // last; another that holds it leaves the priority unsaid.
+        let priority = context.acquire().ok().and_then(|_owned| {
+            let (ready, priority) = context.prepare();
+            ready.then_some(priority)
+        });
+        Self {
+            priority,
+            frames: before.since(&Frames::drawn()),
+        }
+    }
+}
+
+impl std::fmt::Display for Undrained {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let ready = self.priority.map_or_else(
+            || "nothing ready before a poll, where only a descriptor's event is seen".to_owned(),
+            |priority| {
+                format!(
+                    "ready before a poll: work of priority {priority}, {}",
+                    priority_named(priority)
+                )
+            },
+        );
+        formatter.write_str(&ready)?;
+        if self.frames.is_empty() {
+            return formatter.write_str("; no window has a frame clock");
+        }
+        formatter.write_str("; frames drawn while it drained:")?;
+        for (index, (name, frames)) in self.frames.iter().enumerate() {
+            let separator = if index == 0 { " " } else { ", " };
+            write!(formatter, "{separator}{name} {frames}")?;
+        }
+        Ok(())
+    }
+}
+
+/// The kind of work a source of `priority` does, as GLib and GTK give
+/// their priorities: GDK's redraw is the frame clock's paint, GTK's resize
+/// its layout, a default idle an idle callback.
+fn priority_named(priority: i32) -> &'static str {
+    match priority {
+        p if p < glib::ffi::G_PRIORITY_DEFAULT => {
+            "above the default: a wait's bound or an urgent source"
+        }
+        glib::ffi::G_PRIORITY_DEFAULT => {
+            "the default: a timer, a future's wake or a descriptor's event"
+        }
+        p if p < GTK_PRIORITY_RESIZE => "between the default and GTK's resize",
+        GTK_PRIORITY_RESIZE => "GTK's resize: a size allocated",
+        GDK_PRIORITY_REDRAW => "GDK's redraw: a frame clock's paint",
+        p if p < glib::ffi::G_PRIORITY_DEFAULT_IDLE => "between GDK's redraw and an idle",
+        glib::ffi::G_PRIORITY_DEFAULT_IDLE => "a default idle",
+        _ => "below a default idle",
+    }
+}
+
+/// GTK's priority of a size's allocation, `GTK_PRIORITY_RESIZE`: GLib's
+/// high idle and ten.
+const GTK_PRIORITY_RESIZE: i32 = glib::ffi::G_PRIORITY_HIGH_IDLE + 10;
+
+/// GDK's priority of a frame's paint, `GDK_PRIORITY_REDRAW`: GLib's high
+/// idle and twenty.
+const GDK_PRIORITY_REDRAW: i32 = glib::ffi::G_PRIORITY_HIGH_IDLE + 20;
 
 /// Runs the default main context until `done` holds, the liveness bound at
 /// most ([`LIVENESS`]), and then until nothing is pending ([`drained`]).
@@ -744,9 +882,10 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Awaited, Bound, LIVENESS, Missed, Waited, announced_on, completed_by, drained_within,
-        for_notify, for_signal, held, output_within, quiet_by, ran_on, ran_out, required,
-        required_on, told,
+        Awaited, Bound, Frames, GDK_PRIORITY_REDRAW, GTK_PRIORITY_RESIZE, LIVENESS, Missed,
+        Undrained, Waited, announced_on, completed_by, drained_within, for_notify, for_signal,
+        held, output_within, priority_named, quiet_by, ran_on, ran_out, required, required_on,
+        told,
     };
 
     /// An idle on `context` that sets the flag it returns when it is
@@ -1110,17 +1249,97 @@ mod tests {
     }
 
     /// Breaker of a drain, oracle the panic's words: a drain whose bound
-    /// is out while a source is still ready fails the test, saying why.
+    /// is out while a source is still ready fails the test, saying what is
+    /// still ready.
     /// Verifies: STD-TEST-12
     #[test]
-    #[should_panic(expected = "the main context still had work ready at its drain's bound")]
+    #[should_panic(
+        expected = "the main context still had work ready at its drain's bound of 0ns: a source \
+                    that never stops being ready is never drained; ready before a poll: work of \
+                    priority 0"
+    )]
     fn a_drain_whose_bound_ends_it_fails_saying_so() {
         let context = glib::MainContext::new();
-        glib::idle_source_new(None, glib::Priority::DEFAULT, || {
-            glib::ControlFlow::Continue
-        })
-        .attach(Some(&context));
-        drained_within(&context, &Bound::on(&context, Duration::ZERO));
+        // Work that stays ready for ever.
+        let ready_for_ever = || glib::ControlFlow::Continue;
+        glib::idle_source_new(None, glib::Priority::DEFAULT, ready_for_ever).attach(Some(&context));
+        drained_within(&context, Duration::ZERO);
+    }
+
+    /// Equivalence partitioning of the priorities, oracle GLib's and GTK's
+    /// headers (gmain.h, gtkenums.h's `GTK_PRIORITY_RESIZE`, gdkevents.h's
+    /// `GDK_PRIORITY_REDRAW`): each named priority, and one of each range
+    /// between them, says its kind of work.
+    /// Verifies: STD-TEST-12
+    #[test]
+    fn each_priority_says_its_kind_of_work() {
+        assert_eq!((GTK_PRIORITY_RESIZE, GDK_PRIORITY_REDRAW), (110, 120));
+        let named: Vec<&str> = [-100, 0, 50, 110, 120, 150, 200, 300]
+            .into_iter()
+            .map(priority_named)
+            .collect();
+        assert_eq!(
+            named,
+            [
+                "above the default: a wait's bound or an urgent source",
+                "the default: a timer, a future's wake or a descriptor's event",
+                "between the default and GTK's resize",
+                "GTK's resize: a size allocated",
+                "GDK's redraw: a frame clock's paint",
+                "between GDK's redraw and an idle",
+                "a default idle",
+                "below a default idle",
+            ]
+        );
+    }
+
+    /// State transition of the windows' frames, oracle the counts given: a
+    /// window drawn before and since is said by the frames between, one
+    /// first drawn since by all of its own, one gone since not at all.
+    /// Verifies: STD-TEST-12
+    #[test]
+    fn the_frames_drawn_since_are_each_window_s_own() {
+        let before = Frames(vec![
+            (1, String::from("Kept"), 4),
+            (2, String::from("Gone"), 9),
+        ]);
+        let now = Frames(vec![
+            (3, String::from("New"), 2),
+            (1, String::from("Kept"), 10),
+        ]);
+        assert_eq!(
+            before.since(&now),
+            [(String::from("New"), 2), (String::from("Kept"), 6)]
+        );
+    }
+
+    /// Equivalence partitioning of what an undrained context says, oracle
+    /// the words: work ready with windows drawing, and nothing ready before
+    /// a poll with no window.
+    /// Verifies: STD-TEST-12
+    #[test]
+    fn an_undrained_context_says_its_work_and_its_windows_frames() {
+        let drawing = Undrained {
+            priority: Some(GDK_PRIORITY_REDRAW),
+            frames: vec![
+                (String::from("AtomosTextEditorWindow"), 41),
+                (String::from("AdwAlertDialog"), 0),
+            ],
+        };
+        assert_eq!(
+            drawing.to_string(),
+            "ready before a poll: work of priority 120, GDK's redraw: a frame clock's paint; \
+             frames drawn while it drained: AtomosTextEditorWindow 41, AdwAlertDialog 0"
+        );
+        let polled = Undrained {
+            priority: None,
+            frames: Vec::new(),
+        };
+        assert_eq!(
+            polled.to_string(),
+            "nothing ready before a poll, where only a descriptor's event is seen; no window \
+             has a frame clock"
+        );
     }
 
     /// Breaker of a future's wait, oracle the bound's mark: a future that

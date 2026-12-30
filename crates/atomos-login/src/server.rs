@@ -42,6 +42,7 @@ use atomos_password_policy::throttle::{Place, Throttle};
 use atomos_peer::Roots;
 use atomos_secret::SecretString;
 use atomos_serving::accepting::{Accepted, Accepting};
+use atomos_syscall::net::{Shutdown, shutdown};
 use atomos_varlink::framer::SecretFramer;
 
 use crate::authentication::{self, Authentication, Event, Outcome};
@@ -272,12 +273,32 @@ pub fn serve(listener: UnixListener, name: &str, daemon: &Arc<Daemon>) -> atomos
     served.err().unwrap_or(atomos_event_loop::Error::Ended)
 }
 
+/// A connection of the daemon's socket, ended for its client as it goes:
+/// shut both ways, then closed. A close alone ends a connection only once
+/// no other descriptor of it is open -- one that a child forked before the
+/// close holds until it executes its program, as `pam_exec` forks while
+/// other connections are served -- and the client reads on until then; a
+/// shutdown is the socket's, every descriptor's. Each way out of [`answer`]
+/// goes through its drop: a connection refused, one served to its end, and
+/// one whose thread could not be made, which the thread's closure owned.
+struct Shut(UnixStream);
+
+impl Drop for Shut {
+    fn drop(&mut self) {
+        // shutdown(2) of a Unix stream socket refuses only a way that is
+        // none of its three, and a peer gone already (`ENOTCONN`): either
+        // way nothing is left to end.
+        let _ = shutdown(&self.0, Shutdown::Both);
+    }
+}
+
 /// Answers `stream`, accepted from the daemon's socket: identified, and
 /// served on a thread of its own where its caller is answered and a place
-/// is free; closed at once otherwise.
+/// is free; shut at once otherwise ([`Shut`]).
 pub fn answer(stream: UnixStream, daemon: &Arc<Daemon>) {
+    let stream = Shut(stream);
     let (people, greeter) = accounts(&daemon.passwd);
-    let caller = (daemon.identify)(&stream, &people, greeter);
+    let caller = (daemon.identify)(&stream.0, &people, greeter);
     if caller == Caller::Other {
         return;
     }
@@ -317,13 +338,13 @@ pub fn answer(stream: UnixStream, daemon: &Arc<Daemon>) {
                 people,
                 state: State::Idle,
             }
-            .serve(&stream);
+            .serve(&stream.0);
             // Its place is given back before its end is told: a client
             // that hears its connection end can take the place again.
             serving.served.fetch_sub(1, Ordering::SeqCst);
             drop(stream);
         });
-    // A thread that could not be made ends the connection, which the
+    // A thread that could not be made shuts the connection, which the
     // closure owned, and gives its place back.
     daemon
         .served
@@ -813,10 +834,32 @@ mod tests {
     use atomos_peer::Roots;
     use atomos_secret::SecretString;
 
-    use super::{HUSHED_FOR, Hush, accounts, framer, identified, kept, passed_over};
+    use super::{HUSHED_FOR, Hush, Shut, accounts, framer, identified, kept, passed_over};
     use crate::caller::Caller;
     use crate::people::Account;
     use crate::protocol::{Person, PromptStyle};
+
+    /// Verifies: REQ-LOGIN-177. Technique: state transition, the
+    /// connection dropped while a second descriptor of it stays open, as a
+    /// child forked by another thread holds one until its exec. Oracle:
+    /// shutdown(2) -- the client reads the end at once; closed alone, its
+    /// read would wait for its bound.
+    #[test]
+    fn a_connection_shut_as_it_goes_is_ended_whatever_else_holds_it() {
+        let (client, daemon_side) = UnixStream::pair().expect("a connection");
+        let forked = daemon_side.try_clone().expect("a second descriptor");
+        drop(Shut(daemon_side));
+        let mut reader = atomos_cryptography::tls::Uninterrupted::new(
+            &client,
+            atomos_testkit::timeout::Timeout::Answer.duration(),
+        );
+        let mut byte = [0u8; 1];
+        assert_eq!(
+            std::io::Read::read(&mut reader, &mut byte).expect("the end, read at once"),
+            0
+        );
+        drop(forked);
+    }
 
     /// A user no process runs as, `(uid_t) -1`: root's in the tests that
     /// judge no root.

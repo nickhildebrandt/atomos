@@ -36,9 +36,21 @@ pub const TOLERANCE: u8 = 8;
 /// What went wrong drawing or comparing a picture.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The window did not settle in time.
-    #[error("the window did not settle within {0:?}")]
-    Undrawn(Duration),
+    /// The window did not settle in time: the frames it drew by then, and
+    /// where the last two differed first, so that what kept
+    /// changing is named.
+    #[error(
+        "the window did not settle within {bound:?}: {frames} frames drawn{}",
+        .difference.as_ref().map_or_else(String::new, |at| format!(", the last two differing first at {at}"))
+    )]
+    Undrawn {
+        /// The bound.
+        bound: Duration,
+        /// The frames drawn.
+        frames: u32,
+        /// Where the last two frames drawn differed first.
+        difference: Option<String>,
+    },
     /// No frame drew the widget in time.
     #[error("no frame drew the widget within {0:?}")]
     Unpainted(Duration),
@@ -204,11 +216,18 @@ pub fn presented_within(window: &impl IsA<gtk::Window>, bound: Duration) -> Resu
     let window = window.as_ref();
     window.present();
     // A window presented is realized, and has its frame clock.
-    window.frame_clock().ok_or(Error::Undrawn(bound))?;
+    window.frame_clock().ok_or(Error::Undrawn {
+        bound,
+        frames: 0,
+        difference: None,
+    })?;
     let context = glib::MainContext::default();
     let limit = wait::Bound::on(&context, bound);
     let mut previous = None;
+    let mut frames = 0_u32;
+    let mut difference = None;
     while !limit.is_out() && painted(window, &context, &limit) {
+        frames = frames.saturating_add(1);
         // What the frame left ready -- an idle a layout queued -- is run
         // before the frame is compared; a window that never stops being
         // ready is drained until the bound, and fails by it.
@@ -224,9 +243,48 @@ pub fn presented_within(window: &impl IsA<gtk::Window>, bound: Duration) -> Resu
         if now.is_some() && now == previous {
             return Ok(());
         }
+        difference = Some(differing(previous.as_deref(), now.as_deref()));
         previous = now;
     }
-    Err(Error::Undrawn(bound))
+    Err(Error::Undrawn {
+        bound,
+        frames,
+        difference: difference.filter(|_| frames > 1),
+    })
+}
+
+/// Where two frames' render nodes, serialized, differ first: the line's
+/// number and the line as each drew it, each cut to 160 bytes; a frame that
+/// drew nothing said as such.
+fn differing(before: Option<&[u8]>, after: Option<&[u8]>) -> String {
+    const SHOWN: usize = 160;
+    let (Some(before), Some(after)) = (before, after) else {
+        return format!(
+            "what was drawn: {} frame, then {} frame",
+            if before.is_some() { "a" } else { "no" },
+            if after.is_some() { "a" } else { "no" }
+        );
+    };
+    let shown = |line: Option<&[u8]>| {
+        line.map_or_else(
+            || "(no line)".to_owned(),
+            |line| String::from_utf8_lossy(&line[..line.len().min(SHOWN)]).into_owned(),
+        )
+    };
+    let (mut before, mut after) = (
+        before.split(|byte| *byte == b'\n'),
+        after.split(|byte| *byte == b'\n'),
+    );
+    let mut number = 1_usize;
+    loop {
+        match (before.next(), after.next()) {
+            (None, None) => return "no line: the frames are equal".to_owned(),
+            (one, other) if one != other => {
+                return format!("line {number}: {:?}, then {:?}", shown(one), shown(other));
+            }
+            _ => number += 1,
+        }
+    }
 }
 
 /// Draws `window` again and runs `context` until its clock has painted the
@@ -984,6 +1042,41 @@ mod tests {
             pixels.len() * 4,
         )
         .upcast()
+    }
+
+    /// Technique: partition. Oracle: specification.
+    #[test]
+    fn two_frames_unlike_are_said_by_the_first_line_they_differ_at() {
+        assert_eq!(
+            super::differing(
+                Some(b"color {\n  bounds: 0 0 1 1;\n}"),
+                Some(b"color {\n  bounds: 0 0 2 1;\n}")
+            ),
+            r#"line 2: "  bounds: 0 0 1 1;", then "  bounds: 0 0 2 1;""#
+        );
+        // A frame with a line more, and one that drew nothing.
+        assert_eq!(
+            super::differing(Some(b"a"), Some(b"a\nb")),
+            r#"line 2: "(no line)", then "b""#
+        );
+        assert_eq!(
+            super::differing(None, Some(b"a")),
+            "what was drawn: no frame, then a frame"
+        );
+        assert_eq!(
+            super::differing(Some(b"a"), None),
+            "what was drawn: a frame, then no frame"
+        );
+        assert_eq!(
+            super::differing(Some(b"a"), Some(b"a")),
+            "no line: the frames are equal"
+        );
+        // A long line is cut.
+        let long = vec![b'x'; 400];
+        assert_eq!(
+            super::differing(Some(&long), Some(b"y")),
+            format!("line 1: {:?}, then \"y\"", "x".repeat(160))
+        );
     }
 
     /// Verifies: REQ-CI-796. Technique: partition. Oracle: specification.

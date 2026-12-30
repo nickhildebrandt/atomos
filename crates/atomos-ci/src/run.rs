@@ -816,10 +816,22 @@ fn start(
     cores: usize,
 ) -> Result<Started, std::io::Error> {
     let log = File::create(&slot.log)?;
+    headed(&log, job)?;
     slot.places = places(&job.need)?;
     program(job, slot, setting, cores)
         .start(&log, Some(setting.jobserver))
         .map_err(std::io::Error::other)
+}
+
+/// The header of `job`'s stage, `== <stage>`, written to its `log` before
+/// its program starts, where it runs a stage of the shell script: the
+/// stage is said to have started whatever moment its job is ended -- by
+/// another job's failure, before its script said a word.
+fn headed(mut log: &File, job: &Job) -> Result<(), std::io::Error> {
+    if matches!(job.work, Work::Legacy { .. }) {
+        writeln!(log, "\n== {}", job.stage.word())?;
+    }
+    Ok(())
 }
 
 /// The program of `job`, in `slot`, as [`start`] starts it, its harness
@@ -1616,7 +1628,7 @@ mod tests {
             ));
             assert_eq!(
                 std::fs::read_to_string(&slot.log).expect("its log"),
-                format!("{said}\n"),
+                format!("\n== {}\n{said}\n", stage.word()),
                 "{stage}"
             );
         }
@@ -1701,7 +1713,8 @@ mod tests {
                     .expect("waited"),
                 Waited::Exited(Exit::Code(0))
             ));
-            let said = std::fs::read_to_string(&slot.log).expect("its log");
+            let logged = std::fs::read_to_string(&slot.log).expect("its log");
+            let said = (logged.strip_prefix(&format!("\n== {}\n", stage.word()))).expect("headed");
             if let Some(places) = slot.places.take() {
                 let below = places.path().display().to_string();
                 assert_eq!(said, format!("{below}/t|{below}/h|there\n"), "{stage}");
@@ -2255,6 +2268,29 @@ mod tests {
             why: String::new(),
             handed: &[],
         }
+    }
+
+    /// Verifies: REQ-CI-6197. Technique: partition by the job's work (a
+    /// stage of the shell script, the driver's own). Oracle: specification
+    /// -- the stage's header in the log of a job of the shell script before
+    /// its program could say a word, so that a job ended at once is still
+    /// said to have started; none for a job of the driver's own, whose
+    /// program says its own.
+    #[test]
+    fn a_stage_of_the_script_is_headed_in_its_log_before_its_program_starts() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let header = |job: &Job| {
+            let path = directory.path().join("log");
+            let log = File::create(&path).expect("a log");
+            super::headed(&log, job).expect("its header written");
+            std::fs::read_to_string(&path).expect("the log")
+        };
+        assert_eq!(header(&effect_job()), "\n== effect\n");
+        let own = Job {
+            work: Work::Replay,
+            ..effect_job()
+        };
+        assert_eq!(header(&own), "");
     }
 
     #[test]
