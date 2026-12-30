@@ -289,7 +289,7 @@ mod tests {
     /// A key of `kind` and its certificate, self-signed, its serial
     /// `serial`.
     pub(super) fn certified(kind: Kind, serial: u32) -> (PrivateKey, Certificate) {
-        let key = PrivateKey::generate(kind).expect("a key");
+        let key = PrivateKey::made(crate::policy::keys::KeyKind::probe(kind)).expect("a key");
         let request = Request {
             subject: Some("a signer"),
             serial: Serial::Fixed(serial),

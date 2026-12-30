@@ -611,6 +611,10 @@ fn proven(world: &str) -> Result<Vec<String>, Error> {
 mod tests {
     use std::path::Path;
 
+    use atomos_config::expectations::wire;
+    use atomos_cryptography::policy::keys::KeyKind;
+    use atomos_engine::material::WireGuardPair;
+
     use super::{devices, fed, instance_root, logins, proven, vault_handed};
     use crate::command_line::arguments::Borrowed;
 
@@ -1103,12 +1107,9 @@ mod tests {
         // Q-251: the camera's own file, its key the one the lab lets in. The
         // prober then joins as it as it joins as a device whose pair the build
         // made -- the same line -- and the test's own device is not needed.
-        let camera = atomos_engine::material::WireGuardPair::made().expect("a pair");
+        let camera = WireGuardPair::made(KeyKind::WireGuardPeer).expect("a pair");
         let (config, claims) = a_lab(camera.public());
-        let world = atomos_config::expectations::wire::world_read(
-            &atomos_config::expectations::wire::world(&config),
-        )
-        .expect("the world");
+        let world = wire::world_read(&wire::world(&config)).expect("the world");
         let access = &config.wireguard[0];
         let temporary = tempfile::Builder::new()
             .prefix("atomos-borrowed-")
@@ -1148,7 +1149,7 @@ mod tests {
             )
         );
         // Another key the lab does not let in, said before anything boots.
-        let other = atomos_engine::material::WireGuardPair::made().expect("a pair");
+        let other = WireGuardPair::made(KeyKind::WireGuardPeer).expect("a pair");
         let stranger = written("stranger.conf", other.private(), 0);
         let refused = format!("{:#}", lent(&stranger).expect_err("refused"));
         assert!(
@@ -1204,7 +1205,7 @@ mod tests {
         // The camera's claim in another shape than the build writes -- its
         // address among the peer's rather than exactly -- lets it in no more
         // than no claim does; the claims the build writes let it in.
-        let camera = atomos_engine::material::WireGuardPair::made().expect("a pair");
+        let camera = WireGuardPair::made(KeyKind::WireGuardPeer).expect("a pair");
         let (config, claims) = a_lab(camera.public());
         let world = atomos_config::expectations::wire::world_read(
             &atomos_config::expectations::wire::world(&config),
@@ -1294,12 +1295,9 @@ mod tests {
         // is on, where the machine's public half is beside the keys or the
         // project's and the build set an address aside; a file the build
         // would not write refused.
-        let camera = atomos_engine::material::WireGuardPair::made().expect("a pair");
+        let camera = WireGuardPair::made(KeyKind::WireGuardPeer).expect("a pair");
         let (config, claims) = a_lab(camera.public());
-        let world = atomos_config::expectations::wire::world_read(
-            &atomos_config::expectations::wire::world(&config),
-        )
-        .expect("the world");
+        let world = wire::world_read(&wire::world(&config)).expect("the world");
         let access = &config.wireguard[0];
         let server = "c2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=";
         let temporary = tempfile::Builder::new()
@@ -1337,7 +1335,7 @@ mod tests {
             .aside
             .clone()
             .expect("the lab has room for the test's own");
-        let own = atomos_engine::material::WireGuardPair::the_tests("lab").expect("a pair");
+        let own = WireGuardPair::the_tests("lab").expect("a pair");
         let line = format!(
             "lab\tatomos-test\t{aside}\t{}\t{server}\t51822\t0.0.0.0/0\n",
             own.private()
@@ -1405,12 +1403,9 @@ mod tests {
     fn a_borrowed_file_that_is_no_device_s_or_holds_no_key_is_refused_naming_it() {
         // Technique: negative cases over `lent`; oracle: Q-251 -- what the
         // device's file must hold to be joined as, each named in the error.
-        let camera = atomos_engine::material::WireGuardPair::made().expect("a pair");
+        let camera = WireGuardPair::made(KeyKind::WireGuardPeer).expect("a pair");
         let (config, claims) = a_lab(camera.public());
-        let world = atomos_config::expectations::wire::world_read(
-            &atomos_config::expectations::wire::world(&config),
-        )
-        .expect("the world");
+        let world = wire::world_read(&wire::world(&config)).expect("the world");
         let access = &config.wireguard[0];
         let temporary = tempfile::Builder::new()
             .prefix("atomos-borrowed-")
