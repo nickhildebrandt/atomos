@@ -336,11 +336,13 @@ as a replaced instance, has no rejoin.
 | VM with a zvol | `move` | it runs on the target | -- |
 
 The executor admits a unit and runs these isolations (M16.7); the isolations
-themselves are roadmap M16.9's. Today only the test component
-`atomos-test-generation` declares a row: its replicas are drained, and they
-count again once they roll under load with no failed request. The modules
-that will hold the other roles (k3s, CloudNativePG, the S3 store) declare
-theirs as they are built.
+themselves are roadmap M16.9's. The test component
+`atomos-test-generation`, whose replicas are drained and count again once
+they roll under load with no failed request, comes with its first caller,
+the rehearsal of M16.3 (it left atomos-modules on 2026-12-29, having none;
+its text is kept as a patch the rehearsal's brief names). The
+modules that will hold the roles (k3s, CloudNativePG, the S3 store)
+declare theirs as they are built.
 
 ## Phases against finalisation
 
