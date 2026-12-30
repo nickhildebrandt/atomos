@@ -13,10 +13,11 @@ use super::booted::{reported, tail};
 
 /// What `machine` said once it said `marker`, within `patience` -- a
 /// marker of its daemon's, which begins with `TESTD `, in the daemon's
-/// transcript, any other on its console ([`Said::holds_all`]): that it did
-/// is asserted. Its console in its words ([`Said::plain`]), beside the
-/// transcript.
-pub(crate) fn until_said(machine: &Machine, marker: &str, patience: Duration) -> Said {
+/// transcript, any other in its console's whole lines
+/// ([`Said::holds_all`]): that it did is asserted. Its console in its words
+/// ([`Said::plain`]), beside the transcript. Whole lines, unlike
+/// [`Machine::until_said`], which counts the line left open too.
+pub(crate) fn said_whole(machine: &Machine, marker: &str, patience: Duration) -> Said {
     let said = machine
         .waiting_for(&format!("{marker:?}"), patience, |said| {
             said.holds_all(&[marker])

@@ -49,7 +49,7 @@ use super::booted::{
 use super::building::{
     Starting, around, built_answering, enrolled_firmware, output, setup_credential, signing_keys,
 };
-use super::kept::{said_times, vault_secret, with_ssh_forwarded};
+use super::kept::{vault_secret, with_ssh_forwarded};
 use super::pooled::held::held_off_its_pool;
 use super::pooled::{RESTARTING, as_root, started_between};
 use super::vaulted::{PASSPHRASE, admitted};
@@ -273,12 +273,12 @@ fn booted(
     // keyring's agent of the serial line asks there (decision 0031), as on
     // the machine that ships.
     let asking = "Starting password query on /dev/ttyS0";
-    let said = said_times(&machine, asking, 1, Timeout::Boot.duration());
-    assert!(
-        said.contains(asking),
-        "{name}: it did not ask for its passphrase:\n{}",
-        tail(&said)
-    );
+    if let Err(unheard) = machine.try_until_said(asking, 1, Timeout::Boot.duration()) {
+        panic!(
+            "{name}: it did not ask for its passphrase: {}",
+            unheard.told(&format!("{asking:?}"))
+        );
+    }
     typed_once_read(&machine, own);
     let console = machine.until(&["TESTD summary"], Timeout::Boot.duration());
     let start = Start {

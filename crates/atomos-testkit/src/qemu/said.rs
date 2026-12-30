@@ -187,11 +187,20 @@ impl Said {
     /// Whether `marker` is said: in the transcript where it is the daemon's,
     /// else in the console's `words`.
     fn holds(&self, words: &str, marker: &str) -> bool {
-        if marker.starts_with(DAEMON) {
-            self.transcript.contains(marker)
-        } else {
-            words.contains(marker)
-        }
+        holds(words, &self.transcript, marker)
+    }
+}
+
+/// Whether `marker` is said by a machine whose console's words are `words`
+/// and whose daemon's transcript is `transcript`: in the transcript where
+/// it is the daemon's, which begins with [`DAEMON`], else in the words --
+/// where [`Said::holds_all`] looks, for a wait that holds the console's
+/// words as it reads them.
+pub(super) fn holds(words: &str, transcript: &Transcript, marker: &str) -> bool {
+    if marker.starts_with(DAEMON) {
+        transcript.contains(marker)
+    } else {
+        words.contains(marker)
     }
 }
 

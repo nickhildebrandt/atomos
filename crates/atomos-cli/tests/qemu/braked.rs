@@ -21,7 +21,7 @@ use atomos_testkit::timeout::Timeout;
 use crate::acceptance::booted::tail;
 use crate::acceptance::slots::{
     Braking, CO_SIGNER, Laying, Started, Updated, co_signer_key, has_entry, held_with_the_updater,
-    of_the_start, on_the_esp, until_said, updated_braked, updated_braked_with, writes_said,
+    of_the_start, on_the_esp, said_whole, updated_braked, updated_braked_with, writes_said,
 };
 use crate::acceptance::slotted::{FLIPPED, MEMBER};
 use crate::acceptance::vaulted::ADMINISTRATOR_KEY;
@@ -121,7 +121,7 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
     };
     let update = updated_braked(&at, (&FLIPPED, Laying::ByTheTest), &braking);
     let Started { machine, port } = update.started(&at);
-    let said = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let said = said_whole(&machine, "TESTD summary", Timeout::Boot.duration());
     held_with_the_updater(&said, &["updates:slot"]);
     let (published, publication) = update.publishing(port).ended(Timeout::Scenario);
     assert!(!published, "{publication}");
@@ -154,7 +154,7 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
     // it: four eyes are a second administrator's, and waiting is no
     // release.
     let Started { machine, port } = update.started(&at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    said_whole(&machine, "TESTD summary", Timeout::Boot.duration());
     let again = pushed_and_blocked(&update, (&machine, port), &update.after);
     assert!(
         has_entry(&again, "brake-still-blocked", &[&update.after]),
@@ -204,7 +204,7 @@ fn a_plan_approved_by_four_eyes_before_lets_a_burst_pass() {
     };
     let update = updated_braked(&at, (&FLIPPED, Laying::ByTheTest), &braking);
     let Started { machine, port } = update.started(&at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    said_whole(&machine, "TESTD summary", Timeout::Boot.duration());
     let (published, publication) = update.publishing_planned(port).ended(Timeout::Scenario);
     assert!(!published, "{publication}");
     assert!(
@@ -263,7 +263,7 @@ fn a_restart_with_the_wall_clock_set_forward_neither_resets_nor_shortens_the_cou
     };
     let update = updated_braked(&at, (&FLIPPED, Laying::ByTheTest), &braking);
     let Started { machine, port } = update.started(&at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    said_whole(&machine, "TESTD summary", Timeout::Boot.duration());
     let publishing = update.publishing(port);
     let (said, _) = started_into_the_update(&machine, &update);
     assert!(
@@ -292,7 +292,7 @@ fn a_restart_with_the_wall_clock_set_forward_neither_resets_nor_shortens_the_cou
     .parse::<atomos_qemu::machine::Moment>()
     .expect("a moment of the clock's");
     let Started { machine, port } = update.started_clocked(&at, &base);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    said_whole(&machine, "TESTD summary", Timeout::Boot.duration());
     let (published, publication) = update.publishing_of(&image, port).ended(Timeout::Scenario);
     assert!(!published, "{publication}");
     assert!(
@@ -378,7 +378,7 @@ fn a_member_s_version_that_takes_out_eleven_entries_is_blocked_and_said() {
     let at = workspace();
     let update = a_member_taking_out(&at, 11);
     let Started { machine, port } = update.started(&at);
-    let said = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let said = said_whole(&machine, "TESTD summary", Timeout::Boot.duration());
     held_as_a_member(&said, &[]);
     let blocked = pushed_and_blocked(&update, (&machine, port), &update.after);
     assert!(
@@ -403,7 +403,7 @@ fn a_member_s_version_that_takes_out_ten_entries_is_written_counted_and_started(
     let at = workspace();
     let update = a_member_taking_out(&at, 10);
     let Started { machine, port } = update.started(&at);
-    let said = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let said = said_whole(&machine, "TESTD summary", Timeout::Boot.duration());
     held_as_a_member(&said, &[]);
     let publishing = update.publishing(port);
     let (said, booted) = started_into_the_update(&machine, &update);
@@ -534,7 +534,7 @@ fn the_keeper_s_unit_closes_the_open_tile_and_takes_away_what_is_past_the_period
     );
     ledger_aged(&update, &at, 100);
     let Started { machine, .. } = update.started(&at);
-    let said = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let said = said_whole(&machine, "TESTD summary", Timeout::Boot.duration());
     for test in ["brake-kept", "brake-pruned", "brake-clock-ten"] {
         let held = format!("TESTD ok tests:{test} [");
         assert!(

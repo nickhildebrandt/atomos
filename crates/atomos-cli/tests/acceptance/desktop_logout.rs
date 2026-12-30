@@ -52,8 +52,8 @@ use atomos_testkit::timeout::Timeout;
 use super::booted::tail;
 use super::compositor::{self, CompositorEntry, IDENTIFIER};
 use super::desktop::{
-    OVER, app_identifiers, app_units, as_ada, as_ada_until, every_app_stopped, first_screen_that,
-    unit_property,
+    OVER, app_identifiers, app_units, as_ada, as_ada_until, asked_as_said, every_app_stopped,
+    first_screen_that, unit_property,
 };
 use super::desktop_apps::{
     apps_failed_once_none_runs, every_app_opened, no_app_ran_for_the_compositor,
@@ -944,24 +944,26 @@ fn logged_out_and_in(machine: &Machine, port: u16, (key, root): (&Path, &Path)) 
         .next()
         .and_then(|line| line.trim().parse().ok())
         .unwrap_or_else(|| panic!("the machine's clock was not read: {asked}"));
-    let deadline = Instant::now() + Timeout::Boot.duration();
-    let second = loop {
-        if let Some(now) = in_front(port, root)
-            && now.invocation != first.invocation
-            && now.id != first.id
-            && how_many(port, root, &COMPOSITOR_SERVING) > served
-        {
-            break now;
-        }
-        if Instant::now() >= deadline {
-            not_logged_in_again(machine, (port, root), (&first, &cursor, served));
-        }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): ada's login again asked over ssh every 500 ms; the event it should wait on instead: logind's line of her new session, watched on the serial console as said_times waits"
-        )]
-        std::thread::sleep(Duration::from_millis(500));
-    };
+    // Asked again as the guest says more of her session: logind a new one
+    // of hers, and the compositor's lines -- that it serves, that it
+    // revealed what it serves -- by its program's name on the console
+    // ([`compositor::ON_THE_CONSOLE`]).
+    let second = asked_as_said(
+        machine,
+        Instant::now() + Timeout::Boot.duration(),
+        || {
+            in_front(port, root).filter(|now| {
+                now.invocation != first.invocation
+                    && now.id != first.id
+                    && how_many(port, root, &COMPOSITOR_SERVING) > served
+            })
+        },
+        |line| {
+            (line.contains("]: New session ") && line.contains(" of user ada"))
+                || line.contains(compositor::ON_THE_CONSOLE)
+        },
+    )
+    .unwrap_or_else(|| not_logged_in_again(machine, (port, root), (&first, &cursor, served)));
     println!("{READ} the session logged in to again: {second:?}");
     as_root(port, root, &format!("systemd-analyze log-level {level}"));
     as_ada(

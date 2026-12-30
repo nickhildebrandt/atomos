@@ -32,6 +32,7 @@ use atomos_cryptography::tls::admission::Asked;
 use atomos_cryptography::tls::{Pin, Pinned, Uninterrupted};
 use atomos_peer::peak::Peak;
 use atomos_qemu::machine::Display;
+use atomos_syscall::fs::inotify::WatchFlags;
 use atomos_testkit::line::Line;
 use atomos_testkit::qemu::{self, Machine, Machines, Said, plain, workspace};
 use atomos_testkit::timeout::Timeout;
@@ -41,7 +42,7 @@ use crate::acceptance::booted::{every_claim_it_makes_about_itself, tail};
 use crate::acceptance::shares::{every_part_within_its_share, held_as_its_units_stopped};
 use crate::acceptance::slots::{
     Started, Update, Updated, a_generation_behind, entries, has_entry, held_with_the_updater,
-    of_the_start, starting, until_said, updated, updated_breaking, writes_said,
+    of_the_start, said_whole, starting, updated, updated_breaking, writes_said,
 };
 
 /// Whether `unit` is one the pushed run requires to say what it held at
@@ -192,7 +193,7 @@ fn a_machine_a_generation_behind_is_pushed_each_barrier_and_each_marked_good_fir
     let at = workspace();
     let (update, barrier) = a_generation_behind(&at);
     let Started { machine, port } = update.started(&at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    said_whole(&machine, "TESTD summary", Timeout::Boot.duration());
     let publishing = update.publishing(port);
     let ended = starting(&update.after);
     let (said, from) = reported_once_started(
@@ -256,7 +257,7 @@ fn two_publications_at_once_one_is_taken_and_the_other_refused_with_who_began_it
     let at = workspace();
     let (update, _) = a_generation_behind(&at);
     let Started { machine, port } = update.started(&at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    said_whole(&machine, "TESTD summary", Timeout::Boot.duration());
     let publications = [update.publishing(port), update.publishing_beside(port)];
     let ended = starting(&update.after);
     let (said, _) = reported_once_started(
@@ -314,22 +315,21 @@ fn a_publication_cut_off_while_it_pushes_and_run_again_goes_on_where_the_machine
     let at = workspace();
     let (update, barrier) = a_generation_behind(&at);
     let Started { machine, port } = update.started(&at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    said_whole(&machine, "TESTD summary", Timeout::Boot.duration());
     let publishing = update.publishing(port);
     let pushing = format!("Push {barrier} to flipped");
-    let until = std::time::Instant::now() + Timeout::Scenario.duration();
-    while !publishing.said().contains(&pushing) {
-        assert!(
-            std::time::Instant::now() < until,
-            "never began pushing:\n{}",
-            publishing.said()
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the publication's `Push <barrier> to flipped` line, its output read again every 50 ms; the event it should wait on instead: the line as the publication writes it, its pipe read until the line by the thread that collects it"
-        )]
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    }
+    // The publication writes what it says to a file beside the project's:
+    // looked at again each time the kernel says a file there was written.
+    assert!(
+        atomos_testkit::watched::until(
+            &update.second,
+            WatchFlags::MODIFY,
+            Timeout::Scenario.duration(),
+            || publishing.said().contains(&pushing),
+        ),
+        "never began pushing:\n{}",
+        publishing.said()
+    );
     let cut = publishing.cut_off();
     assert!(!cut.contains("marked good\n"), "{cut}");
     let again = update.publishing(port);
@@ -437,7 +437,7 @@ fn a_push_whose_line_is_cut_in_its_system_is_taken_up_and_the_rest_alone_carried
     let at = workspace();
     let update = updated(&at, Update::AsBuilt);
     let Started { machine, port } = update.started(&at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    said_whole(&machine, "TESTD summary", Timeout::Boot.duration());
     let said = cut_in_its_system(&update, &machine, port);
     assert_eq!(writes_said(&said), 0, "{}", tail(&said));
     let (_, [system, verity, uki]) = kept_parts_of(&update);
@@ -532,7 +532,7 @@ fn a_rest_changed_under_the_same_name_is_refused_never_stitched_and_written_whol
     let at = workspace();
     let update = updated(&at, Update::AsBuilt);
     let Started { machine, port } = update.started(&at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    said_whole(&machine, "TESTD summary", Timeout::Boot.duration());
     cut_in_its_system(&update, &machine, port);
     let ([kept, ..], [system, ..]) = kept_parts_of(&update);
     flipped_at(&kept, system - 1);
@@ -601,7 +601,7 @@ fn a_publication_for_another_machine_is_refused_by_its_key_and_by_the_machine_s_
     let at = workspace();
     let update = updated_breaking(&at, Update::AsBuilt, [true, false]);
     let Started { machine, port } = update.started(&at);
-    let said = until_said(
+    let said = said_whole(
         &machine,
         "TESTD broken summary",
         Timeout::Scenario.duration(),
@@ -665,7 +665,7 @@ fn a_uki_another_project_signed_is_refused_before_anything_is_written() {
     let at = workspace();
     let update = updated(&at, Update::Foreign);
     let Started { machine, port } = update.started(&at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    said_whole(&machine, "TESTD summary", Timeout::Boot.duration());
     let (published, publication) = update.publishing(port).ended(Timeout::Scenario);
     assert!(!published, "{publication}");
     assert!(
@@ -732,7 +732,7 @@ fn a_client_without_an_administrator_s_certificate_is_refused_before_any_byte_is
     let at = workspace();
     let update = updated_breaking(&at, Update::AsBuilt, [true, false]);
     let Started { machine, port } = update.started(&at);
-    let said = until_said(
+    let said = said_whole(
         &machine,
         "TESTD broken summary",
         Timeout::Scenario.duration(),

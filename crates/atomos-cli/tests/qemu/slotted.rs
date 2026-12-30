@@ -23,7 +23,7 @@ use crate::acceptance::booted::{
 use crate::acceptance::building::enrolled_firmware;
 use crate::acceptance::slots::{
     Laying, Started, Update, fell_back_after_three_tries, in_its_slot,
-    pushed_started_and_marked_good, started_into_once_the_version_before_was_chosen, until_said,
+    pushed_started_and_marked_good, said_whole, started_into_once_the_version_before_was_chosen,
     updated, with_its_system_spoiled,
 };
 
@@ -245,7 +245,7 @@ fn a_version_pushed_that_never_starts_falls_back_to_the_version_before_said() {
     let at = workspace();
     let update = updated(&at, Update::Spoiled);
     let Started { machine, port } = update.started(&at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    said_whole(&machine, "TESTD summary", Timeout::Boot.duration());
     let publishing = update.publishing(port);
     fell_back_after_three_tries(&update, &machine);
     let (published, publication) = publishing.ended(Timeout::Scenario);

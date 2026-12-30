@@ -13,8 +13,8 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::{reported, tail};
 use super::slots::{
-    Started, Update, after_the_last, held, held_with_the_updater, of_the_start, starting,
-    until_said, updated, writes_said,
+    Started, Update, after_the_last, held, held_with_the_updater, of_the_start, said_whole,
+    starting, updated, writes_said,
 };
 
 /// What holds the TPM's resource manager's device back from systemd on a
@@ -64,13 +64,13 @@ fn systemd_of(unit: &str, said: &str) -> String {
 pub(crate) fn with_its_tpm_late_marked_good(at: &Path) -> Said {
     let update = updated(at, Update::LaidOver(&[TPM_LATE]));
     let Started { machine, port } = update.started(at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    said_whole(&machine, "TESTD summary", Timeout::Boot.duration());
     // Taken before the update that restarts it is pushed: what its daemon
     // says from here on is the trial's start's.
     let from = machine.transcript().len();
     let publishing = update.publishing(port);
     let started = starting(&update.after);
-    until_said(&machine, &started, Timeout::Scenario.duration());
+    said_whole(&machine, &started, Timeout::Scenario.duration());
     let said = machine
         .waiting_for(
             "the trial's boot to its summary",
@@ -138,7 +138,7 @@ pub(crate) fn with_its_tpm_late_marked_good(at: &Path) -> Said {
 pub(crate) fn with_its_ruleset_unloadable_fell_back(at: &Path) -> Said {
     let update = updated(at, Update::LaidOver(&[RULESET_UNLOADABLE]));
     let Started { machine, port } = update.started(at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    said_whole(&machine, "TESTD summary", Timeout::Boot.duration());
     // Taken before the update that restarts it is pushed: what its daemon
     // says from here on is the tries'.
     let from = machine.transcript().len();

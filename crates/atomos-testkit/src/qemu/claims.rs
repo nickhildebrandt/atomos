@@ -212,6 +212,22 @@ impl Watched<'_> {
         self.machine.until(markers, patience)
     }
 
+    /// When the machine reached the point of its boot `marker` marks, by
+    /// the kernel's clock ([`crate::timed::reached`]): a wait on what it
+    /// says, nothing sent to it.
+    ///
+    /// # Errors
+    ///
+    /// As [`crate::timed::reached`]'s: no stamped line holds `marker`
+    /// within `patience`, or before its QEMU ended.
+    pub fn reached(
+        &self,
+        marker: &str,
+        patience: Timeout,
+    ) -> Result<Duration, Box<crate::timed::Unreached>> {
+        crate::timed::reached(self.machine, marker, patience)
+    }
+
     /// What its screen shows now ([`Machine::screen`]).
     ///
     /// # Errors

@@ -18,10 +18,10 @@ use atomos_syscall_process::Errno;
 /// # Errors
 ///
 /// What `poll` answered but [`Errno::INTR`].
-pub(crate) fn within(
+pub(crate) fn within<T>(
     deadline: Instant,
-    mut poll: impl FnMut(&Timespec) -> Result<usize, Errno>,
-) -> Result<usize, Errno> {
+    mut poll: impl FnMut(&Timespec) -> Result<T, Errno>,
+) -> Result<T, Errno> {
     loop {
         let left = Timespec::from(deadline.saturating_duration_since(Instant::now()));
         match poll(&left) {
@@ -75,7 +75,7 @@ mod tests {
     #[test]
     fn any_other_answer_ends_the_wait_at_once() {
         let mut asked = 0;
-        let answered = within(Instant::now(), |left| {
+        let answered: Result<usize, Errno> = within(Instant::now(), |left| {
             asked += 1;
             assert_eq!(nanoseconds(left), 0, "a deadline passed leaves no time");
             Err(Errno::NOMEM)

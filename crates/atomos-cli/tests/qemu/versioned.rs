@@ -17,7 +17,7 @@ use atomos_update::release::{Stated, root_hash};
 use atomos_update::report::Boot;
 
 use crate::acceptance::booted::tail;
-use crate::acceptance::slots::{Started, Update, held_with_the_updater, until_said, updated};
+use crate::acceptance::slots::{Started, Update, held_with_the_updater, said_whole, updated};
 
 #[test]
 fn a_booted_image_says_through_its_os_release_link_the_version_its_signed_uki_states() {
@@ -33,7 +33,7 @@ fn a_booted_image_says_through_its_os_release_link_the_version_its_signed_uki_st
         "the version the build stamped into the UKI's .osrel"
     );
     let Started { machine, .. } = update.started(&at);
-    let said = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let said = said_whole(&machine, "TESTD summary", Timeout::Boot.duration());
     // `/etc/os-release` the link to `/usr/lib/os-release`, read back on the
     // machine (`identity:os_release`); the version it names there is the
     // name of the UKI systemd-boot started (`updates:slot`), and the
@@ -54,7 +54,7 @@ fn the_report_says_the_root_hash_of_the_signed_command_line_as_its_sandboxed_rep
     let at = workspace();
     let update = updated(&at, Update::AsBuilt);
     let Started { machine, port } = update.started(&at);
-    let said = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let said = said_whole(&machine, "TESTD summary", Timeout::Boot.duration());
     held_with_the_updater(&said, &["updates:slot", "updates:blessed"]);
     // Read over mutual TLS with the machine's receiver, which hands the
     // connection to the report's socket: `atomos-update report` in its own

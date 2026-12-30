@@ -29,7 +29,7 @@ use crate::acceptance::pooled::{
     ORDINARY, as_root, booted_on_its_pool, pooled_built_laying, pooled_started_as,
 };
 use crate::acceptance::slots::{
-    Braking, Laying, Started, after_the_last, until_said, updated_braked,
+    Braking, Laying, Started, after_the_last, said_whole, updated_braked,
 };
 use crate::acceptance::slotted::KEEPING;
 use crate::acceptance::vm::root_logs_in;
@@ -420,7 +420,7 @@ fn a_version_on_trial_whose_profile_refuses_its_own_service_falls_back() {
     // what the test provokes, and are wanted.
     machine.provoking(profile());
     machine.judged_by_its_journal(PROVOKED_BY_THE_JOURNAL);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    said_whole(&machine, "TESTD summary", Timeout::Boot.duration());
     let publishing = update.publishing(port);
     let before = format!("atomos-init: the version is {}", update.before);
     let after = format!("atomos-init: the version is {}", update.after);

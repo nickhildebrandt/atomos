@@ -26,9 +26,9 @@ use atomos_testkit::timeout::Timeout;
 use super::alarms::CALL;
 use super::booted::tail;
 use super::desktop::{
-    BAR_HEIGHT, LAUNCHER_WAITS, app_identifiers, app_units, as_ada, as_ada_until, below_the_bar,
-    came_up_after_the_compositor, every_app_stopped, first_screen_that, held_to_reference, quoted,
-    settled, timeless, unit_property, until_logged_in,
+    BAR_HEIGHT, LAUNCHER_WAITS, app_identifiers, app_units, as_ada, as_ada_until, asked_as_said,
+    below_the_bar, came_up_after_the_compositor, every_app_stopped, first_screen_that,
+    held_to_reference, quoted, settled, timeless, unit_property, until_logged_in,
 };
 use super::desktop_logout::monotonic;
 use super::desktop_overview::{course, watched};
@@ -681,24 +681,19 @@ pub(crate) fn an_alarm_opens_the_clocks(machine: &Machine, port: u16, key: &Path
         "the alarm could not be set",
     );
     println!("the alarm rings at {hour}:{minute:0>2}");
+    // Asked again as her service manager says it started the Clocks.
     let deadline = Instant::now() + Timeout::Boot.duration();
-    while state("the Clocks' state") != "active" {
-        assert!(
-            Instant::now() < deadline,
-            "the Clocks were not opened for the ringing alarm:\n{}",
-            as_ada(
-                port,
-                key,
-                "journalctl --user -b -q --no-pager -u atomos-clocks-alarms.service || true",
-                "the alarm service's journal",
-            )
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the Clocks started for the ringing alarm, their unit's state asked over ssh every two seconds; the event it should wait on instead: the unit's start as ada's service manager says it, the JobRemoved signal for it on her session bus, watched by one `busctl --user monitor` over a single ssh session"
-        )]
-        std::thread::sleep(Duration::from_secs(2));
-    }
+    let opened = state_as_started(machine, (port, key), &clocks, deadline);
+    assert!(
+        opened == "active",
+        "the Clocks were not opened for the ringing alarm: {opened}\n{}",
+        as_ada(
+            port,
+            key,
+            "journalctl --user -b -q --no-pager -u atomos-clocks-alarms.service || true",
+            "the alarm service's journal",
+        )
+    );
     let alarms = as_ada(port, key, &format!("{CALL} Get"), "the alarms read");
     assert!(
         alarms.contains("\"ringing\""),
@@ -732,6 +727,37 @@ pub(crate) fn an_alarm_opens_the_clocks(machine: &Machine, port: u16, key: &Path
         ),
         "the alarm could not be stopped",
     );
+}
+
+/// The state of ada's `unit` as her service manager answers it over SSH:
+/// asked, and asked again each time it says it started that unit
+/// ([`asked_as_said`]), until it is `active` or `deadline` passed -- its
+/// last state then.
+fn state_as_started(
+    machine: &Machine,
+    (port, key): (u16, &Path),
+    unit: &str,
+    deadline: Instant,
+) -> String {
+    let started = format!("]: Started {unit}");
+    let mut state = String::new();
+    let _ = asked_as_said(
+        machine,
+        deadline,
+        || {
+            as_ada(
+                port,
+                key,
+                &format!("systemctl --user is-active '{unit}' || true"),
+                "the unit's state",
+            )
+            .trim()
+            .clone_into(&mut state);
+            (state == "active").then_some(())
+        },
+        |line| line.contains(&started),
+    );
+    state
 }
 
 /// A file opened from Files in its app by D-Bus activation (decisions 0238
@@ -796,14 +822,24 @@ pub(crate) fn a_file_opened_in_files_opens_in_its_app(machine: &Machine, port: u
     machine
         .press_together(&["ctrl", "o"])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    as_ada_until(
-        port,
-        key,
-        &format!("systemctl --user is-active '{editor}' || true"),
-        "Files started no Text Editor",
-        |state| state.trim() == "active",
+    // Asked again as her service manager says it started the Text Editor.
+    let opened = state_as_started(
+        machine,
+        (port, key),
+        &editor,
+        Instant::now() + Timeout::Answer.duration(),
     );
     let answered = asked.elapsed();
+    assert!(
+        opened == "active",
+        "Files started no Text Editor: {opened}\n{}",
+        as_ada(
+            port,
+            key,
+            "journalctl --user -b -q --no-pager -n 40 || true",
+            "the journal"
+        )
+    );
     println!(
         "Files opened the note in the Text Editor in {:.1} s, the bus starting it",
         answered.as_secs_f64()

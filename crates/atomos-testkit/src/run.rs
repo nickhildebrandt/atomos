@@ -1784,31 +1784,33 @@ mod tests {
     #[test]
     fn a_program_started_orphanless_ends_with_the_thread_that_started_it() {
         // The thread ends and leaves its program unwaited, as a test killed
-        // before its `Drop` does: the kernel kills the program. It ends
-        // once setpriv has become the program, and so has asked for the
-        // signal: a thread gone before that is the window M0.116 closes.
-        let child = std::thread::spawn(|| {
-            let child = orphanless("/usr/bin/sleep")
-                .arg("600")
+        // before its `Drop` does: the kernel kills the program. It ends once
+        // setpriv became it, as its word on its standard output says, and so
+        // asked for the signal: a thread gone before is the window M0.116 closes.
+        let mut child = std::thread::spawn(|| {
+            use atomos_syscall::event::{PollFd, PollFlags, poll};
+            let mut child = orphanless("/bin/sh")
+                .args(["-c", "echo running; exec sleep 600"])
+                .stdout(std::process::Stdio::piped())
                 .spawn()
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-            let named = Path::new("/proc").join(child.id().to_string()).join("comm");
+            let mut said = child.stdout.take().expect("its standard output");
             let deadline = Instant::now() + Timeout::Answer.duration();
-            while std::fs::read_to_string(&named).ok().as_deref() != Some("sleep\n") {
-                assert!(Instant::now() < deadline, "setpriv never became sleep");
-                #[expect(clippy::disallowed_methods, reason = "debt (ci/pauses.tsv): a poll of the child's name until setpriv has executed sleep; the event is the program's own word on a pipe once it runs")]
-                std::thread::sleep(Duration::from_millis(1));
-            }
+            let readable = crate::polled::within(deadline, |left| {
+                poll(&mut [PollFd::new(&said, PollFlags::IN)], Some(left))
+            })
+            .expect("its word waited for");
+            assert_eq!(readable, 1, "the program said nothing in time");
+            let mut word = [0; 8];
+            std::io::Read::read_exact(&mut said, &mut word).expect("its word");
+            assert_eq!(&word, b"running\n", "setpriv became the program");
             child
         })
         .join()
         .expect("the thread that started it");
         assert_ended(&child.id().to_string());
-        let mut child = child;
-        assert!(
-            !child.wait().expect("reaped").success(),
-            "killed, not ended"
-        );
+        let killed = !child.wait().expect("reaped").success();
+        assert!(killed, "killed, not ended");
     }
 
     #[test]

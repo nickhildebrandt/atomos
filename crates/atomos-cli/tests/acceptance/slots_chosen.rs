@@ -9,7 +9,7 @@ use std::path::Path;
 use atomos_testkit::timeout::Timeout;
 
 use super::{
-    Started, Update, held_with_the_updater, of_the_start, plain, tail, until_said, updated,
+    Started, Update, held_with_the_updater, of_the_start, plain, said_whole, tail, updated,
     writes_said,
 };
 
@@ -26,7 +26,7 @@ pub(crate) fn started_into_once_the_version_before_was_chosen(at: &Path) {
     let update = updated(at, Update::AsBuilt);
     let (before, after) = (update.verified_before(), update.verified_after());
     let Started { mut machine, port } = update.started(at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    said_whole(&machine, "TESTD summary", Timeout::Boot.duration());
     // The guest's start again after the write ends QEMU.
     machine
         .monitor()
@@ -44,7 +44,7 @@ pub(crate) fn started_into_once_the_version_before_was_chosen(at: &Path) {
     // boots, the new version beside it never started.
     let chosen = format!("atomos_{}.efi", update.before).to_ascii_lowercase();
     let Started { machine, port } = update.started_choosing(at, &chosen);
-    let again = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let again = said_whole(&machine, "TESTD summary", Timeout::Boot.duration());
     assert!(
         again.contains(&before) && !again.contains(&after),
         "{}",

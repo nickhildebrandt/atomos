@@ -16,7 +16,7 @@ use atomos_testkit::timeout::Timeout;
 use super::booted::{every_claim_it_makes_about_itself, tail};
 use super::pooled::{as_root, started_on_its_pool_as};
 use super::slots::{
-    Started, Update, held_with_the_updater, of_the_start, until_said, updated_on_a_pool,
+    Started, Update, held_with_the_updater, of_the_start, said_whole, updated_on_a_pool,
     writes_said,
 };
 use super::slotted::{KEEPING, KEPT};
@@ -221,7 +221,7 @@ pub(crate) fn keeps_what_it_wrote_through_an_update(at: &Path) {
     let Started { machine, port } = update.started(at);
     let line = |version: &str| format!("atomos-init: the version is {version}");
     let (before, started) = (line(&update.before), line(&update.after));
-    let first = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let first = said_whole(&machine, "TESTD summary", Timeout::Boot.duration());
     let kept = [
         "services:running/keeper",
         // The dataset's own root, as what is seen at its place: the
@@ -324,7 +324,7 @@ pub(crate) fn keeps_an_update_on_trial_whose_pool_lost_a_dataset(at: &Path) {
     let Started { machine, port } = update.started(at);
     let line = |version: &str| format!("atomos-init: the version is {version}");
     let (before, started) = (line(&update.before), line(&update.after));
-    let first = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let first = said_whole(&machine, "TESTD summary", Timeout::Boot.duration());
     // The version before has its dataset, and its service runs on it.
     // Its daemon's transcript is of its one start so far.
     held_with_the_updater(

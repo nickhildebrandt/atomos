@@ -64,7 +64,7 @@ use crate::common::fixtures;
 use minimum::{minimum_counted_to, minimum_kept, minimum_taken_away};
 
 pub(crate) use super::said::{
-    after_the_last, entries, has_entry, held, held_with_the_updater, of_the_start, until_said,
+    after_the_last, entries, has_entry, held, held_with_the_updater, of_the_start, said_whole,
     writes_said,
 };
 pub(crate) use chosen::started_into_once_the_version_before_was_chosen;
@@ -2129,7 +2129,7 @@ pub(crate) fn said_the_owner_is_elsewhere(update: &Updated, started: &Started) -
     let machine = &started.machine;
     let cause = "the TPM's owner hierarchy has an authorization nothing on this machine was \
                  given -- another system set it";
-    until_said(machine, "TESTD summary", Timeout::Scenario.duration());
+    said_whole(machine, "TESTD summary", Timeout::Scenario.duration());
     let (published, publication) = update.publishing(started.port).ended(Timeout::Scenario);
     assert!(!published, "{publication}");
     // Setup's stand-in laid no device's key for the same cause, so the
@@ -2225,7 +2225,7 @@ fn counter_ran_ahead(at: &Path, version: &str) {
 /// held, and nothing to record again -- and the publication done.
 pub(crate) fn taken_with_the_minimum_ahead(update: &Updated, started: &Started) -> Said {
     let machine = &started.machine;
-    until_said(machine, "TESTD summary", Timeout::Scenario.duration());
+    said_whole(machine, "TESTD summary", Timeout::Scenario.duration());
     // Taken once the version on the disk reported its boot, before the
     // update that restarts it is pushed: what its daemon says from here on
     // is the update's start's.
@@ -2354,7 +2354,7 @@ fn recorded_by_its_installation(at: &Path, version: &str) {
     assert!(said.contains(&recorded), "{}", tail(&said));
     // Laid before `sysinit.target`, where no one yet hears the power
     // button: shut down once the start is done.
-    until_said(&machine, "TESTD summary", Timeout::Scenario.duration());
+    said_whole(&machine, "TESTD summary", Timeout::Scenario.duration());
     machine
         .power_off(Timeout::Boot.duration())
         .expect("the recording machine shut down");
@@ -2475,7 +2475,7 @@ pub(crate) fn with_the_record_taken_away(at: &Path) -> Updated {
 pub(crate) fn taken_with_the_record_missing(update: &Updated, started: Started, at: &Path) -> Said {
     let Started { mut machine, port } = started;
     // The first start's round, to its summary.
-    let reported_first = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let reported_first = said_whole(&machine, "TESTD summary", Timeout::Boot.duration());
     // Taken before the update that restarts it is pushed: what its daemon
     // says from here on is the update's start's.
     let from = machine.transcript().len();
@@ -2838,7 +2838,7 @@ pub(crate) fn pushed_started_and_marked_good(at: &Path, laid: (Size, Laying)) {
     // 0078 as amended 2026-12-23): the update's another than the version
     // before's.
     let (before, started) = (update.verified_before(), update.verified_after());
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    said_whole(&machine, "TESTD summary", Timeout::Boot.duration());
     // Taken before the update that restarts it is pushed: what its daemon
     // says from here on is the update's start's.
     let from = machine.transcript().len();

@@ -32,7 +32,7 @@ use crate::acceptance::building::{
     enrolled_firmware, its_raw_disk, laying, on_what_it_needs, output, setup_credential,
     started_from,
 };
-use crate::acceptance::kept::{said_times, with_ssh_forwarded_to};
+use crate::acceptance::kept::with_ssh_forwarded_to;
 use crate::acceptance::keyring_order;
 use crate::acceptance::shares::{every_part_held_within_its_share, its_uki};
 use crate::acceptance::vaulted::{
@@ -910,7 +910,7 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     // `Starting password query` line, as the second question is below: read
     // at that line, the prompt was not there yet (the QEMU run of 2026-12-25
     // on build16 of a60c5cd08c, the prompt on the serial line's next line).
-    let said = said_times(&machine, question, 1, Timeout::Boot.duration());
+    let said = machine.until_said(question, 1, Timeout::Boot.duration());
     assert!(said.contains(question), "it did not ask:\n{}", tail(&said));
     // The layout named before the request, and that on this line -- the
     // serial line, where no keymap of the machine's applies -- the
@@ -931,7 +931,7 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     // Waited for by the agent's own prompt, which it writes after its
     // `Starting password query` line: read at that line, the prompt was not
     // there yet (the effect run of 2026-12-25).
-    let said = said_times(&machine, question, 2, Timeout::Boot.duration());
+    let said = machine.until_said(question, 2, Timeout::Boot.duration());
     assert!(
         said.contains(&format!("[{}] ", KEYRING_PASSPHRASE_REFUSED.name))
             && said.matches(question).count() >= 2,

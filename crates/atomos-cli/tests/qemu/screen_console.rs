@@ -100,8 +100,12 @@ fn the_boot_s_time_on_a_screen_console() {
                     },
                 )
             });
-            let _keys =
-                acceptance::kept::host_keys_at(port, "ssh-ed25519", Timeout::Boot.duration());
+            let _keys = acceptance::kept::host_keys_at(
+                &machine,
+                port,
+                "ssh-ed25519",
+                Timeout::Boot.duration(),
+            );
             let met = Contention::now();
             let said = as_root(port, &root, STAMPS);
             let stamp = |name: &str| {

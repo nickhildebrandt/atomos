@@ -16,9 +16,10 @@
 //! priority, the process's realtime limit, the grant's journal -- is
 //! printed under a line that starts with [`READ`].
 
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_journal::identity::{self, Read};
 use atomos_journal::message::Message;
@@ -31,6 +32,8 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
 use super::desktop::{DesktopMachine, a_desktop_machine};
+use super::desktop_served::SERVING;
+use super::kept::{LOGINS_PERMITTED, SSHD_STARTED, said_on_the_console, said_when};
 use super::login::logged_in_as;
 
 /// What starts every line that names a part of the readout.
@@ -130,32 +133,51 @@ impl Seated {
         entries
     }
 
+    /// What `found` answers, asked at once and again each time the
+    /// machine's console holds more lines of the grant's -- journald
+    /// forwards each entry it writes at info and louder there, after the
+    /// program's name ([`GRANT_ON_THE_CONSOLE`]), and every grant and
+    /// refusal is said at info or notice (`atomos_realtime::service`) --
+    /// within `patience`, never after a while; `None` where it answered
+    /// nothing by then, or QEMU ended.
+    fn as_the_grant_says<T>(&self, patience: Duration, found: impl Fn() -> Option<T>) -> Option<T> {
+        let seen = Cell::new(None);
+        let answer = RefCell::new(None);
+        let _ = self.machine.try_waiting_for(patience, |said| {
+            let lines = plain(said).matches(GRANT_ON_THE_CONSOLE).count();
+            if seen.get() == Some(lines) {
+                return false;
+            }
+            seen.set(Some(lines));
+            *answer.borrow_mut() = found();
+            answer.borrow().is_some()
+        });
+        answer.into_inner()
+    }
+
     /// The first of the grant's entries of `message` that `matches`,
-    /// waited for within [`Timeout::Answer`].
+    /// waited for within [`Timeout::Answer`] ([`Self::as_the_grant_says`]).
     fn said(&self, message: &Message, matches: impl Fn(&Fields) -> bool) -> Fields {
-        let until = Instant::now() + Timeout::Answer.duration();
-        loop {
-            if let Some(entry) = self
-                .entries(message)
+        self.as_the_grant_says(Timeout::Answer.duration(), || {
+            self.entries(message)
                 .into_iter()
                 .find(|entry| matches(entry))
-            {
-                return entry;
-            }
-            assert!(
-                Instant::now() < until,
-                "no such entry of the grant's ({}):\n{}",
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "no such entry of the grant's ({}) within {:?}:\n{}",
                 message.name,
+                Timeout::Answer.duration(),
                 self.journal()
-            );
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the grant's journal read every second for the line; the event it should wait on instead: the line, followed as journalctl --follow says it"
-            )]
-            std::thread::sleep(Duration::from_secs(1));
-        }
+            )
+        })
     }
 }
+
+/// How the console names a line of the grant's, before its process: its
+/// program's name, which journald forwards with each entry's text -- the
+/// program's identity, never its prose.
+const GRANT_ON_THE_CONSOLE: &str = "atomos-realtime[";
 
 /// A thread of a process, as `/proc/<pid>/task/<tid>` says it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -240,47 +262,36 @@ pub(crate) fn a_seated_desktop(at: &Path) -> Seated {
         root: at.join("keys/ssh-root"),
         _told: told,
     };
-    let until = Instant::now() + Timeout::Boot.duration();
-    while !logged_in_as("ada", port, &seated.key, "true").0 {
+    // ada logs in once sshd listens and logins are let in; her desktop
+    // session is in the foreground of seat0 once its compositor serves on
+    // the screen, which it does as the session in front: each as the
+    // machine says it on its console, then asked once.
+    said_on_the_console(
+        &seated.machine,
+        &[SSHD_STARTED, LOGINS_PERMITTED, SERVING],
+        Timeout::Boot.duration(),
+    );
+    let (ada, said) = logged_in_as("ada", port, &seated.key, "true");
+    assert!(
+        ada,
+        "ada could not log in: {said}\n{}",
+        tail(&plain(&seated.machine.said()))
+    );
+    let session = seated.as_root(
+        "id=$(loginctl show-seat seat0 -p ActiveSession --value); \
+         loginctl show-session \"$id\" -p Name -p Service -p Active -p Seat || true",
+    );
+    println!("{READ}: seat0's session\n{session}");
+    for line in [
+        "Name=ada",
+        "Service=atomos-desktop",
+        "Active=yes",
+        "Seat=seat0",
+    ] {
         assert!(
-            Instant::now() < until,
-            "ada could not log in:\n{}",
-            tail(&plain(&seated.machine.said()))
+            session.lines().any(|said| said == line),
+            "seat0's session is not ada's desktop: {line:?}:\n{session}"
         );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): ada's login tried over ssh every three seconds; the event it should wait on instead: sshd's line of listening, watched on the serial console as said_times waits"
-        )]
-        std::thread::sleep(Duration::from_secs(3));
-    }
-    // ada's desktop session, in the foreground of seat0.
-    let until = Instant::now() + Timeout::Start.duration();
-    loop {
-        let session = seated.as_root(
-            "id=$(loginctl show-seat seat0 -p ActiveSession --value); \
-             loginctl show-session \"$id\" -p Name -p Service -p Active -p Seat || true",
-        );
-        if [
-            "Name=ada",
-            "Service=atomos-desktop",
-            "Active=yes",
-            "Seat=seat0",
-        ]
-        .iter()
-        .all(|line| session.lines().any(|said| said == *line))
-        {
-            println!("{READ}: seat0's session\n{session}");
-            break;
-        }
-        assert!(
-            Instant::now() < until,
-            "seat0's session is not ada's desktop:\n{session}"
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): seat0's session asked over ssh every second; the event it should wait on instead: logind's line of ada's session, watched on the serial console as said_times waits"
-        )]
-        std::thread::sleep(Duration::from_secs(1));
     }
     seated
 }
@@ -526,59 +537,77 @@ impl Drop for HeldOpen {
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 pub(crate) fn a_person_at_no_screen_is_granted_nothing(seated: &Seated) {
-    seated.as_root("systemctl stop atomos-desktop.service");
-    let uid = seated.as_ada("id -u").trim().to_owned();
-    let _held = HeldOpen::of("ada", seated.port, &seated.key);
-    let until = Instant::now() + Timeout::Start.duration();
-    loop {
-        let record = seated.as_root(&format!("cat /run/systemd/users/{uid}"));
-        let logged_in = record
-            .lines()
-            .any(|line| line == "STATE=active" || line == "STATE=online");
-        let sessions = record
-            .lines()
-            .any(|line| line.starts_with("SESSIONS=") && line.len() > "SESSIONS=".len());
-        if logged_in && sessions && record.lines().any(|line| line == "ACTIVE_SEATS=") {
-            println!("{READ}: ada, over SSH alone\n{record}");
-            break;
-        }
-        assert!(
-            Instant::now() < until,
-            "ada is not logged in at no seat's screen:\n{record}"
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): ada's sessions asked over ssh every second; the event it should wait on instead: logind's line of her session, watched on the serial console as said_times waits"
-        )]
-        std::thread::sleep(Duration::from_secs(1));
-    }
-    seated.as_ada("systemctl --user restart pipewire.service");
-    // Its data thread, once it has started it.
-    let until = Instant::now() + Timeout::Start.duration();
-    let (data, threads, readout) = loop {
-        let (_, threads, readout) = threads_of(seated, "pipewire.service");
-        if let Some(data) = threads
-            .iter()
-            .find(|thread| thread.name.starts_with("data-loop"))
-        {
-            break (data.clone(), threads, readout);
-        }
-        assert!(
-            Instant::now() < until,
-            "PipeWire started no data thread:\n{readout}"
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): PipeWire's threads asked over ssh every second; the event it should wait on instead: the grant's line of the data thread, followed as journalctl --follow says it"
-        )]
-        std::thread::sleep(Duration::from_secs(1));
+    // Her sessions as logind names them on the console, `New session <id>
+    // of user ada.`, counted before her next login, which asks her number:
+    // that login and the one held open below are two more.
+    let sessions = |said: &str| {
+        said.lines()
+            .filter(|line| line.contains("New session ") && line.ends_with(" of user ada."))
+            .count()
     };
-    // Refused as at no seat's screen.
-    let thread = data.tid.to_string();
-    let refused = seated.said(&REALTIME_CALLER_AWAY, |entry| {
-        field(entry, "ATOMOS_REALTIME_THREAD") == Some(thread.as_str())
-            && field(entry, "ATOMOS_REALTIME_USER") == Some(uid.as_str())
-    });
+    let before = sessions(&plain(&seated.machine.said()));
+    let uid = seated.as_ada("id -u").trim().to_owned();
+    // The desktop's session, which logind removes as the desktop stops.
+    let desktop = seated
+        .as_root("loginctl show-seat seat0 -p ActiveSession --value")
+        .trim()
+        .to_owned();
+    assert!(!desktop.is_empty(), "seat0 has no session in front");
+    seated.as_root("systemctl stop atomos-desktop.service");
+    let _held = HeldOpen::of("ada", seated.port, &seated.key);
+    // The desktop's session removed: logind finalizes it, and takes it off
+    // the seat, once its scope is empty.
+    let removed = format!("Removed session {desktop}.");
+    said_when(
+        &seated.machine,
+        &format!("{removed:?} and ada's session over SSH"),
+        Timeout::Start.duration(),
+        |said| said.contains(&removed) && sessions(said) > before + 1,
+    );
+    let record = seated.as_root(&format!("cat /run/systemd/users/{uid}"));
+    println!("{READ}: ada, over SSH alone\n{record}");
+    assert!(
+        record
+            .lines()
+            .any(|line| line == "STATE=active" || line == "STATE=online")
+            && record
+                .lines()
+                .any(|line| line.starts_with("SESSIONS=") && line.len() > "SESSIONS=".len())
+            && record.lines().any(|line| line == "ACTIVE_SEATS="),
+        "ada is not logged in at no seat's screen:\n{record}"
+    );
+    // PipeWire started again asks for its data thread as it starts its
+    // context, and so may another of her units started with it, in no fixed
+    // order: once PipeWire runs a data thread, its threads and the grant's
+    // refusals as at no seat's screen are read again at each line the grant
+    // says, until one refusal names that data thread.
+    seated.as_ada("systemctl --user restart pipewire.service");
+    let (threads, readout, refused) = seated
+        .as_the_grant_says(Timeout::Start.duration(), || {
+            let (_, threads, readout) = threads_of(seated, "pipewire.service");
+            let data = threads
+                .iter()
+                .find(|thread| thread.name.starts_with("data-loop"))?
+                .clone();
+            // Refused as at no seat's screen.
+            let thread = data.tid.to_string();
+            let refused = seated
+                .entries(&REALTIME_CALLER_AWAY)
+                .into_iter()
+                .find(|entry| {
+                    field(entry, "ATOMOS_REALTIME_THREAD") == Some(thread.as_str())
+                        && field(entry, "ATOMOS_REALTIME_USER") == Some(uid.as_str())
+                })?;
+            Some((threads, readout, refused))
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "the grant refused no data thread of PipeWire's started again within {:?}; its \
+                 journal:\n{}",
+                Timeout::Start.duration(),
+                seated.journal()
+            )
+        });
     println!("{READ}: the grant's word\n{refused:?}");
     assert!(
         threads.iter().all(|thread| thread.policy == OTHER),
