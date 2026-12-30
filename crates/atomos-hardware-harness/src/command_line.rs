@@ -24,7 +24,7 @@
 //!
 //! Each number is held to its bound where it stands (`data/bounds`, which
 //! the controller is held to as well), and a sleep to the least its alarm
-//! can be trusted to wake from ([`LEAST_SLEEP`]). `cargo xtask hardware`
+//! can be trusted to wake from ([`LEAST_SLEEP`]). `cargo xtask machine`
 //! (`atomos-ci`) starts it on the machine under test, one claim a run.
 
 use std::ffi::OsStr;
@@ -653,7 +653,7 @@ static COMMANDS: [&Command; 44] = [
 static ROOT: Command = Command {
     description: "The hardware test harness (decision 0263): one claim asked of the machine \
                   it runs on as root, or one capture of what its hardware is. cargo xtask \
-                  hardware copies it to the machine under test and starts it there; a person \
+                  machine copies it to the machine under test and starts it there; a person \
                   may start it the same way.",
     commands: &COMMANDS,
     exits: &EXITS,

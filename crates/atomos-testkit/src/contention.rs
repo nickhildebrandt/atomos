@@ -4,7 +4,7 @@
 //! load a timed bound met, said when it fails.
 //!
 //! A run of acceptance tests lays its control groups in one scope of its
-//! own (`atomos_ci::control_groups`, `cargo xtask control-groups`): a group
+//! own (`atomos_ci::control_groups`, `cargo xtask __control-groups`): a group
 //! for each test under `tests/` -- the test's process, the machines it
 //! boots, the stand-ins they reach -- and one for the programs it runs to
 //! their end under `builds/`, at a tenth of the weight. The test's process

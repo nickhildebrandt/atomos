@@ -98,7 +98,7 @@
 //! tier's are given its budget as many times over.
 //!
 //! **How a program is started**: by the driver's own program,
-//! `cargo xtask flakes enter` ([`enter`]), which sets the round's
+//! `cargo xtask __flakes enter` ([`enter`]), which sets the round's
 //! conditions on itself and becomes the test program; a starved round's
 //! programs in groups of the scope the driver starts the job in
 //! ([`groups`]). It is given what cargo gives a test program it runs and a
@@ -136,7 +136,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
 use std::time::Duration;
 
 use atomos_conformance::Tree;
@@ -186,16 +185,12 @@ const ASKED_WITHIN: Duration = Duration::from_mins(2);
 /// How long the tests' build may take.
 pub const BUILT_WITHIN: Duration = Duration::from_hours(2);
 
-/// `cargo xtask flakes <task>`: the stage's own steps a run starts.
-pub fn main(arguments: &[String], output: &atomos_output::Output) -> ExitCode {
-    match arguments.split_first() {
-        Some((task, rest)) if task == enter::ENTER => enter::main(rest, output),
-        _ => {
-            output.error("usage: cargo xtask flakes enter <conditions> -- <program> <argument>...");
-            ExitCode::from(crate::task::USAGE)
-        }
-    }
-}
+/// `__flakes`: the stage's own steps a run starts, which no person types.
+pub static FLAKES: atomos_arguments::Command = atomos_arguments::Command {
+    shown: false,
+    commands: &[&enter::ENTER],
+    ..atomos_arguments::Command::named("__flakes", "The flakes stage's own steps")
+};
 
 /// Why the stage could not run.
 #[derive(Debug, thiserror::Error)]

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Callgrind's file of the count of `atomos validate`, as `cargo xtask
-//! bench --count-validate` reads it for the count's own part (roadmap
+//! budget verify validate-instructions-reference` reads it for the count's own part (roadmap
 //! M15.144, `atomos_ci::bench::instructions::read`): whatever a run cut
 //! short, a full disk or another program left in the count's directory.
 //! Whatever the bytes, the reader answers each object's own instructions

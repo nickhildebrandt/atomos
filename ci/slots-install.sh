@@ -182,9 +182,10 @@ case $1 in
 esac
 printf 200
 STAND_IN
-# `cargo xtask rust verify <manifest> <signature>`: a manifest the stand-in
-# signed is believed, and its release said as the one line of JSON the
-# refresh reads -- the stand-in cargo's build of it, and the copy the jobs'
+# `cargo xtask rust-release verify --signature <signature> <manifest>`: a
+# manifest the stand-in signed is believed, and its release said as the
+# one line of JSON the refresh reads -- the stand-in cargo's build of it,
+# and the copy the jobs'
 # install lays beside the task program, which the refresh before it asks.
 mkdir -p ~/stand-ins ~/.local/libexec/atomos
 cat >~/stand-ins/atomos-manual-build <<'STAND_IN'

@@ -5,7 +5,7 @@
 //! the version the machine runs (Q-320: the previous boot image "booted
 //! automatically when the new one does not come up"; roadmap M9.19's
 //! fallback, M22.33; decision 0263). They are the two halves of `cargo
-//! xtask hardware reboot --rollback`, which restarts the machine between
+//! xtask machine restart --rollback`, which restarts the machine between
 //! them.
 //!
 //! **The trial** (`rollback-trial`) writes one Boot Loader Specification

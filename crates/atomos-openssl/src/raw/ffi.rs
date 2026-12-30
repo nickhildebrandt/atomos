@@ -6,9 +6,9 @@
 // from the headers this package installs:
 // libssl-dev 3.5.10-1~deb13u1, /usr/include/openssl
 //
-// Do not edit: change bindings.list or bindings.h and run `cargo xtask binding atomos-openssl`
-// (atomos-ci's binding), which does all that follows. In this crate's
-// directory, it runs
+// Do not edit: change bindings.list or bindings.h and run
+// `cargo xtask build binding atomos-openssl` (atomos-ci's binding), which does
+// all that follows. In this crate's directory, it runs
 //
 //   LIBCLANG_PATH=/usr/lib/llvm-19/lib bindgen bindings.h \
 //     --rust-edition 2024 \

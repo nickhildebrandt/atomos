@@ -9,7 +9,7 @@
 //! ([`crate::claims::storm`]). A claim's or
 //! a capture's record is said to the journal and written to standard
 //! output as one JSON line, and the program ends with the record's status
-//! ([`crate::record::status`]). `cargo xtask hardware` copies the program
+//! ([`crate::record::status`]). `cargo xtask machine` copies the program
 //! to the machine under test and starts it there, one claim a run; a
 //! person may start it the same way.
 
@@ -792,7 +792,7 @@ mod tests {
     }
 
     /// The program's bounds are the ones `data/bounds` says, which the
-    /// controller, `cargo xtask hardware`, is held to as well: it refuses
+    /// controller, `cargo xtask machine`, is held to as well: it refuses
     /// before it asks a machine what the program would refuse on it.
     #[test]
     fn the_bounds_are_the_ones_the_controller_is_held_to() {

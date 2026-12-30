@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask pdf-lab ...`: the PDF engine's corpus (decision 0254
-//! section 8, roadmap M22.193). `survey` writes the corpus table from the
-//! sources table, every source listed at its pinned version and every file
-//! fetched for its digest; `lay` lays the files the parse-level gate reads
+//! `cargo xtask corpus update`, `setup corpus`, `build corpus` and `build
+//! seeds`: the PDF engine's corpus (decision 0254 section 8, roadmap
+//! M22.193). `corpus update` writes the corpus table from the sources
+//! table, every source listed at its pinned version and every file fetched
+//! for its digest; `setup corpus` lays the files the parse-level gate reads
 //! in the run's tier into the store before the gate runs, which reads them
-//! offline; `fill` fetches every file the table pins into the store, each
-//! kept only where it is that file; `seeds` writes the files the table
-//! makes seeds into the corpus of the fuzz target that reads a whole file.
-//! The three keep the files in one store, `target/pdf-corpus` where they
-//! are not told otherwise.
+//! offline; `build corpus` fetches every file the table pins into the
+//! store, each kept only where it is that file; `build seeds` writes the
+//! files the table makes seeds into the corpus of the fuzz target that
+//! reads a whole file. The three keep the files in one store,
+//! `target/pdf-corpus` where they are not told otherwise.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -139,7 +140,7 @@ pub(crate) fn task(
         PdfLabTask::Lay { into, tier, within } => laid(
             lab,
             &into.clone().unwrap_or_else(|| target.join(STORE)),
-            Reach::of_tier(tier.as_deref().map(std::ffi::OsStr::new)),
+            Reach::of_tier(tier.map(|tier| std::ffi::OsStr::new(tier.word()))),
             (
                 within.map_or(Duration::MAX, Duration::from_secs),
                 store::SAID_EVERY,
@@ -495,7 +496,7 @@ mod tests {
         task(
             &PdfLabTask::Lay {
                 into: Some(store.clone()),
-                tier: Some("release".to_owned()),
+                tier: Some(atomos_ci::model::Tier::Release),
                 within: None,
             },
             &lab(format!("{gone}{one}")),
@@ -514,7 +515,7 @@ mod tests {
         let cut = task(
             &PdfLabTask::Lay {
                 into: Some(store.clone()),
-                tier: Some("release".to_owned()),
+                tier: Some(atomos_ci::model::Tier::Release),
                 within: Some(0),
             },
             &lab(format!("{gone}{one}{lost}")),

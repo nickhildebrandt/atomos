@@ -20,7 +20,7 @@ which `.vale.ini` applies through Vale, with these adaptations:
 - **The terminology is one file**, `terminology.yaml`. A term the manual
   uses is defined there once, with the words not to use for it and the way
   the code writes it; the glossary and Vale's vocabulary are generated from
-  it with `cargo xtask generate vocabulary`. A new word a page needs goes
+  it with `cargo xtask build generated vocabulary`. A new word a page needs goes
   there first.
 - Lists start with a capital letter. An item that is a sentence ends with a
   full stop; a list of short items has none.
@@ -368,7 +368,7 @@ screen (`.ppm.gz`), never a screenshot taken by hand.
   alt text. Both are prose of the manual, which Vale reads.
 - **Shown on its own line**, where the section needs it:
   `{{#picture calculator-history}}`.
-- **Pinned to what it shows.** Run `cargo xtask manual pin` once the
+- **Pinned to what it shows.** Run `cargo xtask manual update` once the
   words are read against the picture: it pins the picture's pixels and
   its source's bytes. When a test's golden changes, the `lint` stage
   names every picture of it at the commit (C-PICTURES-1), and the build
@@ -379,8 +379,8 @@ screen (`.ppm.gz`), never a screenshot taken by hand.
 
 ```console,ignore
 ci/manual-diagrams.sh             # the diagrams, from the repository's root
-cargo xtask manual build          # into target/manual/html
-cargo xtask manual check          # everything stage 2 asks
-cargo xtask manual pin            # the pictures' words read against them
+cargo xtask build manual          # into target/manual/html
+cargo xtask validate manual       # everything stage 2 asks
+cargo xtask manual update         # the pictures' words read against them
 vale --config .vale.ini src       # the prose, from manual/
 ```

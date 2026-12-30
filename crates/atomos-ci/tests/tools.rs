@@ -6,7 +6,7 @@
 //! and the packages `ci/host-setup.sh` reads from the list rather than
 //! from a list of its own (decision 0200).
 //!
-//! `cargo xtask generate host-tools` writes the page again.
+//! `cargo xtask build generated host-tools` writes the page again.
 
 use std::path::{Path, PathBuf};
 
@@ -63,7 +63,7 @@ fn the_mutation_stage_needs_every_tool_running_the_tests_needs() {
 }
 
 /// Requirement (decision 0318): every stage that builds the programs a
-/// release ships builds them by `cargo xtask release programs`, which
+/// release ships builds them by `cargo xtask build programs`, which
 /// compiles the atomos Desktop's settings schemas with GLib's
 /// `glib-compile-schemas`; so each of them needs the package that holds
 /// it, named, not reached through another package's dependencies. Oracle:
@@ -137,7 +137,7 @@ fn checkout_root() -> &'static Path {
     root
 }
 
-/// The page is what the list writes, as `cargo xtask generate --check
+/// The page is what the list writes, as `cargo xtask validate generated
 /// host-tools` compares it: the stage-2 holder of the row of
 /// ci/generated.tsv (class P, its oracle the writer run now on the list).
 ///
@@ -148,7 +148,7 @@ fn the_page_is_what_the_list_writes() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
         held,
-        "{} is not what {} writes; write it again with cargo xtask generate host-tools",
+        "{} is not what {} writes; write it again with cargo xtask build generated host-tools",
         tools::PAGE,
         tools::LIST
     );
@@ -487,7 +487,7 @@ fn the_root_s_script_sets_up_a_package_row_and_the_snapshot_in_its_checkout() {
         calls[8]
     );
     for step in [
-        "cargo xtask schedule run advisory-snapshot .",
+        "cargo xtask schedule run --checkout . advisory-snapshot",
         "cargo xtask schedule run toolchain-snapshot",
         "cargo xtask schedule install",
     ] {

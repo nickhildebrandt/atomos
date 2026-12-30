@@ -197,7 +197,7 @@ what the hardware has. They cannot come from Debian's archive, as the kernel
 does. The release's package puts them beside the `atomos` program, in
 `/usr/lib/atomos`, with the atomos Manual and the atomos Desktop, and a
 build looks for them there. A working copy of atomos's source builds them
-as they ship, all of them together, with `cargo xtask release programs`,
+as they ship, all of them together, with `cargo xtask build programs`,
 which gathers the desktop and builds the manual beside them; a build then
 names the one directory they are in with `--programs target/release`. The
 lists of the crates each program is built from, which the image's bill of

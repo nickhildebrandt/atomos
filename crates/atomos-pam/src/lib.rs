@@ -5,8 +5,8 @@
 //! daemon alone depends on it, so that no other program asks for the
 //! library when it is linked (decision 0039). Its declarations of the
 //! library are generated from Linux-PAM's headers, as atomos-openssl's are
-//! from OpenSSL's (decision 0261): `cargo xtask binding atomos-pam` writes
-//! them, and the `deps` stage holds them to its generator.
+//! from OpenSSL's (decision 0261): `cargo xtask build binding atomos-pam`
+//! writes them, and the `deps` stage holds them to its generator.
 //!
 //! A [`Pam`] is one transaction: started for a service, whose stack PAM
 //! reads from `/etc/pam.d/<service>`, and for a person's account; asked to

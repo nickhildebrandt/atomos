@@ -5,7 +5,7 @@ parser boundary), each a file of [`targets/`](targets/) whose module
 comment (§5d rule 5) is the one place it is described: what it reads and
 what of it the fuzzer reaches.
 
-The seeds of `read_pdf_cross_reference` named `corpus-<source>-<name>` are files of the PDF engine's corpus (decision 0254 section 8): the small ones of terms that let them be redistributed, which the corpus's survey marks as seeds and `cargo xtask pdf-lab seeds` writes here as the whole set, removing a `corpus-` file the table no longer makes a seed. Each one's source, origin and SHA-256 are its row of `crates/atomos-pdf-lab/data/corpus.tsv`, which atomos-pdf-lab's test `the_committed_seeds_are_the_seed_rows_files` holds them to, and its terms -- the Apache License 2.0 of pdf.js's and PDFBox's repositories, the BSD 3-Clause licence of PDFium's, the veraPDF corpus's Creative Commons Attribution 4.0 -- are `terms.tsv` beside it, which is their attribution.
+The seeds of `read_pdf_cross_reference` named `corpus-<source>-<name>` are files of the PDF engine's corpus (decision 0254 section 8): the small ones of terms that let them be redistributed, which the corpus's survey marks as seeds and `cargo xtask build seeds` writes here as the whole set, removing a `corpus-` file the table no longer makes a seed. Each one's source, origin and SHA-256 are its row of `crates/atomos-pdf-lab/data/corpus.tsv`, which atomos-pdf-lab's test `the_committed_seeds_are_the_seed_rows_files` holds them to, and its terms -- the Apache License 2.0 of pdf.js's and PDFBox's repositories, the BSD 3-Clause licence of PDFium's, the veraPDF corpus's Creative Commons Attribution 4.0 -- are `terms.tsv` beside it, which is their attribution.
 
 The seeds of `decode_brotli` named `ukkonooa*` hold the google/brotli repository's test stream `tests/testdata/ukkonooa.compressed` (MIT licence, "Copyright (c) 2009, 2010, 2013-2016 by the Brotli Authors"), the fixture `brotli-ukkonooa.compressed` of atomos-pdf-syntax's tests, whose test names its source; the other seeds of `decode_brotli` and `decode_lzw` are written by hand, by the bits RFC 7932 and ISO 32000-2 section 7.4.4.2 lay down.
 
@@ -102,7 +102,7 @@ governor is on demand, which is every laptop. It costs throughput, and for a
 smoke run throughput is not the point. For a real campaign, switch the governor
 as AFL suggests.
 
-`cargo xtask ci fuzz` does a run of the same thing, `ATOMOS_FUZZ_SECONDS`
+`cargo xtask test fuzz` does a run of the same thing, `ATOMOS_FUZZ_SECONDS`
 long (two minutes unless named), by name only: fuzzing is in no tier ([decision
 0059](../docs/decisions/0059-the-test-strategy.md)). The coverage-guided runs
 happen on the server around the clock, and anything they find becomes a corpus
@@ -110,7 +110,7 @@ entry and a regression test, which then runs in stages 2 and 3.
 
 The gates fuzz nothing: the `replay` stage, in stages 2 and 3, builds every
 target as below and runs it once over every input its corpus holds in the
-index -- an ordinary regression test (`cargo xtask ci replay`).
+index -- an ordinary regression test (`cargo xtask test replay`).
 
 ## Reproducing a crash
 
@@ -144,7 +144,7 @@ eight hundred — all of them anonymous, none of them readable. Committing that
 would replace a set of shapes somebody can read with a directory nobody ever
 opens. What gets promoted into `corpus/` is an input that found something: a
 crash, or a genuinely new shape. A seed written by hand gets a name saying
-what it is, like every seed already there. What `cargo xtask continuous
+what it is, like every seed already there. What `cargo xtask __continuous
 import` brings back from the router's campaigns (docs/ci.md, "The router's
 finds") holds to the same rule, and is named by where it came from:
 `crash-<input>`, a crash the targets no longer have and its regression; and

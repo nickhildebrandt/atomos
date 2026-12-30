@@ -16,7 +16,7 @@ they are read and written by the crate's own reader (decision 0336), and
 ureq-proto's reader, `httparse`, is the tests' reference only. ureq-proto
 is named here as the origin only; the code is atomos's own, held to
 atomos's whole standard, and compatible with nothing upstream. Upstream is
-watched: the CI driver (`cargo xtask adopted`) fails the `deps` stage where
+watched: the CI driver (`cargo xtask __adopted`) fails the `deps` stage where
 an advisory names the version followed (the manifest's `follows`), and the
 upstream watch (`upstream-watch`) makes a newer ureq-proto release a work
 item (decision 0125 §6).
@@ -34,7 +34,7 @@ of h2's after 0.4.21 up to 2026-12-28 was read (8d9fbb8, 025dae2, 8cdf34a,
 buffered interim responses (0ef48bf) is held here by `Limits::interim`.
 h2 is named here as the origin only; the code is atomos's own, held
 to atomos's whole standard, and compatible with nothing upstream.
-Upstream is watched as ureq-proto is (`cargo xtask adopted`,
+Upstream is watched as ureq-proto is (`cargo xtask __adopted`,
 `upstream-watch`).
 
 ## Licence

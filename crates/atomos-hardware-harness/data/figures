@@ -1,4 +1,4 @@
-# The figures `cargo xtask hardware compare` judges one desktop's records by
+# The figures `cargo xtask trend verify` judges one desktop's records by
 # against another's (measurement 0337's verdict rule, fixed before the first
 # run): a measure's name as the harness's claims write it, the scale it is
 # compared on -- `ratio`, a factor in the logarithm, or `difference`, on the
