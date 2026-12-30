@@ -548,6 +548,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`secret-service-secret-given`](#secret-service-secret-given) | `atomos-secret-service` | A secret of the person's was given to a program |
 | [`secret-service-secret-kept`](#secret-service-secret-kept) | `atomos-secret-service` | A secret was kept for a program |
 | [`secret-service-portal-refused`](#secret-service-portal-refused) | `atomos-secret-service` | The Secret portal's back end refused a program that is not its front end |
+| [`secret-service-caller-refused`](#secret-service-caller-refused) | `atomos-secret-service` | The person's Secret Service refused a program it does not serve |
 | [`secret-service-portal-secret-made`](#secret-service-portal-secret-made) | `atomos-secret-service` | The Secret portal made an app's secret |
 | [`secret-service-portal-secret-handed`](#secret-service-portal-secret-handed) | `atomos-secret-service` | The Secret portal handed an app its secret |
 | [`secret-service-portal-secret-not-handed`](#secret-service-portal-secret-not-handed) | `atomos-secret-service` | The Secret portal could not hand an app its secret |
@@ -7375,6 +7376,18 @@ A program asked the provider's back end of the Secret portal for an app's secret
 ### What to do
 
 Find the program by its unit: it asked for another app's secret past the portal, which no app has a reason to do.
+
+## secret-service-caller-refused
+
+**The person's Secret Service refused a program it does not serve.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d919219f7d7149e78bce791c7942a7fc`
+
+### What it says
+
+A process called the provider on the session bus that is not the person's -- the bus named another user's, root's among them, or could not say whose it is --: the person's Secret Service serves the person alone, so the call was refused and given nothing. The entry says why and names its connection. It is an audit record, said however often it calls.
+
+### What to do
+
+Where the entry says the bus did not say who the process is -- it did not answer in time, or handed no pidfd --, the program asks again and is told at its next call: look at the session bus's load. Where it names another user, find the process by its connection: no program of another user has a reason to ask for the person's secrets.
 
 ## secret-service-portal-secret-made
 

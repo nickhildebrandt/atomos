@@ -50,8 +50,8 @@ use atomos_error::said;
 use atomos_journal::entry::FieldName;
 use atomos_journal::message::Message as JournalMessage;
 use atomos_journal::message::secret_service::{
-    COLLECTION as COLLECTION_FIELD, CONNECTION, LABEL, PROGRAM, SECRET_SERVICE_SECRET_GIVEN,
-    SECRET_SERVICE_SECRET_KEPT,
+    COLLECTION as COLLECTION_FIELD, CONNECTION, LABEL, PROGRAM, SECRET_SERVICE_CALLER_REFUSED,
+    SECRET_SERVICE_SECRET_GIVEN, SECRET_SERVICE_SECRET_KEPT,
 };
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::unit::Placement;
@@ -136,6 +136,10 @@ pub enum Program {
     Outside,
     /// A process that could not be told, and why.
     Untold(String),
+    /// A process the provider does not serve -- of another user than the
+    /// person ([`atomos_peer::PersonService`]), or one whose user the bus
+    /// did not say --, and why: every call of it is refused, and recorded.
+    Unadmitted(String),
 }
 
 impl Caller {
@@ -163,13 +167,15 @@ impl Program {
     /// What a record's field names it by: its unit's path below the
     /// person's service manager, `app.slice/app-org.example.App.service`;
     /// `outside` for a process outside that manager; `untold` for one that
-    /// could not be told -- why stays in the record's text.
+    /// could not be told; `unadmitted` for one the provider does not serve
+    /// -- why stays in the record's text.
     #[must_use]
     pub fn field(&self) -> String {
         match self {
             Self::Unit(_) => self.to_string(),
             Self::Outside => "outside".to_owned(),
             Self::Untold(_) => "untold".to_owned(),
+            Self::Unadmitted(_) => "unadmitted".to_owned(),
         }
     }
 }
@@ -185,6 +191,9 @@ impl std::fmt::Display for Program {
             }
             Self::Outside => formatter.write_str("a process outside the person's service manager"),
             Self::Untold(why) => write!(formatter, "a process that could not be told ({why})"),
+            Self::Unadmitted(why) => {
+                write!(formatter, "a process the provider does not serve ({why})")
+            }
         }
     }
 }
@@ -440,9 +449,20 @@ impl Service {
             return outcome;
         }
         self.kept_within = false;
-        let answered = self
-            .dispatch(call, caller, now, &mut outcome)
-            .and_then(|body| self.kept(caller, &mut outcome).map(|()| body));
+        // A caller the provider does not serve is answered nothing else.
+        let answered = if matches!(caller.program, Program::Unadmitted(_)) {
+            outcome.said.push(Audit::new(
+                &SECRET_SERVICE_CALLER_REFUSED,
+                format!("refused {caller}: the person's Secret Service serves the person alone"),
+                caller.fields(),
+            ));
+            Err(Refusal::AccessDenied(format!(
+                "the person's Secret Service serves the person alone: {caller}"
+            )))
+        } else {
+            self.dispatch(call, caller, now, &mut outcome)
+                .and_then(|body| self.kept(caller, &mut outcome).map(|()| body))
+        };
         let reply = match answered {
             Ok(body) => Message::method_return(call).and_then(|reply| reply.with_body(body)),
             Err(refusal) => Message::error(call, refusal.name(), &refusal.to_string()),

@@ -17,29 +17,28 @@
 //! question (`CanSuspend`, `CanShutdown`, `CanReboot`).
 //!
 //! **How.** The bus says who sent a call by its unique name, and asked
-//! (`GetConnectionCredentials`) it hands over the sender's user and a pidfd
-//! of its process (`ProcessFD`, which `dbus-daemon` 1.16 and atomos's own
-//! broker give): a descriptor that names that process whatever reuses its
-//! number. The sender must run as the session manager's own user, and
-//! `atomos-peer` reads the system unit the process runs in and checks it
-//! is still there once read ([`atomos_peer::unit::system`]). A bus that
-//! hands over no pidfd is refused: identity is never guessed from a
-//! process number.
+//! ([`Connection::credentials`]) it hands over the sender's user and a
+//! pidfd of its process (`ProcessFD`, which `dbus-daemon` 1.16 and atomos's
+//! own broker give): a descriptor that names that process whatever reuses
+//! its number. A bus that hands over no pidfd is refused: identity is never
+//! guessed from a process number. The caller is then admitted by
+//! `atomos-peer`, the one judge of who may call a service (decision 0216
+//! as amended on 2026-12-23): a process of the panel's unit directly in its
+//! user's session slice ([`atomos_peer::Rule::SessionUnit`]), still there
+//! once judged, and of the person the session manager serves
+//! ([`atomos_peer::PersonService`], the person's-user bound) -- by the user
+//! the bus names the sender's.
 //!
 //! **What it holds** (decision 0216): the unit is the system manager's,
 //! whose groups the person cannot write; a process of the person's cannot
 //! move itself into it.
 
-use std::os::fd::OwnedFd;
-use std::path::Path;
 use std::time::Duration;
 
-use atomos_dbus::connection::{self, Connection};
+use atomos_dbus::connection::{self, Connection, Credentials};
 use atomos_dbus::message::Message;
-use atomos_dbus::specified::{BUS, BUS_PATH};
-use atomos_dbus::value::Value;
-use atomos_peer::Refusal;
-use atomos_peer::unit::{self, session_part};
+use atomos_peer::unit::session_part;
+use atomos_peer::{PersonService, Refusal, Roots, Rule};
 
 /// The part of the shell whose unit alone may ask the machine's actions:
 /// its top bar, whose power menu offers them
@@ -59,7 +58,8 @@ pub enum Error {
     /// The call names no sender: the bus always names one.
     #[error("the call names no sender")]
     NoSender,
-    /// The bus did not say who the sender is.
+    /// The bus did not say who the sender is, or handed no pidfd of its
+    /// process.
     #[error("the bus did not say who {sender} is")]
     Untold {
         /// The sender.
@@ -68,117 +68,60 @@ pub enum Error {
         #[source]
         source: connection::Error,
     },
-    /// The bus's answer names no user or no pidfd of the sender's process.
-    #[error("the bus named no user and pidfd of {0}'s process")]
-    Unnamed(String),
-    /// The sender runs as another user than the session manager's.
-    #[error("{sender} runs as user {uid}, not as the session's person")]
-    Stranger {
-        /// The sender.
-        sender: String,
-        /// Its user.
-        uid: u32,
-    },
-    /// The sender's process could not be placed in a unit.
-    #[error("{sender}'s unit could not be told")]
-    Unplaced {
+    /// The sender is not admitted: no process of the shell's top bar's
+    /// unit, of another user than the session's person, or its place
+    /// could not be read.
+    #[error("{sender} may not ask")]
+    Unadmitted {
         /// The sender.
         sender: String,
         /// Why.
         #[source]
         source: Refusal,
     },
-    /// The sender runs in another unit than the shell's top bar's.
-    #[error(
-        "{sender} runs in {unit}, not in the shell's top bar's {}",
-        panel_unit()
-    )]
-    Elsewhere {
-        /// The sender.
-        sender: String,
-        /// Its unit, or what it runs in where that is no unit's own.
-        unit: String,
-    },
 }
 
 /// Whether the sender of `call` may ask the machine's actions: asked of the
-/// bus on `connection` within `within`, the sender running as `own` --
-/// the session manager's user --, its process in the shell's top bar's
-/// unit in user `uid`'s session slice, the processes' files read under
-/// `processes` (`/proc` on a machine).
+/// bus on `connection` within `within`, and admitted ([`admitted`]) as of
+/// the person `person` -- the session manager's own user --, the files
+/// that say where its process runs read under `roots`.
 ///
 /// # Errors
 ///
-/// [`Error`] for a sender that may not, or that the bus or the kernel
-/// could not tell.
+/// [`Error`] for a sender that may not, or that the bus could not tell.
 pub fn judged(
     connection: &mut Connection,
     call: &Message,
-    own: u32,
-    uid: u32,
-    processes: &Path,
+    person: u32,
+    roots: &Roots,
     within: Duration,
 ) -> Result<(), Error> {
     let sender = call.sender().ok_or(Error::NoSender)?.to_string();
-    let untold = |source| Error::Untold {
-        sender: sender.clone(),
-        source,
-    };
-    let mut answer = Message::method_call(BUS_PATH, "GetConnectionCredentials")
-        .and_then(|question| question.with_interface(BUS))
-        .and_then(|question| question.with_destination(BUS.word()))
-        .and_then(|question| question.with_body(vec![sender.as_str().into()]))
-        .map_err(connection::Error::Message)
-        .and_then(|question| connection.call(&question, within))
-        .map_err(untold)?;
-    let fds = answer.take_fds();
-    let pidfd = credentials(answer.body().unwrap_or_default(), fds, &sender, own)?;
-    let placement = unit::system(&pidfd, processes).map_err(|source| Error::Unplaced {
-        sender: sender.clone(),
-        source,
-    })?;
-    let panel = panel_unit();
-    match placement {
-        Some(placement) if placement.in_session(uid) == Some(panel.as_str()) => Ok(()),
-        Some(placement) => Err(Error::Elsewhere {
-            sender,
-            unit: placement.unit,
-        }),
-        None => Err(Error::Elsewhere {
-            sender,
-            unit: "no unit of the system's".to_owned(),
-        }),
-    }
+    let told = connection
+        .credentials(&sender, within)
+        .map_err(|source| Error::Untold {
+            sender: sender.clone(),
+            source,
+        })?;
+    admitted(&told, person, roots).map_err(|source| Error::Unadmitted { sender, source })
 }
 
-/// The pidfd, of `fds`, that the answer `body` of `GetConnectionCredentials`
-/// about `sender` names, where it names user `uid`.
-fn credentials(
-    body: &[Value],
-    fds: Vec<OwnedFd>,
-    sender: &str,
-    uid: u32,
-) -> Result<OwnedFd, Error> {
-    let unnamed = || Error::Unnamed(sender.to_owned());
-    let Some(Value::Array(credentials)) = body.first() else {
-        return Err(unnamed());
-    };
-    let inner = |key| credentials.entry(key).and_then(Value::variant);
-    let (Some(Value::Uint32(user)), Some(Value::UnixFd(index))) =
-        (inner("UnixUserID"), inner("ProcessFD"))
-    else {
-        return Err(unnamed());
-    };
-    if *user != uid {
-        return Err(Error::Stranger {
-            sender: sender.to_owned(),
-            uid: *user,
-        });
-    }
-    usize::try_from(*index)
-        .ok()
-        .and_then(|index| fds.into_iter().nth(index))
-        .ok_or_else(unnamed)
+/// Whether the process the bus's credentials `told` name may ask the
+/// machine's actions of the person `person`'s session manager: a process of
+/// the shell's top bar's unit ([`panel_unit`]) directly in its user's
+/// session slice, that user the person, judged under `roots`.
+///
+/// # Errors
+///
+/// [`Refusal::Unserved`] for a caller of another user than `person`,
+/// [`Refusal::Unadmitted`] for a process outside the top bar's unit, and
+/// the refusals of a process or a file that cannot be read.
+pub fn admitted(told: &Credentials, person: u32, roots: &Roots) -> Result<(), Refusal> {
+    let panel = panel_unit();
+    let rules = [Rule::SessionUnit(&panel)];
+    PersonService::new(person, &rules)
+        .admitted_pidfd(&told.process, told.uid, roots)
+        .map(drop)
 }
 
 #[cfg(test)]
@@ -186,28 +129,32 @@ mod tests {
     use std::os::fd::OwnedFd;
     use std::path::Path;
 
+    use atomos_dbus::connection::Credentials;
     use atomos_dbus::message::Message;
-    use atomos_dbus::signature::Type;
-    use atomos_dbus::value::{Array, Value};
+    use atomos_peer::{Refusal, Roots, Stranger};
     use atomos_testkit::bus::{Bus, Configuration};
+    use atomos_testkit::peers::{own_uid, written};
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Error, PANEL, credentials, judged, panel_unit};
+    use super::{Error, PANEL, admitted, judged, panel_unit};
 
-    /// An answer of `GetConnectionCredentials` of `entries`.
-    fn answer(entries: Vec<(&str, Value)>) -> Vec<Value> {
-        let entries = entries
-            .into_iter()
-            .map(|(key, value)| (Value::from(key), Value::Variant(Box::new(value))))
-            .collect();
-        vec![Value::Array(
-            Array::dictionary(Type::String, Type::Variant, entries).expect("a dictionary"),
-        )]
+    /// This process, as the bus would hand its pidfd over.
+    fn own_pidfd() -> OwnedFd {
+        let pid = atomos_syscall::process::getpid().expect("ours");
+        atomos_syscall::process::pidfd_open(pid, atomos_syscall::process::PidfdFlags::empty())
+            .expect("a pidfd")
     }
 
-    /// A descriptor to hand over as a pidfd: the test reads only which one.
-    fn descriptor() -> OwnedFd {
-        std::fs::File::open("/dev/null").expect("opened").into()
+    /// Roots under `at` in which this process runs in the top bar's unit
+    /// of user `uid`'s session slice.
+    fn panel_of(at: &Path, uid: u32) -> Roots {
+        let group = atomos_peer::unit::session_group(uid, &panel_unit());
+        let written = written(at, (uid, std::process::id()), &[&group], None);
+        Roots {
+            groups: written.groups,
+            users: written.users,
+            sessions: written.sessions,
+        }
     }
 
     #[test]
@@ -216,35 +163,85 @@ mod tests {
         assert_eq!(panel_unit(), "atomos-shell-panel.service");
     }
 
+    /// Verifies: R23.15, REQ-PERM-290. Technique: partition -- the top bar's
+    /// process of the person; the top bar's process of another user, in
+    /// that user's session slice, named so by the bus. Oracle:
+    /// specification -- the person's-user bound (coretech-r46 B1): the
+    /// session manager takes the machine's actions from its person's top
+    /// bar alone, never from another user's, though that user's top bar
+    /// is the unit its rule names.
     #[test]
-    fn the_credentials_name_the_pidfd_of_the_person_s_process_alone() {
-        // Partition: the person's process with its pidfd; another user's;
-        // no pidfd named, one named past those handed over, no user, and
-        // an answer of no dictionary at all.
-        let full = answer(vec![
-            ("UnixUserID", Value::Uint32(1000)),
-            ("ProcessFD", Value::UnixFd(1)),
-        ]);
-        assert!(credentials(&full, vec![descriptor(), descriptor()], ":1.4", 1000).is_ok());
+    fn a_caller_of_another_user_is_refused_the_machine_s_actions() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let person = own_uid();
+        let other = person.wrapping_add(1);
+        let told = |uid| Credentials {
+            uid,
+            process: own_pidfd(),
+        };
+        let roots = panel_of(&directory.path().join("person"), person);
+        assert!(admitted(&told(person), person, &roots).is_ok());
+        // Another user's top bar, at the person's session manager.
+        let roots = panel_of(&directory.path().join("other"), other);
+        let refused = admitted(&told(other), person, &roots).expect_err("another user's");
+        assert!(
+            matches!(refused, Refusal::Unserved { rule: 0, user } if user == Stranger::of(other)),
+            "{refused:?}"
+        );
+        // The control: that user's own session manager takes it.
+        assert!(admitted(&told(other), other, &roots).is_ok());
+    }
+
+    /// Verifies: R23.15. Technique: partition -- the person's process in
+    /// the top bar's unit of another user's session slice, in an app's
+    /// unit, and in a group whose processes do not read. Oracle:
+    /// specification -- the shell's top bar of the person's own session
+    /// slice alone may ask the machine's actions.
+    #[test]
+    fn a_process_outside_the_person_s_top_bar_is_refused() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let person = own_uid();
+        let told = Credentials {
+            uid: person,
+            process: own_pidfd(),
+        };
+        let others = panel_of(&directory.path().join("other"), person.wrapping_add(1));
         assert!(matches!(
-            credentials(&full, vec![descriptor(), descriptor()], ":1.4", 1001),
-            Err(Error::Stranger { sender, uid: 1000 }) if sender == ":1.4"
+            admitted(&told, person, &others),
+            Err(Refusal::Unadmitted { .. })
         ));
+        let app = format!(
+            "/user.slice/user-{person}.slice/user@{person}.service/app.slice/app-org.x.service"
+        );
+        let written = written(
+            &directory.path().join("app"),
+            (person, std::process::id()),
+            &[&app],
+            Some("active"),
+        );
+        let roots = Roots {
+            groups: written.groups,
+            users: written.users,
+            sessions: written.sessions,
+        };
         assert!(matches!(
-            credentials(&full, vec![descriptor()], ":1.4", 1000),
-            Err(Error::Unnamed(sender)) if sender == ":1.4"
+            admitted(&told, person, &roots),
+            Err(Refusal::Unadmitted { .. })
         ));
-        for body in [
-            answer(vec![("UnixUserID", Value::Uint32(1000))]),
-            answer(vec![("ProcessFD", Value::UnixFd(0))]),
-            vec![Value::Uint32(1000)],
-            Vec::new(),
-        ] {
-            assert!(matches!(
-                credentials(&body, vec![descriptor()], ":1.4", 1000),
-                Err(Error::Unnamed(_))
-            ));
-        }
+        let roots = panel_of(&directory.path().join("unread"), person);
+        let group = atomos_peer::unit::session_group(person, &panel_unit());
+        std::fs::write(
+            roots
+                .groups
+                .join(group.trim_start_matches('/'))
+                .join("cgroup.procs"),
+            "forty-two\n",
+        )
+        .expect("written");
+        assert!(matches!(
+            admitted(&told, person, &roots),
+            Err(Refusal::Unlisted { .. })
+        ));
     }
 
     #[test]
@@ -254,21 +251,15 @@ mod tests {
         let bus = Bus::configured("session-manager-caller", Configuration::session());
         let mut connection = bus.connect();
         let within = Timeout::Answer.duration();
+        let roots = Roots::machine();
         let call = Message::method_call("/org/gnome/SessionManager", "Suspend").expect("a call");
         assert!(matches!(
-            judged(
-                &mut connection,
-                &call,
-                1000,
-                1000,
-                Path::new("/proc"),
-                within
-            ),
+            judged(&mut connection, &call, 1000, &roots, within),
             Err(Error::NoSender)
         ));
         let gone = call.with_sender(":1.999").expect("a sender");
         assert!(matches!(
-            judged(&mut connection, &gone, 1000, 1000, Path::new("/proc"), within),
+            judged(&mut connection, &gone, 1000, &roots, within),
             Err(Error::Untold { sender, .. }) if sender == ":1.999"
         ));
     }
