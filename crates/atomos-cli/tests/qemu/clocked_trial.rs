@@ -17,7 +17,9 @@ use atomos_testkit::qemu::{
 use atomos_testkit::timeout::Timeout;
 
 use super::said::the_entry_started;
-use super::{A_WAIT_ENDED, COUNTED, ITS_CARD, ITS_OWN_CARD, RAISE_RAN, THE_MINIMUM_S_CHECK};
+use super::{
+    A_WAIT_ENDED, COUNTED, ITS_CARD, ITS_OWN_CARD, RAISE_RAN, THE_MINIMUM_S_CHECK, THE_WAITS_SAYERS,
+};
 use crate::acceptance::booted::tail;
 use crate::acceptance::building::{
     build_from, built_answering, enrolled_firmware, installed_count, installed_laying,
@@ -220,8 +222,9 @@ pub(super) fn the_uplink_s_link(port: u16, root: &Path) -> Vec<String> {
 /// What a start of the machine says of itself, asked as root through `port`
 /// by the key `root`: when `boot-complete.target` was reached, in
 /// microseconds of the boot -- 0 where it was not -- `systemd-bless-boot`'s
-/// status, the exit status of a wait of no time for the clock --
-/// `atomos_config::schema::time::NOT_YET` where nothing set it -- and the
+/// status, the exit status of a wait of no time for the clock over the
+/// time service's interface -- `atomos_config::schema::time::NOT_YET`
+/// where nothing set it, never where the service would not say -- and the
 /// TPM's counter as the minimum's units last read it.
 pub(super) fn said_of_the_start(port: u16, root: &Path) -> Vec<String> {
     as_root(
@@ -251,9 +254,9 @@ pub(super) const THE_CHECK_S_VERDICT: &str = "the minimum version this machine's
 /// journal hands them on, which can be later (14 ms in a capture of
 /// 2026-12-27), so a wait said in between would be missed -- that end a
 /// wait for the clock ([`A_WAIT_ENDED`]), as the program that waited said
-/// them: none where the check called no wait. None as well where the check
-/// said no verdict, which [`marked_good_without_waiting_for_the_clock`]
-/// refuses first.
+/// them ([`THE_WAITS_SAYERS`]): none where the check called no wait. None
+/// as well where the check said no verdict, which
+/// [`marked_good_without_waiting_for_the_clock`] refuses first.
 pub(super) fn waits_of_the_check(said: &str) -> Vec<&str> {
     let started = format!("Starting {THE_MINIMUM_S_CHECK}");
     let ran: Vec<&str> = said
@@ -268,7 +271,10 @@ pub(super) fn waits_of_the_check(said: &str) -> Vec<&str> {
     };
     ran.into_iter()
         .take(verdict)
-        .filter(|line| A_WAIT_ENDED.iter().any(|wait| line.contains(wait)))
+        .filter(|line| {
+            THE_WAITS_SAYERS.iter().any(|sayer| line.contains(sayer))
+                && A_WAIT_ENDED.iter().any(|wait| line.contains(wait))
+        })
         .collect()
 }
 
