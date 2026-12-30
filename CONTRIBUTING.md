@@ -3028,7 +3028,11 @@ inherited from the workspace, each by the crate it is:
   takes a `User` and opens nothing; one that admits by rules takes a
   `Caller`, whose admission leaves an `Admitted` caller; one that places
   a caller's process takes a `Judged` caller; each service's handler
-  takes the one it judges by.
+  takes the one it judges by. A person's own service states its rules
+  with the person it serves (`PersonService`, decision 0216 as amended on
+  2026-12-29): a caller of another user is refused whichever rule admits
+  it, the one judge of that bound -- no service compares a caller's user
+  with its own by hand beside it.
   `atomos-testd` depends on it too, to place the machine's processes in
   the units that hold them by the same reader, and the System Monitor's
   and the Console's models, which read whose a process is by its reader

@@ -18,6 +18,17 @@
 //! service's, the judgment is this crate's:** a service states who may ask
 //! as data, a list of rules, and one function judges it.
 //!
+//! **A person's own service serves its person alone** (the person's-user
+//! bound, coretech-r46 B1): the compositor, the session manager, the
+//! console host, the Secret Service, the portal, the notification daemon
+//! and the shell state their rules with the person they serve
+//! ([`PersonService`]), and a caller of another user is refused whichever
+//! of their rules admits it ([`Refusal::Unserved`]) -- one judgement over
+//! the whole rule set, never a rule beside the others, which would admit
+//! more, not less. A service of the machine's -- the realtime grant, whose
+//! callers are each person's sound server and compositor -- states its
+//! rules alone ([`Caller::admitted`], [`admitted_pidfd`]).
+//!
 //! A rule that reads the process judges it as follows:
 //!
 //! 1. the kernel names the process at the other end by a pidfd
@@ -280,11 +291,16 @@ pub enum Refusal {
     /// The process's control group does not read.
     #[error("the control group of the process that connected does not read")]
     Unplaced(#[source] unit::Error),
-    /// The bus names another user than the person's as the process's.
-    #[error("the process that connected runs as user {uid}, not as the person")]
-    Stranger {
-        /// The user the bus named.
-        uid: u32,
+    /// A rule of a person's own service admits a caller of another user
+    /// than the person it serves ([`PersonService`]): the rule by its
+    /// index in the service's list, and what kind of user the caller is,
+    /// never a value the caller sent.
+    #[error("the caller rule {rule} admits runs as {user}, not as the person the service serves")]
+    Unserved {
+        /// The index of the rule that admits it.
+        rule: usize,
+        /// What kind of user it runs as.
+        user: Stranger,
     },
     /// The process runs where apps run, and in no app's own unit.
     #[error("the process that connected runs where apps run, as no app")]
@@ -297,6 +313,107 @@ pub enum Refusal {
 #[must_use]
 pub fn manager_group(uid: u32) -> String {
     format!("/user.slice/user-{uid}.slice/user@{uid}.service")
+}
+
+/// What kind of user a caller of a person's own service runs as that is
+/// not the person it serves ([`Refusal::Unserved`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stranger {
+    /// Root.
+    Root,
+    /// Another user than root and the person: another person, or an
+    /// account of the image's.
+    Another,
+}
+
+impl Stranger {
+    /// The kind of user `uid` is, where it is not the person.
+    #[must_use]
+    pub fn of(uid: u32) -> Self {
+        if uid == 0 { Self::Root } else { Self::Another }
+    }
+}
+
+impl std::fmt::Display for Stranger {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Root => "root",
+            Self::Another => "another user",
+        })
+    }
+}
+
+/// A person's own service's rules -- the compositor's, the session
+/// manager's, the console host's, the Secret Service's, the portal's, the
+/// notification daemon's, the shell's --: who of the person's may call it,
+/// and the person it serves. The person's-user bound (coretech-r46 B1):
+/// whichever of the rules admits a caller, one of another user than the
+/// person is refused ([`Refusal::Unserved`]), so that no rule of a
+/// person's own service -- [`Rule::AnyUser`], a unit's or a session's of
+/// another person -- lets another user in. It is no [`Rule`] beside the
+/// others: the first rule that admits is the verdict, so a rule more would
+/// admit more callers, never fewer. The bound reads the user the kernel or
+/// the bus names the caller's, never the service's own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PersonService<'a> {
+    /// The person the service serves.
+    person: u32,
+    /// Who may call it, in their order.
+    rules: &'a [Rule<'a>],
+}
+
+impl<'a> PersonService<'a> {
+    /// The service of `person`, whose callers `rules` admit.
+    #[must_use]
+    pub const fn new(person: u32, rules: &'a [Rule<'a>]) -> Self {
+        Self { person, rules }
+    }
+
+    /// Whether `caller` may ask ([`Caller::admitted`]), and is of the
+    /// person: the user the kernel named at its `connect(2)`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Caller::admitted`]'s; [`Refusal::Unserved`] for a caller a rule
+    /// admits whose user is not the person.
+    pub fn admitted(&self, caller: &Caller, roots: &Roots) -> Result<Admitted, Refusal> {
+        let (rule, pid) = admitted(
+            caller.user.uid,
+            || caller.pidfd(),
+            roots,
+            self.rules,
+            Some(self.person),
+        )?;
+        Ok(Admitted {
+            user: caller.user,
+            pid,
+            rule,
+        })
+    }
+
+    /// Whether the process `pidfd` names, running as `uid` -- the user the
+    /// bus names the sender's (`GetConnectionCredentials`' `UnixUserID`)
+    /// --, may ask ([`admitted_pidfd`]), and is of the person.
+    ///
+    /// # Errors
+    ///
+    /// As [`admitted_pidfd`]'s; [`Refusal::Unserved`] for a caller a rule
+    /// admits whose user is not the person.
+    pub fn admitted_pidfd(
+        &self,
+        pidfd: &impl AsFd,
+        uid: u32,
+        roots: &Roots,
+    ) -> Result<usize, Refusal> {
+        admitted(
+            uid,
+            || Ok(pidfd.as_fd()),
+            roots,
+            self.rules,
+            Some(self.person),
+        )
+        .map(|(index, _)| index)
+    }
 }
 
 /// The control group of `unit` of user `uid`'s manager.
@@ -431,7 +548,9 @@ impl Caller {
     /// The caller is borrowed: a service that judges each call of a
     /// connection anew -- who is in front of the machine changes while a
     /// connection lasts -- keeps it, and its pidfd, as long as the
-    /// connection; one that judges once drops it as the judgment ends.
+    /// connection; one that judges once drops it as the judgment ends. A
+    /// service of the machine's judges by it; a person's own service by
+    /// [`PersonService::admitted`], which holds every caller to its person.
     ///
     /// # Errors
     ///
@@ -442,7 +561,7 @@ impl Caller {
     /// cannot be read or does not read; [`Refusal::Unadmitted`] for a
     /// caller no rule admits.
     pub fn admitted(&self, roots: &Roots, rules: &[Rule<'_>]) -> Result<Admitted, Refusal> {
-        let (rule, pid) = admitted(self.user.uid, || self.pidfd(), roots, rules)?;
+        let (rule, pid) = admitted(self.user.uid, || self.pidfd(), roots, rules, None)?;
         Ok(Admitted {
             user: self.user,
             pid,
@@ -563,7 +682,9 @@ impl Admitted {
 /// socket -- one a bus hands over as a message's sender's
 /// (`GetConnectionCredentials`' `ProcessFD`), with the user the bus names
 /// (`UnixUserID`), the bus's word for who sent it. The verdict is the
-/// index of the first rule that admits the process.
+/// index of the first rule that admits the process. A service of the
+/// machine's judges by it; a person's own service by
+/// [`PersonService::admitted_pidfd`].
 ///
 /// # Errors
 ///
@@ -575,7 +696,7 @@ pub fn admitted_pidfd(
     roots: &Roots,
     rules: &[Rule<'_>],
 ) -> Result<usize, Refusal> {
-    admitted(uid, || Ok(pidfd.as_fd()), roots, rules).map(|(index, _)| index)
+    admitted(uid, || Ok(pidfd.as_fd()), roots, rules, None).map(|(index, _)| index)
 }
 
 /// Whether process `pid`, running as user `uid`, may ask by `rules`, as
@@ -596,16 +717,22 @@ pub fn judged_process(
 }
 
 /// What `rules` say of a caller of user `uid` whose pidfd `pidfd` gives,
-/// asked only once a rule reads the process: the index of the rule that
-/// admits it and the process's number where it was read -- the process
-/// still there where the rule read it.
+/// asked only once a rule reads the process, held to `person` where they
+/// are a person's own service's ([`PersonService`]): the index of the rule
+/// that admits it and the process's number where it was read -- the
+/// process still there where the rule read it.
 fn admitted<'f>(
     uid: u32,
     pidfd: impl Fn() -> Result<BorrowedFd<'f>, Refusal>,
     roots: &Roots,
     rules: &[Rule<'_>],
+    person: Option<u32>,
 ) -> Result<(usize, Option<u32>), Refusal> {
-    let (index, pid) = admission::judge(uid, || number(&pidfd()?), roots, rules)?;
+    let process = || -> Result<u32, Refusal> { number(&pidfd()?) };
+    let (index, pid) = match person {
+        Some(person) => admission::judge_served(person, uid, process, roots, rules)?,
+        None => admission::judge(uid, process, roots, rules)?,
+    };
     if rules.get(index).is_some_and(Rule::reads_the_process) && ended(&pidfd()?)? {
         return Err(Refusal::Gone);
     }
@@ -1350,7 +1477,7 @@ mod tests {
     }
 
     /// The login screen's unit, as the tests judge a caller by it.
-    const SCREEN: &str = "atomos-greeter.service";
+    pub(crate) const SCREEN: &str = "atomos-greeter.service";
 
     /// A caller judged by [`Rule::SessionUnit`] of `unit` under `roots`:
     /// the test's own process at the other end of a socket pair, as the
@@ -1420,6 +1547,65 @@ mod tests {
                 .map_err(|refusal| said(&refusal)),
             expected("atomos-greeter-session.service")
         );
+    }
+
+    /// Verifies: REQ-PERM-290. Technique: partition -- the caller of a socket and
+    /// of a pidfd a bus hands over, of the person and of another user, a
+    /// rule of the user alone and one that reads the process. Oracle:
+    /// specification -- the person's-user bound (coretech-r46 B1): a
+    /// person's own service admits its person and refuses another user by
+    /// the user the kernel or the bus names, whichever rule admits them;
+    /// the machine's admission of the same caller stands.
+    #[test]
+    fn a_person_s_own_service_admits_the_person_alone_on_a_socket_and_on_a_bus() {
+        let at = tempfile::tempdir().expect("a directory");
+        let uid = atomos_syscall::process::getuid().as_raw();
+        let own = std::process::id();
+        let roots = rooted(&at.path().join("listed"), None, &[]);
+        listing(&roots, uid, &format!("{own}\n"));
+        let other = uid.wrapping_add(1);
+        let (near, _far) = std::os::unix::net::UnixStream::pair().expect("a pair");
+        let caller = Caller::of(&near).expect("named by the kernel");
+        let pidfd = atomos_syscall::net::sockopt::socket_peerpidfd(&near).expect("a pidfd");
+        for rules in [
+            &[Rule::AnyUser][..],
+            &[Rule::User(other), Rule::SessionUnit(SCREEN)],
+        ] {
+            let index = rules.len() - 1;
+            let served = super::PersonService::new(uid, rules);
+            let admitted = served.admitted(&caller, &roots).expect("the person's");
+            assert_eq!((admitted.user().uid(), admitted.rule()), (uid, index));
+            assert_eq!(served.admitted_pidfd(&pidfd, uid, &roots).ok(), Some(index));
+            // The same caller at another person's service: refused by the
+            // rule that admits it.
+            let stranger = super::PersonService::new(other, rules);
+            let refused = stranger.admitted(&caller, &roots).expect_err("another's");
+            assert!(
+                matches!(refused, Refusal::Unserved { rule, user } if rule == index && user == super::Stranger::of(uid)),
+                "{refused:?}"
+            );
+            // A sender the bus names another user's, at the person's: the
+            // rule of that user's own refused too.
+            let refused = served
+                .admitted_pidfd(&pidfd, other, &roots)
+                .expect_err("another's");
+            assert!(
+                matches!(refused, Refusal::Unserved { rule: 0, user } if user == super::Stranger::of(other)),
+                "{refused:?}"
+            );
+            // The machine's service of the same rules admits it.
+            assert_eq!(
+                super::admitted_pidfd(&pidfd, uid, &roots, rules).ok(),
+                Some(index)
+            );
+            assert_eq!(
+                caller
+                    .admitted(&roots, rules)
+                    .map(|admitted| admitted.rule())
+                    .ok(),
+                Some(index)
+            );
+        }
     }
 
     /// Requirement: a unit that is no component is refused before anything

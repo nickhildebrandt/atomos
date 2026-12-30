@@ -55,7 +55,6 @@
 
 use std::collections::BTreeMap;
 use std::os::fd::OwnedFd;
-use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use atomos_dbus::availability::ActionAvailability;
@@ -97,15 +96,16 @@ pub struct Places {
     pub uid: u32,
     /// How long the person is asked at most about the session's end.
     pub asked_at_most: Duration,
-    /// Where the processes' files are read, the unit of a caller of the
-    /// machine's actions among them ([`crate::caller`]): `/proc`.
-    pub processes: PathBuf,
+    /// Where the files that say where a caller of the machine's actions
+    /// runs are read ([`crate::caller`]): the machine's control groups and
+    /// logind's records.
+    pub roots: atomos_peer::Roots,
 }
 
 impl Places {
     /// The machine's, for the person `uid`, as `environment` names them --
     /// the person asked about the session's end for at most
-    /// [`ending::ASKED_AT_MOST`], the processes' files read under `/proc`:
+    /// [`ending::ASKED_AT_MOST`], a caller judged by the machine's files:
     /// the system bus at `DBUS_SYSTEM_BUS_ADDRESS`, or where the D-Bus
     /// Specification puts it; the session bus at
     /// `DBUS_SESSION_BUS_ADDRESS` -- which the service's unit sets to the
@@ -121,7 +121,7 @@ impl Places {
             session_bus: environment("DBUS_SESSION_BUS_ADDRESS").ok_or(Error::NoSessionBus)?,
             uid,
             asked_at_most: ending::ASKED_AT_MOST,
-            processes: PathBuf::from("/proc"),
+            roots: atomos_peer::Roots::machine(),
         })
     }
 }
@@ -205,11 +205,11 @@ pub struct Service {
     system: Connection,
     session: Connection,
     uid: u32,
-    /// The service's own user, which the caller of a machine's action
-    /// runs as.
+    /// The service's own user, the person it serves, whom the caller of a
+    /// machine's action runs as.
     own: u32,
-    /// Where the processes' files are read.
-    processes: PathBuf,
+    /// Where the files that say where a caller runs are read.
+    roots: atomos_peer::Roots,
     held: Held,
     /// logind's inhibitors held for the inhibitions, by their cookies.
     forwarded: BTreeMap<u32, OwnedFd>,
@@ -267,7 +267,7 @@ impl Service {
             session,
             uid: places.uid,
             own: atomos_syscall::process::getuid().as_raw(),
-            processes: places.processes.clone(),
+            roots: places.roots.clone(),
             held: Held::new(Limits::SESSION),
             forwarded: BTreeMap::new(),
             asking: None,
@@ -402,14 +402,8 @@ impl Service {
             Handled::End(end @ (End::PowerOff | End::Restart), _) => end.word(),
             _ => return Ok(None),
         };
-        let Err(why) = caller::judged(
-            &mut self.session,
-            call,
-            self.own,
-            self.uid,
-            &self.processes,
-            ANSWER,
-        ) else {
+        let Err(why) = caller::judged(&mut self.session, call, self.own, &self.roots, ANSWER)
+        else {
             return Ok(None);
         };
         let text = format!(
