@@ -1027,7 +1027,7 @@ fn held(
     let manifest = Manifest {
         tree_bytes: Some(tree_bytes),
         ..the_record(
-            (config, moment, &system.version),
+            (config, registry, moment, &system.version),
             &assembled,
             &said,
             delivery,
@@ -1177,6 +1177,34 @@ fn slotted(
     })
 }
 
+/// The epochs the steps of `plan` are kept under, each with its parts, as
+/// the record keeps them: the code's that runs a step, then each module's
+/// of the plan, in the order its first step runs.
+fn kept_under(plan: &plan::Plan, registry: &Registry) -> Vec<manifest::Epoch> {
+    let mut epochs = vec![manifest::Epoch::of(
+        manifest::STEP_RUNNER,
+        &crate::epoch::STEPS,
+        crate::epoch::STEPS_PARTS,
+    )];
+    for planned in &plan.steps {
+        let word = planned.module.word();
+        if epochs.iter().any(|epoch| epoch.of == word) {
+            continue;
+        }
+        if let Some((_, derived)) = registry
+            .derived()
+            .find(|(module, _)| module.id() == planned.module)
+        {
+            epochs.push(manifest::Epoch::of(
+                word,
+                &derived.epoch,
+                derived.parts.iter().copied(),
+            ));
+        }
+    }
+    epochs
+}
+
 /// The record of a build (§13): what it was built from, every step and whether
 /// it ran, every package, and the image it wrote -- begun as every record is
 /// ([`Manifest::of`]), its UKI `uki` holding its system to `verity`.
@@ -1185,7 +1213,7 @@ fn slotted(
     reason = "every part of the record, and what it was made from"
 )]
 fn the_record(
-    (config, moment, version): (&Config, std::time::SystemTime, &str),
+    (config, registry, moment, version): (&Config, &Registry, std::time::SystemTime, &str),
     assembled: &Assembled,
     said: &[Said],
     delivery: &Delivery<'_>,
@@ -1224,6 +1252,7 @@ fn the_record(
                 cost: *cost,
             })
             .collect(),
+        epochs: kept_under(&assembled.plan, registry),
         packages,
         tooling,
         laid,

@@ -10,13 +10,27 @@
 //! archive's state was not known. Everything else is a result the cache did
 //! not hold, which the record of the build before, written beside the image
 //! it built (§13), explains: no build was there, another atomos built it,
-//! the archive moved, the step changed, a step before it changed -- or the
-//! key is the same and the result was let go.
+//! the archive moved, an epoch the step was kept under moved, the step
+//! changed, a step before it changed -- or the key is the same and the
+//! result was let go.
+//!
+//! **An epoch that moved is said as such**, apart from a step that
+//! changed: the epoch of the step's module, which its key holds, or the
+//! epoch of the code that runs a step ([`manifest::STEP_RUNNER`]), which the
+//! place its result is kept at holds (`crate::store`). Both records keep
+//! each epoch's parts (`atomos_epoch::Derived::parts`), so the reason names
+//! the epoch and the first of its parts that moved -- `its crate
+//! `atomos-init` changed` -- in the words a recipe's key says its own
+//! changes in ([`atomos_recipe::key::Change`]): a person sent to the step's
+//! configuration when a crate beneath its module changed is sent to the
+//! wrong place.
 //!
 //! What the run knew of a step is carried by the step itself, as its
 //! [`Outcome`], from the run through the build's manifest, as the build
 //! holds it until it ends, to [`explained`]: a reason is never matched to
 //! its step by counting.
+
+use atomos_recipe::key::{Change, Part, changes};
 
 use crate::manifest;
 use crate::recorded::Recorded;
@@ -64,8 +78,19 @@ pub enum Miss {
     },
     /// The archive is in another state than for the build before.
     ArchiveMoved,
+    /// An epoch the step was kept under is another than in the build
+    /// before: its module's, which its key holds -- named whatever else of
+    /// the step changed with it, the one cause said -- or, its key the same,
+    /// the code's that runs a step, which the place its result is kept at
+    /// holds.
+    EpochMoved {
+        /// Whose: [`manifest::STEP_RUNNER`], or the module by its name.
+        epoch: String,
+        /// The first of its parts that moved.
+        change: Change,
+    },
     /// The step itself is another than in the build before: what the
-    /// configuration says of it, what it reads, or its module.
+    /// configuration says of it or what it reads.
     StepChanged,
     /// The step is the same, and a step before it changed.
     BuiltOnChanged {
@@ -87,6 +112,12 @@ impl std::fmt::Display for Miss {
             Self::FirstBuild => f.write_str("no build here before"),
             Self::AtomosChanged { was } => write!(f, "atomos changed, from {was}"),
             Self::ArchiveMoved => f.write_str("the archive moved"),
+            Self::EpochMoved { epoch, change } if epoch == manifest::STEP_RUNNER => {
+                write!(f, "the epoch of the code that runs a step moved: {change}")
+            }
+            Self::EpochMoved { epoch, change } => {
+                write!(f, "the epoch of its module {epoch} moved: {change}")
+            }
             Self::StepChanged => f.write_str("the step changed"),
             Self::BuiltOnChanged { step } => write!(f, "built on {step:?}, which changed"),
             Self::LetGo => f.write_str("the same step, its result let go from the cache"),
@@ -98,14 +129,37 @@ impl std::fmt::Display for Miss {
 /// by the record of the build before, `earlier`, where there is one.
 ///
 /// `steps` are this build's, in the plan's order, as its manifest names
-/// them, each with its [`Outcome`]; `archive` is the state of the archive
-/// this build stood on, where it knew one.
+/// them, each with its [`Outcome`]; `epochs` the epochs it kept them
+/// under, as its manifest names them; `archive` is the state of the
+/// archive this build stood on, where it knew one.
 #[must_use]
 pub fn explained(
-    steps: &[manifest::Step],
+    (steps, epochs): (&[manifest::Step], &[manifest::Epoch]),
     archive: Option<&str>,
     earlier: Option<&Recorded>,
 ) -> Vec<(String, Miss)> {
+    // The epoch of `of` where it is another than the build before's, with
+    // the first of its parts that moved; none where either build kept no
+    // such epoch -- a module the build before ran no step of.
+    let moved = |of: &str| -> Option<Miss> {
+        let now = epochs.iter().find(|epoch| epoch.of == of)?;
+        let then = earlier?.epochs.iter().find(|epoch| epoch.of == of)?;
+        let parts = |epoch: &manifest::Epoch| -> Vec<Part> {
+            epoch
+                .parts
+                .iter()
+                .map(|part| Part {
+                    name: part.part.clone(),
+                    digest: part.digest,
+                })
+                .collect()
+        };
+        let change = changes(&parts(now), &parts(then)).into_iter().next()?;
+        Some(Miss::EpochMoved {
+            epoch: of.to_owned(),
+            change,
+        })
+    };
     let first_changed = earlier.and_then(|earlier| {
         steps
             .iter()
@@ -132,14 +186,19 @@ pub fn explained(
                     }
                 }
                 (Miss::Absent, Some(_)) => match &first_changed {
-                    Some((changed, _)) if *changed == at => Miss::StepChanged,
+                    Some((changed, _)) if *changed == at => {
+                        moved(step.module).unwrap_or(Miss::StepChanged)
+                    }
                     Some((changed, first)) if *changed < at => Miss::BuiltOnChanged {
                         step: first.clone(),
                     },
-                    _ if earlier_archive.is_some() && earlier_archive != archive => {
-                        Miss::ArchiveMoved
-                    }
-                    _ => Miss::LetGo,
+                    _ => moved(manifest::STEP_RUNNER).unwrap_or_else(|| {
+                        if earlier_archive.is_some() && earlier_archive != archive {
+                            Miss::ArchiveMoved
+                        } else {
+                            Miss::LetGo
+                        }
+                    }),
                 },
                 (other, _) => other.clone(),
             };
@@ -150,6 +209,8 @@ pub fn explained(
 
 #[cfg(test)]
 mod tests {
+    use atomos_recipe::key::Change;
+
     use super::{Miss, Outcome, explained};
     use crate::manifest;
     use crate::recorded::Recorded;
@@ -195,6 +256,114 @@ mod tests {
 
     const NOW: &str = crate::recorded::ATOMOS;
 
+    /// The epoch of `of`, `epoch` all its bytes, of the parts `parts`, each
+    /// its name and the byte all its digest's bytes are.
+    fn epoch(of: &str, epoch: u8, parts: &[(&str, u8)]) -> manifest::Epoch {
+        manifest::Epoch {
+            of: of.to_owned(),
+            epoch: [epoch; 32],
+            parts: parts
+                .iter()
+                .map(|(part, digest)| manifest::EpochPart {
+                    part: (*part).to_owned(),
+                    digest: [*digest; 32],
+                })
+                .collect(),
+        }
+    }
+
+    /// The record of a build of this atomos of the steps `keys`, kept
+    /// under `epochs`, as a build writes it.
+    fn kept_under(keys: &[&str], epochs: Vec<manifest::Epoch>) -> Recorded {
+        let record = manifest::Manifest {
+            steps: keys.iter().map(|key| ran("s", key, Miss::Absent)).collect(),
+            epochs,
+            ..manifest::tests::a_record()
+        };
+        Recorded::earlier(&record.json()).expect("a record")
+    }
+
+    /// Verifies: REQ-ENGINE-11. Technique: partition -- the step's
+    /// module's epoch moved, the code's that runs a step moved, the step
+    /// changed under the same epochs, and a module the build before ran no
+    /// step of. Oracle: specification (an epoch that moved is said, naming
+    /// it and the first of its parts that moved, in the words of a
+    /// recipe's key; a step changed is said as before).
+    #[test]
+    fn a_step_kept_under_an_epoch_that_moved_names_the_epoch_and_its_first_part() {
+        let before = || {
+            vec![
+                epoch("STEPS", 1, &[("code", 1), ("crate atomos-init", 1)]),
+                epoch("files", 2, &[("code", 2), ("crate atomos-image", 2)]),
+            ]
+        };
+        let record = kept_under(&["1", "2"], before());
+        let image = Change {
+            part: "crate atomos-image".to_owned(),
+            earlier: Some([2; 32]),
+            now: Some([3; 32]),
+        };
+
+        // The module's epoch moved: the first step's key with it, and
+        // every key after it.
+        let module_moved = vec![
+            epoch("STEPS", 1, &[("code", 1), ("crate atomos-init", 1)]),
+            epoch("files", 3, &[("code", 2), ("crate atomos-image", 3)]),
+        ];
+        let steps = [ran("a", "7", Miss::Absent), ran("b", "8", Miss::Absent)];
+        assert_eq!(
+            explained((&steps, &module_moved), None, Some(&record)),
+            vec![
+                (
+                    "a".to_owned(),
+                    Miss::EpochMoved {
+                        epoch: "files".to_owned(),
+                        change: image.clone(),
+                    }
+                ),
+                (
+                    "b".to_owned(),
+                    Miss::BuiltOnChanged {
+                        step: "a".to_owned()
+                    }
+                ),
+            ]
+        );
+
+        // The code's that runs a step moved, the keys the same: every step
+        // is kept at another place.
+        let runner_moved = vec![
+            epoch("STEPS", 9, &[("code", 1), ("crate atomos-init", 9)]),
+            epoch("files", 2, &[("code", 2), ("crate atomos-image", 2)]),
+        ];
+        let steps = [ran("a", "1", Miss::Absent), ran("b", "2", Miss::Absent)];
+        let init = Miss::EpochMoved {
+            epoch: "STEPS".to_owned(),
+            change: Change {
+                part: "crate atomos-init".to_owned(),
+                earlier: Some([1; 32]),
+                now: Some([9; 32]),
+            },
+        };
+        assert_eq!(
+            explained((&steps, &runner_moved), None, Some(&record)),
+            vec![("a".to_owned(), init.clone()), ("b".to_owned(), init)]
+        );
+
+        // The same epochs and another key: the step itself changed; and
+        // so it is where the build before kept no epoch of its module.
+        let steps = [cached("a", "1"), ran("b", "8", Miss::Absent)];
+        assert_eq!(
+            explained((&steps, &before()), None, Some(&record)),
+            vec![("b".to_owned(), Miss::StepChanged)]
+        );
+        let unkept = kept_under(&["1", "2"], Vec::new());
+        assert_eq!(
+            explained((&steps, &module_moved), None, Some(&unkept)),
+            vec![("b".to_owned(), Miss::StepChanged)]
+        );
+    }
+
     /// Verifies: REQ-ENGINE-2. Technique: partition. Oracle: specification
     /// (Q-312: what the run knew is the reason).
     #[test]
@@ -206,7 +375,7 @@ mod tests {
         ];
         let record = earlier(NOW, &["1", "2", "3"], None);
         assert_eq!(
-            explained(&steps, None, Some(&record)),
+            explained((&steps, &[]), None, Some(&record)),
             vec![
                 ("a".to_owned(), Miss::Unasked),
                 ("b".to_owned(), Miss::AfterPackages),
@@ -221,7 +390,7 @@ mod tests {
     fn with_no_build_before_every_step_is_a_first() {
         let steps = [ran("a", "1", Miss::Absent), cached("b", "2")];
         assert_eq!(
-            explained(&steps, None, None),
+            explained((&steps, &[]), None, None),
             vec![("a".to_owned(), Miss::FirstBuild)]
         );
     }
@@ -233,7 +402,7 @@ mod tests {
         let steps = [ran("a", "9", Miss::Absent)];
         let record = earlier("0.0.1", &["1"], None);
         assert_eq!(
-            explained(&steps, None, Some(&record)),
+            explained((&steps, &[]), None, Some(&record)),
             vec![(
                 "a".to_owned(),
                 Miss::AtomosChanged {
@@ -255,7 +424,7 @@ mod tests {
         ];
         let record = earlier(NOW, &["1", "2", "3"], None);
         assert_eq!(
-            explained(&steps, None, Some(&record)),
+            explained((&steps, &[]), None, Some(&record)),
             vec![
                 ("b".to_owned(), Miss::StepChanged),
                 (
@@ -275,7 +444,7 @@ mod tests {
         let steps = [cached("a", "1"), ran("b", "2", Miss::Absent)];
         let record = earlier(NOW, &["1"], None);
         assert_eq!(
-            explained(&steps, None, Some(&record)),
+            explained((&steps, &[]), None, Some(&record)),
             vec![("b".to_owned(), Miss::StepChanged)]
         );
     }
@@ -287,16 +456,16 @@ mod tests {
         let steps = [ran("a", "1", Miss::Absent)];
         let moved = earlier(NOW, &["1"], Some("aa"));
         assert_eq!(
-            explained(&steps, Some("bb"), Some(&moved)),
+            explained((&steps, &[]), Some("bb"), Some(&moved)),
             vec![("a".to_owned(), Miss::ArchiveMoved)]
         );
         assert_eq!(
-            explained(&steps, Some("aa"), Some(&moved)),
+            explained((&steps, &[]), Some("aa"), Some(&moved)),
             vec![("a".to_owned(), Miss::LetGo)]
         );
         let unknown = earlier(NOW, &["1"], None);
         assert_eq!(
-            explained(&steps, Some("bb"), Some(&unknown)),
+            explained((&steps, &[]), Some("bb"), Some(&unknown)),
             vec![("a".to_owned(), Miss::LetGo)],
             "a build before that knew no state is no state to have moved from"
         );
@@ -318,14 +487,14 @@ mod tests {
             ran("e", "5", Miss::Absent),
         ];
         assert_eq!(
-            explained(&steps, Some("bb"), Some(&record)),
+            explained((&steps, &[]), Some("bb"), Some(&record)),
             vec![
                 ("b".to_owned(), Miss::ArchiveMoved),
                 ("d".to_owned(), Miss::AfterPackages),
                 ("e".to_owned(), Miss::ArchiveMoved),
             ]
         );
-        let said: Vec<String> = explained(&steps, Some("bb"), Some(&record))
+        let said: Vec<String> = explained((&steps, &[]), Some("bb"), Some(&record))
             .iter()
             .map(|(_, why)| why.to_string())
             .collect();
@@ -339,7 +508,10 @@ mod tests {
         );
         // Every step from the cache: nothing ran, and nothing is said.
         let served: Vec<manifest::Step> = keys.iter().map(|key| cached("s", key)).collect();
-        assert_eq!(explained(&served, Some("bb"), Some(&record)), Vec::new());
+        assert_eq!(
+            explained((&served, &[]), Some("bb"), Some(&record)),
+            Vec::new()
+        );
     }
 
     /// Verifies: REQ-ENGINE-2. Technique: partition. Oracle: specification
@@ -356,6 +528,22 @@ mod tests {
                 was: "0.0.1".to_owned(),
             },
             Miss::ArchiveMoved,
+            Miss::EpochMoved {
+                epoch: "zfs".to_owned(),
+                change: Change {
+                    part: "crate atomos-init".to_owned(),
+                    earlier: Some([0xab; 32]),
+                    now: Some([0xcd; 32]),
+                },
+            },
+            Miss::EpochMoved {
+                epoch: "STEPS".to_owned(),
+                change: Change {
+                    part: "code".to_owned(),
+                    earlier: Some([1; 32]),
+                    now: Some([2; 32]),
+                },
+            },
             Miss::StepChanged,
             Miss::BuiltOnChanged {
                 step: "Install packages".to_owned(),
@@ -375,6 +563,16 @@ mod tests {
                 "no build here before",
                 "atomos changed, from 0.0.1",
                 "the archive moved",
+                &*format!(
+                    "the epoch of its module zfs moved: its crate `atomos-init` changed: {} -> {}",
+                    "ab".repeat(32),
+                    "cd".repeat(32)
+                ),
+                &*format!(
+                    "the epoch of the code that runs a step moved: its code changed: {} -> {}",
+                    "01".repeat(32),
+                    "02".repeat(32)
+                ),
                 "the step changed",
                 "built on \"Install packages\", which changed",
                 "the same step, its result let go from the cache",

@@ -211,44 +211,49 @@ impl Key {
         &self.parts
     }
 
-    /// Each part in which it differs from `earlier`, the key a record kept:
-    /// in its order, a part either lacks named with none on that side. None
-    /// where the two are one key.
+    /// Each part in which it differs from `earlier`, the key a record kept
+    /// ([`changes`]). None where the two are one key.
     #[must_use]
     pub fn changed(&self, earlier: &Self) -> Vec<Change> {
-        let before: BTreeMap<&str, &Digest> = earlier
-            .parts
+        changes(&self.parts, &earlier.parts)
+    }
+}
+
+/// Each part in which the parts `now` differ from `earlier`, those a
+/// record kept: in `now`'s order, then each part `now` lacks, a part either
+/// lacks named with none on that side. None where the two are the same.
+/// What says why a key of parts moved -- a recipe's, or a cache epoch's
+/// (`atomos-epoch`), which is made the same way.
+#[must_use]
+pub fn changes(now: &[Part], earlier: &[Part]) -> Vec<Change> {
+    let before: BTreeMap<&str, &Digest> = earlier
+        .iter()
+        .map(|part| (part.name.as_str(), &part.digest))
+        .collect();
+    let after: BTreeMap<&str, &Digest> = now
+        .iter()
+        .map(|part| (part.name.as_str(), &part.digest))
+        .collect();
+    let mut changes: Vec<Change> = now
+        .iter()
+        .filter(|part| before.get(part.name.as_str()) != Some(&&part.digest))
+        .map(|part| Change {
+            part: part.name.clone(),
+            earlier: before.get(part.name.as_str()).map(|digest| **digest),
+            now: Some(part.digest),
+        })
+        .collect();
+    changes.extend(
+        earlier
             .iter()
-            .map(|part| (part.name.as_str(), &part.digest))
-            .collect();
-        let now: BTreeMap<&str, &Digest> = self
-            .parts
-            .iter()
-            .map(|part| (part.name.as_str(), &part.digest))
-            .collect();
-        let mut changes: Vec<Change> = self
-            .parts
-            .iter()
-            .filter(|part| before.get(part.name.as_str()) != Some(&&part.digest))
+            .filter(|part| !after.contains_key(part.name.as_str()))
             .map(|part| Change {
                 part: part.name.clone(),
-                earlier: before.get(part.name.as_str()).map(|digest| **digest),
-                now: Some(part.digest),
-            })
-            .collect();
-        changes.extend(
-            earlier
-                .parts
-                .iter()
-                .filter(|part| !now.contains_key(part.name.as_str()))
-                .map(|part| Change {
-                    part: part.name.clone(),
-                    earlier: Some(part.digest),
-                    now: None,
-                }),
-        );
-        changes
-    }
+                earlier: Some(part.digest),
+                now: None,
+            }),
+    );
+    changes
 }
 
 /// A part in which two keys differ: why a recipe is built again.
