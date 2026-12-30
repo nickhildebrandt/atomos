@@ -41,7 +41,8 @@ pub trait Removal {
     /// where no block of the language takes the word.
     const BESIDE: &'static [&'static str] = &[];
     /// The paths it is refused at, as `docs/schema/fields.md` writes them,
-    /// each with its file's section: `machine` or `project`.
+    /// each with its file's section: `image` or `project`
+    /// (`registry::File::word`).
     const PATHS: &'static [(&'static str, &'static str)];
 }
 
@@ -61,6 +62,8 @@ pub const REMOVALS: &[Refusal] = &[
     Refusal::of::<ServicePorts>(),
     Refusal::of::<LoggedBy>(),
     Refusal::of::<Deduplication>(),
+    Refusal::of::<OwnAccess>(),
+    Refusal::of::<ClusterNetwork>(),
 ];
 
 /// A removal, as a value: what [`REMOVALS`] lists of each.
@@ -138,7 +141,7 @@ pub fn said_and_mend(said: &str, field: &str) -> Option<(String, &'static str)> 
     Some((named, mend))
 }
 
-/// Whether the field at `path` of `file`'s section -- `machine` or
+/// Whether the field at `path` of `file`'s section -- `image` or
 /// `project` -- is a removal's.
 #[must_use]
 pub fn is_removed_at(file: &str, path: &str) -> bool {
@@ -198,8 +201,8 @@ impl Removal for Postgres {
          yet (roadmap M5.9); the native PostgreSQL module is removed, and with it its block and its \
          kind of test. Take it out";
     const PATHS: &'static [(&'static str, &'static str)] = &[
-        ("machine", "postgres"),
-        ("machine", "tests.postgres"),
+        ("image", "postgres"),
+        ("image", "tests.postgres"),
         ("project", "tests.postgres"),
     ];
 }
@@ -239,8 +242,8 @@ impl Removal for ClientGroups {
          decision of 2026-12-16); give a class of devices that needs other rules a network of \
          its own, and route that network. Take it out";
     const PATHS: &'static [(&'static str, &'static str)] = &[
-        ("machine", "firewall.client_groups"),
-        ("machine", "firewall.routes.client_groups"),
+        ("image", "firewall.client_groups"),
+        ("image", "firewall.routes.client_groups"),
         ("project", "allowances.client_groups"),
     ];
 }
@@ -262,7 +265,7 @@ impl Removal for Journal {
          machine -- `retention: { security_evidence: 90d }` in atomos.project.yaml (decision \
          0160) -- and how much of its pool it takes is atomos's standard, a tenth of the pool and \
          at most 4 GiB (Q-518). Take it out";
-    const PATHS: &'static [(&'static str, &'static str)] = &[("machine", "journal")];
+    const PATHS: &'static [(&'static str, &'static str)] = &[("image", "journal")];
 }
 
 /// `dedup` in a dataset's `zfs` block: ZFS's deduplication, which atomos
@@ -277,8 +280,7 @@ impl Removal for Deduplication {
          cloning, off until OpenZFS mends its issue 19739 (M19.63), shares a copied file's \
          blocks without it -- take the key out";
     const BESIDE: &'static [&'static str] = &["recordsize", "compression"];
-    const PATHS: &'static [(&'static str, &'static str)] =
-        &[("machine", "pools.datasets.zfs.dedup")];
+    const PATHS: &'static [(&'static str, &'static str)] = &[("image", "pools.datasets.zfs.dedup")];
 }
 
 /// `dyndns.every`, how often the public address is asked: removed on
@@ -293,7 +295,7 @@ impl Removal for DyndnsEvery {
          every five minutes and the record updated only when it changed, atomos's standard and \
          the providers' etiquette (Q-518, decision 0100). Take it out";
     const BESIDE: &'static [&'static str] = &["address_from"];
-    const PATHS: &'static [(&'static str, &'static str)] = &[("machine", "dyndns.every")];
+    const PATHS: &'static [(&'static str, &'static str)] = &[("image", "dyndns.every")];
 }
 
 /// `use`, what a project's machines are used for, which held the threat
@@ -322,7 +324,7 @@ impl Removal for FeedsKey {
     const WHY: &'static str = "dns.feeds_key is no key any more: a feed needing an account names \
          its key where the project's `threats` takes it, `- feed: urlhaus` with `key: \
          vault:<entry>` (Q-496, Q-518, decision 0100). Take it out";
-    const PATHS: &'static [(&'static str, &'static str)] = &[("machine", "dns.feeds_key")];
+    const PATHS: &'static [(&'static str, &'static str)] = &[("image", "dns.feeds_key")];
 }
 
 /// The project's `firewall` block, which held the firewall's threat
@@ -358,7 +360,44 @@ impl Removal for ServicePorts {
          does not describe by its transport and port, `tcp/7777`; nothing is translated before \
          1.0 (decision 0082). Write `speaks`";
     const BESIDE: &'static [&'static str] = &["speaks"];
-    const PATHS: &'static [(&'static str, &'static str)] = &[("machine", "services.ports")];
+    const PATHS: &'static [(&'static str, &'static str)] = &[("image", "services.ports")];
+}
+
+/// A workload's `own_access`, whether it keeps access rules of its own
+/// inside its application: refused on 2026-12-26 (the coordinator's ruling
+/// on block schemaregistry3, rules.md S-CLASS-14) until the per-service
+/// restore reads it (roadmap M10.30, M10.31), as nothing acted on it -- a
+/// key read and ignored says what atomos does not do.
+#[derive(Debug, Clone, Copy)]
+pub enum OwnAccess {}
+
+impl Removal for OwnAccess {
+    const KEY: &'static str = "own_access";
+    const WHY: &'static str = "a workload's own_access is no key yet: nothing reads it before \
+         the per-service restore (roadmap M10.30, M10.31), and a key read and ignored is refused \
+         (rules.md, S-CLASS-14). Take it out";
+    const PATHS: &'static [(&'static str, &'static str)] = &[("project", "workloads.own_access")];
+}
+
+/// A site's cluster's `network`, the one its members know each other by
+/// among several they share: renamed `advertised_on` on 2026-12-26 (the
+/// coordinator's ruling on block schemaregistry3, decision 0148 as
+/// amended), a choice under a key of its own, as `network` is one word of
+/// one kind, the network an attachment names (rules.md, S-CLASS-13).
+/// Nothing is translated before 1.0 (decision 0082): the old key is
+/// refused, naming the new one.
+#[derive(Debug, Clone, Copy)]
+pub enum ClusterNetwork {}
+
+impl Removal for ClusterNetwork {
+    const KEY: &'static str = "network";
+    const WHY: &'static str = "a cluster's network is no key any more: the network its members \
+         know each other by, where they share several at fixed addresses, is the choice \
+         `advertised_on` (decision 0148), and `network` names an attachment's network alone \
+         (rules.md, S-CLASS-13); nothing is translated before 1.0 (decision 0082). Write \
+         `advertised_on`";
+    const BESIDE: &'static [&'static str] = &["machines"];
+    const PATHS: &'static [(&'static str, &'static str)] = &[("project", "sites.cluster.network")];
 }
 
 /// A command's `logged_by`, the unit whose line after the command a test
@@ -378,8 +417,8 @@ impl Removal for LoggedBy {
          asks once the machine has settled after the command; nothing is translated before 1.0 \
          (decision 0082). Write the test as steps";
     const PATHS: &'static [(&'static str, &'static str)] = &[
-        ("machine", "tests.logged_by"),
-        ("machine", "tests.steps.logged_by"),
+        ("image", "tests.logged_by"),
+        ("image", "tests.steps.logged_by"),
         ("project", "tests.logged_by"),
         ("project", "tests.steps.logged_by"),
     ];

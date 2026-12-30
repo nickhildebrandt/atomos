@@ -321,6 +321,24 @@ pub struct Tool {
     pub profile: &'static str,
 }
 
+/// An application of the atomos Desktop a configuration names, as the
+/// table's generator writes it ([`APPLICATIONS`]): an app an image carries
+/// whose manifest puts it in the atomos Desktop Utilities ([`Set::Utilities`]).
+/// Its word and its help are the one list's, which the configuration's
+/// schema, its reader and its refusals all read (the coordinator,
+/// 2026-12-27, ruling on Application's closed list).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Application {
+    /// The word a configuration names it by: its program's one word
+    /// ([`Program::word`]) in `snake_case`, as every value of the file is
+    /// written -- `text_editor` for `atomos-text-editor`.
+    pub word: &'static str,
+    /// What it is, as its desktop entry says: its `Name` and its `Comment`.
+    pub help: &'static str,
+    /// The program.
+    pub program: &'static Program,
+}
+
 /// Where the icons of the `hicolor` theme are (the Icon Theme
 /// Specification's fallback theme).
 pub const ICONS: &str = "/usr/share/icons/hicolor";
@@ -623,12 +641,12 @@ pub fn closure<'a>(roots: impl IntoIterator<Item = &'a Program>) -> Vec<&'static
 /// the atomos Desktop Utilities ([`Set::Utilities`]), which a desktop takes
 /// whole unless its configuration names fewer. An app added to the table
 /// in that set reaches every desktop that did not name its own list (the
-/// owner, 2026-12-22).
+/// owner, 2026-12-22). Read from [`APPLICATIONS`], the one list.
 #[must_use]
 pub fn applications() -> Vec<&'static Program> {
-    PROGRAMS
+    APPLICATIONS
         .iter()
-        .filter(|program| program.carried() && program.set == Some(Set::Utilities))
+        .map(|application| application.program)
         .collect()
 }
 

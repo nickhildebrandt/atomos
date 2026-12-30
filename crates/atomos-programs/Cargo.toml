@@ -24,6 +24,9 @@ atomos-namespace = { workspace = true }
 # table is derived; a test's dependency only, so that no shipped program
 # links it (decision 0252's amendment).
 atomos-cargo-workspace = { workspace = true }
+# What an application a project names is, as its desktop entry says it,
+# read by the one reader of key files.
+atomos-desktop-entry = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # Whether the run compares with its golden files or blesses them: the one

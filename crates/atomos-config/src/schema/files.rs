@@ -39,6 +39,7 @@ use serde::Deserialize;
 
 use super::at;
 use crate::error::Error;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Shaped, Value};
 
 /// One file copied into the image.
 #[derive(Debug, Clone, Deserialize)]
@@ -56,8 +57,8 @@ pub struct FileCopy {
     /// its owner may execute; required for a `from` outside the project and
     /// for a source private on disk ([`crate::inputs`]). A tree's
     /// directories take it as `chmod X` does.
-    #[serde(default, deserialize_with = "quoted")]
-    pub mode: Option<Spanned<String>>,
+    #[serde(default)]
+    pub mode: Option<Spanned<Mode>>,
 
     /// Owning user, by name (C-4, Q-337). Absent means `root`, which is what
     /// the filesystem gives a file the build writes.
@@ -109,6 +110,140 @@ pub struct FileCopy {
     pub security_documents: Vec<Spanned<String>>,
 }
 
+impl Described for FileCopy {
+    const BLOCK: &'static Block = {
+        let (
+            from,
+            to,
+            mode,
+            owner,
+            group,
+            recursive,
+            dot_files,
+            replaces_atomos,
+            security_documents,
+        ) = match None::<&Self> {
+            Some(Self {
+                from,
+                to,
+                mode,
+                owner,
+                group,
+                recursive,
+                dot_files,
+                replaces_atomos,
+                security_documents,
+            }) => (
+                Some(from),
+                Some(to),
+                Some(mode),
+                Some(owner),
+                Some(group),
+                Some(recursive),
+                Some(dot_files),
+                Some(replaces_atomos),
+                Some(security_documents),
+            ),
+            None => (None, None, None, None, None, None, None, None, None),
+        };
+        &Block {
+            name: "FileCopy",
+            help: "One file copied into the image.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    from,
+                    "from",
+                    Kind::Fact,
+                    Absence::Refused("what is copied; nothing else says it"),
+                    "Source path on the build machine, relative to the configuration file.",
+                ),
+                Field::of(
+                    to,
+                    "to",
+                    Kind::Fact,
+                    Absence::Refused("where it goes in the image; nothing else says it"),
+                    "Absolute destination path inside the image.",
+                ),
+                Field::of(
+                    mode,
+                    "mode",
+                    Kind::Fact,
+                    Absence::Derived(
+                        "derived: Git's, 0644, or 0755 where the source's owner may execute it; \
+                            refused without for an absolute `from`",
+                    ),
+                    "Permission bits, octal and quoted: `\"0644\"` (Q-337). An unquoted number is \
+                        refused as it is read -- YAML reads `0644` as octal or as decimal by its \
+                        version. Absent means `0644`, or `0755` for a source its owner may \
+                        execute; required for a `from` outside the project and for a source \
+                        private on disk. A tree's directories take it as `chmod X` does.",
+                ),
+                Field::of(
+                    owner,
+                    "owner",
+                    Kind::Fact,
+                    Absence::Filled("root"),
+                    "Owning user, by name (C-4, Q-337). Absent means `root`, which is what the \
+                        filesystem gives a file the build writes.",
+                ),
+                Field::of(
+                    group,
+                    "group",
+                    Kind::Fact,
+                    Absence::Filled("root"),
+                    "Owning group, by name, as `owner`. Absent means `root`.",
+                ),
+                Field::of(
+                    recursive,
+                    "recursive",
+                    Kind::Fact,
+                    Absence::Filled("false, one file"),
+                    "Copy a whole directory tree rather than one file. Asked for, never inferred. \
+                        A source that has become a directory would otherwise silently turn one \
+                        file into a thousand. Where it was written, so that a claim about the tree \
+                        can point at it.",
+                ),
+                Field::of(
+                    dot_files,
+                    "dot_files",
+                    Kind::Fact,
+                    Absence::Nothing(
+                        "none; beside `recursive: true`, which needs it, refused without",
+                    ),
+                    "Whether names beginning with a dot come along, for a recursive copy. Required \
+                        when `recursive` is set, and meaningless without it. There is no default \
+                        because both answers are wrong often enough: leaving them out drops an \
+                        `.htaccess` without saying so, taking them along ships a `.git` directory \
+                        into the image.",
+                ),
+                Field::of(
+                    replaces_atomos,
+                    "replaces_atomos",
+                    Kind::Opening,
+                    Absence::Nothing("none: nothing atomos writes is replaced"),
+                    "That this copy replaces a file atomos writes itself (Q-099). Every file \
+                        atomos writes has one writer, and a copy over one is refused unless the \
+                        configuration says, here, that it means it -- never through a switch on \
+                        the command line. Only for one named file, never where the hardening \
+                        lives, and never over a file another block of the configuration describes: \
+                        that would be two answers in one file.",
+                ),
+                Field::of(
+                    security_documents,
+                    "security_documents",
+                    Kind::Fact,
+                    Absence::Nothing("none: no supplier's document is read for the copy"),
+                    "The documents the supplier of what this copy brings in publishes of it -- \
+                        its bill of materials and its statements on vulnerabilities, CycloneDX's \
+                        JSON or OpenVEX --, each a path resolved as `from` is, and held to the \
+                        bytes copied where it names their SHA-256.",
+                ),
+            ],
+        }
+    };
+}
+
 impl FileCopy {
     /// Whether this copy says it replaces a file atomos writes.
     #[must_use]
@@ -144,59 +279,75 @@ impl FileCopy {
     /// reaches here always parses.
     #[must_use]
     pub fn declared_mode(&self) -> Option<u32> {
-        self.mode.as_ref().and_then(|m| parse_mode(&m.value))
+        self.mode
+            .as_ref()
+            .and_then(|m| parse_mode(m.value.written()))
     }
 }
 
-/// A mode as the file writes it: text, which a quoted mode is and a symbolic
-/// one too, never a number YAML made of an unquoted one.
-struct Quoted(String);
+/// A file's mode as the file writes it, a copy's and a test's file's: text,
+/// which a quoted mode is and a symbolic one too, never a number YAML made of
+/// an unquoted one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mode(String);
 
-impl<'de> Deserialize<'de> for Quoted {
+impl Mode {
+    /// The mode as the file writes it: `0644`.
+    #[must_use]
+    pub fn written(&self) -> &str {
+        &self.0
+    }
+}
+
+impl Shaped for Mode {
+    const SHAPE: Shape = Shape::Value(Value::Text);
+}
+
+impl<'de> Deserialize<'de> for Mode {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         /// What a mode is read from.
         struct Written;
 
         impl serde::de::Visitor<'_> for Written {
-            type Value = Quoted;
+            type Value = Mode;
 
             fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
                 formatter.write_str("a mode, octal and quoted: \"0644\"")
             }
 
-            fn visit_str<E: serde::de::Error>(self, text: &str) -> Result<Quoted, E> {
-                Ok(Quoted(text.to_owned()))
+            fn visit_str<E: serde::de::Error>(self, text: &str) -> Result<Mode, E> {
+                Ok(Mode(text.to_owned()))
             }
 
-            fn visit_u64<E: serde::de::Error>(self, number: u64) -> Result<Quoted, E> {
+            fn visit_u64<E: serde::de::Error>(self, number: u64) -> Result<Mode, E> {
                 Err(E::custom(format!(
                     "a mode written as the unquoted number {number}, which is decimal where a \
                      mode is octal: write it quoted, as octal -- \"0644\""
                 )))
             }
 
-            fn visit_u128<E: serde::de::Error>(self, number: u128) -> Result<Quoted, E> {
+            fn visit_u128<E: serde::de::Error>(self, number: u128) -> Result<Mode, E> {
                 Err(E::custom(format!(
                     "a mode written as the unquoted number {number}, past every mode: write it \
                      quoted, as octal -- \"0644\""
                 )))
             }
 
-            fn visit_i128<E: serde::de::Error>(self, number: i128) -> Result<Quoted, E> {
+            fn visit_i128<E: serde::de::Error>(self, number: i128) -> Result<Mode, E> {
                 Err(E::custom(format!(
                     "a mode written as the unquoted number {number}, past every mode: write it \
                      quoted, as octal -- \"0644\""
                 )))
             }
 
-            fn visit_f64<E: serde::de::Error>(self, number: f64) -> Result<Quoted, E> {
+            fn visit_f64<E: serde::de::Error>(self, number: f64) -> Result<Mode, E> {
                 Err(E::custom(format!(
                     "a mode written as the unquoted number {number}, with a fraction no mode \
                      has: write it quoted, as octal -- \"0644\""
                 )))
             }
 
-            fn visit_i64<E: serde::de::Error>(self, number: i64) -> Result<Quoted, E> {
+            fn visit_i64<E: serde::de::Error>(self, number: i64) -> Result<Mode, E> {
                 Err(E::custom(format!(
                     "a mode written as the unquoted number {number}: write it quoted, as octal \
                      -- \"0644\""
@@ -206,14 +357,6 @@ impl<'de> Deserialize<'de> for Quoted {
 
         deserializer.deserialize_any(Written)
     }
-}
-
-/// A file's `mode`, read as [`Quoted`] text: a copy's and a test's file's.
-pub(super) fn quoted<'de, D: serde::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<Spanned<String>>, D::Error> {
-    Option::<Spanned<Quoted>>::deserialize(deserializer)
-        .map(|mode| mode.map(|mode| Spanned::new(mode.value.0, mode.defined)))
 }
 
 /// Permission bits from octal notation, three or four digits: `0644`,
@@ -362,7 +505,7 @@ pub(super) fn validate_destination(
 /// absolute source.
 pub(super) fn validate_stated_mode(
     path: &str,
-    (from, mode): (&Spanned<String>, Option<&Spanned<String>>),
+    (from, mode): (&Spanned<String>, Option<&Spanned<Mode>>),
     field: &str,
 ) -> Result<(), Error> {
     match mode {
@@ -912,8 +1055,8 @@ fn validate_recursion(path: &str, file: &FileCopy) -> Result<(), Error> {
     }
 }
 
-fn validate_mode(path: &str, mode: &Spanned<String>, field: &str) -> Result<(), Error> {
-    let value = &mode.value;
+fn validate_mode(path: &str, mode: &Spanned<Mode>, field: &str) -> Result<(), Error> {
+    let value = mode.value.written();
     match parse_mode(value) {
         Some(bits) if bits & SET_ID != 0 => return Err(raises_a_privilege(path, mode, field)),
         Some(_) => return Ok(()),
@@ -957,14 +1100,14 @@ pub const SET_ID: u32 = 0o6000;
 
 /// The refusal of a mode that makes a file set-user-ID or set-group-ID: no
 /// file of an image raises a privilege (decision 0325).
-fn raises_a_privilege(path: &str, mode: &Spanned<String>, field: &str) -> Error {
+fn raises_a_privilege(path: &str, mode: &Spanned<Mode>, field: &str) -> Error {
     crate::error::Invalid {
         path: path.to_owned(),
         location: at(mode),
         field: field.to_owned(),
         problem: "a mode that makes the file set-user-ID or set-group-ID".to_owned(),
         expected: "a mode without the bits 4000 and 2000: \"0755\", \"0644\"".to_owned(),
-        found: format!("{:?}", mode.value),
+        found: format!("{:?}", mode.value.written()),
         remedy: "no file of an atomos image raises the privilege of whoever runs it (decision \
                  0325): a program that needs more than its caller runs as a service, by its \
                  unit, and an administrator becomes root through `run0`"

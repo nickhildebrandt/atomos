@@ -4,9 +4,9 @@
 //! whose files write every field of the schema, each with what it means and
 //! its default.
 //!
-//! Complete by the schema's own types: they are walked as the reader reads
-//! a file, through serde, and never from a list kept by hand
-//! (`common/schema.rs`) -- a machine's file against the type every
+//! Complete by the schema's own types: they are walked as the schema
+//! registry describes them beside the reader's types (decision 0320), and
+//! never from a list kept by hand -- a machine's file against the type every
 //! machine's file is read as, the project's file against the project's -- so
 //! a field added to the schema and not to the file of its kind in the
 //! reference fails this test. A field the
@@ -30,11 +30,21 @@ use std::path::Path;
 
 use atomos_config::error::Error;
 use atomos_config::project::{self, Project};
+use atomos_config::schema::registry::{File, registry};
 use atomos_text_location::Span;
 use atomos_yaml::events::Event;
 
 use common::refusals::refused_at;
-use common::schema::{ANY, Kind, every_field};
+
+/// Every field a file of `file` writes, as the schema registry walks it:
+/// each path's steps.
+fn every_field(file: File) -> BTreeSet<Vec<String>> {
+    registry()
+        .paths(file)
+        .iter()
+        .map(|path| path.path.split('.').map(str::to_owned).collect())
+        .collect()
+}
 
 /// The reference, from this crate's directory: a path ci/affected.py reads,
 /// so that a change to it runs this test again (M0.27).
@@ -46,7 +56,7 @@ const REFERENCE: &str = "../../docs/schema/reference";
 const A_MACHINE_S_OWN: &[&str] = &["tests"];
 
 /// Every path the reference's files of `kind` write a key at.
-fn reference(kind: Kind) -> BTreeSet<Vec<String>> {
+fn reference(kind: File) -> BTreeSet<Vec<String>> {
     let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join(REFERENCE);
     let mut files: Vec<_> = std::fs::read_dir(&directory)
         .expect("the reference is there")
@@ -56,8 +66,8 @@ fn reference(kind: Kind) -> BTreeSet<Vec<String>> {
             path.file_name()
                 .and_then(|name| name.to_str())
                 .is_some_and(|name| match kind {
-                    Kind::Image => name.ends_with(".atomos.yaml"),
-                    Kind::Project => name == project::FILE,
+                    File::Image => name.ends_with(".atomos.yaml"),
+                    File::Project => name == project::FILE,
                 })
         })
         .collect();
@@ -150,23 +160,16 @@ fn keys(tree: &Tree, prefix: &[String], out: &mut BTreeSet<Vec<String>>) {
     }
 }
 
-/// Whether the field at `schema` -- [`ANY`] a key the file names -- is a path
-/// `written`.
+/// Whether the field at `schema` is a path `written`.
 fn writes(written: &BTreeSet<Vec<String>>, schema: &[String]) -> bool {
-    written.iter().any(|path| {
-        path.len() == schema.len()
-            && path
-                .iter()
-                .zip(schema)
-                .all(|(path, schema)| schema == ANY || path == schema)
-    })
+    written.iter().any(|path| path == schema)
 }
 
 /// A field the schema's types read that a file of a kind may not write, and
 /// a file of that kind that shows it so.
 struct Unwritten {
     /// The kind of file that may not write it.
-    kind: Kind,
+    kind: File,
     /// The field, and every field below it.
     field: &'static str,
     /// The field the reader refuses it at: `syntax`, where it refuses it
@@ -202,160 +205,175 @@ machines:
 /// are written until 05-poollayouts and 04-poolproperties build them.
 const UNWRITTEN: &[Unwritten] = &[
     Unwritten {
-        kind: Kind::Project,
+        kind: File::Project,
         field: "retention.personal_detail",
         refused: "retention.personal_detail",
         text: "retention:\n  personal_detail: 7d\n  security_evidence: 90d\n",
     },
     Unwritten {
-        kind: Kind::Project,
+        kind: File::Project,
         field: "retention.anonymous_aggregates",
         refused: "retention.anonymous_aggregates",
         text: "retention:\n  security_evidence: 90d\n  anonymous_aggregates: 397d\n",
     },
     Unwritten {
-        kind: Kind::Image,
+        kind: File::Image,
         field: "tests.on",
         refused: "tests.on",
         text: "tests:\n  - name: telnet-closed\n    on: evidence\n    port: tcp/23\n    from: \
                lan\n    holds: false\nnetworks:\n  - network: lan\n",
     },
     Unwritten {
-        kind: Kind::Image,
+        kind: File::Image,
         field: "tests.by",
         refused: "tests.by",
         text: "tests:\n  - name: telnet-closed\n    by: evidence\n    port: tcp/23\n    \
                holds: false\nnetworks:\n  - network: lan\n",
     },
     Unwritten {
-        kind: Kind::Image,
+        kind: File::Image,
         field: "postgres",
         refused: "syntax",
         text: "postgres:\n  databases:\n    - name: notes\n",
     },
     Unwritten {
-        kind: Kind::Image,
+        kind: File::Image,
         field: "tests.postgres",
         refused: "syntax",
         text: "tests:\n  - name: notes\n    postgres: SELECT true\n",
     },
     Unwritten {
-        kind: Kind::Project,
+        kind: File::Project,
         field: "tests.postgres",
         refused: "syntax",
         text: "tests:\n  - name: notes\n    on: evidence\n    postgres: SELECT true\n",
     },
     Unwritten {
-        kind: Kind::Image,
+        kind: File::Image,
         field: "tests.logged_by",
         refused: "syntax",
         text: "tests:\n  - name: reloads\n    command: [/usr/bin/true]\n    logged_by: \
                intranet.service\n",
     },
     Unwritten {
-        kind: Kind::Project,
+        kind: File::Project,
         field: "tests.logged_by",
         refused: "syntax",
         text: "tests:\n  - name: reloads\n    on: evidence\n    command: [/usr/bin/true]\n    \
                logged_by: intranet.service\n",
     },
     Unwritten {
-        kind: Kind::Image,
+        kind: File::Image,
         field: "firewall.client_groups",
         refused: "syntax",
         text: "firewall:\n  client_groups:\n    - name: printers\n",
     },
     Unwritten {
-        kind: Kind::Image,
+        kind: File::Image,
         field: "firewall.routes.client_groups",
         refused: "syntax",
         text: "firewall:\n  routes:\n    - from: lan\n      to: wan\n      client_groups: [admins]\n",
     },
     Unwritten {
-        kind: Kind::Project,
+        kind: File::Project,
         field: "allowances.client_groups",
         refused: "syntax",
         text: "allowances:\n  - name: a.example.net\n    because: one\n    client_groups: \
                [printers]\n",
     },
     Unwritten {
-        kind: Kind::Image,
+        kind: File::Image,
         field: "journal",
         refused: "syntax",
         text: "journal:\n  keep: 90d\n",
     },
     Unwritten {
-        kind: Kind::Image,
+        kind: File::Image,
         field: "pools.datasets.zfs.dedup",
         refused: "syntax",
         text: "pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        \
                path: /srv\n        zfs:\n          dedup: on\n",
     },
     Unwritten {
-        kind: Kind::Image,
+        kind: File::Image,
         field: "pools.accelerate",
         refused: "pools.accelerate",
         text: "pools:\n  - name: data\n    disks: 2\n    accelerate:\n      metadata: true\n    \
                datasets:\n      - name: srv\n        path: /srv\n",
     },
     Unwritten {
-        kind: Kind::Image,
+        kind: File::Image,
         field: "pools.datasets.holds",
         refused: "pools.datasets.holds",
         text: "pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        \
                path: /srv\n        holds: database\n",
     },
     Unwritten {
-        kind: Kind::Image,
+        kind: File::Image,
         field: "pools.datasets.zfs",
         refused: "pools.datasets.zfs",
         text: "pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        \
                path: /srv\n        zfs:\n          recordsize: 16KiB\n",
     },
     Unwritten {
-        kind: Kind::Image,
+        kind: File::Image,
         field: "dyndns.every",
         refused: "syntax",
         text: "dyndns:\n  address_from: https://ip.example.net\n  every: 5min\n",
     },
     Unwritten {
-        kind: Kind::Image,
+        kind: File::Image,
         field: "dns.feeds_key",
         refused: "syntax",
         text: "dns:\n  feeds_key: vault:feeds\n",
     },
     Unwritten {
-        kind: Kind::Project,
+        kind: File::Project,
         field: "use",
         refused: "syntax",
         text: "use: commercial\n",
     },
     Unwritten {
-        kind: Kind::Project,
+        kind: File::Project,
         field: "firewall",
         refused: "syntax",
         text: "firewall:\n  threat_protection: false\n",
     },
     Unwritten {
-        kind: Kind::Image,
+        kind: File::Image,
         field: "services.ports",
         refused: "syntax",
         text: "services:\n  - name: web\n    command: [/usr/sbin/nginx]\n    ports: [tcp/80]\n",
     },
     Unwritten {
-        kind: Kind::Project,
+        kind: File::Project,
         field: "database_clusters.postgresql",
         refused: "syntax",
         text: "database_clusters:\n  - name: notes-db\n    memory: 1GiB\n    postgresql: 18\n    \
                databases:\n      - name: notes\n",
     },
     Unwritten {
-        kind: Kind::Project,
+        kind: File::Project,
         field: "workloads.availability",
         refused: "workloads.availability",
         text: "workloads:\n  - name: notes\n    image: registry.example.org/notes@sha256:\
                4f1c0e5b0d6a2f3e4c5b6a7d8e9f00112233445566778899aabbccddeeff0011\n    memory: \
                256MiB\n    tolerable_downtime: 4h\n    availability: high\n",
+    },
+    Unwritten {
+        kind: File::Project,
+        field: "workloads.own_access",
+        refused: "syntax",
+        text: "workloads:\n  - name: shop\n    image: registry.example.org/shop@sha256:\
+               9e0a1b2c3d4e5f60718293a4b5c6d7e8f90112233445566778899aabbccddeef\n    \
+               own_access: false\n",
+    },
+    Unwritten {
+        kind: File::Project,
+        field: "sites.cluster.network",
+        refused: "syntax",
+        text: "sites:\n  - name: here\n    timezone: UTC\n    people: 1\n    cluster:\n      \
+               machines: [evidence]\n      network: lan\n",
     },
 ];
 
@@ -366,20 +384,20 @@ fn within(field: &[String], unwritten: &str) -> bool {
 }
 
 /// Whether a file of `kind` may not write `field`.
-fn unwritten(kind: Kind, field: &[String]) -> bool {
+fn unwritten(kind: File, field: &[String]) -> bool {
     UNWRITTEN
         .iter()
         .any(|unwritten| unwritten.kind == kind && within(field, unwritten.field))
 }
 
 /// How the reader says `text`, a file of `kind`: its refusal, or nothing.
-fn said(kind: Kind, text: &str) -> Result<(), Error> {
+fn said(kind: File, text: &str) -> Result<(), Error> {
     // Every choice the evidence leaves out written as recommended, so that
     // what refuses it is the field it shows -- a project's choice written
     // where it does not apply among them.
     let (project_source, machine) = match kind {
-        Kind::Project => (format!("{PROJECT}{text}"), ""),
-        Kind::Image => (PROJECT.to_owned(), text),
+        File::Project => (format!("{PROJECT}{text}"), ""),
+        File::Image => (PROJECT.to_owned(), text),
     };
     atomos_config::recommended::assembled(
         project::FILE,
@@ -391,15 +409,15 @@ fn said(kind: Kind, text: &str) -> Result<(), Error> {
 
 /// The fields of the schema of `kind` the reference does not write, nor
 /// shows refused in a file of that kind.
-fn missing(kind: Kind) -> Vec<String> {
-    let machines = reference(Kind::Image);
+fn missing(kind: File) -> Vec<String> {
+    let machines = reference(File::Image);
     let written = reference(kind);
     let shown = |field: &[String]| {
         unwritten(kind, field)
             || writes(&written, field)
             // A field of a machine's own block in the project's file:
             // written, where a machine's file writes it.
-            || (kind == Kind::Project
+            || (kind == File::Project
                 && A_MACHINE_S_OWN.iter().any(|own| within(field, own))
                 && writes(&machines, field))
     };
@@ -419,8 +437,8 @@ fn missing(kind: Kind) -> Vec<String> {
 
 #[test]
 fn the_reference_writes_every_field_the_schema_reads() {
-    let machine = every_field(Kind::Image);
-    let project = every_field(Kind::Project);
+    let machine = every_field(File::Image);
+    let project = every_field(File::Project);
     // The walk reaches every block: a block it could not open would read as
     // a field with nothing below it, and pass.
     for (schema, deep) in [
@@ -446,7 +464,7 @@ fn the_reference_writes_every_field_the_schema_reads() {
         };
         assert_eq!(below(&machine), below(&project), "{own} is one type");
     }
-    for kind in [Kind::Image, Kind::Project] {
+    for kind in [File::Image, File::Project] {
         let missing = missing(kind);
         assert!(
             missing.is_empty(),
@@ -459,7 +477,7 @@ fn the_reference_writes_every_field_the_schema_reads() {
 
 #[test]
 fn the_reference_writes_nothing_a_file_may_not() {
-    for kind in [Kind::Image, Kind::Project] {
+    for kind in [File::Image, File::Project] {
         let wrong: Vec<String> = reference(kind)
             .iter()
             .filter(|path| unwritten(kind, path))
@@ -506,13 +524,13 @@ fn a_machine_s_field_the_project_s_file_writes_is_missing_still() {
     // The two kinds apart: `tests.on`, the machine a project's test is of,
     // is read into the type a machine's test is too -- written in the
     // project's file, it does not stand for the machine's.
-    let machine = every_field(Kind::Image);
+    let machine = every_field(File::Image);
     let name: Vec<String> = vec!["tests".to_owned(), "on".to_owned()];
     assert!(machine.contains(&name));
-    assert!(writes(&reference(Kind::Project), &name));
-    assert!(!writes(&reference(Kind::Image), &name));
-    assert!(unwritten(Kind::Image, &name));
-    assert!(!unwritten(Kind::Project, &name));
+    assert!(writes(&reference(File::Project), &name));
+    assert!(!writes(&reference(File::Image), &name));
+    assert!(unwritten(File::Image, &name));
+    assert!(!unwritten(File::Project, &name));
 }
 
 #[test]

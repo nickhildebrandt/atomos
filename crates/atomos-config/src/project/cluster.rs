@@ -45,7 +45,16 @@
 //!   ([`PODS_RESOLVER`], `Config::pods_resolver`).
 //! - **The network the members speak on**: the one network every member is
 //!   on at a fixed address -- a consequence, printed as a decision; where
-//!   they share several, which is a choice, `network:` written.
+//!   they share several, a choice two operators may rightly answer apart
+//!   (decision 0100), `advertised_on:` written -- Kubernetes's advertise
+//!   address, the one the members know each other by -- and refused as
+//!   `choice-not-written` with nothing recommended -- asked with the
+//!   project's other choices not written, all at once (S-CLASS-7): the
+//!   networks each member is to be on at a fixed address are known from
+//!   its file and the project before any machine is assembled
+//!   ([`unwritten`], from `choices::settle`), as assembling them puts the
+//!   addresses -- written, its network's first host where it provides it,
+//!   or derived from its name.
 //! - **The founder**: the first machine the block names. It founds the
 //!   cluster where its own data is empty and no other member answers; any
 //!   other joins a member that answers (`atomos-node cluster-join`).
@@ -59,14 +68,20 @@ use atomos_ip_address::Prefix;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
-use super::{Entry, Instances, Project, refused};
+use super::{Entry, ImageFile, Instances, Project, refused};
 use crate::error::{Error, Location};
 use crate::schema::networks::parse_cidr;
+use crate::schema::registry;
 use crate::schema::{Config, at};
 
 /// The addresses k3s gives its pods: its own default, said once, and
 /// refused where a network of the project is within them.
 pub const POD_RANGE: &str = "10.42.0.0/16";
+
+/// What a site's missing `advertised_on` is proposed with: no network, as
+/// nothing is recommended, but a placeholder that reads as none until the
+/// file writes its own (as [`crate::choices::COUNT`] is).
+const NETWORK: &str = "<network>";
 
 /// What the name of each pod's interface on a member begins with: the host's
 /// end of the pod's link, which flannel's bridge plugin names `veth` and
@@ -288,14 +303,74 @@ pub fn added_nothing(count: usize) -> Option<String> {
 /// A site's cluster, as the project file writes it.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Block {
+pub struct SiteCluster {
     /// The machines that run it, each a server of its control plane: the
     /// first named founds it.
     pub machines: Vec<Spanned<String>>,
-    /// The network its members speak on, where they share several at
-    /// fixed addresses: a choice there, and a consequence elsewhere.
+    /// The network its members know each other by, where they share
+    /// several at fixed addresses: a choice there, refused written where
+    /// they share one, which is a consequence.
     #[serde(default)]
-    pub network: Option<Spanned<String>>,
+    pub advertised_on: Option<Spanned<String>>,
+    /// Its former `network`: refused, naming `advertised_on`
+    /// ([`crate::schema::removed::ClusterNetwork`]).
+    #[serde(default)]
+    pub network: crate::schema::removed::Removed<crate::schema::removed::ClusterNetwork>,
+}
+
+impl registry::Described for SiteCluster {
+    const BLOCK: &'static registry::Block = {
+        let (machines, advertised_on, network) = match None::<&Self> {
+            Some(Self {
+                machines,
+                advertised_on,
+                network,
+            }) => (Some(machines), Some(advertised_on), Some(network)),
+            None => (None, None, None),
+        };
+        &registry::Block {
+            name: "SiteCluster",
+            help: "The machines of a site that run its Kubernetes cluster together.",
+            closed: true,
+            fields: &[
+                registry::Field::of(
+                    machines,
+                    "machines",
+                    registry::Kind::Fact,
+                    registry::Absence::Refused(
+                        "which machines run the site's cluster, each a server and a voter of its \
+                            etcd; nothing else says which machines are its servers",
+                    ),
+                    "The machines that run it, each a server of its control plane; the first \
+                        named starts it.",
+                ),
+                registry::Field::of(
+                    advertised_on,
+                    "advertised_on",
+                    registry::Kind::Choice,
+                    registry::Absence::Unwritten(
+                        "choice-not-written: where the members share several networks at fixed \
+                            addresses, the one they know each other by; nothing is recommended, \
+                            as only the operator knows which carries the cluster's traffic; \
+                            refused written where they share one, which is the cluster's",
+                    ),
+                    "The network the members know each other by, where they share several at \
+                        fixed addresses.",
+                ),
+                registry::Field::of(
+                    network,
+                    "network",
+                    registry::Kind::Removed,
+                    registry::Absence::Nothing(
+                        "none: refused wherever it is written, naming `advertised_on`, the key \
+                            the network the members know each other by is written under",
+                    ),
+                    "Refused: the network the members know each other by is written as \
+                        `advertised_on`.",
+                ),
+            ],
+        }
+    };
 }
 
 /// A member of a cluster, as the others know it.
@@ -521,7 +596,7 @@ fn at_its_site(
 /// One voter, or three to [`MOST_VOTERS`]: never two, which lose their
 /// quorum with either (roadmap M5.14), and never more than seven, until
 /// agents are built (roadmap M16.5).
-fn voters(path: &str, block: &Spanned<Block>) -> Result<(), Error> {
+fn voters(path: &str, block: &Spanned<SiteCluster>) -> Result<(), Error> {
     let count = block.value.machines.len();
     if runs(count) {
         return Ok(());
@@ -559,17 +634,21 @@ fn voters(path: &str, block: &Spanned<Block>) -> Result<(), Error> {
 /// # Errors
 ///
 /// [`Error::Invalid`] at the block in the project file `path`: a member not
-/// read with the others, one that has no pool, members that share no network at fixed addresses,
-/// or several where the block names none, a network written that is one
-/// consequence or none of theirs, or a network within the pods' or the
-/// services' addresses.
+/// read with the others, one that has no pool, members that share no network
+/// at fixed addresses, a network written that is one consequence or none of
+/// theirs, or a network within the pods' or the services' addresses;
+/// [`crate::choices::Unwritten`] naming every site whose members share
+/// several networks and whose block names none -- which [`unwritten`] asks
+/// before, with the project's other choices, so that it is said here only
+/// of members assembled otherwise than their files foretold.
 pub(super) fn clustered(
     project: &Project,
     path: &str,
     machines: &mut [(&Entry, String, Config)],
 ) -> Result<(), Error> {
     let (objects, entries) = given(project, path)?;
-    for site in &project.sites {
+    let mut missing = Vec::new();
+    for (index, site) in project.sites.iter().enumerate() {
         let Some(block) = &site.cluster else {
             continue;
         };
@@ -596,7 +675,10 @@ pub(super) fn clustered(
             kept(path, named, config)?;
             members.push((named, config));
         }
-        let (network, written) = network(path, block, &members)?;
+        let Some((network, written)) = network(path, (index, site), block, &members, &mut missing)?
+        else {
+            continue;
+        };
         outside_the_pods(project, path, block)?;
         let addresses: Vec<Member> = members
             .iter()
@@ -628,7 +710,11 @@ pub(super) fn clustered(
             }
         }
     }
-    Ok(())
+    if missing.is_empty() {
+        Ok(())
+    } else {
+        Err(crate::choices::Unwritten { missing }.at())
+    }
 }
 
 /// What a member keeps: a pool for etcd's data. Its vault, which the
@@ -673,29 +759,40 @@ fn fixed(config: &Config, network: &str) -> Option<std::net::Ipv4Addr> {
 }
 
 /// The networks every member is on at a fixed address, in the first
-/// member's order.
-fn shared<'c>(members: &[(&Spanned<String>, &'c Config)]) -> Vec<&'c str> {
-    members
-        .iter()
-        .take(1)
-        .flat_map(|(_, first)| first.networks.iter())
-        .map(|network| network.name.value.as_str())
-        .filter(|network| {
-            members
-                .iter()
-                .all(|(_, config)| fixed(config, network).is_some())
-        })
+/// member's order: `fixed` each member's.
+fn shared<'n>(fixed: &[Vec<&'n str>]) -> Vec<&'n str> {
+    fixed
+        .first()
+        .into_iter()
+        .flatten()
+        .copied()
+        .filter(|network| fixed.iter().all(|on| on.contains(network)))
         .collect()
 }
 
 /// The network the members speak on, and whether the block writes it: the
-/// one they share at fixed addresses, or the one written among several.
+/// one they share at fixed addresses, or the one written among several --
+/// none where they share several and the block names none, which is added
+/// to `missing`, the choice of the site at its index in the project's.
 fn network<'c>(
     path: &str,
-    block: &Spanned<Block>,
+    (index, site): (usize, &super::Site),
+    block: &Spanned<SiteCluster>,
     members: &[(&Spanned<String>, &'c Config)],
-) -> Result<(&'c str, bool), Error> {
-    let shared = shared(members);
+    missing: &mut Vec<crate::choices::Missing>,
+) -> Result<Option<(&'c str, bool)>, Error> {
+    let fixed: Vec<Vec<&'c str>> = members
+        .iter()
+        .map(|(_, config)| {
+            config
+                .networks
+                .iter()
+                .filter(|on| on.address.value.fixed().is_some())
+                .map(|on| on.name.value.as_str())
+                .collect()
+        })
+        .collect();
+    let shared = shared(&fixed);
     let listed = || {
         shared
             .iter()
@@ -703,7 +800,7 @@ fn network<'c>(
             .collect::<Vec<_>>()
             .join(", ")
     };
-    match (&block.value.network, shared.as_slice()) {
+    match (&block.value.advertised_on, shared.as_slice()) {
         (_, []) => Err(refused(
             path,
             at(block),
@@ -717,40 +814,32 @@ fn network<'c>(
              lease could move: put every member on one network, each at an address written \
              or derived from its name",
         )),
-        (None, [one]) => Ok((one, false)),
-        (None, _) => Err(refused(
-            path,
-            at(block),
-            "sites.cluster.network",
-            (
-                "a cluster whose members share several networks, and none named",
-                "`network:`, the one they speak on",
-            ),
-            listed(),
-            "which network carries the cluster is a choice where there are several: write \
-             `network:` in the block",
-        )),
+        (None, [one]) => Ok(Some((one, false))),
+        (None, several) => {
+            missing.push(asked(path, (index, site), block, several));
+            Ok(None)
+        }
         (Some(written), [one]) => Err(refused(
             path,
             at(written),
-            "sites.cluster.network",
+            "sites.cluster.advertised_on",
             (
-                "a network written where it follows from the members",
-                "no `network:`: the one network they share is it",
+                "a choice written where it does not apply: the members share one network",
+                "no `advertised_on:`: the one network they share is the cluster's",
             ),
             format!("{:?}, where {one:?} is the only one", written.value),
             "the members share one network at fixed addresses, and that is the cluster's: take \
-             `network:` out",
+             `advertised_on:` out",
         )),
         (Some(written), several) => several
             .iter()
             .find(|network| **network == written.value)
-            .map(|network| (*network, true))
+            .map(|network| Some((*network, true)))
             .ok_or_else(|| {
                 refused(
                     path,
                     at(written),
-                    "sites.cluster.network",
+                    "sites.cluster.advertised_on",
                     (
                         "a network not every member is on at a fixed address",
                         "one of the networks they share",
@@ -762,9 +851,153 @@ fn network<'c>(
     }
 }
 
+/// The choice of the network a site's cluster speaks on, among the
+/// `several` its members share at fixed addresses, not written in its
+/// `block` of the project file `path`: the site's at its index in the
+/// project's, nothing recommended.
+fn asked(
+    path: &str,
+    (index, site): (usize, &super::Site),
+    block: &Spanned<SiteCluster>,
+    several: &[&str],
+) -> crate::choices::Missing {
+    let after = block
+        .value
+        .machines
+        .iter()
+        .map(|named| named.defined.line())
+        .chain([block.defined.line()])
+        .max()
+        .unwrap_or_default();
+    let indent =
+        " ".repeat(usize::try_from(block.defined.column().saturating_sub(1)).unwrap_or_default());
+    let listed: Vec<String> = several
+        .iter()
+        .map(|network| format!("{network:?}"))
+        .collect();
+    crate::choices::Missing {
+        path: path.to_owned(),
+        field: "sites.cluster.advertised_on".to_owned(),
+        after,
+        replaces: None,
+        text: format!(
+            "{indent}advertised_on: {NETWORK}  # one of {}: the network the members know each \
+             other by",
+            several.join(", ")
+        ),
+        recommended: None,
+        why: format!(
+            "the members of {}'s cluster share several networks at fixed addresses -- {} -- \
+             and which one etcd and the API servers speak on, and the pods' tunnels cross, is \
+             the operator's to choose: two may rightly choose apart, by what each network \
+             carries and how fast it is (decision 0100)",
+            site.name.value,
+            listed.join(", ")
+        ),
+        command: format!(
+            "atomos site set {} cluster.advertised_on={NETWORK}",
+            site.name.value
+        ),
+        fill: crate::choices::Fill::ClusterNetwork(
+            index,
+            several
+                .first()
+                .map_or_else(String::new, |first| (*first).to_owned()),
+        ),
+    }
+}
+
+/// Each site's cluster whose members share several networks at fixed
+/// addresses and whose block names none, added to `missing` with the
+/// project's other choices not written (S-CLASS-7): asked of the machines
+/// `read` of the project file `project_path` -- each its entry, its file's
+/// path and the file read -- before any is assembled, from the networks
+/// each member is to be on at a fixed address. A cluster some member of
+/// which is not read is asked nothing here: where the members are
+/// assembled, it is refused ([`clustered`]).
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at a member's address that assembling it refuses: an
+/// address written that is no host of its network's range, or no address,
+/// or a network with no host left for one derived from a name.
+pub(crate) fn unwritten(
+    project: &Project,
+    project_path: &str,
+    read: &[(&Entry, String, ImageFile)],
+    missing: &mut Vec<crate::choices::Missing>,
+) -> Result<(), Error> {
+    let is_read = |named: &Spanned<String>| {
+        read.iter()
+            .any(|(entry, ..)| entry.name.value == named.value)
+    };
+    let asked_of: Vec<(usize, &super::Site, &Spanned<SiteCluster>)> = project
+        .sites
+        .iter()
+        .enumerate()
+        .filter_map(|(index, site)| Some((index, site, site.cluster.as_ref()?)))
+        .filter(|(_, _, block)| {
+            block.value.advertised_on.is_none() && block.value.machines.iter().all(is_read)
+        })
+        .collect();
+    if asked_of.is_empty() {
+        return Ok(());
+    }
+    let named = super::network_plan::addresses_from_names(project, project_path, read)?;
+    for (index, site, block) in asked_of {
+        // In the block's order, as its members are assembled.
+        let mut fixed = Vec::with_capacity(block.value.machines.len());
+        for member in &block.value.machines {
+            for (machine, from_names) in read
+                .iter()
+                .zip(&named)
+                .filter(|((entry, ..), _)| entry.name.value == member.value)
+            {
+                fixed.push(at_fixed_addresses(project, machine, from_names)?);
+            }
+        }
+        if let several @ [_, _, ..] = shared(&fixed).as_slice() {
+            missing.push(asked(project_path, (index, site), block, several));
+        }
+    }
+    Ok(())
+}
+
+/// The networks the machine `read` is to be on at a fixed address, in its
+/// file's order, as assembling it puts its addresses: one of `from_names`,
+/// derived from its name, or the address its attachment writes or its
+/// network's range gives its provider.
+fn at_fixed_addresses<'r>(
+    project: &Project,
+    (entry, path, file): &'r (&Entry, String, ImageFile),
+    from_names: &[super::network_plan::FromAName],
+) -> Result<Vec<&'r str>, Error> {
+    let many = entry.instances.value == Instances::Many;
+    let mut on = Vec::new();
+    for (index, attachment) in file.networks.iter().enumerate() {
+        let fixed = if from_names.iter().any(|from| from.attachment == index) {
+            true
+        } else {
+            project
+                .network(&attachment.network.value)
+                .map(|declared| super::assemble::address(declared, path, attachment, many))
+                .transpose()?
+                .is_some_and(|address| address.value.fixed().is_some())
+        };
+        if fixed {
+            on.push(attachment.network.value.as_str());
+        }
+    }
+    Ok(on)
+}
+
 /// No network of the project within the pods' or the services' addresses,
 /// which every member routes to itself or its peers.
-fn outside_the_pods(project: &Project, path: &str, block: &Spanned<Block>) -> Result<(), Error> {
+fn outside_the_pods(
+    project: &Project,
+    path: &str,
+    block: &Spanned<SiteCluster>,
+) -> Result<(), Error> {
     for declared in &project.networks {
         let Some(range) = declared
             .range
@@ -802,8 +1035,76 @@ fn outside_the_pods(project: &Project, path: &str, block: &Spanned<Block>) -> Re
 
 #[cfg(test)]
 mod tests {
-    use super::{POD_PREFIX, POD_RANGE, SERVICE_RANGE, SERVICES};
+    use super::{POD_PREFIX, POD_RANGE, SERVICE_RANGE, SERVICES, clustered};
+    use crate::error::Error;
     use crate::schema::networks::{Fixed, parse_cidr};
+
+    /// A site's cluster of three on `lab` and `storage`, `advertised` its
+    /// block's last line.
+    fn cluster_on_two_networks(advertised: &str) -> String {
+        format!(
+            "name: lab\nsites:\n  - name: lab\n    timezone: UTC\n    people: 10\n    cluster:\n      \
+             machines: [node1, node2, node3]\n{advertised}networks:\n  - name: lab\n    range: \
+             10.9.1.0/24\n    internet: none\n  - name: storage\n    range: 10.9.2.0/24\n    \
+             internet: none\nmachines:\n  - name: node1\n    instances: one\n  - name: node2\n    \
+             instances: one\n  - name: node3\n    instances: one\n"
+        )
+    }
+
+    /// A member's file, on both networks at the host `last` of each.
+    fn on_both_networks(last: u8) -> String {
+        format!(
+            "target: vm\nnetworks:\n  - network: lab\n    address: 10.9.1.{last}\n  - network: \
+             storage\n    address: 10.9.2.{last}\npools:\n  - name: data\n    capacity: 8GiB\n    \
+             disks: 1\n    encrypted: true\nvault:\n  unlock: hypervisor\nacknowledge:\n  - \
+             warning: pool-without-integrity\n    subject: data\n    because: the hypervisor \
+             keeps the disk on redundant storage\n"
+        )
+    }
+
+    /// Verifies: S-CLASS-7. Technique: one case. Oracle: specification.
+    ///
+    /// Where members reach their assembly with several networks shared and
+    /// none named -- which the project's choices ask first, with the
+    /// others -- the cluster asks it again, rather than pick one.
+    #[test]
+    fn several_networks_reached_unasked_are_asked_where_the_members_are_assembled() {
+        let files = [
+            on_both_networks(11),
+            on_both_networks(12),
+            on_both_networks(13),
+        ];
+        let machines: Vec<(&str, String, &str)> = ["node1", "node2", "node3"]
+            .into_iter()
+            .zip(&files)
+            .map(|(name, file)| (name, format!("{name}.atomos.yaml"), file.as_str()))
+            .collect();
+        let given: Vec<(&str, &str, &str)> = machines
+            .iter()
+            .map(|(name, path, file)| (*name, path.as_str(), *file))
+            .collect();
+        // Assembled with the network named, then asked of a project that
+        // names none.
+        let named = cluster_on_two_networks("      advertised_on: lab\n");
+        let configs = crate::recommended::assembled(crate::project::FILE, &named, &given);
+        let project = crate::project::read(crate::project::FILE, &cluster_on_two_networks(""));
+        assert!(configs.is_ok() && project.is_ok());
+        for (configs, project) in configs.into_iter().zip(project) {
+            let mut assembled: Vec<_> = project
+                .machines
+                .iter()
+                .zip(configs)
+                .map(|(entry, config)| (entry, entry.file(), config))
+                .collect();
+            let refusal = clustered(&project, crate::project::FILE, &mut assembled);
+            assert!(matches!(
+                &refusal,
+                Err(Error::Unwritten(unwritten))
+                    if unwritten.missing.iter().map(|missing| missing.field.as_str())
+                        .eq(["sites.cluster.advertised_on"])
+            ));
+        }
+    }
 
     #[test]
     fn the_ranges_said_are_the_ranges_compared() {

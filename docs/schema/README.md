@@ -1470,14 +1470,11 @@ workloads:
   bound beside a mount is refused: copies cannot share the volume, so it
   gets no more copies under load either. Its `memory`, the memory one copy
   is granted, is a choice nothing recommends. Its `command` is the program
-  and its arguments where not the image's own, and `own_access: false` says
-  the application keeps no access rules of its own -- no users or roles a
-  restore brings back -- where the conservative answer assumes it does. Its
-  `security_documents` are what the image's supplier says of it -- a
-  CycloneDX bill, OpenVEX or CycloneDX statements -- each a file of the
-  repository by its path from the project's file, held by `atomos validate`
-  to the digest `image` is pinned by, as a copy's are to the bytes copied
-  (decision 0281).
+  and its arguments where not the image's own. Its `security_documents` are
+  what the image's supplier says of it -- a CycloneDX bill, OpenVEX or
+  CycloneDX statements -- each a file of the repository by its path from the
+  project's file, held by `atomos validate` to the digest `image` is pinned
+  by, as a copy's are to the bytes copied (decision 0281).
 - **A database's own lines.** Its `extensions`, each created in it, named as
   `CREATE EXTENSION` takes them, from the reviewed list (DAS-108); its
   `connection_limit`, its share of the cluster's connections, a choice where

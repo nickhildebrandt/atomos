@@ -39,10 +39,12 @@ use atomos_brake::kept::NAME;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
+use super::derived::{Availability, Derivation, Derived};
 use super::observation::Metrics;
 use super::units::{Duration, Program, Share, Size, named};
 use super::{at, once, validate_absolute_path};
 use crate::error::Error;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Shaped, Value, Word};
 
 /// One workload.
 #[derive(Debug, Deserialize)]
@@ -92,9 +94,10 @@ pub struct Workload {
     #[serde(default)]
     pub uses: Vec<WorkloadUse>,
     /// Whether it keeps access rules of its own (per-service restore
-    /// §5.2.5): a fact; absent, assumed that it does.
+    /// §5.2.5): refused wherever it is written until the per-service restore
+    /// reads it ([`super::removed::OwnAccess`]).
     #[serde(default)]
-    pub own_access: Option<Spanned<bool>>,
+    pub own_access: super::removed::Removed<super::removed::OwnAccess>,
     /// The endpoint it serves its own metrics at, where it serves any
     /// (decision 0278 section 1).
     #[serde(default)]
@@ -142,7 +145,7 @@ pub struct Workload {
     /// any value at all, so that a file that writes it is refused saying
     /// where it follows from, whatever it writes.
     #[serde(default)]
-    pub availability: Option<Spanned<serde::de::IgnoredAny>>,
+    pub availability: Option<Spanned<Derived<Availability>>>,
     /// What the supplier of its image says of it (decision 0281, R3;
     /// roadmap M4.105): the image's bill of materials and its statements on
     /// vulnerabilities, each a file of the project's repository by its path
@@ -167,7 +170,7 @@ pub enum Access {
 impl Access {
     /// As the file writes it.
     #[must_use]
-    pub fn word(self) -> &'static str {
+    pub const fn word(self) -> &'static str {
         match self {
             Self::Read => "read",
             Self::Write => "write",
@@ -192,13 +195,368 @@ pub enum ProtectionNeed {
 impl ProtectionNeed {
     /// As the file writes it.
     #[must_use]
-    pub fn word(self) -> &'static str {
+    pub const fn word(self) -> &'static str {
         match self {
             Self::Normal => "normal",
             Self::High => "high",
             Self::VeryHigh => "very_high",
         }
     }
+}
+
+impl Shaped for Access {
+    const SHAPE: Shape = {
+        let (Some(Self::Read | Self::Write) | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: Self::Read.word(),
+                help: "Its data read, nothing written: a recovery may start there.",
+            },
+            Word {
+                word: Self::Write.word(),
+                help: "Its whole service, writes too: the conservative assumption.",
+            },
+        ]))
+    };
+}
+
+impl Shaped for ProtectionNeed {
+    const SHAPE: Shape = {
+        let (Some(Self::Normal | Self::High | Self::VeryHigh) | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: Self::Normal.word(),
+                help: "The harm a loss does is limited and manageable: the baseline the \
+                    standard protection is built for.",
+            },
+            Word {
+                word: Self::High.word(),
+                help: "The harm can be considerable.",
+            },
+            Word {
+                word: Self::VeryHigh.word(),
+                help: "The harm can reach an existentially threatening, catastrophic extent.",
+            },
+        ]))
+    };
+}
+
+impl Described for Workload {
+    const BLOCK: &'static Block = {
+        let (
+            name,
+            image,
+            command,
+            minimum_replicas,
+            maximum_replicas,
+            memory,
+            database,
+            migrations,
+            key_value_stores,
+            buckets,
+            mounts,
+            uses,
+            own_access,
+            metrics,
+            dashboards,
+            tolerable_downtime,
+            recovery_time,
+            recovery_point,
+            minimum_access,
+            minimum_capacity,
+            confidentiality,
+            integrity,
+            availability,
+            security_documents,
+        ) = match None::<&Self> {
+            Some(Self {
+                name,
+                image,
+                command,
+                minimum_replicas,
+                maximum_replicas,
+                memory,
+                database,
+                migrations,
+                key_value_stores,
+                buckets,
+                mounts,
+                uses,
+                own_access,
+                metrics,
+                dashboards,
+                tolerable_downtime,
+                recovery_time,
+                recovery_point,
+                minimum_access,
+                minimum_capacity,
+                confidentiality,
+                integrity,
+                availability,
+                security_documents,
+            }) => (
+                Some(name),
+                Some(image),
+                Some(command),
+                Some(minimum_replicas),
+                Some(maximum_replicas),
+                Some(memory),
+                Some(database),
+                Some(migrations),
+                Some(key_value_stores),
+                Some(buckets),
+                Some(mounts),
+                Some(uses),
+                Some(own_access),
+                Some(metrics),
+                Some(dashboards),
+                Some(tolerable_downtime),
+                Some(recovery_time),
+                Some(recovery_point),
+                Some(minimum_access),
+                Some(minimum_capacity),
+                Some(confidentiality),
+                Some(integrity),
+                Some(availability),
+                Some(security_documents),
+            ),
+            None => (
+                None, None, None, None, None, None, None, None, None, None, None, None, None, None,
+                None, None, None, None, None, None, None, None, None, None,
+            ),
+        };
+        &Block {
+            name: "Workload",
+            help: "An application the project runs in its cluster.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    name,
+                    "name",
+                    Kind::Identity,
+                    Absence::Refused(
+                        "the workload's name, <name>.<domain> and its identity's last part",
+                    ),
+                    "Its name, which it is known by and reached at, `<name>.<domain>`.",
+                ),
+                Field::of(
+                    image,
+                    "image",
+                    Kind::Fact,
+                    Absence::Refused(
+                        "the image it runs, pinned by its digest; nothing else says which program \
+                            it is",
+                    ),
+                    "The image it runs, named with its digest so that it is always the same \
+                        image.",
+                ),
+                Field::of(
+                    command,
+                    "command",
+                    Kind::Fact,
+                    Absence::Derived("the image's own program"),
+                    "The program it runs, where not the image's own entry point.",
+                ),
+                Field::of(
+                    minimum_replicas,
+                    "minimum_replicas",
+                    Kind::Choice,
+                    Absence::Unwritten(
+                        "choice-not-written: on a workload that mounts no volume, the fewest \
+                            copies that run; 2 is recommended, or the `maximum_replicas` written \
+                            where that is fewer; refused written beside a mount, which makes it \
+                            one",
+                    ),
+                    "The fewest copies of it that run, however idle it is, where it mounts no \
+                        volume.",
+                )
+                .recommending(crate::workload::choices::recommended_minimum_replicas),
+                Field::of(
+                    maximum_replicas,
+                    "maximum_replicas",
+                    Kind::Choice,
+                    Absence::Unwritten(
+                        "choice-not-written: on a workload that mounts no volume, the most copies \
+                            that run under load; nothing is recommended, as only the operator \
+                            knows the bound; refused written beside a mount, which makes it one",
+                    ),
+                    "The most copies of it that run, however busy it is, where it mounts no \
+                        volume: between the fewest and the most, its processor and memory use \
+                        decide; equal to the fewest, that many run always.",
+                ),
+                Field::of(
+                    memory,
+                    "memory",
+                    Kind::Choice,
+                    Absence::Unwritten(
+                        "choice-not-written: on every workload, the memory one copy is granted; \
+                            nothing is recommended, as only the application's load says",
+                    ),
+                    "The memory one copy of it may use, guaranteed and at most.",
+                ),
+                Field::of(
+                    database,
+                    "database",
+                    Kind::Fact,
+                    Absence::Nothing("none: no database"),
+                    "The database it uses, by name, which no other workload uses.",
+                ),
+                Field::of(
+                    migrations,
+                    "migrations",
+                    Kind::Feature,
+                    Absence::Nothing(
+                        "none, where the workload has no database; beside `database` refused \
+                            absent: how its schema changes is a fact only the image's maker knows \
+                            (the platform-services research, \u{a7}4.3), which its `command` \
+                            writes -- a block holds others, so the fact is its leaves' kind",
+                    ),
+                    "How it changes its database's tables when a new version comes.",
+                ),
+                Field::of(
+                    key_value_stores,
+                    "key_value_stores",
+                    Kind::Fact,
+                    Absence::Nothing("none: no key-value store"),
+                    "The key-value stores it uses, by name, which no other workload uses.",
+                ),
+                Field::of(
+                    buckets,
+                    "buckets",
+                    Kind::Fact,
+                    Absence::Nothing("none: no bucket"),
+                    "The buckets it uses, by name, which no other workload uses.",
+                ),
+                Field::of(
+                    mounts,
+                    "mounts",
+                    Kind::List,
+                    Absence::Nothing(
+                        "none: no volume, and the workload is spread by the scheduler",
+                    ),
+                    "The volumes it mounts, each at the path the image expects.",
+                ),
+                Field::of(
+                    uses,
+                    "uses",
+                    Kind::List,
+                    Absence::Nothing("none: it calls no other workload"),
+                    "The other workloads it calls.",
+                ),
+                Field::of(
+                    own_access,
+                    "own_access",
+                    Kind::Removed,
+                    Absence::Nothing(
+                        "none: refused wherever it is written, as nothing reads it before the \
+                            per-service restore (roadmap M10.30, M10.31)",
+                    ),
+                    "Whether it keeps access rules of its own: refused until atomos reads it.",
+                ),
+                Field::of(
+                    metrics,
+                    "metrics",
+                    Kind::Part,
+                    Absence::Nothing(
+                        "none: its folder, dashboard and data sources are there all the same \
+                            (decision 0278 section 1)",
+                    ),
+                    "The endpoint it serves its own metrics at, where it serves any.",
+                ),
+                Field::of(
+                    dashboards,
+                    "dashboards",
+                    Kind::Fact,
+                    Absence::Nothing("none: the dashboard atomos makes for it alone"),
+                    "The dashboards people wrote for it, each a file of the project's \
+                        repository, by its path from the project's file.",
+                ),
+                Field::of(
+                    tolerable_downtime,
+                    "tolerable_downtime",
+                    Kind::Fact,
+                    Absence::Nothing(
+                        "none: it states none, and none is judged but what the workloads that \
+                            depend on it tolerate (decision 0084)",
+                    ),
+                    "Its maximum tolerable period of disruption (MTPD, ISO 22301 8.2.2; BSI \
+                        200-4): how long it may be down before the harm is unacceptable.",
+                ),
+                Field::of(
+                    recovery_time,
+                    "recovery_time",
+                    Kind::Fact,
+                    Absence::Derived("derived from `tolerable_downtime`"),
+                    "Its recovery time objective (RTO, ISO 22300; BSI 200-4): within how long \
+                        it is to serve again at its minimum level; at most `tolerable_downtime`.",
+                ),
+                Field::of(
+                    recovery_point,
+                    "recovery_point",
+                    Kind::Fact,
+                    Absence::Nothing(
+                        "none stated: nothing is judged against it, but what the workloads that \
+                            depend on it state (decision 0084)",
+                    ),
+                    "Its recovery point objective (RPO, ISO 22300; BSI 200-4): how much of its \
+                        data, as time, a recovery may lose.",
+                ),
+                Field::of(
+                    minimum_access,
+                    "minimum_access",
+                    Kind::Fact,
+                    Absence::Assumed("`write`: recovery means full service (D5)"),
+                    "The access its minimum business continuity objective (MBCO, ISO 22300; \
+                        ISO/IEC 27031) asks back first.",
+                ),
+                Field::of(
+                    minimum_capacity,
+                    "minimum_capacity",
+                    Kind::Fact,
+                    Absence::Assumed("`100%` (D5)"),
+                    "The share of its capacity its minimum business continuity objective asks \
+                        back first.",
+                ),
+                Field::of(
+                    confidentiality,
+                    "confidentiality",
+                    Kind::Fact,
+                    Absence::Assumed(
+                        "`normal`, the baseline the standard protection is built for, unless \
+                            what depends on it needs more",
+                    ),
+                    "The protection need of its data's confidentiality (BSI 200-2, section 8.2.1).",
+                ),
+                Field::of(
+                    integrity,
+                    "integrity",
+                    Kind::Fact,
+                    Absence::Assumed(
+                        "`normal`, the baseline the standard protection is built for, unless \
+                            what depends on it needs more",
+                    ),
+                    "The protection need of its data's integrity, as `confidentiality`.",
+                ),
+                Field::of(
+                    availability,
+                    "availability",
+                    Kind::Consequence,
+                    Absence::Derived(Availability::FOLLOWS),
+                    "The protection need of its availability.",
+                ),
+                Field::of(
+                    security_documents,
+                    "security_documents",
+                    Kind::Fact,
+                    Absence::Nothing("none: no supplier's document is read for the image"),
+                    "The documents the supplier of its image publishes of it -- the image's bill \
+                        of materials and its statements on vulnerabilities, CycloneDX's JSON or \
+                        OpenVEX --, each a file of the project's repository by its path from the \
+                        project's file, held to the digest `image` is pinned by.",
+                ),
+            ],
+        }
+    };
 }
 
 /// How a workload writes its database's schema: exactly one source
@@ -216,6 +574,47 @@ pub struct Migrations {
     pub at_start: Option<Spanned<bool>>,
 }
 
+impl Described for Migrations {
+    const BLOCK: &'static Block = {
+        let (command, at_start) = match None::<&Self> {
+            Some(Self { command, at_start }) => (Some(command), Some(at_start)),
+            None => (None, None),
+        };
+        &Block {
+            name: "Migrations",
+            help: "How a workload changes its database's tables when a new version comes.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    command,
+                    "command",
+                    Kind::Fact,
+                    Absence::Nothing(
+                        "none, where `at_start` is written; beside `database` otherwise refused \
+                            absent: the program of the image that migrates its schema, a fact only \
+                            the image's maker knows (the platform-services research, \u{a7}4.3)",
+                    ),
+                    "A program of the image that changes the tables, run once before the new \
+                        version starts.",
+                ),
+                Field::of(
+                    at_start,
+                    "at_start",
+                    Kind::Standard,
+                    Absence::Standard(
+                        "the migrator's command, the standard; written `true` where the \
+                            application migrates itself when it starts -- the warning \
+                            `database-migrates-at-start`; `false`, which does nothing, is turned \
+                            away",
+                    ),
+                    "That the application changes the tables itself whenever it starts, which \
+                        the build warns of.",
+                ),
+            ],
+        }
+    };
+}
+
 /// A volume a workload mounts.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -224,6 +623,38 @@ pub struct VolumeMount {
     pub volume: Spanned<String>,
     /// Where the image expects it, a path in the image's own tree.
     pub path: Spanned<String>,
+}
+
+impl Described for VolumeMount {
+    const BLOCK: &'static Block = {
+        let (volume, path) = match None::<&Self> {
+            Some(Self { volume, path }) => (Some(volume), Some(path)),
+            None => (None, None),
+        };
+        &Block {
+            name: "VolumeMount",
+            help: "A volume a workload mounts.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    volume,
+                    "volume",
+                    Kind::Fact,
+                    Absence::Refused("the volume mounted, by its name"),
+                    "The volume, by name.",
+                ),
+                Field::of(
+                    path,
+                    "path",
+                    Kind::Fact,
+                    Absence::Refused(
+                        "where the volume appears in the container, an absolute path, once",
+                    ),
+                    "Where the image expects it, a path in the image's own tree.",
+                ),
+            ],
+        }
+    };
 }
 
 /// Another workload a workload calls.
@@ -238,6 +669,42 @@ pub struct WorkloadUse {
     pub restore: Option<Spanned<Restore>>,
 }
 
+impl Described for WorkloadUse {
+    const BLOCK: &'static Block = {
+        let (workload, restore) = match None::<&Self> {
+            Some(Self { workload, restore }) => (Some(workload), Some(restore)),
+            None => (None, None),
+        };
+        &Block {
+            name: "WorkloadUse",
+            help: "Another workload a workload calls.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    workload,
+                    "workload",
+                    Kind::Fact,
+                    Absence::Refused("the workload it calls, by its name"),
+                    "The workload, by name.",
+                ),
+                Field::of(
+                    restore,
+                    "restore",
+                    Kind::Choice,
+                    Absence::Unwritten(
+                        "choice-not-written: where both workloads keep data that is backed up, \
+                            whether they come back to one instant; `together` is recommended; \
+                            refused written elsewhere",
+                    ),
+                    "Whether the two come back from a backup to the same moment, where both \
+                        keep data that is backed up.",
+                )
+                .recommending(crate::workload::choices::recommended_restore),
+            ],
+        }
+    };
+}
+
 /// Whether two workloads are restored as one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -248,10 +715,26 @@ pub enum Restore {
     Apart,
 }
 
+impl Shaped for Restore {
+    const SHAPE: Shape = {
+        let (Some(Self::Together | Self::Apart) | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: Self::Together.word(),
+                help: "To one instant, as one consistency group.",
+            },
+            Word {
+                word: Self::Apart.word(),
+                help: "Each to its own.",
+            },
+        ]))
+    };
+}
+
 impl Restore {
     /// As the file writes it.
     #[must_use]
-    pub fn word(self) -> &'static str {
+    pub const fn word(self) -> &'static str {
         match self {
             Self::Together => "together",
             Self::Apart => "apart",
@@ -368,10 +851,7 @@ pub(crate) fn validate(path: &str, workloads: &[Workload]) -> Result<(), Error> 
                     "no such line: it follows from `tolerable_downtime`",
                 ),
                 "`availability` written".to_owned(),
-                "take it out: BSI 200-2 defines the availability category by the tolerable \
-                 downtime -- more than 24 hours normal, one to 24 hours high, less than one hour \
-                 very high -- so it is derived from `tolerable_downtime` and printed, never \
-                 said twice (decision 0084)",
+                &format!("take it out: {}", Availability::FOLLOWS),
             ));
         }
         super::files::validate_documents(

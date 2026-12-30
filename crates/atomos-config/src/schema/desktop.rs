@@ -49,6 +49,7 @@ use atomos_yaml::Spanned;
 use serde::Deserialize;
 
 use crate::error::Error;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Shaped, Value, Word};
 
 /// Where the atomos Manual's HTML is on a machine with a desktop session: the
 /// path Debian's package lays it at too (Q-407), and the one every app's Help
@@ -254,6 +255,32 @@ impl Desktop {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Application(pub &'static Program);
 
+/// An application's name is a word of the one list the table of programs
+/// holds ([`atomos_programs::APPLICATIONS`]), generated from the
+/// manifests: a closed list like every other of the registry (the
+/// coordinator, 2026-12-27, ruling on Application's closed list).
+impl Shaped for Application {
+    const SHAPE: Shape = Shape::Value(Value::Word(&WORDS));
+}
+
+/// The words of [`atomos_programs::APPLICATIONS`], each with its help, as
+/// the registry writes a closed list: made from the one list when this
+/// crate is built, never a second list typed beside it.
+const WORDS: [Word; atomos_programs::APPLICATIONS.len()] = {
+    const NONE: Word = Word { word: "", help: "" };
+    let mut words = [NONE; atomos_programs::APPLICATIONS.len()];
+    let mut at = 0;
+    while at < words.len() {
+        let application = &atomos_programs::APPLICATIONS[at];
+        words[at] = Word {
+            word: application.word,
+            help: application.help,
+        };
+        at += 1;
+    }
+    words
+};
+
 impl std::fmt::Debug for Application {
     /// By the name a configuration writes, which a refusal shows.
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -264,31 +291,38 @@ impl std::fmt::Debug for Application {
 impl<'de> Deserialize<'de> for Application {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let word = String::deserialize(deserializer)?;
-        atomos_programs::applications()
-            .into_iter()
-            .find(|program| name(program) == word)
-            .map(Self)
+        atomos_programs::APPLICATIONS
+            .iter()
+            .find(|application| application.word == word)
+            .map(|application| Self(application.program))
             .ok_or_else(|| serde::de::Error::custom(unknown(&word)))
     }
 }
 
-/// The name a configuration writes `program` by, where it is an
-/// application: its one word ([`Program::word`]) in `snake_case`, as every
-/// value of the file is written (rules.md, "Words") -- `text_editor` for
-/// `atomos-text-editor`.
+/// The name a configuration writes `program` by: an application's word of
+/// the one list ([`atomos_programs::APPLICATIONS`]) -- `text_editor` for
+/// `atomos-text-editor`, as every value of the file is written (rules.md,
+/// "Words") --, and a program of the session, which no configuration
+/// names, by its one word ([`Program::word`]) written the same way --
+/// `system_settings` for `atomos-system-settings`.
 #[must_use]
 pub fn name(program: &Program) -> String {
-    program.word().replace('-', "_")
+    atomos_programs::APPLICATIONS
+        .iter()
+        .find(|application| application.program == program)
+        .map_or_else(
+            || program.word().replace('-', "_"),
+            |application| application.word.to_owned(),
+        )
 }
 
 /// What a name of no application is refused with: the nearest names, and
 /// every name there is.
 fn unknown(word: &str) -> String {
-    let names: Vec<String> = atomos_programs::applications()
-        .into_iter()
-        .map(name)
+    let words: Vec<&str> = atomos_programs::APPLICATIONS
+        .iter()
+        .map(|application| application.word)
         .collect();
-    let words: Vec<&str> = names.iter().map(String::as_str).collect();
     let near = atomos_yaml::near::nearest(word, words.iter().copied());
     let meant = if near.is_empty() {
         String::new()
@@ -301,6 +335,62 @@ fn unknown(word: &str) -> String {
          are never named",
         atomos_yaml::near::either(&words)
     )
+}
+
+impl Described for Desktop {
+    const BLOCK: &'static Block = {
+        let (users, applications, without) = match None::<&Self> {
+            Some(Self {
+                users,
+                applications,
+                without,
+            }) => (Some(users), Some(applications), Some(without)),
+            None => (None, None, None),
+        };
+        &Block {
+            name: "Desktop",
+            help: "The desktop session.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    users,
+                    "users",
+                    Kind::Fact,
+                    Absence::Refused(
+                        "the people who sit at the machine, persons `users` declares; nobody is \
+                            guessed to, and a session for nobody is refused",
+                    ),
+                    "The people who sit at the machine: persons' accounts `users` declares, each \
+                        once -- one, until the login screen exists. Required: a desktop session \
+                        is for the people it names.",
+                ),
+                Field::of(
+                    applications,
+                    "applications",
+                    Kind::Narrowing,
+                    Absence::Nothing(
+                        "none: every application of the atomos Desktop Utilities, one atomos adds \
+                            later too",
+                    ),
+                    "The applications the desktop takes, these alone, each once: `[]` for the \
+                        session alone. Not beside `without`; absent, with it absent too, every \
+                        application.",
+                ),
+                Field::of(
+                    without,
+                    "without",
+                    Kind::Narrowing,
+                    Absence::Nothing(
+                        "none: every application of the atomos Desktop Utilities, one atomos adds \
+                            later too",
+                    ),
+                    "The applications the desktop leaves out, each once, of every one it would \
+                        take: an application atomos adds later comes all the same. Not beside \
+                        `applications`.",
+                ),
+            ],
+        }
+    };
 }
 
 /// The HTML pages of the manual's desktop part, relative to [`MANUAL`],

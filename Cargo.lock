@@ -3702,6 +3702,7 @@ name = "atomos-programs"
 version = "0.1.0"
 dependencies = [
  "atomos-cargo-workspace",
+ "atomos-desktop-entry",
  "atomos-error",
  "atomos-namespace",
  "atomos-testkit",
