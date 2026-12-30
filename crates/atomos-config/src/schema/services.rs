@@ -1127,6 +1127,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
             "capability",
         )?;
         once(path, &service.families, "services.families", "family")?;
+        raw_hardware_beside_its_device(path, service)?;
         if let Some(root) = service.root.as_ref().filter(|root| !root.value) {
             return Err(crate::error::Invalid {
                 path: path.to_owned(),
@@ -1143,6 +1144,41 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
         }
     }
     Ok(())
+}
+
+/// `CAP_SYS_RAWIO` only beside a device word, which names the hardware it
+/// reaches (the coordinator's ruling of 2026-12-30 05:10 on foreignceiling's
+/// review): what the capability is for -- a command passed through to a
+/// disk, a model-specific register, `/dev/mem` -- each goes through a
+/// device, and alone it is void, as `PrivateDevices=`, which a service
+/// granted no device has, takes it out of the bounding set again
+/// (systemd.exec(5)). Port input and output of its own (`ioperm`, `iopl`,
+/// `@raw-io`) is never opened for a service of the project's.
+fn raw_hardware_beside_its_device(path: &str, service: &Service) -> Result<(), Error> {
+    let Some(raw) = service
+        .capabilities
+        .iter()
+        .find(|capability| capability.value == GrantedCapability::SysRawio)
+    else {
+        return Ok(());
+    };
+    if !service.devices.is_empty() {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(raw),
+        field: "services.capabilities".to_owned(),
+        problem: "CAP_SYS_RAWIO granted with no device".to_owned(),
+        expected: "CAP_SYS_RAWIO beside the device word it reaches, in devices".to_owned(),
+        found: "CAP_SYS_RAWIO".to_owned(),
+        remedy: "the capability reaches hardware through a device -- a disk's commands, a \
+                 register, memory -- and without one it is void, as a service granted no \
+                 device has a /dev of its own; name the device it is for in devices, or grant \
+                 it no CAP_SYS_RAWIO"
+            .to_owned(),
+    }
+    .at())
 }
 
 /// Its program lies where the image lays code, `/usr` or `/opt`: the one
@@ -1183,10 +1219,25 @@ fn its_program_is_the_image_s(path: &str, service: &Service) -> Result<(), Error
 /// Its credentials: each name once and one systemd takes for a file in
 /// the credentials directory, each secret a vault reference -- whether the
 /// vault holds it is checked with the rest of the references
-/// ([`Config::references`]).
+/// ([`Config::references`]) -- and none for a service granted root, which
+/// the keyring gives nothing (§12b: it takes a process of root's that asks
+/// it for systemd setting a unit's credentials up).
 fn credentials(path: &str, service: &Service) -> Result<(), Error> {
     for (index, credential) in service.credentials.iter().enumerate() {
         let name = &credential.value.name;
+        if service.as_root() {
+            return Err(invalid(
+                path,
+                name,
+                "services.credentials.name",
+                "a credential handed to a service granted root",
+                "credentials for a service that runs as an account of its own",
+                "the keyring takes a process of root's that asks it for systemd setting a \
+                 unit's credentials up, and so gives a unit of root's none (CONTRIBUTING \
+                 §12b): grant the service the capabilities it needs instead of root, or hand \
+                 it no secret",
+            ));
+        }
         if !atomos_vault::usable_credential_name(&name.value) {
             return Err(invalid(
                 path,
