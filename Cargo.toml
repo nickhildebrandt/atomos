@@ -251,6 +251,7 @@ members = [
     "crates/atomos-xml",
     "crates/atomos-secret",
     "crates/atomos-secret-patterns",
+    "crates/atomos-secret-bundle",
     "crates/atomos-dns",
     "crates/atomos-unbound-control",
     "crates/atomos-trusted-list",

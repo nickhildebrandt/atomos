@@ -21,6 +21,8 @@
 //! - [`brake`]: the velocity brake's judgement, the writer's alone.
 //! - [`entry`]: an act as the writer logs it.
 //! - [`checkpoint`]: the register's head, and its strict reader.
+//! - [`device`]: what atomos Setup read of the machine it admits and
+//!   proved by its TPM's quote, an admission's part (roadmap M8.14).
 //! - [`kept`]: the register as a log in a directory, read and written, and
 //!   replayed to the head a record outside it names.
 //!
@@ -53,6 +55,7 @@
 pub mod act;
 pub mod brake;
 pub mod checkpoint;
+pub mod device;
 pub mod entry;
 pub mod identity;
 pub mod kept;

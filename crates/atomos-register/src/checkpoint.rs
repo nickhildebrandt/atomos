@@ -103,3 +103,51 @@ pub fn verified(text: &str, project: &str, trusted: &[Verifier]) -> Result<Check
     }
     checkpoint::verified(text, &origin(project), trusted).map_err(Error::Checkpoint)
 }
+
+/// A checkpoint as an act names it: the size of the log it heads and the
+/// root of the log's tree at that size. An admission made in atomos Setup
+/// names the newest certified checkpoint the installation's bundle carried
+/// (decision 0379 item 16), so that the register's state Setup acted on is
+/// bound into the act, and the writer holds it to its own log
+/// ([`crate::kept::Kept::offer`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Head {
+    /// How many entries the log held.
+    pub size: u64,
+    /// The root of its tree at that size.
+    pub root: [u8; 32],
+}
+
+impl Head {
+    /// The head `checkpoint` names.
+    #[must_use]
+    pub fn of(checkpoint: &Checkpoint) -> Self {
+        Self {
+            size: checkpoint.size,
+            root: checkpoint.root,
+        }
+    }
+
+    /// The head `written` says: the size in decimal, without leading
+    /// noughts, a space, and the root as 64 lowercase hexadecimal digits --
+    /// its one writing. Never a size of nought: an empty register holds no
+    /// key an admission could be signed by.
+    #[must_use]
+    pub fn read(written: &str) -> Option<Self> {
+        let (decimal, root) = written.split_once(' ')?;
+        let size: u64 = decimal
+            .parse()
+            .ok()
+            .filter(|size: &u64| *size > 0 && size.to_string() == decimal)?;
+        Some(Self {
+            size,
+            root: crate::identity::hexadecimal(root)?,
+        })
+    }
+}
+
+impl std::fmt::Display for Head {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{} {}", self.size, hex::encode(self.root))
+    }
+}

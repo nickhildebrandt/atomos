@@ -158,6 +158,8 @@ pub(crate) fn admission(
             class: None,
             owner: owner.map(public),
             role,
+            checkpoint: None,
+            device: None,
             keys: Vec::new(),
         },
     )

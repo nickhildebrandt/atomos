@@ -191,6 +191,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-recipe-runner | yes | yes | yes | no -- the tar it unpacks is read by atomos-archive's reader, fuzzed there; what it lays of any archive is held by a property test over archives of every escaping form |
 | atomos-release-index | yes | yes | yes | yes |
 | atomos-register | yes | yes | yes | yes |
+| atomos-secret-bundle | yes | no -- one library, held through its public functions by its unit tests, which write bundles and open them as Setup will and offer Setup's admission to the register's own writer | yes | yes |
 | atomos-revocation | yes | yes | yes | yes |
 | atomos-clubcard | yes | no -- the query adopted from clubcard, held through atomos-revocation's integration tests of Mozilla's encoding read in place | no -- its answers are held by atomos-revocation's property tests over filters built for drawn sets and its differential against clubcard-crlite | no -- reads no bytes itself: the columns and blocks it queries are laid by atomos-revocation's reader, fuzzed by read_crlite_filter and read_revocation_list |
 | atomos-oci | yes | yes | yes | yes |

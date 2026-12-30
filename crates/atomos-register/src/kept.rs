@@ -32,12 +32,13 @@ use atomos_ledger::hash::{self, Frontier, Hash};
 use atomos_ledger::key::{Signer, Verifier};
 use atomos_ledger::log::{self, Log, Reader};
 use atomos_ledger::store::{Directory, HEAD, Store};
-use atomos_vault::administrator::{Day, GRACE};
+use atomos_vault::administrator::{Day, GRACE, Schemed};
 
 use crate::act::{Body, Kind, Signed};
 use crate::brake::{self, Alarm, Braked, Counted, Made, Weighed};
-use crate::checkpoint::origin;
+use crate::checkpoint::{Head, origin};
 use crate::entry::{self, Entry};
+use crate::identity::Id;
 use crate::standing::{Refusal, Register, Signers, Standing};
 
 /// What keeping the register could not do.
@@ -94,6 +95,37 @@ pub enum Error {
     /// An act the velocity brake refuses.
     #[error("the velocity brake refuses the act")]
     Braked(#[from] Braked),
+    /// An admission made against a checkpoint this register never
+    /// certified (decision 0379 item 16): its log was never that long, or
+    /// its tree has another root at that size -- a state changed, or
+    /// another register's.
+    #[error(
+        "the act was made against the register's checkpoint of {} entries, root {}, which this \
+         register never certified: {why}",
+        head.size,
+        hex::encode(head.root)
+    )]
+    Uncertified {
+        /// The checkpoint the act names.
+        head: Head,
+        /// What the log holds instead.
+        why: String,
+    },
+    /// An admission whose device part names another list entry than the
+    /// key that signed it first: the entry the act says made it is the one
+    /// whose key made it.
+    #[error(
+        "the admission names the list entry {under} as the key that made it, and it was made by \
+         {fingerprint}, whose entry is {signer}"
+    )]
+    Under {
+        /// The entry the act names.
+        under: Id,
+        /// The entry of the key whose signature is its first.
+        signer: Id,
+        /// That key's fingerprint.
+        fingerprint: String,
+    },
     /// A renewal signed by the key it renews alone, past the days that key
     /// renews itself in (Q-389): another administrator's four eyes, or the
     /// recovery key, renew it.
@@ -142,6 +174,10 @@ pub struct Read {
     pub entries: Vec<Entry>,
     /// The head it was read at.
     pub checkpoint: Checkpoint,
+    /// That head as its writer signed it: the note a relying party is
+    /// handed -- what atomos Setup's bundle carries (decision 0379 item
+    /// 16).
+    pub note: String,
     /// The root of the tree of its first `n` entries, for every `n` up to
     /// its size: the head it had at each size, its checkpoint's root last.
     pub roots: Vec<Hash>,
@@ -163,6 +199,8 @@ impl Read {
                 anchored: None,
                 pruned: None,
             },
+            // No writer signed a head of a register it never kept.
+            note: String::new(),
             roots: vec![hash::EMPTY],
         }
     }
@@ -299,6 +337,7 @@ fn replayed<S: Store>(reader: &Reader<S>, project: &str) -> Result<Read, Error> 
         made: made_,
         entries,
         checkpoint: reader.checkpoint().clone(),
+        note: reader.note().to_owned(),
         roots,
     })
 }
@@ -443,7 +482,9 @@ impl<G: Signer> Kept<G> {
     ///
     /// # Errors
     ///
-    /// [`Error::Refused`], [`Error::Expired`] and [`Error::Braked`].
+    /// [`Error::Refused`], [`Error::Uncertified`], [`Error::Under`],
+    /// [`Error::Expired`] and [`Error::Braked`]; [`Error::Log`] where the
+    /// log's tree could not be read.
     pub fn weigh(
         &self,
         signed: &Signed,
@@ -452,12 +493,64 @@ impl<G: Signer> Kept<G> {
     ) -> Result<(Signers, Vec<Alarm>), Error> {
         let register = &self.read.register;
         let signers = register.judge(signed)?;
+        self.certified(signed)?;
+        self.under(signed)?;
         if let Some(expired) = expired(register, signed, &signers, now) {
             return Err(expired);
         }
         let weighs = weighed(register, signed);
         let alarms = brake::judged(&self.read.made, limits, now, &signers, weighs)?;
         Ok((signers, alarms))
+    }
+
+    /// Whether the checkpoint an admission names, where it names one, is
+    /// one this register certified: its log's tree at that size has that
+    /// root.
+    fn certified(&self, signed: &Signed) -> Result<(), Error> {
+        let (Body::Admission(admission) | Body::Supersession { admission, .. }) = &signed.act.body
+        else {
+            return Ok(());
+        };
+        let Some(head) = admission.checkpoint else {
+            return Ok(());
+        };
+        let logged = self.read.checkpoint.size;
+        if head.size > logged {
+            return Err(Error::Uncertified {
+                head,
+                why: format!("its log holds {logged} entries"),
+            });
+        }
+        if self.log.reader().root(head.size)? != head.root {
+            return Err(Error::Uncertified {
+                head,
+                why: format!("its log's tree has another root at {} entries", head.size),
+            });
+        }
+        Ok(())
+    }
+
+    /// Whether the list entry an admission's device part names, where it
+    /// has one, is that of the key whose signature is the act's first.
+    fn under(&self, signed: &Signed) -> Result<(), Error> {
+        let (Body::Admission(admission) | Body::Supersession { admission, .. }) = &signed.act.body
+        else {
+            return Ok(());
+        };
+        let (Some(device), Some(first)) = (&admission.device, signed.signatures.first()) else {
+            return Ok(());
+        };
+        // Every scheme named, so that one added is judged here too.
+        let Schemed::Ed25519(first) = first;
+        let entry = self.read.register.key_id(first.signer());
+        if entry != device.under {
+            return Err(Error::Under {
+                under: device.under,
+                signer: entry,
+                fingerprint: first.signer().fingerprint(),
+            });
+        }
+        Ok(())
     }
 
     /// `signed` offered to the writer at `now` (milliseconds since the
@@ -467,8 +560,9 @@ impl<G: Signer> Kept<G> {
     ///
     /// # Errors
     ///
-    /// [`Error::Refused`], [`Error::Expired`], [`Error::Braked`] and
-    /// [`Error::Unwritable`], and nothing is logged; and
+    /// [`Error::Refused`], [`Error::Uncertified`], [`Error::Under`],
+    /// [`Error::Expired`], [`Error::Braked`] and [`Error::Unwritable`], and
+    /// nothing is logged; and
     /// [`Error::Log`] where the log engine could not append it, the
     /// register as it was.
     pub fn offer(&mut self, signed: Signed, now: u64, limits: &Limits) -> Result<Logged, Error> {
@@ -491,6 +585,7 @@ impl<G: Signer> Kept<G> {
             .made
             .push(made(&entry.act, &signers, weighs, entry.logged));
         self.read.checkpoint = self.log.reader().checkpoint().clone();
+        self.read.note = self.log.reader().note().to_owned();
         self.read.roots.push(self.read.checkpoint.root);
         let alarms = entry.alarms.clone();
         self.read.entries.push(entry);

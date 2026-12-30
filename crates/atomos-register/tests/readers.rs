@@ -17,6 +17,7 @@ use atomos_register::act::{
 };
 use atomos_register::brake::{Alarm, Over};
 use atomos_register::checkpoint;
+use atomos_register::device::{self, Device, Endorsement};
 use atomos_register::entry::{self, Entry};
 use atomos_register::identity::{Id, Subject};
 use atomos_vault::administrator::rights::{Grant, Grants, Right, Scope};
@@ -33,6 +34,8 @@ fn admission() -> Admission {
         class: Some("laptops".to_owned()),
         owner: Some(public(&key())),
         role: Role::Endpoint,
+        checkpoint: None,
+        device: None,
         keys: vec![[1; 32], [2; 32]],
     }
 }
@@ -85,6 +88,8 @@ fn every_kind() -> Vec<Act> {
                 class: None,
                 owner: None,
                 role: Role::Infrastructure,
+                checkpoint: None,
+                device: None,
                 keys: Vec::new(),
             }),
         ),
@@ -192,6 +197,8 @@ fn an_act_is_written_in_its_one_way() {
             class: Some("laptops".to_owned()),
             owner: Some(owner.clone()),
             role: Role::Endpoint,
+            checkpoint: None,
+            device: None,
             keys: vec![[0xef; 32]],
         }),
     };
@@ -203,6 +210,387 @@ fn an_act_is_written_in_its_one_way() {
             "ab".repeat(32),
             "cd".repeat(32),
             "ef".repeat(32)
+        )
+    );
+}
+
+#[test]
+fn an_admission_made_in_setup_names_its_checkpoint_in_its_one_writing() {
+    // Requirement: an admission atomos Setup makes names the register's
+    // checkpoint it was made against, by its size and root (decision 0379
+    // item 16), in one writing, which reads back as it was written.
+    // Technique: equivalence classes of the line -- its one writing, a size
+    // with a leading nought, a root in capitals or short, a word for a
+    // size, a part missing or one more. Oracle: the act's statement and the
+    // line number the reader names.
+    let head = checkpoint::Head {
+        size: 4,
+        root: [0x0f; 32],
+    };
+    let act = Act {
+        project: PROJECT.to_owned(),
+        kind: Kind::Admit,
+        id: ActId([0xab; 32]),
+        subject: Subject::Device,
+        about: Id([0xcd; 32]),
+        body: Body::Admission(Admission {
+            checkpoint: Some(head),
+            ..admission()
+        }),
+    };
+    let statement = act.statement();
+    assert!(
+        statement.contains(&format!(
+            "\nrole endpoint\ncheckpoint 4 {}\nkey {}\n",
+            "0f".repeat(32),
+            "01".repeat(32)
+        )),
+        "{statement}"
+    );
+    assert_eq!(head.to_string(), format!("4 {}", "0f".repeat(32)));
+    let text = signed(act.clone(), &[&key()]).text();
+    let read = act::read(text.as_bytes()).expect("its one writing");
+    assert_eq!(read.act, act);
+    assert_eq!(read.text(), text);
+    let root = "0f".repeat(32);
+    let expected = "line 12 of the act is not the register's checkpoint it was made against, \
+                    `checkpoint <size> <64 hexadecimal digits>`";
+    for line in [
+        format!("checkpoint 04 {root}"),
+        format!("checkpoint 0 {root}"),
+        format!("checkpoint 4 {}", root.to_uppercase()),
+        format!("checkpoint 4 {}", &root[..62]),
+        format!("checkpoint four {root}"),
+        format!("checkpoint -4 {root}"),
+        format!("checkpoint 18446744073709551616 {root}"),
+        "checkpoint 4".to_owned(),
+        format!("checkpoint {root}"),
+        format!("checkpoint 4 {root} 5"),
+        format!("checkpoint  4 {root}"),
+    ] {
+        let refused = act::read(with_line(&text, 12, &line).as_bytes()).expect_err(&line);
+        assert_eq!(atomos_error::said(&refused), expected, "{line}");
+    }
+    // The largest size there is reads in its one writing.
+    let largest = format!("checkpoint {} {root}", u64::MAX);
+    let read = act::read(with_line(&text, 12, &largest).as_bytes()).expect("the largest size");
+    let Body::Admission(admitted) = read.act.body else {
+        panic!("an admission");
+    };
+    assert_eq!(admitted.checkpoint.map(|head| head.size), Some(u64::MAX));
+}
+
+/// The device's part of an admission made in Setup, of every line there
+/// is.
+fn device() -> Device {
+    Device {
+        machine: [0x11; 16],
+        endorsement: Endorsement::Certified(vec![vec![1, 2, 3], vec![4, 5]]),
+        handle: 0x8100_0001,
+        storage: vec![6; 3],
+        attestation: vec![7; 3],
+        under: Id([8; 32]),
+        escrow: [9; 32],
+        unlock: [10; 32],
+        quote: vec![11; 3],
+        signature: vec![12; 3],
+    }
+}
+
+/// An admission of `device` made in Setup.
+fn made_in_setup(device: Device) -> Act {
+    Act {
+        project: PROJECT.to_owned(),
+        kind: Kind::Admit,
+        id: ActId([0xab; 32]),
+        subject: Subject::Device,
+        about: Id([0xcd; 32]),
+        body: Body::Admission(Admission {
+            checkpoint: Some(checkpoint::Head {
+                size: 4,
+                root: [0x0f; 32],
+            }),
+            device: Some(device),
+            // No owner, whose key would be drawn anew each time: two acts
+            // made so differ only where their devices do.
+            owner: None,
+            ..admission()
+        }),
+    }
+}
+
+#[test]
+fn an_admission_made_in_setup_carries_its_device_and_a_quote_over_every_other_line() {
+    // Requirement: the admission act carries the machine ID whole, the
+    // endorsement key's certificate and chain or its acknowledgement, the
+    // storage root key's public area and handle, the attestation key's
+    // public area, the administrator's list entry, the escrow's digest and
+    // the unlock key's fingerprint, and Setup's quote with qualifyingData =
+    // the digest of those fields (roadmap M8.14). Technique: the one
+    // writing read back; each line changed in turn. Oracle: M8.14's
+    // fields, and the digest of the statement without the quote's lines.
+    let act = made_in_setup(device());
+    let statement = act.statement();
+    let tail = format!(
+        "\nrole endpoint\ncheckpoint 4 {}\nmachine-id {}\nendorsement certified\ncertificate \
+         AQID\ncertificate BAU=\nsrk 81000001 BgYG\nlak BwcH\nunder {}\nescrow {}\nunlock \
+         {}\nkey {}\nkey {}\nquote CwsL\nquote-signature DAwM\n",
+        "0f".repeat(32),
+        "11".repeat(16),
+        "08".repeat(32),
+        "09".repeat(32),
+        "0a".repeat(32),
+        "01".repeat(32),
+        "02".repeat(32),
+    );
+    assert!(statement.ends_with(&tail), "{statement}");
+    let text = signed(act.clone(), &[&key()]).text();
+    let read = act::read(text.as_bytes()).expect("its one writing");
+    assert_eq!(read.act, act);
+    // The quote is over every line but its own two.
+    let unquoted = statement.replace("quote CwsL\nquote-signature DAwM\n", "");
+    assert_eq!(
+        act.quoted(),
+        atomos_cryptography::digest::framed(act::QUOTED, &[unquoted.as_bytes()])
+    );
+    let requoted = made_in_setup(Device {
+        quote: vec![1],
+        signature: vec![2],
+        ..device()
+    });
+    assert_eq!(
+        requoted.quoted(),
+        act.quoted(),
+        "the quote covers not itself"
+    );
+    let changed: Vec<Act> = vec![
+        made_in_setup(Device {
+            machine: [0x12; 16],
+            ..device()
+        }),
+        made_in_setup(Device {
+            endorsement: Endorsement::Unverified,
+            ..device()
+        }),
+        made_in_setup(Device {
+            handle: 0x8100_0002,
+            ..device()
+        }),
+        made_in_setup(Device {
+            attestation: vec![7; 4],
+            ..device()
+        }),
+        made_in_setup(Device {
+            under: Id([1; 32]),
+            ..device()
+        }),
+        made_in_setup(Device {
+            escrow: [1; 32],
+            ..device()
+        }),
+        made_in_setup(Device {
+            unlock: [1; 32],
+            ..device()
+        }),
+        Act {
+            id: ActId([1; 32]),
+            ..act.clone()
+        },
+    ];
+    for other in &changed {
+        assert_ne!(other.quoted(), act.quoted(), "{}", other.statement());
+        let text = signed(other.clone(), &[&key()]).text();
+        assert_eq!(&act::read(text.as_bytes()).expect("reads").act, other);
+    }
+    // An act without a device's part, which nothing quotes: the digest of
+    // its whole statement.
+    for other in [&every_kind()[0], &every_kind()[3]] {
+        assert_eq!(
+            other.quoted(),
+            atomos_cryptography::digest::framed(act::QUOTED, &[other.statement().as_bytes()])
+        );
+    }
+    // A device's part in an admission that names no checkpoint: refused
+    // where the checkpoint was to be, as an admission made in Setup is
+    // bound to the register's state it was made against.
+    let unbound = Act {
+        body: Body::Admission(Admission {
+            checkpoint: None,
+            device: Some(device()),
+            ..admission()
+        }),
+        ..act.clone()
+    };
+    let text = signed(unbound, &[&key()]).text();
+    assert!(!text.contains("\ncheckpoint "), "{text}");
+    let machine_id = text
+        .lines()
+        .position(|line| line.starts_with("machine-id "))
+        .expect("its device's part")
+        + 1;
+    assert_eq!(
+        atomos_error::said(&act::read(text.as_bytes()).expect_err("unbound")),
+        format!(
+            "line {machine_id} of the act is not the register's checkpoint it was made against, \
+             `checkpoint <size> <64 hexadecimal digits>`"
+        )
+    );
+}
+
+#[test]
+fn a_device_s_line_not_in_its_one_writing_is_refused_at_its_number() {
+    let text = signed(made_in_setup(device()), &[&key()]).text();
+    let at = |prefix: &str| {
+        text.lines()
+            .position(|line| line.starts_with(prefix))
+            .expect(prefix)
+            + 1
+    };
+    let digits = |byte: &str, count: usize| byte.repeat(count);
+    let cases: Vec<(String, &str)> = vec![
+        (
+            with_line(
+                &text,
+                at("machine-id"),
+                &format!("machine-id {}", digits("1", 31)),
+            ),
+            "the machine's ID, `machine-id <32 hexadecimal digits>`",
+        ),
+        (
+            with_line(&text, at("endorsement"), "endorsement maybe"),
+            "how its endorsement key was read, `endorsement certified` or `endorsement \
+             unverified`",
+        ),
+        (
+            with_line(&text, at("srk"), "srk 8100001 BgYG"),
+            "its storage root key, `srk <8 hexadecimal digits> <base64>`",
+        ),
+        (
+            with_line(&text, at("srk"), "srk 8100000A BgYG"),
+            "its storage root key, `srk <8 hexadecimal digits> <base64>`",
+        ),
+        (
+            with_line(&text, at("lak"), "lak BwcH="),
+            "its attestation key, `lak <base64>`",
+        ),
+        (
+            with_line(&text, at("under"), "under me"),
+            "the administrator's key it is signed under, `under <64 hexadecimal digits>`",
+        ),
+        (
+            with_line(&text, at("escrow"), "escrow 09"),
+            "its escrow's digest, `escrow <64 hexadecimal digits>`",
+        ),
+        (
+            with_line(&text, at("unlock"), ""),
+            "its unlock key's fingerprint, `unlock <64 hexadecimal digits>`",
+        ),
+        (
+            with_line(&text, at("quote "), ""),
+            "Setup's quote, `quote <base64>`",
+        ),
+        (
+            with_line(&text, at("quote-signature"), "quote-signature "),
+            "its signature, `quote-signature <base64>`",
+        ),
+    ];
+    for (changed, expected) in cases {
+        let refused = act::read(changed.as_bytes()).expect_err(expected);
+        let said = atomos_error::said(&refused);
+        assert!(
+            said.ends_with(&format!("is not {expected}")),
+            "{said}\n{changed}"
+        );
+    }
+}
+
+#[test]
+fn an_endorsement_key_s_chain_is_one_to_four_certificates_each_within_a_part() {
+    // Technique: boundary values of the chain's length and of a
+    // certificate's size; a certificate where the key was read unverified.
+    // Oracle: the line the reader names.
+    let text = signed(made_in_setup(device()), &[&key()]).text();
+    let at = |prefix: &str| {
+        text.lines()
+            .position(|line| line.starts_with(prefix))
+            .expect(prefix)
+            + 1
+    };
+    // Certified with no certificate, and with five.
+    let none = with_line(&text, at("certificate BAU="), "");
+    let none = with_line(&none, at("certificate AQID"), "");
+    let refused = atomos_error::said(&act::read(none.as_bytes()).expect_err("none"));
+    assert_eq!(
+        refused,
+        format!(
+            "line {} of the act is not a certificate of its endorsement key's chain, \
+             `certificate <base64>`, one to four",
+            at("certificate AQID")
+        )
+    );
+    let five = made_in_setup(Device {
+        endorsement: Endorsement::Certified(vec![vec![1]; device::CHAIN + 1]),
+        ..device()
+    });
+    let text = signed(five, &[&key()]).text();
+    let fifth = text
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.starts_with("certificate "))
+        .nth(4)
+        .map(|(index, _)| index + 1)
+        .expect("a fifth certificate");
+    assert_eq!(
+        atomos_error::said(&act::read(text.as_bytes()).expect_err("five certificates")),
+        format!(
+            "line {fifth} of the act is not a certificate of its endorsement key's chain, \
+             `certificate <base64>`, one to four"
+        )
+    );
+    // A certificate of the most bytes a part is, and one byte more.
+    let part = |bytes: usize| {
+        let text = signed(
+            made_in_setup(Device {
+                endorsement: Endorsement::Certified(vec![vec![1; bytes]]),
+                ..device()
+            }),
+            &[&key()],
+        )
+        .text();
+        act::read(text.as_bytes()).map(|_| ())
+    };
+    part(device::PART).expect("the largest part");
+    assert!(
+        atomos_error::said(&part(device::PART + 1).expect_err("past the largest part"))
+            .ends_with("is not a certificate of its endorsement key's chain, `certificate <base64>`, one to four"),
+    );
+    // Unverified, with a certificate after it: no line an act writes there.
+    let unverified = signed(
+        made_in_setup(Device {
+            endorsement: Endorsement::Unverified,
+            ..device()
+        }),
+        &[&key()],
+    )
+    .text();
+    act::read(unverified.as_bytes()).expect("unverified, acknowledged");
+    let extra = unverified.replacen(
+        "endorsement unverified\n",
+        "endorsement unverified\ncertificate AQID\n",
+        1,
+    );
+    let certificate = extra
+        .lines()
+        .position(|line| line == "certificate AQID")
+        .expect("the certificate")
+        + 1;
+    assert_eq!(
+        atomos_error::said(
+            &act::read(extra.as_bytes()).expect_err("a certificate of an unverified key")
+        ),
+        format!(
+            "line {certificate} of the act is not its storage root key, `srk <8 hexadecimal \
+             digits> <base64>`"
         )
     );
 }

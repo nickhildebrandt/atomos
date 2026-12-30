@@ -938,6 +938,8 @@ fn admission(
         class: None,
         owner: None,
         role: admitting.role,
+        checkpoint: None,
+        device: None,
         keys,
     })
 }
