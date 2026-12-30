@@ -98,13 +98,13 @@ use atomos_config::schema::hardware::{
 };
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
-use atomos_modulekit::effects::Place;
+use atomos_modulekit::declare::Accounts;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{AddressFamily, Capability};
 
-use crate::account::{self, Account};
+use crate::account;
 use crate::apt::{self, Request};
 use crate::systemd;
 use crate::systemfile::{self, SystemFile};
@@ -595,7 +595,9 @@ const INTEL_VIDEO: &[&str] = &[
 
 /// Install and configure what a category needs, its video decoding among
 /// it; a wireless card told `country`, which it needs and nothing else
-/// does.
+/// does. The users its daemons run as are the module's declaration's
+/// ([`Drivers`]'s `declare`), which the accounts' composer makes; what is
+/// laid here names them alone.
 ///
 /// The interface other modules call (§5a), though nothing does yet: the
 /// hardware a machine has is something a configuration says, not something
@@ -614,7 +616,7 @@ pub fn support(
     if hardware.is_empty() {
         return Ok(());
     }
-    let country = if hardware.contains(&Hardware::Wifi) {
+    let country = if wireless_card(hardware) {
         Some(country.ok_or_else(|| {
             Error::Unsupported {
                 module: ID,
@@ -633,7 +635,7 @@ pub fn support(
     if let Some(country) = country {
         wireless(build, country)?;
     }
-    if hardware.contains(&Hardware::Bluetooth) {
+    if bluetooth_controller(hardware) {
         bluetooth(build)?;
     }
     if bluetooth_sound(hardware) {
@@ -696,6 +698,9 @@ fn wireless(build: &mut Build<'_>, country: &Country) -> Result<(), Error> {
         SUPPLICANT.unit,
         "a wireless network is joined through it, which NetworkManager asks for as it starts",
     )?;
+    // Its own user, which the module declares and its hardening runs it as
+    // with the two capabilities it keeps, given the name on the bus; its
+    // group stays Debian's `netdev`, its control sockets'.
     systemd::harden(build.image, &SUPPLICANT)?;
     systemd::change(
         build.image,
@@ -725,13 +730,6 @@ fn wireless(build: &mut Build<'_>, country: &Country) -> Result<(), Error> {
             reload_cleared: true,
             logs: None,
         },
-    )?;
-    // Its own user, which its hardening runs it as with the two capabilities
-    // it keeps, given the name on the bus; its group stays Debian's
-    // `netdev`, its control sockets'.
-    account::install(
-        build.image,
-        &Account::service(&atomos_config::accounts::SUPPLICANT),
     )?;
     systemfile::install_value(
         build.image,
@@ -781,6 +779,11 @@ fn bluetooth(build: &mut Build<'_>) -> Result<(), Error> {
         BLUEZ.unit,
         "a Bluetooth controller found starts it, so that its devices can be paired and used",
     )?;
+    // Its own user (roadmap M22.104), as ChromeOS runs BlueZ, which the
+    // module declares and its hardening runs it as with the two
+    // capabilities it keeps: given BlueZ's name on the bus, and the devices
+    // it opens. Its state directory is its user's as systemd starts it, and
+    // kept so on the pool (decision 0094).
     systemd::harden(build.image, &BLUEZ)?;
     // Every plugin bluez builds but sixaxis, which pairs a Sony gamepad by
     // its USB cable and watches udev for one over a netlink socket: a family
@@ -814,15 +817,6 @@ fn bluetooth(build: &mut Build<'_>) -> Result<(), Error> {
             reload_cleared: false,
             logs: None,
         },
-    )?;
-    // Its own user (roadmap M22.104), as ChromeOS runs BlueZ, which its
-    // hardening runs it as with the two capabilities it keeps: given
-    // BlueZ's name on the bus, and
-    // the devices it opens. Its state directory is its user's as systemd
-    // starts it, and kept so on the pool (decision 0094).
-    account::install(
-        build.image,
-        &Account::service(&atomos_config::accounts::BLUETOOTH),
     )?;
     systemfile::install_value(
         build.image,
@@ -895,6 +889,21 @@ fn free_for(driver: Hardware) -> &'static [&'static str] {
     }
 }
 
+/// Whether a machine with `hardware` has a wireless card: what its
+/// country is told to, and its supplicant run as a user of its own -- the
+/// one condition of the step's country and of the supplicant's account
+/// (roadmap M3.207).
+fn wireless_card(hardware: &[Hardware]) -> bool {
+    hardware.contains(&Hardware::Wifi)
+}
+
+/// Whether a machine with `hardware` has Bluetooth: BlueZ's daemon run as
+/// a user of its own -- the one condition of the daemon's configuration
+/// and of its account (roadmap M3.207).
+fn bluetooth_controller(hardware: &[Hardware]) -> bool {
+    hardware.contains(&Hardware::Bluetooth)
+}
+
 /// What two categories need together that neither needs alone: `PipeWire`'s
 /// Bluetooth plugin, where a machine has both a sound server and Bluetooth
 /// -- the headset's profiles and their codecs, SBC and mSBC, aptX and aptX
@@ -942,7 +951,7 @@ impl Module for Drivers {
     }
 
     fn after(&self) -> &'static [ModuleId] {
-        &[systemfile::ID, systemd::ID, apt::ID, account::ID]
+        &[systemfile::ID, systemd::ID, apt::ID]
     }
 
     fn package_units(&self) -> &'static [&'static str] {
@@ -979,10 +988,10 @@ impl Legacy for Drivers {
         // The system bus's policies the step writes, each compiled here by
         // the bus's own compiler, so that the plan fails where the build
         // would (`bus::compiled_policy`).
-        if categories.contains(&Hardware::Wifi) {
+        if wireless_card(&categories) {
             crate::bus::compiled_policy(ID, SUPPLICANT_POLICY, &supplicant_policy(RADIO_DRIVERS))?;
         }
-        if categories.contains(&Hardware::Bluetooth) {
+        if bluetooth_controller(&categories) {
             crate::bus::compiled_policy(ID, BLUEZ_POLICY, BLUEZ_POLICY_TEXT)?;
         }
 
@@ -991,12 +1000,7 @@ impl Legacy for Drivers {
         // moved (§13); and with it the reason the image's file says, which
         // names no line, so that a line moved in the project file rebuilds
         // nothing.
-        if categories.contains(&Hardware::Wifi) {
-            // The four account files it reads to choose the supplicant's
-            // ids and writes its lines into.
-            let step = account::DATABASES.iter().fold(step, |step, file| {
-                step.reads(Place::path(file)).writes(Place::path(file))
-            });
+        if wireless_card(&categories) {
             let country = atomos_config::country::of(config);
             return Ok(vec![
                 step.with(COUNTRY, country.code)
@@ -1004,6 +1008,20 @@ impl Legacy for Drivers {
             ]);
         }
         Ok(vec![step])
+    }
+
+    /// The accounts the daemons of the categories chosen run as: the
+    /// supplicant's with a wireless card, bluetoothd's with Bluetooth --
+    /// where the step lays each daemon (roadmap M3.207).
+    fn declare(&self, config: &Config, out: &mut Accounts<'_, '_>) -> Result<(), Error> {
+        let categories = chosen(&config.hardware);
+        if wireless_card(&categories) {
+            account::service(out, &atomos_config::accounts::SUPPLICANT)?;
+        }
+        if bluetooth_controller(&categories) {
+            account::service(out, &atomos_config::accounts::BLUETOOTH)?;
+        }
+        Ok(())
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {

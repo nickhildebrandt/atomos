@@ -62,6 +62,10 @@ impl View for Answering {
         None
     }
 
+    fn entry(&mut self, _: &NormalPath) -> Option<Entry> {
+        None
+    }
+
     fn listing(&mut self, _: &NormalPath) -> Option<Vec<String>> {
         None
     }
