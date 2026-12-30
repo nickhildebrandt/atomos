@@ -460,10 +460,12 @@ impl Described for Project {
                     Kind::Choice,
                     Absence::Unwritten(
                         "choice-not-written: in a managed project -- a machine of it serves a \
-                            network, offers a service, ends a site link or holds its site's \
-                            backups (Q-511, Q-621; its administrators, however many, are no \
-                            reason: D-20261227-1526-31) -- the single machine its atomos Management Plane runs on, whole and \
-                            indivisible; the refusal proposes the machine the placement model \
+                            VPN access, offers a service, ends a site link or holds its site's \
+                            backups (Q-511, Q-621; a network served is no reason, \
+                            D-20261229-2348-3, and a project without a plane has one \
+                            administrator, D-20261229-2152-16) -- the single machine its atomos \
+                            Management Plane runs on, whole and indivisible; the refusal \
+                            proposes the machine the placement model \
                             picks, which depends on the project -- off the perimeter, no desktop \
                             session, a redundant pool, never asleep -- and a class, a router pair \
                             or an unknown machine is refused at its line; nothing in an image \

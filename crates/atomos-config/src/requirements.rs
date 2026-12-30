@@ -1465,7 +1465,7 @@ fn plane(config: &Config) -> Level {
             nvme: PLANE_NVME,
             ..Level::default()
         },
-        Management::Image | Management::Consumer { .. } => Level::default(),
+        Management::Image(_) | Management::Consumer { .. } => Level::default(),
     }
 }
 
@@ -2361,12 +2361,13 @@ mod tests {
         }
     }
 
-    /// A project whose one router serves `lan`, the plane on it: the
+    /// A project whose one router serves `lan`, the plane written on it --
+    /// serving a network is no reason for one (D-20261229-2348-3): the
     /// router's configuration, assembled as `atomos validate` does.
     fn plane_machine() -> Config {
         crate::recommended::on(
             "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: \
-             10\n",
+             10\nplane: gw\n",
             "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: provider\n",
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))

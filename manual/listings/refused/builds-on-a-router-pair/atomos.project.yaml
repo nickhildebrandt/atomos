@@ -57,5 +57,9 @@ machines:
   - name: lab
     instances: one
 
+# The machine the project's atomos Management Plane runs on: written, it
+# makes the project a managed one.
+plane: lab
+
 # The secrets the blocks name as vault:<entry> are in atomos.project.vault
 # beside this file -- `atomos vault set <entry>` puts one in.

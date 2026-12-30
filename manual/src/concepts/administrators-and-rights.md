@@ -116,7 +116,8 @@ Single rights are recommended for everyone else, where their work is done.
 
 A project needs no Management Plane for having several administrators:
 each person makes their key and is admitted by an owner, and the project
-stays an image project where its machines provide nothing to others. When
+stays an image project where nothing in its files is a [reason for
+one](the-management-plane.md#two-kinds-of-project). When
 atomos Identity is down, nothing changes for the administrators: the list
 their machines read is the signed one, their keys are their own, and the
 recovery key opens the project's vault as before (Q-353).
