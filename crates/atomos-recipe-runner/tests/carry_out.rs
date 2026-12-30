@@ -181,7 +181,6 @@ fn order<'a>(release: Option<&'a str>, steps: &'a [Step]) -> Order<'a> {
         crates: &[],
         variables: &[],
         steps,
-        jobs: 4,
     }
 }
 
@@ -525,8 +524,6 @@ fn a_program_is_asked_of_the_door_as_its_step_says() {
     ended.expect("both steps ran");
     let seen = vec![
         ("HOME".to_owned(), HOME.to_owned()),
-        ("MAKEFLAGS".to_owned(), "-j4".to_owned()),
-        ("CARGO_BUILD_JOBS".to_owned(), "4".to_owned()),
         ("LC_ALL".to_owned(), "C.UTF-8".to_owned()),
         ("TZ".to_owned(), "UTC".to_owned()),
         ("PATH".to_owned(), "/tools/bin:/usr/bin".to_owned()),
@@ -1640,7 +1637,7 @@ fn name() -> impl Strategy<Value = String> {
     prop_oneof![
         Just("PATH".to_owned()),
         Just("HOME".to_owned()),
-        Just("MAKEFLAGS".to_owned()),
+        Just("LC_ALL".to_owned()),
         Just("TZ".to_owned()),
         "[A-Z][A-Z_]{0,8}",
     ]
@@ -1658,9 +1655,8 @@ proptest! {
     #[test]
     fn the_plans_variables_come_last_and_whole(
         planned in prop::collection::vec((name(), "[ -~]{0,12}"), 0..12),
-        jobs in 0u32..64,
     ) {
-        let order = Order { variables: &planned, jobs, ..order(None, &[]) };
+        let order = Order { variables: &planned, ..order(None, &[]) };
         let seen = variables(&order);
         let facility = seen.len() - planned.len();
         prop_assert_eq!(&seen[facility..], &planned[..]);

@@ -69,7 +69,8 @@ pub(super) enum Ids {
 }
 
 /// What a part of the inside is handed on its standard input: its shape,
-/// and the commands -- or, for a plan, its order.
+/// and the commands -- or, for a plan, its order --, and for a recipe's
+/// build the run's job server.
 #[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Handed<C> {
     /// Which sandbox it is.
@@ -80,6 +81,23 @@ pub(super) struct Handed<C> {
     /// so that nothing of it is a secret; written only where there is one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) order: Option<super::realise::Ordered>,
+    /// The run's job server, the named pipe on the build machine that the
+    /// programs' process binds at [`atomos_recipe_runner::JOBSERVER`]: a
+    /// recipe's build's alone ([`Shape::Recipe`], [`Shape::Realise`]);
+    /// written only where there is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) jobserver: Option<PathBuf>,
+}
+
+/// What a part of the inside is handed beside its commands: a plan's
+/// order, and the run's job server for a recipe's build.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct Beside<'a> {
+    /// A plan's order: [`Shape::Realise`]'s alone.
+    pub(super) order: Option<&'a super::realise::Ordered>,
+    /// The run's job server's named pipe on the build machine: a recipe's
+    /// build's alone.
+    pub(super) jobserver: Option<&'a Path>,
 }
 
 /// The commands a part was handed, as [`decoded`] reads them: each word a
@@ -101,7 +119,7 @@ const LONGEST_COMMANDS: usize = 16 << 20;
 pub(super) fn encoded(
     shape: Shape,
     commands: &[Vec<String>],
-    order: Option<&super::realise::Ordered>,
+    beside: Beside<'_>,
 ) -> atomos_secret::Bytes {
     let mut written = atomos_secret::Buffer::new();
     // A shape, a list of lists of strings and an order of strings, numbers
@@ -111,7 +129,8 @@ pub(super) fn encoded(
         &Handed {
             shape,
             commands,
-            order: order.cloned(),
+            order: beside.order.cloned(),
+            jobserver: beside.jobserver.map(Path::to_path_buf),
         },
     );
     atomos_secret::bytes(written.expose_secret())
@@ -192,6 +211,7 @@ pub(super) fn decoded(bytes: &[u8]) -> Result<Handed<Commands>, Error> {
         shape,
         commands,
         order,
+        jobserver,
     } = atomos_json::from_slice::<Handed<Vec<Vec<String>>>>(bytes).map_err(|error| Error::Io {
         path: "the commands on standard input".to_owned(),
         source: std::io::Error::new(std::io::ErrorKind::InvalidData, error),
@@ -212,10 +232,19 @@ pub(super) fn decoded(bytes: &[u8]) -> Result<Handed<Commands>, Error> {
             why: "a plan's order is handed with a plan's sandbox, and only with one".to_owned(),
         });
     }
+    // The job server is a recipe's build's: the package path's programs
+    // take their jobs from none.
+    if jobserver.is_some() && !matches!(shape, Shape::Recipe | Shape::Realise) {
+        return Err(Error::Unavailable {
+            why: "the run's job server is handed with a recipe's sandbox, and only with one"
+                .to_owned(),
+        });
+    }
     Ok(Handed {
         shape,
         commands,
         order,
+        jobserver,
     })
 }
 
@@ -260,16 +289,18 @@ mod tests {
             )],
             variables: vec![("CC".to_owned(), "clang".to_owned())],
             steps: Vec::new(),
-            jobs: 4,
             placed: Vec::new(),
         };
-        for (shape, order) in [
-            (super::Shape::Packages, None),
-            (super::Shape::Asked, None),
-            (super::Shape::Recipe, None),
-            (super::Shape::Realise, Some(&order)),
+        let jobserver = std::path::Path::new("/tmp/.jobserver-0/jobserver");
+        for (shape, order, jobserver) in [
+            (super::Shape::Packages, None, None),
+            (super::Shape::Asked, None, None),
+            (super::Shape::Recipe, None, None),
+            (super::Shape::Recipe, None, Some(jobserver)),
+            (super::Shape::Realise, Some(&order), Some(jobserver)),
         ] {
-            let handed = super::decoded(super::encoded(shape, &commands, order).expose_secret())
+            let beside = super::Beside { order, jobserver };
+            let handed = super::decoded(super::encoded(shape, &commands, beside).expose_secret())
                 .expect("read back");
             assert_eq!(handed.shape, shape);
             let words: Vec<Vec<&str>> = handed
@@ -284,16 +315,20 @@ mod tests {
                 .collect();
             assert_eq!(words, commands);
             assert_eq!(handed.order.as_ref(), order);
+            assert_eq!(handed.jobserver.as_deref(), jobserver);
         }
         // An order without a plan's sandbox, or a plan's sandbox without
         // one, is refused as it is read.
-        for (shape, order) in [
-            (super::Shape::Realise, None),
-            (super::Shape::Recipe, Some(&order)),
+        for (shape, order, jobserver) in [
+            (super::Shape::Realise, None, None),
+            (super::Shape::Recipe, Some(&order), None),
+            (super::Shape::Packages, None, Some(jobserver)),
+            (super::Shape::Asked, None, Some(jobserver)),
         ] {
-            let refused = super::decoded(super::encoded(shape, &commands, order).expose_secret())
+            let beside = super::Beside { order, jobserver };
+            let refused = super::decoded(super::encoded(shape, &commands, beside).expose_secret())
                 .err()
-                .expect("shape and order disagree");
+                .expect("shape and what is handed beside disagree");
             assert!(
                 atomos_error::said(&refused).contains("only with one"),
                 "{}",
@@ -316,9 +351,11 @@ mod tests {
     #[test]
     fn decoded_commands_lie_in_secret_memory() {
         let commands = vec![vec!["/usr/bin/true".to_owned(), "a token".to_owned()]];
-        let handed =
-            super::decoded(super::encoded(super::Shape::Recipe, &commands, None).expose_secret())
-                .expect("read back");
+        let handed = super::decoded(
+            super::encoded(super::Shape::Recipe, &commands, super::Beside::default())
+                .expose_secret(),
+        )
+        .expect("read back");
         let maps = std::fs::read_to_string("/proc/self/maps").expect("the map");
         for word in handed.commands.iter().flatten() {
             let address = word.expose_secret().as_ptr().addr();
@@ -423,9 +460,10 @@ mod tests {
                 shape,
                 commands: &commands,
                 order: None,
+                jobserver: None,
             })
             .expect("written");
-            let encoded = super::encoded(shape, &commands, None);
+            let encoded = super::encoded(shape, &commands, super::Beside::default());
             proptest::prop_assert_eq!(encoded.expose_secret(), written.as_slice());
         }
     }

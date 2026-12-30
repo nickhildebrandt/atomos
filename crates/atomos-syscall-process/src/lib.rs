@@ -25,7 +25,10 @@
 //! program does (decision 0200, its amendment of 2026-12-24); the
 //! kernel's account of the machine's memory, `/proc/meminfo`, read by its
 //! one parser ([`meminfo`]), which the CI's driver measures the machine by
-//! as the System Monitor and the tests read it (§5d rule 28); and secret
+//! as the System Monitor and the tests read it (§5d rule 28); the cores a
+//! process may use, counted once for the CI's driver and the engine's job
+//! server ([`machine`]), and the GNU make jobserver a process is handed, as
+//! its environment names it ([`jobserver`]); and secret
 //! memory, which the kernel itself does not map, with the size of a page
 //! ([`memory`]) -- beneath atomos-secret as well, which keeps every secret
 //! in it (decision 0156, its amendment of 2026-12-27).
@@ -48,8 +51,10 @@
 pub mod control_group;
 mod errno;
 pub mod file;
+pub mod jobserver;
 pub mod limit;
 pub mod locked;
+pub mod machine;
 pub mod meminfo;
 pub mod memory;
 pub mod netdevice;

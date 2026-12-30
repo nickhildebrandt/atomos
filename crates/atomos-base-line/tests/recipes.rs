@@ -23,6 +23,10 @@ use proptest::prelude::*;
 #[path = "recipes/go.rs"]
 mod go;
 
+/// The line's ninja, which every meson recipe runs.
+#[path = "recipes/ninja.rs"]
+mod ninja;
+
 /// The crate's directory.
 const HERE: &str = env!("CARGO_MANIFEST_DIR");
 
@@ -665,7 +669,7 @@ fn mesa_builds_the_supported_hardware_s_drivers_for_wayland_without_llvm() {
         .filter(|input| input.used == atomos_recipe::input::Use::Run)
         .map(|input| input.recipe.as_str())
         .collect();
-    assert_eq!(run, ["wayland", "mesa-clc"]);
+    assert_eq!(run, ["wayland", "mesa-clc", "ninja"]);
     let clc = recipe("mesa-clc");
     assert_eq!(clc.source, mesa.source, "the same release");
     assert!(clc.outputs.runtime.is_empty(), "a build tool ships nothing");
@@ -2828,7 +2832,8 @@ fn elfutils_departs_from_the_profile_only_for_the_release_that_needs_it() {
 /// Wayland's, wayland-protocols'), on 2026-12-29 (FFmpeg's, libvorbis'
 /// and libvpx's), and its announcement where it signs
 /// nothing (`announced`: the commit of a lightweight tag, SPIRV's and the
-/// Vulkan loader's; the annotated tag's own date, the Vulkan headers'; the
+/// Vulkan loader's; the tag's commit as its archive carries it, ninja's,
+/// read on 2026-12-30; the annotated tag's own date, the Vulkan headers'; the
 /// publication of Chromium's file, its `Last-Modified` read on 2026-12-29).
 #[test]
 fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
@@ -2896,6 +2901,7 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
             ("mpfi".to_owned(), 1_648_904_265),
             ("mpfr".to_owned(), 1_742_462_545),
             ("ncurses".to_owned(), 1_767_174_573),
+            ("ninja".to_owned(), 1_763_655_980),
             ("openh264".to_owned(), 1_792_655_395),
             ("openssl".to_owned(), 1_796_135_136),
             ("opus".to_owned(), 1_768_341_728),

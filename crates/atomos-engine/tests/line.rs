@@ -8,8 +8,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Condvar, Mutex};
 
+use atomos_engine::jobs::Pool;
 use atomos_engine::line::{self, CertificateFile, Definition, Failure, Grounds, Item, Unmade};
 use atomos_engine::sandbox::{self, Access, Realisation, Realised};
 use atomos_engine::store::{Cache, RECIPES_SERVED_ONLY};
@@ -22,6 +23,7 @@ use atomos_recipe::system::Build;
 use atomos_recipe::toolchain::Toolchain;
 use atomos_recipe::value::Sha256;
 use atomos_recipe::{Line, Recipe};
+use atomos_testkit::timeout::Timeout;
 
 /// The line as it is written: its definition, its toolchain, both sets
 /// of recipes, the kernel configurations it carries and its proofs.
@@ -68,9 +70,9 @@ impl Written {
 /// The certificate a test's kernel's modules are trusted by.
 const CERTIFICATE: &[u8] = b"-----BEGIN CERTIFICATE-----\na test's\n-----END CERTIFICATE-----\n";
 
-/// What a run stands on: trees and digests of the test's own, and a
-/// test's certificate for the kernel's modules.
-fn grounds<'a>(environment: &'a Rootfs, llvm: &'a Rootfs) -> Grounds<'a> {
+/// What a run stands on: trees and digests of the test's own, a test's
+/// certificate for the kernel's modules, and `pool`'s tokens.
+fn grounds<'a>(environment: &'a Rootfs, llvm: &'a Rootfs, pool: &'a Pool) -> Grounds<'a> {
     Grounds {
         environment,
         digests: Environment {
@@ -81,7 +83,7 @@ fn grounds<'a>(environment: &'a Rootfs, llvm: &'a Rootfs) -> Grounds<'a> {
         rust: [4; 32],
         llvm,
         protocol: [5; 32],
-        jobs: 16,
+        pool,
         module_certificate: Some(CertificateFile {
             issued: Issued::Test,
             pem: CERTIFICATE,
@@ -142,7 +144,8 @@ struct Handed {
     /// same tree handed twice is one address.
     root_at: usize,
     laid_at: Vec<usize>,
-    jobs: u32,
+    /// The job server its programs take their jobs from.
+    pool: PathBuf,
 }
 
 /// A stand-in for the sandbox: each plan it was asked to realise, by its
@@ -153,6 +156,8 @@ struct Handed {
 /// proof's compiled plan a file named by the plan's title; and
 /// `debug_linked`'s debug information, a file and a hard link to it -- or
 /// refuses where `failing` names it, or unwinds where `unwinding` does.
+/// Where it is to see `meet` recipes at once, each recipe's build holds
+/// until they have met, or [`MEETING`] has passed.
 struct Builder<'a> {
     recipes: &'a [Recipe],
     salted: BTreeMap<&'a str, &'a str>,
@@ -163,7 +168,18 @@ struct Builder<'a> {
     debug_linked: bool,
     asked: Mutex<Vec<String>>,
     handed: Mutex<BTreeMap<String, Handed>>,
+    /// How many plans it builds at once now, and the most it ever did.
+    at_once: Mutex<(usize, usize)>,
+    /// How many recipes' builds are to meet, each holding until they have.
+    meet: usize,
+    /// Told each time one more plan builds.
+    started: Condvar,
 }
+
+/// How long a recipe's build holds for the others it is to meet: another
+/// thread of the run answering, far longer than the line takes to start
+/// them.
+const MEETING: Timeout = Timeout::Answer;
 
 impl<'a> Builder<'a> {
     fn new(recipes: &'a [Recipe]) -> Self {
@@ -177,7 +193,15 @@ impl<'a> Builder<'a> {
             debug_linked: false,
             asked: Mutex::new(Vec::new()),
             handed: Mutex::new(BTreeMap::new()),
+            at_once: Mutex::new((0, 0)),
+            meet: 0,
+            started: Condvar::new(),
         }
+    }
+
+    /// The most plans it built at once.
+    fn most_at_once(&self) -> usize {
+        self.at_once.lock().expect("the count").1
     }
 
     fn handed_to(&self, title: &str) -> Handed {
@@ -188,11 +212,32 @@ impl<'a> Builder<'a> {
         self.asked.lock().expect("the record").clone()
     }
 
+    fn realise(&self, realisation: &Realisation<'_>) -> Result<Realised, sandbox::Error> {
+        {
+            let mut at_once = self.at_once.lock().expect("the count");
+            at_once.0 += 1;
+            at_once.1 = at_once.1.max(at_once.0);
+            self.started.notify_all();
+            // A recipe holds until `meet` recipes have built at once: the
+            // line, given the tokens, starts them while it holds.
+            let recipe =
+                (self.recipes.iter()).any(|recipe| recipe.name.as_str() == realisation.recipe);
+            if recipe {
+                let (_met, _) = self
+                    .started
+                    .wait_timeout_while(at_once, MEETING.duration(), |count| count.1 < self.meet)
+                    .expect("the count");
+            }
+        }
+        let _leaving = Leaving(&self.at_once);
+        self.realised(realisation)
+    }
+
     #[expect(
         clippy::disallowed_methods,
         reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
     )]
-    fn realise(&self, realisation: &Realisation<'_>) -> Result<Realised, sandbox::Error> {
+    fn realised(&self, realisation: &Realisation<'_>) -> Result<Realised, sandbox::Error> {
         self.asked
             .lock()
             .expect("the record")
@@ -227,7 +272,7 @@ impl<'a> Builder<'a> {
                 laid_at: (realisation.laid.iter())
                     .map(|laid| std::ptr::from_ref(laid.tree).addr())
                     .collect(),
-                jobs: realisation.jobs,
+                pool: realisation.pool.path().to_owned(),
             },
         );
         assert!(
@@ -296,6 +341,25 @@ impl<'a> Builder<'a> {
     }
 }
 
+/// A job server of the test's own, of `count` tokens, in `directory`.
+fn pool_in(directory: &Path, count: usize) -> Pool {
+    Pool::own(directory, count).expect("a job server")
+}
+
+/// A plan's build leaving the stand-in, however it leaves: one fewer at
+/// once.
+struct Leaving<'b>(&'b Mutex<(usize, usize)>);
+
+impl Drop for Leaving<'_> {
+    fn drop(&mut self) {
+        let mut at_once = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        at_once.0 -= 1;
+    }
+}
+
 /// A store of the test's own at `directory`.
 fn cache(directory: &Path) -> Cache {
     Cache::at(directory).expect("a usable cache")
@@ -319,9 +383,11 @@ fn run_line_releasing(
     releases: &(dyn Fn(&Recipe) -> Result<line::Releases, Unmade> + Sync),
 ) -> Result<line::Built, Failure> {
     let (environment, llvm) = (Rootfs::new(), Rootfs::new());
+    let tokens = tempfile::tempdir().expect("a directory");
+    let pool = pool_in(tokens.path(), 16);
     run_line_on(
         written,
-        &grounds(&environment, &llvm),
+        &grounds(&environment, &llvm, &pool),
         cache,
         builder,
         releases,
@@ -353,6 +419,50 @@ fn keys(built: &line::Built) -> BTreeMap<String, [u8; 32]> {
 /// The golden's path.
 fn golden() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/line/plan.txt")
+}
+
+/// Verifies: REQ-BUILD-782. Technique: boundary values of the run's job
+/// server -- one token, two, more than the line is wide at once -- each
+/// recipe's build holding until two have met where the pool has two
+/// tokens. Oracle: the protocol's invariant -- no more recipes build at
+/// once than the pool has tokens, and as many as two do once it has two;
+/// every node is made whatever the pool, and every token is the pool's
+/// again once the run has ended.
+#[test]
+fn the_line_builds_no_more_recipes_at_once_than_the_pool_has_tokens() {
+    let written = written();
+    let (environment, llvm) = (Rootfs::new(), Rootfs::new());
+    for count in [1, 2, 64] {
+        let (directory, tokens) = (tempfile::tempdir(), tempfile::tempdir());
+        let (directory, tokens) = (
+            directory.expect("a directory"),
+            tokens.expect("a directory"),
+        );
+        let pool = pool_in(tokens.path(), count);
+        let builder = Builder {
+            meet: count.min(2),
+            ..Builder::new(&written.recipes)
+        };
+        let built = run_line_on(
+            &written,
+            &grounds(&environment, &llvm, &pool),
+            &cache(directory.path()),
+            &builder,
+            &|_| Ok(Vec::new()),
+        )
+        .unwrap_or_else(|failure| panic!("{}", atomos_error::said(&failure)));
+        assert_eq!(built.len(), written.recipes.len() + 1, "every node");
+        assert!(
+            (count.min(2)..=count).contains(&builder.most_at_once()),
+            "{} at once on {count} tokens",
+            builder.most_at_once()
+        );
+        let mut free = Vec::new();
+        while let Some(token) = pool.try_take().expect("a pool that reads") {
+            free.push(token);
+        }
+        assert_eq!(free.len(), count, "every token given back");
+    }
 }
 
 /// Roadmap M24.4 (requirement: one golden plan -- the graph of the line's
@@ -553,9 +663,11 @@ fn a_kernel_given_no_certificate_is_refused_unkeyed_by_name() {
     let directory = tempfile::tempdir().expect("a directory");
     let builder = Builder::new(&written.recipes);
     let (environment, llvm) = (Rootfs::new(), Rootfs::new());
+    let tokens = tempfile::tempdir().expect("a directory");
+    let pool = pool_in(tokens.path(), 16);
     let uncertified = Grounds {
         module_certificate: None,
-        ..grounds(&environment, &llvm)
+        ..grounds(&environment, &llvm, &pool)
     };
     let ran = run_line_on(
         &written,
@@ -626,14 +738,19 @@ fn a_kernel_s_build_is_handed_its_configuration_and_certificate_by_their_digests
 
     // Another certificate: the kernel's key moves, and nothing else's.
     let other = b"-----BEGIN CERTIFICATE-----\nanother\n-----END CERTIFICATE-----\n";
+    let (directory, tokens) = (tempfile::tempdir(), tempfile::tempdir());
+    let (directory, tokens) = (
+        directory.expect("a directory"),
+        tokens.expect("a directory"),
+    );
+    let pool = pool_in(tokens.path(), 16);
     let recertified = Grounds {
         module_certificate: Some(CertificateFile {
             issued: Issued::Test,
             pem: other,
         }),
-        ..grounds(&environment, &llvm)
+        ..grounds(&environment, &llvm, &pool)
     };
-    let directory = tempfile::tempdir().expect("a directory");
     let again = run_line_on(
         &written,
         &recertified,
@@ -1066,7 +1183,11 @@ fn a_library_is_proved_in_the_system_its_recipes_lay() {
         assert!(at(&compiled) < at(&ran), "{item}: compiled, then run");
         for laid in proof.laid {
             assert!(at(laid) < at(&compiled), "{laid} built before {item}");
-            assert!(builder.handed_to(laid).jobs > 1, "a build's grant: {laid}");
+            assert_eq!(
+                builder.handed_to(laid).pool,
+                builder.handed_to(&compiled).pool,
+                "the run's one job server: {laid}"
+            );
         }
         let over = |at: &'static str| {
             proof
@@ -1094,8 +1215,8 @@ fn a_library_is_proved_in_the_system_its_recipes_lay() {
                 .collect::<Vec<_>>(),
             "{item}"
         );
-        // One program at a time, as the one token a proof holds.
-        assert_eq!((compiling.jobs, running.jobs), (1, 1), "{item}");
+        // On the one token a proof holds, of the run's one job server.
+        assert_eq!(compiling.pool, running.pool, "{item}");
         // The toolchain's root and each recipe's tree as built, borrowed:
         // the system is laid by the sandbox, never put together as a copy.
         let destinations: Vec<usize> = (proof.laid.iter())

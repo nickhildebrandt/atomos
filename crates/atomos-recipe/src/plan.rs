@@ -24,9 +24,15 @@
 //! person's settings (`GOENV=off`), builds for the line's level as Go
 //! names it (`GOAMD64`), and leaves its module cache writable
 //! (`GOFLAGS=-modcacherw`), so that its build directory can be removed.
-//! Parallelism is the facility's (`MAKEFLAGS`, cargo's jobs), never the
-//! plan's: it makes no other bytes. glibc's heap step, which could, is the
-//! plan's, given every kind of build but cargo's ([`HEAP_STEP`]).
+//! Parallelism is the facility's -- the run's job server, which every
+//! program is told in `MAKEFLAGS` (`atomos_recipe_runner::makeflags`) --
+//! for every tool that takes its jobs from it: make, cargo, rustc, and
+//! the line's own ninja, which every meson build runs ([`NINJA`]); how
+//! many come makes no other bytes. A tool that asks no job server is to
+//! be given a fixed number of the plan, keyed with it (a recipe's
+//! `parallelism`, roadmap M15.122, a block of its own). glibc's heap step,
+//! which could make other bytes, is the plan's, given every kind of build
+//! but cargo's ([`HEAP_STEP`]).
 //!
 //! Once its build is configured, a plan holds the build system's own record
 //! of what it took to every switch the recipe asks ([`Step::Hold`],
@@ -189,6 +195,15 @@ pub const SWITCHES: &str = "/effective/switches";
 /// output it changed is kept under another key. None of the builds
 /// measured made other bytes with it (measurement 0528).
 pub const HEAP_STEP: &str = "glibc.malloc.top_pad=67108864";
+
+/// The recipe of the line whose ninja every meson build runs, a `run`
+/// input of each (the coordinator, 2026-12-30 16:50): ninja 1.13.2, a
+/// client of the run's job server from 1.13 (roadmap M15.122), where the
+/// build environment's 1.12.1 takes none. meson runs the ninja `NINJA`
+/// names, and no other (`mesonbuild/environment.py:166` of meson 1.7.0),
+/// so that a meson recipe that does not declare it fails at its setup
+/// rather than building with the environment's.
+pub const NINJA: &str = "ninja";
 
 /// A recipe's plan.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -829,7 +844,13 @@ pub fn placed(recipe: &Recipe, line: &Line, placement: &Placement<'_>) -> Plan {
             }
             configured(&given, autotools)
         }
-        Build::Meson(_) => meson(&given),
+        Build::Meson(_) => {
+            environment.push((
+                "NINJA".to_owned(),
+                format!("{INPUTS}/{NINJA}{}/bin/ninja", line.layout.prefix),
+            ));
+            meson(&given)
+        }
         Build::Cmake(build) => {
             environment.push(("DESTDIR".to_owned(), DESTINATION.to_owned()));
             cmake(&given, build.directory())
@@ -2196,6 +2217,64 @@ outputs:
                 atomos_error::said(&refused)
             );
         }
+    }
+
+    /// A meson recipe that runs the line's ninja, as every meson recipe of
+    /// the line does.
+    const MESON: &str = r#"
+name: mt
+version: 1.0.0
+tag: 1.0.0
+released: 2026-12-17T23:40:56Z
+licence:
+  expression: MIT
+  verified_in: [COPYING:1]
+source:
+  url: https://example.org/mt-1.0.0.tar.xz
+  sha256: 0000000000000000000000000000000000000000000000000000000000000000
+  size: 1
+  unsigned:
+    reason: "a test's"
+    announced: https://example.org/
+watch:
+  github: example/mt
+  fixes_in: series
+build:
+  meson: {}
+inputs:
+  - run: ninja
+    verified_in: [meson.build:1]
+profile:
+  kept: "its project's release"
+outputs:
+  runtime: []
+  development:
+    - file: /usr/include/mt.h
+      mode: "0644"
+"#;
+
+    /// Requirement: a meson build is told the line's ninja by `NINJA`, at
+    /// the place its input is laid, and a build of another kind is told
+    /// none (the coordinator, 2026-12-30 16:50; roadmap M15.122).
+    /// Technique: one recipe of the kind, and the GN one beside it. Oracle:
+    /// meson's own variable (`mesonbuild/environment.py:166` of meson
+    /// 1.7.0) and the inputs' places (`/inputs/<recipe>`).
+    #[test]
+    fn a_meson_build_is_told_the_line_s_ninja() {
+        let line = Line {
+            baseline: atomos_hardware::level::BASELINE,
+            profile: PROFILE,
+            layout: LAYOUT,
+        };
+        let told = |name: &str, text: &str| -> Vec<String> {
+            let recipe = crate::read(name, text).expect("a recipe");
+            (plan(&recipe, &line).environment.into_iter())
+                .filter(|(variable, _)| variable == "NINJA")
+                .map(|(_, value)| value)
+                .collect()
+        };
+        assert_eq!(told("mt", MESON), ["/inputs/ninja/usr/bin/ninja"]);
+        assert_eq!(told("gnt", GN), Vec::<String>::new());
     }
 
     /// Requirement: a plan's command, as printed, is the command a POSIX

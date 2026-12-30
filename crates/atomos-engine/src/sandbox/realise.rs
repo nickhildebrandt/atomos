@@ -127,8 +127,10 @@ pub struct Realisation<'a> {
     pub crates: &'a [atomos_recipe_runner::Crate],
     /// The trees laid: the inputs, the compilers, a pass's carried places.
     pub laid: &'a [Laid<'a>],
-    /// How many programs the build may run at once.
-    pub jobs: u32,
+    /// The run's job server, bound at [`atomos_recipe_runner::JOBSERVER`]:
+    /// every program of the build takes its jobs from it, on the token the
+    /// caller holds for the build from its start to its end.
+    pub pool: &'a crate::jobs::Pool,
 }
 
 /// What a plan built.
@@ -159,8 +161,6 @@ pub(super) struct Ordered {
     pub(super) variables: Vec<(String, String)>,
     /// The plan's build steps.
     pub(super) steps: Vec<Step>,
-    /// How many programs at once.
-    pub(super) jobs: u32,
     /// The trees laid read-only, as the first process mounts them.
     pub(super) placed: Vec<Placed>,
 }
@@ -182,7 +182,6 @@ impl Ordered {
                 .collect(),
             variables: realisation.plan.environment.clone(),
             steps: realisation.plan.steps.clone(),
-            jobs: realisation.jobs,
             placed: Placed::all(realisation.laid),
         }
     }
@@ -208,7 +207,6 @@ impl Ordered {
                 crates: &crates,
                 variables: &self.variables,
                 steps: &self.steps,
-                jobs: self.jobs,
             },
             start,
         )
@@ -378,6 +376,7 @@ pub(super) fn laid(place: &Path, realisation: &Realisation<'_>) -> Result<(), st
     for inside in recipe::MOUNTED {
         recipe::mount_point(&root, inside)?;
     }
+    recipe::file_to_mount_on(&root, recipe::jobserver())?;
     std::fs::create_dir(place.join(MERGED))
 }
 
@@ -598,7 +597,10 @@ impl super::Sandbox {
             .and_then(|()| {
                 self.through_the_pipe(
                     (super::handoff::Shape::Realise, &in_work),
-                    Some(&order),
+                    super::handoff::Beside {
+                        order: Some(&order),
+                        jobserver: Some(realisation.pool.path()),
+                    },
                     &[],
                     // A recipe's sandbox: no upper layer, so no room.
                     (&BTreeMap::new(), None),
@@ -636,9 +638,11 @@ pub(super) fn carried_out(order: &Ordered, status_file: &mut std::fs::File) -> R
                 program: Path::new(first),
                 name: first.into(),
                 arguments: arguments.iter().map(Into::into).collect(),
+                // The plan's variables, the run's job server over them.
                 environment: super::Environment::Only(
                     (program.variables.iter())
                         .map(|(name, value)| (name.into(), value.into()))
+                        .chain([super::hermetic::the_job_server()])
                         .collect(),
                 ),
                 directory: super::Directory::At(Path::new(program.directory)),
@@ -688,12 +692,13 @@ mod tests {
         }
     }
 
-    /// A realisation of `plan` on `root` with `releases` and `laid`.
+    /// A realisation of `plan` on `root` with `releases` and `laid`, its
+    /// jobs from `pool`.
     fn realisation_of<'a>(
         root: &'a Rootfs,
         plan: &'a Plan,
-        releases: &'a [Release<'a>],
-        laid: &'a [Laid<'a>],
+        (releases, laid): (&'a [Release<'a>], &'a [Laid<'a>]),
+        pool: &'a crate::jobs::Pool,
     ) -> Realisation<'a> {
         Realisation {
             recipe: "zstd",
@@ -704,7 +709,7 @@ mod tests {
             certificate: None,
             crates: &[],
             laid,
-            jobs: 1,
+            pool,
         }
     }
 
@@ -758,9 +763,10 @@ mod tests {
             },
         ];
         let work = tempfile::tempdir().unwrap();
+        let pool = crate::jobs::Pool::own(work.path(), 1).unwrap();
         let refused = laid(
             &work.path().join("twice"),
-            &realisation_of(&root, &plan, &releases, &[]),
+            &realisation_of(&root, &plan, (&releases, &[]), &pool),
         )
         .unwrap_err();
         assert_eq!(refused.kind(), std::io::ErrorKind::AlreadyExists);
@@ -777,7 +783,7 @@ mod tests {
         }];
         let refused = laid(
             &work.path().join("deep"),
-            &realisation_of(&root, &plan, &releases[..1], &deep),
+            &realisation_of(&root, &plan, (&releases[..1], &deep), &pool),
         )
         .unwrap_err();
         assert_eq!(refused.kind(), std::io::ErrorKind::InvalidInput);
@@ -844,7 +850,12 @@ mod tests {
         ];
         let work = tempfile::tempdir().unwrap();
         let place = work.path().join("over");
-        laid(&place, &realisation_of(&root, &plan, &[], &laid_trees)).unwrap();
+        let pool = crate::jobs::Pool::own(work.path(), 1).unwrap();
+        laid(
+            &place,
+            &realisation_of(&root, &plan, (&[], &laid_trees), &pool),
+        )
+        .unwrap();
         let read = |path: std::path::PathBuf| {
             std::fs::read(&path).unwrap_or_else(|error| {
                 panic!("{}: {}", path.display(), atomos_error::said(&error))
@@ -924,7 +935,12 @@ mod tests {
         ];
         let work = tempfile::tempdir().unwrap();
         let place = work.path().join("seen");
-        laid(&place, &realisation_of(&root, &plan, &[], &laid_trees)).unwrap();
+        let pool = crate::jobs::Pool::own(work.path(), 1).unwrap();
+        laid(
+            &place,
+            &realisation_of(&root, &plan, (&[], &laid_trees), &pool),
+        )
+        .unwrap();
         let on_disk = place.join(LAID);
         assert_eq!(
             std::fs::read(on_disk.join("1/lib/libc.a")).unwrap(),
@@ -972,10 +988,11 @@ mod tests {
             tree,
             access: Access::Over,
         };
+        let pool = crate::jobs::Pool::own(work.path(), 1).unwrap();
         let refused = |name: &str, laid_trees: &[Laid<'_>]| {
             laid(
                 &work.path().join(name),
-                &realisation_of(&root, &plan, &[], laid_trees),
+                &realisation_of(&root, &plan, (&[], laid_trees), &pool),
             )
             .unwrap_err()
         };

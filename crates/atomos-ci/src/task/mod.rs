@@ -153,6 +153,7 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use std::time::Duration;
 
 use atomos_output::{Output, Summary};
+use atomos_syscall_process::machine::Told;
 
 use crate::base;
 use crate::budgets::quiet;
@@ -160,7 +161,7 @@ use crate::deadline;
 use crate::history::{self, Places};
 use crate::inputs::{self, Inputs};
 use crate::judging::{deadlines, judge, keep, stage_one_figure};
-use crate::machine::{self, Machine, Told};
+use crate::machine::{self, Machine};
 use crate::model::{Stage, Tier, kept_word};
 use crate::oracle_tools;
 use crate::plan::{self, Asked, Plan};
