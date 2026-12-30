@@ -11,7 +11,8 @@ use proptest::prelude::*;
 
 use super::{
     A_32_BIT_PROGRAM, Breaker, Check, GREETER_SESSION_UNIT, GREETER_UNIT, KernelSetting, Origin,
-    UNPROFILED, confinement_of, pattern_matches, scan_service, setting_claimed, under_its_ceiling,
+    UNPROFILED, confined_daemons, confinement_of, enforced_among, enforced_on, pattern_matches,
+    scan_service, setting_claimed, under_its_ceiling,
 };
 use crate::expectations::kernel_settings::kernel_settings;
 
@@ -414,5 +415,39 @@ fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs()
             "{}",
             claim.id
         );
+    }
+}
+
+/// Requirement: the enforced units a machine runs are those of the daemons
+/// atomos confines on it ([`enforced_on`] reads the parts of that list an
+/// enforced unit comes from and not the whole, roadmap M4.9). Technique:
+/// equivalence partitioning -- no pool, a pool, and an encrypted pool whose
+/// key the vault keeps (the observer of overlaps in atomos-modules' tests,
+/// which build its router). Oracle:
+/// the enforced units among the whole list of confined daemons.
+#[test]
+fn the_enforced_units_are_those_among_the_confined_daemons() {
+    let pooled = indoc::indoc! {"
+        pools:
+          - name: data
+            disks: 2
+            datasets:
+              - name: srv
+                path: /srv
+    "};
+    let kept = format!(
+        "vault:\n  unlock: passphrase\n{}",
+        pooled.replace("disks: 2\n", "disks: 2\n    encrypted: true\n")
+    );
+    for (source, count) in [("", 0), (pooled, 1), (kept.as_str(), 3)] {
+        let config = crate::recommended::alone("gw.atomos.yaml", "gw", source)
+            .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
+        let enforced = enforced_on(&config);
+        assert_eq!(
+            enforced,
+            enforced_among(&confined_daemons(&config)),
+            "{source}"
+        );
+        assert_eq!(enforced.len(), count, "{source}");
     }
 }

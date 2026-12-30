@@ -200,3 +200,31 @@ fn the_observer_of_overlaps_runs_under_its_own_profile_enforced() {
         }
     );
 }
+
+/// Verifies: M4.9, REQ-NET-848 -- the observer of overlaps is an enforced
+/// unit where it runs: `enforced_on`, which reads the parts of the
+/// confined daemons an enforced unit comes from, names it as the whole
+/// list of what the machine claims does. Technique: scenario, Berlin's
+/// router beside its neighbour, which observes nothing. Oracle: the enforced units
+/// among every unit the machine claims (`claimed`).
+#[test]
+fn the_observer_of_overlaps_is_enforced_as_every_claimed_unit_says() {
+    use atomos_config::expectations::{ENFORCED, claimed, enforced_on};
+
+    let among_claimed = |config: &atomos_config::schema::Config| -> Vec<String> {
+        claimed(config)
+            .into_iter()
+            .filter(|unit| ENFORCED.contains(&unit.as_str()))
+            .collect()
+    };
+    let berlin = common::linked_router();
+    assert!(enforced_on(&berlin).iter().any(|unit| unit == OVERLAP_UNIT));
+    assert_eq!(enforced_on(&berlin), among_claimed(&berlin));
+    let neighbour = common::neighbouring_router();
+    assert!(
+        !enforced_on(&neighbour)
+            .iter()
+            .any(|unit| unit == OVERLAP_UNIT)
+    );
+    assert_eq!(enforced_on(&neighbour), among_claimed(&neighbour));
+}
