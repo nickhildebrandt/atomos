@@ -1414,9 +1414,12 @@ const PURPOSES: [Row; 36] = [
     },
     Row {
         purpose: Purpose::WireGuard,
-        primary: "Noise IK over X25519 with a 32-byte random preshared key per peer pair",
-        parameters: "the preshared key kept in the vault and delivered through its hybrid \
-                     wrapping",
+        primary: "Noise IK over X25519 with a 32-byte preshared key per peer pair, between atomos \
+                  devices derived from the link attestation and never stored",
+        parameters: "between atomos devices the preshared key derived by HKDF from the link \
+                     attestation's exporter and the static-static X25519 of both WireGuard keys, \
+                     held in the link agent's memory and the kernel's alone, never in the vault \
+                     or on a medium (D-20261222-2218)",
         sources: &["the WireGuard paper, section 5.2"],
         exception: None,
         status: Status::Planned {
