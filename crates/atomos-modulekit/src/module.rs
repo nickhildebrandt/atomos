@@ -366,10 +366,13 @@ impl Error {
     /// vocabulary's types: of a module's own constant -- a mode, an owner,
     /// a path, its name as a frame -- which each type takes as the module
     /// writes it, so that a value the vocabulary has grown to refuse names
-    /// the module that wrote it.
+    /// the module that wrote it. The vocabulary's refusal says no text
+    /// (C-SECRET-1): `what` names the value where it is a name, which holds
+    /// no secret -- a kernel parameter's key, a kernel module's name --,
+    /// and its role alone where it may hold one.
     pub fn vocabulary<Refusal: fmt::Display>(
         module: ModuleId,
-        what: &'static str,
+        what: impl fmt::Display,
     ) -> impl FnOnce(Refusal) -> Self {
         move |refusal| Self::Unsupported {
             module,

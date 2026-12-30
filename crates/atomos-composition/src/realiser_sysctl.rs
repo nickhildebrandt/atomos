@@ -29,7 +29,7 @@ fn placed(_: &Instance, resource: &Resource) -> Result<Placed, Refusal> {
     let Resource::Sysctl(Sysctl { key, value }) = resource else {
         return Err(Refusal::Mixed {
             kind: ResourceKind::Sysctl,
-            resource: resource.canonical(),
+            found: resource.kind(),
         });
     };
     Ok(Placed {
@@ -65,7 +65,7 @@ mod tests {
             realise(&instance, std::slice::from_ref(&other)),
             Err(Refusal::Mixed {
                 kind: ResourceKind::Sysctl,
-                resource: other.canonical(),
+                found: other.kind(),
             })
         );
         assert!(
