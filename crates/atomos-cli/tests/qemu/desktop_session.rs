@@ -74,7 +74,9 @@ use crate::acceptance::desktop::{
     the_compositor_s_cost, until_logged_in,
 };
 use crate::acceptance::desktop_apps::{an_alarm_opens_the_clocks, an_ended_app_leaves_no_picture};
-use crate::acceptance::desktop_hostile::hostile_clients_end_alone;
+use crate::acceptance::desktop_hostile::{
+    hostile_clients_end_alone, the_shell_draws_beside_a_hoarding_app,
+};
 use crate::acceptance::desktop_lock_record::{
     a_killed_compositor_takes_its_lock_s_record_back, no_program_of_hers_reaches_the_lock_s_record,
 };
@@ -1451,6 +1453,10 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // The rule that lets an NVIDIA card sleep, as udev reads it, leaving
     // the machine's own card as the kernel has it (decision 0407).
     the_undriven_graphics_rule_reads_in_udev(&told.said().plain(), port, &root);
+    // The shell draws on and takes input beside an app that hoards
+    // descriptors in flight (rulebook R22.64): after every measurement of
+    // the session's memory, which the overview drawn would change.
+    the_shell_draws_beside_a_hoarding_app(&machine, port, &key, &at);
     // The session's work thrashed nothing out of memory (measurement 0193).
     acceptance::desktop_memory::nothing_was_killed_for_memory(
         &machine,

@@ -193,6 +193,10 @@ fn hardening(daemon: &UserDaemon<'_>) -> Unit {
     for (directive, value) in USER_DAEMON_BASELINE {
         part.directive(*directive, *value);
     }
+    // A daemon of the person's session -- the sound server's, which passes
+    // a buffer to every client -- goes on passing descriptors whatever the
+    // apps leave in flight (rulebook R22.64).
+    person::session_files(&mut part);
     // Where in the person's runtime directory the service writes; the rest
     // of it -- the session bus's socket and every other service's -- stays
     // read-only, so that none is unlinked and taken over.
@@ -360,6 +364,13 @@ mod tests {
         assert!(!text.contains("StateDirectory="), "{text}");
         assert!(!text.contains("PrivateNetwork="), "{text}");
         assert!(text.contains("KeyringMode=private\n"), "{text}");
+        // Above every app's limit: it passes descriptors whatever the apps
+        // leave in flight (rulebook R22.64).
+        assert!(
+            text.contains("InaccessiblePaths=-%t/systemd\n# Above what every app can leave"),
+            "{text}"
+        );
+        assert!(text.contains("\nLimitNOFILE=65536\n"), "{text}");
         // Nothing of the runtime directory writable unless named, and then
         // that directory alone.
         assert!(!text.contains("ReadWritePaths="), "{text}");
