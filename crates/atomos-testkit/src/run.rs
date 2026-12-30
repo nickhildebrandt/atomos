@@ -2823,7 +2823,7 @@ mod tests {
         .expect("the band");
         #[expect(
             clippy::disallowed_methods,
-            reason = "the case's subject: a wait of the program's own after its band ended, on a timer, which no processor hastens"
+            reason = "test subject: a wait of the program's own after its band ended, on a timer, which no processor hastens"
         )]
         std::thread::sleep(AFTER);
         std::process::exit(0);

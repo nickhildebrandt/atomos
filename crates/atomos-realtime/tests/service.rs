@@ -997,7 +997,7 @@ fn starving<'scope>(
                 }
                 #[expect(
                     clippy::disallowed_methods,
-                    reason = "the starving thread's duty cycle: it runs, then yields its processor a millisecond, the load the test makes"
+                    reason = "test subject: the starving thread's duty cycle: it runs, then yields its processor a millisecond, the load the test makes"
                 )]
                 std::thread::sleep(Duration::from_millis(1));
             }

@@ -777,7 +777,7 @@ impl<S: Screen> World<S> {
             Some(clock) => clock.reach(deadline_us),
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the session's own deadline slept to: the wait is the session's timer, as its loop's timer would be"
+                reason = "deadline: the session's own deadline slept to: the wait is the session's timer, as its loop's timer would be"
             )]
             None => thread::sleep(Duration::from_micros(
                 u64::try_from(deadline_us - self.now_us()).unwrap_or(0),

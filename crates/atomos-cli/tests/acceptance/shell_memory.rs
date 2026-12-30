@@ -280,7 +280,7 @@ impl Sampler<'_> {
         while Instant::now() < until {
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the subject is a while: the idle session watched for `long`, looked at each second for a reading due"
+                reason = "test subject: the idle session watched for `long`, looked at each second for a reading due"
             )]
             std::thread::sleep(Duration::from_secs(1));
             self.due(phase, 0);
@@ -516,7 +516,7 @@ fn the_openings(
         }
 #[expect(
             clippy::disallowed_methods,
-            reason = "a person's pace, the measurement's condition: one action each STEP, the same under every drawing compared, whatever the shell drew by then"
+            reason = "human time: a person's pace, the measurement's condition: one action each STEP, the same under every drawing compared, whatever the shell drew by then"
         )]
         std::thread::sleep(STEP);
         machine
@@ -524,7 +524,7 @@ fn the_openings(
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 #[expect(
             clippy::disallowed_methods,
-            reason = "a person's pace, the measurement's condition: one action each STEP, the same under every drawing compared, whatever the shell drew by then"
+            reason = "human time: a person's pace, the measurement's condition: one action each STEP, the same under every drawing compared, whatever the shell drew by then"
         )]
         std::thread::sleep(STEP);
     });
@@ -547,7 +547,7 @@ fn the_openings(
         }
 #[expect(
             clippy::disallowed_methods,
-            reason = "a person's pace, the measurement's condition: one action each STEP, the same under every drawing compared, whatever the shell drew by then"
+            reason = "human time: a person's pace, the measurement's condition: one action each STEP, the same under every drawing compared, whatever the shell drew by then"
         )]
         std::thread::sleep(STEP);
         machine
@@ -555,7 +555,7 @@ fn the_openings(
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 #[expect(
             clippy::disallowed_methods,
-            reason = "a person's pace, the measurement's condition: one action each STEP, the same under every drawing compared, whatever the shell drew by then"
+            reason = "human time: a person's pace, the measurement's condition: one action each STEP, the same under every drawing compared, whatever the shell drew by then"
         )]
         std::thread::sleep(STEP);
     });
@@ -610,7 +610,7 @@ fn an_app_again_and_again(
         );
         #[expect(
             clippy::disallowed_methods,
-            reason = "a person's pace, the measurement's condition: a second between closing the app and starting it again"
+            reason = "human time: a person's pace, the measurement's condition: a second between closing the app and starting it again"
         )]
         std::thread::sleep(Duration::from_secs(1));
     });
