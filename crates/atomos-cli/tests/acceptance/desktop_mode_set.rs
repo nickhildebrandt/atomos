@@ -14,7 +14,7 @@ use atomos_qemu::machine;
 use super::desktop::{BLACK_AT_THE_MODE_SET, Taken};
 
 /// The file in the machine's workspace QEMU keeps the writes to its
-/// standard VGA card's registers in (`Machine::vbe_writes`), which time the
+/// standard VGA card's registers in (`Machine::traced`, `Event::VbeWrite`), which time the
 /// black of the compositor's mode set (`atomos_testkit::vbe`).
 pub(crate) const VBE_WRITES: &str = "vbe-writes.log";
 

@@ -669,7 +669,8 @@ impl Machine<'_> {
             // Its GPU's one monitor as QEMU makes it up: a configuration
             // says nothing of a monitor's size.
             monitors: None,
-            vbe_writes: None,
+            traced: None,
+            iommu: machine::Iommu::None,
             measurement: None,
             sound: Sound::None,
         }
