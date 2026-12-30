@@ -196,6 +196,102 @@ fn refused(left: Left, served: impl Fn(&Machine) -> Handing<'static>) -> Error {
     error
 }
 
+/// Verifies: REQ-BOOT-258. Technique: partition. Oracle: specification. Escape: ESC-21.
+#[test]
+fn a_version_systemd_boot_would_not_start_first_is_refused_before_anything_is_written() {
+    // A newer version sorted by a key after the running version's would be
+    // put in place behind it, and the machine would start the version that
+    // runs for ever: refused before anything is written, both keys named.
+    // So is one whose system is no entry at all, its `.osrel` naming it
+    // nowhere. Each image sorted by `atomos`, as every build lays it out,
+    // the newer is written and started next.
+    let sorted = |said: &'static [(&'static str, &'static str)]| {
+        move |machine: &Machine| {
+            let mut update = Update::of(NEWER, &machine.key);
+            let release = said.iter().fold(
+                common::osrel(NEWER, &update.manifest.declared),
+                |release, (from, to)| {
+                    assert!(release.contains(from), "{release}");
+                    release.replace(from, to)
+                },
+            );
+            update.uki = common::image_uki_saying(&update.manifest.root_hash, &release);
+            update.manifest.uki.bytes = update.uki.len() as u64;
+            update.manifest.uki.sha256 = atomos_cryptography::digest::content(&update.uki);
+            Handing::of(update.served(&machine.key))
+        }
+    };
+    let error = refused(
+        Left::AsItWas,
+        sorted(&[("ID=atomos", "IMAGE_ID=qa-hp650g10")]),
+    );
+    assert!(
+        matches!(&error, Error::RankedBehind { version, before, key, before_key }
+            if version == NEWER
+                && *before == format!("atomos_{RUNNING}.efi")
+                && key == "qa-hp650g10"
+                && before_key == "atomos"),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "systemd-boot would start atomos_{RUNNING}.efi before the UKI pushed for {NEWER}, \
+             whose system is sorted by the key qa-hp650g10 and atomos_{RUNNING}.efi by atomos: \
+             the boot loader would never start the version by itself, and nothing is written"
+        )
+    );
+    let error = refused(
+        Left::AsItWas,
+        sorted(&[
+            ("NAME=\"atomos\"\n", ""),
+            ("ID=atomos\n", "# named nowhere\n"),
+        ]),
+    );
+    assert!(
+        matches!(&error, Error::Unentered { version } if version == NEWER),
+        "{}",
+        atomos_error::said(&error)
+    );
+    // A machine whose running image was built before every image was
+    // sorted by `atomos`, its `.osrel` sorted by the machine's name: one
+    // named after `atomos` in the alphabet -- the test laptop, `laptop` --
+    // takes the newer version, which ranks before its own; one named
+    // before it is refused every newer version, and is installed anew.
+    let running_as = |name: &str| {
+        let machine = Machine::new(Some(BEFORE));
+        machine.write(
+            &format!("efi/{}", disk::boot_image(RUNNING)),
+            common::running_uki_saying(&format!(
+                "NAME=\"atomos\"\nIMAGE_ID={name}\nIMAGE_VERSION={RUNNING}\n"
+            )),
+        );
+        machine
+    };
+    let machine = running_as("aardvark");
+    let esp = machine.esp_hashed();
+    let handing = sorted(&[])(&machine);
+    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect_err("refused");
+    assert!(
+        matches!(&error, Error::RankedBehind { key, before_key, .. }
+            if key == "atomos" && before_key == "aardvark"),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert_eq!(machine.esp_hashed(), esp, "the ESP changed");
+    for machine in [Machine::new(Some(BEFORE)), running_as("laptop")] {
+        let handing = sorted(&[])(&machine);
+        written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+            .expect("written");
+        assert_eq!(
+            started_next(&machine),
+            format!("EFI/Linux/atomos_{NEWER}+3-0.efi")
+        );
+    }
+}
+
 #[test]
 fn a_writer_started_for_the_slot_that_runs_writes_nothing() {
     let machine = Machine::new(Some(BEFORE));
@@ -879,7 +975,7 @@ fn a_uki_that_starts_another_system_than_the_manifest_names_is_refused() {
         let mut update = Update::of(NEWER, &machine.key);
         update.uki = common::uki_of(&[(
             ".osrel",
-            common::os_release(NEWER, &update.manifest.declared).as_bytes(),
+            common::osrel(NEWER, &update.manifest.declared).as_bytes(),
         )]);
         update.manifest.uki.bytes = update.uki.len() as u64;
         update.manifest.uki.sha256 = atomos_cryptography::digest::content(&update.uki);
@@ -911,7 +1007,7 @@ fn a_uki_the_running_image_does_not_admit_is_refused_before_anything_is_written(
     let made = |key: Option<&'static atomos_testkit::secure_boot::DbKey>, changed: bool| {
         move |machine: &Machine| {
             let mut update = Update::of(NEWER, &machine.key);
-            let release = common::os_release(NEWER, &update.manifest.declared);
+            let release = common::osrel(NEWER, &update.manifest.declared);
             let line = format!(
                 "roothash={} systemd.verity_root_options=superblock=false",
                 hex::encode(update.manifest.root_hash)
@@ -1028,7 +1124,7 @@ fn a_uki_is_held_to_its_manifest_by_its_root_hash() {
     let key = PrivateKey::generate().expect("a key");
     let update = Update::of(NEWER, &key);
     let manifest = &update.manifest;
-    let release = common::os_release(NEWER, &manifest.declared);
+    let release = common::osrel(NEWER, &manifest.declared);
     // Its root hash, its version and its declaration the manifest's: the
     // image it is signed for, in whichever order its sections are.
     written::starts_its_system(&update.uki, manifest).expect("its image");
@@ -1060,13 +1156,13 @@ fn a_uki_is_held_to_its_manifest_by_the_version_its_image_says() {
     let update = Update::of(NEWER, &key);
     let manifest = &update.manifest;
     let declared = &manifest.declared;
-    let release = common::os_release(NEWER, declared);
+    let release = common::osrel(NEWER, declared);
     let line = rooted(&manifest.root_hash);
     written::starts_its_system(&uki_saying(Some(&release), &line), manifest).expect("its version");
     // Another version, one not written as a version is, or none -- no
     // `.osrel` at all, or one without `IMAGE_VERSION`.
     for (osrel, said) in [
-        (Some(common::os_release(RUNNING, declared)), RUNNING),
+        (Some(common::osrel(RUNNING, declared)), RUNNING),
         (Some(release.replace(NEWER, "latest")), "none"),
         (
             Some(release.replace(&format!("IMAGE_VERSION={NEWER}\n"), "")),
@@ -1083,7 +1179,7 @@ fn a_uki_is_held_to_its_manifest_by_the_version_its_image_says() {
         );
     }
     let error = written::starts_its_system(
-        &uki_saying(Some(&common::os_release(RUNNING, declared)), &line),
+        &uki_saying(Some(&common::osrel(RUNNING, declared)), &line),
         manifest,
     )
     .expect_err("another version");
@@ -1114,7 +1210,7 @@ fn a_uki_is_held_to_its_manifest_by_what_its_image_declares() {
     let line = rooted(&manifest.root_hash);
     let named = hex::encode(declared.declaration().digest());
     written::starts_its_system(
-        &uki_saying(Some(&common::os_release(NEWER, declared)), &line),
+        &uki_saying(Some(&common::osrel(NEWER, declared)), &line),
         manifest,
     )
     .expect("its declaration");
@@ -1140,7 +1236,7 @@ fn a_uki_is_held_to_its_manifest_by_what_its_image_declares() {
     for carried in [&more, &recovered, &limited] {
         let digest = hex::encode(carried.declaration().digest());
         let error = written::starts_its_system(
-            &uki_saying(Some(&common::os_release(NEWER, carried)), &line),
+            &uki_saying(Some(&common::osrel(NEWER, carried)), &line),
             manifest,
         )
         .expect_err("understated");
@@ -1151,7 +1247,7 @@ fn a_uki_is_held_to_its_manifest_by_what_its_image_declares() {
         );
     }
     // No declaration at all.
-    let undeclared = common::os_release(NEWER, declared)
+    let undeclared = common::osrel(NEWER, declared)
         .lines()
         .filter(|line| !line.starts_with(atomos_brake::declaration::FIELD))
         .fold(String::new(), |text, line| text + line + "\n");

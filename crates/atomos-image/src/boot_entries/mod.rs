@@ -26,7 +26,11 @@
 //!   counts boots (`+<left>-<done>`), systemd-boot writes the ID anew from the
 //!   name without its counter, its case kept (`boot_entry_parse_tries`), and
 //!   for a profile above nought it compares the whole name folded, its
-//!   counter kept.
+//!   counter kept. Every atomos image's system says one sort key, the same
+//!   for every machine and version -- its `.osrel` [`unkeyed`] and
+//!   `ID=atomos` written after it (`atomos_engine::deliver`) -- so that
+//!   its versions rank by their version alone, a machine's name whatever
+//!   it is.
 //! - **The order** ([`compare`], [`ranked`]): no tries left last; then an
 //!   entry with a sort key before one without; then the sort key, the
 //!   machine ID and the version, the newest first, in the UAPI Group's
@@ -148,15 +152,35 @@ pub enum Error {
     },
 }
 
-/// The sort key systemd-boot gives the entry of a UKI whose `.osrel` says
-/// `release` (`bootspec_pick_name_version_sort_key`): the last `IMAGE_ID`
-/// it assigns, else the last `ID`, an empty one kept as it is; none where
-/// it says neither, or names the system nowhere, which no entry is made of.
-/// What another entry that is to rank beside a UKI's is given: the
-/// hardware harness's trial (roadmap M9.84).
+/// The keys of a UKI's `.osrel` systemd-boot takes an entry's sort key
+/// from, the first it finds assigned: `IMAGE_ID`, else `ID`
+/// (`bootspec_pick_name_version_sort_key`).
+const SORT_KEYS: [&str; 2] = ["IMAGE_ID", "ID"];
+
+/// `release`, a UKI's `.osrel`, as systemd-boot reads it (`lines`) --
+/// up to its first NUL, each line without the blanks around it, no blank
+/// line -- without every line it takes a sort key from (`SORT_KEYS`):
+/// what an entry is made of that has no sort key, and what one sort key is
+/// written after for every entry to be compared
+/// by it alone. The one place a sort key is taken out of an `.osrel`. A
+/// key is matched without the blanks around it: systemd-boot reads
+/// `IMAGE_ID =x` as no sort key (its key is `IMAGE_ID `), but `bootctl`,
+/// which takes the blanks off a key (`parse_env_file`), reads `x` -- the
+/// line goes, so that both say the one sort key written after.
 #[must_use]
-pub fn sort_key(release: &[u8]) -> Option<String> {
-    Picked::of(&assignments(release, b"="))?.sort_key
+pub fn unkeyed(release: &[u8]) -> Vec<u8> {
+    let mut kept = Vec::with_capacity(release.len());
+    for line in lines(release) {
+        let keyed = assigned(line, b"=").is_some_and(|(key, _)| {
+            let key = without_blanks(key);
+            SORT_KEYS.iter().any(|sort| sort.as_bytes() == key)
+        });
+        if !keyed {
+            kept.extend_from_slice(line);
+            kept.push(b'\n');
+        }
+    }
+    kept
 }
 
 /// The entries systemd-boot makes of the UKI named `file` under
@@ -502,7 +526,7 @@ impl Picked {
             name: first(&["PRETTY_NAME", "IMAGE_ID", "NAME", "ID"])?.to_owned(),
             version: first(&["IMAGE_VERSION", "VERSION", "VERSION_ID", "BUILD_ID"])
                 .map(str::to_owned),
-            sort_key: first(&["IMAGE_ID", "ID"]).map(str::to_owned),
+            sort_key: first(&SORT_KEYS).map(str::to_owned),
         })
     }
 }
@@ -532,32 +556,51 @@ fn last<'a>(said: &'a [(String, String)], key: &str) -> Option<&'a str> {
 /// every separator after it skipped, and one pair of the same quotes around
 /// the rest taken off. A line with no separator assigns nothing.
 fn assignments(text: &[u8], separators: &[u8]) -> Vec<(String, String)> {
-    let text = text.split(|byte| *byte == 0).next().unwrap_or_default();
-    text.split(|byte| matches!(byte, b'\n' | b'\r'))
-        .filter_map(|line| {
-            let line = without_blanks(line);
-            if line.first() == Some(&b'#') {
-                return None;
-            }
-            let at = line.iter().position(|byte| separators.contains(byte))?;
-            let (key, rest) = line.split_at(at);
-            let skipped = rest
-                .iter()
-                .position(|byte| !separators.contains(byte))
-                .unwrap_or(rest.len());
-            let value = &rest[skipped..];
-            let value = match (value.first(), value.last()) {
-                (Some(b'"'), Some(b'"')) | (Some(b'\''), Some(b'\'')) => {
-                    value.get(1..value.len() - 1).unwrap_or_default()
-                }
-                _ => value,
-            };
-            Some((
+    lines(text)
+        .filter_map(|line| assigned(line, separators))
+        .map(|(key, value)| {
+            (
                 String::from_utf8_lossy(key).into_owned(),
                 String::from_utf8_lossy(value).into_owned(),
-            ))
+            )
         })
         .collect()
+}
+
+/// The lines of `text` systemd-boot reads (`line_get_key_value`): up to
+/// its first NUL, each ending at either line break, the blanks and tabs
+/// around it taken off, a blank one passed over.
+fn lines(text: &[u8]) -> impl Iterator<Item = &[u8]> {
+    text.split(|byte| *byte == 0)
+        .next()
+        .unwrap_or_default()
+        .split(|byte| matches!(byte, b'\n' | b'\r'))
+        .map(without_blanks)
+        .filter(|line| !line.is_empty())
+}
+
+/// What `line`, one of [`lines`], assigns, as systemd-boot reads it: the
+/// key up to the first of `separators`, every separator after it skipped,
+/// and one pair of the same quotes around the rest taken off; nothing for
+/// a line beginning `#` or one with no separator.
+fn assigned<'a>(line: &'a [u8], separators: &[u8]) -> Option<(&'a [u8], &'a [u8])> {
+    if line.first() == Some(&b'#') {
+        return None;
+    }
+    let at = line.iter().position(|byte| separators.contains(byte))?;
+    let (key, rest) = line.split_at(at);
+    let skipped = rest
+        .iter()
+        .position(|byte| !separators.contains(byte))
+        .unwrap_or(rest.len());
+    let value = &rest[skipped..];
+    let value = match (value.first(), value.last()) {
+        (Some(b'"'), Some(b'"')) | (Some(b'\''), Some(b'\'')) => {
+            value.get(1..value.len() - 1).unwrap_or_default()
+        }
+        _ => value,
+    };
+    Some((key, value))
 }
 
 /// `line` without the blanks and tabs around it, as systemd-boot takes
