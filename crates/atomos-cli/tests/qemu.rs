@@ -31,6 +31,10 @@ mod versioned;
 // machine (decision 0098).
 #[path = "qemu/pushed.rs"]
 mod pushed;
+// A desktop's person's inhibitor, which holds the restart into a version
+// written until it is let go (M9.63).
+#[path = "qemu/restarted.rs"]
+mod restarted;
 // The velocity brake on a machine pushed a burst (decision 0097).
 #[path = "qemu/braked.rs"]
 mod braked;

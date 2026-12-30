@@ -441,3 +441,70 @@ fn an_identifier_of_the_system_that_booted_that_names_no_root_hash_is_said() {
         atomos_error::said(&slotless)
     );
 }
+
+#[test]
+fn a_version_s_reason_is_left_whole_readable_by_all_and_alone_of_its_two_kinds() {
+    // Requirement: M9.63 -- the restart's wait, an account of its own
+    // (`atomos-restart`), reads the version and the deadline the writer
+    // leaves in its reason; a version pushed again with the quorum kept
+    // leaves no `risked` of a push that risked it. Technique: state
+    // transition -- risked, then written. Oracle: decision 0067 as amended
+    // 2026-12-29, and the mode a file readable by all has.
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use atomos_update::deadline::Deadline;
+    use atomos_update::machine::{RESTART, Restart, Waiting};
+
+    let machine = Machine::new(None);
+    let updater = machine.updater();
+    let deadline = Some(Deadline {
+        at: jiff::Timestamp::constant(1_798_761_600, 0),
+    });
+    updater
+        .restart_into(
+            Restart::Risked,
+            &Waiting {
+                version: "20261228t1200z".to_owned(),
+                deadline: None,
+            },
+        )
+        .expect("left");
+    let written = Waiting {
+        version: "20261229t1200z".to_owned(),
+        deadline,
+    };
+    updater
+        .restart_into(Restart::Written, &written)
+        .expect("left");
+    assert_eq!(updater.restarts().expect("read"), [Restart::Written]);
+    let left =
+        std::fs::metadata(updater.path(RESTART).join(Restart::Written.file())).expect("the reason");
+    assert_eq!(left.permissions().mode() & 0o777, 0o644);
+    assert_eq!(updater.waiting().expect("it reads"), Some(written));
+    let lines = std::fs::read_to_string(updater.path(RESTART).join(Restart::Written.file()))
+        .expect("the reason");
+    assert_eq!(lines, "version 20261229t1200z\ndeadline 20270101t0000z\n");
+}
+
+#[test]
+fn a_version_no_line_holds_is_no_reason_and_a_reason_that_does_not_read_is_said() {
+    // Requirement: M9.63 -- the writer leaves no reason a line would split,
+    // and the wait says a reason it cannot read rather than take it for
+    // none. Technique: error guessing -- a version with a line's end, a
+    // reason that is a directory. Oracle: decision 0067 as amended
+    // 2026-12-29, and `read(2)`'s EISDIR on a directory.
+    use atomos_update::machine::{RESTART, Restart, Waiting};
+
+    let machine = Machine::new(None);
+    let updater = machine.updater();
+    let split = Waiting {
+        version: "20261229t1200z\nversion 20261230t1200z".to_owned(),
+        deadline: None,
+    };
+    assert!(matches!(
+        updater.restart_into(Restart::Written, &split),
+        Err(Error::Write { .. })
+    ));
+    std::fs::create_dir(updater.path(RESTART).join(Restart::Written.file())).expect("a directory");
+    assert!(matches!(updater.waiting(), Err(Error::Read { .. })));
+}
